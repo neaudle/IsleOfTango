@@ -99,18 +99,32 @@ pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str
     r
 }
 
-/// Side of a button on the control rail.
-pub(crate) const RAIL: f32 = 38.;
+/// Width and height of a button on the control rail.
+pub(crate) const RAIL: f32 = 60.;
+pub(crate) const RAIL_HEIGHT: f32 = 46.;
+const RAIL_SHORT: f32 = 37.;
 
-/// One button of the control rail: a large pictogram, lit while `on`. Its
-/// name and hint open beside it under the pointer or keyboard focus, over the
-/// island, so nothing on the rail moves.
+/// One button of the control rail: a large pictogram with its name under it,
+/// lit while `on`. Its hint opens beside it under the pointer or keyboard
+/// focus, over the island, so nothing on the rail moves.
 pub(crate) fn rail(ui: &mut Ui, icon: Icon, name: &str, hint: &str, on: bool) -> Response {
     rail_button(ui, Some(icon), None, name, hint, on, true, None)
 }
 
-/// A rail button with every choice spelled out: a `caption` instead of or
-/// under the pictogram, a disabled state, an accent colour.
+/// The word under a rail pictogram: the button's name, or a shorter one
+/// where the name would not fit the rail.
+fn rail_word(name: &str) -> &str {
+    match name {
+        "Skip ahead" => "Skip",
+        "Free camera" => "Fly",
+        "Play stories" | "Stop tour" => "Stories",
+        "Upper floor" => "Upstairs",
+        other => other,
+    }
+}
+
+/// A rail button with every choice spelled out: a `caption` in place of its
+/// name under the pictogram, a disabled state, an accent colour.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rail_button(
     ui: &mut Ui,
@@ -124,51 +138,53 @@ pub(crate) fn rail_button(
 ) -> Response {
     use crate::theme;
     let sense = if enabled { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, r) = ui.allocate_exact_size(vec2(RAIL, RAIL), sense);
+    // A short window gets a closer rail, so its last button is never lost.
+    let roomy = ui.ctx().content_rect().height() >= 800.;
+    let (rect, r) = ui.allocate_exact_size(vec2(RAIL, if roomy { RAIL_HEIGHT } else { RAIL_SHORT }), sense);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
     let lit = enabled && (r.hovered() || r.has_focus());
     if ui.is_rect_visible(rect) {
         let p = ui.painter();
+        // Fill alone tells the states apart: lit while on, lifted under the
+        // pointer and nothing at rest, so the rail is a column of signs with
+        // their names and not a column of boxes.
         let fill = if on {
             theme::MADDER
         } else if enabled && r.is_pointer_button_down_on() {
             theme::PRESSED
         } else if lit {
             theme::HOVER
-        } else if enabled {
-            // A plate at rest, so every control reads as something to press.
-            theme::RAISED.gamma_multiply(0.75)
         } else {
             Color32::TRANSPARENT
         };
-        p.rect_filled(rect, 9., fill);
-        if let (Some(tint), false, true) = (tint, on, enabled) {
-            // The one accented control (Join in) wears a lamp rim.
-            p.rect_stroke(rect, 9., Stroke::new(1.5_f32, tint), egui::StrokeKind::Inside);
-        }
+        let plate = rect.shrink2(vec2(2., 0.));
+        p.rect_filled(plate, 10., fill);
         if r.has_focus() {
-            p.rect_stroke(rect, 9., Stroke::new(1.5_f32, theme::LAMP), egui::StrokeKind::Inside);
+            p.rect_stroke(plate, 10., Stroke::new(1.5_f32, theme::LAMP), egui::StrokeKind::Inside);
         }
-        let mut ink = tint.unwrap_or(if on || lit { theme::BRIGHT } else { theme::PARCHMENT });
+        let mut ink = tint.unwrap_or(if on { theme::LAMP } else if lit { theme::BRIGHT } else { theme::PARCHMENT });
+        let mut word_ink = if on || lit || tint.is_some() { ink } else { theme::FADED };
         if !enabled {
             ink = ink.gamma_multiply(0.3);
+            word_ink = word_ink.gamma_multiply(0.4);
         }
         let c = rect.center();
-        match (icon, caption) {
-            (Some(icon), None) => {
-                p.extend(shapes(icon, Rect::from_center_size(c, vec2(22., 22.)), ink));
+        let word = caption.unwrap_or_else(|| rail_word(name));
+        match icon {
+            Some(icon) => {
+                let (side, top, drop) = if roomy { (22., 16., 3.) } else { (19., 11.5, 1.) };
+                p.extend(shapes(icon, Rect::from_center_size(pos2(c.x, rect.top() + top), vec2(side, side)), ink));
+                p.text(pos2(c.x, rect.bottom() - drop), egui::Align2::CENTER_BOTTOM, word, egui::FontId::proportional(11.), word_ink);
             }
-            (Some(icon), Some(text)) => {
-                p.extend(shapes(icon, Rect::from_center_size(c - vec2(0., 6.), vec2(17., 17.)), ink));
-                p.text(pos2(c.x, rect.bottom() - 1.), egui::Align2::CENTER_BOTTOM, text, egui::FontId::proportional(11.), ink);
-            }
-            (None, text) => {
-                p.text(c, egui::Align2::CENTER_CENTER, text.unwrap_or(name), egui::FontId::proportional(13.), ink);
+            None => {
+                p.text(c, egui::Align2::CENTER_CENTER, word, egui::FontId::proportional(14.), ink);
             }
         }
         // Headless UI tests find controls by their text.
         #[cfg(test)]
-        p.text(c, egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(13.), Color32::TRANSPARENT);
+        if word != name {
+            p.text(c, egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(13.), Color32::TRANSPARENT);
+        }
     }
     let menu_open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r));
     if (r.hovered() || r.has_focus()) && !menu_open {
@@ -190,7 +206,9 @@ pub(crate) fn flyout(ctx: &egui::Context, anchor: Rect, name: &str, hint: &str, 
     let screen = ctx.content_rect();
     let top = anchor.top().min(screen.bottom() - size.y - 4.).max(screen.top() + 4.);
     let rect = Rect::from_min_size(pos2(anchor.right() + 9., top), size);
-    p.rect(rect, 9., theme::PANEL, Stroke::new(1_f32, theme::EDGE), egui::StrokeKind::Inside);
+    // Stands off the island by a soft shadow, not a rim.
+    p.rect_filled(rect.translate(vec2(0., 3.)).expand(2.), 12., Color32::from_black_alpha(70));
+    p.rect_filled(rect, 10., theme::PANEL);
     let y = if body.is_some() { rect.top() + 7. } else { rect.center().y - title.size().y * 0.5 };
     let height = title.size().y;
     p.galley(pos2(rect.left() + 11., y), title, ink);

@@ -26,8 +26,8 @@ fn label(p: &egui::Painter, at: Pos2, text: &str, c: C) {
     let rect = egui::Rect::from_center_size(at, g.size());
     p.rect_filled(
         rect.expand2(egui::vec2(4., 2.)),
-        3.,
-        C::from_black_alpha(175),
+        4.,
+        theme::scrim(205),
     );
     p.galley(rect.min, g, c);
 }
@@ -1250,7 +1250,7 @@ fn spoken_cues(
                 2 => format!("Waiting for {first}"),
                 _ => format!("Off to meet {first}"),
             };
-            let ink = C::from_rgb(255, 214, 150);
+            let ink = theme::LAMP;
             let galley = painter.layout_no_wrap(text, FontId::proportional(12.5), ink);
             let rect = egui::Rect::from_center_size(
                 head - egui::vec2(0., 10. + galley.size().y / 2.),
@@ -1261,7 +1261,7 @@ fn spoken_cues(
             {
                 continue;
             }
-            painter.rect_filled(rect, 5., C::from_black_alpha(200));
+            painter.rect_filled(rect, 6., theme::scrim(220));
             painter.galley(rect.min + egui::vec2(6., 3.), galley, ink);
             placed.push(rect);
             if click.is_some_and(|p| rect.contains(p)) {
@@ -1493,7 +1493,7 @@ fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
             "Put a thought of someone in {first}'s head. {first} may act on it, or let it go."
         ));
         if free {
-            ui.checkbox(&mut v.watch_whispers, "Follow and pause at each turn")
+            theme::tick(ui, &mut v.watch_whispers, "Follow and pause at each turn")
                 .on_hover_text("See the first reaction, then skip waiting and stop whenever something happens.");
         }
         for c in &w.choices {
@@ -2066,39 +2066,39 @@ fn watch_strip(
         .frame(
             egui::Frame::new()
                 .fill(theme::NIGHT)
-                .inner_margin(8),
+                .inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 11 }),
         )
         .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("WATCHING").color(MINT).strong());
-                ui.add(egui::Label::new(RichText::new(subject).strong()).truncate())
-                    .on_hover_text(subject);
-            });
+            // Who is on screen, large enough to read from across the room;
+            // what is happening under it in lamp gold.
+            ui.add(egui::Label::new(RichText::new(subject).size(19.).color(theme::BRIGHT)).truncate())
+                .on_hover_text(subject);
             if watch.subtitle().is_none() && !headline.is_empty() {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("NOW").color(GOLD).strong());
-                    ui.label(RichText::new(headline).size(16.));
-                });
+                ui.label(theme::headline(headline));
             }
+            let person = watch.story_person().or_else(|| v.follow.then_some(v.selected));
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
+                    // One lit button: the thing worth doing now.
+                    let offered = join::offer(ui, v, feed, watch, watch.story_person());
+                    let bot = !feed.view.salt_stops.is_empty();
+                    if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
+                        v.rover.requested = true;
+                    }
                     if ui.button("Explore").clicked() {
                         watch.cinema = false;
                     }
-                    if !feed.view.salt_stops.is_empty() && ui.button("Drive delivery bot").clicked() {
+                    if bot && offered && ui.button("Drive delivery bot").clicked() {
                         v.rover.requested = true;
                     }
-                    ui.weak("WASD or arrows for controls");
                     if feed.view.speed == 0 && ui.button("Resume").clicked() {
                         let _ = feed.input.try_send(feed.view.pause_or_resume());
                     }
-                    if let Some(who) = watch.story_person() {
-                        if ui.link("Stay with them").clicked() {
-                            watch.stay(v, feed);
-                            watch.cinema = false;
-                        }
-                        join::resident(ui, v, feed, watch, who);
+                    if watch.story_person().is_some() && ui.button("Stay with them").clicked() {
+                        watch.stay(v, feed);
+                        watch.cinema = false;
                     }
+                    ui.weak("WASD or arrows for controls");
                 });
                 return;
             }
@@ -2112,14 +2112,20 @@ fn watch_strip(
                 ui.colored_label(GOLD, story.care.unwrap_or(story.headline));
             }
             ui.horizontal_wrapped(|ui| {
-                if let Some(who) = watch
-                    .story_person()
-                    .or_else(|| v.follow.then_some(v.selected))
+                // One lit button: the thing worth doing now, here if these
+                // people have something on, else wherever on the island.
+                if watch.auto
+                    && !join::offer(ui, v, feed, watch, person)
+                    && !feed.view.salt_stops.is_empty()
+                    && feed.view.seek.is_none()
+                    && ui.add(theme::primary("Drive delivery bot"))
+                        .on_hover_text("Take the wheel of your own little cooler: real errands for real people")
+                        .clicked()
                 {
-                    if watch.auto {
-                        join::resident(ui, v, feed, watch, who);
-                    }
-                    if ui.link("Meet them").clicked() {
+                    v.rover.requested = true;
+                }
+                if let Some(who) = person {
+                    if ui.button("Meet them").on_hover_text("Open their page: who they are and what they are doing").clicked() {
                         if watch.auto {
                             watch.stay(v, feed);
                         }
@@ -2127,7 +2133,7 @@ fn watch_strip(
                         v.inspect = true;
                     }
                     if !feed.view.tales.of_person(who).is_empty()
-                        && ui.link("Their stories").clicked()
+                        && ui.button("Their stories").on_hover_text("What the Chronicle has told about them").clicked()
                     {
                         if watch.auto {
                             watch.stay(v, feed);
@@ -2425,7 +2431,7 @@ pub fn panel(
     if !v.quiet_ui && v.span < 200. {
         for (point, names) in services::rider_labels(&feed) {
             if let Some(at) = project(point) {
-                label(&painter, at, &names, C::WHITE);
+                label(&painter, at, &names, theme::BRIGHT);
             }
         }
         for (figure, transform, visibility) in &figures {
@@ -2435,7 +2441,7 @@ pub fn panel(
                 && services::rider_pose(&feed, i).is_none()
                 && let Some(at) = project(transform.translation() + Vec3::Y * 3.)
             {
-                label(&painter, at, &d.people[i].name, C::WHITE);
+                label(&painter, at, &d.people[i].name, theme::BRIGHT);
             }
         }
     }
@@ -2515,7 +2521,7 @@ pub fn panel(
                 &painter,
                 at + egui::vec2(0., 17.),
                 &format!("{} · {activity}", d.people[worker].name),
-                C::WHITE,
+                theme::BRIGHT,
             );
         }
     }
@@ -2543,7 +2549,7 @@ pub fn panel(
     {
         let (summary, detail) = crate::field_game::caption(&feed, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
     }
     if !v.quiet_ui
         && v.span < 125.
@@ -2552,14 +2558,14 @@ pub fn panel(
     {
         let (summary, detail) = crate::target_range::caption(d, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
         if let (Some(host), Some(guest)) = (game.players[0], game.players[1])
             && let Some(last) = crate::throwing::last_turn(
                 [d.people[host].name.as_str(), d.people[guest].name.as_str()],
                 &game,
             )
         {
-            label(&painter, at + egui::vec2(0., 27.), &last, C::WHITE);
+            label(&painter, at + egui::vec2(0., 27.), &last, theme::BRIGHT);
         }
     }
     if let Some(game) = f.cups.game.as_ref()
@@ -2573,7 +2579,7 @@ pub fn panel(
     {
         let (summary, detail) = crate::dice::caption(d, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
     }
     if let Some(game) = f.table_game
         && v.span < 90.
@@ -2582,7 +2588,7 @@ pub fn panel(
     {
         let (summary, detail) = crate::table_game::caption(d, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, C::WHITE);
+        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
     }
     let home_cutaway = cutaway_room
         .filter(|_| v.span < 90.)
@@ -2595,7 +2601,7 @@ pub fn panel(
                 d.inner_room_name(room)
             };
             if let Some(at) = project(center(&d.rooms[room]) + Vec3::Y * 0.4) {
-                label(&painter, at, name, C::WHITE);
+                label(&painter, at, name, theme::BRIGHT);
             }
             if let Some(at) = d
                 .door(room)
@@ -2603,7 +2609,7 @@ pub fn panel(
             {
                 let admits = d.can_enter(v.selected, room);
                 let ink = if admits { MINT } else { GOLD };
-                painter.circle_filled(at, 5., C::from_black_alpha(220));
+                painter.circle_filled(at, 5., theme::scrim(230));
                 if admits {
                     painter.circle_filled(at, 3., ink);
                 } else {
@@ -2661,14 +2667,14 @@ pub fn panel(
                 |wind| format!("Posted wind outlook · {wind} km/h"),
             );
             label(&painter, at, &crossing, MINT);
-            label(&painter, at + egui::vec2(0., 19.), &outlook, C::WHITE);
+            label(&painter, at + egui::vec2(0., 19.), &outlook, theme::BRIGHT);
             if let Some(passenger) = f.poses.iter().position(|pose| pose.ferry_lookout_waiting) {
                 let name = &d.people[passenger].name;
                 label(
                     &painter,
                     at + egui::vec2(0., 38.),
                     &format!("{name} is waiting to board"),
-                    C::WHITE,
+                    theme::BRIGHT,
                 );
             }
         }
@@ -2700,7 +2706,7 @@ pub fn panel(
                 None => "No current ferry wind report".into(),
             };
             label(&painter, at, &r.name, MINT);
-            label(&painter, at + egui::vec2(0., 19.), &status, C::WHITE);
+            label(&painter, at + egui::vec2(0., 19.), &status, theme::BRIGHT);
         }
         if let Some(wash) = f.wash_house.filter(|w| w.room == j)
             && v.span <= 220.
@@ -2795,7 +2801,7 @@ pub fn panel(
                 } else {
                     "Rain tank supplying the tubs".into()
                 };
-                label(&painter, at + egui::vec2(0., 38.), &supply, C::WHITE);
+                label(&painter, at + egui::vec2(0., 38.), &supply, theme::BRIGHT);
             }
         }
         if let Some(water) = f
@@ -2822,7 +2828,7 @@ pub fn panel(
             let stopped = status.contains("stopped");
             if asked || stopped {
                 label(&painter, at, &title, MINT);
-                let tint = if stopped { GOLD } else { C::WHITE };
+                let tint = if stopped { GOLD } else { theme::BRIGHT };
                 label(&painter, at + egui::vec2(0., 19.), &status, tint);
             }
         }
@@ -3133,7 +3139,7 @@ pub fn panel(
         } else {
             rect
         };
-        painter.rect_filled(rect.expand(4.), 4., C::from_black_alpha(220));
+        painter.rect_filled(rect.expand(5.), 6., theme::scrim(230));
         painter.galley(rect.min, galley, MINT);
     }
     // A hover probe must never initiate navigation.
