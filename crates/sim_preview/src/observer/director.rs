@@ -443,6 +443,11 @@ fn resident_span(feed: &Feed, who: usize) -> f32 {
 }
 
 impl Director {
+    /// The resident a film shot is on, and which shot of them is up.
+    pub(super) fn filmed(&self) -> Option<(usize, u8)> {
+        self.film.filter(|_| self.aim.is_some() && !self.shot.manual_zoom).map(|(who, ..)| (who, self.beat.0))
+    }
+
     pub(super) fn keep_zoom(&mut self) {
         self.shot.manual_zoom = true;
     }

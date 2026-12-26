@@ -103,17 +103,47 @@ fn raised_to_see(feed: &Feed, mut shot: Framing, sight: Vec3) -> Framing {
 }
 
 /// Try the wanted angle, then its mirror, then ever wider departures, and
-/// keep the clearest. Earlier choices win ties.
+/// keep the clearest. Earlier choices win ties. A face the lens cannot see
+/// at all (`sight`) outweighs everything else; if no side at eye level
+/// shows everyone, the lens climbs to look over what is in the way.
 fn clearest(feed: &Feed, room: usize, cast: &[usize], shot: Framing, axis: f32, offsets: &[f32]) -> Framing {
     let mut best = (f32::MAX, shot);
-    for (rank, offset) in offsets.iter().flat_map(|o| [*o, -*o]).enumerate() {
-        let trial = Framing { yaw: axis + offset, ..shot };
-        let score = blocked(feed, room, cast, &trial) + rank as f32 * 0.05;
-        if score < best.0 {
-            best = (score, trial);
+    for (lift, climb) in [0., 0.28, 0.55].into_iter().enumerate() {
+        for (rank, offset) in offsets.iter().flat_map(|o| [*o, -*o]).enumerate() {
+            let trial = Framing { yaw: axis + offset, tilt: shot.tilt + climb, ..shot };
+            let eye = super::sight::eye(trial.aim, trial.span, trial.yaw, trial.tilt);
+            let score = blocked(feed, room, cast, &trial)
+                + super::sight::lost(feed, room, cast, eye) as f32 * 3.
+                + rank as f32 * 0.05
+                + lift as f32 * 0.6;
+            if score < best.0 {
+                best = (score, trial);
+            }
+        }
+        // Good enough from down here: stay with the people.
+        if best.0 < 1. {
+            break;
         }
     }
     best.1
+}
+
+/// Who a shot of `who` has to include: someone they are with, in the same
+/// place and within a few steps.
+pub(crate) fn company(feed: &Feed, who: usize) -> Option<usize> {
+    let f = &feed.view;
+    let pose = &f.poses[who];
+    let at = location(feed, who);
+    panel::social_partner(f, who)
+        .map(|(_, other)| other)
+        .or(pose.partner)
+        .or(pose.family_care)
+        .or(pose.visit_peer)
+        .filter(|&other| {
+            other != who
+                && f.poses.get(other).is_some_and(|p| p.room == pose.room)
+                && location(feed, other).distance(at) < 5.
+        })
 }
 
 /// The shot for one resident, from what they are doing this minute.
@@ -133,16 +163,7 @@ pub(crate) fn person(feed: &Feed, who: usize, beat: u8) -> Framing {
     let room = pose.room;
 
     // With someone: across the pair, both faces in profile.
-    let company = panel::social_partner(f, who)
-        .map(|(_, other)| other)
-        .or(pose.partner)
-        .or(pose.family_care)
-        .or(pose.visit_peer)
-        .filter(|&other| {
-            other != who
-                && f.poses.get(other).is_some_and(|p| p.room == room)
-                && location(feed, other).distance(at) < 5.
-        });
+    let company = company(feed, who);
     if let Some(other) = company {
         let there = location(feed, other);
         let delta = (there - at).with_y(0.);

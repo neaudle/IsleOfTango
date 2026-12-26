@@ -179,7 +179,8 @@ fn stories_frame_people_close() {
             people += 1;
             let tall = if feed.data.people[who].machine.is_some() { 2.4 } else { 1. };
             assert!(view.zoom <= 6. * tall, "shot {shot} is {} m tall", view.zoom);
-            assert!(view.tilt < 0.6, "shot {shot} looks down at {}", view.tilt);
+            // Low, unless it has to look over a house to see them at all.
+            assert!(view.tilt < 1., "shot {shot} looks down at {}", view.tilt);
             assert!(view.yaw.is_finite());
             // They are inside the picture, not beside it.
             assert!(view.aim.distance(location(&feed, who)) < view.zoom);
