@@ -41,7 +41,8 @@ struct Said {
 
 #[derive(Resource)]
 pub(crate) struct Presence {
-    /// Whether Tanny speaks unasked. Asking always works.
+    /// Whether Tanny speaks unasked. Asking always works, and the first
+    /// time the visitor asks is what starts Tanny talking.
     pub on: bool,
     /// No lines at all: exact captures are pictures of the island alone.
     pub silent: bool,
@@ -64,7 +65,7 @@ pub(crate) struct Presence {
 impl Default for Presence {
     fn default() -> Self {
         Self {
-            on: true,
+            on: false,
             silent: false,
             line: None,
             quiet_until: 0.,
@@ -98,6 +99,15 @@ impl Presence {
             self.log.pop_front();
         }
         self.line = Some(Said { speaker, text: fact.text, go: fact.go, born: now, hold });
+    }
+
+    /// Who is speaking down the link: the speaker, seconds since the line
+    /// began, whether its letters are still arriving, and the words.
+    pub(crate) fn voice(&self, now: f64) -> Option<(usize, f32, bool, &str)> {
+        let said = self.line.as_ref()?;
+        let age = now - said.born;
+        let typing = age * TYPING < said.text.chars().count() as f64;
+        (age <= said.hold).then_some((said.speaker, age as f32, typing, said.text.as_str()))
     }
 
     /// The line on screen, for tests and the playtest state.
@@ -193,6 +203,15 @@ impl Presence {
             _ => None,
         };
         if ask {
+            if !self.greeted {
+                // The first word is the visitor's. Tanny says hello, and
+                // from here on speaks up now and then.
+                self.greeted = true;
+                self.on = true;
+                self.say(now, tanny, voice::greeting(feed, tanny), false);
+                self.quiet_until = now + 12.;
+                return;
+            }
             let (speaker, fact) = self.answer(feed, tanny, subject);
             self.say(now, speaker, fact, false);
             return;
@@ -216,11 +235,6 @@ impl Presence {
             return;
         }
         if !self.greeted {
-            if now > 1.5 {
-                self.greeted = true;
-                self.say(now, tanny, voice::greeting(feed, tanny), film);
-                self.quiet_until = now + 12.;
-            }
             return;
         }
         if now < self.quiet_until || driving {
@@ -253,23 +267,39 @@ impl Presence {
 }
 
 /// A raven's head in a few strokes: hooked beak to the left, three feathers
-/// swept back, one eye.
-fn raven(p: &egui::Painter, at: egui::Pos2, size: f32, colour: egui::Color32) {
+/// swept back, one eye. `open` drops the lower beak (0 to 1) and lifts the
+/// crest; `lit` is the visor display's eye, dark when the display is off.
+fn raven(p: &egui::Painter, at: egui::Pos2, size: f32, colour: egui::Color32, open: f32, lit: Option<egui::Color32>) {
     let q = |x: f32, y: f32| at + egui::vec2(x, y) * size;
     // Skull, then the heavy beak with its hook turned down.
     p.circle_filled(q(0.50, 0.52), size * 0.27, colour);
     p.add(egui::Shape::convex_polygon(
-        vec![q(0.34, 0.30), q(0.08, 0.50), q(0.0, 0.74), q(0.12, 0.66), q(0.36, 0.70)],
+        vec![q(0.34, 0.30), q(0.08, 0.50), q(0.0, 0.70), q(0.12, 0.62), q(0.36, 0.62)],
+        colour,
+        egui::Stroke::NONE,
+    ));
+    // The lower beak, hinged under the eye.
+    let drop = 0.03 + 0.15 * open;
+    p.add(egui::Shape::convex_polygon(
+        vec![q(0.40, 0.64), q(0.13, 0.66 + drop), q(0.40, 0.78)],
         colour,
         egui::Stroke::NONE,
     ));
     // Feathers: tapered blades swept up and back from the crown.
     for (base, tip) in [((0.56, 0.30), (1.0, 0.0)), ((0.68, 0.40), (1.08, 0.26)), ((0.72, 0.56), (1.02, 0.54))] {
-        let (b, t) = (q(base.0, base.1), q(tip.0, tip.1));
+        let (b, t) = (q(base.0, base.1), q(tip.0 - 0.1 * open, tip.1 - 0.12 * open));
         let across = (t - b).normalized().rot90() * size * 0.075;
         p.add(egui::Shape::convex_polygon(vec![b - across, b + across, t], colour, egui::Stroke::NONE));
     }
-    p.circle_filled(q(0.40, 0.46), (size * 0.065).max(1.2), theme::NIGHT);
+    match lit {
+        Some(glow) => {
+            p.circle_filled(q(0.42, 0.46), (size * 0.1).max(1.8), theme::NIGHT);
+            p.circle_stroke(q(0.42, 0.46), (size * 0.075).max(1.4), egui::Stroke::new((size * 0.035).max(1.), glow));
+        }
+        None => {
+            p.circle_filled(q(0.40, 0.46), (size * 0.065).max(1.2), theme::NIGHT);
+        }
+    }
 }
 
 pub(crate) fn speak(
@@ -335,7 +365,11 @@ pub(crate) fn speak(
                         ui.set_width(width);
                         ui.horizontal(|ui| {
                             let (mark, _) = ui.allocate_exact_size(egui::vec2(28., 24.), egui::Sense::hover());
-                            raven(ui.painter(), mark.min, 24., theme::GLASS);
+                            // The mark speaks with the line: beak working while
+                            // the letters arrive, the display's eye lit.
+                            let arriving = typed.chars().count() < whole.chars().count();
+                            let open = if arriving { (now * 13.).sin().abs() as f32 } else { 0. };
+                            raven(ui.painter(), mark.min, 24., theme::GLASS, open, Some(theme::LAMP));
                             let name = feed.data.people[speaker].name.as_str();
                             ui.label(egui::RichText::new(name).size(15.).color(theme::GLASS).strong());
                             ui.label(egui::RichText::new("on the line").size(13.).color(theme::FADED));
@@ -359,7 +393,7 @@ pub(crate) fn speak(
                         presence.line = None;
                     }
                 }
-                None if !film && !driving && !flight.active() => {
+                None if !driving && !flight.active() => {
                     let chip = egui::Frame::new()
                         .fill(theme::NIGHT.gamma_multiply(0.85))
                         .corner_radius(9.)
@@ -368,7 +402,7 @@ pub(crate) fn speak(
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
                                 let (mark, _) = ui.allocate_exact_size(egui::vec2(24., 20.), egui::Sense::hover());
-                                raven(ui.painter(), mark.min, 20., theme::GLASS);
+                                raven(ui.painter(), mark.min, 20., theme::GLASS, 0., None);
                                 ui.label(egui::RichText::new("Ask Tanny").size(14.).color(theme::PARCHMENT));
                                 ui.label(egui::RichText::new("Y").size(12.).color(theme::FADED));
                             });
@@ -384,6 +418,9 @@ pub(crate) fn speak(
                     response.on_hover_ui(|ui| {
                         ui.set_max_width(360.);
                         ui.label("Tanny is the Icon at the other end of your connection. Ask about whoever you are watching, or what is worth seeing.");
+                        if !presence.greeted {
+                            ui.weak("Tanny keeps quiet until you say something first.");
+                        }
                         ui.weak(if presence.on {
                             "Right-click: speak only when asked."
                         } else {
@@ -431,15 +468,24 @@ mod tests {
     }
 
     #[test]
-    fn tanny_greets_then_says_who_you_are_watching_and_answers_when_asked() {
+    fn tanny_waits_to_be_spoken_to_then_says_who_you_are_watching_and_answers_when_asked() {
         let feed = feed();
         let tanny = voice::tanny(&feed.data).expect("Tanny lives on the island");
         let mut p = Presence::default();
-        p.attend(&feed, 0.5, None, false, false, false);
-        assert!(p.current().is_none(), "nothing before the link settles");
-        p.attend(&feed, 2., None, false, false, false);
+        // Left alone, Tanny says nothing at all, however long you watch.
+        for t in [0.5, 2., 30., 120.] {
+            p.attend(&feed, t, None, false, false, false);
+            assert!(p.current().is_none(), "unasked at {t}");
+            assert!(p.voice(t).is_none());
+        }
+        // The first word is yours; the answer is a greeting.
+        p.attend(&feed, 121., None, false, false, true);
         let hello = p.current().expect("a greeting").to_owned();
         assert!(hello.contains("Tanny"), "{hello}");
+        let (speaker, _, typing, words) = p.voice(121.2).expect("Tanny is speaking");
+        assert_eq!((speaker, typing, words), (tanny, true, hello.as_str()));
+        assert!(!p.voice(121. + 10.).is_some_and(|said| said.2), "the letters have all arrived");
+        let mut p = Presence { on: true, greeted: true, ..default() };
 
         // Someone ordinary, followed for a while after the greeting clears.
         let who = (0..feed.data.people.len())

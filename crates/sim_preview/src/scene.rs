@@ -176,11 +176,7 @@ pub fn sway(
             continue;
         }
         if sunbeam {
-            tr.translation = s.home;
-            let scan = crate::activity::sunbeam_watch(&feed.data, &feed.view.poses[s.id], s.id);
-            tr.rotation =
-                Quat::from_rotation_y((now * 0.87 + phase).sin() * if scan { 0.20 } else { 0.07 })
-                    * Quat::from_rotation_x((now * 1.12 + phase).sin() * 0.027);
+            // The Sunbeam's head is turned by `sunbeam::act`.
             continue;
         }
         if dragon_tail || tail.is_some() {
@@ -2005,7 +2001,15 @@ pub fn setup(
                 }
                 free
             };
-            for piece in crate::plot::home(&lot, &mut claim) {
+            let (pieces, marks) = crate::plot::plan(&lot, &mut claim);
+            crate::yard::record(j, marks.into_iter().map(|mark| {
+                let mut at = base + q * mark.at;
+                if mark.ground {
+                    at.y = crate::terrain::surface(ground, f64::from(at.x), f64::from(at.z)) as f32;
+                }
+                crate::yard::Spot { what: mark.what, at, face: q * mark.face, seat: !mark.ground }
+            }));
+            for piece in pieces {
                 use crate::plot::Shape;
                 let mut p = base + q * piece.at;
                 if piece.ground {

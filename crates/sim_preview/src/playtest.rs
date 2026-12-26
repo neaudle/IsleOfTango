@@ -1170,16 +1170,17 @@ fn run(
             Ok(Value::Null)
         }
         Command::WatchNow => {
-            let target = crate::observer::watch_now::first(feed)
-                .ok_or("There is nothing to watch right now.")?;
-            navigation::go(
-                v,
-                feed,
-                watch,
-                crate::finder::destination(target, crate::finder::Action::Follow),
-                Source::WatchActivity,
-            );
-            Ok(json!({"target": target_id(target)}))
+            // What the game opens on: Play stories. Asked again, the next
+            // story, as the player's own Next would give.
+            if staged.is_some() || flight.active() {
+                return Err("Return to the ordinary camera first".into());
+            }
+            if watch.auto && v.quiet_ui {
+                watch.next_story();
+            } else {
+                watch.play_stories(v, feed);
+            }
+            Ok(Value::Null)
         }
         Command::Routines => {
             moved = false;

@@ -115,6 +115,9 @@ pub(crate) struct Offers<'a> {
     pub options: Vec<Plan>,
 }
 
+/// The minutes of the day a sociable Icon keeps for the village.
+const ICON_NOON: std::ops::Range<u64> = 11 * 60..13 * 60 + 40;
+
 impl Offers<'_> {
     /// Offer one option. The walk to another room costs a little, and says so.
     pub fn add(&mut self, need: Need, act: Act, to: Id, score: i32, peer: Option<Id>) -> &mut Plan {
@@ -451,7 +454,13 @@ impl Sim {
         let machine_turn = p.machine.is_some() && (hour + i as u64) % 8 < 4;
         // Savings do not weigh on a shift: money buys nothing yet that would
         // make a day off worth more than the work.
-        let shift = if machine_turn || self.on_shift(i) {
+        // A sociable Icon comes down off its post in the middle of the day,
+        // when the village is out at its dinner: the watch is a distant
+        // safety net, and company is what keeps an Icon itself.
+        let among_people = p.machine.is_some() && p.social >= 60 && ICON_NOON.contains(&(now % 1440));
+        let shift = if among_people {
+            -30
+        } else if machine_turn || self.on_shift(i) {
             90 + p.duty / 3
         } else {
             -30

@@ -412,6 +412,7 @@ pub(crate) fn spawn(
         .filter(|_| on_disk(DECK_FILE) && !skin::whole(design.key));
     // The inside of a mouth, its teeth and its tongue.
     let mouth_paint = [mat(0x4a1c26), mat(0xf6efdc), mat(0xd9707c)];
+    let sunbeam = (design.key == "tanny").then(|| crate::sunbeam::Kit::load(server, mat));
     let mut paint = |p: &Paint| match p {
         Paint::Slot(Slot::Coat) => dress.coat.clone(),
         Paint::Slot(Slot::Cloth) => dress.cloth.clone(),
@@ -533,7 +534,12 @@ pub(crate) fn spawn(
                 match piece.role {
                     // A seamless body waits for the joints of its limbs.
                     Role::Body if whole => {}
-                    Role::Body => meshes(c, pivot, spine),
+                    Role::Body => {
+                        meshes(c, pivot, spine);
+                        if let Some(kit) = &sunbeam {
+                            kit.back(c, id);
+                        }
+                    }
                     Role::Head if skinned => {
                         let mut rig = spine.unwrap();
                         rig.root = pivot;
@@ -570,7 +576,12 @@ pub(crate) fn spawn(
                         {
                             moving.insert(crate::scene::DragonTail);
                         }
-                        moving.with_children(|part| meshes(part, Vec3::ZERO, None));
+                        moving.with_children(|part| {
+                            meshes(part, Vec3::ZERO, None);
+                            if let (Some(kit), Role::Head) = (&sunbeam, piece.role) {
+                                kit.head(part, id);
+                            }
+                        });
                     }
                     Role::Leg(side) => {
                         let diagonal = if design.key == "mica" && pivot.z < 0. {

@@ -7,6 +7,7 @@ mod bedding;
 mod belongings;
 mod boat;
 mod bridge;
+mod business;
 mod cast;
 mod cast_data;
 mod chronicle;
@@ -42,6 +43,7 @@ mod kenney;
 mod landmark;
 mod school;
 mod labour;
+mod tempo;
 mod laundry;
 mod lights;
 mod navigation;
@@ -84,6 +86,7 @@ mod spirit;
 mod storage_scenes;
 mod storefront;
 mod streams;
+mod sunbeam;
 mod style;
 mod shore;
 mod surf;
@@ -103,6 +106,7 @@ mod wind_grass;
 mod work_tools;
 mod workbenches;
 mod workshop_floor;
+mod yard;
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit},
     prelude::*,
@@ -595,6 +599,7 @@ fn main() {
         .init_resource::<cast::acting::Stage>()
         .init_resource::<cast::acting::Folds>()
         .init_resource::<labour::Labours>()
+        .add_systems(First, tempo::tick)
         .init_resource::<cast::stance::Stances>()
         .init_resource::<smoke::Chimneys>()
         // Capture runs neither read nor write the bookmarks file, so they stay
@@ -821,6 +826,7 @@ fn main() {
                 show_activity.after(animate),
                 bedding::tuck.after(animate),
                 (scene::sway, cast::skin::spine::pose).after(animate),
+                (sunbeam::kindle, sunbeam::act.after(scene::sway)),
                 tumble::apply
                     .after(animate)
                     .after(scene::sway)
@@ -1943,8 +1949,30 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         }
         let t = i.min(j) as f32 * 1.13;
         // Far enough that two snouts, two pairs of big feet and a step
-        // taken in anger all fit between them.
-        return (lead + Vec3::new(t.cos(), 0., t.sin()) * 1.0, None, false);
+        // taken in anger all fit between them. The side is theirs, turned
+        // only as far as it takes to stand on clear floor and not inside
+        // a neighbour who was there before the talk began.
+        let others: Vec<Vec3> = f
+            .poses
+            .iter()
+            .enumerate()
+            .filter(|&(k, b)| {
+                k != i && k != j && b.room == a.room && b.start <= a.start && b.act != Act::Travel
+            })
+            .map(|(k, _)| spot(k))
+            .collect();
+        let stand = |turn: f32| lead + Vec3::new((t + turn).cos(), 0., (t + turn).sin()) * 1.0;
+        let floor = screening::clear_floor(d, a.room);
+        let clear = |at: Vec3| {
+            floor(at)
+                && others.iter().all(|other| other.distance_squared(at) > 0.85 * 0.85)
+        };
+        let at = (0..7)
+            .flat_map(|k| [k as f32 * 0.45, -(k as f32) * 0.45])
+            .map(stand)
+            .find(|&at| clear(at))
+            .unwrap_or_else(|| stand(0.));
+        return (at, None, false);
     }
     (spot(i), None, false)
 }
@@ -2021,7 +2049,7 @@ fn animate(
     >,
 ) {
     let d = &feed.data;
-    let now = feed.view.visual_time() as f32;
+    let now = tempo::beat();
     let framed_room = room_cutaway::framed_room(d, &v, &feed.view.poses);
     poses.clear();
     poses.extend((0..feed.view.poses.len()).map(|i| sample_pose(&feed, i)));
@@ -2197,7 +2225,8 @@ fn animate(
         let on_bedroll = camped == Some(camp::Posture::Lie);
         let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
-        let bench = !walking && (hall_yard::seat(d, a) || icon_places::seated(&feed, i));
+        let bench = !walking
+            && (hall_yard::seat(d, a) || icon_places::seated(&feed, i) || yard::seated(&feed, i));
         let yaw = if on_bedroll && let Some(h) = heading {
             (std::f64::consts::FRAC_PI_2 - h) as f32
         } else if lying {
@@ -2528,7 +2557,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
-            _ if hall_yard::seat(d, a) || icon_places::seated(&feed, l.0) => -1.32,
+            _ if hall_yard::seat(d, a) || icon_places::seated(&feed, l.0) || yard::seated(&feed, l.0) => -1.32,
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,

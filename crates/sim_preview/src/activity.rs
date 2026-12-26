@@ -273,6 +273,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::cords::stand(feed, i) {
         return Some(at);
     }
+    // And whatever else a dry day takes out to the step and the yard.
+    if let Some(at) = crate::yard::stand(feed, i) {
+        return Some(at);
+    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)
@@ -730,6 +734,9 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
     if a.chisel_lesson.is_some_and(|lesson| !lesson.working()) {
         return -0.25;
     }
+    if let Some(arm) = crate::yard::arm(a, phase, side).filter(|_| crate::yard::outdoors(d, a)) {
+        return arm;
+    }
     match a.act {
         Act::Work | Act::Assist => match (tool, right) {
             (Some(Kind::Hammer), true) => -1.1 + 0.6 * (phase * 7.).sin().max(-0.4),
@@ -1044,7 +1051,7 @@ pub fn swing(
     labours: Res<crate::labour::Labours>,
 ) {
     let d = &feed.data;
-    let now = feed.view.visual_time() as f32;
+    let now = crate::tempo::beat();
     let ctx = contexts.ctx_mut().ok();
     let ease = (time.delta_secs() * TALK_EASE).min(1.);
     let wash_motion = crate::laundry::motion(&feed.view);
@@ -1173,8 +1180,46 @@ pub fn swing(
                         crate::cast::acting::pose(cue, *i, phase)
                             .arm(*side, crate::cast::acting::hand(*i))
                     });
+                    // A listener with nothing to answer in the arms, or
+                    // someone saying a plain thing with the other hand,
+                    // stands the way they always stand (`business`).
+                    let hand = crate::cast::acting::hand(*i);
+                    if (!speaking || *side < 0.)
+                        && acted.is_none_or(|limb| limb == crate::cast::acting::Limb::REST)
+                        && crate::business::idle(&feed, *i)
+                    {
+                        let hearing = stage.cue(*i).filter(|_| !speaking).map(|cue| (cue.tone, cue.age));
+                        let habit = crate::business::limb(
+                            *i, *side, hand, now, crate::business::cold(&feed, a), hearing, None,
+                        );
+                        // Speaking, one hand marks the words and the other
+                        // stays where the habit had it only if it is low.
+                        acted = habit.filter(|limb| !speaking || limb.raise > -0.6).or(acted);
+                    }
                     turn = talk_sweep(speaking, *side > 0., phase);
                     talk_arm(speaking, *side > 0., phase)
+                }
+                None if !w && crate::business::idle(&feed, *i) => {
+                    eased = true;
+                    let hand = crate::cast::acting::hand(*i);
+                    let phase = now + *i as f32 * 0.37;
+                    // A talk nobody is reading goes on all the same: one
+                    // of the two has the word for a few seconds, then the
+                    // other, and whoever listens stands as they do.
+                    let speaking = a.act == Act::Talk
+                        && a.partner.is_some_and(|j| {
+                            let turn = ((now / 4.6) as usize + (*i).min(j)) % 2 == 0;
+                            turn == (*i < j)
+                        });
+                    if speaking {
+                        turn = talk_sweep(true, *side > 0., phase);
+                        talk_arm(true, *side > 0., phase)
+                    } else {
+                        acted = crate::business::limb(
+                            *i, *side, hand, now, crate::business::cold(&feed, a), None, None,
+                        );
+                        idle_arm(phase, *side)
+                    }
                 }
                 None => arm(d, a, *i, *side, w, now),
             }

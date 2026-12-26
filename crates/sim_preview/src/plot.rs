@@ -207,8 +207,47 @@ fn roof_finish(roofing: u32, wear: f32) -> Option<(Finish, f32)> {
 /// Plans one home. `claim(at, radius, keep)` answers whether a circle of yard
 /// in room-local x and z is free of roads, water, other buildings and
 /// neighbours' things; with `keep` it also takes the ground.
+#[cfg(test)]
 pub fn home(lot: &Lot, claim: &mut dyn FnMut(Vec2, f32, bool) -> bool) -> Vec<Piece> {
+    plan(lot, claim).0
+}
+
+/// What a place in a plot is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Use {
+    /// The bench by the door.
+    Bench,
+    /// A box by the step, kept there to sit on.
+    Box,
+    /// The path before the step.
+    Path,
+    /// The washing line.
+    Line,
+    Rack,
+    Skiff,
+    Pots,
+    Shed,
+    Drums,
+}
+
+/// Somewhere in a plot a person can be. `at` is room-local like a piece: a
+/// seat's top above the floor origin, or a standing place on the ground
+/// (`ground`). `face` is the way they look from there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub what: Use,
+    pub at: Vec3,
+    pub face: Vec3,
+    pub ground: bool,
+}
+
+/// Top of a door bench and of a sitting box above the floor origin.
+pub const SEAT: f32 = 0.55;
+
+/// `home`, and the places in it where its people can be found out of doors.
+pub fn plan(lot: &Lot, claim: &mut dyn FnMut(Vec2, f32, bool) -> bool) -> (Vec<Piece>, Vec<Mark>) {
     let mut out = vec![];
+    let mut marks = vec![];
     let s = seed(lot.key);
     let (w, l, h) = (lot.w, lot.l, lot.h);
     let walls = Some((lot.walling, lot.wear));
@@ -378,17 +417,50 @@ pub fn home(lot: &Lot, claim: &mut dyn FnMut(Vec2, f32, bool) -> bool) -> Vec<Pi
             }
         }
         // A backless bench by the door, for boots and for sitting out.
+        let side = if roll(s, 3) < 0.5 { -1. } else { 1. };
+        let (across, reach) = entry_size(lot.key);
+        let mut seats = 0;
         if roll(s, 2) < 0.55 {
-            let side = if roll(s, 3) < 0.5 { -1. } else { 1. };
-            let x = o + side * (entry_size(lot.key).0 / 2. + 1.7);
+            let x = o + side * (across / 2. + 1.7);
             if x.abs() < w / 2. - 1.4 {
-                kit.wall = true;
-                kit.cube(TIMBER, [x, 0.5, z0 + 0.5], [2.1, 0.1, 0.5]);
+                // The bench stays when the wall is cut away: someone may be on it.
+                kit.wall = false;
+                kit.cube(TIMBER, [x, SEAT - 0.05, z0 + 0.5], [2.1, 0.1, 0.5]);
                 for end in [-0.8, 0.8] {
                     kit.cube(0x655542, [x + end, 0.25, z0 + 0.5], [0.12, 0.5, 0.44]);
                 }
+                for seat in [-0.5, 0.5] {
+                    marks.push(Mark {
+                        what: Use::Bench,
+                        at: Vec3::new(x + seat, SEAT, z0 + 0.5),
+                        face: Vec3::Z,
+                        ground: false,
+                    });
+                    seats += 1;
+                }
             }
         }
+        // Where there is no bench, a fish box stands by the step: somewhere
+        // to pull boots on, and to sit out on a dry day.
+        if seats == 0 {
+            let x = o - side * (across / 2. + 0.55);
+            let z = z0 + reach - 0.1;
+            kit.wall = false;
+            kit.cube(pick(s, 70, &[0x6f6252, 0x54708a, 0x8a6a4a]), [x, SEAT / 2., z], [0.62, SEAT, 0.46]);
+            kit.cube(0x3f3a35, [x, SEAT - 0.12, z], [0.66, 0.05, 0.5]);
+            marks.push(Mark {
+                what: Use::Box,
+                at: Vec3::new(x, SEAT, z),
+                face: Vec3::Z,
+                ground: false,
+            });
+        }
+        marks.push(Mark {
+            what: Use::Path,
+            at: Vec3::new(o + 0.3, 0., z0 + reach + 1.5),
+            face: Vec3::Z,
+            ground: true,
+        });
     }
     kit.wall = true;
     kit.roof = false;
@@ -713,8 +785,26 @@ pub fn home(lot: &Lot, claim: &mut dyn FnMut(Vec2, f32, bool) -> bool) -> Vec<Pi
             6 => drums(&mut kit, t),
             _ => tank(&mut kit, t),
         }
+        // Where someone seeing to it stands, and the way they face it.
+        let stand = match thing {
+            0 => Some((Use::Shed, [-0.6, 2.7], -Vec3::Z)),
+            1 => Some((Use::Rack, [0.5, 1.15], -Vec3::Z)),
+            2 => Some((Use::Skiff, [1.45, 0.4], -Vec3::X)),
+            3 => Some((Use::Line, [-0.8, 1.05], -Vec3::Z)),
+            4 => Some((Use::Pots, [-0.2, 2.1], -Vec3::Z)),
+            6 => Some((Use::Drums, [1.5, -1.0], -Vec3::X)),
+            _ => None,
+        };
+        if let Some((what, [x, z], face)) = stand {
+            marks.push(Mark {
+                what,
+                at: kit.origin + kit.yaw * Vec3::new(x, 0., z),
+                face: kit.yaw * face,
+                ground: true,
+            });
+        }
     }
-    out
+    (out, marks)
 }
 
 fn shed(kit: &mut Kit, t: u32, lot: &Lot) {
