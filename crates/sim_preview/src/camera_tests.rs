@@ -159,3 +159,32 @@ fn park_delivery_bot_and_resume_the_story() {
     step(&mut world, KeyCode::KeyV, 0.);
     assert_eq!(parked, world.resource::<View>().focus);
 }
+
+/// The tour's shots of single residents are film shots: low, and close
+/// enough that the person is a good part of the picture's height.
+#[test]
+fn stories_frame_people_close() {
+    let feed = Feed::at(42, 740);
+    let mut view = View { cut: true, quiet_ui: true, ..default() };
+    let mut watch = Watch::default();
+    watch.auto = true;
+    let mut people = 0;
+    for shot in 0..12 {
+        watch.direct(f64::from(shot) * 10., &feed, &mut view);
+        if let Some(who) = watch.story_person()
+            && watch.subtitle().is_none()
+            && feed.view.poses[who].voyage.is_none()
+            && feed.fleet.passenger(who).is_none()
+        {
+            people += 1;
+            let tall = if feed.data.people[who].machine.is_some() { 2.4 } else { 1. };
+            assert!(view.zoom <= 6. * tall, "shot {shot} is {} m tall", view.zoom);
+            assert!(view.tilt < 0.6, "shot {shot} looks down at {}", view.tilt);
+            assert!(view.yaw.is_finite());
+            // They are inside the picture, not beside it.
+            assert!(view.aim.distance(location(&feed, who)) < view.zoom);
+        }
+        watch.next_story();
+    }
+    assert!(people > 0, "no single resident came up in twelve stories");
+}

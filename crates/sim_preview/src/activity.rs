@@ -1408,7 +1408,7 @@ pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
             .iter()
             .filter(|b| b.room == a.room && b.stove_rest)
             .count();
-        let &[x, z] = sim_core::thermal::STOVE_SEATS.get(rank)?;
+        let &[x, z] = sim_core::Room::stove_seats(r.width, r.depth).get(rank)?;
         let [sx, sz] = sim_core::Room::stove_anchor(r.width, r.depth);
         (
             Vec2::new(sx as f32, sz as f32),

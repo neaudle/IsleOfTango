@@ -269,7 +269,7 @@ impl Content {
             format!("y {y} reaches the door approach; foot must stay at or behind {approach}")
         } else if let Some(other) = r.beds[..slot]
             .iter()
-            .position(|[other, _]| (x - other).abs() < 2.)
+            .position(|[other, row]| (x - other).abs() < 2. && (y - row).abs() < 3.4)
         {
             format!("overlaps bed {other}")
         } else {
@@ -309,6 +309,21 @@ impl Content {
             let [x, y] = r.beds[slot];
             let link = &links[room];
             let mut points = vec![link.anchor];
+            if r.is_hut() {
+                // Down the middle of the hut, through the partition's
+                // doorway, and along the feet of the bed's own row.
+                let screen = Room::hut_partition(r.depth);
+                let row = y + 1.5;
+                points.push(r.local(link.yaw, 0., screen));
+                if row < screen - 1. && x != 0. {
+                    // Between the front row's two beds to the row behind.
+                    points.push(r.local(link.yaw, 0., row));
+                }
+                points.push(r.local(link.yaw, x, row));
+                points.push(r.local(link.yaw, x, y + 1.3));
+                beds[p.id] = Some((room, slot, Leg::new(points)));
+                continue;
+            }
             // Across the room to the bed's own aisle: behind the stairs in
             // a loft, and in a cottage between the beds' feet and the table.
             let aisle = if r.z > 0. {

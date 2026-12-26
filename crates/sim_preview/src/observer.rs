@@ -13,6 +13,7 @@ pub(crate) mod chronicle;
 mod director;
 mod exchange;
 mod home_routine;
+pub(crate) mod lens;
 pub(crate) mod news;
 pub(crate) mod power_story;
 mod shot;

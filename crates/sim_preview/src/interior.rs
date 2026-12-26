@@ -91,7 +91,13 @@ pub struct Wall {
     door: Option<(f32, f32)>,
     pub authored_window: bool,
     partition: bool,
+    /// The band of service paint a lived-in hut still wears below its
+    /// windows, under the household's own limewash.
+    dado: Option<u32>,
 }
+
+/// Paint the services left on a hut's walls: sage, grey-blue, drab, oxide.
+const DADOS: [u32; 4] = [0x7f9279, 0x7c8d99, 0xa8935f, 0x9a6a55];
 
 pub(crate) fn light_cottage_annex(key: &str) -> bool {
     matches!(key, "light-cottage-bedroom" | "light-cottage-bathroom")
@@ -122,6 +128,12 @@ pub fn walls(d: &Content, j: usize) -> [Wall; 4] {
             length: length as f32,
             role: Role::of(d, j),
             authored_window: false,
+            dado: (Role::of(d, j) == Role::Home && r.is_hut()).then(|| {
+                let pick = r.building.bytes().fold(5_u32, |hash, byte| {
+                    hash.wrapping_mul(33).wrapping_add(u32::from(byte))
+                });
+                DADOS[pick as usize % DADOS.len()]
+            }),
             partition: (light_cottage_annex(&r.key) && i == 0)
                 || (r.key == "light-cottage-bathroom" && i == 3),
             door: (i == 0 && gap > 0.).then_some((r.door_x as f32, gap)),
@@ -233,6 +245,10 @@ impl Wall {
             wall.add(0x67655f, x, 0.26, 0.22, w, 0.52, 0.12);
             wall.add(LIMEWASH, x, h / 2., -0.16, w, h, 0.08);
             wall.add(0x897c68, x, 0.32, -0.23, w, 0.34, 0.07);
+            if let Some(dado) = self.dado {
+                wall.add(dado, x, 0.79, -0.205, w, 0.6, 0.02);
+                wall.add(0x4b5148, x, 1.105, -0.21, w, 0.05, 0.03);
+            }
             wall.add(WALL_CAP, x, h, -0.01, w, 0.14, 0.52);
         }
         for (x, w) in self.windows() {
