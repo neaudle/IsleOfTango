@@ -278,6 +278,16 @@ A resident's own thing (spectacles, a field roll) that was on them for three str
 
 Each day's doings of a named thing are a **Legends** story in the Chronicle. Find lists the mug by name; its page gives where it is now, everything said of it, and the several versions of why it is called that. Tanny mentions it when it has just been blamed or moved, with **Show me**.
 
+### A corner made over for someone
+
+Every so often a resident decides, without telling anyone, to make something of a bit of rough ground nobody uses: the far end of a strand, the back of the hill path, a corner of the ridge. They do it for one person they are close to (a partner, a parent or grown child, a friend), on ground that person already spends time at when there is such a place, otherwise near their home.
+
+It takes four visits on four different dry days, each most of an hour, and you can watch each one. A thicket of rough growth stands there first. The first visit cuts it to the ground and stacks the cuttings. The second beds flat stones in a patch of bare earth. The third sets a plank across two stones for a seat with no back. The fourth adds one thing chosen from what the other person likes doing: a forked stick for a rod, a seed tin on a post, a slab at elbow height, a tub of earth, a second lower seat, a low wall on the weather side and so on. Nothing happens in rain, in the dark or while snow lies.
+
+When it is finished the maker tells the other only to go and look, and will not say why. The other walks out alone. Some sit down and stay; some look for a while and go back to where the people are, and then the maker is the one who sits there. Later the two exchange a line about it. Whoever the seat turned out to belong to goes back to sit on fine days. Someone who took to the seat and has sat there a few times leaves a small thing on the maker's end of the plank (a white shell, a knot of blue cord), and the maker finds it on their next visit and leaves it where it lies.
+
+Nothing announces any of this while it is going on: the beginning, the telling and the answer are not in the news. The work, the finding and the thing left behind are. Each corner is one **Places** story in the Chronicle, whose headline changes as it goes, from "Somebody is clearing…" to whose seat it became. There are at most four corners in a town, and a town begins a new one no more often than every twelve days.
+
 ### Growing families
 
 A couple who share a home with a spare bed can decide to raise a child. Look for **New residents** in the Chronicle. Both parents stay with the newborn on the first night. After that, one can take the evening turn while the other gets time to themselves. A housemate may save the last helping for a hungry parent on duty. If the larder is bare, a friend in the room can give them a spare portion instead.

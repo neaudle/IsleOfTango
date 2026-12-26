@@ -277,6 +277,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::yard::stand(feed, i) {
         return Some(at);
     }
+    // Or out to a corner somebody is making over, or has.
+    if let Some(at) = crate::nook::station(feed, i) {
+        return Some(at);
+    }
     let recipe_at_stove = |pose: &Pose| {
         pose.chore
             .is_some_and(|k| d.chores[k].key == sim_core::plate::BERRY_RYE_RECIPE)

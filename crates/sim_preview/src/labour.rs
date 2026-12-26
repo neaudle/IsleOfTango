@@ -189,6 +189,9 @@ fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     {
         return None;
     }
+    if a.nook.is_some() {
+        return crate::nook::script(a);
+    }
     if let Some(task) = a.yard.filter(|_| crate::yard::outdoors(d, a)) {
         return crate::yard::script(a.room, task);
     }

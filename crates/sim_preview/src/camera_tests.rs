@@ -80,7 +80,7 @@ fn orbit_and_zoom_inside_a_story() {
 fn orbit_after_following_a_runner() {
     use sim_core::exercise::{Exercise, active};
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-    let (minute, who) = (0..4320).step_by(5).find_map(|minute| {
+    let (minute, who) = (0..10080).step_by(5).find_map(|minute| {
         sim.advance(minute);
         (0..sim.state().data.people.len())
             .find(|&i| {
@@ -88,7 +88,7 @@ fn orbit_after_following_a_runner() {
                 active(agent) == Some(Exercise::Run) && agent.end > minute + 1
             })
             .map(|who| (minute, who))
-    }).expect("a ridge run in the first three days");
+    }).expect("a ridge run in the first week");
     let feed = Feed::from_sim(42, sim, minute);
     let mut view = View::default();
     let mut watch = Watch::default();
