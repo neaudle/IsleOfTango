@@ -367,14 +367,29 @@ impl Grip {
 }
 
 impl Rover {
+    pub(super) fn purchase(&self, feed: &Feed, at: Vec3, load: f32) -> (Grip, f32) {
+        let soft = crate::roadbed::soft(feed, at)
+            && !crate::ramp::steel(feed, at)
+            && !self.find_floats(feed);
+        let snow = crate::snow::rover_drag(feed, at);
+        let grip = Grip::new(&feed.view.rover_kit, soft, feed.view.weather.precip, snow, load);
+        (grip, if soft { 0.8 * snow } else { snow })
+    }
+
     pub(super) fn steer(&mut self, old: Vec3, wanted: f32, acceleration: f32, dt: f32) {
-        let along = old.dot(self.heading());
-        let target = along + (wanted - along).clamp(-acceleration * dt, acceleration * dt);
-        let velocity = self.grip.steer(old, self.heading(), target, dt);
+        let velocity = self.grip.drive(old, self.heading(), wanted, acceleration, dt);
         self.set_velocity(velocity);
         if self.bumps.push.length_squared() < 1e-10 {
             self.bumps.push = Vec3::ZERO;
         }
+    }
+}
+
+impl Grip {
+    pub(super) fn drive(&self, old: Vec3, heading: Vec3, wanted: f32, acceleration: f32, dt: f32) -> Vec3 {
+        let along = old.dot(heading);
+        let target = along + (wanted - along).clamp(-acceleration * dt, acceleration * dt);
+        self.steer(old, heading, target, dt)
     }
 }
 
@@ -419,17 +434,21 @@ fn brake_before_the_bend() {
         r.start(&feed);
         r.pos = start;
         r.yaw = 0.;
-        let mut run = |keys: &str, frames: usize| {
+        let run = |r: &mut Rover, keys: &str, frames: usize| {
             for _ in 0..frames {
                 r.stage_drive(&feed, keys, 1. / 60.).unwrap();
             }
             (r.pos, r.velocity().length(), r.bumps.push.length())
         };
-        let (at, speed, _) = run("W", (seconds * 60.) as usize);
-        let (_, _, slide) = run("WA", if steer { 36 } else { 0 });
-        let (stop, rest, _) = run("B", 150);
+        let (at, speed, _) = run(&mut r, "W", (seconds * 60.) as usize);
+        let (_, _, slide) = run(&mut r, "WA", if steer { 36 } else { 0 });
+        let predicted = r.runout(&feed).expect("moving stop estimate").end;
+        let (stop, rest, _) = run(&mut r, "B", 150);
         let distance = (stop - at).xz().length();
         eprintln!("wet {wet} steer {steer} approach {speed:.2} m/s skid {slide:.2} m/s stop {distance:.2} m");
+        eprintln!("stop error {:.3} m", predicted.distance(stop));
+        assert!(predicted.distance(stop) < 0.15);
+        assert!(r.runout(&feed).is_none());
         assert!(rest < 0.01);
         (speed, slide, distance)
     };
@@ -457,8 +476,22 @@ fn brake_before_the_bend() {
         let mut airborne = false;
         let mut impact = false;
         let mut braking = false;
-        for _ in 0..270 {
-            braking |= start.z - r.pos.z >= brake_at;
+        let mut first = None;
+        for frame in 0..270 {
+            if first.is_none() && let Some(stop) = r.runout(&feed)
+                && stop.alert().is_some_and(|t| t.starts_with("Wall"))
+            {
+                if brake_at == 0. {
+                    let camera = r.chase_view(&feed, true, 0.);
+                    braking::check_warning(&r, &feed, camera);
+                }
+                eprintln!("first warning at {:.2} m, frame {frame}", start.z - r.pos.z);
+                first = Some(frame);
+            }
+            if brake_at == 0. && first.is_some_and(|f| frame >= f + 30) {
+                braking = true;
+            }
+            braking |= brake_at > 0. && start.z - r.pos.z >= brake_at;
             r.stage_drive(&feed, if braking { "B" } else { "W" }, 1. / 60.).unwrap();
             airborne |= r.hand.fall.is_some();
             impact |= r.blocked;
@@ -471,4 +504,6 @@ fn brake_before_the_bend() {
     assert_eq!(yard(false, 4.48), (false, false));
     assert_eq!(yard(true, 2.2), (false, false));
     assert_eq!(yard(true, 4.48), (true, true));
+    // Give the driver half a second after seeing the warning.
+    assert_eq!(yard(true, 0.), (false, false));
 }

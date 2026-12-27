@@ -4,7 +4,7 @@ use crate::theme;
 use egui::{Align2, FontId, Stroke, pos2, vec2};
 
 impl Rover {
-    fn instruction(&self, feed: &Feed, distance: f32, angle: f32) -> String {
+    fn instruction(&self, feed: &Feed, distance: f32, angle: f32, forecast: Option<&braking::Runout>) -> String {
         let f = &feed.view;
         let stop = f.salt_stops[self.stop];
         let dropped = self.spill.is_some();
@@ -89,12 +89,18 @@ impl Rover {
         if self.blocked {
             return "Blocked · reverse or turn".into();
         }
-        // Allow a little reaction time before braking on the current surface.
+        let run = forecast.map_or_else(
+            || speed * speed / (2. * self.grip.acceleration.max(2.)),
+            |stop| stop.metres,
+        );
         if self.speed > 0.
             && angle.abs() < 30.
-            && distance < REACH + speed * 0.25 + speed * speed / (2. * self.grip.acceleration.max(2.))
+            && distance < REACH + speed * 0.4 + run
         {
             return "Slow down · Space to brake".into();
+        }
+        if let Some(stop) = forecast && stop.metres >= 0.55 {
+            return format!("Space to brake   ·   Stop in {:.1} m", stop.metres);
         }
         if self.overview { "Gold circle: your stop   ·   M closes the map" } else { "Follow the arrow to the gold circle" }.into()
     }
@@ -146,10 +152,13 @@ impl Rover {
             p.layout(why, FontId::proportional(14.5), theme::FADED, (area.width() - 28.).min(620.))
         });
         let why_size = why.as_ref().map_or(egui::Vec2::ZERO, |w| w.size() + vec2(0., 5.));
+        let forecast = if self.overview { None } else { self.runout(feed) };
+        let alert = forecast.as_ref().and_then(braking::Runout::alert);
+        let ink = forecast.as_ref().filter(|_| alert.is_some()).map_or(theme::LAMP, braking::Runout::ink);
         let action = p.layout(
-            self.instruction(feed, distance, angle),
+            alert.unwrap_or_else(|| self.instruction(feed, distance, angle, forecast.as_ref())),
             FontId::proportional(21.),
-            theme::LAMP,
+            ink,
             area.width() - 28.,
         );
         let size = vec2(
@@ -188,6 +197,9 @@ impl Rover {
 
         let mut free = area;
         free.min.y = card.bottom() + 8.;
+        if let Some(stop) = forecast {
+            stop.paint(&p.with_clip_rect(free), &project);
+        }
         let chart = self.chart(&p, feed, free);
         // The board takes the right edge, clear of the plan and the road ahead.
         let _ = chart;

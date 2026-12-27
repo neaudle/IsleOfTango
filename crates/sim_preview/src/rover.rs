@@ -12,6 +12,7 @@ mod air;
 mod alone;
 mod gestures;
 mod board;
+mod braking;
 mod body;
 mod calls;
 mod camera;
@@ -108,6 +109,7 @@ pub struct Rover {
     blocked: bool,
     slipping: bool,
     grip: traction::Grip,
+    motor_target: f32,
     body: Quat,
     spill: Option<Vec3>,
     shift: Vec3,
@@ -238,7 +240,12 @@ impl Rover {
     fn clear(&self, p: Vec3) -> bool {
         p.y > water::LEVEL + 0.1
             && !self.walls.iter().any(|f| {
-                let q = Quat::from_rotation_y(-f.yaw) * (p - f.centre);
+                // Reject distant buildings before rotating into each doorway's frame.
+                let delta = p - f.centre;
+                if delta.x.abs().max(delta.z.abs()) > f.half.x + f.half.y + 1.2 {
+                    return false;
+                }
+                let q = Quat::from_rotation_y(-f.yaw) * delta;
                 q.x.abs() < f.half.x + 0.6 && q.z.abs() < f.half.y + 0.6
             })
     }
@@ -261,14 +268,9 @@ impl Rover {
         // Every bag on top is more for the motor to shift.
         let top = top * (1. - 0.04 * self.pile_up(feed) as f32);
         // Gravel rolls easily; open turf drags at the wheels.
-        let soft = crate::roadbed::soft(feed, self.pos)
-            && !crate::ramp::steel(feed, self.pos)
-            && !self.find_floats(feed);
-        let top = if soft { top * 0.8 } else { top };
-        // Lying snow drags at the wheels anywhere nobody has dug.
-        let snow = crate::snow::rover_drag(feed, self.pos);
-        let top = top * snow;
-        self.grip = traction::Grip::new(&feed.view.rover_kit, soft, feed.view.weather.precip, snow, load);
+        let (grip, drag) = self.purchase(feed, self.pos, load);
+        let top = top * drag;
+        self.grip = grip;
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         self.stopping = brake || throttle * self.speed < -0.2;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
@@ -279,6 +281,7 @@ impl Rover {
         } else {
             h.pick_up
         };
+        self.motor_target = wanted;
         self.steer(old_velocity, wanted, acceleration, dt);
         let step = self.velocity() * dt;
         let next = ground(feed, self.pos + step);
