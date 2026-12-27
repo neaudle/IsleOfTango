@@ -9,7 +9,7 @@ use sim_core::{
     Act, Content, Id,
     field_game::{
         FieldGame, FieldPhase, SIDES, VENUE,
-        play::{self, Happening, MINUTE, Play, Stage, Strike},
+        play::{self, Habit, Happening, How, MINUTE, Play, Stage, Strike},
     },
 };
 use std::sync::Mutex;
@@ -51,6 +51,9 @@ struct Stepped {
 static STEPPED: Mutex<Option<Stepped>> = Mutex::new(None);
 /// Ticks a still is taken past its minute (`rehearse.txt`, `pitch=SECONDS`):
 /// a frozen capture otherwise only ever sees the pitch on the minute.
+/// Anyone knocked over in the second and a half before it is shown going
+/// down; `sim_core`'s ignored `field_game::tests::where_to_look` lists the
+/// minutes and seconds of trips, tails and fouls.
 static AHEAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 pub fn ahead(seconds: f32) {
@@ -86,7 +89,8 @@ fn seen<R>(feed: &Feed, game: &FieldGame, f: impl FnOnce(&Play, &Play, f32) -> R
         c.before = c.now;
         c.now.step();
         let tick = c.now.tick;
-        let fresh = c.now.men.iter().enumerate().filter(|(_, m)| m.on && m.hit.0 == tick);
+        // Stepping a long way at once (a staged still), only what has just happened.
+        let fresh = c.now.men.iter().enumerate().filter(|(_, m)| m.on && m.hit.0 == tick && tick + 45 > target);
         if let Ok(mut knocks) = KNOCKS.lock() {
             knocks.extend(fresh.map(|(slot, m)| (slot, Vec2::new(m.hit.1.x, m.hit.1.z))));
         }
@@ -185,6 +189,43 @@ pub(crate) fn kick(feed: &Feed, who: Id) -> Option<Kick> {
     seen(feed, &game, |_, now, blend| Kick::of(&now.men[slot], blend))
 }
 
+/// How far the hips have thrown this player's tail off its line, radians
+/// about the upright in the figure's own frame (positive is to the left).
+pub fn lash(feed: &Feed, who: Id) -> f32 {
+    let Some((game, slot)) = player(&feed.view, who) else { return 0. };
+    seen(feed, &game, |before, now, blend| {
+        let (a, b) = (before.lash(slot), now.lash(slot));
+        let turn = b - a;
+        // A heading grows from x toward z, the other way from a turn about the upright.
+        -(a + turn.sin().atan2(turn.cos()) * blend).clamp(-1.5, 1.5) * 0.8
+    })
+}
+
+/// The shoulders go the way the ball is not going.
+pub fn lean(feed: &Feed, who: Id) -> Option<f32> {
+    let (game, slot) = player(&feed.view, who)?;
+    seen(feed, &game, |_, now, blend| {
+        let feint = f32::from(now.men[slot].feint);
+        (feint != 0.).then(|| {
+            let left = (feint.abs() - blend).max(0.) / 8.;
+            // In, hold, and out of it.
+            0.42 * feint.signum() * (left * (1. - left) * 4.).min(1.)
+        })
+    })
+}
+
+/// What shows of someone's game from the touchline, if anything does.
+pub fn habit(game: &FieldGame, slot: usize) -> Option<&'static str> {
+    match game.play.men[slot].ways.habit() {
+        Habit::Hog => Some("keeps the ball"),
+        Habit::Hanger => Some("waits up the pitch"),
+        Habit::Grafter => Some("chases everything"),
+        Habit::Trickster => Some("full of tricks"),
+        Habit::Clogger => Some("hard on shins"),
+        Habit::Plain => None,
+    }
+}
+
 /// Bring the palms together in the plane of the ball throughout the lift.
 pub fn throw_arm(feed: &Feed, who: Id, side: f32) -> Option<Quat> {
     let (game, slot) = player(&feed.view, who)?;
@@ -203,6 +244,20 @@ pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
         let man = &now.men[slot];
         if man.dazed > 0 {
             return None;
+        }
+        if now.appealing(slot) {
+            let shake = 0.2 * (now.tick as f32 * 0.7 + slot as f32).sin();
+            return match now.said {
+                // A paw up: mine.
+                Some((_, Happening::Given { by, owned: true, .. })) if by as usize == slot => {
+                    (side > 0.).then_some(-2.7)
+                }
+                // Both arms out at whoever will look.
+                _ => Some(-1.75 + shake * side.signum()),
+            };
+        }
+        if side > 0. && now.calling(slot) {
+            return Some(-2.55 + 0.2 * (now.tick as f32 * 0.4 + slot as f32).sin());
         }
         if side > 0. && now.asking_for_throw(slot) {
             return Some(-2.4 + 0.24 * (now.tick as f32 * 0.36).sin());
@@ -620,7 +675,7 @@ pub fn show(
     // Someone clattered goes over the way anyone pushed does. Only at a
     // pace where a fall can be watched.
     let knocks: Vec<_> = KNOCKS.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default();
-    if let Some(game) = game.filter(|_| feed.view.speed <= 4) {
+    if let Some(game) = game.filter(|_| feed.view.speed <= 4 || ahead_ticks() > 0) {
         for (slot, push) in knocks {
             let Some(who) = game.players[slot] else { continue };
             let at = crate::sample_pose(&feed, who).0;
@@ -711,11 +766,51 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
                 Some((_, Happening::Knock { down, .. })) => {
                     format!("{} is sent sprawling", name(down))
                 }
+                Some((_, Happening::Trip { down, over })) if down == over => {
+                    format!("{} trips over their own tail", name(down))
+                }
+                Some((_, Happening::Trip { down, over })) => {
+                    format!("{} goes over {}’s tail", name(down), name(over))
+                }
+                Some((_, Happening::Clobber { down, by })) => {
+                    format!("{}’s tail takes {}’s legs", name(by), name(down))
+                }
+                Some((_, Happening::Juke { by, on, down: true })) => {
+                    format!("{} sits {} down", name(by), name(on))
+                }
+                Some((_, Happening::Juke { by, on, .. })) => {
+                    format!("{} goes past {}", name(by), name(on))
+                }
+                Some((_, Happening::Foul { by, on, how })) => match how {
+                    How::Sweep => format!("{} is down · {}’s tail", name(on), name(by)),
+                    How::Barge => format!("{} is down · {} went through them", name(on), name(by)),
+                    How::Dive => format!("{} is down · arm up", name(on)),
+                },
+                Some((_, Happening::Given { side, by, how, owned, third, .. })) => {
+                    let team = SIDES[side as usize];
+                    match (how, owned, third) {
+                        (How::Dive, ..) => format!("Free kick to {team} · {} never touched them", name(by)),
+                        (_, _, true) => format!("Free kick to {team} · three fouls, {} in goal", name(by)),
+                        (_, true, _) => format!("Free kick to {team} · {} owns up", name(by)),
+                        _ => format!("Free kick to {team} · {} shouted down", name(by)),
+                    }
+                }
+                Some((_, Happening::PlayOn { on, how, .. })) => match how {
+                    How::Dive => format!("“Get up.” · nobody near {}", name(on)),
+                    _ => format!("Play on · nobody gives {} the foul", name(on)),
+                },
                 None => match (now.held, now.last, now.stage) {
                     (Some(keeper), ..) => format!("{} has it in their hands", name(keeper)),
+                    (_, _, Stage::Out { side, .. }) if now.free => {
+                        format!("{} free kick", SIDES[side as usize])
+                    }
                     (_, _, Stage::Out { side, .. }) => format!("{} ball", SIDES[side as usize]),
                     (_, Some(last), _) => {
-                        format!("{} · {}", SIDES[usize::from(now.men[last as usize].side)], name(last))
+                        let side = SIDES[usize::from(now.men[last as usize].side)];
+                        match habit(&game, last as usize) {
+                            Some(habit) => format!("{side} · {}, who {habit}", name(last)),
+                            None => format!("{side} · {}", name(last)),
+                        }
                     }
                     _ => format!("{} against {}", now.count(0), now.count(1)),
                 },

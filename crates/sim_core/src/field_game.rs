@@ -9,7 +9,7 @@ pub mod customs;
 pub mod play;
 pub mod tape;
 pub use customs::{Called, Change, Custom, Occasion};
-use play::{Happening, Legs, MINUTE, MOST, P2, Play};
+use play::{Happening, How, Legs, MINUTE, MOST, P2, Play, Ways};
 use std::fmt::Write;
 
 pub const VENUE: &str = "reach-hill-path";
@@ -68,6 +68,9 @@ pub struct FieldGame {
     pub extra: bool,
     pub play: Play,
     knocks: u8,
+    /// Trips, tails and dummies told so far this match.
+    #[serde(default)]
+    scenes: [u8; 3],
     event: u64,
     /// Who last put it in their own net, and who scored last.
     #[serde(default)]
@@ -282,6 +285,29 @@ impl Sim {
             nerve: 0.2 + gift(7003, 70),
             wind: (1. - self.get(i).fatigue as f32 / 1400.).clamp(0.35, 1.),
             left_footed: draw(seed, i, 7004) % 7 == 0,
+            ways: self.field_ways(i),
+        }
+    }
+
+    /// What kind of player this resident is: their weight and tail, and
+    /// the temper they bring from the rest of their life.
+    pub fn field_ways(&self, i: Id) -> Ways {
+        let p = &self.s.data.people[i];
+        let seed = self.s.seed;
+        let gift = |salt: u64, span: u64| (draw(seed, i, salt) % span) as f32 / 100.;
+        let share = |v: i32| (v as f32 / 100.).clamp(0., 1.);
+        let (duty, community, social) = (share(p.duty), share(p.community), share(p.social));
+        let tail = self.tail_of(i);
+        Ways {
+            mass: self.heft(i),
+            // Carried clear of the turf at a run: less of it trails than hangs.
+            tail: tail.map_or(0., |t| (t.reach * 0.75).min(1.6)),
+            tail_kg: tail.map_or(0., |t| if t.soft { t.kg * 0.3 } else { t.kg }),
+            greed: (0.7 - 0.55 * community + gift(7005, 45)).clamp(0., 1.),
+            graft: (0.1 + 0.6 * duty + gift(7006, 45)).clamp(0., 1.),
+            guile: (gift(7007, 80) + if p.likes == "football" { 0.1 } else { 0. }).min(1.),
+            bite: (0.3 - 0.25 * social + gift(7008, 65)).clamp(0., 1.),
+            honest: (0.15 + 0.35 * duty + 0.25 * community + gift(7009, 35)).clamp(0., 1.),
         }
     }
 
@@ -445,6 +471,7 @@ impl Sim {
             extra: false,
             play,
             knocks: 0,
+            scenes: [0; 3],
             event,
             own: None,
             last_scorer: None,
@@ -498,7 +525,11 @@ impl Sim {
             }
             while game.play.tick < due {
                 if let Some(h) = game.play.step() {
-                    if game.phase == FieldPhase::Play && !matches!(h, Happening::Knock { .. }) {
+                    let kept = !matches!(
+                        h,
+                        Happening::Knock { .. } | Happening::Foul { .. } | Happening::Juke { down: false, .. }
+                    );
+                    if game.phase == FieldPhase::Play && kept {
                         recording.highlights.push((game.play.tick, h));
                     }
                     seen.push(h);
@@ -620,8 +651,118 @@ impl Sim {
                 };
                 game.event = self.field_event(i, "knock", line, vec![game.event]);
             }
+            Happening::Trip { down, over } if game.scenes[0] < 2 => {
+                let (Some(i), Some(j)) = (who(down), who(over)) else { return };
+                game.scenes[0] += 1;
+                let people = &self.s.data.people;
+                let line = if i == j {
+                    format!(
+                        "{} shows the defender one way at Hill path, catches a foot in their own tail and goes down in a heap.",
+                        people[i].name
+                    )
+                } else {
+                    format!(
+                        "{} goes headlong over {}'s tail at Hill path. Nobody's fault. Play goes on.",
+                        people[i].name, people[j].name
+                    )
+                };
+                game.event = self.field_event(i, "trip", line, vec![game.event]);
+                if i != j {
+                    self.field_bond(i, j, 1, 0, 0);
+                    self.field_bond(j, i, 1, 0, 0);
+                }
+            }
+            Happening::Clobber { down, by } if game.scenes[1] < 2 => {
+                let (Some(i), Some(j)) = (who(down), who(by)) else { return };
+                game.scenes[1] += 1;
+                let people = &self.s.data.people;
+                let line = format!(
+                    "{} turns for the ball at Hill path and the tail takes {}'s legs away. {} never felt it.",
+                    people[j].name, people[i].name, people[j].name
+                );
+                game.event = self.field_event(i, "tail", line, vec![game.event]);
+                self.field_bond(i, j, 1, 0, 1);
+            }
+            Happening::Juke { by, on, down: true } if game.scenes[2] < 2 => {
+                let (Some(i), Some(j)) = (who(by), who(on)) else { return };
+                game.scenes[2] += 1;
+                let people = &self.s.data.people;
+                let line = format!(
+                    "{} shows {} one way and goes the other. {} sits down on the turf at Hill path.",
+                    people[i].name, people[j].name, people[j].name
+                );
+                game.event = self.field_event(i, "dummy", line, vec![game.event]);
+                self.edit(i).emotion = (self.get(i).emotion + 3).clamp(-1000, 1000);
+                self.edit(j).emotion = (self.get(j).emotion - 3).clamp(-1000, 1000);
+                self.field_bond(j, i, 1, 0, 1);
+            }
+            Happening::Given { side, by, on, how, owned, third } => {
+                let (Some(i), Some(j)) = (who(by), who(on)) else { return };
+                let people = &self.s.data.people;
+                let (a, b) = (people[i].name.as_str(), people[j].name.as_str());
+                let team = SIDES[side as usize];
+                let mut line = match how {
+                    How::Sweep if owned => format!(
+                        "{a} brings a tail round through {b}'s legs at Hill path and holds up a paw for it. Free kick to {team}."
+                    ),
+                    How::Sweep => format!(
+                        "{a} brings a tail round through {b}'s legs at Hill path. Enough of them saw it. Free kick to {team}."
+                    ),
+                    How::Barge if owned => format!(
+                        "{a} goes through {b} instead of the ball at Hill path, and says so. Free kick to {team}."
+                    ),
+                    How::Barge => format!(
+                        "{a} goes through {b} instead of the ball at Hill path and is shouted down. Free kick to {team}."
+                    ),
+                    How::Dive => format!(
+                        "{b} goes down at Hill path with {a} a yard away and gets the free kick. {a} cannot believe it."
+                    ),
+                };
+                if third {
+                    line += &format!(" That is three: {a} is sent to keep goal.");
+                }
+                let (kind, actor) = if how == How::Dive { ("dive", j) } else { ("foul", i) };
+                game.event = self.field_event(actor, kind, line, vec![game.event]);
+                match how {
+                    // Robbed, and knows by whom.
+                    How::Dive => self.field_bond(i, j, 1, -4, 4),
+                    _ if owned => self.field_bond(j, i, 1, 0, 0),
+                    _ => self.field_bond(j, i, 1, -2, 2),
+                }
+            }
+            Happening::PlayOn { by, on, how } => {
+                let (Some(i), Some(j)) = (who(by), who(on)) else { return };
+                let people = &self.s.data.people;
+                let (a, b) = (people[i].name.as_str(), people[j].name.as_str());
+                let (kind, line) = match how {
+                    How::Sweep => ("unpunished", format!(
+                        "{b} is on the turf at Hill path with an arm up after {a}'s tail came round. Nobody gives it. {b} gets up and remembers."
+                    )),
+                    How::Barge => ("unpunished", format!(
+                        "{b} wants a free kick at Hill path for {a}'s shoulder. Nobody gives it. {b} gets up and remembers."
+                    )),
+                    How::Dive => ("dive", format!(
+                        "{b} goes down at Hill path with nobody near and puts an arm up. \u{201c}Get up,\u{201d} says {a}."
+                    )),
+                };
+                game.event = self.field_event(j, kind, line, vec![game.event]);
+                if how == How::Dive {
+                    self.edit(j).emotion = (self.get(j).emotion - 6).clamp(-1000, 1000);
+                    self.field_bond(i, j, 1, -1, 1);
+                } else {
+                    self.field_bond(j, i, 1, -3, 4);
+                }
+            }
             _ => {}
         }
+    }
+
+    /// What one player now thinks of another for something done on the pitch.
+    fn field_bond(&mut self, i: Id, about: Id, familiar: u32, trust: i32, rivalry: i32) {
+        let bond = self.edit(i).bonds.entry(about).or_default();
+        bond.familiar += familiar;
+        bond.trust = (bond.trust + trust).clamp(-40, 40);
+        bond.rivalry = (bond.rivalry + rivalry).clamp(0, 40);
     }
 
     fn close_field(&mut self, mut game: FieldGame, phase: FieldPhase) {
@@ -830,6 +971,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// When and where bodies meet at Hill path, to aim a capture at
+    /// (`rehearse.txt`: `pitch=SECONDS` past the printed minute):
+    /// cargo test -p sim_core --lib field_game::tests::where_to_look -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn where_to_look() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        let r = &sim.s.data.rooms[sim.field_venue.unwrap()];
+        println!("pitch centre x {} z {}", r.x + 33., r.y + 16.);
+        for minute in 1..=12 * 1440 {
+            sim.advance(minute);
+            let Some(game) = sim.field_game().filter(|g| g.phase == FieldPhase::Play) else { continue };
+            let mut ahead = game.play;
+            let name = |slot: u8| {
+                let m = &game.play.men[slot as usize];
+                let p = &sim.s.data.people[game.players[slot as usize].unwrap()];
+                format!("{} ({} {:.0}kg tail {:.1} {:?})", p.name, p.age, m.ways.mass, m.ways.tail, m.ways.habit())
+            };
+            for tick in 0..MINUTE {
+                let Some(h) = ahead.step() else { continue };
+                let (a, b) = match h {
+                    Happening::Trip { down, over } => (down, over),
+                    Happening::Clobber { down, by } => (down, by),
+                    Happening::Juke { by, on, down: true } => (on, by),
+                    Happening::Foul { by, on, .. } => (on, by),
+                    Happening::Given { by, on, .. } | Happening::PlayOn { by, on, .. } => (on, by),
+                    _ => continue,
+                };
+                let at = ahead.men[a as usize].at;
+                println!(
+                    "minute {minute} (day {} {:02}:{:02}) +{:.1}s {h:?} at ({:.0}, {:.0}): {} / {}",
+                    minute / 1440, minute % 1440 / 60, minute % 60,
+                    tick as f32 / play::TICKS as f32, at.x, at.z, name(a), name(b)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_island_tells_what_bodies_did_to_each_other_and_who_holds_it_against_whom() {
+        let mut sim = Sim::new(5, VILLAGE);
+        let mut kinds = std::collections::BTreeMap::new();
+        let mut seen = 0;
+        for minute in 1..=14 * 1440 {
+            sim.advance(minute);
+            let from = seen;
+            for e in sim.s.events.iter().filter(|e| e.id >= from && e.system == OFFER) {
+                seen = e.id + 1;
+                *kinds.entry(e.kind.clone()).or_insert(0) += 1;
+            }
+        }
+        let count = |names: &[&str]| names.iter().map(|k| kinds.get(*k).copied().unwrap_or(0)).sum::<u32>();
+        assert!(count(&["trip", "tail"]) >= 2, "{kinds:?}");
+        assert!(count(&["dummy"]) >= 2, "{kinds:?}");
+        assert!(count(&["foul", "unpunished", "dive"]) >= 1, "{kinds:?}");
+        // Told sparingly: a match is not a list of falls.
+        let matches = count(&["won", "draw"]).max(1);
+        assert!(count(&["trip", "tail", "dummy"]) <= matches * 6, "{kinds:?}");
+        // Something done on the pitch is carried off it.
+        let grudges = sim.agents.iter().flat_map(|a| a.bonds.values()).filter(|b| b.rivalry > 0).count();
+        assert!(grudges > 0, "nobody holds anything against anybody");
     }
 
     #[test]

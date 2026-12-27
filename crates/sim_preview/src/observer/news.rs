@@ -144,7 +144,12 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             }
             FieldPhase::Finished => format!("played for {}", SIDES[game.side(slot)]),
             FieldPhase::Interrupted | FieldPhase::RainedOff => "had a match called off".into(),
-            FieldPhase::Play => format!("is playing for {} at Hill path", SIDES[game.side(slot)]),
+            FieldPhase::Play => match crate::field_game::habit(&game, slot) {
+                Some(habit) => {
+                    format!("is playing for {} at Hill path, and {habit}", SIDES[game.side(slot)])
+                }
+                None => format!("is playing for {} at Hill path", SIDES[game.side(slot)]),
+            },
         };
     }
     if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
@@ -520,6 +525,7 @@ fn stories_for(
             (sim_core::ring::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
+            (sim_core::field_game::OFFER, "trip" | "tail" | "dummy" | "foul" | "dive" | "unpunished") => Local,
             // What Hill path does after the whistle: a first, a change or
             // somebody dropped is news; the custom kept is for the pitch.
             (sim_core::field_game::OFFER, "rite born" | "rite changed" | "rite dropped" | "rite away") => {

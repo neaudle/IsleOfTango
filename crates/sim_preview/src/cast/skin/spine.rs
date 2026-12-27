@@ -255,6 +255,12 @@ pub(crate) fn pose(
             trunk.translation = turn * trunk.translation;
             look = look * turn.inverse();
         }
+        if let Some(lean) = crate::field_game::lean(&feed, i) {
+            // Selling a dummy: the shoulders drop to one side over the hips.
+            let tip = Quat::from_rotation_z(lean);
+            trunk.translation = spine.waist + tip * (trunk.translation - spine.waist);
+            trunk.rotation = tip * trunk.rotation;
+        }
         if let Some((kind, ears)) = spine.ears {
             let rotate = match kind {
                 super::ears::Ears::Lop => super::ears::lop_rotation,

@@ -313,7 +313,7 @@ impl Sim {
     }
 
     /// Kilograms of a resident, from what they are and how old.
-    fn heft(&self, i: Id) -> f32 {
+    pub(crate) fn heft(&self, i: Id) -> f32 {
         let d = &self.s.data;
         let p = &d.people[i];
         let frame = match d.bodies[p.body].key.as_str() {

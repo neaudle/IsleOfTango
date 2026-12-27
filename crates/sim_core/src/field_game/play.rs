@@ -7,8 +7,10 @@
 use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 
+mod contact;
 mod rite;
 mod throw_in;
+pub use contact::{Claim, Habit, How, IN_GOAL, Ways};
 pub use rite::{Act, Beat, End, Rite, HANDS, HELD};
 
 pub const TICKS: u32 = 30;
@@ -142,6 +144,39 @@ pub struct Man {
     pub air: f32,
     #[serde(default)]
     climb: f32,
+    /// What they are like (`contact.rs`).
+    #[serde(default)]
+    pub ways: Ways,
+    /// Where the end of the tail is.
+    #[serde(default)]
+    pub tip: P2,
+    /// Ticks left of showing one way, signed by the side shown, and the way really meant.
+    #[serde(default)]
+    pub feint: i8,
+    #[serde(default)]
+    go: P2,
+    /// Ticks left of whipping the hips round to bring the tail through somebody.
+    #[serde(default)]
+    pub sweep: u8,
+    /// Ticks left with the arms up at something.
+    #[serde(default)]
+    pub appeal: u8,
+    #[serde(default)]
+    tripped: u8,
+    /// Fouls given against them this match.
+    #[serde(default)]
+    pub fouls: u8,
+    /// Whom they owe one, as slot + 1.
+    #[serde(default)]
+    pub grudge: u8,
+    #[serde(default)]
+    dives: u8,
+    /// Ticks before they try anything clever again.
+    #[serde(default)]
+    tricks: u8,
+    /// Going for the player, not the ball.
+    #[serde(default)]
+    mean: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -150,6 +185,16 @@ pub enum Happening {
     Save { keeper: u8, shooter: u8 },
     Post { shooter: u8 },
     Knock { down: u8, by: u8 },
+    /// Over somebody's tail (their own, if `over` is `down`).
+    Trip { down: u8, over: u8 },
+    /// A tail came round and found them.
+    Clobber { down: u8, by: u8 },
+    /// Shown one way and gone the other.
+    Juke { by: u8, on: u8, down: bool },
+    /// Someone is down and wants a free kick.
+    Foul { by: u8, on: u8, how: How },
+    Given { side: u8, by: u8, on: u8, how: How, owned: bool, third: bool },
+    PlayOn { by: u8, on: u8, how: How },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +241,11 @@ pub struct Play {
     /// The last passer's chosen route past their marker, until the next touch.
     #[serde(default)]
     break_to: Option<P2>,
+    #[serde(default)]
+    claim: Option<Claim>,
+    /// The dead ball is a free kick.
+    #[serde(default)]
+    pub free: bool,
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -210,6 +260,13 @@ pub struct Legs {
     pub nerve: f32,
     pub wind: f32,
     pub left_footed: bool,
+    pub ways: Ways,
+}
+
+impl Default for Legs {
+    fn default() -> Self {
+        Self { pace: 5., skill: 0.5, nerve: 0.5, wind: 1., left_footed: false, ways: Ways::default() }
+    }
 }
 
 impl Play {
@@ -236,6 +293,8 @@ impl Play {
             rite: None,
             throw_in: None,
             break_to: None,
+            claim: None,
+            free: false,
         }
     }
 
@@ -243,6 +302,12 @@ impl Play {
     pub fn enter(&mut self, slot: usize, side: u8, legs: Legs) {
         let order = self.men.iter().filter(|m| m.on).map(|m| m.order + 1).max().unwrap_or(0);
         let at = P2::new(-dir(side) * (3. + 2. * slot as f32), -HALF_WIDTH - 1.5);
+        // Whatever was owed to whoever stood here before is not owed to them.
+        for m in &mut self.men {
+            if m.grudge == slot as u8 + 1 {
+                m.grudge = 0;
+            }
+        }
         self.men[slot] = Man {
             on: true,
             side,
@@ -255,6 +320,8 @@ impl Play {
             nerve: legs.nerve,
             wind: legs.wind,
             left_footed: legs.left_footed,
+            ways: legs.ways,
+            tip: at,
             swung: u8::MAX,
             ..Man::default()
         };
@@ -275,7 +342,15 @@ impl Play {
             m.saves = 0;
             m.touches = 0;
             m.swing = 0;
+            m.fouls = 0;
+            m.grudge = 0;
+            m.dives = 0;
+            m.feint = 0;
+            m.sweep = 0;
+            m.appeal = 0;
         }
+        self.claim = None;
+        self.free = false;
         // Slowest goes in goal, as on any green.
         let mut by_pace: Vec<usize> = (0..MOST).filter(|&i| self.men[i].on).collect();
         by_pace.sort_by(|&a, &b| self.men[a].pace.total_cmp(&self.men[b].pace).then(a.cmp(&b)));
@@ -506,6 +581,9 @@ impl Play {
                         && self.men[l].dazed == 0
                         && (self.men[l].at - self.ball).len() < 2.2
                     {
+                        if m.mean {
+                            return (self.men[l].at + self.men[l].vel * 0.25, true);
+                        }
                         let goal_side = (m.at - own_goal).len() < (self.ball - own_goal).len();
                         if !goal_side || (m.at - self.ball).len() > 1.7 {
                             return (self.ball + (own_goal - self.ball).unit() * 1.3, true);
@@ -521,6 +599,11 @@ impl Play {
                 if ours {
                     return self.support(i, anchor, chasers[m.side as usize]);
                 }
+                let near = (self.ball - m.at).len();
+                if m.ways.graft > 0.75 && near < 8. && m.wind > 0.4 {
+                    // Cannot leave it alone: a second body on the ball.
+                    return (self.ball + (own_goal - self.ball).unit() * 0.9, true);
+                }
                 let to = if self.covers(i, chasers[m.side as usize]) {
                     // The last one back stays between the ball and the goal,
                     // and steps up to meet it when it comes close.
@@ -530,6 +613,10 @@ impl Play {
                     } else {
                         own_goal + out * 0.45
                     }
+                } else if m.ways.graft < 0.32 {
+                    // Waits up the pitch for it to come back.
+                    let up = (self.ball.x * d + 9.).clamp(1., HALF_LENGTH - 5.);
+                    return (P2::new(d * up, anchor.z * 0.5), false);
                 } else {
                     self.mark(i, anchor, own_goal, chasers)
                 };
@@ -674,6 +761,7 @@ impl Play {
     fn touched(&mut self, i: usize) {
         self.throw_in = None;
         self.break_to = None;
+        self.free = false;
         let i8 = i as u8;
         if self.last != Some(i8) {
             self.before = self.last;
@@ -715,7 +803,7 @@ impl Play {
     }
 
     /// A player with the ball at their feet chooses what to do with it.
-    fn decide(&mut self, i: usize) {
+    fn decide(&mut self, i: usize) -> Option<Happening> {
         let me = self.men[i];
         let d = dir(me.side);
         let goal = P2::new(d * HALF_LENGTH, 0.);
@@ -737,17 +825,20 @@ impl Play {
             self.rise = 1.2;
             self.touched(i);
             self.men[i].wait = 9;
-            return;
+            return None;
         }
+        let ways = me.ways;
+        let mut said = None;
 
         // Shoot.
         let mut best = (f32::MIN, 0u8, 0usize);
-        if !dead && far < 17. && to_goal.x * d > 1.5 {
+        if (!dead || self.free) && far < 17. && to_goal.x * d > 1.5 {
             let crowd = (1.2 - self.lane(self.ball, goal, me.side)).max(0.);
             let open = (to_goal.x.abs() / far).powi(2);
             let q = (1. - far / 17.) * 1.25 + open * 0.3 + me.nerve * 0.35 - crowd * 0.5
                 + if far < 8. { 0.2 } else { 0. }
                 + if press < 1.5 { 0.15 } else { 0. }
+                + (ways.greed - 0.4) * 0.3
                 + self.roll_die() * wobble
                 - 0.1;
             best = (q, 1, 0);
@@ -775,7 +866,7 @@ impl Play {
                 - if l > 20. { 0.4 } else { 0. }
                 + (1. - me.nerve) * 0.2
                 + if press < 2. { 0.25 } else { 0. }
-                + if dead { 1. } else { 0. }
+                + if dead { 1. } else { (0.4 - ways.greed) * 0.75 }
                 + self.roll_die() * wobble;
             if q > best.0 {
                 best = (q, 2, j);
@@ -797,7 +888,8 @@ impl Play {
         }
         if way.0 > f32::MIN {
             let q = 0.3 + me.nerve * 0.3 + 0.4 * (way.0.max(0.) / 5.)
-                - if press < 1.5 { 0.3 } else { 0. }
+                - if press < 1.5 { 0.3 * (1. - ways.guile) } else { 0. }
+                + (ways.greed - 0.4) * 0.3
                 + self.roll_die() * wobble
                 - if dead && best.1 == 2 { 9. } else { 0. };
             if q > best.0 {
@@ -849,6 +941,15 @@ impl Play {
                 let loft = if l > 13. { 1. } else { 0. };
                 self.wind_up(i, Strike::Pass, aim, speed, loft, err, 5);
             }
+            3 if press < 2.4 && !dead && me.tricks == 0 && ways.guile > 0.3 && self.roll_die() < ways.guile * 0.6 => {
+                said = self.sell(i, way.1);
+                if self.men[i].feint == 0 {
+                    self.roll = way.1 * (me.vel.len().max(2.5) * 1.15 + 1.2);
+                    self.rise = 0.;
+                    self.touched(i);
+                    self.men[i].wait = 5;
+                }
+            }
             3 => {
                 let push = me.vel.len().max(2.5) * 1.15 + 1.2;
                 let off = self.bell() * 0.12 * (1.3 - me.skill);
@@ -884,6 +985,7 @@ impl Play {
             self.rise *= 0.2;
             self.touched(i);
         }
+        said
     }
 
     /// Play around a defender. Choose a shoulder once, at the kick, so a
@@ -1008,7 +1110,7 @@ impl Play {
     fn tackle(&mut self, i: usize, from: usize) {
         let me = self.men[i];
         let other = self.men[from];
-        let wins = 0.58 + 0.5 * (me.skill - other.skill);
+        let wins = 0.58 + 0.5 * (me.skill - other.skill) + 0.2 * (me.ways.bite - 0.3);
         if self.roll_die() < wins {
             let off = self.bell() * 0.7;
             let away = (self.ball - other.at).unit().lerp(P2::new(dir(me.side), 0.), 0.4).unit();
@@ -1119,7 +1221,7 @@ impl Play {
                 if let Some(from) = holder {
                     self.tackle(i, from);
                 } else {
-                    self.decide(i);
+                    return self.decide(i);
                 }
             }
             Contact::Head => {
@@ -1141,6 +1243,11 @@ impl Play {
                 continue;
             }
             if (self.tick as usize + i) % 5 == 0 || self.men[i].swing > 0 {
+                // The red mist comes and goes; a debt does not.
+                let me = self.men[i];
+                let owes = self.last.is_some_and(|l| me.grudge == l + 1);
+                self.men[i].mean = !self.kickabout && chasers[me.side as usize] == Some(i)
+                    && (owes || me.ways.bite > 0.62 && (self.tick / 75 + i as u32 * 3) % 4 == 0);
                 let (target, sprint) = self.plan(i, chasers);
                 self.men[i].target = target;
                 self.men[i].sprint = sprint;
@@ -1155,6 +1262,7 @@ impl Play {
             }
             let ball = self.ball;
             let look_at = self.rite.as_ref().filter(|_| self.over).map(|r| self.rite_look(i, r));
+            let whip = self.whip(i);
             // Nobody runs as fast with a ball at their feet.
             let carrying = self.last == Some(i as u8) && (ball - self.men[i].at).len() < 3.;
             let top = self.top(i) * if carrying { 0.8 } else { 1. };
@@ -1170,7 +1278,11 @@ impl Play {
                 let top = if diving { 5.5 } else if m.sprint { top } else { top * 0.62 };
                 let to = m.target - m.at;
                 let far = to.len();
-                let want = if far < 0.05 { P2::default() } else { to.unit() * top.min(far * 3.) };
+                let mut want = if far < 0.05 { P2::default() } else { to.unit() * top.min(far * 3.) };
+                if whip.is_some() || m.appeal > 0 {
+                    // Planted for the whip; or stood with the arms out.
+                    want = want * 0.25;
+                }
                 let grip = if diving { 11. } else { 8. };
                 m.vel = m.vel + (want - m.vel).capped(grip * DT);
             }
@@ -1195,9 +1307,10 @@ impl Play {
             } else {
                 (ball - m.at).angle()
             };
+            let (look, rate) = whip.unwrap_or((look, 9.));
             let turn = look - m.face;
             let turn = turn.sin().atan2(turn.cos());
-            m.face += turn.clamp(-9. * DT, 9. * DT);
+            m.face += turn.clamp(-rate * DT, rate * DT);
         }
         // Bodies are solid to one another, and a hard meeting takes someone's feet.
         for i in 0..MOST {
@@ -1225,19 +1338,25 @@ impl Play {
                     continue;
                 }
                 let holding = |k: usize| self.held == Some(k as u8);
-                let (down, by, push) = if holding(i) || (!holding(j) && a.vel.len() > b.vel.len()) {
+                let weight = |m: &Man| m.vel.len() * m.ways.mass;
+                let (down, by, push) = if holding(i) || (!holding(j) && weight(&a) > weight(&b)) {
                     (j, i, n)
                 } else {
                     (i, j, n * -1.)
                 };
-                let dv = push * (closing * 0.6);
+                let foul = self.charged(down, by);
+                let share = 2. * self.men[by].ways.mass / (a.ways.mass + b.ways.mass);
+                let dv = push * (closing * 0.6 * share.clamp(0.6, 1.5));
                 let m = &mut self.men[down];
                 m.dazed = (18. + closing * 4.).min(70.) as u8;
                 m.vel = m.vel + dv;
                 m.hit = (self.tick, dv);
                 m.swing = 0;
+                m.feint = 0;
                 self.men[by].vel = self.men[by].vel * 0.5;
-                if closing > 6.5 {
+                if foul {
+                    said = Some(self.open_claim(by, down, How::Barge));
+                } else if closing > 6.5 {
                     said = Some(Happening::Knock { down: down as u8, by: by as u8 });
                 }
             }
@@ -1434,7 +1553,8 @@ impl Play {
         } else {
             (self.touches(), self.fly())
         };
-        let said = flight.or(touch).or(knock);
+        let contact = if self.over { None } else { self.contact() };
+        let said = flight.or(touch).or(contact).or(knock);
         if let Some(h) = said {
             self.said = Some((self.tick, h));
         }
@@ -1458,6 +1578,7 @@ mod tests {
                 nerve: 0.5 + 0.3 * (k * 4.1).cos(),
                 wind: 0.9,
                 left_footed: slot % 4 == 0,
+                ..Legs::default()
             });
         }
         for _ in 0..MINUTE {
@@ -1573,6 +1694,13 @@ mod tests {
         saves: u32,
         posts: u32,
         knocks: u32,
+        trips: u32,
+        clobbers: u32,
+        jukes: u32,
+        sat: u32,
+        fouls: [u32; 3],
+        given: u32,
+        waved: u32,
         outs: u32,
         dead: u32,
         touches: u32,
@@ -1592,6 +1720,15 @@ mod tests {
                 Some(Happening::Save { .. }) => t.saves += 1,
                 Some(Happening::Post { .. }) => t.posts += 1,
                 Some(Happening::Knock { .. }) => t.knocks += 1,
+                Some(Happening::Trip { .. }) => t.trips += 1,
+                Some(Happening::Clobber { .. }) => t.clobbers += 1,
+                Some(Happening::Juke { down, .. }) => {
+                    t.jukes += 1;
+                    t.sat += u32::from(down);
+                }
+                Some(Happening::Foul { how, .. }) => t.fouls[how as usize] += 1,
+                Some(Happening::Given { .. }) => t.given += 1,
+                Some(Happening::PlayOn { .. }) => t.waved += 1,
                 None => {}
             }
             let now = play.stage == Stage::Live;
@@ -1665,6 +1802,72 @@ mod tests {
         assert!((36..=36 * 9).contains(&goals), "{goals} goals in 36 matches");
         assert!(passes > 36 * 20, "{passes} passes in 36 matches");
         assert!(results.len() >= 8, "only {} different scores", results.len());
+    }
+
+    /// Ten people as different as islanders are: three with heavy tails,
+    /// a hog, a goal-hanger, somebody who cannot leave the ball alone.
+    fn islanders(seed: u64, a_side: usize) -> Play {
+        let mut play = squad(seed, a_side);
+        let mut rng = seed | 1;
+        let mut die = || {
+            rng ^= rng << 13;
+            rng ^= rng >> 7;
+            rng ^= rng << 17;
+            (rng >> 40) as f32 / (1u64 << 24) as f32
+        };
+        for m in play.men.iter_mut().filter(|m| m.on) {
+            let (tail, tail_kg, mass) = match (die() * 5.) as u32 {
+                0 => (1.6, 12., 88.),
+                1 => (0.75, 10., 62.),
+                2 => (0.82, 1., 60.),
+                3 => (0.68, 3.6, 80.),
+                _ => (0., 0., 66.),
+            };
+            m.ways = Ways {
+                mass, tail, tail_kg,
+                greed: 0.15 + 0.75 * die(),
+                graft: 0.1 + 0.85 * die(),
+                guile: 0.9 * die(),
+                bite: 0.05 + 0.9 * die(),
+                honest: 0.2 + 0.75 * die(),
+            };
+        }
+        play
+    }
+
+    /// cargo test -p sim_core --lib islanders_play -- --nocapture
+    #[test]
+    fn islanders_play_a_game_with_tails_and_tempers_in_it() {
+        let mut sum = Tally::default();
+        let mut goals = 0;
+        for seed in 1..=12u64 {
+            for a_side in [3usize, 5] {
+                let mut play = islanders(seed * 104729 + a_side as u64, a_side);
+                let t = run(&mut play, 10);
+                println!("{a_side} a side, seed {seed}: {:?} {t:?}", play.score);
+                assert!(t.dead < 10 * MINUTE * 6 / 10, "mostly dead ball: {t:?}");
+                assert!(t.given + t.waved <= 14, "a match of nothing but arguments: {t:?}");
+                assert!(t.given + t.waved <= t.fouls.iter().sum::<u32>(), "more verdicts than claims");
+                goals += t.goals;
+                sum.trips += t.trips;
+                sum.clobbers += t.clobbers;
+                sum.jukes += t.jukes;
+                sum.sat += t.sat;
+                sum.given += t.given;
+                sum.waved += t.waved;
+                for k in 0..3 {
+                    sum.fouls[k] += t.fouls[k];
+                }
+            }
+        }
+        println!("24 matches: {goals} goals, {sum:?}");
+        // Things happen to bodies in most matches, and none of them is the whole match.
+        assert!((24..=24 * 9).contains(&goals), "{goals} goals");
+        assert!((12..=24 * 7).contains(&(sum.trips + sum.clobbers)), "tails: {sum:?}");
+        assert!((24..=24 * 18).contains(&sum.jukes) && sum.sat >= 10, "dummies: {sum:?}");
+        assert!((16..=24 * 7).contains(&(sum.given + sum.waved)), "fouls: {sum:?}");
+        assert!(sum.fouls.iter().all(|&n| n >= 2), "every kind of foul: {sum:?}");
+        assert!(sum.given >= 6 && sum.waved >= 6, "some given, some not: {sum:?}");
     }
 
     #[test]

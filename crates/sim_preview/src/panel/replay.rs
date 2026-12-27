@@ -164,6 +164,33 @@ impl Viewer {
                     Happening::Post { shooter } => (
                         side_of(shooter), format!("{} hits the post", name(shooter)),
                     ),
+                    Happening::Trip { down, over } if down == over => (
+                        side_of(down), format!("{} trips over their own tail", name(down)),
+                    ),
+                    Happening::Trip { down, over } => (
+                        side_of(down), format!("{} goes over {}’s tail", name(down), name(over)),
+                    ),
+                    Happening::Clobber { down, by } => (
+                        side_of(by), format!("{}’s tail floors {}", name(by), name(down)),
+                    ),
+                    Happening::Juke { by, on, down: true } => (
+                        side_of(by), format!("{} sits {} down", name(by), name(on)),
+                    ),
+                    Happening::Given { side, by, on, how, .. } => (
+                        side,
+                        match how {
+                            play::How::Dive => format!("Free kick · {} went down by themselves", name(on)),
+                            play::How::Sweep => format!("Free kick · {}’s tail on {}", name(by), name(on)),
+                            play::How::Barge => format!("Free kick · {} through {}", name(by), name(on)),
+                        },
+                    ),
+                    Happening::PlayOn { by, on, how } => (
+                        side_of(on),
+                        match how {
+                            play::How::Dive => format!("{} dives · “Get up”", name(on)),
+                            _ => format!("{} fouled by {} · not given", name(on), name(by)),
+                        },
+                    ),
                     _ => continue,
                 };
                 let text = RichText::new(format!("{}    {line}", self.clock(tick))).color(team(side));
