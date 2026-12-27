@@ -462,6 +462,8 @@ pub struct Pose {
     pub stove_rest: bool,
     pub counter_joined: Option<sim_core::Minute>,
     pub ferry_lookout_waiting: bool,
+    /// Waiting at a landing for the launch to `.0`, which casts off at `.1`.
+    pub ferry_wait: Option<(Id, u64)>,
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
     /// At the rope beside the Hall yard, so on no bench.
@@ -1440,6 +1442,9 @@ impl Frame {
                     ferry_lookout_waiting: d.rooms[a.room].key == "kitt-ferry"
                         && a.crowd_wait
                             .is_some_and(|wait| d.ferry_between(a.room, wait.next).is_some()),
+                    ferry_wait: a.crowd_wait.filter(|_| a.act == Act::Wait).and_then(|wait| {
+                        Some((wait.next, s.ferry_sailing_at(a.room, wait.next)?))
+                    }),
                     roped: s.at_ring(p.id),
                     spot: None,
                     activity_spot: None,

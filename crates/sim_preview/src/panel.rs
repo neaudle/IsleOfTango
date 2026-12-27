@@ -3015,7 +3015,7 @@ pub fn panel(
     }
     // Project the hull centreline so the bow and stern are clickable too.
     let mut boat_hit = None;
-    for s in feed.fleet.live.values() {
+    for s in feed.fleet.live.values().filter(|s| !s.riders.is_empty()) {
         let bow = s.hull.rotation * Vec3::Z * 5.5;
         let (Some(a), Some(b)) = (project(s.deck() - bow), project(s.deck() + bow)) else {
             continue;

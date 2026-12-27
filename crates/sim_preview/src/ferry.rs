@@ -9,6 +9,15 @@
 //! bench under the wheelhouse windows, somebody watching the wake. Part-way
 //! over a few change places, and everyone drifts to the gate as the far
 //! pier comes up.
+//!
+//! The timetable is kept where it can be seen. A launch casts off from each
+//! side every half hour whether or not anybody is aboard, so the one that
+//! will take the next sailing is the one that came in from the other side:
+//! it lets its people off, backs away, comes round bow out and lies
+//! alongside with the gangway down until its time. Whoever is waiting walks
+//! down the pier and stands at the head of it, two and two, and goes aboard
+//! in the order they came once the gangway is down. Somebody who reaches
+//! the pier in the last minute runs for it.
 use crate::{
     bridge::{Feed, Frame, Pose},
     ports::Piers,
@@ -71,8 +80,19 @@ fn dock_side(piers: &Piers, room: usize) -> Vec3 {
     }
 }
 
+/// The point on a pier abeam of the launch, where her gangway comes down.
+/// The island service's landing at Lantern Bay runs out to the main pier;
+/// its launch lies along the walkway, clear of that pier's piles.
+fn landing(d: &Content, piers: &Piers, room: usize) -> Vec3 {
+    let along = match d.rooms[room].key.as_str() {
+        "bay-isle-pier" => 19.,
+        _ => 0.,
+    };
+    pier_head(d, piers, room) + Vec3::X * along
+}
+
 pub(crate) fn berth(d: &Content, piers: &Piers, room: usize) -> Vec3 {
-    (pier_head(d, piers, room) + dock_side(piers, room) * OFFSET).with_y(water::LEVEL)
+    (landing(d, piers, room) + dock_side(piers, room) * OFFSET).with_y(water::LEVEL)
 }
 
 // The kernel leg is a straight line through the hills. Follow the southern
@@ -101,7 +121,11 @@ pub(crate) fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
         }
         points.extend([Vec3::new(b.x, 0., 850.), b + Vec3::Z * 12.]);
     } else {
+        // Out eastward along the walkway, then round the end of the main pier.
+        points[1] = a + Vec3::X * 12.;
         points.extend([
+            Vec3::new(a.x + 34., 0., a.z + 46.),
+            Vec3::new(a.x + 6., 0., a.z + 130.),
             Vec3::new(a.x - 120., 0., a.z + 360.),
             Vec3::new(b.x - 100., 0., b.z - 480.),
             b - Vec3::X * 6.,
@@ -155,6 +179,47 @@ const BENCH_Z: f32 = 0.78;
 /// Minutes to cross the deck from one place to another.
 const STROLL: f32 = 0.7;
 
+/// Minutes a launch takes to back off the berth and come round bow out.
+const TURN: f32 = 2.;
+/// Metres a minute at an ordinary walk down the pier.
+const PIER_PACE: f32 = 78.;
+/// Minutes from a place at the pier head over the gangway to the gate.
+const GANGWAY: f32 = 0.4;
+/// Minutes between one waiter and the next setting off for the gangway.
+const FILE: f32 = 0.3;
+
+/// When one of the party reached the pier foot, their place at its head,
+/// left it for the gangway and stepped on deck: minutes from casting off,
+/// so mostly before it.
+#[derive(Clone, Copy, Debug)]
+struct Board {
+    arrived: f32,
+    spot: f32,
+    go: f32,
+    deck: f32,
+}
+
+impl Board {
+    /// Someone who reached the pier foot at `arrived` and takes `walk`
+    /// minutes to its head. `turn` is when the gangway is theirs to cross,
+    /// none while no launch is in; `limit` is when she casts off.
+    fn plan(arrived: f32, walk: f32, turn: Option<f32>, limit: f32) -> Self {
+        let spot = arrived + walk;
+        let Some(turn) = turn else {
+            return Self { arrived, spot, go: f32::INFINITY, deck: f32::INFINITY };
+        };
+        let go = spot.max(turn);
+        let deck = go + GANGWAY;
+        if deck <= limit {
+            return Self { arrived, spot, go, deck };
+        }
+        // She will not wait: whoever is late runs the whole way.
+        let k = ((limit - arrived) / (deck - arrived)).max(0.);
+        let pace = |t: f32| arrived + (t - arrived) * k;
+        Self { arrived, spot: pace(spot), go: pace(go), deck: limit.max(arrived) }
+    }
+}
+
 /// One rider's crossing on deck, in the hull's frame.
 struct OnDeck {
     at: Vec3,
@@ -177,10 +242,15 @@ pub struct Sailing {
     aboard: f32,
     approaching: bool,
     dock_side: Vec3,
+    /// Minutes before casting off that she came in to this berth; none for
+    /// a launch nobody saw come in.
+    layover: f32,
+    /// Each of the party's way aboard, in the order of `riders`.
+    times: Vec<Board>,
 }
 
 impl Sailing {
-    fn new(id: Crossing, lane: &Leg, now: f64, piers: &Piers) -> Self {
+    fn new(id: Crossing, lane: &Leg, now: f64, piers: &Piers, layover: f32) -> Self {
         let duration = (id.end - id.start) as f64;
         let elapsed = now - id.start as f64;
         let dwell = 1_f64.min(duration / 3.);
@@ -201,18 +271,73 @@ impl Sailing {
         let beat = crate::tempo::beat();
         let swell = Quat::from_rotation_z(0.022 * way * (beat * 1.3).sin())
             * Quat::from_rotation_x(0.012 * way * (beat * 0.9 + 1.).sin());
+        let side = dock_side(piers, if progress == 1. { id.to } else { id.from });
+        let mut hull = Transform::from_translation(crate::world(point))
+            .with_rotation(Quat::from_rotation_y(yaw) * swell);
+        // Just in from the other side, she is lying bow to the land. Back
+        // her off the pier and bring the bow round through the open water.
+        let turning = layover > 0. && (elapsed as f32) < TURN - layover;
+        if turning {
+            let u = ((elapsed as f32 + layover) / TURN).clamp(0., 1.);
+            let ease = u * u * (3. - 2. * u);
+            let out = Vec3::new(forward.x, 0., forward.z).normalize_or_zero();
+            let sign = if out.z * side.x - out.x * side.z < 0. { -1. } else { 1. };
+            hull.rotation =
+                Quat::from_rotation_y(yaw + sign * std::f32::consts::PI * (1. - ease));
+            hull.translation += side * 8. * (std::f32::consts::PI * u).sin();
+        }
         Self {
             id,
             riders: vec![],
             progress: progress as f32,
             elapsed: elapsed as f32,
             duration: duration as f32,
-            hull: Transform::from_translation(crate::world(point))
-                .with_rotation(Quat::from_rotation_y(yaw) * swell),
-            approaching: false,
-            dock_side: dock_side(piers, if progress == 1. { id.to } else { id.from }),
+            hull,
+            approaching: turning,
+            dock_side: side,
             aboard: (elapsed.min(duration - elapsed) / dwell).clamp(0., 1.) as f32,
+            layover,
+            times: vec![],
         }
+    }
+
+    /// Take the party aboard in the order they reached the pier. `hull` is
+    /// whether a launch is there for them yet.
+    fn embark(&mut self, d: &Content, piers: &Piers, mut party: Vec<(f64, usize)>, hull: bool) {
+        party.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        self.riders = party.iter().map(|p| p.1).collect();
+        let foot = crate::world(d.anchor(self.id.from)).with_y(scene::deck_top());
+        let head = landing(d, piers, self.id.from);
+        let dwell = 1_f32.min(self.duration / 3.);
+        let gangway = if self.layover > 0. { TURN - self.layover + 0.1 } else { 0. };
+        self.times = party
+            .iter()
+            .enumerate()
+            .map(|(rank, &(arrived, _))| {
+                let a = (arrived - self.id.start as f64) as f32;
+                if !a.is_finite() {
+                    // Nobody saw them come: they have been aboard a while.
+                    return Board { arrived: -1e4, spot: -1e4, go: -1e4, deck: -1e4 };
+                }
+                let walk = foot.distance(self.pier_spot(foot, head, rank)) / PIER_PACE;
+                Board::plan(a, walk, hull.then_some(gangway + FILE * rank as f32), 0.92 * dwell)
+            })
+            .collect();
+    }
+
+    /// Where the party stand at the pier head while they wait: two and
+    /// two, landward of where the gangway comes down.
+    fn pier_spot(&self, foot: Vec3, head: Vec3, rank: usize) -> Vec3 {
+        let axis = (head - foot).normalize_or_zero();
+        let side = if rank % 2 == 0 { 0.8 } else { -0.8 };
+        // Pairs stand a little askew, as people do.
+        let along = 2.8 + 1.7 * (rank / 2) as f32 + 0.25 * (rank % 2) as f32;
+        head - axis * along + self.dock_side * side
+    }
+
+    /// Whether this one of the party has stepped on deck yet.
+    fn on_board(&self, rank: usize) -> bool {
+        self.dock() != Some(self.id.from) || self.elapsed >= self.times[rank].deck
     }
 
     pub fn dock(&self) -> Option<usize> {
@@ -279,7 +404,7 @@ impl Sailing {
         let point = |(x, z, _, _): (f32, f32, Vec2, Stay)| Vec3::new(x, DECK, z);
         let dwell = 1_f32.min(self.duration / 3.);
         let lag = 0.12 * (rank % 4) as f32;
-        let out = dwell + lag;
+        let out = self.times[rank].deck;
         let back = self.duration - dwell - 1.7 + lag;
         // About two in three get restless, when there is a free place to go to.
         let restless = 2 * n <= PLACES.len() && (rank + turn) % 3 != 0;
@@ -321,7 +446,7 @@ impl Sailing {
 
     /// How settled this rider is at a place on deck, and what kind of place.
     fn stay(&self, rank: usize) -> Option<(Stay, f32)> {
-        if self.dock().is_some() && self.aboard < 1. {
+        if !self.on_board(rank) || self.dock() == Some(self.id.to) && self.aboard < 1. {
             return None;
         }
         self.on_deck(rank).stay
@@ -331,7 +456,38 @@ impl Sailing {
         let deck = self.on_deck(rank);
         let spot = self.hull.transform_point(deck.at);
         let forward = self.hull.rotation * Vec3::new(deck.facing.x, 0., deck.facing.y);
-        if let Some(room) = self.dock()
+        let face = |dir: Vec3| Some(dir.z.atan2(dir.x) as f64);
+        if !self.on_board(rank) {
+            let (b, e) = (self.times[rank], self.elapsed);
+            let foot = crate::world(d.anchor(self.id.from)).with_y(scene::deck_top());
+            let place = self.pier_spot(foot, landing(d, piers, self.id.from), rank);
+            if e < b.spot {
+                let u = ((e - b.arrived) / (b.spot - b.arrived).max(1e-3)).clamp(0., 1.);
+                return (foot.lerp(place, u), face(place - foot), true);
+            }
+            if e < b.go {
+                // While she is coming round, everybody watches her do it.
+                if self.approaching && self.times.iter().all(|t| t.go.is_finite()) {
+                    return (place, face(self.hull.translation - place), false);
+                }
+                // Two and two, facing; the odd one out watches the water.
+                let alone = rank % 2 == 0 && rank + 1 == self.riders.len();
+                let toward = if rank % 2 == 0 && !alone { -1. } else { 1. };
+                return (place, face(self.dock_side * toward), false);
+            }
+            let (inner, outer) = self.ramp();
+            let gate = self.hull.transform_point(self.gate(rank));
+            let u = ((e - b.go) / (b.deck - b.go).max(1e-3)).clamp(0., 1.);
+            let (p, q, v) = if u < 0.45 {
+                (place, inner, u / 0.45)
+            } else if u < 0.8 {
+                (inner, outer, (u - 0.45) / 0.35)
+            } else {
+                (outer, gate, (u - 0.8) / 0.2)
+            };
+            return (p.lerp(q, v), face(q - p), true);
+        }
+        if let Some(room) = self.dock().filter(|&room| room == self.id.to)
             && self.aboard < 1.
         {
             let (inner, outer) = self.ramp();
@@ -344,7 +500,7 @@ impl Sailing {
             let lane = self.dock_side * column;
             let gate = self.dock_side.cross(Vec3::Y) * column * 0.85;
             let start = crate::world(d.anchor(room)).with_y(scene::deck_top());
-            let head = pier_head(d, piers, room);
+            let head = landing(d, piers, room);
             let delay = ((rank / 2) as f32 * 0.018).min(0.6);
             let t = ((self.aboard - delay) / (1. - delay)).max(0.);
             let (a, b, u) = if t < 0.8 {
@@ -356,8 +512,7 @@ impl Sailing {
             } else {
                 (outer + gate, spot, (t - 0.92) / 0.08)
             };
-            let dir = if room == self.id.from { b - a } else { a - b };
-            return (a.lerp(b, u), Some(dir.z.atan2(dir.x) as f64), true);
+            return (a.lerp(b, u), face(a - b), true);
         }
         (spot, Some(forward.z.atan2(forward.x) as f64), deck.walking)
     }
@@ -378,7 +533,44 @@ mod tests {
             aboard: 1.,
             approaching: false,
             dock_side: Vec3::X,
+            layover: 0.,
+            times: (0..riders)
+                .map(|rank| Board { arrived: 0., spot: 0., go: 0., deck: 1. + 0.12 * (rank % 4) as f32 })
+                .collect(),
         }
+    }
+
+    /// Each side's launch is the one that came in from the other, with
+    /// time to come round before its own sailing.
+    #[test]
+    fn a_launch_lies_alongside_before_her_sailing() {
+        assert_eq!((layover(0, 36), layover(15, 36)), (9, 9));
+        for minutes in 5..120 {
+            for phase in [0, 15] {
+                let rest = layover(phase, minutes);
+                assert!((4..34).contains(&rest), "{minutes} minute crossing: {rest}");
+                // She came in exactly when a sailing from the other side lands.
+                assert_eq!((phase + 120 - rest) % 30, (phase + 15 + minutes) % 30);
+            }
+        }
+    }
+
+    /// Whoever waits goes aboard in turn once the gangway is down, and
+    /// whoever comes late still makes the boat, at a run.
+    #[test]
+    fn everyone_is_aboard_before_she_casts_off() {
+        let early = Board::plan(-20., 1.3, Some(-6.9), 0.92);
+        assert_eq!((early.spot, early.go), (-18.7, -6.9));
+        assert!(early.deck < -6.);
+        let waiting = Board::plan(-20., 1.3, None, 0.92);
+        assert!(waiting.go.is_infinite() && waiting.spot == early.spot);
+        for arrived in [-3., -1., -0.5, 0.] {
+            let b = Board::plan(arrived, 1.3, Some(-6.9), 0.92);
+            assert!(b.arrived <= b.spot && b.spot <= b.go && b.go <= b.deck && b.deck <= 0.92, "{b:?}");
+        }
+        // A late runner covers the pier faster than a walk.
+        let late = Board::plan(0., 1.3, Some(-6.9), 0.92);
+        assert!(late.spot - late.arrived < 1.3 * 0.75);
     }
 
     /// Everyone has a place of their own for the whole crossing, starts and
@@ -408,11 +600,36 @@ mod tests {
     }
 }
 
+/// Someone seen waiting at a landing: for which sailing, and since when.
+#[derive(Clone, Copy)]
+struct Seen {
+    key: (usize, usize, u64),
+    arrived: f64,
+}
+
 #[derive(Default)]
 pub struct Fleet {
     pub(crate) piers: Piers,
     lanes: BTreeMap<usize, Leg>,
+    /// Every launch on the water or at a berth, with whoever is hers.
     pub live: BTreeMap<Crossing, Sailing>,
+    /// Parties at a pier head whose launch has not come in yet.
+    ashore: Vec<Sailing>,
+    seen: BTreeMap<usize, Seen>,
+    /// The minute of the last look, to tell watching from a jump in time.
+    last: Option<u64>,
+    /// Whether each service was running at the last look, and since when.
+    running: BTreeMap<usize, (bool, f64)>,
+}
+
+/// How long a launch lies at a berth before a sailing with this phase: she
+/// came in from the other side, whose sailings are half an interval off.
+fn layover(phase: u64, minutes: u64) -> u64 {
+    let every = sim_core::sailings::EVERY;
+    let other = (phase + every / 2) % every;
+    let rest = (phase + 4 * every - other - minutes % every) % every;
+    // Too short to turn her round: she is the one that came in before.
+    if rest < 4 { rest + every } else { rest }
 }
 
 impl Fleet {
@@ -427,58 +644,128 @@ impl Fleet {
     // again per figure would put even adjacent riders metres behind the deck.
     pub fn refresh(&mut self, d: &Content, f: &Frame) {
         let now = f.visual_time();
+        let every = sim_core::sailings::EVERY;
+        let watched = self.last.is_some_and(|m| m <= f.minute && f.minute <= m + 1);
+        self.last = Some(f.minute);
+        if !watched {
+            self.seen.clear();
+            self.running.clear();
+        }
+        self.seen.retain(|_, s| s.key.2 + 2 * every >= f.minute);
         self.live.clear();
+        self.ashore.clear();
+
+        // Who belongs to which sailing: where to, the landing minute once
+        // she has cast off, and everyone with when they reached the pier.
+        type Party = (usize, Option<u64>, Vec<(f64, usize)>);
+        let mut parties: BTreeMap<(usize, usize, u64), Party> = BTreeMap::new();
         for (i, p) in f.poses.iter().enumerate() {
             if let Some(id) = Crossing::read(d, f.minute, p) {
-                let lane = self
-                    .lanes
-                    .entry(id.service)
-                    .or_insert_with(|| lane(d, &self.piers, id.service));
-                self.live
-                    .entry(id)
-                    .or_insert_with(|| {
-                        let mut sailing = Sailing::new(id, lane, now, &self.piers);
-                        sailing.hull.translation.y = water::surface_height(f.minute);
-                        sailing
-                    })
-                    .riders
-                    .push(i);
+                let key = (id.service, id.from, id.start);
+                let arrived = match self.seen.get(&i).filter(|s| s.key == key) {
+                    Some(s) => s.arrived,
+                    // Watched all along and never seen waiting: just come.
+                    None if watched && now < id.start as f64 + 1. => id.start as f64,
+                    None => f64::NEG_INFINITY,
+                };
+                let party = parties.entry(key).or_insert((id.to, None, vec![]));
+                party.1 = Some(id.end);
+                party.2.push((arrived, i));
+            } else if let Some((next, sails)) = p.ferry_wait
+                && let Some(service) = d.ferry_between(p.room, next)
+            {
+                let key = (service, p.room, sails);
+                let arrived = self
+                    .seen
+                    .get(&i)
+                    .filter(|s| (s.key.0, s.key.1) == (service, p.room))
+                    .map_or(p.start as f64, |s| s.arrived.min(p.start as f64));
+                self.seen.insert(i, Seen { key, arrived });
+                parties.entry(key).or_insert((next, None, vec![])).2.push((arrived, i));
             }
         }
-        // Consecutive departures can be a minute apart. While the next
-        // riders are still walking along the pier, bring their launch in
-        // from astern, clear of the one casting off. Reverse on arrival.
-        for s in self.live.values_mut() {
-            let Some(room) = s.dock() else { continue };
-            if s.aboard >= 0.8 {
+
+        // The timetable: every sailing a launch is at a berth for or under
+        // way on, with the minutes she lies alongside first.
+        let mut runs: BTreeMap<(usize, usize, u64), (usize, u64, f32)> = BTreeMap::new();
+        for (service, room) in d.rooms.iter().enumerate() {
+            if !matches!(room.portal, sim_core::Portal::Ferry)
+                || d.district(room.parent) == d.district(service)
+            {
                 continue;
             }
-            let outbound = room == s.id.from;
-            let busy = f.poses.iter().any(|p| {
-                Crossing::read(d, f.minute, p).is_some_and(|other| {
-                    if outbound {
-                        other.from == room && other.start + 1 == s.id.start
-                    } else {
-                        other.to == room && other.end == s.id.end + 1
+            let open = f.ferry_availability.iter().find(|(id, _)| *id == service).is_some_and(
+                |(_, answer)| {
+                    use sim_core::Availability::{Unavailable, Unknown};
+                    !matches!(answer, Unavailable(_) | Unknown)
+                },
+            );
+            let since = match self.running.get(&service) {
+                Some(&(was, since)) if was == open => since,
+                Some(_) => now,
+                None => f64::NEG_INFINITY,
+            };
+            self.running.insert(service, (open, since));
+            let fog = f.ferry_fog.iter().find(|x| x.0 == service).map_or(0, |x| x.1);
+            let minutes = room.ferry.as_ref().map_or(36, |x| x.minutes) + fog;
+            for (from, to, phase) in [(service, room.parent, 0), (room.parent, service, every / 2)] {
+                let rest = layover(phase, minutes);
+                // The earliest sailing still on the water, then each one
+                // after it whose launch has already come in.
+                let floor = (f.minute + 1).saturating_sub(minutes);
+                let mut start = floor + (phase + every - floor % every) % every;
+                while start < f.minute + rest + 1 {
+                    let (t, begins) = (start as f64, start as f64 - rest as f64);
+                    // She sailed if the service ran when she was due to,
+                    // and lies alongside only while it is running.
+                    let sailed = if open { t >= since || now < t } else { t < since && now >= t };
+                    if now >= begins && now < t + minutes as f64 && sailed {
+                        runs.insert((service, from, start), (to, start + minutes, rest as f32));
                     }
-                })
-            });
-            if busy {
-                let t = s.aboard / 0.8;
-                s.approaching = true;
-                s.hull.translation += Vec3::new(16., 0., 20.) * (1. - t * t * (3. - 2. * t));
+                    start += every;
+                }
+            }
+        }
+
+        for (&key, &(to, end, _)) in &runs {
+            parties.entry(key).or_insert((to, Some(end), vec![]));
+        }
+        for ((service, from, start), (to, end, party)) in parties {
+            let run = runs.get(&(service, from, start));
+            let hull = end.is_some() || run.is_some();
+            let end = end.or(run.map(|r| r.1)).unwrap_or(start + 36);
+            let id = Crossing { service, from, to, start, end };
+            let lane = self
+                .lanes
+                .entry(service)
+                .or_insert_with(|| lane(d, &self.piers, service));
+            let mut sailing = Sailing::new(id, lane, now, &self.piers, run.map_or(0., |r| r.2));
+            sailing.hull.translation.y = water::surface_height(f.minute);
+            sailing.embark(d, &self.piers, party, hull);
+            if hull {
+                self.live.insert(id, sailing);
+            } else {
+                self.ashore.push(sailing);
             }
         }
     }
 
-    pub fn passenger(&self, i: usize) -> Option<(&Sailing, usize)> {
+    /// Whoever is with a launch or waiting for one, with their place in
+    /// the party.
+    fn party(&self, i: usize) -> Option<(&Sailing, usize)> {
         self.live
             .values()
+            .chain(&self.ashore)
             .find_map(|s| s.riders.iter().position(|&j| i == j).map(|rank| (s, rank)))
     }
 
+    /// Whoever is on a launch's deck.
+    pub fn passenger(&self, i: usize) -> Option<(&Sailing, usize)> {
+        self.party(i).filter(|(s, rank)| s.on_board(*rank))
+    }
+
     pub fn pose(&self, d: &Content, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
-        self.passenger(i)
+        self.party(i)
             .map(|(s, rank)| s.rider(d, &self.piers, rank))
     }
 
@@ -739,7 +1026,7 @@ impl Launch {
                     c.spawn(post);
                 }
             }
-        } else {
+        } else if s.dock().is_none() {
             for part in &self.wake {
                 c.spawn(part.clone());
             }

@@ -1804,6 +1804,11 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if a.springs_soak {
         return hot_springs::pose(feed, i, progress(f, a) as f32);
     }
+    if a.ferry_wait.is_some()
+        && let Some(pose) = feed.fleet.pose(d, i)
+    {
+        return pose;
+    }
     if let Some(g) = &a.angling {
         // On the bank, facing the float.
         let at = rod::stand_point(feed, g);
