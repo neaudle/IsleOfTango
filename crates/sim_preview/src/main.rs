@@ -96,6 +96,7 @@ mod wrecks;
 mod ruins;
 mod runaway;
 mod plot;
+mod saves;
 mod scene;
 mod scene_pick;
 mod screening;
@@ -145,6 +146,7 @@ use sim_core::Act;
 use speed_keys::{SPEED_KEYS, speed_for_key};
 #[derive(Resource)]
 struct View {
+    saves: saves::Desk,
     rover: rover::Rover,
     rod_game: Option<rod::Game>,
     rod_camera: Option<usize>,
@@ -207,6 +209,7 @@ impl Default for View {
     fn default() -> Self {
         let aim = Vec3::new(86., 0., 347.);
         Self {
+            saves: default(),
             rover: default(),
             rod_game: None,
             rod_camera: None,
@@ -452,6 +455,10 @@ fn main() {
     } else {
         None
     };
+    let restored = if given == ["--resume-island"] && !windowless {
+        given.clear();
+        Some(saves::read(std::io::stdin().lock()).expect("verified island save"))
+    } else { None };
     let requested_seed = match args::parse_launch(&given) {
         args::Launch::Run(args::Seed::Fixed(seed)) => seed,
         args::Launch::Run(args::Seed::Random) => rand::random_range(1..=999_999_999),
@@ -479,7 +486,7 @@ fn main() {
             std::process::exit(2);
         })
         .or(mailbox_session);
-    let seed = requested_seed;
+    let seed = restored.as_ref().map_or(requested_seed, |(sim, _)| sim.state().seed);
     let mut args = std::env::args();
     let minute = if args.any(|s| s == "--minute") {
         args.next()
@@ -488,6 +495,7 @@ fn main() {
     } else {
         3 * 1440 + 740
     };
+    let minute = restored.as_ref().map_or(minute, |(sim, _)| sim.state().clock.now);
     println!("Preview seed: {seed}, minute {minute}");
     let mut app = App::new();
     let capturing = capture_run();
@@ -558,7 +566,10 @@ fn main() {
     }
     // A still needs no past; a game opens with yesterday's stories on film.
     let opening = std::time::Instant::now();
-    let world = sim_core::Sim::new(seed, sim_core::EVERYONE);
+    let (world, place) = match restored {
+        Some((world, place)) => (world, Some(place)),
+        None => (sim_core::Sim::new(seed, sim_core::EVERYONE), None),
+    };
     let feed = if capturing { Feed::from_sim(seed, world, minute) } else { Feed::from_sim_filmed(seed, world, minute) };
     if capturing {
         if exact_capture {
@@ -610,7 +621,10 @@ fn main() {
             .add_systems(Update, screening::rig.after(playtest::drive));
     }
     let mut watch = observer::Watch::new(!capturing && !playtesting);
-    if ordinary_launch(&given)
+    view.saves.enabled = !capturing && !playtesting && !windowless && ordinary_launch(&given);
+    if let Some(place) = place {
+        place.install(&mut view, &feed);
+    } else if ordinary_launch(&given)
         && !capturing
         && !playtesting
         && !windowless
@@ -1264,6 +1278,16 @@ fn control(
     mut flight: ResMut<free_camera::Flight>,
 ) {
     feed.refresh();
+    if v.saves.open {
+        if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::F5) {
+            saves::close(&mut v, &feed);
+        }
+        return;
+    }
+    if keys.just_pressed(KeyCode::F5) && v.saves.enabled && feed.screened.is_none() {
+        saves::open(&mut v, &feed);
+        return;
+    }
     let filtered;
     let keys = if watch.reveal_controls(&keys, &mouse) {
         filtered = watch.without_directions(&keys);

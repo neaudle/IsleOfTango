@@ -19,6 +19,7 @@ use crate::theme::*;
 use egui::{Align2, FontId, Stroke, pos2, vec2};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) enum Range {
     #[default]
     High,
@@ -95,6 +96,7 @@ impl Range {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Shift {
     pub range: Range,
     /// Seconds left out of mesh.

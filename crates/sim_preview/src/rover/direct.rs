@@ -12,6 +12,7 @@ const REACH: f32 = 35.;
 const RING: f32 = 1.7;
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Direct {
     pub(super) on: bool,
     /// The camera keeps over the bot until the player pans away.

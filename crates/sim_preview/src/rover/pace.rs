@@ -12,6 +12,7 @@ pub(super) const REAL: u32 = 1;
 pub(super) const WAIT: u32 = 20;
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Pace {
     /// The pace the watcher had before taking the wheel.
     before: Option<u32>,

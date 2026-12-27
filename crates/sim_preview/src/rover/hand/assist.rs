@@ -3,6 +3,7 @@
 use super::*;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(in crate::rover) enum Hoist {
     #[default]
     Rise,

@@ -20,6 +20,7 @@ const BUMPER: f32 = 0.55 + RADIUS;
 /// A bag left this far behind is somebody else's to carry back.
 const LEFT: f32 = 45.;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Loose {
     p: Vec3,
     v: Vec3,
@@ -28,6 +29,7 @@ pub(super) struct Loose {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Pile {
     /// Each bag's slide across the one below it, in the body's frame.
     off: [Vec2; SLOTS],

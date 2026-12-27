@@ -71,6 +71,7 @@ impl WhisperWatch {
 }
 
 pub enum Cmd {
+    Save(crate::saves::WriteIsland),
     Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
     /// One more bag off the depot onto the bot's pile (`sim_core::bot_pile`).
     RoverPile(Id),
@@ -2442,6 +2443,7 @@ impl Feed {
                 let mut steps = 0;
                 loop {
                     match rx.try_recv() {
+                        Ok(Cmd::Save(request)) => request.finish(&sim),
                         Ok(c) => {
                             // The player already sees the live rod. Publishing the whole
                             // village for each movement of the reel would waste a frame.
@@ -2480,6 +2482,7 @@ impl Feed {
                                 speed = resume_speed.min(60);
                             }
                             match c {
+                                Cmd::Save(_) => unreachable!(),
                                 Cmd::LeaveTable => {}
                                 Cmd::Square(shown, cell) => {
                                     if let Some(i) = table_hand

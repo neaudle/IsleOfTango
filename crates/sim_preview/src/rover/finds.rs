@@ -42,6 +42,7 @@ const PRESSURE: f32 = 2.5;
 const SIGHT: f32 = 14.;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Place {
     Aboard,
     /// Going onto the tray from here, or off it to the depot; with its starting orientation.
@@ -54,6 +55,7 @@ enum Place {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Finds {
     /// What the driver knows of one part ahead of the island, and for how
     /// many more seconds that is to be believed over it.

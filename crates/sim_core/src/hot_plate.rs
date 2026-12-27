@@ -22,6 +22,7 @@ const CALLS: usize = 4;
 
 /// A pot with a serving the bot could lift now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct OpenPot {
     pub serial: u32,
     pub room: Id,

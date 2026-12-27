@@ -89,6 +89,7 @@ impl Rover {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Rover {
     pub active: bool,
     pub requested: bool,
@@ -104,14 +105,18 @@ pub struct Rover {
     wheel: f32,
     /// Looking out from the bot's own lens instead of from behind it.
     cockpit: bool,
+    #[serde(skip)]
     cam: camera::Chase,
     overview: bool,
     stop: usize,
+    #[serde(skip)]
     walls: Vec<scene::Footprint>,
     lift: Option<Lift>,
     hand: hand::Hand,
+    #[serde(skip)]
     pointer: hand::Pointer,
     /// A sign to make this frame, for whoever drives without a mouse.
+    #[serde(skip)]
     cue: Option<gestures::Sign>,
     blocked: bool,
     slipping: bool,
@@ -125,12 +130,14 @@ pub struct Rover {
     cinema: bool,
     bumps: knock::Bumps,
     detour: Option<(usize, u64)>,
+    #[serde(skip)]
     signals: gestures::Signals,
     gear: kit::Gear,
     pace: pace::Pace,
     alone: alone::Alone,
     direct: direct::Direct,
     pile: pile::Pile,
+    #[serde(skip)]
     console: console::Console,
     /// Who gave up waiting for the bot, and for how many more seconds.
     snubbed: Vec<(usize, f32)>,
@@ -144,15 +151,37 @@ pub struct Rover {
     /// The range box and its lever.
     gearbox: range::Shift,
     /// Driven by a rehearsal rig, not by the player.
+    #[serde(skip)]
     rig: bool,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Lift {
     unload: bool,
     motion: Hoist,
 }
 
 impl Rover {
+    pub(crate) fn validate_save(&self, sim: &sim_core::Sim) -> Result<(), String> {
+        if self.active && !self.initialized
+            || self.initialized && self.stop >= sim.salt_stops().len()
+        {
+            return Err("Invalid rover destination".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn restored(&mut self, feed: &Feed) {
+        if self.initialized {
+            self.walls = scene::ground_footprints(&feed.data);
+        }
+        if self.active {
+            // Rebuild the lens on the first frame without grounding an airborne rover.
+            self.chase_reset();
+            self.requested = true;
+        }
+    }
+
     fn start(&mut self, feed: &Feed) {
         self.init(feed);
         if let Some(index) = self.requested_stop.take() {
@@ -548,8 +577,12 @@ pub fn drive(
             v.rover.alone_step(feed, 0.);
             let _ = feed.input.try_send(Cmd::RoverShift(None));
         }
-        v.rover.start(feed);
-        v.rover.pace_start(feed);
+        if !v.rover.active {
+            v.rover.start(feed);
+            v.rover.pace_start(feed);
+        } else {
+            let _ = feed.input.try_send(Cmd::Rate(1));
+        }
         v.rover.chase_reset();
         *lens = Projection::Perspective(PerspectiveProjection {
             fov: 1.18,
@@ -1730,4 +1763,60 @@ fn depot_sightline() {
     r.start(&feed);
     assert_eq!(r.pos, parked);
     assert_eq!(r.pad_bag(&feed), bag);
+}
+
+#[test]
+fn saves_mid_lift_and_drives_away_with_one_bag() {
+    use crate::{View, saves};
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 5060);
+    let mut v = View::default();
+    v.rover.start(&feed);
+    let before = feed.view.salt_stops[v.rover.stop].available;
+    let mut key = ButtonInput::default();
+    key.press(KeyCode::KeyE);
+    v.rover.frame(&feed, &key, 0.05);
+    for _ in 0..120 {
+        if matches!(v.rover.lift.as_ref().unwrap().motion, Hoist::Swing) {
+            break;
+        }
+        v.rover.frame(&feed, &ButtonInput::default(), 0.025);
+    }
+    assert!(matches!(v.rover.lift.as_ref().unwrap().motion, Hoist::Swing));
+    let claw = v.rover.claw();
+    let path = std::path::PathBuf::from(format!("../../target/lift-{}.save", rand::random::<u64>()));
+    saves::save(&feed, &v, path.clone(), false).unwrap();
+    drop(feed);
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(saves::read(&bytes[..bytes.len()-1]).is_err());
+    let (sim, place) = saves::read(&bytes[..]).unwrap();
+    assert_eq!(sim.state().clock.now, 5060);
+    let mut feed = Feed::from_sim(42, sim, 5060);
+    let mut restored = View::default();
+    place.install(&mut restored, &feed);
+    let r = &mut restored.rover;
+    assert_eq!(r.pos, v.rover.pos);
+    assert!(r.claw().distance(claw) < 0.001);
+    assert_eq!(r.caption(&feed), v.rover.caption(&feed));
+    r.complete_lift(&feed);
+    for _ in 0..500 {
+        feed.refresh();
+        if feed.view.rover_loaded { break; }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(feed.view.rover_loaded);
+    assert_eq!(feed.view.salt_stops[r.stop].available + 1, before);
+    let mut throttle = ButtonInput::default();
+    throttle.press(KeyCode::KeyW);
+    for _ in 0..30 {
+        r.frame(&feed, &throttle, 0.05);
+    }
+    assert!(r.pos.distance(v.rover.pos) > 0.5);
+    let at = r.pos;
+    saves::save(&feed, &restored, path.clone(), true).unwrap();
+    let (sim, place) = saves::read(std::fs::File::open(&path).unwrap()).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(sim.state().rover_loaded);
+    let feed = Feed::from_sim(42, sim, 5060);
+    place.install(&mut v, &feed);
+    assert_eq!(v.rover.pos, at);
 }

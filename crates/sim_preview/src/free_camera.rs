@@ -787,7 +787,7 @@ pub fn pointer(
         flight.looking = false;
         return;
     };
-    if !flight.active() || view.embodiment.is_some() || !window.focused || view.menu.is_some() {
+    if !flight.active() || view.embodiment.is_some() || !window.focused || view.menu.is_some() || view.saves.open {
         flight.looking = false;
         flight.locked = false;
     } else if flight.locked {

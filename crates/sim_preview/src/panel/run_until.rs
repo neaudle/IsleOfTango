@@ -127,7 +127,7 @@ pub(super) fn status(feed: &Feed) -> Option<(String, Option<usize>, bool)> {
 }
 
 /// The choices of the Skip ahead menu.
-pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
+pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &mut View) {
     let now = feed.view.minute;
     ui.weak("The island runs flat out, then pauses.");
     let i = v.selected;
@@ -144,19 +144,22 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
         }
         ui.separator();
     }
-    let run = |ui: &mut egui::Ui, label: String, hint: &str, target: u64| {
+    let saving = v.saves.enabled;
+    let mut run = |ui: &mut egui::Ui, label: String, hint: &str, target: u64, checkpoint: bool| {
         let mut button = ui.key(label);
         if !hint.is_empty() {
             button = button.on_hover_text(hint);
         }
-        if button.clicked() && feed.input.try_send(Cmd::RunUntil(target)).is_ok() {
+        if button.clicked()
+            && (!checkpoint || crate::saves::before_skip(feed, v))
+            && feed.input.try_send(Cmd::RunUntil(target)).is_ok() {
             ui.close();
         }
     };
     let sunrise = next_sunrise(now);
-    run(ui, format!("Sunrise   ·   {}", when(now, sunrise)), "When the sun clears the horizon: later in winter, early in summer.", sunrise);
-    run(ui, format!("An hour   ·   {}", when(now, now + 60)), "", now + 60);
-    run(ui, format!("A day   ·   {}", when(now, now + DAY)), "", now + DAY);
+    run(ui, format!("Sunrise   ·   {}", when(now, sunrise)), "When the sun clears the horizon: later in winter, early in summer.", sunrise, false);
+    run(ui, format!("An hour   ·   {}", when(now, now + 60)), "", now + 60, false);
+    run(ui, format!("A day   ·   {}", when(now, now + DAY)), "", now + DAY, false);
 
     // Any hour of the day: the next time the clock shows it.
     ui.separator();
@@ -169,7 +172,7 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
             .on_hover_text("Choose the hour to skip to");
         let target = next_clock(now, hour * 60);
         let day = if target / DAY == now / DAY { "Today" } else { "Tomorrow" };
-        run(ui, format!("{}   ·   {day}", time_of_day(target)), "", target);
+        run(ui, format!("{}   ·   {day}", time_of_day(target)), "", target, false);
     });
     ui.data_mut(|d| d.insert_temp(id, hour));
 
@@ -177,6 +180,9 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
     // takes real time. It arrives at that day's sunrise.
     ui.separator();
     ui.weak("To the sunrise of a later day or season");
+    if saving {
+        ui.weak("Season and 90+ day skips save first.");
+    }
     let id = egui::Id::new("skip ahead days");
     let mut days = ui.data(|d| d.get_temp::<u64>(id)).unwrap_or(7);
     let cost = feed.view.cost;
@@ -188,13 +194,13 @@ pub(super) fn choices(ui: &mut egui::Ui, feed: &Feed, v: &View) {
         ui.add(egui::DragValue::new(&mut days).range(2..=365).suffix(" days"))
             .on_hover_text("Drag or type how many days to skip");
         let target = sunrise_in(now, days);
-        run(ui, format!("To {}", date_words(target)), &lived(target), target);
+        run(ui, format!("To {}", date_words(target)), &lived(target), target, days >= 90);
     });
     ui.data_mut(|d| d.insert_temp(id, days));
     ui.horizontal(|ui| {
         for (name, ahead) in seasons(now) {
             let target = sunrise_in(now, ahead);
-            run(ui, name.to_owned(), &format!("{}, in {ahead} days. {}", date_words(target), lived(target)), target);
+            run(ui, name.to_owned(), &format!("{}, in {ahead} days. {}", date_words(target), lived(target)), target, true);
         }
     });
 }

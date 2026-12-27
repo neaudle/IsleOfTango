@@ -47,6 +47,7 @@ pub fn taking(feed: &Feed, who: usize) -> Option<Drawn> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Phase {
     /// Out of the door and over to the pad.
     Out,
@@ -61,6 +62,7 @@ enum Phase {
 }
 
 #[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Taker {
     who: usize,
     stop: usize,
@@ -80,6 +82,7 @@ struct Taker {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Handoff {
     taker: Option<Taker>,
     /// Seconds before anyone is looked for again.

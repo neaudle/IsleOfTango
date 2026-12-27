@@ -790,6 +790,7 @@ pub fn ui(
     mut view: ResMut<View>,
     mut watch: ResMut<Watch>,
 ) -> Result {
+    if view.saves.open { return Ok(()); }
     let ctx = contexts.ctx_mut()?;
     let (d, f) = (&feed.data, &feed.view);
     let v = &mut *view;

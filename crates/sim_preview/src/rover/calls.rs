@@ -4,6 +4,7 @@ use super::*;
 use sim_core::{Act, SaltStop};
 
 #[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Call {
     who: usize,
     stop: usize,
@@ -12,6 +13,7 @@ struct Call {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Calls {
     offer: Option<Call>,
     job: Option<Call>,

@@ -1407,6 +1407,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Left click", "Inspect a resident or look inside a building"),
     ("Right click", "Choose between overlapping people and places outside flight"),
     ("R", "Reset the camera"),
+    ("F5", "Save or load the island, including while driving"),
     ("F12", "Save a screenshot to target/"),
     (
         "C",
@@ -2378,6 +2379,10 @@ pub fn panel(
         *styled = 1;
     }
     let v = &mut *view;
+    if v.saves.open {
+        crate::saves::show(ctx, v, &feed);
+        return Ok(());
+    }
     if let Some(told) = v.screen.take() {
         let now = ctx.input(|i| i.time);
         if screening.start(told, &mut feed, v, &mut watch, now) && flight.active() {
