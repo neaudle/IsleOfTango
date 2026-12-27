@@ -102,8 +102,8 @@ impl Rover {
         {
             return "Slow down · Space to brake".into();
         }
-        if let Some(stop) = forecast && stop.metres >= 0.55 {
-            return format!("Space to brake   ·   Stop in {:.1} m", stop.metres);
+        if !self.overview && speed > 1.5 {
+            return String::new();
         }
         if self.overview { "Gold circle: your stop   ·   M closes the map" } else { "Follow the arrow to the gold circle" }.into()
     }
@@ -154,7 +154,9 @@ impl Rover {
             area.width() - 64.,
         );
         // Who it is for and what it means to them.
-        let why = if let Some((bot, _)) = rescue {
+        let why = if !self.overview && self.velocity().length_squared() > 1.5 * 1.5 {
+            None
+        } else if let Some((bot, _)) = rescue {
             crate::town_bots::cargo(feed, bot)
         } else {
             self.why(feed)
@@ -165,29 +167,29 @@ impl Rover {
         let forecast = if self.overview { None } else { self.runout(feed) };
         let alert = forecast.as_ref().and_then(braking::Runout::alert);
         let ink = forecast.as_ref().filter(|_| alert.is_some()).map_or(theme::LAMP, braking::Runout::ink);
-        let action = p.layout(
-            alert.unwrap_or_else(|| match rescue {
-                Some(_) if distance > 12. => "Follow the arrow to the stranded bot".into(),
-                Some(_) => "Line up with the marks · push steadily".into(),
-                None => self.instruction(feed, distance, angle, forecast.as_ref()),
-            }),
+        let instruction = alert.unwrap_or_else(|| match rescue {
+            Some(_) if distance > 12. => "Follow the arrow to the stranded bot".into(),
+            Some(_) => "Line up with the marks · push steadily".into(),
+            None => self.instruction(feed, distance, angle, forecast.as_ref()),
+        });
+        let action = (!instruction.is_empty()).then(|| p.layout(
+            instruction,
             FontId::proportional(21.),
             ink,
             area.width() - 28.,
-        );
+        ));
+        let action_size = action.as_ref().map_or(egui::Vec2::ZERO, |a| a.size());
         let size = vec2(
-            (text.size().x + 36.).max(action.size().x).max(why_size.x) + 28.,
-            text.size().y + action.size().y + why_size.y + 17.,
+            (text.size().x + 36.).max(action_size.x).max(why_size.x) + 28.,
+            text.size().y + action_size.y + why_size.y + 17.,
         );
         let card = Align2::CENTER_TOP.anchor_size(area.center_top(), size);
         p.rect_filled(card, 10., theme::NIGHT);
         let line = |width, y| pos2(card.center().x - width / 2., card.top() + y);
-        let below = 10. + text.size().y + action.size().y;
-        p.galley(
-            line(action.size().x, 7. + text.size().y),
-            action,
-            theme::LAMP,
-        );
+        let below = 10. + text.size().y + action_size.y;
+        if let Some(action) = action {
+            p.galley(line(action_size.x, 7. + text.size().y), action, theme::LAMP);
+        }
         if let Some(why) = why {
             p.galley(line(why.size().x, below), why, theme::FADED);
         }
@@ -211,9 +213,6 @@ impl Rover {
 
         let mut free = area;
         free.min.y = card.bottom() + 8.;
-        if let Some(stop) = forecast {
-            stop.paint(&p.with_clip_rect(free), &project);
-        }
         let chart = self.chart(&p, feed, free);
         // The board takes the right edge, clear of the plan and the road ahead.
         let _ = chart;

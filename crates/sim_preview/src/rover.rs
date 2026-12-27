@@ -13,6 +13,7 @@ mod alone;
 mod gestures;
 mod board;
 mod braking;
+mod scrub;
 mod body;
 mod calls;
 mod camera;
@@ -116,6 +117,7 @@ pub struct Rover {
     slipping: bool,
     grip: traction::Grip,
     motor_target: f32,
+    scrub: scrub::Scrub,
     body: Quat,
     spill: Option<Vec3>,
     shift: Vec3,
@@ -316,8 +318,10 @@ impl Rover {
             self.set_velocity(self.velocity() * (left / speed));
         }
         if self.slipping {
-            self.wheel -= throttle * dt * 14.;
+            let tread = throttle * 14. * traction::RADIUS;
+            self.wheel -= tread * dt / traction::RADIUS;
             self.set_velocity(Vec3::ZERO);
+            self.scour(feed, tread, dt);
             self.contact(feed, dt);
             return;
         }
@@ -327,7 +331,15 @@ impl Rover {
             // at a shoreline or a building corner.
             self.wall(feed, step);
         } else {
-            self.wheel -= (self.speed + throttle * self.gearbox.spin * 2.5) * dt / 0.19;
+            // Under hard braking the wheels slow faster than the chassis
+            // when the surface cannot supply the requested deceleration.
+            let tread = if brake {
+                self.speed * (self.grip.acceleration / h.brake).clamp(0., 1.)
+            } else {
+                self.speed + throttle * self.gearbox.spin * 2.5
+            };
+            self.wheel -= tread * dt / traction::RADIUS;
+            self.scour(feed, tread, dt);
             self.pos = self.ride(feed, next, dt);
             self.odometer(feed, step.length());
         }
@@ -421,6 +433,7 @@ impl Rover {
 
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
+        self.scrub.step(dt);
         let sign = self.hand_step(feed, keys, dt).or(self.cue.take());
         let sign = self.mend_step(feed, sign, dt);
         let sign = self.signals_step(feed, sign, dt);
@@ -559,6 +572,7 @@ pub fn drive(
         v.rover.active = false;
         v.rover.overview = false;
         v.rover.stopping = false;
+        v.rover.scrub = default();
         v.rover.set_velocity(Vec3::ZERO);
         v.rover.lift = None;
         // Let go of the wheel in mid-air and it is on the ground under it.
@@ -612,6 +626,7 @@ pub enum Part {
     /// A tyre or its rim at this wheel: the set it came with, or a set
     /// the island fitted.
     Tyre(Vec3, Option<sim_core::Fit>),
+    Grit(usize),
     /// What holds this wheel on: the swing arm, the coil, the damper's
     /// body under the tub and the rod that runs up into it.
     Swing(Vec3),
@@ -669,6 +684,9 @@ pub enum Part {
     Puff,
 }
 
+#[derive(Resource)]
+pub struct LooseGround([Handle<StandardMaterial>; 3]);
+
 pub fn build(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -702,6 +720,7 @@ pub fn build(
     use Part::*;
     // The cooler itself, modelled (`body.rs`): its colours are in the
     // meshes, so each kind of surface is one plain material.
+    let fleck = meshes.add(Sphere::new(0.5).mesh().ico(0).unwrap());
     let mut made = body::pieces();
     let mut piece = |name: &str| meshes.add(made.remove(name).expect("a piece of the bot"));
     let surface = |tint: [u8; 3], rough: f32, metal: f32, glow: f32| {
@@ -730,6 +749,10 @@ pub fn build(
         surface([244, 228, 188], 0.55, 0.1, 0.),
     ];
     let alloy = surface([226, 226, 218], 0.4, 0.6, 0.);
+    let grit = LooseGround([[150, 137, 111], [93, 64, 40], [223, 239, 250]].map(paint));
+    for i in 0..scrub::COUNT {
+        spawn(Grit(i), &fleck, &grit.0[0], Vec3::ONE);
+    }
     let (tread, rim) = (piece("wheel_tyre"), piece("wheel_hub"));
     let (swing, coil, damper, rod) = (piece("swing_arm"), piece("spring"), piece("damper"), piece("rod"));
     let jaw = piece("jaw");
@@ -1111,12 +1134,14 @@ pub fn build(
         }
     }
     spawn(Flag, &cube, &blue, Vec3::new(0.10, 1.65, 0.10));
+    commands.insert_resource(grit);
 }
 
 pub fn draw(
     v: Res<crate::View>,
     feed: Res<Feed>,
-    mut parts: Query<(&Part, &mut Transform, &mut Visibility)>,
+    grit: Res<LooseGround>,
+    mut parts: Query<(&Part, &mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>)>,
     time: Option<Res<Time>>,
     mut jaws: Local<f32>,
 ) {
@@ -1189,8 +1214,18 @@ pub fn draw(
         }
     }
     let grime = sim_core::Grime::of(feed.view.rover_kit.soil) as u8;
-    for (part, mut t, mut vis) in &mut parts {
+    for (part, mut t, mut vis, mut material) in &mut parts {
         use Part::*;
+        if let Grit(i) = *part {
+            if let Some((pose, kind)) = r.scrub.pose(i) {
+                material.set_if_neq(MeshMaterial3d(grit.0[kind].clone()));
+                *t = pose;
+                vis.set_if_neq(Visibility::Inherited);
+            } else {
+                vis.set_if_neq(Visibility::Hidden);
+            }
+            continue;
+        }
         let mut show = true;
         t.rotation = rotation;
         t.translation = match *part {
@@ -1204,6 +1239,7 @@ pub fn draw(
                 show = feed.view.rover_deliveries >= n;
                 local(p)
             }
+            Grit(_) => unreachable!(),
             Tyre(p, fit) => {
                 use sim_core::Fit::{Balloons, Knobbly};
                 let kit = &feed.view.rover_kit;

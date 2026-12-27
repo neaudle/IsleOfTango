@@ -470,7 +470,15 @@ fn brake_before_the_bend() {
         let (at, speed, _) = run(&mut r, "W", (seconds * 60.) as usize);
         let (_, _, slide) = run(&mut r, "WA", if steer { 36 } else { 0 });
         let predicted = r.runout(&feed).expect("moving stop estimate").end;
-        let (stop, rest, _) = run(&mut r, "B", 150);
+        let before = r.scrub.count();
+        run(&mut r, "B", 10);
+        let under_brake = r.scrub.count();
+        eprintln!("thrown before braking {before}, under brake {under_brake}");
+        if !steer && wet {
+            assert!(under_brake > before);
+        }
+        let (stop, rest, _) = run(&mut r, "B", 140);
+        assert_eq!(r.scrub.count(), 0);
         let distance = (stop - at).xz().length();
         eprintln!("wet {wet} steer {steer} approach {speed:.2} m/s skid {slide:.2} m/s stop {distance:.2} m");
         eprintln!("stop error {:.3} m", predicted.distance(stop));
@@ -535,6 +543,30 @@ fn brake_before_the_bend() {
     assert_eq!(yard(true, 4.), (true, true));
     // Give the driver half a second after seeing the warning.
     assert_eq!(yard(true, 0.), (false, false));
+
+    // The same start after a fall of snow. The wheels dig in before the
+    // rear axle has even crossed the original centre of the rover.
+    let view = std::sync::Arc::get_mut(&mut feed.view).unwrap();
+    view.weather.precip = false;
+    view.snow.fill(20.);
+    view.snow_scene.cm = 20.;
+    let mut tracks = crate::tracks::Tracks::default();
+    let mut r = Rover::default();
+    r.start(&feed);
+    r.pos = start;
+    r.yaw = 0.;
+    r.settle(&feed);
+    tracks.roll(&feed, true, &r);
+    for _ in 0..60 {
+        r.stage_drive(&feed, "W", 1. / 60.).unwrap();
+        tracks.roll(&feed, true, &r);
+        if start.z - r.pos.z >= 0.25 { break }
+    }
+    tracks.check_ruts(start);
+    let flakes = (0..scrub::COUNT).filter_map(|i| r.scrub.pose(i)).collect::<Vec<_>>();
+    eprintln!("snow at launch: {} clumps after {:.2} m", flakes.len(), start.z - r.pos.z);
+    assert!(!flakes.is_empty());
+    assert!(flakes.iter().all(|(pose, kind)| pose.is_finite() && *kind == 2));
 }
 
 /// Follow the hill road with ordinary steering and throttle. Compare to

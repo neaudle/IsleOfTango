@@ -2298,7 +2298,7 @@ fn animate(
     };
     let still = acting.rehearsal.as_deref().is_some_and(rehearse::held);
     acting.tracks.tread(&feed, v.atmosphere, &poses, legs, if still { 0. } else { time.delta_secs() });
-    acting.tracks.roll(&feed, v.atmosphere && v.rover.exists(), v.rover.place(), 0.3);
+    acting.tracks.roll(&feed, v.atmosphere, &v.rover);
     for (i, (at, _, walking)) in poses.iter().copied().enumerate() {
         cursors[i].deep = acting.tracks.deep(i);
         // Stride follows the size the figure is drawn at, not its literal

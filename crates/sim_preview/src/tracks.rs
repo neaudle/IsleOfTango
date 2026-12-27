@@ -69,7 +69,7 @@ pub struct Tracks {
     walkers: Vec<Walker>,
     /// How far each person is sunk, in leg lengths, eased.
     deep: Vec<f32>,
-    wheels: Walker,
+    wheels: [Walker; 4],
     /// The town depth the prints were last weathered at.
     cm: f32,
     /// Doorsteps with a trench dug to them, and how many doors that was.
@@ -247,12 +247,10 @@ impl Tracks {
             laid += 1;
             let centre = flat - ahead * walker.since.min(length);
             walker.left = !walker.left;
-            let sides: &[f32] = if gauge > 0.4 { &[-1., 1.] } else if walker.left { &[-1.] } else { &[1.] };
-            for side in sides {
-                let (at, normal) = Self::lay(feed, centre + across * gauge * *side);
-                self.push(Print { at, ahead, size: foot, strength: 0.8, normal });
-            }
-            self.cross(feed, centre, if gauge > 0.4 { 2. } else { 1. });
+            let side = if walker.left { -gauge } else { gauge };
+            let (at, normal) = Self::lay(feed, centre + across * side);
+            self.push(Print { at, ahead, size: foot, strength: 0.8, normal });
+            self.cross(feed, centre, 1.);
         }
         walker
     }
@@ -307,13 +305,19 @@ impl Tracks {
         }
     }
 
-    /// The delivery bot's wheels, at `at`, `gauge` metres either side.
-    pub fn roll(&mut self, feed: &Feed, shown: bool, at: Vec3, gauge: f32) {
-        if !shown || self.snow_at(feed, at) <= 0. {
-            self.wheels.last = None;
+    /// Each tyre packs its own path, including through a turn on the spot.
+    pub fn roll(&mut self, feed: &Feed, shown: bool, rover: &crate::rover::Rover) {
+        let Some((contacts, width)) = rover.contacts(feed).filter(|_| shown) else {
+            self.wheels = default();
             return;
+        };
+        for (i, at) in contacts.into_iter().enumerate() {
+            self.wheels[i] = if self.snow_at(feed, at) > 0. {
+                self.walk(feed, self.wheels[i], at, 0.22, Vec2::new(0.16, width), 0.)
+            } else {
+                Walker::default()
+            };
         }
-        self.wheels = self.walk(feed, self.wheels, at, 0.22, Vec2::new(0.16, 0.07), gauge);
     }
 
     /// How far person `i` is sunk, in leg lengths.
@@ -476,4 +480,19 @@ fn draw(
     mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, normals);
     mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
     mesh.insert_indices(Indices::U32(indices));
+}
+
+#[cfg(test)]
+impl Tracks {
+    /// Both sides of both axles should start printing on the same step.
+    pub(crate) fn check_ruts(&self, start: Vec3) {
+        let mut corners = [false; 4];
+        for p in &self.prints {
+            if p.size.y > 0.2 { continue }
+            let delta = p.at - start;
+            assert!((delta.x.abs() - 0.43).abs() < 0.04, "rut at {delta:?}");
+            corners[usize::from(delta.x > 0.) + 2 * usize::from(delta.z > 0.)] = true;
+        }
+        assert!(corners.into_iter().all(|printed| printed), "{corners:?}");
+    }
 }
