@@ -1,5 +1,3 @@
-pub(crate) mod asked;
-mod asked_sync;
 mod cold_store;
 pub(crate) mod join;
 mod ecosystem;
@@ -1925,21 +1923,6 @@ fn free_camera_hint(ctx: &egui::Context, feed: &Feed, flight: &mut crate::free_c
         });
 }
 
-/// Keep film dialogue in the lower third, independent of which actor is
-/// cropped or how many lines the reply wraps to. Leave room for the open
-/// question beside it, or use the space above on a narrow screen.
-fn subtitle_bounds(ctx: &egui::Context, question: Option<egui::Rect>) -> egui::Rect {
-    let mut bounds = ctx.available_rect().shrink(10.);
-    if let Some(card) = question {
-        if bounds.right() - card.right() >= 240. || card.top() - bounds.top() < 130. {
-            bounds.min.x = (card.right() + 10.).min(bounds.right() - 160.).max(bounds.left());
-        } else {
-            bounds.max.y = card.top() - 10.;
-        }
-    }
-    bounds
-}
-
 /// A voice calling to the bot points to its source when that is in view.
 fn story_caption(
     ctx: &egui::Context,
@@ -2146,10 +2129,9 @@ fn film_dialogue(
     ctx: &egui::Context,
     watch: &observer::Watch,
     feed: &Feed,
-    question: Option<egui::Rect>,
     head: impl Fn(usize) -> Option<Pos2>,
 ) {
-    let bounds = subtitle_bounds(ctx, question);
+    let bounds = ctx.available_rect().shrink(10.);
     let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(bounds);
     let heads = |people: &[usize]| -> Vec<(usize, Pos2)> {
         people.iter().filter_map(|&who| head(who).map(|at| (who, at))).collect()
@@ -2198,7 +2180,7 @@ fn story_opening_strip() {
         ctx.run(input, |ctx| {
             let (headline, subject) = watch.compact_story(&feed, &v);
             watch_strip(ctx, &subject.unwrap(), &headline, &mut watch, &mut v, &feed);
-            film_dialogue(ctx, &watch, &feed, None, |_| None);
+            film_dialogue(ctx, &watch, &feed, |_| None);
         }).shapes.into_iter().filter_map(|s| match s.shape {
             Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
             _ => None,
@@ -2234,7 +2216,6 @@ pub fn panel(
     mut feed: ResMut<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
-    mut asked: Option<ResMut<asked::Asked>>,
     camera: Single<(&Camera, &GlobalTransform), With<crate::scene::MainCam>>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
@@ -2310,9 +2291,6 @@ pub fn panel(
             };
             story_caption(ctx, &name, &text, at);
         }
-        if let Some(asked) = asked.as_deref_mut() {
-            asked::show(ctx, asked, v, &feed, &mut watch);
-        }
         v.keyboard = ctx.wants_keyboard_input();
         return Ok(());
     }
@@ -2330,9 +2308,6 @@ pub fn panel(
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
                         toolbar::bar(ui, v, &feed, &mut watch, arrivals.as_deref(), &mut flight);
-                        if let Some(asked) = asked.as_deref_mut() {
-                            asked::rail(ui, asked);
-                        }
                     });
             });
     }
@@ -2352,12 +2327,6 @@ pub fn panel(
     }
     let heard_at = ctx.input(|input| input.time);
     talk::memory(ctx, |m| m.listen(&feed.view, heard_at));
-    if let Some(asked) = asked.as_deref_mut() {
-        asked::show(ctx, asked, v, &feed, &mut watch);
-        if std::mem::take(&mut asked.fly) && !flight.active() {
-            flight.request = Some(true);
-        }
-    }
     // Someone looking round for a regular who is not there says so, to
     // nobody (`observer::habit`), if the viewer is there to hear it.
     if !flight.active()
@@ -2370,8 +2339,7 @@ pub fn panel(
         story_caption(ctx, name, text, Some(at));
     }
     if v.quiet_ui && watch.auto && !flight.active() {
-        let question = asked.as_deref().and_then(|a| asked::question_rect(ctx, a));
-        film_dialogue(ctx, &watch, &feed, question, head);
+        film_dialogue(ctx, &watch, &feed, head);
     }
     if cinema {
         v.pointer = ctx.is_pointer_over_area();

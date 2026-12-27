@@ -1,6 +1,6 @@
 # Devlog | December 25: What Even Is Software Development Anymore?
 
-[← 6 — Ugly Ass](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Four Files. →](../08-four-files/README.md)
+[← 6 — Ugly Ass](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Three Files. →](../08-four-files/README.md)
 
 <sub>[teko]</sub>
 
@@ -35,4 +35,4 @@ Oh fuck, our workers weren't actually looking at the docs. [See Devlog 9.](../09
 
 ---
 
-[← 6 — Ugly Ass](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Four Files. →](../08-four-files/README.md)
+[← 6 — Ugly Ass](../06-refining-feedback/README.md) · [Devlog index](../../README.md#devlog) · [8 — Three Files. →](../08-four-files/README.md)

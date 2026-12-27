@@ -628,10 +628,6 @@ fn main() {
         watch.play_stories(&mut view, &feed);
         watch.cinema = true;
     }
-    // Feedback mode: the ? button on the rail. Scripted runs have none.
-    if !capturing && !playtesting && !windowless {
-        app.insert_resource(panel::asked::Asked::from_launch(&given));
-    }
     // Resolve contacts in order between spawning residents and posing them.
     let incidents = (
         spill::run,

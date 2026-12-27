@@ -78,7 +78,6 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
             let _ = feed.input.try_send(Cmd::Rate(SPEED_KEYS[to as usize].1));
         }
     }
-    asked::summon(ui, &r, asked::RailMenu::Speed);
     menu_beside(&r).show(|ui| {
         for (_, n) in SPEED_KEYS {
             if ui.latch(n == speed, rate_text(n)).clicked() {
@@ -106,7 +105,6 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
         }
     }
     if !busy {
-        asked::summon(ui, &r, asked::RailMenu::Skip);
         menu_beside(&r).show(|ui| run_until::choices(ui, feed, v));
     }
 }
@@ -233,7 +231,6 @@ pub(super) fn bar(
         gap(ui);
         camera_controls(ui, v, flight);
         let r = icons::rail(ui, Icon::Eye, "View", "Destinations, display settings, and controls", false);
-        asked::summon(ui, &r, asked::RailMenu::View);
         menu_beside(&r).show(|ui| view_menu(ui, v, feed, watch, arrivals));
         if v.embodiment.is_some() {
             gap(ui);

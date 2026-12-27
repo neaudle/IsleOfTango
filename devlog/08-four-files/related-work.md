@@ -1,4 +1,4 @@
-# Related work: Four Files.
+# Related work: Three Files.
 
 [← Devlog 8](README.md)
 
@@ -11,7 +11,7 @@ We aren't inventing iterative development or human oversight. But we wanted to k
 - [Agents Squads](https://github.com/agents-squads/squads-cli/blob/main/docs/architecture.md) separates immutable rules, strategy, goals and feedback, with a human decision inbox. It uses a more elaborate team structure.
 - [Recursive Game Creator](https://arxiv.org/abs/2610.08621), an October 2026 preprint with [public code](https://github.com/IMBALDY/RecursiveGameCreator), iterates on playable games using separate design, building, playtesting and review components. It considers player preferences, but its AI reviewer evaluates and selects the next version.
 
-These approaches have different goals and constraints. We haven't found an exact match for Tango's four-file arrangement, and a short search cannot establish novelty. What we can document is what happened when we stripped away the task queue and kept the dialogue with the human. Whether this is better than other approaches remains a question to test, not something we've proven.
+These approaches have different goals and constraints. A short search cannot establish novelty. What we can document is what happened when we stripped away the task queue and kept the dialogue with the human. Whether this is better than other approaches remains a question to test, not something we've proven.
 
 ## Further examples
 
@@ -25,6 +25,6 @@ These approaches have different goals and constraints. We haven't found an exact
 
 ## What we are looking for
 
-An agent that can select useful work without a prescribed feature backlog; persistent human-owned goals and limits; current human judgments about outcomes; and questions that can wait without stopping unrelated work. Finding the exact pattern requires more than finding the same file names. A project describing a proposed architecture is weaker evidence of real use than a repository with actual run records and judgments.
+An agent that can select useful work without a prescribed feature backlog; persistent human-owned goals and limits, and current human judgments about outcomes. Finding the exact pattern requires more than finding the same file names. A project describing a proposed architecture is weaker evidence of real use than a repository with actual run records and judgments.
 
 [← Devlog 8](README.md)

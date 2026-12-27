@@ -1,6 +1,6 @@
 # Devlog | December 25: We Made Runner 2
 
-[← 8 — Four Files.](../08-four-files/README.md) · [Devlog index](../../README.md#devlog) · [10 — I Want to Want to Play This Game →](../10-i-want-to-want-to-play-this-game/README.md)
+[← 8 — Three Files.](../08-four-files/README.md) · [Devlog index](../../README.md#devlog) · [10 — I Want to Want to Play This Game →](../10-i-want-to-want-to-play-this-game/README.md)
 
 <sub>[nudl]</sub>
 
@@ -22,7 +22,7 @@ Instead of waiting for another full development turn, we asked a fresh worker to
 
 This was its reading order:
 
-> North Star → Feedback → Feedback Requests → private README → World README → game-era README → engineered islanders → stories index → design index → story → design notes → rovers → visual index → character notes → character sheet → handoff → turn 148 observations → game code.
+> North Star → Feedback → private README → World README → game-era README → engineered islanders → stories index → design index → story → design notes → rovers → visual index → character notes → character sheet → handoff → turn 148 observations → game code.
 
 <sub>[nudl]</sub>
 
@@ -48,7 +48,7 @@ For testing how a worker chooses its job, you don't need to pay for an entire de
 
 The mistake wasn't that we hadn't written enough about Tango. We'd written plenty. We'd treated the documentation as a place to put information, rather than a path a new worker had to follow.
 
-[Four Files](../08-four-files/README.md) gives the worker somewhere to start, but it doesn't guarantee that it winds up with the right context. Write the docs so the worker actually follows them. Then test that with a real mock worker, not a completed turn.
+[Three Files](../08-four-files/README.md) gives the worker somewhere to start, but it doesn't guarantee that it winds up with the right context. Write the docs so the worker actually follows them. Then test that with a real mock worker, not a completed turn.
 
 The first real turn after the cleanup has already been reading the world wiki and opening the actual art references. Whether that makes a better game is still something we have to play and find out.
 
@@ -56,4 +56,4 @@ Once we could get the information into the workers, we had a new problem: what i
 
 ---
 
-[← 8 — Four Files.](../08-four-files/README.md) · [Devlog index](../../README.md#devlog) · [10 — I Want to Want to Play This Game →](../10-i-want-to-want-to-play-this-game/README.md)
+[← 8 — Three Files.](../08-four-files/README.md) · [Devlog index](../../README.md#devlog) · [10 — I Want to Want to Play This Game →](../10-i-want-to-want-to-play-this-game/README.md)

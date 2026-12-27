@@ -16,7 +16,7 @@ In the [last devlog](../09-we-made-runner-2/README.md), we found one reason for 
 
 <sub>[nudl]</sub>
 
-The [four-file format](../08-four-files/README.md) is a very simple format, but in order for it to work, the AI actually has to consider the contents of those four files. Every time we start a new worker, it doesn't remember what the previous worker knew. We have to fill its context again, effectively giving it its memory of the project, and make sure that we're filling it with the things we actually want it to know. The goal is that every worker starts off with an understanding of what it's working on and why.
+The [three-file format](../08-four-files/README.md) is a very simple format, but in order for it to work, the AI actually has to consider the contents of those three files. Every time we start a new worker, it doesn't remember what the previous worker knew. We have to fill its context again, effectively giving it its memory of the project, and make sure that we're filling it with the things we actually want it to know. The goal is that every worker starts off with an understanding of what it's working on and why.
 
 I'm aware of the failings of my own subjective feedback, but being aware of your biases doesn't make you immune to them. I'm also not a game designer. I'm not a psychologist. I don't know what the hell I'm doing.
 

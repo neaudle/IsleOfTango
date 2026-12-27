@@ -46,7 +46,7 @@ We set the entire directive to **Follow the North Star.**
 
 <sub>[teko]</sub>
 
-Feedback goes both ways. The player tells the models what isn't working. The models can ask the player to try something and tell them whether it's actually fixed. Once a problem is genuinely addressed, it leaves the active feedback list.
+The player tells the models what works and what doesn’t. Workers can retire an objective problem once they verify the fix. The player decides whether the game feels better.
 
 Instead of assigning workers permanent roles, we can give them all the same goal and let them decide what needs doing. Guidelamp only coordinates the work.
 
