@@ -135,6 +135,7 @@ pub mod field_game;
 pub mod ring;
 pub mod inn;
 pub mod cups;
+pub mod cycling;
 pub mod table_game;
 pub mod tug;
 pub mod target_range;
@@ -293,6 +294,10 @@ pub struct Sim {
     ring_venue: Option<Id>,
     range_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
+    /// The ground bicycles are ridden over (`cycling.rs`); derived, never saved.
+    bike_ground: std::sync::OnceLock<geography::ground::Ground>,
+    /// The ground under rides already taken; derived, never saved.
+    bike_courses: std::sync::Mutex<BTreeMap<cycling::CourseKey, std::sync::Arc<cycling::Course>>>,
     /// What the recent weather left lying (`snow.rs`); derived, never saved.
     snow_memo: std::sync::Mutex<Option<snow::Memo>>,
     /// Street sections a drawn stream crosses; derived from the ground, never saved.
@@ -524,6 +529,7 @@ impl Sim {
             self.update_nooks();
             self.update_spills();
             self.update_sweeps();
+            self.update_cycling();
             self.update_passes();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.

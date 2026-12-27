@@ -1089,11 +1089,12 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
             .any(|choice| choice.label.contains("belated birthday"))
     );
     stories.observe(last);
-    // The mug has a day of its own to tell (`legends.rs`), and so may a house breaker (`cords.rs`).
+    // The day has other things of its own to tell (a mug, a house breaker, someone
+    // off a bicycle, an icon sat down beside): only the supper is looked at here.
     let rows: Vec<_> = stories
         .told(&sim, None, 10)
         .into_iter()
-        .filter(|r| r.category != "Legends" && r.category != "Households")
+        .filter(|r| r.category == "Birthday suppers")
         .collect();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].cited, [root, last.id]);

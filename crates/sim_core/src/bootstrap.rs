@@ -635,6 +635,7 @@ impl Sim {
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],
                 road_rides: RoadRide::opening(&data),
+                cycling: Default::default(),
                 resources: data
                     .resources
                     .iter()

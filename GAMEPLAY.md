@@ -312,6 +312,16 @@ The other person does not always stop. If they do, they stoop for what landed ne
 
 In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
 
+### Bicycles
+
+Some residents have a bicycle (58 of them on the island the game opens on): everyone whose pastime is cycling, a good many of the school-age children and some of the grown. It is a step-through roadster with a crate on the front, painted the colour of its owner's coat, small for a child. It stands where its owner left it: leant on the wall beside a door, or in a row at the edge of a walk or a yard. Follow someone who has one and most journeys along a lane are ridden: they walk out to it, get on, pedal, lean into the bends, brake, and roll the last few metres to where they get off.
+
+How a ride goes is worked out from the road. Every few metres of the way has its slope, its bend and its surface (dry, wet, packed snow or ice; made road or gravel), and each rider has their own weight, legs, nerve and judgement. A hill too steep for their legs is pushed up. A bend is taken at the speed they believe it will hold, and sometimes they believe too much: then a foot goes down for a moment, or the bicycle slides out from under them and they run a few steps out of it, or at more speed they and the bicycle part company and both end on the road. The bicycle lies where it stopped with the front wheel still turning; the rider goes back and stands it up, unless somebody who saw gets there first. A hard one can buckle a wheel, and that bicycle stays upside down at home for most of a day while it is trued.
+
+They do not always ride. With someone walking beside them, with an armful, in a gale, or on snow and ice if they are careful people, the bicycle is pushed along by the bars. For a short hop it is pushed too. Someone who has come off is wary for the rest of the day.
+
+Expect a spill about twice a day across the whole island, nearly all of them in the wet or on ice. People who saw one say so and those who were close think it over; the **Chronicle** keeps them under **Bicycles**. When three have come off at the same bend within three weeks, someone nails up a board there that says SLOW, the bend is named for whoever fell there most, and riders who know of it take it gently afterwards.
+
 ### Room for each other
 
 People on foot take up room. Two who are sent to the same bench, stove or spot now stand side by side: whoever was there first keeps the place and the later one stands beside them, on whichever side has clear floor. Nobody gives up a seat.
