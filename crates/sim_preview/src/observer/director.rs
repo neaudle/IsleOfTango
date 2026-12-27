@@ -1229,10 +1229,10 @@ impl Director {
 #[test]
 fn a_noticed_absence_goes_on_air_with_the_regular() {
     let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
-    sim.advance(13_620);
-    let feed = Feed::from_sim(42, sim, 13_620);
-    let m = feed.view.missed.last().cloned().expect("someone was missed at eleven on day ten");
-    assert_eq!(m.at, 13_620);
+    sim.advance(12_660);
+    let feed = Feed::from_sim(42, sim, 12_660);
+    let m = feed.view.missed.last().cloned().expect("someone was missed at seven in the evening on day nine");
+    assert_eq!(m.at, 12_660);
     let (by, who) = (feed.data.people[m.by].name.clone(), feed.data.people[m.who].name.clone());
     let first = |name: &str| name.split_whitespace().next().unwrap().to_owned();
     // The look is a live story about the regular, and leads the island's.
@@ -1253,7 +1253,9 @@ fn a_noticed_absence_goes_on_air_with_the_regular() {
     assert!(!headline.contains(&there), "{headline}");
     let found = super::habit::found(&feed.data, &feed.view, &m);
     assert!(found.starts_with("Not at ") && found.contains(&first(&who)), "{found}");
-    assert!(super::habit::how_far(&feed.data, &m).contains("walk"));
+    // How far says a walk only where the island found a way.
+    let far = super::habit::how_far(&feed.data, &m);
+    assert_eq!(far.contains("walk") || far == "close by", m.walk.is_some() && far != "across the water", "{far}");
 }
 
 #[test]
