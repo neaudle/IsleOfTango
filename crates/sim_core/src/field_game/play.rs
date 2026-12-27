@@ -693,7 +693,11 @@ impl Play {
         let pace = (self.roll - me.vel).len();
         if !dead && pace > 9. && self.roll_die() > 0.35 + 0.75 * me.skill {
             let off = self.bell();
-            self.roll = (self.roll * -0.25).turned(off) + me.vel * 0.5;
+            // A square block rebounds. A glancing one skids past the boot.
+            let normal = (self.ball - me.at).unit();
+            let incoming = self.roll - me.vel;
+            let closing = incoming.dot(normal).min(0.);
+            self.roll = me.vel + (incoming - normal * (1.45 * closing)).turned(off * 0.35) * 0.62;
             self.rise = 1.2;
             self.touched(i);
             self.men[i].wait = 9;
@@ -827,23 +831,24 @@ impl Play {
                 self.men[i].wait = 6;
             }
         }
+
+        // Take pace off a delivery into the next stride. The ball stays
+        // loose throughout the wind-up, so a defender can still poke it out.
+        let m = self.men[i];
+        if !dead && m.swing > 0 && pace > 5. {
+            let ahead = (m.aim - self.ball).unit() * 0.38;
+            let seconds = f32::from(m.swing) * DT;
+            let set = (me.at + ahead - self.ball) * (1. / seconds) + me.vel * 0.6;
+            self.roll = set.capped(4.).lerp(self.roll, 0.16 * (1. - me.skill));
+            self.rise *= 0.2;
+            self.touched(i);
+        }
     }
 
     /// The end of a wind-up: the boot comes through, and meets the ball if it is still there.
     fn strike(&mut self, i: usize) {
         let me = self.men[i];
-        self.men[i].swung = 0;
-        let near = (self.ball - me.at).len() < REACH + 0.3 && self.height < 1. && self.held.is_none();
-        let allowed = match self.stage {
-            Stage::Live => true,
-            Stage::Out { side, .. } => side == me.side,
-            Stage::Goal { .. } => false,
-        };
-        self.men[i].met = near && allowed;
-        if !(near && allowed) {
-            self.men[i].wait = 10;
-            return;
-        }
+        self.men[i].met = true;
         let gap = me.aim - self.ball;
         let l = gap.len().max(0.5);
         let way = gap.unit().turned(me.err);
@@ -936,7 +941,16 @@ impl Play {
     }
 
     fn touches(&mut self) -> Option<Happening> {
-        let mut said = None;
+        // Everyone finishes their motion, but only one contact can impart
+        // momentum. Compare reach before changing the ball or possession.
+        enum Contact {
+            Swing,
+            Hands,
+            Foot,
+            Head,
+        }
+        let mut best = None;
+        let mut margin = f32::NEG_INFINITY;
         for k in 0..MOST {
             let i = (k + self.tick as usize) % MOST;
             let me = self.men[i];
@@ -945,12 +959,16 @@ impl Play {
             }
             if me.swing > 0 {
                 self.men[i].swing -= 1;
-                if me.swing == 1 {
-                    self.strike(i);
+                if me.swing > 1 {
+                    continue;
                 }
+                self.men[i].swung = 0;
+                self.men[i].met = false;
+                self.men[i].wait = 10;
+            } else if me.wait > 0 || self.over {
                 continue;
             }
-            if me.wait > 0 || self.held.is_some() || self.over {
+            if self.held.is_some() {
                 continue;
             }
             let dead = match self.stage {
@@ -959,23 +977,55 @@ impl Play {
                 _ => continue,
             };
             let far = (self.ball - me.at).len();
-            let reach = if me.dive > 0 { 1.0 } else { 0.7 };
-            if !dead && self.keeper(i) && self.in_box(self.ball, me.side) && far < reach && self.height < 2.3 {
-                said = self.handle(i).or(said);
-            } else if far < REACH && self.height < 1. {
+            if far >= REACH + 0.3 {
+                continue;
+            }
+            // A fast ball already travelling away is beyond a new trap.
+            // A boot already swinging through can still catch it.
+            let hands = if me.dive > 0 { 1. } else { 0.7 };
+            let (reach, contact) = if me.swing == 1 {
+                if self.height >= 1. {
+                    continue;
+                }
+                (REACH + 0.3, Contact::Swing)
+            } else if !dead && self.keeper(i) && self.in_box(self.ball, me.side) && self.height < 2.3
+                && far < hands
+            {
+                (hands, Contact::Hands)
+            } else if self.height < 1. {
+                if !dead && (self.ball - me.at).dot(self.roll - me.vel) > 5. * far {
+                    continue;
+                }
+                (REACH, Contact::Foot)
+            } else if !dead && self.height < 2. {
+                (0.6, Contact::Head)
+            } else {
+                continue;
+            };
+            if far < reach && reach - far > margin {
+                best = Some((i, contact));
+                margin = reach - far;
+            }
+        }
+        let (i, contact) = best?;
+        let me = self.men[i];
+        match contact {
+            Contact::Swing => self.strike(i),
+            Contact::Hands => return self.handle(i),
+            Contact::Foot => {
                 let holder = self.last.map(usize::from).filter(|&l| {
                     let o = &self.men[l];
-                    !dead && !self.kickabout && o.side != me.side && o.dazed == 0
-                        && (o.at - self.ball).len() < 1.6
+                    self.stage == Stage::Live && !self.kickabout && o.side != me.side && o.dazed == 0
+                        && (o.at - self.ball).len() < 1.6 && (self.roll - o.vel).len() < 8.
                 });
-                match holder {
-                    Some(from) => self.tackle(i, from),
-                    None => self.decide(i),
+                if let Some(from) = holder {
+                    self.tackle(i, from);
+                } else {
+                    self.decide(i);
                 }
-            } else if !dead && far < 0.6 && (1. ..2.).contains(&self.height) {
-                // Head it on towards goal.
-                let d = dir(me.side);
-                let goal = P2::new(d * HALF_LENGTH, 0.);
+            }
+            Contact::Head => {
+                let goal = P2::new(dir(me.side) * HALF_LENGTH, 0.);
                 let off = self.bell() * 0.3;
                 self.roll = (goal - self.ball).unit().turned(off) * 7.;
                 self.rise = 1.5;
@@ -983,7 +1033,7 @@ impl Play {
                 self.men[i].wait = 10;
             }
         }
-        said
+        None
     }
 
     fn bodies(&mut self, chasers: [Option<usize>; 2]) -> Option<Happening> {
@@ -1406,6 +1456,50 @@ mod tests {
         assert!((36..=36 * 9).contains(&goals), "{goals} goals in 36 matches");
         assert!(passes > 36 * 20, "{passes} passes in 36 matches");
         assert!(results.len() >= 8, "only {} different scores", results.len());
+    }
+
+    #[test]
+    fn nearer_boot_wins_even_when_the_other_swings_last() {
+        for tick in [0, 1] {
+            let mut p = squad(9, 1);
+            p.stage = Stage::Live;
+            p.tick = tick;
+            p.ball = P2::default();
+            p.height = BALL;
+            for (i, x) in [(0, -0.4), (1, 0.7)] {
+                p.men[i].at = P2::new(x, 0.);
+                p.men[i].dazed = 0;
+                p.wind_up(i, Strike::Pass, P2::new(-x * 10., 0.), 9., 0., 0., 1);
+            }
+            p.touches();
+            assert_eq!(p.last, Some(0));
+            assert!(p.men[0].met && !p.men[1].met);
+            assert_eq!(p.men[1].swing, 0);
+            assert!(p.roll.x > 0.);
+        }
+    }
+
+    #[test]
+    fn a_pass_can_be_cushioned_but_not_recalled() {
+        let mut p = squad(7, 1);
+        p.stage = Stage::Live;
+        p.ball = P2::new(11., 0.);
+        p.height = BALL;
+        p.men[1].at = P2::default();
+        let m = &mut p.men[0];
+        m.at = P2::new(10.5, 0.);
+        m.vel = P2::default();
+        m.wait = 0;
+        m.dazed = 0;
+        m.skill = 1.;
+        p.roll = P2::new(12., 0.);
+        p.touches();
+        assert_eq!(p.last, None);
+        p.roll.x = -12.;
+        p.touches();
+        assert_eq!(p.last, Some(0));
+        assert!(p.men[0].swing > 0 && p.roll.len() <= 4.01);
+        assert!(p.held.is_none());
     }
 
     /// cargo test -p sim_core --lib how_goals_come -- --ignored --nocapture
