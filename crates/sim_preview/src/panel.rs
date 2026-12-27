@@ -2628,6 +2628,16 @@ pub fn panel(
     }
     if !v.quiet_ui
         && v.span < 125.
+        && let Some(game) = f.tug
+        && let Some(site) = crate::tug::site(&feed)
+        && let Some(at) = project(site.at + Vec3::Y * 3.6)
+    {
+        let (summary, detail) = crate::tug::caption(&feed, game);
+        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
+        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
+    }
+    if !v.quiet_ui
+        && v.span < 125.
         && let Some(game) = f.range_visit
         && let Some(at) = project(crate::target_range::point(d, game.room) + Vec3::Y * 3.4)
     {

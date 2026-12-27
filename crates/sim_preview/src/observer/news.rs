@@ -109,6 +109,9 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(out) = crate::nook::doing(d, frame, who) {
         return out;
     }
+    if let Some(out) = crate::tug::doing(frame, who) {
+        return out;
+    }
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {
@@ -494,6 +497,10 @@ fn stories_for(
             // The other calls of a game, chairs pulled up and cups put away
             // are for whoever is watching the table.
             (sim_core::cups::OFFER, _) => continue,
+            (sim_core::tug::OFFER, "won" | "level") => Highlights,
+            (sim_core::tug::OFFER, "strain" | "pull" | "heap" | "held") => Local,
+            // A rope laid out, a latecomer and a rope nobody took.
+            (sim_core::tug::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
             // What Hill path does after the whistle: a first, a change or
@@ -742,6 +749,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("clinic", "seen" | "rider call")
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
+        | (sim_core::tug::OFFER, "won")
         | (sim_core::cups::OFFER, "won")
         | (sim_core::table_game::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
@@ -963,6 +971,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             sim_core::table_game::OFFER
             | sim_core::cups::OFFER
             | sim_core::field_game::OFFER
+            | sim_core::tug::OFFER
             | sim_core::target_range::OFFER,
             _,
             _,

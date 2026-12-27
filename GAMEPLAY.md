@@ -334,6 +334,14 @@ If it came off, that is what Hill path does on that occasion from then on, and t
 
 **Skip to watch** runs the island to the next kickoff. If too few turn up, the search continues to another evening. **Watch** frames the pitch and plays the match in real time, so ten minutes of football takes ten minutes. Speed it up from the rail if you only want the result. The score, the minute and what has just happened are shown over the pitch.
 
+### Tug of war on the green
+
+On a dry evening, about once a day at most, someone lays a rope out on the grass beside Market walk and waits up to twenty-five minutes for takers. Each newcomer takes the end with fewer hands on it. Once both ends are taken they give friends five more minutes, then take up the rope with up to four a side. Latecomers can still join the short end between pulls. If nobody comes, the rope is coiled up again.
+
+It is first to two pulls, three at most. A pull is won by dragging the red rag past the chalk line on your side, or by having it on your side when time is called. Nobody's result is picked in advance: every puller is a weight balanced over their own feet who has to lean back on the rope to pull, so heavier, stronger and thick-tailed pullers and the bigger end tend to win, without it being certain. Hands slip, people are dragged off their feet, and when the rope goes slack the winners often sit down. Now and then a losing end lets go on purpose and gives up the pull to see the other end fall over.
+
+A label over the green shows the score and what is happening. The result appears in the news and Chronicle. Winning lifts the winners' mood, and people who pulled on the same end know each other a little better. Tug of war is watch-only.
+
 ### Tic-tac-toe at the café
 
 **Join game** puts you in the seat of the resident whose turn comes next. **Skip to play** waits for both players to sit down. Click an empty square to place your X or O. The island runs through the other resident's reply and pauses for you. A dot marks the last move. Get three in a row to win.

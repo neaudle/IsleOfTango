@@ -408,7 +408,7 @@ mod tests {
     fn nobody_leaves_an_icon_sitting_alone() {
         let mut sim = Sim::new(42, ISLAND);
         let mut longest = 0;
-        for step in 1..=(10 * 48) {
+        for step in 1..=(14 * 48) {
             sim.advance(step * 30);
             let now = sim.s.clock.now;
             for (_, q) in sim.quiet_icons() {
