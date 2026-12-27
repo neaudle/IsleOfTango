@@ -38,19 +38,15 @@ pub(super) fn show(
         order = Some(Order::Another);
     }
     screening.run(feed, v, now);
-    let next = screening.showing().filter(|show| show.ended).and_then(|_| screening.another(feed));
-    // The reel rolls on by itself unless the player holds it.
-    if order.is_none()
-        && next.is_some()
-        && screening.showing().is_some_and(|show| show.ended && !show.held && show.clock(now) > screening::ROLL)
-    {
-        order = Some(Order::Another);
-    }
     if let Some(show) = screening.showing() {
-        draw(ctx, show, feed, now, &head, next.as_ref(), &mut order);
+        draw(ctx, show, feed, now, &head, show.next.as_ref(), &mut order);
     }
     match order {
-        Some(Order::Another) => v.screen = next,
+        Some(Order::Another) => v.screen = screening.showing().and_then(|s| s.next.clone()),
+        Some(Order::Live(who)) => {
+            screening.leave(feed, v, watch);
+            watch.tune(v, feed, who);
+        }
         Some(Order::Leave) => screening.leave(feed, v, watch),
         Some(Order::Again) => screening.again(feed, v, now),
         Some(Order::Skip) => screening.skip(feed, v, now),
@@ -194,7 +190,7 @@ fn draw(
     let title = painter.text(
         pos2(screen.left() + 22., middle),
         Align2::LEFT_CENTER,
-        &show.told.headline,
+        format!("Tango TV  /  REPLAY     {}", show.told.headline),
         FontId::proportional(18.),
         theme::LAMP,
     );
@@ -230,14 +226,8 @@ fn draw(
                         });
                     if let Some(next) = next {
                         ui.add_space(6.);
-                        let left = (screening::ROLL - clock).ceil().max(0.) as u32;
-                        let rolling = if show.held {
-                            "Next".to_string()
-                        } else {
-                            format!("Next in {left}")
-                        };
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(rolling).size(14.).color(theme::FADED));
+                            ui.label(RichText::new("Later").size(14.).color(theme::FADED));
                             ui.label(RichText::new(&next.headline).size(15.).color(theme::PARCHMENT));
                         });
                     }
@@ -250,8 +240,9 @@ fn draw(
                         }).size(13.).color(theme::FADED));
                     }
                     ui.add_space(12.);
-                    ui.horizontal(|ui| {
-                        if ui.add(theme::primary("Back to the island")).on_hover_text("Esc").clicked() {
+                    ui.horizontal_wrapped(|ui| {
+                        live_key(ui, show, feed, order);
+                        if ui.key("Back").on_hover_text("Esc").clicked() {
                             *order = Some(Order::Leave);
                         }
                         if ui.key("Watch again").on_hover_text("Left arrow").clicked() {
@@ -260,10 +251,6 @@ fn draw(
                         if let Some(next) = next {
                             if ui.key("Next story").on_hover_text(format!("Space · {}", next.headline)).clicked() {
                                 *order = Some(Order::Another);
-                            }
-                            let stay = if show.held { "Let it roll" } else { "Stay here" };
-                            if ui.key(stay).on_hover_text("T").clicked() {
-                                *order = Some(Order::Hold);
                             }
                         }
                     });
@@ -281,11 +268,118 @@ fn draw(
                         if ui.key("Skip on").on_hover_text("Space: the next line, then the next scene").clicked() {
                             *order = Some(Order::Skip);
                         }
-                        if ui.key("Back to the island").on_hover_text("Esc").clicked() {
+                        live_key(ui, show, feed, order);
+                        if ui.key("Back").on_hover_text("Esc").clicked() {
                             *order = Some(Order::Leave);
                         }
                     });
                 });
             });
     }
+}
+
+fn live_key(ui: &mut egui::Ui, show: &screening::Showing, feed: &Feed, order: &mut Option<Order>) {
+    if let Some(person) = feed.data.people.get(show.channel).filter(|p| p.is_active())
+        && ui.add(theme::primary(format!("Live · {}", person.name)))
+            .on_hover_text("Return to the present and stay with this resident").clicked()
+    {
+        *order = Some(Order::Live(show.channel));
+    }
+}
+
+/// Freeze the programme list while it is open. A cut behind the guide
+/// must never change who or what is under the pointer.
+pub(super) fn guide(
+    ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut observer::Watch, person: Option<usize>,
+) {
+    type Guide = (Option<usize>, std::sync::Arc<Vec<sim_core::stories::Told>>);
+    let id = ui.id().with("TV guide");
+    let menu = ui.menu_button("Replays", |ui| {
+        let (who, list) = ui.data_mut(|data| {
+            data.get_temp_mut_or_insert_with(id, || {
+                let list: Vec<_> = screening::films(&feed.view.tales, feed, None)
+                    .into_iter().cloned().collect();
+                (person, std::sync::Arc::new(list))
+            }).clone()
+        });
+        ui.set_max_width(375.);
+        if let Some(who) = who && let Some(p) = feed.data.people.get(who) {
+            if ui.key(format!("Stay live with {}", p.name)).clicked() {
+                watch.tune(v, feed, who);
+                ui.close();
+            }
+        }
+        if list.is_empty() {
+            ui.label("No films kept yet. Stories appear here as they finish.");
+            return;
+        }
+        egui::ScrollArea::vertical().max_height(285.).show(ui, |ui| {
+            for personal in [true, false] {
+                if personal && who.is_none() { continue; }
+                ui.colored_label(theme::LAMP, if personal { "With them" } else { "Around the island" });
+                let mut count = 0;
+                for t in list.iter().filter(|t| who.is_some_and(|w| t.involves(w)) == personal) {
+                    count += 1;
+                    ui.push_id((t.opening, t.category), |ui| {
+                        let line = format!("Day {}   {}", crate::chronicle::day_number(t.day), t.headline);
+                        if ui.button(line).on_hover_text("Watch this film while the island waits").clicked() {
+                            v.screen_subject = who.filter(|&w| t.involves(w));
+                            v.screen = Some(t.clone());
+                            ui.close();
+                        }
+                    });
+                }
+                if count == 0 { ui.weak("No films yet"); }
+            }
+        });
+    });
+    if menu.inner.is_none() {
+        ui.data_mut(|data| data.remove::<Guide>(id));
+    }
+}
+
+#[test]
+fn tv_guide_to_replay_and_back_to_a_live_resident() {
+    use egui::{Event, PointerButton, Shape};
+    let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 4320);
+    let mut watch = observer::Watch::default();
+    let mut v = View::default();
+    let mut player = Screening::default();
+    let who = screening::films(&feed.view.tales, &feed, None)[0].people[0];
+    watch.tune(&mut v, &feed, who);
+    let name = feed.data.people[who].name.clone();
+    let ctx = egui::Context::default();
+    let mut draw = |events| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 600.))),
+            events, ..default()
+        };
+        ctx.run(input, |ctx| {
+            if let Some(told) = v.screen.take() {
+                assert!(player.start(told, &mut feed, &mut v, &mut watch, ctx.input(|i| i.time)));
+            }
+            if player.showing().is_some() {
+                show(ctx, &mut player, &mut feed, &mut v, &mut watch, |_| None);
+            } else {
+                watch_strip(ctx, &name, "", &mut watch, &mut v, &feed);
+            }
+        }).shapes.into_iter().filter_map(|s| match s.shape {
+            Shape::Text(t) => Some((t.galley.text().to_owned(), t.visual_bounding_rect().center())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    for prefix in ["Replays", "Day ", "Live · "] {
+        draw(vec![]);
+        let keys = draw(vec![]);
+        let pos = keys.iter().find(|(key, _)| key.starts_with(prefix))
+            .unwrap_or_else(|| panic!("missing {prefix} in {keys:?}")).1;
+        for pressed in [true, false] {
+            draw(vec![Event::PointerMoved(pos), Event::PointerButton {
+                pos, button: PointerButton::Primary, pressed, modifiers: default(),
+            }]);
+        }
+    }
+    assert!(player.showing().is_none() && feed.screened.is_none());
+    assert!(v.follow && v.quiet_ui && !watch.auto);
+    assert_eq!(v.selected, who);
 }

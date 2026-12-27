@@ -34,6 +34,10 @@ pub struct Watch {
     pub(crate) cinema: bool,
     revealing: bool,
     director: director::Director,
+    // The director measures reading time in real seconds. A replay may
+    // borrow the screen for minutes in the middle of a live sentence.
+    replay_since: Option<f64>,
+    replay_seconds: f64,
     /// Keeps a close shot on someone it can see.
     guard: sight::Guard,
     /// Whether bookmarks are read from and saved to `BOOKMARKS_FILE`. Off for
@@ -140,6 +144,18 @@ impl Watch {
 
     pub(crate) fn next_story(&mut self) {
         self.director.next();
+    }
+
+    /// Switch from the director or a saved scene to a resident's live channel.
+    pub(crate) fn tune(&mut self, view: &mut View, feed: &Feed, who: usize) {
+        if !feed.data.people.get(who).is_some_and(|p| p.is_active()) || who >= feed.view.poses.len() {
+            return;
+        }
+        navigation::go(view, feed, self, navigation::Destination::Follow(who, None), Source::WatchActivity);
+        self.chronicle.open = false;
+        view.finder.open = false;
+        view.quiet_ui = true;
+        view.join = false;
     }
 
     pub(crate) fn stay(&mut self, view: &mut View, feed: &Feed) -> bool {
@@ -360,9 +376,6 @@ impl Watch {
                     let _ = feed.input.try_send(Cmd::Rate(0));
                 }
             } else {
-                if ui.key("Next story").on_hover_text("Cut to something else happening now").clicked() {
-                    self.next_story();
-                }
                 // The searches read as one group: each runs the island
                 // forward until that kind of story begins.
                 ui.add_space(10.);
@@ -431,17 +444,18 @@ impl Watch {
                     let _ = feed.input.try_send(Cmd::Promise(action));
                 }
             }
-            ui.add_space(10.);
-            if feed.view.seek.is_none() && !view.join && view.reading_width == 0.
-                && view.menu.is_none() && ui.link("Hide controls").clicked()
-            {
-                self.cinema = true;
-            }
         });
     }
 
     pub fn direct(&mut self, now: f64, feed: &Feed, view: &mut View) {
-        self.frame_story(now, feed, view);
+        if feed.screened.is_some() {
+            self.replay_since.get_or_insert(now);
+            return;
+        }
+        if let Some(start) = self.replay_since.take() {
+            self.replay_seconds += now - start;
+        }
+        self.frame_story(now - self.replay_seconds, feed, view);
         // A close shot of a person, the director's or the player's own
         // follow, keeps that person in sight.
         let filmed = self.director.filmed().filter(|_| self.auto && view.quiet_ui);

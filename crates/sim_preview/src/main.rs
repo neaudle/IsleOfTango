@@ -155,6 +155,8 @@ struct View {
     quiet_ui: bool,
     /// A Chronicle story the player asked to be shown again (`screening`).
     screen: Option<sim_core::stories::Told>,
+    /// Resident picked when the viewer opened the TV guide.
+    screen_subject: Option<usize>,
     conversation_cues: bool,
     show_upper: bool,
     roofs: bool,
@@ -212,6 +214,7 @@ impl Default for View {
             inspect: false,
             quiet_ui: false,
             screen: None,
+            screen_subject: None,
             conversation_cues: true,
             show_upper: true,
             roofs: true,

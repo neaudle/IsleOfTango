@@ -142,12 +142,12 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
         v.quiet_ui = false;
     }
     if watch.auto {
-        if icons::rail(ui, Icon::Lamp, "Stop tour", "Keep this view and let the island run", true).clicked() {
+        if icons::rail(ui, Icon::Lamp, "Tango TV", "Leave Tango TV and keep this view", true).clicked() {
             watch.stop_tour(v);
         }
     } else if icons::rail(
-        ui, Icon::Lamp, "Play stories",
-        "The camera follows live events and everyday life. Starts time at 10× if paused. Back returns to your view.",
+        ui, Icon::Lamp, "Tango TV",
+        "Watch live stories or choose a replay. Starts time at 10× if paused. Back returns to your view.",
         false,
     ).clicked() {
         watch.play_stories(v, feed);

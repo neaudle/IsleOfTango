@@ -9,7 +9,9 @@ cargo build --locked -p sim_preview
 cargo run --locked -p sim_preview -- 42
 ```
 
-The game opens on a live story. Click Explore or tap and release WASD or an arrow key to reveal the controls. Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
+The game opens on Tango TV. Choose **Replays** to see films featuring the resident on screen, followed by stories from elsewhere on the island. The island waits during a replay. Choose **Live** with a resident’s name to follow them in the present, or **Back** to return to your previous view. **Switch** picks another live story.
+
+Click Explore or tap and release WASD or an arrow key to reveal the controls. Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
 
 ```sh
 cargo run --locked -p sim_preview -- --help
@@ -70,7 +72,7 @@ mv "$mailbox/.request-1.tmp" "$mailbox/request-1.json"
 # Wait for response-1.json, then open its listed PNG(s).
 ```
 
-Continue with `request-2.json`, `request-3.json`, etc. Each gets a matching `response-N.json`. Useful actions: `{"action":"still"}`, `{"action":"find","query":"NAME"}`, `{"action":"follow","target":"resident:INDEX"}`, `{"action":"watch-now"}` (starts Play stories, the view the game itself opens on; asked again it is Next story), and `{"action":"observe","speed":"1x","seconds":5}`. The mailbox currently supports observation at `1x` or `MAX`, not 2x/4x. A response marked `unavailable` is not successful evidence. Use `kill "$preview_pid"` to stop your own session when finished. On Windows use the same arguments with `sim_preview.exe` and a fresh absolute mailbox directory; create the numbered JSON request files and stop your own Preview process.
+Continue with `request-2.json`, `request-3.json`, etc. Each gets a matching `response-N.json`. Useful actions: `{"action":"still"}`, `{"action":"find","query":"NAME"}`, `{"action":"follow","target":"resident:INDEX"}`, `{"action":"watch-now"}` (opens Tango TV, then acts like Switch on subsequent requests), and `{"action":"observe","speed":"1x","seconds":5}`. The mailbox currently supports observation at `1x` or `MAX`, not 2x/4x. A response marked `unavailable` is not successful evidence. Use `kill "$preview_pid"` to stop your own session when finished. On Windows use the same arguments with `sim_preview.exe` and a fresh absolute mailbox directory; create the numbered JSON request files and stop your own Preview process.
 
 ### Repeating a map and Chronicle visit
 
