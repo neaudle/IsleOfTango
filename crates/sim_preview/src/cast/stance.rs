@@ -206,9 +206,9 @@ pub(crate) struct Bones {
 impl Bones {
     /// A straight leg with the knee halfway.
     pub(crate) const PLANTIGRADE: Bones = Bones { thigh: 0.5, shin: 0.5 };
-    /// A beast's leg: the knee stands forward of the hip at 0.41 of the way
-    /// down (`skin::paw`), so the leg is already a little folded at rest.
-    pub(crate) const DIGITIGRADE: Bones = Bones { thigh: 0.4187, shin: 0.5961 };
+    /// A beast's leg: the knee stands a little forward of the hip at 0.41
+    /// of the way down (`skin::paw`), so the leg is not quite straight at rest.
+    pub(crate) const DIGITIGRADE: Bones = Bones { thigh: 0.4122, shin: 0.5915 };
 
     /// The angle at the hip between the thigh and the line to the sole, and
     /// the angle inside the knee, for a hip `d` from the sole.
@@ -497,8 +497,10 @@ mod tests {
             ] {
                 let leg = bones.solve(foot);
                 assert!(bones.sole(leg).distance(foot) < 2e-3, "{bones:?} {foot} {}", bones.sole(leg));
-                // A knee only ever folds the way a knee folds.
-                assert!(leg.knee > -0.02 && leg.knee < 1.2, "{leg:?}");
+                // A knee only ever folds the way a knee folds. (A leg that
+                // stands nearly straight opens two degrees to reach a
+                // millimetre past its length.)
+                assert!(leg.knee > -0.05 && leg.knee < 1.2, "{leg:?}");
             }
             // A foot ahead takes the thigh forward; a foot drawn up folds the knee.
             assert!(bones.solve(Vec3::new(0., -0.98, 0.15)).thigh < -0.1);
