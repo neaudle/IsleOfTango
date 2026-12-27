@@ -1406,6 +1406,7 @@ mod tests {
             })
             .expect("a workplace with a cart");
         let work = sim.s.data.people[who].job;
+        let vehicle = sim.best_tool(who, work, ItemAbilityKind::Carry);
         let span = (sim.s.data.leg(cut, town).length() / 70.).ceil() as Minute;
         let mut lost = false;
         for gone in 1..span {
@@ -1417,7 +1418,7 @@ mod tests {
                 a.crossing = None;
                 a.start = now - gone;
                 a.end = now - gone + span;
-                a.carried = Some(Carried { resource: basalt, kg: 140, from: work, to: work, request: 0, recipe: None, lifted: now - gone });
+                a.carried = Some(Carried { vehicle, resource: basalt, kg: 140, from: work, to: work, request: 0, recipe: None, lifted: now - gone });
             }
             let load = sim.rolling_load(who).expect("a loaded cart");
             assert_eq!(load.kind, Kind::Cart);

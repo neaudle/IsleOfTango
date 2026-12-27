@@ -9,6 +9,7 @@ use std::ops::{Add, Mul, Sub};
 
 mod contact;
 mod end_kick;
+mod passing;
 mod rite;
 mod throw_in;
 pub use contact::{Claim, Habit, How, IN_GOAL, Ways};
@@ -658,17 +659,18 @@ impl Play {
             }
             // Read a sprint beyond the ball from movement alone. Step
             // across the return lane while the last back covers the goal.
-            let breaking = self.last == Some(j as u8) && o.vel.x * dir(o.side) > 2.
+            let breaking = o.vel.x * dir(o.side) > 2.
+                && (self.last == Some(j as u8) || (o.at.x - self.ball.x) * dir(o.side) > 0.)
                 && (o.at - self.ball).len() > 2.5;
             let read = if breaking { self.men[i].skill } else { 0. };
             let ahead = o.at + o.vel * (0.45 + 0.55 * read);
             let depth = (ahead - goal).len();
             let across = ahead.z * anchor.z < -3.;
-            let cost = (ahead - anchor).len() + depth * 0.55 + if across { 5. } else { 0. };
+            let cost = (ahead - anchor).len() + depth * 0.55 - 4. * read + if across { 5. } else { 0. };
             if cost < best {
                 best = cost;
                 let inside = ahead + (goal - ahead).unit() * 0.95;
-                let cut = ahead + (self.ball - ahead).unit() * 1.3;
+                let cut = ahead + (self.ball - ahead).unit() * (2.4 * read).min((self.ball - ahead).len() * 0.4);
                 let track = inside.lerp(cut, read);
                 let danger = ((14. - depth) / 9.).clamp(0., 1.);
                 to = anchor.lerp(track, 0.55 + 0.4 * danger.max(read));
@@ -851,7 +853,10 @@ impl Play {
         let mut said = None;
 
         // Shoot.
-        let mut best = (f32::MIN, 0u8, 0usize);
+        enum Choice {
+            Shield, Shoot, Pass(passing::Delivery), Carry, Clear,
+        }
+        let mut best = (f32::MIN, Choice::Shield);
         if (!dead || self.free) && far < 17. && to_goal.x * d > 1.5 {
             let crowd = (1.2 - self.lane(self.ball, goal, me.side)).max(0.);
             let open = (to_goal.x.abs() / far).powi(2);
@@ -861,7 +866,7 @@ impl Play {
                 + (ways.greed - 0.4) * 0.3
                 + self.roll_die() * wobble
                 - 0.1;
-            best = (q, 1, 0);
+            best = (q, Choice::Shoot);
         }
         // Pass.
         for j in 0..MOST {
@@ -869,12 +874,10 @@ impl Play {
             if j == i || !o.on || o.side != me.side || o.dazed > 0 {
                 continue;
             }
-            let aim = self.pass_target(j);
+            let Some(pass) = self.delivery(i, j, dead) else { continue };
+            let aim = pass.aim;
             let gap = aim - self.ball;
             let l = gap.len();
-            if l < 3. || self.lane(self.ball, aim, me.side) < 1. {
-                continue;
-            }
             let space = self.nearest_foe(aim, me.side).map_or(5., |(f, _)| f.min(5.));
             let back = if self.keeper(j) { if press < 2. { 0.25 } else { 0.7 } } else { 0. };
             // Spot the passer breaking into space. A good reader can play
@@ -882,14 +885,14 @@ impl Play {
             let returning = !dead && self.break_to.is_some() && self.last == Some(j as u8)
                 && o.swung < 2 * TICKS as u8 && o.vel.x * d > 1.5 && gap.x * d > 1.;
             let bonus = if returning { me.skill * 0.55 * (space / 3.).min(1.) } else { 0. };
-            let q = bonus + 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
+            let q = pass.value + bonus + 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
                 - if l > 20. { 0.4 } else { 0. }
                 + (1. - me.nerve) * 0.2
                 + if press < 2. { 0.25 } else { 0. }
                 + if dead { 1. } else { (0.4 - ways.greed) * 0.75 }
                 + self.roll_die() * wobble;
             if q > best.0 {
-                best = (q, 2, j);
+                best = (q, Choice::Pass(pass));
             }
         }
         // Carry it. Look for the widest gap among a fan of ways forward.
@@ -911,22 +914,22 @@ impl Play {
                 - if press < 1.5 { 0.3 * (1. - ways.guile) } else { 0. }
                 + (ways.greed - 0.4) * 0.3
                 + self.roll_die() * wobble
-                - if dead && best.1 == 2 { 9. } else { 0. };
+                - if dead && matches!(best.1, Choice::Pass(_)) { 9. } else { 0. };
             if q > best.0 {
-                best = (q, 3, 0);
+                best = (q, Choice::Carry);
             }
         }
         // Hoof it away from our own goal when hemmed in.
         if !dead && press < 2. && (self.ball.x + d * HALF_LENGTH).abs() < 12. {
             let q = 0.45 + self.roll_die() * wobble;
             if q > best.0 {
-                best = (q, 4, 0);
+                best = (q, Choice::Clear);
             }
         }
 
         let tired = 1. - me.wind;
         match best.1 {
-            1 => {
+            Choice::Shoot => {
                 // Away from the keeper, low or high as the nerve takes them.
                 let keeper = (0..MOST)
                     .find(|&j| self.men[j].side != me.side && self.keeper(j))
@@ -953,15 +956,11 @@ impl Play {
                 let height = 0.25 + 1.4 * self.roll_die() + (1. - me.skill) * self.roll_die();
                 self.wind_up(i, Strike::Shot, aim, speed, height, err, 8);
             }
-            2 => {
-                let aim = self.pass_target(best.2);
-                let l = (aim - self.ball).len();
-                let speed = Self::pass_speed(l);
+            Choice::Pass(pass) => {
                 let err = self.bell() * (0.03 + 0.1 * (1. - me.skill) + 0.03 * tired);
-                let loft = if l > 13. { 1. } else { 0. };
-                self.wind_up(i, Strike::Pass, aim, speed, loft, err, 5);
+                self.wind_up(i, Strike::Pass, pass.aim, pass.speed, pass.loft, err, 5);
             }
-            3 if press < 2.4 && !dead && me.tricks == 0 && ways.guile > 0.3 && self.roll_die() < ways.guile * 0.6 => {
+            Choice::Carry if press < 2.4 && !dead && me.tricks == 0 && ways.guile > 0.3 && self.roll_die() < ways.guile * 0.6 => {
                 said = self.sell(i, way.1);
                 if self.men[i].feint == 0 {
                     self.roll = way.1 * (me.vel.len().max(2.5) * 1.15 + 1.2);
@@ -970,7 +969,7 @@ impl Play {
                     self.men[i].wait = 5;
                 }
             }
-            3 => {
+            Choice::Carry => {
                 let push = me.vel.len().max(2.5) * 1.15 + 1.2;
                 let off = self.bell() * 0.12 * (1.3 - me.skill);
                 self.roll = way.1.turned(off) * push;
@@ -978,12 +977,12 @@ impl Play {
                 self.touched(i);
                 self.men[i].wait = 5;
             }
-            4 => {
+            Choice::Clear => {
                 let aim = self.ball + P2::new(d * 20., self.bell() * 10.);
                 let err = self.bell() * 0.2;
                 self.wind_up(i, Strike::Clear, aim, 15., 0., err, 6);
             }
-            _ => {
+            Choice::Shield => {
                 // Nothing on: shield it and turn away from the nearest opponent.
                 let away = self.nearest_foe(self.ball, me.side).map_or(P2::new(d, 0.), |(_, j)| {
                     (self.ball - self.men[j].at).unit()
@@ -1059,6 +1058,8 @@ impl Play {
         let chip = self.end_kick.map_or(0., |k| k.chip_rise);
         self.rise = match me.kind {
             Strike::Shot => ((me.loft - self.height + 0.5 * G * flight * flight) / flight).clamp(0., 9.),
+            // Open-play chips carry their launch velocity in loft.
+            Strike::Pass if me.loft > 1. => me.loft,
             Strike::Pass if chip > 0. => chip,
             Strike::Pass if me.loft > 0. && self.end_kick.is_some_and(|k| k.corner) => {
                 // Allow for drag and the discrete gravity step. Bring a
@@ -1253,14 +1254,7 @@ impl Play {
                     return self.decide(i);
                 }
             }
-            Contact::Head => {
-                let goal = P2::new(dir(me.side) * HALF_LENGTH, 0.);
-                let off = self.bell() * 0.3;
-                self.roll = (goal - self.ball).unit().turned(off) * 7.;
-                self.rise = 1.5;
-                self.touched(i);
-                self.men[i].wait = 10;
-            }
+            Contact::Head => self.header(i),
         }
         None
     }
@@ -1591,7 +1585,17 @@ impl Play {
             (self.touches(), self.fly())
         };
         let contact = if self.over { None } else { self.contact() };
-        let said = flight.or(touch).or(contact).or(knock);
+        // Several players can collide on the tick of a save or a feint.
+        // Report the actual pending claim so the later verdict has a cause.
+        // A goal still takes precedence and ends the dispute.
+        let said = match (flight, self.claim, contact) {
+            (Some(Happening::Goal { .. }), _, _) => flight,
+            (_, Some(c), _) if c.since == self.tick && self.stage == Stage::Live => {
+                Some(Happening::Foul { by: c.by, on: c.on, how: c.how })
+            }
+            (_, _, Some(Happening::Given { .. } | Happening::PlayOn { .. })) => contact,
+            _ => flight.or(touch).or(contact).or(knock),
+        };
         if let Some(h) = said {
             self.said = Some((self.tick, h));
         }
@@ -1752,7 +1756,11 @@ mod tests {
         let mut last = None;
         let mut spread = 0f64;
         for _ in 0..minutes * MINUTE {
-            match play.step() {
+            let event = play.step();
+            if let Some(c) = play.claim().filter(|c| c.since == play.tick && play.stage == Stage::Live) {
+                assert_eq!(event, Some(Happening::Foul { by: c.by, on: c.on, how: c.how }));
+            }
+            match event {
                 Some(Happening::Goal { .. }) => t.goals += 1,
                 Some(Happening::Save { .. }) => t.saves += 1,
                 Some(Happening::Post { .. }) => t.posts += 1,
