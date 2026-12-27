@@ -520,6 +520,8 @@ pub struct Pose {
     pub bench: Option<crate::workbenches::Trade>,
     /// Material lifted into both arms, as a resource ordinal.
     pub load: Option<Id>,
+    /// A workplace's material being walked to its store (`portage`).
+    pub portage: Option<sim_core::WalkedHaul>,
     /// Staging rooms at either end of a drum delivery.
     pub cable_haul: Option<(Id, Id)>,
     /// Tools and packed meals in the resident's bag, from the kernel's own inventory.
@@ -1477,6 +1479,9 @@ impl Frame {
                         .filter(|c| c.lifted != u64::MAX)
                         .map(|c| c.resource)
                         .or_else(|| road_patch.and_then(|patch| patch.load())),
+                    portage: s.walked_haul(p.id).filter(|h| {
+                        s.state().data.resources[h.resource].key != "salvaged-cable"
+                    }),
                     cable_haul: a
                         .carried
                         .filter(|c| {

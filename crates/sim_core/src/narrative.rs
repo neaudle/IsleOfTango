@@ -237,6 +237,9 @@ fn deed(act: Act, place: &str, peer: Option<&str>, provider: &str) -> String {
         Act::Talk => format!("sought out {with} at {place}"),
         Act::Assist => format!("went to help {with} at {place}"),
         Act::Wait => format!("waited at {place}"),
+        Act::Fetch if provider == crate::production::WALKED_HAUL || provider == "cable haul" => {
+            format!("set out for {place} with a load from work")
+        }
         Act::Fetch => format!("went to fetch materials from {place}"),
         Act::MendBoat => format!("went to mend a grounded skiff at {place}"),
         Act::Supply => format!("went for station parts by way of {place}"),

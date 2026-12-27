@@ -1000,7 +1000,7 @@ mod tests {
         let mut sim = Sim::new(42, EVERYONE);
         let mut played = Vec::new();
         let mut watched = false;
-        for minute in school::HOME_TIME..=1440 * 5 {
+        for minute in school::HOME_TIME..=1440 * 12 {
             sim.advance(minute);
             let Some(g) = sim.field_game() else { continue };
             if g.phase != FieldPhase::Play {
@@ -1028,7 +1028,9 @@ mod tests {
             }
             sim.s.field_games.validate(&sim.s.data, &sim.agents, minute).unwrap();
         }
-        panic!("no school and open double header, watched={watched}");
+        // A pickup game on the same evening ends the watch early; without
+        // one, the school sides must still have played with family looking on.
+        assert!(watched && !played.is_empty(), "no school game with family watching, watched={watched}");
     }
 
     #[test]

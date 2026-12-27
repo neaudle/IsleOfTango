@@ -1216,6 +1216,11 @@ impl Director {
         if let Some(doing) = crate::dropped::caption(feed, episode.event.actor) {
             return Some((doing, subject.to_owned()));
         }
+        if matches!(episode.subject, Subject::Resident(i) if i == episode.event.actor)
+            && let Some(doing) = crate::portage::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
         if matches!(episode.event.payload, Payload::Spill { .. })
             && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
         {

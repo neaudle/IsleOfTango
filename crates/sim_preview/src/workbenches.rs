@@ -702,6 +702,10 @@ pub fn carry_loads(
         {
             return None;
         }
+        // A workplace haul has its own sack, bundle or cart (`portage`).
+        if pose.portage.is_some() {
+            return None;
+        }
         let laid_out = pose.road_patch.and_then(|patch| patch.laid_out());
         pose.load
             .or(laid_out)

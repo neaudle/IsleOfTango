@@ -115,6 +115,7 @@ mod population;
 mod carving;
 pub mod power;
 mod production;
+pub use production::{WALKED_HAUL, WHEELED, WalkedHaul};
 pub mod pursuits;
 mod reservation;
 mod romance;
