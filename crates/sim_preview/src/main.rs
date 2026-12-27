@@ -741,7 +741,7 @@ fn main() {
             rover::sight::<StandardMaterial>,
             rover::sight::<cladding::CladMaterial>,
         ).after(bevy::transform::TransformSystems::Propagate))
-        .add_systems(Update, (rover::draw, ramp::stake, rover::relics, rover::beam, shed::draw).after(control))
+        .add_systems(Update, (rover::draw, ramp::stake, rover::relics, rover::beam, rover::leads, shed::draw).after(control))
         .add_systems(Startup, (wrecks::build.after(roadbed::build), rover::beam_build))
         .add_systems(Startup, shore::build.after(terrain::build))
         .add_systems(Startup, evening::build.after(roadbed::build))

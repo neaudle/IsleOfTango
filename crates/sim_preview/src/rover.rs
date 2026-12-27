@@ -16,6 +16,7 @@ mod braking;
 mod scrub;
 mod shove;
 mod mire;
+mod lead;
 mod body;
 mod calls;
 mod camera;
@@ -40,6 +41,7 @@ use hand::assist::Hoist;
 pub use alone::{menu, status};
 pub use direct::{direct, direct_begin};
 pub use finds::{beam, beam_build, relics};
+pub use lead::leads;
 pub use camera::sight;
 pub(crate) use knock::{cars, into};
 pub use wait::{Halts, halted};
@@ -135,6 +137,8 @@ pub struct Rover {
     shove: shove::Shove,
     #[serde(default)]
     mire: mire::Mire,
+    #[serde(default)]
+    lead: lead::Docking,
     detour: Option<(usize, u64)>,
     #[serde(skip)]
     signals: gestures::Signals,
@@ -547,6 +551,7 @@ impl Rover {
                 });
             }
         }
+        self.lead_step(feed, dt);
         self.springs_step(feed, dt);
         self.settle(feed);
         if !self.cockpit || self.assisting() {

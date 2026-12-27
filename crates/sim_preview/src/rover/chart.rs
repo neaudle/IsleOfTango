@@ -212,6 +212,16 @@ impl Rover {
                 mark(map.point(dock(feed, s.station)), shop(i), false);
             }
         }
+        // Every lead: a bolt, lit where the big socket is open to it.
+        for lead in &feed.view.rover_leads {
+            let at = map.point(lead::site(feed, lead.place).foot);
+            if frame.shrink(6.).contains(at) {
+                let ink = if lead.open { LAMP } else { FADED };
+                p.circle_filled(at, 7., NIGHT);
+                let bolt = [vec2(1.5, -5.5), vec2(-3.5, 0.8), vec2(-0.3, 0.8), vec2(-1.5, 5.5), vec2(3.5, -0.8), vec2(0.3, -0.8)];
+                p.add(egui::Shape::closed_line(bolt.iter().map(|&d| at + d).collect(), Stroke::new(1.5_f32, ink)));
+            }
+        }
         p.circle(target, 9., NIGHT, Stroke::new(3_f32, LAMP));
         let front = vec2(-self.yaw.sin(), -self.yaw.cos());
         let wing = vec2(front.y, -front.x) * 7.;

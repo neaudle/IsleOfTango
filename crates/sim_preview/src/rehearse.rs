@@ -88,6 +88,13 @@ struct Bot {
     /// wall is already holed, the owner has agreed terms and the bot holds
     /// board after board across the gap).
     shed: u8,
+    /// Stand the bot this many metres out from the charging lead nearest
+    /// the aim, square on to its shoe and with the cell run down
+    /// (`lead=2.5`); `drive` is then what it does. `pair=2` takes the
+    /// second nearest lead instead, and `thanks=1` first has everyone
+    /// thank the bot, so sockets are open and doors have leads.
+    lead: f32,
+    thanks: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -269,6 +276,8 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "drive" => r.bot.drive = value.to_string(),
             "chase" => r.bot.chase = number()? != 0.,
             "shed" => r.bot.shed = number()? as u8,
+            "lead" => r.bot.lead = number()?.clamp(0., 30.),
+            "thanks" => r.bot.thanks = number()? != 0.,
 
             "quiet" => r.quiet = number()? != 0.,
             "haul" => hold(&mut r.incidents.haul, crate::haul::hold)?,
@@ -494,6 +503,19 @@ pub fn frame(
         if r.held < r.settle {
             let dt = time.delta_secs().min(0.05);
             let keys = r.bot.keys(r.held);
+            if r.bot.lead > 0. && r.pair.is_none() {
+                if r.bot.thanks && feed.view.rover_kit.friends.is_empty() {
+                    if r.waited == 0 {
+                        let _ = feed.input.try_send(crate::bridge::Cmd::RoverStageThanks);
+                    }
+                    r.waited += 1;
+                    return;
+                }
+                let aim = view.aim;
+                if let Some(report) = view.rover.stage_lead(&feed, aim, r.nth, r.bot.lead) {
+                    println!("rehearsal: {report}");
+                }
+            }
             let Some((bot, ahead, seat)) = view.rover.stage_drive(&feed, keys, dt) else { return };
             let pose = if r.bot.chase {
                 let forward = seat.rotation * Vec3::NEG_Z;
@@ -511,6 +533,11 @@ pub fn frame(
             r.held += dt;
             if r.held >= r.settle {
                 println!("rehearsal: the bot is at x {:.1} z {:.1}, {}", bot.x, bot.z, view.rover.stage_report());
+                if r.bot.lead > 0. {
+                    let report = view.rover.stage_lead_report(&feed);
+                    println!("rehearsal: {report}");
+                    let _ = std::fs::write("rehearse.log", report);
+                }
             }
         }
         r.ready = r.held >= r.settle;
