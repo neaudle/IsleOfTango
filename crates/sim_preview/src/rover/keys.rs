@@ -85,6 +85,15 @@ impl Rover {
             ("Right click", "Open it".into(), h.hold.is_some()),
             ("Alt", "Look round".into(), false),
         ]);
+        if !h.planted() && self.lift.is_none() {
+            let label = if h.trim_motion.is_some() {
+                let grip = self.claw();
+                format!("Up, down · {:.0} cm above ground", (grip.y - ground(feed, grip).y) * 100.)
+            } else {
+                "Claw up, down".into()
+            };
+            keys.push(("Q Z", label, h.trim_motion.is_some()));
+        }
         if f.rover_dents > 0 {
             keys.push(("G", "Mend at the depot".into(), self.can_mend(feed)));
         }
@@ -115,7 +124,7 @@ impl Rover {
                 // Time, the lead and the parts shelf have their own places
                 // (the board, the depot); they are not the thing to do now.
                 let now = lit && !matches!(key, "T" | "P" | "C");
-                if all || now || matches!(key, "W A S D" | "Esc") {
+                if all || now || matches!(key, "W A S D" | "Q Z" | "Esc") {
                     cap(ui, key, &does, lit);
                 }
             }

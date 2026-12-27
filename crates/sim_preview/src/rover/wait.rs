@@ -219,7 +219,11 @@ fn someone_on_foot_stops_for_the_bot_and_catches_up_after() {
     assert!(halted(&feed, who).is_none());
     assert_eq!(crate::location(&feed, who), sim.0);
 
-    // Patience runs out on a bot that only sits there.
+    // Patience runs out on a bot that only sits there. The first walker
+    // may have arrived during the last step. Approach someone still walking.
+    let who = (0..feed.data.people.len())
+        .find(|&i| feed.data.people[i].is_active() && crate::sample_pose(&feed, i).2)
+        .expect("someone still on foot");
     let stood = crate::location(&feed, who);
     rover.pos = stood + Vec3::X * 2.;
     rover.halt_for(&feed, &[who], 0.1);

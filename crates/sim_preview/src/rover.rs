@@ -1136,7 +1136,7 @@ pub fn draw(
     let apt = r.drop_spot(&feed).is_some()
         || r.cargo_free(&feed).is_some_and(|(at, _)| at.distance(grip) < hand::GRAB);
     let shoulder = local(hand::SHOULDER);
-    let elbow = shoulder.lerp(grip, 0.5) + Vec3::Y * 0.46;
+    let elbow = local(hand::clearance::elbow(r.to_local(grip)));
     let mut fish_pin = false;
     let mut kelp_pin = false;
     for favor in &feed.view.rover_favors {

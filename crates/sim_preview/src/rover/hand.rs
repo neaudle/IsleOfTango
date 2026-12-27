@@ -5,6 +5,7 @@
 //! which the arm can haul the chassis towards. Stock only changes when a
 //! bag leaves its pad or comes to rest on one.
 pub(super) mod loose;
+pub(super) mod clearance;
 use super::gestures::Sign;
 use super::*;
 
@@ -58,6 +59,8 @@ pub(super) struct Hand {
     pub ext: f32,
     /// Where the claw is asked to be and where it is, in the body's frame.
     aim: Vec3,
+    pub(super) trim_motion: Option<Vec2>,
+    stroke: f32,
     tip: Vec3,
     vel: Vec3,
     /// The claw in the world last frame, and how fast it is travelling.
@@ -81,6 +84,8 @@ impl Default for Hand {
         Self {
             ext: 1.3,
             aim: REST,
+            trim_motion: None,
+            stroke: 0.,
             tip: REST,
             vel: Vec3::ZERO,
             last: None,
@@ -164,7 +169,7 @@ impl Rover {
         // the gap as well.
         let board = self.hand.hold == Some(Hold::Board);
         p.y < ground(feed, p).y + self.clearance()
-            || (l.x.abs() < 0.39 && l.z.abs() < 0.54 && l.y < 0.66 && l.y > -0.3)
+            || self.hand.obstructed(l)
             || crate::shed::hit(feed, p, if board { 0.12 } else { 0.04 }, board).is_some()
     }
 
@@ -353,23 +358,30 @@ impl Rover {
             return None;
         }
         self.hand.ext = (self.hand.ext + run * 1.1 * dt).clamp(SHORT, REACH);
-        if let Some(ray) = p.ray.filter(|_| !p.look && free) {
-            self.hand.aim = self.to_local(self.reach_point(feed, ray));
-        } else if run != 0. {
-            let way = (self.hand.aim - SHOULDER).try_normalize().unwrap_or(Vec3::NEG_Z);
-            self.hand.aim = self.to_local(self.lifted(feed, self.to_world(SHOULDER + way * self.hand.ext)));
+        let height = if free { held(KeyCode::KeyQ) - held(KeyCode::KeyZ) } else { 0. };
+        if height != 0. {
+            self.hand.trim(height, dt);
+            self.hand.aim = self.to_local(self.lifted(feed, self.to_world(self.hand.aim)));
+        } else {
+            self.hand.stroke = 0.;
+            // A stationary pointer still supplies a ray every frame, even
+            // while the camera moves. Wait for deliberate mouse motion.
+            if let Some(motion) = &mut self.hand.trim_motion {
+                if !p.look && p.ray.is_some() {
+                    *motion += p.delta;
+                }
+                if motion.length() > 4. || run != 0. || !free {
+                    self.hand.trim_motion = None;
+                }
+            }
+            if let Some(ray) = p.ray.filter(|_| !p.look && free && self.hand.trim_motion.is_none()) {
+                self.hand.aim = self.to_local(self.reach_point(feed, ray));
+            } else if run != 0. {
+                let way = (self.hand.aim - SHOULDER).try_normalize().unwrap_or(Vec3::NEG_Z);
+                self.hand.aim = self.to_local(self.lifted(feed, self.to_world(SHOULDER + way * self.hand.ext)));
+            }
         }
-        // A loaded claw trails where it is sent and swings on arriving.
-        let (spring, damping) = if self.hand.carrying() { (60., 7.) } else { (260., 30.) };
-        let steps = (dt * 120.).ceil().max(1.) as usize;
-        let h = dt / steps as f32;
-        for _ in 0..steps {
-            let a = (self.hand.aim - self.hand.tip) * spring - self.hand.vel * damping;
-            self.hand.vel += a * h;
-            self.hand.tip += self.hand.vel * h;
-        }
-        let out = self.hand.tip - SHOULDER;
-        self.hand.tip = SHOULDER + out.clamp_length_max(REACH);
+        self.hand.swing_to_aim(dt);
         let world = self.lifted(feed, self.claw());
         self.hand.tip = self.to_local(world);
         if let Some(last) = self.hand.last
@@ -649,4 +661,51 @@ fn claw_carries_throws_and_hauls() {
     r.point(None, false, true, false, Vec2::ZERO);
     r.frame(&feed, &idle, 0.05);
     assert!(r.hand.hold.is_none() && !r.hand.shut);
+}
+
+#[test]
+fn trim_a_depot_pickup_without_chasing_the_camera() {
+    let feed = Feed::at(42, 740);
+    let mut r = Rover::default();
+    r.start(&feed);
+    let idle = ButtonInput::default();
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::KeyR);
+    for _ in 0..24 {
+        r.frame(&feed, &keys, 0.05);
+    }
+    let bag = r.pad_bag(&feed);
+    for _ in 0..20 {
+        r.point_at(bag, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    let low = r.hand.tip;
+    assert!(r.claw().distance(bag) < GRAB);
+    keys.release(KeyCode::KeyR);
+    keys.press(KeyCode::KeyQ);
+    for _ in 0..18 {
+        r.point_at(bag, false, false);
+        r.frame(&feed, &keys, 0.05);
+    }
+    for _ in 0..15 {
+        r.point_at(bag, false, false);
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert!(r.hand.tip.y > low.y + 0.45, "{low:?} to {:?}", r.hand.tip);
+    assert!(r.hand.tip.xz().distance(low.xz()) < 0.03);
+    keys.release(KeyCode::KeyQ);
+    keys.press(KeyCode::KeyZ);
+    for _ in 0..20 {
+        r.point_at(bag, false, false);
+        r.frame(&feed, &keys, 0.05);
+    }
+    r.point_at(bag, true, false);
+    r.frame(&feed, &idle, 0.05);
+    assert!(r.hand.carrying(), "bag {bag:?}, wrist {:?}", r.claw());
+    for _ in 0..40 {
+        r.point_at(r.tray(), false, false);
+        r.pointer.delta = Vec2::new(8., 0.);
+        r.frame(&feed, &idle, 0.05);
+    }
+    assert_eq!(r.drop_spot(&feed), Some("set it in the tray"));
 }
