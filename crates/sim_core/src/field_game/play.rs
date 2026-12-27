@@ -193,6 +193,9 @@ pub struct Play {
     pub rite: Option<Rite>,
     #[serde(default)]
     throw_in: Option<throw_in::ThrowIn>,
+    /// The last passer's chosen route past their marker, until the next touch.
+    #[serde(default)]
+    break_to: Option<P2>,
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -232,6 +235,7 @@ impl Play {
             rng: seed | 1,
             rite: None,
             throw_in: None,
+            break_to: None,
         }
     }
 
@@ -279,6 +283,7 @@ impl Play {
             self.men[i].order = order as u8;
         }
         self.throw_in = None;
+        self.break_to = None;
         self.kickabout = false;
         self.score = [0, 0];
         self.held = None;
@@ -536,15 +541,22 @@ impl Play {
             {
                 continue;
             }
-            let ahead = o.at + o.vel * 0.45;
+            // Read a sprint beyond the ball from movement alone. Step
+            // across the return lane while the last back covers the goal.
+            let breaking = self.last == Some(j as u8) && o.vel.x * dir(o.side) > 2.
+                && (o.at - self.ball).len() > 2.5;
+            let read = if breaking { self.men[i].skill } else { 0. };
+            let ahead = o.at + o.vel * (0.45 + 0.55 * read);
             let depth = (ahead - goal).len();
             let across = ahead.z * anchor.z < -3.;
             let cost = (ahead - anchor).len() + depth * 0.55 + if across { 5. } else { 0. };
             if cost < best {
                 best = cost;
-                let track = ahead + (goal - ahead).unit() * 0.95;
+                let inside = ahead + (goal - ahead).unit() * 0.95;
+                let cut = ahead + (self.ball - ahead).unit() * 1.3;
+                let track = inside.lerp(cut, read);
                 let danger = ((14. - depth) / 9.).clamp(0., 1.);
-                to = anchor.lerp(track, 0.55 + 0.4 * danger);
+                to = anchor.lerp(track, 0.55 + 0.4 * danger.max(read));
             }
         }
         to
@@ -555,6 +567,11 @@ impl Play {
     fn support(&self, i: usize, anchor: P2, receiver: Option<usize>) -> (P2, bool) {
         let m = &self.men[i];
         let d = dir(m.side);
+        if let Some(to) = self.break_to
+            && self.last == Some(i as u8) && m.swung < 2 * TICKS as u8
+        {
+            return (to, true);
+        }
         let (rank, n) = self.outfield(i);
         let next = receiver.map_or(self.ball, |j| self.meet(j).1);
         let mut to = anchor;
@@ -647,6 +664,7 @@ impl Play {
 
     fn touched(&mut self, i: usize) {
         self.throw_in = None;
+        self.break_to = None;
         let i8 = i as u8;
         if self.last != Some(i8) {
             self.before = self.last;
@@ -739,7 +757,12 @@ impl Play {
             }
             let space = self.nearest_foe(aim, me.side).map_or(5., |(f, _)| f.min(5.));
             let back = if self.keeper(j) { if press < 2. { 0.25 } else { 0.7 } } else { 0. };
-            let q = 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
+            // Spot the passer breaking into space. A good reader can play
+            // straight back into stride, but not through a covered lane.
+            let returning = !dead && self.break_to.is_some() && self.last == Some(j as u8)
+                && o.swung < 2 * TICKS as u8 && o.vel.x * d > 1.5 && gap.x * d > 1.;
+            let bonus = if returning { me.skill * 0.55 * (space / 3.).min(1.) } else { 0. };
+            let q = bonus + 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
                 - if l > 20. { 0.4 } else { 0. }
                 + (1. - me.nerve) * 0.2
                 + if press < 2. { 0.25 } else { 0. }
@@ -854,6 +877,45 @@ impl Play {
         }
     }
 
+    /// Play around a defender. Choose a shoulder once, at the kick, so a
+    /// marker can read the run and beat us there. Don't pull the last back
+    /// forward when there are two other outfielders to do the running.
+    fn give_and_go(&self, i: usize) -> Option<P2> {
+        let m = self.men[i];
+        let d = dir(m.side);
+        let pass = m.aim - m.at;
+        if self.kickabout || self.keeper(i) || m.wind < 0.35 || pass.len() > 12.
+            || pass.x * d > 6. || m.at.x * d > HALF_LENGTH - 5.
+            || (self.outfield(i).1 >= 3 && self.covers(i, None))
+        {
+            return None;
+        }
+        let (gap, j) = self.nearest_foe(m.at + P2::new(d * 2., 0.), m.side)?;
+        let marker = self.men[j];
+        if gap > 4.5 || (marker.at.x - m.at.x) * d < -1. {
+            return None;
+        }
+        let mut best = None;
+        // Cautious players need a cleaner opening to leave their position.
+        let mut quality = 3.6 - 1.8 * m.nerve - m.wind;
+        for width in [-4., 0., 4.] {
+            let to = P2::new(d * (m.at.x * d + 9.).min(HALF_LENGTH - 1.5), m.at.z + width);
+            if to.z.abs() > HALF_WIDTH - 1. || (to - m.aim).len() < 4. {
+                continue;
+            }
+            let way = (to - m.at).unit();
+            let separation = (m.at + way * 3. - marker.at - marker.vel * 0.4).len();
+            let room = self.lane(m.aim, to, m.side).min(3.);
+            let q = room + separation.min(3.) * 0.6 + way.dot(m.vel) * 0.25
+                - pass.unit().dot(way) - to.z.abs() * 0.08;
+            if q > quality {
+                best = Some(to);
+                quality = q;
+            }
+        }
+        best
+    }
+
     /// The end of a wind-up: the boot comes through, and meets the ball if it is still there.
     fn strike(&mut self, i: usize) {
         let me = self.men[i];
@@ -872,6 +934,9 @@ impl Play {
         self.touched(i);
         self.shot = (me.kind == Strike::Shot).then_some(i as u8);
         self.men[i].wait = 16;
+        if me.kind == Strike::Pass {
+            self.break_to = self.give_and_go(i);
+        }
     }
 
     /// A keeper gets hands to the ball in their own box.
@@ -1268,6 +1333,7 @@ impl Play {
             self.rite_ball(End::Missed);
             return;
         }
+        self.break_to = None;
         let side = match self.last {
             _ if self.kickabout => 0,
             Some(l) => 1 - self.men[l as usize].side,
@@ -1372,6 +1438,33 @@ mod tests {
         }
         play.kick_off(sides);
         play
+    }
+
+    #[test]
+    fn short_pass_sends_the_passer_around_the_marker_until_a_turnover() {
+        let mut p = squad(9, 3);
+        p.stage = Stage::Live;
+        let i = (0..6).find(|&i| !p.keeper(i) && p.men[i].side == 0).unwrap();
+        for m in &mut p.men[..6] {
+            m.at = P2::new(-14., 0.);
+            m.vel = P2::default();
+            m.dazed = 0;
+        }
+        p.ball = P2::default();
+        p.men[i].at = p.ball;
+        p.men[i].wind = 1.;
+        p.men[i].swung = 0;
+        p.men[1].at = P2::new(2., 0.);
+        p.wind_up(i, Strike::Pass, P2::new(0., 6.), 8., 0., 0., 5);
+        p.men[i].swing = 0;
+        p.strike(i);
+        let (to, sprint) = p.plan(i, [None; 2]);
+        assert!(sprint && to.x > 6. && to.z < -2., "{to:?}");
+        p.touched(1);
+        assert_ne!(p.plan(i, [None; 2]).0, to);
+        assert!(p.break_to.is_none());
+        p.men[i].wind = 0.25;
+        assert!(p.give_and_go(i).is_none());
     }
 
     #[test]
