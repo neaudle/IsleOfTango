@@ -9,7 +9,8 @@
 //!   roughed blank, the two pieces of a split prototype, or a later shallow
 //!   relief. Each visible stage follows the item the resident actually owns.
 //! * A resident with a backpack or shopping bag of their own wears it while
-//!   away and leaves it on the floor under the coats when home.
+//!   away and leaves it on the floor under the coats when home. Stopped
+//!   indoors anywhere else, a backpack stands by their feet (`set_down`).
 //!
 //! The models are true size, as with the household goods.
 use std::f32::consts::{FRAC_PI_2, PI};
@@ -134,6 +135,13 @@ pub struct Bag {
     /// For a worn backpack, where it sits on the bare back and where it sits
     /// over a raincoat or poncho, whose box stands well proud of the back.
     over_coat: Option<(Vec3, Vec3)>,
+}
+
+impl Bag {
+    /// Whose back this is on, if it is a backpack on a figure.
+    pub(crate) fn worn_pack(&self) -> Option<usize> {
+        (self.worn && self.over_coat.is_some()).then_some(self.owner)
+    }
 }
 
 /// A shopping bag hung from the fist of the arm it is a child of. `fist`
@@ -367,6 +375,7 @@ pub fn build(mut commands: Commands, server: Res<AssetServer>, feed: Res<Feed>) 
 pub fn show(
     feed: Res<Feed>,
     walk: Res<crate::activity::Walking>,
+    rests: Res<crate::set_down::Rests>,
     mut shelf: Query<(&HomeKeepsake, &mut Visibility), Without<Bag>>,
     mut bags: Query<(&Bag, &mut Visibility, &mut Transform), Without<HomeKeepsake>>,
 ) {
@@ -414,7 +423,10 @@ pub fn show(
         let playing = crate::field_game::player(&feed.view, bag.owner).is_some()
             || crate::ring::at_rope(&feed.view, bag.owner).is_some()
             || crate::school::playing(&feed.view, bag.owner).is_some();
-        v.set_if_neq(vis(at_home != bag.worn && !playing));
+        // A pack stood on the floor beside its owner is not also on their
+        // back (`set_down`).
+        let off = bag.worn_pack().is_some_and(|owner| rests.off(owner));
+        v.set_if_neq(vis(at_home != bag.worn && !playing && !off));
         if let Some((bare, over)) = bag.over_coat {
             let worn = if coated.contains(&bag.owner) {
                 over

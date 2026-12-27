@@ -53,6 +53,7 @@ mod icons;
 mod infra;
 mod interior;
 mod keepsakes;
+mod set_down;
 mod legend_mug;
 mod kenney;
 mod landmark;
@@ -634,6 +635,7 @@ fn main() {
         .insert_resource(view)
         .init_resource::<screening::Screening>()
         .init_resource::<activity::Walking>()
+        .init_resource::<set_down::Rests>()
         .init_resource::<evening::Lit>()
         .init_resource::<evening::Switches>()
         .init_resource::<belongings::Kept>()
@@ -724,7 +726,7 @@ fn main() {
                 services::build,
                 hand_objects::build,
                 (household_goods::build, household_goods::build_mess),
-                (keepsakes::build, legend_mug::build),
+                (keepsakes::build, legend_mug::build, set_down::build),
                 wind_grass::build,
                 work_tools::build,
                 workbenches::build,
@@ -822,7 +824,7 @@ fn main() {
                     storage_scenes::pallet_bags,
                     storage_scenes::wood_bundles,
                     (household_goods::stock, household_goods::show_mess),
-                    keepsakes::show,
+                    (set_down::show, keepsakes::show).chain(),
                     scene::show_rain_gear,
                     wild::fruit_stock,
                     work_tools::show,
