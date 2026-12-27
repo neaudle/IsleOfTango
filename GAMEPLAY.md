@@ -268,6 +268,16 @@ Now and then a handle gets away from someone. That end hits the boards, the othe
 
 In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
 
+### An armful on the lane
+
+Someone who buys more than their bag holds, or who went out without one, carries the rest home against their chest: sacks, jars, a stick of stove wood, built up two abreast toward the chin. You can see what they bought.
+
+Now and then, at the end of a lane, they walk into someone setting out the other way. A tall armful hides the road, and dark, rain, wind and running children make it likelier. On packed snow a walker with an armful can also lose their feet with nobody near. The things really fall. Most are picked up again, a jar may break and leave its mark on the road, a sack may burst, something light may blow away, and soft things can be trodden on. The lighter of the two may be knocked off their feet.
+
+The other person does not always stop. If they do, they stoop for what landed near them and hand it back. Someone who cost a neighbour a thing and walked on may think better of it, and leave a replacement on the neighbour's step a day or so later.
+
+In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
+
 ### Returning a favor
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.

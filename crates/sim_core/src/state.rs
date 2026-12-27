@@ -1434,6 +1434,9 @@ pub struct State {
     /// Corners made over for someone, and where people sit out (`nook.rs`).
     #[serde(default, skip_serializing_if = "nook::Nooks::is_empty")]
     pub(super) nooks: nook::Nooks,
+    /// Armfuls of shopping that went down in the lane (`spill.rs`).
+    #[serde(default, skip_serializing_if = "spill::Spills::is_empty")]
+    pub(super) spills: spill::Spills,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

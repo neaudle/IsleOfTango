@@ -2399,6 +2399,8 @@ impl Stories {
         rows.extend(sim.trek_told(&needle));
         // So is a corner somebody made over for somebody else (`nook.rs`).
         rows.extend(sim.nook_told(&needle));
+        // And an armful of shopping that went down in the lane (`spill.rs`).
+        rows.extend(sim.spill_told(&needle));
         // So is a wish that came true (`wishes.rs`).
         rows.extend(sim.wish_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).

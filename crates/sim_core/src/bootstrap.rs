@@ -698,6 +698,7 @@ impl Sim {
                 legends: Default::default(),
                 custom: Default::default(),
                 nooks: Default::default(),
+                spills: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),

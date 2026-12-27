@@ -95,6 +95,7 @@ mod lost_found;
 pub mod narrative;
 pub mod custom;
 pub mod nook;
+pub mod spill;
 mod doorstep;
 pub use doorstep::Doorstep;
 mod neighbourly;
@@ -480,6 +481,7 @@ impl Sim {
             let t = std::time::Instant::now();
             // This minute's completed work and released seats need to be
             // visible before anyone chooses a new plan.
+            let came = self.arrivals(&batch);
             for &i in &batch {
                 self.expire_ridge_date(i);
                 self.finish(i);
@@ -505,6 +507,7 @@ impl Sim {
             self.update_legends();
             self.update_custom();
             self.update_nooks();
+            self.update_spills();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));
@@ -624,6 +627,9 @@ impl Sim {
                 }
                 self.run_plan(i, plan)
             }
+            // Someone walking in and someone setting out the other way
+            // pass at the lane's end, and an armful may not get through.
+            self.spill_on_arrival(&came);
             self.commit_ns += t.elapsed().as_nanos();
         }
         self.sync_things();
