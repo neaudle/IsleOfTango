@@ -56,6 +56,7 @@ pub mod plate;
 pub use plate::{Batch, Cooking, Plate, PlateStory};
 pub mod geography;
 pub mod greenhouse;
+pub mod gust;
 mod harbor_news;
 pub mod history;
 mod home_rooms;
@@ -528,6 +529,7 @@ impl Sim {
             self.update_custom();
             self.update_nooks();
             self.update_spills();
+            self.update_gusts();
             self.update_sweeps();
             self.update_cycling();
             self.update_passes();

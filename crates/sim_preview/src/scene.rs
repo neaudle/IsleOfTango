@@ -2359,7 +2359,7 @@ pub struct ResidentMeshes {
     body: Handle<Mesh>,
     visor: Handle<Mesh>,
     marker: Handle<Mesh>,
-    canopy: Handle<Mesh>,
+    pub(crate) canopy: Handle<Mesh>,
 }
 
 /// The roster only appends slots during play. A birth uses the same figure
@@ -3481,7 +3481,8 @@ pub fn show_rain_gear(
             sim_core::Place::Carried(i) if folded.is_some() => {
                 !feed.view.poses[i].umbrella_open && at(model).is_some()
             }
-            sim_core::Place::Carried(i) => feed.view.poses[i].umbrella_open,
+            // One the wind has hold of is drawn by `gust`.
+            sim_core::Place::Carried(i) => feed.view.poses[i].umbrella_open && !crate::gust::has_umbrella_of(i),
             _ => at(model).is_some(),
         };
         visibility.set_if_neq(visibility_for(equipped));

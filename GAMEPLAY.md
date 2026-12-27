@@ -322,6 +322,16 @@ They do not always ride. With someone walking beside them, with an armful, in a 
 
 Expect a spill about twice a day across the whole island, nearly all of them in the wet or on ice. People who saw one say so and those who were close think it over; the **Chronicle** keeps them under **Bicycles**. When three have come off at the same bend within three weeks, someone nails up a board there that says SLOW, the bend is named for whoever fell there most, and riders who know of it take it gently afterwards.
 
+### A gust and an umbrella
+
+People put an umbrella up in rain when the wind is not too much for one. On a wet, blustery day the wind does not always agree. Watch someone walking under one when a gust comes across the lane: the canopy is dragged over, and what happens next is a matter of weights. If the ribs give first the umbrella goes inside out, and its owner stands in the road hauling it back, then walks on in the rain with it shut and two ribs the worse. If the paw gives first it is out of the hand. Someone who hangs on with both paws may be walked sideways and sat down in the wet. An old umbrella folds sooner; a child or an elder loses theirs sooner; someone who gets it turned into the wind in time keeps it.
+
+An umbrella out of the hand bowls along on its rim, hops when the gust lifts it, and lies down when the wind drops, until the next gust finds it. It stops in the lee of a house, is held flat against a windward wall, and can end on a roof or out on the water. Its owner runs after it at the pace of their own legs. A grab at one that is going faster than they are closes on air; the young and the careless dive for it, or cut a corner on the wet road and sit down. Someone walking the other way who sees it coming may go for it too and hold it until the owner gets there, or step out of its way. Someone who never saw it coming gets it round the head.
+
+None of this is picked beforehand: it is played out from where the walker was, in the wind the island has, among the houses and the people who were there. The line under the picture in **Stories** follows it ("…grabs, and it is gone again."), and the camera goes to one while it is still loose. An umbrella given up stays where it fetched up, drawn there, until the next dry morning, when whoever lives nearest takes it round to its owner's door; if nobody has come across it in four days, its owner goes back for it. One the sea has is gone. Whoever stopped or brought back an umbrella is thought better of by its owner, and anyone the wind has had one off keeps theirs shut in a breeze for a fortnight, and gets wet.
+
+Chases, rescues and losses are kept in the **Chronicle** under **In the wind**. Expect none on a calm or dry day and half a dozen across the island on a wet, windy one.
+
 ### Room for each other
 
 People on foot take up room. Two who are sent to the same bench, stove or spot now stand side by side: whoever was there first keeps the place and the later one stands beside them, on whichever side has clear floor. Nobody gives up a seat.

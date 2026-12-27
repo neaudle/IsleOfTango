@@ -648,6 +648,10 @@ pub enum Payload {
     Spill {
         serial: u32,
     },
+    /// An umbrella the wind had a go at, and what came of it (`gust.rs`).
+    Gust {
+        serial: u32,
+    },
     /// A tail that came round into somebody as its owner turned to go,
     /// and what came of it (`sweep.rs`); `u32::MAX` for a rag coming off.
     Sweep {

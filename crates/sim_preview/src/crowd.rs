@@ -410,6 +410,7 @@ fn staged(feed: &Feed, i: usize, pose: (Vec3, Option<f64>, bool)) -> bool {
         || crate::screening::entering(feed, i).is_some()
         || crate::tideline::pose(feed, i).is_some()
         || crate::spill::pose(feed, i).is_some()
+        || crate::gust::pose(feed, i).is_some()
         || crate::passing::pose(feed, i).is_some()
         || crate::camp::pose(feed, i).is_some()
         || crate::ring::pose(feed, i).is_some()
