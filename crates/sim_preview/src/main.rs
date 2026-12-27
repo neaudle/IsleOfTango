@@ -22,6 +22,7 @@ mod falls;
 mod ferry;
 mod camp;
 mod field_game;
+mod evening;
 mod tug;
 mod tideline;
 mod ring;
@@ -602,6 +603,8 @@ fn main() {
         .insert_resource(view)
         .init_resource::<screening::Screening>()
         .init_resource::<activity::Walking>()
+        .init_resource::<evening::Lit>()
+        .init_resource::<evening::Switches>()
         .init_resource::<belongings::Kept>()
         .init_resource::<balance::Stoop>()
         .init_resource::<cast::skin::Skins>()
@@ -674,6 +677,7 @@ fn main() {
         .add_systems(Update, (rover::draw, rover::sight, ramp::stake, rover::relics, rover::beam, shed::draw).after(control))
         .add_systems(Startup, (wrecks::build.after(roadbed::build), rover::beam_build))
         .add_systems(Startup, shore::build.after(terrain::build))
+        .add_systems(Startup, evening::build.after(roadbed::build))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
@@ -827,6 +831,7 @@ fn main() {
         )
         .add_systems(Update, camp::show.after(control))
         .add_systems(Update, tideline::show.after(control))
+        .add_systems(Update, (evening::show, evening::stand_lanterns).chain().after(control).before(lights::carry_lamps))
         .add_systems(Update, nook::show.after(control))
         .add_systems(
             Update,

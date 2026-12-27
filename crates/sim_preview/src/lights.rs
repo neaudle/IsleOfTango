@@ -488,6 +488,7 @@ pub(crate) fn carry_lamps(
     mut lamps: Query<(&HandLamp, &mut Transform, &mut Visibility, &mut PointLight)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    lit: Res<crate::evening::Lit>,
     mut made: Local<Vec<bool>>,
 ) {
     let f = &feed.view;
@@ -500,8 +501,17 @@ pub(crate) fn carry_lamps(
             *shown = seen.get();
         }
     }
+    let mut at = vec![None; d.people.len()];
+    for (hand, pose) in &hands {
+        if let Some(slot) = at.get_mut(hand.0) {
+            *slot = Some(pose.translation());
+        }
+    }
+    // Under the pitch lamps or a string of bulbs, or with a lantern stood
+    // on the sand, nobody carries one (`evening.rs`).
     let out = |i: usize| {
         dark && shown[i]
+            && !at[i].is_some_and(|hand: Vec3| lit.spares(i, hand))
             && f.poses.get(i).is_some_and(|pose| {
                 pose.act != Act::Sleep
                     && !pose.springs_soak
@@ -509,12 +519,6 @@ pub(crate) fn carry_lamps(
                     && (pose.act == Act::Travel || d.rooms.get(pose.room).is_some_and(|r| r.outdoor))
             })
     };
-    let mut at = vec![None; d.people.len()];
-    for (hand, pose) in &hands {
-        if let Some(slot) = at.get_mut(hand.0) {
-            *slot = Some(pose.translation());
-        }
-    }
     let mut parts = None;
     for i in 0..d.people.len() {
         if made[i] || !out(i) || at[i].is_none() {

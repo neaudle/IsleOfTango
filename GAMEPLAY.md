@@ -404,6 +404,18 @@ With two it is the best of three. With more, whoever wins stays in and meets who
 
 The line over the rope says who is in and what has just happened. **Join in** lists the rope while bouts are on; **Skip to watch** runs the island to the next one and **Watch** frames the rope in real time. You only watch: you cannot take a part in a bout. A gathering where someone could not be put out, was at last put out, or beat somebody much heavier is told in the Chronicle under **The rope**.
 
+### After dark
+
+In winter most of what people do together out of doors happens after sunset, and the places they do it have light of their own.
+
+Hill path has four floodlight masts, two along each touchline, with the cable strung between them and a switch box on the first. When someone brings a ball out after dusk the lamps strike one after another round the pitch: a flash, a dull start, then up to full. Players throw long shadows four ways and nobody on the pitch carries a lantern. A few seconds after the last of them walks off, the lamps go out in the order they came on. From the far side of the island a lit pitch is how you can tell a match is on.
+
+The rope by the Hall yard has two strings of bulbs crossed over the sand, and the green has a long string down one side of the tug of war. They light while the rope is in use.
+
+The masts and the strings are on the same feeder as Reach's homes. On a reduced supply only two masts and half the bulbs light. With the feeder out none do, and the evening is played by hand lantern.
+
+On a strand after dark, whoever sets their things down stands a storm lantern on the sand a stride above them and leaves it there while they swim or work the pools. A row of lanterns shows how many are down there. A lantern with nothing left beside it is one the tide has had.
+
 ### Tic-tac-toe at the café
 
 **Join game** puts you in the seat of the resident whose turn comes next. **Skip to play** waits for both players to sit down. Click an empty square to place your X or O. The island runs through the other resident's reply and pauses for you. A dot marks the last move. Get three in a row to win.
