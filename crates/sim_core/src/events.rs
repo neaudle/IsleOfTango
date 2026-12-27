@@ -667,6 +667,11 @@ pub enum Payload {
     Sweep {
         serial: u32,
     },
+    /// A launch that eased off the pier under somebody stepping ashore,
+    /// and what came of it (`gangway.rs`); `u32::MAX` for a line parting.
+    Gangway {
+        serial: u32,
+    },
     /// A slide made on a lane in a frost, and what happened on it
     /// (`ice.rs`).
     Slide {

@@ -247,10 +247,35 @@ pub struct Sailing {
     layover: f32,
     /// Each of the party's way aboard, in the order of `riders`.
     times: Vec<Board>,
+    /// Metres she has eased off the pier under somebody (`gangway`), and
+    /// minutes she was kept at the berth she came in to before backing off.
+    drift: f32,
+    kept: f32,
+}
+
+/// A launch lying at a landing with her gangway down: the pier's edge
+/// where it rests, its head on deck, and the way off the pier toward her.
+pub(crate) struct Alongside {
+    pub lip: Vec3,
+    pub head: Vec3,
+    pub away: Vec3,
+}
+
+impl Alongside {
+    /// Along the pier's edge.
+    pub fn across(&self) -> Vec3 {
+        self.away.cross(Vec3::Y)
+    }
+
+    /// Where someone stands to haul on her line: back from the edge,
+    /// clear of the gangway's foot.
+    pub fn post(&self) -> Vec3 {
+        self.lip - self.away * 0.9 + self.across() * 1.5
+    }
 }
 
 impl Sailing {
-    fn new(id: Crossing, lane: &Leg, now: f64, piers: &Piers, layover: f32) -> Self {
+    fn new(id: Crossing, lane: &Leg, now: f64, piers: &Piers, layover: f32, kept: f32) -> Self {
         let duration = (id.end - id.start) as f64;
         let elapsed = now - id.start as f64;
         let dwell = 1_f64.min(duration / 3.);
@@ -276,9 +301,11 @@ impl Sailing {
             .with_rotation(Quat::from_rotation_y(yaw) * swell);
         // Just in from the other side, she is lying bow to the land. Back
         // her off the pier and bring the bow round through the open water.
-        let turning = layover > 0. && (elapsed as f32) < TURN - layover;
+        // Kept alongside while somebody is still astride her gangway.
+        let since = elapsed as f32 + layover - kept;
+        let turning = layover > 0. && since < TURN;
         if turning {
-            let u = ((elapsed as f32 + layover) / TURN).clamp(0., 1.);
+            let u = (since / TURN).clamp(0., 1.);
             let ease = u * u * (3. - 2. * u);
             let out = Vec3::new(forward.x, 0., forward.z).normalize_or_zero();
             let sign = if out.z * side.x - out.x * side.z < 0. { -1. } else { 1. };
@@ -293,11 +320,14 @@ impl Sailing {
             elapsed: elapsed as f32,
             duration: duration as f32,
             hull,
-            approaching: turning,
+            // Still lying as she came in while she is kept: gangway down.
+            approaching: turning && (kept == 0. || since > 0.),
             dock_side: side,
             aboard: (elapsed.min(duration - elapsed) / dwell).clamp(0., 1.) as f32,
             layover,
             times: vec![],
+            drift: 0.,
+            kept,
         }
     }
 
@@ -309,7 +339,7 @@ impl Sailing {
         let foot = crate::world(d.anchor(self.id.from)).with_y(scene::deck_top());
         let head = landing(d, piers, self.id.from);
         let dwell = 1_f32.min(self.duration / 3.);
-        let gangway = if self.layover > 0. { TURN - self.layover + 0.1 } else { 0. };
+        let gangway = if self.layover > 0. { TURN - self.layover + self.kept + 0.1 } else { 0. };
         self.times = party
             .iter()
             .enumerate()
@@ -368,6 +398,12 @@ impl Sailing {
 
     pub fn deck(&self) -> Vec3 {
         self.hull.translation + Vec3::Y * DECK
+    }
+
+    /// Eased `off` metres from the pier she lies at.
+    fn ease_off(&mut self, off: f32) {
+        self.drift = off;
+        self.hull.translation += self.dock_side * off;
     }
 
     fn ramp(&self) -> (Vec3, Vec3) {
@@ -534,6 +570,8 @@ mod tests {
             approaching: false,
             dock_side: Vec3::X,
             layover: 0.,
+            drift: 0.,
+            kept: 0.,
             times: (0..riders)
                 .map(|rank| Board { arrived: 0., spot: 0., go: 0., deck: 1. + 0.12 * (rank % 4) as f32 })
                 .collect(),
@@ -739,8 +777,16 @@ impl Fleet {
                 .lanes
                 .entry(service)
                 .or_insert_with(|| lane(d, &self.piers, service));
-            let mut sailing = Sailing::new(id, lane, now, &self.piers, run.map_or(0., |r| r.2));
+            // Kept at the berth she came in to while somebody is astride.
+            let rest = run.map_or(0., |r| r.2);
+            let kept = crate::gangway::kept(from)
+                .filter(|&(landed, _)| landed + rest as u64 == start)
+                .map_or(0., |(_, kept)| kept);
+            let mut sailing = Sailing::new(id, lane, now, &self.piers, rest, kept);
             sailing.hull.translation.y = water::surface_height(f.minute);
+            if let Some(room) = sailing.moored() {
+                sailing.ease_off(crate::gangway::drift(room));
+            }
             sailing.embark(d, &self.piers, party, hull);
             if hull {
                 self.live.insert(id, sailing);
@@ -757,6 +803,23 @@ impl Fleet {
             .values()
             .chain(&self.ashore)
             .find_map(|s| s.riders.iter().position(|&j| i == j).map(|rank| (s, rank)))
+    }
+
+    /// Every launch as the fleet has her, for a rehearsal's log.
+    pub(crate) fn report(&self) -> String {
+        self.live
+            .values()
+            .map(|s| format!("{}→{} start {} end {} progress {:.2} elapsed {:.2} layover {} kept {:.2} approaching {}", s.id.from, s.id.to, s.id.start, s.id.end, s.progress, s.elapsed, s.layover, s.kept, s.approaching))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// The launch lying at this landing with her gangway down.
+    pub(crate) fn alongside(&self, room: usize) -> Option<Alongside> {
+        self.live.values().find(|s| s.moored() == Some(room)).map(|s| {
+            let (inner, outer) = s.ramp();
+            Alongside { lip: inner - s.dock_side * s.drift, head: outer, away: s.dock_side }
+        })
     }
 
     /// Whoever is on a launch's deck.

@@ -335,7 +335,7 @@ impl Sim {
     }
 
     /// Metres from the ground to the top of someone's head.
-    fn tallness(&self, i: Id) -> f32 {
+    pub(crate) fn tallness(&self, i: Id) -> f32 {
         let d = &self.s.data;
         let p = &d.people[i];
         let kind = match d.bodies[p.body].key.as_str() {

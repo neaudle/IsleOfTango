@@ -103,6 +103,7 @@ pub mod custom;
 pub mod nook;
 pub mod spill;
 pub mod sweep;
+pub mod gangway;
 pub mod ice;
 pub mod picnic;
 pub mod habits;
@@ -543,6 +544,7 @@ impl Sim {
             self.update_runaways();
             self.update_snatches();
             self.update_sweeps();
+            self.update_gangways();
             self.update_slides();
             self.update_picnics();
             self.update_cycling();

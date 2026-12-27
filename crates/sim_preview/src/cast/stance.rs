@@ -403,6 +403,20 @@ impl Body {
         self.sink += (target.sink - self.sink) * ease(FOLLOW);
     }
 
+    /// Both feet are where something else has put them, forward of the
+    /// spot in leg lengths: one on a pier and one on a boat that is
+    /// leaving it (`gangway`). The hips hang between them.
+    pub(crate) fn astride(&mut self, feet: [f32; 2], dt: f32) {
+        self.live = true;
+        let ease = 1. - (-10. * dt.min(LONGEST)).exp();
+        for (k, foot) in self.feet.iter_mut().enumerate() {
+            *foot = Foot { at: Vec2::new(0., feet[k].clamp(-0.58, 0.58)), ..default() };
+        }
+        self.forward -= self.forward * ease;
+        self.sway -= self.sway * ease;
+        self.sink -= self.sink * ease;
+    }
+
     /// How far the hips have dropped: what the line asked, or what the
     /// further foot needs so that its leg is no longer than a leg.
     fn drop(&self) -> f32 {

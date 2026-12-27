@@ -47,6 +47,10 @@
 //! the still).
 //! `meal=0.5` looks at whoever is eating on their feet nearest the aim,
 //! halfway through the bowl (`standing_meal`).
+//! `gangway=4` looks at whoever a launch has left standing over the water
+//! at the landing nearest the aim, four seconds after they hung back to be
+//! last off (`sim_core`'s ignored `gangway::tests::when` lists minutes and
+//! berths; capture at that minute).
 //! `ride=30` likewise shows everyone on a bicycle thirty seconds past the
 //! minute and `skid=1.2` every bicycle that has just gone from under its
 //! rider that long after (`sim_core`'s ignored
@@ -108,6 +112,10 @@ struct Incidents {
     /// Look at a tail coming round into somebody instead (`tail=3.4`
     /// holds every sweep that many seconds in; see `sweep`).
     tail: bool,
+    /// Look at somebody left standing over the water at a landing
+    /// instead (`gangway=4` holds every gap that many seconds in; see
+    /// `gangway`).
+    gangway: bool,
     /// The newest noticed absence (`observer::habit`): 1 stands beside the
     /// regular who noticed, 2 beside the one who was missed.
     trail: u8,
@@ -292,6 +300,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "runaway" => hold(&mut r.incidents.runaway, crate::runaway::hold)?,
             "gull" => hold(&mut r.incidents.gull, crate::snatch::hold)?,
             "tail" => hold(&mut r.incidents.tail, crate::sweep::hold)?,
+            "gangway" => hold(&mut r.incidents.gangway, crate::gangway::hold)?,
             "point" => r.incidents.point = Some(number()? as usize),
             "bent" => r.incidents.bent = number()?.clamp(0., 1.),
             "fall" => {
@@ -733,6 +742,38 @@ pub fn frame(
                     feed.view.minute,
                     feed.view.speed,
                     feed.view.passes.iter().map(|p| (p.serial, p.at, p.settled)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
+        return;
+    }
+    if r.incidents.gangway {
+        match crate::gangway::nearest(&feed, view.aim) {
+            Some((who, helper, spot, away)) => {
+                println!(
+                    "rehearsal: {} ({who}) over the water, {:?} on the line, at x {:.1} z {:.1}; {}",
+                    feed.data.people[who].name,
+                    helper.map(|j| feed.data.people[j].name.as_str()),
+                    spot.x,
+                    spot.z,
+                    crate::gangway::report()
+                );
+                r.pair = Some((who, helper.unwrap_or(who)));
+                // From along the pier's edge, with the gap across the picture.
+                commands.insert_resource(camera(&r, spot + away * 0.5, spot - away * 0.5));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: nobody is astride a gap at minute {} (speed {}); the island has {:?}; the fleet has {}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.gangways.iter().map(|g| (g.serial, g.at, g.berth)).collect::<Vec<_>>(),
+                    feed.fleet.report()
                 );
                 exit.write(AppExit::error());
             }

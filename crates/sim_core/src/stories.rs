@@ -2513,6 +2513,8 @@ impl Stories {
         rows.extend(sim.spill_told(&needle));
         // And a tail that came round into somebody (`sweep.rs`).
         rows.extend(sim.sweep_told(&needle));
+        // And a launch that left somebody standing over the water (`gangway.rs`).
+        rows.extend(sim.gangway_told(&needle));
         // And a slide on the lane in a frost (`ice.rs`).
         rows.extend(sim.ice_told(&needle));
         // And a blanket the wind would not leave alone (`picnic.rs`).

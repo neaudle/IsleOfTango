@@ -183,6 +183,11 @@ impl Episode {
                 let open = frame.sweeps.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
             }
+            // Somebody standing over the water at a landing, until both
+            // feet are on the pier.
+            Payload::Gangway { serial } if event.kind == "astride the gap" => {
+                (4, crate::gangway::story_subject(frame, *serial).map(Subject::Resident))
+            }
             Payload::Cycling { serial } if event.kind == "came off the bike" => {
                 (4, crate::cycling::story_subject(frame, event, *serial).map(Subject::Resident))
             }
@@ -1285,6 +1290,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Picnic { .. })
             && let Some(doing) = crate::picnic::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Gangway { .. })
+            && let Some(doing) = crate::gangway::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

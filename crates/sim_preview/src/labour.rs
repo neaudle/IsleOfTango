@@ -822,6 +822,10 @@ pub fn act(
         if let Some(tending) = crate::sweep::body(&feed, i) {
             return Some(tending);
         }
+        // Arms out over the water at a landing, or hauling on the line.
+        if let Some(astride) = crate::gangway::body(&feed, i) {
+            return Some(astride);
+        }
         // Arms out on the ice, or down to the ash on it.
         if let Some(sliding) = crate::ice::body(&feed, i) {
             return Some(sliding);

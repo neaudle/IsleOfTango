@@ -43,6 +43,7 @@ mod snatch;
 mod spill;
 mod standing_meal;
 mod sweep;
+mod gangway;
 mod ice;
 mod picnic;
 mod crowd;
@@ -624,6 +625,7 @@ fn main() {
         runaway::run,
         snatch::run,
         sweep::run,
+        gangway::run,
         ice::run,
     ).chain();
 
@@ -808,6 +810,7 @@ fn main() {
                     boat::crew::update,
                     boat::crosswind::update,
                     ferry::update,
+                    gangway::draw_line,
                     freight::update,
                     road_rides::update,
                     lifts::update,
@@ -1721,6 +1724,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = snatch::pose(feed, i) {
         return pose;
     }
+    // Left standing over the water at a landing, or on the line for them.
+    if let Some(pose) = gangway::pose(feed, i) {
+        return pose;
+    }
     // Turning to go with a tail that is about to find somebody.
     if let Some(pose) = sweep::pose(feed, i) {
         return pose;
@@ -2553,7 +2560,8 @@ fn animate(
         // Upright on both feet with nothing else to do with the legs.
         let plain_stand = pitch == 0. && h == 0. && spine.is_some() && dragon.is_none();
         let pitch = if bent { 0. } else { pitch };
-        let ferry = feed.fleet.passenger(i).is_some();
+        let astride = gangway::astride(i);
+        let ferry = feed.fleet.passenger(i).is_some() || gangway::playing(i);
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
         let mut lift = if washing.is_some() {
@@ -2699,7 +2707,7 @@ fn animate(
             && a.exercise.is_none()
             && hinge.is_none()
             && !stitching
-            && !ferry
+            && (!ferry || astride.is_some())
             && !matches!(a.act, Act::Sleep | Act::Wake)
             && !bench
             && school::playing(&feed.view, i).is_none()
@@ -2717,7 +2725,11 @@ fn animate(
             body.land(stride);
         }
         body.carried(yaw, p, leg);
-        body.step(want, feet_dt);
+        match astride.filter(|_| standing) {
+            // One foot on the pier and one on the gangway that is leaving it.
+            Some(feet) => body.astride(feet.map(|metres| metres / leg.max(0.1)), feet_dt),
+            None => body.step(want, feet_dt),
+        }
         let hips = body.root();
         if hips != Vec3::ZERO {
             tr.translation += Quat::from_rotation_y(yaw) * hips * leg;

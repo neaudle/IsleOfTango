@@ -807,6 +807,8 @@ pub struct Frame {
     /// Tails that came round into somebody (`sweep`), and whose tails
     /// have a red rag tied on.
     pub sweeps: Vec<sim_core::sweep::Sweep>,
+    /// Launches that eased off under somebody stepping ashore (`gangway`).
+    pub gangways: Vec<sim_core::gangway::Gap>,
     /// Slides on the lanes that the thaw has not had (`ice`), the runs
     /// at them still worth playing, and passers-by who found one.
     pub slides: Vec<sim_core::ice::Slide>,
@@ -1787,6 +1789,10 @@ impl Frame {
                 // Only the ones still worth playing: the rest is history.
                 let now = s.state().clock.now;
                 s.sweeps().iter().filter(|x| now <= x.at + 12).cloned().collect()
+            },
+            gangways: {
+                let now = s.state().clock.now;
+                s.gangway_gaps().iter().filter(|x| now <= x.at + 10).cloned().collect()
             },
             slides: s.slides().iter().filter(|x| x.gone.is_none()).cloned().collect(),
             slide_goes: {
