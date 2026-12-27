@@ -284,7 +284,26 @@ fn patch_bounds() -> impl Iterator<Item = ([f64; 4], usize)> {
     let cape = ([27680., 29120., -4390., -4210.], 8);
     // Kittiwake's coves, cliffs and skerries are finer than a coarse cell.
     let kittiwake = ([17180., 18100., 8940., 9760.], 8);
-    harbours.chain([west_stack, basalt_cut, cape, kittiwake])
+    let fixed: Vec<_> = harbours
+        .chain([west_stack, basalt_cut, cape, kittiwake])
+        .collect();
+    // A strand shelves under the tide in less than one coarse cell, so each
+    // gets its own window unless it already lies in one.
+    let strands: Vec<_> = STRANDS
+        .get()
+        .into_iter()
+        .flatten()
+        .map(|&[x, z, _]| ([x - 120., x + 120., z - 120., z + 120.], 8))
+        .filter(|(beach, _)| {
+            !fixed.iter().any(|(bounds, _)| {
+                beach[0] - CELL < bounds[1]
+                    && bounds[0] - CELL < beach[1]
+                    && beach[2] - CELL < bounds[3]
+                    && bounds[2] - CELL < beach[3]
+            })
+        })
+        .collect();
+    fixed.into_iter().chain(strands)
 }
 
 /// Whether a point lies in a finely meshed window, where the drawn ground

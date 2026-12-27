@@ -149,6 +149,12 @@ impl Episode {
                 let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // A thing afloat off a strand, until it is in somebody's hands
+            // or past anyone's reach.
+            Payload::Tideline { serial } => {
+                let open = frame.tidelines.iter().any(|t| t.serial == *serial && t.afloat.is_some_and(|(_, e)| e == event.id) && t.closed.is_none());
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             // The rope, for as long as anyone is being put out of it:
             // whoever is in it now, or stayed in last.
             Payload::Ring if event.kind == "taken up" => {
@@ -1170,6 +1176,11 @@ impl Director {
         .unwrap_or("Island");
         if matches!(episode.event.payload, Payload::Spill { .. })
             && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Tideline { .. })
+            && let Some(doing) = crate::tideline::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

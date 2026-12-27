@@ -761,6 +761,8 @@ pub struct Frame {
     pub ring: Option<sim_core::ring::Ring>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
+    /// What was set down on a strand and the tide came for (`tideline`).
+    pub tidelines: Vec<sim_core::tideline::SetDown>,
     /// Corners made over for someone, as far as each has got.
     pub nooks: Vec<sim_core::nook::Nook>,
     /// Armfuls of shopping that went down in the lane (`spill`), and
@@ -1692,6 +1694,7 @@ impl Frame {
             tug: s.tug(),
             ring: s.ring(),
             camps: s.camps(),
+            tidelines: s.tidelines().to_vec(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
             armfuls: s.armfuls(),

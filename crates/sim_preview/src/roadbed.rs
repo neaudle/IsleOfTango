@@ -283,6 +283,9 @@ impl RoadBed {
             .iter()
             .enumerate()
             .filter(|(_, r)| r.building == "outside" && r.z == 0.)
+            // A way down to a strand runs out onto the sand: no gravel
+            // turning circle is banked up on a beach that shelves.
+            .filter(|(j, _)| feed.ground.kernel.strand(*j).is_none())
             .map(|(j, _)| {
                 let [x, z, _] = d.anchor(j);
                 key(x, z)

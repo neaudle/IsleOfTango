@@ -41,6 +41,60 @@ pub struct Ground {
     seed: u64,
     grid: BTreeMap<(i64, i64), Vec<Foundation>>,
     cape: Vec<(Waypoint, Waypoint, f64)>,
+    strands: Vec<Strand>,
+}
+
+/// Fall of a strand's sand toward the sea, metres in a metre.
+pub const STRAND_FALL: f64 = 0.12;
+/// How far below the floor datum a strand's made slope runs before the
+/// natural seabed takes over: under the lowest spring tide.
+const STRAND_FOOT: f64 = 4.4;
+
+/// A settlement's strand: sand that falls from the back of the beach, where
+/// its people come down to it, out under the lowest tide. The landward half
+/// is the levelled ground it always was; from the middle outward it shelves,
+/// so the tide has somewhere to come and go.
+#[derive(Clone, Copy, Debug)]
+pub struct Strand {
+    /// Room index of the strand.
+    pub room: usize,
+    pub centre: [f64; 2],
+    /// Unit vector out to sea.
+    pub seaward: [f64; 2],
+    /// Half the breadth of the sand along the shore.
+    pub half: f64,
+}
+
+impl Strand {
+    /// Metres out to sea from the middle of the strand, and along it.
+    pub fn local(&self, x: f64, y: f64) -> (f64, f64) {
+        let (dx, dy) = (x - self.centre[0], y - self.centre[1]);
+        (
+            dx * self.seaward[0] + dy * self.seaward[1],
+            -dx * self.seaward[1] + dy * self.seaward[0],
+        )
+    }
+    /// The point `out` metres to sea and `along` metres down the shore.
+    pub fn point(&self, out: f64, along: f64) -> [f64; 2] {
+        [
+            self.centre[0] + out * self.seaward[0] - along * self.seaward[1],
+            self.centre[1] + out * self.seaward[1] + along * self.seaward[0],
+        ]
+    }
+    /// Height of the made sand `out` metres to sea.
+    pub fn shelf(out: f64) -> f64 {
+        (-STRAND_FALL * out.max(0.)).max(-STRAND_FOOT)
+    }
+    /// How far out the sand stands at `height`.
+    pub fn out_at(height: f64) -> f64 {
+        (-height / STRAND_FALL).clamp(0., STRAND_FOOT / STRAND_FALL)
+    }
+    /// Metres from the made sand, 0 on it.
+    fn gap(&self, x: f64, y: f64) -> f64 {
+        let (out, along) = self.local(x, y);
+        let reach = STRAND_FOOT / STRAND_FALL;
+        ((out - out.clamp(0., reach)).hypot(along) - self.half).max(0.)
+    }
 }
 
 fn cell(x: f64, y: f64) -> (i64, i64) {
@@ -85,6 +139,46 @@ impl Ground {
                 r: r.width.hypot(r.depth) / 2. + 6.,
             });
         }
+        // A strand room with the sea beside it shelves into the water.
+        let mut strands = Vec::new();
+        for t in &d.settlements {
+            let Some(room) = t
+                .shore
+                .as_ref()
+                .and_then(|key| d.rooms.iter().position(|r| &r.key == key))
+            else {
+                continue;
+            };
+            let r = &d.rooms[room];
+            let mut sea = [0., 0.];
+            let mut wet = 0;
+            for k in 0..24 {
+                let a = std::f64::consts::TAU * f64::from(k) / 24.;
+                let (ux, uy) = (a.cos(), a.sin());
+                for ring in [60., 100., 140.] {
+                    if natural(seed, r.x + ux * ring, r.y + uy * ring) < SEA_LEVEL + 0.2 {
+                        sea[0] += ux;
+                        sea[1] += uy;
+                        wet += 1;
+                    }
+                }
+            }
+            // Water on every side: the sand runs on the way people came.
+            if wet >= 36 && sea[0].hypot(sea[1]) < wet as f64 * 0.25 {
+                let from = &d.rooms[r.parent];
+                sea = [r.x - from.x, r.y - from.y];
+            }
+            let l = sea[0].hypot(sea[1]);
+            if l < 1.5 {
+                continue;
+            }
+            strands.push(Strand {
+                room,
+                centre: [r.x, r.y],
+                seaward: [sea[0] / l, sea[1] / l],
+                half: r.width.hypot(r.depth) / 2. + 6.,
+            });
+        }
         for s in d.streets().iter().filter(|s| !s.trail) {
             put(Foundation {
                 a: [s.a[0], s.a[1]],
@@ -102,7 +196,14 @@ impl Ground {
             cape.push((pad, pad, 38.));
             cape.extend(approach.trail.windows(2).map(|w| (w[0], w[1], 5.)));
         }
-        Self { seed, grid, cape }
+        // The strand is its own made ground: a levelled pad there would
+        // stand as a bar of fill in the water beside the sand.
+        for s in &strands {
+            for pads in grid.values_mut() {
+                pads.retain(|f| f.a != s.centre || f.b != s.centre);
+            }
+        }
+        Self { seed, grid, cape, strands }
     }
 
     /// Metres from the nearest levelled ground, 0 on it, capped at `REACH`.
@@ -162,8 +263,41 @@ impl Ground {
         natural(self.seed, x, y)
     }
 
-    /// Ground height in metres; negative is below the sea's surface datum.
+    /// The strands that shelve into the sea.
+    pub fn strands(&self) -> &[Strand] {
+        &self.strands
+    }
+    pub fn strand(&self, room: usize) -> Option<&Strand> {
+        self.strands.iter().find(|s| s.room == room)
+    }
+
+    /// Ground height in metres; negative is below the floor datum, and the
+    /// sea stands at `SEA_LEVEL`.
     pub fn height(&self, x: f64, y: f64) -> f64 {
+        let h = self.built(x, y);
+        // A strand's sand overrules whatever was levelled across it and eases
+        // back into the land and the seabed on either side.
+        let mut best: Option<(f64, f64)> = None;
+        for s in &self.strands {
+            let gap = s.gap(x, y);
+            if gap < SEA_BLEND && best.is_none_or(|(g, _)| gap < g) {
+                best = Some((gap, Strand::shelf(s.local(x, y).0)));
+            }
+        }
+        match best {
+            Some((gap, shelf)) if gap <= 0. => shelf,
+            // Ground standing above the sand is cut back to it over a long
+            // run; deeper water beside it comes back quickly, so the sand
+            // raises no bar across the bay.
+            Some((gap, shelf)) => {
+                let w = 1. - super::smooth(gap / if h < shelf { 25. } else { SEA_BLEND });
+                h + (shelf - h) * w
+            }
+            None => h,
+        }
+    }
+
+    fn built(&self, x: f64, y: f64) -> f64 {
         let (cape_gap, grade) = self.cape_grade(x, y);
         if cape_gap == 0. {
             return grade;
