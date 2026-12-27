@@ -131,8 +131,8 @@ pub(super) fn advance(feed: &Feed, walls: &[Footprint], bodies: &mut HashMap<usi
     group.sort_unstable_by_key(|a| a.id);
     for _ in 0..n {
         for a in group.iter_mut().filter(|a| a.awake) {
-            let y = a.body.y;
-            a.body.advance(h, &|p| open(feed, walls, y, p));
+            let (y, from) = (a.body.y, a.body.feet);
+            a.body.advance(h, &|p| open_from(feed, walls, y, from, p));
         }
         for i in 1..group.len() {
             let (left, right) = group.split_at_mut(i);

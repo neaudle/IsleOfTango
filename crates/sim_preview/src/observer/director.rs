@@ -149,6 +149,11 @@ impl Episode {
                 let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // A tail that found somebody, until both are done with it.
+            Payload::Sweep { serial } if event.kind == "tail caught" => {
+                let open = frame.sweeps.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
+                (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
+            }
             // A regular looking round for someone who is not there, while
             // they are still at the place and nobody has asked.
             Payload::Habit { .. } if event.kind == "missed" => {
@@ -1206,6 +1211,11 @@ impl Director {
         {
             return Some((doing, subject.to_owned()));
         }
+        if matches!(episode.event.payload, Payload::Sweep { .. })
+            && let Some(doing) = crate::sweep::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
         if matches!(episode.event.payload, Payload::Tideline { .. })
             && let Some(doing) = crate::tideline::caption(feed, episode.event.actor)
         {
@@ -1229,10 +1239,18 @@ impl Director {
 #[test]
 fn a_noticed_absence_goes_on_air_with_the_regular() {
     let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
-    sim.advance(12_660);
-    let feed = Feed::from_sim(42, sim, 12_660);
-    let m = feed.view.missed.last().cloned().expect("someone was missed at seven in the evening on day nine");
-    assert_eq!(m.at, 12_660);
+    // Whenever seed 42's island next has a regular look round after its
+    // first week: the minute moves with everything else that happens there.
+    let mut minute = 10_080;
+    sim.advance(minute);
+    while sim.missed().last().is_none_or(|m| m.at != minute) {
+        minute += 1;
+        assert!(minute < 20 * 1440, "nobody was missed in a fortnight");
+        sim.advance(minute);
+    }
+    let feed = Feed::from_sim(42, sim, minute);
+    let m = feed.view.missed.last().cloned().expect("someone was just missed");
+    assert_eq!(m.at, minute);
     let (by, who) = (feed.data.people[m.by].name.clone(), feed.data.people[m.who].name.clone());
     let first = |name: &str| name.split_whitespace().next().unwrap().to_owned();
     // The look is a live story about the regular, and leads the island's.

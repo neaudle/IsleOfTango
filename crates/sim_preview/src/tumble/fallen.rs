@@ -70,9 +70,9 @@ pub(super) fn step(feed: &Feed, dt: f32) {
             State::Rising { t, .. } => Some(t),
             _ => None,
         };
-        let y = b.y;
+        let (y, from) = (b.y, b.feet);
         let floor = |p: Vec3| crate::roadbed::stand(feed, crate::ground_walker(feed, p.with_y(y))).y;
-        rag.step(dt.min(0.1), rising, &floor, &|p| super::open(feed, &walls, y, p));
+        rag.step(dt.min(0.1), rising, &floor, &|p| super::open_from(feed, &walls, y, from, p));
     }
 }
 
