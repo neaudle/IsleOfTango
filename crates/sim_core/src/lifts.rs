@@ -41,6 +41,9 @@ use super::*;
 use crate::dialogue::Line;
 use std::fmt::Write;
 
+mod soft;
+pub use soft::*;
+
 pub const SYSTEM: &str = "lift";
 /// A stretch shorter than this is walked, metres.
 const LONG: f64 = 1200.;
@@ -84,6 +87,8 @@ struct Soft {
     roll: u64,
     odds: u64,
     each: u64,
+    /// It is the bot that is down in it, and this truck stops for it.
+    aid: Option<BotAid>,
 }
 
 /// How long a truck sits with this many shoulders against it, minutes.
@@ -114,6 +119,12 @@ pub struct Bog {
     /// The delivery bot put its bumper in.
     #[serde(default)]
     pub bot: bool,
+    /// Not stuck at all: stopped short of the bot, which is.
+    #[serde(default)]
+    pub aid: Option<BotAid>,
+    /// The bot got itself out before they could.
+    #[serde(default)]
+    pub left: bool,
     #[serde(default)]
     pub told: bool,
     #[serde(default)]
@@ -135,9 +146,9 @@ impl Bog {
     /// frame, a long step behind what their hands are on: one alone at
     /// the middle of the tailgate, otherwise the two back corners first,
     /// then the rails along the sides of the bed, and the middle last.
-    pub fn place(n: usize, of: usize) -> [f64; 3] {
+    pub fn place(n: usize, _of: usize) -> [f64; 3] {
         match n {
-            0 if of == 1 => [0., -3.5, 0.],
+            // Even alone at a corner: the middle is left for a bumper.
             0 => [-0.84, -3.5, 0.],
             1 => [0.84, -3.5, 0.],
             n if n >= 6 => [0., -3.55 - 0.7 * (n - 6) as f64, 0.],
@@ -248,6 +259,14 @@ pub struct Lifts {
     /// Lifts given since the island began.
     #[serde(default)]
     pub given: u32,
+    /// What each soft place has been through (`soft`).
+    #[serde(default)]
+    pub holes: Vec<SoftHole>,
+    /// The delivery bot, down in one.
+    #[serde(default)]
+    pub mired: Option<Mired>,
+    #[serde(skip)]
+    spots: std::sync::OnceLock<Vec<SoftSpot>>,
 }
 
 impl Lifts {
@@ -270,6 +289,8 @@ pub enum Phase {
     Pushing,
     /// Face down in what the wheels left when it went.
     Sprawled,
+    /// Standing by while others shove, with nothing to get hold of.
+    Watching,
 }
 
 /// One instant of someone with a place in a truck.
@@ -531,7 +552,15 @@ impl Run {
         // Where the truck sat, which is not where it is once it is out.
         let (sat, sat_heading) = data.leg(self.from, self.to).sample(b.frac);
         let [right, forward, _] = Bog::place(n, b.hands.len());
-        let spot = from_truck(sat, sat_heading, [right, forward, 0.]);
+        let mut spot = from_truck(sat, sat_heading, [right, forward, 0.]);
+        let mut sat_heading = sat_heading;
+        let mut shoving = true;
+        if let Some(aid) = &b.aid {
+            // Round the bot, not the tailgate.
+            spot = from_truck(aid.at, aid.heading, BotAid::place(n));
+            shoving = BotAid::pushes(n);
+            sat_heading = if shoving { aid.heading } else { (aid.at[1] - spot[1]).atan2(aid.at[0] - spot[0]) };
+        }
         let place = from_truck(truck, heading, seat_offset(seat));
         let [seat_right, seat_forward, _] = seat_offset(seat);
         let foot = from_truck(truck, heading, if seat < 2 { [seat_right * 2.6, seat_forward, 0.] } else { [seat_right * 0.6, -2.75, 0.] });
@@ -547,7 +576,8 @@ impl Run {
             };
         }
         if left > BOG_UP {
-            return pose(spot, sat_heading, Phase::Pushing, (u - BOG_DOWN) / (b.hold - BOG_DOWN - BOG_UP).max(0.01));
+            let phase = if shoving { Phase::Pushing } else { Phase::Watching };
+            return pose(spot, sat_heading, phase, (u - BOG_DOWN) / (b.hold - BOG_DOWN - BOG_UP).max(0.01));
         }
         // It has gone. One of them goes after it on their face first.
         let c = 1. - left / BOG_UP;
@@ -637,18 +667,8 @@ impl Sim {
             .map(|p| (p.person, p.facing))
     }
 
-    /// A stretch a truck is worth taking along, and its length.
     fn truck_road(&self, here: Id, next: Id) -> Option<f64> {
-        let d = &self.s.data;
-        let open = |r: Id| {
-            let room = &d.rooms[r];
-            room.outdoor && !room.private && !matches!(room.portal, Portal::Sea | Portal::Ferry | Portal::Stairs)
-        };
-        if !d.adjacent(here, next) || !open(here) || !open(next) || d.ferry_between(here, next).is_some() || d.ferry_bypass_leg(here, next).is_some() {
-            return None;
-        }
-        let metres = d.leg(here, next).length();
-        (metres >= LONG).then_some(metres)
+        truck_road(&self.s.data, here, next)
     }
 
     fn under(&self, mut room: Id, top: Id) -> bool {
@@ -845,28 +865,30 @@ impl Sim {
     /// or lately, or snow lying. A dry road very seldom gives way.
     fn soft_place(&self, k: usize) -> Option<Soft> {
         let run = &self.s.lifts.recent[k];
-        let now = self.s.clock.now;
         let d = &self.s.data;
         let metres = d.leg(run.from, run.to).length();
         if metres < BOG_CLEAR * 3. {
             return None;
         }
-        let z = d.anchor(run.from)[2].max(d.anchor(run.to)[2]);
-        let snow = self.precip_kind(now, z) == Precip::Snow;
-        let wet = self.weather_at(now).precip || self.weather_at(now.saturating_sub(120)).precip;
-        // Every body in the bed is more weight on the back axle.
-        let (odds, each) = if snow {
-            (26, 20)
-        } else if wet {
-            (20, 22)
-        } else {
-            (1, 2)
+        let spot = self.soft_spots().iter().find(|s| s.along(d, run.from, run.to).is_some())?;
+        let frac = spot.along(d, run.from, run.to)?;
+        let clear = BOG_CLEAR / metres;
+        if !(clear * 0.5..=1. - clear * 0.5).contains(&frac) {
+            return None;
+        }
+        let wet = self.soft_wet(spot.at[2]);
+        // Every body in the bed is more weight on the back axle, and
+        // every board somebody left in the ruts is something to stand on.
+        let (odds, each) = match wet {
+            Wet::Snow => (26, 20),
+            Wet::Mud => (20, 22),
+            Wet::Dry => (1, 2),
         };
+        let boards = self.s.lifts.holes.iter().find(|h| (h.from, h.to) == (spot.from, spot.to)).map_or(0, SoftHole::boards) as u64;
+        let (odds, each) = (odds * (6 - boards) / 6, each * (6 - boards) / 6);
         let salt = run.driver * 67 + run.truck;
         let roll = draw(self.s.seed, salt + 9_301, run.start) % 100;
-        let clear = BOG_CLEAR / metres;
-        let frac = clear + (1. - 2. * clear) * (draw(self.s.seed, salt + 9_302, run.start) % 1000) as f64 / 1000.;
-        Some(Soft { frac, snow, roll, odds, each })
+        Some(Soft { frac, snow: wet == Wet::Snow, roll, odds, each, aid: None })
     }
 
     /// Whom truck `k` comes up behind from `(t0, f0)` on, after the stops
@@ -917,7 +939,7 @@ impl Sim {
                 };
                 let next = ahead.iter().filter_map(|&j| meet(j).map(|(t, f)| (j, t, f))).min_by(|a, b| a.1.total_cmp(&b.1));
                 // The soft place comes before whoever is past it.
-                if let Some(Soft { frac: fb, snow, roll, odds, each }) = soft.filter(|s| s.frac > f0 + 30. / metres && next.is_none_or(|(_, _, f)| f + past + 20. / metres > s.frac)) {
+                if let Some(Soft { frac: fb, snow, roll, odds, each, aid }) = soft.filter(|s| s.frac > f0 + 30. / metres && next.is_none_or(|(_, _, f)| f + past + 20. / metres > s.frac)) {
                     soft = None;
                     let aboard = riders(&stops);
                     if roll >= odds + each * aboard.iter().filter(|(_, place)| *place >= 2).count() as u64 {
@@ -932,11 +954,19 @@ impl Sim {
                     }
                     let at = t0 + (fb - f0) * pace;
                     // Turning wheels are worth a shoulder.
-                    let hold = bog_hold(hands.len() + usize::from(driven));
-                    let pull = fb + LURCH / metres;
+                    let mut hold = bog_hold(hands.len() + usize::from(driven));
+                    let mut pull = fb + LURCH / metres;
                     let roll = draw(self.s.seed, driver * 67 + 9_303, run.start);
-                    let sprawl = (hands.len() >= 2 && roll % 3 != 0 || roll % 5 == 0).then(|| hands[(roll / 7) as usize % hands.len().min(2)]);
-                    bog = Some(Bog { at, frac: fb, pull, hold, hands, snow, sprawl, bot: false, told: false, out: false });
+                    let mut sprawl = (hands.len() >= 2 && roll % 3 != 0 || roll % 5 == 0).then(|| hands[(roll / 7) as usize % hands.len().min(2)]);
+                    if aid.is_some() {
+                        // Nothing is stuck but the bot: the driver gets
+                        // down with the rest, and nobody falls over.
+                        if driven {
+                            hands.push(driver);
+                        }
+                        (hold, pull, sprawl) = (BotAid::hold(), fb, None);
+                    }
+                    bog = Some(Bog { at, frac: fb, pull, hold, hands, snow, sprawl, bot: false, aid, left: false, told: false, out: false });
                     (t0, f0) = (at + hold, pull);
                     continue;
                 }
@@ -997,7 +1027,7 @@ impl Sim {
         let run = &self.s.lifts.recent[k];
         let Some(b) = run.bog.clone() else { return false };
         let t = t.max(now as f64);
-        if b.bot || b.out || !b.stuck(t) || t < b.at + BOG_DOWN {
+        if b.bot || b.out || b.aid.is_some() || !b.stuck(t) || t < b.at + BOG_DOWN {
             return false;
         }
         let hold = t - b.at + BOG_UP;
@@ -1096,6 +1126,7 @@ impl Sim {
                     Answer::Passed(why) | Answer::WavedOn(why) => self.lift_refused(k, n, why),
                 }
             }
+            self.aid_minute(k);
             self.bog_minute(k);
             if now >= self.s.lifts.recent[k].end {
                 self.settle_run(k);
@@ -1138,7 +1169,17 @@ impl Sim {
             b.told = true;
             let alone = !b.driven(driver);
             let place = if b.snow { "a drift" } else { "a soft place" };
-            let (text, said) = if alone {
+            if b.aid.is_none() && let Some(h) = self.hole_mut(run.from, run.to) {
+                h.bogs += 1;
+                h.last = now;
+            }
+            let (text, said) = if b.aid.is_some() {
+                let with = if b.hands.len() > 1 { format!("{} got down.", names(self, &b.hands)) } else { format!("{nd} got down.") };
+                (
+                    format!("{nd} stopped the truck short of {place} on {road}, where the delivery bot was down to its axles. {with}"),
+                    vec![Line { who: driver, text: ["Look at that. It's found the hole.", "Somebody's cooler is in our hole.", "Well. Better it than us."][pick].into() }],
+                )
+            } else if alone {
                 (
                     format!("{nd}'s truck went down to its axles in {place} on {road} with nobody in the back. {nd} got out and put a shoulder to it."),
                     vec![Line { who: driver, text: ["Of course. Of course it's here.", "Not today. Come on. Not today.", "Every year. The same hole."][pick].into() }],
@@ -1167,6 +1208,32 @@ impl Sim {
         let took = span((b.hold - BOG_UP).round().max(1.) as u64);
         let fell = b.sprawl.map(|j| first(&self.name(j)).to_string());
         let mut said = vec![];
+        if b.aid.is_some() {
+            // Whoever had their hands on it did the work.
+            let mired = self.s.lifts.mired.filter(|m| m.help == Some(run.serial));
+            if b.left || mired.is_none() {
+                let event = self.log(driver, SYSTEM, "stopped for the bot", None, format!("The delivery bot got itself out of {stuff} on {road} while {nd} was still getting down to shove it."), Payload::Lift { serial: run.serial }, run.event.into_iter().collect());
+                if let Some(e) = self.s.event_mut(event) {
+                    e.said = vec![Line { who: driver, text: ["Oh, now it can.", "Fine. Don't mind us.", "Would you look at that."][pick].into() }];
+                }
+            } else {
+                self.s.lifts.mired = None;
+                let shovers: Vec<Id> = b.hands.iter().copied().take(2).collect();
+                let text = format!("{} shoved the delivery bot out of {stuff} on {road}.", names(self, &shovers));
+                let event = self.log(driver, SYSTEM, "shoved the bot out", shovers.iter().copied().find(|&j| j != driver), text, Payload::Lift { serial: run.serial }, run.event.into_iter().collect());
+                if let Some(e) = self.s.event_mut(event) {
+                    e.said = vec![Line { who: shovers[0], text: ["Go on, then. Mind the hole next time.", "There. Keep to the boards.", "Off you go. We'll tell nobody."][pick].into() }];
+                }
+                for j in shovers {
+                    self.rover_pushed_free(j, event);
+                    self.remember(j, event, format!("I got down and shoved the delivery bot out of {stuff} on {road}."));
+                }
+            }
+            self.s.lifts.recent[k].bog = Some(b);
+            return;
+        }
+        // Every second truck out of it leaves a board for the next.
+        let board = self.hole_mut(run.from, run.to).is_some_and(|h| h.bogs % 2 == 0 && h.bogs / 2 <= HOLE_BOARDS);
         let (kind, mut text) = if b.bot {
             said.push(Line { who: driver, text: ["That's the bot! Good little machine.", "Did you see that? The cooler did that.", "I owe that thing a wash."][pick].into() });
             let with = if alone { nd.clone() } else { names(self, &b.hands) };
@@ -1180,6 +1247,9 @@ impl Sim {
         if let (Some(name), Some(j)) = (&fell, b.sprawl) {
             write!(text, " When it went, {name} went after it as far as the ground.").unwrap();
             said.push(Line { who: j, text: ["I'm fine. Nobody look.", "It's only mud. It's mostly mud.", "Who let go? It let go."][pick].into() });
+        }
+        if board {
+            write!(text, " {nd} left a board in the ruts for the next one.").unwrap();
         }
         let event = self.log(driver, SYSTEM, kind, b.sprawl.filter(|&j| j != driver), text, Payload::Lift { serial: run.serial }, run.event.into_iter().collect());
         if let Some(e) = self.s.event_mut(event) {
@@ -1448,7 +1518,7 @@ mod tests {
     #[test]
     fn a_bogged_truck_sits_then_jumps_and_is_late_by_the_wait() {
         let mut r = run(vec![]);
-        r.bog = Some(Bog { at: 105.4, frac: 0.25, pull: 0.26, hold: 4., hands: vec![0], snow: false, sprawl: None, bot: false, told: false, out: false });
+        r.bog = Some(Bog { at: 105.4, frac: 0.25, pull: 0.26, hold: 4., hands: vec![0], snow: false, sprawl: None, bot: false, aid: None, left: false, told: false, out: false });
         assert!((r.arrives() - (run(vec![]).arrives() + 4. - 0.01 * 20.)).abs() < 1e-6);
         assert_eq!(r.frac_at(107.), (0.25, None));
         assert!(!r.moving(107.) && r.bogged(107.).is_some_and(|b| b.stuck(107.)));

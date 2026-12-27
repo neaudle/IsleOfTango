@@ -102,7 +102,7 @@ impl Rover {
     /// Where the body's own origin is: over the bot's spot on the ground,
     /// as high as the springs hold it just now.
     pub(super) fn seat(&self) -> Vec3 {
-        self.pos + Vec3::Y * (self.springs.rise + self.springs.at.z)
+        self.pos + Vec3::Y * (self.springs.rise + self.springs.at.z - self.mire_drop())
     }
 
     /// A piece that turns with a wheel and is drawn `p` from the bot's
@@ -110,7 +110,7 @@ impl Rover {
     pub(super) fn wheel_frame(&self, p: Vec3) -> (Vec3, Quat) {
         let s = &self.springs;
         let corner = usize::from(p.x > 0.) + 2 * usize::from(p.z > 0.);
-        let at = self.pos + Vec3::Y * s.rise + s.plane * (p + Vec3::Y * s.wheels[corner]);
+        let at = self.pos + Vec3::Y * (s.rise - self.mire_drop()) + s.plane * (p + Vec3::Y * s.wheels[corner]);
         (at, s.plane * Quat::from_rotation_x(self.wheel + p.x.signum() * s.spin))
     }
 

@@ -92,11 +92,21 @@ pub(crate) fn bogged(feed: &Feed) -> Vec<(u32, Vec3, f64, bool)> {
     (0..feed.view.trucks.len())
         .filter_map(|slot| {
             let run = run_of(feed, slot)?;
-            let bog = run.bogged(t).filter(|b| b.stuck(t) && t >= b.at + lifts::BOG_DOWN)?;
+            let bog = run.bogged(t).filter(|b| b.aid.is_none() && b.stuck(t) && t >= b.at + lifts::BOG_DOWN)?;
             let (at, heading, ..) = stance(feed, slot)?;
             Some((run.serial, at, heading, bog.driven(run.driver)))
         })
         .collect()
+}
+
+/// A crew down in the road about the bot: whether hands are on it yet,
+/// and whether they have got it out.
+pub(crate) fn aid(feed: &Feed) -> Option<(bool, bool)> {
+    let t = feed.view.visual_time();
+    let serial = feed.view.rover_mired.as_ref()?.help?;
+    let run = feed.view.lift_runs.iter().find(|r| r.serial == serial)?;
+    let b = run.bog.as_ref().filter(|b| b.aid.is_some() && !b.left)?;
+    Some((t >= b.at + lifts::BOG_DOWN, t >= b.at + b.hold - lifts::BOG_UP))
 }
 
 /// Every pickup as a box on the ground, for whatever must not drive or
@@ -165,15 +175,15 @@ pub(crate) fn update(
         // In a soft place the back end is down, and it rocks forward
         // with every heave and settles back. With the bot behind it too
         // it starts to creep.
-        if let Some((run, bog)) = run_of(&feed, *slot).and_then(|r| r.bogged(t).map(|b| (r, b))) {
+        if let Some((run, bog)) = run_of(&feed, *slot).and_then(|r| r.bogged(t).filter(|b| b.aid.is_none()).map(|b| (r, b))) {
             let into = ((t - bog.at) / 0.03).clamp(0., 1.) as f32;
             let out = (((bog.at + bog.hold - lifts::BOG_UP - t) / 0.02).clamp(0., 1.)) as f32;
             let deep = into * out;
             let pushed = if t >= bog.at + lifts::BOG_DOWN { heave(crate::tempo::beat()) } else { 0. };
             let gain = shove(run.serial);
             let along = Vec3::new(heading.cos() as f32, 0., heading.sin() as f32);
-            at += along * deep * (0.09 * pushed + gain * (0.35 + 0.1 * pushed)) - Vec3::Y * 0.1 * deep;
-            pitch += deep * (0.05 - 0.02 * pushed);
+            at += along * deep * (0.09 * pushed + gain * (0.35 + 0.1 * pushed)) - Vec3::Y * 0.17 * deep;
+            pitch += deep * (0.085 - 0.02 * pushed);
         }
         // An old engine shakes the whole truck a little, and the road more.
         let running = feed.view.trucks[*slot].driver.is_some();
@@ -216,7 +226,7 @@ fn pose_of(feed: &Feed, i: usize) -> Option<(&Run, LiftPose)> {
 pub(crate) fn rider(feed: &Feed, i: usize) -> Option<(Vec3, f64, f32, bool)> {
     let (run, pose) = pose_of(feed, i)?;
     let seated = match pose.phase {
-        Phase::Walking | Phase::Pushing | Phase::Sprawled => 0.,
+        Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching => 0.,
         Phase::Climbing => pose.phase_t as f32,
         Phase::Riding => 1.,
         Phase::Down => 1. - pose.phase_t as f32,
@@ -236,15 +246,17 @@ pub(crate) fn rider(feed: &Feed, i: usize) -> Option<(Vec3, f64, f32, bool)> {
 /// it is one to stand in: the height is then for the feet, not the hips.
 pub(crate) fn seat(feed: &Feed, i: usize) -> Option<(f32, bool)> {
     let (_, pose) = pose_of(feed, i)?;
-    (!matches!(pose.phase, Phase::Walking | Phase::Pushing | Phase::Sprawled)).then(|| (lifts::seat_offset(pose.seat)[2] as f32, lifts::stands(pose.seat)))
+    (!matches!(pose.phase, Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching)).then(|| (lifts::seat_offset(pose.seat)[2] as f32, lifts::stands(pose.seat)))
 }
 
 /// How far over someone pushing is, and how far their hips have come
 /// down: thrown forward from the feet with the heave, or flat in the
 /// road after the truck went and then up on their hands.
 pub(crate) fn lean(feed: &Feed, i: usize, now: f32, hip: f32) -> Option<(f32, f32)> {
-    let (_, pose) = pose_of(feed, i)?;
+    let (run, pose) = pose_of(feed, i)?;
     match pose.phase {
+        // Down to a thing that comes up to the knee.
+        Phase::Pushing if run.bog.as_ref().is_some_and(|b| b.aid.is_some()) => Some((0.9 + 0.12 * heave(now), -0.05 * hip)),
         // The figure turns about its feet: a plank from heel to shoulder.
         Phase::Pushing => Some((0.6 + 0.15 * heave(now), -0.015 * hip)),
         Phase::Sprawled => {
@@ -270,6 +282,7 @@ pub(crate) fn leg(feed: &Feed, i: usize, side: f32) -> Option<f32> {
         // One leg driving from behind, the other bent under the weight.
         Phase::Pushing => return Some(if side > 0. { 0.04 } else { -0.38 }),
         Phase::Sprawled => return Some(0.12 * side),
+        Phase::Watching => return None,
         _ => {}
     }
     let sit = if pose.seat < 2 {
@@ -325,7 +338,12 @@ pub(crate) fn caption(feed: &Feed, i: usize) -> Option<String> {
     let driver = first(run.driver);
     Some(if let Some(bog) = run.bogged(t) {
         let stuff = if bog.snow { "a drift" } else { "the mud" };
-        if !bog.stuck(t) {
+        if bog.aid.is_some() {
+            match bog.hands.len() {
+                1 => format!("{driver} has stopped the truck to shove the delivery bot out of {stuff}."),
+                n => format!("{driver} has stopped the truck. {n} are down in the road getting the delivery bot out of {stuff}."),
+            }
+        } else if !bog.stuck(t) {
             format!("{driver}'s truck is out of {stuff}.")
         } else if bog.driven(run.driver) {
             match bog.hands.len() {
