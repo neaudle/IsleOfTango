@@ -17,6 +17,9 @@ pub(super) struct Chase {
     back: f32,
     /// How far the view has turned to a speaker, 0 to 1.
     glance: f32,
+    /// Ease out beside the stack for an assisted lift.
+    crane: f32,
+    linger: f32,
     live: bool,
     speaker: Option<Vec3>,
     lift: f32,
@@ -103,6 +106,7 @@ impl Rover {
         // for one look: a long caption does not keep the view sideways.
         let c = &mut self.cam;
         c.idle = if driven { 0. } else if c.live { c.idle + dt } else { 1. };
+        let lifting = self.assisting();
         let speaker = self.speaker(feed);
         let c = &mut self.cam;
         match speaker {
@@ -114,7 +118,18 @@ impl Rover {
         if c.looking {
             c.looked = LOOK;
         }
-        let speaker = speaker.filter(|_| c.idle > 0.7 && c.looked < LOOK && c.look.length() < 0.02);
+        // Leave the view there briefly between successive bags. Steering
+        // and looking around always give the driver the view back.
+        if driven || c.looking {
+            c.linger = 0.;
+        } else if lifting {
+            c.linger = 0.45;
+        } else {
+            c.linger = (c.linger - dt).max(0.);
+        }
+        let crane = c.linger > 0.;
+        c.crane += (f32::from(crane) - c.crane).clamp(-dt * 1.8, dt * 1.8);
+        let speaker = speaker.filter(|_| !crane && c.idle > 0.7 && c.looked < LOOK && c.look.length() < 0.02);
         let ease = |rate: f32| 1. - (-rate * dt).exp();
         let mut want_yaw = self.yaw;
         // Allow more road in the frame at speed, without changing seats
@@ -159,9 +174,15 @@ impl Rover {
         let behind = Quat::from_rotation_y(c.yaw + c.look.x) * Vec3::Z;
         let glance = c.glance * c.glance * (3. - 2. * c.glance);
         let rise = UP + lift + c.look.y * 2.2 + (back - BACK) * 0.55;
-        let eye = self.pos + behind * back + Vec3::Y * rise;
+        let crane = c.crane * c.crane * (3. - 2. * c.crane);
+        // From directly astern the mast hides the grip and the salt
+        // disappears behind the previous bag before it leaves the pad.
+        let side = Vec3::Y.cross(behind);
+        let eye = self.pos + behind * (back - 0.65 * crane)
+            + side * (2.15 * crane) + Vec3::Y * (rise + 0.48 * crane);
         let eye = eye.with_y(eye.y.max(ground(feed, eye).y + 0.5));
         let mut look = self.pos - behind * 1.7 + Vec3::Y * 0.5;
+        look = look.lerp(self.pos - behind * 0.65 + Vec3::Y * 1.05, crane);
         if let Some(at) = c.speaker {
             let both = (self.pos + Vec3::Y * 0.6).lerp(at + Vec3::Y * 1.25, 0.6);
             look = look.lerp(both, glance);
@@ -245,4 +266,50 @@ fn first_view() {
         assert!(r.cockpit && lens.translation.distance(r.pos) < 1.2);
     }
     assert!(callers > 0, "nobody called out at any of the three moments");
+}
+
+#[test]
+fn see_the_grip_and_the_bot_take_the_weight() {
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 740);
+    let mut r = Rover::default();
+    r.start(&feed);
+    let idle = ButtonInput::default();
+    let first = r.frame(&feed, &idle, 1. / 60.);
+    let mut press = ButtonInput::default();
+    press.press(KeyCode::KeyE);
+    r.frame(&feed, &press, 1. / 60.);
+    let mut dip = 0_f32;
+    let mut saw = false;
+    for tick in 0..300 {
+        let eye = r.frame(&feed, &idle, 1. / 60.);
+        let Some(lift) = &r.lift else { break };
+        let bag = lift.motion.cargo(&r, r.pad_bag(&feed));
+        let project = |at| {
+            let p: Vec3 = eye.rotation.inverse() * (at - eye.translation);
+            assert!(p.z < -0.5 && p.y.abs() < -p.z * 0.60 && p.x.abs() < -p.z * 0.95);
+            p.xy() / -p.z
+        };
+        let load = project(bag);
+        let tray = project(r.tray());
+        if matches!(lift.motion, Hoist::Clamp(_)) {
+            assert!(load.distance(tray) > 0.19);
+            assert!((project(r.claw()).x - project(r.to_world(hand::SHOULDER)).x).abs() > 0.14);
+            if !saw {
+                println!("contact at frame {tick}, projected bag {load}, tray {tray}");
+            }
+            saw = true;
+        }
+        dip = dip.min(r.sprung().x);
+    }
+    println!("peak dip {dip} rad");
+    assert!(saw && (-0.11..-0.04).contains(&dip) && !r.assisting());
+    let mut after = first;
+    for _ in 0..120 {
+        after = r.frame(&feed, &idle, 1. / 60.);
+    }
+    // A caller or a passer-by can still turn or raise the chase view.
+    // Only the sideways displacement from the crane should be gone.
+    assert_eq!(r.cam.crane, 0.);
+    let behind = Quat::from_rotation_y(r.cam.yaw) * Vec3::Z;
+    assert!((after.translation - r.pos - behind * r.cam.back).xz().length() < 0.01);
 }

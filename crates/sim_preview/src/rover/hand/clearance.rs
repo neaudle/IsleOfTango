@@ -109,11 +109,15 @@ impl Hand {
     }
 }
 
-/// Fold the lower link vertically outside the hull on low reaches.
-pub(in crate::rover) fn elbow(grip: Vec3) -> Vec3 {
-    let raised = SHOULDER.lerp(grip, 0.5) + Vec3::Y * 0.46;
-    let outside = grip.with_y(raised.y.max(0.98));
-    raised.lerp(outside, ((0.94 - grip.y) / 0.26).clamp(0., 1.))
+/// A telescoping pedestal lifts the boom over the bags. Keep the
+/// downstroke vertical at low reaches, including along the back and
+/// sides of the tray. Both ends of the boom must clear the same load.
+pub(in crate::rover) fn joints(grip: Vec3, load_top: f32) -> (Vec3, Vec3) {
+    let head = grip.y + 0.27;
+    let clearance = (load_top + 0.12).max(0.87);
+    let pivot = SHOULDER.with_y(clearance.max(head - 0.42));
+    let elbow = grip.with_y(head.max(pivot.y + 0.12));
+    (pivot, elbow)
 }
 
 #[test]
@@ -132,7 +136,7 @@ fn cross_the_lid_with_a_swinging_bag() {
             for _ in 0..(fps * 2.) as usize {
                 hand.swing_to_aim(1. / fps);
                 assert!(!hand.obstructed(hand.tip));
-                let joint = elbow(hand.tip);
+                let (_, joint) = joints(hand.tip, 0.96);
                 for k in 0..10 {
                     let link = hand.tip.lerp(joint, k as f32 / 10.);
                     assert!(link.y >= 0.67 || link.x.abs() >= 0.39 || link.z.abs() >= 0.54);
@@ -221,4 +225,18 @@ fn pick_and_replace_the_top_bag_by_pointer() {
     }
     aim(&mut r, bag, true, false);
     assert!(r.hand.carrying(), "bag {:?}, claw {:?}, aim {:?}", r.to_local(bag), r.hand.tip, r.hand.aim);
+}
+
+#[test]
+fn boom_clears_every_layer_on_a_low_reach_behind_the_bot() {
+    for bags in 0..=sim_core::PILE {
+        let top = 0.96 + 0.25 * bags as f32;
+        for side in [-1., 0., 1.] {
+            let wrist = Vec3::new(side, 0.34, 1.1);
+            let (pivot, elbow) = joints(wrist, top);
+            assert_eq!(pivot.xz(), SHOULDER.xz());
+            assert!(pivot.y.min(elbow.y) > top + 0.08);
+            assert_eq!(elbow.xz(), wrist.xz());
+        }
+    }
 }

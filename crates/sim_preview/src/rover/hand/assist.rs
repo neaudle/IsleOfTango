@@ -66,7 +66,7 @@ impl Hoist {
         }
     }
 
-    pub(in crate::rover) fn step(&mut self, r: &mut Rover, from: Vec3, to: Vec3, dt: f32) -> bool {
+    pub(in crate::rover) fn step(&mut self, r: &mut Rover, from: Vec3, to: Vec3, kg: f32, dt: f32) -> bool {
         use Hoist::*;
         let start = r.to_local(from + Vec3::Y * HANG);
         let end = r.to_local(to + Vec3::Y * HANG);
@@ -80,7 +80,7 @@ impl Hoist {
                 + Vec3::Y * (y - SHOULDER.y)
         };
         let h = &mut r.hand;
-        h.vel = Vec3::ZERO;
+        h.hoisted = if matches!(self, Raise | Swing | Set) { kg } else { 0. };
         h.swing = Vec3::ZERO;
         h.last = None;
         h.trim_motion = None;
@@ -103,13 +103,22 @@ impl Hoist {
         // Ease off as the gripper reaches the cargo or its support.
         let goal = SHOULDER + (goal - SHOULDER).clamp_length_max(REACH);
         let delta = goal - h.tip;
-        let speed = rate.min((32. * delta.length()).sqrt().max(0.4));
+        // The motor has a fixed pull. Take up the weight from rest,
+        // braking early enough to stop at the next bend or support.
+        let inertia = ARM / (ARM + h.hoisted);
+        let acceleration = 42. * inertia;
+        let direction = delta.normalize_or_zero();
+        let speed = (h.vel.dot(direction).max(0.) + acceleration * dt)
+            .min(rate * (3. * inertia).sqrt().min(1.35))
+            .min((2. * acceleration * delta.length()).sqrt().max(0.25));
         let stride = speed * dt;
         if delta.length() <= stride {
+            h.vel = Vec3::ZERO;
             h.tip = goal;
             *self = next;
         } else {
-            h.tip += delta.normalize_or_zero() * stride;
+            h.vel = direction * speed;
+            h.tip += direction * stride;
         }
         h.aim = h.tip;
         h.ext = h.tip.distance(SHOULDER).clamp(SHORT, REACH);
@@ -146,7 +155,7 @@ fn claw_makes_contact_before_the_load_moves() {
             let mut over = false;
             let mut last = from;
             for tick in 1..=5 * fps {
-                let done = lift.step(&mut r, from, to, 1. / fps as f32);
+                let done = lift.step(&mut r, from, to, knock::LOAD, 1. / fps as f32);
                 let at = lift.cargo(&r, from);
                 assert!(r.hand.tip.distance(SHOULDER) <= REACH + 0.001);
                 assert!(last.distance(at) <= 3.51 / fps as f32);
@@ -167,5 +176,32 @@ fn claw_makes_contact_before_the_load_moves() {
                 assert!(tick < 5 * fps, "stuck at {lift:?}");
             }
         }
+    }
+}
+
+#[test]
+fn same_pickup_different_weight() {
+    for fps in [20, 60, 144] {
+        let time = |kg| {
+            let mut r = Rover::default();
+            let from = r.to_world(Vec3::new(1.45, 0.16, -0.45));
+            let to = r.tray();
+            let mut lift = Hoist::default();
+            let mut contact = 0;
+            for tick in 1..=5 * fps {
+                let done = lift.step(&mut r, from, to, kg, 1. / fps as f32);
+                if contact == 0 && r.hand.shut {
+                    contact = tick;
+                }
+                if done {
+                    return (contact, tick);
+                }
+            }
+            panic!("stalled with {kg} kg");
+        };
+        let light = time(1.);
+        let heavy = time(knock::LOAD);
+        assert_eq!(light.0, heavy.0);
+        assert!(heavy.1 - light.1 > fps / 5, "{light:?} {heavy:?}");
     }
 }
