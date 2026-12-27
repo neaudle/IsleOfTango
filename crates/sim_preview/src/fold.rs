@@ -216,7 +216,7 @@ fn lay(feed: &Feed, a: usize, b: usize) -> Option<(Vec3, Vec3, f32)> {
 /// there was no lane for crates.
 pub fn plan(feed: &Feed, i: usize) -> Option<Plan> {
     let j = crate::haul::partner(feed, i)?;
-    if crate::haul::plan(feed, i).is_some() {
+    if crate::plank::plan(feed, i).is_some() || crate::haul::plan(feed, i).is_some() {
         return None;
     }
     let (a, b) = (i.min(j), i.max(j));

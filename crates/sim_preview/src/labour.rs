@@ -802,6 +802,10 @@ pub fn act(
         if let Some(folding) = crate::fold::body(&feed, i) {
             return Some(folding);
         }
+        // And a long board with one of them at each end.
+        if let Some(carrying) = crate::plank::body(&feed, i) {
+            return Some(carrying);
+        }
         // A load from work on the shoulder, or the cart it is in.
         if let Some(carrying) = crate::portage::body(&feed, i) {
             return Some(carrying);

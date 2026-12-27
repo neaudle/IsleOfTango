@@ -227,6 +227,10 @@ pub fn hidden(feed: &Feed, plan: &Plan, at: Vec3, eye: Vec3) -> usize {
 /// The job this resident is half of, if their help has become one.
 pub fn plan(feed: &Feed, i: usize) -> Option<Plan> {
     let j = partner(feed, i)?;
+    // Where the floor is open enough for boards, the job is boards.
+    if crate::plank::plan(feed, i).is_some() {
+        return None;
+    }
     let (a, b) = (i.min(j), i.max(j));
     let start = feed.view.poses[a].start;
     let now = crate::tempo::seconds();

@@ -130,7 +130,12 @@ impl Exchange {
         // in it is, and when something first goes wrong with it.
         let job = crate::haul::plan(feed, e.actor)
             .map(|job| (job.unfinished(), job.clock, job.first_slip()))
-            .or_else(|| crate::fold::plan(feed, e.actor).map(|job| (job.unfinished(), job.clock, job.first_slip())));
+            .or_else(|| crate::fold::plan(feed, e.actor).map(|job| (job.unfinished(), job.clock, job.first_slip())))
+            .or_else(|| {
+                // Stopped for somebody an end caught, the shot stays.
+                crate::plank::plan(feed, e.actor)
+                    .map(|job| (job.unfinished(), job.clock, if job.oops.is_some() { Some(job.clock) } else { job.first_slip() }))
+            });
         let stays = |clock: f32, slip: Option<f32>| {
             after < WORK_SECONDS || after < WORK_LONGEST && slip.is_some_and(|slip| clock < slip + 7.)
         };
@@ -156,6 +161,7 @@ impl Exchange {
             let talk = self.event.said.len() as f64 * panel::LINE_SECONDS + 0.6;
             crate::haul::open(feed, self.event.actor, talk);
             crate::fold::open(feed, self.event.actor, talk);
+            crate::plank::open(feed, self.event.actor, talk);
         }
         let a = location(feed, self.event.actor);
         let b = location(feed, self.other);
@@ -176,6 +182,41 @@ impl Exchange {
                 // than backing away ahead of them into whatever is behind.
                 let middle = plan.middle();
                 view.aim = Vec3::new(middle.x, view.aim.y, middle.z);
+            }
+            if let Some(job) = crate::plank::plan(feed, self.event.actor) {
+                // Both stacks, the whole board and the room its ends swing
+                // through stay in the picture, from high enough that the
+                // board reads as a line across the floor.
+                let middle = job.middle();
+                view.aim = Vec3::new(middle.x, view.aim.y - 0.15, middle.z);
+                if self.turn.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    let crowd = |out: Vec3| {
+                        feed.view
+                            .poses
+                            .iter()
+                            .enumerate()
+                            .filter(|&(k, p)| p.room == self.event.room && k != job.a && k != job.b)
+                            .map(|(k, _)| {
+                                let off = location(feed, k) - middle;
+                                let ahead = off.dot(out);
+                                let aside = (off - out * ahead).with_y(0.).length();
+                                if ahead > 2.2 && ahead < 9. && aside < 0.6 + ahead * 0.22 { 2 + ahead as usize } else { 0 }
+                            })
+                            .sum::<usize>()
+                    };
+                    let (along, floor) = job.lane();
+                    let out = [0.75_f32, -0.75, 1.2, -1.2, 0.4, -0.4, 2.4, -2.4]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, turn)| (n, Quat::from_rotation_y(turn) * along))
+                        .min_by_key(|&(n, out)| 4 * crowd(out) + n)
+                        .map_or(along, |(_, out)| out);
+                    view.yaw = out.x.atan2(out.z);
+                    view.tilt = 0.46;
+                    view.zoom = floor + 0.9;
+                    view.clearance = default();
+                }
+                return;
             }
             let folding = crate::fold::plan(feed, self.event.actor);
             if let Some(job) = &folding {
