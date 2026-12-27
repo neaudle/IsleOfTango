@@ -171,6 +171,9 @@ pub struct Carried {
     /// The minute the load was lifted, or `Minute::MAX` while this is only the
     /// ask: the material is in the hands from that minute, not before.
     pub lifted: Minute,
+    /// The cart the load is in, as a thing serial; in the arms without one.
+    #[serde(default)]
+    pub vehicle: Option<u32>,
 }
 
 /// A chore under way: what, where, how much of it is done, what is in the

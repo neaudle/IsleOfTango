@@ -21,7 +21,8 @@
 //! Steps run in order, separated by `;`:
 //! `find=NAME` (a resident, place or object, as Find would), `doing=WORD`
 //! (someone at that hobby or activity; the island runs ahead until someone is,
-//! up to two days), `day=N` (run ahead to sunrise of island day N; nothing if
+//! up to two days; `doing=hauling` finds someone walking a load from work
+//! and looks every two minutes, for about three hours), `day=N` (run ahead to sunrise of island day N; nothing if
 //! that day has come), `clock=HH:MM`, `sunrise`, `night` (run ahead to then),
 //! `seek=PURSUIT` (fishing, range, cooking, cups, board, football, exercise: as
 //! Join in's skip), `open=SCREEN` (chronicle, news, stories, join, map, flight
@@ -510,6 +511,10 @@ impl Asked {
                     let people = feed.data.people.len().min(feed.view.poses.len());
                     let who = (0..people).find(|&i| {
                         let pose = &feed.view.poses[i];
+                        // A load walked from work is over in minutes.
+                        if word == "hauling" {
+                            return feed.data.people[i].is_active() && pose.portage.is_some() && pose.act == sim_core::Act::Travel;
+                        }
                         feed.data.people[i].is_active()
                             && match pose.hobby {
                                 Some(h) => {
@@ -523,8 +528,9 @@ impl Asked {
                         Some(i) => navigation::go(v, feed, watch, navigation::Destination::Follow(i, None), navigation::Source::Find),
                         None if self.trip.looks < LOOKS => {
                             self.trip.looks += 1;
+                            let ahead = if word == "hauling" { 2 } else { 30 };
                             self.trip.steps.push_front(Step::Doing(word));
-                            return self.run_to(feed, now + 30);
+                            return self.run_to(feed, now + ahead);
                         }
                         None => {
                             self.trip = Trip::default();

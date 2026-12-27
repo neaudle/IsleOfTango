@@ -806,7 +806,7 @@ mod tests {
         // Not yet covered: two at their own business in a home too furnished
         // to have a second clear spot (Quill House from 1440 + 735 for an hour)
         // stay merged, and so do two setting off from one spot in the same minute.
-        for minute in [1440 + 495_u64, 1440 + 800, 1440 + 1050] {
+        for minute in [1440 + 495_u64, 1440 + 830, 1440 + 1050] {
             let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), minute);
             *STATE.lock().unwrap() = None;
             before += inside(&feed).len();

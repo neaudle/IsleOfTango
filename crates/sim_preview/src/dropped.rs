@@ -408,9 +408,11 @@ pub fn carry(
             Option<&crate::work_tools::HeldTool>,
             Option<&crate::household_goods::HeldEquipment>,
             Has<crate::hand_objects::RegistryProp>,
+            Option<&crate::portage::Load>,
             &InheritedVisibility,
         ),
         Or<(
+            With<crate::portage::Load>,
             With<crate::work_tools::HeldTool>,
             With<crate::household_goods::HeldEquipment>,
             With<crate::hand_objects::RegistryProp>,
@@ -432,11 +434,14 @@ pub fn carry(
     }
     let dt = time.delta_secs().max(1e-3);
     let mut now = std::collections::HashMap::new();
-    for (entity, tool, equipment, registry, seen) in &held {
+    for (entity, tool, equipment, registry, load, seen) in &held {
         if !seen.get() || store.things.iter().any(|t| t.key == Key::Held(entity)) {
             continue;
         }
-        let owner = parents.iter_ancestors(entity).find_map(|e| figures.get(e).ok()).map(|f| f.0);
+        // A load from work rides beside its carrier, not on their figure.
+        let owner = load
+            .map(|l| l.person())
+            .or_else(|| parents.iter_ancestors(entity).find_map(|e| figures.get(e).ok()).map(|f| f.0));
         let Some(who) = owner.filter(|w| down.contains(w)) else { continue };
         let Ok(at) = globals.get(entity).map(|g| g.compute_transform()) else { continue };
         // How fast the hand was going, from where the thing was last frame.
@@ -446,6 +451,7 @@ pub fn carry(
         }
         let hand = before.get(&entity).map_or(Vec3::ZERO, |was| (at.translation - *was) / dt);
         let shape = match (tool, equipment, registry) {
+            _ if load.is_some() => load.unwrap().dropped(),
             (Some(tool), ..) => tool.dropped(),
             (_, Some(equipment), _) => equipment.dropped(),
             _ => Shape::HAND,

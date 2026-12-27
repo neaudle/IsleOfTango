@@ -554,7 +554,7 @@ impl Sim {
             if let Some(c) = agent.carried {
                 a.need(
                     c.kg > 0
-                        && c.kg <= crate::production::HAND_KG
+                        && (c.kg <= crate::production::HAND_KG || c.vehicle.is_some())
                         && (c.lifted == Minute::MAX || c.lifted <= now),
                     Stock,
                     &who,

@@ -798,6 +798,10 @@ pub fn act(
         if let Some(carrying) = crate::haul::body(&feed, i) {
             return Some(carrying);
         }
+        // A load from work on the shoulder, or the cart it is in.
+        if let Some(carrying) = crate::portage::body(&feed, i) {
+            return Some(carrying);
+        }
         // So has an armful of shopping, and picking one up off the road.
         if let Some(carrying) = crate::spill::body(&feed, i) {
             return Some(carrying);
@@ -1283,8 +1287,8 @@ mod tests {
 
     #[test]
     fn at_midday_the_island_is_at_many_kinds_of_work() {
-        let all = census(5060);
-        for minute in [4980, 5160] {
+        let all = census(4980);
+        for minute in [5060, 5160] {
             let text: String = census(minute)
                 .iter()
                 .map(|(i, motion, what, at)| format!("{i} {motion:?} {what} ({:.1}, {:.1})\n", at.x, at.z))
@@ -1297,8 +1301,9 @@ mod tests {
             .collect();
         let _ = std::fs::write("../../target/labour-census.txt", &text);
         let kinds: std::collections::HashSet<_> = all.iter().map(|w| w.1).collect();
-        // The count moves by one or two with the island's history (eleven
-        // since the Icons began coming down to the yard at noon).
+        // The count moves by one or two with the island's history. It is
+        // taken at eleven: at 12:20 those back from lunch are first out on
+        // the lanes with the morning's loads, and walking is not counted.
         assert!(all.len() >= 10, "{text}");
         assert!(kinds.len() >= 5, "{text}");
     }

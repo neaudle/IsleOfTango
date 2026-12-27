@@ -1265,7 +1265,11 @@ impl Sim {
         if plan.act == Work && self.start_road_patch(i, here) {
             return;
         }
-        if plan.act == Work && (self.take_parcel_round(i, here) || self.start_cable_haul(i, here)) {
+        if plan.act == Work
+            && (self.take_parcel_round(i, here)
+                || self.start_cable_haul(i, here)
+                || self.start_walked_haul(i, here))
+        {
             return;
         }
         let soaking = plan.act == Rest

@@ -677,7 +677,9 @@ mod tests {
                 assert_ne!(m.usual, sim.habit_place(d.people[m.who].home), "being out of the house is not news");
                 let by = sim.get(m.by);
                 assert_eq!(sim.habit_place(by.room), m.usual);
-                assert!(!matches!(by.act, Sleep | Wake | Talk | Assist | Travel));
+                // Whoever looked round may pick up a load and set out with
+                // it in the same minute.
+                assert!(!matches!(by.act, Sleep | Wake | Talk | Assist | Travel) || by.start == now);
                 assert!(sim.get(m.by).bonds[&m.who].familiar >= 2);
                 assert_eq!(m.said.len(), 1);
                 assert!(sim.s.event(m.event).is_some_and(|e| e.kind == "missed" && e.parents.contains(&m.cause)));

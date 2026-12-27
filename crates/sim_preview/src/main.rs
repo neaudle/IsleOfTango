@@ -35,6 +35,7 @@ mod gait;
 mod goods;
 mod hand_objects;
 mod haul;
+mod portage;
 mod gust;
 mod snatch;
 mod spill;
@@ -781,7 +782,7 @@ fn main() {
                 roadbed::refresh,
                 terrain::narrow_roads,
                 (labour::act, labour::equip).chain(),
-                haul::loads,
+                (haul::loads, portage::carry),
                 (spill::loads, standing_meal::serve),
                 (
                     spawn_residents.after(control),
