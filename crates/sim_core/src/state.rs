@@ -1451,6 +1451,9 @@ pub struct State {
     /// Umbrellas the wind had a go at (`gust.rs`).
     #[serde(default, skip_serializing_if = "gust::Gusts::is_empty")]
     pub(super) gusts: gust::Gusts,
+    /// Gulls that went for somebody's dinner out of doors (`snatch.rs`).
+    #[serde(default, skip_serializing_if = "snatch::Snatches::is_empty")]
+    pub(super) snatches: snatch::Snatches,
     /// Tails that came round into somebody, and rags tied on (`sweep.rs`).
     #[serde(default, skip_serializing_if = "sweep::Sweeps::is_empty")]
     pub(super) sweeps: sweep::Sweeps,

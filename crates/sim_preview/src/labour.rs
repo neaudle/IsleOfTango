@@ -662,6 +662,10 @@ pub fn act(
         if let Some(carrying) = crate::spill::body(&feed, i) {
             return Some(carrying);
         }
+        // An arm at a gull, or both of them round the bowl.
+        if let Some(shooing) = crate::snatch::body(&feed, i) {
+            return Some(shooing);
+        }
         // A paw down to somebody a tail has put on the ground.
         if let Some(tending) = crate::sweep::body(&feed, i) {
             return Some(tending);

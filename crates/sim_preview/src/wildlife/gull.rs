@@ -360,6 +360,107 @@ impl Art {
 
 pub(super) fn spawn(commands: &mut Commands, art: &Art, flock: usize, index: u8) {
     let key = flock as u32 * 97 + u32::from(index);
+    let head = Gull {
+        flock,
+        index,
+        state: State::Stand,
+        until: 0.,
+        at: Vec3::ZERO,
+        yaw: 0.,
+        bank: 0.,
+        pitch: 0.,
+        speed: 0.,
+        fold: 1.,
+        beat: 0.,
+        walk: None,
+        clock: hash(key, 2) * 60.,
+        choices: 0,
+        placed: false,
+    };
+    bird(commands, art, key, head);
+}
+
+/// A gull flown by something other than its flock (`snatch`): the body is
+/// the same, and whoever has it says where it is and what its wings do.
+#[derive(Component)]
+pub(crate) struct Puppet(pub u8);
+
+/// How many puppets stand by.
+pub(crate) const PUPPETS: u8 = 5;
+
+pub(super) fn spawn_puppets(commands: &mut Commands, art: &Art) {
+    for k in 0..PUPPETS {
+        bird(commands, art, 9000 + u32::from(k) * 13, Puppet(k));
+    }
+}
+
+/// What a puppet looks like this frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Flown {
+    pub at: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub bank: f32,
+    /// 1 with the wings shut, 0 spread.
+    pub fold: f32,
+    /// How hard they are beating, 0 to 1.
+    pub beat: f32,
+    pub clock: f32,
+    pub standing: bool,
+}
+
+/// Put each puppet where `flown` says, or out of sight.
+pub(crate) fn fly_puppets(
+    flown: impl Fn(u8) -> Option<Flown>,
+    puppets: &mut Query<(&Puppet, &Wings, &mut Transform, &mut Visibility), Without<Gull>>,
+    parts: &mut Query<(&mut Transform, &mut Visibility), (Without<Gull>, Without<Puppet>, Without<crate::boat::Skiff>)>,
+) {
+    for (puppet, wings, mut transform, mut visibility) in puppets.iter_mut() {
+        let Some(f) = flown(puppet.0) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        visibility.set_if_neq(Visibility::Inherited);
+        transform.translation = f.at + Vec3::Y * if f.standing { 0.165 * SIZE } else { 0. };
+        transform.scale = Vec3::splat(SIZE);
+        transform.rotation = Quat::from_rotation_y(f.yaw) * Quat::from_rotation_x(f.pitch) * Quat::from_rotation_z(f.bank);
+        if let Ok((_, mut legs)) = parts.get_mut(wings.legs) {
+            legs.set_if_neq(if f.standing { Visibility::Inherited } else { Visibility::Hidden });
+        }
+        let (inner, outer) = wing_turns(f.fold, f.beat, f.clock);
+        for k in 0..2 {
+            if let Ok((mut t, _)) = parts.get_mut(wings.inner[k]) {
+                t.rotation = inner[k].0;
+                t.scale = inner[k].1;
+            }
+            if let Ok((mut t, _)) = parts.get_mut(wings.outer[k]) {
+                t.rotation = outer[k];
+            }
+        }
+    }
+}
+
+/// The two halves of each wing: spread and beating from the shoulder with
+/// the hand a beat behind, held in a shallow M, or laid back along the
+/// flank.
+fn wing_turns(fold: f32, beat: f32, clock: f32) -> ([(Quat, Vec3); 2], [Quat; 2]) {
+    let phase = clock * 20.;
+    let reach = 0.1 + 0.62 * beat;
+    let arm = 0.14 + reach * phase.sin() - 0.1 * beat;
+    let hand = -0.24 * (1. - beat) + reach * 0.9 * (phase - 1.1).sin();
+    let side = [1f32, -1.];
+    (
+        side.map(|side| {
+            (
+                Quat::from_rotation_y(side * 1.42 * fold) * Quat::from_rotation_z(side * (arm * (1. - fold) - 0.25 * fold)),
+                Vec3::new(1. - 0.42 * fold, 1., 1. - 0.3 * fold),
+            )
+        }),
+        side.map(|side| Quat::from_rotation_y(side * 0.1 * fold) * Quat::from_rotation_z(side * hand * (1. - fold))),
+    )
+}
+
+fn bird(commands: &mut Commands, art: &Art, key: u32, head: impl Bundle) {
     let young = usize::from(hash(key, 1) < 0.22);
     let mut wings = Wings {
         inner: [Entity::PLACEHOLDER; 2],
@@ -367,27 +468,7 @@ pub(super) fn spawn(commands: &mut Commands, art: &Art, flock: usize, index: u8)
         legs: Entity::PLACEHOLDER,
     };
     let root = commands
-        .spawn((
-            Gull {
-                flock,
-                index,
-                state: State::Stand,
-                until: 0.,
-                at: Vec3::ZERO,
-                yaw: 0.,
-                bank: 0.,
-                pitch: 0.,
-                speed: 0.,
-                fold: 1.,
-                beat: 0.,
-                walk: None,
-                clock: hash(key, 2) * 60.,
-                choices: 0,
-                placed: false,
-            },
-            Transform::default(),
-            Visibility::Hidden,
-        ))
+        .spawn((head, Transform::default(), Visibility::Hidden))
         .with_children(|bird| {
             bird.spawn((
                 Mesh3d(art.body[young].clone()),
@@ -694,7 +775,7 @@ pub(crate) fn animate(
     mut gulls: Query<(&mut Gull, &Wings, &mut Transform, &mut Visibility)>,
     mut parts: Query<
         (&mut Transform, &mut Visibility),
-        (Without<Gull>, Without<crate::boat::Skiff>),
+        (Without<Gull>, Without<Puppet>, Without<crate::boat::Skiff>),
     >,
 ) {
     let f = &feed.view;
@@ -822,22 +903,14 @@ pub(crate) fn animate(
         if let Ok((_, mut legs)) = parts.get_mut(wings.legs) {
             legs.set_if_neq(if standing { Visibility::Inherited } else { Visibility::Hidden });
         }
-        // Spread: beating from the shoulder with the hand a beat behind, or
-        // held in a shallow M. Shut: both halves laid back along the flank.
-        let phase = gull.clock * 20.;
-        let reach = 0.1 + 0.62 * gull.beat;
-        let arm = 0.14 + reach * phase.sin() - 0.1 * gull.beat;
-        let hand = -0.24 * (1. - gull.beat) + reach * 0.9 * (phase - 1.1).sin();
-        let fold = gull.fold;
-        for (k, side) in [1., -1.].into_iter().enumerate() {
+        let (inner, outer) = wing_turns(gull.fold, gull.beat, gull.clock);
+        for k in 0..2 {
             if let Ok((mut t, _)) = parts.get_mut(wings.inner[k]) {
-                t.rotation = Quat::from_rotation_y(side * 1.42 * fold)
-                    * Quat::from_rotation_z(side * (arm * (1. - fold) - 0.25 * fold));
-                t.scale = Vec3::new(1. - 0.42 * fold, 1., 1. - 0.3 * fold);
+                t.rotation = inner[k].0;
+                t.scale = inner[k].1;
             }
             if let Ok((mut t, _)) = parts.get_mut(wings.outer[k]) {
-                t.rotation = Quat::from_rotation_y(side * 0.1 * fold)
-                    * Quat::from_rotation_z(side * hand * (1. - fold));
+                t.rotation = outer[k];
             }
         }
     }

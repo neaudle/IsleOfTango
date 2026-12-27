@@ -36,6 +36,7 @@ mod goods;
 mod hand_objects;
 mod haul;
 mod gust;
+mod snatch;
 mod spill;
 mod sweep;
 mod crowd;
@@ -608,6 +609,7 @@ fn main() {
     let incidents = (
         spill::run,
         gust::run,
+        snatch::run,
         sweep::run,
     ).chain();
 
@@ -860,6 +862,7 @@ fn main() {
         .add_systems(Update, camp::show.after(control))
         .add_systems(Update, tideline::show.after(control))
         .add_systems(Update, gust::show.after(control))
+        .add_systems(Update, snatch::show.after(control).after(wildlife::animate_gulls))
         .add_systems(Update, (evening::show, evening::stand_lanterns).chain().after(control).before(lights::carry_lamps))
         .add_systems(Update, nook::show.after(control))
         .add_systems(
@@ -1686,6 +1689,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = gust::pose(feed, i) {
         return pose;
     }
+    // Up off the bench after a gull that has their dinner.
+    if let Some(pose) = snatch::pose(feed, i) {
+        return pose;
+    }
     // Turning to go with a tail that is about to find somebody.
     if let Some(pose) = sweep::pose(feed, i) {
         return pose;
@@ -2340,6 +2347,7 @@ fn animate(
         let roped = ring::at_rope(&feed.view, i).is_some();
         let bench = !walking
             && !roped
+            && !snatch::up(i)
             && (hall_yard::seat(d, a)
                 || icon_places::seated(&feed, i)
                 || yard::seated(&feed, i)
@@ -2696,6 +2704,8 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
+            // Up off the bench after a gull.
+            _ if snatch::up(l.0) => 0.,
             _ if hall_yard::seat(d, a)
                 || icon_places::seated(&feed, l.0)
                 || yard::seated(&feed, l.0)

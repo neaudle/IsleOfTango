@@ -76,6 +76,32 @@ pub fn post(x: f64, y: f64, reach: f64) -> bool {
         .any(|&px| POSTS_Y.iter().any(|&py| (x - f64::from(px)).hypot(y - f64::from(py)) < reach))
 }
 
+/// The yard-local place of a point of the island, if it is in the yard or
+/// just outside it.
+pub fn local(d: &Content, at: Vec3) -> Option<(f64, f64)> {
+    let room = d.rooms.iter().position(|r| r.key == HALL_YARD)?;
+    let r = &d.rooms[room];
+    let turn = Quat::from_rotation_y(d.yaw(room) as f32);
+    let p = turn.inverse() * (at - Vec3::new(r.x as f32, 0., r.y as f32)).with_y(0.);
+    (f64::from(p.x.abs()) < r.width / 2. + 3. && f64::from(p.z.abs()) < r.depth / 2. + 3.).then_some((f64::from(p.x), f64::from(p.z)))
+}
+
+/// How high the furniture stands under a yard-local point: a table's
+/// boards or a bench, for whatever lands on them.
+pub fn top(x: f64, y: f64) -> Option<f32> {
+    let bench = HALL_YARD_OFFSETS[0][1].abs();
+    HALL_YARD_TABLES.iter().find_map(|&[tx, ty]| {
+        let (dx, dy) = ((x - tx).abs(), (y - ty).abs());
+        if dx < 2.35 && dy < 0.46 {
+            Some(TABLE)
+        } else if dx < 2.25 && (dy - bench).abs() < 0.19 {
+            Some(BENCH)
+        } else {
+            None
+        }
+    })
+}
+
 /// The bowl in front of a bench seat, shown while whoever sits there eats.
 #[derive(Component)]
 pub struct Serving(usize);
@@ -86,8 +112,9 @@ pub struct Serving(usize);
 pub fn serve(feed: Res<Feed>, mut bowls: Query<(&Serving, &mut Visibility)>) {
     let d = &feed.data;
     let mut eating = [false; HALL_YARD_PLACES];
-    for a in &feed.view.poses {
-        if a.act == sim_core::Act::Eat && seat(d, a) && let Some((k, _)) = a.spot {
+    for (i, a) in feed.view.poses.iter().enumerate() {
+        // Not a bowl a gull has had off the table (`snatch`).
+        if a.act == sim_core::Act::Eat && seat(d, a) && !crate::snatch::bare(&feed, i) && let Some((k, _)) = a.spot {
             eating[k] = true;
         }
     }

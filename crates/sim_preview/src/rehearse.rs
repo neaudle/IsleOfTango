@@ -25,6 +25,9 @@
 //! the delivery bot instead: it stands loaded at a shop with someone in,
 //! `deliver=8` sets its bag down eight seconds in, and `settle` picks the
 //! moment (the run prints where the pad is, to aim the capture at).
+//! `gull=9` looks at the gull at somebody's dinner nearest the aim, nine
+//! seconds after it came down (`sim_core`'s ignored
+//! `snatch::tests::a_month_of_gulls` lists minutes and places).
 //! `pass=5` looks at the two people passing on the lane nearest the aim,
 //! five seconds after they are taken up (they come level at about 5.8;
 //! `sim_core`'s ignored `passing::tests::where_to_look` lists minutes and
@@ -87,6 +90,9 @@ struct Incidents {
     /// Look at an umbrella the wind has instead (`gust=6` holds every
     /// gust that many seconds in; see `gust`).
     gust: bool,
+    /// Look at a gull at somebody's dinner instead (`gull=9` holds every
+    /// raid that many seconds in; see `snatch`).
+    gull: bool,
     /// Look at a tail coming round into somebody instead (`tail=3.4`
     /// holds every sweep that many seconds in; see `sweep`).
     tail: bool,
@@ -264,6 +270,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             }
             "spill" => hold(&mut r.incidents.spill, crate::spill::hold)?,
             "gust" => hold(&mut r.incidents.gust, crate::gust::hold)?,
+            "gull" => hold(&mut r.incidents.gull, crate::snatch::hold)?,
             "tail" => hold(&mut r.incidents.tail, crate::sweep::hold)?,
             "point" => r.incidents.point = Some(number()? as usize),
             "bent" => r.incidents.bent = number()?.clamp(0., 1.),
@@ -679,6 +686,31 @@ pub fn frame(
                     feed.view.minute,
                     feed.view.speed,
                     feed.view.sweeps.iter().map(|s| (s.serial, s.at, s.until)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
+        return;
+    }
+    if r.incidents.gull {
+        match crate::snatch::nearest(&feed, view.aim) {
+            Some((who, eater, bird)) => {
+                println!("rehearsal: {} ({who}) at x {:.1} z {:.1}, bird at x {:.1} z {:.1}; {}", feed.data.people[who].name, eater.x, eater.z, bird.x, bird.z, crate::snatch::report());
+                r.pair = Some((who, who));
+                let apart = (bird - eater).with_y(0.);
+                let (a, b) = if apart.length() > 1.5 { (eater, bird.with_y(eater.y)) } else { (eater - Vec3::X, eater + Vec3::X) };
+                commands.insert_resource(camera(&r, a, b));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: no gull is at anybody's dinner at minute {} (speed {}); the island remembers {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.snatches.iter().map(|s| (s.serial, s.at, s.until, s.end)).collect::<Vec<_>>()
                 );
                 exit.write(AppExit::error());
             }

@@ -157,6 +157,9 @@ impl Episode {
                 let open = frame.gusts.iter().any(|g| ongoing(*serial, g.serial, g.event, g.closed));
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            Payload::Snatch { serial } => {
+                (4, crate::snatch::story_subject(frame, event, *serial).map(Subject::Resident))
+            }
             Payload::Sweep { serial } if event.kind == "tail caught" => {
                 let open = frame.sweeps.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
@@ -1220,6 +1223,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Gust { .. })
             && let Some(doing) = crate::gust::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Snatch { .. })
+            && let Some(doing) = crate::snatch::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

@@ -2523,6 +2523,8 @@ impl Stories {
         rows.extend(sim.tideline_told(&needle));
         // And umbrellas the wind had a go at (`gust.rs`).
         rows.extend(sim.gust_told(&needle));
+        // And gulls that went for somebody's dinner (`snatch.rs`).
+        rows.extend(sim.snatch_told(&needle));
         // And a trouble the visitor pointed out to somebody (`pointing.rs`).
         rows.extend(sim.pointing_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).
