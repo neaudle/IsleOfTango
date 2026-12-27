@@ -814,6 +814,10 @@ pub fn act(
         if let Some(waving) = crate::passing::body(&feed, i) {
             return Some(waving);
         }
+        // A bowl in one hand and a spoon in the other, with no chair to be had.
+        if let Some(eating) = crate::standing_meal::body(&feed, i) {
+            return Some(eating);
+        }
         let job = crate::activity::counter_job(d, &feed.view.poses, i);
         if walking.0.get(i).copied().unwrap_or(false)
             // The Icons and the dragons have bodies of their own making.

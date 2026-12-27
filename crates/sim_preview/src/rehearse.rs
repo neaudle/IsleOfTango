@@ -40,6 +40,8 @@
 //! `pitch=4`
 //! alone stages nothing and takes an ordinary capture with the football
 //! pitch four seconds past the minute, for what happens after the whistle.
+//! `meal=0.5` looks at whoever is eating on their feet nearest the aim,
+//! halfway through the bowl (`standing_meal`).
 //! `ride=30` likewise shows everyone on a bicycle thirty seconds past the
 //! minute and `skid=1.2` every bicycle that has just gone from under its
 //! rider that long after (`sim_core`'s ignored
@@ -108,6 +110,10 @@ struct Incidents {
     /// every pass that many seconds after the two are taken up, 7.5 m
     /// each from where they come level; see `passing`).
     pass: bool,
+    /// Look at whoever is eating on their feet nearest the aim instead
+    /// (`meal=0.5` halfway through the bowl, `meal=0.9` drinking the last
+    /// of it; `pair=1` the next nearest; see `standing_meal`).
+    meal: bool,
     /// Push whoever stands nearest the aim out of doors this hard, metres
     /// a second (`fall=3.6` puts a grown adult on the ground, and whatever
     /// they were holding goes with it; `around` turns the push, `settle`
@@ -282,6 +288,10 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 r.quiet = true;
             }
             "pass" => hold(&mut r.incidents.pass, crate::passing::hold)?,
+            "meal" => {
+                hold(&mut r.incidents.meal, crate::standing_meal::hold)?;
+                r.quiet = true;
+            }
             // The pitch this many seconds past the minute, and nothing else staged.
             "soccer" => {
                 crate::field_game::ahead(number()?);
@@ -510,6 +520,42 @@ pub fn frame(
             r.held += dt;
             r.ready = r.held >= r.settle;
         }
+        return;
+    }
+    if r.incidents.meal {
+        r.waited += 1;
+        if r.waited < 12 {
+            return;
+        }
+        if r.pair.is_none() {
+            let aim = view.aim;
+            let mut near: Vec<(usize, Vec3)> = (0..feed.data.people.len())
+                .filter(|&i| crate::standing_meal::on(&feed, i))
+                .map(|i| (i, crate::location(&feed, i)))
+                .collect();
+            // Among those within reach of the aim, whoever has the most
+            // room round them first: a still of a crush shows nobody.
+            let everyone: Vec<Vec3> = (0..feed.data.people.len()).map(|i| crate::location(&feed, i)).collect();
+            let room = |who: usize, at: Vec3| everyone.iter().enumerate().filter(|(j, _)| *j != who).map(|(_, p)| p.distance(at)).fold(f32::MAX, f32::min);
+            if near.iter().any(|(_, at)| at.xz().distance(aim.xz()) < 400.) {
+                near.retain(|(_, at)| at.xz().distance(aim.xz()) < 400.);
+            }
+            near.sort_by(|a, b| room(b.0, b.1).total_cmp(&room(a.0, a.1)));
+            let Some(&(who, at)) = near.get(r.nth.min(near.len().saturating_sub(1))) else { return };
+            let report = format!("{} ({who}) eats standing at x {:.1} z {:.1}, {} in all", feed.data.people[who].name, at.x, at.z, near.len());
+            println!("rehearsal: {report}");
+            let _ = std::fs::write("rehearse.log", report);
+            r.pair = Some((who, who));
+            // Square on to how they stand; `around` swings it.
+            let facing = crate::sample_pose(&feed, who).1.map_or(Vec3::X, |h| Vec3::new(h.cos() as f32, 0., h.sin() as f32));
+            let side = Vec3::new(-facing.z, 0., facing.x);
+            commands.insert_resource(camera(&r, at + side * 0.5, at - side * 0.5));
+            if !r.ui {
+                commands.insert_resource(crate::free_camera::GameOnly);
+            }
+        }
+        r.held += real.delta_secs().min(0.1);
+        r.ready = r.held >= r.settle;
         return;
     }
     if r.incidents.fall > 0. {
