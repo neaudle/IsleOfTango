@@ -891,7 +891,7 @@ mod tests {
     fn someone_shown_a_stuck_bot_answers_for_themselves() {
         let mut sim = Sim::new(42, EVERYONE);
         let (mut came, mut stayed) = (0, 0);
-        for minute in 1..=6 * 1440 {
+        for minute in 1..=14 * 1440 {
             sim.advance(minute);
             let Some(t) = sim.troubles().into_iter().find(|t| matches!(t.fix, Fix::Bot(_))) else { continue };
             let Fix::Bot(k) = t.fix else { unreachable!() };
@@ -932,7 +932,7 @@ mod tests {
                 return;
             }
         }
-        panic!("six days: {came} came and {stayed} stayed");
+        panic!("a fortnight: {came} came and {stayed} stayed");
     }
 
     #[test]

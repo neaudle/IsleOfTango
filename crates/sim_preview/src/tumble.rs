@@ -367,16 +367,24 @@ fn walls(feed: &Feed, store: &mut Store) -> std::sync::Arc<Vec<Footprint>> {
 }
 
 fn open(feed: &Feed, walls: &[Footprint], y: f32, p: Vec2) -> bool {
+    open_from(feed, walls, y, p, p)
+}
+
+/// Whether someone whose feet are at `from` can be at `p`. A building is
+/// solid from outside. Someone standing in one has its floor to move
+/// about on, and its walls hold them in.
+fn open_from(feed: &Feed, walls: &[Footprint], y: f32, from: Vec2, p: Vec2) -> bool {
     let ground = crate::terrain::surface(&feed.ground, p.x as f64, p.y as f64) as f32;
     // Where people walk is not always the bare ground: a yard or a road
     // bed is built up over it, and they stand on that.
     let walked = crate::ground_walker(feed, Vec3::new(p.x, y, p.y)).y;
-    ground > crate::water::LEVEL + 0.1
+    let within = |f: &Footprint, at: Vec2, grow: f32| {
+        let q = Quat::from_rotation_y(-f.yaw) * (Vec3::new(at.x, 0., at.y) - f.centre);
+        q.x.abs() < f.half.x + grow && q.z.abs() < f.half.y + grow
+    };
+    (ground > crate::water::LEVEL + 0.1 || walked > crate::water::LEVEL + 0.3)
         && (walked - y).abs() < 0.7
-        && !walls.iter().any(|f| {
-            let q = Quat::from_rotation_y(-f.yaw) * (Vec3::new(p.x, 0., p.y) - f.centre);
-            q.x.abs() < f.half.x + 0.3 && q.z.abs() < f.half.y + 0.3
-        })
+        && !walls.iter().any(|f| if within(f, from, -0.05) { !within(f, p, -0.2) } else { within(f, p, 0.3) })
 }
 
 fn build(feed: &Feed, who: usize) -> Build {
@@ -408,6 +416,18 @@ pub fn push(feed: &Feed, who: usize, dv: Vec3, from: Vec3) {
     }
 }
 
+/// Something took this person's feet `by` from under them: the feet go
+/// and the weight stays where it was.
+pub fn trip(feed: &Feed, who: usize, by: Vec3) {
+    let Ok(mut store) = feed.tumbles.lock() else { return };
+    let walls = walls(feed, &mut store);
+    if let Some(b) = store.bodies.get_mut(&who).filter(|b| b.state == State::Up && b.swing.is_none())
+        && open_from(feed, &walls, b.y, b.feet, b.feet + by.xz())
+    {
+        b.feet += by.xz();
+    }
+}
+
 /// Which way this person is drawn facing, while they are on their feet.
 pub fn faced(feed: &Feed, who: usize, yaw: f32) {
     if let Ok(mut store) = feed.tumbles.lock()
@@ -422,7 +442,7 @@ pub fn step_aside(feed: &Feed, who: usize, by: Vec3) {
     let at = crate::sample_pose(feed, who).0;
     let Ok(mut store) = feed.tumbles.lock() else { return };
     let walls = walls(feed, &mut store);
-    if !open(feed, &walls, at.y, at.xz() + by.xz()) {
+    if !open_from(feed, &walls, at.y, at.xz(), at.xz() + by.xz()) {
         return;
     }
     let build = build(feed, who);

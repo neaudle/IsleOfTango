@@ -658,6 +658,10 @@ pub fn act(
         if let Some(carrying) = crate::spill::body(&feed, i) {
             return Some(carrying);
         }
+        // A paw down to somebody a tail has put on the ground.
+        if let Some(tending) = crate::sweep::body(&feed, i) {
+            return Some(tending);
+        }
         // A hand up for somebody met on the lane.
         if let Some(waving) = crate::passing::body(&feed, i) {
             return Some(waving);

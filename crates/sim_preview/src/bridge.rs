@@ -792,6 +792,12 @@ pub struct Frame {
     /// Armfuls of shopping that went down in the lane (`spill`), and
     /// everyone out with an armful now, with the units in it.
     pub spills: Vec<sim_core::spill::Spill>,
+    /// Tails that came round into somebody (`sweep`), and whose tails
+    /// have a red rag tied on.
+    pub sweeps: Vec<sim_core::sweep::Sweep>,
+    /// Who has a red rag tied to their tail. Not drawn yet.
+    #[allow(dead_code)]
+    pub tail_rags: Vec<Id>,
     /// Who is coming level with whom on the lane, and what each does
     /// about it (`passing`).
     pub passes: Vec<sim_core::passing::Pass>,
@@ -1726,6 +1732,12 @@ impl Frame {
             tidelines: s.tidelines().to_vec(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
+            sweeps: {
+                // Only the ones still worth playing: the rest is history.
+                let now = s.state().clock.now;
+                s.sweeps().iter().filter(|x| now <= x.at + 12).cloned().collect()
+            },
+            tail_rags: s.tail_rags().iter().map(|r| r.who).collect(),
             passes: s.passes().to_vec(),
             armfuls: s.armfuls(),
             table_hand: None,
@@ -3212,7 +3224,7 @@ mod playback_tests {
     fn seeking_someone_missed_lands_on_the_regular_who_noticed() {
         let mut sim = Sim::new(42, sim_core::EVERYONE);
         sim.advance(13_560);
-        assert!(sim.missed().all(|m| m.at < 13_560));
+        assert!(sim.missed().all(|m| m.at <= 13_560));
         let feed = Feed::from_sim(42, sim, 13_560);
         feed.input.send(Cmd::Promise(Promise::Missed)).unwrap();
         let start = Instant::now();

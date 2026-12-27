@@ -98,6 +98,7 @@ pub mod narrative;
 pub mod custom;
 pub mod nook;
 pub mod spill;
+pub mod sweep;
 pub mod habits;
 pub mod passing;
 mod doorstep;
@@ -522,6 +523,7 @@ impl Sim {
             self.update_custom();
             self.update_nooks();
             self.update_spills();
+            self.update_sweeps();
             self.update_passes();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
@@ -645,6 +647,9 @@ impl Sim {
             // Someone walking in and someone setting out the other way
             // pass at the lane's end, and an armful may not get through.
             self.spill_on_arrival(&came);
+            // Someone with a tail who has just turned to go may catch
+            // whoever was standing behind it.
+            self.sweep_on_leaving();
             // Whoever has just set out along a stretch somebody is walking
             // the other way will come level with them.
             self.plan_passes();

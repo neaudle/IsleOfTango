@@ -615,7 +615,9 @@ impl Rag {
             None => self.rise = None,
             _ => {}
         }
-        if self.asleep() {
+        // No time passing (a held frame) moves nothing, and has no speed to
+        // work out.
+        if self.asleep() || dt <= 0. {
             return;
         }
         let start = self.p;

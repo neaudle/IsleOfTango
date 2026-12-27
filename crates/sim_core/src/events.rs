@@ -648,6 +648,11 @@ pub enum Payload {
     Spill {
         serial: u32,
     },
+    /// A tail that came round into somebody as its owner turned to go,
+    /// and what came of it (`sweep.rs`); `u32::MAX` for a rag coming off.
+    Sweep {
+        serial: u32,
+    },
     /// Somebody was not where they always are and a regular noticed, or
     /// the two talked and the question was asked (`habits.rs`).
     Habit {

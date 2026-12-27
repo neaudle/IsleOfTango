@@ -186,7 +186,9 @@ pub fn sway(
         if dragon_tail || tail.is_some() {
             let pose = &feed.view.poses[s.id];
             let walking = walk.0.get(s.id).copied().unwrap_or(false);
-            let whip = stances.get(s.id).map_or(0., |body| body.whip());
+            // Left behind by a turn of the hips, and thrown past the stop
+            // when the turn is a spin on one heel (`sweep`).
+            let whip = stances.get(s.id).map_or(0., |body| body.whip()) + crate::sweep::lash(&feed, s.id);
             let seated = crate::table_game::seated(&feed, s.id)
                 .or_else(|| crate::dice::seated(&feed, s.id))
                 .map(|_| 1.)
