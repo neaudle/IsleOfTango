@@ -257,6 +257,8 @@ pub(crate) fn read(
     // Two who have stopped for each other in the road have no line on
     // screen, and act as if they had.
     crate::passing::cues(&mut stage.0);
+    // So has someone with a gull at their dinner, and whoever saw it.
+    crate::snatch::cues(&mut stage.0);
     if let Some(rehearsal) = rehearsal {
         crate::rehearse::cues(&rehearsal, &mut stage.0);
     }

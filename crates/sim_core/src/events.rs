@@ -652,6 +652,11 @@ pub enum Payload {
     Gust {
         serial: u32,
     },
+    /// A gull that went for somebody's dinner out of doors, and what came
+    /// of it (`snatch.rs`).
+    Snatch {
+        serial: u32,
+    },
     /// A tail that came round into somebody as its owner turned to go,
     /// and what came of it (`sweep.rs`); `u32::MAX` for a rag coming off.
     Sweep {

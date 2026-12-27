@@ -297,7 +297,9 @@ impl Script {
         let mut waiting: Vec<String> = vec![];
         let mut next = 0;
         for sentence in sentences(story) {
-            if next > 0 && quotes(next - 1, &sentence) {
+            // The same words passed on again lead into the next scene.
+            let passed_on = sentence.contains(": “") && next < scenes.len() && quotes(next, &sentence);
+            if next > 0 && quotes(next - 1, &sentence) && !passed_on {
                 // Said aloud in the scene just shown.
                 continue;
             }

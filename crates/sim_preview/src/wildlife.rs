@@ -114,6 +114,7 @@ pub fn build(
     let seals = seal::Art::new(&mut meshes, &mut materials, &mut binds);
     let gulls = gull::Art::new(&mut meshes, &mut materials);
     let flocks = gull::Flocks::find(&feed);
+    gull::spawn_puppets(&mut commands, &gulls);
     for (flock, group) in flocks.0.iter().enumerate() {
         for index in 0..group.birds {
             gull::spawn(&mut commands, &gulls, flock, index);
@@ -206,4 +207,6 @@ pub fn animate(
 }
 
 pub(crate) use gull::animate as animate_gulls;
+pub(crate) use gull::{Flown, PUPPETS, Puppet, Wings, fly_puppets};
+pub(crate) type Gull = gull::Gull;
 pub(crate) use seal::animate as animate_seals;
