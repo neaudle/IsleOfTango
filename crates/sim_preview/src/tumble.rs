@@ -605,6 +605,13 @@ pub fn step(feed: &Feed, dt: f32) {
     }
 }
 
+/// A rehearsed moment: bodies move on by this much though the island is
+/// held.
+pub(crate) fn advance(feed: &Feed, dt: f32) {
+    step(feed, dt);
+    fallen::step(feed, dt);
+}
+
 /// Someone out on their feet where a body could run into them.
 pub fn meetable(feed: &Feed, who: usize) -> bool {
     let person = &feed.data.people[who];

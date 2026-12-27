@@ -276,6 +276,16 @@ Now and then a handle gets away from someone. That end hits the boards, the othe
 
 In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
 
+### An armful on the lane
+
+Someone who buys more than their bag holds, or who went out without one, carries the rest home against their chest: sacks, jars, a stick of stove wood, built up two abreast toward the chin. You can see what they bought.
+
+Now and then, at the end of a lane, they walk into someone setting out the other way. A tall armful hides the road, and dark, rain, wind and running children make it likelier. On packed snow a walker with an armful can also lose their feet with nobody near. The things really fall. Most are picked up again, a jar may break and leave its mark on the road, a sack may burst, something light may blow away, and soft things can be trodden on. The lighter of the two may be knocked off their feet.
+
+The other person does not always stop. If they do, they stoop for what landed near them and hand it back. Someone who cost a neighbour a thing and walked on may think better of it, and leave a replacement on the neighbour's step a day or so later.
+
+In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
+
 ### Returning a favor
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.
@@ -341,6 +351,14 @@ A match lasts ten island minutes. If it is level when time is up, the next goal 
 If it came off, that is what Hill path does on that occasion from then on, and the island keeps who started it and on which day. The next time, someone who was there calls for it again and those who have never seen it are slower to join. Now and then somebody changes it: one more throw than last time, the other side waved in as well, or, when it has been done often, something else instead. A change that comes off stays. A throw that ends with someone on their back goes back to three. On an evening when nobody on the pitch has seen it done, it is not done, and after a month and a half without it something new can begin. The line over the pitch says what is happening, whether it is a first, and since which day it has been done. A first, a change, a drop or a getaway makes the evening a Chronicle story.
 
 **Skip to watch** runs the island to the next kickoff. If too few turn up, the search continues to another evening. **Watch** frames the pitch and plays the match in real time, so ten minutes of football takes ten minutes. Speed it up from the rail if you only want the result. The score, the minute and what has just happened are shown over the pitch.
+
+### Tug of war on the green
+
+On a dry evening, about once a day at most, someone lays a rope out on the grass beside Market walk and waits up to twenty-five minutes for takers. Each newcomer takes the end with fewer hands on it. Once both ends are taken they give friends five more minutes, then take up the rope with up to four a side. Latecomers can still join the short end between pulls. If nobody comes, the rope is coiled up again.
+
+It is first to two pulls, three at most. A pull is won by dragging the red rag past the chalk line on your side, or by having it on your side when time is called. Nobody's result is picked in advance: every puller is a weight balanced over their own feet who has to lean back on the rope to pull, so heavier, stronger and thick-tailed pullers and the bigger end tend to win, without it being certain. Hands slip, people are dragged off their feet, and when the rope goes slack the winners often sit down. Now and then a losing end lets go on purpose and gives up the pull to see the other end fall over.
+
+A label over the green shows the score and what is happening. The result appears in the news and Chronicle. Winning lifts the winners' mood, and people who pulled on the same end know each other a little better. Tug of war is watch-only.
 
 ### Tic-tac-toe at the café
 

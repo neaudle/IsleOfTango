@@ -57,6 +57,10 @@ pub fn ahead(seconds: f32) {
     let ticks = (seconds.clamp(0., 59.) * play::TICKS as f32) as u32;
     AHEAD.store(ticks, std::sync::atomic::Ordering::Relaxed);
 }
+/// The same for anything else stepped between minutes (the rope on the green).
+pub fn ahead_ticks() -> u32 {
+    AHEAD.load(std::sync::atomic::Ordering::Relaxed)
+}
 /// Collisions the picture has reached and not yet shown: slot and push.
 static KNOCKS: Mutex<Vec<(usize, Vec2)>> = Mutex::new(Vec::new());
 

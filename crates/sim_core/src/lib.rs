@@ -97,6 +97,7 @@ mod lost_found;
 pub mod narrative;
 pub mod custom;
 pub mod nook;
+pub mod spill;
 mod doorstep;
 pub use doorstep::Doorstep;
 mod neighbourly;
@@ -131,6 +132,7 @@ pub mod field_game;
 pub mod inn;
 pub mod cups;
 pub mod table_game;
+pub mod tug;
 pub mod target_range;
 mod things;
 mod tides;
@@ -281,6 +283,7 @@ pub struct Sim {
     service_line: Option<transport::Line>,
     table_venue: Option<Id>,
     field_venue: Option<Id>,
+    tug_venue: Option<Id>,
     range_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// What the recent weather left lying (`snow.rs`); derived, never saved.
@@ -415,6 +418,7 @@ impl Sim {
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline())
+                    .min(self.tug_deadline())
                     .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.range_deadline())
                     .min(self.cups_deadline())
@@ -431,6 +435,7 @@ impl Sim {
             }
             self.update_table_game();
             self.update_field_game();
+            self.update_tug();
             self.update_range();
             self.update_cups();
             self.update_school();
@@ -479,6 +484,7 @@ impl Sim {
             let t = std::time::Instant::now();
             // This minute's completed work and released seats need to be
             // visible before anyone chooses a new plan.
+            let came = self.arrivals(&batch);
             for &i in &batch {
                 self.expire_ridge_date(i);
                 self.finish(i);
@@ -504,6 +510,7 @@ impl Sim {
             self.update_legends();
             self.update_custom();
             self.update_nooks();
+            self.update_spills();
             // A shared activity can start another resident's next action.
             // Their old wake-up must not replace that action or its reservation.
             batch.retain(|&i| self.get(i).end == self.s.clock.now && !self.continue_transport(i));
@@ -623,6 +630,9 @@ impl Sim {
                 }
                 self.run_plan(i, plan)
             }
+            // Someone walking in and someone setting out the other way
+            // pass at the lane's end, and an armful may not get through.
+            self.spill_on_arrival(&came);
             self.commit_ns += t.elapsed().as_nanos();
         }
         self.sync_things();

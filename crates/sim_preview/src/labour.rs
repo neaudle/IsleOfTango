@@ -654,6 +654,10 @@ pub fn act(
         if let Some(carrying) = crate::haul::body(&feed, i) {
             return Some(carrying);
         }
+        // So has an armful of shopping, and picking one up off the road.
+        if let Some(carrying) = crate::spill::body(&feed, i) {
+            return Some(carrying);
+        }
         if walking.0.get(i).copied().unwrap_or(false)
             || !busy(d, a)
             // The Icons and the dragons have bodies of their own making.

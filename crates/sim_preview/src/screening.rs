@@ -1161,7 +1161,7 @@ mod tests {
             .view
             .tales
             .published()
-            .find(|t| t.category == "Word going round")
+            .find(|t| t.category == "Word going round" && t.cited.len() >= 2)
             .cloned()
             .expect("word of a quarrel has got round by the fourth day");
         let filmed = feed.takes.lock().unwrap().filmed();
