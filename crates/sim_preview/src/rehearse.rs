@@ -55,6 +55,72 @@ use sim_core::Act;
 pub const FILES: [&str; 2] = ["target/rehearse.txt", "rehearse.txt"];
 const FILE: &str = FILES[0];
 
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Bot {
+    /// Stage the delivery bot handing a bag over at a shop instead of a
+    /// talk (`handoff=1`), with the bag set down `deliver` seconds in
+    /// (0 for never).
+    handoff: bool,
+    deliver: f32,
+    /// Take the wheel of the bot instead (`drive=W,W,WA,B`): the keys held
+    /// for each half second in turn, W A S D, B for the brake and a dot
+    /// for none; the last are held until `settle`. `chase=1` photographs
+    /// it from the seat behind the bot that the player has.
+    drive: String,
+    chase: bool,
+    /// Stage the bot at the yard shed nearest the aim (`shed=1`: it starts
+    /// a run-up from the wall and `drive` is what it does; `shed=2`: the
+    /// wall is already holed, the owner has agreed terms and the bot holds
+    /// board after board across the gap).
+    shed: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+struct Incidents {
+    /// Look at two people shifting crates instead of two talking
+    /// (`haul=40` holds every such job forty seconds in, and `haul=1000.5`
+    /// half a second after a handle first gets away; see `haul`).
+    haul: bool,
+    /// Look at an armful of shopping going down instead (`spill=2.5`
+    /// holds every spill that many seconds in; see `spill`).
+    spill: bool,
+    /// Look at an umbrella the wind has instead (`gust=6` holds every
+    /// gust that many seconds in; see `gust`).
+    gust: bool,
+    /// Look at a tail coming round into somebody instead (`tail=3.4`
+    /// holds every sweep that many seconds in; see `sweep`).
+    tail: bool,
+    /// The newest noticed absence (`observer::habit`): 1 stands beside the
+    /// regular who noticed, 2 beside the one who was missed.
+    trail: u8,
+    /// Look at a trouble being pointed out instead (`point=0` opens the
+    /// card for the trouble nearest the aim; `point=2` points it out to
+    /// the second person on the card and photographs their answer, with
+    /// the trouble beyond them).
+    point: Option<usize>,
+    /// Look at two people passing on the lane instead (`pass=4.5` holds
+    /// every pass that many seconds after the two are taken up, 7.5 m
+    /// each from where they come level; see `passing`).
+    pass: bool,
+    /// Push whoever stands nearest the aim out of doors this hard, metres
+    /// a second (`fall=3.6` puts a grown adult on the ground, and whatever
+    /// they were holding goes with it; `around` turns the push, `settle`
+    /// picks the moment).
+    fall: f32,
+    bent: f32,
+}
+
+impl Bot {
+    fn keys(&self, held: f32) -> &str {
+        let mut steps = self.drive.split(',');
+        let mut keys = steps.next().unwrap_or_default();
+        for step in steps.take((held / 0.5) as usize) {
+            keys = step;
+        }
+        keys
+    }
+}
+
 #[derive(Resource, Debug, Clone, PartialEq)]
 pub struct Rehearsal {
     pub tone: Tone,
@@ -78,65 +144,20 @@ pub struct Rehearsal {
     /// Seconds the speaker walks away before stopping and turning back to
     /// the listener; 0 for a line said standing. The shot follows them.
     pub walk: f32,
-    /// Stage the delivery bot handing a bag over at a shop instead of a
-    /// talk (`handoff=1`), with the bag set down `deliver` seconds in
-    /// (0 for never).
-    pub handoff: bool,
     /// `pitch=SECONDS` only moves the football pitch on past the minute.
     pub pitch: bool,
-    pub deliver: f32,
     /// A portrait instead of the two-shot: 1 looks at the speaker's face
     /// from where the listener stands, 2 at the listener's. `height` is
     /// then the height of the face and `around` swings off the line
     /// between them.
     pub close: u8,
-    /// Take the wheel of the bot instead (`drive=W,W,WA,B`): the keys held
-    /// for each half second in turn, W A S D, B for the brake and a dot
-    /// for none; the last are held until `settle`. `chase=1` photographs
-    /// it from the seat behind the bot that the player has.
-    pub drive: String,
-    pub chase: bool,
-    /// Stage the bot at the yard shed nearest the aim (`shed=1`: it starts
-    /// a run-up from the wall and `drive` is what it does; `shed=2`: the
-    /// wall is already holed, the owner has agreed terms and the bot holds
-    /// board after board across the gap).
-    pub shed: u8,
     /// Stage no line at all (`quiet=1`), to see how they stand between
     /// lines.
     pub quiet: bool,
-    /// Look at two people shifting crates instead of two talking
-    /// (`haul=40` holds every such job forty seconds in, and `haul=1000.5`
-    /// half a second after a handle first gets away; see `haul`).
-    pub haul: bool,
-    /// Look at an armful of shopping going down instead (`spill=2.5`
-    /// holds every spill that many seconds in; see `spill`).
-    pub spill: bool,
-    /// Look at an umbrella the wind has instead (`gust=6` holds every
-    /// gust that many seconds in; see `gust`).
-    pub gust: bool,
-    /// Look at a tail coming round into somebody instead (`tail=3.4`
-    /// holds every sweep that many seconds in; see `sweep`).
-    pub tail: bool,
-    /// The newest noticed absence (`observer::habit`): 1 stands beside the
-    /// regular who noticed, 2 beside the one who was missed.
-    pub trail: u8,
-    /// Look at a trouble being pointed out instead (`point=0` opens the
-    /// card for the trouble nearest the aim; `point=2` points it out to
-    /// the second person on the card and photographs their answer, with
-    /// the trouble beyond them).
-    pub point: Option<usize>,
+    incidents: Incidents,
+    bot: Bot,
     /// The asking sent, and how many answers there were before it.
     asked: Option<u32>,
-    /// Look at two people passing on the lane instead (`pass=4.5` holds
-    /// every pass that many seconds after the two are taken up, 7.5 m
-    /// each from where they come level; see `passing`).
-    pub pass: bool,
-    /// Push whoever stands nearest the aim out of doors this hard, metres
-    /// a second (`fall=3.6` puts a grown adult on the ground, and whatever
-    /// they were holding goes with it; `around` turns the push, `settle`
-    /// picks the moment).
-    pub fall: f32,
-    pub bent: f32,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -163,24 +184,12 @@ impl Default for Rehearsal {
             pair: None,
             settle: 1.8,
             walk: 0.,
-            handoff: false,
             pitch: false,
-            deliver: 0.,
             close: 0,
-            drive: String::new(),
-            chase: false,
-            shed: 0,
             quiet: false,
-            haul: false,
-            spill: false,
-            gust: false,
-            tail: false,
-            trail: 0,
-            point: None,
+            incidents: Incidents::default(),
+            bot: Bot::default(),
             asked: None,
-            pass: false,
-            fall: 0.,
-            bent: 0.,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -194,6 +203,12 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
     for field in text.split_whitespace() {
         let (key, value) = field.split_once('=').ok_or_else(|| format!("{field}: want key=value"))?;
         let number = || value.parse::<f32>().map_err(|_| format!("{field}: not a number"));
+        let mut hold = |active: &mut bool, stage: fn(f32)| -> Result<(), String> {
+            stage(number()?);
+            *active = true;
+            r.quiet = true;
+            Ok(())
+        };
         match key {
             "tone" => {
                 r.tone = Tone::ALL
@@ -220,25 +235,23 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "ui" => r.ui = number()? != 0.,
             "settle" => r.settle = number()?.clamp(0., 60.),
             "walk" => r.walk = number()?.clamp(0., 10.),
-            "handoff" => r.handoff = number()? != 0.,
-            "deliver" => r.deliver = number()?.clamp(0., 60.),
             "close" => r.close = number()? as u8,
             // Everyone with idle hands stands in this one habit (`business`).
             "habit" => crate::business::force(value)?,
-            "drive" => r.drive = value.to_string(),
-            "chase" => r.chase = number()? != 0.,
-            "shed" => r.shed = number()? as u8,
+
+            "handoff" => r.bot.handoff = number()? != 0.,
+            "deliver" => r.bot.deliver = number()?.clamp(0., 60.),
+            "drive" => r.bot.drive = value.to_string(),
+            "chase" => r.bot.chase = number()? != 0.,
+            "shed" => r.bot.shed = number()? as u8,
+
             "quiet" => r.quiet = number()? != 0.,
-            "haul" => {
-                crate::haul::hold(number()?);
-                r.haul = true;
-                r.quiet = true;
-            }
+            "haul" => hold(&mut r.incidents.haul, crate::haul::hold)?,
             // Someone missed from their usual place: `trail=look` follows the
             // regular who noticed, `trail=found` the one who was missed, with
             // the interface on, as a viewer who pressed Find would have it.
             "trail" => {
-                r.trail = match value {
+                r.incidents.trail = match value {
                     "look" => {
                         crate::observer::habit::hold(1.6);
                         1
@@ -249,32 +262,16 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 r.ui = true;
                 r.quiet = true;
             }
-            "spill" => {
-                crate::spill::hold(number()?);
-                r.spill = true;
-                r.quiet = true;
-            }
-            "gust" => {
-                crate::gust::hold(number()?);
-                r.gust = true;
-                r.quiet = true;
-            }
-            "tail" => {
-                crate::sweep::hold(number()?);
-                r.tail = true;
-                r.quiet = true;
-            }
-            "point" => r.point = Some(number()? as usize),
-            "bent" => r.bent = number()?.clamp(0., 1.),
+            "spill" => hold(&mut r.incidents.spill, crate::spill::hold)?,
+            "gust" => hold(&mut r.incidents.gust, crate::gust::hold)?,
+            "tail" => hold(&mut r.incidents.tail, crate::sweep::hold)?,
+            "point" => r.incidents.point = Some(number()? as usize),
+            "bent" => r.incidents.bent = number()?.clamp(0., 1.),
             "fall" => {
-                r.fall = number()?.clamp(0., 8.);
+                r.incidents.fall = number()?.clamp(0., 8.);
                 r.quiet = true;
             }
-            "pass" => {
-                crate::passing::hold(number()?);
-                r.pass = true;
-                r.quiet = true;
-            }
+            "pass" => hold(&mut r.incidents.pass, crate::passing::hold)?,
             // The pitch this many seconds past the minute, and nothing else staged.
             "pitch" => {
                 crate::field_game::ahead(number()?);
@@ -362,7 +359,7 @@ pub fn frame(
     mut exit: MessageWriter<AppExit>,
     mut watch: ResMut<crate::observer::Watch>,
 ) {
-    if r.trail > 0 {
+    if r.incidents.trail > 0 {
         r.waited += 1;
         if r.waited < 12 {
             return;
@@ -385,7 +382,7 @@ pub fn frame(
                 return;
             };
             let d = &feed.data;
-            let who = if r.trail == 1 { m.by } else { m.who };
+            let who = if r.incidents.trail == 1 { m.by } else { m.who };
             let report = format!(
                 "rehearsal: {} ({}) missed {} ({}) at {} at minute {}; they were at {}, {}; open {}",
                 d.people[m.by].name,
@@ -414,14 +411,13 @@ pub fn frame(
         r.ready = r.held >= r.settle;
         return;
     }
-    if r.shed > 0 {
+    if r.bot.shed > 0 {
         if r.held < r.settle {
             let dt = time.delta_secs().min(0.05);
-            let steps: Vec<&str> = r.drive.split(',').collect();
-            let keys = steps[((r.held / 0.5) as usize).min(steps.len() - 1)];
+            let keys = r.bot.keys(r.held);
             let aim = view.aim;
-            let Some((a, b, seat)) = view.rover.stage_shed(&feed, aim, r.shed, keys, dt) else { return };
-            let pose = if r.chase {
+            let Some((a, b, seat)) = view.rover.stage_shed(&feed, aim, r.bot.shed, keys, dt) else { return };
+            let pose = if r.bot.chase {
                 let forward = seat.rotation * Vec3::NEG_Z;
                 crate::free_camera::Pose { eye: seat.translation, forward, target: seat.translation + forward * 4., fov_deg: 67.6, form: "at" }
             } else {
@@ -446,13 +442,12 @@ pub fn frame(
         r.ready = r.held >= r.settle;
         return;
     }
-    if !r.drive.is_empty() {
+    if !r.bot.drive.is_empty() {
         if r.held < r.settle {
             let dt = time.delta_secs().min(0.05);
-            let steps: Vec<&str> = r.drive.split(',').collect();
-            let keys = steps[((r.held / 0.5) as usize).min(steps.len() - 1)];
+            let keys = r.bot.keys(r.held);
             let Some((bot, ahead, seat)) = view.rover.stage_drive(&feed, keys, dt) else { return };
-            let pose = if r.chase {
+            let pose = if r.bot.chase {
                 let forward = seat.rotation * Vec3::NEG_Z;
                 crate::free_camera::Pose { eye: seat.translation, forward, target: seat.translation + forward * 4., fov_deg: 67.6, form: "at" }
             } else {
@@ -473,9 +468,9 @@ pub fn frame(
         r.ready = r.held >= r.settle;
         return;
     }
-    if r.handoff {
+    if r.bot.handoff {
         let dt = if r.held < r.settle { time.delta_secs().min(0.1) } else { 0. };
-        let deliver = r.deliver > 0. && r.held >= r.deliver;
+        let deliver = r.bot.deliver > 0. && r.held >= r.bot.deliver;
         if let Some((bot, pad)) = view.rover.stage_handoff(&feed, deliver, dt) {
             if r.pair.is_none() {
                 println!("rehearsal: the bot is at the pad at x {:.1} z {:.1}", pad.x, pad.z);
@@ -490,7 +485,7 @@ pub fn frame(
         }
         return;
     }
-    if r.fall > 0. {
+    if r.incidents.fall > 0. {
         r.waited += 1;
         if r.waited < 12 {
             return;
@@ -511,7 +506,7 @@ pub fn frame(
             near.sort_by(|a, b| a.1.xz().distance(aim.xz()).total_cmp(&b.1.xz().distance(aim.xz())));
             let Some(&(who, at)) = near.get(r.nth.min(near.len().saturating_sub(1))) else { return };
             let way = Quat::from_rotation_y(r.around.to_radians()) * Vec3::X;
-            crate::tumble::push(&feed, who, way * r.fall, at - way * 2.);
+            crate::tumble::push(&feed, who, way * r.incidents.fall, at - way * 2.);
             let report = format!("{} ({who}) is pushed at x {:.1} z {:.1}", feed.data.people[who].name, at.x, at.z);
             println!("rehearsal: {report}");
             let _ = std::fs::write("rehearse.log", report);
@@ -530,7 +525,7 @@ pub fn frame(
             r.held += real.delta_secs().min(0.1);
             // `bent=0.5` stops instead when they are that far through
             // stooping for what they dropped.
-            if r.bent > 0. && r.pair.is_some_and(|(who, _)| crate::tumble::stooping(&feed, who).is_some_and(|b| b >= r.bent)) {
+            if r.incidents.bent > 0. && r.pair.is_some_and(|(who, _)| crate::tumble::stooping(&feed, who).is_some_and(|b| b >= r.incidents.bent)) {
                 r.held = r.settle;
                 // The shot moves to where they are bending.
                 let at = crate::location(&feed, r.pair.map_or(0, |p| p.0));
@@ -564,7 +559,7 @@ pub fn frame(
     if r.waited < 12 {
         return;
     }
-    if let Some(nth) = r.point {
+    if let Some(nth) = r.incidents.point {
         let spot = |t: &sim_core::pointing::Trouble| match (t.fix, t.who) {
             (sim_core::pointing::Fix::Rope, Some(who)) => crate::location(&feed, who),
             _ => crate::scene::world(t.at),
@@ -631,7 +626,7 @@ pub fn frame(
         }
         return;
     }
-    if r.pass {
+    if r.incidents.pass {
         match crate::passing::nearest(view.aim) {
             Some((who, spot, along)) => {
                 println!(
@@ -661,7 +656,7 @@ pub fn frame(
         }
         return;
     }
-    if r.tail {
+    if r.incidents.tail {
         match crate::sweep::nearest(view.aim) {
             Some((who, other, spot, along)) => {
                 println!(
@@ -691,7 +686,7 @@ pub fn frame(
         }
         return;
     }
-    if r.gust {
+    if r.incidents.gust {
         match crate::gust::nearest(view.aim) {
             Some((who, owner, brolly)) => {
                 println!("rehearsal: {} ({who}) at x {:.1} z {:.1}, umbrella at x {:.1} z {:.1}; {}", feed.data.people[who].name, owner.x, owner.z, brolly.x, brolly.z, crate::gust::report());
@@ -716,7 +711,7 @@ pub fn frame(
         }
         return;
     }
-    if r.spill {
+    if r.incidents.spill {
         match crate::spill::nearest(&feed, view.aim) {
             Some((who, other, spot, along)) => {
                 println!(
@@ -754,9 +749,9 @@ pub fn frame(
         .filter_map(|(i, a)| {
             let j = a.partner.filter(|&j| j > i)?;
             let b = poses.get(j)?;
-            let wanted = if r.haul { Act::Assist } else { Act::Talk };
+            let wanted = if r.incidents.haul { Act::Assist } else { Act::Talk };
             (a.act == wanted && b.act == wanted && b.partner == Some(i)).then_some(())?;
-            if r.haul && crate::haul::plan(&feed, i).is_none() {
+            if r.incidents.haul && crate::haul::plan(&feed, i).is_none() {
                 return None;
             }
             let (p, q) = (at(i)?, at(j)?);
@@ -779,7 +774,7 @@ pub fn frame(
         feed.data.people[listener].name,
         from.distance(to),
     );
-    if r.haul && let Some(plan) = crate::haul::plan(&feed, i) {
+    if r.incidents.haul && let Some(plan) = crate::haul::plan(&feed, i) {
         println!("rehearsal: the job is at {:?}; a handle first gets away at {:?} s", plan.stage(), plan.first_slip());
     }
     r.pair = Some((speaker, listener));
@@ -843,6 +838,18 @@ mod tests {
         assert_eq!((r.tone, r.age, r.nth, r.swap, r.side), (Tone::Sorry, 1.2, 2, true, -1.));
         assert_eq!(parse("").unwrap(), Rehearsal::default());
         assert!(parse("tone=purple").is_err() && parse("zoom=3").is_err() && parse("age").is_err());
+    }
+
+    #[test]
+    fn mixed_scenarios_keep_field_order_and_the_last_drive_step() {
+        let r = parse("drive=W,WA,B chase=1 deliver=70 fall=10 quiet=0 point=0").unwrap();
+        assert_eq!(r.bot.keys(0.), "W");
+        assert_eq!(r.bot.keys(0.5), "WA");
+        assert_eq!(r.bot.keys(4.), "B");
+        assert!(r.bot.chase && r.bot.deliver == 60.);
+        assert_eq!((r.incidents.fall, r.incidents.point, r.quiet), (8., Some(0), false));
+        assert!(parse("quiet=0 fall=1").unwrap().quiet);
+        assert_eq!(parse("gust=oops").unwrap_err(), "gust=oops: not a number");
     }
 
     #[test]
