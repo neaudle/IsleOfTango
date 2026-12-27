@@ -89,7 +89,7 @@ pub enum Cmd {
     /// The bot put the seals in the water in front of this watcher.
     RoverScaredSeals(Id),
     /// The bot drove up against this stuck town bot (`sim_core::town_bots`).
-    TownBotShunt(usize),
+    TownBotShunt(usize, u64),
     /// Something really knocked this town bot onto its side.
     TownBotUpset(usize, sim_core::Struck),
     /// This town bot really ran into this resident; whether it floored them.
@@ -2748,8 +2748,12 @@ impl Feed {
                                 Cmd::RoverScaredSeals(who) => {
                                     sim.rover_scared_seals(who);
                                 }
-                                Cmd::TownBotShunt(k) => {
-                                    sim.town_bot_shunt(k);
+                                Cmd::TownBotShunt(k, at) => {
+                                    if sim.town_bots().get(k).and_then(|b| b.trip.as_ref())
+                                        .and_then(|t| t.snag).is_some_and(|s| s.at == at)
+                                    {
+                                        sim.town_bot_shunt(k);
+                                    }
                                 }
                                 Cmd::TownBotUpset(k, by) => {
                                     sim.town_bot_upset(k, by);

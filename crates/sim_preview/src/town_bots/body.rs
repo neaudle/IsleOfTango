@@ -74,6 +74,11 @@ pub struct Phys {
     side: f32,
     hold: f32,
     asked: f32,
+    /// How far the wheels have worked out of the snag under pressure.
+    pub(super) purchase: f32,
+    contact: f32,
+    freed: f32,
+    shunts: u32,
     place: Vec3,
     /// Wheel turns owed to whoever draws it.
     pub turned: f32,
@@ -82,6 +87,10 @@ pub struct Phys {
 }
 
 impl Phys {
+    pub(super) fn just_freed(&self) -> bool {
+        self.freed > 0.
+    }
+
     pub fn over(&self) -> bool {
         self.tip.abs() > 1.2
     }
@@ -106,9 +115,46 @@ impl Phys {
     fn knocked(&mut self, dv: Vec3) {
         let local = Quat::from_rotation_y(-self.yaw) * dv;
         self.rock_v += Vec2::new(-local.z, -local.x) * 1.4;
-        if local.x.abs() > 0.2 {
+        if self.tip == 0. && local.x.abs() > 0.2 {
             self.side = -local.x.signum();
         }
+    }
+
+    // The axle stays at the pivot as it falls. The bumper needs to meet
+    // the box out beyond that pivot, especially on the lid side.
+    pub(super) fn centre(&self) -> Vec3 {
+        let up = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_z(self.tip) * Vec3::Y;
+        self.origin() + up.with_y(0.) * 0.35
+    }
+
+    /// Direction of useful force. A fallen box rolls back over the wheel
+    /// touching the ground. An upright one needs a push along its track.
+    pub(super) fn push_way(&self, cause: Snagged) -> Vec3 {
+        let local = if cause == Snagged::Tipped {
+            Vec3::X * self.side
+        } else {
+            Vec3::NEG_Z
+        };
+        Quat::from_rotation_y(self.yaw) * local
+    }
+
+    /// Use the impulse the bumper actually gave up. A fast blow spends
+    /// much of it bouncing off. A steady drive keeps adding to it.
+    fn press(&mut self, cause: Snagged, normal: Vec3, impulse: f32) -> bool {
+        let alignment = -self.push_way(cause).dot(normal);
+        if alignment < 0.48 || (cause == Snagged::Tipped && self.tip.abs() < 0.5) {
+            return false;
+        }
+        let resistance = match cause {
+            Snagged::Lost => 20.,
+            Snagged::Step => 64.,
+            Snagged::Rut => 90.,
+            Snagged::Mud | Snagged::Slope => 122.,
+            Snagged::Tipped => 145.,
+        };
+        self.contact = 0.23;
+        self.purchase = (self.purchase + impulse.min(42.) * alignment / resistance).min(1.);
+        self.purchase >= 1.
     }
 
     /// The box on its springs, and going over or being set up again.
@@ -122,7 +168,17 @@ impl Phys {
         if self.side == 0. {
             self.side = 1.;
         }
-        if tipped {
+        self.contact = (self.contact - dt).max(0.);
+        if self.contact == 0. {
+            self.purchase = (self.purchase - dt * 0.72).max(0.);
+        }
+        if tipped && self.purchase > 0. {
+            // Rock about the grounded edge. Back off before the centre
+            // of mass passes over it and the box falls back onto its lid side.
+            let target = self.side * (FRAC_PI_2 - 0.93 * self.purchase);
+            self.tip += (target - self.tip).clamp(-dt * 2., dt * 2.);
+            self.tip_v = 0.;
+        } else if tipped {
             if self.tip.abs() < FRAC_PI_2 {
                 // Past its wheels it only goes faster, until the ground.
                 self.tip_v += self.side * 14. * (0.3 + self.tip.abs().sin()) * dt;
@@ -172,13 +228,6 @@ fn tipped(feed: &Feed, bot: &TownBot) -> bool {
     let pose = town_bot_pose(&feed.data, bot, now);
     pose.stuck == Some(Snagged::Tipped)
         && !pose.helper.is_some_and(|(_, since)| (now - since as f64) / PUSH as f64 > f64::from(AT_IT) + 0.1)
-}
-
-fn stuck_alone(feed: &Feed, bot: &TownBot) -> bool {
-    bot.trip
-        .as_ref()
-        .and_then(|t| t.stuck(feed.view.minute))
-        .is_some_and(|s| s.helper.is_none() && s.cause != Snagged::Tipped)
 }
 
 /// How many island seconds go by in one of the watcher's.
@@ -238,8 +287,14 @@ fn step_at(feed: &Feed, eyes: &[Vec3], dt: f32, seconds: f32, rate: f32) {
             }
             p.tip = if down { side * FRAC_PI_2 } else { 0. };
         } else {
+            p.freed = (p.freed - dt).max(0.);
+            if bot.shunts > p.shunts {
+                p.freed = 3.;
+                p.purchase = 0.;
+            }
             bodied = true;
         }
+        p.shunts = bot.shunts;
         p.turned += spin * dt;
         places[k] = Some((place, yaw, pitch, roll, down, !adrift && watched));
     }
@@ -298,7 +353,8 @@ fn step_at(feed: &Feed, eyes: &[Vec3], dt: f32, seconds: f32, rate: f32) {
     for k in 0..BODIES {
         let Some((place, yaw, pitch, lean, down, true)) = places[k] else { continue };
         let mut p = store.bots[k];
-        p.lean = lean;
+        p.lean = lean * (1. - p.purchase);
+        let pitch = if down { pitch } else { pitch + 0.14 * p.purchase };
         let belled = bots[k].trims.iter().any(|t| t.kind == sim_core::Trim::Bell);
         let goal = Goal { place, yaw, pitch, down, belled };
         p.drive(feed, k, &goal, &street, &mut store.recent, dt, dt * rate);
@@ -541,13 +597,32 @@ pub fn strike(feed: &Feed, at: Vec3, velocity: Vec3, mass: f32, radius: f32) -> 
     for k in 0..BODIES {
         let Some(bot) = feed.view.town_bots.get(k) else { continue };
         let p = &mut store.bots[k];
-        let apart = (at - p.at).with_y(0.);
+        let apart = (at - p.centre()).with_y(0.);
         let reach = radius + RADIUS;
         let dist = apart.length();
         if !p.live || dist >= reach || (at.y - p.at.y).abs() > 1.2 {
             continue;
         }
         let n = if dist > 1e-3 { apart / dist } else { Vec3::X };
+        // A snag braces the wheels. Lean into it instead of dribbling
+        // the other bot down the street while the island has it stuck.
+        if let Some(snag) = bot.trip.as_ref().and_then(|t| t.stuck(feed.view.minute)) {
+            let closing = -velocity.dot(n);
+            let mut out = velocity;
+            if closing > 0. {
+                out += n * closing * if closing > 1.2 { BOUNCE } else { 1. };
+                p.knocked(-n * closing.min(0.8) * 0.35);
+                if snag.helper.is_none() && p.asked == 0.
+                    && p.press(snag.cause, n, mass * closing)
+                    && feed.input.try_send(Cmd::TownBotShunt(k, snag.at)).is_ok()
+                {
+                    p.asked = 1.;
+                    p.vel += p.push_way(snag.cause) * 0.85;
+                    p.hold = 0.45;
+                }
+            }
+            return Some(Hit { normal: n, depth: reach - dist, velocity: out, closing });
+        }
         let rel = velocity - p.vel;
         let closing = -rel.dot(n);
         let mut out = velocity;
@@ -562,10 +637,6 @@ pub fn strike(feed: &Feed, at: Vec3, velocity: Vec3, mass: f32, radius: f32) -> 
             if dv.length() > UPSET && p.asked == 0. {
                 p.asked = 3.;
                 let _ = feed.input.try_send(Cmd::TownBotUpset(k, Struck::Visitor));
-            } else if closing > 0.4 && stuck_alone(feed, bot) && p.asked == 0. {
-                // Driven up against a stuck one, it is knocked loose.
-                p.asked = 3.;
-                let _ = feed.input.try_send(Cmd::TownBotShunt(k));
             }
         }
         // Each gives half the ground.
@@ -579,6 +650,32 @@ pub fn strike(feed: &Feed, at: Vec3, velocity: Vec3, mass: f32, radius: f32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrong_side_and_a_single_ram_do_not_lift_a_box() {
+        for side in [-1., 1.] {
+            let mut p = Phys { side, tip: side * FRAC_PI_2, yaw: 1.3, ..default() };
+            let way = p.push_way(Snagged::Tipped);
+            assert!(way.dot(p.centre()) < -0.7);
+            assert!(!p.press(Snagged::Tipped, way, 220.));
+            assert_eq!(p.purchase, 0.);
+            assert!(!p.press(Snagged::Tipped, -way, 220.));
+            for _ in 0..10 {
+                p.settle(true, 0.02);
+            }
+            assert!(p.tip.abs() < 1.4);
+            for _ in 0..60 {
+                p.settle(true, 0.02);
+            }
+            assert_eq!(p.tip, side * FRAC_PI_2);
+            for _ in 0..50 {
+                p.press(Snagged::Tipped, -way, 3.);
+                p.settle(true, 0.02);
+            }
+            assert_eq!(p.purchase, 1.);
+            assert!(p.tip.abs() < 0.75);
+        }
+    }
 
     #[test]
     fn a_knock_rocks_it_and_the_island_puts_it_on_its_side() {
@@ -745,5 +842,33 @@ mod tests {
         let p = seen(&feed, k).unwrap();
         assert!(p.over() && p.vel.length() < 0.3, "{p:?}");
         assert!(p.at.x < at.x - 0.3, "thrown the way it was hit: {:?} {at:?}", p.at);
+        let way = p.push_way(Snagged::Tipped);
+        let mut rover = crate::rover::Rover::default();
+        rover.line_up(&feed, p.centre() - way * 1.7, way);
+        for tick in 0..240 {
+            let (here, _, _) = rover.stage_drive(&feed, "W", 1. / 60.).unwrap();
+            step_at(&feed, &[here], 1. / 60., 0., 1.);
+            let body = seen(&feed, k).unwrap();
+            if tick % 15 == 0 {
+                println!("{tick} gap {:.2} tilt {:.2} purchase {:.2}", here.distance(body.centre()), body.tip, body.purchase);
+            }
+            if body.purchase >= 1. {
+                break;
+            }
+        }
+        for _ in 0..500 {
+            feed.refresh();
+            if feed.view.town_bots[k].struck.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(feed.view.town_bots[k].struck, None);
+        for _ in 0..90 {
+            step_at(&feed, &[at], 1. / 60., 0., 1.);
+        }
+        let p = seen(&feed, k).unwrap();
+        assert!(p.just_freed() && p.tip == 0.);
+
     }
 }

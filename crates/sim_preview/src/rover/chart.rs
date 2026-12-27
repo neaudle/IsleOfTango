@@ -78,7 +78,8 @@ impl Rover {
         let p = painter.with_clip_rect(frame);
         let stops = &feed.view.salt_stops;
         let depot = self.depot_pad;
-        let goal = self.target(feed);
+        let rescue = self.rescue(feed);
+        let goal = rescue.map_or_else(|| self.target(feed), |(_, at)| at);
         let mut lo = self.pos.min(goal);
         let mut hi = self.pos.max(goal);
         if self.overview {
@@ -114,7 +115,8 @@ impl Rover {
         }
         // A way over open ground that the wheels will hold, when the
         // errand is a part no road goes to.
-        for dash in self.find_way(feed).windows(2).step_by(2) {
+        let way = if rescue.is_none() { self.find_way(feed) } else { &[] };
+        for dash in way.windows(2).step_by(2) {
             let (a, b) = (map.point(dash[0]), map.point(dash[1]));
             if frame.contains(a) || frame.contains(b) {
                 p.line_segment([a, b], Stroke::new(2_f32, LAMP));
@@ -174,7 +176,9 @@ impl Rover {
         let plate = self.plate_label(feed).filter(|_| !dropped);
         mark(
             target,
-            if dropped {
+            if let Some((bot, _)) = rescue {
+                &bot.name
+            } else if dropped {
                 "Bag"
             } else if let Some(name) = &plate {
                 name

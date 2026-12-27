@@ -116,6 +116,7 @@ pub struct Rover {
     drift: Vec3,
     cinema: bool,
     bumps: knock::Bumps,
+    detour: Option<(usize, u64)>,
     signals: gestures::Signals,
     gear: kit::Gear,
     pace: pace::Pace,

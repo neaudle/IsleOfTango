@@ -112,14 +112,17 @@ impl Rover {
         project: impl Fn(Vec3) -> Option<egui::Pos2>,
     ) {
         let owed = self.mend_title(feed).filter(|_| self.spill.is_none());
-        let pad = owed.as_ref().map_or(self.target(feed), |(_, at)| *at);
+        let rescue = self.rescue(feed);
+        let pad = rescue.map_or_else(|| owed.as_ref().map_or(self.target(feed), |(_, at)| *at), |(_, at)| at);
         let delta = pad - self.pos;
         let distance = delta.length();
         let local = Quat::from_rotation_y(-self.yaw) * delta;
         let angle = local.x.atan2(-local.z).to_degrees();
         let stop = feed.view.salt_stops[self.stop];
         let shop = &feed.data.rooms[stop.station].name;
-        let title = if let Some((title, _)) = owed {
+        let title = if let Some((bot, _)) = rescue {
+            format!("Detour to {}", bot.name)
+        } else if let Some((title, _)) = owed {
             title
         } else if self.spill.is_some() {
             "Dropped bag".to_string()
@@ -148,7 +151,11 @@ impl Rover {
             area.width() - 64.,
         );
         // Who it is for and what it means to them.
-        let why = self.why(feed).map(|why| {
+        let why = if let Some((bot, _)) = rescue {
+            crate::town_bots::cargo(feed, bot)
+        } else {
+            self.why(feed)
+        }.map(|why| {
             p.layout(why, FontId::proportional(14.5), theme::FADED, (area.width() - 28.).min(620.))
         });
         let why_size = why.as_ref().map_or(egui::Vec2::ZERO, |w| w.size() + vec2(0., 5.));
@@ -156,7 +163,11 @@ impl Rover {
         let alert = forecast.as_ref().and_then(braking::Runout::alert);
         let ink = forecast.as_ref().filter(|_| alert.is_some()).map_or(theme::LAMP, braking::Runout::ink);
         let action = p.layout(
-            alert.unwrap_or_else(|| self.instruction(feed, distance, angle, forecast.as_ref())),
+            alert.unwrap_or_else(|| match rescue {
+                Some(_) if distance > 12. => "Follow the arrow to the stranded bot".into(),
+                Some(_) => "Line up with the marks · push steadily".into(),
+                None => self.instruction(feed, distance, angle, forecast.as_ref()),
+            }),
             FontId::proportional(21.),
             ink,
             area.width() - 28.,
@@ -204,7 +215,7 @@ impl Rover {
         // The board takes the right edge, clear of the plan and the road ahead.
         let _ = chart;
         self.board(ctx, feed, pos2(area.right() - 278., area.top()), area.height());
-        if distance > 12. {
+        if distance > 12. || rescue.is_some() {
             return;
         }
         let Some(tip) = project(pad + Vec3::Y * 0.52) else {
