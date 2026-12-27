@@ -97,6 +97,9 @@ pub enum Cmd {
     TownBotBump(usize, Id, bool),
     /// The bot hit something solid hard enough to dent.
     RoverCrash,
+    /// The bot pushed this bogged pickup's drive free at this minute
+    /// (`sim_core::lifts`).
+    RoverFreeTruck(u32, f64),
     /// The bot went through a shed wall: the home, the wall, centimetres
     /// along it, and whoever saw.
     RoverBreach(Id, u8, i16, Option<Id>),
@@ -1530,7 +1533,8 @@ impl Frame {
                         .map(|c| (c.from, c.to)),
                     tools: held(&s.state().data, &a.inventory, "tool"),
                     meals: held(&s.state().data, &a.inventory, "meal"),
-                    umbrella_open: s.open_umbrella(p.id).is_some(),
+                    // Nobody drives, rides in the back or pushes under one.
+                    umbrella_open: s.open_umbrella(p.id).is_some() && !s.in_truck(p.id),
                     trinkets: a
                         .inventory
                         .iter()
@@ -2831,6 +2835,9 @@ impl Feed {
                                 }
                                 Cmd::RoverCrash => {
                                     sim.rover_crash();
+                                }
+                                Cmd::RoverFreeTruck(serial, at) => {
+                                    sim.rover_frees_truck(serial, at);
                                 }
                                 Cmd::RoverBreach(home, wall, along, saw) => {
                                     sim.rover_breach(home, wall, along, saw);

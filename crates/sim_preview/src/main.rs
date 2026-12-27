@@ -2515,6 +2515,8 @@ fn animate(
             }
             // On the rope: as far over as their weight really is.
             _ if let Some(lean) = tug::lean(&feed, i) => lean,
+            // Shoulder to a truck that is down to its axles.
+            Act::Travel if let Some(lean) = lifts::lean(&feed, i, now, cast.as_ref().map_or(0.7, |c| c.1[i]) * tr.scale.y) => lean,
             _ if let Some(set) = ring::stance(&feed, i) => set,
             _ if let Some(row) = washing => {
                 let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);

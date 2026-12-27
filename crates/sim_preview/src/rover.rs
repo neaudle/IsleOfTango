@@ -14,6 +14,7 @@ mod gestures;
 mod board;
 mod braking;
 mod scrub;
+mod shove;
 mod body;
 mod calls;
 mod camera;
@@ -129,6 +130,8 @@ pub struct Rover {
     drift: Vec3,
     cinema: bool,
     bumps: knock::Bumps,
+    #[serde(default)]
+    shove: shove::Shove,
     detour: Option<(usize, u64)>,
     #[serde(skip)]
     signals: gestures::Signals,
@@ -475,6 +478,7 @@ impl Rover {
         self.pile_step(feed, dt);
         self.plate_ride(feed, dt);
         self.air_step(dt);
+        self.shove_step(feed, dt);
         self.finds_step(feed, keys, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
