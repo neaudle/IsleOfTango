@@ -50,6 +50,7 @@ mod picnic;
 mod crowd;
 mod dropped;
 mod lifts;
+mod tailgate;
 mod mire;
 mod passing;
 mod hall_yard;
@@ -830,6 +831,7 @@ fn main() {
                     freight::update,
                     road_rides::update,
                     lifts::update,
+                    tailgate::update,
                     mire::update,
                     cycling::update,
                     freight::show_salt_hand_load,

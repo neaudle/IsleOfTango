@@ -1268,7 +1268,9 @@ mod tests {
                 sat += 1;
                 kinds.extend(motion);
                 places.push(local);
-                assert!(local.z < counter.y - 1., "{report}");
+                // Behind the counter is its end of the room, not a table
+                // by the far wall that happens to stand level with it.
+                assert!(local.z < counter.y - 1. || local.x < counter.x - 3., "{report}");
             }
         }
         let _ = std::fs::write("../../target/craft-tables-7900.txt", &report);

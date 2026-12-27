@@ -44,6 +44,17 @@ impl ActivityWatch {
     }
 }
 
+/// What the bot did with a thing that fell off a truck.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum StrayDo {
+    /// Lifted it off the road.
+    Lift,
+    /// Put it down again, here (island coordinates).
+    Set([f64; 3]),
+    /// Brought it in: to its owner's hands, or to the door.
+    Bring(bool),
+}
+
 pub enum Cmd {
     Save(crate::saves::WriteIsland),
     Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
@@ -78,6 +89,8 @@ pub enum Cmd {
     /// pointing so; and it is out again at this minute.
     RoverMire(usize, [f64; 3], f64),
     RoverUnmire(f64),
+    /// The bot and a thing that fell off a truck (`rover::stray`).
+    RoverStray(u32, StrayDo),
     /// The bot went through a shed wall: the home, the wall, centimetres
     /// along it, and whoever saw.
     RoverBreach(Id, u8, i16, Option<Id>),
@@ -493,6 +506,8 @@ pub struct Pose {
     pub bench: Option<crate::workbenches::Trade>,
     /// Material lifted into both arms, as a resource ordinal.
     pub load: Option<Id>,
+    /// Kilograms of it.
+    pub load_kg: usize,
     /// A workplace's material being walked to its store (`portage`).
     pub portage: Option<sim_core::WalkedHaul>,
     /// Staging rooms at either end of a drum delivery.
@@ -790,6 +805,9 @@ pub struct Frame {
     /// it is down in one (`sim_core::lifts::soft`).
     pub mires: Vec<sim_core::lifts::Mire>,
     pub rover_mired: Option<sim_core::lifts::Mired>,
+    /// What has gone off the back of a truck and not been brought in
+    /// (`sim_core::lifts::shed`).
+    pub fallen: Vec<sim_core::lifts::Fallen>,
     /// The island's bicycles, the stretch each ridden one is on laid out
     /// as the island rides it, the spills still worth playing and the
     /// bends somebody has come off at (`cycling`).
@@ -1464,6 +1482,7 @@ impl Frame {
                         .filter(|c| c.lifted != u64::MAX)
                         .map(|c| c.resource)
                         .or_else(|| road_patch.and_then(|patch| patch.load())),
+                    load_kg: a.carried.as_ref().filter(|c| c.lifted != u64::MAX).map_or(0, |c| c.kg),
                     portage: s.walked_haul(p.id).filter(|h| {
                         s.state().data.resources[h.resource].key != "salvaged-cable"
                     }),
@@ -1780,6 +1799,7 @@ impl Frame {
             lift_runs: s.lift_runs().to_vec(),
             mires: s.mires(),
             rover_mired: s.rover_mired().copied(),
+            fallen: s.fallen().to_vec(),
             bikes: s.bikes().to_vec(),
             bike_lays: s.bikes().iter().map(|b| b.leg.as_ref().map(|leg| Arc::new(s.bike_lay(leg)))).collect(),
             bike_spills: {
@@ -2709,6 +2729,15 @@ impl Feed {
                                 }
                                 Cmd::RoverUnmire(at) => {
                                     sim.rover_unmires(at);
+                                }
+                                Cmd::RoverStray(serial, StrayDo::Lift) => {
+                                    sim.rover_lifts_fallen(serial);
+                                }
+                                Cmd::RoverStray(serial, StrayDo::Set(at)) => {
+                                    sim.rover_sets_fallen(serial, at);
+                                }
+                                Cmd::RoverStray(serial, StrayDo::Bring(handed)) => {
+                                    sim.rover_brings_fallen(serial, handed);
                                 }
                                 Cmd::RoverBreach(home, wall, along, saw) => {
                                     sim.rover_breach(home, wall, along, saw);

@@ -36,6 +36,9 @@ impl Rover {
         if let Some(text) = self.hand_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.stray_instruction(feed) {
+            return text;
+        }
         if let Some(text) = self.pile_instruction(feed) {
             return text;
         }

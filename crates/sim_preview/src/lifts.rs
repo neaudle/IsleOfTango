@@ -19,6 +19,12 @@ const AXLES: [f32; 2] = [2.05, -1.55];
 #[derive(Component)]
 pub(crate) struct Pickup(usize);
 
+impl Pickup {
+    pub(crate) fn slot(&self) -> usize {
+        self.0
+    }
+}
+
 fn ground(feed: &Feed, at: Vec3) -> Vec3 {
     // The road as built, or the turf as drawn: wheels set on the true
     // ground would be under either in a hollow.
@@ -226,7 +232,7 @@ fn pose_of(feed: &Feed, i: usize) -> Option<(&Run, LiftPose)> {
 pub(crate) fn rider(feed: &Feed, i: usize) -> Option<(Vec3, f64, f32, bool)> {
     let (run, pose) = pose_of(feed, i)?;
     let seated = match pose.phase {
-        Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching => 0.,
+        Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching | Phase::Fetching => 0.,
         Phase::Climbing => pose.phase_t as f32,
         Phase::Riding => 1.,
         Phase::Down => 1. - pose.phase_t as f32,
@@ -246,7 +252,7 @@ pub(crate) fn rider(feed: &Feed, i: usize) -> Option<(Vec3, f64, f32, bool)> {
 /// it is one to stand in: the height is then for the feet, not the hips.
 pub(crate) fn seat(feed: &Feed, i: usize) -> Option<(f32, bool)> {
     let (_, pose) = pose_of(feed, i)?;
-    (!matches!(pose.phase, Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching)).then(|| (lifts::seat_offset(pose.seat)[2] as f32, lifts::stands(pose.seat)))
+    (!matches!(pose.phase, Phase::Walking | Phase::Pushing | Phase::Sprawled | Phase::Watching | Phase::Fetching)).then(|| (lifts::seat_offset(pose.seat)[2] as f32, lifts::stands(pose.seat)))
 }
 
 /// How far over someone pushing is, and how far their hips have come
@@ -266,6 +272,11 @@ pub(crate) fn lean(feed: &Feed, i: usize, now: f32, hip: f32) -> Option<(f32, f3
             let flat = down * down * (1. - up * up * (3. - 2. * up));
             Some((0.6 + (1.5 - 0.6) * flat, hip * (0.12 * flat - 0.015)))
         }
+        // Bent from the feet over a thing in the road, knees giving.
+        Phase::Fetching => {
+            let down = crate::tailgate::stoop(feed, i).unwrap_or(0.);
+            Some((1.05 * down, hip * 0.05 * down))
+        }
         _ => None,
     }
 }
@@ -283,6 +294,7 @@ pub(crate) fn leg(feed: &Feed, i: usize, side: f32) -> Option<f32> {
         Phase::Pushing => return Some(if side > 0. { 0.04 } else { -0.38 }),
         Phase::Sprawled => return Some(0.12 * side),
         Phase::Watching => return None,
+        Phase::Fetching => return Some(-0.5 * crate::tailgate::stoop(feed, i).unwrap_or(0.)),
         _ => {}
     }
     let sit = if pose.seat < 2 {
@@ -307,6 +319,9 @@ pub(crate) fn arm(feed: &Feed, i: usize) -> Option<f32> {
         // Both hands flat on the tailgate, out in front of the chest.
         Phase::Pushing => Some(-0.95),
         Phase::Sprawled => Some(-2.3),
+        // Both hands down to it, then up under it.
+        Phase::Fetching => Some(-0.5 - 0.6 * crate::tailgate::stoop(feed, i).unwrap_or(0.)),
+        Phase::Walking if crate::tailgate::carrying(feed, i) => Some(-1.0),
         Phase::Riding if pose.seat == 0 => Some(-1.05),
         // Hands on the roof rack.
         Phase::Riding if lifts::stands(pose.seat) => Some(-1.3),
@@ -352,6 +367,13 @@ pub(crate) fn caption(feed: &Feed, i: usize) -> Option<String> {
             }
         } else {
             format!("{driver}'s truck is down in {stuff}. {driver} is pushing it alone.")
+        }
+    } else if let Some(x) = run.fetching(t) {
+        let what = lifts::bundle(d, x.resource);
+        match x.found {
+            None if x.who == run.driver => format!("A {what} went off the back of {driver}'s truck. {driver} has gone back for it."),
+            None => format!("A {what} went off the back of {driver}'s truck. {} has gone back for it.", first(x.who)),
+            Some(_) => format!("{driver} has stopped the truck for a {what} lying in the road."),
         }
     } else if let (_, Some(k)) = run.frac_at(t) {
         let s = &run.stops[k];

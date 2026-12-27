@@ -32,6 +32,7 @@ mod knock;
 mod mend;
 mod pace;
 mod pile;
+mod stray;
 mod plate;
 mod range;
 mod traction;
@@ -143,6 +144,8 @@ pub struct Rover {
     alone: alone::Alone,
     direct: direct::Direct,
     pile: pile::Pile,
+    #[serde(default)]
+    stray: stray::Stray,
     #[serde(skip)]
     console: console::Console,
     /// Who gave up waiting for the bot, and for how many more seconds.
@@ -456,7 +459,7 @@ impl Rover {
     }
 
     fn assisting(&self) -> bool {
-        self.lift.is_some() || self.pile_working() || self.find_heaving()
+        self.lift.is_some() || self.pile_working() || self.find_heaving() || self.stray_working()
     }
 
     fn transfer_points(&self, feed: &Feed, unload: bool) -> (Vec3, Vec3) {
@@ -482,6 +485,7 @@ impl Rover {
         self.halt_step(feed, dt);
         self.handoff_step(feed, dt);
         self.pile_step(feed, dt);
+        self.stray_step(feed, dt);
         self.plate_ride(feed, dt);
         self.air_step(dt);
         self.shove_step(feed, dt);
@@ -498,7 +502,7 @@ impl Rover {
             self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        if self.held(feed) || self.pile_working() || self.find_heaving() {
+        if self.held(feed) || self.pile_working() || self.find_heaving() || self.stray_working() {
             self.set_velocity(Vec3::ZERO);
         } else if self.lift.is_some() && (!self.ready(feed) || !self.claw_can_reach(self.pad_bag(feed))) {
             self.lift = None;
@@ -528,6 +532,8 @@ impl Rover {
             if keys.just_pressed(KeyZ) && self.can_mend(feed) {
                 self.set_velocity(Vec3::ZERO);
                 let _ = feed.input.try_send(Cmd::RoverMend);
+            } else if keys.just_pressed(KeyE) && self.stray_key(feed) {
+                // Something off the back of a truck: up, down, or handed over.
             } else if keys.just_pressed(KeyE) && self.find_key(feed) {
                 // A part off the ground, or handed in at the depot.
             } else if keys.just_pressed(KeyE) && self.pile_key(feed) {
@@ -623,6 +629,7 @@ pub fn drive(
         v.rover.air_ground(feed);
         v.rover.let_go(feed);
         v.rover.pile_leave(feed);
+        v.rover.stray_leave();
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;

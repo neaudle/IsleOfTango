@@ -43,6 +43,8 @@ use std::fmt::Write;
 
 mod soft;
 pub use soft::*;
+mod shed;
+pub use shed::*;
 
 pub const SYSTEM: &str = "lift";
 /// A stretch shorter than this is walked, metres.
@@ -237,6 +239,20 @@ pub struct Run {
     pub event: Option<u64>,
     #[serde(default)]
     pub bog: Option<Bog>,
+    /// Part of the load going over the tailgate (`shed`).
+    #[serde(default)]
+    pub shed: Option<Shed>,
+    /// Standing while somebody walks to a thing in the road.
+    #[serde(default)]
+    pub fetch: Option<Retrieve>,
+}
+
+/// Why a truck is standing in the road.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Halt {
+    Stop(usize),
+    Bog,
+    Fetch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,6 +281,14 @@ pub struct Lifts {
     /// The delivery bot, down in one.
     #[serde(default)]
     pub mired: Option<Mired>,
+    /// What has gone off the back of a truck and not been brought in
+    /// (`shed`), and who is roping their loads down until when.
+    #[serde(default)]
+    pub fallen: Vec<Fallen>,
+    #[serde(default)]
+    fell: u32,
+    #[serde(default)]
+    tied: Vec<(Id, Minute)>,
     #[serde(skip)]
     spots: std::sync::OnceLock<Vec<SoftSpot>>,
 }
@@ -291,6 +315,8 @@ pub enum Phase {
     Sprawled,
     /// Standing by while others shove, with nothing to get hold of.
     Watching,
+    /// Bent over something lying in the road.
+    Fetching,
 }
 
 /// One instant of someone with a place in a truck.
@@ -383,11 +409,15 @@ pub fn bay(data: &Content, room: Id, slot: u8) -> (Waypoint, f64) {
 impl Run {
     /// Every place the truck stands, in the order it comes to them: when,
     /// for how long, where it pulls away from, and which stop it is.
-    fn halts(&self) -> Vec<(f64, f64, f64, Option<usize>)> {
-        let mut all: Vec<_> = self.stops.iter().enumerate().filter(|(_, s)| s.hold > 0.).map(|(k, s)| (s.at, s.hold, s.pull, Some(k))).collect();
+    fn halts(&self) -> Vec<(f64, f64, f64, Halt)> {
+        let mut all: Vec<_> = self.stops.iter().enumerate().filter(|(_, s)| s.hold > 0.).map(|(k, s)| (s.at, s.hold, s.pull, Halt::Stop(k))).collect();
         if let Some(b) = &self.bog {
             let k = all.iter().position(|h| h.0 >= b.at).unwrap_or(all.len());
-            all.insert(k, (b.at, b.hold, b.pull, None));
+            all.insert(k, (b.at, b.hold, b.pull, Halt::Bog));
+        }
+        if let Some(f) = &self.fetch {
+            let k = all.iter().position(|h| h.0 >= f.at).unwrap_or(all.len());
+            all.insert(k, (f.at, f.hold, f.pull, Halt::Fetch));
         }
         all
     }
@@ -405,12 +435,13 @@ impl Run {
             }
             if t < at + hold {
                 return match (k, &self.bog) {
-                    (Some(_), _) | (_, None) => (pull, k),
+                    (Halt::Stop(k), _) => (pull, Some(k)),
                     // Stuck where it stopped, then out with a jump.
-                    (None, Some(b)) => {
+                    (Halt::Bog, Some(b)) => {
                         let u = ((t - (at + hold - BOG_UP)) / 0.07).clamp(0., 1.);
                         (b.frac + (pull - b.frac) * u * (2. - u), None)
                     }
+                    _ => (pull, None),
                 };
             }
             (t0, f0) = (at + hold, pull);
@@ -435,7 +466,7 @@ impl Run {
 
     /// Whether it is rolling at `t`.
     pub fn moving(&self, t: f64) -> bool {
-        t > self.start as f64 + START && t < self.arrives() && self.frac_at(t).1.is_none() && self.bogged(t).is_none()
+        t > self.start as f64 + START && t < self.arrives() && self.frac_at(t).1.is_none() && self.bogged(t).is_none() && self.fetching(t).is_none()
     }
 
     /// Where the truck is and the way it points.
@@ -490,6 +521,9 @@ impl Run {
             }
         };
         if let Some(p) = self.pushing(data, who, t, truck, heading) {
+            return Some(p);
+        }
+        if let Some(p) = self.fetcher(data, who, t, truck, heading) {
             return Some(p);
         }
         if who == self.driver {
@@ -767,6 +801,8 @@ impl Sim {
             settled: false,
             event: None,
             bog: None,
+            shed: None,
+            fetch: None,
         };
         let lifts = &mut self.s.lifts;
         lifts.next += 1;
@@ -850,6 +886,9 @@ impl Sim {
             run.stops = stops;
             run.bog = bog;
             run.planned = true;
+            let shed = self.plan_shed(k);
+            let run = &mut self.s.lifts.recent[k];
+            run.shed = shed;
             let end = ((run.arrives() + PARK).ceil() as Minute).max(now + 1);
             let was = run.end;
             if end != was && self.get(driver).end == was && self.s.clock.queue.remove(&(was, driver)) {
@@ -1065,7 +1104,12 @@ impl Sim {
             .filter(|r| !r.settled)
             .flat_map(|r| {
                 let bog = r.bog.iter().filter(|b| !b.out).map(|b| if b.told { (b.at + b.hold - BOG_UP).ceil() } else { b.at.floor() } as Minute);
-                r.stops.iter().filter(|s| s.met == Met::Ahead).map(|s| s.at.floor() as Minute).chain([r.end]).chain(bog)
+                let shed = r.shed.iter().filter(|s| !s.told).map(|s| s.at.floor() as Minute);
+                let fetch = r.fetch.iter().filter(|f| !f.done).map(|f| (f.at + f.hold * 0.6).ceil() as Minute);
+                // A truck looks at the road ahead of it every minute
+                // while something lies in one.
+                let look = (!self.s.lifts.fallen.is_empty() && r.planned).then_some(now + 1);
+                r.stops.iter().filter(|s| s.met == Met::Ahead).map(|s| s.at.floor() as Minute).chain([r.end]).chain(bog).chain(shed).chain(fetch).chain(look)
             })
             .map(|t| t.max(now + 1))
             .min()
@@ -1128,10 +1172,14 @@ impl Sim {
             }
             self.aid_minute(k);
             self.bog_minute(k);
+            self.shed_minute(k);
+            self.found_minute(k);
+            self.fetch_minute(k);
             if now >= self.s.lifts.recent[k].end {
                 self.settle_run(k);
             }
         }
+        self.bring_in_found();
         let all = &mut self.s.lifts.recent;
         while all.len() > KEPT && all[0].settled {
             all.remove(0);
@@ -1393,6 +1441,7 @@ impl Sim {
     /// The truck is in: who it brought, and what that leaves.
     fn settle_run(&mut self, k: usize) {
         self.s.lifts.recent[k].settled = true;
+        self.settle_shed(k);
         let run = self.s.lifts.recent[k].clone();
         let riders: Vec<&Stop> = run.stops.iter().filter(|s| s.answer == Answer::Aboard && s.met == Met::Done).collect();
         if riders.is_empty() {
@@ -1488,7 +1537,7 @@ mod tests {
     use super::*;
 
     fn run(stops: Vec<Stop>) -> Run {
-        Run { serial: 0, truck: 0, driver: 0, from: 0, to: 1, start: 100, end: 130, pace: 20., bays: [0, 0], stops, planned: true, settled: false, event: None, bog: None }
+        Run { serial: 0, truck: 0, driver: 0, from: 0, to: 1, start: 100, end: 130, pace: 20., bays: [0, 0], stops, planned: true, settled: false, event: None, bog: None, shed: None, fetch: None }
     }
 
     fn stop(at: f64, frac: f64, hold: f64, answer: Answer) -> Stop {

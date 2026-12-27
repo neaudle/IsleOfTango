@@ -342,6 +342,7 @@ impl Rover {
                             sim_core::Thanks::Plate => "a hot plate",
                             sim_core::Thanks::Kept => "a plate to keep",
                             sim_core::Thanks::Shove => "a shove out of the mud",
+                            sim_core::Thanks::Found => "what fell off the truck",
                         };
                         let name = &feed.data.people[tip.who].name;
                         ui.label(

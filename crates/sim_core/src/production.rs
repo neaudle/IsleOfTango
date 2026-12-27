@@ -781,7 +781,7 @@ impl Sim {
             .sum()
     }
 
-    fn resource_store_room(&self, resource: Id) -> usize {
+    pub(crate) fn resource_store_room(&self, resource: Id) -> usize {
         self.s.data.resources[resource]
             .storage_capacity
             .map_or(usize::MAX, |c| {

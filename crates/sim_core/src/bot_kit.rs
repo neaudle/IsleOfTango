@@ -187,6 +187,8 @@ pub enum Thanks {
     Kept,
     /// Their truck, pushed out of a soft place in the road.
     Shove,
+    /// What went off the back of their truck, brought in from the road.
+    Found,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -606,6 +608,7 @@ impl Sim {
             Thanks::Plate => "for a hot plate",
             Thanks::Kept => "for a plate to keep",
             Thanks::Shove => "for a shove out of the mud",
+            Thanks::Found => "for bringing in what fell off the truck",
         };
         format!("{} tipped {} {why}", first(&name), tip.amount)
     }
