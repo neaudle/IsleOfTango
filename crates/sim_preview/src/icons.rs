@@ -109,7 +109,6 @@ fn rail_word(name: &str) -> &str {
     match name {
         "Skip ahead" => "Skip",
         "Free camera" => "Fly",
-        "Play stories" | "Stop tour" => "Stories",
         "Upper floor" => "Upstairs",
         other => other,
     }

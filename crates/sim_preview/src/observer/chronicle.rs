@@ -270,15 +270,6 @@ fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales, filmed: &Filmed) -> Opti
     let mut go = None;
     let today = b.now / book::DAY;
     ui.horizontal_wrapped(|ui| {
-        // The reel: the newest story that was kept, and on from there.
-        if let Some(newest) = tales.published().find(|t| crate::screening::Screening::filmed(t, filmed))
-            && ui
-                .add(crate::theme::primary("Play the films"))
-                .on_hover_text("The island's finished stories as short films, newest first, one after another")
-                .clicked()
-        {
-            go = Some(Go::Screen(Box::new(newest.clone())));
-        }
         if ui
             .add_enabled(b.day(today).is_some(), crate::console::Key::new("Today"))
             .on_hover_text("What the island has remembered of today")
@@ -851,7 +842,7 @@ type Filmed = std::collections::BTreeSet<u64>;
 /// The way into a story that can be shown again where it happened.
 fn watch_it(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
     if crate::screening::Screening::filmed(t, filmed)
-        && crate::icons::tinted(ui, crate::icons::Icon::Play, "Watch it", crate::theme::LAMP)
+        && crate::icons::tinted(ui, crate::icons::Icon::Play, "Tango TV", crate::theme::LAMP)
             .on_hover_text("See it again where it happened: the same people, the same hour, their own words")
             .clicked()
     {

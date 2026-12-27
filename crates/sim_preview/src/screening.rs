@@ -6,7 +6,7 @@
 //! would stand for the people in it, their own words in order. The told
 //! story itself is laid over the picture a sentence at a time (`Script`):
 //! what led to a scene while the lens closes on the place, how it came out
-//! while it draws back. Then the next story begins by itself. The live
+//! while it draws back. The viewer can follow a participant into the present. The live
 //! island waits meanwhile and is given back untouched at the end.
 use crate::{
     View,
@@ -362,8 +362,7 @@ struct Dolly {
     seconds: f64,
 }
 
-/// Seconds the finished film stands before the next one begins by itself.
-pub(crate) const ROLL: f64 = 9.;
+
 
 /// Seconds a scene is held after its last line.
 pub(crate) const TAIL: f64 = 2.8;
@@ -450,12 +449,49 @@ pub(crate) struct Showing {
     resume: u32,
     /// Play stories was running: it goes on afterwards.
     touring: bool,
+    cinema: bool,
+    pub channel: usize,
+    pub next: Option<Told>,
     /// The Chronicle as it stood when the showing began, to pick the next
     /// story from: a take carries none.
     tales: std::sync::Arc<crate::chronicle::stories::Tales>,
 }
 
+/// Newest first. Multiple accounts of the same incident can cite the
+/// same footage. Offer it once, even across the island and personal lists.
+pub(crate) fn films<'a>(
+    tales: &'a crate::chronicle::stories::Tales, feed: &Feed, who: Option<usize>,
+) -> Vec<&'a Told> {
+    let mut candidates: Vec<_> = tales.published()
+        .filter(|t| who.is_none_or(|id| t.involves(id))).collect();
+    candidates.sort_by_key(|t| std::cmp::Reverse((t.last, t.opening)));
+    let Ok(store) = feed.takes.lock() else { return vec![] };
+    let filmed = store.filmed();
+    let mut seen = std::collections::HashSet::new();
+    let mut footage = std::collections::HashSet::new();
+    candidates.retain(|t| {
+        if !seen.insert((t.category, t.opening)) || !Screening::filmed(t, &filmed) {
+            return false;
+        }
+        let shots: Vec<_> = t.cited.iter().filter_map(|&id| store.get(id))
+            .filter(|take| take.frame.poses.len() >= feed.data.people.len()
+                && take.data.people.len() >= feed.data.people.len())
+            .filter_map(|take| ashore(feed, take))
+            .map(|take| (take.event.time, take.event.room)).collect();
+        !shots.is_empty() && footage.insert((t.category, shots))
+    });
+    candidates
+}
+
 impl Showing {
+    fn find_next(&mut self, feed: &Feed) {
+        // Move forward in this person's history. Never wrap or change
+        // residents when their last recorded story ends.
+        self.next = films(&self.tales, feed, Some(self.channel)).into_iter().rev()
+            .find(|t| t.last > self.told.last && !t.cited.iter().any(|id| self.told.cited.contains(id)))
+            .cloned();
+    }
+
     pub fn scene(&self) -> &Take {
         &self.scenes[self.at]
     }
@@ -568,6 +604,7 @@ pub struct Screening(Option<Showing>, pub(crate) Option<Order>, Option<f64>);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Order {
     Leave,
+    Live(usize),
     Again,
     Skip,
     Hold,
@@ -588,6 +625,7 @@ impl Screening {
     /// Begin showing `told`. False when none of it was kept or the
     /// player is at the wheel.
     pub(crate) fn start(&mut self, told: Told, feed: &mut Feed, v: &mut View, watch: &mut Watch, now: f64) -> bool {
+        let requested = v.screen_subject.take();
         if v.rover.active || v.embodiment.is_some() {
             return false;
         }
@@ -607,6 +645,8 @@ impl Screening {
         // One stop for Back: the page the player was reading.
         navigation::mark(v, watch);
         let touring = watch.auto;
+        let cinema = watch.cinema;
+        let subject = requested.or_else(|| watch.story_person()).or_else(|| v.follow.then_some(v.selected));
         watch.stop_tour(v);
         watch.auto = false;
         watch.chronicle.open = false;
@@ -615,6 +655,11 @@ impl Screening {
         let begun = self.begin(told, feed, v, now, resume);
         if let Some(show) = &mut self.0 {
             show.touring = touring;
+            show.cinema = cinema;
+            if let Some(who) = subject.filter(|&who| show.told.involves(who)) {
+                show.channel = who;
+            }
+            show.find_next(feed);
         }
         begun
     }
@@ -628,11 +673,19 @@ impl Screening {
         }
         let said: Vec<&[sim_core::Line]> = scenes.iter().map(|take| take.event.said.as_slice()).collect();
         let script = Script::of(&told.story, &said);
+        let channel = self.0.as_ref().map(|old| old.channel)
+            .filter(|&who| told.involves(who)).unwrap_or(scenes[0].event.actor);
+        let cinema = self.0.as_ref().is_some_and(|old| old.cinema);
+        let continuing = self.0.is_some();
         self.0 = Some(Showing {
+            channel, cinema, next: None,
             told, scenes, missing, at: 0, since: now, seen: now, held: false, aside: None, parting: None, arrival: None,
             stays: vec![], framed: None, ended: false, script, opening: false, closing: false, seamless: false,
             lens: 0., dolly: None, resume, touring, tales,
         });
+        if continuing && let Some(show) = &mut self.0 {
+            show.find_next(feed);
+        }
         self.cut(feed, v, now);
         true
     }
@@ -860,46 +913,6 @@ impl Screening {
         }
     }
 
-    /// The story to show after this one: the next older one that was kept,
-    /// and round to the newest again.
-    pub(crate) fn another(&self, feed: &Feed) -> Option<Told> {
-        let show = self.0.as_ref()?;
-        let store = feed.takes.lock().ok()?;
-        let filmed = store.filmed();
-        // Two stories of a kind told from the same minutes in the same
-        // places are one film: the crowd turned back at the quay is told
-        // once per pair of them, and looks the same every time.
-        let shots = |t: &Told| -> Vec<(u64, usize)> {
-            t.cited.iter().filter_map(|&id| store.get(id)).map(|take| (take.event.time, take.event.room)).collect()
-        };
-        let mine = shots(&show.told);
-        let mut kept: Vec<(&Told, Vec<(u64, usize)>)> = vec![];
-        for told in show.tales.published().filter(|t| Self::filmed(t, &filmed)) {
-            let its = shots(told);
-            let same = told.category == show.told.category && told.opening == show.told.opening;
-            if !same && told.category == show.told.category && its == mine {
-                continue;
-            }
-            if !kept.iter().any(|(k, shots)| k.category == told.category && *shots == its) {
-                kept.push((told, its));
-            }
-        }
-        // A reel is mixed: two of a kind (two crowds turned back at two
-        // quays) are not shown back to back while anything else is left.
-        let mut left: Vec<&Told> = kept.into_iter().map(|(told, _)| told).collect();
-        let mut kept: Vec<&Told> = vec![];
-        while !left.is_empty() {
-            let last = kept.last().map(|told| told.category);
-            let at = left.iter().position(|told| Some(told.category) != last).unwrap_or(0);
-            kept.push(left.remove(at));
-        }
-        let here = kept
-            .iter()
-            .position(|k| k.category == show.told.category && k.opening == show.told.opening);
-        let next = here.map_or(0, |at| (at + 1) % kept.len().max(1));
-        kept.get(next).filter(|_| Some(next) != here).map(|told| (*told).clone())
-    }
-
     /// Hold the scene where it is, or let it go on.
     pub(crate) fn hold(&mut self) {
         if let Some(show) = &mut self.0 {
@@ -935,6 +948,7 @@ impl Screening {
         navigation::back(v, feed, watch);
         // Back never restarts the tour by itself; a showing only borrowed it.
         watch.auto = show.touring;
+        watch.cinema = show.cinema;
         if show.resume != 0 {
             let _ = feed.input.try_send(Cmd::Rate(show.resume));
         }

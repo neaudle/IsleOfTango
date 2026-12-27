@@ -2132,8 +2132,22 @@ fn watch_strip(
         .show(ctx, |ui| {
             // Who is on screen, large enough to read from across the room;
             // what is happening under it in lamp gold.
-            ui.add(egui::Label::new(RichText::new(subject).size(19.).color(theme::BRIGHT)).truncate())
-                .on_hover_text(subject);
+            let person = watch.story_person().or_else(|| (v.follow && v.ferry.is_none()).then_some(v.selected));
+            ui.horizontal(|ui| {
+                ui.colored_label(MINT, if feed.view.speed == 0 { "Tango TV  /  PAUSED" } else { "Tango TV  /  LIVE" });
+                if feed.view.seek.is_none() {
+                    screened::guide(ui, feed, v, watch, person);
+                    if watch.auto {
+                        if ui.key("Switch").on_hover_text("Another live story").clicked() {
+                            watch.next_story();
+                        }
+                    } else if ui.key("Switch").on_hover_text("Back to live stories").clicked() {
+                        watch.play_stories(v, feed);
+                    }
+                }
+                ui.add(egui::Label::new(RichText::new(subject).size(19.).color(theme::BRIGHT)).truncate())
+                    .on_hover_text(subject);
+            });
             if watch.subtitle().is_none() && !headline.is_empty() {
                 ui.label(theme::headline(headline));
             }
@@ -2141,7 +2155,6 @@ fn watch_strip(
             if let Some((_, line)) = pointing::latest(feed) {
                 ui.colored_label(MINT, line);
             }
-            let person = watch.story_person().or_else(|| v.follow.then_some(v.selected));
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
                     // One lit button: the thing worth doing now.
@@ -2192,6 +2205,11 @@ fn watch_strip(
                         .clicked()
                 {
                     v.rover.requested = true;
+                }
+                if watch.auto && feed.view.seek.is_none() && !v.join && v.reading_width == 0.
+                    && v.menu.is_none() && ui.key("Hide controls").clicked()
+                {
+                    watch.cinema = true;
                 }
                 if let Some(who) = person {
                     if ui.key("Meet them").on_hover_text("Open their page: who they are and what they are doing").clicked() {
@@ -2285,6 +2303,7 @@ fn story_opening_strip() {
     draw(vec![]);
     let strip = draw(vec![]);
     assert!((360. ..510.).contains(&strip[&line].y));
+    assert!(strip.contains_key("Replays") && strip.contains_key("Switch"));
     assert!(!strip.contains_key("Next story"));
     for (open, close) in [("Explore", "Hide controls"), ("Hide controls", "Explore")] {
         let pos = draw(vec![])[open];
@@ -2293,7 +2312,8 @@ fn story_opening_strip() {
                 pos, button: PointerButton::Primary, pressed, modifiers: default(),
             }]);
         }
-        assert!(draw(vec![]).contains_key(close));
+        let after = draw(vec![]);
+        assert!(after.contains_key(close), "{open} at {pos:?} should show {close}. {after:?}");
     }
     let pos = draw(vec![])["Drive delivery bot"];
     for pressed in [true, false] {
