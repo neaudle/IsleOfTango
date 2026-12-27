@@ -154,6 +154,7 @@ pub enum Cmd {
     SkipWalk(u32),
     /// Something the observer does with a rod (`sim_core::angling`).
     Rod(RodCmd),
+    RodPosition(Id, u64, Box<sim_core::angling::fight::Reel>),
     /// Something the observer does at the target range
     /// (`sim_core::target_range`).
     Range(RangeCmd),
@@ -2375,7 +2376,9 @@ impl Feed {
                 loop {
                     match rx.try_recv() {
                         Ok(c) => {
-                            dirty = true;
+                            // The player already sees the live rod. Publishing the whole
+                            // village for each movement of the reel would waste a frame.
+                            dirty |= !matches!(c, Cmd::RodPosition(..));
                             if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::WatchActivity(_)) {
                                 sample = Instant::now();
                                 base = sim.state().clock.now as f64 + fraction;
@@ -2491,6 +2494,10 @@ impl Feed {
                                         speed = w.speed(&sim);
                                     }
                                 }
+                                Cmd::RodPosition(i, seed, reel) => {
+                                    sim.rod_position(i, seed, *reel);
+                                    continue;
+                                }
                                 Cmd::Rod(rod) => {
                                     rod_note = None;
                                     match rod {
@@ -2499,7 +2506,7 @@ impl Feed {
                                                 sim.suggest_fishing(i).err().map(|why| (i, why));
                                         }
                                         RodCmd::Take(i) => {
-                                            rod_note = sim.take_rod(i).err().map(|why| (i, why));
+                                            rod_note = sim.take_rod_at(i, fraction as f32).err().map(|why| (i, why));
                                         }
                                         RodCmd::Drop(i) => {
                                             sim.drop_rod(i);

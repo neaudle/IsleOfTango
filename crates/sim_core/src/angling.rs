@@ -14,6 +14,8 @@
 //! ([`Sim::rod_play`]), and a fish lost that way is as lost as any other.
 //! Letting go, or not answering, hands the rod back.
 
+pub mod fight;
+use fight::Reel;
 use super::*;
 use crate::dialogue::Line;
 use geography::ground::Ground;
@@ -247,6 +249,8 @@ pub struct Angling {
     pub phase: Phase,
     /// What is on the hook, from the bite until it is landed or lost.
     pub fish: Option<Fish>,
+    #[serde(default)]
+    pub reel: Option<Reel>,
     /// How the last one got away, while that still shows.
     pub slip: Option<Slip>,
     /// When they mean to wind in.
@@ -684,6 +688,7 @@ impl Sim {
             stand,
             phase: Phase::Cast,
             fish: None,
+            reel: None,
             slip: None,
             until: now + length,
             casts: 1,
@@ -702,6 +707,9 @@ impl Sim {
 
     fn set_phase(&mut self, i: Id, mut g: Angling, phase: Phase, minutes: Minute) {
         g.phase = phase;
+        if phase != Phase::Reel {
+            g.reel = None;
+        }
         let room = self.get(i).room;
         self.start(i, Wait, room, minutes);
         self.edit(i).angling = Some(g);
@@ -768,7 +776,7 @@ impl Sim {
                 let roll = (draw(self.s.seed, i, now + 70927) % 100) as u32;
                 let skill = self.rod_skill(i) + self.steady_bonus();
                 if roll < skill.saturating_sub(u32::from(fish.fight) / 6) {
-                    self.hook(i, g);
+                    self.hook(i, g, 1. - roll as f32 / skill as f32);
                 } else {
                     let slip = if roll % 2 == 0 { Slip::Early } else { Slip::Late };
                     self.lose(i, g, slip, false);
@@ -783,18 +791,14 @@ impl Sim {
                 if g.held {
                     self.rod_back(i, &mut g);
                 }
-                let fish = g.fish.expect("a fish on the line");
-                let roll = (draw(self.s.seed, i, now + 70937) % 100) as u32;
-                let skill = self.rod_skill(i) + self.steady_bonus();
-                if roll < (skill + 36).saturating_sub(u32::from(fish.fight) * 2 / 3) {
-                    self.land(i, g, false);
-                } else {
-                    let slip = if fish.fight >= 45 || roll % 3 == 0 {
-                        Slip::Snapped
-                    } else {
-                        Slip::Slack
-                    };
-                    self.lose(i, g, slip, false);
+                let mut reel = g.reel.unwrap_or_else(|| self.start_reel(i, &g, 0.5));
+                let result = reel.fish_for(1.);
+                g.reel = Some(reel);
+                match result {
+                    Some(Play::Landed) => self.land(i, g, false),
+                    Some(Play::Lost(slip)) => self.lose(i, g, slip, false),
+                    None => self.set_phase(i, g, Phase::Reel, 1),
+                    _ => unreachable!("a fight cannot strike"),
                 }
             }
             Phase::Landed | Phase::Lost => {
@@ -820,10 +824,29 @@ impl Sim {
         true
     }
 
-    fn hook(&mut self, i: Id, mut g: Angling) {
-        let fish = g.fish.expect("a fish to hook");
+    fn start_reel(&self, i: Id, g: &Angling, set: f32) -> Reel {
+        let kelp = fight::kelp_side(g.stand);
+        let mut reel = Reel::new(&g.fish.expect("a fish to hook"), kelp, set);
+        reel.side = kelp * f32::from(g.aim) / 100.;
+        reel.resident(self.rod_skill(i) + self.steady_bonus());
+        reel
+    }
+
+    fn hook(&mut self, i: Id, mut g: Angling, set: f32) {
         g.waited = 0;
-        self.set_phase(i, g, Phase::Reel, 1 + Minute::from(fish.fight) / 30);
+        g.reel = Some(self.start_reel(i, &g, set));
+        self.set_phase(i, g, Phase::Reel, 1);
+    }
+
+    /// Keep a live fight on the island for any way the player leaves.
+    pub fn rod_position(&mut self, i: Id, seed: u64, mut reel: Reel) {
+        if self.rod_hand != Some(i) { return; }
+        reel.resident(self.rod_skill(i) + self.steady_bonus());
+        if let Some(g) = &mut self.edit(i).angling
+            && g.phase == Phase::Reel && g.fish.is_some_and(|f| f.seed == seed)
+        {
+            g.reel = Some(reel);
+        }
     }
 
     /// Someone else on the bank or the harbor front, awake and at leisure
@@ -877,6 +900,20 @@ impl Sim {
             detail.push_str(", the biggest they have ever landed");
         }
         detail.push('.');
+        let close_call = match g.reel {
+            Some(r) if r.caught_in_weed && !r.in_kelp() => Some((
+                " The line came free of the kelp just in time.",
+                "For a minute there I was bringing in the whole kelp bed.",
+            )),
+            Some(r) if r.turns >= 2 => Some((
+                " Twice the fish ran and twice the rod turned it back.",
+                "That second run nearly had me.",
+            )),
+            _ => None,
+        };
+        if let Some((story, _)) = close_call {
+            detail.push_str(story);
+        }
         let watcher = self.onlooker(i);
         let notable = fish.big() || record || maiden;
         let event = self.log(
@@ -890,9 +927,10 @@ impl Sim {
         );
         let mut said = vec![Line {
             who: i,
-            text: self
-                .pick(i, 70949, if fish.big() { &LANDED_BIG } else { &LANDED })
-                .to_string(),
+            text: close_call.map_or_else(
+                || self.pick(i, 70949, if fish.big() { &LANDED_BIG } else { &LANDED }),
+                |(_, line)| line,
+            ).to_string(),
         }];
         if let Some(j) = watcher.filter(|_| notable) {
             said.push(Line { who: j, text: self.pick(j, 70951, &CHEER).to_string() });
@@ -936,6 +974,11 @@ impl Sim {
         g.slip = Some(slip);
         g.snapped += u8::from(slip == Slip::Snapped);
         self.edit(i).rod.lost += u32::from(felt);
+        let ending = if slip == Slip::Snapped && g.reel.is_some_and(|r| r.in_kelp()) {
+            "lost the line in the kelp"
+        } else {
+            slip.tail()
+        };
         // A missed nibble is fishing. A good fish felt on the line and lost
         // is something to tell.
         if felt && fish.big() {
@@ -949,7 +992,7 @@ impl Sim {
                 format!(
                     "{name} had {} on beside Reach Harbor and {}.",
                     fish.words(),
-                    slip.tail()
+                    ending
                 ),
                 Payload::Fishing,
                 vec![g.event],
@@ -964,7 +1007,7 @@ impl Sim {
             self.remember(
                 i,
                 event,
-                format!("I lost {} off the shore. I {}.", fish.words(), slip.tail()),
+                format!("I lost {} off the shore. I {}.", fish.words(), ending),
             );
             let a = self.edit(i);
             a.mood = (a.mood - 6).max(0);
@@ -980,7 +1023,7 @@ impl Sim {
                 None,
                 format!(
                     "{name} had a fish on beside Reach Harbor and {}.",
-                    slip.tail()
+                    ending
                 ),
                 Payload::Fishing,
                 vec![g.event],
@@ -1179,6 +1222,10 @@ impl Sim {
     /// The observer takes the rod of someone who is fishing. One rod at a
     /// time: taking another lets go of the first.
     pub fn take_rod(&mut self, i: Id) -> Result<(), String> {
+        self.take_rod_at(i, 0.)
+    }
+
+    pub fn take_rod_at(&mut self, i: Id, fraction: f32) -> Result<(), String> {
         if let Some(why) = self.rod_block(i) {
             return Err(why);
         }
@@ -1187,6 +1234,9 @@ impl Sim {
         }
         self.rod_hand = Some(i);
         if let Some(g) = &mut self.edit(i).angling {
+            if !g.held && let Some(reel) = &mut g.reel {
+                reel.intercept(fraction);
+            }
             g.held = true;
             g.waited = 0;
         }
@@ -1248,7 +1298,7 @@ impl Sim {
             return Err("The rod is back in their own hands.".into());
         };
         match (g.phase, play) {
-            (Phase::Bite, Play::Hooked) => self.hook(i, g),
+            (Phase::Bite, Play::Hooked) => self.hook(i, g, 0.5),
             (Phase::Bite, Play::Missed(slip @ (Slip::Early | Slip::Late))) => {
                 self.lose(i, g, slip, true)
             }
@@ -1384,6 +1434,48 @@ mod tests {
     /// The observer's hand: a strike, then a landing, puts the fish the
     /// water gave into the resident's own creel; not answering hands the
     /// rod back.
+    #[test]
+    fn share_a_live_fight() {
+        let mut sim = Sim::new(42, crate::VILLAGE);
+        let i = loop {
+            let now = sim.s.clock.now;
+            assert!(now < 8 * 1440);
+            sim.advance(now + 1);
+            if let Some(i) = sim.anglers().into_iter().find(|&i| {
+                sim.get(i).angling.is_some_and(|g| g.reel.is_some_and(|r| r.t >= 2.))
+            }) {
+                break i;
+            }
+        };
+        let current = |sim: &Sim| sim.get(i).angling.unwrap();
+        let fish = current(&sim).fish.unwrap();
+        let mut seen = current(&sim).reel.unwrap();
+        assert_eq!(seen.fish_for(0.5), None);
+        sim.take_rod_at(i, 0.5).unwrap();
+        let mut hand = current(&sim).reel.unwrap();
+        assert_eq!((hand.t, hand.line, hand.tension), (seen.t, seen.line, seen.tension));
+        println!("{} takes over {:?} at {:.2}s, line {:.2}", sim.name(i), fish, hand.t, hand.line);
+        for _ in 0..6 {
+            assert_eq!(hand.step(1. / 30., true, -0.5), None);
+        }
+        sim.rod_position(i, fish.seed, hand);
+        sim.drop_rod(i);
+        assert_eq!(current(&sim).reel.unwrap().line, hand.line);
+        for _ in 0..60 {
+            sim.advance(sim.s.clock.now + 1);
+            let g = current(&sim);
+            println!("{:?} {:?}", g.phase, g.reel.map(|r| (r.t, r.line, r.tension, r.side)));
+            assert_eq!(g.fish, Some(fish));
+            if g.phase != Phase::Reel {
+                assert!(matches!(g.phase, Phase::Landed | Phase::Lost));
+                assert!(g.reel.is_none());
+                assert_eq!(sim.get(i).creel.contains(&fish), g.phase == Phase::Landed);
+                return;
+            }
+        }
+        panic!("resident never finished the fight");
+    }
+
     #[test]
     fn hand() {
         let mut sim = Sim::new(42, crate::ISLAND);

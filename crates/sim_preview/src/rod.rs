@@ -15,15 +15,7 @@ use crate::{
     terrain, water,
 };
 
-/// One small splitmix step: the fish's own seed decides when it nibbles,
-/// takes and runs, so the same fish plays the same for anyone.
-fn roll(seed: &mut u64) -> f32 {
-    *seed = seed.wrapping_add(0x9e3779b97f4a7c15);
-    let mut x = *seed;
-    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
-    ((x ^ (x >> 31)) >> 40) as f32 / (1u64 << 24) as f32
-}
+use sim_core::angling::fight::{Reel, Move, roll, kelp_side, TURN_WINDOW, SLACK, KELP_LINE, LIFT};
 
 /// The bite: the float twitches at a nibble or two, then goes under.
 /// Strike while it is under. Sooner pulls the bait away; later, it is gone.
@@ -98,80 +90,6 @@ impl Strike {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Move {
-    Dart,
-    Dive,
-    Leap,
-}
-
-impl Move {
-    fn of(kind: Kind) -> Self {
-        match kind {
-            Kind::Char => Self::Leap,
-            Kind::Cod | Kind::Flounder | Kind::Sculpin => Self::Dive,
-            Kind::Greenling | Kind::Rockfish => Self::Dart,
-        }
-    }
-}
-
-/// The fight. One hand cranks, the other leans the rod.
-///
-/// A hooked fish runs out and to one side. Cranking against a run strains
-/// the line; letting go gives it line and lets it go where it likes.
-/// Leaning the rod against the run turns the fish: it takes less line,
-/// stays out of the kelp and tires sooner. Between runs a tight line
-/// leads the fish wherever the rod leans.
-#[derive(Clone, Debug)]
-pub struct Reel {
-    pub t: f32,
-    /// Line off the spool, in fractions of the cast.
-    pub line: f32,
-    /// Part of that line lying loose between rod and fish.
-    belly: f32,
-    pub tension: f32,
-    slack: f32,
-    fight: f32,
-    movement: Move,
-    seed: u64,
-    start: f32,
-    end: f32,
-    runs: u32,
-    end_of_last_run: f32,
-    last_heading: f32,
-    // Sustained sideways pressure while giving line can break a run early.
-    pressure: f32,
-    turned: bool,
-    /// Where the fish is across the water, -1 to 1 along the bank.
-    pub side: f32,
-    /// Which way this run goes.
-    heading: f32,
-    /// 1 fresh, 0 spent.
-    pub stamina: f32,
-    /// Where the rod leans, -1 to 1.
-    pub lean: f32,
-    /// The side the kelp bed lies on.
-    kelp: f32,
-    /// Seconds the line has been in the kelp.
-    fouled: f32,
-    /// How well the hook was set, 0 to 1.
-    set: f32,
-    /// The strain never went into the red and the kelp never had it.
-    clean: bool,
-}
-
-const TURN_WINDOW: f32 = 0.85;
-const TELL: f32 = 0.55;
-const SLACK: f32 = 0.1;
-/// Past this the fish is in the weed.
-const KELP: f32 = 0.8;
-/// Close to the bank the bed thins out.
-const KELP_LINE: f32 = 0.25;
-/// Seconds in the kelp before the line is wound round a stalk for good.
-const FOUL: f32 = 2.6;
-const LIFT: f32 = 0.2;
-const SPENT: f32 = 0.15;
-
 /// What to do just now, in words and as a lean along the bank.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cue {
@@ -190,144 +108,13 @@ impl Cue {
     }
 }
 
-impl Reel {
-    /// `kelp` is the side of the bed, `set` how cleanly the strike went in.
-    pub fn new(fish: &Fish, kelp: f32, set: f32) -> Self {
-        let mut reel = Reel {
-            t: 0.,
-            line: 1.,
-            belly: 0.,
-            tension: 0.25,
-            slack: 0.,
-            fight: f32::from(fish.fight) / 100.,
-            movement: Move::of(fish.kind),
-            seed: fish.seed ^ 0x7ee1,
-            start: 0.,
-            end: 1.4,
-            runs: 0,
-            end_of_last_run: 0.,
-            last_heading: 0.,
-            pressure: 0.,
-            turned: false,
-            side: 0.,
-            heading: -kelp.signum(),
-            stamina: 1.,
-            lean: 0.,
-            kelp: kelp.signum(),
-            fouled: 0.,
-            set: set.clamp(0., 1.),
-            clean: true,
-        };
-        reel.next_run();
-        reel
-    }
+trait Guidance {
+    fn set_words(&self) -> Option<(&'static str, egui::Color32)>;
+    fn cue(&self, reeling: bool) -> Cue;
+}
 
-    fn next_run(&mut self) {
-        let (rest, duration) = match self.movement {
-            Move::Dart => (1.2, 0.65),
-            Move::Dive => (1.8, 1.25),
-            Move::Leap => (1.5, 0.9),
-        };
-        self.start = self.end + rest + roll(&mut self.seed) * 2.;
-        self.end = self.start + duration + roll(&mut self.seed) * 0.6 * self.fight;
-        let pick = roll(&mut self.seed);
-        self.heading = match self.movement {
-            // Bottom fish know where the weed is.
-            Move::Dive if pick < 0.8 => self.kelp,
-            Move::Dive => -self.kelp,
-            // A darting fish zigzags.
-            Move::Dart if pick < 0.75 => -self.heading,
-            _ => self.heading,
-        };
-        if self.spent() {
-            // Nothing left: it comes in on its side.
-            self.start += 600.;
-            self.end += 600.;
-        }
-    }
-
-    fn running(&self) -> bool {
-        self.t >= self.start
-    }
-
-    fn turning(&self) -> bool {
-        self.distance() > LIFT && (self.start - TELL..self.start).contains(&self.t)
-    }
-
-    /// A run that goes somewhere along the bank. A jump comes straight in.
-    fn lateral(&self) -> bool {
-        self.movement != Move::Leap
-    }
-
-    /// How far the fish has turned away to run, 0 to 1.
-    pub fn bolt(&self) -> f32 {
-        if self.running() {
-            1.
-        } else if self.turning() {
-            (self.t - (self.start - TELL)) / TELL
-        } else if self.runs > 0 {
-            (1. - (self.t - self.end_of_last_run) / 0.35).clamp(0., 1.)
-        } else {
-            0.
-        }
-    }
-
-    /// Which way the fish is going, or about to go, along the bank.
-    pub fn heading(&self) -> f32 {
-        if self.lateral() { self.heading } else { 0. }
-    }
-
-    fn progress(&self) -> f32 {
-        ((self.t - self.start) / (self.end - self.start)).clamp(0., 1.)
-    }
-
-    // The first break for open water is the strongest. Later runs still
-    // threaten the line but cost less ground, and a fish that has been
-    // made to work for its line has less to give.
-    fn strength(&self) -> f32 {
-        self.fight * (0.3 + 0.7 * self.stamina) / (1. + 0.3 * self.runs as f32)
-    }
-
-    fn on_turn(&self) -> bool {
-        self.turned && self.runs > 0 && self.t - self.end_of_last_run < TURN_WINDOW
-    }
-
-    fn recovering(&self) -> bool {
-        self.runs > 0 && self.t - self.end_of_last_run < 1.15
-    }
-
-    pub fn spent(&self) -> bool {
-        self.stamina < SPENT
-    }
-
-    fn distance(&self) -> f32 {
-        self.line - self.belly
-    }
-
-    // A turned fish carries its speed back toward the rod. Even an
-    // unopposed dart sometimes doubles back instead of settling.
-    fn returning(&self) -> bool {
-        self.on_turn()
-            || (self.movement == Move::Dart
-                && self.runs > 0
-                && self.seed & 1 == 0
-                && self.t - self.end_of_last_run < 0.65)
-    }
-
-    pub fn in_kelp(&self) -> bool {
-        self.side * self.kelp > KELP && self.distance() > KELP_LINE
-    }
-
-    /// How close the line is to being wound into the kelp, 0 to 1.
-    pub fn fouling(&self) -> f32 {
-        (self.fouled / FOUL).clamp(0., 1.)
-    }
-
-    pub fn clean(&self) -> bool {
-        self.clean
-    }
-
-    pub fn set_words(&self) -> Option<(&'static str, egui::Color32)> {
+impl Guidance for Reel {
+    fn set_words(&self) -> Option<(&'static str, egui::Color32)> {
         if self.t > 1.6 {
             None
         } else if self.set > 0.66 {
@@ -381,161 +168,6 @@ impl Reel {
         };
         Cue { text, color, lean: against }
     }
-
-    fn grace(&self) -> f32 {
-        (2.6 - 1.2 * self.fight) * (0.7 + 0.6 * self.set)
-    }
-
-    /// How close the hook is to shaking loose, 0 to 1.
-    pub fn loosening(&self) -> f32 {
-        (self.slack / self.grace()).clamp(0., 1.)
-    }
-
-    pub fn step(&mut self, dt: f32, reeling: bool, lean: f32) -> Option<Play> {
-        // The last fifth is a lift over shingle. Don't start another
-        // dash once the fish is hanging from the rod.
-        if !self.running() && self.distance() <= LIFT {
-            self.start += dt;
-            self.end += dt;
-        }
-        self.t += dt;
-        self.lean = lean.clamp(-1., 1.);
-        // Give line and brace against the pull. The fish pivots around the
-        // hook once it has worked against the rod for long enough. Slack,
-        // cranking or leaning with it lets it straighten out again.
-        let mut turned = false;
-        if self.running() && self.lateral() && self.t < self.end {
-            let brace = (-self.lean * self.heading).max(0.);
-            let purchase = ((self.tension - SLACK) / 0.2).clamp(0., 1.);
-            if !reeling && brace > 0.45 && !self.in_kelp() {
-                self.pressure += dt * brace * purchase;
-            } else {
-                self.pressure = (self.pressure - dt * 2.).max(0.);
-            }
-            if self.pressure >= 0.18 + 0.22 * self.strength() {
-                turned = true;
-                self.end = self.t;
-                self.stamina = (self.stamina - 0.18).max(0.);
-            }
-        }
-        if self.t >= self.end {
-            self.last_heading = self.heading();
-            self.turned = turned;
-            self.pressure = 0.;
-            self.end_of_last_run = self.end;
-            self.runs += 1;
-            self.next_run();
-        }
-        let f = self.strength();
-        let running = self.running();
-        let lateral = running && self.lateral();
-        // 1 with the rod hard against the run, -1 following it.
-        let against = if lateral { -self.lean * self.heading } else { 0. };
-        let turn = against.max(0.);
-        let tight = ((self.tension - SLACK) / 0.3).clamp(0., 1.);
-        // A burst of speed as the fish straightens out, then a glide.
-        // Keeping the crank down brakes the run at the cost of strain.
-        let surge = (self.progress() * std::f32::consts::PI).sin().max(0.);
-        let drag = (0.035 + 0.25 * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
-        let reel_in = if self.spent() { -0.3 } else { -0.16 * (1.1 - 0.4 * f) };
-        let (rate, mut tension) = match (running, self.movement, reeling) {
-            // A jumping char comes toward the bank. Pick up line before it splashes down.
-            (true, Move::Leap, true) => (-0.25, 0.04),
-            (true, Move::Leap, false) => (0., -0.95),
-            (true, _, true) => (drag * 0.23, 0.1 + 1.02 * f),
-            // Side strain holds the line tight without the crank.
-            (true, _, false) => (drag, -0.3 + 0.24 * against),
-            (false, _, true) if self.on_turn() => (-0.38, 0.04),
-            (false, _, true) if self.recovering() => (-0.24, 0.12),
-            (false, _, true) => (reel_in, 0.06 + 0.3 * f),
-            (false, _, false) => (0.008, -0.55),
-        };
-        let mut change = rate * dt;
-        let fouled = self.in_kelp();
-        // Separate what the spool takes up from what the fish swims.
-        // A late hand has to wind the loop off the surface before it
-        // can lead the fish again. A new run can pull it straight too.
-        let jump = running && self.movement == Move::Leap;
-        let inward = if jump {
-            0.22
-        } else if self.returning() {
-            let age = self.t - self.end_of_last_run;
-            (if self.on_turn() { 0.31 } else { 0.24 }) * (age * 5.).min(1.)
-        } else {
-            0.
-        };
-        if !fouled && (inward > 0. || self.belly > 0.) {
-            let old = self.belly;
-            // Don't swim onto dry land. Only the angler can lift a catch.
-            let swim = (inward * dt).min((self.distance() - LIFT).max(0.));
-            if reeling && old > 0. {
-                change = change.min(-0.46 * dt);
-            }
-            let wound = (-change).max(0.);
-            let payout = if running && !jump { drag * dt } else { 0. };
-            self.belly = (old + swim - wound - payout).max(0.);
-            if old > 0. {
-                // Outward motion first uses loose line, then pays out.
-                change = (payout - old).max(0.) - wound;
-            }
-            if self.belly > 0. {
-                tension = -1.8;
-            } else if old > 0. {
-                tension = 0.65;
-            }
-        }
-        if fouled {
-            self.fouled += dt;
-            self.clean = false;
-            if reeling {
-                // Nothing comes through the weed, and the stalks saw at the line.
-                change = change.max(0.);
-                tension = tension.max(0.4);
-            }
-        } else {
-            self.fouled = (self.fouled - dt * 0.4).max(0.);
-        }
-        // Where the fish goes along the bank.
-        let across = if lateral {
-            self.heading * (0.28 + 0.3 * f) * (0.3 + surge) * (1. - 0.8 * turn * tight.max(0.35))
-                * if against < 0. { 1.25 } else { 1. }
-        } else if running {
-            0.
-        } else {
-            // A tight line leads a resting fish; a slack one leads nothing.
-            self.lean * 0.45 * tight.max(if fouled { 0.6 } else { 0.15 })
-        };
-        self.side = (self.side + across * dt).clamp(-1., 1.);
-        // Work done against the rod is what tires it.
-        let work = if running { 0.1 + 0.32 * turn } else if reeling { 0.05 } else { 0.01 };
-        self.stamina = (self.stamina - dt * work * tight / (0.5 + 1.5 * self.fight)).max(0.);
-        self.line = (self.line + change).min(1.);
-        // Once the loop closes the rod loads quickly again.
-        if reeling && self.belly == 0. && self.tension < SLACK {
-            tension = tension.max(0.85);
-        }
-        self.tension = (self.tension + tension * dt).max(0.);
-        if self.belly > 0. {
-            self.tension = self.tension.min((0.65 - 14. * self.belly).max(0.));
-        }
-        if self.tension > 0.8 {
-            self.clean = false;
-        }
-        if self.tension < SLACK {
-            self.slack += dt * if running && !reeling { 2. } else { 1. };
-        } else {
-            self.slack = (self.slack - dt * 0.5).max(0.);
-        }
-        if self.tension >= 1. || self.fouled > FOUL {
-            Some(Play::Lost(Slip::Snapped))
-        } else if self.slack > self.grace() {
-            Some(Play::Lost(Slip::Slack))
-        } else if self.line <= 0. {
-            Some(Play::Landed)
-        } else {
-            None
-        }
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -562,11 +194,6 @@ pub(crate) struct Game {
     mouse: bool,
     /// A word about the hook, shown beside the fish.
     note: Option<(&'static str, egui::Color32)>,
-}
-
-/// The kelp lies east of one stand and west of the next.
-fn kelp_side(stand: u8) -> f32 {
-    if stand % 2 == 0 { 1. } else { -1. }
 }
 
 /// Half the width of water a hooked fish can range over, in metres.
@@ -940,10 +567,11 @@ fn play(
         note: None,
     };
     let kelp = kelp_side(g.stand);
-    let hooked = |set| Stage::Reel(Reel {
-        side: cast_side(g),
-        ..Reel::new(&fish, kelp, set)
-    });
+    let hooked = |set| {
+        let mut reel = Reel::new(&fish, kelp, set);
+        reel.side = cast_side(g);
+        Stage::Reel(reel)
+    };
     let mut game = match kept.take() {
         Some(game)
             if game.who == i
@@ -961,7 +589,7 @@ fn play(
             mouse: game.mouse,
             ..fresh(hooked(game.set), game.set)
         },
-        _ => fresh(hooked(0.5), 0.5),
+        _ => fresh(g.reel.map(Stage::Reel).unwrap_or_else(|| hooked(0.5)), 0.5),
     };
     let keys = !ctx.wants_keyboard_input();
     let hand = water_hand(ctx, screen);
@@ -1012,6 +640,9 @@ fn play(
             // A rod swings over, it does not teleport.
             let lean = r.lean + (wanted - r.lean).clamp(-dt * 5., dt * 5.);
             let outcome = r.step(dt, down, lean);
+            if outcome.is_none() && game.sent.is_none() && dt > 0. {
+                let _ = feed.input.try_send(Cmd::RodPosition(i, fish.seed, Box::new(*r)));
+            }
             let cue = r.cue(down);
             hint = (down, aside);
             game.note = if r.loosening() > 0.5 {
@@ -1091,6 +722,14 @@ pub fn watching(name: &str, g: &Angling) -> String {
         (Phase::Cast, _) => format!("{n} is casting out from the bank."),
         (Phase::Wait, _) => format!("{n} is watching the float."),
         (Phase::Bite, _) => format!("{n}'s float is going under!"),
+        (Phase::Reel, _) if g.reel.is_some_and(|r| r.in_kelp()) =>
+            format!("{n} is trying to pull the line free of the kelp."),
+        (Phase::Reel, _) if g.reel.is_some_and(|r| r.belly > 0.) =>
+            format!("It's swimming straight at {n}. The line is loose!"),
+        (Phase::Reel, _) if g.reel.is_some_and(|r| r.on_turn()) =>
+            format!("{n} turned it! It's coming in."),
+        (Phase::Reel, _) if g.reel.is_some_and(|r| r.running() && r.lateral()) =>
+            format!("The fish is taking line from {n}."),
         (Phase::Reel, Some(fish)) if fish.big() => format!("{n} has something heavy on."),
         (Phase::Reel, _) => format!("{n} has a fish on and is reeling it in."),
         (Phase::Landed, Some(fish)) => format!("{n} has landed {}.", fish.words()),
@@ -1553,6 +1192,7 @@ fn blank(hand: Vec3, flat: Vec3, lean: f32, load: f32, size: f32) -> [Vec3; SECT
 
 #[derive(Clone, Copy)]
 struct Rig {
+    fight: Option<Reel>,
     rod: [Vec3; SECTIONS + 1],
     line: [Vec3; SECTIONS + 1],
     float: Vec3,
@@ -1578,9 +1218,17 @@ fn tackle(
     let hand = foot + (Vec3::Y * 1.05 + flat * 0.32) * size;
     let side = flat.cross(Vec3::Y);
     let target = out + side * REACH * cast_side(g);
+    let resident = if !g.held && g.phase == Phase::Reel {
+        g.reel.map(|mut reel| {
+            reel.fish_for(t);
+            Stage::Reel(reel)
+        })
+    } else {
+        None
+    };
     let stage = game
         .filter(|game| g.held && g.fish.is_some_and(|f| f.seed == game.seed))
-        .map(|game| &game.stage);
+        .map(|game| &game.stage).or(resident.as_ref());
     let mut tension = 0.;
     let mut fish = None;
     let mut splash = None;
@@ -1779,6 +1427,7 @@ fn tackle(
         })
     });
     Rig {
+        fight: fight.copied(),
         rod,
         line,
         float,
@@ -1833,20 +1482,14 @@ pub fn update(
             fish,
             kelp,
             splash,
+            ref fight,
         } = rig;
-        let fight = view
-            .rod_game
-            .as_ref()
-            .filter(|game| g.held && g.fish.is_some_and(|f| f.seed == game.seed))
-            .and_then(|game| match &game.stage {
-                Stage::Reel(r) if g.phase == Phase::Reel => Some(r),
-                _ => None,
-            });
+        let fight = fight.as_ref();
         // Life size again by the time it is lifted out beside the angler.
         let show = match fight {
-            Some(r) => 1. + (FIGHT_SIZE - 1.) * crate::style::fade(0.08, 0.45, r.distance()),
+            Some(r) if g.held => 1. + (FIGHT_SIZE - 1.) * crate::style::fade(0.08, 0.45, r.distance()),
             None if g.held => FIGHT_SIZE,
-            None => show,
+            _ => show,
         };
         let splash = piece.emission(splash);
         let shown = match piece.part {
