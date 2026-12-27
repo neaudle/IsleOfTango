@@ -4,7 +4,9 @@ Somewhere in the northern Pacific Ocean, a little island gets on with its life. 
 
 It's a game and an experiment in making a game with AI. The devlog follows both, including all the bad ideas.
 
-[**How to run**](HOWTORUN.md) · [Gameplay guide](GAMEPLAY.md)
+[**How to run**](HOWTORUN.md)
+
+README.md is maintained by Noodle and Teko only. Workers must not edit it or append gameplay features to it unless explicitly instructed by Noodle or Teko.
 
 ## What we've learned so far
 
