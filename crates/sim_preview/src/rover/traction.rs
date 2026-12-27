@@ -127,6 +127,16 @@ impl Rover {
         let height = |x, z| ground(feed, self.pos + yaw * Vec3::new(x, 0., z)).y;
         let (lf, rf) = (height(-TRACK, -AXLE), height(TRACK, -AXLE));
         let (lb, rb) = (height(-TRACK, AXLE), height(TRACK, AXLE));
+        // The weight at the claw compresses the springs on that side.
+        // Use the horizontal lever arm in the wheel frame, even on a slope.
+        let fraction = if self.hand.weighted() {
+            if feed.view.rover_meal.is_some() { 1. / knock::LOAD } else { 1. }
+        } else {
+            self.hand.hoisted / knock::LOAD
+        };
+        let lever = yaw.inverse() * (self.claw() - self.seat());
+        let pitch = (0.012 * lever.z / AXLE.powi(2)).clamp(-0.055, 0.055);
+        let roll = (-0.012 * lever.x / TRACK.powi(2)).clamp(-0.055, 0.055);
         let s = &mut self.springs;
         let (mut pick_up, mut side) = (0., 0.);
         match s.last {
@@ -173,7 +183,7 @@ impl Rover {
             }
         }
         let push = Vec3::new(SQUAT * pick_up, -SWAY * side, 0.);
-        let rest = Vec3::new(0., 0., -load);
+        let rest = Vec3::new(pitch * fraction, roll * fraction, -load);
         let steps = (dt * 240.).ceil().max(1.) as u32;
         let h = dt / steps as f32;
         // The aerial is left behind by whatever the bot does: back as it

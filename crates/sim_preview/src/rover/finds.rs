@@ -413,7 +413,7 @@ impl Rover {
                 self.set_velocity(Vec3::ZERO);
                 let tray = self.tray() + self.body * Vec3::Y * (half_height(fit) - 0.1);
                 let (from, to) = if home { (tray, at) } else { (at, tray) };
-                if !motion.step(self, from, to, dt) {
+                if !motion.step(self, from, to, knock::LOAD, dt) {
                     Some((Place::Heaving(at, home, rot, motion), 0.))
                 } else if home {
                     if !self.shelve(feed, fit) { return; }

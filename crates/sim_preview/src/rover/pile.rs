@@ -280,7 +280,7 @@ impl Rover {
         if let Some(mut lift) = self.pile.lift {
             let bay = self.depot_pad + Vec3::Y * 0.28;
             let top = self.pile_at(feed, self.pile_up(feed));
-            if lift.step(self, bay, top, dt) {
+            if lift.step(self, bay, top, knock::LOAD, dt) {
                 if feed.input.try_send(Cmd::RoverPile(f.salt_stops[self.stop].station)).is_ok() {
                     self.pile.lift = None;
                     self.pile.asked = 2.;
@@ -291,7 +291,7 @@ impl Rover {
         }
         if let Some((at, rot, mut lift)) = self.pile.back {
             let top = self.pile_at(feed, self.pile_up(feed));
-            self.pile.back = (!lift.step(self, at, top, dt)).then_some((at, rot, lift));
+            self.pile.back = (!lift.step(self, at, top, knock::LOAD, dt)).then_some((at, rot, lift));
         }
         self.pile_ride(feed, dt);
         self.pile_fall(feed, dt);

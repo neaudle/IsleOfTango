@@ -452,7 +452,8 @@ impl Rover {
             self.hand.shut = false;
         } else if let Some(mut lift) = self.lift.take() {
             let (from, to) = self.transfer_points(feed, lift.unload);
-            if lift.motion.step(self, from, to, dt) {
+            let kg = if feed.view.rover_meal.is_some() { 1. } else { knock::LOAD };
+            if lift.motion.step(self, from, to, kg, dt) {
                 self.set_down(feed, lift.unload, to);
             } else {
                 self.lift = Some(lift);
@@ -500,7 +501,7 @@ impl Rover {
             self.chase_view(feed, driven, dt)
         } else {
             let turn = self.body * Quat::from_rotation_y(self.cam.look.x);
-            Transform::from_translation(self.seat() + self.body * Vec3::new(0., 1.02, -0.36))
+            Transform::from_translation(self.seat() + self.body * Vec3::new(0.19, 1.02, -0.36))
                 .looking_to(turn * Vec3::NEG_Z - Vec3::Y * (0.18 + self.cam.look.y * 0.5), Vec3::Y)
         }
     }
@@ -617,6 +618,8 @@ pub enum Part {
     Coil(Vec3),
     Damper(Vec3),
     Rod(Vec3),
+    Pedestal,
+    Pivot,
     Link(bool),
     Joint,
     Claw(f32),
@@ -806,6 +809,8 @@ pub fn build(
             Vec3::new(0.095, 0.095, 0.04),
         );
     }
+    spawn(Pedestal, &link, &alloy, Vec3::splat(0.105));
+    spawn(Pivot, &joint, &plain, Vec3::splat(0.155));
     spawn(Link(false), &link, &orange, Vec3::splat(0.09));
     spawn(Link(true), &link, &cream, Vec3::splat(0.075));
     spawn(Joint, &joint, &plain, Vec3::splat(0.13));
@@ -1167,7 +1172,13 @@ pub fn draw(
     let apt = r.find_in_jaws(&feed) || r.drop_spot(&feed).is_some()
         || r.cargo_free(&feed).is_some_and(|(at, _)| at.distance(grip) < hand::GRAB);
     let shoulder = local(hand::SHOULDER);
-    let elbow = local(hand::clearance::elbow(r.to_local(grip)));
+    let load_top = if r.pile_aboard(&feed) > 0 {
+        0.96 + r.pile_height(&feed) + r.shift.y
+    } else {
+        0.72
+    };
+    let (pivot, elbow) = hand::clearance::joints(r.to_local(grip), load_top);
+    let (pivot, elbow) = (local(pivot), local(elbow));
     let mut fish_pin = false;
     let mut kelp_pin = false;
     for favor in &feed.view.rover_favors {
@@ -1384,9 +1395,14 @@ pub fn draw(
                     r.pos
                 }
             },
+            Pivot => pivot,
+            Pedestal => {
+                t.scale.y = shoulder.distance(pivot);
+                shoulder.lerp(pivot, 0.5)
+            }
             Joint => elbow,
             Link(upper) => {
-                let end = if upper { grip } else { shoulder };
+                let end = if upper { grip } else { pivot };
                 t.scale.y = end.distance(elbow);
                 t.rotation = Quat::from_rotation_arc(Vec3::Y, (end - elbow).normalize());
                 elbow.lerp(end, 0.5)

@@ -65,6 +65,8 @@ pub(super) struct Hand {
     stroke: f32,
     /// Extra height above the bare tray occupied by stacked cargo.
     stack: f32,
+    /// Payload supported by the automatic hoist this frame, in kg.
+    pub(super) hoisted: f32,
     tip: Vec3,
     vel: Vec3,
     /// The claw in the world last frame, and how fast it is travelling.
@@ -91,6 +93,7 @@ impl Default for Hand {
             trim_motion: None,
             stroke: 0.,
             stack: 0.,
+            hoisted: 0.,
             tip: REST,
             vel: Vec3::ZERO,
             last: None,
@@ -399,6 +402,7 @@ impl Rover {
         self.cam_look(p.look.then_some(p.delta), dt);
         self.counted(feed, dt);
         self.loose_step(feed, dt);
+        self.hand.hoisted = 0.;
         if self.assisting() {
             return None;
         }
