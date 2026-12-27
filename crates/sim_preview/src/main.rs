@@ -175,6 +175,8 @@ struct View {
     found_seen: u64,
     watch_whispers: bool,
     whisper_scene: Option<u32>,
+    /// The trouble whose card is up: who to point it out to (`panel::pointing`).
+    pointing: Option<sim_core::pointing::Fix>,
     /// The quick menu's Quit was pressed.
     quit: bool,
 }
@@ -227,6 +229,7 @@ impl Default for View {
             found_seen: 0,
             watch_whispers: false,
             whisper_scene: None,
+            pointing: None,
             quit: false,
         }
     }

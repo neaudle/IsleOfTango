@@ -437,7 +437,7 @@ fn stories_for(
             // one folded away is local; a resident passing on it stays in
             // their own thread and inspector, so News is not a list of noes.
             // What the observer set going is the observer's own news.
-            ("spirit", "whisper" | "meal") => Highlights,
+            ("spirit", "whisper" | "meal" | "pointed out" | "sent another" | "took the other end") => Highlights,
             ("spirit", _) => Local,
             ("social", "accepted") if welcome_supper(events, e).is_some() => Highlights,
             ("social", _) if turning_point(e) => Highlights,

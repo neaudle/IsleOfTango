@@ -14,6 +14,7 @@ mod toolbar;
 mod screened;
 mod voices;
 mod whispered;
+pub(crate) mod pointing;
 
 use crate::console::Keys as _;
 use super::*;
@@ -2136,11 +2137,17 @@ fn watch_strip(
             if watch.subtitle().is_none() && !headline.is_empty() {
                 ui.label(theme::headline(headline));
             }
+            // What came of the last thing pointed out to somebody.
+            if let Some((_, line)) = pointing::latest(feed) {
+                ui.colored_label(MINT, line);
+            }
             let person = watch.story_person().or_else(|| v.follow.then_some(v.selected));
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
                     // One lit button: the thing worth doing now.
-                    let offered = watch.habit_offer(ui, v, feed) || join::offer(ui, v, feed, watch, watch.story_person());
+                    let offered = watch.habit_offer(ui, v, feed)
+                        || pointing::offer(ui, v, feed, watch)
+                        || join::offer(ui, v, feed, watch, watch.story_person());
                     let bot = !feed.view.salt_stops.is_empty();
                     if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
                         v.rover.requested = true;
@@ -2177,7 +2184,7 @@ fn watch_strip(
                 let trail = watch.habit_offer(ui, v, feed);
                 if watch.auto
                     && !trail
-                    && !join::offer(ui, v, feed, watch, person)
+                    && !(pointing::offer(ui, v, feed, watch) || join::offer(ui, v, feed, watch, person))
                     && !feed.view.salt_stops.is_empty()
                     && feed.view.seek.is_none()
                     && ui.add(theme::primary("Drive delivery bot"))
@@ -2448,6 +2455,7 @@ pub fn panel(
         join::invitation(ctx, v, &feed, &mut watch, project);
     }
     whispered::scene(ctx, v, &feed, project, flight.active());
+    pointing::scene(ctx, v, &feed, &mut watch, project, flight.active());
     crate::rod::bank(ctx, v, &feed, project);
     join::menu(ctx, v, &feed, &mut flight);
     replay::show(ctx, &feed, v, project);

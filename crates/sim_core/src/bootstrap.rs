@@ -621,6 +621,7 @@ impl Sim {
                 thermal: Default::default(),
                 welcomes: Default::default(),
                 whispers: Default::default(),
+                pointing: Default::default(),
                 kitchen: Default::default(),
                 meetups: Default::default(),
                 ferry_launch,

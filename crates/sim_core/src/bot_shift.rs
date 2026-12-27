@@ -532,7 +532,7 @@ impl Sim {
     }
 
     /// Someone has seen it stuck and is walking over.
-    fn shift_found(&mut self, who: Id) {
+    pub(super) fn shift_found(&mut self, who: Id) {
         let now = self.s.clock.now;
         let d = &self.s.data;
         let Some(s) = &self.s.rover_shift else { return };
