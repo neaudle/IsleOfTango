@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 
 mod rite;
+mod throw_in;
 pub use rite::{Act, Beat, End, Rite, HANDS, HELD};
 
 pub const TICKS: u32 = 30;
@@ -190,6 +191,8 @@ pub struct Play {
     /// What the players are doing to one of their own after the whistle.
     #[serde(default)]
     pub rite: Option<Rite>,
+    #[serde(default)]
+    throw_in: Option<throw_in::ThrowIn>,
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -228,6 +231,7 @@ impl Play {
             said: None,
             rng: seed | 1,
             rite: None,
+            throw_in: None,
         }
     }
 
@@ -274,6 +278,7 @@ impl Play {
         for (order, i) in by_pace.into_iter().enumerate() {
             self.men[i].order = order as u8;
         }
+        self.throw_in = None;
         self.kickabout = false;
         self.score = [0, 0];
         self.held = None;
@@ -446,6 +451,9 @@ impl Play {
                 (self.anchor(i, false, true), false)
             }
             Stage::Out { side, restart, .. } => {
+                if let Some(t) = self.throw_in {
+                    return self.throw_plan(t, i, side);
+                }
                 if side == m.side {
                     // Whoever is nearest fetches it.
                     let taker = self
@@ -638,6 +646,7 @@ impl Play {
     }
 
     fn touched(&mut self, i: usize) {
+        self.throw_in = None;
         let i8 = i as u8;
         if self.last != Some(i8) {
             self.before = self.last;
@@ -954,7 +963,7 @@ impl Play {
         for k in 0..MOST {
             let i = (k + self.tick as usize) % MOST;
             let me = self.men[i];
-            if !me.on || me.dazed > 0 {
+            if !me.on || me.dazed > 0 || self.throw_in.is_some_and(|t| t.taker == i) {
                 continue;
             }
             if me.swing > 0 {
@@ -1047,7 +1056,7 @@ impl Play {
                 self.men[i].target = target;
                 self.men[i].sprint = sprint;
                 // A keeper throws themselves at a shot they cannot walk to.
-                if self.keeper(i) && sprint && self.held.is_none()
+                if self.stage == Stage::Live && self.keeper(i) && sprint && self.held.is_none()
                     && -dir(self.men[i].side) * self.roll.x > 9.
                     && (target - self.men[i].at).len() > 0.8
                     && self.men[i].dive == 0
@@ -1086,7 +1095,9 @@ impl Play {
             } else {
                 (m.wind + 0.0012 * DT).min(1.)
             };
-            let look = if m.swing > 0 {
+            let look = if let Some(t) = self.throw_in.filter(|t| t.taker == i && t.winding()) {
+                (t.aim - m.at).angle()
+            } else if m.swing > 0 {
                 (m.aim - m.at).angle()
             } else if speed > 1.2 {
                 m.vel.angle()
@@ -1145,14 +1156,18 @@ impl Play {
         said
     }
 
+    fn in_hands(&mut self, hands: P2) {
+        self.ball = P2::new(
+            hands.x.clamp(-HALF_LENGTH - APRON.x, HALF_LENGTH + APRON.x),
+            hands.z.clamp(-HALF_WIDTH - APRON.z, HALF_WIDTH + APRON.z),
+        );
+    }
+
     fn fly(&mut self) -> Option<Happening> {
         if let Some(k) = self.held {
             let m = self.men[k as usize];
             let hands = m.at + P2::new(m.face.cos(), m.face.sin()) * 0.38;
-            self.ball = P2::new(
-                hands.x.clamp(-HALF_LENGTH - APRON.x, HALF_LENGTH + APRON.x),
-                hands.z.clamp(-HALF_WIDTH - APRON.z, HALF_WIDTH + APRON.z),
-            );
+            self.in_hands(hands);
             self.height = 1.1;
             self.roll = m.vel;
             self.rise = 0.;
@@ -1196,6 +1211,14 @@ impl Play {
         self.ball = before + self.roll * DT;
         let mut said = None;
 
+        // At a corner the first line crossed determines the restart.
+        if self.stage == Stage::Live && before.z.abs() <= HALF_WIDTH && self.ball.z.abs() > HALF_WIDTH {
+            let line = HALF_WIDTH * self.ball.z.signum();
+            let spot = before.lerp(self.ball, (line - before.z) / (self.ball.z - before.z));
+            if spot.x.abs() <= HALF_LENGTH {
+                self.dead(self.ball.x.signum(), Some(spot));
+            }
+        }
         // The goal line.
         let end = self.ball.x.signum();
         if before.x.abs() <= HALF_LENGTH && self.ball.x.abs() > HALF_LENGTH {
@@ -1205,7 +1228,12 @@ impl Play {
             let striker = self.shot.or(self.last);
             if z.abs() < GOAL_HALF - BALL && low {
                 if self.stage == Stage::Live {
-                    said = self.goal(if end > 0. { 0 } else { 1 });
+                    if self.throw_in.is_some() {
+                        // A throw straight into the net cannot score.
+                        self.dead(end, None);
+                    } else {
+                        said = self.goal(if end > 0. { 0 } else { 1 });
+                    }
                 }
             } else if (z.abs() - GOAL_HALF).abs() <= BALL + 0.07 && self.height < GOAL_HEIGHT + BALL
                 || z.abs() < GOAL_HALF && (self.height - GOAL_HEIGHT).abs() <= BALL + 0.07
@@ -1217,12 +1245,8 @@ impl Play {
                     said = Some(Happening::Post { shooter });
                 }
             } else if self.stage == Stage::Live {
-                self.dead(end, true);
+                self.dead(end, None);
             }
-        }
-        // The touchlines.
-        if before.z.abs() <= HALF_WIDTH && self.ball.z.abs() > HALF_WIDTH && self.stage == Stage::Live {
-            self.dead(end, false);
         }
         // The net holds what goes in; the banks hold the rest.
         if self.ball.x.abs() > HALF_LENGTH && in_net {
@@ -1239,7 +1263,7 @@ impl Play {
     }
 
     /// The ball has left the pitch: the side that did not put it out plays it.
-    fn dead(&mut self, end: f32, goal_line: bool) {
+    fn dead(&mut self, end: f32, touchline: Option<P2>) {
         if self.over {
             self.rite_ball(End::Missed);
             return;
@@ -1250,7 +1274,10 @@ impl Play {
             // Nobody touched it: the side defending that end.
             None => u8::from(end > 0.),
         };
-        let _ = goal_line;
+        self.throw_in = None;
+        if let Some(spot) = touchline.filter(|_| !self.kickabout) {
+            self.start_throw(side, spot);
+        }
         self.shot = None;
         self.stage = Stage::Out { side, restart: false, since: self.tick };
     }
@@ -1297,17 +1324,23 @@ impl Play {
                     self.ball.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
                 );
                 self.roll = P2::default();
+                self.throw_in = None;
                 self.stage = Stage::Live;
             }
             _ => {}
         }
         if self.over {
+            self.throw_in = None;
             self.rite_step();
         }
         let chasers = self.chasers();
         let knock = self.bodies(chasers);
-        let touch = self.touches();
-        let flight = self.fly();
+        let (touch, flight) = if let (Some(t), Stage::Out { side, .. }) = (self.throw_in, self.stage) {
+            self.take_throw(t, side);
+            (None, None)
+        } else {
+            (self.touches(), self.fly())
+        };
         let said = flight.or(touch).or(knock);
         if let Some(h) = said {
             self.said = Some((self.tick, h));
@@ -1339,6 +1372,37 @@ mod tests {
         }
         play.kick_off(sides);
         play
+    }
+
+    #[test]
+    fn the_other_side_fetches_and_throws_from_the_crossing() {
+        for sign in [-1., 1.] {
+            let mut p = squad(42, 4);
+            p.stage = Stage::Live;
+            p.last = Some(0);
+            p.ball = P2::new(2., sign * (HALF_WIDTH - 0.1));
+            p.height = BALL;
+            p.roll = P2::new(8., sign * 12.);
+            p.fly();
+            assert!(matches!(p.stage, Stage::Out { side: 1, .. }));
+            let mut overhead = false;
+            for _ in 0..15 * TICKS {
+                p.step();
+                let t = p.throw_in.expect("restart still belongs to the throwing side");
+                let m = p.men[t.taker];
+                assert_eq!(m.swing, 0);
+                overhead |= p.throw_arms(t.taker).is_some_and(|a| a < -3.) && p.height > 1.8;
+                if p.stage == Stage::Live {
+                    assert!(overhead);
+                    assert_eq!(p.last, Some(t.taker as u8));
+                    assert_eq!(m.side, 1);
+                    assert!((m.at.x - 2.067).abs() < 0.15 && m.at.z * sign >= HALF_WIDTH);
+                    assert!(p.roll.z * sign < 0. && p.rise > 0.);
+                    break;
+                }
+            }
+            assert_eq!(p.stage, Stage::Live);
+        }
     }
 
     #[test]

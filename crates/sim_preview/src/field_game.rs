@@ -185,12 +185,27 @@ pub(crate) fn kick(feed: &Feed, who: Id) -> Option<Kick> {
     seen(feed, &game, |_, now, blend| Kick::of(&now.men[slot], blend))
 }
 
+/// Bring the palms together in the plane of the ball throughout the lift.
+pub fn throw_arm(feed: &Feed, who: Id, side: f32) -> Option<Quat> {
+    let (game, slot) = player(&feed.view, who)?;
+    seen(feed, &game, |before, now, blend| {
+        let end = now.throw_arms(slot)?;
+        let start = before.throw_arms(slot).unwrap_or(end);
+        let pitch = start + (end - start) * blend;
+        let inward = -side * 0.23 * (-pitch).min(1.);
+        Some(Quat::from_rotation_x(pitch) * Quat::from_rotation_z(inward))
+    })
+}
+
 pub fn arms(feed: &Feed, who: Id, side: f32) -> Option<f32> {
     let (game, slot) = player(&feed.view, who)?;
     seen(feed, &game, |_, now, blend| {
         let man = &now.men[slot];
         if man.dazed > 0 {
             return None;
+        }
+        if side > 0. && now.asking_for_throw(slot) {
+            return Some(-2.4 + 0.24 * (now.tick as f32 * 0.36).sin());
         }
         if let Some(kick) = Kick::of(man, blend) {
             return Some(0.85 * side * kick.side * kick.balance());

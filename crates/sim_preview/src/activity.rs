@@ -1084,6 +1084,10 @@ pub fn swing(
             tr.rotation = from.slerp(Quat::from_rotation_x(angle), ease);
             continue;
         }
+        if let Some(shoulder) = crate::field_game::throw_arm(&feed, *i, *side) {
+            tr.rotation = shoulder;
+            continue;
+        }
         // At bodily work both arms go where the stroke puts the hands.
         if let Some(work) = labours.get(*i).filter(|_| !relay) {
             let limb = work.arms[(*side > 0.) as usize];

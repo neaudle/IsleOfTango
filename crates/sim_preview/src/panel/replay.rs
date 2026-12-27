@@ -205,6 +205,11 @@ impl Viewer {
         p.circle_stroke(rect.center(), 3. * scale, chalk);
         let game = self.tape.before(self.play.tick);
         let mut last = None;
+        let possession = (0..play::MOST)
+            .find(|&slot| self.play.throw_arms(slot).is_some())
+            .map(|slot| slot as u8)
+            .or(self.play.held)
+            .or(self.play.last);
         let mut hovered = None;
         for (slot, m) in self.play.men.iter().enumerate().filter(|(_, m)| m.on) {
             let pos = at(m.at);
@@ -220,7 +225,7 @@ impl Viewer {
                 if response.hover_pos().is_some_and(|a| a.distance(pos) < 14.) {
                     hovered = Some(player);
                 }
-                if self.play.held.or(self.play.last) == Some(slot as u8) {
+                if possession == Some(slot as u8) {
                     last = Some(player);
                 }
             }
