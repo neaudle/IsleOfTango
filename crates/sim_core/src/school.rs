@@ -59,6 +59,7 @@ pub(crate) const CHILD_PROVIDERS: &[&str] = &[
     crate::field_game::OFFER,
     crate::exercise::OFFER,
     crate::snow::PLAY,
+    crate::ice::OFFER,
     OFFER,
 ];
 

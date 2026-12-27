@@ -260,6 +260,14 @@ fn sections(ground: &dyn Fn(f64, f64) -> f64, r: Reach<'_>) -> Vec<Section> {
     out
 }
 
+/// The still surface of one pool cut against the ground round it, as
+/// `Strip::pond` lays it: for whatever else lies on that water (`ice`).
+pub(crate) fn pond_sheet(pool: &Pool, ground: &dyn Fn(f64, f64) -> f64) -> (Vec<[f32; 3]>, Vec<u32>) {
+    let mut strip = Strip::default();
+    strip.pond(pool, ground);
+    (strip.pos, strip.idx)
+}
+
 /// Ribbon vertices and triangles being gathered for one mesh.
 #[derive(Default)]
 struct Strip {

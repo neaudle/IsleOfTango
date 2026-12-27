@@ -43,6 +43,7 @@ mod snatch;
 mod spill;
 mod standing_meal;
 mod sweep;
+mod ice;
 mod crowd;
 mod dropped;
 mod passing;
@@ -621,6 +622,7 @@ fn main() {
         runaway::run,
         snatch::run,
         sweep::run,
+        ice::run,
     ).chain();
 
     let traffic = (
@@ -664,6 +666,7 @@ fn main() {
         .add_plugins(clouds::CloudsPlugin)
         .add_plugins(turf::TurfPlugin)
         .add_plugins(snow::SnowPlugin)
+        .add_plugins(ice::IcePlugin)
         .add_plugins(cords::CordsPlugin)
         .add_plugins(tracks::TracksPlugin)
         .add_plugins(roadbed::RoadPlugin)
@@ -772,6 +775,7 @@ fn main() {
                     props::build,
                     props::build_apron,
                     streams::build.after(terrain::build),
+                    ice::ponds.after(streams::build),
                     crossings::build.after(streams::build).after(roadbed::build),
                     water::build,
                     terrain::build_roads.after(terrain::build),
@@ -1711,6 +1715,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // Turning to go with a tail that is about to find somebody.
     if let Some(pose) = sweep::pose(feed, i) {
+        return pose;
+    }
+    // At a slide on the lane: waiting a turn, or in the middle of one.
+    if let Some(pose) = ice::pose(feed, i) {
         return pose;
     }
     // Off a bicycle that went from under them.

@@ -805,6 +805,13 @@ pub struct Frame {
     /// Tails that came round into somebody (`sweep`), and whose tails
     /// have a red rag tied on.
     pub sweeps: Vec<sim_core::sweep::Sweep>,
+    /// Slides on the lanes that the thaw has not had (`ice`), the runs
+    /// at them still worth playing, and passers-by who found one.
+    pub slides: Vec<sim_core::ice::Slide>,
+    pub slide_goes: Vec<sim_core::ice::Go>,
+    pub slide_slips: Vec<sim_core::ice::Slip>,
+    /// Millimetres of ice on still water at sea level, 100, 250 and 500 m.
+    pub ice_mm: [f32; 4],
     /// Who has a red rag tied to their tail. Not drawn yet.
     #[allow(dead_code)]
     pub tail_rags: Vec<Id>,
@@ -1767,6 +1774,16 @@ impl Frame {
                 let now = s.state().clock.now;
                 s.sweeps().iter().filter(|x| now <= x.at + 12).cloned().collect()
             },
+            slides: s.slides().iter().filter(|x| x.gone.is_none()).cloned().collect(),
+            slide_goes: {
+                let now = s.state().clock.now;
+                s.slide_goes().iter().filter(|x| now <= x.at + 3).cloned().collect()
+            },
+            slide_slips: {
+                let now = s.state().clock.now;
+                s.slide_slips().iter().filter(|x| now <= x.at + 3).cloned().collect()
+            },
+            ice_mm: s.ice_mm(),
             tail_rags: s.tail_rags().iter().map(|r| r.who).collect(),
             passes: s.passes().to_vec(),
             bikes: s.bikes().to_vec(),

@@ -709,6 +709,7 @@ impl Sim {
                 runaways: Default::default(),
                 snatches: Default::default(),
                 sweeps: Default::default(),
+                ice: Default::default(),
                 habits: Default::default(),
                 passings: Default::default(),
                 weather_exchange_planned: false,

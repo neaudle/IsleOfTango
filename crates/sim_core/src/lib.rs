@@ -102,6 +102,7 @@ pub mod custom;
 pub mod nook;
 pub mod spill;
 pub mod sweep;
+pub mod ice;
 pub mod habits;
 pub mod passing;
 mod doorstep;
@@ -537,6 +538,7 @@ impl Sim {
             self.update_runaways();
             self.update_snatches();
             self.update_sweeps();
+            self.update_slides();
             self.update_cycling();
             self.update_passes();
             // A shared activity can start another resident's next action.
@@ -664,6 +666,8 @@ impl Sim {
             // Someone with a tail who has just turned to go may catch
             // whoever was standing behind it.
             self.sweep_on_leaving();
+            // Someone walking through a place with a slide in it may find it.
+            self.slide_on_crossing();
             // Whoever has just set out along a stretch somebody is walking
             // the other way will come level with them.
             self.plan_passes();

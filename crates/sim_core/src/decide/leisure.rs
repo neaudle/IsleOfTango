@@ -483,6 +483,20 @@ impl Provider for SnowPlay {
     }
 }
 
+/// A run at the slide somebody stamped out on the lane (`ice.rs`).
+pub(super) struct IceSlide;
+impl Provider for IceSlide {
+    fn name(&self) -> &'static str {
+        crate::ice::OFFER
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((chore, room, score)) = sim.slide_offer(cx.i) {
+            out.add(Need::Play, Personal, room, score, None)
+                .chore = Some(chore);
+        }
+    }
+}
+
 /// Somebody of the house goes and throws its breaker back (`cords.rs`).
 pub(super) struct BreakerReset;
 impl Provider for BreakerReset {
