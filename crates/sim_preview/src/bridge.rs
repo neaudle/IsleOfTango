@@ -792,6 +792,8 @@ pub struct Frame {
     /// Armfuls of shopping that went down in the lane (`spill`), and
     /// everyone out with an armful now, with the units in it.
     pub spills: Vec<sim_core::spill::Spill>,
+    /// Umbrellas the wind had a go at (`gust`).
+    pub gusts: Vec<sim_core::gust::Gust>,
     /// Tails that came round into somebody (`sweep`), and whose tails
     /// have a red rag tied on.
     pub sweeps: Vec<sim_core::sweep::Sweep>,
@@ -1732,6 +1734,7 @@ impl Frame {
             tidelines: s.tidelines().to_vec(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
+            gusts: s.gusts().to_vec(),
             sweeps: {
                 // Only the ones still worth playing: the rest is history.
                 let now = s.state().clock.now;

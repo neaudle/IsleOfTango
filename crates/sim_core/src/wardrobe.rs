@@ -118,9 +118,11 @@ impl Sim {
     pub(super) fn take_umbrella(&mut self, i: Id, target: Id, duration: u64) {
         let a = self.get(i);
         let now = self.s.clock.now;
+        // Someone the wind has had one off lately keeps it shut sooner.
+        let limit = if self.gust_shy(i) { crate::gust::SHY_WIND } else { 38 };
         let suitable = |minute| {
             let weather = self.weather_at(minute);
-            weather.precip && weather.wind_kmh <= 38
+            weather.precip && weather.wind_kmh <= limit
         };
         if !(self.rain_exposed(a.room) || self.rain_exposed(target))
             || self.s.data.people[i].machine.is_some()

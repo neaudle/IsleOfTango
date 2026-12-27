@@ -149,6 +149,11 @@ impl Episode {
                 let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // An umbrella the wind has, until it is settled in the lane.
+            Payload::Gust { serial } => {
+                let open = frame.gusts.iter().any(|g| g.serial == *serial && g.event == event.id && g.closed.is_none());
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             // A tail that found somebody, until both are done with it.
             Payload::Sweep { serial } if event.kind == "tail caught" => {
                 let open = frame.sweeps.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
@@ -1211,6 +1216,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Spill { .. })
             && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Gust { .. })
+            && let Some(doing) = crate::gust::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

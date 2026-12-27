@@ -107,6 +107,9 @@ pub struct Rehearsal {
     /// Look at an armful of shopping going down instead (`spill=2.5`
     /// holds every spill that many seconds in; see `spill`).
     pub spill: bool,
+    /// Look at an umbrella the wind has instead (`gust=6` holds every
+    /// gust that many seconds in; see `gust`).
+    pub gust: bool,
     /// Look at a tail coming round into somebody instead (`tail=3.4`
     /// holds every sweep that many seconds in; see `sweep`).
     pub tail: bool,
@@ -166,6 +169,7 @@ impl Default for Rehearsal {
             quiet: false,
             haul: false,
             spill: false,
+            gust: false,
             tail: false,
             trail: 0,
             point: None,
@@ -244,6 +248,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "spill" => {
                 crate::spill::hold(number()?);
                 r.spill = true;
+                r.quiet = true;
+            }
+            "gust" => {
+                crate::gust::hold(number()?);
+                r.gust = true;
                 r.quiet = true;
             }
             "tail" => {
@@ -661,6 +670,31 @@ pub fn frame(
                     feed.view.minute,
                     feed.view.speed,
                     feed.view.sweeps.iter().map(|s| (s.serial, s.at, s.until)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
+        return;
+    }
+    if r.gust {
+        match crate::gust::nearest(view.aim) {
+            Some((who, owner, brolly)) => {
+                println!("rehearsal: {} ({who}) at x {:.1} z {:.1}, umbrella at x {:.1} z {:.1}; {}", feed.data.people[who].name, owner.x, owner.z, brolly.x, brolly.z, crate::gust::report());
+                r.pair = Some((who, who));
+                let apart = (brolly - owner).with_y(0.);
+                let (a, b) = if apart.length() > 1.5 { (owner, brolly) } else { (owner - Vec3::X, owner + Vec3::X) };
+                commands.insert_resource(camera(&r, a, b));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: no umbrella is in the wind at minute {} (speed {}); the island remembers {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.gusts.iter().map(|g| (g.serial, g.at, g.until, g.end)).collect::<Vec<_>>()
                 );
                 exit.write(AppExit::error());
             }

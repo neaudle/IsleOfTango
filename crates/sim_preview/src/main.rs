@@ -35,6 +35,7 @@ mod gait;
 mod goods;
 mod hand_objects;
 mod haul;
+mod gust;
 mod spill;
 mod sweep;
 mod crowd;
@@ -759,7 +760,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, sweep::run, passing::run, crowd::run, tumble::run, dropped::run).chain(),
+                    (spill::run, gust::run, sweep::run, passing::run, crowd::run, tumble::run, dropped::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -840,6 +841,7 @@ fn main() {
         )
         .add_systems(Update, camp::show.after(control))
         .add_systems(Update, tideline::show.after(control))
+        .add_systems(Update, gust::show.after(control))
         .add_systems(Update, (evening::show, evening::stand_lanterns).chain().after(control).before(lights::carry_lamps))
         .add_systems(Update, nook::show.after(control))
         .add_systems(
@@ -1660,6 +1662,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // In the middle of an armful going down in the lane.
     if let Some(pose) = spill::pose(feed, i) {
+        return pose;
+    }
+    // After an umbrella the wind has, or in the way of one.
+    if let Some(pose) = gust::pose(feed, i) {
         return pose;
     }
     // Turning to go with a tail that is about to find somebody.
