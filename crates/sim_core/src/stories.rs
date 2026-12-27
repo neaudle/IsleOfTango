@@ -2515,6 +2515,8 @@ impl Stories {
         rows.extend(sim.sweep_told(&needle));
         // And a launch that left somebody standing over the water (`gangway.rs`).
         rows.extend(sim.gangway_told(&needle));
+        // And a basket of fish a gull got into, or that took the board (`landing.rs`).
+        rows.extend(sim.basket_told(&needle));
         // And a slide on the lane in a frost (`ice.rs`).
         rows.extend(sim.ice_told(&needle));
         // And a blanket the wind would not leave alone (`picnic.rs`).

@@ -188,6 +188,11 @@ impl Episode {
             Payload::Gangway { serial } if event.kind == "astride the gap" => {
                 (4, crate::gangway::story_subject(frame, *serial).map(Subject::Resident))
             }
+            // A basket a gull is into, or one going top of the board,
+            // until it is tipped.
+            Payload::Basket { serial } => {
+                (if event.kind == "basket on the scale" { 2 } else { 4 }, crate::landing::story_subject(frame, *serial).map(Subject::Resident))
+            }
             Payload::Cycling { serial } if event.kind == "came off the bike" => {
                 (4, crate::cycling::story_subject(frame, event, *serial).map(Subject::Resident))
             }
@@ -1295,6 +1300,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Gangway { .. })
             && let Some(doing) = crate::gangway::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Basket { .. })
+            && let Some(doing) = crate::landing::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

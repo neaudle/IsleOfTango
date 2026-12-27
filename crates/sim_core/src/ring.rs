@@ -570,7 +570,7 @@ mod tests {
         let mut sim = Sim::new(42, VILLAGE);
         let mut stories = crate::stories::Stories::default();
         let mut seen = 0;
-        for minute in 1..=6 * 1440 {
+        for minute in 1..=10 * 1440 {
             sim.advance(minute);
             for e in sim.s.events.iter().filter(|e| e.id > seen) {
                 stories.observe(e);

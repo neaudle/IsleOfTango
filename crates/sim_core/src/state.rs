@@ -1470,6 +1470,9 @@ pub struct State {
     /// Launches that eased off under somebody stepping ashore (`gangway.rs`).
     #[serde(default, skip_serializing_if = "gangway::Gangways::is_empty")]
     pub(super) gangways: gangway::Gangways,
+    /// Baskets of fish hauled up a pier and weighed (`landing.rs`).
+    #[serde(default, skip_serializing_if = "landing::Baskets::is_empty")]
+    pub(super) baskets: landing::Baskets,
     /// Slides made on the lanes in a frost, and who went down them (`ice.rs`).
     #[serde(default, skip_serializing_if = "ice::Ice::is_empty")]
     pub(super) ice: ice::Ice,

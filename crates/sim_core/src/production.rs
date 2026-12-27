@@ -1423,9 +1423,20 @@ impl Sim {
 
     pub(super) fn land_boat_catch(&mut self, i: Id) {
         let harbor = self.get(i).room;
-        for load in std::mem::take(&mut self.edit(i).boat_catch) {
+        let loads = std::mem::take(&mut self.edit(i).boat_catch);
+        // Who is on the pier to haul the basket up, and whether a gull gets
+        // into it first (`landing.rs`): what it takes is never counted.
+        let aboard: usize = loads.iter().map(|load| load.kg).sum();
+        let hands = self.landing_hands(i, harbor, aboard);
+        let mut gull = hands.lost;
+        let mut basket: Option<(Id, Option<u32>, usize, u64)> = None;
+        for load in loads {
             let preservation = self.surplus_preservation(i, load.resource, load.kg);
-            let counter_kg = load.kg - preservation.map_or(0, |(_, kg)| kg);
+            let mut counter_kg = load.kg - preservation.map_or(0, |(_, kg)| kg);
+            if gull > 0 && counter_kg > gull {
+                counter_kg -= gull;
+                gull = 0;
+            }
             self.receive_harvest(i, load.resource, counter_kg);
             let resource = &self.s.data.resources[load.resource];
             let destination = resource.destination_room.unwrap_or(harbor);
@@ -1465,6 +1476,14 @@ impl Sim {
             if let Some((recipe, _)) = preservation {
                 self.finish_recipe(i, recipe, Some(landing), None);
             }
+            let b = basket.get_or_insert((load.resource, boat, 0, landing));
+            b.2 += counter_kg;
+        }
+        if let Some((resource, boat, kg, landing)) = basket {
+            // A gull that found nothing worth taking took nothing.
+            let hands = crate::landing::Hands { lost: hands.lost - gull, ..hands };
+            let boat = boat.or(self.s.baskets.docked.filter(|&(who, _)| who == i).map(|(_, boat)| boat));
+            self.weigh_basket(i, harbor, resource, boat, kg, hands, landing);
         }
     }
 

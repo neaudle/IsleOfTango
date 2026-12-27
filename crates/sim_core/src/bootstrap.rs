@@ -713,6 +713,7 @@ impl Sim {
                 snatches: Default::default(),
                 sweeps: Default::default(),
                 gangways: Default::default(),
+                baskets: Default::default(),
                 ice: Default::default(),
                 picnics: Default::default(),
                 habits: Default::default(),

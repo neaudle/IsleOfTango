@@ -44,6 +44,7 @@ mod spill;
 mod standing_meal;
 mod sweep;
 mod gangway;
+mod landing;
 mod ice;
 mod picnic;
 mod crowd;
@@ -644,6 +645,7 @@ fn main() {
         snatch::run,
         sweep::run,
         gangway::run,
+        landing::run,
         ice::run,
     ).chain();
 
@@ -778,6 +780,7 @@ fn main() {
                     interior::build,
                     storage_scenes::build,
                     boat::build,
+                    landing::build,
                     ferry::build,
                     roadbed::build.after(terrain::build),
                     smoke::build,
@@ -827,9 +830,9 @@ fn main() {
                     hot_springs::update,
                     boat::update,
                     boat::crew::update,
-                    boat::crosswind::update,
                     ferry::update,
                     gangway::draw_line,
+                    landing::draw,
                     freight::update,
                     road_rides::update,
                     lifts::update,
@@ -1757,6 +1760,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = gangway::pose(feed, i) {
         return pose;
     }
+    // In a boat, on a ladder or on the pier with a basket of fish.
+    if let Some(pose) = landing::pose(feed, i) {
+        return pose;
+    }
     // Turning to go with a tail that is about to find somebody.
     if let Some(pose) = sweep::pose(feed, i) {
         return pose;
@@ -2590,7 +2597,7 @@ fn animate(
         let plain_stand = pitch == 0. && h == 0. && spine.is_some() && dragon.is_none();
         let pitch = if bent { 0. } else { pitch };
         let astride = gangway::astride(i);
-        let ferry = feed.fleet.passenger(i).is_some() || gangway::playing(i);
+        let ferry = feed.fleet.passenger(i).is_some() || gangway::playing(i) || landing::playing(i);
         tr.scale = Vec3::splat(drawn_scale(&feed, &v, cast.as_deref(), i));
         let cast_machine = p_.machine.is_some() && modelled.is_some();
         let mut lift = if washing.is_some() {

@@ -826,6 +826,10 @@ pub fn act(
         if let Some(astride) = crate::gangway::body(&feed, i) {
             return Some(astride);
         }
+        // On the fall of a whip, or with a basket of fish in hand.
+        if let Some(landing) = crate::landing::body(&feed, i) {
+            return Some(landing);
+        }
         // Arms out on the ice, or down to the ash on it.
         if let Some(sliding) = crate::ice::body(&feed, i) {
             return Some(sliding);

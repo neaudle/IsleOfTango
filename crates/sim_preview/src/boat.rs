@@ -64,7 +64,20 @@ pub(crate) fn crew_height(feed: &Feed, serial: u32) -> f32 {
 /// Authored boats keep their place in the row while they are away.
 pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> {
     let slots = feed.fleet.piers.island_slots(room);
-    let rank = home_rank(feed, room, serial)?;
+    let Some(rank) = home_rank(feed, room, serial) else {
+        // A skiff from another harbour that has come in here rafts up too.
+        let berths = feed.fleet.piers.crosswind_slots(room).count();
+        let lying_here = |serial: u32| feed.view.vessels.iter().any(|vessel| vessel.serial == serial && vessel.place == sim_core::Place::Room(room));
+        let index = feed
+            .data
+            .things
+            .iter()
+            .enumerate()
+            .filter(|(index, boat)| boat.at != room && feed.data.thing_kinds[boat.kind].key == "work-skiff" && lying_here(*index as u32))
+            .position(|(index, _)| index as u32 == serial)?;
+        let homed = feed.data.things.iter().filter(|boat| boat.at == room && feed.data.thing_kinds[boat.kind].key == "work-skiff").count();
+        return rafted(feed, room, berths.max(homed) + index);
+    };
     if let Some(port) = feed.fleet.piers.room(room) {
         return port.harbour_mooring(rank).map(|(slot, _)| slot);
     }
@@ -72,6 +85,28 @@ pub(crate) fn work_berth(feed: &Feed, room: usize, serial: u32) -> Option<Vec3> 
         .get(rank)
         .copied()
         .or_else(|| feed.fleet.piers.crosswind_slots(room).nth(rank))
+        .or_else(|| rafted(feed, room, rank))
+}
+
+/// Crosswind has more skiffs than berths. The last ones in lie in a
+/// neighbour's berth while she is out, and rafted outboard of her when
+/// she is home.
+fn rafted(feed: &Feed, room: usize, rank: usize) -> Option<Vec3> {
+    let berths = feed.fleet.piers.crosswind_slots(room).count();
+    let inner = *[2, 4, 1, 3].get(rank.checked_sub(berths)?)?;
+    let slot = feed.fleet.piers.crosswind_slots(room).nth(inner)?;
+    let home = feed.view.vessels.iter().any(|vessel| {
+        vessel.place == sim_core::Place::Room(room)
+            && feed.view.vessel_voyage(vessel.serial).is_none()
+            && home_rank(feed, room, vessel.serial) == Some(inner)
+    });
+    Some(if home { slot - Vec3::X * 1.95 } else { slot })
+}
+
+/// Whether this boat is lying at her berth in this room just now.
+pub(crate) fn lying(feed: &Feed, room: usize, serial: u32) -> bool {
+    feed.view.vessel_voyage(serial).is_none()
+        && feed.view.vessels.iter().any(|vessel| vessel.serial == serial && vessel.place == sim_core::Place::Room(room))
 }
 
 pub fn build(

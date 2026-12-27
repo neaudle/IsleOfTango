@@ -325,7 +325,18 @@ mod tests {
     fn chronicle_plays_the_chosen_film_and_returns_to_its_cast_filter() {
         let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 4320);
         let films = crate::screening::films(&feed.view.tales, &feed, None);
-        let chosen = films[1].clone();
+        // The cast list shows its first few names without scrolling: take a
+        // film whose channel is one of them, whatever else the day told.
+        let mut cast: Vec<String> = films.iter().flat_map(|f| &f.people).map(|&i| feed.data.people[i].name.clone()).collect();
+        cast.sort_unstable();
+        cast.dedup();
+        cast.truncate(4);
+        let at = films
+            .iter()
+            .skip(1)
+            .position(|f| cast.contains(&feed.data.people[*f.people.last().unwrap()].name))
+            .expect("a film with someone at the head of the cast list");
+        let chosen = films[at + 1].clone();
         let who = *chosen.people.last().unwrap();
         let name = feed.data.people[who].name.clone();
         let title = format!("Play · {}", chosen.headline);

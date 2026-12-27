@@ -548,6 +548,8 @@ impl Sim {
         }
         if docked {
             self.things.set::<User>(boat, |u| u.0 = None);
+            // Whose basket comes up out of which boat (`landing.rs`).
+            self.s.baskets.docked = Some((i, boat));
             self.edit(i).boat = None;
         }
     }

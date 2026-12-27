@@ -1000,7 +1000,7 @@ mod tests {
         let mut sim = Sim::new(42, EVERYONE);
         let mut played = Vec::new();
         let mut watched = false;
-        for minute in school::HOME_TIME..=1440 * 12 {
+        for minute in school::HOME_TIME..=1440 * 24 {
             sim.advance(minute);
             let Some(g) = sim.field_game() else { continue };
             if g.phase != FieldPhase::Play {

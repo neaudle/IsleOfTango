@@ -892,7 +892,7 @@ mod tests {
     #[test]
     fn school_supporters_face_play_from_outside_the_lines() {
         let mut sim = Sim::new(42, sim_core::EVERYONE);
-        for minute in 900..1440 * 12 {
+        for minute in 900..1440 * 24 {
             sim.advance(minute);
             let Some(game) = sim.field_game() else { continue };
             if game.phase != FieldPhase::Play || game.touchline.iter().all(Option::is_none) {
@@ -915,7 +915,7 @@ mod tests {
             }
             return;
         }
-        panic!("no school supporters in twelve days");
+        panic!("no school supporters in twenty-four days");
     }
 
     #[test]

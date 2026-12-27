@@ -819,6 +819,9 @@ pub struct Frame {
     pub sweeps: Vec<sim_core::sweep::Sweep>,
     /// Launches that eased off under somebody stepping ashore (`gangway`).
     pub gangways: Vec<sim_core::gangway::Gap>,
+    /// Baskets of fish hauled up a pier (`landing`): the ones still being
+    /// played, and the rest of today's for the board by the scale.
+    pub baskets: Vec<sim_core::landing::Basket>,
     /// Slides on the lanes that the thaw has not had (`ice`), the runs
     /// at them still worth playing, and passers-by who found one.
     pub slides: Vec<sim_core::ice::Slide>,
@@ -1803,6 +1806,10 @@ impl Frame {
             gangways: {
                 let now = s.state().clock.now;
                 s.gangway_gaps().iter().filter(|x| now <= x.at + 10).cloned().collect()
+            },
+            baskets: {
+                let now = s.state().clock.now;
+                s.baskets().iter().filter(|x| now <= x.at + 12 || x.at / 1440 == now / 1440).cloned().collect()
             },
             slides: s.slides().iter().filter(|x| x.gone.is_none()).cloned().collect(),
             slide_goes: {

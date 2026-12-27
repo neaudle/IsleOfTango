@@ -672,6 +672,11 @@ pub enum Payload {
     Gangway {
         serial: u32,
     },
+    /// A basket of fish hauled up a pier and put on the scale
+    /// (`landing.rs`).
+    Basket {
+        serial: u32,
+    },
     /// A slide made on a lane in a frost, and what happened on it
     /// (`ice.rs`).
     Slide {
