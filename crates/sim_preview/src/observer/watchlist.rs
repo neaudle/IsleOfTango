@@ -92,7 +92,7 @@ impl Seen {
 
 /// One watchlist line, ready to draw.
 #[derive(Debug)]
-pub(super) struct Row {
+pub(crate) struct Row {
     pub pin: Target,
     pub name: String,
     pub now: String,
@@ -464,5 +464,49 @@ pub(crate) fn read(ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut Wat
         if let Some(seen) = seen_now(d, f, pin) {
             watch.seen.insert(pin, seen);
         }
+    }
+}
+
+impl Watch {
+    /// Only the live TV strip records a visit. Replays borrow the island's
+    /// clock and poses and must never mark intervening stories as seen.
+    pub(crate) fn televised(&mut self, feed: &Feed, who: usize) {
+        let f = &feed.view;
+        let newest = f.events.first().map_or(0, |e| e.id);
+        if self.channels.first().is_some_and(|(id, seen)| {
+            *id == who && seen.minute == f.minute && seen.newest == Some(newest)
+        }) {
+            return;
+        }
+        if let Some(seen) = seen_now(&feed.data, f, Target::Resident(who)) {
+            self.channels.retain(|(id, _)| *id != who);
+            self.channels.insert(0, (who, seen));
+            let mut rank = 0;
+            self.channels.retain(|(id, _)| {
+                rank += 1;
+                rank <= 6 || self.marks.contains(id)
+            });
+        }
+    }
+
+    pub(crate) fn returns(&self, feed: &Feed, current: Option<usize>) -> Vec<(usize, Row, Option<u64>)> {
+        let mut rows = Vec::new();
+        for who in self.channels.iter().map(|c| c.0).chain(self.marks.iter().copied()) {
+            if Some(who) == current || rows.iter().any(|(id, _, _)| *id == who)
+                || !feed.data.people.get(who).is_some_and(|p| p.is_active())
+            {
+                continue;
+            }
+            let pin = Target::Resident(who);
+            let seen = self.channels.iter().find(|c| c.0 == who).map(|c| &c.1)
+                .into_iter().chain(self.seen.get(&pin))
+                .filter(|s| s.minute <= feed.view.minute)
+                .max_by_key(|s| (s.minute, s.newest));
+            let r = row(&feed.data, &feed.view, pin, seen, false);
+            if !r.missing {
+                rows.push((who, r, seen.and_then(|s| s.newest)));
+            }
+        }
+        rows
     }
 }

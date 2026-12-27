@@ -2165,10 +2165,10 @@ fn watch_strip(
                         let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::FieldGame));
                     }
                     if watch.auto {
-                        if ui.key("Switch").on_hover_text("Another live story").clicked() {
+                        if ui.key("Change story").on_hover_text("Another live story").clicked() {
                             watch.next_story();
                         }
-                    } else if ui.key("Switch").on_hover_text("Back to live stories").clicked() {
+                    } else if ui.key("Change story").on_hover_text("Back to live stories").clicked() {
                         watch.play_stories(v, feed);
                     }
                 }
@@ -2332,7 +2332,7 @@ fn story_opening_strip() {
     draw(vec![]);
     let strip = draw(vec![]);
     assert!((360. ..510.).contains(&strip[&line].y));
-    assert!(strip.contains_key("Replays") && strip.contains_key("Switch"));
+    assert!(strip.contains_key("TV guide") && strip.contains_key("Change story"));
     assert!(!strip.contains_key("Next story"));
     for (open, close) in [("Explore", "Hide controls"), ("Hide controls", "Explore")] {
         let pos = draw(vec![])[open];

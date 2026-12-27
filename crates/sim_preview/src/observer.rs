@@ -56,6 +56,8 @@ pub struct Watch {
     pub(crate) list_open: bool,
     /// How each bookmark looked when the viewer last saw it.
     seen: LastSeen,
+    /// Most recent live subjects, independent of saved bookmarks.
+    channels: Vec<(usize, watchlist::Seen)>,
     saved_seen: LastSeen,
 }
 
