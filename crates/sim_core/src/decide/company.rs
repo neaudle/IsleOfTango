@@ -323,6 +323,37 @@ impl Provider for VisitToMakeAmends {
     }
 }
 
+/// Someone was not where they always are (`habits.rs`), and the regular
+/// who noticed has an hour of their own: they go and find them, to ask.
+/// Worth more to the neighbourly and to a friend; never worth a meal, a
+/// shift or a night's sleep.
+pub(super) struct Asking;
+impl Provider for Asking {
+    fn name(&self) -> &'static str {
+        crate::habits::ASK
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        let a = cx.a;
+        if cx.bedtime || a.ill_until > cx.now || a.hunger >= 230 || a.fatigue >= 850 {
+            return;
+        }
+        let Some((peer, room, walk)) = sim.asking_goal(cx.i) else {
+            return;
+        };
+        let fond = a.bonds.get(&peer).map_or(0, |b| b.trust.max(0) + if b.friends.is_some() { 25 } else { 0 });
+        out.add_walked(
+            Need::Company,
+            Talk,
+            room,
+            130 + cx.p.community / 2 + fond,
+            Some(peer),
+            "walk to find them",
+            (walk / 3) as i32,
+        );
+    }
+}
+
 /// A thought the observer whispered (`whisper.rs`): go and find the one
 /// it was about. It outweighs an ordinary hour, not a body that must eat or
 /// sleep, and it waits while the other is away, asleep or just spoken to.

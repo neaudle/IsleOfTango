@@ -98,6 +98,7 @@ pub mod narrative;
 pub mod custom;
 pub mod nook;
 pub mod spill;
+pub mod habits;
 mod doorstep;
 pub use doorstep::Doorstep;
 mod neighbourly;
@@ -471,6 +472,7 @@ impl Sim {
             }
             if self.s.clock.now == larder_tick {
                 self.age_larders();
+                self.mark_habits();
             }
             if self.s.clock.now == gale_tick {
                 self.gale_hits_ridge();

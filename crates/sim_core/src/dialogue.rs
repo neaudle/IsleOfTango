@@ -2035,6 +2035,18 @@ impl Sim {
                 "Here. I'll show you how far I got."
             };
             vec![Line { who: i, text: offer }, Line { who: j, text: answer.into() }]
+        } else if t.accepted
+            && t.regret.is_none()
+            && (matches!(t.intent, "greet" | "chat" | "question" | "appreciate")
+                // Someone who walked over to ask, asks.
+                || self.wondering(i, j).is_some_and(|m| m.sought)
+                    && !matches!(t.intent, "make amends" | "apologize"))
+            && self.new_quarrel(i, j, t.before).is_none()
+            && let Some(lines) = self.ask_after_absence(event, i, j)
+        {
+            // One of them was missed somewhere and the other has been
+            // meaning to ask (`habits.rs`).
+            lines
         } else {
             self.spoken(event, i, j, t, pointed)
         };

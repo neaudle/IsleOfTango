@@ -1476,6 +1476,9 @@ impl Sim {
                 if plan.is_meetup() {
                     return self.keep_meetup(i, peer);
                 }
+                if plan.why.as_ref().is_some_and(|why| why.provider == crate::habits::ASK) {
+                    self.sought_out(i, peer);
+                }
                 if plan.is_amends_visit() {
                     if !self.ready(i, peer) {
                         return self.fail(i, "no apology due now");

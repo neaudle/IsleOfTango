@@ -73,6 +73,13 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
             d.people[peer].name
         ));
     }
+    if a.act == Act::Travel
+        && let Some(plan) = a.plan.as_ref()
+        && plan.why.as_ref().is_some_and(|why| why.provider == sim_core::habits::ASK)
+        && let Some(peer) = plan.peer
+    {
+        return Some(format!("Going to find {} and ask where they were.", d.people[peer].name));
+    }
     let reason = if a.act == Act::Travel {
         a.plan.as_ref()?.why.as_ref()?
     } else {

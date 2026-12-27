@@ -94,6 +94,9 @@ pub struct Rehearsal {
     /// Look at an armful of shopping going down instead (`spill=2.5`
     /// holds every spill that many seconds in; see `spill`).
     pub spill: bool,
+    /// The newest noticed absence (`observer::habit`): 1 stands beside the
+    /// regular who noticed, 2 beside the one who was missed.
+    pub trail: u8,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -129,6 +132,7 @@ impl Default for Rehearsal {
             quiet: false,
             haul: false,
             spill: false,
+            trail: 0,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -179,6 +183,21 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "haul" => {
                 crate::haul::hold(number()?);
                 r.haul = true;
+                r.quiet = true;
+            }
+            // Someone missed from their usual place: `trail=look` follows the
+            // regular who noticed, `trail=found` the one who was missed, with
+            // the interface on, as a viewer who pressed Find would have it.
+            "trail" => {
+                r.trail = match value {
+                    "look" => {
+                        crate::observer::habit::hold(1.6);
+                        1
+                    }
+                    "found" => 2,
+                    _ => return Err(format!("{value}: want look or found")),
+                };
+                r.ui = true;
                 r.quiet = true;
             }
             "spill" => {
@@ -260,7 +279,60 @@ pub fn frame(
     figures: Query<(&Figure, &GlobalTransform)>,
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
+    mut watch: ResMut<crate::observer::Watch>,
 ) {
+    if r.trail > 0 {
+        r.waited += 1;
+        if r.waited < 12 {
+            return;
+        }
+        if r.pair.is_none() {
+            // The question asked this very minute, if one was; else the
+            // newest look.
+            let minute = feed.view.minute;
+            let asked = feed
+                .view
+                .missed
+                .iter()
+                .rev()
+                .find(|m| m.asked.is_some_and(|(at, _)| at <= minute && minute <= at + 3));
+            let Some(m) = asked.or(feed.view.missed.last()).cloned() else {
+                if r.waited > 400 {
+                    eprintln!("rehearsal: nobody has been missed by minute {}", feed.view.minute);
+                    exit.write(AppExit::error());
+                }
+                return;
+            };
+            let d = &feed.data;
+            let who = if r.trail == 1 { m.by } else { m.who };
+            let report = format!(
+                "rehearsal: {} ({}) missed {} ({}) at {} at minute {}; they were at {}, {}; open {}",
+                d.people[m.by].name,
+                m.by,
+                d.people[m.who].name,
+                m.who,
+                d.rooms[m.usual].name,
+                m.at,
+                d.rooms[m.instead.room].name,
+                m.instead.doing(d),
+                m.asked.is_none(),
+            );
+            println!("{report}");
+            let _ = std::fs::write("rehearse.log", report);
+            crate::navigation::go(
+                &mut view,
+                &feed,
+                &mut watch,
+                crate::finder::destination(crate::finder::Target::Resident(who), crate::finder::Action::Follow),
+                crate::navigation::Source::WatchActivity,
+            );
+            view.quiet_ui = true;
+            r.pair = Some((m.by, m.who));
+        }
+        r.held = (r.held + time.delta_secs().min(0.1)).min(r.settle);
+        r.ready = r.held >= r.settle;
+        return;
+    }
     if r.shed > 0 {
         if r.held < r.settle {
             let dt = time.delta_secs().min(0.05);

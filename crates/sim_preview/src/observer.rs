@@ -13,6 +13,7 @@ pub(crate) mod browse;
 pub(crate) mod chronicle;
 mod director;
 mod exchange;
+pub(crate) mod habit;
 mod home_routine;
 pub(crate) mod lens;
 pub(crate) mod news;
@@ -43,6 +44,9 @@ pub struct Watch {
     /// The bookmarks as last read or written, so the file is saved only when
     /// they change.
     saved: (Vec<usize>, Vec<usize>),
+    /// The trail the viewer took from an empty place to the one who was
+    /// missed (`habit.rs`).
+    pub(crate) trail: Option<habit::Trail>,
     /// The watchlist is expanded. Collapsed by default.
     pub(crate) list_open: bool,
     /// How each bookmark looked when the viewer last saw it.
@@ -151,6 +155,74 @@ impl Watch {
         );
         self.auto = false;
         self.director = director::Director::default();
+        true
+    }
+
+    /// The one lit button when somebody is not where they always are: go
+    /// and find them; once found, see whether it gets asked. True when it
+    /// drew something.
+    pub(crate) fn habit_offer(&mut self, ui: &mut egui::Ui, view: &mut View, feed: &Feed) -> bool {
+        use crate::finder::{Action, Target, destination};
+        let (d, f) = (&feed.data, &feed.view);
+        if f.seek.is_some() {
+            return false;
+        }
+        let on_air = self.auto.then(|| self.director.noticing(f)).flatten();
+        let followed = (!self.auto && view.follow && view.embodiment.is_none())
+            .then(|| habit::about(f, view.selected))
+            .flatten();
+        let Some(m) = on_air.or(followed).cloned() else {
+            return false;
+        };
+        let first = |who: usize| d.people[who].name.split_whitespace().next().unwrap_or("").to_owned();
+        let with_missing = !self.auto && view.selected == m.who;
+        if !with_missing {
+            // Nothing to find once it has been asked, the look has gone
+            // stale or the two are in one room.
+            let apart = f.poses.get(m.by).zip(f.poses.get(m.who)).is_some_and(|(a, b)| a.room != b.room);
+            if m.asked.is_some() || f.minute > m.at + 180 || !apart {
+                return false;
+            }
+            let label = format!("Find {} · {}", first(m.who), habit::how_far(d, &m));
+            if ui
+                .add(crate::theme::primary(label))
+                .on_hover_text(format!(
+                    "{} only knows the place is empty. Go and see where {} really is.",
+                    first(m.by),
+                    first(m.who)
+                ))
+                .clicked()
+            {
+                navigation::go(view, feed, self, destination(Target::Resident(m.who), Action::Follow), Source::WatchActivity);
+                self.auto = false;
+                self.cinema = false;
+                self.director = director::Director::default();
+                self.trail = Some(habit::Trail { serial: m.serial, who: m.who, by: m.by });
+            }
+            return true;
+        }
+        // With the one who was missed: will the regular ask?
+        let open = m.asked.is_none() && f.missed.iter().rev().take_while(|o| o.asked.is_none()).any(|o| o.serial == m.serial)
+            && f.minute < m.at + 3 * 1440;
+        if open
+            && ui
+                .add(crate::theme::primary(format!("Will {} ask?", first(m.by))))
+                .on_hover_text(format!(
+                    "Run the island forward, up to three days, to the moment {} asks {} where they were.",
+                    first(m.by),
+                    first(m.who)
+                ))
+                .clicked()
+        {
+            self.play_stories(view, feed);
+            view.join = false;
+            view.conversation_cues = true;
+            let _ = feed.input.try_send(Cmd::Promise(Promise::Asked(m.serial)));
+            return true;
+        }
+        if ui.key(format!("Back to {}", first(m.by))).clicked() {
+            navigation::go(view, feed, self, destination(Target::Resident(m.by), Action::Follow), Source::WatchActivity);
+        }
         true
     }
 
@@ -344,6 +416,12 @@ impl Watch {
                 {
                     chosen = Some(Promise::LeftWaiting);
                 }
+                if action == Promise::Invitation && ui.key("Someone missed")
+                    .on_hover_text("Skip to someone looking round for a regular who is not where they always are. You can go and find out why.")
+                    .clicked()
+                {
+                    chosen = Some(Promise::Missed);
+                }
                 if ui.key("Night away").on_hover_text("Join an outing or run the island forward up to two weeks to find one.").clicked() {
                     chosen = Some(Promise::Trip(None));
                 }
@@ -447,6 +525,8 @@ impl Watch {
                     Some(Promise::Invitation) => "Looking for two people making plans…".into(),
                     Some(Promise::LeftWaiting) => "Looking for someone left waiting…".into(),
                     Some(Promise::Apology(_)) => "Waiting to see if they talk it over…".into(),
+                    Some(Promise::Missed) => "Looking for someone who is not where they always are…".into(),
+                    Some(Promise::Asked(_)) => "Waiting to see if it gets asked…".into(),
                     Some(Promise::Outcome(_)) => "Skipping ahead to see if they meet…".into(),
                     None => format!("Searching · {}", search.pursuit.name()),
                 };
@@ -470,6 +550,21 @@ impl Watch {
         {
             let who = view.selected;
             let f = &feed.view;
+            // On the trail of someone who was missed, or with the regular
+            // who missed them (`habit.rs`).
+            if let Some(m) = habit::about(f, who) {
+                if m.who == who {
+                    let mut found = habit::found(&feed.data, f, m);
+                    if let Some(outcome) = habit::outcome(&feed.data, f, m) {
+                        found.push(' ');
+                        found.push_str(&outcome);
+                    }
+                    return (found, None);
+                }
+                if f.minute <= m.at + 120 {
+                    return (habit::caption(&feed.data, m), None);
+                }
+            }
             if f.focus.0 == who
                 && let Some(reason) = crate::why::decision_reason(&feed.data, who, &f.focus.1)
             {

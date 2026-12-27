@@ -149,6 +149,11 @@ impl Episode {
                 let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // A regular looking round for someone who is not there, while
+            // they are still at the place and nobody has asked.
+            Payload::Habit { .. } if event.kind == "missed" => {
+                (4, super::habit::looking(frame, event).then_some(Subject::Resident(event.actor)))
+            }
             // The rope, for as long as anyone is being put out of it:
             // whoever is in it now, or stayed in last.
             Payload::Ring if event.kind == "taken up" => {
@@ -508,6 +513,11 @@ impl Director {
             .or_else(|| self.activity.map(|a| Target::Resident(a.who)))
     }
 
+    /// The noticing on air (`habit.rs`), if that is the story being shown.
+    pub(super) fn noticing<'a>(&self, frame: &'a Frame) -> Option<&'a sim_core::habits::Missed> {
+        super::habit::of_event(frame, &self.episode.as_ref()?.event)
+    }
+
     pub(super) fn previous(&self) -> Option<&str> {
         self.previous.as_deref()
     }
@@ -723,10 +733,17 @@ impl Director {
                     }))
                 .then_some((follows, varied, cue, lasts, event))
             })
-            .max_by_key(|(follows, varied, cue, lasts, _)| {
+            .max_by_key(|(follows, varied, cue, lasts, event)| {
                 let (live, priority, id) = rank(*cue);
-                (*follows, *varied, live, priority, *lasts, id)
+                // The noticing a search was sent to find comes first.
+                let sought = requested.is_some_and(|(_, who)| super::habit::landed(event, who, frame.minute));
+                (sought, *follows, *varied, live, priority, *lasts, id)
             });
+        if let Some((serial, who)) = requested
+            && best.is_some_and(|(.., event)| super::habit::landed(event, who, frame.minute))
+        {
+            view.found_seen = serial;
+        }
 
         if best.is_none() && cut && current.is_some_and(|cue| !cue.live) {
             // The ended story has had its aftermath. Keeping it would leave an
@@ -1168,6 +1185,10 @@ impl Director {
             Subject::Site(i) => feed.data.rooms.get(i).map(|r| r.name.as_str()),
         }
         .unwrap_or("Island");
+        if let Some(m) = super::habit::of_event(&feed.view, &episode.event) {
+            let place = feed.data.rooms.get(episode.event.room).map_or("", |r| r.name.as_str());
+            return Some((super::habit::caption(&feed.data, m), format!("{subject} · {place}")));
+        }
         if matches!(episode.event.payload, Payload::Spill { .. })
             && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
         {
@@ -1178,6 +1199,39 @@ impl Director {
             subject.to_owned(),
         ))
     }
+}
+
+/// A search for someone missed puts the regular who noticed on air, with
+/// what they said and no word of where the other is; the trail's far end
+/// says where, in the island's own words.
+#[test]
+fn a_noticed_absence_goes_on_air_with_the_regular() {
+    let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
+    sim.advance(13_620);
+    let feed = Feed::from_sim(42, sim, 13_620);
+    let m = feed.view.missed.last().cloned().expect("someone was missed at eleven on day ten");
+    assert_eq!(m.at, 13_620);
+    let (by, who) = (feed.data.people[m.by].name.clone(), feed.data.people[m.who].name.clone());
+    let first = |name: &str| name.split_whitespace().next().unwrap().to_owned();
+    // The look is a live story about the regular, and leads the island's.
+    let event = feed.view.events.iter().find(|e| e.id == m.event).unwrap();
+    assert!(story_candidates(&feed.view).any(|e| e.id == m.event));
+    let episode = Episode::new(&feed.view, event, "test");
+    assert!(episode.cue.live && episode.cue.priority == 4);
+    assert!(matches!(episode.subject, Subject::Resident(i) if i == m.by));
+    assert!(super::habit::landed(event, m.by, feed.view.minute));
+    let director = Director { episode: Some(episode), ..Default::default() };
+    assert_eq!(director.noticing(&feed.view).map(|m| m.serial), Some(m.serial));
+    assert_eq!(director.target(), Some(crate::finder::Target::Resident(m.by)));
+    let (headline, subject) = director.compact(&feed).unwrap();
+    assert!(subject.starts_with(&by), "{subject}");
+    assert!(headline.contains(&m.said[0].text) && headline.contains(&first(&who)), "{headline}");
+    // The regular does not know where they are, and the caption does not say.
+    let there = feed.data.rooms[m.instead.room].name.clone();
+    assert!(!headline.contains(&there), "{headline}");
+    let found = super::habit::found(&feed.data, &feed.view, &m);
+    assert!(found.starts_with("Not at ") && found.contains(&first(&who)), "{found}");
+    assert!(super::habit::how_far(&feed.data, &m).contains("walk"));
 }
 
 #[test]
