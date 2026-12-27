@@ -427,8 +427,11 @@ SPREAD = math.radians(24)
 # of each arm. The leg's bends are those of skin/paw.rs.
 KNEE, HOCK, PAD = 0.41, 0.71, 0.075
 # How far the knee stands forward of the hip and the hock behind the pad,
-# in hip heights (skin/paw.rs `profile` has the same two numbers).
-FORE, AFT = 0.12, 0.17
+# in hip heights (skin/paw.rs `profile` has the same two numbers). Small:
+# someone on their toes stands up over them. At 0.12 and 0.17 the whole
+# cast stood in a squat; much under 0.12 behind and the hock has nothing
+# left to open with at the end of a running stride.
+FORE, AFT = 0.06, 0.12
 # A human's knee is halfway down (skin.rs MID); the hock and pad joints of a
 # human frame are the knee again and lead nothing.
 MID = 0.5
@@ -1599,7 +1602,7 @@ def figure(key, d):
     top = max((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
     low = min((ob.matrix_world @ Vector(co)).z for ob in objects.values() for co in ob.bound_box)
     back = max((objects["body"].matrix_world @ v.co).y for v in objects["body"].data.vertices
-               if sy - 0.35 < (objects["body"].matrix_world @ v.co).z < sy)
+               if max(sy - 0.35, d["hip"] + 0.12) < (objects["body"].matrix_world @ v.co).z < sy)
     return pieces, objects, {"top": round(top, 3), "low": round(low, 3), "hand": [0.0, -round(arm_len, 3), 0.03],
                              "back": round(-back, 3)}
 
@@ -1815,10 +1818,16 @@ def refit(d):
     out["neck"] = round(out["shoulder"] + (d["neck"] - d["shoulder"]) * s, 3)
     out["arm"] = round(d["arm"] * s, 3)
     if not (d.get("human") or d.get("straight")):
+        # Someone on their toes is long in the leg: the hips of a short
+        # design come up toward five eighths of the way to the collar, and
+        # most of that comes out of the trunk, not onto the height.
+        lift = max(0.0, 0.63 * out["neck"] - out["hip"])
+        out["hip"] = round(out["hip"] + 0.8 * lift, 3)
+        out["shoulder"] = round(out["shoulder"] + 0.3 * lift, 3)
         # Haunches: the hips of the beasts are as broad as their shoulders.
         out["thigh"] = round(d["thigh"] * 1.12, 3)
     if "hem" in d:
-        out["hem"] = round(d["hem"] * (s + 0.035), 3)
+        out["hem"] = round(d["hem"] * out["hip"] / d["hip"], 3)
     ny = out["neck"]
     if d.get("human"):
         heads = clamp(6.2 + 0.6 * (ny - 1.3) / 0.25, 6.2, 6.8)

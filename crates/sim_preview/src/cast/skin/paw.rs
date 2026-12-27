@@ -10,9 +10,11 @@ const PAD: f32 = 0.075;
 /// How far the knee stands forward of the hip and the hock behind the pad,
 /// in hip heights: the leg of something that walks on its toes. The
 /// generator (`assets/blender-cast.py` `FORE`, `AFT`) shapes the skin on
-/// the same two numbers.
-const FORE: f32 = 0.12;
-const AFT: f32 = 0.17;
+/// the same two numbers. They are small, so that the cast stands up over
+/// its toes and not in a squat; with the hock much less than 0.12 behind,
+/// a running stride pulls it straight.
+const FORE: f32 = 0.06;
+const AFT: f32 = 0.12;
 
 #[derive(Component, Clone, Copy)]
 pub(crate) struct Paw {

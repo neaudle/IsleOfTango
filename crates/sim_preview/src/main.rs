@@ -2469,9 +2469,16 @@ fn animate(
             Act::Wake if d.people[i].machine.is_some() => (0., 0.),
             Act::Sleep | Act::Wake => (1.57, 0.36),
             Act::Work if activity::cafe_server(d, a) => (0., 0.),
-            Act::Work | Act::Assist | Act::MendBoat => {
+            // Over a bench or a hull the back is bent to it. Anyone else on
+            // shift with no stroke of their own to make stands up straight:
+            // minding a counter is not done in a crouch.
+            Act::Work | Act::Assist | Act::MendBoat
+                if a.act == Act::MendBoat
+                    || matches!((a.act, activity::stance(d, a)), (Act::Work, None) | (_, Some("bench"))) =>
+            {
                 (0.16 + (now * 1.7 + i as f32).sin() * 0.04, 0.)
             }
+            Act::Work | Act::Assist => (0.035 + (now * 0.9 + i as f32).sin() * 0.012, 0.),
             Act::Talk if spine.is_some() || dragon.is_some() => (0., 0.),
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
