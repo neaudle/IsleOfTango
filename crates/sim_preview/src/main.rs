@@ -38,6 +38,7 @@ mod haul;
 mod gust;
 mod snatch;
 mod spill;
+mod standing_meal;
 mod sweep;
 mod crowd;
 mod dropped;
@@ -779,7 +780,7 @@ fn main() {
                 terrain::narrow_roads,
                 (labour::act, labour::equip).chain(),
                 haul::loads,
-                spill::loads,
+                (spill::loads, standing_meal::serve),
                 (
                     spawn_residents.after(control),
                     (incidents, traffic, falls).chain(),
@@ -2466,6 +2467,7 @@ fn animate(
             Act::Talk => ((now * 2.3 + i as f32).sin() * 0.06, 0.),
             _ if occupancy::waiting_for_activity(d, a) => (0., 0.),
             Act::Rest | Act::Eat if dragon.is_some() => (0., 0.),
+            Act::Eat if standing_meal::on(&feed, i) => (0., 0.),
             Act::Rest | Act::Eat => (0.13, -0.35),
             Act::Personal if activity::seat(&feed, i).is_some() => (0.13, -0.35),
 
@@ -2717,6 +2719,8 @@ fn animate(
                 -1.32
             }
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
+            // A meal with no chair is eaten standing.
+            Act::Eat if standing_meal::on(&feed, l.0) => 0.,
             _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
             Act::Talk if bedding::on_settle(&feed, l.0) => -1.32,

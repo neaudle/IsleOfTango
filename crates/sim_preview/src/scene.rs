@@ -195,8 +195,8 @@ pub fn sway(
                 .map(|_| 1.)
                 .or_else(|| crate::dining_settle(&feed, pose))
                 .unwrap_or_else(|| {
-                    let resting =
-                        matches!(pose.act, Act::Rest | Act::Eat);
+                    let resting = matches!(pose.act, Act::Rest | Act::Eat)
+                        && !crate::standing_meal::on(&feed, s.id);
                     let seated_pastime =
                         pose.act == Act::Personal && crate::activity::seat(&feed, s.id).is_some();
                     let wash_seated = crate::occupancy::wash_house_seat(&feed.data, pose).is_some();
