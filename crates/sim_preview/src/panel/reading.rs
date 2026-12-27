@@ -322,6 +322,45 @@ mod tests {
     }
 
     #[test]
+    fn chronicle_plays_the_chosen_film_and_returns_to_its_cast_filter() {
+        let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 4320);
+        let films = crate::screening::films(&feed.view.tales, &feed, None);
+        let chosen = films[1].clone();
+        let who = *chosen.people.last().unwrap();
+        let name = feed.data.people[who].name.clone();
+        let title = format!("Play · {}", chosen.headline);
+        let mut watch = observer::Watch::default();
+        watch.chronicle.open = true;
+        let mut v = View::default();
+        let mut dock = Dock::default();
+        let mut player = crate::screening::Screening::default();
+        let ctx = egui::Context::default();
+        theme::apply(&ctx);
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut frame = |events| draw_labels(&ctx, 600., events, |ctx| {
+            if let Some(told) = v.screen.take() {
+                assert_eq!((told.category, told.opening), (chosen.category, chosen.opening));
+                assert!(player.start(told, &mut feed, &mut v, &mut watch, ctx.input(|i| i.time)));
+                assert_eq!(player.showing().unwrap().channel, who);
+            }
+            if player.showing().is_some() {
+                super::super::screened::show(ctx, &mut player, &mut feed, &mut v, &mut watch, |_| None);
+            } else {
+                dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+            }
+        });
+        frame(vec![]);
+        let mut click = clicks(frame);
+        click("Everyone");
+        assert!(click(&name).contains(&title));
+        click(&title);
+        let back = click("Back");
+        drop(click);
+        assert!(player.showing().is_none() && watch.chronicle.open);
+        assert!(back.contains(&title) && back.contains(&name));
+    }
+
+    #[test]
     fn follow_from_a_finished_story_and_return_to_the_same_page() {
         use crate::chronicle::Page;
 

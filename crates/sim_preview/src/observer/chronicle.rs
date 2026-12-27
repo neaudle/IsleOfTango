@@ -40,6 +40,9 @@ pub(crate) struct Chronicle {
     shown: Option<Page>,
     /// The resident whose days were last asked of the simulation.
     asked: Option<Id>,
+    programme: Programme,
+    highlights: bool,
+    resident: Option<Id>,
 }
 
 /// The history search: what was asked and which result was opened last, so
@@ -173,7 +176,9 @@ impl Chronicle {
             _ => book::title(b, page, name),
         };
         let mut go = None;
-        let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
+        self.programme.refresh(feed);
+        let available = !v.rover.active && v.embodiment.is_none();
+        let empty = Filmed::new();
         // A resident's days are folded on the simulation thread; ask for
         // the one on screen once.
         if let Page::Life { who, .. } = self.trail.current()
@@ -187,24 +192,47 @@ impl Chronicle {
             self.trail.bar(ui, title);
         }
         self.arrive();
+        let filmed = if available { &self.programme.playable } else { &empty };
         let page = self.trail.current();
         let steps = b.neighbours(page);
         if steps != (None, None) {
             self.trail.steps(ui, steps, title);
         }
+        if page == Page::Overview {
+            ui.horizontal_wrapped(|ui| {
+                if ui.latch(!self.highlights, format!("Replays ({})", self.programme.films.len())).clicked() {
+                    self.highlights = false;
+                }
+                if ui.latch(self.highlights, "Highlights").clicked() {
+                    self.highlights = true;
+                }
+                if ui.add_enabled(b.day(b.now / book::DAY).is_some(), crate::console::Key::new("Today")).clicked() {
+                    go = Some(Go::Page(Page::Day(b.now / book::DAY)));
+                }
+                if ui.key("Search").clicked() {
+                    go = Some(Go::Page(Page::Search));
+                }
+            });
+            if !self.highlights && !self.programme.films.is_empty() {
+                self.programme.choose(ui, d, &mut self.resident);
+            }
+        }
+        let replays = page == Page::Overview && !self.highlights;
         ui.separator();
         egui::ScrollArea::vertical()
-            .id_salt(("chronicle", format!("{page:?}")))
+            .id_salt(("chronicle", format!("{page:?}"), replays.then_some(self.resident)))
             .auto_shrink([false, true])
             .show(ui, |ui| {
+                if go.is_some() { return; }
                 go = match page {
-                    Page::Overview => overview(ui, b, &f.tales, &filmed),
+                    Page::Overview if replays => self.programme.show(ui, self.resident, available),
+                    Page::Overview => overview(ui, &f.tales, filmed),
                     Page::Day(n) => day(ui, d, b, n),
                     Page::Pair(a, b) => people::pair_page(ui, feed, a, b),
                     Page::Object(serial) => object(ui, feed, serial),
                     Page::Search => search(ui, d, feed, &mut self.search),
                     Page::Event(id) => event(ui, d, feed, id, &self.search),
-                    Page::Stories(who) => stories(ui, d, &f.tales, who, &filmed),
+                    Page::Stories(who) => stories(ui, d, &f.tales, who, filmed),
                     Page::Story { category, opening } => {
                         let mut link = None;
                         if let Some(story) = f
@@ -212,13 +240,13 @@ impl Chronicle {
                             .published()
                             .find(|t| t.category == category && t.opening == opening)
                         {
-                            told(ui, feed, story, &filmed, &mut link);
+                            told(ui, feed, story, filmed, &mut link);
                         } else {
                             ui.weak("This story is no longer in the published collection.");
                         }
                         link
                     }
-                    Page::Life { who, day } => life(ui, d, feed, b, who, day),
+                    Page::Life { who, day } => life(ui, d, feed, b, who, day, filmed),
                 };
             });
 
@@ -227,7 +255,15 @@ impl Chronicle {
             Some(Go::Result(id)) => self.open_result(id),
             Some(Go::Results) => self.back_to_results(),
             Some(Go::Resident(who)) => return Some(who),
-            Some(Go::Screen(told)) => v.screen = Some(*told),
+            Some(Go::Screen(told)) => {
+                v.screen_subject = match page {
+                    Page::Overview if replays => self.resident,
+                    Page::Stories(who) => who,
+                    Page::Life { who, .. } => Some(who),
+                    _ => None,
+                };
+                v.screen = Some(*told);
+            }
             Some(Go::Place(room)) => crate::panel::open_room(v, feed, room, Some(40.)),
             Some(Go::LocateObject(serial)) => super::locate_object(v, feed, serial),
             None => {}
@@ -265,27 +301,75 @@ fn entry(ui: &mut egui::Ui, e: &Entry, dated: bool, go: &mut Option<Go>) {
     });
 }
 
-fn overview(ui: &mut egui::Ui, b: &Book, tales: &Tales, filmed: &Filmed) -> Option<Go> {
+/// The guide includes personal stories that never made the weekly highlights.
+/// Keep only text and IDs here so browsing cannot pin old simulation frames.
+#[derive(Default)]
+struct Programme {
+    source: std::sync::Weak<Tales>,
+    recorded: Filmed,
+    population: usize,
+    playable: Filmed,
+    films: Vec<Told>,
+    cast: Vec<Id>,
+}
+
+impl Programme {
+    fn refresh(&mut self, feed: &Feed) {
+        let source = std::sync::Arc::downgrade(&feed.view.tales);
+        let recorded = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
+        let population = feed.data.people.len();
+        if self.source.ptr_eq(&source) && self.recorded == recorded && self.population == population {
+            return;
+        }
+        let (films, playable) = crate::screening::programme(&feed.view.tales, feed, None);
+        let mut cast: Vec<_> = films.iter().flat_map(|t| t.people.iter().copied())
+            .filter(|&id| id < population).collect();
+        cast.sort_unstable();
+        cast.dedup();
+        cast.sort_by_key(|&id| &feed.data.people[id].name);
+        *self = Self { source, recorded, population, playable, films: films.into_iter().cloned().collect(), cast };
+    }
+
+    fn choose(&self, ui: &mut egui::Ui, d: &Content, resident: &mut Option<Id>) {
+        let name = |who: Option<Id>| who.and_then(|id| d.people.get(id))
+            .map_or("Everyone", |p| p.name.as_str());
+        egui::ComboBox::from_id_salt("film-cast")
+            .selected_text(name(*resident))
+            .show_ui(ui, |ui| {
+                ui.selectable_value(resident, None, "Everyone");
+                for &id in &self.cast {
+                    ui.selectable_value(resident, Some(id), name(Some(id)));
+                }
+            });
+    }
+
+    fn show(&self, ui: &mut egui::Ui, resident: Option<Id>, available: bool) -> Option<Go> {
+        let mut go = None;
+        if self.films.is_empty() {
+            ui.label("No replays yet. Films appear as stories finish.");
+            ui.weak("Try Highlights for written stories or Today for recent events.");
+        } else if !available {
+            ui.label("Leave the controls to watch a replay.");
+        } else if resident.is_some_and(|id| !self.cast.contains(&id)) {
+            ui.label("No replays left for this resident. Choose Everyone to see other films.");
+        }
+        for t in self.films.iter().filter(|t| resident.is_none_or(|id| t.involves(id))) {
+            ui.push_id((t.category, t.opening), |ui| {
+                ui.add_enabled_ui(available, |ui| play_title(ui, t, &mut go));
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
+                    read_link(ui, t, &mut go);
+                });
+                ui.add_space(6.);
+            });
+        }
+        go
+    }
+}
+
+fn overview(ui: &mut egui::Ui, tales: &Tales, filmed: &Filmed) -> Option<Go> {
     const SHOWN: usize = 8;
     let mut go = None;
-    let today = b.now / book::DAY;
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(b.day(today).is_some(), crate::console::Key::new("Today"))
-            .on_hover_text("What the island has remembered of today")
-            .clicked()
-        {
-            go = Some(Go::Page(Page::Day(today)));
-        }
-        if ui
-            .button("Search")
-            .on_hover_text("Find a resident, a place or something that happened")
-            .clicked()
-        {
-            go = Some(Go::Page(Page::Search));
-        }
-    });
-    ui.add_space(4.);
     // The finished stories are what the Chronicle is for; they come first.
     if tales.island.is_empty() {
         ui.label("No story has come to an end yet.");
@@ -824,15 +908,31 @@ fn event(ui: &mut egui::Ui, d: &Content, feed: &Feed, id: u64, s: &Finder) -> Op
     go
 }
 
-fn story_link(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
-    if ui.link(crate::theme::headline(&t.headline))
-        .on_hover_text("Open the story and its recorded events").clicked()
+fn play_title(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
+    if crate::icons::tinted(ui, crate::icons::Icon::Play, format!("Play · {}", t.headline), GOLD)
+        .on_hover_text("Watch on Tango TV while the island waits").clicked()
     {
+        *go = Some(Go::Screen(Box::new(t.clone())));
+    }
+}
+
+fn read_link(ui: &mut egui::Ui, t: &Told, go: &mut Option<Go>) {
+    if ui.link("Read").on_hover_text("Open the story and its recorded events").clicked() {
         *go = Some(Go::Page(Page::Story { category: t.category, opening: t.opening }));
     }
-    ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
+}
+
+fn story_link(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
+    if crate::screening::Screening::filmed(t, filmed) {
+        play_title(ui, t, go);
+    } else {
+        ui.label(crate::theme::headline(&t.headline));
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.weak(format!("Day {} · {}", book::day_number(t.day), t.category));
+        read_link(ui, t, go);
+    });
     ui.label(&t.story);
-    watch_it(ui, t, filmed, go);
     ui.add_space(8.);
 }
 
@@ -842,7 +942,7 @@ type Filmed = std::collections::BTreeSet<u64>;
 /// The way into a story that can be shown again where it happened.
 fn watch_it(ui: &mut egui::Ui, t: &Told, filmed: &Filmed, go: &mut Option<Go>) {
     if crate::screening::Screening::filmed(t, filmed)
-        && crate::icons::tinted(ui, crate::icons::Icon::Play, "Tango TV", crate::theme::LAMP)
+        && crate::icons::tinted(ui, crate::icons::Icon::Play, "Play replay", crate::theme::LAMP)
             .on_hover_text("See it again where it happened: the same people, the same hour, their own words")
             .clicked()
     {
@@ -1037,6 +1137,7 @@ fn life(
     b: &Book,
     who: Id,
     day: Option<u64>,
+    filmed: &Filmed,
 ) -> Option<Go> {
     let mut go = None;
     let Some(p) = d.people.get(who) else {
@@ -1128,9 +1229,8 @@ fn life(
     if !came.is_empty() {
         ui.add_space(6.);
         ui.strong("Stories that came to a head this day");
-        let filmed = feed.takes.lock().map(|takes| takes.filmed()).unwrap_or_default();
         for x in came {
-            story_link(ui, x, &filmed, &mut go);
+            story_link(ui, x, filmed, &mut go);
         }
     }
     let moments: Vec<&Entry> = b
