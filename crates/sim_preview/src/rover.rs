@@ -15,6 +15,7 @@ mod board;
 mod braking;
 mod scrub;
 mod shove;
+mod mire;
 mod body;
 mod calls;
 mod camera;
@@ -132,6 +133,8 @@ pub struct Rover {
     bumps: knock::Bumps,
     #[serde(default)]
     shove: shove::Shove,
+    #[serde(default)]
+    mire: mire::Mire,
     detour: Option<(usize, u64)>,
     #[serde(skip)]
     signals: gestures::Signals,
@@ -314,7 +317,7 @@ impl Rover {
         let top = top * (1. - 0.04 * self.pile_up(feed) as f32);
         // Gravel rolls easily; open turf drags at the wheels.
         let (grip, drag) = self.purchase(feed, self.pos, load);
-        let top = top * drag;
+        let top = top * drag * self.mire_drag(feed);
         self.grip = grip;
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         self.stopping = brake || throttle * self.speed < -0.2;
@@ -324,6 +327,9 @@ impl Rover {
             through => through,
         };
         self.motor_target = wanted;
+        if self.mire_holds(feed, throttle, dt) {
+            return;
+        }
         self.steer(old_velocity, wanted, acceleration, dt);
         let step = self.velocity() * dt;
         let next = ground(feed, self.pos + step);
@@ -479,6 +485,7 @@ impl Rover {
         self.plate_ride(feed, dt);
         self.air_step(dt);
         self.shove_step(feed, dt);
+        self.mire_step(feed, dt);
         self.finds_step(feed, keys, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;

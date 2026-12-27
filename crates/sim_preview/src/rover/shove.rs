@@ -92,13 +92,18 @@ fn the_bot_pushes_a_bogged_truck_out() {
         }
     };
     let mut feed = Feed::from_sim(42, sim, minute);
+    // The road as built: the hole is in a graded bed, not on the raw hill.
+    let bed = crate::roadbed::RoadBed::lay(&feed, &|x, z| crate::terrain::surface(&feed.ground, x, z));
+    let _ = feed.roads.set(std::sync::Arc::new(bed));
     let (_, at, way, _) = crate::lifts::bogged(&feed).into_iter().find(|b| b.0 == serial).expect("the picture has it stuck too");
     let was = feed.view.lift_runs.iter().find(|r| r.serial == serial).unwrap().end;
     let tips = feed.view.rover_kit.tips;
     let mut r = Rover::default();
     r.start(&feed);
     let along = Vec3::new(way.cos() as f32, 0., way.sin() as f32);
-    r.pos = ground(&feed, at - along * 4.2);
+    // Beside whoever is already at the tailgate, not through them.
+    let right = Vec3::new(way.sin() as f32, 0., -way.cos() as f32);
+    r.pos = ground(&feed, at - along * 4.6 + right * 0.3);
     r.yaw = Transform::default().looking_to(along, Vec3::Y).rotation.to_euler(EulerRot::YXZ).0;
     assert!(r.heading().dot(along) > 0.95, "facing the tailgate, {:?} for {along:?}", r.heading());
     let mut keys = ButtonInput::default();
@@ -113,7 +118,7 @@ fn the_bot_pushes_a_bogged_truck_out() {
             break;
         }
     }
-    assert!(r.shove.sent, "pushed {:.2}, at {:?}, truck {at:?}", r.shove.done, r.pos);
+    assert!(r.shove.sent, "pushed {:.2}, at {:?}, truck {at:?}, blocked {} slipping {}, {}", r.shove.done, r.pos, r.blocked, r.slipping, r.mire_says());
     assert!(r.pos.distance(at) > 2.4, "not driven through the tailgate");
     let freed = |f: &Feed| f.view.lift_runs.iter().find(|r| r.serial == serial).is_some_and(|r| r.bog.as_ref().is_some_and(|b| b.bot));
     for _ in 0..800 {

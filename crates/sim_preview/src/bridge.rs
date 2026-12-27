@@ -100,6 +100,10 @@ pub enum Cmd {
     /// The bot pushed this bogged pickup's drive free at this minute
     /// (`sim_core::lifts`).
     RoverFreeTruck(u32, f64),
+    /// The bot is down in this soft place, here (island coordinates),
+    /// pointing so; and it is out again at this minute.
+    RoverMire(usize, [f64; 3], f64),
+    RoverUnmire(f64),
     /// The bot went through a shed wall: the home, the wall, centimetres
     /// along it, and whoever saw.
     RoverBreach(Id, u8, i16, Option<Id>),
@@ -847,6 +851,10 @@ pub struct Frame {
     /// with whom each stopped for (`lifts`).
     pub trucks: Vec<sim_core::lifts::Truck>,
     pub lift_runs: Vec<sim_core::lifts::Run>,
+    /// Every soft place in the long roads as it is now, and the bot if
+    /// it is down in one (`sim_core::lifts::soft`).
+    pub mires: Vec<sim_core::lifts::Mire>,
+    pub rover_mired: Option<sim_core::lifts::Mired>,
     /// The island's bicycles, the stretch each ridden one is on laid out
     /// as the island rides it, the spills still worth playing and the
     /// bends somebody has come off at (`cycling`).
@@ -1835,6 +1843,8 @@ impl Frame {
             passes: s.passes().to_vec(),
             trucks: s.trucks().to_vec(),
             lift_runs: s.lift_runs().to_vec(),
+            mires: s.mires(),
+            rover_mired: s.rover_mired().copied(),
             bikes: s.bikes().to_vec(),
             bike_lays: s.bikes().iter().map(|b| b.leg.as_ref().map(|leg| Arc::new(s.bike_lay(leg)))).collect(),
             bike_spills: {
@@ -2838,6 +2848,12 @@ impl Feed {
                                 }
                                 Cmd::RoverFreeTruck(serial, at) => {
                                     sim.rover_frees_truck(serial, at);
+                                }
+                                Cmd::RoverMire(spot, at, heading) => {
+                                    sim.rover_mires(spot, at, heading);
+                                }
+                                Cmd::RoverUnmire(at) => {
+                                    sim.rover_unmires(at);
                                 }
                                 Cmd::RoverBreach(home, wall, along, saw) => {
                                     sim.rover_breach(home, wall, along, saw);
