@@ -766,6 +766,9 @@ pub struct Frame {
     /// Armfuls of shopping that went down in the lane (`spill`), and
     /// everyone out with an armful now, with the units in it.
     pub spills: Vec<sim_core::spill::Spill>,
+    /// Who is coming level with whom on the lane, and what each does
+    /// about it (`passing`).
+    pub passes: Vec<sim_core::passing::Pass>,
     pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
@@ -1694,6 +1697,7 @@ impl Frame {
             camps: s.camps(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
+            passes: s.passes().to_vec(),
             armfuls: s.armfuls(),
             table_hand: None,
             table_game: s.table_game(),

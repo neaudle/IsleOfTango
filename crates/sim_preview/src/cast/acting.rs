@@ -248,6 +248,9 @@ pub(crate) fn read(
     for (id, cue) in stage.0.iter_mut().enumerate() {
         *cue = crate::panel::line_act(ctx, id, feed.view.poses[id].partner);
     }
+    // Two who have stopped for each other in the road have no line on
+    // screen, and act as if they had.
+    crate::passing::cues(&mut stage.0);
     if let Some(rehearsal) = rehearsal {
         crate::rehearse::cues(&rehearsal, &mut stage.0);
     }

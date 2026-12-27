@@ -1441,6 +1441,9 @@ pub struct State {
     /// Armfuls of shopping that went down in the lane (`spill.rs`).
     #[serde(default, skip_serializing_if = "spill::Spills::is_empty")]
     pub(super) spills: spill::Spills,
+    /// Who passed whom on the lane, and what it has come to (`passing.rs`).
+    #[serde(default, skip_serializing_if = "passing::Passings::is_empty")]
+    pub(super) passings: passing::Passings,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

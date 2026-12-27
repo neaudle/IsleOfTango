@@ -286,6 +286,14 @@ The other person does not always stop. If they do, they stoop for what landed ne
 
 In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
 
+### Passing on the lane
+
+When two people walk the same stretch of lane opposite ways, watch them as they come level. Each keeps to their own side, and what each does is their own: nothing for a stranger, a look for a face seen before, a nod, a hand lifted, or stopping in the road for a friend. Someone who has fallen out with the other goes wide and finds something to look at on the far side. The two need not agree. A hand goes up and is not seen because the other has shopping to the chin, rain in the face or a bad day behind them; it stays up a moment too long and its owner looks back over a shoulder.
+
+It adds up over days. Two who have never spoken but keep meeting on the same stretch start to nod, and some days later one of them says good morning; from then on they know each other like anybody else. A wave that goes unseen twice stays down the third time, until the other lifts a hand first. Two friends who have had nothing to do with each other for a fortnight stop being counted as friends without any quarrel, and if they later meet on the lane one of them may stop. The other may stop too, or nod and keep walking.
+
+Ordinary nods and waves are not news. **Stories** goes to a pass when something changes between the two, and each such pair has an **On the lane** story in the Chronicle that grows as they do ("nod to each other now", "are on speaking terms", "drifted apart", "picked up where they left off"). Dragons turn and stop like everyone else but do not yet lift a hand.
+
 ### Returning a favor
 
 When someone lends a hand in public, the person they helped may go back around the same time on a later day. If they miss each other, watch for a second trip over the next three days. The visitor can try the helper’s workplace during a posted shift. The helper might be out or turn them down. When the second trip pays off, look in **Chronicle** for both walks and what they said.

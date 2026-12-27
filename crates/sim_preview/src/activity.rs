@@ -1176,7 +1176,9 @@ pub fn swing(
             // Someone left waiting says their line with free hands too.
             let free = !w
                 && (a.act == Act::Talk
-                    || a.act == Act::Wait && stage.cue(*i).is_some() && held(d, a).is_none())
+                    || a.act == Act::Wait && stage.cue(*i).is_some() && held(d, a).is_none()
+                    // Stopped in the road for somebody (`passing`).
+                    || crate::passing::stood(&feed, *i) && held(d, a).is_none())
                 && d.rooms[a.room].key != sim_core::table_game::VENUE
                 && !crate::cast::is_sunbeam(&d.people[*i])
                 && !(*side > 0. && (a.umbrella_open || grip_pose(d, a, w).is_some()));

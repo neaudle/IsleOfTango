@@ -402,13 +402,15 @@ impl Sim {
 mod tests {
     use super::*;
 
-    /// Over a fortnight every quiet ends in company, mostly a neighbour's,
-    /// and nobody on shift walked off the job for it.
+    /// Over three weeks every quiet ends in company, mostly a neighbour's,
+    /// and nobody on shift walked off the job for it. (How many quiets
+    /// there are in a given fortnight moves with everything else people
+    /// do, so the window is long enough not to hang on one.)
     #[test]
     fn nobody_leaves_an_icon_sitting_alone() {
         let mut sim = Sim::new(42, ISLAND);
         let mut longest = 0;
-        for step in 1..=(14 * 48) {
+        for step in 1..=(21 * 48) {
             sim.advance(step * 30);
             let now = sim.s.clock.now;
             for (_, q) in sim.quiet_icons() {

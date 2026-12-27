@@ -643,6 +643,11 @@ pub enum Payload {
     Spill {
         serial: u32,
     },
+    /// Something that changed between two people as they passed on the
+    /// lane (`passing.rs`); `u32::MAX` for a friendship that only lapsed.
+    Pass {
+        serial: u32,
+    },
 }
 
 /// Where a request to repair a broken personal tool stands.

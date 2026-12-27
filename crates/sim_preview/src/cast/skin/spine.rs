@@ -223,6 +223,16 @@ pub(crate) fn pose(
             .filter(|cue| cue.tone != crate::cast::acting::Tone::Plain)
             .map(|cue| crate::cast::acting::pose(cue, i, phase));
         let (mut trunk, mut look) = motion(spine.waist, phase, step, a.act, gaze, cue, acted);
+        if let Some(g) = crate::passing::gaze(&feed, i) {
+            // Passing somebody on the lane: the head goes to them, or
+            // pointedly the other way, and dips for a nod.
+            let local = root.rotation.inverse() * (g.toward - root.translation);
+            let bearing = local.x.atan2(local.z.max(0.1)).clamp(-1.05, 1.05);
+            // Away is a definite turn of the head, however nearly ahead
+            // the other is.
+            let yaw = if g.turn < 0. { -bearing.signum() * 0.95 * -g.turn } else { bearing * g.turn };
+            look = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(g.dip) * look;
+        }
         if let Some(&stoop) = stoops.0.get(i).filter(|s| **s > 0.) {
             // Bent over work: the chest turns forward about the waist and
             // carries head, shoulders and arms with it.
