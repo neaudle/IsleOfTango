@@ -125,7 +125,10 @@ impl Move {
 #[derive(Clone, Debug)]
 pub struct Reel {
     pub t: f32,
+    /// Line off the spool, in fractions of the cast.
     pub line: f32,
+    /// Part of that line lying loose between rod and fish.
+    belly: f32,
     pub tension: f32,
     slack: f32,
     fight: f32,
@@ -166,6 +169,7 @@ const KELP: f32 = 0.8;
 const KELP_LINE: f32 = 0.25;
 /// Seconds in the kelp before the line is wound round a stalk for good.
 const FOUL: f32 = 2.6;
+const LIFT: f32 = 0.2;
 const SPENT: f32 = 0.15;
 
 /// What to do just now, in words and as a lean along the bank.
@@ -192,6 +196,7 @@ impl Reel {
         let mut reel = Reel {
             t: 0.,
             line: 1.,
+            belly: 0.,
             tension: 0.25,
             slack: 0.,
             fight: f32::from(fish.fight) / 100.,
@@ -246,7 +251,7 @@ impl Reel {
     }
 
     fn turning(&self) -> bool {
-        (self.start - TELL..self.start).contains(&self.t)
+        self.distance() > LIFT && (self.start - TELL..self.start).contains(&self.t)
     }
 
     /// A run that goes somewhere along the bank. A jump comes straight in.
@@ -295,8 +300,22 @@ impl Reel {
         self.stamina < SPENT
     }
 
+    fn distance(&self) -> f32 {
+        self.line - self.belly
+    }
+
+    // A turned fish carries its speed back toward the rod. Even an
+    // unopposed dart sometimes doubles back instead of settling.
+    fn returning(&self) -> bool {
+        self.on_turn()
+            || (self.movement == Move::Dart
+                && self.runs > 0
+                && self.seed & 1 == 0
+                && self.t - self.end_of_last_run < 0.65)
+    }
+
     pub fn in_kelp(&self) -> bool {
-        self.side * self.kelp > KELP && self.line > KELP_LINE
+        self.side * self.kelp > KELP && self.distance() > KELP_LINE
     }
 
     /// How close the line is to being wound into the kelp, 0 to 1.
@@ -325,7 +344,7 @@ impl Reel {
         let high = if reeling { 0.72 } else { 0.41 };
         let low = if reeling { 0.36 } else { 0.19 };
         let away = Cue { text: "", color: WARN, lean: -self.kelp };
-        let near_kelp = self.line > KELP_LINE && self.side * self.kelp > 0.3;
+        let near_kelp = self.distance() > KELP_LINE && self.side * self.kelp > 0.3;
         if self.in_kelp() {
             return if self.tension < SLACK {
                 Cue { text: "In the kelp! Reel a touch", color: BAD, ..away }
@@ -335,10 +354,14 @@ impl Reel {
         }
         let lateral = self.lateral() && (self.turning() || self.running());
         let against = if lateral { -self.heading } else if near_kelp { -self.kelp } else { 0. };
-        let (text, color) = if self.tension < SLACK {
+        let (text, color) = if self.belly > 0. && reeling {
+            ("Reeling in slack", GOOD)
+        } else if self.tension < SLACK {
             ("Slack! Reel", WARN)
         } else if self.running() && self.movement == Move::Leap {
             ("Jump! Reel", GOOD)
+        } else if self.returning() && !self.on_turn() {
+            ("Coming in! Reel", GOOD)
         } else if self.on_turn() && self.tension < 0.72 {
             ("Turned! Reel", GOOD)
         } else if self.tension > high {
@@ -369,6 +392,12 @@ impl Reel {
     }
 
     pub fn step(&mut self, dt: f32, reeling: bool, lean: f32) -> Option<Play> {
+        // The last fifth is a lift over shingle. Don't start another
+        // dash once the fish is hanging from the rod.
+        if !self.running() && self.distance() <= LIFT {
+            self.start += dt;
+            self.end += dt;
+        }
         self.t += dt;
         self.lean = lean.clamp(-1., 1.);
         // Give line and brace against the pull. The fish pivots around the
@@ -409,7 +438,7 @@ impl Reel {
         let surge = (self.progress() * std::f32::consts::PI).sin().max(0.);
         let drag = (0.035 + 0.25 * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
         let reel_in = if self.spent() { -0.3 } else { -0.16 * (1.1 - 0.4 * f) };
-        let (mut line, mut tension) = match (running, self.movement, reeling) {
+        let (rate, mut tension) = match (running, self.movement, reeling) {
             // A jumping char comes toward the bank. Pick up line before it splashes down.
             (true, Move::Leap, true) => (-0.25, 0.04),
             (true, Move::Leap, false) => (0., -0.95),
@@ -421,13 +450,46 @@ impl Reel {
             (false, _, true) => (reel_in, 0.06 + 0.3 * f),
             (false, _, false) => (0.008, -0.55),
         };
+        let mut change = rate * dt;
         let fouled = self.in_kelp();
+        // Separate what the spool takes up from what the fish swims.
+        // A late hand has to wind the loop off the surface before it
+        // can lead the fish again. A new run can pull it straight too.
+        let jump = running && self.movement == Move::Leap;
+        let inward = if jump {
+            0.22
+        } else if self.returning() {
+            let age = self.t - self.end_of_last_run;
+            (if self.on_turn() { 0.31 } else { 0.24 }) * (age * 5.).min(1.)
+        } else {
+            0.
+        };
+        if !fouled && (inward > 0. || self.belly > 0.) {
+            let old = self.belly;
+            // Don't swim onto dry land. Only the angler can lift a catch.
+            let swim = (inward * dt).min((self.distance() - LIFT).max(0.));
+            if reeling && old > 0. {
+                change = change.min(-0.46 * dt);
+            }
+            let wound = (-change).max(0.);
+            let payout = if running && !jump { drag * dt } else { 0. };
+            self.belly = (old + swim - wound - payout).max(0.);
+            if old > 0. {
+                // Outward motion first uses loose line, then pays out.
+                change = (payout - old).max(0.) - wound;
+            }
+            if self.belly > 0. {
+                tension = -1.8;
+            } else if old > 0. {
+                tension = 0.65;
+            }
+        }
         if fouled {
             self.fouled += dt;
             self.clean = false;
             if reeling {
                 // Nothing comes through the weed, and the stalks saw at the line.
-                line = line.max(0.);
+                change = change.max(0.);
                 tension = tension.max(0.4);
             }
         } else {
@@ -447,13 +509,20 @@ impl Reel {
         // Work done against the rod is what tires it.
         let work = if running { 0.1 + 0.32 * turn } else if reeling { 0.05 } else { 0.01 };
         self.stamina = (self.stamina - dt * work * tight / (0.5 + 1.5 * self.fight)).max(0.);
-        self.line = (self.line + line * dt).min(1.);
+        self.line = (self.line + change).min(1.);
+        // Once the loop closes the rod loads quickly again.
+        if reeling && self.belly == 0. && self.tension < SLACK {
+            tension = tension.max(0.85);
+        }
         self.tension = (self.tension + tension * dt).max(0.);
+        if self.belly > 0. {
+            self.tension = self.tension.min((0.65 - 14. * self.belly).max(0.));
+        }
         if self.tension > 0.8 {
             self.clean = false;
         }
         if self.tension < SLACK {
-            self.slack += dt * if running { 2. } else { 1. };
+            self.slack += dt * if running && !reeling { 2. } else { 1. };
         } else {
             self.slack = (self.slack - dt * 0.5).max(0.);
         }
@@ -1268,7 +1337,7 @@ impl Tackle {
         if s.clock < origin.clock || cycle(s.clock) != cycle(origin.clock) {
             *origin = s;
         }
-        Some(Splash { clock: s.clock, ..*origin })
+        (origin.force > 0.).then_some(Splash { clock: s.clock, ..*origin })
     }
 }
 
@@ -1561,8 +1630,8 @@ fn tackle(
         }
     }
     let retrieve = |line: f32| {
-        let swim = deep.lerp(out, ((line - 0.2) / 0.8).max(0.));
-        near.with_y(level).lerp(swim, crate::style::fade(0., 0.2, line))
+        let swim = deep.lerp(out, ((line - LIFT) / (1. - LIFT)).max(0.));
+        near.with_y(level).lerp(swim, crate::style::fade(0., LIFT, line))
     };
     let float = match g.phase {
         Phase::Cast => {
@@ -1583,7 +1652,7 @@ fn tackle(
         }
         Phase::Reel => {
             let (line, clock, k) = match stage {
-                Some(Stage::Reel(r)) => (r.line.clamp(0., 1.), r.t, r.progress()),
+                Some(Stage::Reel(r)) => (r.distance().clamp(0., 1.), r.t, r.progress()),
                 _ => (1. - t, now, ((t - 0.23) / 0.38).clamp(0., 1.)),
             };
             let arc = 4. * k * (1. - k);
@@ -1639,10 +1708,23 @@ fn tackle(
                 Some(r) if r.spent() => 0.22,
                 Some(r) if r.in_kelp() => 0.85,
                 Some(r) if r.running() => 1.,
-                Some(r) => (0.3 + 0.5 * crate::style::fade(0.35, 0.1, r.line)).max(0.9 * bolt),
+                Some(r) => (0.3 + 0.5 * crate::style::fade(0.35, 0.1, r.distance())).max(0.9 * bolt),
                 None => 0.35 + 0.65 * arc,
             } * (1. - lift);
-            if force > 0.02 {
+            // The takeoff wake stays behind. No fresh spray in midair,
+            // then a hard splash where the char actually comes down.
+            let leap = movement == Move::Leap && lift < 0.1;
+            let airborne = leap && arc > 0.24;
+            let force = if airborne {
+                0.
+            } else if leap && fight.is_some_and(|r| {
+                r.recovering() && r.t - r.end_of_last_run < 0.18
+            }) {
+                1.
+            } else {
+                force
+            };
+            if force > 0.02 || airborne {
                 splash = Some(Splash { at: place.with_y(level + 0.02), force, clock });
             }
             // Set the mouth on the surface together with the end of the
@@ -1670,7 +1752,15 @@ fn tackle(
     let line = std::array::from_fn(|i| {
         let k = i as f32 / SECTIONS as f32;
         let bow = 4. * k * (1. - k) * sag;
-        tip.lerp(hook, k) + (side * 0.65 - Vec3::Y) * bow
+        let mut point = tip.lerp(hook, k) + (side * 0.65 - Vec3::Y) * bow;
+        if let Some(r) = fight {
+            // A loose loop near the mouth stays visible in the close shot.
+            let loose = (r.belly * 12.).sqrt().min(1.35);
+            let loop_out = (k * k * k * (1. - k) * 9.48) * loose;
+            point += side * loop_out * 1.45 - Vec3::Y * loop_out;
+            point.y = point.y.max(level + 0.035);
+        }
+        point
     });
     // The bed runs out along one side of the cast, wherever it is wet.
     let bed = kelp_side(g.stand);
@@ -1754,7 +1844,7 @@ pub fn update(
             });
         // Life size again by the time it is lifted out beside the angler.
         let show = match fight {
-            Some(r) => 1. + (FIGHT_SIZE - 1.) * crate::style::fade(0.08, 0.45, r.line),
+            Some(r) => 1. + (FIGHT_SIZE - 1.) * crate::style::fade(0.08, 0.45, r.distance()),
             None if g.held => FIGHT_SIZE,
             None => show,
         };
@@ -2158,6 +2248,39 @@ mod tests {
             assert!(hooked, "seed {seed} never went under");
             assert_eq!(end, Some(Play::Missed(Slip::Late)), "seed {seed}");
             assert!(s.window >= 0.5, "half a second at least to strike");
+        }
+    }
+
+    #[test]
+    fn a_char_crosses_water_even_with_the_reel_open() {
+        let mut r = Reel::new(&Fish { kind: Kind::Char, ..fish(75, 42) }, 1., 0.5);
+        r.t = r.start;
+        r.tension = 0.5;
+        for _ in 0..30 {
+            assert_eq!(r.step(1. / 60., false, 0.), None);
+        }
+        assert_eq!(r.line, 1.);
+        assert!(r.distance() < 0.9 && r.tension < SLACK);
+        let before = r.distance();
+        for _ in 0..12 {
+            assert_eq!(r.step(1. / 60., true, 0.), None);
+        }
+        assert!(r.line < 0.94 && r.belly > 0. && r.distance() < before);
+        for _ in 0..40 {
+            assert_eq!(r.step(1. / 60., true, 0.), None);
+        }
+        assert_eq!(r.belly, 0.);
+        assert!(r.tension > SLACK);
+    }
+
+    #[test]
+    fn the_next_run_cannot_start_over_the_bank() {
+        let mut r = Reel::new(&fish(70, 3), 1., 0.5);
+        r.line = 0.12;
+        r.t = r.start - 0.1;
+        for _ in 0..20 {
+            assert_eq!(r.step(1. / 60., true, 0.), None);
+            assert!(!r.running() && !r.turning());
         }
     }
 
