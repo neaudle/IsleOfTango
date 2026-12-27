@@ -410,6 +410,7 @@ impl Sim {
             self.refresh_thermal();
         }
         self.s.data.refresh_owners();
+        self.s.data.begin_room_queries();
         while self.s.clock.now < end {
             let previous = self.s.clock.now;
             let previous_day = previous / 1440;
@@ -668,6 +669,7 @@ impl Sim {
             self.plan_passes();
             self.commit_ns += t.elapsed().as_nanos();
         }
+        self.s.data.end_room_queries();
         self.sync_things();
         // Once per simulated day, in debug builds, the world audits itself.
         if cfg!(debug_assertions) && self.s.clock.now / 1440 > first_day {

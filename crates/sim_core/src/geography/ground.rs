@@ -228,14 +228,24 @@ impl Ground {
     fn flat_gap(&self, x: f64, y: f64) -> f64 {
         let (cx, cy) = cell(x, y);
         let mut best = REACH;
-        for i in cx - 1..=cx + 1 {
-            for j in cy - 1..=cy + 1 {
+        // Try the local cell first. Tyres usually sit directly on a road
+        // foundation, so zero settles the minimum without visiting the town.
+        for i in [cx, cx - 1, cx + 1] {
+            for j in [cy, cy - 1, cy + 1] {
                 for f in self.grid.get(&(i, j)).into_iter().flatten() {
                     let v = [f.b[0] - f.a[0], f.b[1] - f.a[1]];
                     let l = (v[0] * v[0] + v[1] * v[1]).max(1e-9);
                     let t = (((x - f.a[0]) * v[0] + (y - f.a[1]) * v[1]) / l).clamp(0., 1.);
-                    let d = (x - f.a[0] - v[0] * t).hypot(y - f.a[1] - v[1] * t) - f.r;
-                    best = best.min(d.max(0.));
+                    let dx = x - f.a[0] - v[0] * t;
+                    let dy = y - f.a[1] - v[1] * t;
+                    // Each component alone bounds the distance from below.
+                    if dx.abs().max(dy.abs()) - f.r >= best {
+                        continue;
+                    }
+                    best = best.min(dx.hypot(dy) - f.r);
+                    if best <= 0. {
+                        return 0.;
+                    }
                 }
             }
         }
