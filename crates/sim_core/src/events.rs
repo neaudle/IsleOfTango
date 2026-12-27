@@ -672,6 +672,11 @@ pub enum Payload {
     Slide {
         serial: u32,
     },
+    /// A blanket taken out of doors, and what the wind did with it
+    /// (`picnic.rs`).
+    Picnic {
+        serial: u32,
+    },
     /// Somebody was not where they always are and a regular noticed, or
     /// the two talked and the question was asked (`habits.rs`).
     Habit {

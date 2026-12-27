@@ -104,6 +104,7 @@ pub mod nook;
 pub mod spill;
 pub mod sweep;
 pub mod ice;
+pub mod picnic;
 pub mod habits;
 pub mod passing;
 mod doorstep;
@@ -543,6 +544,7 @@ impl Sim {
             self.update_snatches();
             self.update_sweeps();
             self.update_slides();
+            self.update_picnics();
             self.update_cycling();
             self.update_passes();
             // A shared activity can start another resident's next action.

@@ -174,6 +174,11 @@ impl Episode {
                         || event.kind == "slide ashed");
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // A blanket with a corner in the air, while it is still down.
+            Payload::Picnic { serial } if event.kind != "packed up" => {
+                let quiet = event.kind == "blanket down";
+                (if quiet { 2 } else { 4 }, crate::picnic::story_subject(frame, event, *serial).map(Subject::Resident))
+            }
             Payload::Sweep { serial } if event.kind == "tail caught" => {
                 let open = frame.sweeps.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
@@ -1275,6 +1280,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Slide { .. })
             && let Some(doing) = crate::ice::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Picnic { .. })
+            && let Some(doing) = crate::picnic::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

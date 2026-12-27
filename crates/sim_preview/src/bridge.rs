@@ -810,6 +810,11 @@ pub struct Frame {
     pub slides: Vec<sim_core::ice::Slide>,
     pub slide_goes: Vec<sim_core::ice::Go>,
     pub slide_slips: Vec<sim_core::ice::Slip>,
+    /// Blankets that are down (`picnic`), the corners the wind has had
+    /// lately, and the stones left where one lay, by place.
+    pub picnics: Vec<sim_core::picnic::Picnic>,
+    pub picnic_flaps: Vec<sim_core::picnic::Flap>,
+    pub picnic_stones: Vec<(usize, u8)>,
     /// Millimetres of ice on still water at sea level, 100, 250 and 500 m.
     pub ice_mm: [f32; 4],
     /// Who has a red rag tied to their tail. Not drawn yet.
@@ -1787,6 +1792,12 @@ impl Frame {
                 let now = s.state().clock.now;
                 s.slide_slips().iter().filter(|x| now <= x.at + 3).cloned().collect()
             },
+            picnics: s.picnics().iter().filter(|x| x.open()).cloned().collect(),
+            picnic_flaps: {
+                let now = s.state().clock.now;
+                s.picnic_flaps().iter().filter(|x| x.down.is_none_or(|d| now <= d + 1)).cloned().collect()
+            },
+            picnic_stones: s.picnic_stones().iter().map(|(&room, &n)| (room, n)).collect(),
             ice_mm: s.ice_mm(),
             tail_rags: s.tail_rags().iter().map(|r| r.who).collect(),
             passes: s.passes().to_vec(),

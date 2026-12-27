@@ -497,6 +497,20 @@ impl Provider for IceSlide {
     }
 }
 
+/// A blanket out on the strand or the meadow, or a walk out to one (`picnic.rs`).
+pub(super) struct Picnic;
+impl Provider for Picnic {
+    fn name(&self) -> &'static str {
+        crate::picnic::OFFER
+    }
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((chore, room, score)) = sim.picnic_offer(cx.i) {
+            out.add(Need::Play, Personal, room, score, None)
+                .chore = Some(chore);
+        }
+    }
+}
+
 /// Somebody of the house goes and throws its breaker back (`cords.rs`).
 pub(super) struct BreakerReset;
 impl Provider for BreakerReset {

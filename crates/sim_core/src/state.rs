@@ -1466,6 +1466,9 @@ pub struct State {
     /// Slides made on the lanes in a frost, and who went down them (`ice.rs`).
     #[serde(default, skip_serializing_if = "ice::Ice::is_empty")]
     pub(super) ice: ice::Ice,
+    /// Blankets taken out of doors, and what the wind did with them (`picnic.rs`).
+    #[serde(default, skip_serializing_if = "picnic::Picnics::is_empty")]
+    pub(super) picnics: picnic::Picnics,
     /// Where everyone usually is, hour by hour, and who was missed (`habits.rs`).
     #[serde(default, skip_serializing_if = "habits::Habits::is_empty")]
     pub(super) habits: habits::Habits,

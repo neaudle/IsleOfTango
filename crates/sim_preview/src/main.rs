@@ -44,6 +44,7 @@ mod spill;
 mod standing_meal;
 mod sweep;
 mod ice;
+mod picnic;
 mod crowd;
 mod dropped;
 mod lifts;
@@ -668,6 +669,7 @@ fn main() {
         .add_plugins(turf::TurfPlugin)
         .add_plugins(snow::SnowPlugin)
         .add_plugins(ice::IcePlugin)
+        .add_plugins(picnic::PicnicPlugin)
         .add_plugins(cords::CordsPlugin)
         .add_plugins(tracks::TracksPlugin)
         .add_plugins(roadbed::RoadPlugin)
@@ -1727,6 +1729,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = ice::pose(feed, i) {
         return pose;
     }
+    // On a blanket out of doors, or up after one of its corners.
+    if let Some(pose) = picnic::pose(feed, i) {
+        return pose;
+    }
     // Off a bicycle that went from under them.
     if let Some(pose) = cycling::pose(feed, i) {
         return pose;
@@ -2374,7 +2380,8 @@ fn animate(
         let at_home_bed = d.bed_location(i).is_some_and(|(room, _)| room == a.room)
             || a.act == Act::Sleep && feed.view.inn_beds[i].is_some_and(|(room, _)| room == a.room);
         // In a trip's camp the camp says how they hold themselves.
-        let camped = camp::posture(&feed, i).filter(|_| !walking && dragon.is_none());
+        // So does a blanket out of doors.
+        let camped = camp::posture(&feed, i).or_else(|| picnic::posture(&feed, i)).filter(|_| !walking && dragon.is_none());
         let on_bedroll = camped == Some(camp::Posture::Lie);
         let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
@@ -2736,7 +2743,7 @@ fn animate(
             {
                 0.
             }
-            _ if let Some(held) = camp::posture(&feed, l.0) => match held {
+            _ if let Some(held) = camp::posture(&feed, l.0).or_else(|| picnic::posture(&feed, l.0)) => match held {
                 camp::Posture::Sit(_) => -1.32,
                 _ => 0.,
             },
