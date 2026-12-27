@@ -126,6 +126,18 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             (RingPhase::Closed, _) => "is coming away from the rope".into(),
         };
     }
+    if let Some(game) = &frame.field_game
+        && pose.room == game.room && pose.act == Act::Personal
+    {
+        if game.waiting == Some((who, pose.start)) {
+            return "is waiting to come on at Hill path".into();
+        }
+        if let Some(&(_, child, _)) = game.touchline.iter().flatten()
+            .find(|&&(adult, _, start)| adult == who && start == pose.start)
+        {
+            return format!("is watching {} from the touchline at Hill path", d.people[child].name);
+        }
+    }
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {

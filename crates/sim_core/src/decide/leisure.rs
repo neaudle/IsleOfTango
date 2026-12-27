@@ -272,6 +272,10 @@ impl Provider for FieldFootball {
     }
 
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, child, walk)) = sim.watch_pupil(cx.i) {
+            out.add_walked(Need::Company, Personal, room, 190 + cx.noise, Some(child), WALK, walk as i32);
+            return;
+        }
         if let Some((room, appeal, previous_result, travel)) = sim.field_offer(cx.i) {
             let plan = out.add_walked(
                 Need::Play,

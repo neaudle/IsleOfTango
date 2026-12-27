@@ -5,7 +5,7 @@ pub(super) fn strip(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut ob
     let Some(game) = feed.view.field_game else { return };
     let (score, detail) = crate::field_game::caption(feed, game);
     ui.horizontal_wrapped(|ui| {
-        ui.colored_label(MINT, "Tango TV  /  Soccer");
+        ui.colored_label(MINT, if game.after_school { "After-school soccer" } else { "Tango TV  /  Soccer" });
         ui.label(theme::headline(score));
         if ui.key(if feed.view.speed == 0 { "Resume" } else { "Pause" }).clicked() {
             let _ = feed.input.try_send(feed.view.pause_or_resume());
@@ -27,12 +27,20 @@ pub(super) fn strip(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut ob
     ui.horizontal(|ui| {
         ui.menu_button("Players", |ui| {
             ui.label("Follow a player on and off the pitch");
+            use sim_core::field_game::FieldPhase;
+            let picked = matches!(game.phase, FieldPhase::Play | FieldPhase::Finished);
             for (side, color) in [GOLD, BLUE].into_iter().enumerate() {
-                ui.colored_label(color, sim_core::field_game::SIDES[side]);
+                if picked {
+                    ui.colored_label(color, format!("{} · {}", sim_core::field_game::SIDES[side], game.play.count(side as u8)));
+                } else if side == 0 {
+                    ui.colored_label(MINT, "Kick-about · no sides");
+                } else {
+                    break;
+                }
                 for (slot, &who) in game.players.iter().enumerate() {
-                    let Some(who) = who.filter(|_| game.side(slot) == side) else { continue };
+                    let Some(who) = who.filter(|_| !picked || game.side(slot) == side) else { continue };
                     let name = &feed.data.people[who].name;
-                    let role = if game.play.keeper(slot) {
+                    let role = if picked && game.play.keeper(slot) {
                         Some("keeper")
                     } else {
                         crate::field_game::habit(&game, slot)
@@ -42,6 +50,16 @@ pub(super) fn strip(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut ob
                         watch.tune(v, feed, who);
                         ui.close();
                     }
+                }
+            }
+            if let Some((who, _)) = game.waiting {
+                ui.label(format!("{} · waiting to come on", feed.data.people[who].name));
+            }
+            for &(adult, child, _) in game.touchline.iter().flatten() {
+                let label = format!("{} watching {}", feed.data.people[adult].name, feed.data.people[child].name);
+                if ui.button(label).clicked() {
+                    watch.tune(v, feed, adult);
+                    ui.close();
                 }
             }
         });

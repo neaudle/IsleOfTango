@@ -59,6 +59,11 @@ pub struct FieldGame {
     /// Waiting at halfway for a partner or a vacancy. Never a scorer.
     #[serde(default)]
     pub waiting: Option<(Id, u64)>,
+    #[serde(default)]
+    pub after_school: bool,
+    /// Caregiver, pupil and start of the visit. Independent of the team slots.
+    #[serde(default)]
+    pub touchline: [Option<(Id, Id, u64)>; MOST],
     pub phase: FieldPhase,
     pub phase_start: u64,
     pub deadline: u64,
@@ -112,7 +117,8 @@ impl FieldGame {
     }
 
     fn attending(&self, i: Id) -> bool {
-        self.players.contains(&Some(i)) || self.waiting.is_some_and(|(who, _)| who == i)
+        self.touchline.iter().flatten().any(|&(who, _, _)| who == i)
+            || self.players.contains(&Some(i)) || self.waiting.is_some_and(|(who, _)| who == i)
     }
 
     fn slot(&self, i: Id) -> Option<usize> {
@@ -123,7 +129,9 @@ impl FieldGame {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(super) struct FieldGames {
     pub game: Option<FieldGame>,
-    // One gathering per day, even if the players only manage a kick-about.
+    // A school kick-about leaves the field free for the usual pickup later.
+    #[serde(default)]
+    school_day: Option<u64>,
     fixture_day: Option<u64>,
     #[serde(default)]
     recording: tape::Tape,
@@ -163,6 +171,17 @@ impl FieldGames {
             let a = agents.get(i).ok_or_else(invalid)?;
             if g.phase != FieldPhase::Play || g.count() >= MOST || g.players.contains(&Some(i))
                 || a.room != g.room || a.act != Personal || a.start != start || a.end < g.deadline
+            {
+                return Err(invalid());
+            }
+        }
+        for (slot, visit) in g.touchline.iter().enumerate() {
+            let Some(&(who, child, start)) = visit.as_ref() else { continue };
+            let a = agents.get(who).ok_or_else(invalid)?;
+            if !g.after_school || child >= agents.len() || g.players.contains(&Some(who))
+                || g.touchline[..slot].iter().flatten().any(|v| v.0 == who)
+                || g.phase.live() && (a.room != g.room || a.act != Personal
+                    || a.start != start || a.end < g.deadline)
             {
                 return Err(invalid());
             }
@@ -216,6 +235,35 @@ impl Sim {
         plan.act == Personal && plan.why.as_ref().is_some_and(|why| why.provider == OFFER)
     }
 
+    fn school_pitch(&self, minute: u64) -> bool {
+        !self.free_day() && (school::HOME_TIME..16 * 60).contains(&minute)
+    }
+
+    fn pitch_used(&self, school: bool, day: u64) -> bool {
+        let games = &self.s.field_games;
+        let last = if school { games.school_day } else { games.fixture_day };
+        last == Some(day)
+    }
+
+    pub(super) fn watch_pupil(&self, i: Id) -> Option<(Id, Id, u64)> {
+        let game = self.s.field_games.game.as_ref()?;
+        let now = self.s.clock.now;
+        let a = self.get(i);
+        if !game.after_school || !game.phase.live() || game.attending(i)
+            || !game.touchline.contains(&None) || self.on_shift(i)
+            || a.hunger >= 300 || a.fatigue >= 850 || a.ill_until > now
+            || self.field_closed_at(now)
+        {
+            return None;
+        }
+        let child = game.players.iter().flatten().copied().find(|&j| {
+            self.s.data.people[j].family.caregivers.contains(&i)
+        })?;
+        let walk = self.walk_estimate(i, a.room, game.room)?;
+        let end = game.deadline + if game.phase == FieldPhase::Gathering { MATCH } else { 0 };
+        (now + walk + 2 <= end).then_some((game.room, child, walk))
+    }
+
     pub(super) fn field_offer(&self, i: Id) -> Option<(Id, i32, i32, u64)> {
         let room = self.field_venue?;
         let now = self.s.clock.now;
@@ -226,16 +274,21 @@ impl Sim {
         // Meet straight after school and the day shift, before supper.
         // On days off the same field is available in the morning too.
         let (open, shift) = self.workday(i);
-        let after_work = minute >= (open + shift).max(16 * 60);
+        let school = game.map_or_else(|| self.school_pitch(minute), |g| g.after_school);
+        let free = if school {
+            p.role == school::ROLE && p.is_child()
+        } else {
+            minute >= (open + shift).max(16 * 60) || self.free_daytime(i, minute)
+        };
         if p.machine.is_some()
-            || !(after_work || self.free_daytime(i, minute))
+            || !free
             || a.hunger >= 250
             || a.fatigue >= 850
             || a.ill_until > now
             || p.dislikes == "football"
             || self.s.data.district(a.room) != self.s.data.district(room)
             || self.field_closed_at(now)
-            || game.map_or(self.s.field_games.fixture_day == Some(day), |g| {
+            || game.map_or(self.pitch_used(school, day), |g| {
                 !g.phase.live() || g.attending(i) || g.count() == MOST
             })
         {
@@ -251,16 +304,16 @@ impl Sim {
         {
             return None;
         }
-        let form = self
-            .s
-            .field_games
-            .form
-            .get(&i)
-            .filter(|&&(next, _)| day == next)
-            .map_or(0, |&(_, lift)| lift);
+        // Leave the second game to fresh legs, including unused substitutes.
+        let form = match self.s.field_games.form.get(&i) {
+            Some(&(next, _)) if next > day => return None,
+            Some(&(next, lift)) if next == day => lift,
+            _ => 0,
+        };
+        let turnout = if school { 110 } else if game.is_some() { 78 } else { 14 };
         Some((
             room,
-            p.social / 3 + p.community / 5 + if game.is_some() { 78 } else { 14 },
+            p.social / 3 + p.community / 5 + turnout,
             form,
             travel,
         ))
@@ -319,11 +372,29 @@ impl Sim {
             return true;
         };
         let here = self.get(i).room;
+        if let Some(child) = plan.peer {
+            if self.watch_pupil(i).is_none_or(|(_, j, _)| j != child) {
+                self.start(i, Rest, here, 4);
+                return true;
+            }
+            if here != room {
+                return false;
+            }
+            self.start_field_action(i, plan, room);
+            let mut game = self.field_game().unwrap();
+            let slot = game.touchline.iter().position(Option::is_none).unwrap();
+            game.touchline[slot] = Some((i, child, now));
+            let line = format!("{} makes it to Hill path to watch {} play.",
+                self.s.data.people[i].name, self.s.data.people[child].name);
+            game.event = self.field_event(i, "touchline", line, vec![game.event]);
+            self.s.field_games.game = Some(game);
+            return true;
+        }
         if self.field_offer(i).is_none() {
             if here == room
                 && self.field_game().is_none()
                 && self.field_closed_at(now)
-                && self.s.field_games.fixture_day != Some(now / 1440)
+                && !self.pitch_used(self.school_pitch(now % 1440), now / 1440)
             {
                 self.open_field(i, plan, room);
                 let game = self.field_game().unwrap();
@@ -338,7 +409,7 @@ impl Sim {
             let inbound = self
                 .agents
                 .iter()
-                .filter(|a| a.act == Travel && a.plan.as_ref().is_some_and(Self::field_plan))
+                .filter(|a| a.act == Travel && a.plan.as_ref().is_some_and(|p| p.peer.is_none() && Self::field_plan(p)))
                 .count();
             if arrived + inbound < MOST {
                 return false;
@@ -452,7 +523,12 @@ impl Sim {
             self.s.data.people[i].name
         );
         let event = self.field_event(i, "gathering", line, vec![]);
-        self.s.field_games.fixture_day = Some(now / 1440);
+        let after_school = self.school_pitch(now % 1440);
+        if after_school {
+            self.s.field_games.school_day = Some(now / 1440);
+        } else {
+            self.s.field_games.fixture_day = Some(now / 1440);
+        }
         let mut play = Play::new(draw(self.s.seed, i, now));
         play.enter(0, 0, self.field_legs(i));
         let mut players = [None; MOST];
@@ -464,6 +540,8 @@ impl Sim {
             players,
             started,
             waiting: None,
+            after_school,
+            touchline: [None; MOST],
             phase: FieldPhase::Gathering,
             phase_start: now,
             deadline: now + WAIT,
@@ -485,6 +563,11 @@ impl Sim {
             return;
         }
         let mut game = self.field_game().unwrap();
+        if let Some(v) = game.touchline.iter_mut().find(|v| v.is_some_and(|v| v.0 == i)) {
+            *v = None;
+            self.s.field_games.game = Some(game);
+            return;
+        }
         let Some(slot) = game.slot(i) else {
             game.waiting = None;
             self.s.field_games.game = Some(game);
@@ -497,6 +580,7 @@ impl Sim {
             self.join_side(&mut game, other, start, side);
         }
         if game.count() == 0 {
+            self.release_field_players(game, self.s.clock.now + 1);
             self.s.field_games.game = None;
         } else if game.phase == FieldPhase::Play
             && (game.play.count(0) < 2 || game.play.count(1) < 2)
@@ -843,6 +927,14 @@ impl Sim {
                 a.fatigue = (a.fatigue + 30 + spent).min(1000);
                 self.s.field_games.form.insert(i, (now / 1440 + 1, appeal));
             }
+            for (who, child, since) in game.touchline.into_iter().flatten() {
+                if since < now && game.players.contains(&Some(child)) {
+                    self.field_bond(child, who, 2, 1, 0);
+                    self.field_bond(who, child, 2, 0, 0);
+                    let a = self.edit(child);
+                    a.emotion = (a.emotion + 6).min(1000);
+                }
+            }
             self.call_field_rite(&mut game);
         }
         self.release_field_players(game, game.deadline);
@@ -850,6 +942,9 @@ impl Sim {
     }
 
     fn release_field_players(&mut self, game: FieldGame, until: u64) {
+        for (who, _, start) in game.touchline.into_iter().flatten() {
+            self.release_field_player(who, start, until);
+        }
         for (slot, i) in game.players.into_iter().enumerate() {
             let Some(i) = i else { continue };
             self.release_field_player(i, game.started[slot], until);
@@ -898,6 +993,42 @@ mod tests {
         assert!(sim.field_offer(i).is_none());
         sim.s.clock.now = evening(day + 1);
         assert!(sim.field_offer(i).is_some());
+    }
+
+    #[test]
+    fn school_sides_and_their_families_share_the_pitch_before_pickup() {
+        let mut sim = Sim::new(42, EVERYONE);
+        let mut played = Vec::new();
+        let mut watched = false;
+        for minute in school::HOME_TIME..=1440 * 5 {
+            sim.advance(minute);
+            let Some(g) = sim.field_game() else { continue };
+            if g.phase != FieldPhase::Play {
+                continue;
+            }
+            let day = minute / 1440;
+            if !g.after_school {
+                assert!(g.players.iter().flatten().all(|&i| !played.contains(&(day, i))));
+                if watched && played.iter().any(|&(d, _)| d == day) {
+                    return;
+                }
+                continue;
+            }
+            assert!(minute % 1440 >= school::HOME_TIME);
+            assert!(g.players.iter().flatten().all(|&i| sim.is_child(i)));
+            if g.phase_start == minute && !g.extra {
+                assert_eq!(g.play.count(0), g.play.count(1));
+                played.extend(g.players.iter().flatten().map(|&i| (day, i)));
+            }
+            for &(adult, child, _) in g.touchline.iter().flatten() {
+                assert!(sim.s.data.people[child].family.caregivers.contains(&adult));
+                assert_eq!(sim.get(adult).room, g.room);
+                assert!(!g.players.contains(&Some(adult)));
+                watched = true;
+            }
+            sim.s.field_games.validate(&sim.s.data, &sim.agents, minute).unwrap();
+        }
+        panic!("no school and open double header, watched={watched}");
     }
 
     #[test]
