@@ -95,6 +95,7 @@ pub mod stove;
 pub mod last_bowl;
 mod knowledge;
 mod layout;
+pub mod lifts;
 mod lives;
 mod lost_found;
 pub mod narrative;
@@ -445,7 +446,8 @@ impl Sim {
                     .min(self.stove_deadline())
                     .min(self.town_bot_deadline())
                     .min(self.rover_shift_deadline())
-                    .min(self.cord_deadline()),
+                    .min(self.cord_deadline())
+                    .min(self.lift_deadline()),
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
@@ -470,6 +472,7 @@ impl Sim {
             self.update_town_bots();
             self.update_rover_shift();
             self.update_cords();
+            self.update_lifts();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
@@ -672,6 +675,9 @@ impl Sim {
             // Whoever has just set out along a stretch somebody is walking
             // the other way will come level with them.
             self.plan_passes();
+            // A truck that has just pulled away will come up behind
+            // whoever is walking the same road.
+            self.plan_lifts();
             self.commit_ns += t.elapsed().as_nanos();
         }
         self.s.data.end_room_queries();

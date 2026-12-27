@@ -192,6 +192,10 @@ impl Episode {
             Payload::Pass { serial } => {
                 (3, crate::passing::story_subject(frame, event, *serial).map(Subject::Resident))
             }
+            // A truck on the road with somebody just picked up.
+            Payload::Lift { .. } if event.kind == "stopped for" => {
+                (4, crate::lifts::story_subject(frame, event).map(Subject::Resident))
+            }
             // The rope, for as long as anyone is being put out of it:
             // whoever is in it now, or stayed in last.
             Payload::Ring if event.kind == "taken up" => {

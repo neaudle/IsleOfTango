@@ -280,6 +280,7 @@ impl Sim {
             && a.end > a.start
             && self.active_resident(i).is_some_and(|p| p.machine.is_none() && p.born_at.is_none() && p.age >= 6)
             && self.shared_ride(i).is_none()
+            && !self.in_truck(i)
             && self.spill_of(i).is_none()
     }
 

@@ -1240,6 +1240,10 @@ pub fn swing(
         {
             angle
         } else if a.act == Act::Travel
+            && let Some(angle) = crate::lifts::arm(&feed, *i)
+        {
+            angle
+        } else if a.act == Act::Travel
             && let Some((phase, t)) = crate::road_rides::rider_phase(&feed, *i)
             && let Some(angle) = crate::road_rides::arm(phase, t, *side, now)
         {

@@ -818,6 +818,10 @@ pub struct Frame {
     /// Who is coming level with whom on the lane, and what each does
     /// about it (`passing`).
     pub passes: Vec<sim_core::passing::Pass>,
+    /// The stand's pickups, and the drives the island still remembers
+    /// with whom each stopped for (`lifts`).
+    pub trucks: Vec<sim_core::lifts::Truck>,
+    pub lift_runs: Vec<sim_core::lifts::Run>,
     /// The island's bicycles, the stretch each ridden one is on laid out
     /// as the island rides it, the spills still worth playing and the
     /// bends somebody has come off at (`cycling`).
@@ -1786,6 +1790,8 @@ impl Frame {
             ice_mm: s.ice_mm(),
             tail_rags: s.tail_rags().iter().map(|r| r.who).collect(),
             passes: s.passes().to_vec(),
+            trucks: s.trucks().to_vec(),
+            lift_runs: s.lift_runs().to_vec(),
             bikes: s.bikes().to_vec(),
             bike_lays: s.bikes().iter().map(|b| b.leg.as_ref().map(|leg| Arc::new(s.bike_lay(leg)))).collect(),
             bike_spills: {

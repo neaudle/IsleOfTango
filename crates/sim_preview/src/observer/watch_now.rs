@@ -50,7 +50,7 @@ impl Activity {
         {
             return None;
         }
-        let kind = if f.road_rides.iter().any(|r| r.rider == Some(who)) {
+        let kind = if f.road_rides.iter().any(|r| r.rider == Some(who)) || crate::lifts::rider(feed, who).is_some_and(|r| r.2 > 0.) {
             Kind::Ride
         } else if f
             .services
@@ -95,6 +95,11 @@ impl Activity {
     pub fn caption(self, feed: &Feed) -> String {
         let d = &feed.data;
         let f = &feed.view;
+        if self.kind == Kind::Ride
+            && let Some(line) = crate::lifts::caption(feed, self.who)
+        {
+            return line;
+        }
         if self.kind == Kind::Ride
             && let Some(ride) = f.road_rides.iter().find(|r| r.rider == Some(self.who))
         {
