@@ -206,6 +206,17 @@ pub(crate) fn person(feed: &Feed, who: usize, beat: u8) -> Framing {
     let tilt = if indoors { 0.42 } else { 0.27 };
     let room = pose.room;
 
+    // At the rope: the whole circle and whoever is round it, from the
+    // yard side, a little to one hand and then the other.
+    if let Some((ring, _)) = crate::ring::at_rope(f, who) {
+        let aim = crate::ring::middle(&feed.data, ring.room) + Vec3::Y * 0.95;
+        let out = (aim - center(&feed.data.rooms[ring.room])).with_y(0.).normalize_or_zero();
+        let shot = Framing { aim, span: 7.4, yaw: 0., tilt: 0.3 };
+        let hand = if beat % 2 == 1 { 0.75 } else { -0.55 };
+        let cast: Vec<usize> = ring.people.into_iter().flatten().collect();
+        return clearest(feed, room, &cast, shot, yaw_along(out) + hand, &[0., 0.35]);
+    }
+
     // With someone: across the pair, both faces in profile.
     if let Some(shot) = company(feed, who).and_then(|other| pair(feed, who, other)) {
         return shot;

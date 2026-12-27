@@ -442,6 +442,8 @@ pub struct Pose {
     pub ferry_lookout_waiting: bool,
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
+    /// At the rope beside the Hall yard, so on no bench.
+    pub roped: bool,
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub activity_spot: Option<crate::occupancy::ActivitySpot>,
     /// Who this resident is taking a bowl to (`sim_core::carried`), and
@@ -747,6 +749,7 @@ pub struct Frame {
     pub reach_power: sim_core::power::Grid,
     pub chase: Option<crate::school::Chase>,
     pub field_game: Option<sim_core::field_game::FieldGame>,
+    pub ring: Option<sim_core::ring::Ring>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
     /// Corners made over for someone, as far as each has got.
@@ -1356,6 +1359,7 @@ impl Frame {
                     ferry_lookout_waiting: d.rooms[a.room].key == "kitt-ferry"
                         && a.crowd_wait
                             .is_some_and(|wait| d.ferry_between(a.room, wait.next).is_some()),
+                    roped: s.at_ring(p.id),
                     spot: None,
                     activity_spot: None,
                     carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
@@ -1672,6 +1676,7 @@ impl Frame {
             reach_power: s.state().power.clone(),
             chase: s.school().tag.clone().map(crate::school::Chase::new),
             field_game: s.field_game(),
+            ring: s.ring(),
             camps: s.camps(),
             nooks: s.nooks().to_vec(),
             table_hand: None,
@@ -2807,7 +2812,7 @@ impl Feed {
                         // Land on the first pass, even for an odd-minute kickoff.
                         use sim_core::pursuits::Pursuit;
                         steps = match search.pursuit {
-                            Pursuit::FieldGame | Pursuit::Conversation => 1,
+                            Pursuit::FieldGame | Pursuit::Ring | Pursuit::Conversation => 1,
                             _ => 2,
                         };
                     } else if sim.rod_hand().is_some()
@@ -2900,8 +2905,8 @@ impl Feed {
                             Pursuit::Cooking => {
                                 let _ = sim.take_spoon(who);
                             }
-                            Pursuit::FieldGame => {
-                                // Football is watched as it is played.
+                            Pursuit::FieldGame | Pursuit::Ring => {
+                                // Football and the rope are watched as they are played.
                                 speed = 1;
                                 resume_speed = speed;
                                 fraction = 0.;

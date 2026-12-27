@@ -276,6 +276,28 @@ impl Provider for FieldFootball {
     }
 }
 
+/// The rope by the Hall yard (`ring.rs`).
+pub(super) struct Rope;
+impl Provider for Rope {
+    fn name(&self) -> &'static str {
+        ring::OFFER
+    }
+
+    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
+        if let Some((room, appeal, travel)) = sim.ring_offer(cx.i) {
+            out.add_walked(
+                Need::Play,
+                Personal,
+                room,
+                50 + cx.noise + cx.a.mood + appeal,
+                None,
+                WALK,
+                travel as i32,
+            );
+        }
+    }
+}
+
 fn local_hour(sim: &Sim, cx: &Ctx) -> Id {
     let gather = sim.s.data.index.towns[cx.local].gather;
     if cx.noise + cx.p.social > 62 && room_for_company(sim, cx.i, gather) {

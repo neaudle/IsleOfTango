@@ -57,6 +57,8 @@ pub struct Stories {
     open: BTreeMap<(Scene, Id, Id), u64>,
     /// The evening's football, by the event of the first to bring a ball.
     fixture: Option<u64>,
+    /// The bouts at the rope, by the event of whoever stepped in first.
+    rope: Option<u64>,
     /// Falling-outs and every passing-on of them (`word.rs`).
     word: word::Word,
 }
@@ -432,6 +434,15 @@ impl Stories {
                     self.fixture = Some(e.id);
                 }
                 let Some(root) = self.fixture else { return };
+                root
+            }
+            // One gathering at the rope is one account, from whoever stepped
+            // in first to the rope lying empty (`ring.rs`).
+            Payload::Ring => {
+                if e.kind == "gathering" {
+                    self.rope = Some(e.id);
+                }
+                let Some(root) = self.rope else { return };
                 root
             }
             // A town bot pushed out of trouble opens a story; the plate it
@@ -1597,6 +1608,47 @@ impl Stories {
                         _ => 0,
                     };
                     ("Football", 3 + goals.len().min(4) as u64 + after, headline, story)
+                }
+                // Bouts at the rope that had something to them: nobody could
+                // put one of them out, the one staying in was seen off, or
+                // the lighter of two won.
+                _ if matches!(first.payload, Payload::Ring) => {
+                    let Some(end) = chain.iter().find(|e| e.kind == "closed") else { continue };
+                    let short = |i: Id| name(i).split(' ').next().unwrap_or_default();
+                    let bouts: Vec<&Event> = chain.iter().filter(|e| e.kind == "bout").collect();
+                    let told = |mark: &str| bouts.iter().rev().find(|e| e.detail.contains(mark)).copied();
+                    let other = |e: &Event| e.peer.map_or("somebody", short);
+                    let running = |e: &Event| {
+                        e.detail
+                            .split("That is ")
+                            .nth(1)
+                            .and_then(|rest| rest.split(' ').next())
+                            .unwrap_or("three")
+                            .to_string()
+                    };
+                    let (headline, kind, rank) = if let Some(e) = told("Nobody has stayed in for") {
+                        (format!("Nobody could put {} out of the rope: {} running", short(e.actor), running(e)), 1, 8)
+                    } else if let Some(e) = told("had seen off") {
+                        (format!("{} put {} out of the rope at last", short(e.actor), other(e)), 2, 6)
+                    } else if let Some(e) = told("kilos on") {
+                        (format!("{} was the lighter, and stayed in the rope", short(e.actor)), 3, 5)
+                    } else if let Some(e) = told("running.") {
+                        (format!("{} saw off {} running at the rope", short(e.actor), running(e)), 4, 4)
+                    } else {
+                        continue;
+                    };
+                    // Who came, the bouts with something to say, and how it was left.
+                    let mut story = String::new();
+                    for e in chain.iter().filter(|e| {
+                        matches!(e.kind.as_str(), "gathering" | "taken up")
+                            || e.id == end.id
+                            || e.kind == "bout"
+                                && ["running", "seen off", "kilos on"].iter().any(|m| e.detail.contains(m))
+                    }) {
+                        write!(story, "{}{}", if story.is_empty() { "" } else { " " }, e.detail).unwrap();
+                    }
+                    outcome = kind;
+                    ("The rope", rank, headline, story)
                 }
                 // Somebody watched the delivery bot leave the ground and
                 // land it, further than anyone had seen before.

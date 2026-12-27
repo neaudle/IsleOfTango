@@ -126,6 +126,7 @@ pub use supply::{
 };
 pub mod exercise;
 pub mod field_game;
+pub mod ring;
 pub mod inn;
 pub mod cups;
 pub mod table_game;
@@ -279,6 +280,7 @@ pub struct Sim {
     service_line: Option<transport::Line>,
     table_venue: Option<Id>,
     field_venue: Option<Id>,
+    ring_venue: Option<Id>,
     range_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// What the recent weather left lying (`snow.rs`); derived, never saved.
@@ -413,6 +415,7 @@ impl Sim {
                 deadline
                     .min(self.table_deadline())
                     .min(self.field_deadline())
+                    .min(self.ring_deadline())
                     .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.range_deadline())
                     .min(self.cups_deadline())
@@ -429,6 +432,7 @@ impl Sim {
             }
             self.update_table_game();
             self.update_field_game();
+            self.update_ring();
             self.update_range();
             self.update_cups();
             self.update_school();

@@ -10,18 +10,20 @@ pub enum Pursuit {
     Cups,
     BoardGame,
     FieldGame,
+    Ring,
     Exercise,
     Conversation,
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 8] = [
+    pub const ALL: [Pursuit; 9] = [
         Pursuit::Fishing,
         Pursuit::Range,
         Pursuit::Cooking,
         Pursuit::Cups,
         Pursuit::BoardGame,
         Pursuit::FieldGame,
+        Pursuit::Ring,
         Pursuit::Exercise,
         Pursuit::Conversation,
     ];
@@ -34,6 +36,7 @@ impl Pursuit {
             Pursuit::Cups => "Dice cups at the Beer Hall",
             Pursuit::BoardGame => "Tic-tac-toe at the café",
             Pursuit::FieldGame => "Football at Hill path",
+            Pursuit::Ring => "The rope by the Hall yard",
             Pursuit::Exercise => "A run or a workout",
             Pursuit::Conversation => "A conversation",
         }
@@ -56,6 +59,7 @@ impl Pursuit {
             Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
             Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
             Pursuit::FieldGame => "Watch Gold play Blue. Real sides, a real ball, nothing rehearsed.",
+            Pursuit::Ring => "Watch two people try to put each other out of the rope. Whoever is left stays in.",
             Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
             Pursuit::Conversation => "Listen from the first line.",
         }
@@ -70,6 +74,7 @@ impl Pursuit {
             Pursuit::Cups => "is at the dice cups",
             Pursuit::BoardGame => "is at the game table",
             Pursuit::FieldGame => "is on the field",
+            Pursuit::Ring => "is at the rope",
             Pursuit::Exercise => "is out exercising",
             Pursuit::Conversation => "is talking",
         }
@@ -128,6 +133,16 @@ impl Sim {
                 .field_game()
                 .filter(|g| g.match_clock().is_some())
                 .map_or(vec![], |g| g.players.into_iter().flatten().collect()),
+            // The two in the rope first, then whoever is waiting round it.
+            Pursuit::Ring => self
+                .ring()
+                .filter(|g| g.phase == ring::RingPhase::Bouts)
+                .map_or(vec![], |g| {
+                    let mut v: Vec<Id> = g.people.into_iter().flatten().collect();
+                    let pair = g.pair();
+                    v.sort_by_key(|i| pair.is_none_or(|p| !p.contains(i)));
+                    v
+                }),
             // Only the opening minute counts. Keep each pair together
             // and prefer the longer exchange when several start at once.
             Pursuit::Conversation => {

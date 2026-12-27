@@ -1127,6 +1127,8 @@ pub fn swing(
             angle
         } else if let Some(angle) = crate::field_game::arms(&feed, *i, *side) {
             angle
+        } else if let Some(angle) = crate::ring::arms(&feed, *i, *side) {
+            angle
         } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
             let game = feed.view.table_game.unwrap();
             let remaining = game.deadline as f64 - feed.view.visual_time();
@@ -1489,6 +1491,10 @@ pub fn home_stool(feed: &Feed, i: usize) -> Option<usize> {
 
 /// A stool at the household table, turned to face it, for a seated pastime.
 pub fn seat(feed: &Feed, i: usize) -> Option<(Vec3, f64)> {
+    // Nobody at the rope is sitting down, whatever the yard has benches for.
+    if crate::ring::at_rope(&feed.view, i).is_some() {
+        return None;
+    }
     let (d, poses) = (&feed.data, &feed.view.poses);
     let a = &poses[i];
     let r = &d.rooms[a.room];

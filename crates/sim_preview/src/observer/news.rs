@@ -109,6 +109,20 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(out) = crate::nook::doing(d, frame, who) {
         return out;
     }
+    if let Some((ring, _)) = crate::ring::at_rope(frame, who) {
+        use sim_core::ring::RingPhase;
+        let other = ring.pair().and_then(|[a, b]| match who {
+            w if w == a => Some(b),
+            w if w == b => Some(a),
+            _ => None,
+        });
+        return match (ring.phase, other) {
+            (RingPhase::Waiting, _) => "is standing in the rope by the Hall yard, waiting for somebody".into(),
+            (RingPhase::Bouts, Some(j)) => format!("is in the rope against {}", d.people[j].name),
+            (RingPhase::Bouts, None) => "is watching the rope, waiting for a turn".into(),
+            (RingPhase::Closed, _) => "is coming away from the rope".into(),
+        };
+    }
     if let Some((game, slot)) = crate::field_game::player(frame, who) {
         use sim_core::field_game::{FieldPhase, SIDES};
         return match game.phase {
@@ -494,6 +508,9 @@ fn stories_for(
             // The other calls of a game, chairs pulled up and cups put away
             // are for whoever is watching the table.
             (sim_core::cups::OFFER, _) => continue,
+            (sim_core::ring::OFFER, "closed" | "taken up") => Highlights,
+            (sim_core::ring::OFFER, "gathering" | "bout") => Local,
+            (sim_core::ring::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
             // What Hill path does after the whistle: a first, a change or
@@ -742,6 +759,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("clinic", "seen" | "rider call")
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
+        | (sim_core::ring::OFFER, "closed")
         | (sim_core::cups::OFFER, "won")
         | (sim_core::table_game::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
@@ -963,6 +981,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
             sim_core::table_game::OFFER
             | sim_core::cups::OFFER
             | sim_core::field_game::OFFER
+            | sim_core::ring::OFFER
             | sim_core::target_range::OFFER,
             _,
             _,

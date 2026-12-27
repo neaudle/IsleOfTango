@@ -1173,6 +1173,9 @@ fn fit_foundations(data: &sim_core::Content, heights: &mut [f64], nx: usize) {
             let at = crate::field_game::pitch(data, j);
             let apron = crate::field_game::APRON;
             level(at.x.into(), at.z.into(), (crate::field_game::HALF_LENGTH + apron.x).into(), (crate::field_game::HALF_WIDTH + apron.y).into());
+        } else if r.key == sim_core::ring::VENUE {
+            let at = crate::ring::middle(data, j);
+            level(at.x.into(), at.z.into(), 5., 5.);
         } else if r.key == sim_core::target_range::VENUE {
             let at = crate::target_range::point(data, j);
             level(at.x.into(), at.z.into(), crate::target_range::HALF.x.into(), crate::target_range::HALF.z.into());

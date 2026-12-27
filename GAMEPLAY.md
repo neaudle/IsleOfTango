@@ -308,7 +308,7 @@ After a month, watch between five and nine in the evening. When a parent gets do
 
 ### Join in
 
-Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
+Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football, watch the bouts at the rope or follow a run. Closing the activity panel or switching views hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
@@ -333,6 +333,16 @@ A match lasts ten island minutes. If it is level when time is up, the next goal 
 If it came off, that is what Hill path does on that occasion from then on, and the island keeps who started it and on which day. The next time, someone who was there calls for it again and those who have never seen it are slower to join. Now and then somebody changes it: one more throw than last time, the other side waved in as well, or, when it has been done often, something else instead. A change that comes off stays. A throw that ends with someone on their back goes back to three. On an evening when nobody on the pitch has seen it done, it is not done, and after a month and a half without it something new can begin. The line over the pitch says what is happening, whether it is a first, and since which day it has been done. A first, a change, a drop or a getaway makes the evening a Chronicle story.
 
 **Skip to watch** runs the island to the next kickoff. If too few turn up, the search continues to another evening. **Watch** frames the pitch and plays the match in real time, so ten minutes of football takes ten minutes. Speed it up from the rail if you only want the result. The score, the minute and what has just happened are shown over the pitch.
+
+### The rope by the Hall yard
+
+On the grass beside the Hall yard there is a patch of beach sand with a circle of old hawser laid on it. At lunch, in free daytime hours or in the early evening (never after 19:00, in rain or in a gale), someone sure of themselves steps into it and looks round. If nobody takes them up within twenty minutes they give it up. It is for anyone of sixteen or more, though the dragons stay out of it. Two people with a score between them are likelier to walk over.
+
+Two go in at a time and the rest stand round. It is shoving and nothing else. You win by getting the other one over the rope or onto the sand. Each of them is a body with weight on two feet: leaning in pushes, feet have to step to stay under the lean, and someone whose feet cannot keep up goes down. The heavy and the strong shove better, the quick step out of the way, and a hard shove at someone who has just let go carries you past them and out. Getting tired makes all of it slower. A bout that nobody can settle in forty seconds ends with a paw raised.
+
+With two it is the best of three. With more, whoever wins stays in and meets whoever has waited longest, until everyone has had a couple of goes. Up to eight can be there. Winning lifts the winner, both go away tired and knowing each other a little better, a hand up from the sand adds trust, and some of a rivalry between the two is worked off.
+
+The line over the rope says who is in and what has just happened. **Join in** lists the rope while bouts are on; **Skip to watch** runs the island to the next one and **Watch** frames the rope in real time. You only watch: you cannot take a part in a bout. A gathering where someone could not be put out, was at last put out, or beat somebody much heavier is told in the Chronicle under **The rope**.
 
 ### Tic-tac-toe at the café
 
