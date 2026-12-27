@@ -942,7 +942,7 @@ mod tests {
         let mut manners: BTreeMap<String, u32> = BTreeMap::new();
         let mut turns: BTreeMap<String, u32> = BTreeMap::new();
         let mut settled = 0u32;
-        for minute in 0..14 * 1440 {
+        for minute in 0..24 * 1440 {
             sim.advance(minute);
             for p in sim.passes().iter().filter(|p| p.settled) {
                 if !seen.insert(p.serial) {
