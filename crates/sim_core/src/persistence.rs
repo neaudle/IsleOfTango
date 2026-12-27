@@ -95,7 +95,7 @@ impl Sim {
         // The roads go round the drainage model's lakes, so they are built after it.
         let ((drainage, network), fetch) = rayon::join(
             || {
-                let drainage = geography::Drainage::new(s.seed);
+                let drainage = geography::Drainage::new(s.seed, &s.data);
                 let network = geography::network::RoadNetwork::new(
                     s.seed,
                     &s.data.road_sites(),

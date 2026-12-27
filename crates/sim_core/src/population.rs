@@ -58,7 +58,9 @@ fn house_name(house: usize, member: usize) -> &'static str {
 }
 
 impl Content {
-    pub(super) fn add_civilian_households(&mut self, seed: u64, ground: &Ground) {
+    pub(super) fn add_civilian_households(
+        &mut self, seed: u64, ground: &Ground, drainage: &geography::Drainage,
+    ) {
         assert_eq!(
             self.people.len(),
             VILLAGE,
@@ -94,7 +96,7 @@ impl Content {
             let mut recruits = 0;
             let mut trainers = Vec::new();
             let town_first = self.people.len();
-            let lots = self.housing_lots(center, ground);
+            let lots = self.housing_lots(center, ground, drainage);
             for remaining in (0..count).step_by(PER_HOME) {
                 let occupancy = (count - remaining).min(PER_HOME);
                 let room_id = self.rooms.len();
@@ -187,9 +189,13 @@ impl Content {
     /// the water: a lot is good for lying near the natural shoreline and
     /// for being near the centre, so houses string out round the cove in a
     /// row or two rather than ringing the market square.
-    fn housing_lots(&self, parent: Id, ground: &Ground) -> Vec<[f64; 2]> {
+    fn housing_lots(
+        &self, parent: Id, ground: &Ground, drainage: &geography::Drainage,
+    ) -> Vec<[f64; 2]> {
         let hub = &self.rooms[parent];
         let mut lots = Vec::new();
+        // Include the step outside a hut and the two metres it can be set back.
+        let wet = drainage.water_near((hub.x, hub.y), SEARCH, 15.);
         let reach = (SEARCH / STEP) as i32;
         for i in -reach..=reach {
             for j in -reach..=reach {
@@ -202,7 +208,7 @@ impl Content {
                     continue;
                 }
                 let natural = ground.natural(x, y);
-                if natural < -1. {
+                if natural < -1. || wet(x, y) {
                     continue;
                 }
                 // A walk matters more than a view: a house a hundred metres

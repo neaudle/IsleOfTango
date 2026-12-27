@@ -926,7 +926,7 @@ mod tests {
     fn roads_go_round_lakes() {
         let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
         for seed in [4, 42] {
-            let d = Drainage::new(seed);
+            let d = Drainage::new(seed, &data);
             assert!(d.pools().count() > 20, "seed {seed} has lakes to avoid");
             let net = RoadNetwork::new(seed, &data.road_sites(), &d);
             for r in &net.routes {
@@ -947,7 +947,7 @@ mod tests {
     fn survey_lakes() {
         let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
         for seed in [1, 2, 3, 4, 5, 7, 42] {
-            let d = Drainage::new(seed);
+            let d = Drainage::new(seed, &data);
             let net = RoadNetwork::new(seed, &data.road_sites(), &d);
             println!(
                 "seed {seed}: pools {} km {:.1} bridges {} unreached {}",

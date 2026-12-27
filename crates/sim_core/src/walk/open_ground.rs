@@ -171,7 +171,7 @@ impl<'a> Barriers<'a> {
     pub(crate) fn new(seed: u64, ground: &'a Ground, d: &Content) -> Self {
         Self {
             ground,
-            drainage: Drainage::new(seed),
+            drainage: Drainage::new(seed, d),
             walls: d
                 .rooms
                 .iter()

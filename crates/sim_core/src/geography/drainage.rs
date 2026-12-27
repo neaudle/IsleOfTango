@@ -3,7 +3,7 @@ use super::{ground, relief, smooth};
 use crate::{Landmark, Resource, draw};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BinaryHeap},
+    collections::{BTreeMap, BTreeSet, BinaryHeap},
 };
 
 const W: usize = 211;
@@ -152,7 +152,38 @@ fn depressions(
     basins
 }
 
-fn resolve_pools(seed: u64, coarse: &[usize]) -> Vec<Pool> {
+// A town cuts into the natural relief. Its levelled streets drain at
+// foundation height, even where the old basin rim was far higher. Reserve
+// a whole triangle beyond the pad: a single wet corner can flood its face.
+fn town_drains(data: &crate::Content) -> BTreeSet<(i32, i32)> {
+    let step = Pool::STEP;
+    let mut drains = BTreeSet::new();
+    for r in &data.rooms {
+        // Outposts and extra households arrive after the road survey.
+        // Reopening a save must not change the catchments under those roads.
+        if matches!(r.portal, crate::Portal::Sea)
+            || (matches!(r.portal, crate::Portal::Trail)
+                && !data.settlements.iter().any(|t| t.center == r.key))
+            || r.key.contains("-home-")
+        {
+            continue;
+        }
+        let radius = r.width.hypot(r.depth) / 2. + 6. + step * std::f64::consts::SQRT_2;
+        let range = |x: f64| {
+            ((x - radius) / step).ceil() as i32..=((x + radius) / step).floor() as i32
+        };
+        for i in range(r.x) {
+            for j in range(r.y) {
+                if (f64::from(i) * step - r.x).hypot(f64::from(j) * step - r.y) <= radius {
+                    drains.insert((i, j));
+                }
+            }
+        }
+    }
+    drains
+}
+
+fn resolve_pools(seed: u64, coarse: &[usize], drains: &BTreeSet<(i32, i32)>) -> Vec<Pool> {
     let step = Pool::STEP;
     let bounds = |axis: fn(Point) -> f64| {
         let coords = coarse.iter().map(|&i| axis(node(i)));
@@ -166,7 +197,13 @@ fn resolve_pools(seed: u64, coarse: &[usize]) -> Vec<Pool> {
         ((y1 - y0) / step) as usize + 1,
     );
     let at = |i: usize| (x0 + (i % w) as f64 * step, y0 + (i / w) as f64 * step);
-    let ground: Vec<_> = (0..w * h).map(|i| elevation(seed, at(i))).collect();
+    let drained = |i| {
+        let (x, y) = at(i);
+        drains.contains(&((x / step) as i32, (y / step) as i32))
+    };
+    let ground: Vec<_> = (0..w * h)
+        .map(|i| if drained(i) { 0 } else { elevation(seed, at(i)) })
+        .collect();
     let adjacent = |i| {
         neighbors(i, w, h)
             // Match the diagonal of the terrain triangles.
@@ -176,7 +213,7 @@ fn resolve_pools(seed: u64, coarse: &[usize]) -> Vec<Pool> {
     };
     let outlets = (0..w * h).filter(|&i| {
         let (x, y) = (i % w, i / w);
-        x == 0 || x == w - 1 || y == 0 || y == h - 1
+        x == 0 || x == w - 1 || y == 0 || y == h - 1 || drained(i)
     });
     let fine = Flood::solve(&ground, outlets, adjacent);
     depressions(&fine, &ground, adjacent)
@@ -474,7 +511,7 @@ pub struct Drainage {
 }
 
 impl Drainage {
-    pub(crate) fn new(seed: u64) -> Self {
+    pub(crate) fn new(seed: u64, data: &crate::Content) -> Self {
         let points: Vec<_> = (0..W * H).map(node).collect();
         let ground: Vec<_> = points.iter().map(|&p| elevation(seed, p)).collect();
         let mut saddles = vec![[i32::MIN; 4]; W * H];
@@ -525,10 +562,11 @@ impl Drainage {
             }
             area[flood.downstream[i]] += area[i];
         }
+        let drains = town_drains(data);
         let mut pools: Vec<_> = depressions(&flood, &ground, adjacent)
             .into_iter()
             .filter(|wet| wet.iter().any(|&i| flood.level[i] - ground[i] >= 150))
-            .flat_map(|wet| resolve_pools(seed, &wet))
+            .flat_map(|wet| resolve_pools(seed, &wet, &drains))
             .collect();
         pools.sort_by(|a, b| {
             a.centre
@@ -562,6 +600,41 @@ impl Drainage {
             let j = self.downstream[i];
             (n >= 20 && i != j).then(|| (node(i), node(j), n))
         })
+    }
+
+    /// Survey once per neighbourhood, then test many possible house lots.
+    /// Include the far corner of a lake triangle and sample the curved
+    /// channel (not the chord between drainage nodes).
+    pub(crate) fn water_near(
+        &self,
+        (x, y): Point,
+        range: f64,
+        pad: f64,
+    ) -> impl Fn(f64, f64) -> bool {
+        let mut discs = Vec::new();
+        let mut add = |(u, v): Point, radius: f64| {
+            let limit = pad + radius;
+            if (x - u).abs().max((y - v).abs()) <= range + limit {
+                discs.push((u, v, limit * limit));
+            }
+        };
+        for p in self.pools().flat_map(Pool::wet_vertices) {
+            add(p, Pool::STEP * std::f64::consts::SQRT_2);
+        }
+        for (a, b, cells) in self.channels() {
+            if cells < STREAM_CELLS || (a.0 - x).abs().max((a.1 - y).abs()) > range + pad + 3. * STEP {
+                continue;
+            }
+            for k in 0..=64 {
+                let t = f64::from(k) / 64.;
+                // Allow for the broader Reach burn, gravel banks and the
+                // interval between successive samples.
+                add(self.course(a, b, t), self.width_at(a, b, cells, t) * 0.5 + 5.);
+            }
+        }
+        move |u, v| {
+            discs.iter().any(|&(a, b, r2)| (u - a).powi(2) + (v - b).powi(2) <= r2)
+        }
     }
 
     fn bend(&self, a: Point, b: Point) -> Option<&Bend> {
@@ -750,8 +823,30 @@ mod course_tests {
     use super::*;
 
     #[test]
+    fn town_pads_drain_and_school_clears_the_burn() {
+        let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
+        for seed in [42, 123, 4, 7] {
+            let d = Drainage::new(seed, &data);
+            for room in &data.rooms {
+                let pad = room.width.hypot(room.depth) * 0.5 + 3.;
+                if !room.outdoor {
+                    let clearance = pad + Pool::STEP * std::f64::consts::SQRT_2;
+                    let flooded = d.pools().flat_map(Pool::wet_vertices)
+                        .any(|(x, y)| (room.x - x).hypot(room.y - y) < clearance);
+                    assert!(!flooded, "{} in lake on {seed}", room.key);
+                }
+                if matches!(room.key.as_str(), crate::school::SCHOOLHOUSE | crate::school::SCHOOL_YARD) {
+                    let wet = d.water_near((room.x, room.y), 0., pad);
+                    assert!(!wet(room.x, room.y), "{} on {seed}", room.key);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn watercourses_turn_through_their_nodes_without_a_kink() {
-        let d = Drainage::new(42);
+        let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
+        let d = Drainage::new(42, &data);
         let (mut joins, mut widest) = (0, 0u32);
         let streams: Vec<_> = d.channels().filter(|c| c.2 >= STREAM_CELLS).collect();
         for &(a, b, cells) in &streams {

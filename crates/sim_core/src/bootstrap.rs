@@ -210,10 +210,11 @@ impl Sim {
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
         // Both are pure functions of the seed and the parsed content.
-        let (network, ground) = rayon::join(
+        let ((network, drainage), ground) = rayon::join(
             || {
-                let drainage = geography::Drainage::new(seed);
-                geography::network::RoadNetwork::new(seed, &data.road_sites(), &drainage)
+                let drainage = geography::Drainage::new(seed, &data);
+                let roads = geography::network::RoadNetwork::new(seed, &data.road_sites(), &drainage);
+                (roads, drainage)
             },
             || geography::ground::Ground::new(seed, &data),
         );
@@ -222,7 +223,7 @@ impl Sim {
         data.add_households();
         assert!(n >= 15);
         if n > VILLAGE {
-            data.add_civilian_households(seed, &ground);
+            data.add_civilian_households(seed, &ground, &drainage);
             if n == EVERYONE {
                 data.add_pupils(seed);
             }
