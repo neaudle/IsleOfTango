@@ -38,6 +38,7 @@ pub enum Beat {
     Struck,
     Walk,
     Done,
+    RunUp,
 }
 
 /// How it came out.
@@ -79,6 +80,12 @@ pub struct Rite {
     pub end: End,
     /// Who stands in goal for the last kick.
     pub keeper: u8,
+    /// Lateral direction committed to before contact, zero for a patient keeper.
+    #[serde(default)]
+    pub early: i8,
+    /// The taker saw the keeper go and changed corners.
+    #[serde(default)]
+    pub switched: bool,
     /// A bit for everyone who has gone down on the heap.
     pub down: u16,
 }
@@ -109,6 +116,11 @@ impl Rite {
     }
 }
 
+/// Approach across the ball on the kicking foot.
+fn start(ball: P2, m: &Man) -> P2 {
+    ball - P2::new(2.8, if m.left_footed { -1. } else { 1. }) * dir(m.side)
+}
+
 impl Play {
     /// The whistle has gone and somebody has called for this.
     pub fn begin_rite(&mut self, mut rite: Rite) {
@@ -123,6 +135,13 @@ impl Play {
             let keeper = (0..MOST).find(|&k| self.men[k].on && self.men[k].side == foe && self.keeper(k));
             let Some(keeper) = keeper else { return };
             rite.keeper = keeper as u8;
+            rite.early = 0;
+            rite.switched = false;
+            // No unfinished swing from open play can move the placed ball.
+            for m in &mut self.men {
+                m.swing = 0;
+                m.dive = 0;
+            }
             rite.hands &= !(1 << keeper);
             let end = -dir(foe);
             self.held = None;
@@ -224,14 +243,22 @@ impl Play {
                 let end = -dir(k.side);
                 let goal = P2::new(end * HALF_LENGTH, 0.);
                 if mine {
-                    if r.beat == Beat::Struck {
-                        return stay;
-                    }
-                    return (self.ball - P2::new(end * 0.75, 0.), false);
+                    return match r.beat {
+                        Beat::Gather => (start(self.ball, s), false),
+                        Beat::RunUp | Beat::Struck if self.last.is_none() =>
+                            (self.ball - P2::new(end * 0.58, 0.), true),
+                        _ => stay,
+                    };
                 }
                 if i == r.keeper as usize {
                     let line = goal.x - end * 0.7;
-                    if end * self.roll.x > 5. {
+                    if r.early != 0 {
+                        // Once launched, keep going even if wrong-footed.
+                        return (P2::new(line, r.early as f32 * 1.55), false);
+                    }
+                    // A keeper who stays put needs time to read the flight.
+                    let delay = 8 - (k.skill * 5.) as u8;
+                    if s.swung >= delay && end * self.roll.x > 5. {
                         let t = (line - self.ball.x) / self.roll.x;
                         let z = self.ball.z + self.roll.z * t;
                         if (0. ..1.6).contains(&t) {
@@ -270,6 +297,7 @@ impl Play {
             return if r.act == Act::LastKick && r.beat == Beat::Struck { self.ball } else { s.at };
         }
         match r.act {
+            Act::LastKick if r.beat == Beat::Gather => self.men[r.keeper as usize].at,
             Act::LastKick => self.ball,
             Act::Tunnel => P2::new(self.tunnel(r).1 + 3., 0.),
             _ => self.men[r.lead as usize].at,
@@ -430,29 +458,53 @@ impl Play {
                 let k = self.men[r.keeper as usize];
                 let end = -dir(k.side);
                 let me = self.men[s];
-                let set = (me.at - (self.ball - P2::new(end * 0.75, 0.))).len() < 0.3
-                    && (k.at.x - end * (HALF_LENGTH - 0.7)).abs() < 0.6;
-                if held > 3 * TICKS && (set || held > 14 * TICKS) {
-                    if (me.at - self.ball).len() > 1.4 {
-                        Self::rite_end(&mut r, End::Fizzled, tick);
-                    } else {
-                        let corner = if self.roll_die() < 0.5 { 1. } else { -1. };
-                        let wide = corner * (0.5 + 1.3 * self.roll_die());
-                        let aim = P2::new(end * (HALF_LENGTH + 1.), wide);
-                        let speed = 13. + 7. * me.skill;
-                        let loft = 0.3 + 1.3 * self.roll_die();
-                        let err = self.bell() * 0.13 * (1.5 - me.skill);
-                        self.stage = Stage::Live;
-                        self.wind_up(s, Strike::Shot, aim, speed, loft, err, 14);
-                        Self::rite_beat(&mut r, Beat::Struck, tick);
+                let set = (me.at - start(self.ball, &me)).len() < 0.3
+                    && (k.at - P2::new(end * (HALF_LENGTH - 0.7), 0.)).len() < 0.4;
+                if held > 3 * TICKS && set {
+                    Self::rite_beat(&mut r, Beat::RunUp, tick);
+                } else if held > 16 * TICKS {
+                    Self::rite_end(&mut r, End::Fizzled, tick);
+                }
+            }
+            (Act::LastKick, Beat::RunUp) => {
+                let me = self.men[s];
+                if (me.at - self.ball).len() < 1.65 {
+                    let end = dir(me.side);
+                    let natural = if me.left_footed { end } else { -end };
+                    let corner = if self.roll_die() < 0.68 { natural } else { -natural };
+                    let wide = corner * (1.1 + 0.65 * me.nerve + 0.18 * self.roll_die());
+                    let aim = P2::new(end * HALF_LENGTH, wide);
+                    let speed = 12. + 5. * me.skill + 4. * me.nerve;
+                    let loft = 0.3 + 1.3 * self.roll_die();
+                    let err = self.bell() * 0.12 * (1.5 - me.skill);
+                    self.wind_up(s, Strike::Shot, aim, speed, loft, err, 14);
+                    let k = self.men[r.keeper as usize];
+                    if self.roll_die() < 0.3 + 0.65 * k.nerve {
+                        // Read the approach, never the private aim.
+                        let guess = if self.roll_die() < 0.5 + 0.38 * k.skill { natural } else { -natural };
+                        r.early = guess as i8;
+                        self.men[r.keeper as usize].dive = 26;
                     }
+                    Self::rite_beat(&mut r, Beat::Struck, tick);
+                } else if held > 3 * TICKS {
+                    Self::rite_end(&mut r, End::Fizzled, tick);
                 }
             }
             (Act::LastKick, Beat::Struck) => {
                 let k = r.keeper as usize;
                 let m = self.men[k];
+                let taker = self.men[s];
+                if taker.swing == 6 && r.early != 0 && m.vel.z * taker.aim.z > 1.
+                    && self.roll_die() < taker.skill * (1. - 0.6 * taker.nerve)
+                {
+                    // Open the foot late. Less pace and less control.
+                    r.switched = true;
+                    self.men[s].aim.z *= -0.72;
+                    self.men[s].speed *= 0.81;
+                    self.men[s].err += self.bell() * 0.065;
+                }
                 let reach = if m.dive > 0 { 1.0 } else { 0.7 };
-                let flying = held > 14 && self.roll.len() > 2. && self.held.is_none();
+                let flying = held >= 14 && self.roll.len() > 2. && self.held.is_none();
                 if flying && m.dazed == 0 && (self.ball - m.at).len() < reach && self.height < 2.3 {
                     self.rite = Some(r);
                     let said = self.handle(k);
@@ -512,7 +564,7 @@ impl Play {
 mod tests {
     use super::*;
 
-    fn after(act: Act, hands: u16, want: u8, seed: u64) -> (Play, Rite) {
+    fn setup(act: Act, hands: u16, want: u8, seed: u64) -> Play {
         let mut play = Play::new(seed);
         let legs = |k: usize| Legs {
             pace: 4.6 + 0.25 * k as f32,
@@ -532,6 +584,11 @@ mod tests {
         }
         play.over = true;
         play.begin_rite(Rite { act, subject: 2, lead: 0, hands, want, ..Rite::default() });
+        play
+    }
+
+    fn after(act: Act, hands: u16, want: u8, seed: u64) -> (Play, Rite) {
+        let mut play = setup(act, hands, want, seed);
         for _ in 0..2 * MINUTE {
             play.step();
         }
@@ -604,16 +661,59 @@ mod tests {
     fn the_last_kick_is_a_real_shot_and_changes_no_score() {
         let mut ends = std::collections::BTreeMap::new();
         for seed in 1..=120 {
-            let (play, rite) = after(Act::LastKick, 0b1111_1111, 0, seed);
+            let mut play = setup(Act::LastKick, 0b1111_1111, 0, seed);
+            let before = play.score;
+            for _ in 0..30 * TICKS {
+                play.step();
+                if play.rite.unwrap().beat == Beat::Done {
+                    break;
+                }
+            }
+            let rite = play.rite.unwrap();
             assert_eq!(rite.beat, Beat::Done);
-            let before = after(Act::Tunnel, 0, 0, seed).0.score;
             assert_eq!(play.score, before, "the match was over");
             *ends.entry(format!("{:?}", rite.end)).or_insert(0) += 1;
         }
+        println!("{ends:?}");
         for end in ["Scored", "Saved", "Missed"] {
             assert!(ends.get(end).copied().unwrap_or(0) > 0, "{ends:?}");
         }
         assert!(!ends.contains_key("Fizzled"), "{ends:?}");
+    }
+
+    #[test]
+    fn the_last_kick_can_wrong_foot_a_keeper_who_read_the_run() {
+        for seed in 1..=120 {
+            let mut play = setup(Act::LastKick, 0xff, 0, seed);
+            let k = play.rite.unwrap().keeper as usize;
+            for _ in 0..20 * TICKS {
+                let planned = play.men[2];
+                play.step();
+                if !play.rite.unwrap().switched {
+                    continue;
+                }
+                assert!(play.men[k].vel.z * planned.aim.z > 0.);
+                assert!(play.men[2].aim.z * planned.aim.z < 0.);
+                assert_eq!(play.roll, P2::default());
+                // Same bodies and keeper movement, but keep the original kick.
+                let mut straight = play;
+                straight.men[2].aim = planned.aim;
+                straight.men[2].err = planned.err;
+                straight.men[2].speed = planned.speed;
+                let mut trace = Vec::new();
+                for _ in 0..TICKS {
+                    play.step();
+                    straight.step();
+                    trace.push((play.men[k].at.z, play.ball.z, straight.ball.z));
+                    if play.rite.unwrap().end == End::Scored && straight.rite.unwrap().end == End::Saved {
+                        println!("seed {seed}, keeper, switch and original lateral positions: {trace:.2?}");
+                        return;
+                    }
+                }
+                break;
+            }
+        }
+        panic!("No late switch beat an otherwise successful dive");
     }
 
     #[test]

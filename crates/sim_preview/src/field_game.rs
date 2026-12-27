@@ -704,6 +704,9 @@ fn rite_caption(data: &Content, game: &FieldGame, now: &Play) -> Option<String> 
         (Rite::Heap, Beat::Chase, _) => format!("{me} runs for it"),
         (Rite::Heap, _, End::Away) => format!("Nobody can catch {me}"),
         (Rite::Heap, ..) => format!("{me} is under {}", r.done),
+        (Rite::LastKick, _, End::Scored) if r.switched => {
+            format!("{keeper} goes early · {me} switches corners and scores")
+        }
         (Rite::LastKick, _, End::Scored) => format!("{me} puts the last kick away"),
         (Rite::LastKick, _, End::Saved) => format!("{keeper} keeps out {me}’s last kick"),
         (Rite::LastKick, _, End::Missed) => format!("{me}’s last kick goes wide"),

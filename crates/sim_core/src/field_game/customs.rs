@@ -427,6 +427,12 @@ impl Sim {
                 format!("{me} runs for it and nobody at Hill path can catch {me}."),
                 n >= 1,
             ),
+            (Act::LastKick, End::Scored) if rite.switched => (
+                "rite scored",
+                subject,
+                format!("{keeper} goes early. {me} changes aim at the last instant and slips the ball the other way."),
+                true,
+            ),
             (Act::LastKick, End::Scored) => {
                 ("rite scored", subject, format!("{me} puts the last kick past {keeper}."), true)
             }
