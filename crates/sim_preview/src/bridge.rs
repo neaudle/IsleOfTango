@@ -2193,6 +2193,8 @@ pub struct Feed {
     pub entrances: crate::screening::Entrances,
     /// People pushed off their balance, by resident.
     pub tumbles: crate::tumble::Tumbles,
+    /// What they let go of when they went over, and where it lies.
+    pub dropped: crate::dropped::Dropped,
     /// The island's own delivery bots as bodies in the street.
     pub bots: crate::town_bots::Bodies,
     /// The built roads, once laid: what wheels and feet stand on there.
@@ -3172,6 +3174,7 @@ impl Feed {
             takers: Default::default(),
             entrances: Default::default(),
             tumbles: Default::default(),
+            dropped: Default::default(),
             bots: Default::default(),
             roads: Default::default(),
         }

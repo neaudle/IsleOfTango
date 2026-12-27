@@ -573,6 +573,20 @@ pub struct HeldTool {
     hold: Hold,
 }
 
+impl HeldTool {
+    /// What kind of weight this is once the hand lets go of it.
+    pub(crate) fn dropped(&self) -> crate::dropped::Shape {
+        use crate::dropped::Shape;
+        match self.hold {
+            Hold::Planted { height, .. } => Shape::long(height),
+            Hold::Pushed => Shape::HEAVY,
+            Hold::Arms(_) => Shape::SOFT,
+            Hold::Hand(_) => Shape::VESSEL,
+            Hold::Blade(_) => Shape::HAND,
+        }
+    }
+}
+
 /// Put the tool each resident is working with into their hands, and change
 /// it when the kernel hands them another: the duty's own tool comes out of
 /// the cabinet as the shift begins (`sim_core` `take_duty_tool`).

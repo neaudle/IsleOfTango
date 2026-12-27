@@ -1201,6 +1201,9 @@ impl Director {
             let place = feed.data.rooms.get(episode.event.room).map_or("", |r| r.name.as_str());
             return Some((super::habit::caption(&feed.data, m), format!("{subject} · {place}")));
         }
+        if let Some(doing) = crate::dropped::caption(feed, episode.event.actor) {
+            return Some((doing, subject.to_owned()));
+        }
         if matches!(episode.event.payload, Payload::Spill { .. })
             && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
         {
