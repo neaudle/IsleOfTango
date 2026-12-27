@@ -847,7 +847,6 @@ impl Stories {
                     1 => "A day after the quarrel".into(),
                     _ => format!("After {days} days"),
                 };
-                // A whispered suggestion can give the speaker a second line.
                 let reply = offer.said.iter().position(|line| line.who != offer.actor);
                 let words = quote(offer, reply.map_or(2, |at| at + 1));
                 let place = d.rooms[offer.room].spoken();
@@ -2535,8 +2534,6 @@ impl Stories {
         rows.extend(sim.runaway_told(&needle));
         // And gulls that went for somebody's dinner (`snatch.rs`).
         rows.extend(sim.snatch_told(&needle));
-        // And a trouble the visitor pointed out to somebody (`pointing.rs`).
-        rows.extend(sim.pointing_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).
         rows.extend(sim.legend_told(&needle));
         // And a house breaker that went, with what was on it (`cords.rs`).

@@ -81,28 +81,7 @@ impl Pursuit {
     }
 }
 
-/// How much surer a resident's own hand is while the observer lends a
-/// steady one, in the points their skills are counted in.
-pub const STEADY: u32 = 25;
-
 impl Sim {
-    /// Whether the observer is lending every resident a steadier hand.
-    pub fn steady_hand(&self) -> bool {
-        self.steady
-    }
-
-    /// The observer's choice to help without taking anything over: while it
-    /// is on, a resident seasoning a pot, striking at a bite, reeling or
-    /// throwing at the range does so with a surer hand. Nothing is
-    /// guaranteed, and what comes of it is as real as ever.
-    pub fn set_steady_hand(&mut self, on: bool) {
-        self.steady = on;
-    }
-
-    pub(crate) fn steady_bonus(&self) -> u32 {
-        if self.steady { STEADY } else { 0 }
-    }
-
     /// Everyone at this pursuit right now. The first is the one to join:
     /// for a game with turns, whoever is about to play.
     pub fn pursuing(&self, p: Pursuit) -> Vec<Id> {
@@ -185,25 +164,6 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_steady_hand_is_the_observers_choice() {
-        let mut sim = Sim::new(42, crate::VILLAGE);
-        assert!(!sim.steady_hand());
-        assert_eq!(sim.steady_bonus(), 0);
-        let loose = sim.range_spread(0);
-        sim.set_steady_hand(true);
-        assert_eq!(sim.steady_bonus(), STEADY);
-        assert!(sim.range_spread(0) < loose);
-        for roll in 0..100 {
-            for skill in [15, 40, 65] {
-                assert!(
-                    crate::stove::mark_by(skill + u64::from(STEADY), roll)
-                        >= crate::stove::mark_by(skill, roll)
-                );
-            }
-        }
-    }
 
     /// Every pursuit is found on the island within a week, so the list
     /// never offers something that cannot happen.

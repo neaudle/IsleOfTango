@@ -14,8 +14,6 @@ mod toolbar;
 mod screened;
 mod soccer;
 mod voices;
-mod whispered;
-pub(crate) mod pointing;
 
 use crate::console::Keys as _;
 use super::*;
@@ -793,17 +791,6 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
     {
         return Some((event, event.time, event.time + 15));
     }
-    // A thought the observer whispered is muttered aloud for a few minutes.
-    if let Some(event) = frame.events.iter().find(|e| {
-        e.actor == i
-            && e.system == "spirit"
-            && e.kind != "meal"
-            && !e.said.is_empty()
-            && frame.minute < e.time + THOUGHT_MINUTES
-            && frame.minute >= e.time
-    }) {
-        return Some((event, event.time, event.time + THOUGHT_MINUTES));
-    }
     // Thanks to a cook, and the words over a bowl carried to someone, hang
     // over the two for a few minutes.
     if let Some(event) = frame.events.iter().find(|e| {
@@ -845,7 +832,7 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
     Some((event, pose.start, pose.end))
 }
 
-/// How long a whispered thought stays over the head of the one who had it.
+/// How long words said over a bowl or a catch stay over the two.
 const THOUGHT_MINUTES: u64 = 6;
 
 /// How long the words over a game's turn stay up.
@@ -1070,11 +1057,6 @@ fn conversation_cues(
         return None;
     }
     let frame = &feed.view;
-    // The player is stepping through these lines in the scene.
-    if frame.whisper.watching.is_some_and(|id| frame.whisper.told.iter()
-        .any(|t| t.serial == id && !t.said.is_empty())) {
-        return None;
-    }
     if frame.speed > 100 && cue_subject(view, frame).is_none() {
         return None;
     }
@@ -1462,110 +1444,6 @@ pub(crate) fn transit_activity(feed: &Feed, i: usize) -> Option<&'static str> {
             .is_some_and(|v| v.underway())
             .then_some("Sailing")
     }
-}
-
-/// Read the focused resident's own side of each relationship. The other
-/// person may disagree, so a click takes the reader to their own account.
-/// What a whisper asked for, as the end of "you whispered ...".
-fn whisper_aim(d: &sim_core::Content, t: &sim_core::whisper::Told) -> String {
-    use sim_core::whisper::Nudge;
-    let peer = d.people[t.peer].name.as_str();
-    match t.nudge {
-        Nudge::Visit => format!("a thought of {peer}"),
-        Nudge::Help => format!("to lend {peer} a hand"),
-        Nudge::Amends => format!("to make it up with {peer}"),
-        Nudge::Feed => format!("to take {peer} something to eat"),
-        Nudge::Yield => format!("to let {peer} have their bowl"),
-    }
-}
-
-/// The observer's one way to touch the island: put a thought of someone in
-/// this resident's head (`sim_core::whisper`), then read what came of it.
-fn whisper_section(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) {
-    let (d, f) = (&feed.data, &feed.view);
-    let w = &f.whisper;
-    let name = d.people[i].name.as_str();
-    let first = name.split(' ').next().unwrap_or(name);
-    ui.strong(format!("Whisper to {first}"));
-    let free = f.fishing.hand.is_none() && f.range.hand.is_none()
-        && f.stove.hand.is_none() && f.cups.hand.is_none() && f.table_hand.is_none();
-    if let Some(block) = &w.block {
-        ui.weak(block);
-    } else if w.choices.is_empty() {
-        ui.weak(format!(
-            "Nobody {first} knows is near enough just now for a thought of them to be any use."
-        ));
-    } else {
-        ui.weak(format!(
-            "Put a thought of someone in {first}'s head. {first} may act on it, or let it go."
-        ));
-        if free {
-            theme::tick(ui, &mut v.watch_whispers, "Follow and pause at each turn")
-                .on_hover_text("See the first reaction, then skip waiting and stop whenever something happens.");
-        }
-        for c in &w.choices {
-            use sim_core::whisper::Nudge;
-            let icon = match c.nudge {
-                Nudge::Visit => Icon::Visit,
-                Nudge::Help => Icon::Help,
-                Nudge::Amends => Icon::Amends,
-                Nudge::Feed => Icon::Meal,
-                Nudge::Yield => Icon::Share,
-            };
-            if icons::button(ui, icon, &c.label).on_hover_text(&c.hint).clicked() {
-                let _ = feed.input.try_send(Cmd::Whisper(i, c.nudge, c.peer, free && v.watch_whispers));
-            }
-        }
-    }
-    if let Some((who, note)) = &w.note
-        && *who == i
-    {
-        ui.colored_label(GOLD, note);
-    }
-    for t in w.told.iter().rev().filter(|t| t.who == i).take(3) {
-        ui.add_space(6.);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(format!(
-                "{} · you whispered {}",
-                event_time(t.at, f.minute),
-                whisper_aim(d, t)
-            ));
-            if ui.small_button("Go to them").clicked() {
-                select(v, feed, t.peer);
-            }
-        });
-        for (at, step) in &t.steps {
-            ui.horizontal_wrapped(|ui| {
-                ui.weak(time_of_day(*at));
-                ui.label(step);
-            });
-        }
-        observer::news::show_words(ui, d, &t.said);
-        if t.open {
-            ui.weak(format!("{first} is still carrying the thought."));
-            if free && icons::button(ui, Icon::Eye, "Watch what happens").on_hover_text(
-                "Follow through the wait and pause at the next development."
-            ).clicked() {
-                let _ = feed.input.try_send(Cmd::NextWhisper(t.serial, t.steps.len()));
-            }
-        }
-    }
-    // Someone who came looking for this resident because of a whisper.
-    for t in w.told.iter().rev().filter(|t| t.peer == i && t.heeded).take(2) {
-        ui.add_space(6.);
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(format!(
-                "{} · you whispered to {} {}.",
-                event_time(t.at, f.minute),
-                d.people[t.who].name,
-                whisper_aim(d, t).replace(name, "them")
-            ));
-            if ui.small_button("See what came of it").clicked() {
-                select(v, feed, t.who);
-            }
-        });
-    }
-    ui.separator();
 }
 
 /// The plans this resident has made to meet someone: the one ahead in a
@@ -2182,15 +2060,10 @@ fn watch_strip(
             } else if watch.subtitle().is_none() && !headline.is_empty() {
                 ui.label(theme::headline(headline));
             }
-            // What came of the last thing pointed out to somebody.
-            if let Some((_, line)) = pointing::latest(feed) {
-                ui.colored_label(MINT, line);
-            }
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
                     // One lit button: the thing worth doing now.
                     let offered = watch.habit_offer(ui, v, feed)
-                        || pointing::offer(ui, v, feed, watch)
                         || join::offer(ui, v, feed, watch, watch.story_person());
                     let bot = !feed.view.salt_stops.is_empty();
                     if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
@@ -2228,7 +2101,7 @@ fn watch_strip(
                 let trail = watch.habit_offer(ui, v, feed);
                 if watch.auto
                     && !trail
-                    && !(pointing::offer(ui, v, feed, watch) || join::offer(ui, v, feed, watch, person))
+                    && !join::offer(ui, v, feed, watch, person)
                     && !feed.view.salt_stops.is_empty()
                     && feed.view.seek.is_none()
                     && ui.add(theme::primary("Drive delivery bot"))
@@ -2510,13 +2383,10 @@ pub fn panel(
         watch.cinema = false;
     }
     join::found(v, &feed, &mut watch);
-    whispered::follow(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
-    if !flight.active() && feed.view.whisper.watching.is_none() {
+    if !flight.active() {
         join::invitation(ctx, v, &feed, &mut watch, project);
     }
-    whispered::scene(ctx, v, &feed, project, flight.active());
-    pointing::scene(ctx, v, &feed, &mut watch, project, flight.active());
     crate::rod::bank(ctx, v, &feed, project);
     join::menu(ctx, v, &feed, &mut flight);
     replay::show(ctx, &feed, v, project);
@@ -3640,8 +3510,7 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         join::resident(ui, v, feed, watch, i);
         ui.separator();
         talk::last_talk(ui, v, feed, i);
-        whisper_section(ui, v, feed, i);
-        if f.poses[i].angling.is_none() && (f.fishing.bar.is_none() || f.fishing.urged) {
+        if f.poses[i].angling.is_none() && f.fishing.bar.is_none() {
             crate::rod::section(ui, feed, i, v, watch);
         }
         return;

@@ -393,7 +393,7 @@ fn myself(feed: &Feed, tanny: usize) -> Vec<Fact> {
 }
 
 /// What an Icon in low spirits owns up to. The village's custom is to go up
-/// and sit with one who seems withdrawn; a whisper can send somebody.
+/// and sit with one who seems withdrawn.
 fn low(feed: &Feed, who: usize) -> Option<String> {
     let pose = feed.view.poses.get(who)?;
     if feed.view.quiet.iter().any(|&(i, _)| i == who) {
@@ -689,7 +689,7 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             "wish chance",
             one as u64 * 4099 + w.since,
             format!(
-                "{} {} and wants to {}.{how} A steady hand just now would be a kindness.",
+                "{} {} and wants to {}.{how}",
                 d.people[one].name,
                 pursuit.doing(),
                 sim_core::wishes::words(d, one, w)

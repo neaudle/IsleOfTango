@@ -167,11 +167,8 @@ impl Sim {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let game = self.tug();
-        // Someone who has had the rope pointed out and said yes comes as
-        // they are, whatever the hour (`pointing.rs`).
-        let called = self.called_to_rope(i);
-        if !called && (minute < self.leisure_hour(i)? || a.hunger >= 250 || a.fatigue >= 850 || p.dislikes == OFFER)
-            || a.ill_until > now && !called
+        if minute < self.leisure_hour(i)? || a.hunger >= 250 || a.fatigue >= 850 || p.dislikes == OFFER
+            || a.ill_until > now
             || p.age < 9
             || self.s.data.district(a.room) != self.s.data.district(room)
             || self.green_closed_at(now)

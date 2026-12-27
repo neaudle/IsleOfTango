@@ -244,7 +244,7 @@ impl Sim {
     /// the arm, and the wind across the range.
     pub fn range_spread(&self, i: Id) -> f32 {
         let wind = self.weather_at(self.s.clock.now).wind_kmh as f32;
-        let skill = (self.range_skill(i) + self.steady_bonus()) as f32;
+        let skill = self.range_skill(i) as f32;
         (42. - 0.3 * skill) * (1. + wind / 140.)
     }
 

@@ -112,7 +112,7 @@ pub struct Granted {
     pub detail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer: Option<Id>,
-    /// The observer was lending a steady hand that day.
+    /// The observer had a hand in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub helped: bool,
 }
@@ -648,7 +648,7 @@ impl Sim {
 
     fn grant(&mut self, i: Id, e: &Event, with: Option<Id>) {
         let Some(wish) = self.s.wishes.now[i].take() else { return };
-        let helped = wish.helped || (self.steady_hand() && wish.want.pursuit().is_some());
+        let helped = wish.helped;
         let now = self.s.clock.now;
         let name = self.name(i);
         let me = first(&name).to_string();

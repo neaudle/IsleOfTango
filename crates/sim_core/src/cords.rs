@@ -1211,7 +1211,7 @@ impl Sim {
             "breaker",
             None,
             format!("The breaker at {place} went back on with nobody near it"),
-            Payload::Whisper,
+            Payload::Cord,
             vec![trip.event],
         );
         self.s.cords.breakers.entry(hall).or_default().tripped = None;

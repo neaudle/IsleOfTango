@@ -32,7 +32,7 @@ mod work;
 
 use body::{Body, Repose};
 use company::{
-    Bonds, Carrying, Company, Heeding, Keeping, NeighbourlyCall, Owning, Standing,
+    Bonds, Carrying, Company, Keeping, NeighbourlyCall, Owning, Standing,
     VisitToMakeAmends,
 };
 use housework::Chores;
@@ -214,7 +214,6 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &company::RomanceCompany,
     &VisitToMakeAmends,
     &company::Asking,
-    &Heeding,
     &Carrying,
     &Keeping,
     &Owning,

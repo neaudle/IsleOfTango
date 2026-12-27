@@ -5,7 +5,7 @@
 //! room each keep their own words and nobody standing between them is
 //! taken for the speaker; a close pair's lines lean left and right of one
 //! another. The film camera, a followed
-//! pair, people talking in passing and a whispered scene all draw this.
+//! pair, and people talking in passing all draw this.
 use super::*;
 
 /// One spoken line and the name to put before it.

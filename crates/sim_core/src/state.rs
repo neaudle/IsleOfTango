@@ -1008,9 +1008,6 @@ pub struct Agent {
     /// The guest named on the resident's most recent lantern-night invitation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) lantern_guest: Option<Id>,
-    /// A thought of someone the observer whispered, still to be acted on (`whisper.rs`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub whisper: Option<crate::whisper::Whisper>,
     /// The last bowl taken from a pot on a communal table (`kitchen.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bowl: Option<crate::kitchen::Bowl>,
@@ -1258,13 +1255,6 @@ pub struct State {
     /// the guest came back to look in on them.
     #[serde(default)]
     pub welcomes: welcome::Kitchens,
-    /// What the observer has whispered, and what came of it.
-    #[serde(default)]
-    pub whispers: crate::whisper::Whispers,
-    /// Troubles the visitor pointed out to somebody, and their answers
-    /// (`pointing.rs`).
-    #[serde(default, skip_serializing_if = "crate::pointing::Pointing::is_empty")]
-    pub(super) pointing: crate::pointing::Pointing,
     /// The pots on the communal tables (`kitchen.rs`).
     #[serde(default)]
     pub kitchen: crate::kitchen::Kitchens,

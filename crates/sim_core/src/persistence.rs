@@ -328,7 +328,6 @@ impl Sim {
             rod_hand: None,
             range_hand: None,
             cup_hand: None,
-            steady: false,
             cups_venue: s.data.rooms.iter().position(|r| {
                 r.key == cups::VENUE && !r.private && r.rule() == Entry::Public
             }),

@@ -510,8 +510,6 @@ pub enum Payload {
     Cord,
     /// The delivery bot drove into someone, or what came of it (`bot_knocks.rs`).
     Bot,
-    /// A thought the observer whispered, or a kindness that came of one (`whisper.rs`).
-    Whisper,
     /// A moment of the school day (`school.rs`).
     School,
     /// A step in a plan two residents made to meet (`meetup.rs`).

@@ -159,8 +159,6 @@ mod transport;
 pub mod trek;
 mod visits;
 pub mod welcome;
-pub mod whisper;
-pub mod pointing;
 pub mod wishes;
 pub mod legends;
 mod road_rides;
@@ -291,9 +289,6 @@ pub struct Sim {
     /// Whose dice cup the observer has taken (`cups.rs`). Never saved.
     cup_hand: Option<Id>,
     cups_venue: Option<Id>,
-    /// The observer lends every resident a steadier hand (`pursuits.rs`).
-    /// A choice of the one watching, never saved.
-    steady: bool,
     /// Whose spoon at a stove the observer has taken (`stove.rs`), and the
     /// step of their pot that is waiting on the observer. Never saved.
     stove_hand: Option<Id>,
@@ -462,7 +457,6 @@ impl Sim {
             self.update_table_game();
             self.update_field_game();
             self.update_tug();
-            self.update_pointing();
             self.update_ring();
             self.update_range();
             self.update_cups();
@@ -531,7 +525,6 @@ impl Sim {
             }
             self.update_visits();
             self.update_welcomes();
-            self.update_whispers();
             self.update_carries();
             self.update_creels();
             self.update_meetups();

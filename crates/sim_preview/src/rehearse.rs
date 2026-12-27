@@ -119,11 +119,6 @@ struct Incidents {
     /// The newest noticed absence (`observer::habit`): 1 stands beside the
     /// regular who noticed, 2 beside the one who was missed.
     trail: u8,
-    /// Look at a trouble being pointed out instead (`point=0` opens the
-    /// card for the trouble nearest the aim; `point=2` points it out to
-    /// the second person on the card and photographs their answer, with
-    /// the trouble beyond them).
-    point: Option<usize>,
     /// Look at two people passing on the lane instead (`pass=4.5` holds
     /// every pass that many seconds after the two are taken up, 7.5 m
     /// each from where they come level; see `passing`).
@@ -188,8 +183,6 @@ pub struct Rehearsal {
     pub quiet: bool,
     incidents: Incidents,
     bot: Bot,
-    /// The asking sent, and how many answers there were before it.
-    asked: Option<u32>,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -222,7 +215,6 @@ impl Default for Rehearsal {
             quiet: false,
             incidents: Incidents::default(),
             bot: Bot::default(),
-            asked: None,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -301,7 +293,6 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "gull" => hold(&mut r.incidents.gull, crate::snatch::hold)?,
             "tail" => hold(&mut r.incidents.tail, crate::sweep::hold)?,
             "gangway" => hold(&mut r.incidents.gangway, crate::gangway::hold)?,
-            "point" => r.incidents.point = Some(number()? as usize),
             "bent" => r.incidents.bent = number()?.clamp(0., 1.),
             "fall" => {
                 r.incidents.fall = number()?.clamp(0., 8.);
@@ -652,73 +643,6 @@ pub fn frame(
     if r.waited < 12 {
         return;
     }
-    if let Some(nth) = r.incidents.point {
-        let spot = |t: &sim_core::pointing::Trouble| match (t.fix, t.who) {
-            (sim_core::pointing::Fix::Rope, Some(who)) => crate::location(&feed, who),
-            _ => crate::scene::world(t.at),
-        };
-        let aim = view.aim;
-        if let Some(before) = r.asked {
-            // The answer has come back: stand behind the one asked, with
-            // what they were shown beyond them.
-            let Some(a) = feed.view.pointed.last().filter(|a| a.serial > before) else { return };
-            let d = &feed.data;
-            let event = feed.view.events.iter().find(|e| e.id == a.event);
-            let report = format!(
-                "asked {} -> {:?}; {} {:?}",
-                d.people[a.whom].name,
-                a.answer,
-                event.map_or("", |e| e.detail.as_str()),
-                a.said.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()
-            );
-            println!("rehearsal: {report}");
-            let old = std::fs::read_to_string("rehearse.log").unwrap_or_default();
-            let _ = std::fs::write("rehearse.log", format!("{old}\n{report}"));
-            // The shot is the one the player gets: the film's own.
-            r.pair = Some((usize::MAX, usize::MAX));
-            if !r.ui {
-                commands.insert_resource(crate::free_camera::GameOnly);
-            }
-            return;
-        }
-        let nearest = feed
-            .view
-            .troubles
-            .iter()
-            .min_by(|a, b| spot(&a.0).xz().distance(aim.xz()).total_cmp(&spot(&b.0).xz().distance(aim.xz())));
-        let Some((t, near)) = nearest else {
-            if r.waited > 400 {
-                eprintln!("rehearsal: nothing is going wrong at minute {}", feed.view.minute);
-                exit.write(AppExit::error());
-            }
-            return;
-        };
-        let at = spot(t);
-        let d = &feed.data;
-        let report = format!(
-            "{} at x {:.1} z {:.1} | {} | near: {:?}",
-            t.title,
-            at.x,
-            at.z,
-            t.hint,
-            near.iter().map(|n| (d.people[n.who].name.as_str(), n.metres, n.hint.as_str())).collect::<Vec<_>>()
-        );
-        println!("rehearsal: {report}");
-        let _ = std::fs::write("rehearse.log", report);
-        r.away = at;
-        match nth.checked_sub(1).and_then(|k| near.get(k)) {
-            Some(n) => {
-                r.asked = Some(feed.view.pointed.last().map_or(0, |a| a.serial));
-                crate::panel::pointing::choose(&mut view, &feed, &mut watch, t.fix, n.who);
-            }
-            None => {
-                view.pointing = Some(t.fix);
-                crate::panel::focus(&mut view, at, 34.);
-                r.pair = Some((usize::MAX, usize::MAX));
-            }
-        }
-        return;
-    }
     if r.incidents.pass {
         match crate::passing::nearest(view.aim) {
             Some((who, spot, along)) => {
@@ -1013,12 +937,12 @@ mod tests {
 
     #[test]
     fn mixed_scenarios_keep_field_order_and_the_last_drive_step() {
-        let r = parse("drive=W,WA,B chase=1 deliver=70 fall=10 quiet=0 point=0").unwrap();
+        let r = parse("drive=W,WA,B chase=1 deliver=70 fall=10 quiet=0").unwrap();
         assert_eq!(r.bot.keys(0.), "W");
         assert_eq!(r.bot.keys(0.5), "WA");
         assert_eq!(r.bot.keys(4.), "B");
         assert!(r.bot.chase && r.bot.deliver == 60.);
-        assert_eq!((r.incidents.fall, r.incidents.point, r.quiet), (8., Some(0), false));
+        assert_eq!((r.incidents.fall, r.quiet), (8., false));
         assert!(parse("quiet=0 fall=1").unwrap().quiet);
         assert_eq!(parse("gust=oops").unwrap_err(), "gust=oops: not a number");
     }

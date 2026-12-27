@@ -554,8 +554,7 @@ mod tests {
         let now = click("Inspect");
         assert!(now.contains(&"Now".to_string()));
         assert!(!now.contains(&"Find on the island".to_string()));
-        let life = click("Life");
-        assert!(!life.iter().any(|s| s.starts_with("Whisper to ")));
+        click("Life");
         let join = click("Join in");
         assert!(join.contains(&"Fishing from the shore".to_string()));
         assert!(!join.contains(&"Inspector".to_string()));

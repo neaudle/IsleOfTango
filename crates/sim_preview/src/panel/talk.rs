@@ -234,7 +234,6 @@ mod tests {
     #[ignore = "follow an entire overnight trip through the preview"]
     fn filmed_trip() {
         use crate::bridge::Promise;
-        use sim_core::trek::{Advice, Gear};
         let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::ISLAND), 720);
         let mut v = View { quiet_ui: true, cut: true, ..default() };
         let mut watch = observer::Watch::default();
@@ -259,14 +258,10 @@ mod tests {
             if let Some((id, n)) = after {
                 assert_eq!(t.serial, id);
                 assert!(t.steps.len() > n);
-                assert!(!t.advice.is_empty());
-            } else {
-                feed.input.send(Cmd::AdviseTrip(t.serial, Advice::Bring(Gear::Rope))).unwrap();
             }
             heard |= watch.subtitle().is_some();
             if t.end.is_some() {
                 assert!(t.packed && heard);
-                assert_eq!(t.has(Gear::Rope), t.advice[0].2);
                 watch.next_story();
                 assert!(watch.story_person().is_none());
                 return;

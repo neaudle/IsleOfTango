@@ -450,7 +450,7 @@ impl Sim {
         let now = self.s.clock.now;
         if [friend, hurt].into_iter().any(|x| {
             let a = self.get(x);
-            a.meetup.is_some() || a.whisper.is_some() || a.ill_until > now
+            a.meetup.is_some() || a.ill_until > now
         }) {
             return;
         }
@@ -472,7 +472,7 @@ impl Sim {
     }
 
     pub(super) fn plan_date(&mut self, i: Id, j: Id, event: u64) {
-        if [i, j].into_iter().any(|x| self.get(x).meetup.is_some() || self.get(x).whisper.is_some()) {
+        if [i, j].into_iter().any(|x| self.get(x).meetup.is_some()) {
             return;
         }
         let now = self.s.clock.now;
@@ -504,8 +504,6 @@ impl Sim {
 
     /// The end of a conversation that went well between `i`, who began it,
     /// and `j`: an apology owed for a plan missed, or a new plan.
-    /// `urged` is the whisper that sent `i` here, if one did: someone who
-    /// crossed town on a thought of the other asks without needing the luck.
     pub(super) fn talk_of_meeting(
         &mut self,
         i: Id,
@@ -513,7 +511,6 @@ impl Sim {
         talk: u64,
         intent: &str,
         feelings: [i32; 2],
-        urged: Option<u32>,
     ) {
         if !self.may_meet(i) || !self.may_meet(j) {
             return;
@@ -527,28 +524,24 @@ impl Sim {
         if !matches!(intent, "greet" | "chat" | "question" | "appreciate") {
             return;
         }
-        // A new acquaintance can make time for someone too. A whisper
-        // still belongs to the person the player sent.
-        if urged.is_none() && feelings.iter().all(|&f| f >= 0) {
+        // A new acquaintance can make time for someone too.
+        if feelings.iter().all(|&f| f >= 0) {
             for (guest, host) in [(i, j), (j, i)] {
                 if self.quiet_birthday(guest, host)
                     && [guest, host].into_iter().all(|x| {
                         let a = self.get(x);
-                        a.meetup.is_none() && a.whisper.is_none() && a.ill_until <= self.s.clock.now
+                        a.meetup.is_none() && a.ill_until <= self.s.clock.now
                     })
                     && self.get(host).bonds.get(&guest).is_some_and(|b| b.trust >= 0 && b.feud.is_none())
                 {
-                    return self.propose_meeting(host, guest, talk, None, Invitation::Birthday);
+                    return self.propose_meeting(host, guest, talk, Invitation::Birthday);
                 }
             }
         }
-        if urged.is_none() && (feelings[0] <= 0 || feelings[1] <= 0) {
+        if feelings[0] <= 0 || feelings[1] <= 0 {
             return;
         }
-        if urged.is_some() && feelings[1] < 0 {
-            return;
-        }
-        self.propose_meeting(i, j, talk, urged, Invitation::Ordinary);
+        self.propose_meeting(i, j, talk, Invitation::Ordinary);
     }
 
     // The same pair and invitation minute pick both halves, even after
@@ -603,22 +596,29 @@ impl Sim {
             .unwrap()
     }
 
+    /// Whether `j` is somewhere `i` could walk to and find them.
+    pub(super) fn within_reach(&self, i: Id, j: Id) -> bool {
+        let d = &self.s.data;
+        let Some(q) = self.active_resident(j) else {
+            return false;
+        };
+        let (here, there) = (self.get(i).room, self.get(j).room);
+        i != j
+            && q.age >= 13
+            && d.district(here) == d.district(there)
+            && !matches!(d.rooms[there].portal, Portal::Sea)
+    }
+
     pub(super) fn invite_after_help(&mut self, i: Id, j: Id, talk: u64) {
         let Some(e) = self.s.event(talk) else { return };
         let Payload::Exchange { aid: Some(aid), .. } = &e.payload else { return };
-        // A whispered suggestion to help this very person has reached its
-        // destination. They can make plans now without dropping the errand.
-        let suggested = self.get(j).whisper.is_some_and(|w| {
-            w.peer == i && w.nudge == crate::whisper::Nudge::Help
-        });
         // Only real relief, and leave a conversation that already went on
-        // to another subject alone. Don't preempt an apology or a whisper.
-        // A whispered visit opens with one extra line about coming over.
-        let turns = 2 + usize::from(suggested);
+        // to another subject alone. Don't preempt an apology.
+        let turns = 2;
         if aid.relief < 30 || e.said.len() != turns || e.said[turns - 1].text.ends_with('?')
             || self.s.data.people[i].home == self.s.data.people[j].home
             || [(i, j), (j, i)].into_iter().any(|(x, y)| {
-                !self.may_meet(x) || (self.get(x).whisper.is_some() && !(x == j && suggested))
+                !self.may_meet(x)
                     || self.let_down(x, y).is_some()
                     || self.get(x).bonds.get(&y).is_none_or(|b| {
                         b.trust < 2 || b.feud.is_some() || b.rift.is_some()
@@ -628,14 +628,14 @@ impl Sim {
             return;
         }
         let occasion = Invitation::AfterHelp { room: e.room, repaid: aid.repayment };
-        self.propose_meeting(i, j, talk, None, occasion);
+        self.propose_meeting(i, j, talk, occasion);
     }
 
-    fn propose_meeting(&mut self, i: Id, j: Id, talk: u64, urged: Option<u32>, invitation: Invitation) {
+    fn propose_meeting(&mut self, i: Id, j: Id, talk: u64, invitation: Invitation) {
         let birthday = invitation == Invitation::Birthday;
         let now = self.s.clock.now;
         let a = self.get(i);
-        if a.meetup.is_some() || a.ill_until > now || (a.whisper.is_some() && urged.is_none()) {
+        if a.meetup.is_some() || a.ill_until > now {
             return;
         }
         let bond = a.bonds.get(&j);
@@ -649,10 +649,8 @@ impl Sim {
         let friends = bond.is_some_and(|b| b.friends.is_some());
         let chance = match invitation {
             Invitation::Birthday => 100,
-            Invitation::AfterHelp { .. } if self.get(j).whisper.is_some() => 85,
             Invitation::AfterHelp { repaid: true, .. } => 65,
             Invitation::AfterHelp { .. } => 5 + self.s.data.people[i].social as u64 / 4,
-            Invitation::Ordinary if urged.is_some() => 100,
             Invitation::Ordinary if kin && friends => 8,
             Invitation::Ordinary if kin => return,
             Invitation::Ordinary if friends => 60,
@@ -672,7 +670,7 @@ impl Sim {
                 .take_while(|m| m.made + 1200 > now)
                 .any(|m| m.who == x || m.with == x)
         };
-        if recent(i) && urged.is_none() {
+        if recent(i) {
             return;
         }
         // The asker names an hour that suits their own day.
@@ -838,9 +836,6 @@ impl Sim {
         self.add_said(talk, &lines);
         self.add_said(event, &lines);
         let step = format!("{me} asked {you} to meet at {place} {}{occasion}.{moved}", when_words(now, at));
-        if let Some(w) = urged {
-            self.told_step(w, step.clone());
-        }
         let serial = self.agree(i, j, room, at, event, None, step);
         if let Some(m) = self.met_mut(serial) {
             m.birthday = birthday;

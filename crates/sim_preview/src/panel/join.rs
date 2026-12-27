@@ -466,13 +466,6 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
             }
             ui.add_space(3.);
         }
-        ui.add_space(10.);
-        let mut steady = f.steady;
-        if theme::tick(ui, &mut steady, "Lend everyone a steady hand")
-            .on_hover_text("Help residents fish, cook and aim when they play by themselves").changed()
-        {
-            let _ = feed.input.try_send(Cmd::Steady(steady));
-        }
     });
 }
 

@@ -44,32 +44,6 @@ impl ActivityWatch {
     }
 }
 
-/// A suggestion can sit for hours before a resident is free. Once the
-/// actual errand begins, let the player see the approach. Each new entry
-/// holds the scene, even if it is just a refusal or a missed connection.
-#[derive(Clone, Copy)]
-struct WhisperWatch {
-    serial: u32,
-    seen: usize,
-    skip_walk: bool,
-}
-
-impl WhisperWatch {
-    fn speed(self, sim: &Sim) -> u32 {
-        let Self { serial, seen, skip_walk } = self;
-        let Some(t) = sim.whispers().iter().find(|t| t.serial == serial) else {
-            return 0;
-        };
-        if !t.open || t.steps.len() != seen {
-            0
-        } else if !skip_walk && sim.get(t.who).plan.as_ref().is_some_and(|p| p.is_whisper()) {
-            100
-        } else {
-            3000
-        }
-    }
-}
-
 pub enum Cmd {
     Save(crate::saves::WriteIsland),
     Rover { station: Id, unload: bool, request: Option<sim_core::RoverRequest> },
@@ -155,14 +129,6 @@ pub enum Cmd {
     RunUntil(u64),
     WatchActivity(ActivityWatch),
     Step,
-    /// Draw a resident's eye to a trouble (`sim_core::pointing`).
-    PointOut(sim_core::pointing::Fix, Id),
-    /// Whisper to a resident a thought of another (`sim_core::whisper`).
-    Whisper(Id, sim_core::whisper::Nudge, Id, bool),
-    /// Only run past steps the player has actually seen.
-    NextWhisper(u32, usize),
-    EndWhisper(u32),
-    SkipWalk(u32),
     /// Something the observer does with a rod (`sim_core::angling`).
     Rod(RodCmd),
     RodPosition(Id, u64, Box<sim_core::angling::fight::Reel>),
@@ -176,9 +142,6 @@ pub enum Cmd {
     JoinTable([u64; 2]),
     Square(sim_core::table_game::TableGame, usize),
     LeaveTable,
-    /// Lend every resident a steadier hand, or stop
-    /// (`Sim::set_steady_hand`).
-    Steady(bool),
     /// Throw this home's breaker lever, whichever way it stands
     /// (`sim_core::cords`).
     ThrowBreaker(Id),
@@ -188,7 +151,6 @@ pub enum Cmd {
     /// by running the island flat out until someone starts.
     Seek(sim_core::pursuits::Pursuit),
     Promise(Promise),
-    AdviseTrip(u32, sim_core::trek::Advice),
     Select(Id),
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
@@ -196,8 +158,6 @@ pub enum Cmd {
 /// The observer's dealings with someone's fishing rod.
 #[derive(Clone, Copy, Debug)]
 pub enum RodCmd {
-    /// Put the thought of fishing in a resident's head.
-    Suggest(Id),
     /// Take the rod of a resident who is fishing.
     Take(Id),
     /// Hand it back.
@@ -416,8 +376,6 @@ pub struct TripView {
     pub line_event: Option<sim_core::Event>,
     pub actor: Id,
     pub title: String,
-    pub gear: Vec<(sim_core::trek::Gear, bool)>,
-    pub refusal: Option<String>,
 }
 
 /// How long a search runs before it gives up.
@@ -432,8 +390,6 @@ pub struct FishingView {
     pub(crate) hand: Option<Id>,
     /// Why the selected resident could not go fishing now.
     pub(crate) bar: Option<String>,
-    /// The thought of fishing is in the selected resident's head.
-    pub(crate) urged: bool,
     pub(crate) log: sim_core::angling::RodLog,
     pub(crate) creel: Vec<sim_core::angling::Fish>,
     /// Why the last rod command was refused, and for whom.
@@ -647,19 +603,6 @@ impl ColdStore {
     }
 }
 
-/// What the observer may whisper to the selected resident, and what came
-/// of every whisper the island still remembers.
-#[derive(Default)]
-pub struct WhisperView {
-    pub(crate) watching: Option<u32>,
-    pub(crate) choices: Vec<sim_core::whisper::Choice>,
-    /// Why the selected resident cannot be whispered to just now.
-    pub(crate) block: Option<String>,
-    pub(crate) told: Vec<sim_core::whisper::Told>,
-    /// Why the last whisper could not be made, and to whom.
-    pub(crate) note: Option<(Id, String)>,
-}
-
 /// Plans residents have made to meet (`sim_core::meetup`).
 #[derive(Default)]
 pub struct PlansView {
@@ -744,12 +687,6 @@ pub struct Frame {
     pub rover_shift: Option<sim_core::Shift>,
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
-    pub(crate) whisper: WhisperView,
-    /// What is going wrong now that one more person could put right, with
-    /// who is near enough to be told, and the newest askings
-    /// (`sim_core::pointing`).
-    pub(crate) troubles: Vec<(sim_core::pointing::Trouble, Vec<sim_core::pointing::Near>)>,
-    pub(crate) pointed: Vec<sim_core::pointing::Asked>,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
     pub(crate) stove: StoveView,
@@ -776,8 +713,6 @@ pub struct Frame {
     pub found: Option<(u64, sim_core::pursuits::Pursuit, Id)>,
     /// The latest search gave up without finding anyone.
     pub seek_failed: Option<sim_core::pursuits::Pursuit>,
-    /// The observer is lending every resident a steadier hand.
-    pub steady: bool,
     pub(crate) kitchen: KitchenView,
     pub(crate) plans: PlansView,
     pub(crate) inn_beds: Vec<Option<(Id, Id)>>,
@@ -2153,7 +2088,6 @@ impl Frame {
             quiet: s.quiet_icons().map(|(i, q)| (i, q.noticed)).collect(),
             sat: s.sittings().last().cloned(),
             seek: None,
-            steady: s.steady_hand(),
             filmed_plan: None,
             journey: None,
             found: None,
@@ -2164,29 +2098,12 @@ impl Frame {
                     water: s.fishing_water(),
                     hand: s.rod_hand(),
                     bar: s.angle_bar(selected),
-                    urged: s.fishing_urged(selected),
                     log: a.rod,
                     creel: a.creel.clone(),
                     note: None,
                     lantern: s.lantern_hour(),
                     skipping: false,
                 }
-            },
-            troubles: s
-                .troubles()
-                .into_iter()
-                .map(|t| {
-                    let near = s.within_call(t.fix);
-                    (t, near)
-                })
-                .collect(),
-            pointed: s.pointed().iter().rev().take(4).rev().cloned().collect(),
-            whisper: WhisperView {
-                watching: None,
-                choices: s.whisper_choices(selected),
-                block: s.whisper_block(selected),
-                told: s.whispers().iter().cloned().collect(),
-                note: None,
             },
             bay_cargo: s
                 .things()
@@ -2416,7 +2333,6 @@ impl Feed {
         let initial_speed = view.resume_speed;
         thread::spawn(move || {
             let mut selected = 0;
-            let mut whisper_note: Option<(Id, String)> = None;
             let mut rod_note: Option<(Id, String)> = None;
             // The speed to go back to once a fish the observer is playing
             // is landed or lost, and whether a bite was already waiting.
@@ -2429,14 +2345,12 @@ impl Feed {
             let mut seek: Option<Seek> = None;
             let mut filmed_plan = None;
             let mut journey = None;
-            let mut refusal = None;
             let mut found: Option<(u64, sim_core::pursuits::Pursuit, Id)> = None;
             let mut seek_failed = None;
             let mut speed = 0;
             let mut resume_speed = initial_speed;
             let mut stop_at = None;
             let mut activity_watch = None;
-            let mut story: Option<WhisperWatch> = None;
             let mut fraction = 0.;
             let mut last = Instant::now();
             let mut published = last;
@@ -2473,14 +2387,6 @@ impl Feed {
                                 Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::Step | Cmd::WatchActivity(_)
                             ) {
                                 seek = None;
-                            }
-                            if story.is_some() && !matches!(c, Cmd::NextWhisper(..)
-                                | Cmd::EndWhisper(_) | Cmd::SkipWalk(_)
-                                | Cmd::Life(_) | Cmd::Steady(_))
-                                && !matches!(c, Cmd::Select(i) if i == selected)
-                            {
-                                story = None;
-                                speed = 0;
                             }
                             // A café turn holds the clock, including the final board.
                             // Leaving returns both seats to ordinary island time.
@@ -2529,52 +2435,6 @@ impl Feed {
                                     steps += 1;
                                     fraction = 0.
                                 }
-                                Cmd::SkipWalk(id) => {
-                                    if let Some(w) = &mut story
-                                        && w.serial == id && speed != 0
-                                    {
-                                        w.skip_walk = true;
-                                        speed = w.speed(&sim);
-                                    }
-                                }
-                                Cmd::PointOut(fix, who) => {
-                                    let _ = sim.point_out(fix, who);
-                                }
-                                Cmd::EndWhisper(id) => {
-                                    if story.is_some_and(|w| w.serial == id) {
-                                        story = None;
-                                        speed = 0;
-                                    }
-                                }
-                                Cmd::Whisper(..) | Cmd::NextWhisper(..) => {
-                                    let free = table_hand.is_none() && sim.rod_hand().is_none()
-                                        && sim.range_hand().is_none() && sim.stove_hand().is_none()
-                                        && sim.cup_hand().is_none();
-                                    let (serial, seen) = match c {
-                                        Cmd::Whisper(who, nudge, peer, watch) => {
-                                            whisper_note = sim.whisper(who, nudge, peer)
-                                                .err().map(|why| (who, why));
-                                            if !watch || whisper_note.is_some() { continue; }
-                                            (sim.whispers().back().unwrap().serial, 0)
-                                        }
-                                        Cmd::NextWhisper(id, seen) => (id, seen),
-                                        _ => unreachable!(),
-                                    };
-                                    if free && let Some(t) = sim.whispers().iter()
-                                        .find(|t| t.serial == serial)
-                                    {
-                                        selected = t.who;
-                                        seek = None;
-                                        activity_watch = None;
-                                        stop_at = None;
-                                        let w = WhisperWatch { serial, seen, skip_walk: false };
-                                        story = Some(w);
-                                        steps = 0;
-                                        fraction = 0.;
-                                        last = Instant::now();
-                                        speed = w.speed(&sim);
-                                    }
-                                }
                                 Cmd::RodPosition(i, seed, reel) => {
                                     sim.rod_position(i, seed, *reel);
                                     continue;
@@ -2582,10 +2442,6 @@ impl Feed {
                                 Cmd::Rod(rod) => {
                                     rod_note = None;
                                     match rod {
-                                        RodCmd::Suggest(i) => {
-                                            rod_note =
-                                                sim.suggest_fishing(i).err().map(|why| (i, why));
-                                        }
                                         RodCmd::Take(i) => {
                                             rod_note = sim.take_rod_at(i, fraction as f32).err().map(|why| (i, why));
                                         }
@@ -2737,7 +2593,6 @@ impl Feed {
                                         }
                                     }
                                 }
-                                Cmd::Steady(on) => sim.set_steady_hand(on),
                                 Cmd::ThrowBreaker(home) => {
                                     sim.throw_breaker(home);
                                 }
@@ -2915,12 +2770,6 @@ impl Feed {
                                 Cmd::RoverShiftRead => {
                                     sim.rover_shift_clear();
                                 }
-                                Cmd::AdviseTrip(id, advice) => {
-                                    if journey == Some(id) {
-                                        refusal = sim.trek_advise(id, advice).err();
-                                        tales.absorb(&sim);
-                                    }
-                                }
                                 Cmd::JoinTable(_) | Cmd::Promise(_) | Cmd::Seek(_) => {
                                     let promise = if let Cmd::Promise(p) = c { Some(p) } else { None };
                                     if let Some(Promise::Outcome(id)) = promise
@@ -3059,8 +2908,6 @@ impl Feed {
                     fraction = fraction.fract()
                 }
                 last = now;
-                // A slow render or a stalled worker must never skip an arrival.
-                if story.is_some() { steps = steps.min(1); }
                 if steps > 0 {
                     let start = Instant::now();
                     let end = sim.state().clock.now + steps;
@@ -3080,14 +2927,6 @@ impl Feed {
                     }
                     cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
                     tales.absorb(&sim);
-                    if let Some(w) = story {
-                        let pace = w.speed(&sim);
-                        if pace != speed {
-                            dirty = true;
-                            fraction = 0.;
-                            speed = pace;
-                        }
-                    }
                 }
                 // A fish on the observer's rod stops the clock once, so the
                 // strike and the reeling are played in the observer's own
@@ -3102,7 +2941,6 @@ impl Feed {
                         None => sim.pursuing(k.pursuit).first().map(|&who| (who, None)),
                     };
                     if let Some((who, plan)) = hit {
-                        refusal = None;
                         if matches!(k.promise, Some(Promise::Trip(_))) {
                             journey = plan;
                             filmed_plan = None;
@@ -3223,7 +3061,6 @@ impl Feed {
                         }
                         film_told = Some(f.tales.clone());
                     }
-                    f.whisper.note = whisper_note.clone();
                     f.fishing.note = rod_note.clone();
                     f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.range.note = range_note.clone();
@@ -3232,7 +3069,6 @@ impl Feed {
                     f.cups.note = cups_note.clone();
                     f.cups.skipping = rod_prev.is_some() && speed == u32::MAX;
                     f.stove.skipping = rod_prev.is_some() && speed == u32::MAX;
-                    f.whisper.watching = story.map(|w| w.serial);
                     f.table_hand = table_hand;
                     f.seek = seek;
                     f.filmed_plan = filmed_plan.and_then(|(id, found_at)| sim.meetups().iter()
@@ -3243,11 +3079,9 @@ impl Feed {
                         line_event: t.events.last().and_then(|&id| sim.state().event(id))
                             .filter(|e| !e.said.is_empty() && f.minute <= e.time + 3).cloned(),
                         title: t.summary(&sim),
-                        gear: sim.trek_packing(t.serial),
                         trip: t.clone(),
                         others: sim.treks().iter().filter(|other| other.serial != t.serial && other.end.is_none())
                             .map(|other| (other.serial, other.summary(&sim))).collect(),
-                        refusal: refusal.clone(),
                     });
                     f.found = found;
                     f.seek_failed = seek_failed;
@@ -3397,77 +3231,6 @@ mod playback_tests {
     }
 
     #[test]
-    fn a_whisper_walk_can_be_skipped_without_skipping_the_arrival() {
-        // Whoever heeds a thought that takes them somewhere on foot: who that
-        // is depends on where everyone happens to be at ten in the morning.
-        let people = Sim::new(42, VILLAGE).state().data.people.len();
-        let mut tried = 0;
-        for who in 0..people {
-            let mut sim = Sim::new(42, VILLAGE);
-            sim.advance(600);
-            let Some(c) = sim.whisper_choices(who).into_iter().next() else { continue };
-            if sim.whisper(who, c.nudge, c.peer) != Ok(true) {
-                continue;
-            }
-            tried += 1;
-            let t = &sim.whispers()[0];
-            let watch = WhisperWatch { serial: t.serial, seen: t.steps.len(), skip_walk: false };
-            let fast = WhisperWatch { skip_walk: true, ..watch };
-            let mut walked = false;
-            while watch.speed(&sim) != 0 && sim.state().clock.now < 1000 {
-                walked |= watch.speed(&sim) == 100;
-                assert_eq!(fast.speed(&sim), 3000);
-                sim.advance(sim.state().clock.now + 1);
-            }
-            if !walked || watch.speed(&sim) != 0 {
-                continue;
-            }
-            assert_eq!(fast.speed(&sim), 0);
-            assert_eq!(sim.whispers()[0].steps[watch.seen].0, sim.state().clock.now);
-            return;
-        }
-        panic!("none of {tried} heeded whispers led to a walk");
-    }
-
-    #[test]
-    fn a_refused_whisper_holds_even_on_a_stale_continue() {
-        // Someone who will not hear of a visit just now: found on a second
-        // island run to the same minute, asking nobody twice.
-        let mut reference = Sim::new(42, VILLAGE);
-        reference.advance(600);
-        let mut asked = std::collections::BTreeSet::new();
-        let mut refused = None;
-        'find: for who in 0..reference.state().data.people.len() {
-            for c in reference.whisper_choices(who) {
-                if c.nudge != sim_core::whisper::Nudge::Visit
-                    || asked.contains(&who)
-                    || asked.contains(&c.peer)
-                {
-                    continue;
-                }
-                asked.extend([who, c.peer]);
-                if reference.whisper(who, c.nudge, c.peer) == Ok(false) {
-                    refused = Some((who, c.peer));
-                    break 'find;
-                }
-            }
-        }
-        let (who, peer) = refused.expect("somebody refuses a visit");
-        let feed = Feed::at(42, 600);
-        feed.input.send(Cmd::Whisper(who, sim_core::whisper::Nudge::Visit, peer, true)).unwrap();
-        let paused = wait_for(&feed, |f| f.whisper.watching.is_some());
-        let t = &paused.whisper.told[0];
-        assert!(!t.heeded && !t.open);
-        feed.input.send(Cmd::NextWhisper(t.serial, t.steps.len())).unwrap();
-        let held = wait_for(&feed, |f| f.created > paused.created);
-        assert_eq!((held.minute, held.speed), (600, 0));
-        feed.input.send(Cmd::Rate(50)).unwrap();
-        feed.input.send(Cmd::EndWhisper(t.serial)).unwrap();
-        let resumed = wait_for(&feed, |f| f.whisper.watching.is_none());
-        assert_eq!(resumed.speed, 50);
-    }
-
-    #[test]
     fn activity_watch_stops_on_first_change_and_keeps_its_subject() {
         let mut reference = Sim::new(1, VILLAGE);
         reference.advance(1);
@@ -3607,16 +3370,6 @@ mod playback_tests {
         assert_eq!(thrown.range.note, None);
         feed.input.send(Cmd::Range(RangeCmd::Drop)).unwrap();
         wait_for(&feed, |f| f.range.hand.is_none());
-    }
-
-    #[test]
-    fn a_steady_hand_is_switched_from_the_window() {
-        let feed = Feed::at(42, 0);
-        assert!(!feed.view.steady);
-        feed.input.send(Cmd::Steady(true)).unwrap();
-        wait_for(&feed, |f| f.steady);
-        feed.input.send(Cmd::Steady(false)).unwrap();
-        wait_for(&feed, |f| !f.steady);
     }
 
     #[test]

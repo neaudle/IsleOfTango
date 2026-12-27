@@ -175,9 +175,19 @@ impl Sim {
         }
         let a = self.get(i);
         let (here, battery) = (a.room, a.icon_battery);
-        // At work with a dock on the spot, plug in there and stay.
+        // At work with a dock on the spot, plug in there and stay. On the
+        // road, make for whichever dock is the shorter walk: an Icon
+        // already climbing to its post does not turn back down the hill.
+        let job = p.job;
         let at_work = here != home && dock_feeder(&self.s.data, p, here).is_some();
-        let home = if at_work { here } else { home };
+        let nearer_work = !at_work
+            && here != home
+            && dock_feeder(&self.s.data, p, job).is_some()
+            && self.walk_estimate(i, here, job).is_some_and(|up| {
+                self.walk_estimate(i, here, home).is_none_or(|down| up < down)
+            });
+        let at_work = at_work || nearer_work;
+        let home = if nearer_work { job } else if at_work { here } else { home };
         if battery.returning && battery.charge >= READY_CHARGE {
             let detail = format!("{} is charged and available again.", p.name);
             self.log(
@@ -214,10 +224,15 @@ impl Sim {
                         self.s.data.people[intro.member].name
                     ),
                 ),
-                None if at_work => (
+                None if at_work && here == home => (
                     "return to charge",
                     None,
                     format!("{name} is low on charge and is plugging in at the {dock}."),
+                ),
+                None if at_work => (
+                    "return to charge",
+                    None,
+                    format!("{name} is low on charge and is going on to the {dock} to plug in."),
                 ),
                 None => (
                     "return to charge",
@@ -280,7 +295,7 @@ mod tests {
             }
             at_post += usize::from(a.room == job);
             plugged_in += usize::from(a.room == job && a.act == Service);
-            walked_home += usize::from(a.room == home);
+            walked_home += usize::from(a.room == home && a.act == Service);
         }
         assert!(plugged_in >= 30, "charged at the Lookout for {plugged_in} minutes");
         // All but the midday hours a sociable Icon keeps for the village.

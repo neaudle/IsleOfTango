@@ -561,7 +561,7 @@ impl Sim {
         let call = **a.storm_call.as_ref()?;
         let now = self.s.clock.now;
         let j = call.peer;
-        if now >= call.until || a.whisper.is_some() || a.carrying.is_some()
+        if now >= call.until || a.carrying.is_some()
             || a.ill_until > now || !self.within_reach(i, j)
             || self.feuding(i, j) || self.feuding(j, i)
             || !self.can_interrupt_routine(j) || self.stacking_alone(j)

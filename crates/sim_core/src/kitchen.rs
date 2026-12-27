@@ -945,7 +945,6 @@ impl Sim {
             .map(|p| p.serial);
         let serial = serial.or_else(|| self.cook_to_order(i, counter));
         let Some(serial) = serial else {
-            self.nothing_to_yield(i);
             let dish = self.counter_dish(i, counter)?;
             self.s.kitchen.tally_mut(counter).shelf[0] += 1;
             return Some((dish, None));

@@ -39,8 +39,6 @@ const PATIENCE: Minute = 4;
 const RIG: Minute = 5;
 /// A catch not carried up in this long is taken home instead.
 const KEEPS: Minute = 5 * 60;
-/// How long a thought of fishing put in someone's head holds.
-const URGE: Minute = 240;
 /// Grams from which a fish is worth telling people about.
 pub const BIG: u32 = 2500;
 
@@ -314,9 +312,6 @@ pub struct RodLog {
     /// The heaviest that got away, and the day.
     pub away: Option<(Fish, Minute)>,
     pub(crate) last_day: Option<Minute>,
-    /// When the observer last put the thought of fishing in their head.
-    #[serde(default)]
-    pub(crate) urge: Option<Minute>,
 }
 
 impl RodLog {
@@ -580,34 +575,12 @@ impl Sim {
         Some(bar.into())
     }
 
-    /// The observer puts the thought of fishing in a resident's head: for
-    /// the next three hours it is the first thing they will want to do with
-    /// a free moment. Refused with the reason when they could not go.
-    pub fn suggest_fishing(&mut self, i: Id) -> Result<(), String> {
-        if let Some(bar) = self.angle_bar(i) {
-            return Err(bar);
-        }
-        self.edit(i).rod.urge = Some(self.s.clock.now);
-        Ok(())
-    }
-
-    /// Whether the thought of fishing was put in their head and still holds.
-    pub fn fishing_urged(&self, i: Id) -> bool {
-        self.get(i)
-            .rod
-            .urge
-            .is_some_and(|at| self.s.clock.now < at + URGE)
-    }
-
     /// The harbor room and how much the outing appeals, when this resident
     /// could go down with a rod now.
     pub(super) fn angle_offer(&self, i: Id) -> Option<(Id, i32)> {
         let room = self.angle_venue.as_ref()?.0;
         if self.angle_bar(i).is_some() {
             return None;
-        }
-        if self.fishing_urged(i) {
-            return Some((room, 190));
         }
         let a = self.get(i);
         let now = self.s.clock.now;
@@ -658,16 +631,11 @@ impl Sim {
         let now = self.s.clock.now;
         let name = self.name(i);
         let water = self.fishing_water();
-        let urged = self.fishing_urged(i);
-        let because = if urged {
-            " on a sudden thought".to_string()
-        } else {
-            water
-                .signs
-                .first()
-                .filter(|_| water.wait < 13)
-                .map_or(String::new(), |s| format!(" while {s}"))
-        };
+        let because = water
+            .signs
+            .first()
+            .filter(|_| water.wait < 13)
+            .map_or(String::new(), |s| format!(" while {s}"));
         let event = self.log(
             i,
             SYSTEM,
@@ -682,7 +650,6 @@ impl Sim {
         let a = self.edit(i);
         a.rod.outings += 1;
         a.rod.last_day = Some(now / 1440);
-        a.rod.urge = None;
         a.angling = Some(Angling {
             spot: spots[stand as usize],
             stand,
@@ -774,7 +741,7 @@ impl Sim {
                 }
                 let fish = g.fish.expect("a bite has a fish");
                 let roll = (draw(self.s.seed, i, now + 70927) % 100) as u32;
-                let skill = self.rod_skill(i) + self.steady_bonus();
+                let skill = self.rod_skill(i);
                 if roll < skill.saturating_sub(u32::from(fish.fight) / 6) {
                     self.hook(i, g, 1. - roll as f32 / skill as f32);
                 } else {
@@ -828,7 +795,7 @@ impl Sim {
         let kelp = fight::kelp_side(g.stand);
         let mut reel = Reel::new(&g.fish.expect("a fish to hook"), kelp, set);
         reel.side = kelp * f32::from(g.aim) / 100.;
-        reel.resident(self.rod_skill(i) + self.steady_bonus());
+        reel.resident(self.rod_skill(i));
         reel
     }
 
@@ -841,7 +808,7 @@ impl Sim {
     /// Keep a live fight on the island for any way the player leaves.
     pub fn rod_position(&mut self, i: Id, seed: u64, mut reel: Reel) {
         if self.rod_hand != Some(i) { return; }
-        reel.resident(self.rod_skill(i) + self.steady_bonus());
+        reel.resident(self.rod_skill(i));
         if let Some(g) = &mut self.edit(i).angling
             && g.phase == Phase::Reel && g.fish.is_some_and(|f| f.seed == seed)
         {
@@ -1442,7 +1409,7 @@ mod tests {
             assert!(now < 8 * 1440);
             sim.advance(now + 1);
             if let Some(i) = sim.anglers().into_iter().find(|&i| {
-                sim.get(i).angling.is_some_and(|g| g.reel.is_some_and(|r| r.t >= 2.))
+                sim.get(i).angling.is_some_and(|g| g.reel.is_some_and(|mut r| r.t >= 2. && r.fish_for(0.5).is_none()))
             }) {
                 break i;
             }
@@ -1520,45 +1487,6 @@ mod tests {
         assert!(landed > 0, "no fish landed by hand");
         assert!(returned > 0, "an unanswered rod was never handed back");
         assert!(sim.audit().is_empty(), "{:?}", sim.audit());
-    }
-
-    /// A thought of fishing put in a free resident's head takes them down
-    /// to the shore within the hour or two it holds.
-    #[test]
-    fn urged() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (mut asked, mut went) = (0, 0);
-        while sim.s.clock.now < 5 * 1440 && asked < 6 {
-            sim.advance(sim.s.clock.now + 20);
-            let Some(i) = (0..sim.s.data.people.len())
-                .find(|&i| sim.angle_bar(i).is_none() && sim.get(i).rod.outings == 0)
-            else {
-                continue;
-            };
-            sim.suggest_fishing(i).unwrap();
-            asked += 1;
-            let until = sim.s.clock.now + 240;
-            while sim.s.clock.now < until && sim.get(i).rod.outings == 0 {
-                sim.advance(sim.s.clock.now + 5);
-            }
-            if sim.get(i).rod.outings > 0 {
-                went += 1;
-                let e = sim
-                    .s
-                    .events
-                    .iter()
-                    .rev()
-                    .find(|e| e.actor == i && e.kind == "went fishing")
-                    .expect("the outing is logged");
-                assert!(e.detail.contains("on a sudden thought"), "{}", e.detail);
-            }
-        }
-        assert!(asked >= 4, "only {asked} could be asked in five days");
-        // More pressing needs can still win. Residents are only free to be
-        // asked after work, and one asked late in a winter evening goes to bed
-        // instead, or cooks the supper the household is waiting on, so a
-        // good share go, not all.
-        assert!(went * 3 >= asked && went > 0, "{went} of {asked} went");
     }
 
     /// Reading aid: every outing of eight days on five seeds.

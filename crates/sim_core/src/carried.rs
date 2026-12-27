@@ -10,10 +10,6 @@
 //! eats it where they stand, from a named cook, and can say so to the cook
 //! later like any other diner.
 //!
-//! The observer can start the same errand with a whisper (`whisper.rs`,
-//! `Nudge::Feed`): a resident with no meal in hand goes to the nearest table
-//! with a pot on it first.
-//!
 //! Each errand is kept as a [`Run`] in `Kitchens::runs`, with what came of it
 //! in plain sentences and the words that were said.
 use super::*;
@@ -50,8 +46,6 @@ pub enum Why {
     AtWork,
     /// Their own catch is in the pot and they have not tasted it.
     OwnCatch,
-    /// The observer whispered it.
-    Asked,
     /// They gave up a bowl of their own for the carrier a few days ago
     /// (`last_bowl.rs`).
     Owed,
@@ -96,9 +90,6 @@ pub struct Carry {
     pub tries: u8,
     #[serde(default)]
     pub waits: u8,
-    /// The whisper that began it, if one did.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub whisper: Option<u32>,
 }
 
 /// One errand and what came of it.
@@ -110,8 +101,6 @@ pub struct Run {
     pub to: Id,
     pub counter: Id,
     pub why: Why,
-    #[serde(default)]
-    pub whispered: bool,
     /// The pot, its cook and the dish, once a bowl was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bowl: Option<(u32, Id, Id)>,
@@ -214,37 +203,6 @@ impl Sim {
                 .any(|r| r.to == j && (r.end.is_none() || now < r.at + 12 * 60))
     }
 
-    /// A pot with something in it that `i` could walk to now, nearest first:
-    /// the pot's serial, its room and the walk.
-    pub(crate) fn pot_within_reach(&self, i: Id) -> Option<(u32, Id, Minute)> {
-        let now = self.s.clock.now;
-        let d = &self.s.data;
-        let here = self.get(i).room;
-        self.s
-            .kitchen
-            .pots
-            .iter()
-            .filter(|p| {
-                p.done.is_none()
-                    && p.ready <= now
-                    && self.bowl_free_for(p, i)
-                    && self.s.stock[p.counter] > 0
-            })
-            .filter_map(|p| {
-                let room = d.objects[p.counter].room;
-                if d.district(room) != d.district(here) {
-                    return None;
-                }
-                let walk = if room == here {
-                    0
-                } else {
-                    self.walk_estimate(i, here, room)?
-                };
-                Some((p.serial, room, walk))
-            })
-            .min_by_key(|&(serial, _, walk)| (walk, serial))
-    }
-
     /// Who a diner who has just had a bowl from `pot` might think of.
     fn absent_one(&self, i: Id, pot: &Pot) -> Option<(Id, Why)> {
         let now = self.s.clock.now;
@@ -292,7 +250,7 @@ impl Sim {
                         .kitchen
                         .runs
                         .iter()
-                        .filter(|r| r.why == Why::AtWork && !r.whispered && now < r.at + APART)
+                        .filter(|r| r.why == Why::AtWork && now < r.at + APART)
                         .count()
                         == 0
                 {
@@ -364,7 +322,6 @@ impl Sim {
                     .map_or("catch", |s| d.resources[s.resource].name.as_str());
                 format!("brought in the {stuff} it was made with and had not had any")
             }
-            Why::Asked => "had gone a long time without a meal".into(),
             Why::Owed => format!(
                 "had given up a {} for them {}",
                 unit_of(d, pot.dish),
@@ -397,7 +354,6 @@ impl Sim {
         if p.machine.is_some()
             || p.age < 16
             || a.ill_until > now
-            || a.whisper.is_some()
             || a.carrying.is_some()
             || a.fatigue >= 800
             || !(6..21).contains(&(now % 1440 / 60))
@@ -433,7 +389,6 @@ impl Sim {
             to,
             counter,
             why,
-            whispered: false,
             bowl: None,
             end: None,
             event: 0,
@@ -456,7 +411,6 @@ impl Sim {
             event: 0,
             tries: 0,
             waits: 0,
-            whisper: None,
         };
         self.note_taken(i, carry, &pot, true);
     }
@@ -503,12 +457,6 @@ impl Sim {
                 format!("I've a debt to {you} that a {unit} of this will settle. One more."),
             ][roll]
                 .clone(),
-            Why::Asked => [
-                format!("One to take with me, for {you}."),
-                format!("A {unit} for {you}. I'll carry it over."),
-                format!("This one's for {you}. I'll not be long."),
-            ][roll]
-                .clone(),
         };
         let mut parents = vec![pot.event];
         if carry.event != 0 {
@@ -552,54 +500,7 @@ impl Sim {
             run.event = event;
             run.steps.push((now, step.clone()));
         }
-        if let Some(w) = carry.whisper {
-            self.told_step(w, step);
-        }
         self.remember(i, event, format!("I took a {unit} of {dish} for {other}."));
-    }
-
-    /// The observer's whisper to fetch a bowl for `to` has been taken up.
-    pub(super) fn begin_whispered_carry(&mut self, i: Id, to: Id, whisper: u32, event: u64) -> bool {
-        let now = self.s.clock.now;
-        let Some((pot, _, _)) = self.pot_within_reach(i) else {
-            return false;
-        };
-        let counter = self.s.kitchen.pot(pot).map_or(0, |p| p.counter);
-        let serial = self.s.kitchen.next_run;
-        self.s.kitchen.next_run += 1;
-        self.s.kitchen.runs.push_back(Run {
-            serial,
-            at: now,
-            who: i,
-            to,
-            counter,
-            why: Why::Asked,
-            whispered: true,
-            bowl: None,
-            end: None,
-            event,
-            steps: vec![],
-            said: vec![],
-        });
-        while self.s.kitchen.runs.len() > KEPT {
-            self.s.kitchen.runs.pop_front();
-        }
-        self.edit(i).carrying = Some(Carry {
-            serial,
-            to,
-            counter,
-            why: Why::Asked,
-            at: now,
-            took: None,
-            pot: 0,
-            cook: 0,
-            dish: 0,
-            event,
-            tries: 0,
-            waits: 0,
-            whisper: Some(whisper),
-        });
-        true
     }
 
     /// Where the errand takes the carrier now, and the walk: the table while
@@ -626,17 +527,13 @@ impl Sim {
         self.walk_estimate(i, a.room, room).map(|walk| (room, walk))
     }
 
-    /// Ends the errand: the record, the whisper it came from, the hands.
+    /// Ends the errand: the record and the hands.
     fn end_carry(&mut self, i: Id, c: Carry, end: End, step: String) {
         let now = self.s.clock.now;
         self.edit(i).carrying = None;
         if let Some(run) = self.run_mut(c.serial) {
             run.end = Some((now, end));
-            run.steps.push((now, step.clone()));
-        }
-        if let Some(w) = c.whisper {
-            self.told_step(w, step);
-            self.close_whisper(i, w);
+            run.steps.push((now, step));
         }
     }
 
@@ -1039,11 +936,6 @@ impl Sim {
         if let Some(run) = self.run_mut(c.serial) {
             run.said = said.clone();
             run.event = event;
-        }
-        if let Some(w) = c.whisper
-            && let Some(t) = self.s.whispers.told.iter_mut().find(|t| t.serial == w)
-        {
-            t.said.extend(said);
         }
         self.end_carry(i, c, if eats { End::Given } else { End::Later }, step);
         // The carrier stays while the first of it is eaten.

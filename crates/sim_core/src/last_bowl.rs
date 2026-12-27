@@ -15,15 +15,10 @@
 //! pot, held for the one it was given to until they are served. A bowl
 //! given is remembered: the one who took it is far readier to give up
 //! their own to the same person later, and says why.
-//!
-//! The observer can prompt the same thing with a whisper (`whisper.rs`,
-//! `Nudge::Yield`) to someone at a table where there are fewer bowls left
-//! than people waiting.
 use super::*;
 use crate::carried::unit_of;
 use crate::dialogue::Line;
 use crate::kitchen::{Bowl, Pot, dish_name};
-use crate::whisper::Nudge;
 
 /// How many offers the island remembers.
 const KEPT: usize = 60;
@@ -50,8 +45,6 @@ pub enum Reason {
     Favourite,
     Famished,
     Elder,
-    /// The observer whispered it, and nothing else singles them out.
-    Asked,
 }
 
 /// What the other said to it.
@@ -76,8 +69,6 @@ pub struct Offer {
     pub reason: Reason,
     pub answer: Answer,
     pub event: u64,
-    #[serde(default)]
-    pub whispered: bool,
     /// What the giver ate instead (or what filled out a bowl split in two).
     pub instead: Id,
     /// When the one it was for was served.
@@ -280,57 +271,10 @@ impl Sim {
         })
     }
 
-    /// The whisper "let them have your bowl" fits `i` now for each of these:
-    /// `i` is in line for a bowl from the pot and they are not. With each, how
-    /// many bowls are left and how many are waiting.
-    pub(crate) fn could_yield_to(&self, i: Id) -> Vec<(Id, usize, usize)> {
-        let Some(counter) = self.s.data.index.counters[self.get(i).room] else {
-            return vec![];
-        };
-        if !self.waiting_at(i, counter) {
-            return vec![];
-        }
-        let line = self.line_at(counter);
-        let left = self.free_bowls(counter);
-        let Some(place) = line.iter().position(|&j| j == i) else {
-            return vec![];
-        };
-        if left == 0 || place >= left || line.len() <= left {
-            return vec![];
-        }
-        line[left..]
-            .iter()
-            .copied()
-            .filter(|&j| {
-                self.s.data.people[j].machine.is_none()
-                    && !self.sour_with(i, j)
-                    && !self.just_given(j)
-                    && first(&self.name(i)) != first(&self.name(j))
-            })
-            .map(|j| (j, left, line.len()))
-            .collect()
-    }
-
     /// Someone has offered `j` a bowl lately.
     fn just_given(&self, j: Id) -> bool {
         let now = self.s.clock.now;
         self.s.kitchen.offers.iter().any(|o| o.to == j && now < o.at + APART)
-    }
-
-    /// The dish and serving `i` is in line for at the counter they sit at.
-    pub(crate) fn bowl_in_line(&self, i: Id) -> Option<(String, &'static str)> {
-        let now = self.s.clock.now;
-        let counter = self.s.data.index.counters[self.get(i).room]?;
-        let favorite = self.favorite_meal(i);
-        let ready = |p: &&Pot| p.ready <= now && p.left > 0;
-        let pot = self
-            .s
-            .kitchen
-            .table(counter)
-            .filter(ready)
-            .find(|p| Some(p.dish) == favorite)
-            .or_else(|| self.s.kitchen.table(counter).find(ready))?;
-        Some((dish_name(&self.s.data, pot.dish), unit_of(&self.s.data, pot.dish)))
     }
 
     /// `i` is about to be served from `pot`. They may give the bowl up to
@@ -339,29 +283,13 @@ impl Sim {
     pub(super) fn offer_last_bowl(&mut self, i: Id, counter: Id, pot: u32) -> Option<(Id, Option<u64>)> {
         let now = self.s.clock.now;
         let pot = self.s.kitchen.pot(pot)?.clone();
-        let asked = self.get(i).whisper.filter(|w| w.nudge == Nudge::Yield);
         let p = &self.s.data.people[i];
         if p.machine.is_some() || p.age < 12 {
             return None;
         }
         let instead = self.instead_of(i, counter, pot.dish)?;
         let (name, me) = (self.name(i), first(&self.name(i)).to_string());
-        let (to, reason) = if let Some(w) = asked {
-            if !self.waiting_at(w.peer, counter) || self.sour_with(i, w.peer) || self.just_given(w.peer) {
-                let you = first(&self.name(w.peer)).to_string();
-                self.told_step(
-                    w.serial,
-                    if self.just_given(w.peer) {
-                        format!("By the time {me} was served, someone else had seen to {you}.")
-                    } else {
-                        format!("By the time {me} was served, {you} had left the table.")
-                    },
-                );
-                self.close_whisper(i, w.serial);
-                return None;
-            }
-            (w.peer, self.reason_to_yield(i, w.peer, &pot).unwrap_or(Reason::Asked))
-        } else {
+        let (to, reason) = {
             let a = self.get(i);
             let d = &self.s.data;
             if pot.left != 1
@@ -390,7 +318,7 @@ impl Sim {
                         Reason::OwnCatch => 55,
                         Reason::Cook => 50,
                         Reason::Famished => 45,
-                        Reason::Favourite | Reason::Asked => 35,
+                        Reason::Favourite => 35,
                         Reason::Elder => 28,
                     };
                     let trust = a.bonds.get(&j).map_or(0, |b| b.trust);
@@ -423,7 +351,6 @@ impl Sim {
             Reason::Famished => 10,
             Reason::OwnCatch | Reason::Cook => 18,
             Reason::Favourite => 22,
-            Reason::Asked => 28,
             Reason::Elder => 40,
         };
         if b.hunger < 150 && reason != Reason::Child {
@@ -448,12 +375,7 @@ impl Sim {
             format!("the {loaf}")
         };
         let the_loaf = capital(&loaf);
-        let last = pot.left == 1;
-        let the_last = if last {
-            format!("the last {unit}")
-        } else {
-            format!("their {unit}")
-        };
+        let the_last = format!("the last {unit}");
         let whose = if pot.cook == i {
             "their own".to_string()
         } else if pot.cook == to && answer != Answer::Halved {
@@ -482,12 +404,6 @@ impl Sim {
             }
         });
         let offer = match reason {
-            _ if !last => [
-                format!("There's not enough to go round, {you}. Have mine. I don't know why, I just want you to."),
-                format!("{you}, take this one. Something tells me you should have it."),
-                format!("Have my {unit}, {you}. I'd sooner you had it than went without."),
-            ][pick(1, 3)]
-            .clone(),
             Reason::OwnCatch => [
                 format!("Last {unit} of the {dish}, {you}, and it's your {stuff} in it. You have it."),
                 format!("You brought the {stuff} in, {you}. You're not going without. Take this one."),
@@ -523,11 +439,6 @@ impl Sim {
                 format!("You have the last of the {dish}, {you}. I'd not enjoy it with you watching."),
                 format!("After you, {you}. That's the last {unit} and you've waited long enough for it."),
             ][pick(1, 3)]
-            .clone(),
-            Reason::Asked => [
-                format!("That's the last {unit}, {you}. Have it. I don't know why, I just want you to."),
-                format!("{you}, take the last one. Something tells me you should have it."),
-            ][pick(1, 2)]
             .clone(),
         };
         let (reply, close_line) = match answer {
@@ -599,7 +510,6 @@ impl Sim {
             Reason::Child | Reason::Elder => format!("because {you} is {}", q.age),
             Reason::Favourite => format!("because it is {you}'s favourite"),
             Reason::Famished => format!("because {you} had come in famished"),
-            Reason::Asked => format!("because {you} would have gone without"),
         };
         let (kind, detail) = match answer {
             Answer::Took => (
@@ -622,9 +532,6 @@ impl Sim {
             ),
         };
         let mut parents = vec![pot.event];
-        if let Some(w) = asked {
-            parents.push(w.event);
-        }
         if reason == Reason::Owed
             && let Some((_, _, _, event)) = &before
         {
@@ -687,15 +594,6 @@ impl Sim {
             }
             Answer::Declined => {}
         }
-        if let Some(w) = asked {
-            let words: Vec<String> = said.iter().map(|l| format!("\"{}\"", l.text)).collect();
-            self.told_step(w.serial, format!("{detail} {}", words.join(" ")));
-            if let Some(t) = self.s.whispers.told.iter_mut().find(|t| t.serial == w.serial) {
-                t.said = said.clone();
-            }
-            self.s.whispers.talked += 1;
-            self.close_whisper(i, w.serial);
-        }
         let k = &mut self.s.kitchen;
         let serial = k.next_offer;
         k.next_offer += 1;
@@ -711,7 +609,6 @@ impl Sim {
             reason,
             answer,
             event,
-            whispered: asked.is_some(),
             instead,
             served: (answer == Answer::Declined).then_some(now),
             repaid: None,
@@ -730,20 +627,6 @@ impl Sim {
         } else {
             None
         }
-    }
-
-    /// The pot was empty by the time someone meaning to give their bowl
-    /// away was served: the whispered thought ends there.
-    pub(super) fn nothing_to_yield(&mut self, i: Id) {
-        let Some(w) = self.get(i).whisper.filter(|w| w.nudge == Nudge::Yield) else {
-            return;
-        };
-        let me = first(&self.name(i)).to_string();
-        self.told_step(
-            w.serial,
-            format!("The pot was empty by the time {me} was served. There was no bowl to give."),
-        );
-        self.close_whisper(i, w.serial);
     }
 
     /// A diner is being served: the bowl someone gave up for them, or their
@@ -813,7 +696,7 @@ impl Sim {
     }
 
     /// A line for the table when there are fewer bowls ready than people
-    /// waiting: the moment a whisper could matter.
+    /// waiting.
     pub fn table_short_line(&self, counter: Id) -> Option<String> {
         let line = self.line_at(counter);
         let left = self.free_bowls(counter);
@@ -846,13 +729,12 @@ mod tests {
     fn tell(sim: &Sim, o: &Offer) {
         let d = &sim.state().data;
         println!(
-            "OFFER {} d{} {} [{:?}/{:?}{}] {}",
+            "OFFER {} d{} {} [{:?}/{:?}] {}",
             o.serial,
             o.at / 1440,
             crate::kitchen::clock(o.at),
             o.reason,
             o.answer,
-            if o.whispered { ", whispered" } else { "" },
             o.text
         );
         for line in &o.said {
@@ -914,55 +796,6 @@ mod tests {
             );
             assert!(sim.audit().is_empty(), "seed {seed}");
         }
-    }
-
-    /// Reading aid: the whisper, tried every ten minutes of four days on
-    /// whoever it fits.
-    #[test]
-    #[ignore]
-    fn prompted() {
-        let mut sim = Sim::new(42, ISLAND);
-        let (mut fits, mut made, mut heeded) = (0, 0, 0);
-        for step in 1..=4 * 144 {
-            sim.advance(step * 10);
-            let people: Vec<Id> = sim.active_residents().map(|p| p.id).collect();
-            let mut moments = 0;
-            for i in people {
-                let Some(c) = sim
-                    .whisper_choices(i)
-                    .into_iter()
-                    .find(|c| c.nudge == Nudge::Yield)
-                else {
-                    continue;
-                };
-                fits += 1;
-                moments += 1;
-                if moments > 1 || made >= 40 {
-                    continue;
-                }
-                println!(
-                    "CHOICE d{} {} to {}: {} ({})",
-                    step / 144,
-                    crate::kitchen::clock(sim.state().clock.now),
-                    sim.name(i),
-                    c.label,
-                    c.hint
-                );
-                made += 1;
-                if sim.whisper(i, c.nudge, c.peer) == Ok(true) {
-                    heeded += 1;
-                }
-            }
-        }
-        sim.advance(4 * 1440 + 120);
-        for t in sim.whispers().iter().filter(|t| t.nudge == Nudge::Yield) {
-            println!("WHISPER {} to {} about {}", t.serial, sim.name(t.who), sim.name(t.peer));
-            for (at, step) in &t.steps {
-                println!("  {} {step}", crate::kitchen::clock(*at));
-            }
-        }
-        println!("{fits} fitting moments at ten-minute looks, {made} whispered, {heeded} heeded");
-        assert!(sim.audit().is_empty(), "clean island");
     }
 
     /// A bowl given up is eaten by the one it was given to, and the giver

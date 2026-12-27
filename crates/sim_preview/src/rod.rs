@@ -777,24 +777,6 @@ pub fn section(
                 "{n} is carrying {} up to the kitchen.",
                 tally(&v.creel)
             ));
-        } else if v.urged {
-            ui.colored_label(
-                WARN,
-                format!("The thought of fishing is in {n}'s head. {n} will go down to the shore at the next free moment."),
-            );
-        } else if can {
-            if ui
-                .button(format!("Put the thought of fishing in {n}'s head"))
-                .clicked()
-            {
-                let _ = feed.input.try_send(Cmd::Rod(RodCmd::Suggest(i)));
-            }
-            ui.weak(format!(
-                "{n} will take a rod down to the Reach shore when next free. Once there, you can take the rod yourself. {}",
-                water_words(&v.water)
-            ));
-        } else if let Some(bar) = &v.bar {
-            ui.weak(format!("{n} cannot go fishing just now. {bar}"));
         }
         log_lines(ui, n, v);
         note(ui, v, i);

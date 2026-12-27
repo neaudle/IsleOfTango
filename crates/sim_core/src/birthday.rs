@@ -20,7 +20,7 @@
 //!    showing it is told in News as the supper remembered.
 //! 5. **A second birthday**: the organizer of a cancelled supper or a
 //!    friend who missed it may still get a private celebration. They can
-//!    seek the other out themselves or act on a whispered suggestion.
+//!    seek the other out themselves.
 
 use super::*;
 use crate::dialogue::Line;
@@ -1044,11 +1044,6 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
     let bond = sim.edit(friend).bonds.entry(celebrant).or_default();
     bond.owed = 0;
     bond.rift = None;
-    assert!(
-        sim.whisper_choices(friend)
-            .iter()
-            .any(|choice| choice.peer == celebrant && choice.label.contains("belated birthday"))
-    );
     let item = sim
         .s
         .data
@@ -1083,11 +1078,6 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
     let last = sim.s.events.back().unwrap();
     let gift = sim.get(celebrant).keepsakes[&item];
     assert_eq!(last.parents, [root, talk, gift]);
-    assert!(
-        !sim.whisper_choices(friend)
-            .iter()
-            .any(|choice| choice.label.contains("belated birthday"))
-    );
     stories.observe(last);
     // The day has other things of its own to tell (a mug, a house breaker, someone
     // off a bicycle, an icon sat down beside): only the supper is looked at here.

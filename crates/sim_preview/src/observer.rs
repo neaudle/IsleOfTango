@@ -319,9 +319,7 @@ impl Watch {
             return;
         }
         if self.director.trip.is_some() && let Some(j) = &feed.view.journey {
-            use sim_core::trek::{Advice, Stage};
             let t = &j.trip;
-            if let Some(reason) = &j.refusal { ui.label(reason); }
             ui.horizontal_wrapped(|ui| {
                 if t.end.is_none() && ui.key("Next on this trip").clicked() {
                     let _ = feed.input.try_send(Cmd::Promise(Promise::Trip(Some((t.serial, t.steps.len())))));
@@ -345,41 +343,6 @@ impl Watch {
                         }
                     });
                 });
-                if t.end.is_none() {
-                    ui.menu_button(if t.packed { "In the pack" } else { "Suggest gear" }, |ui| {
-                        if t.packed {
-                            ui.label(format!("{} meals left for the party", t.meals));
-                        } else {
-                            ui.label("Suggest a change · heavy packs leave less room for finds");
-                        }
-                        for &(gear, taking) in &j.gear {
-                            if t.packed && !taking { continue; }
-                            let advice = if taking { Advice::Leave(gear) } else { Advice::Bring(gear) };
-                            let locked = t.packed || t.must.contains(&gear) || t.advice.iter().any(|(_, a, _)| matches!(a, Advice::Bring(g) | Advice::Leave(g) if *g == gear));
-                            if locked {
-                                let status = if t.must.contains(&gear) { "Promised" } else if taking { "Taking" } else { "Leaving" };
-                                ui.label(format!("{status} · {}", gear.label())).on_hover_text(gear.purpose());
-                                continue;
-                            }
-                            let label = format!("{} · {}", if taking { "Leave behind" } else { "Bring along" }, gear.label());
-                            if ui.key(label)
-                                .on_hover_text(format!("Suggest they {} · {}", advice.words(), gear.purpose())).clicked() {
-                                let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
-                if matches!(t.stage, Stage::Out | Stage::There | Stage::Night) {
-                    ui.menu_button("If trouble comes…", |ui| {
-                        for advice in [Advice::SitTight, Advice::WalkOut, Advice::FetchHelp] {
-                            if ui.key(advice.words()).clicked() {
-                                let _ = feed.input.try_send(Cmd::AdviseTrip(t.serial, advice));
-                                ui.close();
-                            }
-                        }
-                    });
-                }
                 if ui.key("Back to stories").clicked() { self.next_story(); }
             });
             return;

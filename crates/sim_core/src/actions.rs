@@ -1497,9 +1497,6 @@ impl Sim {
                 {
                     return self.start_romance(i, peer);
                 }
-                if plan.is_whisper() {
-                    return self.keep_whisper(i, peer);
-                }
                 if plan.is_carry() {
                     return self.keep_carry(i, peer);
                 }

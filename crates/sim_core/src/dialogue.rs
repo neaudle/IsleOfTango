@@ -56,8 +56,6 @@ pub(super) struct Talked<'a> {
     pub aid: Option<(Id, Id, bool)>,
     pub cleanup: Option<storms::SpellKind>,
     pub stacking: bool,
-    /// The observer's whisper that sent the speaker here (`whisper.rs`).
-    pub nudged: Option<crate::whisper::Nudge>,
 }
 
 const HUNGRY: i32 = 250;
@@ -1718,9 +1716,8 @@ self.say(
                         "What a relief. Thank you!".into()
                     };
                     // Lead with the hand-back when it would only follow
-                    // small talk. Preserve apologies, help and whispers.
-                    if self.t.nudged.is_none()
-                        && matches!(self.t.intent, "chat" | "greet" | "question" | "appreciate")
+                    // small talk. Preserve apologies and help.
+                    if matches!(self.t.intent, "chat" | "greet" | "question" | "appreciate")
                     {
                         lines.clear();
                         if self.i == *owner {
@@ -1813,8 +1810,7 @@ self.say(
             // conversation. Keep the initiator first even when the other
             // person has the story. A visit, favor or apology needs its own
             // words, as does a first introduction from another settlement.
-            if self.t.nudged.is_none()
-                && matches!(self.t.intent, "chat" | "greet" | "question")
+            if matches!(self.t.intent, "chat" | "greet" | "question")
                 && (self.t.was[0].familiar > 0 || self.neighbours())
             {
                 lines.clear();
@@ -2101,7 +2097,7 @@ impl Sim {
     fn voice_bowl(&mut self, i: Id, j: Id, t: &Talked, lines: &mut Vec<Line>) {
         let now = self.s.clock.now;
         let friendly = matches!(t.intent, "greet" | "chat" | "question" | "appreciate");
-        if !t.accepted || !friendly || t.nudged.is_some() || lines.len() > 3 {
+        if !t.accepted || !friendly || lines.len() > 3 {
             return;
         }
         for (eater, cook) in [(i, j), (j, i)] {
@@ -2397,40 +2393,10 @@ impl Sim {
             }
             c.aside(event, &mut lines);
             if t.intent == "offer help" && t.aid == Some((i, j, true))
-                && !t.stacking && t.nudged.is_none() && lines.len() == 2
+                && !t.stacking && lines.len() == 2
                 && let Some(room) = t.was[0].favor_room
             {
                 return c.return_favor(room);
-            }
-            // Someone sent across town by a thought from nowhere says so.
-            if let Some(nudge) = t.nudged {
-                use crate::whisper::Nudge;
-                let opener = match nudge {
-                    Nudge::Visit | Nudge::Feed | Nudge::Yield => c.say(
-                        90,
-                        &[
-                            "You came into my head just now, {you}. So I walked over.",
-                            "I don't know why, {you}, but I thought of you and couldn't leave it.",
-                            "Something told me to come and find you, {you}.",
-                            "I was in the middle of something and there you were, in my head.",
-                        ],
-                    ),
-                    Nudge::Help => c.say(
-                        90,
-                        &[
-                            "Something told me you could use a second pair of hands, {you}.",
-                            "I had a feeling you were run off your feet, {you}.",
-                        ],
-                    ),
-                    Nudge::Amends => c.say(
-                        90,
-                        &[
-                            "I couldn't settle, {you}. This thing between us has gone on long enough.",
-                            "I've been turning it over all day, {you}. I had to come.",
-                        ],
-                    ),
-                };
-                lines.insert(0, Line { who: i, text: opener });
             }
         }
         lines
@@ -2492,7 +2458,6 @@ mod tests {
                 aid: None,
                 cleanup: None,
                 stacking: false,
-                nudged: None,
             };
             t.was[0].familiar = 1;
             let talk = sim.log(0, "social", "accepted", Some(1), String::new(), Payload::Failure, vec![]);

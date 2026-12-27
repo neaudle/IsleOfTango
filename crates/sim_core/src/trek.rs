@@ -18,9 +18,7 @@
 //! from the settlement come up for them.
 //!
 //! Every trip is kept as a [`Trek`] in `State::treks`, with what happened in
-//! plain sentences. The observer can put a word in the ear of whoever leads
-//! ([`Sim::trek_advise`]); it is weighed like anyone's advice and may be
-//! refused.
+//! plain sentences.
 use super::*;
 use crate::dialogue::Line;
 use crate::kitchen::clock;
@@ -118,31 +116,15 @@ impl Gear {
     }
 }
 
-/// What the observer can suggest to whoever leads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Advice {
-    /// Before packing: take this.
-    Bring(Gear),
-    /// Before packing: leave this.
-    Leave(Gear),
-    /// When someone is hurt: send one for help.
-    FetchHelp,
-    /// When someone is hurt or the wind is up: stay where you are.
-    SitTight,
-    /// When someone is hurt or the wind is up: walk out.
+/// What a party does when someone is hurt.
+#[derive(Clone, Copy)]
+enum Course {
+    /// Strap it up and walk out slowly.
     WalkOut,
-}
-
-impl Advice {
-    pub fn words(self) -> String {
-        match self {
-            Advice::Bring(g) => format!("take {}", g.name()),
-            Advice::Leave(g) => format!("leave {} behind", g.name()),
-            Advice::FetchHelp => "send someone for help".into(),
-            Advice::SitTight => "stay put".into(),
-            Advice::WalkOut => "walk out".into(),
-        }
-    }
+    /// Send one for help.
+    FetchHelp,
+    /// Stay and wait to be missed.
+    SitTight,
 }
 
 /// What a far place is for.
@@ -467,9 +449,6 @@ pub struct Trek {
     pub runner: Option<Id>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<Search>,
-    /// What the observer suggested, and whether it was taken.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub advice: Vec<(Minute, Advice, bool)>,
     /// What went wrong, counted, for how the homecoming is told.
     #[serde(default)]
     pub trouble: u8,
@@ -1013,7 +992,6 @@ impl Sim {
             hurt: None,
             runner: None,
             search: None,
-            advice: vec![],
             trouble: 0,
             haul: None,
             row: None,
@@ -1417,34 +1395,9 @@ impl Sim {
             3
         };
         t.pack = t.must.clone();
-        let taken: Vec<Gear> = t
-            .advice
-            .iter()
-            .filter_map(|&(_, a, ok)| match a {
-                Advice::Bring(g) if ok => Some(g),
-                _ => None,
-            })
-            .collect();
-        let refused: Vec<Gear> = t
-            .advice
-            .iter()
-            .filter_map(|&(_, a, ok)| match a {
-                Advice::Leave(g) if ok => Some(g),
-                _ => None,
-            })
-            .collect();
-        for g in taken {
-            if !t.pack.contains(&g) {
-                t.pack.push(g);
-            }
-        }
         let mut left = vec![];
         for g in self.trek_wishes(t) {
             if t.pack.contains(&g) {
-                continue;
-            }
-            if refused.contains(&g) {
-                left.push(g);
                 continue;
             }
             t.pack.push(g);
@@ -2247,22 +2200,6 @@ impl Sim {
         }
     }
 
-    /// Whether the asker takes the observer's word for it, decided once.
-    fn trek_heeds(&self, t: &Trek, n: usize) -> bool {
-        let trusting = self.s.data.people[t.leader].community;
-        (self.trek_draw(t.serial, 40 + n as u64) % 100) < (35 + trusting / 2).clamp(20, 85) as u64
-    }
-
-    fn trek_advised(&self, t: &Trek) -> Option<Advice> {
-        t.advice
-            .iter()
-            .rev()
-            .find(|(_, a, ok)| {
-                *ok && matches!(a, Advice::FetchHelp | Advice::SitTight | Advice::WalkOut)
-            })
-            .map(|x| x.1)
-    }
-
     fn trek_morning(&mut self, serial: u32) {
         let t = self.trek(serial).cloned().unwrap();
         let now = self.s.clock.now;
@@ -2314,7 +2251,6 @@ impl Sim {
                 .unwrap();
             }
         }
-        let advised = self.trek_advised(&t);
         let rig = self.s.treks.rig;
         if let Some(h) = t.hurt.filter(|h| party.contains(h)) {
             let hn = self.name(h);
@@ -2328,18 +2264,15 @@ impl Sim {
             let can_send = !fit.is_empty()
                 && rig & 4 == 0
                 && (fit.len() >= 2 || self.trek_caution(fit[0]) < 50);
-            let choice = match advised {
-                Some(Advice::WalkOut) if can_walk => Advice::WalkOut,
-                Some(Advice::FetchHelp) if can_send || (!fit.is_empty() && rig & 4 == 0) => {
-                    Advice::FetchHelp
-                }
-                Some(Advice::SitTight) if !fit.is_empty() => Advice::SitTight,
-                _ if can_walk => Advice::WalkOut,
-                _ if can_send => Advice::FetchHelp,
-                _ => Advice::SitTight,
+            let choice = if can_walk {
+                Course::WalkOut
+            } else if can_send {
+                Course::FetchHelp
+            } else {
+                Course::SitTight
             };
             match choice {
-                Advice::WalkOut => {
+                Course::WalkOut => {
                     if fit.is_empty() {
                         write!(text, " The ankle was the size of a turnip and there was nobody to send. {hn} cut a stick and started down on one leg at {}.", clock(now)).unwrap();
                     } else if kit {
@@ -2362,7 +2295,7 @@ impl Sim {
                     self.trek_stage(serial, Stage::Back);
                     self.trek_note(serial, leader, "started home", Some(h), text);
                 }
-                Advice::FetchHelp => {
+                Course::FetchHelp => {
                     let r = fit
                         .iter()
                         .copied()
@@ -2411,11 +2344,7 @@ impl Sim {
         let blowing = storms::spell_at(self.s.seed, now).is_some() || w.wind_kmh >= 62;
         if blowing {
             let meals = self.trek(serial).unwrap().meals as usize;
-            let sit = match advised {
-                Some(Advice::SitTight) => true,
-                Some(Advice::WalkOut) => false,
-                _ => meals >= 1 && self.trek_caution(leader) >= 30,
-            };
+            let sit = meals >= 1 && self.trek_caution(leader) >= 30;
             if sit {
                 write!(text, " It was blowing too hard to walk the open ground. They had food for {} more meal{} and sat tight.", number(meals), if meals == 1 { "" } else { "s" }).unwrap();
                 self.trek_mut(serial).unwrap().trouble += 1;
@@ -2995,76 +2924,7 @@ impl Sim {
         true
     }
 
-    /// The observer puts a word in the ear of whoever leads a trip. Returns
-    /// what came of it in a sentence, or why it cannot be said now.
-    pub fn trek_advise(&mut self, serial: u32, advice: Advice) -> Result<String, String> {
-        let t = self.trek(serial).cloned().ok_or("That trip is over.")?;
-        if t.stage == Stage::Done {
-            return Err("That trip is over.".into());
-        }
-        let name = self.name(t.leader);
-        let me = first(&name).to_string();
-        match advice {
-            Advice::Bring(_) | Advice::Leave(_) if t.packed => {
-                return Err(format!("{me} has already packed."));
-            }
-            Advice::Leave(g) if t.must.contains(&g) => {
-                return Err(format!("{me} promised a friend to take {}.", g.name()));
-            }
-            Advice::FetchHelp | Advice::SitTight | Advice::WalkOut
-                if !matches!(t.stage, Stage::Out | Stage::There | Stage::Night) =>
-            {
-                return Err(match t.stage {
-                    Stage::Planning | Stage::Muster => format!("{me} has not left yet."),
-                    _ => format!("{me} has already decided."),
-                });
-            }
-            _ => {}
-        }
-        if let Advice::Bring(g) = advice {
-            let mut trial = t.clone();
-            trial.advice.push((self.s.clock.now, advice, true));
-            self.plan_pack(&mut trial);
-            if trial.load() > FULL_LOAD {
-                return Err(format!("{me} cannot carry {} as well.", g.name()));
-            }
-        }
-        if t.advice.iter().any(|x| x.1 == advice) {
-            return Err(format!("{me} has heard that already."));
-        }
-        let heeds = self.trek_heeds(&t, t.advice.len());
-        let now = self.s.clock.now;
-        self.trek_mut(serial)
-            .unwrap()
-            .advice
-            .push((now, advice, heeds));
-        let text = if heeds {
-            format!(
-                "A thought came to {name}: {}. {me} decided it was a good one.",
-                advice.words()
-            )
-        } else {
-            format!(
-                "A thought came to {name}: {}. {me} shook it off; {me} knew better.",
-                advice.words()
-            )
-        };
-        self.trek_note(
-            serial,
-            t.leader,
-            if heeds {
-                "took advice"
-            } else {
-                "ignored advice"
-            },
-            None,
-            text.clone(),
-        );
-        Ok(text)
-    }
-
-    /// What the asker would pack if nothing more were said, for whoever is
-    /// thinking of saying something: each thing, and whether it is going.
+    /// What the asker means to pack: each thing, and whether it is going.
     pub fn trek_packing(&self, serial: u32) -> Vec<(Gear, bool)> {
         let Some(t) = self.trek(serial) else {
             return vec![];
@@ -3249,7 +3109,7 @@ mod tests {
     }
 
     #[test]
-    fn promised_gear_and_advice_survive_packing() {
+    fn promised_gear_survives_packing() {
         let mut sim = Sim::new(42, crate::ISLAND);
         let people: Vec<_> = (0..sim.s.data.people.len())
             .filter(|&i| sim.may_trek(i))
@@ -3268,15 +3128,10 @@ mod tests {
         let t = sim.trek_mut(id).unwrap();
         t.party.push(t.wanted[0]);
         t.must.push(Gear::Rope);
-        assert!(sim.trek_advise(id, Advice::Leave(Gear::Rope)).is_err());
-        let tip = Advice::Bring(Gear::Kit);
-        sim.trek_advise(id, tip).unwrap();
-        assert!(sim.trek_advise(id, tip).is_err());
         let plan = sim.trek_packing(id);
         sim.trek_pack(id);
         assert_eq!(plan, sim.trek_packing(id));
         assert!(sim.trek(id).unwrap().has(Gear::Rope));
-        assert!(sim.trek_advise(id, Advice::Bring(Gear::Tent)).is_err());
     }
 
     #[test]

@@ -284,7 +284,7 @@ impl Sim {
                 _ => u8::from(roll >= 45),
             };
         }
-        mark_by(u64::from(self.cook_skill(pot.cook) + self.steady_bonus()), roll)
+        mark_by(u64::from(self.cook_skill(pot.cook)), roll)
     }
 
     /// The pot this resident is standing over, while a step is still to come.
