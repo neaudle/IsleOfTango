@@ -436,6 +436,10 @@ impl Play {
 
     /// When and where this player could first meet the ball.
     fn meet(&self, i: usize) -> (f32, P2) {
+        self.intercept(i, |s| self.ball_at(s as f32 * 0.1))
+    }
+
+    fn intercept(&self, i: usize, mut sample: impl FnMut(usize) -> P2) -> (f32, P2) {
         let m = &self.men[i];
         let top = self.top(i).max(1.);
         for s in 0..30 {
@@ -445,12 +449,12 @@ impl Play {
             if self.height + t * (self.rise - 0.5 * G * (t + DT)) > 2. {
                 continue;
             }
-            let p = self.ball_at(t);
+            let p = sample(s);
             if ((p - m.at).len() - REACH * 0.6).max(0.) / top <= t {
                 return (t, p);
             }
         }
-        let p = self.ball_at(3.);
+        let p = sample(30);
         (3. + (p - m.at).len() / top, p)
     }
 
@@ -461,7 +465,13 @@ impl Play {
     /// The player of each side best placed to go for the ball.
     fn chasers(&self) -> [Option<usize>; 2] {
         let mut best: [Option<(f32, usize)>; 2] = [None, None];
-        let soon = self.ball_at(0.5);
+        // Everyone sees the same flight until the next touch. Share only
+        // the samples actually reached in this search, never across steps.
+        let mut flight = [None; 31];
+        let mut sample = |s: usize| {
+            *flight[s].get_or_insert_with(|| self.ball_at(s as f32 * 0.1))
+        };
+        let soon = sample(5);
         for (i, m) in self.men.iter().enumerate() {
             if !m.on || m.dazed > 0 || m.wait > 8 {
                 continue;
@@ -469,7 +479,7 @@ impl Play {
             if self.keeper(i) && !self.in_box(soon, m.side) {
                 continue;
             }
-            let t = self.meet(i).0;
+            let t = self.intercept(i, &mut sample).0;
             let slot = &mut best[m.side as usize];
             if slot.is_none_or(|(b, _)| t < b) {
                 *slot = Some((t, i));

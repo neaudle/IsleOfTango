@@ -4,7 +4,7 @@
 //! way back from each room. Residents with the same access can share the
 //! result, but a visitor can't borrow a staff member's route.
 //!
-//! Before using a saved result, compare room parents and entry rules with the
+//! Once per advance or standalone query, compare parents and entry rules with the
 //! ones from the last search. If either changed, discard the saved routes.
 //! This also catches direct room edits in tests. A room's building is fixed
 //! while the game runs; reloading the content starts with an empty cache.
@@ -53,6 +53,7 @@ pub struct RouteStats {
 #[derive(Default)]
 pub struct RouteCache {
     trees: Mutex<Trees>,
+    fixed_rooms: bool,
     queries: AtomicU64,
     searches: AtomicU64,
     expanded: AtomicU64,
@@ -76,6 +77,17 @@ impl std::fmt::Debug for RouteCache {
 }
 
 impl RouteCache {
+    fn validate(&self, rooms: &[Room], trees: &mut Trees) {
+        let sig = signature(rooms);
+        if sig.len() != trees.signature.len() || !sig.eq(trees.signature.iter().copied()) {
+            if !trees.by.is_empty() {
+                self.invalidations.fetch_add(1, Relaxed);
+            }
+            trees.by.clear();
+            trees.signature = signature(rooms).collect();
+        }
+    }
+
     pub fn stats(&self) -> RouteStats {
         RouteStats {
             queries: self.queries.load(Relaxed),
@@ -99,6 +111,26 @@ fn signature(rooms: &[Room]) -> impl ExactSizeIterator<Item = u64> + '_ {
 }
 
 impl Content {
+    // Advance has exclusive access and never edits room connections or
+    // entry rules. Validate before sharing routes among its worker threads.
+    pub(crate) fn begin_room_queries(&mut self) {
+        let cache = &mut self.index.routes;
+        {
+            let mut trees = cache.trees.lock().unwrap_or_else(|e| e.into_inner());
+            cache.validate(&self.rooms, &mut trees);
+        }
+        cache.fixed_rooms = true;
+    }
+
+    pub(crate) fn end_room_queries(&mut self) {
+        let cache = &mut self.index.routes;
+        cache.fixed_rooms = false;
+        debug_assert!(signature(&self.rooms).eq(
+            cache.trees.get_mut().unwrap_or_else(|e| e.into_inner()).signature.iter().copied()
+        ));
+    }
+
+
     /// The key for a resident's rights: only what the rules of entry can see.
     pub(super) fn admit_key(&self, home: Id, job: Option<Id>) -> Admit {
         let rule = |r: Id| self.rooms.get(r).map(Room::rule);
@@ -120,13 +152,8 @@ impl Content {
         cache.queries.fetch_add(1, Relaxed);
         {
             let mut t = cache.trees.lock().unwrap_or_else(|e| e.into_inner());
-            let sig = signature(&self.rooms);
-            if sig.len() != t.signature.len() || !sig.eq(t.signature.iter().copied()) {
-                if !t.by.is_empty() {
-                    cache.invalidations.fetch_add(1, Relaxed);
-                }
-                t.by.clear();
-                t.signature = signature(&self.rooms).collect();
+            if !cache.fixed_rooms {
+                cache.validate(&self.rooms, &mut t);
             }
             if let Some(tree) = t.by.get(&(from, admit)) {
                 return tree.clone();
@@ -149,7 +176,7 @@ impl Content {
         let mut t = cache.trees.lock().unwrap_or_else(|e| e.into_inner());
         // Two workers may build the same result. That's fine, but don't
         // save it if the room layout changed while we were searching.
-        if signature(&self.rooms).eq(t.signature.iter().copied()) {
+        if cache.fixed_rooms || signature(&self.rooms).eq(t.signature.iter().copied()) {
             if t.by.len() >= MAX_TREES {
                 t.by.clear();
             }
@@ -197,5 +224,32 @@ impl Content {
 
     pub fn route_stats(&self) -> RouteStats {
         self.index.routes.stats()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn room_edits_are_seen_on_both_sides_of_an_advance() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let data = &mut sim.s.data;
+        let to = data.rooms.iter().position(|r| r.name == "Cafe").unwrap();
+        let from = data.rooms[to].parent;
+        let route = |d: &Content| d.route_for(0, from, to);
+        assert_eq!(route(data), Some(vec![to]));
+
+        let original = data.rooms[to].entry;
+        data.rooms[to].entry = Some(Entry::Closed);
+        data.begin_room_queries();
+        assert_eq!(route(data), None);
+        let searches = data.route_stats().searches;
+        assert_eq!(route(data), None);
+        assert_eq!(data.route_stats().searches, searches);
+        data.end_room_queries();
+
+        data.rooms[to].entry = original;
+        assert_eq!(route(data), Some(vec![to]));
     }
 }

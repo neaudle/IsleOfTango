@@ -23,7 +23,7 @@ pub struct Index {
     pub(super) cupboards: Vec<Option<Id>>,
     pub(super) shelves: Vec<Option<Id>>,
     /// Shared room-route trees; starts cold on clone and checks the room
-    /// graph on every lookup (`access/cache.rs`).
+    /// graph at the start of each advance or standalone lookup (`access/cache.rs`).
     pub(super) routes: crate::access::RouteCache,
     owners: Owners,
 }
