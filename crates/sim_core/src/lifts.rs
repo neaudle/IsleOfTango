@@ -21,6 +21,13 @@
 //! came out are still there: it is left for the last one down, who then
 //! collects everybody who started walking.
 //!
+//! Wet ground gives way now and then, more readily the more there are
+//! in the bed. Then the truck sits down to its axles and everyone in the
+//! back gets down and pushes while the driver keeps the wheels turning;
+//! a driver alone pushes alone, which takes a good deal longer. When it
+//! comes out it comes out all at once, and somebody may go down after
+//! it. The delivery bot's bumper counts as a shoulder (`rover_frees_truck`).
+//!
 //! What must stay true:
 //! - A truck is parked in one place or driven by one resident on one
 //!   stretch; a rider is in at most one truck.
@@ -57,6 +64,90 @@ const BED: u32 = 17;
 const NEAR: f64 = 4.;
 /// Where the trucks are kept, and how many.
 const STANDS: [(&str, usize); 2] = [("reach-market-walk", 2), ("bay-pier-walk", 2)];
+
+/// How long getting down to push takes, and getting back in once it is
+/// out, minutes.
+pub const BOG_DOWN: f64 = 0.25;
+pub const BOG_UP: f64 = 0.4;
+/// How far it jumps forward when it comes out, metres.
+pub const LURCH: f64 = 3.2;
+/// A soft place is never this near either end of a road, metres.
+const BOG_CLEAR: f64 = 150.;
+
+/// A place in the road that may give way under a truck: how far along,
+/// whether it is snow, and the odds against this drive's roll, which
+/// rise with every body in the bed.
+#[derive(Clone, Copy)]
+struct Soft {
+    frac: f64,
+    snow: bool,
+    roll: u64,
+    odds: u64,
+    each: u64,
+}
+
+/// How long a truck sits with this many shoulders against it, minutes.
+fn bog_hold(hands: usize) -> f64 {
+    1.8 + 7.2 / hands.max(1) as f64
+}
+
+/// The truck down to its axles in a soft place in the road. Whoever is
+/// in the back gets down and pushes while the driver keeps the wheels
+/// turning; a driver with nobody to push gets out and pushes alone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bog {
+    /// The minute it stops going forward, with its fraction.
+    pub at: f64,
+    /// How far along the stretch that is, and where it stands once out.
+    pub frac: f64,
+    pub pull: f64,
+    /// How long it sits.
+    pub hold: f64,
+    /// Everyone with a shoulder to it, in the order they got in.
+    pub hands: Vec<Id>,
+    /// Snow rather than mud.
+    #[serde(default)]
+    pub snow: bool,
+    /// Whoever goes down on their face when it comes out at last.
+    #[serde(default)]
+    pub sprawl: Option<Id>,
+    /// The delivery bot put its bumper in.
+    #[serde(default)]
+    pub bot: bool,
+    #[serde(default)]
+    pub told: bool,
+    #[serde(default)]
+    pub out: bool,
+}
+
+impl Bog {
+    /// Still in it at `t`, wheels turning or shoulders down.
+    pub fn stuck(&self, t: f64) -> bool {
+        t >= self.at && t < self.at + self.hold - BOG_UP
+    }
+
+    /// The driver is at the wheel unless there is nobody else to push.
+    pub fn driven(&self, driver: Id) -> bool {
+        !self.hands.contains(&driver)
+    }
+
+    /// Where pusher number `n` of `of` plants their feet, in the truck's
+    /// frame, a long step behind what their hands are on: one alone at
+    /// the middle of the tailgate, otherwise the two back corners first,
+    /// then the rails along the sides of the bed, and the middle last.
+    pub fn place(n: usize, of: usize) -> [f64; 3] {
+        match n {
+            0 if of == 1 => [0., -3.5, 0.],
+            0 => [-0.84, -3.5, 0.],
+            1 => [0.84, -3.5, 0.],
+            n if n >= 6 => [0., -3.55 - 0.7 * (n - 6) as f64, 0.],
+            n => {
+                let side = if n % 2 == 0 { -1. } else { 1. };
+                [side * 1.3, -2.45 + 0.95 * ((n - 2) / 2) as f64, 0.]
+            }
+        }
+    }
+}
 
 /// Why a lift did not happen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +224,8 @@ pub struct Run {
     pub settled: bool,
     #[serde(default)]
     pub event: Option<u64>,
+    #[serde(default)]
+    pub bog: Option<Bog>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +266,10 @@ pub enum Phase {
     Riding,
     /// Back over the tailgate.
     Down,
+    /// Shoulder to a truck that is not going anywhere.
+    Pushing,
+    /// Face down in what the wheels left when it went.
+    Sprawled,
 }
 
 /// One instant of someone with a place in a truck.
@@ -263,24 +360,39 @@ pub fn bay(data: &Content, room: Id, slot: u8) -> (Waypoint, f64) {
 }
 
 impl Run {
+    /// Every place the truck stands, in the order it comes to them: when,
+    /// for how long, where it pulls away from, and which stop it is.
+    fn halts(&self) -> Vec<(f64, f64, f64, Option<usize>)> {
+        let mut all: Vec<_> = self.stops.iter().enumerate().filter(|(_, s)| s.hold > 0.).map(|(k, s)| (s.at, s.hold, s.pull, Some(k))).collect();
+        if let Some(b) = &self.bog {
+            let k = all.iter().position(|h| h.0 >= b.at).unwrap_or(all.len());
+            all.insert(k, (b.at, b.hold, b.pull, None));
+        }
+        all
+    }
+
     /// How far along the stretch the truck is, and which stop it is
-    /// standing at if it is standing.
+    /// standing at if it is standing for somebody.
     pub fn frac_at(&self, t: f64) -> (f64, Option<usize>) {
         let (mut t0, mut f0) = (self.start as f64 + START, 0.);
         if t <= t0 {
             return (0., None);
         }
-        for (k, s) in self.stops.iter().enumerate() {
-            if s.hold <= 0. {
-                continue;
-            }
-            if t < s.at {
+        for (at, hold, pull, k) in self.halts() {
+            if t < at {
                 return (f0 + (t - t0) / self.pace, None);
             }
-            if t < s.at + s.hold {
-                return (s.pull, Some(k));
+            if t < at + hold {
+                return match (k, &self.bog) {
+                    (Some(_), _) | (_, None) => (pull, k),
+                    // Stuck where it stopped, then out with a jump.
+                    (None, Some(b)) => {
+                        let u = ((t - (at + hold - BOG_UP)) / 0.07).clamp(0., 1.);
+                        (b.frac + (pull - b.frac) * u * (2. - u), None)
+                    }
+                };
             }
-            (t0, f0) = (s.at + s.hold, s.pull);
+            (t0, f0) = (at + hold, pull);
         }
         ((f0 + (t - t0) / self.pace).min(1.), None)
     }
@@ -288,15 +400,21 @@ impl Run {
     /// The minute the truck reaches the far end.
     pub fn arrives(&self) -> f64 {
         let (mut t0, mut f0) = (self.start as f64 + START, 0.);
-        for s in self.stops.iter().filter(|s| s.hold > 0.) {
-            (t0, f0) = (s.at + s.hold, s.pull);
+        for (at, hold, pull, _) in self.halts() {
+            (t0, f0) = (at + hold, pull);
         }
         t0 + (1. - f0) * self.pace
     }
 
+    /// The soft place it is in at `t`, if it is in one or just out of it
+    /// and waiting for everybody to get back in.
+    pub fn bogged(&self, t: f64) -> Option<&Bog> {
+        self.bog.as_ref().filter(|b| t >= b.at && t < b.at + b.hold)
+    }
+
     /// Whether it is rolling at `t`.
     pub fn moving(&self, t: f64) -> bool {
-        t > self.start as f64 + START && t < self.arrives() && self.frac_at(t).1.is_none()
+        t > self.start as f64 + START && t < self.arrives() && self.frac_at(t).1.is_none() && self.bogged(t).is_none()
     }
 
     /// Where the truck is and the way it points.
@@ -350,6 +468,9 @@ impl Run {
                 pose(lerp(off, anchor, c), toward(off, anchor, heading), Phase::Walking, c, seat)
             }
         };
+        if let Some(p) = self.pushing(data, who, t, truck, heading) {
+            return Some(p);
+        }
         if who == self.driver {
             let u = (t - self.start as f64) / START;
             if u < 1. {
@@ -399,6 +520,58 @@ impl Run {
     }
 }
 
+impl Run {
+    /// Someone down in the road with a shoulder to the truck, from the
+    /// moment they leave their place in it until they are back in it.
+    fn pushing(&self, data: &Content, who: Id, t: f64, truck: Waypoint, heading: f64) -> Option<LiftPose> {
+        let b = self.bogged(t)?;
+        let n = b.hands.iter().position(|&h| h == who)?;
+        let seat = if who == self.driver { 0 } else { self.stops.iter().find(|s| s.who == who && s.answer == Answer::Aboard && s.met != Met::Gone)?.seat };
+        let pose = |person, facing, phase, phase_t| Some(LiftPose { person, facing, phase, phase_t, seat, truck, heading });
+        // Where the truck sat, which is not where it is once it is out.
+        let (sat, sat_heading) = data.leg(self.from, self.to).sample(b.frac);
+        let [right, forward, _] = Bog::place(n, b.hands.len());
+        let spot = from_truck(sat, sat_heading, [right, forward, 0.]);
+        let place = from_truck(truck, heading, seat_offset(seat));
+        let [seat_right, seat_forward, _] = seat_offset(seat);
+        let foot = from_truck(truck, heading, if seat < 2 { [seat_right * 2.6, seat_forward, 0.] } else { [seat_right * 0.6, -2.75, 0.] });
+        let u = t - b.at;
+        let left = b.at + b.hold - t;
+        if u < BOG_DOWN {
+            let c = u / BOG_DOWN;
+            return if c < 0.45 {
+                pose(lerp(place, foot, c / 0.45), heading, Phase::Down, c / 0.45)
+            } else {
+                let k = (c - 0.45) / 0.55;
+                pose(lerp(foot, spot, k), toward(foot, spot, heading), Phase::Walking, k)
+            };
+        }
+        if left > BOG_UP {
+            return pose(spot, sat_heading, Phase::Pushing, (u - BOG_DOWN) / (b.hold - BOG_DOWN - BOG_UP).max(0.01));
+        }
+        // It has gone. One of them goes after it on their face first.
+        let c = 1. - left / BOG_UP;
+        let from = if b.sprawl == Some(who) { from_truck(sat, sat_heading, [right, forward + 1.2, 0.]) } else { spot };
+        let c = if b.sprawl == Some(who) {
+            if c < 0.55 {
+                return pose(lerp(spot, from, c / 0.08), sat_heading, Phase::Sprawled, c / 0.55);
+            }
+            (c - 0.55) / 0.45
+        } else if c < 0.15 {
+            // A moment looking at where it went.
+            return pose(spot, sat_heading, Phase::Walking, 0.);
+        } else {
+            (c - 0.15) / 0.85
+        };
+        if c < 0.6 {
+            pose(lerp(from, foot, c / 0.6), toward(from, foot, heading), Phase::Walking, c / 0.6)
+        } else {
+            let k = (c - 0.6) / 0.4;
+            pose(lerp(foot, place, k), heading, Phase::Climbing, k)
+        }
+    }
+}
+
 /// The run that has a place for `who` at `t`, and their pose in it.
 pub fn pose_in<'a>(runs: &'a [Run], data: &Content, who: Id, t: f64) -> Option<(&'a Run, LiftPose)> {
     runs.iter()
@@ -426,7 +599,7 @@ impl Sim {
     }
 
     /// Driving a truck, or in one: not somebody walking the road.
-    pub(crate) fn in_truck(&self, i: Id) -> bool {
+    pub fn in_truck(&self, i: Id) -> bool {
         if self.s.lifts.recent.is_empty() {
             return false;
         }
@@ -573,6 +746,7 @@ impl Sim {
             planned: false,
             settled: false,
             event: None,
+            bog: None,
         };
         let lifts = &mut self.s.lifts;
         lifts.next += 1;
@@ -649,7 +823,59 @@ impl Sim {
             if run.planned || run.settled {
                 continue;
             }
-            let (driver, from, to, start, pace) = (run.driver, run.from, run.to, run.start, run.pace);
+            let (driver, start) = (run.driver, run.start);
+            let soft = self.soft_place(k);
+            let (stops, bog) = self.plan_stops(k, vec![], start as f64 + START, 0., soft);
+            let run = &mut self.s.lifts.recent[k];
+            run.stops = stops;
+            run.bog = bog;
+            run.planned = true;
+            let end = ((run.arrives() + PARK).ceil() as Minute).max(now + 1);
+            let was = run.end;
+            if end != was && self.get(driver).end == was && self.s.clock.queue.remove(&(was, driver)) {
+                self.s.clock.schedule(end, driver);
+                self.edit(driver).end = end;
+            }
+            self.s.lifts.recent[k].end = self.get(driver).end;
+        }
+    }
+
+    /// Whether this drive finds the soft place in its road, where along
+    /// it, and whether it is snow. Wet ground is what does it: rain now
+    /// or lately, or snow lying. A dry road very seldom gives way.
+    fn soft_place(&self, k: usize) -> Option<Soft> {
+        let run = &self.s.lifts.recent[k];
+        let now = self.s.clock.now;
+        let d = &self.s.data;
+        let metres = d.leg(run.from, run.to).length();
+        if metres < BOG_CLEAR * 3. {
+            return None;
+        }
+        let z = d.anchor(run.from)[2].max(d.anchor(run.to)[2]);
+        let snow = self.precip_kind(now, z) == Precip::Snow;
+        let wet = self.weather_at(now).precip || self.weather_at(now.saturating_sub(120)).precip;
+        // Every body in the bed is more weight on the back axle.
+        let (odds, each) = if snow {
+            (26, 20)
+        } else if wet {
+            (20, 22)
+        } else {
+            (1, 2)
+        };
+        let salt = run.driver * 67 + run.truck;
+        let roll = draw(self.s.seed, salt + 9_301, run.start) % 100;
+        let clear = BOG_CLEAR / metres;
+        let frac = clear + (1. - 2. * clear) * (draw(self.s.seed, salt + 9_302, run.start) % 1000) as f64 / 1000.;
+        Some(Soft { frac, snow, roll, odds, each })
+    }
+
+    /// Whom truck `k` comes up behind from `(t0, f0)` on, after the stops
+    /// already `kept`, and where it bogs if `soft` says the road gives.
+    fn plan_stops(&self, k: usize, kept: Vec<Stop>, mut t0: f64, mut f0: f64, mut soft: Option<Soft>) -> (Vec<Stop>, Option<Bog>) {
+        let run = &self.s.lifts.recent[k];
+        let mut bog = None;
+        {
+            let (driver, from, to, pace) = (run.driver, run.from, run.to, run.pace);
             let d = &self.s.data;
             let metres = d.leg(from, to).length();
             let past = PAST / metres;
@@ -658,14 +884,26 @@ impl Sim {
                 .lifts
                 .recent
                 .iter()
-                .filter(|r| !r.settled)
-                .flat_map(|r| r.stops.iter().filter(|s| s.met != Met::Gone && s.answer == Answer::Aboard).map(|s| s.who))
+                .enumerate()
+                .filter(|(n, r)| !r.settled && *n != k)
+                .flat_map(|(_, r)| r.stops.iter())
+                .chain(kept.iter())
+                .filter(|s| s.met != Met::Gone && s.answer == Answer::Aboard)
+                .map(|s| s.who)
                 .collect();
             let mut ahead: Vec<Id> = (0..self.agents.len()).filter(|&j| j != driver && !spoken.contains(&j) && self.on_the_road(j, from, to)).collect();
-            let (mut t0, mut f0) = (start as f64 + START, 0.);
-            let mut stops: Vec<Stop> = vec![];
+            let riders = |stops: &[Stop]| stops.iter().filter(|s| s.answer == Answer::Aboard && s.met != Met::Gone).map(|s| (s.who, s.seat)).collect::<Vec<_>>();
             let (mut bed, mut cab, mut seat) = (0u32, false, 2u8);
-            while !ahead.is_empty() {
+            for (j, place) in riders(&kept) {
+                if place == 1 {
+                    cab = true;
+                } else {
+                    bed += self.places(j);
+                    seat = seat.max(place + 1);
+                }
+            }
+            let mut stops = kept;
+            loop {
                 // Whoever the truck reaches next.
                 let meet = |j: Id| {
                     let a = self.get(j);
@@ -677,7 +915,33 @@ impl Sim {
                     let f = (t - s) / took;
                     (t >= t0 - 1e-9 && f <= 0.93 && f + past < 0.985 && t + 1.5 < a.end as f64).then_some((t.max(t0), f))
                 };
-                let Some((j, t, f)) = ahead.iter().filter_map(|&j| meet(j).map(|(t, f)| (j, t, f))).min_by(|a, b| a.1.total_cmp(&b.1)) else { break };
+                let next = ahead.iter().filter_map(|&j| meet(j).map(|(t, f)| (j, t, f))).min_by(|a, b| a.1.total_cmp(&b.1));
+                // The soft place comes before whoever is past it.
+                if let Some(Soft { frac: fb, snow, roll, odds, each }) = soft.filter(|s| s.frac > f0 + 30. / metres && next.is_none_or(|(_, _, f)| f + past + 20. / metres > s.frac)) {
+                    soft = None;
+                    let aboard = riders(&stops);
+                    if roll >= odds + each * aboard.iter().filter(|(_, place)| *place >= 2).count() as u64 {
+                        continue;
+                    }
+                    // The old and the small stay in the cab; so does
+                    // the driver while there is anyone else to push.
+                    let mut hands: Vec<Id> = aboard.iter().filter(|(j, place)| *place >= 2 && d.people[*j].age >= 12).map(|(j, _)| *j).collect();
+                    let driven = !hands.is_empty();
+                    if !driven {
+                        hands.push(driver);
+                    }
+                    let at = t0 + (fb - f0) * pace;
+                    // Turning wheels are worth a shoulder.
+                    let hold = bog_hold(hands.len() + usize::from(driven));
+                    let pull = fb + LURCH / metres;
+                    let roll = draw(self.s.seed, driver * 67 + 9_303, run.start);
+                    let sprawl = (hands.len() >= 2 && roll % 3 != 0 || roll % 5 == 0).then(|| hands[(roll / 7) as usize % hands.len().min(2)]);
+                    bog = Some(Bog { at, frac: fb, pull, hold, hands, snow, sprawl, bot: false, told: false, out: false });
+                    (t0, f0) = (at + hold, pull);
+                    continue;
+                }
+                soft = soft.filter(|_| next.is_some());
+                let Some((j, t, f)) = next else { break };
                 ahead.retain(|&x| x != j);
                 let a = self.get(j);
                 let took = (a.end - a.start) as f64;
@@ -720,17 +984,45 @@ impl Sim {
                     (t0, f0) = (t + hold, f + past);
                 }
             }
-            let run = &mut self.s.lifts.recent[k];
-            run.stops = stops;
-            run.planned = true;
-            let end = ((run.arrives() + PARK).ceil() as Minute).max(now + 1);
-            let was = run.end;
-            if end != was && self.get(driver).end == was && self.s.clock.queue.remove(&(was, driver)) {
-                self.s.clock.schedule(end, driver);
-                self.edit(driver).end = end;
-            }
-            self.s.lifts.recent[k].end = self.get(driver).end;
+            (stops, bog)
         }
+    }
+
+    /// The delivery bot has had its bumper against the tailgate long
+    /// enough: the truck comes out now instead of when it would have.
+    /// `t` is the minute, with its fraction, at which it lets go.
+    pub fn rover_frees_truck(&mut self, serial: u32, t: f64) -> bool {
+        let now = self.s.clock.now;
+        let Some(k) = self.s.lifts.recent.iter().position(|r| r.serial == serial && r.planned && !r.settled) else { return false };
+        let run = &self.s.lifts.recent[k];
+        let Some(b) = run.bog.clone() else { return false };
+        let t = t.max(now as f64);
+        if b.bot || b.out || !b.stuck(t) || t < b.at + BOG_DOWN {
+            return false;
+        }
+        let hold = t - b.at + BOG_UP;
+        if hold >= b.hold {
+            return false;
+        }
+        // Everyone it had not reached yet is met from the new minute.
+        let kept: Vec<Stop> = run.stops.iter().filter(|s| s.at < b.at).cloned().collect();
+        let (stops, _) = self.plan_stops(k, kept, b.at + hold, b.pull, None);
+        let run = &mut self.s.lifts.recent[k];
+        run.stops = stops;
+        run.bog = Some(Bog { hold, bot: true, ..b });
+        let was = run.end;
+        let end = ((run.arrives() + PARK).ceil() as Minute).max(now + 1).min(was);
+        run.end = end;
+        let (driver, start) = (run.driver, run.start);
+        let riders: Vec<(Id, Minute)> = run.stops.iter().filter(|s| s.answer == Answer::Aboard && s.met == Met::Done).map(|s| (s.who, s.began)).collect();
+        for (j, began) in riders.into_iter().chain([(driver, start)]) {
+            let a = self.get(j);
+            if a.act == Travel && a.start == began && a.end == was && end != was && self.s.clock.queue.remove(&(was, j)) {
+                self.s.clock.schedule(end, j);
+                self.edit(j).end = end;
+            }
+        }
+        true
     }
 
     /// The next minute a truck has something to settle.
@@ -741,7 +1033,10 @@ impl Sim {
             .recent
             .iter()
             .filter(|r| !r.settled)
-            .flat_map(|r| r.stops.iter().filter(|s| s.met == Met::Ahead).map(|s| s.at.floor() as Minute).chain([r.end]))
+            .flat_map(|r| {
+                let bog = r.bog.iter().filter(|b| !b.out).map(|b| if b.told { (b.at + b.hold - BOG_UP).ceil() } else { b.at.floor() } as Minute);
+                r.stops.iter().filter(|s| s.met == Met::Ahead).map(|s| s.at.floor() as Minute).chain([r.end]).chain(bog)
+            })
             .map(|t| t.max(now + 1))
             .min()
             .unwrap_or(Minute::MAX)
@@ -801,7 +1096,8 @@ impl Sim {
                     Answer::Passed(why) | Answer::WavedOn(why) => self.lift_refused(k, n, why),
                 }
             }
-            if now >= end {
+            self.bog_minute(k);
+            if now >= self.s.lifts.recent[k].end {
                 self.settle_run(k);
             }
         }
@@ -809,6 +1105,116 @@ impl Sim {
         while all.len() > KEPT && all[0].settled {
             all.remove(0);
         }
+    }
+
+    /// A truck in a soft place: what is said when it stops going
+    /// forward, and what everyone has to show for it when it comes out.
+    fn bog_minute(&mut self, k: usize) {
+        let now = self.s.clock.now;
+        let run = self.s.lifts.recent[k].clone();
+        let Some(mut b) = run.bog.clone() else { return };
+        if b.out || (b.at.floor() as Minute) > now {
+            return;
+        }
+        let driver = run.driver;
+        let nd = first(&self.name(driver)).to_string();
+        let road = self.road_name(run.from, run.to);
+        let stuff = if b.snow { "a drift" } else { "the mud" };
+        let pick = (draw(self.s.seed, driver * 71 + 9_304, run.start) % 3) as usize;
+        let names = |sim: &Sim, who: &[Id]| {
+            let mut names: Vec<String> = who.iter().map(|&j| first(&sim.name(j)).to_string()).collect();
+            let last = names.pop().unwrap_or_default();
+            if names.is_empty() { last } else { format!("{} and {last}", names.join(", ")) }
+        };
+        if !b.told {
+            // Only whoever really got in is there to get down.
+            b.hands.retain(|&j| j == driver || run.stops.iter().any(|s| s.who == j && s.answer == Answer::Aboard && s.met == Met::Done));
+            if b.hands.is_empty() {
+                b.hands.push(driver);
+            }
+            if b.sprawl.is_some_and(|j| !b.hands.contains(&j)) {
+                b.sprawl = None;
+            }
+            b.told = true;
+            let alone = !b.driven(driver);
+            let place = if b.snow { "a drift" } else { "a soft place" };
+            let (text, said) = if alone {
+                (
+                    format!("{nd}'s truck went down to its axles in {place} on {road} with nobody in the back. {nd} got out and put a shoulder to it."),
+                    vec![Line { who: driver, text: ["Of course. Of course it's here.", "Not today. Come on. Not today.", "Every year. The same hole."][pick].into() }],
+                )
+            } else {
+                (
+                    format!("{nd}'s truck went down to its axles in {place} on {road}. {} got down to push.", names(self, &b.hands)),
+                    vec![
+                        Line { who: driver, text: ["Everybody out. It wants a shove.", "Out, out. And push like you mean it.", "That's us stuck. Shoulders, please."][pick].into() },
+                        Line { who: b.hands[0], text: ["You drive, we push. As usual.", "I only got in to rest my feet.", "On three. Whose three?"][pick].into() },
+                    ],
+                )
+            };
+            let event = self.log(driver, SYSTEM, "bogged", b.hands.iter().copied().find(|&j| j != driver), text, Payload::Lift { serial: run.serial }, run.event.into_iter().collect());
+            if let Some(e) = self.s.event_mut(event) {
+                e.said = said;
+            }
+            self.s.lifts.recent[k].bog = Some(b);
+            return;
+        }
+        if ((b.at + b.hold - BOG_UP).ceil() as Minute) > now {
+            return;
+        }
+        b.out = true;
+        let alone = !b.driven(driver);
+        let took = span((b.hold - BOG_UP).round().max(1.) as u64);
+        let fell = b.sprawl.map(|j| first(&self.name(j)).to_string());
+        let mut said = vec![];
+        let (kind, mut text) = if b.bot {
+            said.push(Line { who: driver, text: ["That's the bot! Good little machine.", "Did you see that? The cooler did that.", "I owe that thing a wash."][pick].into() });
+            let with = if alone { nd.clone() } else { names(self, &b.hands) };
+            ("pushed out by the bot", format!("The delivery bot put its bumper to the tailgate of {nd}'s truck in {stuff} on {road} and pushed alongside {with}. The truck came out."))
+        } else if alone {
+            said.push(Line { who: driver, text: ["Right. Nobody saw that.", "Out. And I'm not stopping again.", "There. I did not need anybody."][pick].into() });
+            ("came out", format!("{nd} pushed the truck out of {stuff} on {road} alone. It took {took}."))
+        } else {
+            ("came out", format!("It took {} {took} to push {nd}'s truck out of {stuff} on {road}.", names(self, &b.hands)))
+        };
+        if let (Some(name), Some(j)) = (&fell, b.sprawl) {
+            write!(text, " When it went, {name} went after it as far as the ground.").unwrap();
+            said.push(Line { who: j, text: ["I'm fine. Nobody look.", "It's only mud. It's mostly mud.", "Who let go? It let go."][pick].into() });
+        }
+        let event = self.log(driver, SYSTEM, kind, b.sprawl.filter(|&j| j != driver), text, Payload::Lift { serial: run.serial }, run.event.into_iter().collect());
+        if let Some(e) = self.s.event_mut(event) {
+            e.said = said;
+        }
+        for &j in b.hands.iter().filter(|&&j| j != driver) {
+            for (x, y) in [(driver, j), (j, driver)] {
+                let bond = self.edit(x).bonds.entry(y).or_default();
+                if bond.familiar < 6 {
+                    bond.familiar += 1;
+                }
+                if x == driver {
+                    bond.trust = (bond.trust + 1).min(40);
+                }
+                if bond.cause == 0 {
+                    bond.cause = event;
+                }
+            }
+            let note = if b.sprawl == Some(j) {
+                format!("I pushed {nd}'s truck out of {stuff} on {road} and went down in it when it came out.")
+            } else {
+                format!("I got down and pushed {nd}'s truck out of {stuff} on {road}.")
+            };
+            self.remember(j, event, note);
+        }
+        if b.bot {
+            self.rover_tip(driver, 2, Thanks::Shove);
+            self.rover_helped(driver, Some(event), Earned::Shove);
+            // Behind a spinning wheel is no place to stay clean.
+            self.rover_bogged();
+            self.remember(driver, event, format!("The delivery bot pushed my truck out of {stuff} on {road}."));
+        } else if alone {
+            self.remember(driver, event, format!("I pushed the truck out of {stuff} on {road} alone. {} of it.", capital(&took)));
+        }
+        self.s.lifts.recent[k].bog = Some(b);
     }
 
     fn road_name(&self, from: Id, to: Id) -> String {
@@ -1012,7 +1418,7 @@ mod tests {
     use super::*;
 
     fn run(stops: Vec<Stop>) -> Run {
-        Run { serial: 0, truck: 0, driver: 0, from: 0, to: 1, start: 100, end: 130, pace: 20., bays: [0, 0], stops, planned: true, settled: false, event: None }
+        Run { serial: 0, truck: 0, driver: 0, from: 0, to: 1, start: 100, end: 130, pace: 20., bays: [0, 0], stops, planned: true, settled: false, event: None, bog: None }
     }
 
     fn stop(at: f64, frac: f64, hold: f64, answer: Answer) -> Stop {
@@ -1037,6 +1443,75 @@ mod tests {
         let past = run(vec![stop(110.4, 0.49, 0., Answer::Passed(Why::Full))]);
         assert!((past.arrives() - run(vec![]).arrives()).abs() < 1e-9);
         assert!(past.frac_at(110.5).1.is_none());
+    }
+
+    #[test]
+    fn a_bogged_truck_sits_then_jumps_and_is_late_by_the_wait() {
+        let mut r = run(vec![]);
+        r.bog = Some(Bog { at: 105.4, frac: 0.25, pull: 0.26, hold: 4., hands: vec![0], snow: false, sprawl: None, bot: false, told: false, out: false });
+        assert!((r.arrives() - (run(vec![]).arrives() + 4. - 0.01 * 20.)).abs() < 1e-6);
+        assert_eq!(r.frac_at(107.), (0.25, None));
+        assert!(!r.moving(107.) && r.bogged(107.).is_some_and(|b| b.stuck(107.)));
+        // Out, and standing for whoever pushed to get back in.
+        assert_eq!(r.frac_at(109.3), (0.26, None));
+        assert!(!r.moving(109.3) && !r.bog.as_ref().unwrap().stuck(109.3));
+        assert!(r.moving(109.5));
+        for n in 0..8 {
+            for m in n + 1..8 {
+                let (a, b) = (Bog::place(n, 8), Bog::place(m, 8));
+                assert!((a[0] - b[0]).hypot(a[1] - b[1]) > 0.55, "pushers {n} and {m} share a spot");
+            }
+        }
+    }
+
+    /// Three wet weeks: trucks bog, whoever is aboard pushes, and when
+    /// the bot shoves one the truck and everyone in it arrive sooner.
+    #[test]
+    fn trucks_bog_in_the_wet_and_the_bot_can_shove_one_out() {
+        let mut sim = Sim::new(42, EVERYONE);
+        let mut seen = BTreeSet::new();
+        let (mut freed, mut crews, mut last) = (0, 0, 0);
+        let mut kinds = BTreeMap::<String, u32>::new();
+        for minute in 1..=21 * 1440u64 {
+            sim.advance(minute);
+            for e in sim.s.events.iter().filter(|e| e.id > last && e.system == SYSTEM && matches!(e.kind.as_str(), "bogged" | "came out" | "pushed out by the bot")) {
+                *kinds.entry(e.kind.clone()).or_default() += 1;
+                println!("{:>2}d {:02}:{:02} {}", e.time / 1440, e.time % 1440 / 60, e.time % 60, e.detail);
+                for l in &e.said {
+                    println!("          {}: {}", sim.name(l.who), l.text);
+                }
+            }
+            last = sim.s.events.iter().map(|e| e.id).max().unwrap_or(last).max(last);
+            let live: Vec<(u32, Bog, Minute)> = sim.lift_runs().iter().filter(|r| !r.settled).filter_map(|r| r.bog.clone().map(|b| (r.serial, b, r.end))).collect();
+            for (serial, b, end) in live {
+                if !b.told || b.out || b.bot || !seen.insert(serial) {
+                    continue;
+                }
+                crews += usize::from(b.hands.len() >= 2);
+                if seen.len() % 2 == 0 {
+                    let t = (minute as f64).max(b.at + BOG_DOWN) + 0.3;
+                    if sim.rover_frees_truck(serial, t) {
+                        freed += 1;
+                        let r = sim.lift_runs().iter().find(|r| r.serial == serial).unwrap();
+                        assert!(r.end <= end && r.arrives() + PARK <= r.end as f64 + 1e-6);
+                        assert!(!sim.rover_frees_truck(serial, t), "freed twice");
+                    }
+                }
+            }
+            for r in sim.lift_runs().iter().filter(|r| !r.settled) {
+                assert_eq!(sim.get(r.driver).end, r.end, "the driver arrives with the truck");
+                for s in r.stops.iter().filter(|s| s.answer == Answer::Aboard && s.met == Met::Done) {
+                    let a = sim.get(s.who);
+                    if a.act == Travel && a.start == s.began {
+                        assert_eq!(a.end, r.end, "{} arrives with the truck", sim.name(s.who));
+                    }
+                }
+            }
+        }
+        println!("bogs {}, with a crew {crews}, freed by the bot {freed}, {kinds:?}, tips {}", seen.len(), sim.s.rover_kit.tips);
+        assert!(seen.len() >= 6, "only {} bogs in three weeks", seen.len());
+        assert!(crews >= 1, "nobody ever had help");
+        assert!(freed >= 2 && kinds.get("pushed out by the bot").copied().unwrap_or(0) >= 2);
     }
 
     #[test]

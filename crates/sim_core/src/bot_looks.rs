@@ -72,6 +72,8 @@ pub enum Earned {
     Plates,
     Salt,
     Pushed,
+    /// It pushed their truck out of the mud.
+    Shove,
     /// Nobody has said.
     Unsaid,
 }
@@ -263,6 +265,7 @@ impl Sim {
             Earned::Plates => "after the third plate it had brought them",
             Earned::Salt => "after the third bag it had fetched when they asked",
             Earned::Pushed => "having pushed it out of trouble twice now, “so the next one knows it’s somebody’s”",
+            Earned::Shove => "for the times it put its bumper to their truck",
             Earned::Unsaid => "and would not say why",
         };
         let name = self.name(by);
@@ -361,6 +364,7 @@ impl Sim {
             Earned::Plates => format!("{what} · {who}, after the third plate · day {day}"),
             Earned::Salt => format!("{what} · {who}, after the third bag they asked for · day {day}"),
             Earned::Pushed => format!("{what} · {who}, who has pushed it free twice · day {day}"),
+            Earned::Shove => format!("{what} · {who}, whose truck it pushed out of the mud · day {day}"),
             Earned::Unsaid => format!("{what} · found on it on day {day} · nobody will say who"),
         }
     }

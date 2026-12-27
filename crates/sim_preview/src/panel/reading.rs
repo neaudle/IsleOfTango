@@ -325,7 +325,9 @@ mod tests {
     fn chronicle_plays_the_chosen_film_and_returns_to_its_cast_filter() {
         let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 4320);
         let films = crate::screening::films(&feed.view.tales, &feed, None);
-        let chosen = films[1].clone();
+        // The cast list is alphabetical and shows its first few names
+        // without scrolling: take a film about someone early in it.
+        let chosen = (*films.iter().min_by_key(|f| feed.data.people[*f.people.last().unwrap()].name.clone()).unwrap()).clone();
         let who = *chosen.people.last().unwrap();
         let name = feed.data.people[who].name.clone();
         let title = format!("Play · {}", chosen.headline);
@@ -337,7 +339,8 @@ mod tests {
         let ctx = egui::Context::default();
         theme::apply(&ctx);
         ctx.style_mut(|style| style.animation_time = 0.);
-        let mut frame = |events| draw_labels(&ctx, 600., events, |ctx| {
+        // Tall enough that the cast list shows whoever the film is about.
+        let mut frame = |events| draw_labels(&ctx, 1600., events, |ctx| {
             if let Some(told) = v.screen.take() {
                 // Two rounds at one table can share a headline; the button
                 // is found by its words, so either is the chosen film.

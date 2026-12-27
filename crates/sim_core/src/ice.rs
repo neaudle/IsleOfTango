@@ -1362,7 +1362,8 @@ mod tests {
         // as that speed goes on that ice and no further.
         for g in sim.slide_goes() {
             assert!(g.reached <= g.length + 0.01 && g.reached <= glide(g.speed, g.mu) + 0.01, "{g:?}");
-            assert!((2. ..6.).contains(&g.speed), "{g:?}");
+            // A short-legged grown-up's careful first go is under two.
+            assert!((1.6..6.).contains(&g.speed), "{g:?}");
             assert_eq!(g.how == How::Skittled, g.into.is_some());
         }
         println!("{} goes, {} m, polish {:.2}, best {:?}", s.goes, s.length, s.polish, s.best);
