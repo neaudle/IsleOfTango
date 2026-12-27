@@ -44,6 +44,7 @@ impl ThrowIn {
 
 impl Play {
     pub fn throw_arms(&self, slot: usize) -> Option<f32> {
+        if let Some(k) = self.end_kick { return k.arms(slot, self.tick); }
         self.throw_in.filter(|t| t.taker == slot)?.arms(self.tick)
     }
 

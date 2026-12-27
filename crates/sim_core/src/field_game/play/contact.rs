@@ -454,6 +454,7 @@ impl Play {
             self.men[by].order = order;
         }
         self.held = None;
+        self.end_kick = None;
         self.throw_in = None;
         self.break_to = None;
         self.shot = None;

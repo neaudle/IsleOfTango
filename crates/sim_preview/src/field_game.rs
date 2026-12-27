@@ -804,10 +804,9 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
                 },
                 None => match (now.held, now.last, now.stage) {
                     (Some(keeper), ..) => format!("{} has it in their hands", name(keeper)),
-                    (_, _, Stage::Out { side, .. }) if now.free => {
-                        format!("{} free kick", SIDES[side as usize])
+                    (_, _, Stage::Out { side, .. }) => {
+                        format!("{} {}", SIDES[side as usize], now.restart_name())
                     }
-                    (_, _, Stage::Out { side, .. }) => format!("{} ball", SIDES[side as usize]),
                     (_, Some(last), _) => {
                         let side = SIDES[usize::from(now.men[last as usize].side)];
                         match habit(&game, last as usize) {

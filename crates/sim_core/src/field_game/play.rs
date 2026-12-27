@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::ops::{Add, Mul, Sub};
 
 mod contact;
+mod end_kick;
 mod rite;
 mod throw_in;
 pub use contact::{Claim, Habit, How, IN_GOAL, Ways};
@@ -246,6 +247,8 @@ pub struct Play {
     /// The dead ball is a free kick.
     #[serde(default)]
     pub free: bool,
+    #[serde(default)]
+    end_kick: Option<end_kick::EndKick>,
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -295,6 +298,7 @@ impl Play {
             break_to: None,
             claim: None,
             free: false,
+            end_kick: None,
         }
     }
 
@@ -357,6 +361,7 @@ impl Play {
         for (order, i) in by_pace.into_iter().enumerate() {
             self.men[i].order = order as u8;
         }
+        self.end_kick = None;
         self.throw_in = None;
         self.break_to = None;
         self.kickabout = false;
@@ -428,6 +433,11 @@ impl Play {
         let top = self.top(i).max(1.);
         for s in 0..30 {
             let t = s as f32 * 0.1;
+            // A cross sailing over the near post belongs to the runner
+            // underneath its descent, even if someone can get there first.
+            if self.height + t * (self.rise - 0.5 * G * (t + DT)) > 2. {
+                continue;
+            }
             let p = self.ball_at(t);
             if ((p - m.at).len() - REACH * 0.6).max(0.) / top <= t {
                 return (t, p);
@@ -539,6 +549,9 @@ impl Play {
                 (self.anchor(i, false, true), false)
             }
             Stage::Out { side, restart, .. } => {
+                if let Some(k) = self.end_kick {
+                    return self.end_plan(k, i, side);
+                }
                 if let Some(t) = self.throw_in {
                     return self.throw_plan(t, i, side);
                 }
@@ -759,6 +772,7 @@ impl Play {
     }
 
     fn touched(&mut self, i: usize) {
+        self.end_kick = None;
         self.throw_in = None;
         self.break_to = None;
         self.free = false;
@@ -1038,6 +1052,12 @@ impl Play {
         let flight = l / me.speed;
         self.rise = match me.kind {
             Strike::Shot => ((me.loft - self.height + 0.5 * G * flight * flight) / flight).clamp(0., 9.),
+            Strike::Pass if me.loft > 0. && self.end_kick.is_some_and(|k| k.corner) => {
+                // Allow for drag and the discrete gravity step. Bring a
+                // cross down at head height just as the runner arrives.
+                let time = flight * (1. + 0.06 * flight);
+                (1.45 - self.height) / time + 0.5 * G * (time + DT)
+            }
             Strike::Pass if me.loft > 0. => 0.5 * G * flight * 0.8,
             Strike::Pass => 0.,
             Strike::Clear => 6.,
@@ -1483,9 +1503,12 @@ impl Play {
             // Nobody touched it: the side defending that end.
             None => u8::from(end > 0.),
         };
+        self.end_kick = None;
         self.throw_in = None;
         if let Some(spot) = touchline.filter(|_| !self.kickabout) {
             self.start_throw(side, spot);
+        } else if !self.kickabout {
+            self.start_end_kick(side, end);
         }
         self.shot = None;
         self.stage = Stage::Out { side, restart: false, since: self.tick };
@@ -1536,12 +1559,14 @@ impl Play {
                     self.ball.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
                 );
                 self.roll = P2::default();
+                self.end_kick = None;
                 self.throw_in = None;
                 self.stage = Stage::Live;
             }
             _ => {}
         }
         if self.over {
+            self.end_kick = None;
             self.throw_in = None;
             self.rite_step();
         }
@@ -1549,6 +1574,9 @@ impl Play {
         let knock = self.bodies(chasers);
         let (touch, flight) = if let (Some(t), Stage::Out { side, .. }) = (self.throw_in, self.stage) {
             self.take_throw(t, side);
+            (None, None)
+        } else if let (Some(k), Stage::Out { side, .. }) = (self.end_kick, self.stage) {
+            self.take_end_kick(k, side);
             (None, None)
         } else {
             (self.touches(), self.fly())
@@ -1566,7 +1594,7 @@ impl Play {
 mod tests {
     use super::*;
 
-    fn squad(seed: u64, a_side: usize) -> Play {
+    pub(super) fn squad(seed: u64, a_side: usize) -> Play {
         let mut play = Play::new(seed);
         let mut sides = [0u8; MOST];
         for slot in 0..2 * a_side {
