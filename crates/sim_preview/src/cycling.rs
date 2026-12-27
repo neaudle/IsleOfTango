@@ -544,6 +544,13 @@ pub(crate) fn arm(i: usize, side: f32) -> Option<f32> {
     }
 }
 
+/// A bicycle on the road, until it is stood up and ridden off.
+pub(crate) fn story_subject(frame: &crate::bridge::Frame, event: &sim_core::Event, serial: u32) -> Option<usize> {
+    let open = frame.bike_spills.iter()
+        .any(|s| s.serial == serial && s.event == event.id && frame.minute <= s.until);
+    open.then_some(event.actor)
+}
+
 /// What is going on, in a line for under the picture.
 pub fn caption(feed: &Feed, i: usize) -> Option<String> {
     let first = |who: usize| feed.data.people[who].name.split_whitespace().next().unwrap_or("").to_owned();

@@ -74,6 +74,11 @@ impl Episode {
                     && !matches!(pose.act, Act::Travel | Act::Sleep | Act::Wake)
             })
         };
+        // Later events reuse the serial. Only the opening event can follow
+        // the incident, and only until the participants have settled it.
+        let ongoing = |serial: u32, actual: u32, opening: u64, closed: Option<u64>| {
+            serial == actual && opening == event.id && closed.is_none()
+        };
         let (priority, live_subject) = match &event.payload {
             Payload::Supply {
                 stage: sim_core::Supply::Lifted,
@@ -144,42 +149,31 @@ impl Episode {
                 });
                 (3, mooring)
             }
-            // An armful all over the road, until the last of it is picked up.
             Payload::Spill { serial } => {
-                let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
+                let open = frame.spills.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
-            // A bicycle on the road, until it is stood up and ridden off.
-            Payload::Cycling { serial } if event.kind == "came off the bike" => {
-                let open = frame.bike_spills.iter().any(|s| s.serial == *serial && s.event == event.id && frame.minute <= s.until);
-                (4, open.then_some(Subject::Resident(event.actor)))
-            }
-            // An umbrella the wind has, until it is settled in the lane.
             Payload::Gust { serial } => {
-                let open = frame.gusts.iter().any(|g| g.serial == *serial && g.event == event.id && g.closed.is_none());
+                let open = frame.gusts.iter().any(|g| ongoing(*serial, g.serial, g.event, g.closed));
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
-            // A tail that found somebody, until both are done with it.
             Payload::Sweep { serial } if event.kind == "tail caught" => {
-                let open = frame.sweeps.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
+                let open = frame.sweeps.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
+            }
+            Payload::Cycling { serial } if event.kind == "came off the bike" => {
+                (4, crate::cycling::story_subject(frame, event, *serial).map(Subject::Resident))
             }
             // A regular looking round for someone who is not there, while
             // they are still at the place and nobody has asked.
             Payload::Habit { .. } if event.kind == "missed" => {
                 (4, super::habit::looking(frame, event).then_some(Subject::Resident(event.actor)))
             }
-            // A thing afloat off a strand, until it is in somebody's hands
-            // or past anyone's reach.
             Payload::Tideline { serial } => {
-                let open = frame.tidelines.iter().any(|t| t.serial == *serial && t.afloat.is_some_and(|(_, e)| e == event.id) && t.closed.is_none());
-                (4, open.then_some(Subject::Resident(event.actor)))
+                (4, crate::tideline::story_subject(frame, event, *serial).map(Subject::Resident))
             }
-            // Something changing between two as they pass on the lane,
-            // from a little before they come level until they are by.
             Payload::Pass { serial } => {
-                let live = frame.passes.iter().any(|p| p.serial == *serial && frame.minute <= p.at + 2);
-                (3, live.then_some(Subject::Resident(event.actor)))
+                (3, crate::passing::story_subject(frame, event, *serial).map(Subject::Resident))
             }
             // The rope, for as long as anyone is being put out of it:
             // whoever is in it now, or stayed in last.

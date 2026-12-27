@@ -467,6 +467,14 @@ pub(crate) fn cues(stage: &mut [Option<Cue>]) {
     }
 }
 
+/// Something changing between two as they pass on the lane,
+/// from a little before they come level until they are by.
+pub(crate) fn story_subject(frame: &crate::bridge::Frame, event: &sim_core::Event, serial: u32) -> Option<usize> {
+    let live = frame.passes.iter()
+        .any(|p| p.serial == serial && frame.minute <= p.at + 2);
+    live.then_some(event.actor)
+}
+
 /// What is going on between the two, in a line for under the picture;
 /// `i` is the one the island's account is about.
 pub fn caption(feed: &Feed, i: usize) -> Option<String> {

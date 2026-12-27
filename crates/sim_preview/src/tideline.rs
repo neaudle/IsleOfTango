@@ -237,6 +237,14 @@ pub fn standing(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
     Some((at, Some(heading), walking && !seen))
 }
 
+/// A thing afloat off a strand, until it is in somebody's hands
+/// or past anyone's reach.
+pub(crate) fn story_subject(frame: &crate::bridge::Frame, event: &sim_core::Event, serial: u32) -> Option<usize> {
+    let open = frame.tidelines.iter()
+        .any(|t| t.serial == serial && t.afloat.is_some_and(|(_, e)| e == event.id) && t.closed.is_none());
+    open.then_some(event.actor)
+}
+
 /// What the story camera says while it is under way.
 pub fn caption(feed: &Feed, i: usize) -> Option<String> {
     let now = feed.view.visual_time();
