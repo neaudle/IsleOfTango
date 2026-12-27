@@ -1,7 +1,10 @@
 //! The one way talk is shown. What two people say rises between them, just
 //! above head level: the newest line nearest their heads with a tail to
 //! whoever said it, the lines before it stacked above and fading. A line
-//! leans to the side its speaker stands on. The film camera, a followed
+//! is drawn over the head of whoever said it, so two who talk across a
+//! room each keep their own words and nobody standing between them is
+//! taken for the speaker; a close pair's lines lean left and right of one
+//! another. The film camera, a followed
 //! pair, people talking in passing and a whispered scene all draw this.
 use super::*;
 
@@ -34,6 +37,10 @@ const SETTLE: f64 = 0.3;
 const GAP: f32 = 4.;
 /// Clear air between the heads and the newest line.
 const LIFT: f32 = 16.;
+/// How far short of the speaker's head the tail of the newest line stops,
+/// and the longest it is drawn.
+const TAIL_SHORT: f32 = 5.;
+const TAIL_LONG: f32 = 150.;
 
 #[derive(Clone, Copy, Default)]
 struct Motion {
@@ -45,6 +52,8 @@ struct Motion {
 
 struct Pill {
     side: f32,
+    /// Where its speaker's head is, left or right of the pair's middle.
+    aside: Option<f32>,
     size: egui::Vec2,
     opacity: f32,
     who: usize,
@@ -114,6 +123,11 @@ pub(super) fn stack(
         let other = heads.iter().find(|(id, _)| *id != who)?.1;
         Some(if mine.x < other.x { -1. } else { 1. })
     };
+    // How far to one side of the pair's middle each speaker stands. A line
+    // is drawn over the one who said it, so that when the two are well
+    // apart (or somebody else is standing between them) it is not read as
+    // belonging to whoever happens to be underneath.
+    let aside = |who: usize| head(who).filter(|_| heads.len() > 1).map(|mine| mine.x - target.x);
     let font = FontId::proportional(look.size);
     let wrap = look.wrap.min(bounds.width() - 44.);
     let mut names = Vec::new();
@@ -134,6 +148,7 @@ pub(super) fn stack(
         let words = painter.layout_job(job);
         pills.push(Pill {
             side: side(voice.who).unwrap_or(0.),
+            aside: aside(voice.who),
             size: egui::vec2(words.size().x.max(name.size().x), words.size().y.max(name.size().y))
                 + egui::vec2(look.size * 1.3, look.size * 0.7),
             opacity,
@@ -157,7 +172,17 @@ pub(super) fn stack(
     let rise = (1. - settled) * (pills[0].size.y + GAP);
     let mut rects = Vec::new();
     for (rank, pill) in pills.iter().enumerate() {
-        let x = left + (column - pill.size.x) * (pill.side + 1.) / 2.;
+        let leaning = left + (column - pill.size.x) * (pill.side + 1.) / 2.;
+        let x = match pill.aside {
+            // Never nearer the middle than the old lean, so a close pair's
+            // lines still step left and right of one another.
+            Some(aside) => {
+                let over = at.x + aside - pill.size.x / 2.;
+                let x = if pill.side < 0. { over.min(leaning) } else { over.max(leaning) };
+                x.min(bounds.right() - pill.size.x).max(bounds.left())
+            }
+            None => leaning,
+        };
         let y = bottom - pill.size.y + if rank == 0 { 0. } else { rise };
         rects.push(egui::Rect::from_min_size(pos2(x, y), pill.size));
         bottom -= pill.size.y + GAP;
@@ -180,8 +205,13 @@ pub(super) fn stack(
         {
             let x = tip.x.clamp(rect.left() + 12., rect.right() - 12.);
             let base = rect.bottom() - 1.;
+            // The tail reaches most of the way to the one speaking: a
+            // stub when they are right underneath, a long thin point when
+            // the other's head set the height or they stand off to a side.
+            let reach = pos2(tip.x, tip.y - TAIL_SHORT) - pos2(x, base);
+            let end = pos2(x, base) + reach.normalized() * reach.length().clamp(8., TAIL_LONG);
             painter.add(egui::Shape::convex_polygon(
-                vec![pos2(x - 6., base), pos2(x + 6., base), pos2(x, base + 8.)],
+                vec![pos2(x - 6., base), pos2(x + 6., base), end],
                 paper,
                 egui::Stroke::NONE,
             ));
@@ -256,6 +286,30 @@ mod tests {
         // Each leans to its speaker's side: Ari stands on the left.
         assert!(rows[2].1.left() < newest.1.left());
         assert!(newest.1.right() > 460.);
+    }
+
+    /// Two who talk across a room, with other people standing between
+    /// them: nobody in the middle is mistaken for the one speaking.
+    #[test]
+    fn a_line_is_drawn_over_whoever_said_it_when_the_two_stand_apart() {
+        let ctx = egui::Context::default();
+        let heads = [(1, pos2(150., 400.)), (2, pos2(760., 330.))];
+        let lines = [(1, "Coming down to the boats?"), (2, "After supper.")];
+        run(&ctx, 0., &lines[..1], &heads);
+        let output = run(&ctx, 2., &lines, &heads);
+        let drawn = texts(&output);
+        let find = |text: &str| drawn.iter().find(|(t, ..)| t == text).unwrap().1;
+        let (asked, answered) = (find(lines[0].1), find(lines[1].1));
+        assert!((asked.center().x - 150.).abs() < 40., "{asked:?}");
+        assert!((answered.center().x - 760.).abs() < 40., "{answered:?}");
+        // Neither lies over either head, and the older is still the higher.
+        assert!(asked.bottom() < answered.top() && answered.bottom() < 330. - 8.);
+        // The newest has a tail that comes down to the one who said it.
+        let tail = output.shapes.iter().find_map(|s| match &s.shape {
+            egui::Shape::Path(path) if path.points.len() == 3 => Some(path.points[2]),
+            _ => None,
+        }).unwrap();
+        assert!((tail.x - 760.).abs() < 8. && (318. ..330.).contains(&tail.y), "{tail:?}");
     }
 
     #[test]
