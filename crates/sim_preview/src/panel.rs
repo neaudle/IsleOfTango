@@ -2403,6 +2403,12 @@ pub fn panel(
         });
         return Ok(());
     }
+    if v.rover.rehearsed() {
+        // A rehearsal at the wheel (`rehearse.rs`, `drive=` with `ui=1`)
+        // shows the driver's strip as the driver has it.
+        crate::rover::hud(ctx, &feed, &v.rover, project);
+        return Ok(());
+    }
     if v.rover.active {
         crate::rover::hud(ctx, &feed, &v.rover, project);
         // The mouse works the bot's arm wherever it is over the world.

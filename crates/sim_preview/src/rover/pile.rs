@@ -147,8 +147,13 @@ impl Rover {
             return Some("E put the fallen bag back on the pile".into());
         }
         if self.pile_can_take(feed) {
+            let careful = if aboard > 1 && self.range() == range::Range::High {
+                "   ·   low range (X) is kinder to a pile"
+            } else {
+                ""
+            };
             return Some(format!(
-                "E pile another bag on top ({aboard} aboard)   ·   nothing holds it but its own weight"
+                "E pile another bag on top ({aboard} aboard)   ·   nothing holds it but its own weight{careful}"
             ));
         }
         let lying = self.pile.fallen.len();
@@ -581,6 +586,24 @@ fn e_piles_a_bag_on_puts_a_fallen_one_back_and_leaves_the_rest_to_the_island() {
     until(&mut feed, |f| f.view.rover_pile == 1);
     assert_eq!(feed.view.salt_stops[r.stop].available + 2, stock);
     assert!(r.pile.fallen.is_empty() && r.pile_aboard(&feed) == 2);
+}
+
+#[test]
+fn low_range_carries_a_full_pile_with_the_throttle_held() {
+    let (feed, mut r) = piled(PILE);
+    // The same hand that sheds a pile in high: throttle held, then the
+    // brake. From a crawl the stop is over before a bag has slid off.
+    assert!(r.throw_lever(&feed));
+    drive(&mut r, &feed, None, 0.6);
+    drive(&mut r, &feed, Some(KeyCode::KeyW), 4.);
+    drive(&mut r, &feed, Some(KeyCode::Space), 2.);
+    assert!(r.velocity().length() < 0.1);
+    assert!(r.pile.fallen.is_empty() && r.pile_up(&feed) == SLOTS, "{:?}", r.pile.off);
+    // In high the same hand loses bags.
+    let (feed, mut r) = piled(PILE);
+    drive(&mut r, &feed, Some(KeyCode::KeyW), 4.);
+    drive(&mut r, &feed, Some(KeyCode::Space), 2.);
+    assert!(!r.pile.fallen.is_empty(), "high onto the brake sheds: {:?}", r.pile.off);
 }
 
 #[test]

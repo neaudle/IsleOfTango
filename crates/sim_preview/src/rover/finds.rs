@@ -420,7 +420,7 @@ impl Rover {
                     Some((Place::Shelved, 10.))
                 } else {
                     if feed.input.try_send(Cmd::RoverFindLift(fit)).is_err() { return; }
-                    self.gear_flash(format!("The {} is aboard · it rides loose, so mind the bumps home", lower(fit)));
+                    self.gear_flash(format!("The {} is aboard · it rides loose · low range (X) is the careful way home", lower(fit)));
                     Some((Place::Aboard, 10.))
                 }
             }
@@ -972,6 +972,8 @@ fn the_bot_can_drive_to_the_start_cart_and_back() {
     r.complete_lift(&feed);
     assert_eq!(r.find_aboard(&feed), Some(Fit::Bottle));
     wait(&mut feed, &|f| f.view.rover_finds.aboard == Some(Fit::Bottle));
+    // It rides loose: home in low range, at a crawl.
+    assert!(r.throw_lever(&feed));
     for &mark in way.iter().rev().skip(2).step_by(3) {
         if drive_past(&mut r, &feed, mark, 5., 40.).is_none() {
             panic!("stuck going home at {:?}, blocked {} slipping {}, known {:?}", r.pos, r.blocked, r.slipping, r.finds.known);
@@ -981,6 +983,58 @@ fn the_bot_can_drive_to_the_start_cart_and_back() {
     println!("back in {back:?} s, aboard {:?}, known {:?}", r.find_aboard(&feed), r.finds.known);
     assert!(back.is_some(), "never got home: at {:?}", r.pos);
     assert_eq!(r.find_aboard(&feed), Some(Fit::Bottle), "the gentle way home keeps it on the tray");
+}
+
+/// A reading aid: the way out to the start cart in each range, with what
+/// the hills did to it.
+#[test]
+#[ignore = "builds the island terrain; prints, checks little"]
+fn the_way_out_in_each_range() {
+    for low in [false, true] {
+        let feed = island(9 * 60);
+        let mut r = Rover::default();
+        r.start(&feed);
+        if low {
+            assert!(r.throw_lever(&feed));
+        }
+        let way = wrecks::way(&feed, Fit::Bottle);
+        let (mut t, mut slipped, mut steepest, mut fastest, mut slowest) = (0., 0, 0_f32, 0_f32, f32::MAX);
+        let mut said = std::collections::BTreeSet::new();
+        for &mark in way.iter().skip(2).step_by(3) {
+            let mut left = 60.;
+            while left > 0. && (mark - r.pos).xz().length() > 5. {
+                let local = Quat::from_rotation_y(-r.yaw) * (mark - r.pos);
+                let angle = local.x.atan2(-local.z);
+                let mut keys = ButtonInput::default();
+                keys.press(KeyCode::KeyW);
+                if angle > 0.06 {
+                    keys.press(KeyCode::KeyD);
+                } else if angle < -0.06 {
+                    keys.press(KeyCode::KeyA);
+                }
+                r.frame(&feed, &keys, 1. / 60.);
+                left -= 1. / 60.;
+                t += 1. / 60.;
+                slipped += u32::from(r.slipping);
+                steepest = steepest.max(r.grade_felt());
+                fastest = fastest.max(r.speed);
+                if t > 3. {
+                    slowest = slowest.min(r.speed);
+                }
+                if let Some(text) = r.range_says(&feed) {
+                    said.insert(text);
+                }
+            }
+        }
+        println!(
+            "{}: {t:.0} s, {:.1} to {fastest:.1} m/s, steepest {:.0}%, slipping {:.1} s, said {said:?}",
+            if low { "low" } else { "high" },
+            slowest,
+            steepest * 100.,
+            slipped as f32 / 60.
+        );
+        assert!(r.pos.distance(wrecks::site(&feed, Fit::Bottle).unwrap().at) < 40., "got there");
+    }
 }
 
 #[test]

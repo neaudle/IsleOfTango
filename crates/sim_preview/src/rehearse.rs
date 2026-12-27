@@ -73,7 +73,8 @@ struct Bot {
     handoff: bool,
     deliver: f32,
     /// Take the wheel of the bot instead (`drive=W,W,WA,B`): the keys held
-    /// for each half second in turn, W A S D, B for the brake and a dot
+    /// for each half second in turn, W A S D, B for the brake, L for the
+    /// range lever in low (it is in high in any step without one) and a dot
     /// for none; the last are held until `settle`. `chase=1` photographs
     /// it from the seat behind the bot that the player has.
     drive: String,

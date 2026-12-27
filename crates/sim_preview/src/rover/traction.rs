@@ -52,6 +52,14 @@ pub(super) struct Springs {
     whip_v: Vec2,
 }
 
+impl Springs {
+    /// How fast the body is moving on its springs.
+    #[cfg(test)]
+    pub(super) fn kicked(&self) -> Vec3 {
+        self.v
+    }
+}
+
 impl Rover {
     // The wheels stand on the ground under each of them; the plane through
     // the four carries the body, which leans on its springs.
@@ -197,6 +205,13 @@ impl Rover {
         self.springs.v.z -= (closing * 0.5).min(2.4);
     }
 
+    /// A shove from inside the bot (the range box going in): the body
+    /// rocks on its springs and the aerial tells on it.
+    pub(super) fn springs_kick(&mut self, v: Vec3) {
+        self.springs.v += v;
+        self.springs.whip_v -= v.xy() * 2.;
+    }
+
     /// How the body sits on its springs: nose up, right side up, height.
     #[cfg(test)]
     pub(super) fn sprung(&self) -> Vec3 {
@@ -336,8 +351,10 @@ pub(super) struct Grip {
 }
 
 impl Grip {
-    pub fn new(kit: &sim_core::Kit, soft: bool, wet: bool, snow_drag: f32, load: f32) -> Self {
-        let h = kit.handling();
+    /// `hold` is the slope the range box adds to what the motor holds.
+    pub fn new(kit: &sim_core::Kit, hold: f32, soft: bool, wet: bool, snow_drag: f32, load: f32) -> Self {
+        let mut h = kit.handling();
+        h.grade += hold;
         let mud = wet && soft;
         let loss: f32 = if mud { 0.79 } else if wet { 0.49 } else { 0. };
         // Even a shallow covering matters. A cleared road has no snow drag.
@@ -372,7 +389,7 @@ impl Rover {
             && !crate::ramp::steel(feed, at)
             && !self.find_floats(feed);
         let snow = crate::snow::rover_drag(feed, at);
-        let grip = Grip::new(&feed.view.rover_kit, soft, feed.view.weather.precip, snow, load);
+        let grip = Grip::new(&feed.view.rover_kit, self.range().hold(), soft, feed.view.weather.precip, snow, load);
         (grip, if soft { 0.8 * snow } else { snow })
     }
 
@@ -396,16 +413,16 @@ impl Grip {
 #[test]
 fn a_fast_turn_runs_wide_but_a_slow_one_bites() {
     let kit = sim_core::Kit::default();
-    let mud = Grip::new(&kit, true, true, 1., 1.);
-    let gravel = Grip::new(&kit, false, true, 1., 1.);
+    let mud = Grip::new(&kit, 0.,true, true, 1., 1.);
+    let gravel = Grip::new(&kit, 0.,false, true, 1., 1.);
     let turn = Quat::from_rotation_y(0.05) * Vec3::NEG_Z;
     let drive = |g: &Grip, speed| g.steer(Vec3::NEG_Z * speed, turn, speed, 0.05);
     assert_eq!(drive(&mud, 2.), turn * 2.);
     assert_eq!(drive(&gravel, 6.), turn * 6.);
     assert!(drive(&mud, 6.).x.abs() < 0.2);
     assert!(mud.grade < gravel.grade);
-    assert!(Grip::new(&kit, true, true, 1., 0.).grade > mud.grade);
-    assert!(Grip::new(&kit, false, false, 0.7, 1.).acceleration < gravel.acceleration);
+    assert!(Grip::new(&kit, 0.,true, true, 1., 0.).grade > mud.grade);
+    assert!(Grip::new(&kit, 0.,false, false, 0.7, 1.).acceleration < gravel.acceleration);
 }
 
 #[test]
@@ -452,8 +469,10 @@ fn brake_before_the_bend() {
         assert!(rest < 0.01);
         (speed, slide, distance)
     };
-    let dry = drive(false, 1.6, false);
-    let wet = drive(true, 1.6, false);
+    // Long enough a run for the laden bot to reach its high-range speed on
+    // wet turf too, where it picks up more slowly.
+    let dry = drive(false, 2., false);
+    let wet = drive(true, 2., false);
     assert!((dry.0 - wet.0).abs() < 0.1 && wet.0 > 4.);
     assert!(wet.2 > dry.2 * 2.);
     let gentle = drive(true, 0.35, true);
@@ -501,9 +520,9 @@ fn brake_before_the_bend() {
             r.pos.distance(start), r.spill.is_some());
         (impact, airborne)
     };
-    assert_eq!(yard(false, 4.48), (false, false));
+    assert_eq!(yard(false, 4.), (false, false));
     assert_eq!(yard(true, 2.2), (false, false));
-    assert_eq!(yard(true, 4.48), (true, true));
+    assert_eq!(yard(true, 4.), (true, true));
     // Give the driver half a second after seeing the warning.
     assert_eq!(yard(true, 0.), (false, false));
 }

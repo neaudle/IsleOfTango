@@ -228,8 +228,11 @@ impl Rover {
         let (dial, _) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
         crate::console::gauge(
             ui, egui::Id::new("rover speed"), dial, self.velocity().length() * 3.6 / 60., None,
-            if self.slipping { 1. } else { self.bumps.push.length().min(1.) }, 7, "km/h",
+            if self.slipping { 1. } else { self.bumps.push.length().max(self.gearbox.spin * 0.6).min(1.) }, 7, "km/h",
         );
+        self.range_lever(ui);
+        let low = self.range() == super::range::Range::Low;
+        ui.label(egui::RichText::new(self.range().name()).size(14.).color(if low { LAMP } else { FADED }));
         let (dial, response) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
         crate::console::gauge(ui, egui::Id::new("rover cell"), dial, part, Some((0., 0.2)), 0., 5, "cell");
         response.on_hover_text(&all);

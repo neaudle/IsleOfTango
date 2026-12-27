@@ -73,6 +73,8 @@ impl Rover {
                 _ => ("E", format!("{lift} for me"), reach && self.hand.idle()),
             },
         ];
+        let (does, lit) = self.range_cap(feed);
+        keys.push(("X", does, lit));
         if let Some((does, lit)) = self.find_blast_cap(feed) {
             keys.push(("J", does, lit));
         }
@@ -124,7 +126,7 @@ impl Rover {
                 // Time, the lead and the parts shelf have their own places
                 // (the board, the depot); they are not the thing to do now.
                 let now = lit && !matches!(key, "Q" | "P" | "C");
-                if all || now || matches!(key, "W A S D" | "T G" | "Esc") {
+                if all || now || matches!(key, "W A S D" | "X" | "T G" | "Esc") {
                     cap(ui, key, &does, lit);
                 }
             }
@@ -154,7 +156,7 @@ fn a_label_of_single_letters_is_a_cap_each() {
     assert_eq!(caps("Left click"), ["Left click"]);
     assert_eq!(caps("E"), ["E"]);
     assert_eq!(caps("1–9"), ["1–9"]);
-    for k in ["W", "A", "S", "D", "E", "J", "R", "F", "G", "Q", "Z", "C", "P", "T", "M", "V", "L", "H"] {
+    for k in ["W", "A", "S", "D", "X", "E", "J", "R", "F", "G", "Q", "Z", "C", "P", "T", "M", "V", "L", "H"] {
         assert!(egui::Key::from_name(k).is_some(), "{k}");
     }
 }

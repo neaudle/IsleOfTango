@@ -83,6 +83,9 @@ impl Rover {
             }
             .into();
         }
+        if let Some(says) = self.range_says(feed) {
+            return says;
+        }
         if self.slipping {
             return "Wheels slipping · reverse, or shut the claw on the ground ahead and hold F".into();
         }

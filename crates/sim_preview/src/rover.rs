@@ -30,6 +30,7 @@ mod mend;
 mod pace;
 mod pile;
 mod plate;
+mod range;
 mod traction;
 mod wait;
 use hand::assist::Hoist;
@@ -75,6 +76,11 @@ fn bay_clearance(bot: Vec3, dir: Vec3, people: &[Vec3]) -> f32 {
 }
 
 impl Rover {
+    /// A rehearsal rig has the wheel (`stage_drive`).
+    pub(crate) fn rehearsed(&self) -> bool {
+        self.rig && !self.active
+    }
+
     /// Where the bot stands in the world, once it has been put there.
     pub(crate) fn standing_at(&self) -> Option<Vec3> {
         self.initialized.then_some(self.pos)
@@ -133,6 +139,10 @@ pub struct Rover {
     mend: mend::Mending,
     /// The brake is on, or the motor is pulling against the way it rolls.
     stopping: bool,
+    /// The range box and its lever.
+    gearbox: range::Shift,
+    /// Driven by a rehearsal rig, not by the player.
+    rig: bool,
 }
 
 struct Lift {
@@ -274,13 +284,10 @@ impl Rover {
         self.grip = grip;
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         self.stopping = brake || throttle * self.speed < -0.2;
-        let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
-        let acceleration = if brake {
-            h.brake
-        } else if throttle == 0. {
-            6.
-        } else {
-            h.pick_up
+        // The range and the hill decide what the throttle is worth.
+        let (wanted, acceleration) = match self.drive_through(feed, throttle, top, &h, dt) {
+            _ if brake => (0., h.brake),
+            through => through,
         };
         self.motor_target = wanted;
         self.steer(old_velocity, wanted, acceleration, dt);
@@ -320,7 +327,7 @@ impl Rover {
             // at a shoreline or a building corner.
             self.wall(feed, step);
         } else {
-            self.wheel -= self.speed * dt / 0.19;
+            self.wheel -= (self.speed + throttle * self.gearbox.spin * 2.5) * dt / 0.19;
             self.pos = self.ride(feed, next, dt);
             self.odometer(feed, step.length());
         }
@@ -420,6 +427,7 @@ impl Rover {
         self.street(feed, sign, dt);
         self.plate_street(feed, sign, dt);
         self.gear_step(feed, keys, dt);
+        self.range_step(feed, keys, dt);
         self.halt_step(feed, dt);
         self.handoff_step(feed, dt);
         self.pile_step(feed, dt);
@@ -1587,7 +1595,11 @@ fn drive_route(manual: bool) {
         let local = Quat::from_rotation_y(-rover.yaw) * delta;
         let angle = local.x.atan2(-local.z);
         // Wider than half of one frame's turn at rest, or it only wags.
-        let key = if angle.abs() < 0.06 {
+        // In high range it comes into the yard too fast to stop on the
+        // pad: off the throttle and onto the brake on the way in.
+        let key = if marks.is_empty() && rover.speed > 2.5 && delta.length() < 3. + rover.speed * 1.2 {
+            Space
+        } else if angle.abs() < 0.06 {
             KeyW
         } else if angle < 0. {
             KeyA

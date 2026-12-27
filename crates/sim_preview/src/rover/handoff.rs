@@ -366,7 +366,8 @@ impl Rover {
     }
 
     /// A development rig for stills (`rehearse.rs`, `drive=`): the bot is
-    /// driven from its bay with these keys held (W A S D, B to brake) for
+    /// driven from its bay with these keys held (W A S D, B to brake, L
+    /// for the range lever in low) for
     /// one frame. Gives where it is, which way it faces and the view from
     /// behind it.
     pub fn stage_drive(&mut self, feed: &Feed, keys: &str, dt: f32) -> Option<(Vec3, Vec3, Transform)> {
@@ -384,6 +385,12 @@ impl Rover {
                 'B' => KeyCode::Space,
                 _ => continue,
             });
+        }
+        self.rig = true;
+        // L in a step is the lever held in low for that step.
+        let low = keys.chars().any(|k| k.eq_ignore_ascii_case(&'L'));
+        if low != (self.range() == range::Range::Low) && !self.out_of_mesh() {
+            self.throw_lever(feed);
         }
         let seat = self.frame(feed, &input, dt);
         Some((self.pos, self.heading(), seat))

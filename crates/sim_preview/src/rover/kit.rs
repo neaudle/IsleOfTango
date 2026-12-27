@@ -37,7 +37,7 @@ const DIGITS: [KeyCode; 9] = [
 
 impl Rover {
     pub(super) fn handling(&self, feed: &Feed) -> Handling {
-        feed.view.rover_kit.handling()
+        self.range().through(feed.view.rover_kit.handling())
     }
 
     /// Stopped where it first loaded: the depot's lead and bench are in reach.
