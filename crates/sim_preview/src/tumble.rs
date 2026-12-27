@@ -36,8 +36,8 @@ const PAST: f32 = 0.05;
 /// Leaning further than this from the feet, nothing brings them back.
 const TOPPLE: f32 = 0.62;
 /// Seconds on the ground before trying to get up, and getting up.
-const STUNNED: f32 = 1.6;
-const RISE: f32 = 3.4;
+const STUNNED: f32 = 1.1;
+const RISE: f32 = 2.5;
 /// Steady this long, they have their feet again.
 const STEADY: f32 = 0.5;
 /// How long they look at whatever hit them before going back.
@@ -47,6 +47,13 @@ const STROLL: f32 = 1.3;
 const HURRY: f32 = 3.2;
 /// Further than this from where the island has them, they are simply there.
 const FAR: f32 = 45.;
+/// Going after something they dropped: the pace, how near is near enough
+/// to stoop for it, and how long the stoop takes.
+const AFTER: f32 = 1.9;
+// A bend at the waist brings the feet most of a metre forward under the
+// chest (`balance::Hinge`), so they stop that much short of it.
+const REACH: f32 = 1.5;
+pub const STOOP: f32 = 1.1;
 /// Half the thickness of someone lying down.
 const THICK: f32 = 0.13;
 
@@ -138,6 +145,10 @@ pub struct Body {
     yaw: f32,
     pub steps: u32,
     pub falls: u32,
+    /// Something of theirs lying on the ground (`dropped`), to be fetched
+    /// before they go back to their day: where, and how long they have
+    /// been bent over it.
+    errand: Option<(Vec2, f32)>,
 }
 
 fn smooth(x: f32) -> f32 {
@@ -162,6 +173,7 @@ impl Body {
             yaw: 0.,
             steps: 0,
             falls: 0,
+            errand: None,
         }
     }
 
@@ -362,11 +374,19 @@ pub struct Store {
 
 pub type Tumbles = std::sync::Mutex<Store>;
 
+/// The walls a body or a dropped thing fetches up against.
+pub(crate) fn barriers(feed: &Feed) -> std::sync::Arc<Vec<Footprint>> {
+    match feed.tumbles.lock() {
+        Ok(mut store) => walls(feed, &mut store),
+        Err(_) => Default::default(),
+    }
+}
+
 fn walls(feed: &Feed, store: &mut Store) -> std::sync::Arc<Vec<Footprint>> {
     store.walls.get_or_insert_with(|| std::sync::Arc::new(crate::scene::ground_footprints(&feed.data))).clone()
 }
 
-fn open(feed: &Feed, walls: &[Footprint], y: f32, p: Vec2) -> bool {
+pub(crate) fn open(feed: &Feed, walls: &[Footprint], y: f32, p: Vec2) -> bool {
     open_from(feed, walls, y, p, p)
 }
 
@@ -449,6 +469,58 @@ pub fn step_aside(feed: &Feed, who: usize, by: Vec3) {
     store.bodies.entry(who).or_insert_with(|| Body::new(build, at)).step_aside(by.xz());
 }
 
+/// Something of this person's lies at `spot`: once they are steady on
+/// their feet they go over to it and stoop for it before anything else.
+/// Asked again with the thing somewhere else, they follow it; once they
+/// are bent over it they finish.
+pub fn send(feed: &Feed, who: usize, spot: Vec3) {
+    if let Ok(mut store) = feed.tumbles.lock()
+        && let Some(b) = store.bodies.get_mut(&who)
+    {
+        match &mut b.errand {
+            Some((_, bent)) if *bent > 0. => {}
+            Some((at, _)) => *at = spot.xz(),
+            None => b.errand = Some((spot.xz(), 0.)),
+        }
+    }
+}
+
+/// There is nothing of theirs left to go after.
+pub fn recall(feed: &Feed, who: usize) {
+    if let Ok(mut store) = feed.tumbles.lock()
+        && let Some(b) = store.bodies.get_mut(&who)
+    {
+        b.errand = None;
+    }
+}
+
+/// Everyone with something still to pick up.
+pub fn errands(feed: &Feed) -> Vec<usize> {
+    feed.tumbles.lock().map(|s| s.bodies.iter().filter(|(_, b)| b.errand.is_some()).map(|(&who, _)| who).collect()).unwrap_or_default()
+}
+
+/// Everyone fighting for their balance or on the ground.
+pub fn unsteady(feed: &Feed) -> Vec<usize> {
+    feed.tumbles.lock().map(|s| s.bodies.iter().filter(|(_, b)| b.state != State::Back).map(|(&who, _)| who).collect()).unwrap_or_default()
+}
+
+/// How far through stooping for what they dropped someone is, 0 to 1.
+pub fn stooping(feed: &Feed, who: usize) -> Option<f32> {
+    let store = feed.tumbles.lock().ok()?;
+    let b = store.bodies.get(&who)?;
+    b.errand.filter(|&(_, bent)| bent > 0. && b.state == State::Back).map(|(_, bent)| (bent / STOOP).min(1.))
+}
+
+/// The way someone is going over and how fast, radians a second, from the
+/// moment they lose their feet until they are down.
+pub fn toppling(feed: &Feed, who: usize) -> Option<(Vec2, f32)> {
+    let store = feed.tumbles.lock().ok()?;
+    match store.bodies.get(&who)?.state {
+        State::Falling { dir, rate, .. } => Some((dir, rate)),
+        _ => None,
+    }
+}
+
 /// Whether anything has this person off their own errand.
 pub fn busy(feed: &Feed, who: usize) -> bool {
     feed.tumbles.lock().is_ok_and(|s| s.bodies.contains_key(&who))
@@ -484,6 +556,7 @@ pub fn clear(feed: &Feed) {
         store.bodies.clear();
         store.rags.clear();
     }
+    crate::dropped::clear(feed);
 }
 
 /// Where someone is drawn and met, given where they would otherwise be.
@@ -497,7 +570,9 @@ pub fn pose(feed: &Feed, who: usize, base: (Vec3, Option<f64>, bool)) -> (Vec3, 
     let root = b.root();
     let at = Vec3::new(root.x, b.y, root.y);
     match b.state {
-        State::Back => (at, Some(f64::from(b.way.y.atan2(b.way.x))), true),
+        // Walking, unless they have reached what they dropped and are
+        // turning to it or bending for it.
+        State::Back => (at, Some(f64::from(b.way.y.atan2(b.way.x))), !b.errand.is_some_and(|(spot, bent)| bent > 0. || (spot - b.feet).length() <= REACH)),
         // Stepping to keep their feet: the legs go, the body keeps its facing.
         _ => (at, base.1.filter(|_| !base.2), b.swing.is_some() && b.state == State::Up),
     }
@@ -596,10 +671,35 @@ pub fn step(feed: &Feed, dt: f32) {
         }
         match b.state {
             State::Up if b.calm > STEADY + if b.from.is_some() { GLARE } else { 0.15 } => {
-                if gap.length() < 0.12 {
+                if gap.length() < 0.12 && b.errand.is_none() {
                     return false;
                 }
+                b.calm = 0.;
                 b.state = State::Back;
+                true
+            }
+            State::Back if b.errand.is_some() => {
+                // What they dropped comes first: over to it, and down for it.
+                let (spot, bent) = b.errand.unwrap();
+                let to = spot - b.feet;
+                if bent == 0. && to.length() > REACH {
+                    b.way = to.normalize();
+                    b.feet += b.way * (AFTER * dt).min(to.length() - REACH * 0.8);
+                    b.com = b.feet;
+                    let stand = Vec3::new(b.feet.x, b.y, b.feet.y);
+                    b.y = crate::roadbed::stand(feed, crate::ground_walker(feed, stand)).y;
+                } else {
+                    // Nobody bends for a thing behind them: they come round
+                    // to it first, as long as that takes (and no longer
+                    // than a couple of seconds, if nothing is drawing them).
+                    b.way = to.normalize_or(b.way);
+                    let facing = Vec2::new(b.yaw.sin(), b.yaw.cos());
+                    if bent > 0. || facing.dot(b.way) > 0.85 || b.calm > 2. {
+                        b.errand = (bent + dt < STOOP).then_some((spot, bent + dt));
+                    } else {
+                        b.calm += dt;
+                    }
+                }
                 true
             }
             State::Back => {
@@ -630,6 +730,7 @@ pub fn step(feed: &Feed, dt: f32) {
 pub(crate) fn advance(feed: &Feed, dt: f32) {
     step(feed, dt);
     fallen::step(feed, dt);
+    crate::dropped::step(feed, dt);
 }
 
 /// Someone out on their feet where a body could run into them.
@@ -645,9 +746,20 @@ pub fn meetable(feed: &Feed, who: usize) -> bool {
         && !crate::services::riding(feed, who)
 }
 
+/// A rehearsed moment has come: everyone holds as they are for the shot.
+static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn hold() {
+    HELD.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn held() -> bool {
+    HELD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn run(feed: Res<Feed>, time: Res<Time<Real>>) {
     // Time let run fast or stopped: nobody is left lying in the road.
-    if feed.view.speed == u32::MAX {
+    if feed.view.speed == u32::MAX || held() {
         // Paused: everyone holds where they are, mid-fall included.
         return;
     }

@@ -192,6 +192,19 @@ pub struct LeftHouseholdGrip(pub usize);
 #[derive(Component)]
 pub struct HeldEquipment(usize);
 
+impl HeldEquipment {
+    /// What kind of weight this is once the hand lets go of it.
+    pub(crate) fn dropped(&self) -> crate::dropped::Shape {
+        use crate::dropped::Shape;
+        match self.0 {
+            // The broom is all handle.
+            1 => Shape::long(1.3),
+            SMOKEHOUSE_SALT_BAG | SMOKEHOUSE_FINISHED_FISH => Shape::SOFT,
+            _ => Shape::VESSEL,
+        }
+    }
+}
+
 pub fn show_equipment(
     mut commands: Commands,
     feed: Res<Feed>,

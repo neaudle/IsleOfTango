@@ -38,6 +38,7 @@ mod haul;
 mod spill;
 mod sweep;
 mod crowd;
+mod dropped;
 mod passing;
 mod hall_yard;
 mod hot_springs;
@@ -673,6 +674,12 @@ fn main() {
                     .before(bevy::transform::TransformSystems::Propagate),
             ),
         )
+        .add_systems(
+            PostUpdate,
+            dropped::carry
+                .after(bevy::transform::TransformSystems::Propagate)
+                .before(bevy::camera::visibility::VisibilitySystems::CheckVisibility),
+        )
         .add_systems(Startup, (rover::build, town_bots::build))
         .add_systems(Update, town_bots::update.after(control))
         .init_resource::<shed::Sheds>()
@@ -752,7 +759,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, sweep::run, passing::run, crowd::run, tumble::run).chain(),
+                    (spill::run, sweep::run, passing::run, crowd::run, tumble::run, dropped::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -2363,7 +2370,8 @@ fn animate(
         let thrown = tumble::busy(&feed, i);
         let (pitch, h) = match a.act {
             // Fighting for balance or on the ground: nothing else is acted.
-            _ if thrown && dragon.is_none() => (0., 0.),
+            // Unless they are bending for what the fall shook out of a hand.
+            _ if thrown && dragon.is_none() => (labours.get(i).filter(|_| tumble::stooping(&feed, i).is_some()).map_or(0., |bent| bent.stoop), 0.),
             // Up on other people's hands after the whistle, and in the air.
             _ if let Some((air, flat)) = field_game::aloft(&feed, i) => {
                 let size = drawn_scale(&feed, &v, cast.as_deref(), i);

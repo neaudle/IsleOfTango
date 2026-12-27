@@ -28,7 +28,13 @@
 //! `pass=5` looks at the two people passing on the lane nearest the aim,
 //! five seconds after they are taken up (they come level at about 5.8;
 //! `sim_core`'s ignored `passing::tests::where_to_look` lists minutes and
-//! places). `pitch=4`
+//! places).
+//! `fall=3.6` pushes whoever stands out of doors nearest the aim that hard
+//! (metres a second; `pair=1` the next nearest, `close=1` only someone with
+//! a tool or a pot in hand, `around=180` the other way) and watches what
+//! they were holding leave the hand (`dropped`); `settle` picks the moment
+//! and `bent=0.5` stops instead halfway through the stoop to pick it up.
+//! `pitch=4`
 //! alone stages nothing and takes an ordinary capture with the football
 //! pitch four seconds past the minute, for what happens after the whistle. The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
@@ -118,6 +124,12 @@ pub struct Rehearsal {
     /// every pass that many seconds after the two are taken up, 7.5 m
     /// each from where they come level; see `passing`).
     pub pass: bool,
+    /// Push whoever stands nearest the aim out of doors this hard, metres
+    /// a second (`fall=3.6` puts a grown adult on the ground, and whatever
+    /// they were holding goes with it; `around` turns the push, `settle`
+    /// picks the moment).
+    pub fall: f32,
+    pub bent: f32,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -159,6 +171,8 @@ impl Default for Rehearsal {
             point: None,
             asked: None,
             pass: false,
+            fall: 0.,
+            bent: 0.,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -238,6 +252,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 r.quiet = true;
             }
             "point" => r.point = Some(number()? as usize),
+            "bent" => r.bent = number()?.clamp(0., 1.),
+            "fall" => {
+                r.fall = number()?.clamp(0., 8.);
+                r.quiet = true;
+            }
             "pass" => {
                 crate::passing::hold(number()?);
                 r.pass = true;
@@ -316,6 +335,7 @@ pub fn frame(
     mut view: ResMut<crate::View>,
     figures: Query<(&Figure, &GlobalTransform)>,
     time: Res<Time>,
+    real: Res<Time<Real>>,
     mut exit: MessageWriter<AppExit>,
     mut watch: ResMut<crate::observer::Watch>,
 ) {
@@ -445,6 +465,69 @@ pub fn frame(
             r.held += dt;
             r.ready = r.held >= r.settle;
         }
+        return;
+    }
+    if r.fall > 0. {
+        r.waited += 1;
+        if r.waited < 12 {
+            return;
+        }
+        if r.pair.is_none() {
+            let aim = view.aim;
+            // `pair=1` takes the next nearest instead, and so on.
+            let mut near: Vec<(usize, Vec3)> = (0..feed.data.people.len())
+                .filter(|&i| crate::tumble::meetable(&feed, i) && feed.data.rooms[feed.view.poses[i].room].outdoor)
+                // `close=1` only takes someone with a tool or a pot in hand.
+                .filter(|&i| {
+                    r.close == 0
+                        || feed.view.poses[i].work_tool.is_some()
+                        || feed.view.household_hands.get(i).is_some_and(|h| h.iter().any(Option::is_some))
+                })
+                .map(|i| (i, crate::location(&feed, i)))
+                .collect();
+            near.sort_by(|a, b| a.1.xz().distance(aim.xz()).total_cmp(&b.1.xz().distance(aim.xz())));
+            let Some(&(who, at)) = near.get(r.nth.min(near.len().saturating_sub(1))) else { return };
+            let way = Quat::from_rotation_y(r.around.to_radians()) * Vec3::X;
+            crate::tumble::push(&feed, who, way * r.fall, at - way * 2.);
+            let report = format!("{} ({who}) is pushed at x {:.1} z {:.1}", feed.data.people[who].name, at.x, at.z);
+            println!("rehearsal: {report}");
+            let _ = std::fs::write("rehearse.log", report);
+            r.pair = Some((who, who));
+            r.away = way;
+            let mut shot = r.clone();
+            shot.around = 0.;
+            commands.insert_resource(camera(&shot, at + way * 1.4, at + way * 5.4));
+            if !r.ui {
+                commands.insert_resource(crate::free_camera::GameOnly);
+            }
+        }
+        if r.held < r.settle {
+            // The bodies move by their own clock (`tumble::run`); this only
+            // counts it, and stops them at the moment asked for.
+            r.held += real.delta_secs().min(0.1);
+            // `bent=0.5` stops instead when they are that far through
+            // stooping for what they dropped.
+            if r.bent > 0. && r.pair.is_some_and(|(who, _)| crate::tumble::stooping(&feed, who).is_some_and(|b| b >= r.bent)) {
+                r.held = r.settle;
+                // The shot moves to where they are bending.
+                let at = crate::location(&feed, r.pair.map_or(0, |p| p.0));
+                let mut shot = r.clone();
+                shot.around = 0.;
+                commands.insert_resource(camera(&shot, at - r.away * 1.2, at + r.away * 1.2));
+            }
+            if r.held >= r.settle {
+                crate::tumble::hold();
+                let things: Vec<String> = crate::dropped::things(&feed)
+                    .iter()
+                    .map(|t| format!("{:?} of {} at {:.1} {:.1} {:.1} asleep {}", t.key, t.who, t.pos.x, t.pos.y, t.pos.z, t.asleep))
+                    .collect();
+                let report = format!("on the ground: {things:?}");
+                println!("rehearsal: {report}");
+                let old = std::fs::read_to_string("rehearse.log").unwrap_or_default();
+                let _ = std::fs::write("rehearse.log", format!("{old}\n{report}"));
+            }
+        }
+        r.ready = r.held >= r.settle;
         return;
     }
     if r.pair.is_some() {

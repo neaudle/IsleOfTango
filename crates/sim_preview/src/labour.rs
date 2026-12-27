@@ -650,6 +650,10 @@ pub fn act(
     labours.0.clear();
     labours.0.extend(feed.view.poses.iter().enumerate().map(|(i, a)| {
         let person = &d.people[i];
+        // Bent for what a fall shook out of the hand.
+        if let Some(bent) = crate::dropped::body(&feed, i) {
+            return Some(bent);
+        }
         // A crate carried between two people has their arms, walking or not.
         if let Some(carrying) = crate::haul::body(&feed, i) {
             return Some(carrying);

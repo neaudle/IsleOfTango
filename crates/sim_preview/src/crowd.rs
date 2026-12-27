@@ -155,9 +155,21 @@ pub(crate) fn make_room(beings: &[Being], side: &mut [f32], clear: &dyn Fn(&Bein
             }
             Role::Stand => {
                 let mut push = Vec3::ZERO;
+                // How many were sent to this very spot before me, and the
+                // room the widest of them wants.
+                let (mut ahead, mut width) = (0, 0_f32);
                 each(me.base, &mut |n| {
                     let them = &beings[n];
                     if n == k || (them.drawn.y - me.base.y).abs() > 1. {
+                        return;
+                    }
+                    if them.role == Role::Stand && flat(me.base - them.base).length() <= 0.03 {
+                        // Each later arrival has a side of their own: left,
+                        // right, in front, behind.
+                        if (them.since, them.who) < (me.since, me.who) {
+                            ahead += 1;
+                            width = width.max(me.radius + them.radius);
+                        }
                         return;
                     }
                     let gap = flat(me.base - them.drawn);
@@ -183,6 +195,18 @@ pub(crate) fn make_room(beings: &[Being], side: &mut [f32], clear: &dyn Fn(&Bein
                         _ => {}
                     }
                 });
+                if ahead > 0 {
+                    let beside = me.way.map_or(Vec3::X, left);
+                    let ring = 1. + ((ahead - 1) / 4) as f32 * 0.5;
+                    push += width
+                        * ring
+                        * match (ahead - 1) % 4 {
+                            0 => beside,
+                            1 => -beside,
+                            2 => left(beside),
+                            _ => -left(beside),
+                        };
+                }
                 let push = push.clamp_length_max(SHUFFLE);
                 if push == Vec3::ZERO || clear(me, me.base + push) {
                     return push;

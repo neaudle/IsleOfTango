@@ -189,7 +189,8 @@ mod tests {
             .expect("someone in the open");
         let stood = crate::location(&feed, who);
         crate::tumble::push(&feed, who, Vec3::X * 3.6, stood - Vec3::X * 2.);
-        for _ in 0..200 {
+        // Two seconds on: over and lying, and not yet getting up.
+        for _ in 0..105 {
             frame(&feed);
         }
         // Down: found where they lie, not where their feet were, and the

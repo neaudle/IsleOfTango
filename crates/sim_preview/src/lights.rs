@@ -569,8 +569,12 @@ pub(crate) fn carry_lamps(
     for (&HandLamp(i), mut pose, mut vis, mut light) in &mut lamps {
         let on = out(i);
         if let (true, Some(hand)) = (on, at.get(i).copied().flatten()) {
-            // It hangs plumb from the fist however the arm swings.
-            pose.translation = hand - Vec3::Y * 0.2;
+            // It hangs plumb from the fist however the arm swings, until
+            // its owner goes over and lets go of it (`dropped`).
+            let hung = hand - Vec3::Y * 0.2;
+            let (at, turn) = crate::dropped::lamp(&feed, i, hung).unwrap_or((hung, Quat::IDENTITY));
+            pose.translation = at;
+            pose.rotation = turn;
         }
         let target = if on { HAND_LAMP_LUMENS } else { 0. };
         if light.intensity != target {
