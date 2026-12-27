@@ -144,6 +144,8 @@ pub enum Cmd {
     RunUntil(u64),
     WatchActivity(ActivityWatch),
     Step,
+    /// Draw a resident's eye to a trouble (`sim_core::pointing`).
+    PointOut(sim_core::pointing::Fix, Id),
     /// Whisper to a resident a thought of another (`sim_core::whisper`).
     Whisper(Id, sim_core::whisper::Nudge, Id, bool),
     /// Only run past steps the player has actually seen.
@@ -712,6 +714,11 @@ pub struct Frame {
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
     pub(crate) whisper: WhisperView,
+    /// What is going wrong now that one more person could put right, with
+    /// who is near enough to be told, and the newest askings
+    /// (`sim_core::pointing`).
+    pub(crate) troubles: Vec<(sim_core::pointing::Trouble, Vec<sim_core::pointing::Near>)>,
+    pub(crate) pointed: Vec<sim_core::pointing::Asked>,
     pub(crate) fishing: FishingView,
     pub(crate) range: RangeView,
     pub(crate) stove: StoveView,
@@ -2023,6 +2030,15 @@ impl Frame {
                     skipping: false,
                 }
             },
+            troubles: s
+                .troubles()
+                .into_iter()
+                .map(|t| {
+                    let near = s.within_call(t.fix);
+                    (t, near)
+                })
+                .collect(),
+            pointed: s.pointed().iter().rev().take(4).rev().cloned().collect(),
             whisper: WhisperView {
                 watching: None,
                 choices: s.whisper_choices(selected),
@@ -2372,6 +2388,9 @@ impl Feed {
                                         w.skip_walk = true;
                                         speed = w.speed(&sim);
                                     }
+                                }
+                                Cmd::PointOut(fix, who) => {
+                                    let _ = sim.point_out(fix, who);
                                 }
                                 Cmd::EndWhisper(id) => {
                                     if story.is_some_and(|w| w.serial == id) {

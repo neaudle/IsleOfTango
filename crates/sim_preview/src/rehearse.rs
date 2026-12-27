@@ -94,6 +94,13 @@ pub struct Rehearsal {
     /// Look at an armful of shopping going down instead (`spill=2.5`
     /// holds every spill that many seconds in; see `spill`).
     pub spill: bool,
+    /// Look at a trouble being pointed out instead (`point=0` opens the
+    /// card for the trouble nearest the aim; `point=2` points it out to
+    /// the second person on the card and photographs their answer, with
+    /// the trouble beyond them).
+    pub point: Option<usize>,
+    /// The asking sent, and how many answers there were before it.
+    asked: Option<u32>,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -129,6 +136,8 @@ impl Default for Rehearsal {
             quiet: false,
             haul: false,
             spill: false,
+            point: None,
+            asked: None,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -186,6 +195,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 r.spill = true;
                 r.quiet = true;
             }
+            "point" => r.point = Some(number()? as usize),
             // The pitch this many seconds past the minute, and nothing else staged.
             "pitch" => {
                 crate::field_game::ahead(number()?);
@@ -260,6 +270,7 @@ pub fn frame(
     figures: Query<(&Figure, &GlobalTransform)>,
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
+    mut watch: ResMut<crate::observer::Watch>,
 ) {
     if r.shed > 0 {
         if r.held < r.settle {
@@ -346,6 +357,73 @@ pub fn frame(
     }
     r.waited += 1;
     if r.waited < 12 {
+        return;
+    }
+    if let Some(nth) = r.point {
+        let spot = |t: &sim_core::pointing::Trouble| match (t.fix, t.who) {
+            (sim_core::pointing::Fix::Rope, Some(who)) => crate::location(&feed, who),
+            _ => crate::scene::world(t.at),
+        };
+        let aim = view.aim;
+        if let Some(before) = r.asked {
+            // The answer has come back: stand behind the one asked, with
+            // what they were shown beyond them.
+            let Some(a) = feed.view.pointed.last().filter(|a| a.serial > before) else { return };
+            let d = &feed.data;
+            let event = feed.view.events.iter().find(|e| e.id == a.event);
+            let report = format!(
+                "asked {} -> {:?}; {} {:?}",
+                d.people[a.whom].name,
+                a.answer,
+                event.map_or("", |e| e.detail.as_str()),
+                a.said.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()
+            );
+            println!("rehearsal: {report}");
+            let old = std::fs::read_to_string("rehearse.log").unwrap_or_default();
+            let _ = std::fs::write("rehearse.log", format!("{old}\n{report}"));
+            // The shot is the one the player gets: the film's own.
+            r.pair = Some((usize::MAX, usize::MAX));
+            if !r.ui {
+                commands.insert_resource(crate::free_camera::GameOnly);
+            }
+            return;
+        }
+        let nearest = feed
+            .view
+            .troubles
+            .iter()
+            .min_by(|a, b| spot(&a.0).xz().distance(aim.xz()).total_cmp(&spot(&b.0).xz().distance(aim.xz())));
+        let Some((t, near)) = nearest else {
+            if r.waited > 400 {
+                eprintln!("rehearsal: nothing is going wrong at minute {}", feed.view.minute);
+                exit.write(AppExit::error());
+            }
+            return;
+        };
+        let at = spot(t);
+        let d = &feed.data;
+        let report = format!(
+            "{} at x {:.1} z {:.1} | {} | near: {:?}",
+            t.title,
+            at.x,
+            at.z,
+            t.hint,
+            near.iter().map(|n| (d.people[n.who].name.as_str(), n.metres, n.hint.as_str())).collect::<Vec<_>>()
+        );
+        println!("rehearsal: {report}");
+        let _ = std::fs::write("rehearse.log", report);
+        r.away = at;
+        match nth.checked_sub(1).and_then(|k| near.get(k)) {
+            Some(n) => {
+                r.asked = Some(feed.view.pointed.last().map_or(0, |a| a.serial));
+                crate::panel::pointing::choose(&mut view, &feed, &mut watch, t.fix, n.who);
+            }
+            None => {
+                view.pointing = Some(t.fix);
+                crate::panel::focus(&mut view, at, 34.);
+                r.pair = Some((usize::MAX, usize::MAX));
+            }
+        }
         return;
     }
     if r.spill {

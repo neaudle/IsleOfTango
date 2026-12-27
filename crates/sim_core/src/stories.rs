@@ -2513,6 +2513,8 @@ impl Stories {
         rows.extend(sim.spill_told(&needle));
         // So is a wish that came true (`wishes.rs`).
         rows.extend(sim.wish_told(&needle));
+        // And a trouble the visitor pointed out to somebody (`pointing.rs`).
+        rows.extend(sim.pointing_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).
         rows.extend(sim.legend_told(&needle));
         // And a house breaker that went, with what was on it (`cords.rs`).

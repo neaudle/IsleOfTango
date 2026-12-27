@@ -144,6 +144,7 @@ pub mod trek;
 mod visits;
 pub mod welcome;
 pub mod whisper;
+pub mod pointing;
 pub mod wishes;
 pub mod legends;
 mod road_rides;
@@ -439,6 +440,7 @@ impl Sim {
             self.update_table_game();
             self.update_field_game();
             self.update_tug();
+            self.update_pointing();
             self.update_ring();
             self.update_range();
             self.update_cups();

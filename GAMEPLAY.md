@@ -254,6 +254,18 @@ People leave things on a bot they have to do with. The third plate it brings som
 
 While you are driving your own bot, a stuck bot that nobody has come for yet can be knocked loose: drive up against it. Its plate then goes on to whoever was waiting.
 
+### Pointing something out
+
+Small things go wrong all day and mostly put themselves right: a kitchen's bot sticks in a rut with somebody's dinner going cold under its lid until a passer-by happens to notice, and a rope laid out on the green waits for a second pair of hands that may never come. Your own bot, left working alone, sticks the same way.
+
+When one of these has gone on for a few minutes and somebody is near enough to be told, the lit button under the picture names it: **Biscuit is stuck by the Market walk**, **Rika is waiting by a rope on the green**. Press it and the view goes there and the island holds still. A card beside the trouble says what it is costing and lists up to four people within call, nearest first, each with the one thing worth knowing about them: *Cooked what is under the lid.* *Has pushed Biscuit out three times already.* *A friend of Rika.* *Cannot stand tug of war.* *Never walks past anything; on the way to the Hall yard.*
+
+Pick one and the island runs again with the camera on them. Their answer is their own. They may go: whoever goes to a bot pushes it free exactly as a passer-by would, and whoever goes to the rope walks to the green and takes the other end. They may not, and say why: a cold, an empty stomach, a shift, a quarrel with whoever is waiting, a bot they have rescued once too often. Now and then someone who will not go shouts for a friend who does. What they said and what came of it stay under their feet for a few minutes. Nobody can be asked twice about the same thing, and someone who keeps having things pointed out to them gets short with it for the rest of the day.
+
+**Leave it be** is a choice too. The island goes on and the trouble ends the way it would have: somebody notices in the end, or the plate arrives cold and its eater says so, or the rope is coiled up and carried home.
+
+Each trouble you pointed out is kept in the **Chronicle** under **Pointed out**, with everyone who was asked and what each of them said.
+
 ### Watching a whisper
 
 In **Now**, tick **Follow and pause at each turn** before choosing a suggestion. The camera moves in for the first reaction. If the resident takes the idea to heart, choose **Watch what happens**. The whole island runs quickly while they’re busy, then slows for the walk. **Skip walk** speeds up the rest of the trip. Time pauses at each development, even if the person they wanted to see just left.

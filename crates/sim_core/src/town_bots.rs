@@ -935,7 +935,7 @@ impl Sim {
 
     /// Someone has seen the stuck bot and is walking over. What they do and
     /// say is settled here; the bot is on its way again `PUSH` minutes on.
-    fn bot_found(&mut self, k: usize, who: Id) {
+    pub(super) fn bot_found(&mut self, k: usize, who: Id) {
         let now = self.s.clock.now;
         let d = &self.s.data;
         let bot = &self.s.town_bots[k];

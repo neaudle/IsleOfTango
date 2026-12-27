@@ -1258,6 +1258,10 @@ pub struct State {
     /// What the observer has whispered, and what came of it.
     #[serde(default)]
     pub whispers: crate::whisper::Whispers,
+    /// Troubles the visitor pointed out to somebody, and their answers
+    /// (`pointing.rs`).
+    #[serde(default, skip_serializing_if = "crate::pointing::Pointing::is_empty")]
+    pub(super) pointing: crate::pointing::Pointing,
     /// The pots on the communal tables (`kitchen.rs`).
     #[serde(default)]
     pub kitchen: crate::kitchen::Kitchens,
