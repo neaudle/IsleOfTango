@@ -79,6 +79,7 @@ mod bot_pile;
 pub use bot_pile::PILE;
 mod bot_finds;
 pub use bot_finds::{Finds, Haul, Hearsay, HOP};
+pub mod wiki;
 mod bot_jump;
 pub use bot_jump::{Jump, Landing};
 mod bot_shed;
@@ -495,6 +496,7 @@ impl Sim {
             if self.s.clock.now == larder_tick {
                 self.age_larders();
                 self.mark_habits();
+                self.sign_tins();
             }
             if self.s.clock.now == gale_tick {
                 self.gale_hits_ridge();

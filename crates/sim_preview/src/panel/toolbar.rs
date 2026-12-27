@@ -152,6 +152,7 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
     ).clicked() {
         watch.play_stories(v, feed);
     }
+    crate::wiki::rail(ui, v, feed);
     let count = watch.marks.len() + watch.rooms.len();
     if count > 0 && icons::rail_button(
         ui, None, None, &format!("★ {count}"), "Pinned people and places", watch.list_open, true, None,
@@ -207,7 +208,7 @@ fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_cam
 fn gap(ui: &mut egui::Ui) {
     // Space alone parts the groups: no rule to catch the eye.
     let roomy = ui.ctx().content_rect().height() >= 800.;
-    ui.allocate_exact_size(egui::vec2(icons::RAIL, if roomy { 11. } else { 5. }), egui::Sense::hover());
+    ui.allocate_exact_size(egui::vec2(icons::RAIL, if roomy { 11. } else { 3. }), egui::Sense::hover());
 }
 
 /// The control rail down the left edge: large pictograms, top to bottom
