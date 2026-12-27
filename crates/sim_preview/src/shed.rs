@@ -84,39 +84,6 @@ pub fn of(room: usize) -> Option<Shed> {
     SHEDS.read().unwrap().iter().copied().find(|s| s.room == room)
 }
 
-/// How far an eye can stand off from `from` along `dir`, up to `want`,
-/// before a shed's walls come between: outside one, short of where the
-/// line goes in; inside one, short of where it comes out.
-pub fn room_along(from: Vec3, dir: Vec3, want: f32) -> f32 {
-    let mut free = want;
-    for shed in SHEDS.read().unwrap().iter() {
-        if shed.at.distance_squared(from) > (want + 4.) * (want + 4.) || (shed.at.y - from.y).abs() > 3. {
-            continue;
-        }
-        let back = shed.turn.inverse();
-        let (p, d) = ((back * (from - shed.at)).xz(), (back * dir).xz());
-        let half = Vec2::new(ACROSS / 2., DEEP / 2.);
-        // Where the line crosses the slab between each pair of walls.
-        let (mut enter, mut exit) = (f32::MIN, f32::MAX);
-        for k in 0..2 {
-            if d[k].abs() < 1e-5 {
-                if p[k].abs() > half[k] {
-                    enter = f32::MAX;
-                }
-                continue;
-            }
-            let (a, b) = ((-half[k] - p[k]) / d[k], (half[k] - p[k]) / d[k]);
-            enter = enter.max(a.min(b));
-            exit = exit.min(a.max(b));
-        }
-        if enter > exit || exit < 0. {
-            continue;
-        }
-        free = free.min(if enter <= 0. { exit - 0.35 } else { enter - 0.25 });
-    }
-    free
-}
-
 /// Gaps this session has made that the island has not shown yet.
 pub fn fresh() -> Vec<(usize, u8, i16)> {
     FRESH.read().unwrap().iter().map(|f| (f.0, f.1, f.2)).collect()

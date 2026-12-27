@@ -1,17 +1,11 @@
-//! The view from behind the bot, low and near enough to see the machine
-//! work. It trails the turn, comes in close rather
-//! than look at the back of a truck or a wall, looks over the head of anyone
-//! standing behind, and while the bot stands still swings round once
-//! to whoever is speaking to it so the player sees who it was. Driving
-//! always has the view behind the bot.
+//! Keep a steady distance through gates and under awnings. The scenery
+//! between the eye and the cooler gives way while the driver steers.
 use super::*;
 use std::f32::consts::{PI, TAU};
 
 /// How far back and how high the eye rides with nothing in the way.
 const BACK: f32 = 2.7;
 const UP: f32 = 1.65;
-/// The closest the eye comes, looking down over the lid.
-const NEAR: f32 = 1.3;
 /// A speaker this near is worth turning to.
 const HEARD: f32 = 16.;
 /// How long the view stays on someone who spoke before it comes back.
@@ -24,14 +18,9 @@ pub(super) struct Chase {
     /// How far the view has turned to a speaker, 0 to 1.
     glance: f32,
     live: bool,
-    /// How far back the eye would like to be, and whom it is turning to.
-    want: f32,
     speaker: Option<Vec3>,
-    /// Extra height, to see over a cart or a stack of crates.
     lift: f32,
-    /// The nearest clear seat among the scenery, measured on the drawn
-    /// meshes: how far back and how much higher.
-    scene: Option<(f32, f32)>,
+    looking: bool,
     /// Seconds since the player last steered, whom the view last turned
     /// to and for how long it has been on them.
     idle: f32,
@@ -41,43 +30,15 @@ pub(super) struct Chase {
     pub(super) look: Vec2,
 }
 
-/// Seats to try when the usual one is hidden, as a share of the distance
-/// and metres of extra height: over it first, then nearer.
-const SEATS: [(f32, f32); 6] = [(1., 0.), (1., 1.3), (1., 2.6), (0.7, 0.7), (0.5, 0.5), (0.36, 0.)];
-
 fn wrap(a: f32) -> f32 {
     (a + PI).rem_euclid(TAU) - PI
-}
-
-/// Where along `a` to `b` a ground box is entered, in metres from `a`.
-fn enters(f: &scene::Footprint, a: Vec3, b: Vec3, margin: f32) -> Option<f32> {
-    let turn = Quat::from_rotation_y(-f.yaw);
-    let p = (turn * (a - f.centre)).xz();
-    let d = (turn * (b - a)).xz();
-    let half = f.half + Vec2::splat(margin);
-    if p.abs().cmple(half).all() {
-        // Already inside: the bot is leaning on it. Nothing to come round.
-        return None;
-    }
-    let (mut t0, mut t1) = (0_f32, 1_f32);
-    for (p, d, h) in [(p.x, d.x, half.x), (p.y, d.y, half.y)] {
-        if d.abs() < 1e-6 {
-            if p.abs() > h {
-                return None;
-            }
-            continue;
-        }
-        let (near, far) = ((-h - p) / d, (h - p) / d);
-        t0 = t0.max(near.min(far));
-        t1 = t1.min(near.max(far));
-    }
-    (t0 <= t1).then(|| t0 * (b - a).xz().length())
 }
 
 impl Rover {
     /// Alt and the mouse look round without moving the arm. Letting go
     /// swings the view back behind the bot.
     pub(super) fn cam_look(&mut self, by: Option<Vec2>, dt: f32) {
+        self.cam.looking = by.is_some();
         let look = &mut self.cam.look;
         match by {
             Some(by) => {
@@ -124,25 +85,6 @@ impl Rover {
         }
     }
 
-    /// How much room there is behind the bot along `dir` before something
-    /// would stand between the eye and the bot.
-    fn room_behind(&self, dir: Vec3, want: f32) -> f32 {
-        let from = self.pos;
-        let to = self.pos + dir * want;
-        let mut free = want;
-        for f in &self.walls {
-            if f.centre.distance_squared(from) > 900. || (f.centre.y - from.y).abs() > 6. {
-                continue;
-            }
-            if let Some(at) = enters(f, from, to, 0.25) {
-                free = free.min(at - 0.2);
-            }
-        }
-        // A yard shed is in the way too, and inside one the eye stays in.
-        free = free.min(crate::shed::room_along(from, dir, want));
-        free.max(NEAR)
-    }
-
     /// Someone is standing between the bot and the eye `back` metres
     /// behind it along `dir`. A person is not a wall: the eye looks over
     /// their head instead of diving in on top of the lid.
@@ -168,10 +110,16 @@ impl Rover {
             Some(at) => (c.heard, c.looked) = (Some(at), 0.),
             None => c.heard = None,
         }
-        let speaker = speaker.filter(|_| c.idle > 0.7 && c.looked < LOOK);
+        // Looking around takes priority, even with the mouse held still.
+        if c.looking {
+            c.looked = LOOK;
+        }
+        let speaker = speaker.filter(|_| c.idle > 0.7 && c.looked < LOOK && c.look.length() < 0.02);
         let ease = |rate: f32| 1. - (-rate * dt).exp();
         let mut want_yaw = self.yaw;
-        let mut want_back = BACK;
+        // Allow more road in the frame at speed, without changing seats
+        // when crossing a building footprint or braking at the door.
+        let mut want_back = BACK + 0.85 * (self.speed.abs() / 9.).min(1.);
         if let Some(at) = speaker {
             let to = (at - self.pos).with_y(0.);
             // Off to one side, so the bot does not hide who it is facing.
@@ -189,28 +137,18 @@ impl Rover {
         c.yaw += wrap(want_yaw - c.yaw) * ease(if speaker.is_some() { 3. } else { 4.5 });
         let yaw = c.yaw + c.look.x;
         let behind = Quat::from_rotation_y(yaw) * Vec3::Z;
-        let (seat, lift) = self.cam.scene.unwrap_or((want_back, 0.));
-        let room = self.room_behind(behind, want_back).min(seat);
-        let over = if self.someone_behind(behind, room) { 0.9 } else { 0. };
+        let over = if self.someone_behind(behind, want_back) { 0.9 } else { 0. };
         let c = &mut self.cam;
-        c.want = want_back;
-        c.speaker = speaker;
-        if !c.live || room < c.back {
-            // Coming in is immediate: never a frame of the back of a truck.
-            c.back = room;
-        } else {
-            c.back += (room - c.back).min(dt * 2.5);
+        // Keep the last face as an aim point through the return swing.
+        // Dropping it on the first steering frame snaps the optical axis.
+        if speaker.is_some() || c.glance == 0. {
+            c.speaker = speaker;
         }
-        let wanted = lift.max(over);
-        c.lift = if !c.live {
-            wanted
-        } else if lift > c.lift {
-            lift
-        } else if wanted > c.lift {
-            c.lift + (wanted - c.lift).min(dt * 3.)
-        } else {
-            c.lift - (c.lift - wanted).min(dt * 1.8)
-        };
+        if !c.live {
+            c.back = BACK;
+        }
+        c.back += ((want_back - c.back) * ease(4.)).clamp(-dt * 3., dt * 3.);
+        c.lift += (over - c.lift) * ease(if over > c.lift { 6. } else { 3. });
         c.live = true;
         self.chase_pose(feed, self.cam.back, self.cam.lift)
     }
@@ -220,11 +158,7 @@ impl Rover {
         let c = &self.cam;
         let behind = Quat::from_rotation_y(c.yaw + c.look.x) * Vec3::Z;
         let glance = c.glance * c.glance * (3. - 2. * c.glance);
-        // Shorter means steeper, until it is looking down over the lid.
-        // Squeezed in, it stays low enough to see the way ahead.
-        let rise = UP + lift + c.look.y * 2.2 + (BACK - back).max(0.) * 0.3 + (back - BACK).max(0.) * 0.35;
-        // Close in, the bot itself stays in the picture.
-        let glance = glance * ((back - NEAR) / (BACK - NEAR)).clamp(0., 1.);
+        let rise = UP + lift + c.look.y * 2.2 + (back - BACK) * 0.55;
         let eye = self.pos + behind * back + Vec3::Y * rise;
         let eye = eye.with_y(eye.y.max(ground(feed, eye).y + 0.5));
         let mut look = self.pos - behind * 1.7 + Vec3::Y * 0.5;
@@ -236,84 +170,8 @@ impl Rover {
     }
 }
 
-/// Sheds, canopies, stacked crates and parked carts are only known as what
-/// is drawn. Measure the line from the lid to where the eye would like to
-/// be against those meshes, and come in this very frame if one is across it.
-#[allow(clippy::type_complexity)]
-pub fn sight(
-    mut v: ResMut<crate::View>,
-    feed: Res<Feed>,
-    assets: Option<Res<Assets<Mesh>>>,
-    meshes: Query<
-        (&GlobalTransform, &bevy::camera::primitives::Aabb, &InheritedVisibility, &Mesh3d),
-        (
-            Without<Part>,
-            Without<terrain::Ground>,
-            Without<scene::Base>,
-            Without<bevy::mesh::skinning::SkinnedMesh>,
-        ),
-    >,
-    mut camera: Single<&mut Transform, With<crate::scene::MainCam>>,
-) {
-    let r = &mut v.rover;
-    let behind_the_bot = !r.cockpit || r.lift.is_some();
-    if !r.active || !r.cam.live || !behind_the_bot {
-        r.cam.scene = None;
-        return;
-    }
-    let from = r.pos + Vec3::Y * 0.8;
-    let want = r.cam.want;
-    // Whatever is near enough to matter, gathered once for every seat.
-    let near: Vec<_> = meshes
-        .iter()
-        .filter(|(pose, bounds, shown, _)| {
-            let (scale, _, _) = pose.to_scale_rotation_translation();
-            let half = Vec3::from(bounds.half_extents) * scale.abs();
-            let centre = pose.transform_point(bounds.center.into());
-            // Not posts and wires too thin to hide anything, nor the
-            // island-wide sheets (shore lines, tracks) that enclose the bot.
-            // Nor anything that lies lower than the lid: a kerb, a road
-            // bed or a tussock hides nothing from an eye above it.
-            shown.get()
-                && centre.y + half.y > from.y - 0.1
-                && centre.distance(from) < want + 6. + half.length()
-                && (0.3..60.).contains(&half.max_element())
-        })
-        .collect();
-    let hidden = |to: Vec3| {
-        let Ok((dir, length)) = Dir3::new_and_length(to - from) else { return false };
-        let ray = Ray3d::new(from, dir);
-        near.iter().any(|(pose, bounds, _, mesh)| {
-            // Only real faces count: bounds alone would make the sky and
-            // the sea, which enclose the bot, hide it from everywhere.
-            let Some(mesh) = assets.as_ref().and_then(|a| a.get(&mesh.0)) else { return false };
-            crate::scene_pick::mesh_distance(ray, pose, bounds, Some(mesh)).is_some_and(|t| t < length + 0.3)
-        })
-    };
-    let seat = SEATS
-        .into_iter()
-        .map(|(share, lift)| ((want * share).max(NEAR), lift))
-        .find(|&(back, lift)| !hidden(r.chase_pose(&feed, back, lift).translation))
-        .unwrap_or((NEAR, 0.));
-    r.cam.scene = (seat != (want, 0.)).then_some(seat);
-    if seat.0 < r.cam.back || seat.1 > r.cam.lift {
-        r.cam.back = r.cam.back.min(seat.0);
-        r.cam.lift = r.cam.lift.max(seat.1);
-        **camera = r.chase_pose(&feed, r.cam.back, r.cam.lift);
-    }
-}
-
-#[test]
-fn a_box_behind_the_bot_brings_the_eye_in() {
-    let wall = scene::Footprint { centre: Vec3::new(0., 0., 3.), yaw: 0.4, half: Vec2::new(4., 0.5) };
-    let hit = enters(&wall, Vec3::ZERO, Vec3::Z * BACK, 0.).unwrap();
-    assert!(hit > 2. && hit < 3., "{hit}");
-    assert!(enters(&wall, Vec3::ZERO, Vec3::NEG_Z * BACK, 0.).is_none());
-    assert!(enters(&wall, Vec3::ZERO, Vec3::X * BACK, 0.).is_none());
-    // Leaning on it: the view stays where it is instead of jumping through.
-    assert!(enters(&wall, wall.centre, Vec3::ZERO, 0.).is_none());
-    assert!((wrap(3. * PI + 0.25) - (PI + 0.25 - TAU)).abs() < 1e-4);
-}
+mod sight;
+pub use sight::sight;
 
 #[test]
 #[ignore = "full island"]
@@ -350,6 +208,36 @@ fn first_view() {
             assert!(seen(camera, r.pos + Vec3::Y * 0.5));
             assert!(r.whereabouts(&feed, who).contains(" m "));
         }
+        // Reverse off the pad, brake, look sideways while parked, then
+        // steer out again. No furniture can shorten the boom mid-turn.
+        let start = r.pos;
+        let mut furthest = 0_f32;
+        for (key, frames) in [
+            (Some(KeyCode::KeyS), 60),
+            (Some(KeyCode::Space), 36),
+            (None, 60),
+            (Some(KeyCode::KeyW), 90),
+        ] {
+            let mut input = ButtonInput::default();
+            if let Some(key) = key {
+                input.press(key);
+            }
+            for frame in 0..frames {
+                if key.is_none() {
+                    r.point(None, false, false, true, if frame < 20 { Vec2::X * 12. } else { Vec2::ZERO });
+                }
+                let before = r.cam.back;
+                let camera = r.frame(&feed, &input, 1. / 60.);
+                furthest = furthest.max(start.distance(r.pos));
+                assert!((r.cam.back - before).abs() < 0.051);
+                assert!(seen(camera, r.pos + Vec3::Y * 0.6));
+            }
+            if key.is_none() {
+                assert!(r.cam.look.x.abs() > 1.3 && r.cam.speaker.is_none());
+            }
+        }
+        assert!(furthest > 0.2, "bot never moved off the pad");
+        assert!(wrap(r.cam.yaw - r.yaw).abs() < 0.1 && r.cam.look.length() < 0.01);
         // The bot's own lens is one key away, and so is the way back.
         let mut keys = ButtonInput::default();
         keys.press(KeyCode::KeyV);
