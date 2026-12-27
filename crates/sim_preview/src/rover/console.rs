@@ -227,8 +227,8 @@ impl Rover {
         let part = kit.charge as f32 / kit.cell().max(1) as f32;
         let (dial, _) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
         crate::console::gauge(
-            ui, egui::Id::new("rover speed"), dial, self.speed.abs() * 3.6 / 60., None,
-            if self.slipping { 1. } else { 0. }, 7, "km/h",
+            ui, egui::Id::new("rover speed"), dial, self.velocity().length() * 3.6 / 60., None,
+            if self.slipping { 1. } else { self.bumps.push.length().min(1.) }, 7, "km/h",
         );
         let (dial, response) = ui.allocate_exact_size(vec2(54., 54.), egui::Sense::hover());
         crate::console::gauge(ui, egui::Id::new("rover cell"), dial, part, Some((0., 0.2)), 0., 5, "cell");

@@ -75,7 +75,7 @@ impl Rover {
             && self.hand.idle()
             && self.lift.is_none()
             && !self.pile_working()
-            && self.speed.abs() < 0.5
+            && self.velocity().length() < 0.5
     }
 
     /// Whether another bag could go on top here and now.
@@ -109,11 +109,11 @@ impl Rover {
         if let Some(i) = self.pile_can_pick(feed) {
             let b = self.pile.fallen.remove(i);
             self.pile.back = Some((b.p, b.rot, 0.));
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             true
         } else if self.pile_can_take(feed) {
             self.pile.lift = Some(0.);
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             true
         } else {
             false
@@ -216,7 +216,7 @@ impl Rover {
 
     /// A knock that tips the tray's own bag out takes the pile with it.
     pub(super) fn pile_dump(&mut self, feed: &Feed, out: Vec3) {
-        let v = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
+        let v = self.velocity();
         self.pile_shed(feed, 0, v * 0.5, out * 1.2 + Vec3::Y * 1.2);
     }
 
@@ -294,7 +294,7 @@ impl Rover {
 
     /// The bags aboard, each a block on the one below.
     fn pile_ride(&mut self, feed: &Feed, dt: f32) {
-        let now = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed + self.bumps.push;
+        let now = self.velocity();
         let last = self.pile.last.replace(now).unwrap_or(now);
         let n = self.pile_up(feed);
         if n == 0 || dt <= 0. {
@@ -349,7 +349,7 @@ impl Rover {
         if dt <= 0. || self.pile.fallen.is_empty() {
             return;
         }
-        let drive = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
+        let drive = self.velocity();
         let steps = (dt * 120.).ceil().max(1.) as usize;
         let h = dt / steps as f32;
         let mut bags = std::mem::take(&mut self.pile.fallen);

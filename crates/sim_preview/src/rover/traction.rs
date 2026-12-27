@@ -42,7 +42,7 @@ pub(super) struct Springs {
     /// The plane a frame ago (pitch, roll, height) and how fast it moved.
     ground: Option<(Vec3, Vec3)>,
     /// Where the bot was a frame ago, how it faced and how fast it went.
-    last: Option<(Vec3, f32, f32)>,
+    last: Option<(Vec3, f32, Vec3)>,
     /// How much further the right wheels have turned than the left.
     pub spin: f32,
     /// The whip aerial on the lid: how far its tip is thrown back and to
@@ -113,11 +113,8 @@ impl Rover {
         }
         let flying = self.flying();
         let ahead = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
-        let load = if feed.view.rover_loaded || feed.view.rover_meal.is_some() {
-            0.012 + 0.005 * f32::from(feed.view.rover_pile)
-        } else {
-            0.
-        };
+        let loads = self.loads(feed);
+        let load = 0.012 * loads.min(1.) + 0.005 * (loads - 1.).max(0.);
         let yaw = Quat::from_rotation_y(self.yaw);
         let height = |x, z| ground(feed, self.pos + yaw * Vec3::new(x, 0., z)).y;
         let (lf, rf) = (height(-TRACK, -AXLE), height(TRACK, -AXLE));
@@ -126,22 +123,24 @@ impl Rover {
         let (mut pick_up, mut side) = (0., 0.);
         match s.last {
             Some((was, faced, went)) if was.distance(self.pos) < 2. => {
-                let speed = (self.pos - was).with_y(0.).dot(ahead) / dt;
+                let speed = (self.pos - was).with_y(0.) / dt;
                 // Frame times are uneven: take the jitter out before
                 // calling a change of speed a shove.
                 let speed = went + (speed - went) * (1. - (-18. * dt).exp());
                 let turn = ((self.yaw - faced + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
                     - std::f32::consts::PI)
                     / dt;
-                pick_up = ((speed - went) / dt).clamp(-14., 14.);
-                side = (speed * turn).clamp(-12., 12.);
+                // A skid turns the nose before the load feels the turn.
+                let acceleration = (speed - went) / dt;
+                pick_up = acceleration.dot(ahead).clamp(-14., 14.);
+                side = acceleration.dot(yaw * Vec3::NEG_X).clamp(-12., 12.);
                 // Skid steer: the outside wheels go further round.
                 s.spin -= turn * TRACK / RADIUS * dt;
                 s.last = Some((self.pos, self.yaw, speed));
             }
             _ => {
                 // First sight of it, or it was carried: start at rest.
-                s.last = Some((self.pos, self.yaw, 0.));
+                s.last = Some((self.pos, self.yaw, Vec3::ZERO));
                 s.ground = None;
             }
         }
@@ -326,4 +325,150 @@ fn climb_by_claw() {
         r.frame(&feed, &step(KeyF), 0.05);
     }
     assert!((r.pos - start).length() < 0.45, "hauled through a wall");
+}
+
+/// Acceleration available at the contact patch, and the grade the motor
+/// can hold. The tyres spend the same grip on turning and on braking.
+#[derive(Default)]
+pub(super) struct Grip {
+    pub acceleration: f32,
+    pub grade: f32,
+}
+
+impl Grip {
+    pub fn new(kit: &sim_core::Kit, soft: bool, wet: bool, snow_drag: f32, load: f32) -> Self {
+        let h = kit.handling();
+        let mud = wet && soft;
+        let loss: f32 = if mud { 0.79 } else if wet { 0.49 } else { 0. };
+        // Even a shallow covering matters. A cleared road has no snow drag.
+        let loss = loss.max(((1. - snow_drag) * 3.).min(0.8));
+        let tread = if kit.has(sim_core::Fit::Knobbly) || kit.has(sim_core::Fit::Balloons) {
+            0.65
+        } else {
+            1.
+        };
+        let loss = loss * tread;
+        Self {
+            acceleration: (h.brake * (1. - loss) / (1. + load * knock::LOAD / knock::MASS)).max(2.),
+            grade: ((h.grade - load.min(1.) * 0.08 - (load - 1.).max(0.) * 0.02) * (1. - loss * 0.62)).max(0.07),
+        }
+    }
+
+    fn steer(&self, old: Vec3, heading: Vec3, target: f32, dt: f32) -> Vec3 {
+        let desired = heading * target;
+        let change = desired - old;
+        let budget = self.acceleration * dt;
+        if change.length_squared() <= budget * budget {
+            desired
+        } else {
+            old + change.normalize_or_zero() * budget
+        }
+    }
+}
+
+impl Rover {
+    pub(super) fn steer(&mut self, old: Vec3, wanted: f32, acceleration: f32, dt: f32) {
+        let along = old.dot(self.heading());
+        let target = along + (wanted - along).clamp(-acceleration * dt, acceleration * dt);
+        let velocity = self.grip.steer(old, self.heading(), target, dt);
+        self.set_velocity(velocity);
+        if self.bumps.push.length_squared() < 1e-10 {
+            self.bumps.push = Vec3::ZERO;
+        }
+    }
+}
+
+#[test]
+fn a_fast_turn_runs_wide_but_a_slow_one_bites() {
+    let kit = sim_core::Kit::default();
+    let mud = Grip::new(&kit, true, true, 1., 1.);
+    let gravel = Grip::new(&kit, false, true, 1., 1.);
+    let turn = Quat::from_rotation_y(0.05) * Vec3::NEG_Z;
+    let drive = |g: &Grip, speed| g.steer(Vec3::NEG_Z * speed, turn, speed, 0.05);
+    assert_eq!(drive(&mud, 2.), turn * 2.);
+    assert_eq!(drive(&gravel, 6.), turn * 6.);
+    assert!(drive(&mud, 6.).x.abs() < 0.2);
+    assert!(mud.grade < gravel.grade);
+    assert!(Grip::new(&kit, true, true, 1., 0.).grade > mud.grade);
+    assert!(Grip::new(&kit, false, false, 0.7, 1.).acceleration < gravel.acceleration);
+}
+
+#[test]
+#[ignore = "builds the island terrain"]
+fn brake_before_the_bend() {
+    let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
+    let station = sim.salt_stops()[0].station;
+    assert!(sim.rover_transfer(station, false));
+    let frame = crate::bridge::Frame::read_cached(&sim, 0, &mut Default::default());
+    let mut feed = Feed::from_sim(42, sim, 0);
+    feed.view = std::sync::Arc::new(frame);
+    let bed = crate::roadbed::RoadBed::lay(&feed, &|x, z| crate::terrain::surface(&feed.ground, x, z));
+    let _ = feed.roads.set(std::sync::Arc::new(bed));
+    let mut r = Rover::default();
+    r.start(&feed);
+    // A clear strip of open turf with room for the same approach and turn.
+    let start = (0..10000).map(|i| ground(&feed, r.pos + Vec3::new(
+        ((i % 100) - 50) as f32 * 5., 0., ((i / 100) - 50) as f32 * 5.,
+    ))).find(|&p| (0..=14).all(|j| [-3., 0., 3.].iter().all(|&x| {
+        let q = ground(&feed, p + Vec3::new(x, 0., -(j as f32)));
+        r.clear(q) && crate::roadbed::soft(&feed, q) && (q.y - p.y).abs() < 0.25
+    }))).expect("clear turf");
+    let mut drive = |wet, seconds: f32, steer| {
+        std::sync::Arc::get_mut(&mut feed.view).unwrap().weather.precip = wet;
+        let mut r = Rover::default();
+        r.start(&feed);
+        r.pos = start;
+        r.yaw = 0.;
+        let mut run = |keys: &str, frames: usize| {
+            for _ in 0..frames {
+                r.stage_drive(&feed, keys, 1. / 60.).unwrap();
+            }
+            (r.pos, r.velocity().length(), r.bumps.push.length())
+        };
+        let (at, speed, _) = run("W", (seconds * 60.) as usize);
+        let (_, _, slide) = run("WA", if steer { 36 } else { 0 });
+        let (stop, rest, _) = run("B", 150);
+        let distance = (stop - at).xz().length();
+        eprintln!("wet {wet} steer {steer} approach {speed:.2} m/s skid {slide:.2} m/s stop {distance:.2} m");
+        assert!(rest < 0.01);
+        (speed, slide, distance)
+    };
+    let dry = drive(false, 1.6, false);
+    let wet = drive(true, 1.6, false);
+    assert!((dry.0 - wet.0).abs() < 0.1 && wet.0 > 4.);
+    assert!(wet.2 > dry.2 * 2.);
+    let gentle = drive(true, 0.35, true);
+    let fast = drive(true, 1.6, true);
+    assert!(fast.1 > gentle.1 + 0.5);
+
+    // One way into the same yard. A brake point safe on dry ground
+    // throws the bag in the wet. Back off a few metres earlier.
+    let mut yard = |wet, brake_at| {
+        std::sync::Arc::get_mut(&mut feed.view).unwrap().weather.precip = wet;
+        let mut r = Rover::default();
+        r.start(&feed);
+        r.pos = start;
+        r.yaw = 0.;
+        r.walls.push(scene::Footprint {
+            centre: start + Vec3::NEG_Z * 6.,
+            yaw: 0.,
+            half: Vec2::new(2., 0.1),
+        });
+        let mut airborne = false;
+        let mut impact = false;
+        let mut braking = false;
+        for _ in 0..270 {
+            braking |= start.z - r.pos.z >= brake_at;
+            r.stage_drive(&feed, if braking { "B" } else { "W" }, 1. / 60.).unwrap();
+            airborne |= r.hand.fall.is_some();
+            impact |= r.blocked;
+        }
+        assert!(braking);
+        eprintln!("wet {wet} brake at {brake_at} m, moved {:.2} m, hit {impact}, bag flew {airborne}, landed on ground {}",
+            r.pos.distance(start), r.spill.is_some());
+        (impact, airborne)
+    };
+    assert_eq!(yard(false, 4.48), (false, false));
+    assert_eq!(yard(true, 2.2), (false, false));
+    assert_eq!(yard(true, 4.48), (true, true));
 }

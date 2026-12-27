@@ -140,7 +140,12 @@ impl Rover {
 
     /// The wrist, in the world.
     pub(super) fn claw(&self) -> Vec3 {
-        self.to_world(self.hand.tip)
+        // The suspension can settle again after the arm has hauled us.
+        // A planted jaw stays on the ground through that last body roll.
+        match self.hand.hold {
+            Some(Hold::Ground(anchor)) => anchor,
+            _ => self.to_world(self.hand.tip),
+        }
     }
 
     /// Where held, falling or just-delivered cargo is.
@@ -456,7 +461,7 @@ impl Rover {
             return;
         }
         let floor = ground(feed, world);
-        if world.y <= floor.y + 0.14 && self.speed.abs() < 1.5 && self.clear(floor) {
+        if world.y <= floor.y + 0.14 && self.velocity().length() < 1.5 && self.clear(floor) {
             self.hand.hold = Some(Hold::Ground(floor + Vec3::Y * 0.06));
         }
     }
@@ -475,7 +480,7 @@ impl Rover {
                 let forward = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
                 self.wheel -= step.dot(forward) / 0.19;
                 self.pos = next;
-                self.speed = 0.;
+                self.set_velocity(Vec3::ZERO);
                 self.slipping = false;
                 self.blocked = false;
             }

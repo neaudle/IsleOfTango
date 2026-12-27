@@ -32,11 +32,11 @@ impl Rover {
         f.rover_grounded.is_some()
             || f.rover_bench.is_some()
             || kit.fitting.is_some()
-            || kit.plugged && kit.charge < kit.cell() && self.speed.abs() < 0.5
+            || kit.plugged && kit.charge < kit.cell() && self.velocity().length() < 0.5
     }
 
     fn still(&self) -> bool {
-        self.speed.abs() < 0.5 && self.lift.is_none() && self.hand.idle()
+        self.velocity().length() < 0.5 && self.lift.is_none() && self.hand.idle()
     }
 
     pub(super) fn pace_wanted(&self, feed: &Feed) -> u32 {

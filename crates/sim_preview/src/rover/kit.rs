@@ -42,7 +42,7 @@ impl Rover {
 
     /// Stopped where it first loaded: the depot's lead and bench are in reach.
     pub(super) fn at_bay(&self) -> bool {
-        self.speed.abs() < 0.5 && self.bumps.home.is_some_and(|(home, _)| home.distance(self.pos) < 6.)
+        self.velocity().length() < 0.5 && self.bumps.home.is_some_and(|(home, _)| home.distance(self.pos) < 6.)
     }
 
     /// Tell the island how far the wheels have turned, ten metres at a time.

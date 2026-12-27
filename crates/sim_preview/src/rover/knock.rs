@@ -20,7 +20,7 @@ const WALL_DENT: f32 = 4.5;
 /// Above this the load leaves the tray.
 const SPILL: f32 = 4.;
 /// The bot's own weight, and a load's, in kilograms.
-const MASS: f32 = 45.;
+pub(super) const MASS: f32 = 45.;
 pub(super) const LOAD: f32 = 12.;
 /// How much of a knock's closing speed comes back as bounce.
 const BOUNCE: f32 = 0.25;
@@ -127,12 +127,21 @@ impl Rover {
         Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z
     }
 
-    fn velocity(&self) -> Vec3 {
+    /// Bags that have already slid off are still ours, but the wheels
+    /// no longer have to stop them. Count a bag in the claw just once.
+    pub(super) fn loads(&self, feed: &Feed) -> f32 {
+        let cargo = self.hand.carrying() || self.find_aboard(feed).is_some()
+            || (self.spill.is_none() && self.hand.fall.is_none()
+                && (feed.view.rover_loaded || feed.view.rover_meal.is_some()));
+        u8::from(cargo) as f32 + self.pile_up(feed) as f32
+    }
+
+    pub(super) fn velocity(&self) -> Vec3 {
         self.heading() * self.speed + self.bumps.push
     }
 
     /// Wheels keep what lies along them. The rest is a skid.
-    fn set_velocity(&mut self, v: Vec3) {
+    pub(super) fn set_velocity(&mut self, v: Vec3) {
         let v = v.with_y(0.);
         let fwd = self.heading();
         self.speed = v.dot(fwd);
@@ -185,7 +194,7 @@ impl Rover {
 
     /// A wall or a drop the wheels drove into.
     pub(super) fn wall(&mut self, feed: &Feed, step: Vec3) {
-        let hit = self.speed.abs();
+        let hit = self.velocity().length();
         let way = step.normalize_or_zero();
         let h = self.handling(feed);
         if hit > SPILL * h.spill {
@@ -193,19 +202,19 @@ impl Rover {
         }
         if hit > DENT {
             self.shake(-way, hit);
-            self.speed *= -0.25;
+            self.set_velocity(self.velocity() * -0.25);
             if hit > WALL_DENT * h.dent {
                 self.dent(feed, self.pos + way);
             }
         } else {
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
         }
     }
 
     /// Through a boarded wall (`mend`): the boards take half its way off,
     /// the body rocks, and what a wall would have cost it is still owed.
     pub(super) fn breach_blow(&mut self, feed: &Feed, way: Vec3) {
-        let hit = self.speed.abs();
+        let hit = self.velocity().length();
         let h = self.handling(feed);
         if hit > SPILL * h.spill {
             self.drop_load(feed, -way);
@@ -214,7 +223,7 @@ impl Rover {
         if hit > WALL_DENT * 1.15 * h.dent {
             self.dent(feed, self.pos + way);
         }
-        self.speed *= 0.5;
+        self.set_velocity(self.velocity() * 0.5);
     }
 
     /// Everything the bot can touch, once a frame while it is driving.
@@ -234,18 +243,8 @@ impl Rover {
         self.vehicles(feed, dt);
         self.people(feed, dt);
         self.bots(feed);
-        // The skid, and the body rocking on its springs.
-        let slide = self.bumps.push * dt;
-        if slide.length_squared() > 1e-8 {
-            let next = ground(feed, self.pos + slide);
-            if self.clear(next) && (next.y - self.pos.y).abs() < slide.length() * 1.15 + 0.02 {
-                self.pos = next;
-            } else {
-                self.bumps.push = Vec3::ZERO;
-            }
-        }
+        // The next drive step carries the full collision velocity.
         let b = &mut self.bumps;
-        b.push *= (-4.5 * dt).exp();
         self.yaw += b.spin * dt;
         b.spin *= (-6. * dt).exp();
         let steps = (dt * 200.).ceil().max(1.) as u32;
@@ -290,8 +289,7 @@ impl Rover {
     /// The island's own bots are bodies too: lighter than this one, thrown
     /// by it and, hit hard enough, put on their sides (`town_bots/body.rs`).
     fn bots(&mut self, feed: &Feed) {
-        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some();
-        let mine = MASS + if laden { LOAD } else { 0. };
+        let mine = MASS + LOAD * self.loads(feed);
         let Some(hit) = crate::town_bots::strike(feed, self.pos, self.velocity(), mine, BOT) else { return };
         if hit.closing > KNOCK {
             let h = self.handling(feed);
@@ -314,7 +312,7 @@ impl Rover {
         let seen = std::mem::take(&mut self.bumps.seen);
         let mut now = Vec::new();
         // A stiffer front (`hard` below 1) lands like a heavier bot.
-        let mine = (MASS + if feed.view.rover_loaded || feed.view.rover_meal.is_some() { LOAD } else { 0. }) / h.hard;
+        let mine = (MASS + LOAD * self.loads(feed)) / h.hard;
         for (i, person) in d.people.iter().enumerate() {
             let pose = &feed.view.poses[i];
             // A cheap test first: who is in a room far from here.
@@ -477,7 +475,7 @@ impl Rover {
         let f = &feed.view;
         f.rover_dents > 0
             && f.rover_bench.is_none()
-            && self.speed.abs() < 0.5
+            && self.velocity().length() < 0.5
             && self.bumps.home.is_some_and(|(home, _)| home.distance(self.pos) < 6.)
     }
 

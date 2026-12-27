@@ -49,7 +49,7 @@ impl Rover {
     /// What each key would do, with the lift and the claw lit in reach.
     pub(super) fn keys(&self, feed: &Feed) -> Vec<(&'static str, String, bool)> {
         let f = &feed.view;
-        let still = self.speed.abs() < 0.5;
+        let still = self.velocity().length() < 0.5;
         let reach = still && self.pos.distance(self.target(feed)) <= REACH && self.ready(feed);
         let serving = f.rover_meal.is_some() && self.spill.is_none();
         let _ = serving;

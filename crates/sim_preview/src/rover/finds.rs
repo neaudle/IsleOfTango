@@ -158,14 +158,14 @@ impl Rover {
 
     /// E: take the part beside the bot, or hand in the one aboard.
     pub(super) fn find_key(&mut self, feed: &Feed) -> bool {
-        if self.speed.abs() >= 0.5 || !self.hand.idle() || self.find_heaving() || self.flying() {
+        if self.velocity().length() >= 0.5 || !self.hand.idle() || self.find_heaving() || self.flying() {
             return false;
         }
         if let Some(fit) = self.find_aboard(feed) {
             if !self.at_bay() {
                 return false;
             }
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             let to = self.depot_pad + Vec3::Y * 0.3;
             self.finds.known = Some((fit, Place::Heaving(to, true, 0.), 0.));
             return true;
@@ -174,7 +174,7 @@ impl Rover {
             return false;
         }
         let Some((fit, at)) = self.find_reach(feed) else { return false };
-        self.speed = 0.;
+        self.set_velocity(Vec3::ZERO);
         self.finds.known = Some((fit, Place::Heaving(at, false, 0.), 0.));
         true
     }
@@ -269,7 +269,7 @@ impl Rover {
         let Some((fit, place, trust)) = self.finds.known else { return };
         let next = match place {
             Place::Heaving(at, home, t) => {
-                self.speed = 0.;
+                self.set_velocity(Vec3::ZERO);
                 let t = t + dt;
                 if t < HEAVE {
                     Some((Place::Heaving(at, home, t), 0.))
@@ -343,7 +343,7 @@ impl Rover {
 
     /// The line about a find, ahead of the salt.
     pub(super) fn find_instruction(&self, feed: &Feed) -> Option<String> {
-        let still = self.speed.abs() < 0.5;
+        let still = self.velocity().length() < 0.5;
         match self.finds.known {
             Some((fit, Place::Heaving(_, home, _), _)) => {
                 return Some(if home {
@@ -451,7 +451,7 @@ impl Rover {
 
     /// The key cap for E while a find is in reach or ready to hand in.
     pub(super) fn find_cap(&self, feed: &Feed) -> Option<String> {
-        if self.speed.abs() >= 0.5 || self.find_heaving() {
+        if self.velocity().length() >= 0.5 || self.find_heaving() {
             return None;
         }
         if let Some(fit) = self.find_aboard(feed) {
@@ -578,11 +578,18 @@ fn drive_to(r: &mut Rover, feed: &Feed, goal: Vec3, near: f32, limit: f32) -> Op
     let mut t = 0.;
     while t < limit {
         let delta = goal - r.pos;
-        if delta.xz().length() < near {
+        // Brake for the mark using the same stopping distance as the
+        // driver's approach cue. On wet turf the runout exceeds arm reach.
+        let runout = r.velocity().length_squared() / (2. * r.grip.acceleration.max(2.));
+        if delta.xz().length() < near.max(runout + 0.4) {
             for _ in 0..90 {
                 r.frame(feed, &press(Some(KeyCode::Space)), 1. / 60.);
             }
-            return Some(t);
+            if (goal - r.pos).xz().length() < near {
+                return Some(t);
+            }
+            t += 1.5;
+            continue;
         }
         let local = Quat::from_rotation_y(-r.yaw) * delta;
         let angle = local.x.atan2(-local.z);

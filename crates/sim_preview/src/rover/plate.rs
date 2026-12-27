@@ -188,7 +188,7 @@ impl Rover {
     /// The plate is open. What keeps the food on it is how the bot is
     /// driven: the tray's own speeding up, slowing, turning and tilting.
     pub(super) fn plate_ride(&mut self, feed: &Feed, dt: f32) {
-        let now = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed + self.bumps.push;
+        let now = self.velocity();
         let last = self.plate.last.replace(now).unwrap_or(now);
         for d in &mut self.plate.drops {
             match &mut d.lain {
