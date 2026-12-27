@@ -114,6 +114,16 @@ pub(super) fn natural(seed: u64, x: f64, y: f64) -> f64 {
 
 impl Ground {
     pub fn new(seed: u64, d: &Content) -> Self {
+        Self::build(seed, d, false)
+    }
+
+    /// The road survey predates the extra houses and their access streets.
+    /// Use the same foundations when rebuilding it from a populated save.
+    pub(crate) fn survey(seed: u64, d: &Content) -> Self {
+        Self::build(seed, d, true)
+    }
+
+    fn build(seed: u64, d: &Content, survey: bool) -> Self {
         let mut grid: BTreeMap<(i64, i64), Vec<Foundation>> = BTreeMap::new();
         let mut put = |f: Foundation| {
             let (cx, cy) = cell((f.a[0] + f.b[0]) / 2., (f.a[1] + f.b[1]) / 2.);
@@ -128,7 +138,8 @@ impl Ground {
             .iter()
             .enumerate()
             .filter(|(i, r)| {
-                (approach.is_none() || r.key != "light-tower")
+                (!survey || !r.key.contains("-home-"))
+                    && (approach.is_none() || r.key != "light-tower")
                     && (!matches!(r.portal, Portal::Trail | Portal::Sea) || centres.contains(i))
             })
             .map(|(_, r)| r)
@@ -179,7 +190,7 @@ impl Ground {
                 half: r.width.hypot(r.depth) / 2. + 6.,
             });
         }
-        for s in d.streets().iter().filter(|s| !s.trail) {
+        for s in d.streets().iter().filter(|s| !survey && !s.trail) {
             put(Foundation {
                 a: [s.a[0], s.a[1]],
                 b: [s.b[0], s.b[1]],

@@ -17,10 +17,11 @@
 //! cheapest point of the existing network, and a detour check adds shortcuts
 //! where the network makes travellers go the long way round, weighted by how
 //! many people would use the link. Finally the lattice's zig-zags are relaxed
-//! into curves wherever that keeps the road on land within its grade. The
-//! result is derived state, rebuilt identically on restore, so it adds nothing
-//! to a save and changes no resident's behaviour.
-use super::{Drainage, Pool, relief};
+//! into curves. A finer survey fits each leg to the ground between junctions.
+//! The resulting lines also set the routes and walking times to outposts.
+mod survey;
+use super::{Drainage, Pool, ground::Ground, relief};
+use rayon::prelude::*;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
@@ -468,7 +469,7 @@ fn demand(a: Kind, b: Kind) -> f64 {
 impl RoadNetwork {
     /// `places` are the settlements and landmarks to join, settlements first.
     /// `drainage` supplies the lakes the roads must go round.
-    pub fn new(seed: u64, places: &[(String, Kind, [f64; 2])], drainage: &Drainage) -> Self {
+    pub fn new(seed: u64, places: &[(String, Kind, [f64; 2])], drainage: &Drainage, ground: &Ground) -> Self {
         let mut field = Field::new(seed, drainage);
         let mut net = Self::default();
         let mut cells: Vec<Option<Cell>> = vec![];
@@ -546,7 +547,10 @@ impl RoadNetwork {
             }
         }
         net.shortcuts(&mut field, places, &cells);
-        net.relax(&field);
+        for p in net.sites.iter_mut().filter_map(|s| s.reached.as_mut()) {
+            p[2] = ground.height(p[0], p[1]).max(0.);
+        }
+        net.relax(&field, ground);
         net
     }
 
@@ -737,7 +741,7 @@ impl RoadNetwork {
 
     /// Relax the lattice's zig-zags into curves. A point only moves if the road
     /// stays on land within its grade; sites, junctions and bridges stay put.
-    fn relax(&mut self, field: &Field) {
+    fn relax(&mut self, field: &Field, ground: &Ground) {
         let mut fixed: BTreeSet<(i64, i64)> = self
             .sites
             .iter()
@@ -748,7 +752,7 @@ impl RoadNetwork {
             fixed.insert(key(r.points.last().unwrap()));
         }
         let land = |x: f64, y: f64| relief(field.seed, x, y) >= 1.;
-        for r in &mut self.routes {
+        self.routes.par_iter_mut().for_each(|r| {
             let limit = r.class.grade();
             let mut pinned: Vec<bool> = r.points.iter().map(|p| fixed.contains(&key(p))).collect();
             for &(a, b) in &r.bridges {
@@ -785,8 +789,9 @@ impl RoadNetwork {
                     }
                 }
             }
+            r.survey(field, ground, &pinned);
             r.measure();
-        }
+        });
     }
 
     /// Shortest way along the built roads between two named sites, as metres
@@ -928,7 +933,7 @@ mod tests {
         for seed in [4, 42] {
             let d = Drainage::new(seed, &data);
             assert!(d.pools().count() > 20, "seed {seed} has lakes to avoid");
-            let net = RoadNetwork::new(seed, &data.road_sites(), &d);
+            let net = RoadNetwork::new(seed, &data.road_sites(), &d, &Ground::survey(seed, &data));
             for r in &net.routes {
                 let wet = wet_metres(&r.points, &d);
                 assert!(
@@ -948,7 +953,7 @@ mod tests {
         let data = crate::Content::parse(crate::layout::village_toml()).unwrap();
         for seed in [1, 2, 3, 4, 5, 7, 42] {
             let d = Drainage::new(seed, &data);
-            let net = RoadNetwork::new(seed, &data.road_sites(), &d);
+            let net = RoadNetwork::new(seed, &data.road_sites(), &d, &Ground::survey(seed, &data));
             println!(
                 "seed {seed}: pools {} km {:.1} bridges {} unreached {}",
                 d.pools().count(),

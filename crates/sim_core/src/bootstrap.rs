@@ -213,7 +213,9 @@ impl Sim {
         let ((network, drainage), ground) = rayon::join(
             || {
                 let drainage = geography::Drainage::new(seed, &data);
-                let roads = geography::network::RoadNetwork::new(seed, &data.road_sites(), &drainage);
+                let roads = geography::network::RoadNetwork::new(
+                    seed, &data.road_sites(), &drainage, &geography::ground::Ground::survey(seed, &data),
+                );
                 (roads, drainage)
             },
             || geography::ground::Ground::new(seed, &data),

@@ -100,6 +100,7 @@ impl Sim {
                     s.seed,
                     &s.data.road_sites(),
                     &drainage,
+                    &geography::ground::Ground::survey(s.seed, &s.data),
                 );
                 (drainage, network)
             },
