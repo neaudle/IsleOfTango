@@ -583,6 +583,8 @@ pub enum Payload {
     },
     TableGame,
     FieldGame,
+    /// A bout, or an hour of them, in the rope by the Hall yard (`ring.rs`).
+    Ring,
     /// Something a resident had been after came true (`wishes.rs`).
     Wish,
     /// An Icon stood down for want of company, or somebody came and sat

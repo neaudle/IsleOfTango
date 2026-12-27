@@ -50,6 +50,10 @@ pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Wa
         focus(v, crate::field_game::pitch(&feed.data, game.room), 58.);
         v.inspect = false;
     }
+    if pursuit == Pursuit::Ring && let Some(ring) = feed.view.ring {
+        focus(v, crate::ring::middle(&feed.data, ring.room), 13.);
+        v.inspect = false;
+    }
 }
 
 fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
@@ -74,7 +78,7 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
             let _ = feed.input.try_send(Cmd::Rate(60));
         }
         // A match is played in real time: ten minutes of it is ten minutes.
-        Pursuit::FieldGame => {
+        Pursuit::FieldGame | Pursuit::Ring => {
             v.join = false;
             let _ = feed.input.try_send(Cmd::Rate(1));
         }
@@ -90,6 +94,7 @@ fn activity_icon(pursuit: Pursuit) -> Icon {
         Pursuit::Cups => Icon::Die,
         Pursuit::BoardGame => Icon::Grid,
         Pursuit::FieldGame => Icon::Ball,
+        Pursuit::Ring => Icon::Runner,
         Pursuit::Exercise => Icon::Runner,
         Pursuit::Conversation => Icon::Eye,
     }

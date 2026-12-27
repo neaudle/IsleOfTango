@@ -27,7 +27,11 @@ const SEARCH: usize = 600;
 /// Whether a resident in this pose is placed by the room's standing spots,
 /// rather than by a seat, a walk or a boat.
 pub fn stands(a: &Pose) -> bool {
-    a.act != Act::Travel && a.seat.is_none() && a.counter_joined.is_none() && a.voyage.is_none()
+    a.act != Act::Travel
+        && a.seat.is_none()
+        && a.counter_joined.is_none()
+        && a.voyage.is_none()
+        && !a.roped
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

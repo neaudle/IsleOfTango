@@ -77,6 +77,7 @@ impl Sim {
         self.leave_table_game(i);
         self.leave_field_game(i);
         self.leave_tug(i);
+        self.leave_ring(i);
         self.pause_tool_lesson(i);
         let d = if act == Work {
             let minutes = self.begin_tool_lesson(i, target).unwrap_or(d);
@@ -870,6 +871,9 @@ impl Sim {
             return;
         }
         if Self::tug_plan(&plan) && self.take_tug_plan(i, &plan) {
+            return;
+        }
+        if Self::ring_plan(&plan) && self.take_ring_plan(i, &plan) {
             return;
         }
         if plan

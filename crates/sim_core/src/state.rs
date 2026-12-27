@@ -1275,6 +1275,7 @@ pub struct State {
     pub(super) field_games: field_game::FieldGames,
     #[serde(default)]
     pub(super) tugs: tug::Tugs,
+    pub(super) rings: ring::Rings,
     #[serde(default)]
     pub(super) target_range: target_range::RangeState,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]

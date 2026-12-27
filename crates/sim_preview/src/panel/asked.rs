@@ -201,6 +201,7 @@ fn step(word: &str) -> Option<Step> {
             "cups" => Pursuit::Cups,
             "board" => Pursuit::BoardGame,
             "football" => Pursuit::FieldGame,
+            "rope" => Pursuit::Ring,
             "exercise" => Pursuit::Exercise,
             _ => return None,
         }),

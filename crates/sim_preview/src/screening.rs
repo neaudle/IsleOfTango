@@ -1146,6 +1146,15 @@ mod tests {
 
         screening.leave(&mut feed, &mut v, &mut watch);
         assert!(screening.showing().is_none() && feed.screened.is_none());
+        // A refresh keeps the old frame while the island is publishing, as
+        // a draw would, and takes the live one on the next.
+        for _ in 0..200 {
+            if feed.view.minute == minute {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            feed.refresh();
+        }
         assert_eq!(feed.view.minute, minute);
         assert_eq!((v.aim, v.span, v.follow, v.selected), before);
     }

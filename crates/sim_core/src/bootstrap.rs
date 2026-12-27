@@ -629,6 +629,7 @@ impl Sim {
                 target_range: Default::default(),
                 field_games: Default::default(),
                 tugs: Default::default(),
+                rings: Default::default(),
                 clinic: Default::default(),
                 transport: transport::Transport::stocked(),
                 surfaces: vec![],

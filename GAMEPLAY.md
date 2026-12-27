@@ -326,7 +326,7 @@ After a month, watch between five and nine in the evening. When a parent gets do
 
 ### Join in
 
-Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football or follow a run. Closing the activity panel or switching views hands control back.
+Open **Join in** from the rail or quick menu. If you’re already following someone with the panel closed, a play button appears by their feet when you can join. Pick someone fishing to play on the shore. Cooking, dice and target practice open in the side panel. You can also play or watch tic-tac-toe, watch football, watch the bouts at the rope or follow a run. Closing the activity panel or switching views hands control back.
 
 If nobody is ready, **Skip to play** or **Skip to watch** runs the island until the activity begins, for up to three days. The time that passes counts for everyone. Any speed command cancels the search.
 
@@ -359,6 +359,16 @@ On a dry evening, about once a day at most, someone lays a rope out on the grass
 It is first to two pulls, three at most. A pull is won by dragging the red rag past the chalk line on your side, or by having it on your side when time is called. Nobody's result is picked in advance: every puller is a weight balanced over their own feet who has to lean back on the rope to pull, so heavier, stronger and thick-tailed pullers and the bigger end tend to win, without it being certain. Hands slip, people are dragged off their feet, and when the rope goes slack the winners often sit down. Now and then a losing end lets go on purpose and gives up the pull to see the other end fall over.
 
 A label over the green shows the score and what is happening. The result appears in the news and Chronicle. Winning lifts the winners' mood, and people who pulled on the same end know each other a little better. Tug of war is watch-only.
+
+### The rope by the Hall yard
+
+On the grass beside the Hall yard there is a patch of beach sand with a circle of old hawser laid on it. At lunch, in free daytime hours or in the early evening (never after 19:00, in rain or in a gale), someone sure of themselves steps into it and looks round. If nobody takes them up within twenty minutes they give it up. It is for anyone of sixteen or more, though the dragons stay out of it. Two people with a score between them are likelier to walk over.
+
+Two go in at a time and the rest stand round. It is shoving and nothing else. You win by getting the other one over the rope or onto the sand. Each of them is a body with weight on two feet: leaning in pushes, feet have to step to stay under the lean, and someone whose feet cannot keep up goes down. The heavy and the strong shove better, the quick step out of the way, and a hard shove at someone who has just let go carries you past them and out. Getting tired makes all of it slower. A bout that nobody can settle in forty seconds ends with a paw raised.
+
+With two it is the best of three. With more, whoever wins stays in and meets whoever has waited longest, until everyone has had a couple of goes. Up to eight can be there. Winning lifts the winner, both go away tired and knowing each other a little better, a hand up from the sand adds trust, and some of a rivalry between the two is worked off.
+
+The line over the rope says who is in and what has just happened. **Join in** lists the rope while bouts are on; **Skip to watch** runs the island to the next one and **Watch** frames the rope in real time. You only watch: you cannot take a part in a bout. A gathering where someone could not be put out, was at last put out, or beat somebody much heavier is told in the Chronicle under **The rope**.
 
 ### Tic-tac-toe at the café
 
