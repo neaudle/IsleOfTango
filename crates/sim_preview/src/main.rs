@@ -35,6 +35,7 @@ mod goods;
 mod hand_objects;
 mod haul;
 mod spill;
+mod crowd;
 mod passing;
 mod hall_yard;
 mod hot_springs;
@@ -746,7 +747,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, passing::run, tumble::run).chain(),
+                    (spill::run, passing::run, crowd::run, tumble::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -1652,7 +1653,9 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = passing::pose(feed, i) {
         return pose;
     }
-    island_base(feed, i)
+    // Beside whoever was already standing there, or round whoever is in
+    // the way.
+    crowd::stand(feed, i, island_base(feed, i))
 }
 
 /// Where the island has someone, whatever is being played over it.
@@ -1898,12 +1901,28 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(claim) = a.activity_spot {
         let mut at = claim.at;
         if claim.kind == occupancy::ActivityKind::LegacyShore {
-            let edge = at.x - 600.;
-            while at.x > edge && feed.ground.kernel.height(at.x as f64, at.z as f64) > -0.3 {
-                at.x -= 2.;
-            }
-            at.x += 6.;
-            at = ground_walker(feed, at);
+            // The walk west to the water is the same every time it is
+            // asked, and it is asked several times a frame: kept by spot.
+            type Shores = std::collections::HashMap<(u64, i32, i32), Vec3>;
+            static SHORES: std::sync::Mutex<Option<Shores>> = std::sync::Mutex::new(None);
+            let key = (feed.seed, (at.x * 4.).round() as i32, (at.z * 4.).round() as i32);
+            let known = SHORES.lock().ok().and_then(|shores| shores.as_ref()?.get(&key).copied());
+            at = known.unwrap_or_else(|| {
+                let edge = at.x - 600.;
+                while at.x > edge && feed.ground.kernel.height(at.x as f64, at.z as f64) > -0.3 {
+                    at.x -= 2.;
+                }
+                at.x += 6.;
+                at = ground_walker(feed, at);
+                if let Ok(mut shores) = SHORES.lock() {
+                    let shores = shores.get_or_insert_with(Shores::new);
+                    if shores.len() > 512 {
+                        shores.clear();
+                    }
+                    shores.insert(key, at);
+                }
+                at
+            });
         } else if d.rooms[a.room].outdoor || d.rooms[a.room].building == "outside" {
             at = ground_walker(feed, at);
         }
