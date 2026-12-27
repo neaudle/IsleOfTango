@@ -6,6 +6,7 @@ mod ecosystem;
 pub(crate) use ecosystem::visit_town;
 mod map_labels;
 mod place;
+mod replay;
 mod reading;
 mod run_until;
 mod talk;
@@ -2436,6 +2437,7 @@ pub fn panel(
     whispered::scene(ctx, v, &feed, project, flight.active());
     crate::rod::bank(ctx, v, &feed, project);
     join::menu(ctx, v, &feed, &mut flight);
+    replay::show(ctx, &feed, v, project);
     let d = &feed.data;
     let f = &feed.view;
     // The quick menu takes the pointer and the keys while it is open.

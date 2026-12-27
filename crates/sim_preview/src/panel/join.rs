@@ -367,6 +367,9 @@ pub(super) fn read(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
                     }
                 }
             });
+            if *pursuit == Pursuit::FieldGame && let Some(tape) = &f.last_match {
+                replay::button(ui, tape);
+            }
             if people.is_empty() {
                 if *pursuit == Pursuit::BoardGame
                     && let Some(g) = f.table_game

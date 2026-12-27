@@ -7,6 +7,7 @@ use super::*;
 
 pub mod customs;
 pub mod play;
+pub mod tape;
 pub use customs::{Called, Change, Custom, Occasion};
 use play::{Happening, Legs, MINUTE, MOST, P2, Play};
 use std::fmt::Write;
@@ -114,6 +115,10 @@ pub(super) struct FieldGames {
     pub game: Option<FieldGame>,
     // One gathering per day, even if the players only manage a kick-about.
     fixture_day: Option<u64>,
+    #[serde(default)]
+    recording: tape::Tape,
+    #[serde(default, with = "tape")]
+    last_match: Option<std::sync::Arc<tape::Tape>>,
     // A win encourages a return. A loss makes the next fixture less inviting.
     form: BTreeMap<Id, (u64, i32)>,
     /// What Hill path has come to do after a match.
@@ -342,6 +347,7 @@ impl Sim {
         for (pick, &slot) in order.iter().enumerate() {
             sides[slot] = [0, 1, 1, 0][pick % 4];
         }
+        self.s.field_games.recording = tape::Tape::default();
         game.play.kick_off(sides);
         game.set_phase(now, FieldPhase::Play, MATCH);
         let names = |side: u8| {
@@ -441,8 +447,17 @@ impl Sim {
         if game.phase.running() {
             let due = (now - game.opened) as u32 * MINUTE;
             let mut seen = Vec::new();
+            let recording = &mut self.s.field_games.recording;
+            if game.phase == FieldPhase::Play && game.play.tick < due {
+                recording.minutes.push(game);
+            }
             while game.play.tick < due {
-                seen.extend(game.play.step());
+                if let Some(h) = game.play.step() {
+                    if game.phase == FieldPhase::Play && !matches!(h, Happening::Knock { .. }) {
+                        recording.highlights.push((game.play.tick, h));
+                    }
+                    seen.push(h);
+                }
             }
             // The wind for the minute to come. Set after stepping, so the
             // picture, which runs ahead from this state, steps the same minute.
@@ -571,6 +586,11 @@ impl Sim {
         let [gold, blue] = game.play.score;
         let (kind, line) = match phase {
             FieldPhase::Finished => {
+                let games = &mut self.s.field_games;
+                if !games.recording.minutes.is_empty() {
+                    games.recording.score = game.score();
+                    games.last_match = Some(std::mem::take(&mut games.recording).into());
+                }
                 // The afternoon belonged to whoever scored most, or kept most out.
                 let star = (0..MOST)
                     .filter(|&s| game.players[s].is_some())
@@ -748,6 +768,19 @@ mod tests {
                     .iter()
                     .filter(|e| e.system == OFFER && e.kind == "goal" && e.time >= kicked_off.unwrap())
                     .count();
+                let tape = sim.last_match().unwrap();
+                assert_eq!(tape.score, game.score());
+                let recorded = tape.highlights.iter()
+                    .filter(|(_, h)| matches!(h, Happening::Goal { .. }))
+                    .count();
+                assert_eq!(recorded, goals);
+                for &(tick, event) in &tape.highlights {
+                    let mut replay = tape.before(tick).play;
+                    while replay.tick + 1 < tick {
+                        replay.step();
+                    }
+                    assert_eq!(replay.step(), Some(event));
+                }
                 assert_eq!(goals, usize::from(game.play.score[0] + game.play.score[1]));
                 assert!(most >= FEWEST);
                 return;
