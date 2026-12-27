@@ -781,6 +781,7 @@ impl Sim {
         let cook = first(&cook_name).to_string();
         let cold = now >= meal.took + COLD;
         let rescue = self.s.town_bots[k].rescue;
+        let shunted = self.s.event(meal.event).is_some_and(|e| e.kind == "shunted the bot");
         let known = self.s.town_bots[k].friends.iter().find(|f| f.who == to).map_or(0, |f| f.fed);
         let roll = |n: usize| (draw(self.s.seed, to * 313 + k, now) % n as u64) as usize;
         let text = if !eats {
@@ -791,6 +792,12 @@ impl Sim {
                 format!("Looking for somebody, {bot}? I’ll take it off your hands."),
             ][roll(2)]
             .clone()
+        } else if shunted {
+            if cold {
+                format!("Cold right through. Good thing that little bot came along, {bot}. I’m starving.")
+            } else {
+                format!("Took two of you to get my {dish} here, {bot}? It’s still hot!")
+            }
         } else if meal.cook == to {
             format!("My own {dish}, {bot}? You’ve brought me my own cooking. Go on, then.")
         } else if let Some(r) = rescue.filter(|r| r.waited >= 10) {
@@ -838,11 +845,14 @@ impl Sim {
                 first(&by)
             ));
         }
+        if shunted {
+            detail.push_str(" The visiting delivery bot had got it moving again on the way.");
+        }
         let mut parents = vec![meal.event];
         parents.extend(rescue.map(|r| r.event));
         // A plate that simply arrived is the bot's ordinary round. One that
         // came late, cold, or to the wrong person is worth telling.
-        let told = rescue.is_some() || cold || !meant;
+        let told = rescue.is_some() || shunted || cold || !meant;
         let event = self.log(
             to,
             if told { "kitchen" } else { "street" },
@@ -1028,19 +1038,29 @@ impl Sim {
         if let (BotErrand::Deliver { to }, Some(meal)) = (trip.errand, bot.plate) {
             let d = &self.s.data;
             let cook = self.name(meal.cook);
+            let action = match (snag.cause, bot.struck) {
+                (Snagged::Tipped, Some(Struck::Visitor)) => "set the bot it had knocked over back on its wheels",
+                (Snagged::Tipped, _) => "pushed it back onto its wheels",
+                _ => "pushed it free",
+            };
             let detail = format!(
-                "The visiting delivery bot drove up behind {} stuck for {waited} minutes, and shunted it loose. {}’s {} went on to {}.",
+                "{} was stuck for {waited} minutes. The visiting delivery bot {action}. {}’s {} went on to {}.",
                 self.bot_title(k),
                 first(&cook),
                 dish_name(d, meal.dish),
                 self.name(to)
             );
-            self.log(to, "street", "shunted the bot", Some(meal.cook).filter(|&c| c != to), detail, Payload::Bot, vec![meal.event]);
+            let event = self.log(to, "street", "shunted the bot", Some(meal.cook).filter(|&c| c != to), detail, Payload::Bot, vec![meal.event]);
+            // Carry this link forward with this very plate, even if it goes to a different diner.
+            if let Some(plate) = &mut self.s.town_bots[k].plate {
+                plate.event = event;
+            }
         }
         let bot = &mut self.s.town_bots[k];
         if let Some(s) = bot.trip.as_mut().and_then(|t| t.snag.as_mut()) {
             s.freed = Some(now);
         }
+        bot.struck = None;
         bot.shunts += 1;
         true
     }
@@ -1073,7 +1093,11 @@ impl Sim {
                 dish_name(d, meal.dish),
                 self.name(to)
             );
-            self.log(to, "street", "knocked the bot over", Some(meal.cook).filter(|&c| c != to), detail, Payload::Bot, vec![meal.event]);
+            let event = self.log(to, "street", "knocked the bot over", Some(meal.cook).filter(|&c| c != to), detail, Payload::Bot, vec![meal.event]);
+            // Carry this link forward with this very plate, even if it goes to a different diner.
+            if let Some(plate) = &mut self.s.town_bots[k].plate {
+                plate.event = event;
+            }
         }
         let bot = &mut self.s.town_bots[k];
         if let Some(t) = bot.trip.as_mut() {
@@ -1260,6 +1284,37 @@ mod tests {
             return;
         }
         panic!("no bot stuck alone in three days");
+    }
+
+    #[test]
+    fn righting_a_bot_follows_the_plate_to_the_diner() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        for minute in 1..=3 * 1440 {
+            sim.advance(minute);
+            let Some(k) = sim.town_bots().iter().position(|b| {
+                b.plate.is_some() && town_bot_pose(&sim.s.data, b, minute as f64).rolling
+                    && matches!(b.trip.as_ref().map(|t| t.errand), Some(BotErrand::Deliver { .. }))
+            }) else { continue };
+            if !sim.town_bot_upset(k, Struck::Visitor) {
+                continue;
+            }
+            let fall = sim.town_bots()[k].plate.unwrap().event;
+            assert!(sim.town_bot_shunt(k));
+            let bot = &sim.town_bots()[k];
+            assert_eq!(bot.struck, None);
+            let push = bot.plate.unwrap().event;
+            assert!(sim.s.event(push).unwrap().parents.contains(&fall));
+            let arrival = bot.trip.as_ref().unwrap().arrives().unwrap();
+            sim.advance(arrival);
+            if let Some(e) = sim.s.events.iter().find(|e| e.kind == "bot brought a bowl" && e.parents.contains(&push)) {
+                println!("{} {} {:?}", e.time, e.detail, e.said.first().map(|l| &l.text));
+                assert!(e.detail.contains("visiting delivery bot"));
+                return;
+            }
+            // The first clear run in this seed reaches a hungry diner.
+            break;
+        }
+        panic!("did not see the rescued plate arrive");
     }
 
     /// Something that knocks a rolling bot over leaves it lying until

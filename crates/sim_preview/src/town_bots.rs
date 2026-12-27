@@ -298,7 +298,7 @@ fn stance(feed: &Feed, k: usize, bot: &TownBot, odometer: f32, seconds: f32) -> 
             spin = if cycle < 0.6 { 5. } else { -7. };
         }
         Some(Snagged::Rut) => {
-            yaw += t * 0.9;
+            yaw += 0.42 * (t * 2.1).sin();
             roll = 0.13;
             spin = 4.;
         }
@@ -429,6 +429,25 @@ fn first(name: &str) -> &str {
     name.split(' ').next().unwrap_or(name)
 }
 
+/// A driver can take a detour until somebody comes to help. Use the
+/// actual box where it was thrown, even if it is off its planned route.
+pub(crate) fn stranded(feed: &Feed, k: usize) -> Option<(sim_core::Snag, Vec3)> {
+    let bot = feed.view.town_bots.get(k)?;
+    let snag = bot.trip.as_ref()?.stuck(feed.view.minute).filter(|s| s.helper.is_none())?;
+    let at = body::seen(feed, k).map_or_else(
+        || world(town_bot_pose(&feed.data, bot, feed.view.visual_time()).xyz),
+        |p| p.centre(),
+    );
+    Some((snag, at))
+}
+
+pub(crate) fn cargo(feed: &Feed, bot: &TownBot) -> Option<String> {
+    let meal = bot.plate?;
+    let sim_core::BotErrand::Deliver { to } = bot.trip.as_ref()?.errand else { return None };
+    let who = first(&feed.data.people[to].name);
+    Some(format!("{} for {who}", sim_core::kitchen::dish_name(&feed.data, meal.dish)))
+}
+
 /// What a bot is about, in a few words for whoever is looking at it.
 fn caption(feed: &Feed, bot: &TownBot, driving: bool) -> (String, bool) {
     let now = feed.view.minute;
@@ -449,7 +468,8 @@ fn caption(feed: &Feed, bot: &TownBot, driving: bool) -> (String, bool) {
         let tail = match snag.helper {
             Some((who, since)) if now >= since + 2 => format!("{} has got it", names(who)),
             Some((who, _)) => format!("{} is coming", names(who)),
-            None if driving && snag.cause != Snagged::Tipped => "drive up against it to knock it loose".to_string(),
+            None if driving && snag.cause == Snagged::Tipped => "push against the lid".to_string(),
+            None if driving => "push from behind".to_string(),
             None if waited >= 2 => format!("{waited} min"),
             None => String::new(),
         };
@@ -510,7 +530,39 @@ pub fn labels(
         if !area.contains(at) {
             continue;
         }
-        let (text, trouble) = caption(&feed, bot, view.rover.active);
+        let (mut text, trouble) = caption(&feed, bot, view.rover.active);
+        if view.rover.active && let Some(body) = body::seen(&feed, k) {
+            if let Some(snag) = bot.trip.as_ref().and_then(|t| t.stuck(now)).filter(|s| s.helper.is_none()) {
+                let way = body.push_way(snag.cause);
+                let centre = body.centre();
+                let pushing = body.purchase > 0.05;
+                if pushing {
+                    text = format!("{} · keep pushing", bot.name);
+                }
+                if let Some(load) = cargo(&feed, bot) {
+                    text.push('\n');
+                    text.push_str(&load);
+                }
+                // Put the approach on the road, where the driver has to aim.
+                let side = way.cross(Vec3::Y);
+                let project = |v| cam.world_to_viewport(transform, v).ok().map(|q| egui::pos2(q.x, q.y));
+                for j in 0..3 {
+                    let point = centre - way * (0.56 + j as f32 * 0.42);
+                    let heel = point - way * 0.26;
+                    let visible = |v| project(ground(&feed, v) + Vec3::Y * 0.09);
+                    if let (Some(a), Some(b), Some(c)) =
+                        (visible(heel - side * 0.32), visible(point), visible(heel + side * 0.32))
+                    {
+                        for line in [[a, b], [b, c]] {
+                            painter.line_segment(line, (5., crate::theme::NIGHT));
+                            painter.line_segment(line, (2.5, crate::theme::LAMP));
+                        }
+                    }
+                }
+            } else if body.just_freed() {
+                text = format!("Free!  {text}");
+            }
+        }
         let color = if trouble { crate::theme::TROUBLE } else { crate::theme::BRIGHT };
         let mut top = tag(&painter, at, &text, color, 13.);
         // Whoever has just freed it, or is at it now, says their piece here.

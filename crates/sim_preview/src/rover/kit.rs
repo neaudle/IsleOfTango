@@ -92,6 +92,18 @@ impl Rover {
                 self.gear.flash = None;
             }
         }
+        if let Some((k, since)) = self.detour
+            && let Some(bot) = feed.view.town_bots.get(k)
+        {
+            let snag = bot.trip.as_ref().and_then(|t| t.stuck(feed.view.minute)).filter(|s| s.at == since);
+            if snag.is_none_or(|s| s.helper.is_some()) {
+                self.detour = None;
+                if let Some((who, _)) = snag.and_then(|s| s.helper) {
+                    let name = first(&feed.data.people[who].name);
+                    self.gear_flash(format!("{name} is helping {} · back to your route", bot.name));
+                }
+            }
+        }
         let bay = self.at_bay();
         if !bay {
             self.gear.shop = false;

@@ -9,6 +9,7 @@ use sim_core::{Fit, TREAD, TYRES, kitchen::dish_name};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Pick {
     Salt(usize),
+    Assist(usize, u64),
     Plate(usize),
     Part(Fit),
     /// Go and get a part that lies out on the island.
@@ -33,6 +34,15 @@ fn first(name: &str) -> &str {
 }
 
 impl Rover {
+    /// Only the bearing changes. Loading and unloading always use the
+    /// actual cargo target, and a loose load takes priority.
+    pub(super) fn rescue<'a>(&self, feed: &'a Feed) -> Option<(&'a sim_core::TownBot, Vec3)> {
+        let (k, since) = self.detour?;
+        let (snag, at) = crate::town_bots::stranded(feed, k)?;
+        (snag.at == since && self.spill.is_none() && self.hand.fall.is_none())
+            .then(|| (&feed.view.town_bots[k], at))
+    }
+
     /// Everything the bot could be doing next.
     pub(super) fn jobs(&self, feed: &Feed) -> Vec<Row> {
         let f = &feed.view;
@@ -107,6 +117,30 @@ impl Rover {
         } else {
             rows.extend(finds);
         }
+        let mut rescues = Vec::new();
+        for (k, bot) in f.town_bots.iter().enumerate() {
+            let Some((snag, at)) = crate::town_bots::stranded(feed, k) else { continue };
+            let on = self.detour == Some((k, snag.at));
+            let job = if on { "End detour" } else if snag.cause == sim_core::Snagged::Tipped {
+                "Right"
+            } else {
+                "Push free"
+            };
+            let why = crate::town_bots::cargo(feed, bot).unwrap_or_else(|| "Stuck on the road".into());
+            rescues.push(Row {
+                pick: Pick::Assist(k, snag.at),
+                title: format!("{job} · {}", bot.name),
+                detail: format!("{why} · {}", metres(at)),
+                on,
+                enabled: on || (self.spill.is_none() && self.hand.fall.is_none()),
+            });
+        }
+        if self.rescue(feed).is_some() {
+            for row in &mut rows {
+                row.on = false;
+            }
+        }
+        rows.splice(0..0, rescues);
         rows
     }
 
@@ -184,7 +218,13 @@ impl Rover {
 
     pub(super) fn pick(&mut self, feed: &Feed, pick: Pick) {
         let f = &feed.view;
+        if matches!(pick, Pick::Salt(_) | Pick::Plate(_) | Pick::Find(_)) {
+            self.detour = None;
+        }
         match pick {
+            Pick::Assist(k, since) => {
+                self.detour = (self.detour != Some((k, since))).then_some((k, since));
+            }
             Pick::Salt(i) if i < f.salt_stops.len() && f.rover_meal.is_none() => {
                 self.stop = i;
                 self.plate.job = None;
@@ -324,6 +364,30 @@ impl Rover {
         {
             *slot = Some(pick);
         }
+    }
+}
+
+#[cfg(test)]
+impl Rover {
+    pub(crate) fn line_up(&mut self, feed: &Feed, at: Vec3, way: Vec3) {
+        self.init(feed);
+        self.pos = ground(feed, at);
+        self.yaw = (-way.x).atan2(-way.z);
+        self.settle(feed);
+        let pad = self.target(feed);
+        let mut keys = ButtonInput::default();
+        keys.press(KeyCode::Digit1);
+        self.gear_step(feed, &keys, 0.);
+        let (bot, _) = self.rescue(feed).expect("first job offers a detour");
+        assert_eq!(self.target(feed), pad, "detour must not redirect a load");
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280., 720.));
+        let output = ctx.run(egui::RawInput { screen_rect: Some(screen), ..default() }, |ctx| {
+            hud(ctx, feed, self, |_| None)
+        });
+        assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text().contains(&format!("Detour to {}", bot.name))
+        )));
     }
 }
 
