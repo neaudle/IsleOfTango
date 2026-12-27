@@ -152,6 +152,8 @@ pub struct Rehearsal {
     pub walk: f32,
     /// `pitch=SECONDS` only moves the football pitch on past the minute.
     pub pitch: bool,
+    /// `soccer=SECONDS` uses the live Tango TV camera and score strip.
+    soccer: bool,
     /// A portrait instead of the two-shot: 1 looks at the speaker's face
     /// from where the listener stands, 2 at the listener's. `height` is
     /// then the height of the face and `around` swings off the line
@@ -191,6 +193,7 @@ impl Default for Rehearsal {
             settle: 1.8,
             walk: 0.,
             pitch: false,
+            soccer: false,
             close: 0,
             quiet: false,
             incidents: Incidents::default(),
@@ -280,6 +283,10 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             }
             "pass" => hold(&mut r.incidents.pass, crate::passing::hold)?,
             // The pitch this many seconds past the minute, and nothing else staged.
+            "soccer" => {
+                crate::field_game::ahead(number()?);
+                r.soccer = true;
+            }
             "pitch" => {
                 crate::field_game::ahead(number()?);
                 r.pitch = true;
@@ -366,6 +373,19 @@ pub fn frame(
     mut exit: MessageWriter<AppExit>,
     mut watch: ResMut<crate::observer::Watch>,
 ) {
+    if r.soccer {
+        r.waited += 1;
+        if r.waited == 3 {
+            let Some(game) = &feed.view.field_game else {
+                eprintln!("No soccer at minute {}", feed.view.minute);
+                exit.write(AppExit::error());
+                return;
+            };
+            watch.soccer(&mut view, &feed, game);
+            r.ready = true;
+        }
+        return;
+    }
     if r.incidents.trail > 0 {
         r.waited += 1;
         if r.waited < 12 {

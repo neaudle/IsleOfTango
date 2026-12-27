@@ -34,6 +34,7 @@ pub struct Watch {
     pub(crate) cinema: bool,
     revealing: bool,
     director: director::Director,
+    pub(crate) soccer: Option<crate::field_game::broadcast::Broadcast>,
     // The director measures reading time in real seconds. A replay may
     // borrow the screen for minutes in the middle of a live sentence.
     replay_since: Option<f64>,
@@ -112,6 +113,7 @@ impl Watch {
 
     pub(crate) fn stop_tour(&mut self, view: &mut View) {
         if self.auto {
+            self.soccer = None;
             view.hold_camera();
             view.story_room = None;
             view.cut = false;
@@ -135,10 +137,37 @@ impl Watch {
             v.finder.open = false;
             w.chronicle.open = false;
         });
+        self.soccer = None;
         self.auto = true;
         self.director = director::Director::default();
         if feed.view.speed == 0 {
             let _ = feed.input.try_send(Cmd::Rate(10));
+        }
+    }
+
+    pub(crate) fn soccer(&mut self, v: &mut View, feed: &Feed, game: &sim_core::field_game::FieldGame) {
+        navigation::jump(v, self, |v, w| {
+            w.stop_tour(v);
+            w.chronicle.open = false;
+            v.join = false;
+            v.follow = false;
+            v.embodiment = None;
+            v.room = None;
+            v.ferry = None;
+            v.peek = None;
+            v.peek_ferry = None;
+            v.finder.open = false;
+            v.inspect = false;
+            v.atlas = false;
+            v.quiet_ui = true;
+            v.cut = false;
+            w.soccer = Some(crate::field_game::broadcast::Broadcast::start(feed, game, v));
+        });
+        self.director = default();
+        self.auto = true;
+        self.cinema = true;
+        if feed.view.speed != 1 && !crate::capture_run() {
+            let _ = feed.input.try_send(Cmd::Rate(1));
         }
     }
 
@@ -454,6 +483,15 @@ impl Watch {
         }
         if let Some(start) = self.replay_since.take() {
             self.replay_seconds += now - start;
+        }
+        if !self.auto {
+            self.soccer = None;
+        } else if let Some(camera) = &mut self.soccer {
+            if camera.frame(now, feed, view) {
+                return;
+            }
+            self.stop_tour(view);
+            view.quiet_ui = false;
         }
         self.frame_story(now - self.replay_seconds, feed, view);
         // A close shot of a person, the director's or the player's own
