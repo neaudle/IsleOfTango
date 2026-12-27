@@ -40,6 +40,11 @@
 //! `pitch=4`
 //! alone stages nothing and takes an ordinary capture with the football
 //! pitch four seconds past the minute, for what happens after the whistle.
+//! `runaway=7` stages a loaded hand cart getting away at the steepest place
+//! on the made way within 220 m of the aim and holds it seven seconds in
+//! (`sim_core`'s ignored `runaway::tests::where_the_hills_are` lists the
+//! pitches; the hauler and two walkers are whoever is nearest, borrowed for
+//! the still).
 //! `meal=0.5` looks at whoever is eating on their feet nearest the aim,
 //! halfway through the bowl (`standing_meal`).
 //! `ride=30` likewise shows everyone on a bicycle thirty seconds past the
@@ -92,6 +97,10 @@ struct Incidents {
     /// Look at an umbrella the wind has instead (`gust=6` holds every
     /// gust that many seconds in; see `gust`).
     gust: bool,
+    /// Stage a loaded hand cart getting away at the steepest place on the
+    /// made way nearest the aim (`runaway=7` holds it that many seconds
+    /// in; see `runaway::stage`).
+    runaway: bool,
     /// Look at a gull at somebody's dinner instead (`gull=9` holds every
     /// raid that many seconds in; see `snatch`).
     gull: bool,
@@ -279,6 +288,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             }
             "spill" => hold(&mut r.incidents.spill, crate::spill::hold)?,
             "gust" => hold(&mut r.incidents.gust, crate::gust::hold)?,
+            "runaway" => hold(&mut r.incidents.runaway, crate::runaway::hold)?,
             "gull" => hold(&mut r.incidents.gull, crate::snatch::hold)?,
             "tail" => hold(&mut r.incidents.tail, crate::sweep::hold)?,
             "point" => r.incidents.point = Some(number()? as usize),
@@ -781,6 +791,27 @@ pub fn frame(
                 exit.write(AppExit::error());
             }
             None => {}
+        }
+        return;
+    }
+    if r.incidents.runaway {
+        crate::runaway::stage(&feed, view.aim);
+        if let Some((who, owner, load)) = crate::runaway::nearest(&feed, view.aim) {
+            println!("rehearsal: {} ({who}) at x {:.1} z {:.1}, load at x {:.1} z {:.1}; {}", feed.data.people[who].name, owner.x, owner.z, load.x, load.z, crate::runaway::report());
+            r.pair = Some((who, who));
+            let apart = (load - owner).with_y(0.);
+            // Far apart, stay with the load and look back up the hill.
+            let (a, b) = if apart.length() > 14. {
+                (load - apart.normalize() * 5., load + apart.normalize() * 5.)
+            } else if apart.length() > 1.5 {
+                (owner, load)
+            } else {
+                (owner - Vec3::X, owner + Vec3::X)
+            };
+            commands.insert_resource(camera(&r, a, b));
+            if !r.ui {
+                commands.insert_resource(crate::free_camera::GameOnly);
+            }
         }
         return;
     }

@@ -706,6 +706,7 @@ impl Sim {
                 nooks: Default::default(),
                 spills: Default::default(),
                 gusts: Default::default(),
+                runaways: Default::default(),
                 snatches: Default::default(),
                 sweeps: Default::default(),
                 habits: Default::default(),

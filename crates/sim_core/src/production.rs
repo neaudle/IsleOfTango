@@ -14,7 +14,7 @@ const HAUL_AT: usize = 4;
 const KITT_SMOKE_RECIPE: &str = "smoked-fish-kitt";
 pub(super) const KITT_SALTING: &str = "kitt-smokehouse-salt";
 const BAY_KELP_CURE: &str = "dried-kelp-bay";
-const CABLE: &str = "salvaged-cable";
+pub(crate) const CABLE: &str = "salvaged-cable";
 /// Harvesting stops when this many shifts' harvest lies at the source.
 const FIELD_FULL: usize = 10;
 /// Minutes of walking one fetched kilogram has to be worth. A walk for a pinch

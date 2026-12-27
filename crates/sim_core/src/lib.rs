@@ -58,6 +58,7 @@ pub mod geography;
 pub mod greenhouse;
 pub mod snatch;
 pub mod gust;
+pub mod runaway;
 mod harbor_news;
 pub mod history;
 mod home_rooms;
@@ -531,6 +532,7 @@ impl Sim {
             self.update_nooks();
             self.update_spills();
             self.update_gusts();
+            self.update_runaways();
             self.update_snatches();
             self.update_sweeps();
             self.update_cycling();

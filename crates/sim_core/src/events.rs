@@ -652,6 +652,11 @@ pub enum Payload {
     Gust {
         serial: u32,
     },
+    /// A hauled load that got away on a hill, and what came of it
+    /// (`runaway.rs`).
+    Runaway {
+        serial: u32,
+    },
     /// A gull that went for somebody's dinner out of doors, and what came
     /// of it (`snatch.rs`).
     Snatch {

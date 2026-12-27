@@ -157,6 +157,10 @@ impl Episode {
                 let open = frame.gusts.iter().any(|g| ongoing(*serial, g.serial, g.event, g.closed));
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            Payload::Runaway { serial } => {
+                let open = frame.runaways.iter().any(|r| ongoing(*serial, r.serial, r.event, r.closed));
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Snatch { serial } => {
                 (4, crate::snatch::story_subject(frame, event, *serial).map(Subject::Resident))
             }
@@ -868,7 +872,14 @@ impl Director {
             view.story_room = Some(episode.last_room);
             return;
         }
-        if view.quiet_ui
+        // A load away down a hill is watched whole: whoever lost it, the
+        // load, and what it is about to meet.
+        let whole_path = match episode.subject {
+            Subject::Resident(i) => crate::runaway::framing(feed, i),
+            Subject::Site(_) => None,
+        };
+        if whole_path.is_none()
+            && view.quiet_ui
             && let Subject::Resident(i) = episode.subject
             && frame.poses[i].voyage.is_none()
             && feed.fleet.passenger(i).is_none()
@@ -929,6 +940,11 @@ impl Director {
                 }
             }
         };
+        if let Some((middle, wide)) = whole_path {
+            target = middle;
+            span = wide;
+            note = "Watching the whole path".into();
+        }
         // Ignore a one-frame position jump. A persistent jump eventually cuts
         // to a new frame of the same subject instead of panning across the sea.
         if let Some(aim) = self.aim
@@ -1223,6 +1239,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Gust { .. })
             && let Some(doing) = crate::gust::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Runaway { .. })
+            && let Some(doing) = crate::runaway::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

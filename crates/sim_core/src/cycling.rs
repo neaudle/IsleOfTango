@@ -605,7 +605,7 @@ impl Sim {
         self.s.cycling.bikes.iter().position(|b| b.owner == i)
     }
 
-    fn bike_ground(&self) -> &geography::ground::Ground {
+    pub(crate) fn bike_ground(&self) -> &geography::ground::Ground {
         self.bike_ground.get_or_init(|| geography::ground::Ground::new(self.s.seed, &self.s.data))
     }
 

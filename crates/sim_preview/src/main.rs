@@ -86,6 +86,7 @@ mod ramp;
 mod shed;
 mod wrecks;
 mod ruins;
+mod runaway;
 mod plot;
 mod scene;
 mod scene_pick;
@@ -613,6 +614,7 @@ fn main() {
     let incidents = (
         spill::run,
         gust::run,
+        runaway::run,
         snatch::run,
         sweep::run,
     ).chain();
@@ -866,6 +868,7 @@ fn main() {
         .add_systems(Update, camp::show.after(control))
         .add_systems(Update, tideline::show.after(control))
         .add_systems(Update, gust::show.after(control))
+        .add_systems(Update, runaway::show.after(control))
         .add_systems(Update, snatch::show.after(control).after(wildlife::animate_gulls))
         .add_systems(Update, (evening::show, evening::stand_lanterns).chain().after(control).before(lights::carry_lamps))
         .add_systems(Update, nook::show.after(control))
@@ -1691,6 +1694,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // After an umbrella the wind has, or in the way of one.
     if let Some(pose) = gust::pose(feed, i) {
+        return pose;
+    }
+    // After a load that got away on a hill, or in the way of one.
+    if let Some(pose) = runaway::pose(feed, i) {
         return pose;
     }
     // Up off the bench after a gull that has their dinner.

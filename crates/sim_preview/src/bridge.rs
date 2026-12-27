@@ -795,6 +795,9 @@ pub struct Frame {
     pub spills: Vec<sim_core::spill::Spill>,
     /// Umbrellas the wind had a go at (`gust`).
     pub gusts: Vec<sim_core::gust::Gust>,
+    /// Hauled loads that got away on a hill (`runaway`), while they are
+    /// still worth playing.
+    pub runaways: Vec<sim_core::runaway::Runaway>,
     /// Gulls that went for somebody's dinner out of doors (`snatch`).
     pub snatches: Vec<sim_core::snatch::Snatch>,
     /// Tails that came round into somebody (`sweep`), and whose tails
@@ -1745,6 +1748,10 @@ impl Frame {
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
             gusts: s.gusts().to_vec(),
+            runaways: {
+                let now = s.state().clock.now;
+                s.runaways().iter().filter(|x| now <= x.until + 4).cloned().collect()
+            },
             snatches: {
                 // Only the ones still worth playing: the rest is history.
                 let now = s.state().clock.now;

@@ -190,19 +190,19 @@ pub struct Wall {
 }
 
 impl Wall {
-    fn local(&self, p: V) -> V {
+    pub(crate) fn local(&self, p: V) -> V {
         let d = p - self.centre;
         V::new(d.x * self.cos - d.y * self.sin, d.x * self.sin + d.y * self.cos)
     }
-    fn world(&self, l: V) -> V {
+    pub(crate) fn world(&self, l: V) -> V {
         V::new(l.x * self.cos + l.y * self.sin, -l.x * self.sin + l.y * self.cos)
     }
-    fn holds(&self, p: V, grown: f32) -> bool {
+    pub(crate) fn holds(&self, p: V, grown: f32) -> bool {
         let l = self.local(p);
         l.x.abs() < self.half.x + grown && l.y.abs() < self.half.y + grown
     }
     /// Whether the straight way from `a` to `b` goes through it.
-    fn crosses(&self, a: V, b: V, grown: f32) -> bool {
+    pub(crate) fn crosses(&self, a: V, b: V, grown: f32) -> bool {
         let (la, lb) = (self.local(a), self.local(b));
         let (mut t0, mut t1) = (0f32, 1f32);
         for (s, e, h) in [(la.x, lb.x, self.half.x + grown), (la.y, lb.y, self.half.y + grown)] {
@@ -221,7 +221,7 @@ impl Wall {
     }
     /// The nearest way out for something inside it: where, and the way
     /// the wall faces there.
-    fn out(&self, p: V, grown: f32) -> (V, V) {
+    pub(crate) fn out(&self, p: V, grown: f32) -> (V, V) {
         let l = self.local(p);
         let (px, py) = (self.half.x + grown - l.x.abs(), self.half.y + grown - l.y.abs());
         let (l, n) = if px < py {
@@ -233,7 +233,7 @@ impl Wall {
         };
         (self.centre + self.world(l), self.world(n))
     }
-    fn corners(&self, grown: f32) -> [V; 4] {
+    pub(crate) fn corners(&self, grown: f32) -> [V; 4] {
         let (hx, hy) = (self.half.x + grown, self.half.y + grown);
         [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)].map(|(a, b): (f32, f32)| self.centre + self.world(V::new(a * hx, b * hy)))
     }
@@ -241,6 +241,11 @@ impl Wall {
 
 /// The buildings near a place, in metres from it.
 pub fn walls_near(d: &Content, origin: [f64; 3]) -> Vec<Wall> {
+    walls_within(d, origin, NEAR + 20.)
+}
+
+/// The buildings within `reach` metres of a place.
+pub fn walls_within(d: &Content, origin: [f64; 3], reach: f32) -> Vec<Wall> {
     d.rooms
         .iter()
         .enumerate()
@@ -248,7 +253,7 @@ pub fn walls_near(d: &Content, origin: [f64; 3]) -> Vec<Wall> {
         .filter_map(|(j, r)| {
             let yaw = d.yaw(j);
             let centre = V::new((r.x - origin[0]) as f32, (r.y - origin[1]) as f32);
-            (yaw.is_finite() && centre.len() < NEAR + 20.).then(|| Wall {
+            (yaw.is_finite() && centre.len() < reach).then(|| Wall {
                 room: j,
                 centre,
                 half: V::new(r.width as f32 / 2., r.depth as f32 / 2.),
