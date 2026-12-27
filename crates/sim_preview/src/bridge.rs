@@ -110,6 +110,13 @@ pub enum Cmd {
     /// The driver took the wheel: depot talk about parts lying out
     /// on the island (`sim_core::bot_finds`).
     RoverHearsay,
+    /// The visitor heard of a place, saw it or went there, and whether
+    /// the bot stood there (`sim_core::wiki`).
+    WikiLearn(String, sim_core::wiki::Known, sim_core::wiki::Lead, bool),
+    /// The visitor found the tin under the cairn at this place.
+    WikiTin(String),
+    /// The visitor opened this page.
+    WikiRead(String),
     /// The bot is beside this part in its wreck.
     RoverFindSeen(sim_core::Fit),
     /// The bot got this part onto its tray.
@@ -721,6 +728,8 @@ pub struct Frame {
     pub rover_kit: sim_core::Kit,
     /// Old parts lying out on the island and what became of them.
     pub rover_finds: sim_core::Finds,
+    /// What the visitor has found out about the island's places.
+    pub wiki: Arc<sim_core::wiki::Wiki>,
     /// What people have left on the bot and who last cleaned it.
     pub rover_looks: sim_core::Looks,
     /// One line for each thing it wears: what, who and why.
@@ -2010,6 +2019,7 @@ impl Frame {
             rover_grounded: s.state().rover_grounded,
             rover_kit: s.state().rover_kit.clone(),
             rover_finds: s.state().rover_finds.clone(),
+            wiki: Arc::new(s.state().wiki.clone()),
             rover_looks: s.state().rover_looks.clone(),
             rover_wear: s.state().rover_looks.worn.iter().map(|k| s.keepsake_line(k)).collect(),
             town_bots: s.town_bots().to_vec(),
@@ -2826,6 +2836,15 @@ impl Feed {
                                 }
                                 Cmd::RoverFindSeen(fit) => {
                                     sim.rover_find_seen(fit);
+                                }
+                                Cmd::WikiLearn(page, known, lead, driven) => {
+                                    sim.wiki_learn(&page, known, lead, driven);
+                                }
+                                Cmd::WikiTin(page) => {
+                                    sim.wiki_tin(&page);
+                                }
+                                Cmd::WikiRead(page) => {
+                                    sim.wiki_read(&page);
                                 }
                                 Cmd::RoverFindLift(fit) => {
                                     sim.rover_find_lift(fit);

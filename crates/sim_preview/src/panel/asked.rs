@@ -49,6 +49,7 @@ enum Screen {
     Join,
     Map,
     Flight,
+    Wiki,
     Menu(RailMenu),
 }
 
@@ -221,6 +222,7 @@ fn step(word: &str) -> Option<Step> {
             "join" => Screen::Join,
             "map" => Screen::Map,
             "flight" => Screen::Flight,
+            "wiki" => Screen::Wiki,
             "skip" => Screen::Menu(RailMenu::Skip),
             "speed" => Screen::Menu(RailMenu::Speed),
             "view" => Screen::Menu(RailMenu::View),
@@ -318,6 +320,7 @@ fn plan(steps: &[Step]) -> String {
             Step::Open(Screen::Join) => "opens Join in".to_owned(),
             Step::Open(Screen::Map) => "opens the map".to_owned(),
             Step::Open(Screen::Flight) => "starts the free camera".to_owned(),
+            Step::Open(Screen::Wiki) => "opens the island wiki".to_owned(),
             Step::Open(Screen::Menu(RailMenu::Skip)) => "opens the Skip ahead menu".to_owned(),
             Step::Open(Screen::Menu(RailMenu::Speed)) => "opens the Speed menu".to_owned(),
             Step::Open(Screen::Menu(RailMenu::View)) => "opens the View menu".to_owned(),
@@ -571,6 +574,7 @@ impl Asked {
                 Step::Open(Screen::Join) => v.join = true,
                 Step::Open(Screen::Map) if !v.atlas => toggle_overview(v, feed, watch),
                 Step::Open(Screen::Flight) => self.fly = true,
+                Step::Open(Screen::Wiki) => v.wiki.open = true,
                 Step::Open(Screen::Menu(menu)) => {
                     // A run ahead holds the Skip ahead menu shut, and a menu
                     // closes at a click elsewhere: open it once all is still.

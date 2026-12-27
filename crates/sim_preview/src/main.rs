@@ -126,6 +126,7 @@ mod why;
 mod wild;
 mod wildlife;
 mod wind_grass;
+mod wiki;
 mod work_tools;
 mod workbenches;
 mod workshop_floor;
@@ -198,6 +199,8 @@ struct View {
     pointing: Option<sim_core::pointing::Fix>,
     /// The quick menu's Quit was pressed.
     quit: bool,
+    /// The island wiki's window and its news (`wiki`).
+    wiki: wiki::Desk,
 }
 impl Default for View {
     fn default() -> Self {
@@ -251,6 +254,7 @@ impl Default for View {
             whisper_scene: None,
             pointing: None,
             quit: false,
+            wiki: default(),
         }
     }
 }
@@ -670,6 +674,7 @@ fn main() {
         .add_plugins(snow::SnowPlugin)
         .add_plugins(ice::IcePlugin)
         .add_plugins(picnic::PicnicPlugin)
+        .add_plugins(wiki::WikiPlugin)
         .add_plugins(cords::CordsPlugin)
         .add_plugins(tracks::TracksPlugin)
         .add_plugins(roadbed::RoadPlugin)

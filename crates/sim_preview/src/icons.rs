@@ -42,7 +42,7 @@ pub(crate) enum Icon {
     Amends,
     Meal,
     Share,
-
+    Cairn,
 }
 
 /// Leading room for the icon inside an ordinary egui button label.
@@ -94,7 +94,7 @@ pub(crate) fn selectable(ui: &mut Ui, on: bool, icon: Icon, text: impl AsRef<str
 /// Width and height of a button on the control rail.
 pub(crate) const RAIL: f32 = 60.;
 pub(crate) const RAIL_HEIGHT: f32 = 46.;
-const RAIL_SHORT: f32 = 37.;
+const RAIL_SHORT: f32 = 35.;
 
 /// One button of the control rail: a large pictogram with its name under it,
 /// lit while `on`. Its hint opens beside it under the pointer or keyboard
@@ -176,7 +176,7 @@ pub(crate) fn rail_key(
         }
         let c = face.center();
         let word = caption.unwrap_or_else(|| rail_word(name));
-        let (side, top, drop) = if roomy { (20., 14., 2.5) } else { (17., 10.5, 1.) };
+        let (side, top, drop) = if roomy { (20., 14., 2.5) } else { (16., 9.5, 1.) };
         if picture(p, Rect::from_center_size(pos2(c.x, face.top() + top), vec2(side, side)), ink) {
             p.text(pos2(c.x, face.bottom() - drop), egui::Align2::CENTER_BOTTOM, word, egui::FontId::proportional(11.), word_ink);
         } else {
@@ -307,6 +307,14 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
         Icon::Amends => vec![
             arc(0.29, 0.36, 0.22, 0.39, 1.), arc(0.71, 0.36, 0.22, 0.5, 1.11),
             line(&[(0.12, 0.5), (0.5, 0.9), (0.88, 0.5)]),
+        ],
+        // Three courses of stones and a rag on a stick: the island wiki.
+        Icon::Cairn => vec![
+            line(&[(0.08, 0.93), (0.2, 0.68), (0.8, 0.68), (0.92, 0.93), (0.08, 0.93)]),
+            line(&[(0.24, 0.68), (0.33, 0.46), (0.69, 0.46), (0.76, 0.68)]),
+            line(&[(0.38, 0.46), (0.44, 0.29), (0.6, 0.29), (0.64, 0.46)]),
+            line(&[(0.5, 0.29), (0.5, 0.04)]),
+            fill(&[(0.5, 0.04), (0.82, 0.11), (0.5, 0.19)]),
         ],
         Icon::Meal | Icon::Share => vec![
             arc(0.5, 0.52, 0.39, 0., 0.5), line(&[(0.05, 0.52), (0.95, 0.52)]),
