@@ -62,6 +62,8 @@ pub(super) struct Hand {
     aim: Vec3,
     pub(super) trim_motion: Option<Vec2>,
     stroke: f32,
+    /// Extra height above the bare tray occupied by stacked cargo.
+    stack: f32,
     tip: Vec3,
     vel: Vec3,
     /// The claw in the world last frame, and how fast it is travelling.
@@ -87,6 +89,7 @@ impl Default for Hand {
             aim: REST,
             trim_motion: None,
             stroke: 0.,
+            stack: 0.,
             tip: REST,
             vel: Vec3::ZERO,
             last: None,
@@ -164,14 +167,18 @@ impl Rover {
             .or_else(|| (h.wait > 0. && self.spill.is_none()).then(|| self.tray()))
     }
 
-    /// The chassis and the ground are in the claw's way.
+    /// The pointer sees the body itself. The wider berth the moving
+    /// jaws need belongs in swing_to_aim. Treating it as opaque hides
+    /// a bag just beside the wheels and the pad in front of the nose.
     fn solid(&self, feed: &Feed, p: Vec3) -> bool {
         let l = self.to_local(p);
         // A shed wall stops the claw; a board held across a gap stops at
         // the gap as well.
         let board = self.hand.hold == Some(Hold::Board);
         p.y < ground(feed, p).y + self.clearance()
-            || self.hand.obstructed(l)
+            || (l.x.abs() < 0.39 && l.z.abs() < 0.54 && l.y < 0.67)
+            || (self.hand.stack > 0. && l.x.abs() < 0.24 && (l.z - 0.18).abs() < 0.28
+                && l.y < 0.96 + self.hand.stack)
             || crate::shed::hit(feed, p, if board { 0.12 } else { 0.04 }, board).is_some()
     }
 
@@ -194,6 +201,19 @@ impl Rover {
         let s = self.to_world(SHOULDER);
         let ext = self.hand.ext;
         let (o, d) = (ray.origin, *ray.direction);
+        // Aim through the visible top bag. A ray stopped at the near edge
+        // of the pile would put the wrist behind it, especially in chase view.
+        if self.hand.stack > 0. {
+            let top = self.stack_top(feed);
+            let offset = top - o;
+            let along = offset.dot(d);
+            let wrist = top + Vec3::Y * HANG;
+            if along > 0. && (offset - d * along).length() < 0.24
+                && wrist.distance(s) <= ext
+            {
+                return wrist;
+            }
+        }
         let b = d.dot(o - s);
         let disc = b * b - (o - s).length_squared() + ext * ext;
         if disc <= 0. || disc.sqrt() - b <= 0. {
@@ -215,6 +235,14 @@ impl Rover {
         o + d * t1
     }
 
+    /// The tray slot in the inventory represents the next bag off the
+    /// stack. Aim at its physical position, including any sideways slide.
+    fn stack_top(&self, feed: &Feed) -> Vec3 {
+        self.pile_up(feed).checked_sub(1)
+            .and_then(|i| self.pile_shown(feed, i))
+            .map_or_else(|| self.tray(), |(p, _)| p)
+    }
+
     /// The cargo the jaws could shut on, and where it lies.
     pub(super) fn cargo_free(&self, feed: &Feed) -> Option<(Vec3, Source)> {
         if !self.hand.idle() {
@@ -225,7 +253,7 @@ impl Rover {
         }
         let f = &feed.view;
         if f.rover_meal.is_some() || f.rover_loaded || self.hand.wait > 0. {
-            return Some((self.tray(), Source::Tray));
+            return Some((self.stack_top(feed), Source::Tray));
         }
         (self.ready(feed) && self.pos.distance(self.target(feed)) <= REACH + 1.2)
             .then(|| (self.pad_bag(feed), Source::Pad))
@@ -246,6 +274,9 @@ impl Rover {
             return Some("hand it over");
         } else if (at - dock(feed, f.salt_stops[self.stop].station)).xz().length() < PAD {
             return Some("drop it on the pad");
+        }
+        if self.pile_up(feed) > 0 {
+            return ((at - self.stack_top(feed)).xz().length() < 0.24).then_some("put it back on top");
         }
         let l = self.to_local(at);
         (l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52).then_some("set it in the tray")
@@ -351,6 +382,7 @@ impl Rover {
         let free = feed.view.rover_grounded.is_none()
             && feed.view.rover_bench.is_none()
             && feed.view.rover_kit.fitting.is_none();
+        self.hand.stack = self.pile_height(feed);
         let held = |k| u8::from(keys.pressed(k)) as f32;
         let run = if free { held(KeyCode::KeyR) - held(KeyCode::KeyF) } else { 0. };
         if let Some(Hold::Ground(anchor)) = self.hand.hold {
@@ -386,8 +418,15 @@ impl Rover {
             }
         }
         self.hand.swing_to_aim(dt);
-        let world = self.lifted(feed, self.claw());
-        self.hand.tip = self.to_local(world);
+        // Preserve the exact deck/side constraint in body coordinates.
+        // A round trip through world space loses precision at the boundary.
+        let tip = self.claw();
+        let lifted = self.lifted(feed, tip);
+        if lifted.y > tip.y {
+            self.hand.tip = self.to_local(lifted);
+            self.hand.keep_outside();
+        }
+        let world = self.claw();
         if let Some(last) = self.hand.last
             && dt > 0.
         {
@@ -449,7 +488,13 @@ impl Rover {
                 }
             }
             world = (at + n * TORSO).with_y(world.y);
-            self.hand.tip = self.to_local(world);
+            // A person can press the jaws back against the hull.
+            let local = self.to_local(world);
+            if self.hand.obstructed(local) {
+                world = self.to_world(self.hand.tip);
+            } else {
+                self.hand.tip = local;
+            }
             self.hand.vel = Vec3::ZERO;
         }
         world
@@ -492,7 +537,8 @@ impl Rover {
             let next = ground(feed, self.pos + step);
             let then = (anchor - next).with_y(0.).length();
             let fits = if run < 0. { then >= TOE } else { then <= REACH - 0.1 };
-            if fits && self.clear(next) && (next.y - self.pos.y).abs() <= step.length() * 1.15 + 0.01 {
+            if fits && !self.hand.obstructed(self.to_local(anchor - (next - self.pos)))
+                && self.clear(next) && (next.y - self.pos.y).abs() <= step.length() * 1.15 + 0.01 {
                 let forward = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z;
                 self.wheel -= step.dot(forward) / 0.19;
                 self.pos = next;
@@ -507,7 +553,8 @@ impl Rover {
         self.hand.aim = self.hand.tip;
         self.hand.last = Some(anchor);
         self.hand.ext = (anchor - self.to_world(SHOULDER)).length().clamp(SHORT, REACH);
-        if anchor.distance(self.to_world(SHOULDER)) > REACH + 0.25 {
+        if self.hand.obstructed(self.hand.tip) || anchor.distance(self.to_world(SHOULDER)) > REACH + 0.25 {
+            self.hand.keep_outside();
             // Driven off against it: the jaws drag free.
             self.hand.hold = None;
             self.hand.shut = false;

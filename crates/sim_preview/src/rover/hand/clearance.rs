@@ -11,11 +11,29 @@ fn above(p: Vec3) -> bool {
 
 impl Hand {
     fn deck(&self) -> f32 {
-        if self.carrying() { 1. } else { 0.80 }
+        if self.carrying() || self.stack > 0. { 1. + self.stack } else { 0.80 }
     }
 
     pub(super) fn obstructed(&self, p: Vec3) -> bool {
         above(p) && p.y < self.deck()
+    }
+
+    /// The body can roll into a planted wrist, or the stack grow
+    /// underneath it. Slide out through the nearest face.
+    pub(super) fn keep_outside(&mut self) {
+        if !self.obstructed(self.tip) {
+            return;
+        }
+        let side = SIDE - self.tip.x.abs();
+        let end = END - self.tip.z.abs();
+        if self.deck() - self.tip.y <= side.min(end) {
+            self.tip.y = self.deck();
+        } else if side < end {
+            self.tip.x = SIDE.copysign(self.tip.x);
+        } else {
+            self.tip.z = END.copysign(self.tip.z);
+        }
+        self.vel = Vec3::ZERO;
     }
 
     /// Trim from the present wrist, not the far end of a pointer ray.
@@ -41,6 +59,7 @@ impl Hand {
     /// When crossing the deck, lift before swinging across, then lower
     /// once clear. Check each spring step too, including loaded overshoot.
     pub(super) fn swing_to_aim(&mut self, dt: f32) {
+        self.keep_outside();
         let (spring, damping) = if self.carrying() { (60., 7.) } else { (260., 30.) };
         let deck = self.deck();
         let steps = (dt * 120.).ceil().max(1.) as usize;
@@ -134,4 +153,69 @@ fn a_tap_trims_a_hold_lifts() {
     }
     assert!(hand.tip.y > start.y + 0.6);
     assert_eq!(hand.tip.xz(), start.xz());
+}
+
+#[test]
+#[ignore = "full island"]
+fn pick_and_replace_the_top_bag_by_pointer() {
+    let (feed, mut r) = super::super::pile::piled(sim_core::PILE);
+    let mut keys = ButtonInput::default();
+    keys.press(KeyCode::KeyR);
+    for _ in 0..60 {
+        r.frame(&feed, &keys, 1. / 60.);
+    }
+    keys.reset_all();
+    let top = r.stack_top(&feed);
+    let aim = |r: &mut Rover, target, close, open| {
+        r.point_at(target, close, open);
+        r.frame(&feed, &keys, 1. / 60.);
+        assert!(!r.hand.obstructed(r.hand.tip), "tip {:?}, target {target:?}", r.hand.tip);
+    };
+    for _ in 0..60 {
+        aim(&mut r, top, false, false);
+    }
+    assert!(r.claw().distance(top + Vec3::Y * HANG) < 0.06, "{:?} vs {top:?}", r.claw());
+    aim(&mut r, top, true, false);
+    assert!(r.hand.carrying());
+    assert!(r.cargo_shown().unwrap().distance(top) < 0.06);
+    let side = r.to_world(Vec3::new(1.4, 0.45, -0.6));
+    for _ in 0..100 {
+        aim(&mut r, side, false, false);
+    }
+    assert!(r.hand.tip.x > 1.);
+    assert!(r.hand.tip.y < 0.8);
+    let support = r.stack_top(&feed);
+    for _ in 0..120 {
+        aim(&mut r, support, false, false);
+    }
+    assert_eq!(r.drop_spot(&feed), Some("put it back on top"));
+    aim(&mut r, support, false, true);
+    for _ in 0..30 {
+        r.frame(&feed, &keys, 1. / 60.);
+    }
+    assert!(r.hand.idle() && r.spill.is_none());
+    assert!(r.stack_top(&feed).distance(top) < 0.06);
+
+    // Miss the support with the centre but catch the rim with the belly.
+    // The same bag should be within reach on the road afterwards.
+    aim(&mut r, top, true, false);
+    assert!(r.hand.carrying());
+    let off = r.to_local(top) + Vec3::new(0.34, HANG, 0.);
+    for _ in 0..90 {
+        r.hand.aim = off;
+        r.frame(&feed, &keys, 1. / 60.);
+    }
+    assert_eq!(r.drop_spot(&feed), None);
+    r.point(None, false, true, false, Vec2::ZERO);
+    for _ in 0..180 {
+        r.frame(&feed, &keys, 1. / 60.);
+    }
+    let (bag, source) = r.cargo_free(&feed).expect("bag came to rest");
+    assert_eq!(source, Source::Ground);
+    assert!(r.to_local(bag).x > 0.6, "{bag:?}");
+    for _ in 0..90 {
+        aim(&mut r, bag, false, false);
+    }
+    aim(&mut r, bag, true, false);
+    assert!(r.hand.carrying(), "bag {:?}, claw {:?}, aim {:?}", r.to_local(bag), r.hand.tip, r.hand.aim);
 }
