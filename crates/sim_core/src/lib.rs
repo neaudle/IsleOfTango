@@ -121,6 +121,7 @@ pub use production::{WALKED_HAUL, WHEELED, WalkedHaul};
 pub mod pursuits;
 mod reservation;
 mod romance;
+pub mod sailings;
 mod sites;
 mod skills;
 mod sky;

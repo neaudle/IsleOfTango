@@ -2,6 +2,13 @@
 //! service, direction, start and end. Those fields survive save and restore.
 //! The kernel admits riders independently. A change in wind closes new
 //! departures while existing crossings continue.
+//!
+//! Riders who cast off together (`sim_core::sailings`) share one hull, and
+//! the crossing is spent on the afterdeck the way a crossing is: somebody at
+//! each rail with their hands on it, two talking in the middle, a row on the
+//! bench under the wheelhouse windows, somebody watching the wake. Part-way
+//! over a few change places, and everyone drifts to the gate as the far
+//! pier comes up.
 use crate::{
     bridge::{Feed, Frame, Pose},
     ports::Piers,
@@ -109,11 +116,63 @@ pub(crate) fn lane(d: &Content, piers: &Piers, service: usize) -> Leg {
     )
 }
 
+/// How somebody spends the crossing at a place on the afterdeck.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stay {
+    /// Hands on the rail, looking out.
+    Rail,
+    /// On the bench under the wheelhouse windows.
+    Bench,
+    /// At the coaming, watching the wake.
+    Stern,
+    /// Facing whoever is opposite.
+    Talk,
+}
+
+/// Places on the afterdeck in the hull's frame: metres across and along,
+/// and the way a body there faces. Neighbours in the list are far apart on
+/// the deck, apart from the pairs that talk.
+const PLACES: [(f32, f32, Vec2, Stay); 16] = [
+    (-2.72, -2.3, Vec2::NEG_X, Stay::Rail),
+    (-0.45, BENCH_Z, Vec2::NEG_Y, Stay::Bench),
+    (2.72, -3.7, Vec2::X, Stay::Rail),
+    (-0.55, -3.0, Vec2::X, Stay::Talk),
+    (0.55, -3.0, Vec2::NEG_X, Stay::Talk),
+    (0.45, BENCH_Z, Vec2::NEG_Y, Stay::Bench),
+    (-1.0, -5.5, Vec2::NEG_Y, Stay::Stern),
+    (-2.72, -5.2, Vec2::NEG_X, Stay::Rail),
+    (1.3, BENCH_Z, Vec2::NEG_Y, Stay::Bench),
+    (2.72, -2.3, Vec2::X, Stay::Rail),
+    (-0.55, -4.5, Vec2::X, Stay::Talk),
+    (0.55, -4.5, Vec2::NEG_X, Stay::Talk),
+    (-1.3, BENCH_Z, Vec2::NEG_Y, Stay::Bench),
+    (1.0, -5.5, Vec2::NEG_Y, Stay::Stern),
+    (-2.72, -3.7, Vec2::NEG_X, Stay::Rail),
+    (2.72, -5.2, Vec2::X, Stay::Rail),
+];
+/// Where hips are along the hull on the wheelhouse bench.
+const BENCH_Z: f32 = 0.78;
+/// Minutes to cross the deck from one place to another.
+const STROLL: f32 = 0.7;
+
+/// One rider's crossing on deck, in the hull's frame.
+struct OnDeck {
+    at: Vec3,
+    /// The way the body faces, or the way it is walking.
+    facing: Vec2,
+    walking: bool,
+    /// The place they are settled at, with how settled (0 to 1).
+    stay: Option<(Stay, f32)>,
+}
+
 pub struct Sailing {
     pub id: Crossing,
     pub riders: Vec<usize>,
     pub hull: Transform,
     pub progress: f32,
+    /// Minutes since the riders set out for the gangway, and the whole trip.
+    elapsed: f32,
+    duration: f32,
     // Distance through the boarding walk, reversed at the receiving dock.
     aboard: f32,
     approaching: bool,
@@ -137,12 +196,19 @@ impl Sailing {
             crate::world(lane.sample(u + reach).0) - crate::world(lane.sample(u - reach).0);
         let forward = if reverse { -tangent } else { tangent };
         let yaw = forward.x.atan2(forward.z);
+        // Under way she rolls and pitches a little on the swell.
+        let way = (progress * (1. - progress) * 40.).min(1.) as f32;
+        let beat = crate::tempo::beat();
+        let swell = Quat::from_rotation_z(0.022 * way * (beat * 1.3).sin())
+            * Quat::from_rotation_x(0.012 * way * (beat * 0.9 + 1.).sin());
         Self {
             id,
             riders: vec![],
             progress: progress as f32,
+            elapsed: elapsed as f32,
+            duration: duration as f32,
             hull: Transform::from_translation(crate::world(point))
-                .with_rotation(Quat::from_rotation_y(yaw)),
+                .with_rotation(Quat::from_rotation_y(yaw) * swell),
             approaching: false,
             dock_side: dock_side(piers, if progress == 1. { id.to } else { id.from }),
             aboard: (elapsed.min(duration - elapsed) / dwell).clamp(0., 1.) as f32,
@@ -186,16 +252,85 @@ impl Sailing {
         (inner, outer)
     }
 
-    fn rider(&self, d: &Content, piers: &Piers, rank: usize) -> (Vec3, Option<f64>, bool) {
+    /// Where a rider stands just inside the gate, in the hull's frame.
+    fn gate(&self, rank: usize) -> Vec3 {
         let row = rank / 4;
         let width = (self.riders.len() - row * 4).min(4);
         let side = (rank % 4) as f32 - (width - 1) as f32 * 0.5;
         let rows = self.riders.len().div_ceil(4);
         let spacing = 1.18_f32.min(4.6 / rows.saturating_sub(1).max(1) as f32);
-        let spot =
-            self.hull
-                .transform_point(Vec3::new(side * 1.12, DECK, -1.12 - row as f32 * spacing));
-        let forward = self.hull.rotation * Vec3::Z;
+        Vec3::new(side * 1.12, DECK, -1.12 - row as f32 * spacing)
+    }
+
+    /// The crossing as this rider spends it: out from the gate to a place
+    /// of their own, perhaps across to another part-way over, and back to
+    /// the gate as the far pier comes up.
+    fn on_deck(&self, rank: usize) -> OnDeck {
+        let gate = self.gate(rank);
+        let n = self.riders.len();
+        let ahead = Vec2::Y;
+        let stand = |at: Vec3| OnDeck { at, facing: ahead, walking: false, stay: None };
+        if rank >= PLACES.len() || self.duration < 8. {
+            return stand(gate);
+        }
+        // A different arrangement each sailing.
+        let turn = (self.id.start / 15) as usize + self.id.from;
+        let place = |k: usize| PLACES[(rank + turn + k) % PLACES.len()];
+        let point = |(x, z, _, _): (f32, f32, Vec2, Stay)| Vec3::new(x, DECK, z);
+        let dwell = 1_f32.min(self.duration / 3.);
+        let lag = 0.12 * (rank % 4) as f32;
+        let out = dwell + lag;
+        let back = self.duration - dwell - 1.7 + lag;
+        // About two in three get restless, when there is a free place to go to.
+        let restless = 2 * n <= PLACES.len() && (rank + turn) % 3 != 0;
+        let over = self.duration * (0.36 + 0.07 * ((rank * 5 + turn) % 5) as f32);
+        let (first, second) = (place(0), if restless { place(n) } else { place(0) });
+        let walk = |a: Vec3, b: Vec3, u: f32| {
+            let u = u.clamp(0., 1.);
+            let step = b - a;
+            OnDeck {
+                at: a.lerp(b, u * u * (3. - 2. * u)),
+                facing: Vec2::new(step.x, step.z).normalize_or(ahead),
+                walking: true,
+                stay: None,
+            }
+        };
+        let e = self.elapsed;
+        let settled = |p: (f32, f32, Vec2, Stay), since: f32, until: f32| OnDeck {
+            at: point(p),
+            facing: p.2,
+            walking: false,
+            stay: Some((p.3, ((e - since) / 0.12).min((until - e) / 0.12).clamp(0., 1.))),
+        };
+        if e < out {
+            stand(gate)
+        } else if e < out + STROLL {
+            walk(gate, point(first), (e - out) / STROLL)
+        } else if e >= back + STROLL {
+            stand(gate)
+        } else if e >= back {
+            walk(point(second), gate, (e - back) / STROLL)
+        } else if !restless || e < over {
+            settled(first, out + STROLL, if restless { over } else { back })
+        } else if e < over + STROLL {
+            walk(point(first), point(second), (e - over) / STROLL)
+        } else {
+            settled(second, over + STROLL, back)
+        }
+    }
+
+    /// How settled this rider is at a place on deck, and what kind of place.
+    fn stay(&self, rank: usize) -> Option<(Stay, f32)> {
+        if self.dock().is_some() && self.aboard < 1. {
+            return None;
+        }
+        self.on_deck(rank).stay
+    }
+
+    fn rider(&self, d: &Content, piers: &Piers, rank: usize) -> (Vec3, Option<f64>, bool) {
+        let deck = self.on_deck(rank);
+        let spot = self.hull.transform_point(deck.at);
+        let forward = self.hull.rotation * Vec3::new(deck.facing.x, 0., deck.facing.y);
         if let Some(room) = self.dock()
             && self.aboard < 1.
         {
@@ -224,7 +359,52 @@ impl Sailing {
             let dir = if room == self.id.from { b - a } else { a - b };
             return (a.lerp(b, u), Some(dir.z.atan2(dir.x) as f64), true);
         }
-        (spot, Some(forward.z.atan2(forward.x) as f64), false)
+        (spot, Some(forward.z.atan2(forward.x) as f64), deck.walking)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sailing(riders: usize, elapsed: f32) -> Sailing {
+        Sailing {
+            id: Crossing { service: 0, from: 0, to: 1, start: 630, end: 666 },
+            riders: (0..riders).collect(),
+            hull: Transform::IDENTITY,
+            progress: 0.5,
+            elapsed,
+            duration: 36.,
+            aboard: 1.,
+            approaching: false,
+            dock_side: Vec3::X,
+        }
+    }
+
+    /// Everyone has a place of their own for the whole crossing, starts and
+    /// ends at the gate, and only the bench is sat on.
+    #[test]
+    fn nobody_shares_a_place_on_deck() {
+        for riders in [1, 2, 4, 8, 9, 16] {
+            let mut sat = 0;
+            for step in 0..=360 {
+                let s = sailing(riders, step as f32 * 0.1);
+                let deck: Vec<OnDeck> = (0..riders).map(|rank| s.on_deck(rank)).collect();
+                for (a, x) in deck.iter().enumerate() {
+                    assert!(x.at.x.abs() <= 2.8 && (-5.6..=1.0).contains(&x.at.z), "{:?} is off the afterdeck", x.at);
+                    if let Some((stay, _)) = x.stay {
+                        sat += usize::from(stay == Stay::Bench);
+                        for y in deck[a + 1..].iter().filter(|y| y.stay.is_some()) {
+                            assert!(x.at.distance(y.at) > 0.8, "{riders} aboard: two settled at {:?}", x.at);
+                        }
+                    }
+                }
+                if step < 10 || step > 350 {
+                    assert!(deck.iter().enumerate().all(|(rank, x)| x.at == s.gate(rank) && x.stay.is_none()));
+                }
+            }
+            assert!(riders < 4 || sat > 0, "{riders} aboard and nobody sat down");
+        }
     }
 }
 
@@ -300,6 +480,19 @@ impl Fleet {
     pub fn pose(&self, d: &Content, i: usize) -> Option<(Vec3, Option<f64>, bool)> {
         self.passenger(i)
             .map(|(s, rank)| s.rider(d, &self.piers, rank))
+    }
+
+    /// How far down onto the wheelhouse bench this rider is, 0 to 1.
+    pub(crate) fn seated(&self, i: usize) -> Option<f32> {
+        let (s, rank) = self.passenger(i)?;
+        s.stay(rank).filter(|(stay, _)| *stay == Stay::Bench).map(|(_, settled)| settled)
+    }
+
+    /// Arm pitch for a rider with both hands on the rail.
+    pub(crate) fn arm(&self, i: usize, side: f32, now: f32) -> Option<f32> {
+        let (s, rank) = self.passenger(i)?;
+        let (stay, settled) = s.stay(rank)?;
+        (stay == Stay::Rail).then(|| settled * (-0.78 + 0.04 * (now * 0.7 + side + i as f32).sin()))
     }
 }
 
@@ -420,6 +613,17 @@ pub fn build(
         for (z, len) in [(-3.16, 4.73), (1.89, 2.2)] {
             block(cream, sign * 2.36, 0.9, z, 0.1, 0.1, len);
         }
+    }
+    // A plank bench with a back, aft of the wheelhouse and clear of its
+    // roof so whoever is on it can be seen from above (`BENCH_Z`).
+    let seat = crate::furniture::CHAIR_CUSHION - 0.07;
+    let bench_z = (BENCH_Z + 0.1) / LENGTH_SCALE;
+    let back_z = (BENCH_Z + 0.34) / LENGTH_SCALE;
+    block(0x8a6a46, 0., seat - 0.03, bench_z, 3.5 / WIDTH_SCALE, 0.06, 0.46 / LENGTH_SCALE);
+    block(0x8a6a46, 0., seat + 0.34, back_z, 3.5 / WIDTH_SCALE, 0.22, 0.05 / LENGTH_SCALE);
+    for x in [-1.6, 0., 1.6] {
+        block(dark, x / WIDTH_SCALE, (seat - 0.06) / 2., bench_z, 0.08 / WIDTH_SCALE, seat - 0.06, 0.4 / LENGTH_SCALE);
+        block(dark, x / WIDTH_SCALE, (seat + 0.45) / 2., back_z, 0.08 / WIDTH_SCALE, seat + 0.45, 0.06 / LENGTH_SCALE);
     }
     // Low coamings separate the cargo bay from the passenger walkway.
     for z in [-5.3, -3.94] {

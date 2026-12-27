@@ -105,10 +105,12 @@ impl Sim {
             self.edit(i).packed = None;
         }
         // A body that moves slowly is simply further from everywhere.
+        // A crossing takes the boat's time whoever is aboard.
         let d = if act == Travel
             && !self.driving_freight(i, self.get(i).room, target)
             && !self.riding_service(i)
             && !riding
+            && self.s.data.ferry_between(self.get(i).room, target).is_none()
         {
             self.walking_party_minutes(i, d)
         } else {
@@ -1000,7 +1002,8 @@ impl Sim {
                 && crossing.is_none()
                 && let Some(retry) = self.passage_clear_at(i, here, next, ferry.is_some(), companion)
             {
-                if self.yield_for_crowd(i, &plan, next, retry, "letting others through") {
+                let why = if ferry.is_some() { "waiting for the next ferry" } else { "letting others through" };
+                if self.yield_for_crowd(i, &plan, next, retry, why) {
                     return;
                 }
                 return self.fail(i, "postponed the trip because the passage stayed crowded");

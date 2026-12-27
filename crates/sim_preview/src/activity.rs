@@ -1233,6 +1233,8 @@ pub fn swing(
                 return_arm(&feed.view, *i, *side).or_else(|| kindness_arm(&feed.view, *i, *side))
         {
             angle
+        } else if let Some(angle) = feed.fleet.arm(*i, *side, now) {
+            angle
         } else if a.act == Act::Travel
             && let Some(angle) = crate::cycling::arm(*i, *side)
         {

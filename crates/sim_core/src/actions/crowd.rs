@@ -84,6 +84,10 @@ impl Sim {
         companion: Option<Id>,
     ) -> Option<Minute> {
         let d = &self.s.data;
+        if ferry {
+            // Everyone waiting goes aboard the same launch (`sailings.rs`).
+            return self.ferry_sailing_at(here, next).filter(|&sails| sails > self.s.clock.now);
+        }
         let child = if d.rooms[here].parent == next {
             here
         } else {

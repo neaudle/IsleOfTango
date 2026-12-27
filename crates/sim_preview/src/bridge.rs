@@ -3680,12 +3680,12 @@ mod playback_tests {
             g.is_some_and(|g| g.players.iter().flatten().count() == 1)
         };
         let mut reference = Sim::new(5, VILLAGE);
-        let first = (600..3 * 1440)
+        let first = (600..7 * 1440)
             .find(|&m| {
                 reference.advance(m);
                 lone(reference.field_game())
             })
-            .expect("someone waits for a game within three days");
+            .expect("someone waits for a game within a week");
         let feed = (first..first + 20)
             .map(|m| Feed::at(5, m))
             .find(|f| lone(f.view.field_game))

@@ -2423,6 +2423,7 @@ fn animate(
             .or_else(|| dice::seated(&feed, i))
             .map(|_| 1.)
             .or_else(|| dining_settle(&feed, a))
+            .or_else(|| feed.fleet.seated(i))
             .or_else(|| wash_seat.map(|_| 1.))
             .or_else(|| perch.then_some(1.))
             .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.))
@@ -2729,6 +2730,7 @@ fn animate(
                 camp::Posture::Sit(_) => -1.32,
                 _ => 0.,
             },
+            _ if let Some(settled) = feed.fleet.seated(l.0) => -1.32 * settled,
             Act::Travel if let Some((angle, up)) = cycling::leg(l.0, l.1) => {
                 lift = up;
                 angle
