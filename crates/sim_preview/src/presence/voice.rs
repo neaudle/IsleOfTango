@@ -777,7 +777,7 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             "football",
             today * 8 + v.minute % 1440 / 180,
             format!(
-                "There's a football match at {}: {} of them, next goal wins. It has been next goal wins for some time.",
+                "There's a soccer match at {}: {} of them, next goal wins. It has been next goal wins for some time.",
                 d.rooms[game.room].spoken(),
                 number(n as u64)
             ),

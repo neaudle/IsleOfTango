@@ -56,6 +56,9 @@ pub struct FieldGame {
     /// By slot, which is also the player's index in `play.men`.
     pub players: [Option<Id>; MOST],
     pub started: [u64; MOST],
+    /// Waiting at halfway for a partner or a vacancy. Never a scorer.
+    #[serde(default)]
+    pub waiting: Option<(Id, u64)>,
     pub phase: FieldPhase,
     pub phase_start: u64,
     pub deadline: u64,
@@ -105,6 +108,10 @@ impl FieldGame {
         self.deadline = now + minutes;
     }
 
+    fn attending(&self, i: Id) -> bool {
+        self.players.contains(&Some(i)) || self.waiting.is_some_and(|(who, _)| who == i)
+    }
+
     fn slot(&self, i: Id) -> Option<usize> {
         self.players.iter().position(|&p| p == Some(i))
     }
@@ -149,6 +156,14 @@ impl FieldGames {
         {
             return Err(invalid());
         }
+        if let Some((i, start)) = g.waiting {
+            let a = agents.get(i).ok_or_else(invalid)?;
+            if g.phase != FieldPhase::Play || g.count() >= MOST || g.players.contains(&Some(i))
+                || a.room != g.room || a.act != Personal || a.start != start || a.end < g.deadline
+            {
+                return Err(invalid());
+            }
+        }
         for (slot, player) in g.players.into_iter().enumerate() {
             let Some(i) = player else { continue };
             let a = agents.get(i).ok_or_else(invalid)?;
@@ -186,7 +201,7 @@ impl Sim {
 
     pub(super) fn on_field(&self, i: Id) -> bool {
         self.field_game()
-            .is_some_and(|g| g.phase.live() && g.players.contains(&Some(i)))
+            .is_some_and(|g| g.phase.live() && g.attending(i))
     }
 
     fn field_closed_at(&self, now: u64) -> bool {
@@ -205,7 +220,12 @@ impl Sim {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let game = self.field_game();
-        if minute < self.leisure_hour(i)?
+        // Meet straight after school and the day shift, before supper.
+        // On days off the same field is available in the morning too.
+        let (open, shift) = self.workday(i);
+        let after_work = minute >= (open + shift).max(16 * 60);
+        if p.machine.is_some()
+            || !(after_work || self.free_daytime(i, minute))
             || a.hunger >= 250
             || a.fatigue >= 850
             || a.ill_until > now
@@ -213,7 +233,7 @@ impl Sim {
             || self.s.data.district(a.room) != self.s.data.district(room)
             || self.field_closed_at(now)
             || game.map_or(self.s.field_games.fixture_day == Some(day), |g| {
-                !g.phase.live() || g.players.contains(&Some(i)) || g.count() == MOST
+                !g.phase.live() || g.attending(i) || g.count() == MOST
             })
         {
             return None;
@@ -237,7 +257,7 @@ impl Sim {
             .map_or(0, |&(_, lift)| lift);
         Some((
             room,
-            p.social / 3 + p.community / 5 + if game.is_some() { 60 } else { 14 },
+            p.social / 3 + p.community / 5 + if game.is_some() { 78 } else { 14 },
             form,
             travel,
         ))
@@ -288,7 +308,7 @@ impl Sim {
             return true;
         }
         if here != room {
-            let arrived = self.field_game().map_or(0, |g| g.count());
+            let arrived = self.field_game().map_or(0, |g| g.count() + usize::from(g.waiting.is_some()));
             let inbound = self
                 .agents
                 .iter()
@@ -302,30 +322,29 @@ impl Sim {
         }
         self.football_over_ridge(i);
         if let Some(mut game) = self.field_game() {
-            let slot = game.players.iter().position(Option::is_none).unwrap();
             self.start_field_action(i, plan, room);
-            game.players[slot] = Some(i);
-            game.started[slot] = now;
-            let playing = game.phase == FieldPhase::Play;
-            // A latecomer makes up the numbers, or joins whoever is behind.
-            let side = if playing {
+            if game.phase == FieldPhase::Play {
                 let (gold, blue) = (game.play.count(0), game.play.count(1));
-                let [g, b] = game.play.score;
-                u8::from(blue < gold || blue == gold && b < g)
+                if gold != blue {
+                    self.join_side(&mut game, i, now, u8::from(blue < gold));
+                } else if let Some((other, start)) = game.waiting.take() {
+                    // First in line gets to help the trailing side.
+                    let side = u8::from(game.play.score[1] < game.play.score[0]);
+                    self.join_side(&mut game, other, start, side);
+                    self.join_side(&mut game, i, now, 1 - side);
+                } else {
+                    game.waiting = Some((i, now));
+                }
             } else {
-                0
-            };
-            game.play.enter(slot, side, self.field_legs(i));
-            if playing {
-                let line = format!(
-                    "{} turns up late at Hill path and goes on for {}.",
-                    self.s.data.people[i].name, SIDES[side as usize]
-                );
-                game.event = self.field_event(i, "joined", line, vec![game.event]);
-            } else if game.count() == MOST {
-                game = self.kick_off(game);
-            } else if game.count() >= FEWEST {
-                game.deadline = game.deadline.min(now + SOON);
+                let slot = game.players.iter().position(Option::is_none).unwrap();
+                game.players[slot] = Some(i);
+                game.started[slot] = now;
+                game.play.enter(slot, 0, self.field_legs(i));
+                if game.count() == MOST {
+                    game = self.kick_off(game);
+                } else if game.count() >= 8 {
+                    game.deadline = game.deadline.min(now + SOON);
+                }
             }
             self.s.field_games.game = Some(game);
         } else {
@@ -334,13 +353,30 @@ impl Sim {
         true
     }
 
-    /// Pick sides the way people do: the two best first, then turn about.
+    fn join_side(&mut self, game: &mut FieldGame, i: Id, start: u64, side: u8) {
+        let slot = game.players.iter().position(Option::is_none).unwrap();
+        game.players[slot] = Some(i);
+        game.started[slot] = start;
+        game.play.enter(slot, side, self.field_legs(i));
+        let line = format!("{} comes on for {} at Hill path.",
+            self.s.data.people[i].name, SIDES[side as usize]);
+        game.event = self.field_event(i, "joined", line, vec![game.event]);
+    }
+
+    /// Captains alternate picks. Their estimates vary from match to match.
     fn kick_off(&mut self, mut game: FieldGame) -> FieldGame {
         let now = self.s.clock.now;
         let mut order: Vec<usize> = (0..MOST).filter(|&s| game.players[s].is_some()).collect();
+        if order.len() % 2 == 1 {
+            let last = *order.iter().max_by_key(|&&s| (game.started[s], s)).unwrap();
+            game.waiting = Some((game.players[last].take().unwrap(), game.started[last]));
+            game.play.leave(last);
+            order.retain(|&s| s != last);
+        }
         let worth = |s: usize| {
             let m = &game.play.men[s];
-            m.pace / 6. + m.skill
+            let opinion = draw(self.s.seed, game.players[s].unwrap(), now) % 40;
+            m.pace / 6. + m.skill + opinion as f32 / 100.
         };
         order.sort_by(|&a, &b| worth(b).total_cmp(&worth(a)).then(a.cmp(&b)));
         let mut sides = [0u8; MOST];
@@ -386,7 +422,7 @@ impl Sim {
         let now = self.s.clock.now;
         self.start_field_action(i, plan, room);
         let line = format!(
-            "{} brings a football to Hill path and kicks it about, hoping for a game.",
+            "{} brings a soccer ball to Hill path and kicks it about, hoping for a game.",
             self.s.data.people[i].name
         );
         let event = self.field_event(i, "gathering", line, vec![]);
@@ -401,6 +437,7 @@ impl Sim {
             room,
             players,
             started,
+            waiting: None,
             phase: FieldPhase::Gathering,
             phase_start: now,
             deadline: now + WAIT,
@@ -421,9 +458,17 @@ impl Sim {
             return;
         }
         let mut game = self.field_game().unwrap();
-        let slot = game.slot(i).unwrap();
+        let Some(slot) = game.slot(i) else {
+            game.waiting = None;
+            self.s.field_games.game = Some(game);
+            return;
+        };
         game.players[slot] = None;
         game.play.leave(slot);
+        if let Some((other, start)) = game.waiting.take() {
+            let side = game.play.men[slot].side;
+            self.join_side(&mut game, other, start, side);
+        }
         if game.count() == 0 {
             self.s.field_games.game = None;
         } else if game.phase == FieldPhase::Play
@@ -581,6 +626,9 @@ impl Sim {
 
     fn close_field(&mut self, mut game: FieldGame, phase: FieldPhase) {
         let now = self.s.clock.now;
+        if let Some((i, start)) = game.waiting.take() {
+            self.release_field_player(i, start, now + SHOW);
+        }
         game.set_phase(now, phase, SHOW);
         game.play.over = true;
         let [gold, blue] = game.play.score;
@@ -663,16 +711,16 @@ impl Sim {
     fn release_field_players(&mut self, game: FieldGame, until: u64) {
         for (slot, i) in game.players.into_iter().enumerate() {
             let Some(i) = i else { continue };
-            let a = self.get(i);
-            let end = a.end;
-            if a.act == Personal
-                && a.start == game.started[slot]
-                && end > until
-                && self.s.clock.queue.remove(&(end, i))
-            {
-                self.edit(i).end = until;
-                self.s.clock.schedule(until, i);
-            }
+            self.release_field_player(i, game.started[slot], until);
+        }
+    }
+
+    fn release_field_player(&mut self, i: Id, start: u64, until: u64) {
+        let a = self.get(i);
+        let end = a.end;
+        if a.act == Personal && a.start == start && end > until && self.s.clock.queue.remove(&(end, i)) {
+            self.edit(i).end = until;
+            self.s.clock.schedule(until, i);
         }
     }
 
@@ -711,7 +759,51 @@ mod tests {
         assert!(sim.field_offer(i).is_some());
     }
 
-    /// What a month of evenings at Hill path looks like:
+    #[test]
+    fn free_morning_pairs_latecomers_and_fills_a_vacancy() {
+        let mut sim = Sim::new(5, VILLAGE);
+        let room = sim.field_venue.unwrap();
+        let now = (0..12)
+            .map(|week| (week * 7 + 5) * 1440 + 630)
+            .find(|&t| !sim.field_closed_at(t))
+            .unwrap();
+        sim.s.clock.now = now;
+        let players: Vec<_> = sim.s.data.active_residents()
+            .filter(|p| p.machine.is_none() && p.dislikes != "football")
+            .map(|p| p.id).take(7).collect();
+        let plan = Plan {
+            act: Personal, to: room, score: 0, peer: None, packed: None,
+            visit: None, chore: None, errand: None, why: None,
+        };
+        let arrive = |sim: &mut Sim, i| {
+            let a = sim.edit(i);
+            a.room = room;
+            a.fatigue = 0;
+            a.hunger = 0;
+            assert!(sim.field_offer(i).is_some());
+            assert!(sim.take_field_plan(i, &plan));
+        };
+        for &i in &players[..5] {
+            arrive(&mut sim, i);
+        }
+        let game = sim.kick_off(sim.field_game().unwrap());
+        assert_eq!(game.waiting, Some((players[4], now)));
+        assert_eq!([game.play.count(0), game.play.count(1)], [2, 2]);
+        sim.s.field_games.game = Some(game);
+        assert!(sim.field_offer(players[4]).is_none());
+        arrive(&mut sim, players[5]);
+        let game = sim.field_game().unwrap();
+        assert_eq!([game.play.count(0), game.play.count(1)], [3, 3]);
+        assert!(game.waiting.is_none());
+        arrive(&mut sim, players[6]);
+        sim.leave_field_game(players[0]);
+        let game = sim.field_game().unwrap();
+        assert_eq!([game.play.count(0), game.play.count(1)], [3, 3]);
+        assert_eq!(game.players[0], Some(players[6]));
+        assert!(game.waiting.is_none());
+    }
+
+    /// What two weeks at Hill path look like:
     /// cargo test -p sim_core --lib a_month_of_fixtures -- --ignored --nocapture
     #[test]
     #[ignore]
