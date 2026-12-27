@@ -339,7 +339,9 @@ mod tests {
         ctx.style_mut(|style| style.animation_time = 0.);
         let mut frame = |events| draw_labels(&ctx, 600., events, |ctx| {
             if let Some(told) = v.screen.take() {
-                assert_eq!((told.category, told.opening), (chosen.category, chosen.opening));
+                // Two rounds at one table can share a headline; the button
+                // is found by its words, so either is the chosen film.
+                assert_eq!((told.category, &told.headline), (chosen.category, &chosen.headline));
                 assert!(player.start(told, &mut feed, &mut v, &mut watch, ctx.input(|i| i.time)));
                 assert_eq!(player.showing().unwrap().channel, who);
             }
