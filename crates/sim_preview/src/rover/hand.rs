@@ -394,7 +394,7 @@ impl Rover {
             return None;
         }
         self.hand.ext = (self.hand.ext + run * 1.1 * dt).clamp(SHORT, REACH);
-        let height = if free { held(KeyCode::KeyQ) - held(KeyCode::KeyZ) } else { 0. };
+        let height = if free { held(KeyCode::KeyT) - held(KeyCode::KeyG) } else { 0. };
         if height != 0. {
             self.hand.trim(height, dt);
             self.hand.aim = self.to_local(self.lifted(feed, self.to_world(self.hand.aim)));
@@ -733,7 +733,7 @@ fn trim_a_depot_pickup_without_chasing_the_camera() {
     let low = r.hand.tip;
     assert!(r.claw().distance(bag) < GRAB);
     keys.release(KeyCode::KeyR);
-    keys.press(KeyCode::KeyQ);
+    keys.press(KeyCode::KeyT);
     for _ in 0..18 {
         r.point_at(bag, false, false);
         r.frame(&feed, &keys, 0.05);
@@ -744,12 +744,14 @@ fn trim_a_depot_pickup_without_chasing_the_camera() {
     }
     assert!(r.hand.tip.y > low.y + 0.45, "{low:?} to {:?}", r.hand.tip);
     assert!(r.hand.tip.xz().distance(low.xz()) < 0.03);
-    keys.release(KeyCode::KeyQ);
-    keys.press(KeyCode::KeyZ);
+    keys.release(KeyCode::KeyT);
+    let raised = r.hand.tip.y;
+    keys.press(KeyCode::KeyG);
     for _ in 0..20 {
         r.point_at(bag, false, false);
         r.frame(&feed, &keys, 0.05);
     }
+    assert!(r.hand.tip.y < raised - 0.45);
     r.point_at(bag, true, false);
     r.frame(&feed, &idle, 0.05);
     assert!(r.hand.carrying(), "bag {bag:?}, wrist {:?}", r.claw());

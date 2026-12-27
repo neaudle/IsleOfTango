@@ -459,7 +459,7 @@ impl Rover {
             let serving = feed.view.rover_meal.is_some() && self.spill.is_none();
             let unload = (feed.view.rover_loaded || serving) && self.spill.is_none();
             let at = self.target(feed);
-            if keys.just_pressed(KeyG) && self.can_mend(feed) {
+            if keys.just_pressed(KeyZ) && self.can_mend(feed) {
                 self.set_velocity(Vec3::ZERO);
                 let _ = feed.input.try_send(Cmd::RoverMend);
             } else if keys.just_pressed(KeyE) && self.find_key(feed) {

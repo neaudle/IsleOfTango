@@ -92,10 +92,10 @@ impl Rover {
             } else {
                 "Claw up, down".into()
             };
-            keys.push(("Q Z", label, h.trim_motion.is_some()));
+            keys.push(("T G", label, h.trim_motion.is_some()));
         }
         if f.rover_dents > 0 {
-            keys.push(("G", "Mend at the depot".into(), self.can_mend(feed)));
+            keys.push(("Z", "Mend at the depot".into(), self.can_mend(feed)));
         }
         if self.at_bay() {
             let kit = &f.rover_kit;
@@ -104,7 +104,7 @@ impl Rover {
         }
         keys.extend([
             ("1–9", "Pick a job".to_string(), false),
-            ("T", "Hold to let time pass".into(), still && self.lift.is_none() && self.hand.idle()),
+            ("Q", "Hold to let time pass".into(), still && self.lift.is_none() && self.hand.idle()),
             ("M", "Map".into(), false),
             ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
             ("L", "Leave it working".into(), self.can_leave(feed)),
@@ -123,8 +123,8 @@ impl Rover {
             for (key, does, lit) in self.keys(feed) {
                 // Time, the lead and the parts shelf have their own places
                 // (the board, the depot); they are not the thing to do now.
-                let now = lit && !matches!(key, "T" | "P" | "C");
-                if all || now || matches!(key, "W A S D" | "Q Z" | "Esc") {
+                let now = lit && !matches!(key, "Q" | "P" | "C");
+                if all || now || matches!(key, "W A S D" | "T G" | "Esc") {
                     cap(ui, key, &does, lit);
                 }
             }
@@ -149,11 +149,12 @@ fn the_claw_is_always_named_and_lights_in_reach() {
 #[test]
 fn a_label_of_single_letters_is_a_cap_each() {
     assert_eq!(caps("W A S D"), ["W", "A", "S", "D"]);
+    assert_eq!(caps("T G"), ["T", "G"]);
     assert_eq!(caps("R F"), ["R", "F"]);
     assert_eq!(caps("Left click"), ["Left click"]);
     assert_eq!(caps("E"), ["E"]);
     assert_eq!(caps("1–9"), ["1–9"]);
-    for k in ["W", "A", "S", "D", "E", "J", "R", "F", "G", "C", "P", "T", "M", "V", "L", "H"] {
+    for k in ["W", "A", "S", "D", "E", "J", "R", "F", "G", "Q", "Z", "C", "P", "T", "M", "V", "L", "H"] {
         assert!(egui::Key::from_name(k).is_some(), "{k}");
     }
 }

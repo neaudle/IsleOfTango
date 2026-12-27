@@ -501,7 +501,7 @@ impl Rover {
             return Some(note.clone());
         }
         (self.can_mend(feed) && !f.rover_loaded && f.rover_meal.is_none())
-            .then(|| "G have the dents beaten out".to_string())
+            .then(|| "Z have the dents beaten out".to_string())
     }
 
     /// The bottom bar: what state the bot is in and what it is wearing.
@@ -514,7 +514,7 @@ impl Rover {
             } else {
                 format!("Dented ×{} · slower and pulling to one side", f.rover_dents)
             };
-            ui.colored_label(crate::theme::LAMP, format!("{state}   G at the depot to have it mended"));
+            ui.colored_label(crate::theme::LAMP, format!("{state}   Z at the depot to have it mended"));
         }
         if let Some(bell) = f.rover_bell {
             let left = (bell.deliveries + 2).saturating_sub(f.rover_deliveries).max(1);

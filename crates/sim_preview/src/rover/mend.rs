@@ -468,7 +468,7 @@ impl Rover {
                 format!("{name} has the hammer · {n} of {} boards on · each one stays as you held it", sim_core::BOARDS)
             }
             _ if feed.view.poses.get(owner).is_some_and(|p| p.room == h.home) => format!("{name} is at home but not up · the boards come out when they are"),
-            _ => format!("{name} is out · the boards come out when they are home · hold T to let time pass"),
+            _ => format!("{name} is out · the boards come out when they are home · hold Q to let time pass"),
         })
     }
 

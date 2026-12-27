@@ -3,7 +3,7 @@
 //! at ten times the clock outruns any delivery. Taking the wheel brings the
 //! island down to real time and parking gives the old pace back. Time the
 //! bot can only sit through (the bench, the wall, the lead, or the driver
-//! holding T at a standstill) is let run.
+//! holding Q at a standstill) is let run.
 use super::*;
 
 /// One island second to one real second.
@@ -20,7 +20,7 @@ pub(super) struct Pace {
     /// The island has taken up a pace of ours since the wheel was taken, so
     /// a pause seen now is the driver's own.
     settled: bool,
-    /// The driver is holding T.
+    /// The driver is holding Q.
     pub hurry: bool,
 }
 
@@ -55,7 +55,7 @@ impl Rover {
     }
 
     pub(super) fn pace_step(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) {
-        self.pace.hurry = keys.pressed(KeyCode::KeyT);
+        self.pace.hurry = keys.pressed(KeyCode::KeyQ);
         let wanted = self.pace_wanted(feed);
         let now = feed.view.speed;
         if now == wanted {
@@ -121,9 +121,13 @@ fn the_island_keeps_the_bots_time() {
     rover.pace_step(&feed, &idle, 0.016);
     assert!(rover.pace.settled && rover.pace.asked.is_none());
 
-    // Holding T at a standstill lets time run; rolling does not.
+    // Holding Q at a standstill lets time run; rolling does not.
     let mut held = ButtonInput::default();
     held.press(KeyCode::KeyT);
+    rover.pace_step(&feed, &held, 0.016);
+    assert_eq!(rover.pace_wanted(&feed), REAL);
+    held.release(KeyCode::KeyT);
+    held.press(KeyCode::KeyQ);
     rover.speed = 3.;
     rover.pace_step(&feed, &held, 0.016);
     assert_eq!(rover.pace_wanted(&feed), REAL);
