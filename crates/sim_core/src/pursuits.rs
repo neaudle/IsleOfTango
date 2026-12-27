@@ -35,7 +35,7 @@ impl Pursuit {
             Pursuit::Cooking => "Cooking for the table",
             Pursuit::Cups => "Dice cups at the Beer Hall",
             Pursuit::BoardGame => "Tic-tac-toe at the café",
-            Pursuit::FieldGame => "Football at Hill path",
+            Pursuit::FieldGame => "Soccer at Hill path",
             Pursuit::Ring => "The rope by the Hall yard",
             Pursuit::Exercise => "A run or a workout",
             Pursuit::Conversation => "A conversation",

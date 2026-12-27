@@ -267,7 +267,7 @@ impl Play {
         }
     }
 
-    /// The sides are picked and the match begins from wherever the ball lies.
+    /// Pick sides and bring a fresh ball to the centre spot.
     pub fn kick_off(&mut self, sides: [u8; MOST]) {
         for (m, side) in self.men.iter_mut().zip(sides) {
             m.side = side;
@@ -286,12 +286,20 @@ impl Play {
         self.break_to = None;
         self.kickabout = false;
         self.score = [0, 0];
+        self.said = None;
+        self.centre_restart(0);
+    }
+
+    fn centre_restart(&mut self, side: u8) {
+        self.ball = P2::default();
+        self.height = BALL;
+        self.roll = P2::default();
+        self.rise = 0.;
         self.held = None;
         self.shot = None;
         self.last = None;
         self.before = None;
-        self.said = None;
-        self.stage = Stage::Out { side: 0, restart: true, since: self.tick };
+        self.stage = Stage::Out { side, restart: true, since: self.tick };
     }
 
     pub fn count(&self, side: u8) -> usize {
@@ -465,7 +473,8 @@ impl Play {
                         .men
                         .iter()
                         .enumerate()
-                        .filter(|(_, o)| o.on && o.side == side && o.dazed == 0)
+                        .filter(|&(j, o)| o.on && o.side == side && o.dazed == 0
+                            && (!restart || !self.keeper(j)))
                         .min_by(|a, b| {
                             (a.1.at - self.ball).len().total_cmp(&(b.1.at - self.ball).len())
                         })
@@ -1015,6 +1024,21 @@ impl Play {
     }
 
     fn touches(&mut self) -> Option<Happening> {
+        // Let the sides run back into shape, including the keepers. A
+        // straggler or a player recovering from a knock cannot stall play.
+        if let Stage::Out { side, restart: true, since } = self.stage
+            && !self.kickabout && !self.over && self.tick - since < 9 * TICKS
+        {
+            for (i, m) in self.men.iter().enumerate().filter(|(_, m)| m.on) {
+                let depth = -dir(m.side) * m.at.x;
+                if (self.keeper(i) && depth < HALF_LENGTH - 4.)
+                    || (m.side != side && (depth < 0. || m.at.len() < 3.5))
+                    || (m.side == side && depth < -1.)
+                {
+                    return None;
+                }
+            }
+        }
         // Everyone finishes their motion, but only one contact can impart
         // momentum. Compare reach before changing the ball or possession.
         enum Contact {
@@ -1380,8 +1404,11 @@ impl Play {
         self.tick += 1;
         match self.stage {
             Stage::Goal { side, since, .. } if self.tick - since > 150 => {
-                let side = if self.kickabout { 0 } else { 1 - side };
-                self.stage = Stage::Out { side, restart: true, since: self.tick };
+                if self.kickabout {
+                    self.stage = Stage::Out { side: 0, restart: true, since: self.tick };
+                } else {
+                    self.centre_restart(1 - side);
+                }
             }
             // Nobody has got to it: fetch a spare ball rather than stand about.
             Stage::Out { since, .. } if self.tick - since > 20 * TICKS => {
@@ -1438,6 +1465,31 @@ mod tests {
         }
         play.kick_off(sides);
         play
+    }
+
+    #[test]
+    fn centre_ball_waits_for_the_keeper_and_returns_after_a_goal() {
+        let mut p = squad(5, 5);
+        assert_eq!(p.ball, P2::default());
+        assert_eq!(p.roll, P2::default());
+        let keeper = (0..MOST).find(|&i| p.keeper(i) && p.men[i].side == 1).unwrap();
+        p.men[keeper].at = P2::new(-12., 0.);
+        for _ in 0..TICKS {
+            p.step();
+            assert_eq!(p.ball, P2::default());
+        }
+        for _ in 0..12 * TICKS {
+            if p.stage == Stage::Live { break; }
+            p.step();
+        }
+        assert_eq!(p.stage, Stage::Live);
+        p.ball = P2::new(HALF_LENGTH + 0.4, 0.);
+        p.roll = P2::new(3., 1.);
+        p.stage = Stage::Goal { side: 0, scorer: 0, since: p.tick - 150 };
+        p.step();
+        assert_eq!(p.ball, P2::default());
+        assert_eq!(p.roll, P2::default());
+        assert!(matches!(p.stage, Stage::Out { side: 1, restart: true, .. }));
     }
 
     #[test]

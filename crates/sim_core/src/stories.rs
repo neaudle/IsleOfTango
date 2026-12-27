@@ -1626,7 +1626,7 @@ impl Stories {
                         6 | 8 => 3,
                         _ => 0,
                     };
-                    ("Football", 3 + goals.len().min(4) as u64 + after, headline, story)
+                    ("Soccer", 3 + goals.len().min(4) as u64 + after, headline, story)
                 }
                 // Bouts at the rope that had something to them: nobody could
                 // put one of them out, the one staying in was seen off, or

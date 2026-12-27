@@ -371,7 +371,7 @@ impl Sim {
         if let Some(date) = self.ridge_date(i)
             && date.opens / 1440 == self.s.clock.now / 1440
         {
-            let reason = format!("{} chose football at Hill path", self.s.data.people[i].name);
+            let reason = format!("{} chose soccer at Hill path", self.s.data.people[i].name);
             self.skip_ridge_date(i, date, &reason);
         } else if self.exercise_offer(i).is_some() {
             self.log(
@@ -380,7 +380,7 @@ impl Sim {
                 "football instead",
                 None,
                 format!(
-                    "{} chose football at Hill path over exercise.",
+                    "{} chose soccer at Hill path over exercise.",
                     self.s.data.people[i].name
                 ),
                 Payload::Exercise,

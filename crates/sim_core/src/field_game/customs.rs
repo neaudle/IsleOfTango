@@ -631,9 +631,9 @@ mod tests {
         let told = stories.told(&sim, None, 400);
         let first = told
             .iter()
-            .find(|t| t.category == "Football" && t.headline.contains("started something"))
+            .find(|t| t.category == "Soccer" && t.headline.contains("started something"))
             .unwrap_or_else(|| {
-                let football: Vec<_> = told.iter().filter(|t| t.category == "Football").collect();
+                let football: Vec<_> = told.iter().filter(|t| t.category == "Soccer").collect();
                 panic!("{football:#?}")
             });
         println!("{}\n{}", first.headline, first.story);

@@ -303,6 +303,13 @@ pub fn aloft(feed: &Feed, who: Id) -> Option<(f32, f32)> {
 }
 
 pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
+    let game = feed.view.field_game.as_ref()?;
+    let pose = &feed.view.poses[who];
+    if game.waiting == Some((who, pose.start)) && pose.room == game.room && pose.act == Act::Personal {
+        let at = Vec3::new(0., 0., -play::HALF_WIDTH - 2.);
+        let toward = ball(feed, game) - at;
+        return Some((pitch(&feed.data, game.room) + at, f64::from(toward.z.atan2(toward.x)), false));
+    }
     let (game, slot) = player(&feed.view, who)?;
     let (at, heading, moving) = seen(feed, &game, |before, now, blend| {
         let (a, b) = (&before.men[slot], &now.men[slot]);
@@ -665,7 +672,7 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
     let here = game.count();
     match game.phase {
         FieldPhase::Gathering => (
-            "Hill path football".into(),
+            "Hill path soccer".into(),
             if here < 4 {
                 format!("A kick-about · {here} here, sides at four")
             } else {
@@ -673,7 +680,7 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
             },
         ),
         FieldPhase::Practice => (
-            "Football kick-about".into(),
+            "Soccer kick-about".into(),
             "Too few came for sides".into(),
         ),
         FieldPhase::Play => seen(feed, &game, |_, now, _| {
@@ -726,10 +733,10 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
             }
         }
         FieldPhase::RainedOff => (
-            "Football called off".into(),
+            "Soccer called off".into(),
             "Rain or strong wind closes the pitch".into(),
         ),
-        FieldPhase::Interrupted => ("Football called off".into(), "Too many had to leave".into()),
+        FieldPhase::Interrupted => ("Soccer called off".into(), "Too many had to leave".into()),
     }
 }
 
