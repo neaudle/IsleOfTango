@@ -324,7 +324,6 @@ fn ball(feed: &Feed, game: &FieldGame) -> Vec3 {
 #[derive(Component)]
 pub enum FieldProp {
     Ball,
-    Light,
 }
 
 pub fn build(
@@ -442,17 +441,6 @@ pub fn build(
         ));
     }
 
-    commands.spawn((
-        FieldProp::Light,
-        PointLight {
-            intensity: 2_400_000.,
-            range: 32.,
-            radius: 1.,
-            ..default()
-        },
-        Transform::default(),
-        Visibility::Hidden,
-    ));
     let ball = materials.add(StandardMaterial {
         base_color_texture: Some(images.add(patches())),
         emissive: LinearRgba::rgb(0.1, 0.09, 0.07),
@@ -600,7 +588,6 @@ pub fn show(
                     let p = ball(&feed, &game);
                     Vec3::new(p.x, p.y * size + BALL * size + TURF, p.z)
                 }
-                FieldProp::Light => Vec3::Y * 12.,
             }
         });
         if let Some(point) = point {

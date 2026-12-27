@@ -703,6 +703,7 @@ impl Sim {
                 custom: Default::default(),
                 nooks: Default::default(),
                 spills: Default::default(),
+                sweeps: Default::default(),
                 habits: Default::default(),
                 passings: Default::default(),
                 weather_exchange_planned: false,

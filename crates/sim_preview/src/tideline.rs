@@ -122,6 +122,19 @@ fn thing(feed: &Feed, t: &SetDown, now: f64) -> Option<(Vec3, f32)> {
     }
 }
 
+/// Where the owner's storm lantern stands after dark (`evening.rs`): a
+/// stride up the sand from where the things were set down, for as long as
+/// the owner means to be on the strand. It stays if the things float off.
+pub fn lantern(feed: &Feed, t: &SetDown, now: f64) -> Option<Vec3> {
+    let s = strand(feed, t)?;
+    if feed.view.speed > 20 || now < t.at as f64 || now >= t.until as f64 {
+        return None;
+    }
+    let out = (Strand::out_at(SEA_LEVEL + f64::from(t.level)) - 1.4).max(0.);
+    let [x, z] = s.point(out, f64::from(t.along) + 0.6);
+    Some(Vec3::new(x as f32, ground(feed, x, z) + 0.33, z as f32))
+}
+
 /// Where someone going in after a thing is, the way they face (the
 /// island's convention) and whether they are walking; `base_pose` asks.
 pub fn pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, bool)> {

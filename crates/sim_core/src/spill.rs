@@ -122,7 +122,7 @@ fn breaks(key: &str) -> bool {
 }
 
 /// One of a thing, and several, as they read in a sentence.
-fn noun(d: &Content, item: Id) -> (String, String) {
+pub(crate) fn noun(d: &Content, item: Id) -> (String, String) {
     let both = |one: &str, many: &str| (one.to_string(), many.to_string());
     match d.items[item].key.as_str() {
         "potato-flour" => both("a sack of potato flour", "sacks of potato flour"),
@@ -373,7 +373,7 @@ impl Sim {
             .collect()
     }
 
-    fn on_foot(&self, i: Id) -> bool {
+    pub(crate) fn on_foot(&self, i: Id) -> bool {
         self.active_resident(i).is_some_and(|p| p.machine.is_none() && p.born_at.is_none() && p.age >= 6)
             && self.shared_ride(i).is_none()
     }

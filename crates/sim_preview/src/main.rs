@@ -22,6 +22,7 @@ mod falls;
 mod ferry;
 mod camp;
 mod field_game;
+mod evening;
 mod tug;
 mod tideline;
 mod ring;
@@ -35,6 +36,7 @@ mod goods;
 mod hand_objects;
 mod haul;
 mod spill;
+mod sweep;
 mod passing;
 mod hall_yard;
 mod hot_springs;
@@ -602,6 +604,8 @@ fn main() {
         .insert_resource(view)
         .init_resource::<screening::Screening>()
         .init_resource::<activity::Walking>()
+        .init_resource::<evening::Lit>()
+        .init_resource::<evening::Switches>()
         .init_resource::<belongings::Kept>()
         .init_resource::<balance::Stoop>()
         .init_resource::<cast::skin::Skins>()
@@ -674,6 +678,7 @@ fn main() {
         .add_systems(Update, (rover::draw, rover::sight, ramp::stake, rover::relics, rover::beam, shed::draw).after(control))
         .add_systems(Startup, (wrecks::build.after(roadbed::build), rover::beam_build))
         .add_systems(Startup, shore::build.after(terrain::build))
+        .add_systems(Startup, evening::build.after(roadbed::build))
         .add_systems(Update, laundry::show.after(animate))
         .add_systems(
             Startup,
@@ -746,7 +751,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, passing::run, tumble::run).chain(),
+                    (spill::run, sweep::run, passing::run, tumble::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -827,6 +832,7 @@ fn main() {
         )
         .add_systems(Update, camp::show.after(control))
         .add_systems(Update, tideline::show.after(control))
+        .add_systems(Update, (evening::show, evening::stand_lanterns).chain().after(control).before(lights::carry_lamps))
         .add_systems(Update, nook::show.after(control))
         .add_systems(
             Update,
@@ -1646,6 +1652,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // In the middle of an armful going down in the lane.
     if let Some(pose) = spill::pose(feed, i) {
+        return pose;
+    }
+    // Turning to go with a tail that is about to find somebody.
+    if let Some(pose) = sweep::pose(feed, i) {
         return pose;
     }
     // Coming level with somebody on the lane.

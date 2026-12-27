@@ -2511,6 +2511,8 @@ impl Stories {
         rows.extend(sim.nook_told(&needle));
         // And an armful of shopping that went down in the lane (`spill.rs`).
         rows.extend(sim.spill_told(&needle));
+        // And a tail that came round into somebody (`sweep.rs`).
+        rows.extend(sim.sweep_told(&needle));
         // And what has changed between two who keep passing there (`passing.rs`).
         rows.extend(sim.pass_told(&needle));
         // So is a wish that came true (`wishes.rs`).

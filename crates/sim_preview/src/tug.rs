@@ -272,7 +272,6 @@ pub enum TugProp {
     Rag,
     /// A chalk mark across the rope's line, this far along it.
     Mark(f32),
-    Light,
 }
 
 pub fn build(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
@@ -309,12 +308,6 @@ pub fn build(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mater
             Visibility::Hidden,
         ));
     }
-    commands.spawn((
-        TugProp::Light,
-        PointLight { intensity: 900_000., range: 22., radius: 0.6, ..default() },
-        Transform::default(),
-        Visibility::Hidden,
-    ));
 }
 
 /// Where the rope runs, end to end: by the rope, and how high.
@@ -376,20 +369,12 @@ pub fn show(
         *h += (p.1 - *h) * if feed.view.speed == 0 { 1. } else { ease };
     }
     let point = |k: usize| site.on_turf(&feed, line[k].0) + Vec3::Y * heights[k] * size;
-    let dark = {
-        let hour = (feed.view.visual_time() % 1440.) / 60.;
-        !(7. ..18.5).contains(&hour)
-    };
     for (prop, mut tr, mut visibility) in &mut props {
         let shown = match *prop {
             TugProp::Mark(x) => {
                 tr.translation = site.on_turf(&feed, P2::new(x, 0.)) + Vec3::Y * 0.03;
                 tr.rotation = Quat::from_rotation_y(-site.turn);
                 true
-            }
-            TugProp::Light => {
-                tr.translation = site.at + Vec3::Y * 7.;
-                game.is_some() && dark
             }
             TugProp::Rope(k) if k + 1 < line.len() => {
                 let (a, b) = (point(k), point(k + 1));

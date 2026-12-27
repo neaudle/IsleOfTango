@@ -57,6 +57,9 @@ pub struct Rehearsal {
     pub around: f32,
     pub height: f32,
     pub fov: f32,
+    /// Metres the camera stands above what it looks at (`rise=4` looks
+    /// down into a crowd).
+    pub rise: f32,
     pub ui: bool,
     /// Speaker and listener, once found.
     pub pair: Option<(usize, usize)>,
@@ -98,6 +101,9 @@ pub struct Rehearsal {
     /// Look at an armful of shopping going down instead (`spill=2.5`
     /// holds every spill that many seconds in; see `spill`).
     pub spill: bool,
+    /// Look at a tail coming round into somebody instead (`tail=3.4`
+    /// holds every sweep that many seconds in; see `sweep`).
+    pub tail: bool,
     /// The newest noticed absence (`observer::habit`): 1 stands beside the
     /// regular who noticed, 2 beside the one who was missed.
     pub trail: u8,
@@ -133,6 +139,7 @@ impl Default for Rehearsal {
             around: 0.,
             height: 1.2,
             fov: 24.,
+            rise: 0.,
             ui: false,
             pair: None,
             settle: 1.8,
@@ -147,6 +154,7 @@ impl Default for Rehearsal {
             quiet: false,
             haul: false,
             spill: false,
+            tail: false,
             trail: 0,
             point: None,
             asked: None,
@@ -186,6 +194,7 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "around" => r.around = number()?,
             "height" => r.height = number()?,
             "fov" => r.fov = number()?.clamp(5., 90.),
+            "rise" => r.rise = number()?.clamp(0., 40.),
             "ui" => r.ui = number()? != 0.,
             "settle" => r.settle = number()?.clamp(0., 60.),
             "walk" => r.walk = number()?.clamp(0., 10.),
@@ -221,6 +230,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "spill" => {
                 crate::spill::hold(number()?);
                 r.spill = true;
+                r.quiet = true;
+            }
+            "tail" => {
+                crate::sweep::hold(number()?);
+                r.tail = true;
                 r.quiet = true;
             }
             "point" => r.point = Some(number()? as usize),
@@ -268,7 +282,7 @@ pub fn camera(r: &Rehearsal, a: Vec3, b: Vec3) -> crate::free_camera::Pose {
     let across = Vec3::new(-along.z, 0., along.x) * r.side;
     let out = Quat::from_rotation_y(r.around.to_radians() * r.side) * across;
     let target = mid + Vec3::Y * r.height;
-    let eye = target + out * r.dist + Vec3::Y * 0.25;
+    let eye = target + out * r.dist + Vec3::Y * (0.25 + r.rise);
     crate::free_camera::Pose {
         eye,
         forward: (target - eye).normalize(),
@@ -534,6 +548,36 @@ pub fn frame(
                     feed.view.minute,
                     feed.view.speed,
                     feed.view.passes.iter().map(|p| (p.serial, p.at, p.settled)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
+        return;
+    }
+    if r.tail {
+        match crate::sweep::nearest(view.aim) {
+            Some((who, other, spot, along)) => {
+                println!(
+                    "rehearsal: {} ({who}) and {} ({other}) at x {:.1} z {:.1}; {}",
+                    feed.data.people[who].name,
+                    feed.data.people[other].name,
+                    spot.x,
+                    spot.z,
+                    crate::sweep::report()
+                );
+                r.pair = Some((who, other));
+                commands.insert_resource(camera(&r, spot + along * 0.5, spot - along * 0.5));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: no tail is finding anybody at minute {} (speed {}); the island has {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.sweeps.iter().map(|s| (s.serial, s.at, s.until)).collect::<Vec<_>>()
                 );
                 exit.write(AppExit::error());
             }
