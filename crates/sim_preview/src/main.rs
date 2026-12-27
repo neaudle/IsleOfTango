@@ -2401,6 +2401,7 @@ fn animate(
             .or_else(|| wash_seat.map(|_| 1.))
             .or_else(|| perch.then_some(1.))
             .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.))
+            .or_else(|| (!walking && occupancy::crafting(a)).then_some(1.))
             .or_else(|| bench.then_some(1.))
             .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.))
             .filter(|_| !roped);
@@ -2707,6 +2708,7 @@ fn animate(
             Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
             Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
+            _ if occupancy::crafting(a) => -1.32,
             // Up off the bench after a gull.
             _ if snatch::up(l.0) => 0.,
             _ if hall_yard::seat(d, a)

@@ -170,6 +170,83 @@ pub fn cafe_server(d: &Content, a: &Pose) -> bool {
         })
 }
 
+/// A shop counter has one till. Whoever else is on it for the hour has the
+/// rest of what a counter is: the top to wipe down, the shelf behind it to
+/// keep, and the pot the meals are served from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CounterJob {
+    Till,
+    Wipe,
+    Shelf,
+    Pot,
+    /// The far shelf by the door, where what came in is put away.
+    Stock,
+}
+
+impl CounterJob {
+    /// What the hands are doing, as a duty's line would say it.
+    pub fn line(self) -> Option<&'static str> {
+        match self {
+            Self::Till => None,
+            Self::Wipe => Some("wiped"),
+            Self::Shelf | Self::Stock => Some("sorted"),
+            Self::Pot => Some("kept the pot"),
+        }
+    }
+
+    /// Where it is done and which way it faces, in the room's frame.
+    fn place(self, size: Vec2, door_x: f32) -> (Vec2, Vec2) {
+        let counter = crate::furniture::counter_at(size);
+        match self {
+            Self::Till => (
+                Vec2::new(crate::furniture::counter_queue_x(size), counter.y + 1.5),
+                Vec2::NEG_Y,
+            ),
+            Self::Wipe => (Vec2::new(counter.x - 2.9, counter.y + 1.2), Vec2::NEG_Y),
+            Self::Shelf => (Vec2::new(counter.x + 4.65, size.y / 2. - 2.15), Vec2::Y),
+            Self::Stock => (Vec2::new(-size.x * 0.275, size.y / 2. - 2.15), Vec2::Y),
+            Self::Pot => (
+                crate::furniture::range_at(size, door_x) - Vec2::Y * 1.3,
+                Vec2::Y,
+            ),
+        }
+    }
+}
+
+/// Whether the room is a shop with a meal counter laid out as a dining
+/// room: not the café or the beer hall, whose servers carry trays, and not
+/// a store with aisles and a stockroom of its own.
+fn shop_counter(d: &Content, room: usize) -> bool {
+    let r = &d.rooms[room];
+    r.key != sim_core::table_game::VENUE
+        && r.key != sim_core::BEER_HALL
+        && !crate::furniture::is_retail_store(&r.key)
+        && d.objects.iter().any(|o| o.room == room)
+}
+
+/// Which part of the counter's work this resident has, if they are on a
+/// shop's counter duty: the first of them keeps the till, and the next
+/// three have a job each. A fifth stands by.
+pub fn counter_job(d: &Content, poses: &[Pose], i: usize) -> Option<CounterJob> {
+    let on_counter = |a: &Pose| {
+        a.act == Act::Work
+            && stance(d, a) == Some("counter")
+            && !cafe_server(d, a)
+            && a.work_tool.is_none()
+            && a.bench.is_none()
+    };
+    let a = poses.get(i)?;
+    if !on_counter(a) || !shop_counter(d, a.room) {
+        return None;
+    }
+    let rank = poses[..i]
+        .iter()
+        .filter(|b| b.room == a.room && on_counter(b))
+        .count();
+    use CounterJob::*;
+    [Till, Wipe, Shelf, Pot, Stock].get(rank).copied()
+}
+
 const TRAY_ARM_PITCH: f32 = -1.38;
 
 /// The implement a resident holds right now, if any.
@@ -185,6 +262,10 @@ pub fn held(d: &Content, a: &Pose) -> Option<Kind> {
     // At a work station, or with material in both arms, the hands are on the
     // net, the cable or the load (`workbenches`), not a generic implement.
     if a.hand_object.is_some() || a.work_tool.is_some() || a.bench.is_some() || a.load.is_some() {
+        return None;
+    }
+    // What is made at a spare table is on the table (`labour`).
+    if crate::occupancy::crafting(a) {
         return None;
     }
     if matches!(a.act, Act::Work | Act::Assist)
@@ -401,7 +482,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             false,
         ));
     }
-    if !at_station(d, a) {
+    if !at_station(d, a) || crate::occupancy::crafting(a) {
         return None;
     }
     if let Some(at) = smokehouse_station(d, a) {
@@ -424,11 +505,21 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
         }
     };
     let kind = kind_of(a);
+    // A shop's counter has places for the people on its duties. Someone
+    // lending a hand, or making something with no table left to sit at,
+    // is on the shop floor like any caller, not ranked up behind the till.
+    if kind.is_none() && a.chisel_lesson.is_none() && shop_counter(d, a.room) {
+        return None;
+    }
     // Residents standing the same way in the same room take the next place.
     let rank = poses[..i]
         .iter()
         .filter(|b| {
-            b.room == a.room && b.chisel_lesson.is_none() && at_station(d, b) && kind_of(b) == kind
+            b.room == a.room
+                && b.chisel_lesson.is_none()
+                && at_station(d, b)
+                && !crate::occupancy::crafting(b)
+                && kind_of(b) == kind
         })
         .count();
     let r = &d.rooms[a.room];
@@ -511,6 +602,18 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
             Some("carry") => {
                 let x0 = -w * 0.3 + (rank % 8) as f32 * 1.6;
                 route(&[(x0, -l * 0.3), (x0, l * 0.22)], phase)
+            }
+            Some("counter") if let Some(job) = counter_job(d, poses, i) => {
+                let (at, dir) = job.place(Vec2::new(w, l), r.door_x as f32);
+                ((at.x, at.y), (dir.x, dir.y), false)
+            }
+            // Whoever the counter has no job left for stands by behind
+            // its middle, clear of the ones at work.
+            Some("counter")
+                if rank >= 5 && shop_counter(d, a.room) && !cafe_server(d, a) =>
+            {
+                let at = crate::furniture::counter_at(Vec2::new(w, l));
+                ((at.x - 0.6 + (rank - 5) as f32 * 1.5, at.y + 2.7), (0., -1.), false)
             }
             Some("counter") if cafe => {
                 let counter = crate::furniture::counter_at(Vec2::new(w, l));

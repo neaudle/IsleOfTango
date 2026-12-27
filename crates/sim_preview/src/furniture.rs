@@ -2230,3 +2230,66 @@ mod dice_table_tests {
         }
     }
 }
+
+/// How far in from its chair's middle someone sits to work at a table: on
+/// the front of the cushion, so the hands are over the boards.
+pub const DRAWN_IN: f32 = 0.42;
+
+/// The seats at a dining room's tables that no meal is served to: where
+/// each sitter is, and the way they face. The service sets its diners at its
+/// own tables, so the rest of the room's capacity is furniture nobody has
+/// been given, and people who come to make something sit down at it.
+/// One seat at every table comes before a second at any, so three people
+/// do not crowd one table in an empty room.
+pub fn spare_seats(d: &Content, room: usize) -> std::sync::Arc<Vec<(Vec2, Vec2)>> {
+    use std::sync::{Arc, Mutex};
+    type Known = std::collections::HashMap<(usize, usize), Arc<Vec<(Vec2, Vec2)>>>;
+    static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+    let key = (room, d.rooms.len());
+    if let Ok(known) = KNOWN.lock()
+        && let Some(seats) = known.as_ref().and_then(|known| known.get(&key))
+    {
+        return seats.clone();
+    }
+    let r = &d.rooms[room];
+    let size = Vec2::new(r.width as f32, r.depth as f32);
+    let mut tables: Vec<Vec<(Vec2, Vec2)>> = Vec::new();
+    if let Kind::Cafe { tables: served, island_hall: false, game_table, beer_hall, .. } = kind(d, room) {
+        let served: Vec<Vec2> = served
+            .iter()
+            .flat_map(|&table| (0..6).map(move |slot| Object::chair_at(table, slot).0))
+            .map(|[x, z]| Vec2::new(x as f32, z as f32))
+            .collect();
+        for piece in layout(kind(d, room), size) {
+            match piece.item {
+                Item::Table(_) => tables.push(Vec::new()),
+                Item::Chair
+                    if served.iter().all(|at| at.distance(piece.at) > 0.3)
+                        && !(game_table && piece.at.distance(GAME_TABLE) < 2.5)
+                        && !(beer_hall && piece.at.distance(DICE_TABLE) < 2.5) =>
+                {
+                    if let Some(table) = tables.last_mut() {
+                        table.push((piece.at - piece.front * DRAWN_IN, -piece.front));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let most = tables.iter().map(Vec::len).max().unwrap_or(0);
+    // Across the table from the first comer before beside them.
+    let turn = |k: usize, n: usize| if n == 4 { [0, 3, 1, 2][k] } else { k };
+    let seats: Vec<_> = (0..most)
+        .flat_map(|k| {
+            tables
+                .iter()
+                .filter(move |table| k < table.len())
+                .map(move |table| table[turn(k, table.len())])
+        })
+        .collect();
+    let seats = Arc::new(seats);
+    if let Ok(mut known) = KNOWN.lock() {
+        known.get_or_insert_with(Known::new).insert(key, seats.clone());
+    }
+    seats
+}

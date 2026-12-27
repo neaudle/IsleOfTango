@@ -33,6 +33,16 @@ pub enum Motion {
     Paint,
     Tinker,
     Water,
+    /// Clay coming up between two hands on a wheel.
+    Throw,
+    /// Small tiles set one at a time into a tray.
+    Tile,
+    /// A roller taken from the ink to the sheet.
+    Print,
+    /// A rasp at a figure.
+    Carve,
+    /// A brush at a small canvas propped on the table.
+    Easel,
 }
 
 /// What is in the working hand.
@@ -49,6 +59,7 @@ pub enum Implement {
     Brush,
     Spanner,
     Can,
+    Roller,
 }
 
 impl Motion {
@@ -69,6 +80,11 @@ impl Motion {
             Motion::Paint => 1.9,
             Motion::Tinker => 1.0,
             Motion::Water => 3.2,
+            Motion::Throw => 2.6,
+            Motion::Tile => 2.2,
+            Motion::Print => 1.7,
+            Motion::Carve => 0.85,
+            Motion::Easel => 1.9,
         }
     }
 
@@ -85,13 +101,25 @@ impl Motion {
             Motion::Paint => Implement::Brush,
             Motion::Tinker => Implement::Spanner,
             Motion::Water => Implement::Can,
-            Motion::Knead | Motion::Sort | Motion::Haul => return None,
+            Motion::Print => Implement::Roller,
+            Motion::Carve => Implement::File,
+            Motion::Easel => Implement::Brush,
+            Motion::Knead | Motion::Sort | Motion::Haul | Motion::Throw | Motion::Tile => {
+                return None;
+            }
         })
     }
 }
 
 /// The start of a clause, and the work it names.
-const VERBS: [(&str, Motion); 58] = [
+const VERBS: [(&str, Motion); 64] = [
+    // What is made sitting at a spare table in the shop.
+    ("at the wheel", Motion::Throw),
+    ("mosaics", Motion::Tile),
+    ("printing", Motion::Print),
+    ("sculpture", Motion::Carve),
+    ("at the easel", Motion::Easel),
+    ("cooking", Motion::Chop),
     ("knead", Motion::Knead),
     ("rolled", Motion::Knead),
     ("potted", Motion::Knead),
@@ -174,7 +202,11 @@ pub fn read(line: &str) -> [Option<Motion>; 2] {
 
 /// The line that says what this resident is doing with their hands, if
 /// their hands are free to do it.
-fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
+fn script<'a>(
+    d: &'a Content,
+    a: &Pose,
+    job: Option<crate::activity::CounterJob>,
+) -> Option<&'a str> {
     if a.seat.is_some()
         || a.hand_object.is_some()
         || a.bench.is_some()
@@ -206,6 +238,9 @@ fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
     }
     match a.act {
         Act::Work => {
+            if let Some(job) = job {
+                return job.line();
+            }
             let duty = &d.duties[a.duty?];
             // Paper is filed at a desk with a pen, not a rasp.
             (matches!(duty.stance.as_str(), "bench" | "rounds")
@@ -214,6 +249,16 @@ fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
         }
         Act::Personal => {
             let key = d.hobby(a.hobby?).key.as_str();
+            // Sat at a table there is room for the wheel, the tray or the
+            // canvas; standing somewhere else the hands only knead.
+            if crate::occupancy::crafting(a) {
+                return match key {
+                    "pottery" => Some("at the wheel"),
+                    "painting" | "sketching" => Some("at the easel"),
+                    "baking" | "mosaics" | "printing" | "sculpture" | "cooking" => Some(key),
+                    _ => None,
+                };
+            }
             matches!(key, "baking" | "pottery" | "gardening").then_some(key)
         }
         _ => None,
@@ -221,17 +266,55 @@ fn script<'a>(d: &'a Content, a: &Pose) -> Option<&'a str> {
 }
 
 /// The bodily work this resident is at, once they have stopped walking.
+#[cfg(test)]
 pub fn of(d: &Content, a: &Pose, now: f64, id: usize) -> Option<Motion> {
-    let found = read(script(d, a)?);
+    at_job(d, a, now, id, None)
+}
+
+/// The same, for someone a shop's counter has given a place of their own.
+fn at_job(
+    d: &Content,
+    a: &Pose,
+    now: f64,
+    id: usize,
+    job: Option<crate::activity::CounterJob>,
+) -> Option<Motion> {
+    let found = read(script(d, a, job)?);
     // Someone with two things to do goes from one to the other and back.
     let turn = ((now / 26.) as usize + id) % 2;
     found[turn].or(found[0])
 }
 
-/// Whether this resident's line names bodily work.
-fn busy(d: &Content, a: &Pose) -> bool {
-    script(d, a).is_some_and(|line| read(line)[0].is_some())
+/// How much higher and further out the hands work for someone sat at a
+/// dining table than for someone stood at a bench, in arm lengths: the
+/// shoulders have come down and the boards are a reach away.
+fn seated(arm: f32, hip: f32) -> Vec3 {
+    use crate::furniture::{CHAIR_CUSHION, DINING_TOP, DRAWN_IN};
+    let shoulders = CHAIR_CUSHION - hip + STANDS * arm;
+    Vec3::new(
+        0.,
+        ((DINING_TOP - shoulders) / arm - BENCH + SEAT_TUNE.y).clamp(-0.2, 0.9),
+        ((0.63 - DRAWN_IN) / arm - SEAT_TUNE.z).clamp(0., 0.5),
+    )
 }
+/// The hands a little over the boards, and how far in front of the body a
+/// bench's edge is taken to be.
+const SEAT_TUNE: Vec3 = Vec3::new(0., 0.1, 0.28);
+
+/// A shop counter is higher than a bench: where its top is for someone
+/// with an arm this long.
+fn at_counter(arm: f32) -> Vec3 {
+    Vec3::new(
+        0.,
+        ((crate::furniture::COUNTER_TOP - STANDS * arm) / arm - BENCH + 0.06).clamp(0., 0.9),
+        0.1,
+    )
+}
+
+/// The length of each resident's arm as it is drawn, in metres, learned
+/// from the hand when their work is first set out.
+static ARMS: std::sync::Mutex<Option<std::collections::HashMap<usize, f32>>> =
+    std::sync::Mutex::new(None);
 
 fn ss(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
@@ -490,6 +573,44 @@ fn shape(motion: Motion, t: f32, n: u64) -> Shape {
                 face: Vec3::Z,
             }
         }
+        Motion::Throw => {
+            // Both hands round the clay, drawn slowly up the wall of the
+            // pot and let down again; every fourth pull is a wet thumb
+            // pressed into the rim.
+            let rim = if n % 4 == 3 { ss(0.1, 0.4, t) * (1. - ss(0.7, 0.95, t)) } else { 0. };
+            let up_wall = 0.05 + 0.2 * half;
+            Shape {
+                stoop: 0.3 + 0.05 * half,
+                twist: 0.,
+                hand: Vec3::new(0.14 - 0.08 * rim, BENCH + up_wall + 0.1 * rim, 0.52),
+                other: Vec3::new(-0.14, BENCH + up_wall, 0.52),
+                axis: up,
+                face: Vec3::Z,
+            }
+        }
+        Motion::Tile => shape(Motion::Sort, t, n),
+        Motion::Print => shape(Motion::Wipe, t, n),
+        Motion::Carve => {
+            let mut s = shape(Motion::File, t, n);
+            // Turned in the other hand every few strokes, and blown on.
+            let look = if n % 9 == 8 { ss(0., 0.3, t) * (1. - ss(0.7, 1., t)) } else { 0. };
+            s.hand = s.hand.lerp(Vec3::new(0.3, -0.5, 0.3), look) + up * 0.2;
+            s.other += up * 0.14;
+            s.stoop -= 0.1 * look;
+            s
+        }
+        Motion::Easel => {
+            let mut s = shape(Motion::Paint, t, n);
+            // A small canvas: shorter strokes than a wall wants, and now
+            // and then sat back from it to look.
+            s.hand.y = s.hand.y * 0.55 - 0.3;
+            if n % 7 == 6 {
+                let back = ss(0., 0.3, t) * (1. - ss(0.7, 1., t));
+                s.stoop -= 0.12 * back;
+                s.hand = s.hand.lerp(Vec3::new(0.3, -0.6, 0.3), back);
+            }
+            s
+        }
         Motion::Water => Shape {
             stoop: 0.1,
             twist: 0.35 * wave,
@@ -512,7 +633,9 @@ fn breather(motion: Motion, id: usize) -> Shape {
     let (hand, axis) = match motion {
         Motion::Sweep | Motion::Rake => (Vec3::new(0.32, GROUND + SHAFT, 0.3), Vec3::Y),
         Motion::Split => (Vec3::new(0.34, -0.9, 0.12), Vec3::new(0., -1., 0.25).normalize()),
-        Motion::Knead | Motion::Sort | Motion::Haul => (Vec3::new(0.36, -0.74, 0.02), Vec3::Y),
+        Motion::Knead | Motion::Sort | Motion::Haul | Motion::Throw | Motion::Tile => {
+            (Vec3::new(0.36, -0.74, 0.02), Vec3::Y)
+        }
         _ => (Vec3::new(0.34, -0.92, 0.06), Vec3::new(0., 0.3, 1.).normalize()),
     };
     Shape { stoop: 0.03, twist: 0., hand, other, axis, face: Vec3::Z }
@@ -568,6 +691,8 @@ pub struct Acted {
     pub arms: [Limb; 2],
     /// The implement's turn in the working hand's own frame.
     pub held: Quat,
+    /// Where the work is from where a bench would have it, in arm lengths.
+    pub lift: Vec3,
 }
 
 /// Each resident's own pace, a little slower or faster than the next.
@@ -576,10 +701,22 @@ fn tempo(id: usize) -> f32 {
 }
 
 /// The body at `now` seconds for resident `id`.
+#[cfg(test)]
 pub fn acted(motion: Motion, id: usize, now: f64) -> Acted {
+    acted_at(motion, id, now, Vec3::ZERO)
+}
+
+/// The same, with the work `lift` away from where a bench would have it.
+pub fn acted_at(motion: Motion, id: usize, now: f64, lift: Vec3) -> Acted {
     let beats = now * tempo(id) as f64 / motion.period() as f64 + id as f64 * 0.37;
     let (t, n) = (beats.fract() as f32, beats as u64);
     let mut s = shape(motion, t, n);
+    s.hand += lift;
+    s.other += lift;
+    // Sat down, the back is bent from the seat and not from the heels.
+    if lift != Vec3::ZERO {
+        s.stoop *= 0.8;
+    }
     // A breather every twenty seconds or so, at their own moment.
     let every = 17. + (id % 9) as f64;
     let since = (now + id as f64 * 5.3) % every;
@@ -611,6 +748,7 @@ pub fn acted(motion: Motion, id: usize, now: f64) -> Acted {
         twist: s.twist,
         arms,
         held: arms[1].forearm().inverse() * turned,
+        lift,
     }
 }
 
@@ -626,6 +764,7 @@ pub fn posed(stoop: f32, twist: f32, left: Vec3, right: Vec3) -> Acted {
         twist,
         arms: [arm(left, -1.), arm(right, 1.)],
         held: Quat::IDENTITY,
+        lift: Vec3::ZERO,
     }
 }
 
@@ -643,6 +782,7 @@ pub fn act(
     feed: Res<Feed>,
     view: Res<crate::View>,
     walking: Res<crate::activity::Walking>,
+    cast: Option<Res<crate::cast::Scales>>,
     mut labours: ResMut<Labours>,
 ) {
     let d = &feed.data;
@@ -674,8 +814,8 @@ pub fn act(
         if let Some(waving) = crate::passing::body(&feed, i) {
             return Some(waving);
         }
+        let job = crate::activity::counter_job(d, &feed.view.poses, i);
         if walking.0.get(i).copied().unwrap_or(false)
-            || !busy(d, a)
             // The Icons and the dragons have bodies of their own making.
             || person.machine.is_some()
             || crate::figure::resident_kind(d, person) == crate::figure::FigureKind::Dragon
@@ -695,7 +835,23 @@ pub fn act(
         {
             return None;
         }
-        Some(acted(of(d, a, now, i)?, i, now))
+        // In metres: the arm as drawn, and the hip the seat takes off.
+        let size = cast.as_ref().and_then(|c| c.0.get(i).copied().flatten()).unwrap_or(1.);
+        let arm = size
+            * ARMS
+                .lock()
+                .ok()
+                .and_then(|arms| arms.as_ref()?.get(&i).copied())
+                .unwrap_or(0.62);
+        let hip = size * cast.as_ref().and_then(|c| c.1.get(i).copied()).unwrap_or(0.7);
+        let lift = if crate::occupancy::crafting(a) {
+            seated(arm, hip)
+        } else if job == Some(crate::activity::CounterJob::Wipe) {
+            at_counter(arm)
+        } else {
+            Vec3::ZERO
+        };
+        Some(acted_at(at_job(d, a, now, i, job)?, i, now, lift))
     }));
 }
 
@@ -755,6 +911,11 @@ fn pieces(implement: Implement) -> Vec<Piece> {
             p(STEEL, [0., 0.13, 0.], [0.045, 0.42, 0.02], false),
             p(STEEL, [0., 0.36, 0.], [0.11, 0.09, 0.025], false),
         ],
+        Implement::Roller => vec![
+            p(WOOD, [0., 0.02, 0.], [0.045, 0.2, 0.045], true),
+            p(STEEL, [0., -0.1, 0.03], [0.02, 0.06, 0.02], false),
+            p(0x1f2427, [0., -0.14, 0.03], [0.26, 0.075, 0.075], false),
+        ],
         Implement::Can => vec![
             p(0x5f7f6a, [0., -0.16, 0.06], [0.24, 0.26, 0.24], true),
             p(0x5f7f6a, [0., -0.08, 0.3], [0.05, 0.05, 0.36], false),
@@ -790,6 +951,62 @@ fn worked(motion: Motion) -> Vec<Piece> {
             p(0xb98a58, [0.1, BENCH - 0.08, 0.5], [0.66, 0.08, 0.42], false),
             p(0x6f9a55, [0.0, BENCH - 0.02, 0.5], [0.2, 0.06, 0.1], false),
             p(0x8fb56a, [0.34, BENCH - 0.03, 0.52], [0.16, 0.04, 0.14], false),
+        ],
+        // A kick wheel's head, the pot on it and a bowl of slip.
+        Motion::Throw => vec![
+            p(0x5d6165, [0., BENCH - 0.07, 0.52], [0.52, 0.06, 0.52], true),
+            p(0xa3613f, [0., BENCH + 0.07, 0.52], [0.25, 0.24, 0.25], true),
+            p(0xb9744c, [0., BENCH + 0.2, 0.52], [0.3, 0.03, 0.3], true),
+            p(0x6e3f2a, [0., BENCH + 0.212, 0.52], [0.2, 0.012, 0.2], true),
+            p(0xd8d2c2, [-0.44, BENCH - 0.04, 0.6], [0.2, 0.1, 0.2], true),
+        ],
+        // A tray half filled, and the cup the loose tiles are in.
+        Motion::Tile => {
+            let mut all = vec![
+                p(0x6b5138, [0., BENCH - 0.085, 0.58], [0.62, 0.04, 0.46], false),
+                p(0xcfc6b0, [0., BENCH - 0.068, 0.58], [0.56, 0.02, 0.4], false),
+                p(0x596167, [0.5, BENCH - 0.04, 0.34], [0.16, 0.1, 0.16], true),
+            ];
+            const TILES: [u32; 5] = [0x2f8c86, 0xe2b04e, 0xb5523a, 0x2f8c86, 0x3d5f8a];
+            for k in 0..17 {
+                let (col, row) = (k % 6, k / 6);
+                all.push(p(
+                    TILES[(k * 3 + row) % TILES.len()],
+                    [col as f32 * 0.086 - 0.215, BENCH - 0.054, 0.44 + row as f32 * 0.086],
+                    [0.074, 0.012, 0.074],
+                    false,
+                ));
+            }
+            all
+        }
+        // The ink slab, the sheet and what has come off the block so far.
+        Motion::Print => vec![
+            p(0x23292c, [-0.36, BENCH - 0.075, 0.5], [0.26, 0.03, 0.22], false),
+            p(0xf1e9d4, [0.1, BENCH - 0.082, 0.54], [0.52, 0.014, 0.38], false),
+            p(0x2c5b66, [0.1, BENCH - 0.073, 0.54], [0.34, 0.006, 0.24], false),
+            p(0xf1e9d4, [0.1, BENCH - 0.069, 0.54], [0.2, 0.004, 0.1], false),
+            p(0xf1e9d4, [0.52, BENCH - 0.08, 0.66], [0.3, 0.03, 0.26], false),
+        ],
+        // A figure on its block, and what has come off it.
+        Motion::Carve => vec![
+            p(0x5f5142, [0., BENCH - 0.06, 0.56], [0.3, 0.07, 0.26], false),
+            p(0xd3cab4, [0., BENCH + 0.1, 0.56], [0.19, 0.28, 0.17], true),
+            p(0xd3cab4, [0., BENCH + 0.29, 0.56], [0.15, 0.13, 0.14], true),
+            p(0xd3cab4, [0.05, BENCH + 0.38, 0.56], [0.04, 0.09, 0.03], false),
+            p(0xd3cab4, [-0.05, BENCH + 0.38, 0.56], [0.04, 0.09, 0.03], false),
+            p(0xe4ddca, [0.24, BENCH - 0.085, 0.44], [0.07, 0.012, 0.05], false),
+            p(0xe4ddca, [-0.2, BENCH - 0.085, 0.48], [0.05, 0.012, 0.06], false),
+        ],
+        // A canvas on a table easel, with a sea and a hill begun on it,
+        // and the water jar.
+        Motion::Easel => vec![
+            p(0x8a6a44, [0.22, BENCH + 0.22, 0.78], [0.05, 0.66, 0.04], false),
+            p(0x8a6a44, [0.22, BENCH - 0.06, 0.72], [0.56, 0.035, 0.1], false),
+            p(0xf3eee0, [0.22, BENCH + 0.24, 0.73], [0.52, 0.56, 0.025], false),
+            p(0x9fc3cf, [0.22, BENCH + 0.38, 0.715], [0.46, 0.2, 0.006], false),
+            p(0x3f7f93, [0.22, BENCH + 0.17, 0.715], [0.46, 0.2, 0.006], false),
+            p(0x6f8a4e, [0.12, BENCH + 0.3, 0.711], [0.2, 0.1, 0.006], false),
+            p(0x596167, [-0.2, BENCH - 0.03, 0.3], [0.13, 0.12, 0.13], true),
         ],
         _ => vec![],
     }
@@ -854,6 +1071,9 @@ pub fn equip(
     for (grip, crate::activity::Grip(id), at) in &grips {
         let Some(work) = labours.get(*id) else { continue };
         let reach = at.translation.y.abs().max(0.3);
+        if let Ok(mut arms) = ARMS.lock() {
+            arms.get_or_insert_with(Default::default).insert(*id, reach);
+        }
         // The thing worked on stands in front of the feet.
         let parts = worked(work.motion);
         if !parts.is_empty()
@@ -864,7 +1084,8 @@ pub fn equip(
             commands.entity(root).with_children(|body| {
                 body.spawn((
                     Worked(*id),
-                    Transform::from_xyz(0., STANDS * reach, 0.).with_scale(Vec3::splat(reach)),
+                    Transform::from_translation((Vec3::Y * STANDS + work.lift) * reach)
+                        .with_scale(Vec3::splat(reach)),
                     Visibility::Inherited,
                 ))
                 .with_children(|thing| {
@@ -983,6 +1204,77 @@ mod tests {
                 Some((i, motion, format!("{} {} [{why}] {:?}", person.name, room.key, a.act), at))
             })
             .collect()
+    }
+
+    /// Day 6, 11:40: some twenty people have come to the co-op shop to
+    /// make something. They sit at tables no meal is served to, apart,
+    /// with the work in front of them, and nobody is ranked up behind the
+    /// counter.
+    #[test]
+    fn people_making_things_in_the_shop_sit_down_to_it() {
+        let feed = Feed::at(42, 7900);
+        let d = &feed.data;
+        let now = feed.view.visual_time();
+        let shop = d.rooms.iter().position(|r| r.key == "reach-co-op-shop").unwrap();
+        let size = Vec2::new(d.rooms[shop].width as f32, d.rooms[shop].depth as f32);
+        let counter = crate::furniture::counter_at(size);
+        let (mut sat, mut kinds, mut places) = (0, std::collections::HashSet::new(), Vec::new());
+        let mut report = String::new();
+        for (i, a) in feed.view.poses.iter().enumerate() {
+            if a.room != shop || a.act != Act::Personal || a.hobby.is_none() {
+                continue;
+            }
+            let (at, _, _) = crate::sample_pose(&feed, i);
+            let local = crate::scene::facing(d, shop).inverse() * (at - crate::scene::center(&d.rooms[shop]));
+            let motion = of(d, a, now, i);
+            report += &format!(
+                "{} {} crafting={} {motion:?} hand={:?} ({:.1}, {:.1})\n",
+                d.people[i].name,
+                d.hobby(a.hobby.unwrap()).key,
+                crate::occupancy::crafting(a),
+                a.hand_object,
+                local.x,
+                local.z
+            );
+            if crate::occupancy::crafting(a) {
+                sat += 1;
+                kinds.extend(motion);
+                places.push(local);
+                assert!(local.z < counter.y - 1., "{report}");
+            }
+        }
+        let _ = std::fs::write("../../target/craft-tables-7900.txt", &report);
+        assert!(sat >= 5, "{report}");
+        assert!(kinds.len() >= 3, "{kinds:?}\n{report}");
+        for (k, a) in places.iter().enumerate() {
+            for b in &places[..k] {
+                assert!(a.distance(*b) > 1.2, "{report}");
+            }
+        }
+    }
+
+    /// Five people were ranked behind one till. The first keeps it and the
+    /// next three have the counter top, the shelf and the pot.
+    #[test]
+    fn one_till_and_the_rest_of_a_counter_to_keep() {
+        let feed = Feed::at(42, 5060);
+        let d = &feed.data;
+        let shop = d.rooms.iter().position(|r| r.key == "reach-co-op-shop").unwrap();
+        let jobs: Vec<_> = (0..feed.view.poses.len())
+            .filter(|&i| feed.view.poses[i].room == shop)
+            .filter_map(|i| Some((crate::activity::counter_job(d, &feed.view.poses, i)?, crate::sample_pose(&feed, i).0)))
+            .collect();
+        use crate::activity::CounterJob::*;
+        assert_eq!(jobs.iter().filter(|j| j.0 == Till).count(), 1, "{jobs:?}");
+        assert!(jobs.len() >= 3, "{jobs:?}");
+        for job in [Wipe, Shelf, Pot, Stock] {
+            assert!(jobs.iter().filter(|j| j.0 == job).count() <= 1, "{jobs:?}");
+        }
+        for (k, a) in jobs.iter().enumerate() {
+            for b in &jobs[..k] {
+                assert!(a.1.distance(b.1) > 1.4, "{jobs:?}");
+            }
+        }
     }
 
     #[test]

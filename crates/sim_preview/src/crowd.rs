@@ -452,6 +452,7 @@ fn role(feed: &Feed, i: usize, walking: bool) -> Option<Role> {
         || a.hall_warming
         || a.stove_rest
         || a.counter_joined.is_some()
+        || crate::occupancy::crafting(a)
         || crate::hall_yard::seat(d, a)
         || crate::table_game::seat(feed, i).is_some()
         || crate::dice::seat(feed, i).is_some()

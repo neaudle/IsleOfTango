@@ -41,6 +41,8 @@ pub enum ActivityKind {
     Shore,
     LegacyShore,
     Circle,
+    /// Sat at a spare table in a dining room with something to make.
+    Craft,
     Waiting,
 }
 
@@ -76,6 +78,11 @@ fn activity_group(d: &Content, a: &Pose) -> Option<ActivityGroup> {
                 }
             }
             LegacyShore
+        } else if h.indoor
+            && h.venue != "gather"
+            && !crate::furniture::spare_seats(d, a.room).is_empty()
+        {
+            Craft
         } else if room.key != HALL_YARD {
             Circle
         } else {
@@ -85,6 +92,12 @@ fn activity_group(d: &Content, a: &Pose) -> Option<ActivityGroup> {
         return None;
     };
     Some((a.room, kind))
+}
+
+/// Whether this resident has sat down at a spare table to make something.
+pub fn crafting(a: &Pose) -> bool {
+    a.activity_spot
+        .is_some_and(|spot| spot.kind == ActivityKind::Craft)
 }
 
 pub fn waiting_for_activity(d: &Content, a: &Pose) -> bool {
@@ -129,6 +142,7 @@ fn fixture_points(d: &Content, room: Id, kind: ActivityKind) -> Vec<(Vec2, Vec2)
                 })
                 .collect()
         }
+        ActivityKind::Craft => crate::furniture::spare_seats(d, room).to_vec(),
         ActivityKind::Tub => crate::furniture::wash_tubs(size)
             .into_iter()
             .map(|at| (at, Vec2::Y))
@@ -638,7 +652,13 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
     };
     // The weather hut's partition and console would otherwise stand in the
     // spots of anyone calling there.
-    if r.key == sim_core::table_game::VENUE || store || r.key == crate::furniture::WEATHER_HUT {
+    // Nor does anyone stand in a dining room's tables and chairs, least of
+    // all in the lap of someone sat at one making something.
+    if r.key == sim_core::table_game::VENUE
+        || store
+        || r.key == crate::furniture::WEATHER_HUT
+        || !crate::furniture::spare_seats(d, room).is_empty()
+    {
         for piece in crate::furniture::layout(crate::furniture::kind(d, room), size) {
             piece.blocks(|_, at, size| {
                 furniture.push((Vec2::new(at.x, at.z), Vec2::new(size.x, size.z) / 2.));
