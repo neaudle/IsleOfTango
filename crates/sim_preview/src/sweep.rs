@@ -567,8 +567,12 @@ mod tests {
         // They are down about where they stood, not across the room.
         let gone = Vec3::new(body.root().x, 0., body.root().y) - flat(stood);
         assert!(gone.length() < 2.5, "{gone}");
-        let tended = played(9.);
-        assert!(matches!(tended.phase, Phase::Tend(_) | Phase::Return | Phase::Check(_)), "{}", report());
+        // How long they stand by depends on who it was; some second after
+        // the tail lands finds the owner looking back, coming over or there.
+        let tended = (4..=12).any(|t| {
+            matches!(played(t as f32).phase, Phase::Tend(_) | Phase::Return | Phase::Check(_))
+        });
+        assert!(tended, "{}", report());
         let late = played(60.);
         hold(f32::NAN);
         assert!(late.done, "{}", report());

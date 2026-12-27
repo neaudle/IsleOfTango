@@ -354,6 +354,10 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     if let Some(at) = crate::haul::stand(feed, i) {
         return Some(at);
     }
+    // Or, where there is no room for that, a basket of blankets to fold.
+    if let Some(at) = crate::fold::stand(feed, i) {
+        return Some(at);
+    }
     // So is an hour at the yard bench, and a hand on the breaker box.
     if let Some(at) = crate::cords::stand(feed, i) {
         return Some(at);

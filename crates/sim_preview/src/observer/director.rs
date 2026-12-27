@@ -1203,7 +1203,7 @@ impl Director {
                     super::clock(e.time), super::clock(m.at)));
             }
             if scene.working()
-                && let Some(doing) = crate::haul::caption(feed, e.actor)
+                && let Some(doing) = crate::haul::caption(feed, e.actor).or_else(|| crate::fold::caption(feed, e.actor))
             {
                 return Some((doing, subject));
             }

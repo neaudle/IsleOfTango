@@ -126,11 +126,15 @@ impl Exchange {
         let after = self.elapsed - e.said.len() as f64 * panel::LINE_SECONDS;
         // Nobody leaves just before the handle gets away: the shot outstays
         // its time, within reason, for the first drop and the look after it.
-        let stays = |job: &crate::haul::Plan| {
-            after < WORK_SECONDS
-                || after < WORK_LONGEST && job.first_slip().is_some_and(|slip| job.clock < slip + 7.)
+        // The job the two have set to: whether it is still going, how far
+        // in it is, and when something first goes wrong with it.
+        let job = crate::haul::plan(feed, e.actor)
+            .map(|job| (job.unfinished(), job.clock, job.first_slip()))
+            .or_else(|| crate::fold::plan(feed, e.actor).map(|job| (job.unfinished(), job.clock, job.first_slip())));
+        let stays = |clock: f32, slip: Option<f32>| {
+            after < WORK_SECONDS || after < WORK_LONGEST && slip.is_some_and(|slip| clock < slip + 7.)
         };
-        if crate::haul::plan(feed, e.actor).is_some_and(|job| job.unfinished() && stays(&job)) {
+        if job.is_some_and(|(unfinished, clock, slip)| unfinished && stays(clock, slip)) {
             if !self.working {
                 self.working = true;
                 self.turn.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -149,7 +153,9 @@ impl Exchange {
     pub fn frame(&self, feed: &Feed, view: &mut View, opening: bool) {
         if opening {
             // Help that was offered begins when the offer has been heard.
-            crate::haul::open(feed, self.event.actor, self.event.said.len() as f64 * panel::LINE_SECONDS + 0.6);
+            let talk = self.event.said.len() as f64 * panel::LINE_SECONDS + 0.6;
+            crate::haul::open(feed, self.event.actor, talk);
+            crate::fold::open(feed, self.event.actor, talk);
         }
         let a = location(feed, self.event.actor);
         let b = location(feed, self.other);
@@ -170,6 +176,45 @@ impl Exchange {
                 // than backing away ahead of them into whatever is behind.
                 let middle = plan.middle();
                 view.aim = Vec3::new(middle.x, view.aim.y, middle.z);
+            }
+            let folding = crate::fold::plan(feed, self.event.actor);
+            if let Some(job) = &folding {
+                // The basket stays put and so does the shot.
+                let middle = job.middle();
+                view.aim = Vec3::new(middle.x, view.aim.y + 0.1, middle.z);
+                if self.turn.swap(false, std::sync::atomic::Ordering::Relaxed) {
+                    // Square to the blanket, so both of them and all of
+                    // it are in the picture, or a little round from that:
+                    // whichever way has fewest people between the lens
+                    // and the pair, and those furthest from the lens.
+                    let crowd = |out: Vec3| {
+                        feed.view
+                            .poses
+                            .iter()
+                            .enumerate()
+                            .filter(|&(k, p)| p.room == self.event.room && k != job.a && k != job.b)
+                            .map(|(k, _)| {
+                                let off = location(feed, k) - middle;
+                                let ahead = off.dot(out);
+                                let aside = (off - out * ahead).with_y(0.).length();
+                                if ahead > 0.5 && ahead < 8. && aside < 0.6 + ahead * 0.22 { 2 + ahead as usize } else { 0 }
+                            })
+                            .sum::<usize>()
+                    };
+                    let side = job.broadside();
+                    let out = [0., std::f32::consts::PI, 0.5, -0.5, std::f32::consts::PI + 0.5, std::f32::consts::PI - 0.5]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(n, turn)| (n, Quat::from_rotation_y(turn) * side))
+                        .min_by_key(|&(n, out)| 4 * crowd(out) + n)
+                        .map_or(side, |(_, out)| out);
+                    view.yaw = out.x.atan2(out.z);
+                    // High enough to see over whoever is sitting near.
+                    view.tilt = 0.4;
+                    view.zoom = 4.3;
+                    view.clearance = default();
+                }
+                return;
             }
             if self.turn.swap(false, std::sync::atomic::Ordering::Relaxed)
                 && let Some(plan) = plan

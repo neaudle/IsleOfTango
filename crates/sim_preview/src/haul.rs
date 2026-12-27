@@ -87,7 +87,7 @@ pub(crate) fn hold(seconds: f32) {
 
 static LANES: Mutex<Option<HashMap<(usize, usize, u64), Option<Lane>>>> = Mutex::new(None);
 
-fn mix(a: usize, b: usize, salt: u64) -> u64 {
+pub(crate) fn mix(a: usize, b: usize, salt: u64) -> u64 {
     let mut x = (a as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15)
         ^ (b as u64).wrapping_mul(0xc2b2_ae3d_27d4_eb4f)
         ^ salt.wrapping_mul(0x1656_67b1_9e37_79f9);
@@ -96,7 +96,7 @@ fn mix(a: usize, b: usize, salt: u64) -> u64 {
     x ^ (x >> 32)
 }
 
-fn ss(a: f32, b: f32, x: f32) -> f32 {
+pub(crate) fn ss(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
@@ -121,7 +121,7 @@ fn able(feed: &Feed, i: usize) -> bool {
 }
 
 /// The other half of the pair this resident is lending a hand in.
-fn partner(feed: &Feed, i: usize) -> Option<usize> {
+pub(crate) fn partner(feed: &Feed, i: usize) -> Option<usize> {
     let poses = &feed.view.poses;
     let a = poses.get(i)?;
     let j = a.partner?;
@@ -135,6 +135,10 @@ fn partner(feed: &Feed, i: usize) -> Option<usize> {
 fn lay(feed: &Feed, a: usize, b: usize) -> Option<(Vec3, Vec3, f32)> {
     let (d, poses) = (&feed.data, &feed.view.poses);
     let room = poses[a].room;
+    // Nobody shifts a stack of crates about an open boat.
+    if d.rooms[room].key.starts_with("sea-") {
+        return None;
+    }
     let spot = |k: usize| {
         poses[k]
             .spot
