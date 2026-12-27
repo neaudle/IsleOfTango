@@ -462,25 +462,35 @@ pub(crate) struct Showing {
 pub(crate) fn films<'a>(
     tales: &'a crate::chronicle::stories::Tales, feed: &Feed, who: Option<usize>,
 ) -> Vec<&'a Told> {
+    programme(tales, feed, who).0
+}
+
+/// Also return the playable event IDs, including those from alternate
+/// accounts of the same footage in a resident's diary.
+pub(crate) fn programme<'a>(
+    tales: &'a crate::chronicle::stories::Tales, feed: &Feed, who: Option<usize>,
+) -> (Vec<&'a Told>, std::collections::BTreeSet<u64>) {
+    let mut playable = std::collections::BTreeSet::new();
     let mut candidates: Vec<_> = tales.published()
         .filter(|t| who.is_none_or(|id| t.involves(id))).collect();
     candidates.sort_by_key(|t| std::cmp::Reverse((t.last, t.opening)));
-    let Ok(store) = feed.takes.lock() else { return vec![] };
+    let Ok(store) = feed.takes.lock() else { return (vec![], playable) };
     let filmed = store.filmed();
     let mut seen = std::collections::HashSet::new();
     let mut footage = std::collections::HashSet::new();
     candidates.retain(|t| {
-        if !seen.insert((t.category, t.opening)) || !Screening::filmed(t, &filmed) {
+        if !Screening::filmed(t, &filmed) {
             return false;
         }
         let shots: Vec<_> = t.cited.iter().filter_map(|&id| store.get(id))
-            .filter(|take| take.frame.poses.len() >= feed.data.people.len()
-                && take.data.people.len() >= feed.data.people.len())
-            .filter_map(|take| ashore(feed, take))
-            .map(|take| (take.event.time, take.event.room)).collect();
-        !shots.is_empty() && footage.insert((t.category, shots))
+            .filter_map(|take| playable_take(feed, take))
+            .map(|take| {
+                playable.insert(take.event.id);
+                (take.event.time, take.event.room)
+            }).collect();
+        !shots.is_empty() && seen.insert((t.category, t.opening)) && footage.insert((t.category, shots))
     });
-    candidates
+    (candidates, playable)
 }
 
 impl Showing {
@@ -634,8 +644,7 @@ impl Screening {
             let resume = old.resume;
             return self.begin(told, feed, v, now, resume);
         }
-        let people = feed.data.people.len();
-        if scenes(&told, feed, people).0.is_empty() {
+        if scenes(&told, feed).0.is_empty() {
             return false;
         }
         let resume = feed.view.speed;
@@ -667,7 +676,7 @@ impl Screening {
     fn begin(&mut self, told: Told, feed: &mut Feed, v: &mut View, now: f64, resume: u32) -> bool {
         let touring = self.0.as_ref().is_some_and(|old| old.touring);
         let tales = self.0.as_ref().map_or_else(|| feed.view.tales.clone(), |old| old.tales.clone());
-        let (scenes, missing) = scenes(&told, feed, feed.data.people.len());
+        let (scenes, missing) = scenes(&told, feed);
         if scenes.is_empty() {
             return false;
         }
@@ -1029,7 +1038,11 @@ pub(crate) fn rig(
 /// A moment nobody spoke in is written down wherever its doer happened to
 /// be, and a meal left at a door may be logged while the giver is out at
 /// the nets. Film whoever of the two is on land; open sea is no picture.
-fn ashore(feed: &Feed, mut take: Take) -> Option<Take> {
+fn playable_take(feed: &Feed, mut take: Take) -> Option<Take> {
+    let people = feed.data.people.len();
+    if take.frame.poses.len() < people || take.data.people.len() < people {
+        return None;
+    }
     if !take.event.said.is_empty() {
         return Some(take);
     }
@@ -1052,14 +1065,13 @@ fn ashore(feed: &Feed, mut take: Take) -> Option<Take> {
 
 /// The kept moments of `told`, oldest first, and how many it cites that
 /// cannot be shown: never kept, or kept when fewer people lived here.
-fn scenes(told: &Told, feed: &Feed, people: usize) -> (Vec<Take>, usize) {
+fn scenes(told: &Told, feed: &Feed) -> (Vec<Take>, usize) {
     let Ok(store) = feed.takes.lock() else { return (vec![], told.cited.len()) };
     let scenes: Vec<Take> = told
         .cited
         .iter()
         .filter_map(|&id| store.get(id))
-        .filter(|take| take.frame.poses.len() >= people && take.data.people.len() >= people)
-        .filter_map(|take| ashore(feed, take))
+        .filter_map(|take| playable_take(feed, take))
         .collect();
     let missing = told.cited.len() - scenes.len();
     (scenes, missing)
