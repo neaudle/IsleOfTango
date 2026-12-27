@@ -29,6 +29,7 @@ const FAR: f32 = 1.5;
 const SEEN: f32 = 35.;
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Air {
     /// Vertical speed, up positive; on the ground, the climb of the road.
     vy: f32,
@@ -43,12 +44,16 @@ pub(super) struct Air {
     /// Seconds until another landing can be called a jump.
     cool: f32,
     /// The last jump: tenths of a metre, how it landed, seconds left to say so.
+    #[serde(skip)]
     last: Option<(u32, sim_core::Landing, f32)>,
     /// Something in the air that people further off turn to watch.
+    #[serde(skip)]
     show: Option<(Vec3, Instant)>,
     #[cfg(test)]
+    #[serde(skip)]
     pub jumps: Vec<(u32, sim_core::Landing)>,
     #[cfg(test)]
+    #[serde(skip)]
     pub highest: f32,
 }
 

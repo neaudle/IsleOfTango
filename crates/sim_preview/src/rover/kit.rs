@@ -4,6 +4,7 @@ use super::*;
 use sim_core::{Handling, Job, TREAD};
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Gear {
     /// Metres driven that the island has not been told about yet.
     rolled: f32,
@@ -16,6 +17,7 @@ pub(super) struct Gear {
     /// The depot's parts are on the board instead of the jobs.
     pub shop: bool,
     /// A row clicked on the board, waiting for the next frame.
+    #[serde(skip)]
     pub picked: std::sync::Mutex<Option<board::Pick>>,
 }
 

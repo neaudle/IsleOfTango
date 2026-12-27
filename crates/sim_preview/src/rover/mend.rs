@@ -25,6 +25,7 @@ const STEADY: f32 = 0.45;
 const BLOW: f32 = 0.42;
 const BLOWS: u8 = 3;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Board {
     hole: u32,
     /// Metres from the board's middle to where the claw has it.
@@ -37,16 +38,19 @@ pub(super) struct Board {
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Mending {
     /// Holes already raised with their owner, and seconds until again.
     met: Vec<(u32, f32)>,
     board: Option<Board>,
     steady: f32,
     blows: u8,
+    #[serde(skip)]
     blow: Option<Instant>,
     /// A board nailed that the island has not counted yet: the hole, how
     /// many it had, and seconds left to wait.
     sent: Option<(u32, usize, f32)>,
+    #[serde(skip)]
     note: Option<(&'static str, f32)>,
     /// A sideways step into the gap just made, for `roll` to take.
     shift: Vec3,
@@ -54,6 +58,7 @@ pub(super) struct Mending {
     fastest: f32,
     /// The rehearsal rig's shed: home, wall, the wall's middle, the way
     /// out through it, and seconds staged.
+    #[serde(skip)]
     stage: Option<(usize, u8, Vec3, Vec3, f32)>,
 }
 

@@ -5,12 +5,14 @@ use super::*;
 use sim_core::{OpenPot, kitchen::dish_name};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Job {
     pub who: usize,
     pot: OpenPot,
 }
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Plates {
     pub job: Option<Job>,
     pub(super) offer: Option<Job>,
@@ -32,6 +34,7 @@ pub(super) struct Plates {
 
 /// A spoonful that has left the plate.
 #[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Drop {
     pub p: Vec3,
     v: Vec3,

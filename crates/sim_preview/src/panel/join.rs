@@ -604,6 +604,9 @@ pub(super) fn menu(
                 {
                     state.controls = !state.controls;
                 }
+                if v.saves.enabled && ui.add(big("Save / Load   (F5)")).clicked() {
+                    crate::saves::open(v, feed);
+                }
                 if ui.add(big("Quit")).clicked() {
                     v.quit = true;
                 }

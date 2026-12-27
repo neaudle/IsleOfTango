@@ -73,6 +73,7 @@ Controls:
   Mouse wheel   zoom
   Click         select a resident to see what they are doing
   R             reset the camera
+  F5            save or load the island, even while driving
   F12           save a screenshot to target/tango-FRAME.png
   C             switch between free camera and overhead
                   W A S D move, Space rises, Ctrl sinks (E / Q too), hold

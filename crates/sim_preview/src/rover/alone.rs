@@ -9,6 +9,7 @@ use sim_core::{BotErrand, Fit, Shift, ShiftEnd, Snagged, shift_pose};
 
 /// How the bot was last drawn while the island had it.
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Alone {
     live: bool,
     odometer: f32,

@@ -35,6 +35,7 @@ pub(super) struct Pointer {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) enum Hold {
     Cargo,
     Find { half: f32, turn: Quat, start: f32 },
@@ -56,6 +57,7 @@ pub(super) const TALL: f32 = 1.7;
 /// What the arm itself weighs at the claw, kilograms.
 const ARM: f32 = 6.;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Hand {
     /// How far the arm is run out from the shoulder.
     pub ext: f32,
@@ -81,7 +83,9 @@ pub(super) struct Hand {
     pub sent: Option<(Vec3, f32)>,
     /// Cargo taken off a pad, until the island has counted it.
     wait: f32,
+    #[serde(skip)]
     strokes: super::gestures::Strokes,
+    #[serde(skip)]
     pub note: Option<(&'static str, f32)>,
 }
 

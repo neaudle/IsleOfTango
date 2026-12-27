@@ -28,6 +28,7 @@ const KICK: Vec3 = Vec3::new(3., 3., 1.2);
 /// turn, lags a bump and sits lower under a load. Nothing here is added
 /// shake: it is what the speed, the turn and the ground just did.
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Springs {
     /// The body against the plane its wheels stand on: nose up, right side
     /// up, and height.
@@ -355,6 +356,7 @@ fn climb_by_claw() {
 /// Acceleration available at the contact patch, and the grade the motor
 /// can hold. The tyres spend the same grip on turning and on braking.
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Grip {
     pub acceleration: f32,
     pub grade: f32,

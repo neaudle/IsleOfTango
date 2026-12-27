@@ -37,6 +37,7 @@ const NOTICE: std::ops::Range<f32> = 0.15..0.8;
 const BERTH: f32 = 0.75;
 
 #[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Bumps {
     /// Velocity the wheels did not ask for: a shove, a rebound, a skid.
     pub push: Vec3,
@@ -49,16 +50,20 @@ pub(super) struct Bumps {
     pub(super) cars: Vec<Vec3>,
     cool: f32,
     /// A crash everyone nearby turns to look at.
+    #[serde(skip)]
     bang: Option<(Vec3, Instant)>,
     note: Option<(String, f32)>,
     pub home: Option<(Vec3, f32)>,
     walled: Option<u64>,
     #[cfg(test)]
+    #[serde(skip)]
     pub knocks: Vec<(usize, bool)>,
     /// Whether anyone sees the bot coming, when a test must know.
     #[cfg(test)]
+    #[serde(skip)]
     pub looking: Option<bool>,
     #[cfg(test)]
+    #[serde(skip)]
     pub dents: u32,
 }
 
