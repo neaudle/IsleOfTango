@@ -724,13 +724,17 @@ impl Play {
     /// backswing and the ball slowing on grass before it reaches them.
     fn pass_target(&self, j: usize) -> P2 {
         let o = &self.men[j];
+        self.lead_run(o, self.ball, 5. * DT)
+    }
+
+    fn lead_run(&self, o: &Man, from: P2, delay: f32) -> P2 {
         let run = o.target - o.at;
         let pace = o.vel.dot(run.unit()).max(0.);
         let mut aim = o.at;
         for _ in 0..2 {
-            let distance = (aim - self.ball).len();
+            let distance = (aim - from).len();
             let speed = Self::pass_speed(distance);
-            let time = 5. * DT + 2. * distance / (speed + 5.);
+            let time = delay + 2. * distance / (speed + 5.);
             aim = o.at + run.unit() * (pace * time).min(run.len()).min(7.);
         }
         P2::new(
@@ -930,26 +934,7 @@ impl Play {
         let tired = 1. - me.wind;
         match best.1 {
             Choice::Shoot => {
-                // Away from the keeper, low or high as the nerve takes them.
-                let keeper = (0..MOST)
-                    .find(|&j| self.men[j].side != me.side && self.keeper(j))
-                    .map(|j| self.men[j].at);
-                // The corner whose line passes the keeper by the wider margin.
-                let corner = |side: f32| goal + P2::new(0., side * (GOAL_HALF - 0.45));
-                let margin = |side: f32| {
-                    keeper.map_or(0., |k| {
-                        let way = (corner(side) - self.ball).unit();
-                        let off = k - self.ball;
-                        (off.x * way.z - off.z * way.x).abs()
-                    })
-                };
-                let gap = margin(1.) - margin(-1.);
-                let side = if gap.abs() < 0.3 {
-                    if self.roll_die() < 0.5 { 1. } else { -1. }
-                } else {
-                    gap.signum()
-                };
-                let aim = corner(side);
+                let aim = self.shot_corner(me.side, self.ball);
                 let speed = 14. + 5. * me.nerve + 3. * self.roll_die();
                 let hurried = 1. + (2. - press).max(0.) * 0.5;
                 let err = self.bell() * (0.07 + 0.18 * (1. - me.skill) + 0.05 * tired) * hurried;
@@ -1574,6 +1559,7 @@ impl Play {
             self.rite_step();
         }
         let chasers = self.chasers();
+        self.first_time(chasers);
         let knock = self.bodies(chasers);
         let (touch, flight) = if let (Some(t), Stage::Out { side, .. }) = (self.throw_in, self.stage) {
             self.take_throw(t, side);
