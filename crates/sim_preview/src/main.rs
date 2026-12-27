@@ -604,6 +604,22 @@ fn main() {
     if !capturing && !playtesting && !windowless {
         app.insert_resource(panel::asked::Asked::from_launch(&given));
     }
+    // Resolve contacts in order between spawning residents and posing them.
+    let incidents = (
+        spill::run,
+        gust::run,
+        sweep::run,
+    ).chain();
+
+    let traffic = (
+        passing::run,
+        cycling::run,
+        crowd::run,
+    ).chain();
+
+    // A fall can release what the resident was carrying.
+    let falls = (tumble::run, dropped::run).chain();
+
     app.insert_resource(feed)
         .insert_resource(view)
         .init_resource::<screening::Screening>()
@@ -761,7 +777,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, gust::run, sweep::run, passing::run, cycling::run, crowd::run, tumble::run, dropped::run).chain(),
+                    (incidents, traffic, falls).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
