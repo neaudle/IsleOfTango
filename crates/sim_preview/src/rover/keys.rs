@@ -77,7 +77,7 @@ impl Rover {
             keys.push(("J", does, lit));
         }
         let h = &self.hand;
-        let near = self.cargo_free(feed).is_some_and(|(at, _)| at.distance(self.claw()) < hand::GRAB);
+        let near = self.find_in_jaws(feed) || self.cargo_free(feed).is_some_and(|(at, _)| at.distance(self.claw()) < hand::GRAB);
         keys.extend([
             ("Mouse", "Aim the claw".to_string(), false),
             ("R F", if h.planted() { "Push off, haul in" } else { "Arm out, in" }.into(), h.planted() || self.slipping),

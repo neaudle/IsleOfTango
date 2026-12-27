@@ -32,18 +32,20 @@ impl Rover {
 
     /// The bumper can be in range with the claw still short, especially
     /// when backing up. Leave a way to reposition before taking the load.
-    pub(in crate::rover) fn claw_can_reach(&mut self, cargo: Vec3) -> bool {
+    pub(in crate::rover) fn reach_issue(&self, cargo: Vec3) -> Option<&'static str> {
         let wrist = self.to_local(cargo + Vec3::Y * HANG);
-        let text = if wrist.distance(SHOULDER) > REACH {
-            "Turn the nose toward the load or pull closer"
+        if wrist.distance(SHOULDER) > REACH {
+            Some("Turn the nose toward the load or pull closer")
         } else if self.hand.obstructed(wrist) {
-            "No room for the claw · back away a little"
+            Some("No room for the claw · back away a little")
         } else {
-            self.hand.note = None;
-            return true;
-        };
-        self.hand.note = Some((text, 2.5));
-        false
+            None
+        }
+    }
+
+    pub(in crate::rover) fn claw_can_reach(&mut self, cargo: Vec3) -> bool {
+        self.hand.note = self.reach_issue(cargo).map(|text| (text, 2.5));
+        self.hand.note.is_none()
     }
 }
 

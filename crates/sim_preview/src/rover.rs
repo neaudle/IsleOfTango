@@ -1115,6 +1115,10 @@ pub fn draw(
     // The jaws take a moment to run along their bar: they do not jump.
     let gap = if r.hand.planted() {
         0.12
+    } else if matches!(r.hand.hold, Some(hand::Hold::Find { .. }))
+        && let Some(fit) = r.find_aboard(&feed)
+    {
+        finds::radius(fit) + 0.02
     } else if r.hand.shut {
         0.245
     } else {
@@ -1127,6 +1131,8 @@ pub fn draw(
     // Keep the destination visible for a second shot with the bumper.
     let pad = if r.spill.is_some() {
         dock(&feed, feed.view.salt_stops[r.stop].station)
+    } else if r.find_aboard(&feed).is_some() {
+        r.depot_pad
     } else {
         r.target(&feed)
     };
@@ -1149,7 +1155,7 @@ pub fn draw(
     // Where the claw is over the ground, and whether shutting or opening
     // it here would do something.
     let under = ground(&feed, grip) + Vec3::Y * 0.05;
-    let apt = r.drop_spot(&feed).is_some()
+    let apt = r.find_in_jaws(&feed) || r.drop_spot(&feed).is_some()
         || r.cargo_free(&feed).is_some_and(|(at, _)| at.distance(grip) < hand::GRAB);
     let shoulder = local(hand::SHOULDER);
     let elbow = local(hand::clearance::elbow(r.to_local(grip)));

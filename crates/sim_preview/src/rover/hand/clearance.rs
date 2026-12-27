@@ -11,6 +11,9 @@ fn above(p: Vec3) -> bool {
 
 impl Hand {
     fn deck(&self) -> f32 {
+        if let Some(Hold::Find { half, .. }) = self.hold {
+            return 0.72 + half + HANG;
+        }
         if self.carrying() || self.stack > 0. { 1. + self.stack } else { 0.80 }
     }
 
@@ -60,7 +63,7 @@ impl Hand {
     /// once clear. Check each spring step too, including loaded overshoot.
     pub(super) fn swing_to_aim(&mut self, dt: f32) {
         self.keep_outside();
-        let (spring, damping) = if self.carrying() { (60., 7.) } else { (260., 30.) };
+        let (spring, damping) = if self.weighted() { (60., 7.) } else { (260., 30.) };
         let deck = self.deck();
         let steps = (dt * 120.).ceil().max(1.) as usize;
         let h = dt / steps as f32;

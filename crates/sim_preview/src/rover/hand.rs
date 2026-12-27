@@ -22,7 +22,7 @@ pub(super) const PAD: f32 = 0.9;
 /// A plate let go this near someone is theirs to take.
 pub(super) const HANDS: f32 = 1.1;
 /// The cargo hangs this far under the wrist.
-const HANG: f32 = 0.17;
+pub(super) const HANG: f32 = 0.17;
 
 /// What the player's hand on the mouse did since the last frame.
 #[derive(Default)]
@@ -37,6 +37,7 @@ pub(super) struct Pointer {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hold {
     Cargo,
+    Find { half: f32, turn: Quat, start: f32 },
     /// A board for a shed wall (`mend`).
     Board,
     Ground(Vec3),
@@ -124,6 +125,10 @@ impl Hand {
         self.hold == Some(Hold::Cargo)
     }
 
+    pub fn weighted(&self) -> bool {
+        matches!(self.hold, Some(Hold::Find { .. } | Hold::Cargo))
+    }
+
     pub fn planted(&self) -> bool {
         matches!(self.hold, Some(Hold::Ground(_)))
     }
@@ -190,6 +195,7 @@ impl Rover {
     fn clearance(&self) -> f32 {
         match self.hand.hold {
             Some(Hold::Cargo) => 0.4,
+            Some(Hold::Find { half, .. }) => half + HANG,
             Some(Hold::Board) => 0.22,
             _ => 0.06,
         }
@@ -201,16 +207,30 @@ impl Rover {
         let s = self.to_world(SHOULDER);
         let ext = self.hand.ext;
         let (o, d) = (ray.origin, *ray.direction);
-        // Aim through the visible top bag. A ray stopped at the near edge
-        // of the pile would put the wrist behind it, especially in chase view.
-        if self.hand.stack > 0. {
-            let top = self.stack_top(feed);
-            let offset = top - o;
-            let along = offset.dot(d);
-            let wrist = top + Vec3::Y * HANG;
-            if along > 0. && (offset - d * along).length() < 0.24
-                && wrist.distance(s) <= ext
-            {
+        // In chase view the tray can lie directly across the sightline
+        // to the pad. Compare the cursor with both visible supports, then
+        // allow for the height of the load above the chosen one.
+        let miss = |at: Vec3| {
+            let offset = at - o;
+            (offset - d * offset.dot(d).max(0.)).length()
+        };
+        let target = if let Some(Hold::Find { half, .. }) = self.hand.hold {
+            let tray = self.tray();
+            let pad = self.depot_pad + Vec3::Y * 0.12;
+            if self.at_bay() && miss(pad) < miss(tray) {
+                (miss(pad) < 0.35).then_some(pad + Vec3::Y * half)
+            } else {
+                (miss(tray) < 0.25).then_some(tray + self.body * Vec3::Y * (half - 0.08))
+            }
+        } else if self.hand.stack > 0. {
+            // Aim through the visible top bag rather than its near edge.
+            Some(self.stack_top(feed)).filter(|&top| miss(top) < 0.24)
+        } else {
+            self.find_aim(feed).filter(|&center| miss(center) < 0.25)
+        };
+        if let Some(center) = target {
+            let wrist = center + Vec3::Y * HANG;
+            if wrist.distance(s) <= ext {
                 return wrist;
             }
         }
@@ -261,6 +281,9 @@ impl Rover {
 
     /// Where a held load would be wanted if let go here.
     pub(super) fn drop_spot(&self, feed: &Feed) -> Option<&'static str> {
+        if matches!(self.hand.hold, Some(Hold::Find { .. })) {
+            return self.find_drop_spot();
+        }
         if !self.hand.carrying() {
             return None;
         }
@@ -449,6 +472,8 @@ impl Rover {
             self.hand.shut = false;
             if self.hand.carrying() {
                 self.release(feed, self.hand.swing);
+            } else if matches!(self.hand.hold, Some(Hold::Find { .. })) {
+                self.release_find(feed);
             } else if self.hand.hold == Some(Hold::Board) {
                 // Back on the stack.
                 self.hand.hold = None;
@@ -479,7 +504,7 @@ impl Rover {
             // A plate held out is offered, not swung.
             let offering = self.hand.carrying() && feed.view.rover_meal.is_some();
             if closing > 0.3 && !offering {
-                let weight = ARM + if self.hand.carrying() { knock::LOAD } else { 0. };
+                let weight = ARM + if self.hand.weighted() { knock::LOAD } else { 0. };
                 let dv = -n * 1.3 * closing * weight / (weight + crate::tumble::mass(feed, who));
                 let hard = crate::tumble::would_fall(feed, who, dv);
                 crate::tumble::push(feed, who, dv, self.pos);
@@ -501,7 +526,7 @@ impl Rover {
     }
 
     fn grip(&mut self, feed: &Feed, world: Vec3) {
-        if self.board_grip(feed, world) {
+        if self.find_grip(feed) || self.board_grip(feed, world) {
             self.hand.vel = Vec3::ZERO;
             return;
         }
