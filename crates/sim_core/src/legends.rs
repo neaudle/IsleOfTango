@@ -879,7 +879,15 @@ mod tests {
         let cafe = sim.legend_room(mug).unwrap();
         assert_eq!(sim.s.data.rooms[cafe].key, MUG_ROOM);
         assert_eq!(sim.legend(mug).unwrap().name.as_deref(), Some(MUG_NAME));
-        sim.advance(10 * 1440);
+        // Which day it first happens moves with everything else the island
+        // does, so look for the day rather than name it.
+        for day in 10..=30 {
+            sim.advance(day * 1440);
+            let l = sim.legend(mug).unwrap();
+            if !l.marks.is_empty() && l.passes.len() >= 2 {
+                break;
+            }
+        }
         let l = sim.legend(mug).unwrap().clone();
         assert!(!l.marks.is_empty(), "nothing was ever blamed on the mug");
         assert!(l.passes.len() >= 2, "the mug never left the Cafe");

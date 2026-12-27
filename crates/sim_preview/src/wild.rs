@@ -95,7 +95,9 @@ pub fn build(
             let mut put =
                 |m: &Handle<Mesh>, mat: &Handle<StandardMaterial>, p: Vec3, q: Quat, s: Vec3| {
                     let mut position = at + yaw * p;
-                    if !shore {
+                    // A strand shelves into the sea, so its things sit on the
+                    // sand where they lie and not on a floor.
+                    {
                         position.y = feed
                             .ground
                             .kernel

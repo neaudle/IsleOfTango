@@ -23,6 +23,7 @@ mod ferry;
 mod camp;
 mod field_game;
 mod tug;
+mod tideline;
 mod ring;
 mod figure;
 mod finder;
@@ -821,6 +822,7 @@ fn main() {
             ),
         )
         .add_systems(Update, camp::show.after(control))
+        .add_systems(Update, tideline::show.after(control))
         .add_systems(Update, nook::show.after(control))
         .add_systems(
             Update,
@@ -1634,6 +1636,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(step) = screening::entering(feed, i) {
         return (step.at, step.heading, step.walking);
     }
+    // Going into the sea after something the tide has lifted off the sand.
+    if let Some(pose) = tideline::pose(feed, i) {
+        return pose;
+    }
     // In the middle of an armful going down in the lane.
     if let Some(pose) = spill::pose(feed, i) {
         return pose;
@@ -1876,6 +1882,10 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if let Some((at, h, moving)) = activity::station(feed, i) {
         return (at, Some(h), moving);
+    }
+    // An hour on the strand is spent by the water, off what was set down.
+    if let Some(pose) = tideline::standing(feed, i) {
+        return pose;
     }
     if let Some(claim) = a.activity_spot {
         let mut at = claim.at;

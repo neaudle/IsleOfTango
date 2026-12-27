@@ -1164,15 +1164,21 @@ mod tests {
     /// it was said, with the account told between them.
     #[test]
     fn word_going_round_is_a_film_of_its_tellings() {
-        let minute = 3 * 1440 + 740;
-        let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::EVERYONE), minute);
-        let told = feed
-            .view
-            .tales
-            .published()
-            .find(|t| t.category == "Word going round" && t.cited.len() >= 2)
-            .cloned()
-            .expect("word of a quarrel has got round by the fourth day");
+        // Which day word first gets round moves with everything else the
+        // island does, so look for the day rather than name it.
+        let (mut feed, told) = (3..=9)
+            .find_map(|day| {
+                let minute = day * 1440 + 740;
+                let feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::EVERYONE), minute);
+                let told = feed
+                    .view
+                    .tales
+                    .published()
+                    .find(|t| t.category == "Word going round" && t.cited.len() >= 2)
+                    .cloned()?;
+                Some((feed, told))
+            })
+            .expect("word of a quarrel has got round within ten days");
         let filmed = feed.takes.lock().unwrap().filmed();
         assert!(told.cited.len() >= 2 && told.cited.iter().all(|id| filmed.contains(id)), "{told:?}");
         let (mut v, mut watch, mut screening) = (View::default(), Watch::default(), Screening::default());

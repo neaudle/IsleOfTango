@@ -633,6 +633,11 @@ pub enum Payload {
     Legend {
         thing: u32,
     },
+    /// Something set down on a strand that the tide came for, and what
+    /// came of it (`tideline.rs`).
+    Tideline {
+        serial: u32,
+    },
     /// A turn of work on a corner made over for someone, or what came of
     /// it (`nook.rs`).
     Nook {

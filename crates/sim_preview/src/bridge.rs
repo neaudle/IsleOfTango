@@ -778,6 +778,8 @@ pub struct Frame {
     /// Who was not where they always are, and who noticed
     /// (`sim_core::habits`): the ones let go or asked, then the open ones.
     pub missed: Vec<sim_core::habits::Missed>,
+    /// What was set down on a strand and the tide came for (`tideline`).
+    pub tidelines: Vec<sim_core::tideline::SetDown>,
     /// Corners made over for someone, as far as each has got.
     pub nooks: Vec<sim_core::nook::Nook>,
     /// Armfuls of shopping that went down in the lane (`spill`), and
@@ -1711,6 +1713,7 @@ impl Frame {
             ring: s.ring(),
             camps: s.camps(),
             missed: s.missed().cloned().collect(),
+            tidelines: s.tidelines().to_vec(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
             armfuls: s.armfuls(),

@@ -194,7 +194,11 @@ impl Sim {
         let chance = 50 + skill.saturating_sub(LEVELS).min(20) as i64 * 3
             - if wet { 25 } else { 0 }
             - if gale { 15 } else { 0 };
-        let good = ((draw(self.s.seed, i, now + k as u64) % 100) as i64) < chance;
+        // What the hour gathered went out with the pail, if the tide had it.
+        let good = ((draw(self.s.seed, i, now + k as u64) % 100) as i64) < chance && !self.tide_took(i);
+        if good && e.venue == "shore" && !e.storm {
+            self.find_washed_up(i, room);
+        }
         let d = minutes as i32;
         let body = &self.s.data.bodies[self.s.data.people[i].body];
         let chill = (body.ideal + body.warm - self.temperature(room)).max(0);

@@ -1435,6 +1435,9 @@ pub struct State {
     /// Icons that have stood down for want of company, and who came (`custom.rs`).
     #[serde(default, skip_serializing_if = "custom::Custom::is_empty")]
     pub(super) custom: custom::Custom,
+    /// What was set down on a strand and the tide came for (`tideline.rs`).
+    #[serde(default, skip_serializing_if = "tideline::Tidelines::is_empty")]
+    pub(super) tidelines: tideline::Tidelines,
     /// Corners made over for someone, and where people sit out (`nook.rs`).
     #[serde(default, skip_serializing_if = "nook::Nooks::is_empty")]
     pub(super) nooks: nook::Nooks,

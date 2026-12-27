@@ -278,6 +278,16 @@ Now and then a handle gets away from someone. That end hits the boards, the othe
 
 In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
 
+### The strand and the tide
+
+Each seaside settlement's strand now shelves into the sea, so the water's edge travels ten metres or more up and down the sand twice a day. Kettle Reach's strand is on the east shore of the bay, where the road from town runs out onto the sand beside the river mouth.
+
+People spending an hour there are by the water: swimmers out in it, whoever is working the pools at its edge, a beachcomber walking the wrack, someone with a flask sat up the sand. Each sets their things down first, a little above the water as it stood when they came: clothes and boots, a pail, a sack, a fish basket, a bag. Old hands at the sea leave theirs higher.
+
+On a rising tide the water sometimes gets there before the owner does. The thing floats off at the pace of the wind. Whoever on the strand sees it first may go in for it or only shout, and how far it has got decides whether that is a wade to the knees, to the waist, a swim, or too far. The swim is not always made. A lost pail takes the hour's gathering with it. Anyone who has had wet feet over it leaves the next one higher for a fortnight.
+
+What the sea keeps comes back on a later tide. The next person to comb that sand with any luck finds it and hands it over when the two next meet. These are kept in the **Chronicle** under **At the water's edge**, and **Stories** goes to one while the thing is still afloat. Expect one every day or two across the island, mostly towards evening.
+
 ### An armful on the lane
 
 Someone who buys more than their bag holds, or who went out without one, carries the rest home against their chest: sacks, jars, a stick of stove wood, built up two abreast toward the chin. You can see what they bought.

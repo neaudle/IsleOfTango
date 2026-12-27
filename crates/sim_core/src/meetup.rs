@@ -180,7 +180,7 @@ enum Kind {
 /// in a sentence, and what it is like.
 const VENUES: &[(&str, &str, &str, Kind)] = &[
     ("reach-lookout", "Come up to the Lookout with me", "the Lookout", Kind::View),
-    ("reach-north-point", "Walk out to North point with me", "North point", Kind::Shore),
+    ("reach-north-point", "Walk down to Kettle strand with me", "Kettle strand", Kind::Shore),
     ("reach-harbor", "Come down to the Harbor with me", "the Harbor", Kind::Shore),
     ("reach-beer-hall", "Come for a glass at the Beer Hall with me", "the Beer Hall", Kind::Hall),
     ("reach-market-walk", "Take a turn along Market walk with me", "Market walk", Kind::Sit),

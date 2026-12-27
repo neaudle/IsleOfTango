@@ -138,6 +138,7 @@ pub mod tug;
 pub mod target_range;
 mod things;
 mod tides;
+pub mod tideline;
 mod tool_checkout;
 mod tool_lesson;
 mod transport;
@@ -511,6 +512,7 @@ impl Sim {
             self.update_creels();
             self.update_meetups();
             self.update_treks();
+            self.update_tidelines();
             self.update_birthday();
             self.update_wishes();
             self.update_legends();
