@@ -25,6 +25,7 @@ mod handoff;
 mod keys;
 mod kit;
 mod knock;
+mod mend;
 mod pace;
 mod pile;
 mod plate;
@@ -124,6 +125,7 @@ pub struct Rover {
     air: air::Air,
     finds: finds::Finds,
     springs: traction::Springs,
+    mend: mend::Mending,
     /// The brake is on, or the motor is pulling against the way it rolls.
     stopping: bool,
 }
@@ -283,7 +285,10 @@ impl Rover {
         let grade = rise / run;
         let limit = if feed.view.rover_loaded || found { h.grade - 0.08 } else { h.grade };
         // A wall stops it. A drop does not: it goes off the edge (`air`).
-        self.blocked = !self.clear(next) || grade > 1.15;
+        // Boards give way to a bot that is going fast enough (`mend`).
+        let fenced = self.shed_blocks(feed, next, step);
+        let next = if fenced { next } else { ground(feed, next + self.shed_shift()) };
+        self.blocked = fenced || !self.clear(next) || grade > 1.15;
         if self.speed != 0. {
             // Wheels that have lost their grip still have the bot's own
             // way on: it coasts up a short steep pitch, losing speed to
@@ -387,6 +392,7 @@ impl Rover {
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
         let sign = self.hand_step(feed, keys, dt).or(self.cue.take());
+        let sign = self.mend_step(feed, sign, dt);
         let sign = self.signals_step(feed, sign, dt);
         self.street(feed, sign, dt);
         self.plate_street(feed, sign, dt);

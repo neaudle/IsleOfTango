@@ -636,6 +636,11 @@ pub enum Payload {
     Nook {
         serial: u32,
     },
+    /// An armful of shopping that went down in the lane, and what came
+    /// of it (`spill.rs`).
+    Spill {
+        serial: u32,
+    },
 }
 
 /// Where a request to repair a broken personal tool stands.

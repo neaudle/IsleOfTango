@@ -35,6 +35,8 @@ pub(super) struct Pointer {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Hold {
     Cargo,
+    /// A board for a shed wall (`mend`).
+    Board,
     Ground(Vec3),
 }
 
@@ -60,7 +62,7 @@ pub(super) struct Hand {
     vel: Vec3,
     /// The claw in the world last frame, and how fast it is travelling.
     last: Option<Vec3>,
-    swing: Vec3,
+    pub(super) swing: Vec3,
     pub shut: bool,
     pub hold: Option<Hold>,
     /// Cargo in flight or sliding along the ground.
@@ -95,7 +97,15 @@ impl Default for Hand {
     }
 }
 
+/// The arm run right out, for a rig.
+pub(super) const REACH_ARM: f32 = REACH;
+
 impl Hand {
+    /// Send the claw somewhere without a pointer, for a rig.
+    pub(super) fn stage_aim(&mut self, local: Vec3) {
+        self.aim = local;
+    }
+
     /// Nothing in the jaws, in the air or being counted.
     pub fn idle(&self) -> bool {
         self.hold.is_none() && self.fall.is_none() && self.sent.is_none()
@@ -145,7 +155,12 @@ impl Rover {
     /// The chassis and the ground are in the claw's way.
     fn solid(&self, feed: &Feed, p: Vec3) -> bool {
         let l = self.to_local(p);
-        p.y < ground(feed, p).y + self.clearance() || (l.x.abs() < 0.39 && l.z.abs() < 0.54 && l.y < 0.66 && l.y > -0.3)
+        // A shed wall stops the claw; a board held across a gap stops at
+        // the gap as well.
+        let board = self.hand.hold == Some(Hold::Board);
+        p.y < ground(feed, p).y + self.clearance()
+            || (l.x.abs() < 0.39 && l.z.abs() < 0.54 && l.y < 0.66 && l.y > -0.3)
+            || crate::shed::hit(feed, p, if board { 0.12 } else { 0.04 }, board).is_some()
     }
 
     fn lifted(&self, feed: &Feed, p: Vec3) -> Vec3 {
@@ -154,7 +169,11 @@ impl Rover {
 
     /// The wrist stays this far off the ground: a held load hangs under it.
     fn clearance(&self) -> f32 {
-        if self.hand.carrying() { 0.4 } else { 0.06 }
+        match self.hand.hold {
+            Some(Hold::Cargo) => 0.4,
+            Some(Hold::Board) => 0.22,
+            _ => 0.06,
+        }
     }
 
     /// Where along the pointer's line the claw can be: the first thing the
@@ -370,6 +389,10 @@ impl Rover {
             self.hand.shut = false;
             if self.hand.carrying() {
                 self.release(feed, self.hand.swing);
+            } else if self.hand.hold == Some(Hold::Board) {
+                // Back on the stack.
+                self.hand.hold = None;
+                self.board_drop();
             }
         }
         if self.hand.hold.is_some() || p.ray.is_none() {
@@ -412,6 +435,10 @@ impl Rover {
     }
 
     fn grip(&mut self, feed: &Feed, world: Vec3) {
+        if self.board_grip(feed, world) {
+            self.hand.vel = Vec3::ZERO;
+            return;
+        }
         if let Some((at, source)) = self.cargo_free(feed)
             && at.distance(world) < GRAB
         {

@@ -96,6 +96,12 @@ pub enum Cmd {
     TownBotBump(usize, Id, bool),
     /// The bot hit something solid hard enough to dent.
     RoverCrash,
+    /// The bot went through a shed wall: the home, the wall, centimetres
+    /// along it, and whoever saw.
+    RoverBreach(Id, u8, i16, Option<Id>),
+    RoverShedMeet(u32),
+    RoverShedAnswer(u32, bool),
+    RoverShedBoard(u32, sim_core::Plank),
     /// The bot flew this many tenths of a metre and came down here; whether
     /// it left the old ramp, how it landed and who was near enough to see.
     RoverJump(u32, [f64; 2], bool, sim_core::Landing, Option<Id>),
@@ -684,6 +690,8 @@ pub struct Frame {
     pub rover_meals: Vec<sim_core::MealFavor>,
     pub rover_word: sim_core::RoverWord,
     pub rover_dents: u8,
+    /// Holes the bot has left in sheds (`sim_core::bot_shed`).
+    pub rover_holes: Vec<sim_core::Hole>,
     pub rover_mends: u32,
     pub rover_bell: Option<sim_core::Bell>,
     pub rover_bench: Option<sim_core::Bench>,
@@ -747,10 +755,15 @@ pub struct Frame {
     pub reach_power: sim_core::power::Grid,
     pub chase: Option<crate::school::Chase>,
     pub field_game: Option<sim_core::field_game::FieldGame>,
+    pub tug: Option<sim_core::tug::TugOfWar>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
     /// Corners made over for someone, as far as each has got.
     pub nooks: Vec<sim_core::nook::Nook>,
+    /// Armfuls of shopping that went down in the lane (`spill`), and
+    /// everyone out with an armful now, with the units in it.
+    pub spills: Vec<sim_core::spill::Spill>,
+    pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
@@ -1672,8 +1685,11 @@ impl Frame {
             reach_power: s.state().power.clone(),
             chase: s.school().tag.clone().map(crate::school::Chase::new),
             field_game: s.field_game(),
+            tug: s.tug(),
             camps: s.camps(),
             nooks: s.nooks().to_vec(),
+            spills: s.spills().to_vec(),
+            armfuls: s.armfuls(),
             table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),
@@ -1861,6 +1877,7 @@ impl Frame {
             rover_meals: s.state().rover_meals.clone(),
             rover_word: s.state().rover_word.clone(),
             rover_dents: s.state().rover_dents,
+            rover_holes: s.state().rover_holes.clone(),
             rover_mends: s.state().rover_mends,
             rover_bell: s.state().rover_bell,
             rover_bench: s.state().rover_bench,
@@ -2638,6 +2655,18 @@ impl Feed {
                                 }
                                 Cmd::RoverCrash => {
                                     sim.rover_crash();
+                                }
+                                Cmd::RoverBreach(home, wall, along, saw) => {
+                                    sim.rover_breach(home, wall, along, saw);
+                                }
+                                Cmd::RoverShedMeet(id) => {
+                                    sim.rover_shed_meet(id);
+                                }
+                                Cmd::RoverShedAnswer(id, yes) => {
+                                    sim.rover_shed_answer(id, yes);
+                                }
+                                Cmd::RoverShedBoard(id, plank) => {
+                                    sim.rover_shed_board(id, plank);
                                 }
                                 Cmd::RoverSpill => {
                                     sim.rover_spill();

@@ -49,6 +49,8 @@ fn wanted(task: Doorstep, room: usize) -> &'static [Use] {
     ];
     match task {
         Doorstep::Sweep => &[Use::Path],
+        // Wherever the gap is: `place` asks `shed`.
+        Doorstep::Patch => &[Use::Shed],
         Doorstep::PegOut => &[Use::Line, Use::Path],
         Doorstep::Potter => YARD[room % YARD.len()],
         Doorstep::Mend
@@ -66,6 +68,11 @@ pub fn place(feed: &Feed, i: usize) -> Option<Spot> {
     let task = a.yard?;
     if !outdoors(d, a) {
         return None;
+    }
+    if task == Doorstep::Patch
+        && let Some((at, face)) = crate::shed::mender_spot(feed, a.room)
+    {
+        return Some(Spot { what: Use::Shed, at, face, seat: false });
     }
     let all = spots(a.room);
     let uses = wanted(task, a.room);
@@ -190,6 +197,8 @@ pub fn arm(a: &Pose, phase: f32, side: f32) -> Option<f32> {
 pub fn script(room: usize, task: Doorstep) -> Option<&'static str> {
     match task {
         Doorstep::Sweep => Some("sweep"),
+        // The hammer swings while the bot holds a board still.
+        Doorstep::Patch => crate::shed::hammering(room).then_some("hammered"),
         Doorstep::PegOut => Some("sorted"),
         Doorstep::Potter => {
             let all = spots(room);
@@ -227,6 +236,7 @@ pub fn doing(d: &Content, a: &Pose) -> Option<String> {
             }
         }
         Doorstep::Air => format!("is sitting out on the {seat}, watching the lane"),
+        Doorstep::Patch => "is boarding up the hole in the shed".into(),
         Doorstep::Potter => {
             match wanted(Doorstep::Potter, a.room).iter().find(|what| all.iter().any(|s| s.what == **what)) {
                 Some(Use::Rack) => "is turning the fish on the drying rack",

@@ -36,6 +36,9 @@ pub enum Doorstep {
     /// A talk between two people of the house, or with a caller, had out
     /// by the door instead of in the room.
     Word,
+    /// Out at the shed with a hammer, boarding up the hole the delivery
+    /// bot left, with the bot holding the boards (`bot_shed`).
+    Patch,
 }
 
 impl Doorstep {
@@ -80,12 +83,17 @@ impl Sim {
     /// once for each height that homes stand at.
     pub fn doorsteps(&self) -> Vec<Option<Doorstep>> {
         let n = self.agents.len();
+        // A hole in the wall does not wait for the weather.
+        let patching = |i: Id| self.shed_mender(i).map(|_| Doorstep::Patch);
         if !self.sitting_sky() {
-            return vec![None; n];
+            return (0..n).map(patching).collect();
         }
         let mut clear = std::collections::BTreeMap::new();
         (0..n)
             .map(|i| {
+                if let Some(patch) = patching(i) {
+                    return Some(patch);
+                }
                 let what = self.doorstep_task(i)?;
                 let z = self.s.data.rooms[self.get(i).room].z;
                 let open = *clear
@@ -99,6 +107,9 @@ impl Sim {
     /// What this resident has taken out of doors at home right now, if the
     /// hour and the sky allow it. The Preview decides where in the yard.
     pub fn doorstep(&self, i: Id) -> Option<Doorstep> {
+        if self.shed_mender(i).is_some() {
+            return Some(Doorstep::Patch);
+        }
         let what = self.doorstep_task(i)?;
         let z = self.s.data.rooms[self.get(i).room].z;
         (self.sitting_sky() && self.hardy_enough(i) && self.snow_cm(z) < BURIED).then_some(what)

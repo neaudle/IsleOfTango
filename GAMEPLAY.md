@@ -236,6 +236,14 @@ The **start-cart bottle** is plumbed to blow straight down. **J** fires it: the 
 
 Your own bot is heavier than they are. Touch one and it rolls off a little; drive into one and it is thrown, spins and rocks on its springs, and you get some of the blow back. Hit one at more than a brisk walking pace while it is out on a run and it goes over on its side and lies there, wheels turning in the air and the plate going cold under its lid, until someone close by walks over and heaves it back onto its wheels. They know who did it, and say so. A truck can do the same. A bot waiting at its own door is only shoved.
 
+**Through a shed wall** — The sheds in people's yards are boarded walls, and solid: at a crawl the bot stops against one like against a house. Meet the back or an end wall at more than about 3.6 m/s and the bot goes through it. Boards fly, most ahead of it and a few back over the lid, and lie where they come down; the boards take half the bot's speed, whatever is in the tray usually goes over the side and a really fast hit dents it. The front wall, with the door and the window, does not break. You are now in somebody's shed, in the dim, among what they keep there. The gap is the bot's own width and a bit: back out through it, or keep your foot down and leave through the far wall.
+
+The hole is still there tomorrow, and the day after. What happens next depends on who knows. Someone of the house who was in and awake heard it and comes out shouting. Someone standing near saw it and tells them. If nobody did, whoever of the house is next home finds the hole and works out whose doing it was from what there is to go on: a bot already going about with a dent or a bell, a second hole the same size, blue paint on the splinters. With nothing to go on they can get it wrong, and one of the island's own bots, or the wind, takes the blame. If you then stop near them they will tell you so. Dip the claw and you have owned up, which they remember; swing it, or drive on, and it lies where it fell.
+
+An owner who blames you says what it will take the next time the bot stops within a few paces of them, wherever that is: the price of the boards in tips (two for a first hole, more for a wall you have been through before) and your arm to hold them. **Dip the claw for yes, swing it for no.** Tips are only ever paid on a yes. With too few, you pay what you have and the rest comes out of the next tips you earn. Say no and that household has nothing for the bot for four days, and the owner boards the hole up alone the next day with a sheet of rusty roofing; you can come back before then and change your mind. Say nothing and they wait two days before doing the same.
+
+After a yes, the top card points to the shed. When the owner is home and up they come out to the gap with a hammer, in any weather, and four pale new boards lie stacked beside it (hold **T** to let time pass if they are out). Put the claw on the stack and **left click**: you have the top board. It hangs from where you gripped it, so a board taken by its middle hangs level and one taken near an end droops, and it rocks when the arm starts and stops. Point at the wall and the claw carries the board flat against it (**R** runs the arm out); hold it across the gap and keep still, and the owner swings three times and it is nailed, exactly where and how you held it. They say what they think of each one. **Right click** puts a board back. Four boards shut the hole. The mend stays on the shed as you made it: level and tight, crooked, or with a strip of daylight left at the top, and the owner's last word and the Chronicle (**The bots**) say which. Go through the same wall again and the new boards go with it, and the price goes up.
+
 ### The island’s own bots
 
 Yours is not the only cooler on wheels. A kitchen that has a pot on and somebody in its town gone hungry gets a bot of its own, up to four on the island: **Biscuit**, **Number Nine**, **Limpet** and **Old Pim**, each a different colour and mended by somebody different. A bot waits beside its kitchen door. When someone has worked through a meal, or has gone properly hungry somewhere there is nothing to eat, it lifts one real serving off the pot and sets out along the streets with a covered dish on its lid. It never goes indoors. It hands the plate over at the door, goes home, and sits on its lead for the best part of an hour before going out again. Come close and a small tag names it and says what it is carrying and for whom.
@@ -267,6 +275,16 @@ When someone says "I've come to lend a hand" or "Let me help" and the other take
 Now and then a handle gets away from someone. That end hits the boards, the other carrier is left bent over holding theirs, and the one who let go shakes out a paw before they take it up again. It happens at least once in every job, in one of the first few carries.
 
 In **Stories**, the camera no longer leaves when the offer has been made. It comes round to the front of the two, drops the speech bubbles, and stays for about half a minute of carrying, or a little longer if a handle is about to slip. The line under the picture keeps count ("Two across, four to go.") and says who lost the handle. **Next story** moves on at any time. Help given during someone's shift is still shown at their workplace as before.
+
+### An armful on the lane
+
+Someone who buys more than their bag holds, or who went out without one, carries the rest home against their chest: sacks, jars, a stick of stove wood, built up two abreast toward the chin. You can see what they bought.
+
+Now and then, at the end of a lane, they walk into someone setting out the other way. A tall armful hides the road, and dark, rain, wind and running children make it likelier. On packed snow a walker with an armful can also lose their feet with nobody near. The things really fall. Most are picked up again, a jar may break and leave its mark on the road, a sack may burst, something light may blow away, and soft things can be trodden on. The lighter of the two may be knocked off their feet.
+
+The other person does not always stop. If they do, they stoop for what landed near them and hand it back. Someone who cost a neighbour a thing and walked on may think better of it, and leave a replacement on the neighbour's step a day or so later.
+
+In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
 
 ### Returning a favor
 
@@ -333,6 +351,14 @@ A match lasts ten island minutes. If it is level when time is up, the next goal 
 If it came off, that is what Hill path does on that occasion from then on, and the island keeps who started it and on which day. The next time, someone who was there calls for it again and those who have never seen it are slower to join. Now and then somebody changes it: one more throw than last time, the other side waved in as well, or, when it has been done often, something else instead. A change that comes off stays. A throw that ends with someone on their back goes back to three. On an evening when nobody on the pitch has seen it done, it is not done, and after a month and a half without it something new can begin. The line over the pitch says what is happening, whether it is a first, and since which day it has been done. A first, a change, a drop or a getaway makes the evening a Chronicle story.
 
 **Skip to watch** runs the island to the next kickoff. If too few turn up, the search continues to another evening. **Watch** frames the pitch and plays the match in real time, so ten minutes of football takes ten minutes. Speed it up from the rail if you only want the result. The score, the minute and what has just happened are shown over the pitch.
+
+### Tug of war on the green
+
+On a dry evening, about once a day at most, someone lays a rope out on the grass beside Market walk and waits up to twenty-five minutes for takers. Each newcomer takes the end with fewer hands on it. Once both ends are taken they give friends five more minutes, then take up the rope with up to four a side. Latecomers can still join the short end between pulls. If nobody comes, the rope is coiled up again.
+
+It is first to two pulls, three at most. A pull is won by dragging the red rag past the chalk line on your side, or by having it on your side when time is called. Nobody's result is picked in advance: every puller is a weight balanced over their own feet who has to lean back on the rope to pull, so heavier, stronger and thick-tailed pullers and the bigger end tend to win, without it being certain. Hands slip, people are dragged off their feet, and when the rope goes slack the winners often sit down. Now and then a losing end lets go on purpose and gives up the pull to see the other end fall over.
+
+A label over the green shows the score and what is happening. The result appears in the news and Chronicle. Winning lifts the winners' mood, and people who pulled on the same end know each other a little better. Tug of war is watch-only.
 
 ### Tic-tac-toe at the café
 

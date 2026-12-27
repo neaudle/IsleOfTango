@@ -804,6 +804,9 @@ pub fn setup(
     };
     // A box built while `finish` is set wears that cladding instead of flat paint.
     let finish = std::cell::Cell::new(None::<(crate::cladding::Finish, f32)>);
+    // The next box made is one wall of a yard shed (`shed`).
+    let shed_wall = std::cell::Cell::new(None::<crate::shed::Wall>);
+    let mut shedded = std::collections::HashSet::new();
     let mut clad_palette = HashMap::new();
     let mut make = |mesh: &Handle<Mesh>, c, u: Vec3, q: Quat, size: Vec3, part: Option<Part>| {
         let mut ent = commands.spawn((
@@ -841,6 +844,9 @@ pub fn setup(
         }
         if let Some(p) = part {
             ent.insert(p);
+        }
+        if let Some(wall) = shed_wall.take() {
+            ent.insert((wall, Visibility::default()));
         }
     };
     let id = Quat::IDENTITY;
@@ -2038,6 +2044,21 @@ pub fn setup(
                         + piece.at.y;
                 }
                 finish.set(piece.finish);
+                // A home's first shed is the one that can be broken; a
+                // second stays the solid block it always was.
+                if piece.shed && shedded.insert(j) {
+                    // Four boarded walls on one level, not a solid block.
+                    let foot = p - Vec3::Y * piece.at.y;
+                    let turn = q * piece.turn;
+                    crate::shed::record(crate::shed::Shed { room: j, at: foot, turn });
+                    for wall in 0..4 {
+                        let (centre, size) = crate::shed::wall_box(wall);
+                        shed_wall.set(Some(crate::shed::Wall { room: j, wall }));
+                        make(&cube, piece.color, foot + turn * centre, turn, size, None);
+                    }
+                    finish.set(None);
+                    continue;
+                }
                 make(
                     match piece.shape {
                         Shape::Box => &cube,

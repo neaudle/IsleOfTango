@@ -79,6 +79,11 @@ pub struct Rehearsal {
     /// it from the seat behind the bot that the player has.
     pub drive: String,
     pub chase: bool,
+    /// Stage the bot at the yard shed nearest the aim (`shed=1`: it starts
+    /// a run-up from the wall and `drive` is what it does; `shed=2`: the
+    /// wall is already holed, the owner has agreed terms and the bot holds
+    /// board after board across the gap).
+    pub shed: u8,
     /// Stage no line at all (`quiet=1`), to see how they stand between
     /// lines.
     pub quiet: bool,
@@ -86,6 +91,9 @@ pub struct Rehearsal {
     /// (`haul=40` holds every such job forty seconds in, and `haul=1000.5`
     /// half a second after a handle first gets away; see `haul`).
     pub haul: bool,
+    /// Look at an armful of shopping going down instead (`spill=2.5`
+    /// holds every spill that many seconds in; see `spill`).
+    pub spill: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -117,8 +125,10 @@ impl Default for Rehearsal {
             close: 0,
             drive: String::new(),
             chase: false,
+            shed: 0,
             quiet: false,
             haul: false,
+            spill: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -164,10 +174,16 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "habit" => crate::business::force(value)?,
             "drive" => r.drive = value.to_string(),
             "chase" => r.chase = number()? != 0.,
+            "shed" => r.shed = number()? as u8,
             "quiet" => r.quiet = number()? != 0.,
             "haul" => {
                 crate::haul::hold(number()?);
                 r.haul = true;
+                r.quiet = true;
+            }
+            "spill" => {
+                crate::spill::hold(number()?);
+                r.spill = true;
                 r.quiet = true;
             }
             // The pitch this many seconds past the minute, and nothing else staged.
@@ -240,6 +256,38 @@ pub fn frame(
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    if r.shed > 0 {
+        if r.held < r.settle {
+            let dt = time.delta_secs().min(0.05);
+            let steps: Vec<&str> = r.drive.split(',').collect();
+            let keys = steps[((r.held / 0.5) as usize).min(steps.len() - 1)];
+            let aim = view.aim;
+            let Some((a, b, seat)) = view.rover.stage_shed(&feed, aim, r.shed, keys, dt) else { return };
+            let pose = if r.chase {
+                let forward = seat.rotation * Vec3::NEG_Z;
+                crate::free_camera::Pose { eye: seat.translation, forward, target: seat.translation + forward * 4., fov_deg: 67.6, form: "at" }
+            } else {
+                camera(&r, a, b)
+            };
+            commands.insert_resource(pose);
+            if r.pair.is_none() {
+                r.pair = Some((usize::MAX, usize::MAX));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            r.held += dt;
+            if r.held >= r.settle {
+                let report = view.rover.stage_shed_report(&feed);
+                println!("rehearsal: {report}");
+                // The render sandbox keeps its own output: leave it where
+                // the rig's file was read from.
+                let _ = std::fs::write("rehearse.log", report);
+            }
+        }
+        r.ready = r.held >= r.settle;
+        return;
+    }
     if !r.drive.is_empty() {
         if r.held < r.settle {
             let dt = time.delta_secs().min(0.05);
@@ -293,6 +341,36 @@ pub fn frame(
     }
     r.waited += 1;
     if r.waited < 12 {
+        return;
+    }
+    if r.spill {
+        match crate::spill::nearest(&feed, view.aim) {
+            Some((who, other, spot, along)) => {
+                println!(
+                    "rehearsal: {} ({who}) and {:?} at x {:.1} z {:.1}; {}",
+                    feed.data.people[who].name,
+                    other.map(|j| feed.data.people[j].name.as_str()),
+                    spot.x,
+                    spot.z,
+                    crate::spill::report()
+                );
+                r.pair = Some((who, other.unwrap_or(who)));
+                commands.insert_resource(camera(&r, spot + along * 0.5, spot - along * 0.5));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: nothing is being spilled at minute {} (speed {}); the island remembers {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.spills.iter().map(|s| (s.serial, s.at, s.until)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
         return;
     }
     let at = |i: usize| figures.iter().find(|(f, _)| f.0 == i).map(|(_, t)| t.translation());
