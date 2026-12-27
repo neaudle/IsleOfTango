@@ -32,6 +32,24 @@ pub(in crate::rover) fn skid(v: &mut Vec3, n: Vec3) -> bool {
     bounce == 0. && speed < 0.035 && n.y > 0.9
 }
 
+/// A bag balanced over the flat part stays put. Farther out it
+/// rolls down the rounded edge. Resolve in the sprung body's frame.
+fn stack_contact(p: &mut Vec3, v: &mut Vec3, top: Vec3, body: Quat, drive: Vec3) -> bool {
+    let gap = body.inverse() * (*p - top);
+    let flat = gap.with_y(0.);
+    if flat.length_squared() < RADIUS * RADIUS && (0.12..=0.27).contains(&gap.y) {
+        return (*v - drive).dot(body * Vec3::Y) <= 0.;
+    }
+    let rim = gap - flat.clamp_length_max(RADIUS);
+    let depth = RADIUS - rim.length();
+    if depth > 0. && gap.y > -0.15 {
+        let normal = body * rim.normalize_or(Vec3::X);
+        *p += normal * depth;
+        rebound(v, normal, drive, 0.12);
+    }
+    false
+}
+
 impl Rover {
     pub(super) fn launch(&mut self, at: Vec3, velocity: Vec3) {
         self.hand.loose_rotation = Quat::from_rotation_y(self.yaw);
@@ -77,11 +95,18 @@ impl Rover {
         let steps = (dt * 120.).ceil() as usize;
         let h = dt / steps as f32;
         let drive = self.velocity();
+        let stacked = self.pile_up(feed) > 0;
+        let support = self.stack_top(feed);
         for _ in 0..steps {
             v.y -= 9.81 * h;
             let mut next = p + v * h;
             let l = self.to_local(next);
-            if v.y <= 0. && l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52 && l.y <= 0.82 && l.y > 0.3 {
+            let caught = if stacked {
+                stack_contact(&mut next, &mut v, support, self.body, drive)
+            } else {
+                v.y <= 0. && l.x.abs() < 0.4 && (l.z - 0.18).abs() < 0.52 && l.y <= 0.82 && l.y > 0.3
+            };
+            if caught {
                 self.hand.fall = None;
                 return;
             }

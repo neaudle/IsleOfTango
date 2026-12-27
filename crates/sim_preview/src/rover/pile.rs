@@ -473,7 +473,7 @@ impl Rover {
 }
 
 #[cfg(test)]
-fn piled(bags: u8) -> (Feed, Rover) {
+pub(super) fn piled(bags: u8) -> (Feed, Rover) {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let station = sim.salt_stops()[0].station;
     assert!(sim.rover_transfer(station, false));
