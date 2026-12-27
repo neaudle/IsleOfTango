@@ -153,6 +153,9 @@ impl Reel {
             Move::Dart if pick < 0.75 => -self.heading,
             _ => self.heading,
         };
+        if self.rush_planned() {
+            self.end = self.start + 1.05 + 0.25 * self.fight;
+        }
         if self.spent() {
             // Nothing left: it comes in on its side.
             self.start += 600.;
@@ -168,9 +171,21 @@ impl Reel {
         self.distance() > LIFT && (self.start - TELL..self.start).contains(&self.t)
     }
 
-    /// A run that goes somewhere along the bank. A jump comes straight in.
+    // Use the same draw that picked the heading. Keep the planned direction
+    // for the next zigzag and leave the sequence of future runs intact.
+    fn rush_planned(&self) -> bool {
+        self.movement == Move::Dart && !self.bank_run && self.seed % 5 < 2
+    }
+
+    /// A surface sprint straight at the rod. Show the warning only as
+    /// the fish lines up, so it can't give away its next move at rest.
+    pub fn rushing(&self) -> bool {
+        self.rush_planned() && (self.turning() || self.running())
+    }
+
+    /// A run that goes somewhere along the bank.
     pub fn lateral(&self) -> bool {
-        self.movement != Move::Leap
+        self.movement != Move::Leap && !self.rushing()
     }
 
     /// How far the fish has turned away to run, 0 to 1.
@@ -224,6 +239,7 @@ impl Reel {
         self.on_turn()
             || (self.movement == Move::Dart
                 && self.runs > 0
+                && self.last_heading != 0.
                 && self.seed & 1 == 0
                 && self.t - self.end_of_last_run < 0.65)
     }
@@ -323,7 +339,13 @@ impl Reel {
         let outward = if self.bank_run { 0.11 } else { 0.25 };
         let drag = (0.035 + outward * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
         let reel_in = if self.spent() { -0.3 } else { -0.16 * (1.1 - 0.4 * f) };
+        let rush = running && self.rushing();
+        let sprint = 0.18 + (0.17 + 0.09 * f) * surge;
         let (rate, mut tension) = match (running, self.movement, reeling) {
+            // Wind fast to match the fish. A pause leaves a loop to
+            // recover even after the sprint has finished.
+            (_, _, true) if rush => (-sprint - 0.03, -0.06),
+            (_, _, false) if rush => (0., -1.2),
             // A jumping char comes toward the bank. Pick up line before it splashes down.
             (true, Move::Leap, true) => (-0.25, 0.04),
             (true, Move::Leap, false) => (0., -0.95),
@@ -341,7 +363,9 @@ impl Reel {
         // A late hand has to wind the loop off the surface before it
         // can lead the fish again. A new run can pull it straight too.
         let jump = running && self.movement == Move::Leap;
-        let inward = if jump {
+        let inward = if rush {
+            sprint
+        } else if jump {
             0.22
         } else if self.returning() {
             let age = self.t - self.end_of_last_run;
@@ -354,10 +378,12 @@ impl Reel {
             // Don't swim onto dry land. Only the angler can lift a catch.
             let swim = (inward * dt).min((self.distance() - LIFT).max(0.));
             if reeling && old > 0. {
-                change = change.min(-0.46 * dt);
+                // The handle spins freely while taking up the loop.
+                let wind = if rush { 0.7 } else { 0.46 };
+                change = change.min(-wind * dt);
             }
             let wound = (-change).max(0.);
-            let payout = if running && !jump { drag * dt } else { 0. };
+            let payout = if lateral { drag * dt } else { 0. };
             self.belly = (old + swim - wound - payout).max(0.);
             if old > 0. {
                 // Outward motion first uses loose line, then pays out.
@@ -409,7 +435,9 @@ impl Reel {
             self.clean = false;
         }
         if self.tension < SLACK {
-            self.slack += dt * if running && !reeling { 2. } else { 1. };
+            // Swimming toward the rod already puts loose line in the
+            // water. Keep the extra shake penalty for jumps and side runs.
+            self.slack += dt * if running && !rush && !reeling { 2. } else { 1. };
         } else {
             self.slack = (self.slack - dt * 0.5).max(0.);
         }
@@ -465,7 +493,10 @@ impl Reel {
                 } else {
                     0.
                 };
-                self.crank = self.tension < 0.16 || self.belly > 0.
+                let chase = self.rushing() && !self.in_kelp()
+                    && (self.running() || skill >= 0.65) && self.tension < 0.85;
+                self.crank = chase
+                    || self.tension < 0.16 || self.belly > 0.
                     || (!self.in_kelp() && !pull && self.tension < 0.72);
             }
             self.reaction -= 1;

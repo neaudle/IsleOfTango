@@ -143,6 +143,8 @@ impl Guidance for Reel {
         let against = if lateral { -self.heading } else if near_kelp { -self.kelp } else { 0. };
         let (text, color) = if self.belly > 0. && reeling {
             ("Reeling in slack", GOOD)
+        } else if self.rushing() && (self.running() || self.tension < high) {
+            ("Coming at you! Reel", GOOD)
         } else if self.tension < SLACK {
             ("Slack! Reel", WARN)
         } else if self.running() && self.movement == Move::Leap {
@@ -728,6 +730,8 @@ pub fn watching(name: &str, g: &Angling) -> String {
             format!("{n} is trying to pull the line free of the kelp."),
         (Phase::Reel, _) if g.reel.is_some_and(|r| r.belly > 0.) =>
             format!("It's swimming straight at {n}. The line is loose!"),
+        (Phase::Reel, _) if g.reel.is_some_and(|r| r.rushing() && r.running()) =>
+            format!("It's racing toward {n}!"),
         (Phase::Reel, _) if g.reel.is_some_and(|r| r.on_turn()) =>
             format!("{n} turned it! It's coming in."),
         (Phase::Reel, _) if g.reel.is_some_and(|r| r.running() && r.lateral()) =>
@@ -1310,7 +1314,8 @@ fn tackle(
             };
             let arc = 4. * k * (1. - k);
             let movement = g.fish.map_or(Move::Dive, |f| Move::of(f.kind));
-            let skimming = fight.is_some_and(|r| r.bank_run);
+            let rushing = fight.is_some_and(|r| r.rushing());
+            let skimming = fight.is_some_and(|r| r.bank_run || r.rushing());
             let (sweep, height): (f32, f32) = match movement {
                 Move::Leap => (0.35, 1.05),
                 Move::Dart => (1.7, 0.18),
@@ -1322,7 +1327,7 @@ fn tackle(
             let bed = terrain::surface(&feed.ground, at.x.into(), at.z.into()) as f32;
             let lift = crate::style::fade(0.78, 1., 1. - line)
                 .max(crate::style::fade(-0.65, 0., bed - level));
-            let sway = (clock * 2.8).sin() * (0.38 + sweep * arc);
+            let sway = (clock * 2.8).sin() * (0.38 + if rushing { 0. } else { sweep * arc });
             let height = if skimming { 0.12 } else { height };
             let pitch = if movement == Move::Leap {
                 1.54 - (k * std:: f32::consts::TAU).sin() * 0.85
@@ -1384,6 +1389,9 @@ fn tackle(
                 // The tail sweeps water back as the fish turns. Droplets
                 // already aloft keep going even if the rod stops the run.
                 let kick = fight.filter(|r| r.turning() || r.running()).map_or(Vec3::ZERO, |r| {
+                    if rushing {
+                        return flat * (2.4 * bolt);
+                    }
                     -side * r.heading() * bolt * if skimming { 1.9 } else { 0.95 }
                 });
                 splash = Some(Splash { kick, at: place.with_y(level + 0.02), force, clock });
@@ -1905,6 +1913,33 @@ mod tests {
             assert_eq!(end, Some(Play::Missed(Slip::Late)), "seed {seed}");
             assert!(s.window >= 0.5, "half a second at least to strike");
         }
+    }
+
+    #[test]
+    fn a_surface_rush_rewards_winding_before_the_loop_forms() {
+        let mut r = (0..32).find_map(|seed| {
+            let mut r = Reel::new(&Fish { kind: Kind::Greenling, ..fish(90, seed) }, 1., 0.5);
+            r.t = r.start - 0.3;
+            r.rushing().then_some(r)
+        }).unwrap();
+        assert!(r.cue(false).reel());
+        assert_eq!(r.heading(), 0.);
+        let mut late = r;
+        let mut idle = r;
+        let dt = 1. / 60.;
+        for _ in 0..60 {
+            assert_eq!(r.step(dt, true, 0.), None);
+            assert_eq!(late.step(dt, false, 0.), None);
+        }
+        assert!(late.belly > 0.18 && late.tension < SLACK);
+        assert!(r.belly < 0.02 && r.tension > SLACK);
+        assert!(late.distance() < 0.82 && late.line > 0.99);
+        for _ in 0..65 {
+            assert_eq!(late.step(dt, true, 0.), None);
+        }
+        assert_eq!(late.belly, 0.);
+        assert!(late.tension > SLACK);
+        assert_eq!((0..180).find_map(|_| idle.step(dt, false, 0.)), Some(Play::Lost(Slip::Slack)));
     }
 
     #[test]
