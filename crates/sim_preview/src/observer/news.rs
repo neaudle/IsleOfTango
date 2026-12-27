@@ -595,6 +595,9 @@ fn stories_for(
             // The street's answer to a bot that drives into people.
             // One of the island's own bots on an ordinary round.
             ("street", "bot bumped" | "bot round") => Local,
+            // An ordinary first nod and a wave that was not seen are the
+            // lane's small change; what they add up to leads (`passing`).
+            ("street", "first nod" | "not seen") => Local,
             ("street", _) => Highlights,
             // So is a bowl given up to someone else at the table, or split
             // with them. An offer that was refused is local colour.

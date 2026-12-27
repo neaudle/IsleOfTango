@@ -658,6 +658,10 @@ pub fn act(
         if let Some(carrying) = crate::spill::body(&feed, i) {
             return Some(carrying);
         }
+        // A hand up for somebody met on the lane.
+        if let Some(waving) = crate::passing::body(&feed, i) {
+            return Some(waving);
+        }
         if walking.0.get(i).copied().unwrap_or(false)
             || !busy(d, a)
             // The Icons and the dragons have bodies of their own making.

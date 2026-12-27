@@ -160,6 +160,12 @@ impl Episode {
                 let open = frame.tidelines.iter().any(|t| t.serial == *serial && t.afloat.is_some_and(|(_, e)| e == event.id) && t.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // Something changing between two as they pass on the lane,
+            // from a little before they come level until they are by.
+            Payload::Pass { serial } => {
+                let live = frame.passes.iter().any(|p| p.serial == *serial && frame.minute <= p.at + 2);
+                (3, live.then_some(Subject::Resident(event.actor)))
+            }
             // The rope, for as long as anyone is being put out of it:
             // whoever is in it now, or stayed in last.
             Payload::Ring if event.kind == "taken up" => {
@@ -1202,6 +1208,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Tideline { .. })
             && let Some(doing) = crate::tideline::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Pass { .. })
+            && let Some(doing) = crate::passing::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

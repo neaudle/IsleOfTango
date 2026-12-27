@@ -254,6 +254,9 @@ pub(crate) fn read(
     {
         *slot = Some(cue);
     }
+    // Two who have stopped for each other in the road have no line on
+    // screen, and act as if they had.
+    crate::passing::cues(&mut stage.0);
     if let Some(rehearsal) = rehearsal {
         crate::rehearse::cues(&rehearsal, &mut stage.0);
     }

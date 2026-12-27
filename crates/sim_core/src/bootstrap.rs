@@ -704,6 +704,7 @@ impl Sim {
                 nooks: Default::default(),
                 spills: Default::default(),
                 habits: Default::default(),
+                passings: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),

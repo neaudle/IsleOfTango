@@ -1451,6 +1451,9 @@ pub struct State {
     /// Where everyone usually is, hour by hour, and who was missed (`habits.rs`).
     #[serde(default, skip_serializing_if = "habits::Habits::is_empty")]
     pub(super) habits: habits::Habits,
+    /// Who passed whom on the lane, and what it has come to (`passing.rs`).
+    #[serde(default, skip_serializing_if = "passing::Passings::is_empty")]
+    pub(super) passings: passing::Passings,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

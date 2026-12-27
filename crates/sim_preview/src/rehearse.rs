@@ -24,7 +24,11 @@
 //! `settle` picks the moment (the walk begins at 0.4). `handoff=1` stages
 //! the delivery bot instead: it stands loaded at a shop with someone in,
 //! `deliver=8` sets its bag down eight seconds in, and `settle` picks the
-//! moment (the run prints where the pad is, to aim the capture at). `pitch=4`
+//! moment (the run prints where the pad is, to aim the capture at).
+//! `pass=5` looks at the two people passing on the lane nearest the aim,
+//! five seconds after they are taken up (they come level at about 5.8;
+//! `sim_core`'s ignored `passing::tests::where_to_look` lists minutes and
+//! places). `pitch=4`
 //! alone stages nothing and takes an ordinary capture with the football
 //! pitch four seconds past the minute, for what happens after the whistle. The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
@@ -104,6 +108,10 @@ pub struct Rehearsal {
     pub point: Option<usize>,
     /// The asking sent, and how many answers there were before it.
     asked: Option<u32>,
+    /// Look at two people passing on the lane instead (`pass=4.5` holds
+    /// every pass that many seconds after the two are taken up, 7.5 m
+    /// each from where they come level; see `passing`).
+    pub pass: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -142,6 +150,7 @@ impl Default for Rehearsal {
             trail: 0,
             point: None,
             asked: None,
+            pass: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -215,6 +224,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 r.quiet = true;
             }
             "point" => r.point = Some(number()? as usize),
+            "pass" => {
+                crate::passing::hold(number()?);
+                r.pass = true;
+                r.quiet = true;
+            }
             // The pitch this many seconds past the minute, and nothing else staged.
             "pitch" => {
                 crate::field_game::ahead(number()?);
@@ -494,6 +508,36 @@ pub fn frame(
                 crate::panel::focus(&mut view, at, 34.);
                 r.pair = Some((usize::MAX, usize::MAX));
             }
+        }
+        return;
+    }
+    if r.pass {
+        match crate::passing::nearest(view.aim) {
+            Some((who, spot, along)) => {
+                println!(
+                    "rehearsal: {} and {} at x {:.1} z {:.1}; {}",
+                    feed.data.people[who[0]].name,
+                    feed.data.people[who[1]].name,
+                    spot.x,
+                    spot.z,
+                    crate::passing::report()
+                );
+                r.pair = Some((who[0], who[1]));
+                commands.insert_resource(camera(&r, spot + along * 0.5, spot - along * 0.5));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: nobody is passing anybody at minute {} (speed {}); the island has {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.passes.iter().map(|p| (p.serial, p.at, p.settled)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
         }
         return;
     }

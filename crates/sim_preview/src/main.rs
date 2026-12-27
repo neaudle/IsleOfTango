@@ -35,6 +35,7 @@ mod goods;
 mod hand_objects;
 mod haul;
 mod spill;
+mod passing;
 mod hall_yard;
 mod hot_springs;
 mod household_goods;
@@ -745,7 +746,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, tumble::run).chain(),
+                    (spill::run, passing::run, tumble::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -1645,6 +1646,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // In the middle of an armful going down in the lane.
     if let Some(pose) = spill::pose(feed, i) {
+        return pose;
+    }
+    // Coming level with somebody on the lane.
+    if let Some(pose) = passing::pose(feed, i) {
         return pose;
     }
     island_base(feed, i)
