@@ -526,3 +526,53 @@ fn brake_before_the_bend() {
     // Give the driver half a second after seeing the warning.
     assert_eq!(yard(true, 0.), (false, false));
 }
+
+/// Follow the hill road with ordinary steering and throttle. Compare to
+/// aiming straight across the inside of its biggest sweep.
+#[test]
+#[ignore = "builds the island terrain and drives the hill"]
+fn drive_the_tunnel_bend() {
+    let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), 0);
+    let bed = crate::roadbed::RoadBed::lay(&feed, &|x, z| crate::terrain::surface(&feed.ground, x, z));
+    let _ = feed.roads.set(std::sync::Arc::new(bed));
+    let route = feed.network.routes.iter().find(|r| r.to == "Magazine Tunnels").unwrap();
+    let marks: Vec<_> = route.points.iter().copied().map(scene::world).collect();
+    let detour = |w: &[Vec3]| {
+        let dir = (w[6] - w[0]).xz().normalize();
+        ((w[3] - w[0]).xz().perp_dot(dir)).abs()
+    };
+    let bend = marks.windows(7).max_by(|a, b| detour(a).total_cmp(&detour(b))).unwrap();
+    eprintln!("bend {bend:?}");
+    for cut in [false, true] {
+        let mut r = Rover::default();
+        r.start(&feed);
+        r.pos = ground(&feed, bend[0]);
+        let mut next = if cut { 6 } else { 1 };
+        let dir = bend[next] - r.pos;
+        r.yaw = (-dir.x).atan2(-dir.z);
+        let mut off = 0;
+        for tick in 0..3600 {
+            let d = bend[next] - r.pos;
+            if d.xz().length() < 5. {
+                if next == 6 {
+                    eprintln!("cut {cut} finished at {:.1}s, {:.1}s off road", tick as f32 / 60., off as f32 / 60.);
+                    break;
+                }
+                next += 1;
+            }
+            let local = Quat::from_rotation_y(-r.yaw) * (bend[next] - r.pos);
+            let angle = local.x.atan2(-local.z);
+            let keys = if angle > 0.04 { "WD" } else if angle < -0.04 { "WA" } else { "W" };
+            r.stage_drive(&feed, keys, 1. / 60.).unwrap();
+            if feed.roads.get().unwrap().hit(r.pos.x as f64, r.pos.z as f64).is_none_or(|h| h.edge > 0.) {
+                off += 1;
+            }
+            if tick % 300 == 0 {
+                eprintln!("{tick} at {:?} speed {} next {next}", r.pos, r.speed);
+            }
+        }
+        if !cut {
+            assert!((r.pos - bend[6]).xz().length() < 5.);
+        }
+    }
+}
