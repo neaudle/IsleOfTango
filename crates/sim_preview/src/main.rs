@@ -31,6 +31,7 @@ mod gait;
 mod goods;
 mod hand_objects;
 mod haul;
+mod spill;
 mod hall_yard;
 mod hot_springs;
 mod household_goods;
@@ -733,9 +734,10 @@ fn main() {
                 terrain::narrow_roads,
                 (labour::act, labour::equip).chain(),
                 haul::loads,
+                spill::loads,
                 (
                     spawn_residents.after(control),
-                    tumble::run,
+                    (spill::run, tumble::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -1628,6 +1630,15 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(step) = screening::entering(feed, i) {
         return (step.at, step.heading, step.walking);
     }
+    // In the middle of an armful going down in the lane.
+    if let Some(pose) = spill::pose(feed, i) {
+        return pose;
+    }
+    island_base(feed, i)
+}
+
+/// Where the island has someone, whatever is being played over it.
+fn island_base(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     let mut pose = island_pose(feed, i);
     // Feet go on the road where one is built, not in it.
     pose.0 = roadbed::stand(feed, pose.0);

@@ -144,6 +144,11 @@ impl Episode {
                 });
                 (3, mooring)
             }
+            // An armful all over the road, until the last of it is picked up.
+            Payload::Spill { serial } => {
+                let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             // Someone on their way to a stuck bot, or with their hands on it.
             Payload::Bot if event.kind == "pushed the bot free" => {
                 let at_it = frame.town_bots.iter().any(|b| {
@@ -1151,6 +1156,11 @@ impl Director {
             Subject::Site(i) => feed.data.rooms.get(i).map(|r| r.name.as_str()),
         }
         .unwrap_or("Island");
+        if matches!(episode.event.payload, Payload::Spill { .. })
+            && let Some(doing) = crate::spill::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
         Some((
             news::headline(&feed.data, &feed.view.events, &episode.event, &feed.view.vessels),
             subject.to_owned(),

@@ -751,6 +751,10 @@ pub struct Frame {
     pub camps: Vec<sim_core::trek::Camp>,
     /// Corners made over for someone, as far as each has got.
     pub nooks: Vec<sim_core::nook::Nook>,
+    /// Armfuls of shopping that went down in the lane (`spill`), and
+    /// everyone out with an armful now, with the units in it.
+    pub spills: Vec<sim_core::spill::Spill>,
+    pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
@@ -1674,6 +1678,8 @@ impl Frame {
             field_game: s.field_game(),
             camps: s.camps(),
             nooks: s.nooks().to_vec(),
+            spills: s.spills().to_vec(),
+            armfuls: s.armfuls(),
             table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),

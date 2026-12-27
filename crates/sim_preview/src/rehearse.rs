@@ -86,6 +86,9 @@ pub struct Rehearsal {
     /// (`haul=40` holds every such job forty seconds in, and `haul=1000.5`
     /// half a second after a handle first gets away; see `haul`).
     pub haul: bool,
+    /// Look at an armful of shopping going down instead (`spill=2.5`
+    /// holds every spill that many seconds in; see `spill`).
+    pub spill: bool,
     /// The way they walk, once found.
     pub away: Vec3,
     /// The shot may be taken.
@@ -119,6 +122,7 @@ impl Default for Rehearsal {
             chase: false,
             quiet: false,
             haul: false,
+            spill: false,
             away: Vec3::ZERO,
             ready: false,
             waited: 0,
@@ -168,6 +172,11 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             "haul" => {
                 crate::haul::hold(number()?);
                 r.haul = true;
+                r.quiet = true;
+            }
+            "spill" => {
+                crate::spill::hold(number()?);
+                r.spill = true;
                 r.quiet = true;
             }
             // The pitch this many seconds past the minute, and nothing else staged.
@@ -293,6 +302,36 @@ pub fn frame(
     }
     r.waited += 1;
     if r.waited < 12 {
+        return;
+    }
+    if r.spill {
+        match crate::spill::nearest(&feed, view.aim) {
+            Some((who, other, spot, along)) => {
+                println!(
+                    "rehearsal: {} ({who}) and {:?} at x {:.1} z {:.1}; {}",
+                    feed.data.people[who].name,
+                    other.map(|j| feed.data.people[j].name.as_str()),
+                    spot.x,
+                    spot.z,
+                    crate::spill::report()
+                );
+                r.pair = Some((who, other.unwrap_or(who)));
+                commands.insert_resource(camera(&r, spot + along * 0.5, spot - along * 0.5));
+                if !r.ui {
+                    commands.insert_resource(crate::free_camera::GameOnly);
+                }
+            }
+            None if r.waited > 400 => {
+                eprintln!(
+                    "rehearsal: nothing is being spilled at minute {} (speed {}); the island remembers {:?}",
+                    feed.view.minute,
+                    feed.view.speed,
+                    feed.view.spills.iter().map(|s| (s.serial, s.at, s.until)).collect::<Vec<_>>()
+                );
+                exit.write(AppExit::error());
+            }
+            None => {}
+        }
         return;
     }
     let at = |i: usize| figures.iter().find(|(f, _)| f.0 == i).map(|(_, t)| t.translation());
