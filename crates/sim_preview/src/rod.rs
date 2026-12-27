@@ -151,6 +151,8 @@ impl Guidance for Reel {
             ("Coming in! Reel", GOOD)
         } else if self.on_turn() && self.tension < 0.72 {
             ("Turned! Reel", GOOD)
+        } else if self.bank_run && self.tension >= low {
+            ("Last dash! Ease off", WARN)
         } else if self.tension > high {
             ("Ease off", WARN)
         } else if self.turning() || self.running() {
@@ -906,6 +908,8 @@ const RINGS: usize = 5;
 /// Where a fish is breaking the surface, and how hard, 0 to 1.
 #[derive(Clone, Copy)]
 struct Splash {
+    /// Surface velocity imparted by the tail at launch, in metres/sec.
+    kick: Vec3,
     at: Vec3,
     force: f32,
     clock: f32,
@@ -934,7 +938,8 @@ impl Splash {
         let rise = up * s - 4.9 * s * s;
         (rise > -0.02).then(|| {
             (
-                self.at + (Vec3::new(angle.cos(), 0., angle.sin()) * out * s + Vec3::Y * rise) * size,
+                self.at + ((Vec3::new(angle.cos(), 0., angle.sin()) * out + self.kick) * s
+                    + Vec3::Y * rise) * size,
                 (0.028 + 0.03 * pick(5.3)) * (1. - 0.5 * age) * size,
             )
         })
@@ -1290,12 +1295,12 @@ fn tackle(
         Phase::Bite if let Some(Stage::Strike(s)) = stage => {
             if s.dip() > 0. {
                 // The take boils the water where the float went down.
-                splash = Some(Splash { at: target, force: 0.2 + 0.5 * s.dip(), clock: s.t });
+                splash = Some(Splash { kick: Vec3::ZERO, at: target, force: 0.2 + 0.5 * s.dip(), clock: s.t });
             }
             target + Vec3::Y * (0.11 + bob - s.dip() * 0.56)
         }
         Phase::Bite => {
-            splash = Some(Splash { at: target, force: 0.45, clock: now });
+            splash = Some(Splash { kick: Vec3::ZERO, at: target, force: 0.45, clock: now });
             target - Vec3::Y * (0.1 + 0.08 * (now * 11.).sin().abs())
         }
         Phase::Reel => {
@@ -1305,6 +1310,7 @@ fn tackle(
             };
             let arc = 4. * k * (1. - k);
             let movement = g.fish.map_or(Move::Dive, |f| Move::of(f.kind));
+            let skimming = fight.is_some_and(|r| r.bank_run);
             let (sweep, height): (f32, f32) = match movement {
                 Move::Leap => (0.35, 1.05),
                 Move::Dart => (1.7, 0.18),
@@ -1317,6 +1323,7 @@ fn tackle(
             let lift = crate::style::fade(0.78, 1., 1. - line)
                 .max(crate::style::fade(-0.65, 0., bed - level));
             let sway = (clock * 2.8).sin() * (0.38 + sweep * arc);
+            let height = if skimming { 0.12 } else { height };
             let pitch = if movement == Move::Leap {
                 1.54 - (k * std:: f32::consts::TAU).sin() * 0.85
             } else {
@@ -1330,8 +1337,9 @@ fn tackle(
             // run picked a new heading before the previous one settled.
             let toward = if let Some(r) = fight {
                 let heading = if r.turning() || r.running() { r.heading() } else { r.last_heading };
+                let angle = if skimming || r.spent() { 1.67 } else { 2.08 };
                 let yaw = (clock * 2.8).cos() * sweep.atan() * (1. - bolt)
-                    + heading * 2.08 * bolt;
+                    + heading * angle * bolt;
                 -flat * yaw.cos() + side * yaw.sin()
             } else {
                 (-flat + side * (clock * 2.8).cos() * sweep).normalize_or_zero()
@@ -1373,7 +1381,12 @@ fn tackle(
                 force
             };
             if force > 0.02 || airborne {
-                splash = Some(Splash { at: place.with_y(level + 0.02), force, clock });
+                // The tail sweeps water back as the fish turns. Droplets
+                // already aloft keep going even if the rod stops the run.
+                let kick = fight.filter(|r| r.turning() || r.running()).map_or(Vec3::ZERO, |r| {
+                    -side * r.heading() * bolt * if skimming { 1.9 } else { 0.95 }
+                });
+                splash = Some(Splash { kick, at: place.with_y(level + 0.02), force, clock });
             }
             // Set the mouth on the surface together with the end of the
             // line, so the coloured flank shows except during a dive.
@@ -1794,9 +1807,9 @@ mod tests {
     fn a_wake_stays_where_the_fish_broke_water() {
         for part in [Part::Ring(0), Part::Spray(0)] {
             let mut piece = Tackle { stand: 0, part, phase: 0., origin: None };
-            let start = Splash { at: Vec3::ZERO, force: 1., clock: 0. };
+            let start = Splash { kick: Vec3::ZERO, at: Vec3::ZERO, force: 1., clock: 0. };
             piece.emission(Some(start));
-            let away = Splash { at: Vec3::X, force: 0.2, clock: 0.3 };
+            let away = Splash { kick: Vec3::ZERO, at: Vec3::X, force: 0.2, clock: 0.3 };
             let wake = piece.emission(Some(away)).unwrap();
             assert_eq!((wake.at, wake.force, wake.clock), (start.at, start.force, away.clock));
             let next = piece.emission(Some(Splash { clock: 1.3, ..away })).unwrap();
@@ -1809,7 +1822,7 @@ mod tests {
         let count = |force: f32| {
             (0..200)
                 .map(|frame| {
-                    let s = Splash { at: Vec3::new(3., -1., 7.), force, clock: frame as f32 / 60. };
+                    let s = Splash { kick: Vec3::ZERO, at: Vec3::new(3., -1., 7.), force, clock: frame as f32 / 60. };
                     (0..DROPS)
                         .filter_map(|i| s.drop(i, 1.))
                         .inspect(|(at, radius)| {
@@ -1824,7 +1837,7 @@ mod tests {
         };
         let (quiet, wild) = (count(0.22), count(1.));
         assert!(quiet > 0 && wild > quiet * 3, "{quiet} {wild}");
-        let s = Splash { at: Vec3::ZERO, force: 1., clock: 0.1 };
+        let s = Splash { kick: Vec3::ZERO, at: Vec3::ZERO, force: 1., clock: 0.1 };
         for i in 0..RINGS {
             let (radius, left) = s.ring(i, 1.);
             assert!((0.18..1.4).contains(&radius) && (0.0..=1.).contains(&left));
@@ -1914,6 +1927,32 @@ mod tests {
         }
         assert_eq!(r.belly, 0.);
         assert!(r.tension > SLACK);
+    }
+
+    #[test]
+    fn the_last_dash_can_be_turned_or_lost_in_the_weed() {
+        for bed in [-1., 1.] {
+            let mut r = Reel::new(&fish(82, 31), bed, 0.7);
+            r.line = 0.42;
+            r.tension = 0.65;
+            let dt = 1. / 60.;
+            assert_eq!(r.step(dt, true, 0.), None);
+            assert!(r.bank_run && r.turning());
+            let cue = r.cue(true);
+            assert!(!cue.reel() && cue.lean == -bed);
+            let mut free = r;
+            while r.bank_run {
+                assert_eq!(r.step(dt, false, cue.lean), None);
+            }
+            assert!(r.spent() && r.on_turn() && r.side.abs() < 0.2);
+            while free.bank_run {
+                assert_eq!(free.step(dt, false, 0.), None);
+            }
+            assert!(free.in_kelp() && free.spent());
+            assert!(free.line > r.line);
+            let lost = (0..180).find_map(|_| free.step(dt, free.tension < 0.2, 0.));
+            assert_eq!(lost, Some(Play::Lost(Slip::Snapped)));
+        }
     }
 
     #[test]

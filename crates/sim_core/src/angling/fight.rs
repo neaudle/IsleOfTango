@@ -83,6 +83,9 @@ pub struct Reel {
     pub set: f32,
     /// The strain never went into the red and the kelp never had it.
     clean: bool,
+    /// A last sprint along the water's edge uses up the fish's reserves.
+    #[serde(default)]
+    pub bank_run: bool,
 }
 
 pub const TURN_WINDOW: f32 = 0.85;
@@ -127,6 +130,7 @@ impl Reel {
             fouled: 0.,
             set: set.clamp(0., 1.),
             clean: true,
+            bank_run: false,
         };
         reel.next_run();
         reel
@@ -247,6 +251,22 @@ impl Reel {
     }
 
     pub fn step(&mut self, dt: f32, reeling: bool, lean: f32) -> Option<Play> {
+        // In shallow water a strong fish can see the bank. Trade the
+        // next deep run for a single crosswise dash. Leave enough water
+        // to show the turn even if the angler keeps winding. A good
+        // earlier turn can carry it straight through this stretch.
+        if self.lateral() && !self.bank_run && !self.recovering()
+            && !self.running() && !self.turning() && !self.in_kelp()
+            && self.belly == 0. && (0.32..=0.43).contains(&self.distance())
+            && self.fight * self.stamina > 0.29
+        {
+            self.bank_run = true;
+            // Break across the cast toward cover, or back into open
+            // water if already on the weed side.
+            self.heading = if self.side * self.kelp > 0.18 { -self.kelp } else { self.kelp };
+            self.start = self.t + TELL;
+            self.end = self.start + 0.95 + 0.35 * self.stamina;
+        }
         // The last fifth is a lift over shingle. Don't start another
         // dash once the fish is hanging from the rod.
         if !self.running() && self.distance() <= LIFT {
@@ -274,6 +294,10 @@ impl Reel {
             }
         }
         if self.t >= self.end {
+            if self.bank_run {
+                self.stamina = 0.;
+                self.bank_run = false;
+            }
             self.last_heading = self.heading();
             self.turned = turned;
             self.turns += u32::from(turned);
@@ -282,7 +306,11 @@ impl Reel {
             self.runs += 1;
             self.next_run();
         }
-        let f = self.strength();
+        let f = if self.bank_run {
+            self.fight * self.stamina
+        } else {
+            self.strength()
+        };
         let running = self.running();
         let lateral = running && self.lateral();
         // 1 with the rod hard against the run, -1 following it.
@@ -292,7 +320,8 @@ impl Reel {
         // A burst of speed as the fish straightens out, then a glide.
         // Keeping the crank down brakes the run at the cost of strain.
         let surge = (self.progress() * std::f32::consts::PI).sin().max(0.);
-        let drag = (0.035 + 0.25 * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
+        let outward = if self.bank_run { 0.11 } else { 0.25 };
+        let drag = (0.035 + outward * f) * (0.4 + surge) * (1. - 0.4 * turn * tight);
         let reel_in = if self.spent() { -0.3 } else { -0.16 * (1.1 - 0.4 * f) };
         let (rate, mut tension) = match (running, self.movement, reeling) {
             // A jumping char comes toward the bank. Pick up line before it splashes down.
@@ -354,7 +383,8 @@ impl Reel {
         }
         // Where the fish goes along the bank.
         let across = if lateral {
-            self.heading * (0.28 + 0.3 * f) * (0.3 + surge) * (1. - 0.8 * turn * tight.max(0.35))
+            let speed = if self.bank_run { 0.67 + 0.4 * f } else { 0.28 + 0.3 * f };
+            self.heading * speed * (0.3 + surge) * (1. - 0.8 * turn * tight.max(0.35))
                 * if against < 0. { 1.25 } else { 1. }
         } else if running {
             0.
