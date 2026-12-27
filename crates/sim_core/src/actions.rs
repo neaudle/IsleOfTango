@@ -71,6 +71,7 @@ impl Sim {
         self.stow_umbrella(i, self.get(i).room);
         if self.get(i).end > now {
             self.release_road_ride(i, None);
+            self.release_bike(i, None);
             self.cancel_road_patch(i);
         }
         self.cancel_smokehouse_batch(i);
@@ -239,6 +240,7 @@ impl Sim {
         let ride_slot = self.shared_ride(i).map(|(slot, _)| slot);
         let refueling = self.shared_ride(i).is_some_and(|(_, ride)| ride.refueling);
         let parked = self.release_road_ride(i, Some(to));
+        self.release_bike(i, (act == Travel).then_some(to));
         let exposed = self.rain_exposed(to) || (act == Travel && self.rain_exposed(old));
         let rain = exposed && (self.weather().precip || self.weather_at(start).precip);
         let wet = rain
@@ -1008,6 +1010,12 @@ impl Sim {
             } else {
                 None
             };
+            // Their own bicycle, if it is standing here and the way suits it.
+            let cycle = if ride.is_none() && crossing.is_none() && !at_sea {
+                self.choose_bike(i, here, next, &plan, &access)
+            } else {
+                None
+            };
             if ride.is_some()
                 && let Some((retry, reason)) = self.road_ride_clear_at(here, next)
             {
@@ -1085,7 +1093,7 @@ impl Sim {
                 i,
                 Travel,
                 next,
-                ride.map_or(d, |(_, minutes)| {
+                ride.map_or(cycle.as_ref().and_then(|(_, _, minutes)| *minutes).unwrap_or(d), |(_, minutes)| {
                     minutes
                         + if refueling {
                             crate::road_rides::REFUEL_MINUTES
@@ -1093,9 +1101,13 @@ impl Sim {
                             0
                         }
                 }),
-                ride.is_some(),
+                ride.is_some() || cycle.as_ref().is_some_and(|(_, _, minutes)| minutes.is_some()),
                 false,
             );
+            if let Some((bike, mut leg, _)) = cycle {
+                leg.end = self.get(i).end;
+                self.mount_bike(bike, leg);
+            }
             if let Some((slot, _)) = ride {
                 let loaded = self.get(i).carried.is_some_and(|c| c.lifted != u64::MAX);
                 self.s.road_rides[slot].rider = Some(i);

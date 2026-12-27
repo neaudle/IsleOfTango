@@ -149,6 +149,11 @@ impl Episode {
                 let open = frame.spills.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
                 (4, open.then_some(Subject::Resident(event.actor)))
             }
+            // A bicycle on the road, until it is stood up and ridden off.
+            Payload::Cycling { serial } if event.kind == "came off the bike" => {
+                let open = frame.bike_spills.iter().any(|s| s.serial == *serial && s.event == event.id && frame.minute <= s.until);
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             // A tail that found somebody, until both are done with it.
             Payload::Sweep { serial } if event.kind == "tail caught" => {
                 let open = frame.sweeps.iter().any(|s| s.serial == *serial && s.event == event.id && s.closed.is_none());
@@ -1216,6 +1221,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Sweep { .. })
             && let Some(doing) = crate::sweep::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Cycling { .. })
+            && let Some(doing) = crate::cycling::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

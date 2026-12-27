@@ -658,6 +658,11 @@ pub enum Payload {
     Habit {
         serial: u32,
     },
+    /// A bicycle that went from under its rider, and what came of it
+    /// (`cycling.rs`); `u32::MAX` for a wheel trued with no spill kept.
+    Cycling {
+        serial: u32,
+    },
     /// Something that changed between two people as they passed on the
     /// lane (`passing.rs`); `u32::MAX` for a friendship that only lapsed.
     Pass {

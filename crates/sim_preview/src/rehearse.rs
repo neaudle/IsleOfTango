@@ -36,7 +36,11 @@
 //! and `bent=0.5` stops instead halfway through the stoop to pick it up.
 //! `pitch=4`
 //! alone stages nothing and takes an ordinary capture with the football
-//! pitch four seconds past the minute, for what happens after the whistle. The file is `rehearse.txt` in the working
+//! pitch four seconds past the minute, for what happens after the whistle.
+//! `ride=30` likewise shows everyone on a bicycle thirty seconds past the
+//! minute and `skid=1.2` every bicycle that has just gone from under its
+//! rider that long after (`sim_core`'s ignored
+//! `cycling::tests::where_to_look` lists minutes and places). The file is `rehearse.txt` in the working
 //! directory (git ignores it; the render sandbox does not see `target`) or
 //! `target/rehearse.txt`. Nothing reads it outside a town capture, and with
 //! no file a capture is what it always was.
@@ -265,6 +269,16 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
             // The pitch this many seconds past the minute, and nothing else staged.
             "pitch" => {
                 crate::field_game::ahead(number()?);
+                r.pitch = true;
+            }
+            // Bicycles this many seconds past the minute, and nothing else staged.
+            "ride" => {
+                crate::cycling::ahead(number()?);
+                r.pitch = true;
+            }
+            // Every bicycle spill lately begun, this many seconds in.
+            "skid" => {
+                crate::cycling::hold(number()?);
                 r.pitch = true;
             }
             // The rope this many seconds past the minute, and nothing else staged.

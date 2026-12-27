@@ -801,6 +801,13 @@ pub struct Frame {
     /// Who is coming level with whom on the lane, and what each does
     /// about it (`passing`).
     pub passes: Vec<sim_core::passing::Pass>,
+    /// The island's bicycles, the stretch each ridden one is on laid out
+    /// as the island rides it, the spills still worth playing and the
+    /// bends somebody has come off at (`cycling`).
+    pub bikes: Vec<sim_core::cycling::Bike>,
+    pub bike_lays: Vec<Option<Arc<sim_core::cycling::Lay>>>,
+    pub bike_spills: Vec<sim_core::cycling::Spill>,
+    pub bike_corners: Vec<sim_core::cycling::Corner>,
     pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
     pub table_hand: Option<Id>,
@@ -1739,6 +1746,13 @@ impl Frame {
             },
             tail_rags: s.tail_rags().iter().map(|r| r.who).collect(),
             passes: s.passes().to_vec(),
+            bikes: s.bikes().to_vec(),
+            bike_lays: s.bikes().iter().map(|b| b.leg.as_ref().map(|leg| Arc::new(s.bike_lay(leg)))).collect(),
+            bike_spills: {
+                let now = s.state().clock.now;
+                s.bike_spills().iter().filter(|x| now <= x.at + 12).cloned().collect()
+            },
+            bike_corners: s.bike_corners().to_vec(),
             armfuls: s.armfuls(),
             table_hand: None,
             table_game: s.table_game(),

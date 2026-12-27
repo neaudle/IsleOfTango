@@ -1454,6 +1454,9 @@ pub struct State {
     /// Where everyone usually is, hour by hour, and who was missed (`habits.rs`).
     #[serde(default, skip_serializing_if = "habits::Habits::is_empty")]
     pub(super) habits: habits::Habits,
+    /// The island's bicycles, who came off one and where (`cycling.rs`).
+    #[serde(default, skip_serializing_if = "cycling::Cycling::is_empty")]
+    pub(super) cycling: cycling::Cycling,
     /// Who passed whom on the lane, and what it has come to (`passing.rs`).
     #[serde(default, skip_serializing_if = "passing::Passings::is_empty")]
     pub(super) passings: passing::Passings,

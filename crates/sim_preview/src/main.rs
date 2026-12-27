@@ -67,6 +67,7 @@ mod presence;
 mod power;
 mod props;
 mod road_rides;
+mod cycling;
 mod icon_places;
 mod rehearse;
 mod render_guard;
@@ -759,7 +760,7 @@ fn main() {
                 spill::loads,
                 (
                     spawn_residents.after(control),
-                    (spill::run, sweep::run, passing::run, crowd::run, tumble::run, dropped::run).chain(),
+                    (spill::run, sweep::run, passing::run, cycling::run, crowd::run, tumble::run, dropped::run).chain(),
                     animate,
                     hot_springs::update,
                     boat::update,
@@ -768,6 +769,7 @@ fn main() {
                     ferry::update,
                     freight::update,
                     road_rides::update,
+                    cycling::update,
                     freight::show_salt_hand_load,
                     services::update,
                 )
@@ -1666,6 +1668,10 @@ fn base_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = sweep::pose(feed, i) {
         return pose;
     }
+    // Off a bicycle that went from under them.
+    if let Some(pose) = cycling::pose(feed, i) {
+        return pose;
+    }
     // Coming level with somebody on the lane.
     if let Some(pose) = passing::pose(feed, i) {
         return pose;
@@ -1780,6 +1786,9 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (ground_walker(feed, world(point)), None, false);
     }
     if a.act == Act::Travel {
+        if let Some((at, heading, _, walking)) = cycling::rider(feed, i) {
+            return (at, Some(heading), walking);
+        }
         if let Some((at, heading, _, walking)) = road_rides::rider(feed, i) {
             return (at, Some(heading), walking);
         }
@@ -2194,6 +2203,7 @@ fn animate(
             && !freight::riding(&feed, i)
             && !services::riding(&feed, i)
             && road_rides::rider(&feed, i).is_none()
+            && cycling::rider(&feed, i).is_none_or(|(_, _, seated, _)| seated == 0.)
             && !tumble::busy(&feed, i);
         afoot.then(|| {
             let hip = cast.as_ref().and_then(|c| c.1.get(i).copied()).unwrap_or(0.7);
@@ -2361,7 +2371,9 @@ fn animate(
             .or_else(|| bench.then_some(1.))
             .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.))
             .filter(|_| !roped);
-        let riding = road_rides::rider(&feed, i).map(|(_, _, seated, _)| seated);
+        let riding = road_rides::rider(&feed, i)
+            .map(|(_, _, seated, _)| seated)
+            .or_else(|| cycling::rider(&feed, i).map(|(_, _, seated, _)| seated).filter(|seated| *seated > 0.));
         let dragon_seat = dragon.is_some()
             && !walking
             && (settle.is_some() || activity::seat(&feed, i).is_some());
@@ -2372,6 +2384,8 @@ fn animate(
             // Fighting for balance or on the ground: nothing else is acted.
             // Unless they are bending for what the fall shook out of a hand.
             _ if thrown && dragon.is_none() => (labours.get(i).filter(|_| tumble::stooping(&feed, i).is_some()).map_or(0., |bent| bent.stoop), 0.),
+            // Over the bars of a bicycle, further on a climb.
+            _ if let Some(lean) = cycling::lean(i).filter(|_| dragon.is_none()) => (lean, 0.),
             // Up on other people's hands after the whistle, and in the air.
             _ if let Some((air, flat)) = field_game::aloft(&feed, i) => {
                 let size = drawn_scale(&feed, &v, cast.as_deref(), i);
@@ -2506,7 +2520,7 @@ fn animate(
         lift += walk.2[i].lowered();
         if let Some(seated) = riding {
             let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
-            lift += (0.95 - hip * tr.scale.y - lift) * seated;
+            lift += (cycling::saddle(i).unwrap_or(0.95) - hip * tr.scale.y - lift) * seated;
         }
         if on_bedroll {
             lift = 0.07 + 0.24 * tr.scale.y;
@@ -2648,6 +2662,10 @@ fn animate(
                 camp::Posture::Sit(_) => -1.32,
                 _ => 0.,
             },
+            Act::Travel if let Some((angle, up)) = cycling::leg(l.0, l.1) => {
+                lift = up;
+                angle
+            }
             Act::Travel => road_rides::rider(&feed, l.0)
                 .zip(road_rides::rider_phase(&feed, l.0))
                 .map_or(0., |((_, _, seated, _), (phase, _))| {
