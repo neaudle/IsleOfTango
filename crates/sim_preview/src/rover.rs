@@ -31,6 +31,7 @@ mod pile;
 mod plate;
 mod traction;
 mod wait;
+use hand::assist::Hoist;
 pub use alone::{menu, status};
 pub use direct::{direct, direct_begin};
 pub use finds::{beam, beam_build, relics};
@@ -133,7 +134,7 @@ pub struct Rover {
 
 struct Lift {
     unload: bool,
-    elapsed: f32,
+    motion: Hoist,
 }
 
 impl Rover {
@@ -393,6 +394,20 @@ impl Rover {
         self.target(feed) + Vec3::Y * lift
     }
 
+    fn assisting(&self) -> bool {
+        self.lift.is_some() || self.pile_working() || self.find_heaving()
+    }
+
+    fn transfer_points(&self, feed: &Feed, unload: bool) -> (Vec3, Vec3) {
+        if unload {
+            let top = self.pile_up(feed).checked_sub(1)
+                .map_or_else(|| self.tray(), |j| self.pile_at(feed, j));
+            (top, self.pad_bag(feed))
+        } else {
+            (self.pad_bag(feed), self.tray())
+        }
+    }
+
     fn frame(&mut self, feed: &Feed, keys: &ButtonInput<KeyCode>, dt: f32) -> Transform {
         use KeyCode::*;
         let sign = self.hand_step(feed, keys, dt).or(self.cue.take());
@@ -418,16 +433,17 @@ impl Rover {
             self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        if self.held(feed) || self.pile_working() {
+        if self.held(feed) || self.pile_working() || self.find_heaving() {
             self.set_velocity(Vec3::ZERO);
-        } else if self.lift.is_some() && !self.ready(feed) {
+        } else if self.lift.is_some() && (!self.ready(feed) || !self.claw_can_reach(self.pad_bag(feed))) {
             self.lift = None;
-        } else if let Some(lift) = &mut self.lift {
-            lift.elapsed += dt;
-            if lift.elapsed >= 1.2 {
-                let unload = lift.unload;
-                self.lift = None;
-                self.finish(feed, unload);
+            self.hand.shut = false;
+        } else if let Some(mut lift) = self.lift.take() {
+            let (from, to) = self.transfer_points(feed, lift.unload);
+            if lift.motion.step(self, from, to, dt) {
+                self.set_down(feed, lift.unload, to);
+            } else {
+                self.lift = Some(lift);
             }
         } else {
             if keys.just_pressed(Tab) {
@@ -455,18 +471,19 @@ impl Rover {
                 && self.velocity().length() < 0.5
                 && self.hand.idle()
                 && self.ready(feed)
+                && self.claw_can_reach(self.pad_bag(feed))
             {
                 // The bot's own slow, sure lift, for when the claw is a bother.
                 self.set_velocity(Vec3::ZERO);
                 self.lift = Some(Lift {
                     unload,
-                    elapsed: 0.,
+                    motion: default(),
                 });
             }
         }
         self.springs_step(feed, dt);
         self.settle(feed);
-        if !self.cockpit || self.lift.is_some() {
+        if !self.cockpit || self.assisting() {
             let driven = held(KeyW) + held(KeyS) + held(KeyA) + held(KeyD) > 0. || self.velocity().length() > 0.6;
             self.chase_view(feed, driven, dt)
         } else {
@@ -1095,7 +1112,7 @@ pub fn draw(
     // The jaws take a moment to run along their bar: they do not jump.
     let gap = if r.hand.planted() {
         0.12
-    } else if r.hand.shut || r.lift.is_some() {
+    } else if r.hand.shut {
         0.245
     } else {
         0.33
@@ -1118,17 +1135,13 @@ pub fn draw(
     } else {
         r.pad_bag(&feed)
     };
-    let mut grip = r.claw();
+    let grip = r.claw();
     if let Some(at) = r.cargo_shown() {
         sack = at;
     }
     if let Some(lift) = &r.lift {
-        let t = (lift.elapsed / 1.2).clamp(0., 1.);
-        let x = ((t - 0.2) / 0.6).clamp(0., 1.);
-        let progress = if lift.unload { 1. - x } else { x };
-        sack = r.pad_bag(&feed).lerp(stowed, progress)
-            + Vec3::Y * (x * std::f32::consts::PI).sin() * 0.55;
-        grip = grip.lerp(sack + Vec3::Y * 0.17, (t.min(1. - t) * 5.).min(1.));
+        let (from, _) = r.transfer_points(&feed, lift.unload);
+        sack = lift.motion.cargo(r, from);
     }
     // Where the claw is over the ground, and whether shutting or opening
     // it here would do something.
@@ -1210,7 +1223,7 @@ pub fn draw(
                 }
             }
             Corner(offset) => {
-                show = r.active && r.lift.is_none() && !r.hand.planted();
+                show = r.active && !r.assisting() && !r.hand.planted();
                 t.scale = Vec3::splat(if apt { 0.16 } else { 0.08 });
                 t.rotation = Quat::from_rotation_y(r.yaw);
                 // The marks close in as the claw comes down to the ground.
@@ -1472,9 +1485,10 @@ fn drive_route(manual: bool) {
                 "{} m from pad",
                 r.pos.distance(r.target(f))
             );
-            for _ in 0..26 {
-                drive(r, f, None);
-            }
+            r.complete_lift(f);
+            let shown = r.cargo_shown().expect("cargo stays put until counted");
+            let goal = if loaded { r.tray() } else { r.pad_bag(f) };
+            assert!(shown.distance(goal) < 0.02);
         }
         for _ in 0..500 {
             f.refresh();
@@ -1540,9 +1554,7 @@ fn drive_route(manual: bool) {
     assert!(crash.spill.is_some());
     guide::check_hud(&crash, &feed, "E recover bag");
     drive(&mut crash, &feed, Some(KeyE));
-    for _ in 0..26 {
-        drive(&mut crash, &feed, None);
-    }
+    crash.complete_lift(&feed);
     assert!(crash.spill.is_none());
     drive(&mut rover, &feed, Some(KeyV));
     assert!(rover.cockpit);

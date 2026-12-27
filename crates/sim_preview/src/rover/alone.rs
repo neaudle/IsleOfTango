@@ -101,7 +101,7 @@ impl Rover {
         f.rover_grounded.is_none()
             && f.rover_bench.is_none()
             && f.rover_kit.fitting.is_none()
-            && self.lift.is_none()
+            && !self.assisting()
             && self.hand.idle()
             && self.spill.is_none()
     }

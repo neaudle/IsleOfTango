@@ -13,8 +13,6 @@ use sim_core::Fit;
 
 /// How near the bot must stand to a part to get it aboard.
 const NEAR: f32 = 2.4;
-/// Seconds to get a part onto the tray, and to hand it over.
-const HEAVE: f32 = 1.6;
 /// How fast the bottle throws the bot upwards, and how long it takes to
 /// come back up to pressure.
 const BLAST: f32 = 6.3;
@@ -25,8 +23,8 @@ const SIGHT: f32 = 14.;
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Place {
     Aboard,
-    /// Going onto the tray from here, or off it to the depot; seconds in.
-    Heaving(Vec3, bool, f32),
+    /// Going onto the tray from here, or off it to the depot; with its starting orientation.
+    Heaving(Vec3, bool, Quat, Hoist),
     /// In the air or rolling: where, and how fast.
     Loose(Vec3, Vec3),
     Lying(Vec3),
@@ -46,6 +44,7 @@ pub(super) struct Finds {
     blast: Option<f32>,
     heard: Option<usize>,
     asked: bool,
+    reported: Vec<Fit>,
 }
 
 fn lower(fit: Fit) -> String {
@@ -67,7 +66,7 @@ impl Rover {
         self.find_aboard(feed).is_some() || matches!(self.finds.known, Some((_, Place::Heaving(..), _)))
     }
 
-    fn find_heaving(&self) -> bool {
+    pub(super) fn find_heaving(&self) -> bool {
         matches!(self.finds.known, Some((_, Place::Heaving(..), _)))
     }
 
@@ -82,11 +81,9 @@ impl Rover {
         {
             return match place {
                 Place::Aboard => Some(stowed()),
-                Place::Heaving(from, home, t) => {
-                    let x = ((t / HEAVE - 0.15) / 0.7).clamp(0., 1.);
-                    let (a, b) = if home { (stowed().0, from) } else { (from, stowed().0) };
-                    let turn = if home { self.body } else { lying(from).1.slerp(self.body, x) };
-                    Some((a.lerp(b, x) + Vec3::Y * (x * std::f32::consts::PI).sin() * 0.6, turn))
+                Place::Heaving(at, home, rot, motion) => {
+                    let from = if home { stowed().0 } else { at };
+                    Some((motion.cargo(self, from), rot.slerp(self.body, motion.turn(self, from))))
                 }
                 Place::Loose(at, v) => Some((at, Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(at.y * 3. + v.x))),
                 Place::Lying(at) => Some(lying(at)),
@@ -167,15 +164,18 @@ impl Rover {
             }
             self.set_velocity(Vec3::ZERO);
             let to = self.depot_pad + Vec3::Y * 0.3;
-            self.finds.known = Some((fit, Place::Heaving(to, true, 0.), 0.));
+            if !self.claw_can_reach(to) { return true; }
+            self.finds.known = Some((fit, Place::Heaving(to, true, self.body, default()), 0.));
             return true;
         }
         if feed.view.rover_loaded || feed.view.rover_meal.is_some() || self.spill.is_some() {
             return false;
         }
-        let Some((fit, at)) = self.find_reach(feed) else { return false };
+        let Some((fit, _)) = self.find_reach(feed) else { return false };
+        let Some((at, rot)) = self.find_at(feed, fit) else { return false };
+        if !self.claw_can_reach(at) { return true; }
         self.set_velocity(Vec3::ZERO);
-        self.finds.known = Some((fit, Place::Heaving(at, false, 0.), 0.));
+        self.finds.known = Some((fit, Place::Heaving(at, false, rot, default()), 0.));
         true
     }
 
@@ -255,8 +255,14 @@ impl Rover {
         }
         // Coming on a wreck: the bot has seen it now, told of it or not.
         for w in wrecks::sites(feed) {
-            if !view.seen.contains(&w.fit) && !view.hauled(w.fit) && w.at.distance(self.pos) < SIGHT {
-                let _ = feed.input.try_send(Cmd::RoverFindSeen(w.fit));
+            if !view.seen.contains(&w.fit) && !view.hauled(w.fit)
+                && w.at.distance(self.pos) < SIGHT
+                && !self.finds.reported.contains(&w.fit)
+                && feed.input.try_send(Cmd::RoverFindSeen(w.fit)).is_ok()
+            {
+                // Do not fill the input queue with the same sighting while
+                // waiting for the island to count the pickup.
+                self.finds.reported.push(w.fit);
                 if !view.heard(w.fit) {
                     self.gear_flash(format!(
                         "Nobody told you about this: {} · the {} is still here",
@@ -268,13 +274,14 @@ impl Rover {
         }
         let Some((fit, place, trust)) = self.finds.known else { return };
         let next = match place {
-            Place::Heaving(at, home, t) => {
+            Place::Heaving(at, home, rot, mut motion) => {
                 self.set_velocity(Vec3::ZERO);
-                let t = t + dt;
-                if t < HEAVE {
-                    Some((Place::Heaving(at, home, t), 0.))
+                let tray = self.tray() - self.body * Vec3::Y * 0.1;
+                let (from, to) = if home { (tray, at) } else { (at, tray) };
+                if !motion.step(self, from, to, dt) {
+                    Some((Place::Heaving(at, home, rot, motion), 0.))
                 } else if home {
-                    let _ = feed.input.try_send(Cmd::RoverFindHome);
+                    if feed.input.try_send(Cmd::RoverFindHome).is_err() { return; }
                     let who = feed.view.rover_mechanic.map(|w| {
                         feed.data.people[w].name.split(' ').next().unwrap_or("Someone").to_string()
                     });
@@ -288,7 +295,7 @@ impl Rover {
                     self.finds.seek = None;
                     Some((Place::Shelved, 10.))
                 } else {
-                    let _ = feed.input.try_send(Cmd::RoverFindLift(fit));
+                    if feed.input.try_send(Cmd::RoverFindLift(fit)).is_err() { return; }
                     self.gear_flash(format!("The {} is aboard · it rides loose, so mind the bumps home", lower(fit)));
                     Some((Place::Aboard, 10.))
                 }
@@ -345,7 +352,7 @@ impl Rover {
     pub(super) fn find_instruction(&self, feed: &Feed) -> Option<String> {
         let still = self.velocity().length() < 0.5;
         match self.finds.known {
-            Some((fit, Place::Heaving(_, home, _), _)) => {
+            Some((fit, Place::Heaving(_, home, ..), _)) => {
                 return Some(if home {
                     format!("Handing in the {}…", lower(fit))
                 } else {
@@ -551,6 +558,7 @@ fn island(minute: u64) -> Feed {
 }
 
 #[cfg(test)]
+#[track_caller]
 fn wait(feed: &mut Feed, done: &dyn std::ops::Fn(&Feed) -> bool) {
     for _ in 0..800 {
         feed.refresh();
@@ -655,9 +663,7 @@ fn a_part_is_fetched_dropped_fetched_again_and_handed_in() {
     r.frame(&feed, &press(None), 0.016);
     assert!(plate::shown(&r, &feed).contains("E take the start-cart bottle"), "{}", plate::shown(&r, &feed));
     r.frame(&feed, &press(Some(KeyCode::KeyE)), 0.016);
-    for _ in 0..120 {
-        r.frame(&feed, &press(None), 1. / 60.);
-    }
+    r.complete_lift(&feed);
     assert_eq!(r.find_aboard(&feed), Some(Fit::Bottle));
     wait(&mut feed, &|f| f.view.rover_finds.aboard == Some(Fit::Bottle));
     assert!(!r.ready(&feed), "no salt on top of it");
@@ -681,9 +687,7 @@ fn a_part_is_fetched_dropped_fetched_again_and_handed_in() {
     // Again, and home.
     r.pos = ground(&feed, fell + Vec3::Z * 1.5);
     r.frame(&feed, &press(Some(KeyCode::KeyE)), 0.016);
-    for _ in 0..120 {
-        r.frame(&feed, &press(None), 1. / 60.);
-    }
+    r.complete_lift(&feed);
     wait(&mut feed, &|f| f.view.rover_finds.aboard == Some(Fit::Bottle));
     let (home, yaw) = r.bumps.home.unwrap();
     r.pos = home;
@@ -692,9 +696,7 @@ fn a_part_is_fetched_dropped_fetched_again_and_handed_in() {
     r.frame(&feed, &press(None), 0.016);
     assert!(plate::shown(&r, &feed).contains("E hand in the start-cart bottle"), "{}", plate::shown(&r, &feed));
     r.frame(&feed, &press(Some(KeyCode::KeyE)), 0.016);
-    for _ in 0..120 {
-        r.frame(&feed, &press(None), 1. / 60.);
-    }
+    r.complete_lift(&feed);
     wait(&mut feed, &|f| f.view.rover_finds.hauled(Fit::Bottle));
     assert!(feed.view.rover_kit.owned.contains(&Fit::Bottle));
     for _ in 0..200 {
@@ -735,9 +737,7 @@ fn the_bot_can_drive_to_the_start_cart_and_back() {
     println!("out to the cart in {out:.0} s, {:.0} m as driven", w.drive);
     assert!(r.find_reach(&feed).is_some_and(|(fit, _)| fit == Fit::Bottle));
     r.frame(&feed, &press(Some(KeyCode::KeyE)), 0.016);
-    for _ in 0..120 {
-        r.frame(&feed, &press(None), 1. / 60.);
-    }
+    r.complete_lift(&feed);
     assert_eq!(r.find_aboard(&feed), Some(Fit::Bottle));
     wait(&mut feed, &|f| f.view.rover_finds.aboard == Some(Fit::Bottle));
     for &mark in way.iter().rev().skip(2).step_by(3) {

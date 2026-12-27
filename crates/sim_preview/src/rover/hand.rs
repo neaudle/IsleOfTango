@@ -4,6 +4,7 @@
 //! then swings, falls and lands where it is let go, or the ground itself,
 //! which the arm can haul the chassis towards. Stock only changes when a
 //! bag leaves its pad or comes to rest on one.
+pub(super) mod assist;
 pub(super) mod loose;
 pub(super) mod clearance;
 use super::gestures::Sign;
@@ -160,6 +161,7 @@ impl Rover {
             .map(|(p, _)| p)
             .or(h.sent.map(|(p, _)| p))
             .or(h.carrying().then(|| self.claw() - Vec3::Y * HANG))
+            .or_else(|| (h.wait > 0. && self.spill.is_none()).then(|| self.tray()))
     }
 
     /// The chassis and the ground are in the claw's way.
@@ -343,8 +345,10 @@ impl Rover {
         self.cam_look(p.look.then_some(p.delta), dt);
         self.counted(feed, dt);
         self.loose_step(feed, dt);
-        let free = self.lift.is_none()
-            && feed.view.rover_grounded.is_none()
+        if self.assisting() {
+            return None;
+        }
+        let free = feed.view.rover_grounded.is_none()
             && feed.view.rover_bench.is_none()
             && feed.view.rover_kit.fitting.is_none();
         let held = |k| u8::from(keys.pressed(k)) as f32;

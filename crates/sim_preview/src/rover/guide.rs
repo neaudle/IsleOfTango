@@ -21,6 +21,9 @@ impl Rover {
         if let Some(text) = self.air_instruction(feed) {
             return text;
         }
+        if let Some((text, _)) = self.hand.note && self.hand.idle() && !self.assisting() {
+            return text.into();
+        }
         if let Some(text) = self.find_instruction(feed) {
             return text;
         }

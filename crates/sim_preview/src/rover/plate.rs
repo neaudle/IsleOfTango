@@ -548,9 +548,7 @@ fn plate_run() {
     assert!(shown(&rover, &feed).contains("E lift plate"));
     step(&mut rover, &feed, Some(KeyE));
     assert!(rover.lift.is_some());
-    for _ in 0..26 {
-        step(&mut rover, &feed, None);
-    }
+    rover.complete_lift(&feed);
     wait(&mut feed, &|f| f.view.rover_meal.is_some());
     let left = feed.view.open_pots.iter().find(|p| p.serial == pot.serial).map_or(0, |p| p.left);
     assert_eq!(left + 1, pot.left, "a real serving left the pot");

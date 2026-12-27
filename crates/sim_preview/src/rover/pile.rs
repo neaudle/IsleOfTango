@@ -14,8 +14,6 @@ const SLOTS: usize = PILE as usize;
 const GAP: f32 = 0.25;
 /// A bag this far off the one below has nothing under its middle.
 const EDGE: f32 = 0.24;
-/// Seconds to swing a bag from the bay onto the pile.
-const LIFT: f32 = 0.9;
 const HEIGHT: f32 = 0.16;
 const RADIUS: f32 = 0.24;
 const BUMPER: f32 = 0.55 + RADIUS;
@@ -39,11 +37,11 @@ pub(super) struct Pile {
     pub fallen: Vec<Loose>,
     seen: u8,
     /// A bag on its way from the bay to the top.
-    lift: Option<f32>,
+    lift: Option<Hoist>,
     /// Seconds a bag has been on top without the island having counted it.
     asked: f32,
     /// A fallen bag on its way back up: from where, and how far along.
-    back: Option<(Vec3, Quat, f32)>,
+    back: Option<(Vec3, Quat, Hoist)>,
     told: f32,
 }
 
@@ -60,7 +58,7 @@ impl Rover {
     }
 
     fn pile_base(&self, feed: &Feed) -> bool {
-        feed.view.rover_loaded && self.spill.is_none() && self.hand.idle() && self.lift.is_none()
+        feed.view.rover_loaded && self.spill.is_none() && self.hand.idle()
     }
 
     /// The arm is busy with the pile: the wheels stay where they are.
@@ -107,12 +105,14 @@ impl Rover {
     /// E, when the pile has a use for it. True if it did.
     pub(super) fn pile_key(&mut self, feed: &Feed) -> bool {
         if let Some(i) = self.pile_can_pick(feed) {
+            if !self.claw_can_reach(self.pile.fallen[i].p) { return true; }
             let b = self.pile.fallen.remove(i);
-            self.pile.back = Some((b.p, b.rot, 0.));
+            self.pile.back = Some((b.p, b.rot, default()));
             self.set_velocity(Vec3::ZERO);
             true
         } else if self.pile_can_take(feed) {
-            self.pile.lift = Some(0.);
+            if !self.claw_can_reach(self.depot_pad + Vec3::Y * 0.28) { return true; }
+            self.pile.lift = Some(default());
             self.set_velocity(Vec3::ZERO);
             true
         } else {
@@ -121,7 +121,7 @@ impl Rover {
     }
 
     /// Where the bag `j` places up the pile sits.
-    fn pile_at(&self, feed: &Feed, j: usize) -> Vec3 {
+    pub(super) fn pile_at(&self, feed: &Feed, j: usize) -> Vec3 {
         let level = j + usize::from(self.pile_base(feed));
         let slid: Vec2 = self.pile.off[..=j.min(SLOTS - 1)].iter().sum();
         self.seat()
@@ -272,19 +272,21 @@ impl Rover {
                 self.hand.loose_rotation = b.rot;
             }
         }
-        if let Some(t) = &mut self.pile.lift {
-            *t += dt;
-            if *t >= LIFT {
-                self.pile.lift = None;
-                self.pile.asked = 2.;
-                let _ = feed.input.try_send(Cmd::RoverPile(f.salt_stops[self.stop].station));
+        if let Some(mut lift) = self.pile.lift {
+            let bay = self.depot_pad + Vec3::Y * 0.28;
+            let top = self.pile_at(feed, self.pile_up(feed));
+            if lift.step(self, bay, top, dt) {
+                if feed.input.try_send(Cmd::RoverPile(f.salt_stops[self.stop].station)).is_ok() {
+                    self.pile.lift = None;
+                    self.pile.asked = 2.;
+                }
+            } else {
+                self.pile.lift = Some(lift);
             }
         }
-        if let Some((_, _, t)) = &mut self.pile.back {
-            *t += dt / 0.6;
-            if *t >= 1. {
-                self.pile.back = None;
-            }
+        if let Some((at, rot, mut lift)) = self.pile.back {
+            let top = self.pile_at(feed, self.pile_up(feed));
+            self.pile.back = (!lift.step(self, at, top, dt)).then_some((at, rot, lift));
         }
         self.pile_ride(feed, dt);
         self.pile_fall(feed, dt);
@@ -434,15 +436,11 @@ impl Rover {
     pub(super) fn pile_shown(&self, feed: &Feed, slot: usize) -> Option<(Vec3, Quat)> {
         let n = self.pile_up(feed);
         let lean = |j: usize| self.body * Quat::from_rotation_y([0.14, -0.2, 0.09, -0.12, 0.][j.min(4)]);
-        let arc = |from: Vec3, to: Vec3, t: f32| {
-            let x = ((t - 0.15) / 0.7).clamp(0., 1.);
-            from.lerp(to, x) + Vec3::Y * (x * std::f32::consts::PI).sin() * 0.5
-        };
         if slot == SLOTS {
             let top = self.pile_at(feed, n.min(SLOTS - 1));
             let bay = self.depot_pad + Vec3::Y * 0.28;
             return if let Some(t) = self.pile.lift {
-                Some((arc(bay, top, t / LIFT), Quat::from_rotation_y(self.yaw)))
+                Some((t.cargo(self, bay), Quat::from_rotation_y(self.yaw)))
             } else if self.pile.asked > 0. {
                 Some((top, lean(n)))
             } else {
@@ -458,13 +456,17 @@ impl Rover {
                     .then(|| (bay, Quat::from_rotation_y(self.yaw)))
             };
         }
+        if slot < n && slot + 1 == n && self.lift.as_ref().is_some_and(|l| l.unload) {
+            // The main sack mesh travels with the claw. Fill its old seat.
+            return Some((self.tray(), self.body));
+        }
         if slot < n {
             return Some((self.pile_at(feed, slot), lean(slot)));
         }
         let mut k = slot - n;
         if let Some((from, rot, t)) = self.pile.back {
             if k == 0 {
-                return Some((arc(from, self.pile_at(feed, n.min(SLOTS - 1)), t), rot.slerp(lean(n), t)));
+                return Some((t.cargo(self, from), rot.slerp(lean(n), t.turn(self, from))));
             }
             k -= 1;
         }
@@ -547,14 +549,14 @@ fn e_piles_a_bag_on_puts_a_fallen_one_back_and_leaves_the_rest_to_the_island() {
     };
     // The first E loads the tray; with a bag aboard the next two pile on.
     press(&mut r, &feed, KeyE);
-    drive(&mut r, &feed, None, 1.4);
+    r.complete_lift(&feed);
     until(&mut feed, |f| f.view.rover_loaded);
     for bags in 1..=2 {
         assert!(r.pile_can_take(&feed), "bag {bags}: {:?}", r.pile_instruction(&feed));
         assert!(r.keys(&feed).iter().any(|(key, does, lit)| *key == "E" && *lit && does.contains("Pile")));
         press(&mut r, &feed, KeyE);
         assert!(r.pile_working());
-        drive(&mut r, &feed, None, 1.);
+        r.complete_lift(&feed);
         until(&mut feed, |f| f.view.rover_pile == bags);
         drive(&mut r, &feed, None, 0.1);
     }
@@ -571,7 +573,7 @@ fn e_piles_a_bag_on_puts_a_fallen_one_back_and_leaves_the_rest_to_the_island() {
     drive(&mut r, &feed, None, 0.1);
     assert!(r.pile_can_pick(&feed).is_some());
     press(&mut r, &feed, KeyE);
-    drive(&mut r, &feed, None, 1.);
+    r.complete_lift(&feed);
     assert_eq!((r.pile_up(&feed), r.pile.fallen.len()), (1, 1));
     // Leaving the wheel leaves the other where it lies: it goes back on
     // the depot shelf, and the bot keeps what is on it.
