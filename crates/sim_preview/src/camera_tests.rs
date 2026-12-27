@@ -189,3 +189,61 @@ fn stories_frame_people_close() {
     }
     assert!(people > 0, "no single resident came up in twelve stories");
 }
+
+/// Run alone because it steps the capture clock. Project through the actual
+/// camera at 20 fps, including the lag through rebounds and switches of play.
+#[test]
+#[ignore = "steps the shared pitch rehearsal clock"]
+fn soccer_camera_in_play() {
+    use sim_core::field_game::play::{Happening, MINUTE};
+    let mut sim = sim_core::Sim::new(42, sim_core::EVERYONE);
+    let minute = (1..7 * 1440).find(|&minute| {
+        sim.advance(minute);
+        let Some(game) = sim.field_game().filter(|g| g.match_clock().is_some()) else {
+            return false;
+        };
+        let mut play = game.play;
+        (0..MINUTE).any(|_| matches!(play.step(), Some(Happening::Goal { assist: Some(_), .. })))
+    }).expect("an assisted goal in a week");
+    println!("minute {minute}");
+    let feed = Feed::from_sim(42, sim, minute);
+    let game = feed.view.field_game.unwrap();
+    let mut view = View { quiet_ui: true, ..default() };
+    let mut watch = Watch::default();
+    watch.auto = true;
+    watch.cinema = true;
+    watch.soccer = Some(field_game::broadcast::Broadcast::start(&feed, &game, &mut view));
+    let mut world = camera(feed, view, watch);
+    let mut limits = (Vec2::ONE, Vec2::ZERO);
+    let mut misses = 0;
+    for frame in 0..1180 {
+        let seconds = frame as f32 / 20.;
+        field_game::ahead(seconds);
+        step(&mut world, KeyCode::ShiftLeft, 0.);
+        let transform = *world.query::<&Transform>().single(&world).unwrap();
+        let feed = world.resource::<Feed>();
+        let origin = field_game::pitch(&feed.data, game.room);
+        let project = |at: Vec3| {
+            let p = transform.rotation.inverse() * (at - transform.translation);
+            let h = -2. * p.z * (scene::OVERHEAD_FOV * 0.5).tan();
+            Vec2::new(0.5 + 0.75 * p.x / h, 0.5 - p.y / h)
+        };
+        let ball = project(origin + field_game::ball(feed, &game) + Vec3::Y * (field_game::BALL + field_game::TURF));
+        limits = (limits.0.min(ball), limits.1.max(ball));
+        if !(0.02..0.98).contains(&ball.x) || !(0.02..0.82).contains(&ball.y) {
+            misses += 1;
+        }
+        if frame % 5 == 0 {
+            let players: Vec<_> = game.players.iter().flatten().filter_map(|&who| {
+                let (pos, ..) = field_game::pose(feed, who)?;
+                let p = project(pos);
+                Some(format!("{} ({:.0},{:.0})", feed.data.people[who].name, p.x*800., p.y*600.))
+            }).collect();
+            println!("{seconds:.2} ball ({:.0},{:.0}) {} · {}", ball.x*800., ball.y*600.,
+                players.join(" "), field_game::caption(feed, game).1);
+        }
+    }
+    field_game::ahead(0.);
+    println!("ball bounds {limits:?}");
+    assert_eq!(misses, 0);
+}

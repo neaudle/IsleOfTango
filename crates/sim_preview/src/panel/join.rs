@@ -31,6 +31,10 @@ pub fn close_menu(v: &mut View, feed: &Feed) {
 }
 
 pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit, who: usize) {
+    if pursuit == Pursuit::FieldGame && let Some(game) = &feed.view.field_game {
+        watch.soccer(v, feed, game);
+        return;
+    }
     crate::navigation::go(
         v,
         feed,
@@ -45,10 +49,6 @@ pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Wa
         v.atlas = false;
         v.inspect = false;
         v.conversation_cues = true;
-    }
-    if pursuit == Pursuit::FieldGame && let Some(game) = feed.view.field_game {
-        focus(v, crate::field_game::pitch(&feed.data, game.room), 58.);
-        v.inspect = false;
     }
     if pursuit == Pursuit::Ring && let Some(ring) = feed.view.ring {
         focus(v, crate::ring::middle(&feed.data, ring.room), 13.);
@@ -78,7 +78,8 @@ fn join(v: &mut View, feed: &Feed, watch: &mut observer::Watch, pursuit: Pursuit
             let _ = feed.input.try_send(Cmd::Rate(60));
         }
         // A match is played in real time: ten minutes of it is ten minutes.
-        Pursuit::FieldGame | Pursuit::Ring => {
+        Pursuit::FieldGame => {}
+        Pursuit::Ring => {
             v.join = false;
             let _ = feed.input.try_send(Cmd::Rate(1));
         }

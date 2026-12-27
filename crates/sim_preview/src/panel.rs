@@ -12,6 +12,7 @@ mod run_until;
 mod talk;
 mod toolbar;
 mod screened;
+mod soccer;
 mod voices;
 mod whispered;
 pub(crate) mod pointing;
@@ -2130,6 +2131,19 @@ fn watch_strip(
                 .inner_margin(egui::Margin { left: 16, right: 16, top: 10, bottom: 11 }),
         )
         .show(ctx, |ui| {
+            if feed.view.seek.is_some_and(|s| s.pursuit == sim_core::pursuits::Pursuit::FieldGame) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(MINT, "Tango TV  /  Skipping to kickoff…");
+                    if ui.key("Stop and pause here").clicked() {
+                        let _ = feed.input.try_send(Cmd::Rate(0));
+                    }
+                });
+                return;
+            }
+            if watch.auto && watch.soccer.is_some() {
+                soccer::strip(ui, v, feed, watch);
+                return;
+            }
             // Who is on screen, large enough to read from across the room;
             // what is happening under it in lamp gold.
             let person = watch.story_person().or_else(|| (v.follow && v.ferry.is_none()).then_some(v.selected));
@@ -2137,6 +2151,19 @@ fn watch_strip(
                 ui.colored_label(MINT, if feed.view.speed == 0 { "Tango TV  /  PAUSED" } else { "Tango TV  /  LIVE" });
                 if feed.view.seek.is_none() {
                     screened::guide(ui, feed, v, watch, person);
+                    let live = feed.view.field_game.as_ref().filter(|g| g.match_clock().is_some());
+                    if let Some(game) = live {
+                        if ui.key("Soccer live").clicked() {
+                            watch.soccer(v, feed, game);
+                            return;
+                        }
+                    } else if ui.key("Skip to soccer")
+                        .on_hover_text("Run the island forward to kickoff and follow the ball at 1×").clicked()
+                    {
+                        watch.cinema = false;
+                        v.join = false;
+                        let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::FieldGame));
+                    }
                     if watch.auto {
                         if ui.key("Switch").on_hover_text("Another live story").clicked() {
                             watch.next_story();
@@ -2148,7 +2175,9 @@ fn watch_strip(
                 ui.add(egui::Label::new(RichText::new(subject).size(19.).color(theme::BRIGHT)).truncate())
                     .on_hover_text(subject);
             });
-            if watch.subtitle().is_none() && !headline.is_empty() {
+            if feed.view.speed == 0 && feed.view.seek_failed == Some(sim_core::pursuits::Pursuit::FieldGame) {
+                ui.colored_label(GOLD, format!("No match in {} days. Island paused.", crate::bridge::SEEK_DAYS));
+            } else if watch.subtitle().is_none() && !headline.is_empty() {
                 ui.label(theme::headline(headline));
             }
             // What came of the last thing pointed out to somebody.

@@ -3,6 +3,7 @@
 //! The island plays the match (`sim_core::field_game::play`) a minute at a
 //! time. Between minutes the picture steps a copy of the same state, so the
 //! ball and every player are where the island will say they were.
+pub(crate) mod broadcast;
 use crate::{Feed, center};
 use bevy::prelude::*;
 use sim_core::{
@@ -30,7 +31,7 @@ pub const TURF: f32 = 0.035;
 const AREA: f32 = 5.5;
 const AREA_HALF: f32 = 6.;
 /// Drawn a little over size, so it can be followed from the touchline.
-const BALL: f32 = 0.15;
+pub(crate) const BALL: f32 = 0.15;
 
 pub fn pitch(data: &Content, room: Id) -> Vec3 {
     // The Hill path anchor is a road junction. Keep both goals clear of traffic.
@@ -376,7 +377,7 @@ pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
 }
 
 /// Where the ball is, from the turf up to its centre.
-fn ball(feed: &Feed, game: &FieldGame) -> Vec3 {
+pub(crate) fn ball(feed: &Feed, game: &FieldGame) -> Vec3 {
     seen(feed, game, |before, now, blend| {
         flat(before.ball.lerp(now.ball, blend))
             + Vec3::Y * (before.height + (now.height - before.height) * blend - play::BALL)
@@ -810,7 +811,7 @@ pub fn caption(feed: &Feed, game: FieldGame) -> (String, String) {
                     (_, Some(last), _) => {
                         let side = SIDES[usize::from(now.men[last as usize].side)];
                         match habit(&game, last as usize) {
-                            Some(habit) => format!("{side} · {}, who {habit}", name(last)),
+                            Some(habit) => format!("{side} · {} · {habit}", name(last)),
                             None => format!("{side} · {}", name(last)),
                         }
                     }
