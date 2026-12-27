@@ -52,7 +52,7 @@ impl Rover {
             let out = away.with_y(0.).normalize_or_zero();
             let drift = (self.body * self.drift).with_y(0.);
             let across = (drift - out * drift.dot(out)).clamp_length_max(2.);
-            let kick = 1.65 + self.speed.abs().min(8.) * 0.12;
+            let kick = 1.65 + self.velocity().length().min(8.) * 0.12;
             self.pile_dump(feed, out);
             self.launch(self.tray(), out * kick + across + Vec3::Y * 1.65);
         }
@@ -76,7 +76,7 @@ impl Rover {
         };
         let steps = (dt * 120.).ceil() as usize;
         let h = dt / steps as f32;
-        let drive = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
+        let drive = self.velocity();
         for _ in 0..steps {
             v.y -= 9.81 * h;
             let mut next = p + v * h;

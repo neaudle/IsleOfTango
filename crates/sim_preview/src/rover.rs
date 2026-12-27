@@ -106,6 +106,7 @@ pub struct Rover {
     cue: Option<gestures::Sign>,
     blocked: bool,
     slipping: bool,
+    grip: traction::Grip,
     body: Quat,
     spill: Option<Vec3>,
     shift: Vec3,
@@ -246,25 +247,27 @@ impl Rover {
             // Nothing under the wheels to steer, drive or brake with.
             return self.fly(feed, dt);
         }
-        let old_velocity = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * self.speed;
+        let old_velocity = self.velocity();
         // Fat tyres scrub: it comes round like a barge.
         let helm = if self.find_floats(feed) { 0.62 } else { 1. };
         self.yaw += turn * dt * 2.0 * helm / (1. + self.speed.abs() * 0.12);
-        let found = self.find_aboard(feed).is_some();
-        let laden = feed.view.rover_loaded || feed.view.rover_meal.is_some() || found;
+        let load = self.loads(feed);
+        let laden = load > 0.;
         // Every dent costs speed and drags the steering to one side.
         let dents = feed.view.rover_dents.min(sim_core::BENT);
         let h = self.handling(feed);
         let top = if laden { h.top * 0.75 } else { h.top } * [1., 0.85, 0.7, 0.3][dents as usize];
         // Every bag on top is more for the motor to shift.
-        let top = top * (1. - 0.04 * f32::from(feed.view.rover_pile));
+        let top = top * (1. - 0.04 * self.pile_up(feed) as f32);
         // Gravel rolls easily; open turf drags at the wheels.
         let soft = crate::roadbed::soft(feed, self.pos)
             && !crate::ramp::steel(feed, self.pos)
             && !self.find_floats(feed);
         let top = if soft { top * 0.8 } else { top };
         // Lying snow drags at the wheels anywhere nobody has dug.
-        let top = top * crate::snow::rover_drag(feed, self.pos);
+        let snow = crate::snow::rover_drag(feed, self.pos);
+        let top = top * snow;
+        self.grip = traction::Grip::new(&feed.view.rover_kit, soft, feed.view.weather.precip, snow, load);
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         self.stopping = brake || throttle * self.speed < -0.2;
         let wanted = if brake { 0. } else { (throttle * top).max(-3.) };
@@ -275,33 +278,34 @@ impl Rover {
         } else {
             h.pick_up
         };
-        self.speed += (wanted - self.speed).clamp(-acceleration * dt, acceleration * dt);
-        let step = Quat::from_rotation_y(self.yaw) * Vec3::NEG_Z * (self.speed * dt);
+        self.steer(old_velocity, wanted, acceleration, dt);
+        let step = self.velocity() * dt;
         let next = ground(feed, self.pos + step);
         // Sample ahead by half a wheelbase even when starting from rest.
         // A tiny frame step must not let us creep up a cliff.
         let run = step.length().max(0.33);
         let rise = ground(feed, self.pos + step.normalize_or_zero() * run).y - self.pos.y;
         let grade = rise / run;
-        let limit = if feed.view.rover_loaded || found { h.grade - 0.08 } else { h.grade };
+        let limit = self.grip.grade;
         // A wall stops it. A drop does not: it goes off the edge (`air`).
         // Boards give way to a bot that is going fast enough (`mend`).
         let fenced = self.shed_blocks(feed, next, step);
         let next = if fenced { next } else { ground(feed, next + self.shed_shift()) };
         self.blocked = fenced || !self.clear(next) || grade > 1.15;
-        if self.speed != 0. {
-            // Wheels that have lost their grip still have the bot's own
-            // way on: it coasts up a short steep pitch, losing speed to
-            // the climb, and only stops and spins when that runs out.
-            let steep = !self.blocked && grade > limit;
-            if steep && self.speed > 1.5 {
-                self.speed -= ((9.81 * grade + acceleration) * dt).min(self.speed);
-            }
-            self.slipping = steep && self.speed <= 1.5;
+        // Carry momentum across a short steep patch, forwards or backwards.
+        // Only cancel drive actually applied this frame, never charge a
+        // second braking impulse for climbing with the brakes on.
+        let speed = self.velocity().length();
+        let steep = !self.blocked && grade > limit;
+        self.slipping = steep && speed <= 1.5;
+        if steep && !self.slipping {
+            let coast = speed.min(old_velocity.length());
+            let left = (coast - 9.81 * grade * dt).max(0.);
+            self.set_velocity(self.velocity() * (left / speed));
         }
-        if self.slipping && !self.blocked {
+        if self.slipping {
             self.wheel -= throttle * dt * 14.;
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             self.contact(feed, dt);
             return;
         }
@@ -320,7 +324,7 @@ impl Rover {
         // cooler so braking sends the load forward and turning banks it.
         if laden && self.spill.is_none() {
             let relative =
-                Quat::from_rotation_y(-self.yaw) * old_velocity - Vec3::NEG_Z * self.speed;
+                Quat::from_rotation_y(-self.yaw) * (old_velocity - self.velocity());
             self.drift += relative;
             let sway = h.sway;
             let steps = (dt * 100.).ceil().max(1.) as u32;
@@ -415,7 +419,7 @@ impl Rover {
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
         if self.held(feed) || self.pile_working() {
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
         } else if self.lift.is_some() && !self.ready(feed) {
             self.lift = None;
         } else if let Some(lift) = &mut self.lift {
@@ -440,7 +444,7 @@ impl Rover {
             let unload = (feed.view.rover_loaded || serving) && self.spill.is_none();
             let at = self.target(feed);
             if keys.just_pressed(KeyG) && self.can_mend(feed) {
-                self.speed = 0.;
+                self.set_velocity(Vec3::ZERO);
                 let _ = feed.input.try_send(Cmd::RoverMend);
             } else if keys.just_pressed(KeyE) && self.find_key(feed) {
                 // A part off the ground, or handed in at the depot.
@@ -448,12 +452,12 @@ impl Rover {
                 // One more on top, or one back on from the road.
             } else if keys.just_pressed(KeyE)
                 && self.pos.distance(at) <= REACH
-                && self.speed.abs() < 0.5
+                && self.velocity().length() < 0.5
                 && self.hand.idle()
                 && self.ready(feed)
             {
                 // The bot's own slow, sure lift, for when the claw is a bother.
-                self.speed = 0.;
+                self.set_velocity(Vec3::ZERO);
                 self.lift = Some(Lift {
                     unload,
                     elapsed: 0.,
@@ -463,7 +467,7 @@ impl Rover {
         self.springs_step(feed, dt);
         self.settle(feed);
         if !self.cockpit || self.lift.is_some() {
-            let driven = held(KeyW) + held(KeyS) + held(KeyA) + held(KeyD) > 0. || self.speed.abs() > 0.6;
+            let driven = held(KeyW) + held(KeyS) + held(KeyA) + held(KeyD) > 0. || self.velocity().length() > 0.6;
             self.chase_view(feed, driven, dt)
         } else {
             let turn = self.body * Quat::from_rotation_y(self.cam.look.x);
@@ -525,7 +529,7 @@ pub fn drive(
         v.rover.active = false;
         v.rover.overview = false;
         v.rover.stopping = false;
-        v.rover.speed = 0.;
+        v.rover.set_velocity(Vec3::ZERO);
         v.rover.lift = None;
         // Let go of the wheel in mid-air and it is on the ground under it.
         v.rover.air_ground(feed);

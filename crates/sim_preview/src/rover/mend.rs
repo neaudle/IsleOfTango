@@ -68,11 +68,11 @@ impl Rover {
     pub(super) fn shed_blocks(&mut self, feed: &Feed, next: Vec3, step: Vec3) -> bool {
         let Some(hit) = shed::hit(feed, next, WHEELS, false) else { return false };
         let way = step.normalize_or_zero();
-        let closing = self.speed.abs() * way.dot(hit.out).abs();
+        let closing = self.velocity().dot(hit.out).abs();
         let Some(gap) = hit.gap.filter(|_| closing >= BREACH) else { return true };
         let Some((mid, along, _, _)) = shed::of(hit.room).map(|s| s.wall(hit.wall)) else { return true };
         let at = mid + along * hit.along + Vec3::Y * 0.4;
-        let cm = shed::burst(&hit, gap, at, way * self.speed.signum(), self.speed.abs());
+        let cm = shed::burst(&hit, gap, at, way, self.velocity().length());
         let saw = self.shed_witness(feed, hit.room, at);
         let _ = feed.input.try_send(Cmd::RoverBreach(hit.room, hit.wall, cm, saw));
         // The boards take half its way off, and the load goes on without it.
@@ -353,7 +353,7 @@ impl Rover {
             );
             self.pos = from;
             self.yaw = out.x.atan2(out.z);
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             self.mend.stage = Some((s.room, wall, mid, out, 0.));
         }
         let (room, wall, mid, out, _) = self.mend.stage?;
@@ -394,7 +394,7 @@ impl Rover {
         }
         self.pos = ground(feed, mid + out * 1.9);
         self.yaw = out.x.atan2(out.z);
-        self.speed = 0.;
+        self.set_velocity(Vec3::ZERO);
         if let Some((h, s)) = self.mend_job(feed) {
             let (foot, along, out) = shed::gap_at(&s, h);
             let k = h.planks.len();

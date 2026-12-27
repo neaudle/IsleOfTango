@@ -200,7 +200,7 @@ impl Rover {
             self.yaw += turn * ease;
         }
         self.wheel -= spin * dt;
-        self.speed = 0.;
+        self.set_velocity(Vec3::ZERO);
         self.bumps.jolt = jolt;
         self.springs_step(feed, dt);
         self.settle(feed);

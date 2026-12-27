@@ -40,7 +40,7 @@ impl Rover {
             if !self.plate_ready(feed) {
                 return "Pot empty · pick another job".into();
             }
-            if distance <= REACH && self.speed.abs() < 0.5 {
+            if distance <= REACH && self.velocity().length() < 0.5 {
                 return if f.rover_meal.is_some() {
                     "E offer the plate   ·   or hold it out to them"
                 } else {
@@ -63,7 +63,7 @@ impl Rover {
             }
             .into();
         }
-        let speed = self.speed.abs();
+        let speed = self.velocity().length();
         if distance <= REACH {
             return if speed >= 0.5 {
                 "Hold Space to stop"
@@ -86,10 +86,10 @@ impl Rover {
         if self.blocked {
             return "Blocked · reverse or turn".into();
         }
-        // Allow a little reaction time before braking at 20 m/s².
+        // Allow a little reaction time before braking on the current surface.
         if self.speed > 0.
             && angle.abs() < 30.
-            && distance < REACH + speed * 0.25 + speed * speed / 40.
+            && distance < REACH + speed * 0.25 + speed * speed / (2. * self.grip.acceleration.max(2.))
         {
             return "Slow down · Space to brake".into();
         }

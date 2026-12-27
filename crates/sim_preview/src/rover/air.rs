@@ -110,12 +110,12 @@ impl Rover {
     /// brakes. It keeps the speed it left with and falls.
     pub(super) fn fly(&mut self, feed: &Feed, dt: f32) {
         self.air.cool = (self.air.cool - dt).max(0.);
-        let step = self.heading() * (self.speed * dt);
+        let step = self.velocity() * dt;
         let mut under = ground(feed, self.pos + step);
         if !self.clear(under) {
             // A wall, or the sea: it stops there and comes straight down.
             self.wall(feed, step);
-            self.speed = 0.;
+            self.set_velocity(Vec3::ZERO);
             under = ground(feed, self.pos);
         }
         let y = self.pos.y + self.air.vy * dt - 0.5 * G * dt * dt;
@@ -148,10 +148,10 @@ impl Rover {
 
     /// The wheels meet the ground again.
     fn touch_down(&mut self, feed: &Feed) {
-        let dir = self.heading() * if self.speed < 0. { -1. } else { 1. };
+        let dir = self.velocity().try_normalize().unwrap_or_else(|| self.heading());
         let half = dir * (WHEELBASE * 0.5);
         let slope = (ground(feed, self.pos + half).y - ground(feed, self.pos - half).y) / WHEELBASE;
-        let along = self.speed.abs() * slope;
+        let along = self.velocity().length() * slope;
         // The part of the fall the ground does not share.
         let closing = ((along - self.air.vy) / (1. + slope * slope).sqrt()).max(0.);
         self.air.vy = along;
@@ -167,7 +167,7 @@ impl Rover {
         self.springs_land(closing);
         let mut how = sim_core::Landing::Clean;
         if closing > 2. {
-            self.speed *= 1. - (closing * 0.035).min(0.3);
+            self.set_velocity(self.velocity() * (1. - (closing * 0.035).min(0.3)));
         }
         if closing > SHED * h.spill && laden {
             self.drop_load(feed, dir);
