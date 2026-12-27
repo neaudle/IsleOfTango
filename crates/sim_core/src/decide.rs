@@ -213,6 +213,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &company::Welcoming(crate::welcome::CHECK_IN),
     &company::RomanceCompany,
     &VisitToMakeAmends,
+    &company::Asking,
     &Heeding,
     &Carrying,
     &Keeping,

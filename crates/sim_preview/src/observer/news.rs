@@ -580,6 +580,10 @@ fn stories_for(
             // one's mind is private, and the words after are told with the
             // finding. Someone out working on it who has told nobody why,
             // and what the other did on finding it, lead.
+            // Someone not where they always are, and a regular who noticed
+            // (`sim_core::habits`). The asking is told by the talk itself.
+            (sim_core::habits::SYSTEM, "missed") => Highlights,
+            (sim_core::habits::SYSTEM, _) => continue,
             (sim_core::nook::SYSTEM, "begun" | "told" | "answered") => continue,
             (sim_core::nook::SYSTEM, _) => Highlights,
             // A told grounding and the repair that answered it.
@@ -933,7 +937,11 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         return e.detail.clone();
     }
     // A plan to meet is written as a whole sentence where it happens.
-    if e.system == sim_core::trek::SYSTEM || e.system == "meetup" || e.system == sim_core::angling::SYSTEM {
+    if e.system == sim_core::trek::SYSTEM
+        || e.system == "meetup"
+        || e.system == sim_core::angling::SYSTEM
+        || e.system == sim_core::habits::SYSTEM
+    {
         return e.detail.clone();
     }
     // A pot's own sentence already names the cook, the dish and the catch.

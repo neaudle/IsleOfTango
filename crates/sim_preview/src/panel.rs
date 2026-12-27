@@ -2140,7 +2140,7 @@ fn watch_strip(
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
                     // One lit button: the thing worth doing now.
-                    let offered = join::offer(ui, v, feed, watch, watch.story_person());
+                    let offered = watch.habit_offer(ui, v, feed) || join::offer(ui, v, feed, watch, watch.story_person());
                     let bot = !feed.view.salt_stops.is_empty();
                     if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
                         v.rover.requested = true;
@@ -2174,7 +2174,9 @@ fn watch_strip(
             ui.horizontal_wrapped(|ui| {
                 // One lit button: the thing worth doing now, here if these
                 // people have something on, else wherever on the island.
+                let trail = watch.habit_offer(ui, v, feed);
                 if watch.auto
+                    && !trail
                     && !join::offer(ui, v, feed, watch, person)
                     && !feed.view.salt_stops.is_empty()
                     && feed.view.seek.is_none()
@@ -2414,6 +2416,17 @@ pub fn panel(
         if std::mem::take(&mut asked.fly) && !flight.active() {
             flight.request = Some(true);
         }
+    }
+    // Someone looking round for a regular who is not there says so, to
+    // nobody (`observer::habit`), if the viewer is there to hear it.
+    if !flight.active()
+        && let Some((who, text, _)) = observer::habit::voice(&feed.view)
+        && let Some(at) = head(who).filter(|p| ctx.content_rect().shrink(24.).contains(*p))
+    {
+        let name = feed.data.people[who].name.split_whitespace().next().unwrap_or("");
+        // A followed resident's own tag sits at the head: speak above it.
+        let at = if v.follow && v.selected == who { at - egui::vec2(0., 30.) } else { at };
+        story_caption(ctx, name, text, Some(at));
     }
     if v.quiet_ui && watch.auto && !flight.active() {
         let question = asked.as_deref().and_then(|a| asked::question_rect(ctx, a));

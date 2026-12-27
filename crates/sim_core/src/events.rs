@@ -643,6 +643,11 @@ pub enum Payload {
     Spill {
         serial: u32,
     },
+    /// Somebody was not where they always are and a regular noticed, or
+    /// the two talked and the question was asked (`habits.rs`).
+    Habit {
+        serial: u32,
+    },
 }
 
 /// Where a request to repair a broken personal tool stands.

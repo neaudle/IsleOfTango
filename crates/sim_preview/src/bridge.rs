@@ -330,6 +330,10 @@ pub enum Promise {
     Outcome(u32),
     LeftWaiting,
     Apology(u32),
+    /// Someone looking round for a regular who is not there (`habits.rs`).
+    Missed,
+    /// That question, asked: the two talk, or it is let go.
+    Asked(u32),
 }
 
 impl Promise {
@@ -375,6 +379,15 @@ impl Promise {
             Self::Outcome(serial) => sim.meetups().iter()
                 .find(|m| m.serial == serial && m.end.is_some())
                 .map(outcome),
+            Self::Missed => sim.missed().filter(|m| m.at == now).last().map(|m| (m.by, m.serial)),
+            Self::Asked(serial) => {
+                let m = sim.missed().find(|m| m.serial == serial)?;
+                // Asked this minute, or no longer carried.
+                match m.asked {
+                    Some((at, _)) => (at == now).then_some((m.by, serial)),
+                    None => sim.wondering(m.by, m.who).is_none().then_some((m.by, serial)),
+                }
+            }
         }
     }
 }
@@ -762,6 +775,9 @@ pub struct Frame {
     pub ring: Option<sim_core::ring::Ring>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
+    /// Who was not where they always are, and who noticed
+    /// (`sim_core::habits`): the ones let go or asked, then the open ones.
+    pub missed: Vec<sim_core::habits::Missed>,
     /// Corners made over for someone, as far as each has got.
     pub nooks: Vec<sim_core::nook::Nook>,
     /// Armfuls of shopping that went down in the lane (`spill`), and
@@ -1694,6 +1710,7 @@ impl Frame {
             tug: s.tug(),
             ring: s.ring(),
             camps: s.camps(),
+            missed: s.missed().cloned().collect(),
             nooks: s.nooks().to_vec(),
             spills: s.spills().to_vec(),
             armfuls: s.armfuls(),
@@ -2748,6 +2765,11 @@ impl Feed {
                                     {
                                         continue;
                                     }
+                                    if let Some(Promise::Asked(id)) = promise
+                                        && !sim.missed().any(|m| m.serial == id && m.asked.is_none())
+                                    {
+                                        continue;
+                                    }
                                     let pursuit = match c {
                                         Cmd::Seek(p) => p,
                                         Cmd::Promise(_) => sim_core::pursuits::Pursuit::Conversation,
@@ -2779,6 +2801,8 @@ impl Feed {
                                         deadline: now + match promise {
                                             Some(Promise::Trip(None)) => 14,
                                             Some(Promise::Trip(Some(_))) => 5,
+                                            // Habits take a week to form.
+                                            Some(Promise::Missed) => 7,
                                             _ => SEEK_DAYS,
                                         } * 1440,
                                     });
@@ -2913,6 +2937,10 @@ impl Feed {
                         refusal = None;
                         if matches!(k.promise, Some(Promise::Trip(_))) {
                             journey = plan;
+                            filmed_plan = None;
+                        } else if matches!(k.promise, Some(Promise::Missed | Promise::Asked(_))) {
+                            // A habit's serial is not a meeting's.
+                            journey = None;
                             filmed_plan = None;
                         } else {
                             journey = None;
@@ -3150,6 +3178,32 @@ mod playback_tests {
                 "stuck at minute {} at speed {}", frame.minute, frame.speed);
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// "Someone missed" runs the island to the minute a regular looks
+    /// round, and stops on that regular.
+    #[test]
+    fn seeking_someone_missed_lands_on_the_regular_who_noticed() {
+        let mut sim = Sim::new(42, sim_core::EVERYONE);
+        sim.advance(13_560);
+        assert!(sim.missed().all(|m| m.at < 13_560));
+        let feed = Feed::from_sim(42, sim, 13_560);
+        feed.input.send(Cmd::Promise(Promise::Missed)).unwrap();
+        let start = Instant::now();
+        let f = loop {
+            let frame = feed.latest.lock().unwrap().0.clone();
+            if frame.found.is_some() {
+                break frame;
+            }
+            assert!(start.elapsed() < Duration::from_secs(60), "stuck at minute {}", frame.minute);
+            thread::sleep(Duration::from_millis(5));
+        };
+        let (_, _, who) = f.found.unwrap();
+        let m = f.missed.last().unwrap();
+        assert_eq!((m.at, m.by), (f.minute, who));
+        assert!(f.seek.is_none() && f.filmed_plan.is_none());
+        assert!((1..=10).contains(&f.speed));
+        assert!(f.events.iter().any(|e| e.id == m.event && e.kind == "missed" && e.said.len() == 1));
     }
 
     #[test]

@@ -83,7 +83,9 @@ impl Sim {
         // by a listener who has only just finished another conversation.
         let visit = self.get(i).storm_call.as_ref().filter(|c| c.peer == j)
             .and_then(|_| self.storm_visit(i));
-        let sought = visit.is_some() || self.get(i).whisper.is_some_and(|w| w.peer == j) && self.can_interrupt_routine(j);
+        let sought = visit.is_some()
+            || (self.get(i).whisper.is_some_and(|w| w.peer == j) || self.wondering(i, j).is_some_and(|m| m.sought))
+                && self.can_interrupt_routine(j);
         if !(self.available(j) || sought || self.can_return_find(i, j)) || room != self.get(j).room {
             return self.fail(i, "partner busy");
         }

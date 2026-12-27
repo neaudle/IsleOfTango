@@ -2519,6 +2519,8 @@ impl Stories {
         rows.extend(sim.cord_told(&needle));
         // And each time somebody kept the old custom (`custom.rs`).
         rows.extend(sim.custom_told(&needle));
+        // And somebody missed from the place they always are (`habits.rs`).
+        rows.extend(sim.habit_told(&needle));
         // And a falling-out as it went from mouth to mouth (`word.rs`).
         rows.extend(self.word.told(sim, &needle, follow.is_some()));
         rows.sort_by_key(|r| r.last);

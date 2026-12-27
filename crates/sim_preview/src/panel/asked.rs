@@ -209,6 +209,7 @@ fn step(word: &str) -> Option<Step> {
             "talk" => None,
             "promise" => Some(bridge::Promise::Invitation),
             "waiting" => Some(bridge::Promise::LeftWaiting),
+            "missed" => Some(bridge::Promise::Missed),
             "trip" => Some(bridge::Promise::Trip(None)),
             _ => return None,
         }),

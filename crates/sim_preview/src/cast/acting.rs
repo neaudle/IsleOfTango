@@ -248,6 +248,12 @@ pub(crate) fn read(
     for (id, cue) in stage.0.iter_mut().enumerate() {
         *cue = crate::panel::line_act(ctx, id, feed.view.poses[id].partner);
     }
+    // A remark made to an empty place (`observer::habit`).
+    if let Some((who, cue)) = crate::observer::habit::cue(&feed.view)
+        && let Some(slot) = stage.0.get_mut(who).filter(|slot| slot.is_none())
+    {
+        *slot = Some(cue);
+    }
     if let Some(rehearsal) = rehearsal {
         crate::rehearse::cues(&rehearsal, &mut stage.0);
     }
