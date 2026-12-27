@@ -310,6 +310,14 @@ The other person does not always stop. If they do, they stoop for what landed ne
 
 In **Stories** the camera goes to a spill while it is still on the road, and the line under the picture says how the picking up is going. Spills that cost something, floored someone or were made good are kept in the **Chronicle** under **On the lane**. They are rare: about one every other day across the whole island.
 
+### Room for each other
+
+People on foot take up room. Two who are sent to the same bench, stove or spot now stand side by side: whoever was there first keeps the place and the later one stands beside them, on whichever side has clear floor. Nobody gives up a seat.
+
+Someone walking goes round whoever is standing in the way, starting a few paces off and coming back into line once past. It is to their own right if it is all the same; two people talking in the lane are passed on one side, not between; two walkers who meet each give half. Whoever is standing leans a little out of the way.
+
+When there is no room or no time to go round (a wall on that side, somebody stepping out of a door) the two really touch and each takes the knock their weights make of it: a sway, a step back, and for a child at a run sometimes the ground. Expect that rarely. People in a match, at the rope, carrying a crate between them or in the middle of a spill are left to what they are doing. Nothing is made room for at speeds above 20×.
+
 ### Passing on the lane
 
 When two people walk the same stretch of lane opposite ways, watch them as they come level. Each keeps to their own side, and what each does is their own: nothing for a stranger, a look for a face seen before, a nod, a hand lifted, or stopping in the road for a friend. Someone who has fallen out with the other goes wide and finds something to look at on the far side. The two need not agree. A hand goes up and is not seen because the other has shopping to the chin, rain in the face or a bad day behind them; it stays up a moment too long and its owner looks back over a shoulder.

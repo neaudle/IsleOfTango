@@ -152,8 +152,25 @@ pub fn weather_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, b
     let d = &feed.data;
     let a = feed.view.poses.get(i)?;
     let duty = &d.duties[a.duty?].key;
+    // Both sites are found by walking the ground, and neither moves: they
+    // are found once for an island and kept, since this is asked for the
+    // observer several times a frame for the whole of a shift.
+    type Sites = (Option<(usize, Vec3)>, Option<(Vec3, Vec3)>);
+    static SITES: std::sync::Mutex<Option<((u64, usize), Sites)>> = std::sync::Mutex::new(None);
+    let key = (feed.seed, d.rooms.len());
+    let (mast, tide) = {
+        let mut sites = SITES.lock().ok()?;
+        match sites.as_ref() {
+            Some((known, found)) if *known == key => *found,
+            _ => {
+                let found = (mast_site(d, &feed.ground), tide_staff_site(d, &feed.ground));
+                *sites = Some((key, found));
+                found
+            }
+        }
+    };
     if duty == MAST_DUTY {
-        let (j, foot) = mast_site(d, &feed.ground)?;
+        let (j, foot) = mast?;
         // Stand a pace off the mast, on the hut's side of it, and go round
         // the side away from the instrument bay.
         let q = crate::scene::facing(d, j);
@@ -163,7 +180,7 @@ pub fn weather_round_pose(feed: &Feed, i: usize) -> Option<(Vec3, Option<f64>, b
         );
         hut_round_pose(feed, i, stand, foot, Some(-1.))
     } else if duty == TIDE_DUTY {
-        let (staff, stand) = tide_staff_site(d, &feed.ground)?;
+        let (staff, stand) = tide?;
         hut_round_pose(feed, i, stand, staff, None)
     } else {
         None

@@ -124,7 +124,7 @@ fn floor_free(d: &sim_core::Content, room: usize, at: Vec3) -> bool {
 
 /// The same test for many places in one room: its furniture is laid out
 /// once.
-pub(crate) fn clear_floor(d: &sim_core::Content, room: usize) -> impl Fn(Vec3) -> bool {
+pub(crate) fn clear_floor(d: &sim_core::Content, room: usize) -> impl Fn(Vec3) -> bool + use<> {
     let r = &d.rooms[room];
     let open = r.outdoor || r.building == "outside";
     let solids = if open { Vec::new() } else { crate::furniture::solids(d, room) };
