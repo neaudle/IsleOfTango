@@ -361,6 +361,17 @@ pub fn aloft(feed: &Feed, who: Id) -> Option<(f32, f32)> {
 pub fn pose(feed: &Feed, who: Id) -> Option<(Vec3, f64, bool)> {
     let game = feed.view.field_game.as_ref()?;
     let pose = &feed.view.poses[who];
+    if pose.room == game.room && pose.act == Act::Personal
+        && let Some(place) = game.touchline.iter().position(|v| {
+            v.is_some_and(|(adult, _, start)| adult == who && start == pose.start)
+        })
+    {
+        // Leave the halfway line clear for substitutes.
+        let x = (2.6 + (place / 2) as f32 * 2.3) * if place % 2 == 0 { -1. } else { 1. };
+        let at = Vec3::new(x, 0., -play::HALF_WIDTH - 2.3 - 0.3 * (place % 3) as f32);
+        let toward = ball(feed, game) - at;
+        return Some((pitch(&feed.data, game.room) + at, f64::from(toward.z.atan2(toward.x)), false));
+    }
     if game.waiting == Some((who, pose.start)) && pose.room == game.room && pose.act == Act::Personal {
         let at = Vec3::new(0., 0., -play::HALF_WIDTH - 2.);
         let toward = ball(feed, game) - at;
@@ -876,6 +887,35 @@ mod tests {
             compared += 1;
         }
         assert!(compared >= 4, "only {compared} minutes could be compared");
+    }
+
+    #[test]
+    fn school_supporters_face_play_from_outside_the_lines() {
+        let mut sim = Sim::new(42, sim_core::EVERYONE);
+        for minute in 900..1440 * 5 {
+            sim.advance(minute);
+            let Some(game) = sim.field_game() else { continue };
+            if game.phase != FieldPhase::Play || game.touchline.iter().all(Option::is_none) {
+                continue;
+            }
+            let feed = Feed::from_sim(42, sim, minute);
+            let origin = pitch(&feed.data, game.room);
+            let mut places = Vec::new();
+            for (adult, child, _) in game.touchline.into_iter().flatten() {
+                let (at, heading, moving) = pose(&feed, adult).unwrap();
+                let local = at - origin;
+                let toward = ball(&feed, &game) - local;
+                assert!(!moving && local.z.abs() > HALF_WIDTH);
+                assert!((heading as f32 - toward.z.atan2(toward.x)).abs() < 0.01);
+                assert!(places.iter().all(|&other| at.distance(other) > 1.5));
+                places.push(at);
+                assert_eq!(side(&feed.view, adult), None);
+                eprintln!("{} watching {} at {minute}, local {local:?}",
+                    feed.data.people[adult].name, feed.data.people[child].name);
+            }
+            return;
+        }
+        panic!("no school supporters this week");
     }
 
     #[test]
