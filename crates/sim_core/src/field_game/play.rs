@@ -249,6 +249,9 @@ pub struct Play {
     pub free: bool,
     #[serde(default)]
     end_kick: Option<end_kick::EndKick>,
+    /// Goal kick targets by side, newest first. Slot + 1, zero for nobody.
+    #[serde(default)]
+    outlets: [[u8; 3]; 2],
 }
 
 pub fn dir(side: u8) -> f32 {
@@ -299,6 +302,7 @@ impl Play {
             claim: None,
             free: false,
             end_kick: None,
+            outlets: Default::default(),
         }
     }
 
@@ -332,6 +336,7 @@ impl Play {
     }
 
     pub fn leave(&mut self, slot: usize) {
+        self.forget_outlet(slot);
         self.men[slot].on = false;
         if self.held == Some(slot as u8) {
             self.held = None;
@@ -364,6 +369,7 @@ impl Play {
         self.end_kick = None;
         self.throw_in = None;
         self.break_to = None;
+        self.outlets = Default::default();
         self.kickabout = false;
         self.score = [0, 0];
         self.said = None;
@@ -1050,8 +1056,10 @@ impl Play {
         let way = gap.unit().turned(me.err);
         self.roll = way * me.speed;
         let flight = l / me.speed;
+        let chip = self.end_kick.map_or(0., |k| k.chip_rise);
         self.rise = match me.kind {
             Strike::Shot => ((me.loft - self.height + 0.5 * G * flight * flight) / flight).clamp(0., 9.),
+            Strike::Pass if chip > 0. => chip,
             Strike::Pass if me.loft > 0. && self.end_kick.is_some_and(|k| k.corner) => {
                 // Allow for drag and the discrete gravity step. Bring a
                 // cross down at head height just as the runner arrives.
@@ -1062,6 +1070,7 @@ impl Play {
             Strike::Pass => 0.,
             Strike::Clear => 6.,
         };
+        self.record_outlet(i);
         self.touched(i);
         self.shot = (me.kind == Strike::Shot).then_some(i as u8);
         self.men[i].wait = 16;
@@ -1834,7 +1843,7 @@ mod tests {
 
     /// Ten people as different as islanders are: three with heavy tails,
     /// a hog, a goal-hanger, somebody who cannot leave the ball alone.
-    fn islanders(seed: u64, a_side: usize) -> Play {
+    pub(super) fn islanders(seed: u64, a_side: usize) -> Play {
         let mut play = squad(seed, a_side);
         let mut rng = seed | 1;
         let mut die = || {

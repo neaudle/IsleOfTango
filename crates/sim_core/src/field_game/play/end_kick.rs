@@ -9,6 +9,21 @@ pub(super) struct EndKick {
     taker: usize,
     pickup: Option<u32>,
     placed: Option<u32>,
+    #[serde(default)]
+    press: Option<Press>,
+    #[serde(default)]
+    outlet: Option<usize>,
+    #[serde(default)]
+    pub(super) chip_rise: f32,
+}
+
+/// Agreed while the ball is out. Nobody gets to see the keeper's next choice.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+struct Press {
+    runner: usize,
+    marker: usize,
+    cover: Option<usize>,
+    lane: P2,
 }
 
 impl EndKick {
@@ -19,6 +34,56 @@ impl EndKick {
 }
 
 impl Play {
+    pub(super) fn forget_outlet(&mut self, slot: usize) {
+        for target in self.outlets.iter_mut().flatten() {
+            if *target == slot as u8 + 1 { *target = 0; }
+        }
+        if let Some(k) = &mut self.end_kick {
+            if k.outlet == Some(slot) { k.outlet = None; }
+            if k.press.is_some_and(|p| p.runner == slot || p.marker == slot || p.cover == Some(slot)) {
+                k.press = None;
+            }
+        }
+    }
+
+    pub(super) fn record_outlet(&mut self, i: usize) {
+        let Some(k) = self.end_kick else { return };
+        if k.corner || i != k.taker { return; }
+        let history = &mut self.outlets[self.men[i].side as usize];
+        history.rotate_right(1);
+        history[0] = k.outlet.map_or(0, |j| j as u8 + 1);
+    }
+
+    fn outlet_position(&self, i: usize, flank: f32) -> P2 {
+        let (depth, width) = [(8., 8.), (9., -8.), (17., -3.), (21., 5.)][self.outfield(i).0.min(3)];
+        P2::new(dir(self.men[i].side) * (depth - HALF_LENGTH), flank * width)
+    }
+
+    fn read_outlet(&self, side: u8, flank: f32) -> Option<Press> {
+        let [last, previous, older] = self.outlets[side as usize];
+        let runner = last.checked_sub(1)? as usize;
+        let m = self.men.get(runner)?;
+        if !m.on || m.side != side || self.keeper(runner) { return None; }
+        let repeated = previous == last || older == last;
+        let lane = self.outlet_position(runner, flank);
+        // A sharp reader takes a chance after one sighting. Others need
+        // convincing. Pick once, or two players can swap jobs mid-run.
+        let available = (0..MOST).filter(|&i| {
+            let m = self.men[i];
+            m.on && m.side != side && m.dazed == 0 && !self.keeper(i)
+        });
+        let marker = available.clone().filter(|&i| {
+            let m = self.men[i];
+            repeated || m.skill + m.ways.graft > 1.4
+        }).min_by(|&a, &b| {
+            let cost = |i: usize| (self.men[i].at - lane).len() / self.top(i).max(1.)
+                - self.men[i].ways.graft;
+            cost(a).total_cmp(&cost(b))
+        })?;
+        let cover = available.filter(|&i| i != marker).min_by_key(|&i| self.rank(i));
+        Some(Press { runner, marker, cover, lane })
+    }
+
     pub fn restart_name(&self) -> &'static str {
         if let Some(k) = self.end_kick {
             if k.corner { "corner" } else { "goal kick" }
@@ -49,7 +114,12 @@ impl Play {
                 let m = self.men[i];
                 (m.dazed > 0, self.keeper(i) == corner, ((m.at - self.ball).len() * 100.) as u32)
             }) else { return };
-        self.end_kick = Some(EndKick { corner, spot, taker, pickup: None, placed: None });
+        let press = if corner { None } else {
+            self.read_outlet(side, flank).filter(|p| p.runner != taker)
+        };
+        self.end_kick = Some(EndKick {
+            corner, spot, taker, pickup: None, placed: None, press, outlet: None, chip_rise: 0.,
+        });
     }
 
     pub(super) fn end_plan(&self, k: EndKick, i: usize, side: u8) -> (P2, bool) {
@@ -75,11 +145,27 @@ impl Play {
         let r = self.outfield(i).0;
         if !k.corner {
             // Split wide to play out, with a longer outlet beyond the press.
-            let (depth, width) = if ours {
-                [(8., 8.), (9., -8.), (17., -3.), (21., 5.)][r.min(3)]
-            } else {
-                [(22., 1.), (14., -4.), (11., 5.), (9., -1.)][r.min(3)]
-            };
+            if let Some(p) = k.press {
+                if i == p.marker {
+                    // Close the passing lane. A bolder press leaves more
+                    // space behind if the receiver turns up the line.
+                    let cut = 0.5 + 1.4 * m.nerve;
+                    return (p.lane + (k.spot - p.lane).unit() * cut, true);
+                }
+                if Some(i) == p.cover {
+                    let depth = (d * p.lane.x + 5.).clamp(0., HALF_LENGTH - 4.);
+                    return (P2::new(d * depth, p.lane.z * 0.56), true);
+                }
+                if i == p.runner && k.placed.is_some() && m.skill + m.ways.guile > 0.9
+                    && (self.men[p.marker].at - p.lane).len() < 3.5
+                {
+                    // Check the shoulder before the ball arrives and go
+                    // beyond the marker, leaving room for a lofted pass.
+                    return (p.lane + P2::new(d * 4., p.lane.z.signum()), true);
+                }
+            }
+            if ours { return (self.outlet_position(i, flank), true); }
+            let (depth, width) = [(22., 1.), (14., -4.), (11., 5.), (9., -1.)][r.min(3)];
             return (P2::new(d * (depth - HALF_LENGTH), flank * width), true);
         }
         // Start apart, then cross on the taker's approach. A defender
@@ -131,7 +217,7 @@ impl Play {
                 return;
             }
             if self.tick - placed >= 16 && (m.at - k.spot).len() < REACH {
-                self.deliver(i, k.corner);
+                self.deliver(i, &mut k);
             }
         } else {
             let down = (m.at - k.spot).len() < 0.36 && m.vel.len() < 1.;
@@ -150,9 +236,11 @@ impl Play {
         self.end_kick = Some(k);
     }
 
-    fn deliver(&mut self, i: usize, corner: bool) {
+    fn deliver(&mut self, i: usize, k: &mut EndKick) {
+        let corner = k.corner;
         let m = self.men[i];
         let mut best = f32::NEG_INFINITY;
+        let mut chip = false;
         // With no runner, drive it across goal for a possible deflection.
         let mut aim = P2::new(dir(m.side) * (HALF_LENGTH - 1.), 0.);
         for (j, mate) in self.men.iter().enumerate() {
@@ -179,11 +267,26 @@ impl Play {
             if value > best {
                 best = value;
                 aim = at;
+                k.outlet = Some(j);
+                // Space beyond a blocked lane: float it over the first
+                // defender. The extra flight time lets the cover race back.
+                chip = !corner && (7. ..=18.).contains(&distance)
+                    && room > 2. && lane < 1.35 + m.skill;
             }
         }
         let length = (aim - self.ball).len();
-        let loft = length > if corner { 7. } else { 13. };
-        let speed = if loft { (length * 0.85 + 2.).clamp(8., 17.) } else { Self::pass_speed(length) };
+        let loft = chip || length > if corner { 7. } else { 13. };
+        let speed = if chip {
+            // Aim to land at the runner, allowing for air drag. A poor
+            // strike may drop early or sail over the waiting teammate.
+            let time = 1.15 + 0.032 * length;
+            k.chip_rise = 0.5 * G * (time + DT) + self.bell() * (1. - m.skill);
+            length / time * (1. + 0.06 * time)
+        } else if loft {
+            (length * 0.85 + 2.).clamp(8., 17.)
+        } else {
+            Self::pass_speed(length)
+        };
         let err = self.bell() * (0.03 + 0.1 * (1. - m.skill));
         self.wind_up(i, Strike::Pass, aim, speed, f32::from(loft), err, 10);
     }
@@ -238,5 +341,84 @@ mod tests {
         p.roll = P2::new(0., 7.);
         let (time, at) = p.meet(0);
         assert!(time >= 0.3 && at.z > 2.);
+    }
+
+    #[test]
+    fn reading_a_repeat_moves_the_marker_and_opens_a_run() {
+        let mut p = super::super::tests::squad(42, 5);
+        let i = (0..MOST).find(|&i| p.men[i].side == 0 && !p.keeper(i)
+            && p.outfield(i).0 == 0).unwrap();
+        for m in &mut p.men { m.skill = 0.4; m.dazed = 0; }
+        p.outlets[0][0] = i as u8 + 1;
+        assert!(p.read_outlet(0, 1.).is_none());
+        p.outlets[0][2] = i as u8 + 1;
+        p.ball = P2::new(-19., 4.);
+        p.start_end_kick(0, -1.);
+        let mut k = p.end_kick.unwrap();
+        let press = k.press.unwrap();
+        assert_eq!(press.runner, i);
+        let (cut, _) = p.end_plan(k, press.marker, 0);
+        let (cover, _) = p.end_plan(k, press.cover.unwrap(), 0);
+        assert!(cut.x < press.lane.x && cover.x > press.lane.x);
+        assert!(!p.in_box(cut, 0));
+        p.men[press.marker].at = cut;
+        k.placed = Some(p.tick);
+        assert_eq!(p.end_plan(k, i, 0).0, press.lane);
+        p.men[i].skill = 0.9;
+        assert!(p.end_plan(k, i, 0).0.x > press.lane.x + 3.);
+        p.leave(i);
+        assert!(p.end_kick.unwrap().press.is_none());
+        assert_eq!(p.outlets[0], [0; 3]);
+    }
+
+    #[test]
+    fn play_out_against_the_press() {
+        // Replay from the instant the ball went out. Return the intended
+        // receiver, first touch and maximum height after the strike.
+        fn outcome(mut p: Play) -> (Option<usize>, Option<usize>, f32) {
+            let mut peak = 0_f32;
+            let mut target = None;
+            let mut taker = p.end_kick.unwrap().taker;
+            for _ in 0..20*TICKS {
+                let k = p.end_kick;
+                p.step();
+                if let Some(k) = k {
+                    taker = k.taker;
+                    target = k.outlet;
+                } else if p.stage != Stage::Live {
+                    break;
+                } else if p.last != Some(taker as u8) {
+                    return (target, p.last.map(usize::from), peak);
+                } else {
+                    peak = peak.max(p.height);
+                }
+            }
+            (target, None, peak)
+        }
+        let mut over_the_top = 0;
+        let mut shifts = 0;
+        let mut attempts = 0;
+        for seed in 1..=4 {
+            let mut p = super::super::tests::islanders(seed * 104729 + 5, 5);
+            for _ in 0..10*MINUTE {
+                let new = p.end_kick.is_none();
+                p.step();
+                if new && let Some(press) = p.end_kick.and_then(|k| k.press) {
+                    let mut plain = p;
+                    plain.end_kick.as_mut().unwrap().press = None;
+                    plain.outlets = Default::default();
+                    let before = outcome(plain);
+                    let after = outcome(p);
+                    println!("{seed} {}: {press:?} {before:?} -> {after:?}", p.tick);
+                    if before.2 < 1. && after.2 > 2. && after.0 == after.1 && after.0.is_some() {
+                        over_the_top += 1;
+                    }
+                    attempts += 1;
+                    shifts += usize::from(before.0 != after.0);
+                }
+            }
+        }
+        assert!(over_the_top > 0);
+        assert!(shifts > 0 && shifts < attempts);
     }
 }
