@@ -547,10 +547,17 @@ impl Sim {
                 let (Some(i), Some(j)) = (who(down), who(by)) else { return };
                 game.knocks += 1;
                 let people = &self.s.data.people;
-                let line = format!(
-                    "{} and {} go for the same ball at Hill path and {} is sent sprawling.",
-                    people[j].name, people[i].name, people[i].name
-                );
+                let line = if game.side(down as usize) == game.side(by as usize) {
+                    format!(
+                        "{} runs straight into teammate {} at Hill path and goes sprawling.",
+                        people[i].name, people[j].name
+                    )
+                } else {
+                    format!(
+                        "{} and {} collide at Hill path and {} is sent sprawling.",
+                        people[j].name, people[i].name, people[i].name
+                    )
+                };
                 game.event = self.field_event(i, "knock", line, vec![game.event]);
             }
             _ => {}

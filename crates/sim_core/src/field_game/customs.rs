@@ -604,10 +604,14 @@ mod tests {
     fn a_first_is_a_chronicle_story() {
         let mut sim = Sim::new(7, VILLAGE);
         let mut stories = crate::stories::Stories::default();
+        let mut endings = Vec::new();
         let mut seen = 0;
         for minute in 1..=3 * 1440 {
             sim.advance(minute);
             for e in sim.s.events.iter().filter(|e| e.id > seen) {
+                if e.system == OFFER && e.kind == "rite born" {
+                    endings.push(e.detail.clone());
+                }
                 stories.observe(e);
             }
             seen = sim.s.events.back().map_or(seen, |e| e.id);
@@ -622,7 +626,10 @@ mod tests {
             });
         println!("{}\n{}", first.headline, first.story);
         assert!(first.story.contains("Nobody at Hill path has done that before."));
-        assert!(first.story.ends_with("last kick."), "the story ends with what the bodies did");
+        assert!(
+            endings.iter().any(|line| first.story.ends_with(line.as_str())),
+            "the story ends with what the bodies did: {endings:?}"
+        );
     }
 
     /// A season of evenings at Hill path, and what it came to do there.

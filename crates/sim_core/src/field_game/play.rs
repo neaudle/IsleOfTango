@@ -496,20 +496,10 @@ impl Play {
                     .or(self.last)
                     .is_some_and(|l| self.men[l as usize].side == m.side);
                 let anchor = self.anchor(i, ours, false);
-                let to = if ours {
-                    // Find room, and keep moving so a pass has somewhere to go.
-                    let drift = P2::new(
-                        d * 2. * (self.tick as f32 * 0.021 + i as f32 * 1.7).sin(),
-                        2.5 * (self.tick as f32 * 0.013 + i as f32 * 2.3).sin(),
-                    );
-                    let mut to = anchor + drift;
-                    if let Some((far, j)) = self.nearest_foe(to, m.side)
-                        && far < 4.5
-                    {
-                        to = to + (to - self.men[j].at).unit() * 2.5;
-                    }
-                    to
-                } else if self.covers(i, chasers[m.side as usize]) {
+                if ours {
+                    return self.support(i, anchor, chasers[m.side as usize]);
+                }
+                let to = if self.covers(i, chasers[m.side as usize]) {
                     // The last one back stays between the ball and the goal,
                     // and steps up to meet it when it comes close.
                     let out = self.ball - own_goal;
@@ -519,21 +509,96 @@ impl Play {
                         own_goal + out * 0.45
                     }
                 } else {
-                    // Pick up whoever is nearest this place, goal side of them.
-                    let mark = self
-                        .men
-                        .iter()
-                        .enumerate()
-                        .filter(|(j, o)| o.on && o.side != m.side && !self.keeper(*j))
-                        .min_by(|a, b| {
-                            (a.1.at - anchor).len().total_cmp(&(b.1.at - anchor).len())
-                        })
-                        .map(|(_, o)| o.at + (own_goal - o.at).unit() * 1.6);
-                    mark.map_or(anchor, |p| anchor.lerp(p, 0.5))
+                    self.mark(i, anchor, own_goal, chasers)
                 };
                 (to, (to - m.at).len() > 6.)
             }
         }
+    }
+
+    /// Leave the ball to the presser. Track runs into the channel
+    /// on our side, particularly when a cross would beat the cover.
+    fn mark(&self, i: usize, anchor: P2, goal: P2, chasers: [Option<usize>; 2]) -> P2 {
+        let side = self.men[i].side;
+        let mut best = f32::MAX;
+        let mut to = anchor;
+        for (j, o) in self.men.iter().enumerate() {
+            if !o.on || o.side == side || o.dazed > 0 || self.keeper(j)
+                || Some(j) == chasers[o.side as usize]
+            {
+                continue;
+            }
+            let ahead = o.at + o.vel * 0.45;
+            let depth = (ahead - goal).len();
+            let across = ahead.z * anchor.z < -3.;
+            let cost = (ahead - anchor).len() + depth * 0.55 + if across { 5. } else { 0. };
+            if cost < best {
+                best = cost;
+                let track = ahead + (goal - ahead).unit() * 0.95;
+                let danger = ((14. - depth) / 9.).clamp(0., 1.);
+                to = anchor.lerp(track, 0.55 + 0.4 * danger);
+            }
+        }
+        to
+    }
+
+    /// Read the next touch while the ball is travelling. The near wing
+    /// offers a way out, the far wing attacks the space behind the marker.
+    fn support(&self, i: usize, anchor: P2, receiver: Option<usize>) -> (P2, bool) {
+        let m = &self.men[i];
+        let d = dir(m.side);
+        let (rank, n) = self.outfield(i);
+        let next = receiver.map_or(self.ball, |j| self.meet(j).1);
+        let mut to = anchor;
+        let mut burst = false;
+        if n >= 3 && matches!(rank, 1 | 2) {
+            let wing = if rank == 1 { -1. } else { 1. };
+            let far_side = next.z * wing < -1.5;
+            let depth = next.x * d;
+            if far_side && depth > -7. && self.held.is_none() {
+                // Stay wide until the ball is high enough for a cross.
+                let cut = ((depth - 2.) / 7.).clamp(0., 1.);
+                to = P2::new(d * (depth + 10.).min(HALF_LENGTH - 3.), wing * (7. - cut * 4.4));
+                burst = true;
+            } else {
+                // Behind a teammate on the byline for a cutback.
+                to = P2::new(d * (depth + 5.).clamp(-6., 10.), wing * (HALF_WIDTH - 2.));
+            }
+        } else if n == 4 && rank == 3 && next.x * d < 3. {
+            // Come short inside the ball, drawing a marker off the back line.
+            to = P2::new(d * (next.x * d + 6.).max(-3.), next.z * 0.38);
+        }
+        if let Some((gap, j)) = self.nearest_foe(to, m.side)
+            && gap < 3.5
+        {
+            to = to + (to - self.men[j].at).unit() * (3.5 - gap);
+        }
+        to.x = to.x.clamp(-HALF_LENGTH + 1., HALF_LENGTH - 1.);
+        to.z = to.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.);
+        (to, burst || (to - m.at).len() > 6.)
+    }
+
+    /// Lead a run only as far as the runner is going. Allow for the
+    /// backswing and the ball slowing on grass before it reaches them.
+    fn pass_target(&self, j: usize) -> P2 {
+        let o = &self.men[j];
+        let run = o.target - o.at;
+        let pace = o.vel.dot(run.unit()).max(0.);
+        let mut aim = o.at;
+        for _ in 0..2 {
+            let distance = (aim - self.ball).len();
+            let speed = Self::pass_speed(distance);
+            let time = 5. * DT + 2. * distance / (speed + 5.);
+            aim = o.at + run.unit() * (pace * time).min(run.len()).min(7.);
+        }
+        P2::new(
+            aim.x.clamp(-HALF_LENGTH + 1., HALF_LENGTH - 1.),
+            aim.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
+        )
+    }
+
+    fn pass_speed(distance: f32) -> f32 {
+        (25. + 2. * TURF * distance).sqrt().min(17.)
     }
 
     /// Whether this is the outfielder nearest their own goal, the chaser aside.
@@ -653,12 +718,13 @@ impl Play {
             if j == i || !o.on || o.side != me.side || o.dazed > 0 {
                 continue;
             }
-            let gap = o.at - self.ball;
+            let aim = self.pass_target(j);
+            let gap = aim - self.ball;
             let l = gap.len();
-            if l < 3. || self.lane(self.ball, o.at, me.side) < 1. {
+            if l < 3. || self.lane(self.ball, aim, me.side) < 1. {
                 continue;
             }
-            let space = self.nearest_foe(o.at, me.side).map_or(5., |(f, _)| f.min(5.));
+            let space = self.nearest_foe(aim, me.side).map_or(5., |(f, _)| f.min(5.));
             let back = if self.keeper(j) { if press < 2. { 0.25 } else { 0.7 } } else { 0. };
             let q = 0.3 + 0.55 * gap.x * d / HALF_LENGTH + 0.4 * space / 5. - back
                 - if l > 20. { 0.4 } else { 0. }
@@ -731,14 +797,9 @@ impl Play {
                 self.wind_up(i, Strike::Shot, aim, speed, height, err, 8);
             }
             2 => {
-                let o = self.men[best.2];
-                let l = (o.at - self.ball).len();
-                let speed = (16. + 2. * TURF * l).sqrt().min(17.);
-                let lead = o.at + o.vel * (l / speed);
-                let aim = P2::new(
-                    lead.x.clamp(-HALF_LENGTH + 1., HALF_LENGTH - 1.),
-                    lead.z.clamp(-HALF_WIDTH + 1., HALF_WIDTH - 1.),
-                );
+                let aim = self.pass_target(best.2);
+                let l = (aim - self.ball).len();
+                let speed = Self::pass_speed(l);
                 let err = self.bell() * (0.03 + 0.1 * (1. - me.skill) + 0.03 * tired);
                 let loft = if l > 13. { 1. } else { 0. };
                 self.wind_up(i, Strike::Pass, aim, speed, loft, err, 5);
@@ -1005,9 +1066,12 @@ impl Play {
                 self.men[i].at = a.at - apart;
                 self.men[j].at = b.at + apart;
                 let closing = (a.vel - b.vel).dot(n);
-                // Teammates get in each other's way but do not clatter
-                // into one another going for the ball.
-                if closing < 5.2 || a.side == b.side || a.dazed > 0 || b.dazed > 0 || self.over {
+                // Teammates can usually pull out of a challenge, unless
+                // both have committed to crossing runs at speed.
+                let teammates = a.side == b.side;
+                if closing < 5.2 || a.dazed > 0 || b.dazed > 0 || self.over
+                    || (teammates && (self.kickabout || closing < 6.8 || !a.sprint || !b.sprint))
+                {
                     continue;
                 }
                 let holding = |k: usize| self.held == Some(k as u8);
@@ -1225,6 +1289,23 @@ mod tests {
         }
         play.kick_off(sides);
         play
+    }
+
+    #[test]
+    fn far_wing_breaks_inside_and_the_pass_stops_leading_at_the_post() {
+        let mut p = squad(5, 5);
+        p.ball = P2::new(10., -8.);
+        for m in &mut p.men {
+            m.at = P2::default();
+        }
+        let wing = (0..MOST).find(|&j| p.men[j].side == 0 && p.outfield(j) == (2, 4)).unwrap();
+        let (target, sprint) = p.support(wing, p.anchor(wing, true, false), None);
+        assert!(sprint && target.x > p.ball.x && (2.0..4.0).contains(&target.z));
+        let m = &mut p.men[wing];
+        m.at = target - P2::new(2., -1.);
+        m.target = target;
+        m.vel = (target - m.at).unit() * 5.;
+        assert!((p.pass_target(wing) - target).len() < 0.01);
     }
 
     #[derive(Default, Debug)]

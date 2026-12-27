@@ -603,7 +603,7 @@ mod tests {
     #[test]
     fn the_last_kick_is_a_real_shot_and_changes_no_score() {
         let mut ends = std::collections::BTreeMap::new();
-        for seed in 1..60 {
+        for seed in 1..=120 {
             let (play, rite) = after(Act::LastKick, 0b1111_1111, 0, seed);
             assert_eq!(rite.beat, Beat::Done);
             let before = after(Act::Tunnel, 0, 0, seed).0.score;
