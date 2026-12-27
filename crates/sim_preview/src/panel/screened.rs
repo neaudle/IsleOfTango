@@ -292,49 +292,108 @@ fn live_key(ui: &mut egui::Ui, show: &screening::Showing, feed: &Feed, order: &m
 pub(super) fn guide(
     ui: &mut egui::Ui, feed: &Feed, v: &mut View, watch: &mut observer::Watch, person: Option<usize>,
 ) {
-    type Guide = (Option<usize>, std::sync::Arc<Vec<sim_core::stories::Told>>);
+    use sim_core::stories::Told;
+    struct Guide {
+        current: Option<usize>,
+        returns: Vec<(usize, observer::watchlist::Row, Option<u64>)>,
+        films: Vec<Told>,
+    }
+    if let Some(who) = person {
+        watch.televised(feed, who);
+    }
     let id = ui.id().with("TV guide");
-    let menu = ui.menu_button("Replays", |ui| {
-        let (who, list) = ui.data_mut(|data| {
-            data.get_temp_mut_or_insert_with(id, || {
-                let list: Vec<_> = screening::films(&feed.view.tales, feed, None)
-                    .into_iter().cloned().collect();
-                (person, std::sync::Arc::new(list))
-            }).clone()
-        });
-        ui.set_max_width(375.);
-        if let Some(who) = who && let Some(p) = feed.data.people.get(who) {
-            if ui.key(format!("Stay live with {}", p.name)).clicked() {
-                watch.tune(v, feed, who);
-                ui.close();
-            }
-        }
-        if list.is_empty() {
-            ui.label("No films kept yet. Stories appear here as they finish.");
-            return;
-        }
-        egui::ScrollArea::vertical().max_height(285.).show(ui, |ui| {
-            for personal in [true, false] {
-                if personal && who.is_none() { continue; }
-                ui.colored_label(theme::LAMP, if personal { "With them" } else { "Around the island" });
-                let mut count = 0;
-                for t in list.iter().filter(|t| who.is_some_and(|w| t.involves(w)) == personal) {
-                    count += 1;
-                    ui.push_id((t.opening, t.category), |ui| {
-                        let line = format!("Day {}   {}", crate::chronicle::day_number(t.day), t.headline);
-                        if ui.button(line).on_hover_text("Watch this film while the island waits").clicked() {
-                            v.screen_subject = who.filter(|&w| t.involves(w));
-                            v.screen = Some(t.clone());
-                            ui.close();
-                        }
-                    });
+    let key = ui.key("TV guide").on_hover_text("Return to recent residents or watch a replay");
+    let tab = id.with("people");
+    let menu = egui::Popup::from_toggle_button_response(&key)
+        .layout(egui::Layout::top_down(egui::Align::Min))
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let guide = ui.data_mut(|data| {
+                data.get_temp_mut_or_insert_with(id, || std::sync::Arc::new(Guide {
+                    current: person,
+                    returns: watch.returns(feed, person),
+                    films: screening::films(&feed.view.tales, feed, None)
+                        .into_iter().cloned().collect(),
+                })).clone()
+            });
+            ui.set_width(388.);
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+            let replay = |v: &mut View, ui: &mut egui::Ui, t: &Told, who, label: &str| {
+                let day = crate::chronicle::day_number(t.day);
+                if ui.button(format!("{label} {day}   {}", t.headline))
+                    .on_hover_text("Watch this film while the island waits").clicked()
+                {
+                    v.screen_subject = who;
+                    v.screen = Some(t.clone());
+                    ui.close();
                 }
-                if count == 0 { ui.weak("No films yet"); }
-            }
+            };
+            let who = guide.current;
+            let mut people = ui.data(|d| d.get_temp::<bool>(tab)).unwrap_or(!guide.returns.is_empty());
+            ui.horizontal(|ui| {
+                if ui.latch(people, "Recent & pinned").clicked() { people = true; }
+                if ui.latch(!people, "Replays").clicked() { people = false; }
+            });
+            ui.data_mut(|d| d.insert_temp(tab, people));
+            let height = (ui.ctx().content_rect().height() * 0.42).min(290.);
+            // Keep the tabs under the pointer when one list is much shorter.
+            let scroll = egui::ScrollArea::vertical().id_salt((who, people))
+                .auto_shrink([false, false]).max_height(height).min_scrolled_height(height);
+            scroll.show(ui, |ui| {
+                if let Some(i) = who && let Some(p) = feed.data.people.get(i) {
+                    if ui.key(format!("Stay live with {}", p.name)).clicked() {
+                        watch.tune(v, feed, i);
+                        ui.close();
+                    }
+                }
+                if people {
+                    if guide.returns.is_empty() {
+                        ui.label("Change stories to come back to someone here, or pin a resident.");
+                    }
+                    for (i, row, last) in &guide.returns {
+                        ui.push_id(i, |ui| {
+                            if ui.key(format!("Live · {}", row.name)).clicked() {
+                                watch.tune(v, feed, *i);
+                                ui.close();
+                            }
+                            ui.label(&row.now);
+                            if let Some(t) = guide.films.iter().find(|t|
+                                last.is_some_and(|id| t.last > id) && t.involves(*i))
+                            {
+                                replay(v, ui, t, Some(*i), "Catch up · Day");
+                            } else if row.fresh {
+                                ui.colored_label(theme::LAMP, &row.change);
+                            }
+                        });
+                    }
+                    return;
+                }
+                if guide.films.is_empty() {
+                    ui.label("No films kept yet. Stories appear here as they finish.");
+                    return;
+                }
+                for personal in [true, false] {
+                    if personal && who.is_none() { continue; }
+                    let label = if personal {
+                        format!("Replays · {}", feed.data.people[who.unwrap()].name)
+                    } else {
+                        "Replays · Around the island".to_owned()
+                    };
+                    ui.colored_label(theme::LAMP, label);
+                    let mut count = 0;
+                    for t in guide.films.iter().filter(|t| who.is_some_and(|w| t.involves(w)) == personal) {
+                        count += 1;
+                        ui.push_id((t.opening, t.category), |ui| {
+                            replay(v, ui, t, who.filter(|_| personal), "Day");
+                        });
+                    }
+                    if count == 0 { ui.weak("No films yet"); }
+                }
+            });
         });
-    });
-    if menu.inner.is_none() {
-        ui.data_mut(|data| data.remove::<Guide>(id));
+    if menu.is_none() {
+        ui.data_mut(|data| data.remove::<bool>(tab));
+        ui.data_mut(|data| data.remove::<std::sync::Arc<Guide>>(id));
     }
 }
 
@@ -346,9 +405,14 @@ fn tv_guide_to_replay_and_back_to_a_live_resident() {
     let mut v = View::default();
     let mut player = Screening::default();
     let who = screening::films(&feed.view.tales, &feed, None)[0].people[0];
-    watch.tune(&mut v, &feed, who);
-    let name = feed.data.people[who].name.clone();
+    let earlier = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
+    watch.televised(&earlier, who);
+    let other = if who == 0 { 1 } else { 0 };
+    watch.tune(&mut v, &feed, other);
+
     let ctx = egui::Context::default();
+    theme::apply(&ctx);
+    let mut screenings = 0;
     let mut draw = |events| {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(800., 600.))),
@@ -356,11 +420,15 @@ fn tv_guide_to_replay_and_back_to_a_live_resident() {
         };
         ctx.run(input, |ctx| {
             if let Some(told) = v.screen.take() {
+                assert_eq!(v.screen_subject, Some(who));
                 assert!(player.start(told, &mut feed, &mut v, &mut watch, ctx.input(|i| i.time)));
+                assert_eq!(player.showing().unwrap().channel, who);
+                screenings += 1;
             }
             if player.showing().is_some() {
                 show(ctx, &mut player, &mut feed, &mut v, &mut watch, |_| None);
             } else {
+                let name = feed.data.people[v.selected].name.clone();
                 watch_strip(ctx, &name, "", &mut watch, &mut v, &feed);
             }
         }).shapes.into_iter().filter_map(|s| match s.shape {
@@ -368,7 +436,7 @@ fn tv_guide_to_replay_and_back_to_a_live_resident() {
             _ => None,
         }).collect::<Vec<_>>()
     };
-    for prefix in ["Replays", "Day ", "Live · "] {
+    for prefix in ["TV guide", "Catch up · Day", "Live · ", "TV guide", "Replays", "Day ", "Live · "] {
         draw(vec![]);
         let keys = draw(vec![]);
         let pos = keys.iter().find(|(key, _)| key.starts_with(prefix))
@@ -379,6 +447,7 @@ fn tv_guide_to_replay_and_back_to_a_live_resident() {
             }]);
         }
     }
+    assert_eq!(screenings, 2);
     assert!(player.showing().is_none() && feed.screened.is_none());
     assert!(v.follow && v.quiet_ui && !watch.auto);
     assert_eq!(v.selected, who);

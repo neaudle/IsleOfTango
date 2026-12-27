@@ -303,6 +303,12 @@ mod tests {
             labels
         };
         click(&feed, "Watch what happens");
+        // Long walks can outlast the real-time test budget. Use the player's
+        // skip control and still check the exact minute and words on arrival.
+        wait(&mut feed, |f| f.view.speed == 100 || current(f).is_some_and(|t| t.steps.len() > 1));
+        if feed.view.speed == 100 {
+            click(&feed, "Skip walk");
+        }
         wait(&mut feed, |f| current(f).is_some_and(|t| t.steps.len() > 1));
         assert_eq!(feed.view.minute, reference.state().clock.now);
         assert_eq!(feed.view.speed, 0);

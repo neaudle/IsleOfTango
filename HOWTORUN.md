@@ -9,7 +9,10 @@ cargo build --locked -p sim_preview
 cargo run --locked -p sim_preview -- 42
 ```
 
-The game opens on Tango TV. Choose **Replays** to see films featuring the resident on screen, followed by stories from elsewhere on the island. The island waits during a replay. Choose **Live** with a resident’s name to follow them in the present, or **Back** to return to your previous view. **Switch** picks another live story.
+The game opens on Tango TV. **Change story** picks another live story. Open **TV guide** to stay with the person on screen or return to someone you watched earlier.
+
+- **Recent & pinned** shows what people are doing now. It remembers the six most recent live subjects during this session, plus pinned residents. Choose **Catch up** to watch the latest available film with new events since you saw them, or **Live** to follow them now.
+- **Replays** lists films featuring the current resident first, then stories from around the island. The island waits during a replay. Choose **Live** with a resident’s name to follow them in the present, or **Back** to return to your previous view.
 
 Click Explore or tap and release WASD or an arrow key to reveal the controls. Use T to pause/resume, WASD to move, mouse wheel to zoom, C to switch between the free camera and the overhead map, Ctrl/Command+F to find a resident or place, and F12 to save a screenshot to `target/`. In the free camera Space rises and Ctrl sinks, holding the right mouse button looks around (L keeps the mouse looking without it), and Space never pauses. Escape lets go of whatever is followed or inspected; with nothing to let go of (and always in the free camera) it pauses and opens the quick menu, which also lists every control. For all controls and capture flags:
 
