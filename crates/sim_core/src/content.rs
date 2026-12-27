@@ -382,7 +382,8 @@ impl Chore {
     fn late() -> u64 {
         1320
     }
-    pub const KINDS: [&'static str; 22] = [
+    pub const KINDS: [&'static str; 23] = [
+        "ice-slide",
         "bench",
         "bench-call",
         "breaker",

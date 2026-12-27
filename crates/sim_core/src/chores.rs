@@ -835,6 +835,7 @@ impl Sim {
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
             crate::snow::DIG_KIND => result = self.settle_dig(i, here),
             crate::snow::FIGURE_KIND => result = self.settle_figure(i),
+            crate::ice::SLIDE_KIND => result = self.settle_slide(i, here),
             crate::cords::BENCH_KIND => result = self.settle_bench(i),
             crate::cords::CALL_KIND => result = self.settle_call(i, task.with),
             crate::cords::BREAKER_KIND => result = self.settle_breaker(i),

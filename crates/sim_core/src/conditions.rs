@@ -115,7 +115,7 @@ impl Sim {
     }
 
     /// Air temperature at the given elevation in metres above sea level.
-    fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
+    pub(crate) fn celsius_at(&self, t: Minute, elevation_m: f64) -> f64 {
         self.weather_at(t).celsius as f64 - LAPSE * elevation_m
     }
     pub fn precip_kind(&self, t: Minute, elevation_m: f64) -> Precip {

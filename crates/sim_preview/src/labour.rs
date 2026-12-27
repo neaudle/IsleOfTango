@@ -822,6 +822,10 @@ pub fn act(
         if let Some(tending) = crate::sweep::body(&feed, i) {
             return Some(tending);
         }
+        // Arms out on the ice, or down to the ash on it.
+        if let Some(sliding) = crate::ice::body(&feed, i) {
+            return Some(sliding);
+        }
         // A hand up for somebody met on the lane.
         if let Some(waving) = crate::passing::body(&feed, i) {
             return Some(waving);

@@ -164,6 +164,16 @@ impl Episode {
             Payload::Snatch { serial } => {
                 (4, crate::snatch::story_subject(frame, event, *serial).map(Subject::Resident))
             }
+            // Somebody on a slide, while the go is still being played.
+            Payload::Slide { serial }
+                if matches!(event.kind.as_str(), "pile-up" | "went down" | "off the end" | "had a go" | "furthest yet" | "slide ashed" | "found the slide") =>
+            {
+                let open = frame.slides.iter().any(|s| s.serial == *serial)
+                    && (frame.slide_goes.iter().any(|g| g.event == Some(event.id))
+                        || frame.slide_slips.iter().any(|s| s.event == event.id)
+                        || event.kind == "slide ashed");
+                (4, open.then_some(Subject::Resident(event.actor)))
+            }
             Payload::Sweep { serial } if event.kind == "tail caught" => {
                 let open = frame.sweeps.iter().any(|s| ongoing(*serial, s.serial, s.event, s.closed));
                 (4, open.then_some(Subject::Resident(event.peer.unwrap_or(event.actor))))
@@ -1256,6 +1266,11 @@ impl Director {
         }
         if matches!(episode.event.payload, Payload::Snatch { .. })
             && let Some(doing) = crate::snatch::caption(feed, episode.event.actor)
+        {
+            return Some((doing, subject.to_owned()));
+        }
+        if matches!(episode.event.payload, Payload::Slide { .. })
+            && let Some(doing) = crate::ice::caption(feed, episode.event.actor)
         {
             return Some((doing, subject.to_owned()));
         }

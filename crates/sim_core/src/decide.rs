@@ -225,6 +225,7 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &Mending,
     &leisure::SchoolYard,
     &leisure::SnowPlay,
+    &leisure::IceSlide,
     &leisure::BreakerReset,
     &leisure::BenchCall,
 ];
