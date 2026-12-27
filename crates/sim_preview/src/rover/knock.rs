@@ -202,6 +202,21 @@ impl Rover {
         }
     }
 
+    /// Through a boarded wall (`mend`): the boards take half its way off,
+    /// the body rocks, and what a wall would have cost it is still owed.
+    pub(super) fn breach_blow(&mut self, feed: &Feed, way: Vec3) {
+        let hit = self.speed.abs();
+        let h = self.handling(feed);
+        if hit > SPILL * h.spill {
+            self.drop_load(feed, -way);
+        }
+        self.shake(-way, hit * 1.6);
+        if hit > WALL_DENT * 1.15 * h.dent {
+            self.dent(feed, self.pos + way);
+        }
+        self.speed *= 0.5;
+    }
+
     /// Everything the bot can touch, once a frame while it is driving.
     pub(super) fn contact(&mut self, feed: &Feed, dt: f32) {
         let b = &mut self.bumps;

@@ -12,6 +12,9 @@ impl Rover {
         if let Some(text) = self.gear_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.mend_instruction(feed) {
+            return text;
+        }
         if let Some(text) = self.knock_instruction(feed) {
             return text;
         }
@@ -99,14 +102,17 @@ impl Rover {
         feed: &Feed,
         project: impl Fn(Vec3) -> Option<egui::Pos2>,
     ) {
-        let pad = self.target(feed);
+        let owed = self.mend_title(feed).filter(|_| self.spill.is_none());
+        let pad = owed.as_ref().map_or(self.target(feed), |(_, at)| *at);
         let delta = pad - self.pos;
         let distance = delta.length();
         let local = Quat::from_rotation_y(-self.yaw) * delta;
         let angle = local.x.atan2(-local.z).to_degrees();
         let stop = feed.view.salt_stops[self.stop];
         let shop = &feed.data.rooms[stop.station].name;
-        let title = if self.spill.is_some() {
+        let title = if let Some((title, _)) = owed {
+            title
+        } else if self.spill.is_some() {
             "Dropped bag".to_string()
         } else if let Some(title) = self.find_title(feed) {
             title

@@ -138,6 +138,8 @@ impl Rover {
                 free = free.min(at - 0.2);
             }
         }
+        // A yard shed is in the way too, and inside one the eye stays in.
+        free = free.min(crate::shed::room_along(from, dir, want));
         free.max(NEAR)
     }
 

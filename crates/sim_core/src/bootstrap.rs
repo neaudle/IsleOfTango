@@ -659,6 +659,7 @@ impl Sim {
                 rover_knocks: Vec::new(),
                 rover_bell: None,
                 rover_dents: 0,
+                rover_holes: Vec::new(),
                 rover_mends: 0,
                 rover_bench: None,
                 rover_grounded: None,

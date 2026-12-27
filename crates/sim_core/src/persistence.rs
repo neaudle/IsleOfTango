@@ -66,6 +66,7 @@ impl Sim {
             return Err("invalid rover knock history".into());
         }
         s.validate_town_bots()?;
+        Sim::validate_rover_sheds(&s)?;
         s.validate_rover_shift()?;
         let kit = &s.rover_kit;
         if kit.charge > crate::CELL * 2

@@ -1325,6 +1325,9 @@ pub struct State {
     pub rover_bell: Option<crate::Bell>,
     #[serde(default)]
     pub rover_dents: u8,
+    /// Holes the bot has left in people's sheds (`bot_shed.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rover_holes: Vec<crate::Hole>,
     /// How many times the depot has patched the bot up.
     #[serde(default)]
     pub rover_mends: u32,

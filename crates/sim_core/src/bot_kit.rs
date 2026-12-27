@@ -358,11 +358,20 @@ impl Sim {
         if self.active_resident(who).is_none_or(|p| p.machine.is_some() || p.born_at.is_some()) {
             return 0;
         }
+        // A household the bot has wronged and not put right keeps its money.
+        if self.rover_shunned(who) {
+            return 0;
+        }
         let amount = wanted.min(self.get(who).money);
         if amount == 0 {
             return 0;
         }
         self.edit(who).money -= amount;
+        // Boards owed for come out first (`bot_shed`).
+        let amount = self.shed_debt(amount);
+        if amount == 0 {
+            return 0;
+        }
         let now = self.s.clock.now;
         let kit = &mut self.s.rover_kit;
         kit.tips += amount;

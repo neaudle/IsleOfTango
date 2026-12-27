@@ -78,6 +78,8 @@ mod bot_finds;
 pub use bot_finds::{Finds, Haul, Hearsay, HOP};
 mod bot_jump;
 pub use bot_jump::{Jump, Landing};
+mod bot_shed;
+pub use bot_shed::{BOARD, BOARDS, Blame, HOLE_HIGH, HOLE_WIDE, Hole, Mend, Plank};
 mod bot_looks;
 pub use bot_looks::{Cleaned, FILTH, Fond, Grime, Keepsake, Earned, Looks, keepsake_name};
 mod bot_shift;
@@ -437,6 +439,7 @@ impl Sim {
             self.update_rover_bench();
             self.update_rover_kit();
             self.update_rover_looks();
+            self.update_rover_sheds();
             self.update_town_bots();
             self.update_rover_shift();
             self.update_cords();

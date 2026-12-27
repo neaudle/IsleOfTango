@@ -44,6 +44,9 @@ pub struct Piece {
     pub wall: bool,
     /// Stands in the yard: `at.y` is measured from the ground under it.
     pub ground: bool,
+    /// The boarded body of the yard shed, which `shed` builds wall by
+    /// wall so that a wall can be broken.
+    pub shed: bool,
 }
 
 /// How the door is sheltered.
@@ -164,6 +167,7 @@ impl Kit<'_> {
             roof: self.roof,
             wall: self.wall,
             ground: self.ground,
+            shed: false,
         });
     }
     fn cube(&mut self, color: u32, at: [f32; 3], size: [f32; 3]) {
@@ -810,9 +814,10 @@ pub fn plan(lot: &Lot, claim: &mut dyn FnMut(Vec2, f32, bool) -> bool) -> (Vec<P
 fn shed(kit: &mut Kit, t: u32, lot: &Lot) {
     let c = pick(t, 2, &[DRIFT, DRIFT, 0x7f2a26, 0x2d7a52, 0xe0ac33, lot.paint]);
     let finish = if c == DRIFT { Finish::Batten } else { Finish::Lapped };
-    let (across, deep, low, high) = (4.8, 3.6, 2.3, 3.1);
+    let (across, deep, low, high) = (crate::shed::ACROSS, crate::shed::DEEP, crate::shed::LOW, 3.1);
     kit.clad(Some((finish, 0.75)));
     kit.cube(c, [0., low / 2., 0.], [across, low, deep]);
+    kit.out.last_mut().unwrap().shed = true;
     kit.put(
         Shape::Wedge,
         c,

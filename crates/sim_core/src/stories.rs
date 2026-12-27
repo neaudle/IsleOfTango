@@ -441,6 +441,25 @@ impl Stories {
             // The longest jump anyone has seen the delivery bot land is a
             // story by itself (`bot_jump.rs`).
             Payload::Bot if e.kind == "saw the bot jump" => e.id,
+            // A hole in a shed is one story, from the crash to whoever
+            // boards it up (`bot_shed.rs`).
+            Payload::Bot if e.kind == "bot went through a wall" => e.id,
+            Payload::Bot
+                if matches!(
+                    e.kind.as_str(),
+                    "found the hole in the shed"
+                        | "asked the bot to make it right"
+                        | "told the bot who did it"
+                        | "bot owned up"
+                        | "bot would not mend the wall"
+                        | "bot agreed to mend the wall"
+                        | "mended the wall together"
+                        | "mended the wall alone"
+                ) =>
+            {
+                let Some(&root) = e.parents.iter().find(|id| self.threads.contains_key(id)) else { return };
+                root
+            }
             Payload::Bot if e.kind == "decorated the bot" => {
                 match e.parents.iter().find(|id| self.threads.contains_key(id)) {
                     Some(&rescue) => rescue,
@@ -1615,6 +1634,45 @@ impl Stories {
                     };
                     outcome = 5;
                     ("The bots", 5, headline, first.detail.clone())
+                }
+                // The delivery bot went through somebody's shed.
+                _ if matches!(first.payload, Payload::Bot) && first.kind == "bot went through a wall" => {
+                    let has = |kind: &str| chain.iter().find(|e| e.kind == kind);
+                    let owner = chain
+                        .iter()
+                        .find(|e| e.kind == "found the hole in the shed")
+                        .map(|e| name(e.actor).split(' ').next().unwrap_or_default().to_string());
+                    let whose = owner.clone().map_or_else(|| "a shed".to_string(), |o| format!("{o}’s shed"));
+                    let (rank, headline) = if has("mended the wall together").is_some() {
+                        (7, format!("The delivery bot went through {whose}, then held the boards to mend it"))
+                    } else if has("bot would not mend the wall").is_some() {
+                        (5, format!("The delivery bot went through {whose} and would not make it right"))
+                    } else if has("bot owned up").is_some() {
+                        (6, format!("The delivery bot owned up to the hole in {whose}"))
+                    } else if let Some(alone) = has("mended the wall alone") {
+                        let o = owner.clone().unwrap_or_default();
+                        if alone.detail.contains("never been up that lane") || alone.detail.contains("the wind") {
+                            (5, format!("{o} boarded up the shed and blamed the wrong one"))
+                        } else {
+                            (4, format!("{o} boarded up the hole the delivery bot left"))
+                        }
+                    } else if has("bot agreed to mend the wall").is_some() {
+                        (4, format!("The delivery bot has promised to mend {whose}"))
+                    } else if owner.is_some() {
+                        (3, format!("There is a hole in {whose} the size of a delivery bot"))
+                    } else {
+                        (2, "There is a hole in a shed wall, and nobody has seen it yet".to_string())
+                    };
+                    let mut story = String::new();
+                    for (k, e) in chain.iter().enumerate() {
+                        write!(story, "{}{}", if k > 0 { " " } else { "" }, e.detail).unwrap();
+                        if let Some(l) = e.said.first() {
+                            let who = name(l.who).split(' ').next().unwrap_or_default();
+                            write!(story, " {who} said, “{}”", l.text).unwrap();
+                        }
+                    }
+                    outcome = rank;
+                    ("The bots", rank, headline, story)
                 }
                 // One of the island's own bots, stuck and helped on its way.
                 _ if matches!(first.payload, Payload::Bot) => {
