@@ -95,7 +95,7 @@ pub fn plugin(app: &mut App) {
 }
 
 pub fn tape_visible(play: &Play) -> bool {
-    !play.hide_hud && play.panel == Panel::None && play.cam != crate::CamMode::Tv
+    !play.hide_hud && play.panel == Panel::None && matches!(play.cam, crate::CamMode::Chase | crate::CamMode::Mount)
         && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused && play.assist.is_none()
 }
 

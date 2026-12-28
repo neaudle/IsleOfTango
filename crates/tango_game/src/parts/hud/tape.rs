@@ -47,13 +47,16 @@ enum Bit {
 use Bit::{Key, Word};
 
 impl Strip {
-    fn bits(self, chase: bool) -> &'static [Bit] {
+    fn bits(self, chase: bool, arm: bool) -> &'static [Bit] {
         match self {
-            Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Drive if arm => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("ESC"), Word("ALL KEYS")],
             Strip::Bite => &[Word("STUCK?"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Haul => &[Key("F"), Word("HAUL IN"), Key("R"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
             Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
             Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("R"), Key("F"), Word("BOOM"), Key("Z"), Key("X"), Word("TURN")],
+            Strip::Grab if !arm && chase => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
+            Strip::Grab if !arm => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
             Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
             Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
             Strip::Sign => &[Key("E"), Key("G"), Word("SHOW A SIGN")],
@@ -207,15 +210,20 @@ const GAP: f32 = 7.0;
 
 pub(super) fn tape(ctx: &egui::Context, play: &Play) {
     let t = &play.tape;
-    if !t.any() {
+    if !t.any() && !play.mouse_arm {
         return;
     }
     egui::Area::new(egui::Id::new("tape")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).interactable(false).show(ctx, |ui| {
         // Keep the anchor stationary even as strips peel off or overlap.
-        let rows = ROOM as f32;
+        let rows = ROOM as f32 + 1.0;
         let (rect, _) = ui.allocate_exact_size(V2::new(430.0, rows * (HEIGHT + GAP) - GAP), egui::Sense::hover());
         let p = ui.painter();
         let mut bottom = rect.bottom();
+        if play.mouse_arm {
+            draw(p, Pos2::new(rect.right(), bottom - HEIGHT * 0.5),
+                &[Key("MOUSE"), Word("ARM"), Key("1"), Word("LOOK")], 1.0, ROOM);
+            bottom -= HEIGHT + GAP;
+        }
         for (k, strip) in STRIPS.into_iter().enumerate() {
             let stuck = t.stuck[k];
             if stuck <= 0.0 {
@@ -223,7 +231,7 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
             }
             // Smoothed, so a strip slides in from the edge and settles.
             let ease = stuck * stuck * (3.0 - 2.0 * stuck);
-            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), strip.bits(play.cam == crate::CamMode::Chase && play.assist.is_none()), ease, k);
+            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), strip.bits(play.cam == crate::CamMode::Chase, play.mouse_arm), ease, k);
             bottom -= (HEIGHT + GAP) * ease;
         }
     });

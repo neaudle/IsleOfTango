@@ -112,7 +112,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     paint.galley(bubble.min, text, colour);
     egui::Area::new(egui::Id::new("assist")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
-            ui.label(RichText::new("ALT orbit    Q manual crane").font(mono(14.0)).color(GLOW));
+            ui.label(RichText::new("ALT orbit    Q exit aim").font(mono(14.0)).color(GLOW));
         });
     });
 }

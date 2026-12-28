@@ -32,8 +32,9 @@ Driving:
 
 The arm:
   Middle click           toggle claw view in chase camera
-  Q                      toggle pointer assist / manual crane
-  Mouse                  swing the arm left and right, raise and lower it
+  Q                      toggle pointer assist
+  1                      switch mouse between looking and moving the arm
+  Mouse                  look around by default, point in assist
   R / F                  run the boom out / draw it in
   Z / X                  turn the claw left / right
   Left click             close the claw on whatever it is around
@@ -50,7 +51,7 @@ Looking:
   N                      Tango TV: a live camera on whatever the islanders are up to
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
-  Alt (hold) + mouse     look around the rover; mouse wheel zooms
+  Alt (hold) + mouse     hold viewing angle; wheel zooms
   M                      map (pin, GPS) / Shift+M minimap
   L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu

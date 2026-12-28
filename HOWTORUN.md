@@ -27,9 +27,10 @@ Add `--offline` on machines that build from vendored crates.
 | Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
 | U | at a charging post: take the spanners down and change the rover's setup |
-| Q | switch between manual crane and pointer assist |
+| Q | toggle pointer assist |
 | Middle click | toggle a close view of the claw in chase camera |
-| Mouse | swing and lift the arm, or point in assist |
+| 1 | switch mouse motion between looking and moving the arm |
+| Mouse | look around by default, point in assist |
 | R / F | run the boom out / in |
 | Z / X | turn the claw left / right in either arm mode |
 | Left click / right click | close the claw on what it touches / let go |
@@ -61,9 +62,9 @@ In chase view, middle click to look down over the claw while parked.
 Middle click again or drive away to return to your driving angle.
 Each view remembers its own zoom and orbit.
 
-In chase view, hold Alt and drag to watch the wheels from the side or
-look behind while reversing. Keep Alt held to stay at that angle. Release
-it while driving to ease back behind the rover. When you park for a
+In chase view, move the mouse to watch the wheels or look behind while
+reversing. While driving, the view starts easing back after 1.6 seconds
+without mouse input. Hold Alt to keep the angle or look while using the arm. When you park for a
 handoff, the camera eases aside if the rover and visitor line up. Use Alt
 to take over the view for the rest of that stop. The camera moves in and
 up beside walls and pulls back out when there is room again.
@@ -83,9 +84,9 @@ ground or a stall. It pours off near the limiter and comes off as steam
 when the rover is wet from rain or a ford. Ease off or park and watch it
 thin out as the drive cools. The depot's cooler shows the same.
 
-Press V to drive through the lens on the right side of the nose. Hold Alt
-and move the mouse to look to either side or up at a neighbor. Scroll while
-holding Alt to zoom in. Release Alt to return to the road. J cycles from
+Press V to drive through the lens on the right side of the nose. Move
+the mouse to look to either side or up at a neighbor. Scroll
+to zoom in. Tap Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
 
@@ -270,7 +271,7 @@ across the short side. You can also turn a load above the rack before
 releasing it. Left-click to take it, move over the rack, ground or
 jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
-again for manual control, including R and F.
+again to return to the previous mouse setting. Press 1 to switch it.
 
 With a load in the claw, point at the part of the rack you want to use.
 The outline shows where the load should land. Aim near the middle to
