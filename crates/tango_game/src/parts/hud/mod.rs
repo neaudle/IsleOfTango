@@ -174,7 +174,7 @@ fn draw(
     map.print(&play.game.world);
     map.printed(ctx, false);
     match play.panel {
-        Panel::Log => log_panel(ctx, &play),
+        Panel::Log => log_panel(ctx, &mut play),
         Panel::Menu => menu_panel(ctx, &mut play),
         Panel::None if !mini => {}
         Panel::Map | Panel::None => {

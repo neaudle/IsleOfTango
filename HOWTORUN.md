@@ -45,7 +45,7 @@ Add `--offline` on machines that build from vendored crates.
 | Alt (hold) + mouse, wheel | look around the rover, zoom |
 | M | planning map, pins and GPS |
 | Shift + M | show or hide the minimap |
-| L | logbook of places found |
+| L | scroll through the logbook and pin a destination on the map |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
 
