@@ -1,4 +1,6 @@
-//! Show the next action and mark the pad only on final approach.
+//! While driving the road is left clear: a bearing and a distance at the top
+//! edge, a line only when something can be done here, and the pad marked on
+//! final approach. M brings up the errand, who it is for and the board.
 use super::*;
 use crate::theme;
 use egui::{Align2, FontId, Stroke, pos2, vec2};
@@ -114,10 +116,7 @@ impl Rover {
         {
             return "Slow down · Space to brake".into();
         }
-        if !self.overview && speed > 1.5 {
-            return String::new();
-        }
-        if self.overview { "Gold circle: your stop   ·   M closes the map" } else { "Follow the arrow to the gold circle" }.into()
+        String::new()
     }
 
     pub(super) fn guide(
@@ -159,14 +158,15 @@ impl Rover {
         let p = ctx
             .layer_painter(egui::LayerId::background())
             .with_clip_rect(area);
+        let look = self.overview;
         let text = p.layout(
-            format!("{title}   {distance:.0} m"),
-            FontId::proportional(16.),
+            if look { format!("{title}   {distance:.0} m") } else { format!("{distance:.0} m") },
+            FontId::proportional(if look { 16. } else { 14. }),
             theme::BRIGHT,
             area.width() - 64.,
         );
-        // Who it is for and what it means to them.
-        let why = if !self.overview && self.velocity().length_squared() > 1.5 * 1.5 {
+        // Who it is for and what it means to them, when asked.
+        let why = if !look {
             None
         } else if let Some((bot, _)) = rescue {
             crate::town_bots::cargo(feed, bot)
@@ -176,11 +176,11 @@ impl Rover {
             p.layout(why, FontId::proportional(14.5), theme::FADED, (area.width() - 28.).min(620.))
         });
         let why_size = why.as_ref().map_or(egui::Vec2::ZERO, |w| w.size() + vec2(0., 5.));
-        let forecast = if self.overview { None } else { self.runout(feed) };
+        let forecast = if look { None } else { self.runout(feed) };
         let alert = forecast.as_ref().and_then(braking::Runout::alert);
         let ink = forecast.as_ref().filter(|_| alert.is_some()).map_or(theme::LAMP, braking::Runout::ink);
         let instruction = alert.unwrap_or_else(|| match rescue {
-            Some(_) if distance > 12. => "Follow the arrow to the stranded bot".into(),
+            Some(_) if distance > 12. => String::new(),
             Some(_) => "Line up with the marks · push steadily".into(),
             None => self.instruction(feed, distance, angle, forecast.as_ref()),
         });
@@ -196,7 +196,7 @@ impl Rover {
             text.size().y + action_size.y + why_size.y + 17.,
         );
         let card = Align2::CENTER_TOP.anchor_size(area.center_top(), size);
-        p.rect_filled(card, 10., theme::NIGHT);
+        p.rect_filled(card, 10., theme::NIGHT.gamma_multiply(if look || action.is_some() { 1. } else { 0.6 }));
         let line = |width, y| pos2(card.center().x - width / 2., card.top() + y);
         let below = 10. + text.size().y + action_size.y;
         if let Some(action) = action {
@@ -205,7 +205,7 @@ impl Rover {
         if let Some(why) = why {
             p.galley(line(why.size().x, below), why, theme::FADED);
         }
-        // An arrow beside the title: which way the stop lies from the nose.
+        // An arrow beside the distance: which way the stop lies from the nose.
         let heading = line(text.size().x + 30., 6.);
         let hub = heading + vec2(10., text.size().y / 2.);
         let turn = angle.to_radians();
@@ -225,17 +225,17 @@ impl Rover {
 
         let mut free = area;
         free.min.y = card.bottom() + 8.;
-        let chart = self.chart(&p, feed, free);
-        // The board takes the right edge, clear of the plan and the road ahead.
-        let _ = chart;
-        self.board(ctx, feed, pos2(area.right() - 278., area.top()), area.height());
+        // The board is looked up, not left standing over the road.
+        if look || self.gear.shop {
+            self.board(ctx, feed, pos2(area.right() - 278., area.top()), area.height());
+        }
         if distance > 12. || rescue.is_some() {
             return;
         }
         let Some(tip) = project(pad + Vec3::Y * 0.52) else {
             return;
         };
-        if !free.shrink(16.).contains(tip) || chart.expand(16.).contains(tip) {
+        if !free.shrink(16.).contains(tip) {
             return;
         }
         let dir = vec2(0., 1.);
@@ -264,7 +264,9 @@ pub(super) fn check_hud(r: &Rover, feed: &Feed, expected: &str) {
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024., 640.));
     for projected in [Some(screen.center()), None] {
-        let output = ctx.run(
+        // The board is an egui area: it sizes itself on one pass and is
+        // drawn on the next.
+        let run = || ctx.run(
             egui::RawInput {
                 screen_rect: Some(screen),
                 ..default()
@@ -273,6 +275,8 @@ pub(super) fn check_hud(r: &Rover, feed: &Feed, expected: &str) {
                 hud(ctx, feed, r, |_| projected);
             },
         );
+        run();
+        let output = run();
         assert!(
             output.shapes.iter().any(|s| match &s.shape {
                 egui::Shape::Text(t) =>
@@ -291,47 +295,11 @@ pub(super) fn check_hud(r: &Rover, feed: &Feed, expected: &str) {
             has_pin,
             projected.is_some() && r.pos.distance(r.target(feed)) <= 12. && !r.overview
         );
-        let mut labels = vec![if r.overview {
-            "M  Close"
-        } else {
-            "M  All stops"
-        }];
-        if r.overview {
-            labels.push("Depot");
-            for s in &feed.view.salt_stops {
-                labels.push(&feed.data.rooms[s.station].name);
-            }
-        }
-        if r.spill.is_some() {
-            labels.push("Bag");
-        } else if !feed.view.rover_loaded {
-            labels.push("Depot");
-        }
-        let (clip, circle) = output
-            .shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Circle(c) if c.radius == 9. && c.stroke.color == theme::LAMP => {
-                    Some((s.clip_rect, c.center))
-                }
-                _ => None,
-            })
-            .expect("gold stop");
-        assert!(clip.shrink(10.).contains(circle));
-        if !r.overview && feed.view.rover_loaded && r.spill.is_none() {
-            let shop = dock(feed, feed.view.salt_stops[r.stop].station);
-            let delta = (shop - r.pos).xz();
-            let scale = (clip.width() - 38.) / delta.abs().max_element().max(48.);
-            let expected = clip.center() + vec2(delta.x, delta.y) * scale * 0.5;
-            assert!(expected.distance(circle) < 0.1);
-        }
-        for label in labels {
-            assert!(
-                output.shapes.iter().any(|s| matches!(&s.shape,
-                egui::Shape::Text(t) if t.galley.text() == label
-                && s.clip_rect.contains_rect(t.visual_bounding_rect()))),
-                "missing {label}"
-            );
-        }
+        // The board and the errand's name are there when asked for and
+        // gone when not.
+        let has = |needle: &str| output.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text().contains(needle)));
+        assert_eq!(has("Who needs something"), r.overview && !r.gear.shop);
+        assert!(!has("All stops") && !has("Follow the arrow"));
     }
 }

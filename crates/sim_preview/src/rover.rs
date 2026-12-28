@@ -20,7 +20,6 @@ mod lead;
 mod body;
 mod calls;
 mod camera;
-mod chart;
 mod console;
 mod direct;
 mod finds;
@@ -679,9 +678,6 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
     r.thanks_float(ctx, feed, &project);
     if charging {
         let area = ctx.available_rect().shrink(10.);
-        if r.overview {
-            r.chart(&ctx.layer_painter(egui::LayerId::background()), feed, area);
-        }
         if r.gear.shop {
             r.board(ctx, feed, egui::pos2(area.right() - 278., area.top()), area.height());
         }
@@ -1668,14 +1664,15 @@ fn drive_route(manual: bool) {
         feed.view.salt_stops[rover.stop].available + 1,
         initial.available
     );
-    guide::check_hud(&rover, &feed, "Deliver salt to");
+    // The road is clear until the errand is asked for.
+    guide::check_hud(&rover, &feed, " m");
     drive(&mut rover, &feed, Some(KeyM));
     assert!(rover.overview);
     guide::check_hud(&rover, &feed, "Deliver salt to");
     drive(&mut rover, &feed, Some(KeyM));
     for _ in &feed.view.salt_stops {
         drive(&mut rover, &feed, Some(Tab));
-        guide::check_hud(&rover, &feed, "Deliver salt to");
+        guide::check_hud(&rover, &feed, " m");
     }
     // Hit a wall at speed, recover the very same bag, then finish the run.
     let mut crash = Rover::default();

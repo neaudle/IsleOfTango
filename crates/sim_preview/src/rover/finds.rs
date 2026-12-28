@@ -175,14 +175,6 @@ impl Rover {
         self.find_spot(feed, self.finds.seek?)
     }
 
-    /// A way the wheels will hold between the depot and the wreck in hand.
-    pub(super) fn find_way(&self, feed: &Feed) -> &'static [Vec3] {
-        match self.find_aboard(feed).or(self.finds.seek) {
-            Some(fit) if !feed.view.rover_finds.hauled(fit) => wrecks::way(feed, fit),
-            _ => &[],
-        }
-    }
-
     /// The driver chose a part off the board.
     pub(super) fn find_pick(&mut self, feed: &Feed, fit: Fit) {
         if !feed.view.rover_finds.hauled(fit) {

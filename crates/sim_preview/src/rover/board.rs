@@ -390,6 +390,7 @@ impl Rover {
         self.gear_step(feed, &keys, 0.);
         let (bot, _) = self.rescue(feed).expect("first job offers a detour");
         assert_eq!(self.target(feed), pad, "detour must not redirect a load");
+        self.overview = true;
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1280., 720.));
         let output = ctx.run(egui::RawInput { screen_rect: Some(screen), ..default() }, |ctx| {
@@ -422,7 +423,8 @@ fn board() {
     let other = (rover.stop + 1) % feed.view.salt_stops.len();
     press(&mut rover, &feed, Some([Digit1, Digit2][other]));
     assert_eq!(rover.stop, other);
-    // A click on a row does what its number does.
+    // The board is looked up with M. A click on a row does what its number does.
+    press(&mut rover, &feed, Some(KeyM));
     let ctx = egui::Context::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024., 700.));
     let run = |r: &Rover, events: Vec<egui::Event>| {
@@ -451,6 +453,7 @@ fn board() {
     run(&rover, vec![button(false)]);
     press(&mut rover, &feed, None);
     assert_eq!(rover.stop, 1 - other, "the click chose the job");
+    press(&mut rover, &feed, Some(KeyM));
     // Parked where it loaded, the board turns over to the depot.
     assert!(rover.at_bay());
     press(&mut rover, &feed, Some(KeyP));
@@ -477,15 +480,11 @@ fn board() {
     wait(&mut feed, &|f| f.view.rover_kit.plugged);
     let text = plate::shown(&rover, &feed);
     assert!(text.contains("Depot") && text.contains("85%") && text.contains("Unplug"), "{text}");
-    for hidden in ["Salt for", "Rewound motor", "Brake", "Time is passing", "M  All stops"] {
+    for hidden in ["Salt for", "Rewound motor", "Brake", "Time is passing"] {
         assert!(!text.contains(hidden), "{text}");
     }
     press(&mut rover, &feed, Some([Digit1, Digit2][other]));
     assert_eq!(rover.stop, 1 - other, "hidden jobs must not redirect the rover");
-    press(&mut rover, &feed, Some(KeyM));
-    let map = plate::shown(&rover, &feed);
-    assert!(map.contains("M  Close") && map.contains("Unplug"), "{map}");
-    press(&mut rover, &feed, Some(KeyM));
     press(&mut rover, &feed, Some(KeyH));
     assert!(plate::shown(&rover, &feed).contains("Salt for"));
     press(&mut rover, &feed, Some(KeyH));
@@ -494,7 +493,7 @@ fn board() {
     press(&mut rover, &feed, Some(KeyC));
     wait(&mut feed, &|f| !f.view.rover_kit.plugged);
     let text = plate::shown(&rover, &feed);
-    assert!(text.contains("M  All stops") && !text.contains("Unplug"), "{text}");
+    assert!(!text.contains("Unplug"), "{text}");
     // Driving off leaves the board for the jobs again.
     rover.pos += Vec3::X * 30.;
     press(&mut rover, &feed, None);

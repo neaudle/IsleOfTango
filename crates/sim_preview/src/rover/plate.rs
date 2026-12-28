@@ -443,15 +443,6 @@ impl Rover {
         })
     }
 
-    pub(super) fn plate_label(&self, feed: &Feed) -> Option<String> {
-        let job = self.plate.job?;
-        Some(if feed.view.rover_meal.is_some() {
-            feed.data.people[job.who].name.clone()
-        } else {
-            feed.data.rooms[job.pot.room].name.clone()
-        })
-    }
-
     /// The bottom bar: who has missed a meal, and the errand in hand.
     pub(super) fn plate_rows(&self, ui: &mut egui::Ui, feed: &Feed) {
         let f = &feed.view;
@@ -524,7 +515,11 @@ fn plate_run() {
     let job = rover.plate.job.expect("Tab reaches the plate run");
     let pot = *feed.view.open_pots.iter().find(|p| p.serial == job.pot.serial).unwrap();
     let name = feed.data.people[job.who].name.clone();
+    // The errand is named when it is asked for, and not over the road.
+    assert!(!shown(&rover, &feed).contains(&format!("Hot plate for {name}")));
+    rover.overview = true;
     let text = shown(&rover, &feed);
+    rover.overview = false;
     assert!(text.contains(&format!("for {name}")), "{text}");
     assert!(text.contains(&format!("Hot plate for {name}")), "{text}");
     // Park beside wherever the errand points, as a careful driver would.
@@ -556,7 +551,9 @@ fn plate_run() {
     let left = feed.view.open_pots.iter().find(|p| p.serial == pot.serial).map_or(0, |p| p.left);
     assert_eq!(left + 1, pot.left, "a real serving left the pot");
     step(&mut rover, &feed, None);
+    rover.overview = true;
     assert!(shown(&rover, &feed).contains(&format!("to {name}")));
+    rover.overview = false;
     assert_eq!(rover.target(&feed), rover.meet(&feed, job.who));
     park(&mut rover, &feed);
     assert!(shown(&rover, &feed).contains("E offer the plate"));

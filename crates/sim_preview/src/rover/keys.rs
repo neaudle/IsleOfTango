@@ -107,7 +107,7 @@ impl Rover {
         keys.extend([
             ("1–9", "Pick a job".to_string(), false),
             ("Q", "Hold to let time pass".into(), still && self.lift.is_none() && self.hand.idle()),
-            ("M", "Map".into(), false),
+            ("M", "Jobs".into(), false),
             ("V", if self.cockpit { "See the bot" } else { "Bot’s eye" }.into(), false),
             ("L", "Leave it working".into(), self.can_leave(feed)),
             ("Esc", "Park and watch".into(), false),
@@ -158,8 +158,7 @@ impl Rover {
                 }
                 cap(ui, "P", if self.gear.shop { "Close" } else { "Parts" }, false);
             }
-            cap(ui, "M", "Map", false);
-            cap(ui, "H", "Jobs & keys", false);
+                        cap(ui, "H", "Jobs & keys", false);
         });
     }
 
