@@ -104,6 +104,30 @@ fn everybody_keeps_their_own_day_without_the_rover() {
 }
 
 #[test]
+fn a_wiggle_gets_a_nod_without_interrupting_the_carry() {
+    use tango_core::gesture::Gesture;
+    let (mut game, who, errand) = pull_up_with_parcel("Tove", Vec2::new(-4.0, 0.4));
+    for _ in 0..600 {
+        if game.people[who].doing == Doing::Carrying { break; }
+        game.tick(&Controls::default(), 1.0 / 60.0);
+    }
+    let item = game.errands[errand].item;
+    assert_eq!(game.people[who].carrying, Some(item));
+    let start = game.people[who].at();
+    let mut replies = Vec::new();
+    for frame in 0..72 {
+        let input = Gesture::Wiggle.hands(frame as f32 / 60.0).unwrap_or_default();
+        game.tick(&input, 1.0 / 60.0);
+        replies.extend(game.events.drain(..).filter(|e| matches!(e, Event::People(Answered(i, _)) if *i == who)));
+        assert_eq!(game.people[who].carrying, Some(item));
+    }
+    assert_eq!(replies, [Event::People(Answered(who, people::Answer::Nod))]);
+    assert!(game.people[who].nod > 0.0 && game.people[who].at().distance(start) > 0.5);
+    run(&mut game, Controls::default(), 14.0);
+    assert_eq!(game.errands[errand].stage, Stage::Working);
+}
+
+#[test]
 fn the_parcel_is_lifted_off_the_rack_and_the_work_gets_done() {
     let (mut game, tove, errand) = pull_up_with_parcel("Tove", Vec2::new(-1.6, 0.4));
     let item = game.errands[errand].item;

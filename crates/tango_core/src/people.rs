@@ -474,8 +474,7 @@ impl Resident {
         self.helps_bot
     }
 
-    /// Free to change their mind about what to do next.
-    /// Stop what they are doing and answer the rover.
+    /// A nod can travel with a job. Only stop and face the rover when free.
     fn answer(&mut self, me: usize, answer: Answer, clock: f64, events: &mut Vec<Event>) {
         match answer {
             Answer::Wave => self.wave = 1.8,
@@ -488,7 +487,9 @@ impl Resident {
             self.greeted = clock;
             events.push(Event::People(Met(me)));
         }
-        self.doing = Doing::Answering(0.0);
+        if self.free() {
+            self.doing = Doing::Answering(0.0);
+        }
         events.push(Event::People(Answered(me, answer)));
     }
 
@@ -869,7 +870,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // The screen on its nose is saying something, and they can see the glass.
         let nose = a.rover.forward().xz().normalize_or_zero();
         let legible = near < READ_RANGE && same_level && !a.rover.tipped() && a.rover.vel.length() < 3.0 && nose.dot(-to_rover) > 0.3 * near;
-        if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible && p.free()) {
+        // Acknowledge a greeting on the way to or from a handoff. Leave
+        // the hands and the route alone, and concentrate during the lift.
+        let on_job = sore.is_none() && matches!(p.doing,
+            Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover);
+        if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible &&
+            (p.free() || (on_job && matches!(s.sign, Sign::Hello | Sign::Thanks)))) {
             p.answered = s.serial;
             let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
             let theirs = about.is_some_and(|e| errands[e].who == i) || s.whose == Some(i);
@@ -880,6 +886,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.point = sore;
                     Some(Answer::Blame)
                 }
+                (Sign::Hello, _) if on_job => Some(Answer::Nod),
                 (Sign::Hello, _) => Some(Answer::Wave),
                 (Sign::Thanks, _) => Some(Answer::Nod),
                 // Their own: a nod, and they will have it off the rack as soon as it stops.
@@ -916,13 +923,15 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
         }
         // Or it is saying something with its body or its lamps, where they can see it.
-        if let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && p.free() && g.seen(a.rover, p.pos)) {
+        if let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && g.seen(a.rover, p.pos)
+            && (p.free() || (on_job && near < crate::gesture::BODY_RANGE))) {
             p.gestured = serial;
             let answer = match gesture {
                 _ if sore.is_some() => {
                     p.point = sore;
                     Some(Answer::Blame)
                 }
+                Gesture::Wiggle | Gesture::Flash if on_job => Some(Answer::Nod),
                 Gesture::Wiggle | Gesture::Flash => Some(Answer::Wave),
                 // A nod back is for a machine they know. A stranger only watches it rock.
                 Gesture::Nod => p.met.then_some(Answer::Nod),

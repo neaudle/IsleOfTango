@@ -357,7 +357,10 @@ The rover also talks with its body, screen or no screen. Parked within a
 dozen metres of somebody, tap A, D, A to swing the front wheels: a hello,
 and they wave. Tap W, S, W to lurch on the spot: a nod, which somebody who
 has met the rover nods back to and a stranger only watches. Tap H twice to
-blink the lamps: anybody within 45 m ahead of the nose looks up and waves.
+blink the lamps. A free islander up to 45 m ahead can wave back.
+Someone fetching or carrying a parcel, bringing a gift or coming to help
+can nod in passing at close range. A hello or thanks on the screen works
+too. Give them a moment while they lift or set something down.
 Auklet answers a wiggle or a flash with its open hand. Nothing counts
 while the rover is driving off, on its side or without a lamp bar to blink.
 Playtest commands `nod`, `wiggle` and `flash` make the same taps, and the
