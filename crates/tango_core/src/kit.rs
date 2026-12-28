@@ -1,0 +1,132 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What bolts onto the player's rover and comes off again: the lid rack,
+//! the screen on the nose, the lamp bar and a pennant for the aerial.
+//!
+//! Each fitting is a real loose thing (`cargo/kinds/`). Off the rover it
+//! lies wherever it was left and can be carried like anything else. Set
+//! down on the lid, it seats on its lugs and becomes part of the machine:
+//! from then on the rover has what that fitting does, and not before. A
+//! rover with no rack has a bare lid a load slides off; with no screen it
+//! has no face to show anybody; with no lamp bar the road ahead stays dark.
+//!
+//! The kit is a list of the tags of the things that are on, so a later
+//! fitting is one more kind of thing and one more line here.
+
+use crate::cargo::ItemKind;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fitting {
+    Rack,
+    Screen,
+    Lamps,
+    Pennant,
+}
+
+pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+
+/// How the cooler left the depot before anybody could take it apart.
+pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
+
+/// A thing has to lie still on the lid this long before it seats, s.
+pub const SEAT: f32 = 0.6;
+
+impl Fitting {
+    pub fn of(kind: ItemKind) -> Option<Fitting> {
+        match kind {
+            ItemKind::LidRack => Some(Fitting::Rack),
+            ItemKind::NoseScreen => Some(Fitting::Screen),
+            ItemKind::LampBar => Some(Fitting::Lamps),
+            ItemKind::Pennant => Some(Fitting::Pennant),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Fitting::Rack => "lid rack",
+            Fitting::Screen => "nose screen",
+            Fitting::Lamps => "lamp bar",
+            Fitting::Pennant => "pennant",
+        }
+    }
+
+    /// What the rover can do with it on.
+    pub fn does(self) -> &'static str {
+        match self {
+            Fitting::Rack => "Rails round the lid that keep a load from sliding off.",
+            Fitting::Screen => "A face for the nose: eyes, and signs the islanders can read and answer.",
+            Fitting::Lamps => "Driving lamps that come on at dusk and in fog.",
+            Fitting::Pennant => "Flies from the aerial, so your cooler can be told from the depot's.",
+        }
+    }
+
+    /// What the rover is like without it.
+    pub fn without(self) -> &'static str {
+        match self {
+            Fitting::Rack => "The lid is bare: nothing holds a load on it.",
+            Fitting::Screen => "No screen on the nose: it has no face to show anybody.",
+            Fitting::Lamps => "No lamp bar: it throws no light ahead.",
+            Fitting::Pennant => "Nothing flies from the aerial.",
+        }
+    }
+}
+
+/// The colour a pennant is known by, from its tag.
+pub fn pennant_colour(tag: &str) -> &'static str {
+    match tag {
+        "pennant-blue" => "blue",
+        "pennant-yellow" => "yellow",
+        _ => "orange",
+    }
+}
+
+/// Which place on the rover the thing with this tag fills.
+pub fn tag_fitting(tag: &str) -> Option<Fitting> {
+    match tag {
+        "kit-rack" => Some(Fitting::Rack),
+        "kit-screen" => Some(Fitting::Screen),
+        "kit-lamps" => Some(Fitting::Lamps),
+        t if t.starts_with("pennant-") => Some(Fitting::Pennant),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Kit {
+    /// Tags of the things that are on the rover.
+    pub fitted: Vec<String>,
+    /// The thing settling on the lid, and for how long.
+    pub(crate) seating: Option<(usize, f32)>,
+}
+
+impl Kit {
+    /// Everything on, as the cooler left the depot.
+    pub fn stock() -> Kit {
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), seating: None }
+    }
+
+    pub fn wears(&self, tag: &str) -> bool {
+        !tag.is_empty() && self.fitted.iter().any(|t| t == tag)
+    }
+
+    /// The tag of the thing filling this place on the rover.
+    pub fn tag(&self, fitting: Fitting) -> Option<&str> {
+        self.fitted.iter().map(String::as_str).find(|t| tag_fitting(t) == Some(fitting))
+    }
+
+    pub fn has(&self, fitting: Fitting) -> bool {
+        self.tag(fitting).is_some()
+    }
+
+    /// Which pennant flies, by colour.
+    pub fn pennant(&self) -> Option<&'static str> {
+        self.tag(Fitting::Pennant).map(pennant_colour)
+    }
+
+    pub fn complete(&self) -> bool {
+        FITTINGS.iter().all(|f| self.has(*f))
+    }
+}

@@ -15,6 +15,7 @@ pub mod game;
 pub mod glass;
 pub mod inspect;
 pub mod island;
+pub mod kit;
 pub mod ledger;
 pub mod noise;
 pub mod people;

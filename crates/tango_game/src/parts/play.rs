@@ -250,17 +250,19 @@ impl Play {
         }
     }
 
-    pub fn load(&mut self, opening: bool) {
-        let Some(slot) = &mut self.slot else { return };
+    /// Whether there was no save to read: a first visit.
+    pub fn load(&mut self, opening: bool) -> bool {
+        let Some(slot) = &mut self.slot else { return false };
         match slot.load(&mut self.game) {
             Ok(true) => {
                 self.storage_error = None;
                 self.say(if opening { "WELCOME BACK" } else { "LOADED" });
             }
             Ok(false) if !opening => self.say("NO SAVE YET"),
-            Ok(false) => {}
+            Ok(false) => return true,
             Err(e) => self.storage_error = Some(format!("SAVE PROTECTED · LOAD FAILED: {e}")),
         }
+        false
     }
 }
 

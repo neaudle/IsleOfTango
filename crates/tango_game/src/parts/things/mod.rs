@@ -30,6 +30,8 @@ pub struct Thing {
     pub half: Vec3,
     /// The colour of whoever it is for, if it is anybody's errand.
     pub tape: Option<u32>,
+    /// The name saves know it by: some kinds come in more than one colour.
+    pub tag: &'static str,
 }
 
 pub trait Drawn {
@@ -79,16 +81,18 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     for (index, item) in play.game.items.iter().enumerate() {
         let tape = play.game.errands.iter().find(|e| e.item == index).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
         let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
-        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tape });
+        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tape, tag: item.tag });
     }
 }
 
 /// Each thing is drawn where the game has it this frame.
-fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
-    for (view, mut t) in &mut views {
+/// A fitting that is on the rover is drawn as part of the rover instead.
+fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
+    for (view, mut t, mut visibility) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
             t.translation = item.pos;
             t.rotation = item.rot;
+            visibility.set_if_neq(if play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }
 }

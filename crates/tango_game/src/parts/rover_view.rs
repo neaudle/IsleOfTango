@@ -13,6 +13,7 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use tango_core::face::{GRID, Glyph};
+use tango_core::kit::Fitting;
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
@@ -32,6 +33,13 @@ pub struct Face {
     lamps: Handle<Image>,
     last: Glyph,
 }
+
+/// A part of the rover that is only there while its fitting is on (`kit.rs`).
+#[derive(Component)]
+pub struct Fitted(Fitting);
+/// The cloth on the aerial: whichever pennant was chosen.
+#[derive(Component)]
+pub struct PennantCloth(Option<&'static str>);
 
 /// Dots of this many pixels, with a dark pixel between neighbours.
 const DOT: usize = 4;
@@ -72,6 +80,32 @@ pub fn face(play: Res<crate::Play>, mut screens: Query<(&mut Face, &MeshMaterial
     }
 }
 
+/// What a pennant of this colour is dyed.
+pub fn pennant_hex(colour: &str) -> u32 {
+    match colour {
+        "blue" => 0x2f6fd0,
+        "yellow" => 0xf2c21a,
+        _ => 0xf0732a,
+    }
+}
+
+/// Only what is fitted shows on the rover, and the cloth is the one chosen.
+pub fn kit(play: Res<crate::Play>, mut parts: Query<(&Fitted, &mut Visibility)>, mut cloth: Query<(&mut PennantCloth, &MeshMaterial3d<StandardMaterial>)>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let kit = &play.game.kit;
+    for (part, mut visibility) in &mut parts {
+        visibility.set_if_neq(if kit.has(part.0) { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    for (mut cloth, material) in &mut cloth {
+        let colour = kit.pennant();
+        if cloth.0 != colour {
+            cloth.0 = colour;
+            if let (Some(colour), Some(m)) = (colour, materials.get_mut(&material.0)) {
+                m.base_color = srgb(pennant_hex(colour));
+            }
+        }
+    }
+}
+
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, metallic: metal, ..default() })
 }
@@ -106,7 +140,7 @@ pub struct ArmWrist;
 pub struct ArmFinger(f32);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights).in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights, kit).in_set(crate::Stage::Show));
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
@@ -139,6 +173,14 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // The lid rack: a low welded rail that keeps a load from sliding off.
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
+        let bare = root;
+        let root = commands.spawn((Fitted(Fitting::Rack), Transform::IDENTITY, Visibility::Inherited)).id();
+        commands.entity(bare).add_child(root);
+        // Under the mat the lid keeps four worn lugs the rails drop onto.
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let z = if sz < 0.0 { -h.z + RACK_FRONT + 0.012 } else { h.z - 0.012 };
+            part(&mut commands, &mut meshes, bare, block(0.022, 0.006, 0.022), &olive, at(sx * (h.x - 0.012), h.y + 0.003, z));
+        }
         let front = -h.z + RACK_FRONT;
         let (mid, len) = ((front + h.z) * 0.5, h.z - front);
         let bar = 0.012;
@@ -214,12 +256,17 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &rubber, h, o);
     commands.insert_resource(Lenses { warm: warm.clone(), rear });
+    let lamp_bar = commands.spawn((Fitted(Fitting::Lamps), Transform::IDENTITY, Visibility::Inherited)).id();
+    commands.entity(root).add_child(lamp_bar);
+    part(&mut commands, &mut meshes, lamp_bar, block(h.x * 1.4 + 0.086, 0.012, 0.012), &steel, at(0.0, belly + 0.02, -(h.z + 0.05)));
     for sx in [-1.0, 1.0] {
         let x = sx * h.x * 0.7;
         let y = belly + 0.02;
         let z = h.z + 0.058;
-        part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
-        part(&mut commands, &mut meshes, root, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
+        part(&mut commands, &mut meshes, lamp_bar, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
+        part(&mut commands, &mut meshes, lamp_bar, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
+        // The bare bracket the bar bolts to.
+        part(&mut commands, &mut meshes, root, block(0.03, 0.03, 0.008), &steel, at(x, y, -(h.z + 0.054)));
         for rear in [false, true] {
             let side = if rear { 1.0 } else { -1.0 };
             let origin = at(if rear { x - sx * 0.023 } else { x }, y, side * (z + 0.012));
@@ -254,8 +301,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
     // The face: a small round screen on the nose, tilted up to be read by
     // someone standing over it.
+    // Where it plugs in: a round socket plate with a dangling lead.
+    let socket = at(0.0, 0.0, -(h.z + 0.003)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.05, 0.006).into(), &steel, socket);
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.02, 0.01).into(), &rubber, socket);
     let screen = commands
-        .spawn((at(0.0, 0.0, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Visible))
+        .spawn((Fitted(Fitting::Screen), at(0.0, 0.0, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Inherited))
         .id();
     commands.entity(root).add_child(screen);
     let bezel = commands
@@ -303,9 +354,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         .id();
     let pennant = commands
         .spawn((
+            PennantCloth(None),
+            Fitted(Fitting::Pennant),
             Mesh3d(meshes.add(block(0.004, 0.05, 0.1))),
             MeshMaterial3d(paint(&mut materials, 0xf0732a, 0.7, 0.0)),
             Transform::from_xyz(0.0, 0.46, 0.055),
+            Visibility::Inherited,
         ))
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);

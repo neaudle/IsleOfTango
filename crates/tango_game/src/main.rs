@@ -125,8 +125,10 @@ fn main() {
     play.still = still;
     if ordinary && play.slot.is_none() {
         play.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
-    } else if ordinary && !args.iter().any(|a| a == "--new") {
-        play.load(true);
+    } else if ordinary && (args.iter().any(|a| a == "--new") || play.load(true)) {
+        // A new driver finds the depot's old cooler with its fittings off.
+        play.game.strip_kit();
+        play.say("YOUR COOLER  \u{00b7}  its rack, screen, lamps and a pennant lie just ahead: set each on the lid");
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

@@ -1,0 +1,114 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Keeping the rover and its kit agreed: what is fitted is part of the
+//! machine, and a fitting set down on the lid seats there.
+
+use super::{Event, Game};
+use crate::game::events::KitEvent;
+use crate::kit::{Fitting, SEAT};
+use crate::rover::STEP;
+use glam::Vec3;
+
+impl Game {
+    /// Take every fitting off and lay it out where the island keeps it:
+    /// how a new driver finds the depot's old cooler.
+    pub fn strip_kit(&mut self) {
+        self.kit.fitted.clear();
+        self.kit.seating = None;
+        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some()) {
+            it.carried = false;
+            it.send_home();
+        }
+        self.keep_kit();
+        self.take_stock(true);
+    }
+
+    /// Put a fitting on by hand (tools and tests): the first thing of its sort.
+    pub fn fit(&mut self, fitting: Fitting) {
+        if !self.kit.has(fitting)
+            && let Some(i) = self.items.iter().position(|it| Fitting::of(it.kind) == Some(fitting))
+        {
+            let start = self.events.len();
+            self.seat(i);
+            self.keep_kit();
+            self.note_since(start);
+        }
+    }
+
+    /// The fitting that is settling on the lid, and how nearly it has seated (0..1).
+    pub fn seating(&self) -> Option<(usize, f32)> {
+        self.kit.seating.map(|(i, t)| (i, (t / SEAT).clamp(0.0, 1.0)))
+    }
+
+    fn seat(&mut self, i: usize) {
+        let Some(fitting) = Fitting::of(self.items[i].kind) else { return };
+        // One pennant at a time: the old one drops off beside the rover.
+        if let Some(old) = self.kit.tag(fitting).map(str::to_string) {
+            self.kit.fitted.retain(|t| *t != old);
+            if let Some(o) = self.items.iter().position(|it| it.tag == old) {
+                let r = &self.rover;
+                let h = r.spec.body_half;
+                let (at, vel) = (r.pos + r.rot * Vec3::new(-(h.x + 0.16), 0.05, h.z - 0.04), r.vel);
+                let it = &mut self.items[o];
+                it.carried = false;
+                it.pos = at;
+                it.vel = vel;
+                it.ang = Vec3::ZERO;
+                it.wake();
+                self.events.push(Event::Kit(KitEvent::Shed(o)));
+            }
+        }
+        self.kit.fitted.push(self.items[i].tag.to_string());
+        if self.arm.held.is_some_and(|h| h.item == i) {
+            self.arm.open();
+        }
+        self.events.push(Event::Kit(KitEvent::Fitted(i)));
+    }
+
+    /// Each step: a fitted thing rides in the machine, and a loose one that
+    /// has come to rest on the lid seats.
+    pub(super) fn keep_kit(&mut self) {
+        let mut resting = None;
+        for i in 0..self.items.len() {
+            if Fitting::of(self.items[i].kind).is_none() {
+                continue;
+            }
+            if self.kit.wears(self.items[i].tag) {
+                let it = &mut self.items[i];
+                it.carried = true;
+                it.pos = self.rover.pos;
+                it.rot = self.rover.rot;
+                it.vel = Vec3::ZERO;
+                it.ang = Vec3::ZERO;
+            } else if resting.is_none()
+                && self.arm.held.is_none_or(|h| h.item != i)
+                && self.aboard(i)
+                && self.items[i].vel.distance(self.rover.point_vel(self.items[i].pos)) < 0.12
+            {
+                resting = Some(i);
+            }
+        }
+        self.kit.seating = match (resting, self.kit.seating) {
+            (Some(i), Some((was, t))) if was == i => Some((i, t + STEP)),
+            (Some(i), _) => Some((i, 0.0)),
+            (None, _) => None,
+        };
+        if let Some((i, t)) = self.kit.seating
+            && t >= SEAT
+        {
+            self.kit.seating = None;
+            self.seat(i);
+            let it = &mut self.items[i];
+            it.carried = true;
+            it.pos = self.rover.pos;
+        }
+        let spec = &mut self.rover.spec;
+        spec.rails = self.kit.has(Fitting::Rack);
+        spec.headlamps = self.kit.has(Fitting::Lamps);
+        if !self.kit.has(Fitting::Screen) {
+            self.face.set(crate::face::Sign::Eyes);
+        }
+    }
+}

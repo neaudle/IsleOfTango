@@ -167,6 +167,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
 /// detents round its rim.
 fn screen_mirror(ctx: &egui::Context, play: &Play) {
     use tango_core::face::{DIAL, GRID, Sign};
+    // No screen on the nose, nothing to repeat.
+    if !play.game.kit.has(tango_core::kit::Fitting::Screen) {
+        return;
+    }
     let face = &play.game.face;
     egui::Area::new(egui::Id::new("face")).anchor(Align2::LEFT_BOTTOM, [270.0, -18.0]).show(ctx, |ui| {
         let (rect, _) = ui.allocate_exact_size(V2::new(84.0, 118.0), egui::Sense::hover());

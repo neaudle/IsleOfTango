@@ -12,6 +12,7 @@ pub mod events;
 pub use events::Event;
 mod exploration;
 mod history;
+mod kit;
 mod motion;
 mod save;
 mod service;
@@ -196,6 +197,7 @@ macro_rules! sections {
                 if !lived_in {
                     game.weather.forced = Some(Sky::FAIR);
                 }
+                game.keep_kit();
                 game.look_up();
                 game.take_stock(true);
                 game
@@ -276,6 +278,9 @@ impl Game {
 
     /// The lamps lit on the screen right now, as somebody facing it sees them.
     pub fn face_glyph(&self) -> Glyph {
+        if !self.kit.has(crate::kit::Fitting::Screen) {
+            return Glyph::default();
+        }
         if self.face.sign != Sign::Eyes {
             return face::sign_glyph(self.face.sign);
         }
@@ -348,6 +353,9 @@ impl Game {
     }
 
     pub fn toggle_lights(&mut self) {
+        if !self.rover.spec.headlamps {
+            return;
+        }
         let automatic = self.light() < DUSK;
         let next = !self.rover.head_override.unwrap_or(automatic);
         self.rover.head_override = (next != automatic).then_some(next);
@@ -409,6 +417,7 @@ impl Game {
             self.survey();
         }
         self.service_rover();
+        self.keep_kit();
         self.note_since(start);
     }
 

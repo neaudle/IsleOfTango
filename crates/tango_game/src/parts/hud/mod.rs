@@ -121,7 +121,11 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
         let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   I look closer   M map   ESC menu")
+                RichText::new(if play.game.kit.has(tango_core::kit::Fitting::Screen) {
+                    "W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   I look closer   M map   ESC menu"
+                } else {
+                    "W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   I look closer   M map   ESC menu"
+                })
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );

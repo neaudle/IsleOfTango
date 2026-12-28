@@ -46,6 +46,10 @@ pub struct RoverSpec {
     /// and this goes down: the mass sits higher in the box.
     pub body_offset: Vec3,
     pub wheels: [WheelSpec; 4],
+    /// The lid rack is on: rails round the lid (`kit.rs`).
+    pub rails: bool,
+    /// The lamp bar is on: without it there is nothing to light ahead.
+    pub headlamps: bool,
     pub wheel_radius: f32,
     pub wheel_inertia: f32,
     /// Strut length at full droop, from its top to the hub.
@@ -83,6 +87,8 @@ impl RoverSpec {
                 wheel(-0.25, 0.21, false),
                 wheel(0.25, 0.21, false),
             ],
+            rails: true,
+            headlamps: true,
             wheel_radius: 0.11,
             wheel_inertia: 0.012,
             strut: 0.10,
@@ -476,7 +482,7 @@ impl Rover {
         let live = !self.flooded && self.battery_wh > 0.0;
         let speed = self.speed();
         let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
-        (live && self.head_override.unwrap_or(sun < DUSK), live && reverse)
+        (live && self.spec.headlamps && self.head_override.unwrap_or(sun < DUSK), live && reverse)
     }
 
     /// Advance one physics step of `dt` seconds.

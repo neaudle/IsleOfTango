@@ -134,6 +134,7 @@ impl Game {
         now.holes = self.load_walls(save.walls, &now);
         save.sections.load(self, &now);
         self.owe();
+        self.keep_kit();
         self.take_stock(true);
         self.look_up();
         Ok(())

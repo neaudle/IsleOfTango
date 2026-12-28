@@ -172,7 +172,8 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
 pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
     let mut all = vec![Subject::Rover, Subject::Bot, Subject::Ferry];
     all.extend((0..game.people.len()).map(Subject::Person));
-    all.extend((0..game.items.len()).map(Subject::Item));
+    // A fitting on the rover is part of the rover.
+    all.extend((0..game.items.len()).filter(|&i| !game.kit.wears(game.items[i].tag)).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
     all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && o.centre.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
     let forward = forward.normalize_or_zero();
@@ -318,6 +319,13 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !r.glass.spots.is_empty() {
                 card.now.push("The lens wants a wipe.".into());
             }
+            let missing: Vec<&str> = crate::kit::FITTINGS.iter().filter(|f| !game.kit.has(**f)).map(|f| f.name()).collect();
+            if !missing.is_empty() {
+                card.now.push(format!("Not fitted: {}.", missing.join(", ")));
+            }
+            if let Some(colour) = game.kit.pennant() {
+                card.now.push(format!("It flies the {colour} pennant."));
+            }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
                 card.now.push(grime.into());
@@ -437,7 +445,19 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         card.about.push(format!("Just now it is {}'s to deal with.", who(game, whose)));
                     }
                 }
-                _ => {}
+                kind => {
+                    if let Some(fitting) = crate::kit::Fitting::of(kind) {
+                        if kind == ItemKind::Pennant {
+                            card.title = format!("{} pennant", cap(crate::kit::pennant_colour(it.tag)));
+                        }
+                        card.about.push(format!("Off your rover. {}", fitting.does()));
+                        card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
+                            "Set it down on the lid and it goes up in place of the one flying now.".into()
+                        } else {
+                            "Lift it with the claw and set it down on the rover's lid: it seats itself.".into()
+                        });
+                    }
+                }
             }
             if let Some(e) = errand {
                 if e.stage == Stage::Waiting && !e.find {
