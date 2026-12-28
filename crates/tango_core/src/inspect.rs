@@ -224,7 +224,7 @@ fn concerns(game: &Game, e: &Entry, s: Subject) -> bool {
         (Subject::Person(p), Deed::Met(q) | Deed::Bumped(q) | Deed::Righted(q) | Deed::SetUp(q) | Deed::Gifted(q)) => p == q,
         (Subject::Person(p), Deed::Finished(errand)) => game.errands.get(errand).is_some_and(|e| e.who == p),
         (Subject::Rover, Deed::Tipped | Deed::Knock(_) | Deed::Flooded | Deed::Recovered | Deed::Crossed(_) | Deed::Righted(_) | Deed::Bumped(_)) => true,
-        (Subject::Rover, Deed::Gifted(_) | Deed::Broke(..)) => true,
+        (Subject::Rover, Deed::Gifted(_) | Deed::Broke(..) | Deed::Tuned(_)) => true,
         (Subject::Bot, Deed::BotBroke(..)) => true,
         (Subject::Person(p), Deed::Noticed(q, _) | Deed::Mended(q, _)) => p == q,
         (Subject::Fixture(k), Deed::Broke(h, _) | Deed::BotBroke(h, _) | Deed::Noticed(_, h) | Deed::Mended(_, h)) => game.holes.get(h).is_some_and(|hole| hole.ob == k),
@@ -281,6 +281,7 @@ fn tell(game: &Game, e: &Entry, about: Subject) -> String {
         Deed::Flooded => "water got into your electrics".into(),
         Deed::Recovered => return "You were carried back to safe ground.".into(),
         Deed::Crossed(east) => return format!("You crossed the Narrows to {}.", if east { island::EAST_SLIP } else { island::WEST_SLIP }),
+        Deed::Tuned(setup) => format!("you drove off {}", setup.line()),
         Deed::MetBot => format!("you met {}", bot::NAME),
         Deed::MetFlock => "you met Sorrel's flock".into(),
         Deed::Followed => "the dark ewe took to following you".into(),
@@ -413,6 +414,8 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.kind = "A cooler on four wheels with a small arm".into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C.", r.tyres.pressure(), r.drive.temperature()));
+            let belly = (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0;
+            card.now.push(format!("Set up {}: {belly:.0} cm under the belly.", game.setup.line()));
             if r.flooded {
                 card.now.push("Water in the electrics.".into());
             } else if r.tipped() {
@@ -676,6 +679,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.kind = "Mains, from the settlement's own supply".into();
             let here = game.rover.pos.xz().distance(at) < 9.0;
             card.now.push(if game.charging && here { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
+            card.about.push("A roll of spanners hangs on the post. Parked beside it, U opens the rover's setup: ride height, springs, wheelbase, gearing.".into());
         }
         Look::JettyCharger => {
             card.title = "Saltgrass Jetty charger".into();

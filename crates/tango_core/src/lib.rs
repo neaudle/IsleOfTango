@@ -19,6 +19,7 @@ pub mod ledger;
 pub mod noise;
 pub mod people;
 pub mod rover;
+pub mod setup;
 pub mod tv;
 pub mod walls;
 pub mod wear;

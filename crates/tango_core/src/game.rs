@@ -17,6 +17,7 @@ use crate::ledger::{Deed, Ledger, Whereabouts};
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Spot, Stage};
 use crate::walls::Hole;
 use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
+use crate::setup::{self, Dial, Setup};
 use crate::wear::{self, Gift, Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
@@ -107,6 +108,10 @@ pub enum Event {
     Noticed(usize),
     /// A hole has been boarded over.
     Mended(usize),
+    /// A spanner moved one of the rover's settings a hole.
+    Tuned(Dial),
+    /// The rover drove away from a post set up differently from how it came.
+    Refitted,
 }
 
 /// One of the two dinner tins that go up to the relay and come back.
@@ -165,6 +170,12 @@ pub struct Game {
     pub ledger: Ledger,
     /// What the rover's body shows of where it has been.
     pub wear: Wear,
+    /// How the driver has the rover set up.
+    pub setup: Setup,
+    /// A strut or an axle is still creeping to where the spanner put it.
+    pub fitting: bool,
+    /// How it was set up when the spanners last came off the post.
+    bench_from: Option<Setup>,
     /// Who has a keepsake to give the rover and has not given it yet.
     owed: Vec<(usize, Keepsake)>,
     /// How many of `events` the ledger has already taken in.
@@ -225,6 +236,8 @@ struct Save {
     wear: Wear,
     #[serde(default)]
     holes: Vec<Hole>,
+    #[serde(default)]
+    setup: Setup,
 }
 
 impl Game {
@@ -257,6 +270,9 @@ impl Game {
             tasks: Vec::new(),
             sore: Vec::new(),
             wear: Wear::worn(&rover.spec),
+            setup: Setup::default(),
+            fitting: false,
+            bench_from: None,
             owed: Vec::new(),
             noted: 0,
             was_over: false,
@@ -294,6 +310,28 @@ impl Game {
         game.look_up();
         game.take_stock(true);
         game
+    }
+
+    /// Parked at a live charging post, where the spanners hang.
+    pub fn at_post(&self) -> bool {
+        let here = self.rover.pos.xz();
+        self.parked() && !self.rover.tipped() && self.world.places.iter().any(|p| (p.charger || (p.name == island::JETTY && self.jetty_power)) && p.pos.distance(here) < p.radius)
+    }
+
+    /// Put a spanner on one of the rover's settings and move it a hole.
+    /// Only at a post, and only as far as the holes go.
+    pub fn turn_dial(&mut self, dial: Dial, by: i8) -> bool {
+        if !self.at_post() {
+            return false;
+        }
+        let before = self.setup;
+        if !self.setup.turn(dial, by) {
+            return false;
+        }
+        self.bench_from.get_or_insert(before);
+        self.fitting = true;
+        self.events.push(Event::Tuned(dial));
+        true
     }
 
     /// The jetty charger works while a battery lies in its cradle.
@@ -863,6 +901,20 @@ impl Game {
             let cap = self.rover.spec.battery_wh;
             self.rover.battery_wh = (self.rover.battery_wh + CHARGER_W * STEP / 3600.0).min(cap);
         }
+        // Struts and axles creep to where the spanner left them.
+        if self.fitting {
+            self.fitting = setup::ease(&mut self.rover.spec, &self.setup.spec(), STEP);
+        }
+        // Driving off is what makes a setup one to live with: write it down then.
+        if let Some(from) = self.bench_from
+            && !self.parked()
+            && self.rover.speed().abs() > 0.5
+        {
+            self.bench_from = None;
+            if from != self.setup {
+                self.events.push(Event::Refitted);
+            }
+        }
         self.note();
     }
 
@@ -910,6 +962,7 @@ impl Game {
                 Event::Followed => (Deed::Followed, here),
                 Event::Herded(i) => (Deed::Herded(i), here),
                 Event::Gifted(p) => (Deed::Gifted(p), here),
+                Event::Refitted => (Deed::Tuned(self.setup), here),
                 _ => continue,
             };
             self.ledger.write(self.clock, at, deed);
@@ -1058,6 +1111,7 @@ impl Game {
             ledger: self.ledger.clone(),
             wear: self.wear.clone(),
             holes: self.holes.clone(),
+            setup: self.setup,
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -1095,6 +1149,10 @@ impl Game {
             }
         }
         self.safe = (Vec2::from(save.safe.0), save.safe.1);
+        self.setup = save.setup.fitted();
+        self.rover.spec = self.setup.spec();
+        self.fitting = false;
+        self.bench_from = None;
         self.rover.restore(&save.rover);
         self.items = island::stock(&self.world);
         self.arm = Arm::stock(&self.rover);

@@ -82,6 +82,13 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
     child
 }
 
+/// A wheel's strut, and the length it was built at.
+#[derive(Component)]
+pub struct StrutView(usize, f32);
+/// The arm from the frame out to a strut.
+#[derive(Component)]
+pub struct AxleArm(usize);
+
 /// The arm's turntable: it swings about the rover's up axis.
 #[derive(Component)]
 pub struct ArmSwing;
@@ -308,10 +315,11 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
     let lug = meshes.add(block(0.074, 0.02, 0.028));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
     for (i, w) in spec.wheels.iter().enumerate() {
-        part(&mut commands, &mut meshes, root, block(0.022, spec.strut, 0.022), &steel, Transform::from_translation(w.attach - Vec3::Y * spec.strut * 0.5));
+        let strut = part(&mut commands, &mut meshes, root, block(0.022, spec.strut, 0.022), &steel, Transform::from_translation(w.attach - Vec3::Y * spec.strut * 0.5));
+        commands.entity(strut).insert(StrutView(i, spec.strut));
         // An arm from the frame out to each strut.
         let reach = w.attach.x.abs() - h.x * 0.8;
-        part(
+        let axle = part(
             &mut commands,
             &mut meshes,
             root,
@@ -319,6 +327,7 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
             &olive,
             Transform::from_xyz(w.attach.x.signum() * (h.x * 0.8 + reach * 0.5), w.attach.y, w.attach.z),
         );
+        commands.entity(axle).insert(AxleArm(i));
         let wheel = commands.spawn((WheelView(i), Transform::from_translation(w.attach), Visibility::Visible)).id();
         commands.entity(root).add_child(wheel);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
@@ -360,10 +369,12 @@ pub fn sync(
     time: Res<Time>,
     mut body: Single<&mut Transform, With<RoverBody>>,
     mut wheels: Query<(&WheelView, &mut Transform), Without<RoverBody>>,
-    mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>)>,
+    mut struts: Query<(&StrutView, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<AxleArm>)>,
+    mut axles: Query<(&AxleArm, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<StrutView>)>,
+    mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<StrutView>, Without<AxleArm>)>,
     mut arm: Query<
         (&mut Transform, Has<ArmSwing>, Has<ArmBoom>, Has<ArmSlide>, Has<ArmWrist>, Option<&ArmFinger>),
-        (Or<(With<ArmSwing>, With<ArmBoom>, With<ArmSlide>, With<ArmWrist>, With<ArmFinger>)>, Without<RoverBody>, Without<WheelView>, Without<Whip>),
+        (Or<(With<ArmSwing>, With<ArmBoom>, With<ArmSlide>, With<ArmWrist>, With<ArmFinger>)>, Without<RoverBody>, Without<WheelView>, Without<Whip>, Without<StrutView>, Without<AxleArm>),
     >,
 ) {
     let rover = &play.game.rover;
@@ -387,6 +398,15 @@ pub fn sync(
     }
     body.translation = rover.pos;
     body.rotation = rover.rot;
+    // The running gear is wherever the spanners last left it.
+    for (view, mut t) in &mut struts {
+        let spec = &rover.spec;
+        t.translation = spec.wheels[view.0].attach - Vec3::Y * spec.strut * 0.5;
+        t.scale.y = spec.strut / view.1;
+    }
+    for (view, mut t) in &mut axles {
+        t.translation.z = rover.spec.wheels[view.0].attach.z;
+    }
     for (view, mut t) in &mut wheels {
         let w = &rover.wheels[view.0];
         let spec = &rover.spec;

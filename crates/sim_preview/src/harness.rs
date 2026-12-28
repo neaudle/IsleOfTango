@@ -256,6 +256,11 @@ fn state(play: &Play) -> Value {
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
     });
     state["drive"] = json!(r.drive);
+    state["setup"] = json!({
+        "holes": play.game.setup, "line": play.game.setup.line(), "at_post": play.game.at_post(), "spanners_out": play.bench.is_some(), "fitting": play.game.fitting,
+        "strut_m": r.spec.strut, "belly_cm": (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0,
+        "wheelbase_cm": (r.spec.wheels[2].attach.z - r.spec.wheels[0].attach.z) * 100.0,
+    });
     state["wear"] = wear_report(&play.game);
     state["holes"] = play.game.holes.iter().map(|h| json!({
         "in": tango_core::walls::name(&play.game, h.ob), "kmh": h.kmh, "by": if h.by_bot { "auklet" } else { "rover" },
@@ -483,6 +488,31 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             let tyres = &mut play.game.rover.tyres;
             tyres.toggle();
             Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
+        }
+        Some("setup") => {
+            // `setup` is the U key. `setup ride|springs|wheelbase|gearing N` turns one N holes.
+            use tango_core::setup::Dial;
+            let dial = match words.get(1).copied() {
+                None => {
+                    play.toggle_bench();
+                    return Ok((if play.bench.is_some() { "The spanners are out.".into() } else { "No spanners in hand.".into() }, 0.2));
+                }
+                Some("ride") => Dial::Ride,
+                Some("springs") => Dial::Springs,
+                Some("wheelbase") => Dial::Wheelbase,
+                Some("gearing") => Dial::Gearing,
+                Some(other) => return Err(format!("no setting called {other}")),
+            };
+            if play.bench.is_none() {
+                play.toggle_bench();
+            }
+            if play.bench.is_none() {
+                return Err("the spanners hang on charging posts: park beside one".into());
+            }
+            play.bench = Dial::ALL.iter().position(|d| *d == dial);
+            let holes = number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
+            let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
+            Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
         }
         Some("dial") => {
             // The same clicks the E and G keys give.

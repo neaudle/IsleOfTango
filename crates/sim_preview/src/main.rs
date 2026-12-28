@@ -167,6 +167,8 @@ pub struct Play {
     assist: Option<assist::Assist>,
     /// Tango TV's director. It keeps its subject while the set is off.
     pub tv: Option<tango_core::tv::Director>,
+    /// The spanners are out at a charging post: which setting they are on.
+    pub bench: Option<usize>,
     /// Whoever or whatever is being looked at closely.
     pub look: Option<tango_core::inspect::Subject>,
     /// Where the camera stood and which way it faced on the last frame.
@@ -188,6 +190,30 @@ impl Play {
     fn cycle_mount(&mut self) {
         let label = self.mount.cycle();
         self.banner = Some((label.into(), 1.6));
+    }
+
+    /// Take the spanners off the post, or hang them back.
+    pub fn toggle_bench(&mut self) {
+        if self.bench.take().is_some() {
+            return;
+        }
+        if self.game.at_post() {
+            self.assist = None;
+            self.reach = None;
+            self.driver = None;
+            self.held = Controls::default();
+            self.bench = Some(0);
+        } else {
+            self.say("NO SPANNERS HERE  park beside a charging post");
+        }
+    }
+
+    /// Move the setting the spanners are on by a hole.
+    pub fn bench_turn(&mut self, by: i8) -> bool {
+        let Some(dial) = self.bench.map(|k| tango_core::setup::Dial::ALL[k]) else {
+            return false;
+        };
+        self.game.turn_dial(dial, by)
     }
 
     fn toggle_assist(&mut self) {
@@ -342,6 +368,7 @@ fn main() {
         reach: None,
         assist: None,
         tv: None,
+        bench: None,
         look: None,
         view: (Vec3::ZERO, Vec3::NEG_Z),
     };
@@ -473,7 +500,9 @@ fn hands(
     let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
     if keys.just_pressed(KeyCode::Escape) {
-        if play.look.is_some() && play.panel == Panel::None {
+        if play.bench.is_some() && play.panel == Panel::None {
+            play.bench = None;
+        } else if play.look.is_some() && play.panel == Panel::None {
             // Put the card away first.
             play.look = None;
         } else {
@@ -596,6 +625,32 @@ fn hands(
         play.held = Controls::default();
         return;
     }
+    if working && keys.just_pressed(KeyCode::KeyU) {
+        play.toggle_bench();
+    }
+    // Spanners out: the driving keys choose a setting and move it a hole.
+    if let Some(row) = play.bench.filter(|_| working) {
+        let n = tango_core::setup::Dial::ALL.len();
+        if keys.just_pressed(KeyCode::KeyS) || keys.just_pressed(KeyCode::ArrowDown) {
+            play.bench = Some((row + 1) % n);
+        }
+        if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+            play.bench = Some((row + n - 1) % n);
+        }
+        if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
+            play.bench_turn(1);
+        }
+        if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
+            play.bench_turn(-1);
+        }
+        if play.assist.is_none() && !mounted {
+            play.chase.adjust(looking, motion.delta, scroll.delta.y);
+        }
+        play.held = Controls::default();
+        play.rate = 1;
+        play.recover_hold = 0.0;
+        return;
+    }
     if working && keys.just_pressed(KeyCode::KeyH) {
         play.game.toggle_lights();
     }
@@ -676,6 +731,10 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     }
     if play.paused || play.waiting {
         return;
+    }
+    // The spanners stay on the post.
+    if play.bench.is_some() && !play.game.at_post() {
+        play.bench = None;
     }
     for _ in 0..play.rate {
         let play = &mut *play;
@@ -804,6 +863,8 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             }
             // Who found out and who mended it are there to be seen, and on the wall's card.
             Event::Noticed(_) | Event::Mended(_) => {}
+            // The rover rising on its struts and the card say it.
+            Event::Tuned(_) | Event::Refitted => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }

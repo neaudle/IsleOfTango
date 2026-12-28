@@ -72,6 +72,8 @@ pub enum Deed {
     Noticed(usize, usize),
     /// Somebody boarded a hole over: who, which.
     Mended(usize, usize),
+    /// The rover left a charging post set up like this.
+    Tuned(crate::setup::Setup),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]

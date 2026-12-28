@@ -23,6 +23,7 @@ Add `--offline` on machines that build from vendored crates.
 | H | switch headlights until dawn or dusk |
 | Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
+| U | at a charging post: take the spanners down and change the rover's setup |
 | Q | switch between manual crane and pointer assist |
 | Mouse | swing and lift the arm, or point in assist |
 | R / F | run the boom out / in |
@@ -132,6 +133,26 @@ Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press
 B again for better range. The pump takes six seconds to reach 90 kPa and
 draws 65 W. You can keep driving and reverse the change at any time.
+
+The rover can be set up differently, and the spanners for it hang on the
+charging posts: the depot yard, the Halfway Hut, the Ramsfold wool yard and
+the jetty once its battery is in. Park beside one and press U. W and S choose
+between ride height, springs, wheelbase and gearing, A and D move the chosen
+one a hole (two either side of how it left the depot), and U or Escape hangs
+the spanners up again. The struts and axles wind to the new hole over a few
+seconds while you watch, and the card reads off what the machine now
+measures: centimetres under the belly, spring rate, axle spacing, pull and
+top speed. Away from a post the setup is what it is until the next one.
+Nothing tells you which is better, because none is. Jacked right up it wades
+deeper water and clears more, and goes over in a hard swerve on dry asphalt
+that the stock cooler only slides through. Slammed, it drags its belly
+through mud and snow. A short wheelbase turns in less room and lifts its
+nose on a steep face; a long one is the other way about. Geared for pull it
+walks up a hill that drags it backwards when geared for speed, and runs out
+of breath 10 km/h sooner on the flat. Soft springs sit lower and keep the
+wheels on rough ground, firm ones stand flatter. The rover's card (I) says
+how it is set up, and the record notes each time it drove off a post
+changed.
 
 Press Q for a close view. Move the pointer over an item and wait for the
 green grab prompt. If the jaws are too narrow, hold Z or X to turn them
@@ -443,6 +464,10 @@ is, what it is doing, and how many are penned or astray.
 For the rover's wear: `mud 0..1` sets the mud, `keepsakes` puts all six on
 at once (for looking, not earned), and the report's `wear` entry lists the
 mud, each scrape with the panel it is on, and each keepsake with its giver.
+For the setup: `setup` presses U, `setup ride|springs|wheelbase|gearing N`
+takes the spanners down and moves that one N holes (negative for back), and
+the report's `setup` entry gives the holes, whether the rover is at a post,
+whether it is still winding, and the strut, belly and axle measurements.
 For the board walls: `ram NAME` sets the rover down 14 m out from a clear
 wall of NAME's lean-to, facing it (hold forward to go through), `hole NAME`
 breaks that wall as if at 20 km/h and parks the rover 4 m off, `load boards`
