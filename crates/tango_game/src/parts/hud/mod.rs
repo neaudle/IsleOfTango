@@ -88,6 +88,11 @@ pub fn plugin(app: &mut App) {
     app.add_systems(bevy_egui::EguiPrimaryContextPass, draw);
 }
 
+pub fn tape_visible(play: &Play) -> bool {
+    !play.hide_hud && play.panel == Panel::None && play.cam != crate::CamMode::Tv
+        && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused && play.assist.is_none()
+}
+
 fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Option<egui::TextureHandle>>, cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>) -> Result {
     let ctx = contexts.ctx_mut()?;
     if play.hide_hud {
@@ -130,7 +135,7 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
     }
     if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
         pointer(ctx, &play.game, a);
-    } else if play.panel == Panel::None && !tv && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused {
+    } else if tape_visible(&play) {
         tape(ctx, &play);
     }
     let mini = play.minimap && play.look.is_none() && play.assist.is_none()

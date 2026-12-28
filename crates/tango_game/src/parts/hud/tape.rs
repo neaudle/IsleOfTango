@@ -54,16 +54,13 @@ impl Strip {
             Strip::Map => &[Key("M"), Word("MAP")],
         }
     }
-
-    /// Whether the strip only reminds, and so gives up after a while.
-    fn curls(self) -> bool {
-        matches!(self, Strip::Drive | Strip::Sign | Strip::Look | Strip::Map)
-    }
 }
 
 /// What the driver is doing with the game besides driving it.
 #[derive(Clone, Copy, Default)]
 pub struct Hands {
+    /// Time away from the dashboard does not wear out reminders.
+    pub hidden: bool,
     /// The driver's own hand is on the throttle.
     pub throttle: bool,
     /// A card is open on something looked at closely.
@@ -76,16 +73,6 @@ pub struct Hands {
 pub struct Tape {
     /// How firmly each strip is stuck on, 0..1, in the order of [`STRIPS`].
     stuck: [f32; 7],
-    /// How long each has been on show.
-    shown: [f32; 7],
-    /// Distance covered under the driver's own throttle, m.
-    driven: f32,
-    grabs: u8,
-    drops: u8,
-    fitted: bool,
-    signed: bool,
-    looked: bool,
-    mapped: bool,
     /// How long the rover has stood still.
     parked: f32,
     /// Last frame: what was in the claw, and how many fittings were on.
@@ -93,24 +80,23 @@ pub struct Tape {
 }
 
 impl Tape {
-    /// Somebody coming back to their island knows how to drive it. The
-    /// strips for the arm still come up once, when the arm is next used.
-    pub fn returning() -> Tape {
-        Tape { driven: 1000.0, looked: true, mapped: true, grabs: 1, drops: 1, ..Default::default() }
+    /// Rebase contact tracking after a load so restoring a different
+    /// claw or rack never counts as the driver's next action.
+    pub fn resume(&mut self, game: &Game) {
+        *self = Self { was: Some((game.arm.held.is_some(), game.kit.fitted.len())), ..Default::default() };
     }
 
-    fn learned(&self, strip: Strip) -> bool {
-        let k = STRIPS.iter().position(|s| *s == strip).unwrap();
-        (strip.curls() && self.shown[k] > CURLS)
-            || match strip {
-                Strip::Drive => self.driven > 5.0,
-                Strip::Fit => self.fitted,
-                Strip::Carry => self.drops >= 2,
-                Strip::Grab => self.grabs >= 2,
-                Strip::Sign => self.signed,
-                Strip::Look => self.looked,
-                Strip::Map => self.mapped,
-            }
+    fn learned(game: &Game, strip: Strip) -> bool {
+        let h = &game.hints;
+        match strip {
+            Strip::Drive => h.driven > 5.0 || h.drive_seconds > CURLS,
+            Strip::Fit => h.fitted,
+            Strip::Carry => h.drops >= 2,
+            Strip::Grab => h.grabs >= 2,
+            Strip::Sign => h.signed || h.sign_seconds > CURLS,
+            Strip::Look => h.looked || h.look_seconds > CURLS,
+            Strip::Map => h.mapped || h.map_seconds > CURLS,
+        }
     }
 
     /// Whether this is the moment for a strip, learned or not.
@@ -137,38 +123,50 @@ impl Tape {
                         to.length() < 9.0 && to.normalize_or_zero().dot(bevy::math::Vec2::new(nose.x, nose.z).normalize_or_zero()) > 0.5
                     })
             }
-            Strip::Look => self.learned(Strip::Drive) && self.parked > 2.0 && held.is_none(),
-            Strip::Map => self.driven > 80.0 && held.is_none(),
+            Strip::Look => Self::learned(game, Strip::Drive) && self.parked > 2.0 && held.is_none(),
+            Strip::Map => game.hints.driven > 80.0 && held.is_none(),
         }
     }
 
     /// The strips that should be up now, bottom first.
     pub fn up(&self, game: &Game) -> Vec<Strip> {
-        STRIPS.into_iter().filter(|s| !self.learned(*s) && self.moment(*s, game)).take(ROOM).collect()
+        STRIPS.into_iter().filter(|s| !Self::learned(game, *s) && self.moment(*s, game)).take(ROOM).collect()
     }
 
     /// Each frame: notice what the driver has done, and ease the strips on and off.
-    pub fn step(&mut self, game: &Game, hands: Hands, dt: f32) {
+    pub fn step(&mut self, game: &mut Game, hands: Hands, dt: f32) {
         let now = (game.arm.held.is_some(), game.kit.fitted.len());
+        let h = &mut game.hints;
         if let Some(was) = self.was {
-            self.grabs = self.grabs.saturating_add((now.0 && !was.0) as u8);
-            self.drops = self.drops.saturating_add((!now.0 && was.0) as u8);
-            self.fitted |= now.1 > was.1;
+            h.grabs = h.grabs.saturating_add((now.0 && !was.0) as u8);
+            h.drops = h.drops.saturating_add((!now.0 && was.0) as u8);
+            h.fitted |= now.1 > was.1;
         }
         self.was = Some(now);
         let speed = game.rover.speed().abs();
         if hands.throttle {
-            self.driven += speed * dt;
+            h.driven += speed * dt;
         }
         self.parked = if speed < 0.15 { self.parked + dt } else { 0.0 };
-        self.signed |= game.face.sign != Sign::Eyes;
-        self.looked |= hands.looking;
-        self.mapped |= hands.map;
+        h.signed |= game.face.sign != Sign::Eyes;
+        h.looked |= hands.looking;
+        h.mapped |= hands.map;
+        if hands.hidden {
+            self.stuck.fill(0.0);
+            return;
+        }
         let up = self.up(game);
+        let h = &mut game.hints;
         for (k, strip) in STRIPS.into_iter().enumerate() {
             let on = up.contains(&strip);
             if on {
-                self.shown[k] += dt;
+                match strip {
+                    Strip::Drive => h.drive_seconds += dt,
+                    Strip::Sign => h.sign_seconds += dt,
+                    Strip::Look => h.look_seconds += dt,
+                    Strip::Map => h.map_seconds += dt,
+                    _ => {}
+                }
             }
             // Pressed on briskly, peeled off slowly enough to be seen going.
             let rate = if on { 5.0 } else { -1.6 };
@@ -286,7 +284,7 @@ mod tests {
         frames(&mut t, &mut game, Controls { throttle: 1.0, ..Default::default() }, Hands::default(), 2.0);
         assert!(t.up(&game).contains(&Strip::Drive));
         frames(&mut t, &mut game, Controls { throttle: 1.0, ..Default::default() }, Hands { throttle: true, ..Default::default() }, 3.0);
-        assert!(!t.up(&game).contains(&Strip::Drive), "driven {} m", t.driven);
+        assert!(!t.up(&game).contains(&Strip::Drive), "driven {} m", game.hints.driven);
         frames(&mut t, &mut game, Controls { handbrake: true, ..Default::default() }, Hands::default(), 1.5);
         assert!(!t.any());
     }
@@ -317,6 +315,11 @@ mod tests {
         game.claw_open();
         game.fit(Fitting::Lamps);
         frames(&mut t, &mut game, Controls::default(), Hands::default(), 0.2);
+        // Reopen after the first fitting. The second grab should still
+        // get a reminder, and the second fitting should not.
+        game.load(&game.save()).unwrap();
+        t = Tape::default();
+        t.resume(&game);
         let screen = lay_ahead(&mut game, "kit-screen");
         frames(&mut t, &mut game, Controls::default(), Hands::default(), 1.0);
         assert!(t.up(&game).contains(&Strip::Grab), "one grab is not yet the hang of it");
@@ -339,9 +342,16 @@ mod tests {
         let mut game = Game::new(42);
         let mut t = Tape::default();
         frames(&mut t, &mut game, Controls::default(), Hands::default(), CURLS + 1.0);
+        game.load(&game.save()).unwrap();
+        t.resume(&game);
         assert!(!t.up(&game).contains(&Strip::Drive));
-        // Somebody back on their own island is not taught to drive it.
-        let t = Tape::returning();
-        assert!(!t.up(&game).iter().any(|s| matches!(s, Strip::Drive | Strip::Look | Strip::Map)));
+        assert!(!game.hints.looked && !game.hints.mapped);
+
+        // Old files cannot distinguish an experienced driver from a novice.
+        let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+        old.as_object_mut().unwrap().remove("hints").unwrap();
+        game.load(&old.to_string()).unwrap();
+        assert!(game.hints.looked && game.hints.mapped);
+        assert!(!t.up(&game).contains(&Strip::Drive));
     }
 }

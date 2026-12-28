@@ -129,9 +129,6 @@ fn main() {
         // A new driver finds the depot's old cooler with its fittings off.
         play.game.strip_kit();
         play.say("YOUR COOLER  \u{00b7}  its rack, screen, lamps and a pennant lie on the tarp just ahead: set each on the lid");
-    } else if ordinary {
-        // Back on their own island: nobody needs showing how to drive it.
-        play.tape = hud::Tape::returning();
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

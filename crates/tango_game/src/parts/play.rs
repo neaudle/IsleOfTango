@@ -263,6 +263,7 @@ impl Play {
         let Some(slot) = &mut self.slot else { return false };
         match slot.load(&mut self.game) {
             Ok(true) => {
+                self.tape.resume(&self.game);
                 self.storage_error = None;
                 self.say(if opening { "WELCOME BACK" } else { "LOADED" });
             }
@@ -331,8 +332,13 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     {
         let play = &mut *play;
         play.switches.step(&play.game, dt);
-        let hands = hud::Hands { throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1, looking: play.look.is_some(), map: play.panel == Panel::Map };
-        play.tape.step(&play.game, hands, dt);
+        let hands = hud::Hands {
+            hidden: !hud::tape_visible(play),
+            throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,
+            looking: play.look.is_some(),
+            map: play.panel == Panel::Map,
+        };
+        play.tape.step(&mut play.game, hands, dt);
     }
     for event in std::mem::take(&mut play.game.events) {
         notices::announce(&mut play, event);

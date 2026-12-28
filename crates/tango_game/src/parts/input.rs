@@ -276,7 +276,7 @@ mod tests {
             .init_resource::<AccumulatedMouseMotion>()
             .init_resource::<AccumulatedMouseScroll>()
             .init_resource::<Time>()
-            .add_systems(Update, hands);
+            .add_systems(Update, hands.before(crate::Stage::Simulate));
         app
     }
 
@@ -332,6 +332,39 @@ mod tests {
         app.update();
         let held = play(&app).held;
         assert_eq!((held.throttle, held.steer, held.handbrake), (0.0, 0.0, false));
+    }
+
+    #[test]
+    fn driving_hints_follow_the_saved_trip() {
+        use KeyCode::*;
+        let dir = std::env::temp_dir().join(format!("tango-hints-{}", std::process::id()));
+        let mut app = desk();
+        app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
+        crate::play::plugin(&mut app);
+        app.world_mut().resource_mut::<Play>().slot = Some(crate::storage::Slot::new(dir.clone()));
+        tap(&mut app, &[]);
+        assert!(play(&app).tape.any());
+        tap(&mut app, &[KeyN]);
+        let shown = play(&app).game.hints.drive_seconds;
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(play(&app).game.hints.drive_seconds, shown);
+        tap(&mut app, &[KeyV]);
+        tap(&mut app, &[KeyM]);
+        tap(&mut app, &[KeyM]);
+        tap(&mut app, &[F6]);
+        assert!(play(&app).storage_error.is_none());
+        for _ in 0..180 {
+            hold(&mut app, &[KeyW]);
+        }
+        tap(&mut app, &[]);
+        assert!(!play(&app).tape.any());
+        tap(&mut app, &[F9]);
+        assert!(play(&app).tape.any());
+        assert!(play(&app).game.hints.mapped);
+        assert!(!play(&app).game.hints.looked);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
