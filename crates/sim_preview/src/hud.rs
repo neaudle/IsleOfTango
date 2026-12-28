@@ -12,6 +12,7 @@ use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
 use tango_core::cargo::ItemKind;
 use tango_core::island::JETTY;
+use tango_core::people::Stage;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
 const GLOW: Color32 = Color32::from_rgb(200, 255, 90);
@@ -119,20 +120,25 @@ fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist
         ("Move to aim".to_owned(), PAPER)
     } else if let Some(aim) = a.pick(game) {
         let gap = arm.grip(&game.rover).distance(aim.point);
+        // A parcel says who it is for.
+        let name = match aim.item.and_then(|i| game.addressed(i)) {
+            Some(e) => format!("{} for {}", aim.name, game.people[e.who].name.to_uppercase()),
+            None => aim.name.to_owned(),
+        };
         if game.rover.flooded {
             ("Arm offline".to_owned(), AMBER)
         } else if arm.solve(&game.rover, aim.point).is_none() {
-            (format!("{}   Out of reach", aim.name), AMBER)
+            (format!("{}   Out of reach", name), AMBER)
         } else if gap > 0.025 {
-            (format!("{}   {:.0} cm", aim.name, gap * 100.0), PAPER)
+            (format!("{}   {:.0} cm", name, gap * 100.0), PAPER)
         } else if let Some(i) = aim.item && arm.grasp_width(&game.items[i], &game.rover).is_none() {
-            (format!("{}   Too wide at this angle", aim.name), AMBER)
+            (format!("{}   Too wide at this angle", name), AMBER)
         } else if aim.item.is_some() {
-            (format!("{}   Click to grab", aim.name), GLOW)
+            (format!("{}   Click to grab", name), GLOW)
         } else if arm.held.is_some() {
-            (format!("{}   Right click to drop", aim.name), GLOW)
+            (format!("{}   Right click to drop", name), GLOW)
         } else {
-            (aim.name.to_owned(), GLOW)
+            (name, GLOW)
         }
     } else {
         ("Blocked".to_owned(), AMBER)
@@ -239,6 +245,15 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 let colour = if arm.strain > 0.9 { AMBER } else { GLOW };
                 ui.label(RichText::new(format!("CLAW  {} {:.0} kg", item.kind.name(), item.mass)).font(mono(13.0)).color(colour));
             }
+            // Whose things are aboard, and which way they are.
+            let mut drops: Vec<(Vec2, String)> = Vec::new();
+            for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
+                if let Some(e) = play.game.addressed(i) {
+                    let p = &play.game.people[e.who];
+                    ui.label(RichText::new(format!("ABOARD  {} for {}", e.what, p.name.to_uppercase())).font(mono(13.0)).color(GLOW));
+                    drops.push((p.at(), p.name.to_uppercase()));
+                }
+            }
             if arm.strain > 0.9 {
                 ui.label(RichText::new("ARM AT ITS LIMIT  draw it in").font(mono(13.0)).color(AMBER));
             }
@@ -256,8 +271,8 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 };
                 ui.label(RichText::new(text).font(mono(13.0)).color(colour));
             }
-            let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY"));
-            for (pin, label) in delivery.into_iter().chain(play.pin.map(|p| (p, "PIN"))) {
+            let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY".to_owned()));
+            for (pin, label) in delivery.into_iter().chain(drops).chain(play.pin.map(|p| (p, "PIN".to_owned()))) {
                 let to = pin - here;
                 let bearing = to.x.atan2(-to.y) - rover.heading();
                 ui.horizontal(|ui| {
@@ -316,6 +331,16 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
                 painter.circle_filled(at, 2.0, if target { AMBER } else { PAPER });
                 painter.text(at + V2::new(8.0, -2.0), Align2::LEFT_CENTER, place.name, FontId::proportional(14.0), INK);
             }
+            // Whoever is waiting for something the rover has aboard.
+            for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
+                if let Some(e) = play.game.addressed(i) {
+                    let p = &play.game.people[e.who];
+                    let at = to_map(p.at());
+                    painter.circle_filled(at, 5.0, INK);
+                    painter.circle_filled(at, 3.0, AMBER);
+                    painter.text(at + V2::new(8.0, 10.0), Align2::LEFT_CENTER, format!("{}, for the {}", p.name, e.what), FontId::proportional(13.0), INK);
+                }
+            }
             if let Some(pin) = play.pin {
                 let at = to_map(pin);
                 painter.line_segment([at, at + V2::new(0.0, -16.0)], Stroke::new(2.0_f32, Color32::from_rgb(190, 40, 30)));
@@ -371,6 +396,32 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
             };
             ui.label(RichText::new(status).color(INK));
             ui.add_space(8.0);
+            // The depot's list: who is waiting on what, and what came of it.
+            let stamp = |t: f64| {
+                let minute = (t.rem_euclid(86_400.0) / 60.0) as u32;
+                format!("Day {}, {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
+            };
+            for e in &play.game.errands {
+                let p = &play.game.people[e.who];
+                let head = match e.stage {
+                    Stage::Waiting => format!("Parcel for {}, {}", p.name, e.place),
+                    _ => format!("{}, {}", p.name, e.place),
+                };
+                ui.label(RichText::new(head).font(FontId::proportional(17.0)).color(INK).strong());
+                let when = match (e.stage, e.delivered, e.finished) {
+                    (Stage::Done, _, Some(t)) => format!("Finished {}", stamp(t)),
+                    (Stage::Working, Some(t), _) => format!("Delivered {}", stamp(t)),
+                    _ => format!("Contents: {}", e.what),
+                };
+                ui.label(RichText::new(when).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
+                ui.label(RichText::new(e.notes[e.stage as usize]).font(FontId::proportional(15.0)).color(INK));
+                ui.add_space(8.0);
+            }
+            let met: Vec<String> = play.game.people.iter().filter(|p| p.met).map(|p| format!("{}, who {}", p.name, p.role)).collect();
+            if !met.is_empty() {
+                ui.label(RichText::new(format!("Met so far: {}.", met.join("; "))).font(FontId::proportional(14.0)).color(INK.gamma_multiply(0.8)));
+                ui.add_space(8.0);
+            }
             let mut entries: Vec<(f64, usize)> = play.game.found.iter().enumerate().filter_map(|(i, t)| t.map(|t| (t, i))).collect();
             entries.sort_by(|a, b| b.0.total_cmp(&a.0));
             if entries.is_empty() {

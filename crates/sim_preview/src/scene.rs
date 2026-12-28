@@ -90,7 +90,8 @@ pub fn setup(mut commands: Commands, world: Res<crate::Island>, play: Res<crate:
         build(&mut commands, &mut meshes, &mut materials, ob);
     }
     for (i, item) in play.game.items.iter().enumerate() {
-        loose(&mut commands, &mut meshes, &mut materials, i, item);
+        let tape = play.game.errands.iter().find(|e| e.item == i).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
+        loose(&mut commands, &mut meshes, &mut materials, i, item, tape);
     }
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
 }
@@ -99,7 +100,7 @@ pub fn setup(mut commands: Commands, world: Res<crate::Island>, play: Res<crate:
 #[derive(Component)]
 pub struct ItemView(usize);
 
-fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, index: usize, item: &Item) {
+fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, index: usize, item: &Item, tape: Option<u32>) {
     let h = item.half;
     let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
@@ -117,7 +118,8 @@ fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         }
         ItemKind::Parcel => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xb08a5a, 0.9), Transform::IDENTITY);
-            part(commands, meshes, root, block(0.035, h.y * 2.0 + 0.002, h.z * 2.0 + 0.002), paint(materials, 0xd8cfb8, 0.6), Transform::IDENTITY);
+            // Tape in the colour of whoever it is for.
+            part(commands, meshes, root, block(0.035, h.y * 2.0 + 0.002, h.z * 2.0 + 0.002), paint(materials, tape.unwrap_or(0xd8cfb8), 0.6), Transform::IDENTITY);
             part(commands, meshes, root, block(0.07, 0.002, 0.05), paint(materials, 0xf3efe4, 0.8), Transform::from_xyz(0.045, h.y + 0.001, 0.05));
         }
         ItemKind::Tote => {
@@ -305,6 +307,8 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, block(h.x * 1.3, 0.28, 0.1), paint(materials, 0x15171a, 0.5), Transform::from_xyz(0.0, h.y - 0.6, h.z));
             part(commands, meshes, root, block(h.x * 2.2, 0.25, h.z * 2.2), paint(materials, 0x5d6a4a, 0.95), Transform::from_xyz(0.0, h.y + 0.1, 0.0));
         }
+        Look::Skiff => skiff(commands, meshes, materials, root, h),
+        Look::Relay => relay(commands, meshes, materials, root, h),
         Look::Pier => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x6e5a44, 0.9), Transform::IDENTITY);
         }
@@ -399,6 +403,142 @@ pub fn jetty_power(
             lamp.base_color = srgb(if on { 0xc8ff5a } else { 0x442820 });
             lamp.emissive = if on { LinearRgba::rgb(1.6, 3.2, 0.5) } else { LinearRgba::BLACK };
             *last = Some(on);
+        }
+    }
+}
+
+/// Fresh paint for the skiff on the green.
+pub const SKIFF_RED: u32 = 0xb5352a;
+const SKIFF_BARE: u32 = 0xb9b4a6;
+const STRAKES: usize = 6;
+
+/// One length of the skiff's hull, bow first. It is painted when the work reaches it.
+#[derive(Component)]
+pub struct Strake(usize);
+#[derive(Component)]
+pub struct RelayLamp;
+
+/// One length of a small boat's hull between two frames: `(z, half beam,
+/// depth, sheer)` each. Open on top, seen from both sides.
+fn strake(a: [f32; 4], b: [f32; 4]) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let frame = |f: [f32; 4]| {
+        let [z, beam, depth, sheer] = f;
+        [
+            Vec3::new(-beam, sheer, z),
+            Vec3::new(-beam * 0.74, sheer - depth * 0.62, z),
+            Vec3::new(0.0, sheer - depth, z),
+            Vec3::new(beam * 0.74, sheer - depth * 0.62, z),
+            Vec3::new(beam, sheer, z),
+        ]
+    };
+    let (fa, fb) = (frame(a), frame(b));
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut normals: Vec<[f32; 3]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    for k in 0..4 {
+        let quad = [fa[k], fa[k + 1], fb[k + 1], fb[k]];
+        let n = (quad[1] - quad[0]).cross(quad[3] - quad[0]).normalize_or_zero();
+        let base = positions.len() as u32;
+        for p in quad {
+            positions.push(p.to_array());
+            normals.push(n.to_array());
+        }
+        indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_indices(Indices::U32(indices))
+}
+
+fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3) {
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    // Bow at -z, a flat transom at +z.
+    let frames: [[f32; 4]; STRAKES + 1] = [
+        [-h.z, 0.03, 0.34, 0.14],
+        [-h.z * 0.72, 0.36, 0.5, 0.06],
+        [-h.z * 0.38, 0.6, 0.56, 0.01],
+        [0.0, 0.7, 0.58, 0.0],
+        [h.z * 0.36, 0.69, 0.57, 0.0],
+        [h.z * 0.7, 0.62, 0.52, 0.02],
+        [h.z * 0.97, 0.54, 0.46, 0.04],
+    ];
+    let top = h.y - 0.14;
+    for k in 0..STRAKES {
+        let paint = materials.add(StandardMaterial { base_color: srgb(SKIFF_BARE), perceptual_roughness: 0.85, cull_mode: None, double_sided: true, ..default() });
+        let plank = commands.spawn((Strake(k), Mesh3d(meshes.add(strake(frames[k], frames[k + 1]))), MeshMaterial3d(paint), Transform::from_xyz(0.0, top, 0.0))).id();
+        commands.entity(root).add_child(plank);
+    }
+    let wood = paint(materials, 0x8a6a45, 0.9);
+    let last = frames[STRAKES];
+    part(commands, meshes, root, block(last[1] * 2.0, last[2] * 0.8, 0.03), wood.clone(), Transform::from_xyz(0.0, top + last[3] - last[2] * 0.4, last[0]));
+    for z in [-h.z * 0.3, h.z * 0.35] {
+        part(commands, meshes, root, block(1.3, 0.03, 0.22), wood.clone(), Transform::from_xyz(0.0, top - 0.16, z));
+    }
+    // Two trestles under the keel, legs down to the grass.
+    let keel = top - 0.57;
+    let ground = -h.y + 0.6;
+    for z in [-h.z * 0.5, h.z * 0.55] {
+        part(commands, meshes, root, block(1.5, 0.08, 0.1), wood.clone(), Transform::from_xyz(0.0, keel - 0.04, z));
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let leg = keel - ground + 0.5;
+            part(commands, meshes, root, block(0.07, leg, 0.07), wood.clone(), Transform::from_xyz(sx * 0.62, keel - 0.08 - leg * 0.5 + 0.04, z + sz * 0.16).with_rotation(Quat::from_rotation_x(sz * 0.22)));
+        }
+    }
+}
+
+fn relay(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3) {
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    let steel = paint(materials, 0x7f8a8c, 0.6);
+    let rust = paint(materials, 0x8a5a3c, 0.9);
+    part(commands, meshes, root, block(0.09, h.y * 2.0, 0.09), steel.clone(), Transform::IDENTITY);
+    // A whip, two crossed aerials and a dish pointed at the village.
+    part(commands, meshes, root, block(0.02, 1.4, 0.02), steel.clone(), Transform::from_xyz(0.0, h.y + 0.7, 0.0));
+    for (y, len, turn) in [(h.y - 0.3, 1.5, 0.0), (h.y - 0.75, 1.1, 0.0), (h.y - 1.2, 0.8, 0.0)] {
+        part(commands, meshes, root, block(len, 0.025, 0.025), steel.clone(), Transform::from_xyz(0.0, y, 0.0).with_rotation(Quat::from_rotation_y(turn)));
+    }
+    part(commands, meshes, root, block(0.03, 0.03, 1.2), steel.clone(), Transform::from_xyz(0.0, h.y - 0.75, 0.0));
+    part(commands, meshes, root, Mesh::from(Cylinder::new(0.34, 0.05)), paint(materials, 0xd8d2c4, 0.7), Transform::from_xyz(0.0, h.y - 1.9, 0.22).with_rotation(Quat::from_rotation_x(1.35)));
+    // What keeps it running: a panel tilted south and a cabinet gone to rust.
+    part(commands, meshes, root, block(0.9, 0.03, 0.6), paint(materials, 0x1d2c4a, 0.25), Transform::from_xyz(0.0, 0.1, 0.5).with_rotation(Quat::from_rotation_x(0.6)));
+    part(commands, meshes, root, block(0.42, 0.7, 0.3), rust, Transform::from_xyz(0.0, -h.y + 1.05, -0.24));
+    let lamp = materials.add(StandardMaterial { base_color: srgb(0x332c28), ..default() });
+    let bulb = commands.spawn((RelayLamp, Mesh3d(meshes.add(Sphere::new(0.11))), MeshMaterial3d(lamp), Transform::from_xyz(0.0, h.y + 0.02, 0.0), ChildOf(root))).id();
+    let _ = bulb;
+}
+
+/// What the residents' work has changed: paint along the skiff, and the
+/// relay's lamp once it is running again.
+pub fn works(
+    play: Res<crate::Play>,
+    strakes: Query<(&Strake, &MeshMaterial3d<StandardMaterial>)>,
+    lamps: Query<&MeshMaterial3d<StandardMaterial>, With<RelayLamp>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut last: Local<(usize, u8)>,
+) {
+    use tango_core::island::{PAINT_ERRAND, RELAY_ERRAND};
+    use tango_core::people::Stage;
+    let painted = play.game.errands.get(PAINT_ERRAND).map_or(0, |e| if e.stage == Stage::Done { STRAKES } else { (e.progress * STRAKES as f32) as usize });
+    // A slow double blink, the way a beacon says it is alive.
+    let beat = (play.game.clock / 30.0).rem_euclid(2.4);
+    let running = play.game.errands.get(RELAY_ERRAND).is_some_and(|e| e.stage == Stage::Done);
+    let lit = if !running { 0 } else if beat < 0.15 || (0.4..0.55).contains(&beat) { 2 } else { 1 };
+    if *last == (painted + 1, lit) {
+        return;
+    }
+    *last = (painted + 1, lit);
+    for (strake, handle) in &strakes {
+        if let Some(paint) = materials.get_mut(&handle.0) {
+            paint.base_color = srgb(if strake.0 < painted { SKIFF_RED } else { SKIFF_BARE });
+            paint.perceptual_roughness = if strake.0 < painted { 0.35 } else { 0.85 };
+        }
+    }
+    for handle in &lamps {
+        if let Some(lamp) = materials.get_mut(&handle.0) {
+            lamp.base_color = srgb([0x332c28, 0x2f6b3a, 0xb8ffb0][lit as usize]);
+            lamp.emissive = [LinearRgba::BLACK, LinearRgba::rgb(0.05, 0.4, 0.1), LinearRgba::rgb(4.0, 18.0, 5.0)][lit as usize];
         }
     }
 }

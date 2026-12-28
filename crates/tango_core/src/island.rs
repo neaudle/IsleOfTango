@@ -10,8 +10,9 @@
 //! stand on but no road or ferry yet.
 
 use crate::cargo::{Item, ItemKind};
+use crate::people::{Act, Build, Errand, Extra, Kind, Plan, Resident, Spot, Stage, heading_to};
 use crate::world::{Bump, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Surface, World};
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// Where the rover lives: the depot yard in the harbour village.
 pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
@@ -22,6 +23,13 @@ pub const JETTY: &str = "Saltgrass Jetty";
 /// to its middle a battery has to lie to make contact.
 pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
 pub const CRADLE_REACH: f32 = 0.26;
+/// The skiff hauled out on the green beside the jetty road.
+pub const SKIFF: Vec2 = Vec2::new(2641.0, 2452.0);
+/// The radio relay at the top of the Saddle Road.
+pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
+/// Which of [`people`]'s errands is which.
+pub const PAINT_ERRAND: usize = 0;
+pub const RELAY_ERRAND: usize = 1;
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
@@ -243,7 +251,8 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             low = low.min(h);
             high = high.max(h);
         }
-        let top = high + half.y * 2.0;
+        // A bunker is dug into its hillside: only the downhill wall shows.
+        let top = if look == Look::Bunker { low } else { high } + half.y * 2.0;
         let bottom = low - 0.6;
         out.push(Obstacle {
             look,
@@ -311,7 +320,14 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     // Landmarks out of town.
     stand(Look::Mast, 1258.0, 2694.0, Vec3::new(0.35, 5.0, 0.35), 0.0, 0);
     stand(Look::Cairn, 2856.0, 1644.0, Vec3::new(0.5, 0.6, 0.5), 0.4, 0);
-    stand(Look::Bunker, 2872.0, 1672.0, Vec3::new(3.0, 1.1, 2.2), 0.9, 0);
+    // The old bunker beside the saddle, its door to the road, and the relay
+    // somebody keeps running out of it.
+    stand(Look::Bunker, 2840.5, 1650.0, Vec3::new(3.0, 1.1, 2.2), std::f32::consts::FRAC_PI_2, 0);
+    stand(Look::Relay, RELAY.x, RELAY.y, Vec3::new(0.16, 2.7, 0.16), 0.3, 0);
+    stand(Look::Crate, 2845.0, 1657.7, Vec3::new(0.32, 0.26, 0.32), 0.7, 1);
+    // A skiff up on trestles for the winter's work, and a box for the tools.
+    stand(Look::Skiff, SKIFF.x, SKIFF.y, Vec3::new(0.74, 0.52, 2.2), 0.1, 0);
+    stand(Look::Crate, 2639.4, 2455.4, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
     out
 }
 
@@ -324,4 +340,152 @@ pub fn stock(world: &World) -> Vec<Item> {
         Item::on_ground(ItemKind::Parcel, world, 2591.1, 2373.2, 0.2),
         Item::on_ground(ItemKind::Tote, world, 2641.4, 2562.5, 2.0),
     ]
+}
+
+/// Just outside the front door of the building nearest a spot.
+fn door(world: &World, near: Vec2, look: Look) -> Vec2 {
+    world
+        .obstacles
+        .iter()
+        .filter(|o| o.look == look)
+        .min_by(|a, b| a.centre.xz().distance(near).total_cmp(&b.centre.xz().distance(near)))
+        .map(|o| o.centre.xz() + o.dir_to_world(Vec3::Z).xz() * (o.half.z + 0.9))
+        .unwrap_or(near)
+}
+
+/// The top of the crate nearest a spot, where a parcel can be set down.
+fn crate_top(world: &World, near: Vec2) -> Vec3 {
+    world
+        .obstacles
+        .iter()
+        .filter(|o| o.look == Look::Crate)
+        .min_by(|a, b| a.centre.xz().distance(near).total_cmp(&b.centre.xz().distance(near)))
+        .map(|o| o.centre + Vec3::Y * (o.half.y + ItemKind::Parcel.build().0.y + 0.002))
+        .unwrap_or(Vec3::new(near.x, world.height(near.x, near.y) + 0.1, near.y))
+}
+
+fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32; 6], extra: Extra) -> Build {
+    let [fur, pale, paws, hair, top, legs] = colours;
+    Build { kind, height, bulk, tail, lids, fur, pale, paws, hair, top, legs, extra }
+}
+
+/// Who lives here, what their days look like, and what each is waiting for.
+/// The second thing in [`stock`] is the first errand's parcel, the third the
+/// second's.
+pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let spot = |x: f32, z: f32, face: f32, act| Spot { at: Vec2::new(x, z), face, act };
+    let round = |spots: Vec<Spot>, dwell: f32| Plan::Round { spots, dwell };
+    let hm = |h: f32, m: f32| h * 60.0 + m;
+
+    // The skiff's road side, bow to stern, facing the hull.
+    let skiff = world.obstacles.iter().find(|o| o.look == Look::Skiff).copied();
+    let beside = |across: f32, along: f32| skiff.map_or(SKIFF, |o| o.centre.xz() + o.dir_to_world(Vec3::new(across, 0.0, along)).xz());
+    let hull = skiff.map_or(FRAC_PI_2, |o| heading_to(o.dir_to_world(Vec3::X).xz()));
+    let at_hull = |along: f32| Spot { at: beside(-1.28, along), face: hull, act: Act::Sand };
+    let paint_box = crate_top(world, Vec2::new(2639.4, 2455.4));
+    let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
+
+    let yard = vec![
+        spot(2589.3, 2377.4, 0.0, Act::Sort),
+        spot(2584.6, 2374.3, -0.2, Act::Stand),
+        spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand),
+    ];
+    let jetty = vec![
+        spot(2643.6, 2571.0, PI, Act::Fish),
+        spot(2643.6, 2571.0, PI, Act::Fish),
+        spot(2642.3, 2562.6, -FRAC_PI_2, Act::Sort),
+    ];
+    let mast = Vec2::new(2845.1, 1654.9);
+    let saddle = vec![
+        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
+        spot(2845.6, 1660.2, PI, Act::Stand),
+        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
+    ];
+    let people = vec![
+        Resident::new(
+            "Maro",
+            "keeps the depot yard",
+            build(Kind::Canine, 2.05, 1.12, 0.4, 0.25, [0xb7793f, 0xf0e2c4, 0x4a3020, 0x5a3a22, 0x2f5d73, 0x3a3d40], Extra::Cap(0xe0a81c)),
+            door(world, Vec2::new(2613.6, 2391.6), Look::House),
+            vec![
+                (hm(6.0, 30.0), round(yard.clone(), 25.0)),
+                // Mid-afternoon he wanders down to see how the skiff is coming on.
+                (hm(15.0, 0.0), round(vec![Spot { at: beside(-2.3, -0.6), face: hull, act: Act::Stand }], 60.0)),
+                (hm(15.0, 40.0), round(yard, 25.0)),
+                (hm(18.0, 30.0), Plan::Home),
+            ],
+        ),
+        Resident::new(
+            "Tove",
+            "is doing up her skiff on the green",
+            build(Kind::Dragon, 2.2, 0.95, 0.62, 0.6, [0x8fa7b5, 0xe9e4d6, 0x3c4650, 0x2f3e5c, 0xc9a23a, 0x8fa7b5], Extra::Apron(0xd8cfb8)),
+            door(world, Vec2::new(2649.8, 2427.0), Look::House),
+            vec![(hm(7.0, 0.0), round(vec![at_hull(-1.25), at_hull(0.0), at_hull(1.25)], 20.0)), (hm(19.0, 0.0), Plan::Home)],
+        ),
+        Resident::new(
+            "Ibuki",
+            "fishes off the end of Saltgrass Jetty",
+            build(Kind::Bear, 1.95, 1.36, 0.06, 0.45, [0x5b4a3f, 0xcbb89a, 0x2e2622, 0x5b4a3f, 0x8a2f3b, 0x4b5340], Extra::Beanie(0x1f7a78)),
+            door(world, Vec2::new(2690.2, 2420.4), Look::House),
+            vec![
+                (hm(6.0, 0.0), round(jetty.clone(), 30.0)),
+                (hm(10.0, 0.0), Plan::Home),
+                (hm(11.0, 30.0), round(jetty, 30.0)),
+                (hm(19.0, 30.0), Plan::Home),
+            ],
+        ),
+        Resident::new(
+            "Renn",
+            "keeps the relay going up at Windy Saddle",
+            build(Kind::Hare, 2.3, 0.86, 0.5, 0.1, [0xd9d2c0, 0xf6f3ea, 0x6b6258, 0xa8322d, 0x3f7f4f, 0x2b2d30], Extra::Scarf(0xeb792a)),
+            door(world, Vec2::new(2840.5, 1650.0), Look::Bunker),
+            vec![(hm(8.0, 0.0), round(saddle, 30.0)), (hm(21.0, 0.0), Plan::Home)],
+        ),
+    ];
+    let errand = |who, item, what, place, notes, bench: Vec3, stand: Vec2, work| Errand {
+        who,
+        item,
+        what,
+        place,
+        notes,
+        bench,
+        stand,
+        work,
+        stage: Stage::Waiting,
+        progress: 0.0,
+        delivered: None,
+        finished: None,
+    };
+    let errands = vec![
+        errand(
+            1,
+            1,
+            "hull paint",
+            "on the green beside the jetty road",
+            [
+                "Her skiff is rubbed down to bare wood and waiting on paint. The tin came in on the last boat.",
+                "Painting the skiff, bow to stern, now the paint has reached her.",
+                "The skiff on the green is red from bow to stern.",
+            ],
+            paint_box,
+            paint_box.xz() + Vec2::new(-0.85, 0.0),
+            150.0,
+        ),
+        errand(
+            3,
+            2,
+            "a relay part",
+            "at the top of the Saddle Road",
+            [
+                "The Windy Saddle relay has gone dark for want of one part. It is a long climb with a parcel on the rack.",
+                "Fitting the new part to the relay.",
+                "The relay on the saddle is running again: its lamp is blinking.",
+            ],
+            relay_box,
+            relay_box.xz() + Vec2::new(0.0, -0.85),
+            70.0,
+        ),
+    ];
+    (people, errands)
 }

@@ -277,7 +277,7 @@ impl Arm {
         (self.want_swing, self.want_elev) = (self.swing, self.elev);
         let g = self.grip(rover);
         let claw = self.claw_rot(rover);
-        for (i, it) in items.iter_mut().enumerate() {
+        for (i, it) in items.iter_mut().enumerate().filter(|(_, it)| !it.carried) {
             let q = it.rot.inverse() * (g - it.pos);
             let slack = Vec3::splat(0.035);
             if q.abs().cmpgt(it.half + slack).any() {

@@ -9,6 +9,7 @@
 use crate::arm::{Arm, ArmSave, ClawEvent};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
 use crate::island;
+use crate::people::{self, Errand, ErrandSave, PersonSave, Resident, Stage};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::world::World;
 use glam::{Vec2, Vec3};
@@ -41,6 +42,16 @@ pub enum Event {
     JettyPower(bool),
     /// A thing lost in the water was fished out and put back where it belongs.
     FishedOut(usize),
+    /// The rover came close enough to a resident to be greeted, the first time.
+    Met(usize),
+    /// A resident took a thing into their own hands: who, what.
+    Handed(usize, usize),
+    /// The rover ran into somebody hard enough to matter.
+    Bumped(usize),
+    /// A resident tipped the rover back onto its wheels.
+    Righted(usize),
+    /// The work an errand was holding up is finished.
+    Finished(usize),
 }
 
 pub struct Game {
@@ -49,6 +60,9 @@ pub struct Game {
     pub arm: Arm,
     /// Every loose thing on the island.
     pub items: Vec<Item>,
+    /// Everybody who lives here, and what each is waiting on.
+    pub people: Vec<Resident>,
+    pub errands: Vec<Errand>,
     /// Island time in seconds since midnight of day 0.
     pub clock: f64,
     /// For each place, the island time it was first reached.
@@ -61,6 +75,8 @@ pub struct Game {
     carry: f32,
     safe_timer: f32,
     knock_quiet: f32,
+    /// Seconds the rover has been lying over.
+    over: f32,
 }
 
 /// Where the jetty battery was in saves from before it was a real object.
@@ -86,6 +102,10 @@ struct Save {
     items: Vec<ItemSave>,
     #[serde(default)]
     arm: Option<ArmSave>,
+    #[serde(default)]
+    people: Vec<PersonSave>,
+    #[serde(default)]
+    errands: Vec<ErrandSave>,
 }
 
 impl Game {
@@ -95,14 +115,20 @@ impl Game {
 
     pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
         let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
+        // Day 3, 12:20.
+        let clock = 5060.0 * 60.0;
+        let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
+        people::settle(&mut people, &errands, &world, clock);
         Game {
+            people,
+            errands,
+            over: 0.0,
             found: vec![None; world.places.len()],
             items: if world.places.is_empty() { Vec::new() } else { island::stock(&world) },
             arm: Arm::stock(&rover),
             world,
             rover,
-            // Day 3, 12:20.
-            clock: 5060.0 * 60.0,
+            clock,
             safe: (at, heading),
             charging: false,
             events: Vec::new(),
@@ -141,7 +167,7 @@ impl Game {
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         let h = self.rover.spec.body_half;
         self.arm.held.is_some_and(|held| held.item == item)
-            || (local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5 && it.vel.distance(self.rover.vel) < 1.0)
+            || (!it.carried && local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5 && it.vel.distance(self.rover.vel) < 1.0)
     }
 
     /// Close the claw on whatever it is around.
@@ -196,6 +222,16 @@ impl Game {
         self.rover.step(&self.world, input, STEP);
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
+        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+        let around = people::Around {
+            world: &self.world,
+            rover: &mut self.rover,
+            arm: &mut self.arm,
+            items: &mut self.items,
+            clock: self.clock,
+            over: self.over,
+        };
+        people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {
             self.recover();
@@ -203,6 +239,9 @@ impl Game {
         }
         for i in 0..self.items.len() {
             let it = &mut self.items[i];
+            if it.carried {
+                continue;
+            }
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
             let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
             it.sunk = if deep { it.sunk + STEP } else { 0.0 };
@@ -289,13 +328,24 @@ impl Game {
         self.safe = (at, heading);
     }
 
+    /// The errand this thing is for, while somebody is still waiting on it.
+    pub fn addressed(&self, item: usize) -> Option<&Errand> {
+        self.errands.iter().find(|e| e.item == item && e.stage == Stage::Waiting)
+    }
+
     pub fn found_count(&self) -> usize {
         self.found.iter().flatten().count()
     }
 
     pub fn save(&self) -> String {
         let save = Save {
-            version: 3,
+            version: 4,
+            people: self.people.iter().map(Resident::save).collect(),
+            errands: self
+                .errands
+                .iter()
+                .map(|e| ErrandSave { stage: e.stage, progress: e.progress, delivered: e.delivered, finished: e.finished })
+                .collect(),
             jetty_battery: OldBattery::Depot,
             items: self.items.iter().map(Item::save).collect(),
             arm: Some(self.arm.save()),
@@ -317,7 +367,7 @@ impl Game {
     /// a save of this island.
     pub fn load(&mut self, text: &str) -> Result<(), String> {
         let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if !matches!(save.version, 1..=3) || save.seed != self.world.seed {
+        if !matches!(save.version, 1..=4) || save.seed != self.world.seed {
             return Err("this save is from a different island".into());
         }
         if !Vec3::from(save.rover.pos).is_finite() {
@@ -361,6 +411,26 @@ impl Game {
             }
         }
         self.jetty_power = self.battery_in_cradle();
+        // Everybody goes back to their day, and to whatever they had got on with.
+        (self.people, self.errands) = island::people(&self.world);
+        for (errand, saved) in self.errands.iter_mut().zip(&save.errands) {
+            errand.stage = saved.stage;
+            errand.progress = saved.progress.clamp(0.0, 1.0);
+            errand.delivered = saved.delivered;
+            errand.finished = saved.finished;
+            if errand.stage != Stage::Waiting
+                && let Some(item) = self.items.get_mut(errand.item)
+            {
+                item.pos = errand.bench;
+                item.rot = glam::Quat::IDENTITY;
+                item.vel = Vec3::ZERO;
+                item.ang = Vec3::ZERO;
+                item.carried = true;
+            }
+        }
+        people::settle(&mut self.people, &self.errands, &self.world, self.clock);
+        people::restore(&mut self.people, &self.world, &save.people);
+        self.over = 0.0;
         // The old jetty ran downhill to the water. Lift older saves onto
         // the new deck and move any rover under the new post back to gravel.
         if save.version == 1 {

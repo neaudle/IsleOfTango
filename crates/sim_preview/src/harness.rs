@@ -196,6 +196,13 @@ fn state(play: &Play) -> Value {
             "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": play.game.aboard(i),
             "reach": play.game.arm.solve(r, it.pos).map(|s| s.2),
         })).collect::<Vec<_>>(),
+        "people": play.game.people.iter().map(|p| json!({
+            "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
+            "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
+        })).collect::<Vec<_>>(),
+        "errands": play.game.errands.iter().map(|e| json!({
+            "for": play.game.people[e.who].name, "what": e.what, "stage": format!("{:?}", e.stage), "progress": e.progress,
+        })).collect::<Vec<_>>(),
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
@@ -326,6 +333,20 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.assist = None;
             Ok((format!("Camera: {:?}.", play.cam), 0.5))
         }
+        Some("watch") => {
+            // A tool: stand a camera in front of somebody, a little to one side.
+            let name = words.get(1).copied().unwrap_or_default();
+            if name == "off" {
+                play.shot = None;
+                return Ok(("Back to the rover's camera.".into(), 0.3));
+            }
+            let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, or off")?;
+            let (dist, round) = (number(2).unwrap_or(4.0), number(3).unwrap_or(35.0).to_radians());
+            let out = Quat::from_rotation_y(-round) * p.forward();
+            let eye = p.pos + out * dist + Vec3::Y * (p.build.height * 0.7);
+            play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });
+            Ok((format!("Watching {}.", p.name), 0.5))
+        }
         Some("close") => {
             play.panel = Panel::None;
             Ok(("Panel closed.".into(), 0.3))
@@ -349,6 +370,15 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.place_rover(Vec2::new(x, z), number(3).unwrap_or(0.0).to_radians());
             Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
         }
+        Some("tip") => {
+            // A tool: the rover rolled onto its side where it stands.
+            play.driver = None;
+            play.held = Controls::default();
+            let rover = &mut play.game.rover;
+            rover.rot = Quat::from_rotation_z(1.5) * rover.rot;
+            rover.pos.y += 0.1;
+            Ok(("The rover is on its side.".into(), 1.0))
+        }
         Some("creep") => {
             let (x, z) = (number(1).ok_or("creep needs X Z")?, number(2).ok_or("creep needs X Z")?);
             play.held = Controls::default();
@@ -358,10 +388,46 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
         Some("drive") => {
             let target = match (number(1), number(2)) {
                 (Some(x), Some(z)) => Vec2::new(x, z),
-                _ => play.game.world.places[play.game.world.place_named(&rest).ok_or_else(|| format!("no place called {rest}"))?].pos,
+                _ => match play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(&rest)) {
+                    Some(p) => p.at(),
+                    None => play.game.world.places[play.game.world.place_named(&rest).ok_or_else(|| format!("no place called {rest}"))?].pos,
+                },
             };
             play.driver = Some(Driver::to(&play.game.world, &play.game.rover, target, 4.5));
             Ok((format!("The stand-in driver is heading for {rest} by road."), 0.3))
+        }
+        Some("clock") => {
+            // A tool for reaching an hour of the day: everybody is stood where their day has them.
+            let (h, m) = (number(1).ok_or("clock needs HOUR [MINUTE]")?, number(2).unwrap_or(0.0));
+            let day = (play.game.clock / 86_400.0).floor();
+            let mut clock = day * 86_400.0 + (h as f64 * 60.0 + m as f64) * 60.0;
+            if clock < play.game.clock { clock += 86_400.0; }
+            play.game.clock = clock;
+            tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
+            Ok((format!("The island clock now reads {}.", crate::hud::clock_text(play)), 0.5))
+        }
+        Some("load") => {
+            // A tool: the nearest loose thing of a kind, set on the rack as if the arm had put it there.
+            let r = &play.game.rover;
+            let spot = tango_core::cargo::rack_centre(r);
+            let (up, rot, at) = (r.up(), r.rot, r.pos);
+            let item = play.game.items.iter_mut().filter(|it| !it.carried && it.kind.name().eq_ignore_ascii_case(&rest)).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at))).ok_or("load takes a kind of cargo")?;
+            item.pos = spot + up * (item.half.y + 0.01);
+            item.rot = rot;
+            item.vel = Vec3::ZERO;
+            item.ang = Vec3::ZERO;
+            item.wake();
+            Ok((format!("A {} is on the rack.", rest.to_lowercase()), 1.0))
+        }
+        Some(_) if play.game.people.iter().any(|p| p.name.eq_ignore_ascii_case(text.trim())) => {
+            let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(text.trim())).unwrap();
+            if !p.outdoors() { return Err(format!("{} is indoors.", p.name)); }
+            // Three metres off, to the side they are not facing, nose towards them.
+            let off = Vec2::new(-p.forward().z, p.forward().x) * 2.2 - Vec2::new(p.forward().x, p.forward().z) * 2.0;
+            let (at, name) = (p.at() + off, p.name);
+            play.driver = None;
+            play.game.place_rover(at, tango_core::people::heading_to(-off));
+            Ok((format!("Rover set down near {name}."), 1.0))
         }
         Some(_) => {
             let i = play.game.world.place_named(text).ok_or_else(|| format!("no place or command called {text}"))?;

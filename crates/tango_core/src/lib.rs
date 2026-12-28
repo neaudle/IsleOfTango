@@ -10,6 +10,7 @@ pub mod cargo;
 pub mod game;
 pub mod island;
 pub mod noise;
+pub mod people;
 pub mod rover;
 pub mod world;
 

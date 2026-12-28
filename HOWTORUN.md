@@ -46,6 +46,18 @@ park right beside it (the arm is short), pick it up, set it on the lid rack,
 drive it down, and set it in the cradle. The arm holds less the further out it
 reaches, and whatever rides on the rack can slide off.
 
+Four islanders live around Saltgrass so far, each with their own day: Maro
+keeps the depot yard, Tove is doing up a skiff on the green by the jetty road,
+Ibuki fishes from the jetty, and Renn minds the relay mast at the top of the
+Saddle Road. They look up and wave when the rover comes by, step out of its
+way, and stop it if it runs into them. The two parcels in the yard are theirs:
+the tape on each matches its owner's clothes, the instrument panel names who a
+parcel is for once it is aboard, and the logbook (L) keeps the list. Bring a
+parcel to its owner and stop beside them; they lift it off the rack
+themselves, and the work it was for gets done while you watch or while you are
+away. If the rover ends up on its side near somebody, they come over and set
+it back on its wheels.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
 
@@ -115,8 +127,14 @@ parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`; `pause`, `resume`, `save`.
+An islander's name sets the rover down beside them and `drive NAME` drives to
+them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
+clock on and stands everybody where that hour has them, `load KIND` sets the
+nearest loose thing of that kind on the rack, `tip` rolls the rover onto its
+side, and `watch NAME [DISTANCE] [DEGREES]` / `watch off` points the camera at
+somebody.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), anyone to deliver the parcels to, residents, Tango TV, and anything on
+Sound (no audio library is available to this build yet), talking with the islanders, more than four of them, Tango TV, and anything on
 the eastern island beyond its ground.

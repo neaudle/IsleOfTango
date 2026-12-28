@@ -9,6 +9,7 @@
 mod assist;
 mod harness;
 mod hud;
+mod people_view;
 mod rover_view;
 mod scene;
 mod terrain;
@@ -187,6 +188,11 @@ pub struct Rig {
     pitch: f32,
     dist: f32,
     orbit: Vec2,
+    /// How far the view has turned to take in an islander at the rover.
+    company: f32,
+    turn: f32,
+    guest: usize,
+    linger: f32,
     focus: Vec3,
     free_eye: Vec3,
     free_yaw: f32,
@@ -293,6 +299,10 @@ fn main() {
         pitch: 0.3,
         dist: 2.5,
         orbit: Vec2::ZERO,
+        company: 0.0,
+        turn: 0.0,
+        guest: 0,
+        linger: 0.0,
         focus: play.game.rover.pos,
         free_eye: play.game.rover.pos + Vec3::new(0.0, 3.0, 6.0),
         free_yaw: 0.0,
@@ -311,10 +321,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, rover_view::sync, scene::cargo, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -529,6 +539,25 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
             }
             Event::JettyPower(true) => play.say("SALTGRASS JETTY  \u{00b7}  charger back online"),
             Event::JettyPower(false) => play.say("SALTGRASS JETTY  \u{00b7}  charger dark"),
+            Event::Met(i) => {
+                let line = format!("{}  \u{00b7}  {}", play.game.people[i].name.to_uppercase(), play.game.people[i].role);
+                play.say(line);
+            }
+            Event::Handed(who, item) => {
+                let name = play.game.people[who].name.to_uppercase();
+                let what = play.game.errands.iter().find(|e| e.item == item).map_or("it", |e| e.what);
+                play.say(format!("{name} HAS THE PARCEL  \u{00b7}  {what}"));
+            }
+            Event::Bumped(i) => {
+                let name = play.game.people[i].name.to_uppercase();
+                play.say(format!("RAN INTO {name}"));
+            }
+            Event::Righted(i) => {
+                let name = play.game.people[i].name.to_uppercase();
+                play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));
+            }
+            // Finished work is something to come back and find.
+            Event::Finished(_) => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }
@@ -573,15 +602,45 @@ fn camera_rig(
     } else {
         match play.cam {
             CamMode::Chase => {
-                let yaw = rig.yaw + rig.orbit.x;
+                // Someone handling the rover or its load is worth turning to see.
+                let busy = play.game.people.iter().position(|p| {
+                    use tango_core::people::Doing::*;
+                    matches!(p.doing, Fetching | Lifting(_) | Carrying | Setting(_) | Thanking(_) | ToRover | Righting(_))
+                });
+                // Stay with them a moment after they are done.
+                rig.linger = (rig.linger - dt).max(0.0);
+                if let Some(i) = busy {
+                    rig.guest = i;
+                    rig.linger = 2.5;
+                }
+                let caller = play.game.people.get(rig.guest).filter(|p| rig.linger > 0.0 && !moving && p.pos.distance(rover.pos) < 9.0);
+                let slow = 1.0 - (-2.2 * dt).exp();
+                rig.company += (if caller.is_some() { 1.0 } else { 0.0 } - rig.company) * slow;
+                let mut toward = rig.focus;
+                if let Some(p) = caller {
+                    let to = p.pos - rover.pos;
+                    // Stand off to one side so the rover does not hide them.
+                    let want = wrap(to.x.atan2(-to.z) - 0.35 - rig.yaw);
+                    rig.turn += wrap(want - rig.turn) * slow;
+                    toward = rover.pos.lerp(p.pos + Vec3::Y * (p.build.height * 0.55), 0.6);
+                }
+                let k = rig.company;
+                let yaw = rig.yaw + rig.orbit.x * (1.0 - k) + rig.turn * k;
                 let pitch = (rig.pitch + rig.orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let mut eye = rig.focus + back * (rig.dist * pitch.cos()) + Vec3::Y * (rig.dist * pitch.sin());
+                let dist = rig.dist * (1.0 + 0.5 * k);
+                let mut eye = rig.focus + back * (dist * pitch.cos()) + Vec3::Y * (dist * pitch.sin());
+                // Never inside somebody: look over their head instead.
+                for p in &play.game.people {
+                    if p.pos.xz().distance(eye.xz()) < 0.9 && !matches!(p.doing, tango_core::people::Doing::Indoors) {
+                        eye.y = eye.y.max(p.pos.y + p.build.height + 0.45);
+                    }
+                }
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
                 // Look a little past the rover so the way ahead is in frame.
-                (eye, rig.focus - back * 0.9 + Vec3::Y * 0.1)
+                (eye, (rig.focus - back * 0.9 + Vec3::Y * 0.1).lerp(toward, k))
             }
             CamMode::Mount => {
                 fov = 1.35;

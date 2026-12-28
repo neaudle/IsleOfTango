@@ -162,6 +162,10 @@ pub enum Look {
     Cairn,
     Charger,
     JettyCharger,
+    /// A skiff hauled out on trestles.
+    Skiff,
+    /// A radio relay mast.
+    Relay,
 }
 
 /// A solid box standing on the ground: a house, a shed, a crate.

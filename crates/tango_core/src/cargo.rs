@@ -63,6 +63,8 @@ pub struct Item {
     pub asleep: bool,
     /// Seconds spent under water.
     pub sunk: f32,
+    /// In somebody's hands, or set down where they want it: not loose.
+    pub carried: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
     quiet: f32,
@@ -102,6 +104,7 @@ impl Item {
             home: (pos, rot),
             asleep: false,
             sunk: 0.0,
+            carried: false,
             stick: [Vec3::ZERO; 8],
             quiet: 0.0,
             force: Vec3::ZERO,
@@ -307,6 +310,9 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
     let reach = rover.spec.body_half.length() + 0.35;
     for i in 0..items.len() {
         let near_rover = items[i].pos.distance(rover.pos) < reach + items[i].half.length();
+        if items[i].carried {
+            continue;
+        }
         if near_rover {
             items[i].wake();
         }
@@ -389,7 +395,7 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
     // Thing against thing: each one's corners in the other.
     for a in 0..items.len() {
         for b in 0..items.len() {
-            if a == b || (items[a].asleep && items[b].asleep) {
+            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
                 continue;
             }
             if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
@@ -414,7 +420,7 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
 /// Move every loose thing on by one step under the forces gathered on it.
 pub fn integrate(items: &mut [Item], dt: f32) {
     for it in items.iter_mut() {
-        if it.asleep {
+        if it.asleep || it.carried {
             it.force = Vec3::ZERO;
             it.torque = Vec3::ZERO;
             continue;
