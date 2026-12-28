@@ -192,11 +192,6 @@ impl Sim {
                             3
                         },
                         familiar: if family || carer { 24 } else { 6 },
-                        owed: if q.id == p.friend && p.trust > 8 && !lives::holds_it_against(p) {
-                            1
-                        } else {
-                            0
-                        },
                         ..Default::default()
                     },
                 );

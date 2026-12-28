@@ -468,9 +468,6 @@ pub struct Bond {
     /// Since when this side will not sit with the other.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feud: Option<Minute>,
-    /// When the favor this side owes was done; meaningful while `owed` is 1.
-    #[serde(default)]
-    pub owed_at: Minute,
     /// The `social/friends` event, once both sides count each other friends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub friends: Option<u64>,
@@ -492,9 +489,6 @@ pub struct Bond {
     pub rift_line: Option<Box<RiftLine>>,
     pub familiar: u32,
     pub cause: u64,
-    pub owed: i32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub favor_event: Option<u64>,
     /// The original exchange can leave the event ring before the next conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_revisitable_favor: Option<Box<crate::Event>>,

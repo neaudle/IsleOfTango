@@ -1042,7 +1042,6 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
     sim.advance(1440);
     let index = sim.belated_index(celebrant, friend).unwrap();
     let bond = sim.edit(friend).bonds.entry(celebrant).or_default();
-    bond.owed = 0;
     bond.rift = None;
     let item = sim
         .s

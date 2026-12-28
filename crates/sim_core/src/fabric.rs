@@ -2,8 +2,8 @@
 //!
 //! Standing is per observer and never read back as truth. It lives on the
 //! observer's own [`Bond`]: `trust` (can I rely on them), `respect` (what I
-//! think of them, much of it hearsay), `rivalry` (what I hold against them)
-//! and `owed` (what I owe them). Opinions travel only along talk that was
+//! think of them, much of it hearsay), `rivalry` (what I hold against them).
+//! Opinions travel only along talk that was
 //! accepted: the teller's view of a third person, bent in the telling and
 //! weighed by how far the hearer trusts the teller. Rivalry past a threshold
 //! hardens into a feud, which keeps the two out of each other's rooms until
@@ -20,7 +20,6 @@ impl Sim {
         self.get(x).bonds.get(&y).map_or(0, |b| {
             b.trust + b.respect - b.rivalry
                 + if b.friends.is_some() { 15 } else { 0 }
-                + if b.owed > 0 { 6 } else { 0 }
                 - if b.rift.is_some() { 25 } else { 0 }
                 - if b.feud.is_some() { 20 } else { 0 }
         })
@@ -33,7 +32,7 @@ impl Sim {
 
     /// `helped` was done a good turn by `helper`: respect rises, a grudge
     /// eases. For aid given outside ordinary talk (storms, rescues, loans).
-    pub(crate) fn fabric_owe(&mut self, helped: Id, helper: Id, amount: i32) {
+    pub(crate) fn appreciate_help(&mut self, helped: Id, helper: Id, amount: i32) {
         let b = self.edit(helped).bonds.entry(helper).or_default();
         b.respect = (b.respect + amount).clamp(-40, 40);
         b.rivalry = (b.rivalry - amount).max(0);
@@ -42,24 +41,15 @@ impl Sim {
 
     /// `asker` asked `giver` for a favour outside ordinary talk and was
     /// granted it (`about` says what, `cause` is the event that asked). It
-    /// is told as an accepted request for help, the way talk tells one, and
-    /// it keeps talk's rule of one outstanding favour each way: if `giver`
-    /// owed `asker`, this pays that back; otherwise `asker` now owes
-    /// `giver`, and talk's own returning of favours can settle it later.
+    /// is told as an accepted request for help.
     /// Returns the `social/accepted` event.
-    pub(super) fn owe_favour(&mut self, asker: Id, giver: Id, about: &str, cause: u64) -> u64 {
-        let now = self.s.clock.now;
-        let debt = self.get(giver).bonds.get(&asker).filter(|b| b.owed > 0);
-        let repayment = debt.is_some();
-        let origin = debt.and_then(|b| b.favor_event);
+    pub(super) fn record_favor(&mut self, asker: Id, giver: Id, about: &str, cause: u64) -> u64 {
         let strain_before = self.get(asker).strain;
-        let mut parents = vec![cause];
-        parents.extend(origin);
         let aid = Aid {
             helper: giver,
             recipient: asker,
-            repayment,
-            origin,
+            repayment: false,
+            origin: None,
             strain_before,
             relief: 0,
         };
@@ -76,24 +66,13 @@ impl Sim {
             Some(giver),
             detail,
             payload,
-            parents,
+            vec![cause],
         );
-        self.voice_favor(event, asker, giver, about, repayment);
+        self.voice_favor(event, asker, giver, about);
         self.s.stats.help_outcomes += 1;
-        if repayment {
-            let b = self.edit(giver).bonds.entry(asker).or_default();
-            b.settle_favor();
-        } else {
-            let b = self.edit(asker).bonds.entry(giver).or_default();
-            b.familiar += 1;
-            if b.owed == 0 {
-                b.owed = 1;
-                b.owed_at = now;
-                b.favor_event = Some(event);
-            }
-        }
+        self.edit(asker).bonds.entry(giver).or_default().familiar += 1;
         // The one helped thinks the better of the helper for it.
-        self.fabric_owe(asker, giver, 2);
+        self.appreciate_help(asker, giver, 2);
         event
     }
 

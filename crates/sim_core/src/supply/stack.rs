@@ -74,7 +74,7 @@ impl Sim {
             && now >= giver.last_chat + 115
             && bond.is_none_or(|b| b.rift.is_none())
             && receiver.bonds.get(&helper).is_none_or(|b| b.rift.is_none())
-            && (bond.is_some_and(|b| b.owed > 0 || b.trust > 0 || b.friends.is_some())
+            && (bond.is_some_and(|b| b.trust > 0 || b.friends.is_some())
                 || self.s.data.people[helper].community >= 60)
     }
 

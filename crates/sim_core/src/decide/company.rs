@@ -1,7 +1,6 @@
 //! People: who the resident seeks out and how they feel about them. The
 //! `Company` provider offers a call at a friend's door and
-//! a word with whoever is at hand (`talk_partners`, where a favour owed raises
-//! a partner's worth). The `Bonds` and `Standing` biases weigh friendship,
+//! a word with whoever is at hand (`talk_partners`). The `Bonds` and `Standing` biases weigh friendship,
 //! quarrels, respect and feuds on any option shared with someone.
 
 use super::*;
@@ -369,7 +368,6 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
         .filter_map(|(slot, j)| {
             let known = a.bonds.get(&j).is_some_and(|b| {
                 b.friends.is_some()
-                    || b.owed > 0
                     || b.rift.is_some()
                     || b.amends_before_help.is_some()
                     || b.romance.is_some()
@@ -392,7 +390,7 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
                 + p.community / 5
                 + if sim.can_offer_stacking(i, j) { 30 } else { 0 }
                 + a.mood
-                + a.bonds.get(&j).map_or(0, |b| b.trust / 2 + b.owed * 9)
+                + a.bonds.get(&j).map_or(0, |b| b.trust / 2)
                 + (draw(sim.s.seed, j, now) % 40) as i32;
             (j, score)
         })
@@ -428,8 +426,7 @@ impl Bias for Bonds {
         let talk = o.act == Talk;
         // A friend is sought out for a word as well as for a visit.
         let fond = if talk && b.friends.is_some() { 14 } else { 0 };
-        // Returning a favor is how a quarrel gets mended; only idle talk shies
-        // from it, until the one choosing is ready to make it up.
+        // Idle talk shies from an open quarrel until the one choosing is ready to make it up.
         if b.rift.is_some() && talk {
             let repair = if sim.ready(cx.i, j) {
                 // Once ready, a resident who values community makes room for

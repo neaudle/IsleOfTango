@@ -2668,7 +2668,7 @@ impl Sim {
         self.trek_cheer(&stranded, 12, 40);
         for &i in &stranded {
             for &k in &search.who {
-                self.fabric_owe(i, k, 6);
+                self.appreciate_help(i, k, 6);
                 self.trek_bond(i, k, 3, event);
                 self.trek_bond(k, i, 2, event);
             }

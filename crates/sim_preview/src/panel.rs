@@ -1629,8 +1629,6 @@ fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
                 (4, "Has feelings for", b.cause)
             } else if b.amends_before_help.is_some() {
                 (3, "Made peace with", b.amends_before_help?)
-            } else if b.owed > 0 {
-                (2, "Owes a favor to", b.favor_event.unwrap_or(b.cause))
             } else if let Some(event) = b.friends {
                 (1, "Became friends with", event)
             } else {

@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn a_favor_does_not_crowd_out_an_apology_at_the_same_place() {
         let mut sim = Sim::new(4, VILLAGE);
-        let favor = sim.owe_favour(0, 1, "repairing a knife", 0);
+        let favor = sim.record_favor(0, 1, "repairing a knife", 0);
         let apology = sim.log(
             0,
             "social",

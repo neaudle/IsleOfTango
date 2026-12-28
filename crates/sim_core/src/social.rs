@@ -2,13 +2,6 @@ use super::*;
 
 pub(super) const AMENDS_VISIT: &str = "seeking someone to make amends";
 
-impl Bond {
-    pub(super) fn settle_favor(&mut self) {
-        self.owed = 0;
-        self.favor_event = None;
-    }
-}
-
 impl Sim {
     /// The public roster gives a visitor somewhere to try, even when the
     /// person on duty has stepped out. Check their availability on arrival.
@@ -102,11 +95,9 @@ impl Sim {
         let old_trust = self.get(i).bonds.get(&j).map_or(0, |x| x.trust);
         let prior = b.cause;
         let until = b.end;
-        let returning = self.get(i).bonds.get(&j).is_some_and(|bond| bond.owed > 0);
         let stacking = self.stacking_alone(j);
-        // A peace offering costs the speaker half an hour, even when
-        // they owe nothing. Only offer if it will leave the other better
-        // off after both incur the usual half hour of exertion.
+        // Offer only if the listener will be better off after both spend
+        // half an hour on the work.
         // Work since the last decision is booked on interruption below.
         let strain = b.strain + if b.act == Work { (now - b.start) as i32 } else { 0 };
         let peace_offering = amending
@@ -114,7 +105,7 @@ impl Sim {
             && strain >= 60
             && self.get(i).fatigue < 900
             && self.get(i).hunger < 300
-            && (returning || self.get(i).strain < strain);
+            && self.get(i).strain < strain;
         let cleanup = visit.filter(|_| !amending && !cold);
         let birthday = if cleanup.is_none() && !amending && !cold && !stacking {
             self.belated_index(i, j)
@@ -124,7 +115,6 @@ impl Sim {
         let helping = peace_offering || cleanup.is_some()
             || (stacking && self.can_offer_stacking(i, j));
         let (helper, recipient) = (i, j);
-        let repaying = helping && returning;
         // After cooling off, the one who snapped may bring it up unprompted.
         // Keep concrete offers, quarrels and the observer's visit intact.
         let regret = self.get(i).bonds.get(&j).and_then(|bond| {
@@ -215,7 +205,7 @@ impl Sim {
                     was,
                     feelings: [-3, 0],
                     cold,
-                    aid: helping.then_some((helper, recipient, repaying)),
+                    helping,
                 },
             );
             if let Some(call) = cleanup {
@@ -288,16 +278,11 @@ impl Sim {
             } else {
                 strain_before.clamp(0, 60)
             };
-            let origin = if repaying {
-                self.get(helper).bonds[&recipient].favor_event
-            } else {
-                None
-            };
             Aid {
                 helper,
                 recipient,
-                repayment: repaying,
-                origin,
+                repayment: false,
+                origin: None,
                 strain_before,
                 relief,
             }
@@ -321,11 +306,6 @@ impl Sim {
         }
         if let Some(help) = &aid {
             self.edit(recipient).strain -= help.relief;
-            if let Some(id) = help.origin
-                && id != prior
-            {
-                parents.push(id);
-            }
         }
         // An ordinary favor is not work on the resident's authored job.
         // Concrete help (e.g. a workshop repair) comes from its own event.
@@ -361,7 +341,7 @@ impl Sim {
         } else {
             None
         };
-        let revisitable_favor = (helping && !amending && !repaying
+        let mut revisitable_favor = (helping && !amending
             && self.s.data.rooms[room].rule() == Entry::Public
             && !self.s.data.rooms[room].private)
             .then(|| self.s.event(event))
@@ -380,16 +360,8 @@ impl Sim {
             if amends.is_some() {
                 bond.amends_before_help = None;
             }
-            // One outstanding favor per direction. A return never creates a new debt.
-            if repaying && x == helper {
-                bond.settle_favor();
-            } else if helping && !amending && !repaying && x == recipient && bond.owed == 0 {
-                bond.favor_event = Some(event);
-                if revisitable_favor.is_some() {
-                    bond.last_revisitable_favor = revisitable_favor.clone();
-                }
-                bond.owed = 1;
-                bond.owed_at = now;
+            if x == recipient && revisitable_favor.is_some() {
+                bond.last_revisitable_favor = revisitable_favor.take();
             }
             if old != new {
                 bond.cause = event;
@@ -404,12 +376,7 @@ impl Sim {
                     format!("{} took back those words. “{words}”", self.name(y))
                 }
             } else if helping {
-                let action = if repaying {
-                    "returned a favor to"
-                } else {
-                    "helped"
-                };
-                format!("{} {action} {}", self.name(helper), self.name(recipient))
+                format!("{} helped {}", self.name(helper), self.name(recipient))
             } else {
                 format!(
                     "{} and I spoke at {}. {}",
@@ -445,7 +412,7 @@ impl Sim {
             j,
             event,
             intent,
-            helping.then_some((helper, recipient, repaying)),
+            helping.then_some((helper, recipient)),
             [reactions[0].2, reactions[1].2],
             rifts,
         );
@@ -465,7 +432,7 @@ impl Sim {
                 was,
                 feelings: [reactions[0].2, reactions[1].2],
                 cold,
-                aid: helping.then_some((helper, recipient, repaying)),
+                helping,
             },
         );
         if let Some(call) = cleanup {
