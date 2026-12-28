@@ -52,6 +52,11 @@ strip on the lid lights up under braking, including strong motor braking when
 you lift off the throttle. They draw an extra 4 W and return to their
 usual state at a stop. A flat battery or flooded electrics cut the lights.
 
+The four tyres beside the speedometer steer with the rover. More green bars
+mean more weight on that wheel. Amber bars show a skid, an empty amber
+outline means the wheel is off the ground. Watch for GRIP as you ease off.
+The surface readout shows up to two materials when you straddle a verge.
+
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press
 B again for better range. The pump takes six seconds to reach 90 kPa and

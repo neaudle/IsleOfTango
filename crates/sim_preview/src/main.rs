@@ -122,6 +122,7 @@ pub struct Play {
     pub panel: Panel,
     pub cam: CamMode,
     mount: mount::Mount,
+    traction: hud::Traction,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     /// A stand-in driver working the controls, for playtests.
@@ -253,6 +254,7 @@ fn main() {
         panel: Panel::None,
         cam: CamMode::Chase,
         mount: Default::default(),
+        traction: Default::default(),
         held: Controls::default(),
         driver: None,
         rate: 1,
@@ -292,6 +294,7 @@ fn main() {
         play.still = true;
     }
     play.game = game;
+    play.traction = Default::default();
     if ordinary && !args.iter().any(|a| a == "--new") && play.save_path.as_ref().is_some_and(|p| p.exists()) {
         play.load();
         play.banner = Some(("WELCOME BACK".into(), 4.0));
@@ -568,6 +571,7 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
         }
         play.game.tick_with(&input, dt, |rover| {
             spray.step(rover);
+            play.traction.sample(rover);
             play.mount.step(rover.rot);
         });
     }

@@ -6,6 +6,9 @@
 //! corner, and the map, logbook and menu on demand. The view of the world
 //! stays clear; warnings appear on the instrument only when they matter.
 
+mod traction;
+pub use traction::Traction;
+
 use crate::{Panel, Play};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
@@ -182,21 +185,7 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                     let gear = if rover.throttle < -0.05 && rover.speed() < 0.3 { "REV" } else { "" };
                     ui.label(RichText::new(gear).font(mono(13.0)).color(AMBER));
                 });
-                // Four lamps, laid out like the wheels: lit when a tyre is sliding.
-                let (rect, _) = ui.allocate_exact_size(V2::new(58.0, 46.0), egui::Sense::hover());
-                let painter = ui.painter();
-                for (i, w) in rover.wheels.iter().enumerate() {
-                    let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
-                    let lamp = Rect::from_min_size(rect.min + V2::new(18.0 + cx * 22.0, 4.0 + cy * 21.0), V2::new(15.0, 17.0));
-                    let colour = if !w.grounded {
-                        Color32::from_rgb(24, 30, 24)
-                    } else if w.slip > 0.35 {
-                        AMBER
-                    } else {
-                        DIM
-                    };
-                    painter.rect_filled(lamp, 2.0, colour);
-                }
+                play.traction.draw(ui, rover);
             });
             // Charge as a row of segments.
             let charge = rover.charge();
@@ -217,7 +206,7 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 }
                 ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
             });
-            let under = rover.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
+            let under = traction::footing(rover);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{:>4.0} W", rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
                 ui.label(RichText::new(under).font(mono(13.0)).color(GLOW));
