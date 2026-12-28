@@ -141,26 +141,21 @@ fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcom
     result.map(|()| digest)
 }
 
-pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outcome<()> {
-    start_save(feed, v, path, replace)?.wait()
+pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outcome<u64> {
+    start_save(feed, v, path, replace)?.wait()?.ok_or_else(|| "Missing save job".into())
 }
 
 // A normal quit must finish an outstanding F6, even if no more frames run.
 #[derive(Default)]
 pub(crate) struct Pending {
     job: Option<std::thread::JoinHandle<Outcome<u64>>>,
-    published: Option<u64>,
 }
 
 impl Pending {
-    fn wait(&mut self) -> Outcome<()> {
-        match self.job.take() {
-            None => Ok(()),
-            Some(job) => {
-                self.published = Some(job.join().map_err(|_| "Save worker stopped".to_string())??);
-                Ok(())
-            }
-        }
+    fn wait(&mut self) -> Outcome<Option<u64>> {
+        self.job.take().map(|job| {
+            job.join().map_err(|_| "Save worker stopped".to_string())?
+        }).transpose()
     }
 }
 
@@ -189,23 +184,18 @@ pub(crate) fn start_save(feed: &Feed, v: &View, path: PathBuf, replace: bool) ->
     let job = std::thread::Builder::new().name("island-save".into()).spawn(move || {
         write(rx.recv().map_err(err)?, &path, &place, replace)
     }).map_err(err)?;
-    Ok(Pending { job: Some(job), published: None })
+    Ok(Pending { job: Some(job) })
 }
 
 // A different seed owns different terrain, meshes, resident entities and
 // renderer caches. Reopen with the same verified file handle, even if the
 // slot gets replaced while the new renderer is starting.
-fn verified(mut file: File) -> Outcome<File> {
-    file.rewind().map_err(err)?;
-    read(&mut file)?;
-    file.rewind().map_err(err)?;
-    Ok(file)
+#[cfg(test)]
+fn launch(_: File) -> Outcome<()> {
+    Err("Would reopen game".into())
 }
 
-fn reopen(file: File) -> Outcome<()> {
-    launch(verified(file)?)
-}
-
+#[cfg(not(test))]
 fn launch(file: File) -> Outcome<()> {
     let mut cmd = std::process::Command::new(std::env::current_exe().map_err(err)?);
     cmd.arg("--resume-island").stdin(file);
@@ -227,6 +217,7 @@ pub struct Desk {
     pub open: bool,
     quick_load: Option<File>,
     pending: Pending,
+    published: [Option<u64>; LABELS.len()],
     ready: Option<Box<(Sim, Place)>>,
     saved: Option<std::time::Instant>,
     confirm: Option<(usize, bool)>,
@@ -236,6 +227,15 @@ pub struct Desk {
     labels: Vec<Option<String>>,
 }
 
+impl Desk {
+    fn finish_quick(&mut self) -> Outcome<()> {
+        if let Some(digest) = self.pending.wait()? {
+            self.published[QUICK] = Some(digest);
+        }
+        Ok(())
+    }
+}
+
 pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool {
     use KeyCode::*;
     // Resolve before another save or load so F9 never offers a stale slot.
@@ -243,7 +243,7 @@ pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool 
         && let Some(job) = &v.saves.pending.job
         && (job.is_finished() || keys.any_just_pressed([F5, F6, F9]))
     {
-        match v.saves.pending.wait() {
+        match v.saves.finish_quick() {
             Ok(()) => v.saves.saved = Some(std::time::Instant::now()),
             Err(e) => {
                 open(v, feed);
@@ -315,24 +315,25 @@ fn describe(file: &mut File) -> Outcome<String> {
 
 // Only a snapshot published by this running world can reuse its scene.
 // Seed alone doesn't identify the roster, terrain or content revision.
+fn load(v: &mut View, n: usize, mut file: File) -> Outcome<()> {
+    file.rewind().map_err(err)?;
+    let (digest, island) = checked(&mut file)?;
+    if Some(digest) == v.saves.published[n] {
+        v.saves.ready = Some(Box::new(island));
+    } else {
+        drop(island);
+        file.rewind().map_err(err)?;
+        launch(file)?;
+        v.quit = true;
+    }
+    Ok(())
+}
+
 fn load_quick(v: &mut View) {
-    if let Some(mut file) = v.saves.quick_load.take() {
-        let load = || {
-            file.rewind().map_err(err)?;
-            let (digest, island) = checked(&mut file)?;
-            if Some(digest) == v.saves.pending.published {
-                v.saves.ready = Some(Box::new(island));
-            } else {
-                drop(island);
-                file.rewind().map_err(err)?;
-                launch(file)?;
-                v.quit = true;
-            }
-            Ok::<_, String>(())
-        };
-        if let Err(e) = load() {
-            v.saves.message = format!("Could not load. {e}");
-        }
+    if let Some(file) = v.saves.quick_load.take()
+        && let Err(e) = load(v, QUICK, file)
+    {
+        v.saves.message = format!("Could not load. {e}");
     }
 }
 
@@ -342,9 +343,8 @@ pub fn install_quick(v: &mut View, feed: &mut Feed) -> bool {
     let Some(ready) = v.saves.ready.take() else { return false };
     let (sim, place) = *ready;
     feed.rewind(sim);
-    let pending = std::mem::take(&mut v.saves.pending);
     *v = View {
-        saves: Desk { enabled: true, pending, ..Default::default() },
+        saves: Desk { enabled: true, published: v.saves.published, ..Default::default() },
         quiet_ui: v.quiet_ui,
         #[cfg(target_os = "macos")]
         ambience: v.ambience,
@@ -372,11 +372,11 @@ pub fn receipt(ctx: &egui::Context, v: &View) {
 
 pub fn open(v: &mut View, feed: &Feed) {
     if !v.saves.enabled || feed.screened.is_some() { return; }
-    let pending = v.saves.pending.wait();
+    let pending = v.saves.finish_quick();
     let mut desk = Desk {
         enabled: true,
         open: true,
-        pending: std::mem::take(&mut v.saves.pending),
+        published: v.saves.published,
         resume: feed.view.speed,
         until: feed.view.stop_at,
         ..Default::default()
@@ -426,10 +426,11 @@ pub fn before_skip(feed: &Feed, v: &mut View) -> bool {
     }
 }
 
-fn store(feed: &Feed, v: &View, n: usize, replace: bool) -> Outcome<()> {
+fn store(feed: &Feed, v: &mut View, n: usize, replace: bool) -> Outcome<()> {
     let root = folder()?;
     fs::create_dir_all(&root).map_err(err)?;
-    save(feed, v, slot(&root,n), replace)
+    v.saves.published[n] = Some(save(feed, v, slot(&root,n), replace)?);
+    Ok(())
 }
 
 pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
@@ -483,7 +484,12 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 ui.horizontal(|ui| {
                     if writing && !filled || ui.button(if writing {"Replace"} else {"Load island"}).clicked() {
                         v.saves.confirm = None;
-                        let result = if writing {store(feed,v,n,filled)} else {folder().and_then(|root| File::open(slot(&root,n)).map_err(err).and_then(reopen))};
+                        let result = if writing {
+                            store(feed, v, n, filled)
+                        } else {
+                            folder().and_then(|root| File::open(slot(&root, n)).map_err(err))
+                                .and_then(|file| load(v, n, file))
+                        };
                         match result {
                             Ok(()) if writing => {
                                 let (resume, until) = (v.saves.resume, v.saves.until);
@@ -492,7 +498,7 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                                 v.saves.until = until;
                                 v.saves.message = format!("Saved to {}",LABELS[n]);
                             }
-                            Ok(()) => v.quit = true,
+                            Ok(()) => {}
                             Err(e) => v.saves.message = format!("Could not {}. {e}", if writing {"save"} else {"load"}),
                         }
                     }
@@ -514,7 +520,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     v.saves.enabled = true;
     open(&mut v, &feed);
     let ctx = egui::Context::default();
-    let draw = |v: &mut View, events| {
+    let draw = |feed: &Feed, v: &mut View, events| {
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 600.))),
             events,
@@ -529,16 +535,17 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
         }).collect::<Vec<_>>()
     };
     let click = |v: &mut View, name: &str| {
-        draw(v, vec![]);
-        let labels = draw(v, vec![]);
+        draw(&feed, v, vec![]);
+        let labels = draw(&feed, v, vec![]);
         let pos = labels.iter().find(|(text, _)| text == name).unwrap_or_else(|| panic!("{labels:?}")).1;
         assert!((0. ..600.).contains(&pos.y));
         for pressed in [true, false] {
-            draw(v, vec![Event::PointerMoved(pos), Event::PointerButton {
+            draw(&feed, v, vec![Event::PointerMoved(pos), Event::PointerButton {
                 pos, button: PointerButton::Primary, pressed, modifiers: Default::default(),
             }]);
         }
     };
+    v.yaw = 0.35;
     click(&mut v, "Save");
     assert_eq!(v.saves.message, "Saved to Island 1");
     let root = folder().unwrap();
@@ -551,9 +558,29 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     click(&mut v, "Cancel");
     click(&mut v, "Back   (Esc)");
     assert!(!v.saves.open);
+    v.yaw = 0.85;
     assert!(before_skip(&feed, &mut v));
     assert_eq!(first, fs::read(slot(&root, 0)).unwrap());
     assert_eq!(read(File::open(slot(&root, BEFORE)).unwrap()).unwrap().0.state().clock.now, 740);
+
+    // A save from another session must still take the full rebuild path.
+    let mut other = View::default();
+    assert_eq!(load(&mut other, 0, File::open(slot(&root, 0)).unwrap()).unwrap_err(), "Would reopen game");
+    assert!(other.saves.ready.is_none());
+    drop(other);
+
+    open(&mut v, &feed);
+    click(&mut v, "Load");
+    click(&mut v, "Load island");
+    assert!(!v.quit && v.saves.ready.is_some());
+    let mut feed = feed;
+    assert!(install_quick(&mut v, &mut feed));
+    assert!(!v.saves.open);
+    assert_eq!(v.yaw, 0.35);
+    load(&mut v, BEFORE, File::open(slot(&root, BEFORE)).unwrap()).unwrap();
+    assert!(install_quick(&mut v, &mut feed));
+    assert_eq!(feed.view.minute, 740);
+    assert_eq!(v.yaw, 0.85);
 
     let press = |v: &mut View, key| {
         let mut keys = ButtonInput::default();
@@ -575,13 +602,14 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     }
     eprintln!("F6 returned in {returned:?}, verified in {:?}", start.elapsed());
     press(&mut v, F9);
-    draw(&mut v, vec![]);
-    assert!(draw(&mut v, vec![]).iter().any(|(s, _)| s.contains("seed 42")));
+    draw(&feed, &mut v, vec![]);
+    assert!(draw(&feed, &mut v, vec![]).iter().any(|(s, _)| s.contains("seed 42")));
     press(&mut v, Escape);
     assert!(!v.saves.open && v.saves.quick_load.is_none());
 
     // Even a late failure in read-back must keep the previous quick save.
     let previous = fs::read(slot(&root, QUICK)).unwrap();
+    let published = v.saves.published[QUICK];
     let selected = v.selected;
     v.selected = usize::MAX;
     press(&mut v, F6);
@@ -589,6 +617,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     press(&mut v, F9);
     assert!(v.saves.open && v.saves.message.contains("Quick save failed"));
     assert!(v.saves.saved.is_none() && v.saves.quick_load.is_none());
+    assert_eq!(published, v.saves.published[QUICK]);
     assert_eq!(previous, fs::read(slot(&root, QUICK)).unwrap());
     press(&mut v, Escape);
 
@@ -600,7 +629,8 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     let quick = slot(&root, QUICK);
     fs::remove_file(&quick).unwrap();
     fs::write(&quick, &first[..32]).unwrap();
-    let (island, place) = read(verified(pending).unwrap()).unwrap();
+    load(&mut v, QUICK, pending).unwrap();
+    let (island, place) = *v.saves.ready.take().unwrap();
     assert_eq!(island.state().clock.now, 740);
     place.install(&mut v, &feed);
     assert_eq!(v.yaw, 1.25);
@@ -648,7 +678,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
             app.world_mut().resource_mut::<Feed>().refresh();
         }
         tap(&mut app, F9);
-        assert!(app.world().resource::<View>().saves.pending.published.is_some());
+        assert!(app.world().resource::<View>().saves.published[QUICK].is_some());
         let start = std::time::Instant::now();
         tap(&mut app, F9);
         eprintln!("F9 confirmation to installed world {:?}", start.elapsed());

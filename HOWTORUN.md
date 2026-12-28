@@ -16,7 +16,7 @@ The game opens on Tango TV. **Change story** picks another live story. Open **TV
 
 **Quick save** with F6 during live play, including while driving. Keep playing while “Saving…” is visible. Once verified, the new save replaces the separate Quick save across all islands. An immediate F9 waits for verification. Press F9 to check its date and seed, then F9 again to reload or Esc to keep playing. F9 restores a quick save made during this session in the current window. A quick save from another session reopens the game. Reloading discards unsaved changes.
 
-**Save and load** with F5 in live play, including at the wheel, or choose **Save / Load** in the Escape menu. Pick one of three slots. Loading reopens the game on the saved island and discards unsaved changes after confirmation. Start normally and use F5 to return to a save from another session. When you skip to a season or advance by 90 days or more, the game first replaces a separate **Before skip** save.
+**Save and load** with F5 in live play, including at the wheel, or choose **Save / Load** in the Escape menu. Pick one of three slots. After confirmation, loading discards unsaved changes. Saves made during this session (including Before skip) load in the current window. Older saves reopen the game. Start normally and use F5 to return to a save from another session. When you skip to a season or advance by 90 days or more, the game first replaces a separate **Before skip** save.
 
 Local saves live in `~/.isle-of-tango/saves` under your home folder. They include island history, discoveries, the rover and its cargo. The replay film and temporary interface state are session-only. Use saves from the same game version.
 
