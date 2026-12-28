@@ -148,13 +148,7 @@ impl Sim {
 
     /// Storage in a room, in content order.
     pub(super) fn cabinets(&self, room: Id) -> Vec<Id> {
-        self.s
-            .data
-            .containers
-            .iter()
-            .enumerate()
-            .filter_map(|(id, c)| (c.category == "storage" && c.room == Some(room)).then_some(id))
-            .collect()
+        self.s.data.cabinets_in(room)
     }
 
     /// Whether a resident may open this container where they stand: a shelf

@@ -89,16 +89,7 @@ impl Sim {
             .map(|slot| slot.count)
     }
     pub fn carried_capacity(&self, i: Id) -> usize {
-        self.s
-            .data
-            .containers
-            .iter()
-            .filter(|container| {
-                container.owner == Some(i)
-                    && matches!(container.category.as_str(), "backpack" | "bag")
-            })
-            .map(|container| container.capacity)
-            .sum()
+        self.bags(i).map(|k| self.s.data.containers[k].capacity).sum()
     }
     pub(super) fn personal_item_count(&self, i: Id) -> usize {
         self.get(i)

@@ -157,6 +157,9 @@ pub(super) struct Things {
     index: BTreeMap<u32, ThingRecord>,
     // Derived from place. Keep serial order for deterministic choices.
     by_place: BTreeMap<Place, BTreeSet<u32>>,
+    // Last handler, independent of location. Moving a thing without a
+    // handoff must not change who remembers where they left it.
+    handled: BTreeSet<(Id, u32)>,
     // Derived from loan: the few things signed out for a trip to a far site.
     trips: BTreeSet<u32>,
     // What the saved records have not caught up with: the things changed
@@ -180,6 +183,9 @@ impl Things {
     }
     pub(super) fn insert(&mut self, r: &ThingRecord) {
         self.index.insert(r.serial, r.clone());
+        if let Some(i) = r.handler {
+            self.handled.insert((i, r.serial));
+        }
         self.reshaped = true;
         self.by_place.entry(r.place).or_default().insert(r.serial);
         if r.loan.is_some_and(|l| l.trip.is_some()) {
@@ -201,6 +207,9 @@ impl Things {
             self.reshaped = true;
             self.remove_from_place(serial, record.place);
             self.trips.remove(&serial);
+            if let Some(i) = record.handler {
+                self.handled.remove(&(i, serial));
+            }
             if let Owner::Workplace(room) = record.owner
                 && let Some(owned) = self.workplace.get_mut(&room)
             {
@@ -242,14 +251,8 @@ impl Things {
     pub(super) fn owned_by_workplace(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
         self.workplace.get(&room).into_iter().flatten().copied()
     }
-    /// Loose things in room order. Callers can sort just the ones they need.
-    pub(super) fn lying_about(&self) -> impl Iterator<Item = (u32, Id)> + '_ {
-        self.by_place
-            .range(Place::Room(0)..=Place::Room(Id::MAX))
-            .flat_map(|(place, serials)| {
-                let Place::Room(room) = *place else { unreachable!() };
-                serials.iter().map(move |&t| (t, room))
-            })
+    pub(super) fn last_handled_by(&self, i: Id) -> impl Iterator<Item = u32> + '_ {
+        self.handled.range((i, 0)..=(i, u32::MAX)).map(|&(_, t)| t)
     }
     /// Things signed out for a trip, in serial order.
     pub(super) fn on_trips(&self) -> impl Iterator<Item = u32> + '_ {
@@ -261,9 +264,6 @@ impl Things {
     }
     pub(super) fn owner(&self, serial: u32) -> Option<Owner> {
         Some(self.record(serial)?.owner)
-    }
-    pub(super) fn handler(&self, serial: u32) -> Option<Id> {
-        self.record(serial)?.handler
     }
     pub(super) fn loan(&self, serial: u32) -> Option<Loan> {
         self.record(serial)?.loan
@@ -296,7 +296,13 @@ impl Things {
         self.edit(serial).garment_mended = true;
     }
     pub(super) fn set_handler(&mut self, serial: u32, handler: Option<Id>) {
-        self.edit(serial).handler = handler;
+        let old = std::mem::replace(&mut self.edit(serial).handler, handler);
+        if let Some(i) = old {
+            self.handled.remove(&(i, serial));
+        }
+        if let Some(i) = handler {
+            self.handled.insert((i, serial));
+        }
     }
     pub(super) fn set_item(&mut self, serial: u32, item: Id, name: String) {
         let record = self.edit(serial);

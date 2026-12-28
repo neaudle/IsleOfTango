@@ -203,18 +203,19 @@ impl Sim {
     pub(crate) fn strays(&self, i: Id) -> Vec<(u32, Id)> {
         let home = self.s.data.people[i].home;
         let mut found = vec![];
-        // Most things are put away: look only at the few lying about.
-        for (t, room) in self.things.lying_about() {
-            if room != home && self.things.handler(t) != Some(i) {
-                continue;
-            }
-            let Some(r) = self.thing(t) else { continue };
-            let Some(item) = self.item_of(t) else {
+        let here = self.things.at(Place::Room(home));
+        let elsewhere = self.things.last_handled_by(i).filter(|&t| {
+            matches!(self.things.place(t), Some(Place::Room(room)) if room != home)
+        });
+        for t in here.chain(elsewhere) {
+            let Some(r) = self.things.record(t) else { continue };
+            let Place::Room(room) = r.place else { continue };
+            let Some(item) = r.item.and_then(|id| self.s.data.items.get(id)) else {
                 continue;
             };
             // Pieces on the home table are where the carver will look for them
             // at the next session, including the split prototype.
-            if !self.is_ours(i, &r)
+            if !self.is_ours(i, r)
                 || item.category == "outerwear"
                 || (room == home && crate::carving::PIECES.contains(&item.key.as_str()))
             {
@@ -1216,4 +1217,38 @@ pub(super) enum Wanted {
     Item(Id),
     Function(String),
     Garment(Id),
+}
+
+#[test]
+fn strays_follow_the_last_handler_away_from_home() {
+    let mut sim = Sim::new(42, VILLAGE);
+    let home = sim.s.data.people[0].home;
+    let away = sim.s.data.people.iter().find(|p| p.home != home).unwrap().home;
+    let mut tool = sim.things.records().into_iter().find(|r| {
+        r.item.is_some_and(|id| {
+            let item = &sim.s.data.items[id];
+            item.category != "outerwear" && !crate::carving::PIECES.contains(&item.key.as_str())
+        })
+    }).unwrap();
+    tool.owner = Owner::Household(home);
+    tool.place = Place::Room(away);
+    tool.handler = Some(0);
+    let t = sim.things.add(tool);
+    let locations = |s: &Sim| s.strays(0).into_iter()
+        .filter_map(|(serial, room)| (serial == t).then_some(room)).collect::<Vec<_>>();
+    assert_eq!(locations(&sim), [away]);
+    sim.things.move_to(t, Place::Room(home));
+    assert_eq!(locations(&sim), [home]);
+    sim.things.set_handler(t, Some(1));
+    assert_eq!(locations(&sim), [home]);
+    sim.things.move_to(t, Place::Room(away));
+    assert!(locations(&sim).is_empty());
+    sim.things.set_handler(t, Some(0));
+    sim.sync_things();
+    sim.things = Sim::things_from(&sim.s);
+    assert_eq!(locations(&sim), [away]);
+    sim.things.move_to(t, Place::Carried(0));
+    assert!(locations(&sim).is_empty());
+    sim.things.remove(t);
+    assert!(!sim.things.last_handled_by(0).any(|id| id == t));
 }
