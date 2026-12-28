@@ -8,6 +8,11 @@ use super::*;
 
 pub(super) const TAG: &str = "signal-lamp";
 
+/// Where it came down off the old signal mast.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Lamp, LAMP_AT.x, LAMP_AT.y, 2.2)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let rest = crate_top(world, Vec2::new(2589.5, 2374.5)) + Vec3::Y * (ItemKind::Lamp.build().0.y - ItemKind::Parcel.build().0.y);
     find(

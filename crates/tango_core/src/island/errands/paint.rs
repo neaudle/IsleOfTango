@@ -8,6 +8,11 @@ use super::*;
 
 pub(super) const TAG: &str = "hull-paint";
 
+/// It came in on the last boat and lies in the depot yard.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Parcel, 2590.9, 2375.4, 1.2)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let paint_box = crate_top(world, Vec2::new(2639.4, 2455.4));
     parcel(

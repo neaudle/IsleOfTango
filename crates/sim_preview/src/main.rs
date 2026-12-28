@@ -7,39 +7,22 @@
 //! island, and offers the same game to capture and playtest tools.
 //!
 //! Where things go. This file only starts the game up. Each part of what
-//! is drawn is a module with a `plugin` function that adds its own systems
-//! to a `Stage`; to add one, write the module and list it in `PARTS`.
-//! `play` is the session every part reads, `input` the keys, `camera` the
-//! views, `notices` the lines across the top, `hud` the instruments and
-//! panels (one file each under `hud/`), and `harness` the windowless
-//! captures and playtests (commands and report sections under `harness/`).
+//! is drawn is a module in `parts/` with a `plugin` function that adds its
+//! own systems to a `Stage`; to add one, write the file. Nothing lists
+//! them. `play` is the session every part reads, `input` the keys, `camera`
+//! the views, `things` whatever lies loose (a file per kind under
+//! `things/kinds/`), `hud` the instruments and panels (one file each under
+//! `hud/`), and `harness` the windowless captures and playtests (commands
+//! and report sections under `harness/`). Beside this file are the helpers
+//! with no systems of their own, and `notices`, the lines across the top.
 
 mod assist;
-mod bot_view;
-mod burn_view;
-mod camera;
 mod chase;
-mod ferry_view;
-mod flock_view;
-mod harness;
 mod help;
-mod hud;
-mod input;
 mod mount;
 mod notices;
-mod people_view;
-mod play;
 mod roadside;
-mod rover_view;
-mod scene;
-mod sky;
-mod spray;
 mod storage;
-mod terrain;
-mod village;
-mod walls_view;
-mod wear_view;
-mod wild;
 
 use bevy::prelude::*;
 use bevy_egui::EguiPlugin;
@@ -69,28 +52,21 @@ pub enum Stage {
     Report,
 }
 
-/// Every part of the client that adds systems of its own.
-const PARTS: &[fn(&mut App)] = &[
-    bot_view::plugin,
-    burn_view::plugin,
-    camera::plugin,
-    ferry_view::plugin,
-    flock_view::plugin,
-    harness::plugin,
-    hud::plugin,
-    input::plugin,
-    people_view::plugin,
-    play::plugin,
-    rover_view::plugin,
-    scene::plugin,
-    sky::plugin,
-    spray::plugin,
-    terrain::plugin,
-    village::plugin,
-    walls_view::plugin,
-    wear_view::plugin,
-    wild::plugin,
-];
+// Every part of the client that adds systems of its own is a file (or a
+// folder with a `mod.rs`) in `parts/`, found by the build and added in
+// name order.
+macro_rules! parts {
+    ($($name:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
+
+        const PARTS: &[fn(&mut App)] = &[$($name::plugin,)*];
+    };
+}
+
+include!(concat!(env!("OUT_DIR"), "/parts.rs"));
 
 fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a [String]> {
     args.iter().position(|a| a == flag).map(|i| &args[i + 1..])

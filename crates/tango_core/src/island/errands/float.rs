@@ -9,6 +9,11 @@ use super::*;
 
 pub(super) const TAG: &str = "net-float";
 
+/// Where the sea left it.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Float, FLOAT_AT.x, FLOAT_AT.y, 0.7)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let rest = laid(world, ItemKind::Float, Vec2::new(2641.25, 2563.35));
     find(

@@ -21,55 +21,65 @@ pub const RAIL_T: f32 = 0.016;
 /// The rack starts this far behind the nose, leaving room for the arm.
 pub const RACK_FRONT: f32 = 0.13;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum ItemKind {
-    /// A charger's storage pack: small, dense and worth not dropping.
-    Battery,
-    Parcel,
-    /// A light open fish tote.
-    Tote,
-    /// A glass net float in its rope sling, off somebody's gear.
-    Float,
-    /// A brass signal lamp, heavy for its size.
-    Lamp,
-    /// A wooden paddle, longer than the rack it rides on.
-    Paddle,
-    /// A round lidded dinner tin with a wire handle.
-    Tin,
-    /// A slatted crate of salad greens.
-    Greens,
-    /// A bundle of sawn boards tied with twine, for mending a wall.
-    Boards,
+/// What one kind of loose thing is: its size and weight, and what people
+/// call it. Every file in `cargo/kinds/` is one kind and is found by the
+/// build; there is no list to add it to. `net_float.rs` is
+/// `ItemKind::NetFloat`, and a save knows the kind by that name, so a file
+/// here is never renamed and a retired name never used again. How a kind
+/// looks is the file of the same name in `sim_preview/src/parts/things/`;
+/// until that is written it is drawn as a plain box of the right size.
+pub struct Kind {
+    /// On the instrument panel and in playtest reports, in capitals.
+    pub name: &'static str,
+    /// Half size (x across, y up, z along), m.
+    pub half: Vec3,
+    pub kg: f32,
+    /// In a sentence in the logbook: "the fish tote".
+    pub called: &'static str,
+    /// At the head of its card: "Fish tote".
+    pub title: &'static str,
+    /// What it is made of, beside its weight on the card.
+    pub sort: &'static str,
 }
+
+macro_rules! kinds {
+    ($($name:ident $Kind:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
+
+        #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+        pub enum ItemKind { $($Kind,)* }
+
+        impl ItemKind {
+            pub const ALL: &[ItemKind] = &[$(ItemKind::$Kind,)*];
+
+            pub fn facts(self) -> &'static Kind {
+                match self { $(ItemKind::$Kind => &$name::KIND,)* }
+            }
+        }
+    };
+}
+
+include!(concat!(env!("OUT_DIR"), "/kinds.rs"));
 
 impl ItemKind {
     pub fn name(self) -> &'static str {
-        match self {
-            ItemKind::Battery => "BATTERY",
-            ItemKind::Parcel => "PARCEL",
-            ItemKind::Tote => "TOTE",
-            ItemKind::Float => "FLOAT",
-            ItemKind::Lamp => "LAMP",
-            ItemKind::Paddle => "PADDLE",
-            ItemKind::Tin => "TIN",
-            ItemKind::Greens => "GREENS",
-            ItemKind::Boards => "BOARDS",
-        }
+        self.facts().name
     }
     /// Half size (x across, y up, z along) and mass in kg.
     pub fn build(self) -> (Vec3, f32) {
-        match self {
-            ItemKind::Battery => (Vec3::new(0.08, 0.075, 0.13), 7.0),
-            ItemKind::Parcel => (Vec3::new(0.09, 0.06, 0.12), 1.6),
-            ItemKind::Tote => (Vec3::new(0.10, 0.07, 0.15), 0.9),
-            ItemKind::Float => (Vec3::new(0.095, 0.095, 0.095), 0.9),
-            ItemKind::Lamp => (Vec3::new(0.07, 0.11, 0.07), 2.6),
-            ItemKind::Paddle => (Vec3::new(0.055, 0.018, 0.40), 1.1),
-            ItemKind::Tin => (Vec3::new(0.075, 0.065, 0.075), 1.3),
-            ItemKind::Greens => (Vec3::new(0.11, 0.075, 0.15), 2.4),
-            ItemKind::Boards => (Vec3::new(0.08, 0.04, 0.29), 3.4),
-        }
+        (self.facts().half, self.facts().kg)
     }
+    /// The kind a save wrote down, if the island still has such things.
+    pub fn saved_as(name: &str) -> Option<ItemKind> {
+        Self::ALL.iter().copied().find(|kind| format!("{kind:?}") == name)
+    }
+}
+
+fn kind_if_known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<ItemKind>, D::Error> {
+    Ok(ItemKind::saved_as(&String::deserialize(from)?))
 }
 
 #[derive(Clone, Debug)]
@@ -103,7 +113,9 @@ pub struct Item {
 pub struct ItemSave {
     #[serde(default)]
     pub tag: String,
-    pub kind: ItemKind,
+    /// `None` for a kind of thing this build no longer has.
+    #[serde(deserialize_with = "kind_if_known")]
+    pub kind: Option<ItemKind>,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
     pub vel: [f32; 3],
@@ -186,7 +198,7 @@ impl Item {
     pub fn save(&self) -> ItemSave {
         ItemSave {
             tag: self.tag.to_string(),
-            kind: self.kind,
+            kind: Some(self.kind),
             pos: self.pos.to_array(),
             rot: self.rot.to_array(),
             vel: self.vel.to_array(),
@@ -459,32 +471,44 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let (ia, ib) = (items[a].clone(), items[b].clone());
             let other = Solid { centre: ib.pos, rot: ib.rot, half: ib.half, rail: None };
             let m = ia.mass.min(ib.mass);
+            let mut touching: Vec<(Vec3, Vec3, f32)> = Vec::new();
             let mut contact = |p| {
                 if let Some((n, depth)) = other.hit(p, 0.0, ia.pos) {
-                    let rel = ia.point_vel(p) - ib.point_vel(p);
-                    let f = press(m * 2000.0, m * 34.0, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
-                    items[a].shove(p, f);
-                    items[b].shove(p, -f);
+                    touching.push((p, n, depth));
                 }
             };
             for ci in 0..8 {
                 contact(ia.corner(ci));
             }
-            // Aligned boxes can miss every corner. Sample inside the
-            // edges of each facing surface so the load has support on
-            // both sides of its centre even in a perfectly square stack.
+            // Aligned boxes can miss every corner, and a box set down
+            // across another, or off its middle, overlaps it somewhere
+            // no corner is. Sample each facing surface closely enough
+            // that whatever part of it lies on the other box is held up
+            // on every side of the load's centre.
+            const ROW: [f32; 5] = [-0.96, -0.48, 0.0, 0.48, 0.96];
             let toward = ia.rot.inverse() * (ib.pos - ia.pos);
             for axis in 0..3 {
                 if toward[axis].abs() < ia.half[axis] { continue; }
                 let u = (axis + 1) % 3;
                 let v = (axis + 2) % 3;
-                for (x, y) in [(-0.7, -0.7), (-0.7, 0.7), (0.7, -0.7), (0.7, 0.7)] {
+                for (x, y) in ROW.iter().flat_map(|&x| ROW.map(|y| (x, y))) {
                     let mut point = Vec3::ZERO;
                     point[axis] = toward[axis].signum();
                     point[u] = x;
                     point[v] = y;
                     contact(ia.pos + ia.rot * (point * ia.half));
                 }
+            }
+            // A flat face on a flat face touches at many of these at once.
+            // Share one footing's worth of spring between them: stacked
+            // up, they are stiffer than a step can follow, and the load
+            // chatters and walks off whatever it was set down on.
+            let share = (2.0 / touching.len() as f32).min(1.0);
+            for (p, n, depth) in touching {
+                let rel = ia.point_vel(p) - ib.point_vel(p);
+                let f = press(m * 2000.0 * share, m * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
+                items[a].shove(p, f);
+                items[b].shove(p, -f);
             }
         }
     }

@@ -69,7 +69,7 @@ impl Game {
         } else {
             for (was, saved) in saved.items.iter().enumerate() {
                 if let Some(item) = now.items.get(was).map(|i| &mut self.items[i])
-                    && item.kind == saved.kind
+                    && Some(item.kind) == saved.kind
                 {
                     item.restore(saved);
                 }

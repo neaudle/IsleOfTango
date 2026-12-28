@@ -1,0 +1,94 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The loose things: whatever can be picked up, carried and dropped, each
+//! drawn to its real size where the game has it.
+//!
+//! Every file in `things/kinds/` draws the kind of the same name in
+//! `tango_core/src/cargo/kinds/` (`tote.rs` for `ItemKind::Tote`) and is
+//! found by the build; there is no list to add it to. A kind with no file
+//! here yet is a plain box of the right size, so the two halves of a new
+//! thing can be written by different people on different days. A file
+//! gives `View` and says how it is `Drawn`: `build` hangs the pieces on the
+//! thing's root, and `plugin` adds whatever systems the kind needs to keep
+//! itself up to date (most need none).
+
+use crate::scene::{paint, part, srgb};
+use bevy::prelude::*;
+use tango_core::cargo::ItemKind;
+
+/// One loose thing, by its place in the game's list.
+#[derive(Component)]
+pub struct ItemView(usize);
+
+/// What a kind's file is told about the one it is drawing.
+pub struct Thing {
+    /// Its place in the game's list of things.
+    pub index: usize,
+    /// Half size (x across, y up, z along), m.
+    pub half: Vec3,
+    /// The colour of whoever it is for, if it is anybody's errand.
+    pub tape: Option<u32>,
+}
+
+pub trait Drawn {
+    fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing);
+    fn plugin(_app: &mut App) {}
+}
+
+fn block(x: f32, y: f32, z: f32) -> Mesh {
+    Mesh::from(Cuboid::new(x, y, z))
+}
+
+/// A kind nobody has drawn yet: bare board the size of the real thing.
+fn plain(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
+    let h = thing.half;
+    part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xc9c2b0, 0.9), Transform::IDENTITY);
+}
+
+macro_rules! things {
+    ($($name:ident $Kind:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
+
+        fn draw(kind: ItemKind, commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
+            #[allow(unreachable_patterns)]
+            match kind {
+                $(ItemKind::$Kind => <$name::View as Drawn>::build(commands, meshes, materials, root, thing),)*
+                _ => plain(commands, meshes, materials, root, thing),
+            }
+        }
+
+        fn behaviours(app: &mut App) {
+            $(<$name::View as Drawn>::plugin(app);)*
+        }
+    };
+}
+
+include!(concat!(env!("OUT_DIR"), "/things.rs"));
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Show));
+    behaviours(app);
+}
+
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    for (index, item) in play.game.items.iter().enumerate() {
+        let tape = play.game.errands.iter().find(|e| e.item == index).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
+        let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
+        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tape });
+    }
+}
+
+/// Each thing is drawn where the game has it this frame.
+fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
+    for (view, mut t) in &mut views {
+        if let Some(item) = play.game.items.get(view.0) {
+            t.translation = item.pos;
+            t.rotation = item.rot;
+        }
+    }
+}

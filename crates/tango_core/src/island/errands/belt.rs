@@ -8,6 +8,11 @@ use super::*;
 
 pub(super) const TAG: &str = "drive-belt";
 
+/// It lies in the depot yard, a parcel for across the water.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Parcel, 2592.6, 2374.4, 2.6)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let fleece_box = bram::fleece_box(world);
     parcel(

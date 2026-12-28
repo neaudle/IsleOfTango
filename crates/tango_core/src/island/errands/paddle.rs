@@ -9,6 +9,11 @@ use super::*;
 
 pub(super) const TAG: &str = "tarn-paddle";
 
+/// Where a boat was last pulled out of the tarn.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Paddle, PADDLE_AT.x, PADDLE_AT.y, 0.9)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let rest = laid(world, ItemKind::Paddle, tove::beside_skiff(world, -0.95, 0.2));
     let (keel, out) = tove::keel(world);

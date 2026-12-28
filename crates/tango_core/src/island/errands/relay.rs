@@ -8,6 +8,11 @@ use super::*;
 
 pub(super) const TAG: &str = "relay-part";
 
+/// It lies in the depot yard until somebody takes it up the hill.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Parcel, 2591.1, 2373.2, 0.2)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
     parcel(

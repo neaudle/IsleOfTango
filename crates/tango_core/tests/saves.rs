@@ -65,8 +65,8 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
     }
 }
 
-/// What `now` says, with its people and errands back in the order `was`
-/// counted them. The island's lists are free to change their order under a
+/// What `now` says, with its people, errands and things back in the order
+/// `was` counted them. The island's lists are free to change their order under a
 /// save; the story is the same one whoever is counted first.
 fn as_counted_by(was: &Value, now: &Value) -> Value {
     let named = |save: &Value, list: &str, name: &str| -> Vec<String> { save[list].as_array().unwrap().iter().map(|v| v[name].as_str().unwrap().to_string()).collect() };
@@ -76,9 +76,14 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
         out[list] = then.iter().map(|n| now[list][today.iter().position(|t| t == n).unwrap()].clone()).collect();
         Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
     };
-    let (people, errands) = (order("people", "name"), order("errands", "key"));
+    let (people, errands, items) = (order("people", "name"), order("errands", "key"), order("items", "tag"));
     let still = |list: &str| Map::same(now[list].as_array().map_or(0, Vec::len));
-    let back = Remap { people, errands, items: still("items"), places: still("places"), holes: still("holes") };
+    let back = Remap { people, errands, items, places: still("places"), holes: still("holes") };
+    // What the ledger keeps for each thing goes with the thing.
+    let (then, today) = (named(was, "items", "tag"), named(now, "items", "tag"));
+    for kept in ["rides", "last"] {
+        out["ledger"][kept] = then.iter().map(|n| now["ledger"][kept][today.iter().position(|t| t == n).unwrap()].clone()).collect();
+    }
     let entries: Vec<Entry> = serde_json::from_value(now["ledger"]["entries"].clone()).unwrap();
     let entries: Vec<Entry> = entries.iter().map(|e| Entry { deed: e.deed.moved(&back).unwrap(), ..*e }).collect();
     // By way of text, as a save is written: the numbers come out the same.
@@ -188,6 +193,23 @@ fn retired_deeds_leave_the_rest_of_the_story_intact() {
     let before = game.save();
     assert!(game.load(&save.to_string()).is_err());
     assert_eq!(game.save(), before);
+}
+
+/// A kind of thing is a file, and files get retired. A save that still
+/// has one loads; the thing that took its tag starts where the island puts it.
+#[test]
+fn a_kind_of_thing_the_island_no_longer_has_does_not_spoil_the_save() {
+    let mut save = json(V5);
+    let tote = save["items"].as_array().unwrap().iter().position(|i| i["tag"] == "jetty-tote").unwrap();
+    save["items"][tote]["kind"] = serde_json::json!("Harpoon");
+    save["items"][tote]["pos"] = serde_json::json!([2600.0, 30.0, 2380.0]);
+    let world = island();
+    let (odd, plain) = (loaded(&world, &save.to_string()), loaded(&world, V5));
+    let fresh = Game::in_world(world.clone(), island::START, island::START_HEADING);
+    let at = |game: &Game, tag: &str| game.items[island::tagged(&game.items, tag).unwrap()].pos;
+    assert_eq!(at(&odd, "jetty-tote"), at(&fresh, "jetty-tote"), "the tote is not moved to where a harpoon lay");
+    assert_eq!(at(&odd, "jetty-battery"), at(&plain, "jetty-battery"), "everything else is where it was saved");
+    assert_eq!(odd.ledger.entries, plain.ledger.entries);
 }
 
 #[test]

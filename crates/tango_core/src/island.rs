@@ -12,6 +12,7 @@
 
 mod errands;
 mod residents;
+mod stock;
 pub use errands::*;
 pub use residents::*;
 
@@ -64,7 +65,7 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
     if east { SLIP_EAST + axis * back + south * side } else { SLIP_WEST - axis * back + south * side }
 }
 pub const HUT: &str = "Halfway Hut";
-/// The two dinner tins in [`stock`], by tag: one goes up the hill full each
+/// The two dinner tins in [`stock()`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
 pub const TINS: [&str; 2] = ["dinner-tin", "spare-tin"];
 
@@ -893,48 +894,24 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
     out
 }
 
-/// The loose things the island starts with, each where somebody left it.
+/// The loose things the island starts with, each where somebody left it:
+/// what the errands are about (a file each under `island/errands/`), then
+/// the rest (`island/stock/`). Each has a tag of its own, which is how a
+/// save finds it again.
 pub fn stock(world: &World) -> Vec<Item> {
-    // Each has a tag of its own, which is how a save finds it again. A new
-    // thing can go anywhere in this list; a tag is never used twice.
-    let on = |kind, x: f32, z: f32, yaw: f32, tag| Item::on_ground(kind, world, x, z, yaw).tagged(tag);
-    vec![
-        // The jetty charger's battery, waiting in the depot yard for a lift.
-        on(ItemKind::Battery, 2596.4, 2373.9, 0.4, "jetty-battery"),
-        on(ItemKind::Parcel, 2590.9, 2375.4, 1.2, "hull-paint"),
-        on(ItemKind::Parcel, 2591.1, 2373.2, 0.2, "relay-part"),
-        on(ItemKind::Tote, 2641.4, 2562.5, 2.0, "jetty-tote"),
-        // Things the island lost and has not missed yet: a net float thrown
-        // up on the black sand, the lamp off the old signal mast, and a
-        // paddle left where a boat was last pulled out of the tarn.
-        on(ItemKind::Float, FLOAT_AT.x, FLOAT_AT.y, 0.7, "net-float"),
-        on(ItemKind::Lamp, LAMP_AT.x, LAMP_AT.y, 2.2, "signal-lamp"),
-        on(ItemKind::Paddle, PADDLE_AT.x, PADDLE_AT.y, 0.9, "tarn-paddle"),
-        // Renn's dinner, on the sorting crate until the depot's cooler takes
-        // it up, and yesterday's tin waiting by the relay to come down.
-        shelved(world, false, 0).tagged(TINS[0]),
-        shelved(world, true, 1).tagged(TINS[1]),
-        // A parcel for across the water, and what the far island sends back.
-        on(ItemKind::Parcel, 2592.6, 2374.4, 2.6, "drive-belt"),
-        on(ItemKind::Greens, GREENS_AT.x, GREENS_AT.y, 0.2, "lamp-room-greens"),
-        // Timber for mending, two bundles to a stack: against the depot's
-        // yard wall, and in the wool shed yard across the water.
-        on(ItemKind::Boards, 2588.75, 2368.2, 0.13, "depot-boards-a"),
-        on(ItemKind::Boards, 2589.05, 2368.3, 0.13, "depot-boards-b"),
-        on(ItemKind::Boards, 5431.0, 2412.0, 0.3, "ramsfold-boards-a"),
-        on(ItemKind::Boards, 5431.3, 2412.1, 0.3, "ramsfold-boards-b"),
-    ]
+    let mut all = errands::things(world);
+    all.extend(stock::things(world));
+    all
+}
+
+/// A thing of this kind lying on the ground at `(x, z)`, turned `yaw`.
+fn on(world: &World, kind: ItemKind, x: f32, z: f32, yaw: f32) -> Item {
+    Item::on_ground(kind, world, x, z, yaw)
 }
 
 /// Where in a list of things the one with this tag is.
 pub fn tagged(items: &[Item], tag: &str) -> Option<usize> {
     items.iter().position(|i| i.tag == tag)
-}
-
-fn shelved(world: &World, mast: bool, slot: usize) -> Item {
-    let mut tin = Item::at(ItemKind::Tin, tin_shelf(world, mast, slot).0, glam::Quat::IDENTITY);
-    tin.carried = true;
-    tin
 }
 
 /// Just outside the front door of the building nearest a spot.

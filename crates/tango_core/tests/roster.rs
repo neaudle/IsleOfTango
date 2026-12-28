@@ -157,12 +157,10 @@ fn a_save_from_before_things_had_names_still_loads() {
     let top = save.as_object_mut().unwrap();
     top.remove("places");
     top.remove("hole_sites");
-    for item in save["items"].as_array_mut().unwrap() {
-        item.as_object_mut().unwrap().remove("tag");
-    }
-    // That island counted its people and errands in the order they were
-    // first written down, which is not the order they stand in today.
+    // That island counted its people, things and errands in the order they
+    // were first written down, which is not the order they stand in today.
     let people = &was.game.people;
+    let thing = |now: usize| roster::v4::ITEMS.iter().position(|tag| *tag == was.game.items[now].tag).unwrap();
     let person = |now: usize| roster::v4::PEOPLE.iter().position(|name| *name == people[now].name).unwrap();
     let job = |now: usize| roster::v4::ERRANDS.iter().position(|tag| *tag == was.game.items[was.game.errands[now].item].tag).unwrap();
     let as_then = |list: &mut Value, order: &[&str], name: &str| {
@@ -171,6 +169,16 @@ fn a_save_from_before_things_had_names_still_loads() {
     };
     as_then(&mut save["people"], &roster::v4::PEOPLE, "name");
     as_then(&mut save["errands"], &roster::v4::ERRANDS, "key");
+    as_then(&mut save["items"], &roster::v4::ITEMS, "tag");
+    for item in save["items"].as_array_mut().unwrap() {
+        item.as_object_mut().unwrap().remove("tag");
+    }
+    let rides: Vec<f32> = serde_json::from_value(save["ledger"]["rides"].clone()).unwrap();
+    let mut rides_then = rides.clone();
+    for (now, ridden) in rides.iter().enumerate() {
+        rides_then[thing(now)] = *ridden;
+    }
+    save["ledger"]["rides"] = json!(rides_then);
     for errand in save["errands"].as_array_mut().unwrap() {
         errand.as_object_mut().unwrap().remove("key");
     }
@@ -186,7 +194,8 @@ fn a_save_from_before_things_had_names_still_loads() {
         .iter()
         .map(|e| Entry {
             deed: match e.deed {
-                Deed::Handed(p, i) => Deed::Handed(person(p), i),
+                Deed::Lifted(i) => Deed::Lifted(thing(i)),
+                Deed::Handed(p, i) => Deed::Handed(person(p), thing(i)),
                 Deed::Finished(x) => Deed::Finished(job(x)),
                 Deed::Met(p) => Deed::Met(person(p)),
                 Deed::Noticed(p, h) => Deed::Noticed(person(p), h),

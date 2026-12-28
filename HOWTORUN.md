@@ -185,7 +185,9 @@ The outline shows where the load should land. Aim near the middle to
 centre it, or turn a parcel across the rack with Z / X and tuck it at
 one end to leave room for another. Amber warns that the load would sit
 over a rail or stack on other cargo. Give the arm time to settle before
-you release. A stack can topple as soon as you open the claw.
+you release. A stack can topple as soon as you open the claw if its weight
+is not over what it stands on. Set squarely, or crossways with its middle
+over the one below, it stays.
 
 Press I to look closely at something. It works from every view: the
 chase and mounted cameras take whatever is nearest the middle of the
@@ -381,9 +383,21 @@ A save names everything it refers to: residents and places by name, loose
 things by tag, a damaged building by where it stands. A later build can add,
 remove or reorder any of these and an earlier save still loads, with each
 line of history on the right person and thing. Whatever a build no longer
-has drops out of the story. When adding to the island, give a new thing in
-`island::stock` a tag of its own and never reuse a retired name
-(`tango_core/src/roster.rs`).
+has drops out of the story. When adding to the island, give a new thing a
+tag of its own and never reuse a retired name (`tango_core/src/roster.rs`).
+
+Loose things are files too. A **kind** of thing is a file in
+`tango_core/src/cargo/kinds/`: its size, its weight and what people call
+it. `tote.rs` is `ItemKind::Tote`, and a save knows it by that name, so the
+file is never renamed. How the kind looks is the file of the same name in
+`sim_preview/src/parts/things/kinds/`; until somebody writes that one it is
+drawn as a plain box of the right size, so the two halves can land on
+different days. **One thing** lying somewhere on the island is set down
+either by the errand it belongs to (`thing` in that errand's file) or, if
+it is nobody's errand, by a file in `tango_core/src/island/stock/`. The
+build finds all of these; there is no list to add to. Things stand in the
+game's list in no promised order: find one with `island::tagged`, never by
+number, and never "the first parcel".
 
 Each islander is a file in `tango_core/src/island/residents/`: who they
 are, where they live, how their day goes, where they like to walk and what
@@ -463,16 +477,20 @@ those files as they are. When the format changes, write the next one with
 
 `sim_preview` is built so a new feature mostly adds files of its own:
 
-- **Something drawn** is a module with a `plugin` function that adds its own
-  systems to a stage of the frame (`Input`, `Simulate`, `Show`, `Camera`,
-  `Surroundings`, `Report`). List the module in `PARTS` in `main.rs`.
-- **A key** goes in `input.rs`, and what it does is a method on `Play` in
-  `play.rs` so the playtest commands can do the same thing.
-- **A panel or instrument** is a file under `hud/`; `hud.rs` only decides
-  which ones are up.
+- **Something drawn** is a file in `src/parts/` (or a folder there with a
+  `mod.rs`) with a `plugin` function that adds its own systems to a stage of
+  the frame (`Input`, `Simulate`, `Show`, `Camera`, `Surroundings`,
+  `Report`). The build finds it; nothing lists the parts.
+- **How a kind of loose thing looks** is a file in `parts/things/kinds/`
+  named after the kind (above). It can add systems of its own, as the lamp
+  and the dinner tin do.
+- **A key** goes in `parts/input.rs`, and what it does is a method on `Play`
+  in `parts/play.rs` so the playtest commands can do the same thing.
+- **A panel or instrument** is a file under `parts/hud/`; `hud/mod.rs` only
+  decides which ones are up.
 - **A playtest command** goes in the file for its part of the game under
-  `harness/commands/`, and anything it should report in a function in
-  `harness/report.rs`.
+  `parts/harness/commands/`, and anything it should report in a function in
+  `parts/harness/report.rs`.
 - **A line across the top of the screen** for something that happened goes in
   the feature's own file under `notices/`.
 

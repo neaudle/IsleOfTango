@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Sky, sun, sea and everything that stands on the island. Buildings are
+//! Sky, sun, sea and everything that stands on the island. (What lies
+//! loose on it is drawn by `things`.) Buildings are
 //! drawn straight from the world's obstacle list, so a wall the rover can
 //! bump into is exactly the wall on screen.
 
@@ -12,7 +13,6 @@ use bevy::prelude::*;
 use tango_core::game::sun_height;
 use tango_core::noise::smoothstep;
 use tango_core::weather::Sky;
-use tango_core::cargo::{Item, ItemKind};
 use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 
 #[derive(Component)]
@@ -28,7 +28,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (cargo, tins, works, engine, lamp).in_set(Stage::Show))
+        .add_systems(Update, (works, engine).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
 }
@@ -88,10 +88,6 @@ fn setup(
         build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
     commands.insert_resource(kit);
-    for (i, item) in play.game.items.iter().enumerate() {
-        let tape = play.game.errands.iter().find(|e| e.item == i).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
-        loose(&mut commands, &mut meshes, &mut materials, i, item, tape);
-    }
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
     drift(&mut commands, &mut meshes, &mut materials, &world.0);
 }
@@ -108,172 +104,6 @@ pub fn engine(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<&mut Tr
     }
     for mut t in &mut wheels {
         t.rotate_local_y(time.delta_secs() * 5.0);
-    }
-}
-
-/// One loose thing, drawn to its real size.
-#[derive(Component)]
-pub struct ItemView(usize);
-/// The cloth tied over a dinner tin while dinner is in it.
-#[derive(Component)]
-pub struct TinCloth(usize);
-
-/// A tin shows whether it is on its way up or on its way back.
-pub fn tins(play: Res<crate::Play>, mut cloths: Query<(&TinCloth, &mut Visibility)>) {
-    for (cloth, mut visibility) in &mut cloths {
-        let full = play.game.tins.iter().any(|t| t.item == cloth.0 && t.full);
-        visibility.set_if_neq(if full { Visibility::Inherited } else { Visibility::Hidden });
-    }
-}
-
-fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, index: usize, item: &Item, tape: Option<u32>) {
-    let h = item.half;
-    let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    match item.kind {
-        ItemKind::Battery => {
-            // A scuffed grey case with a hazard band, two terminals and a
-            // carry strap: plainly heavy.
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0 - 0.02, h.z * 2.0), paint(materials, 0x3a3f45, 0.6), Transform::from_xyz(0.0, -0.01, 0.0));
-            part(commands, meshes, root, block(h.x * 2.0 + 0.004, 0.02, h.z * 2.0 + 0.004), paint(materials, 0x24272b, 0.5), Transform::from_xyz(0.0, h.y - 0.01, 0.0));
-            part(commands, meshes, root, block(h.x * 2.0 + 0.003, 0.035, h.z * 2.0 + 0.003), paint(materials, 0xe0a81c, 0.6), Transform::from_xyz(0.0, -0.01, 0.0));
-            for (sz, hex) in [(-1.0, 0xb0362c), (1.0, 0x1c1d20)] {
-                part(commands, meshes, root, Mesh::from(Cylinder::new(0.012, 0.016)), paint(materials, hex, 0.4), Transform::from_xyz(0.035, h.y + 0.006, sz * h.z * 0.6));
-            }
-            part(commands, meshes, root, block(0.02, 0.006, h.z * 1.1), paint(materials, 0xeb792a, 0.85), Transform::from_xyz(-0.03, h.y + 0.004, 0.0));
-        }
-        ItemKind::Parcel => {
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xb08a5a, 0.9), Transform::IDENTITY);
-            // Tape in the colour of whoever it is for.
-            part(commands, meshes, root, block(0.035, h.y * 2.0 + 0.002, h.z * 2.0 + 0.002), paint(materials, tape.unwrap_or(0xd8cfb8), 0.6), Transform::IDENTITY);
-            part(commands, meshes, root, block(0.07, 0.002, 0.05), paint(materials, 0xf3efe4, 0.8), Transform::from_xyz(0.045, h.y + 0.001, 0.05));
-        }
-        ItemKind::Tote => {
-            let shell = paint(materials, 0x2f6f8f, 0.7);
-            part(commands, meshes, root, block(h.x * 2.0, 0.012, h.z * 2.0), shell.clone(), Transform::from_xyz(0.0, -h.y + 0.006, 0.0));
-            for sx in [-1.0, 1.0] {
-                part(commands, meshes, root, block(0.012, h.y * 2.0, h.z * 2.0), shell.clone(), Transform::from_xyz(sx * (h.x - 0.006), 0.0, 0.0));
-            }
-            for sz in [-1.0, 1.0] {
-                part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, 0.012), shell.clone(), Transform::from_xyz(0.0, 0.0, sz * (h.z - 0.006)));
-            }
-            // A coil of line left in the bottom.
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.06, 0.03)), paint(materials, 0xd9c9a0, 0.95), Transform::from_xyz(0.01, -h.y + 0.027, 0.03));
-        }
-        ItemKind::Float => {
-            // Sea-green glass, hand blown and a little cloudy, in a sling of
-            // tarred rope with the broken end of its lanyard still on.
-            let glass = materials.add(StandardMaterial {
-                base_color: Color::srgba(0.20, 0.62, 0.50, 0.82),
-                perceptual_roughness: 0.12,
-                reflectance: 0.7,
-                emissive: LinearRgba::rgb(0.01, 0.07, 0.05),
-                alpha_mode: AlphaMode::Blend,
-                ..default()
-            });
-            part(commands, meshes, root, Mesh::from(Sphere::new(h.x - 0.004)), glass, Transform::IDENTITY);
-            let rope = paint(materials, 0x4a3b2a, 0.95);
-            for turn in 0..3 {
-                let hoop = Transform::from_rotation(Quat::from_rotation_y(turn as f32 * 1.047) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
-                part(commands, meshes, root, Mesh::from(Torus::new(h.x - 0.008, h.x + 0.001)), rope.clone(), hoop);
-            }
-            part(commands, meshes, root, Mesh::from(Torus::new(0.016, 0.026)), rope.clone(), Transform::from_xyz(0.0, h.y - 0.004, 0.0));
-            part(commands, meshes, root, block(0.012, 0.012, 0.11), rope, Transform::from_xyz(0.02, h.y - 0.012, 0.06).with_rotation(Quat::from_rotation_x(0.5)));
-        }
-        ItemKind::Lamp => {
-            // A brass storm lamp gone green at the seams: base, glass
-            // chimney in a wire guard, a vented cap and a carrying hoop.
-            let brass = materials.add(StandardMaterial { base_color: srgb(0xa98538), perceptual_roughness: 0.45, metallic: 0.7, ..default() });
-            let verdigris = paint(materials, 0x5f8f7c, 0.8);
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x, 0.05)), brass.clone(), Transform::from_xyz(0.0, -h.y + 0.025, 0.0));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.8, 0.012)), verdigris.clone(), Transform::from_xyz(0.0, -h.y + 0.056, 0.0));
-            let glass = materials.add(StandardMaterial { base_color: srgb(0x6a6250), perceptual_roughness: 0.15, ..default() });
-            let chimney = commands.spawn((LampGlass, Mesh3d(meshes.add(Cylinder::new(h.x * 0.62, 0.1))), MeshMaterial3d(glass), Transform::from_xyz(0.0, -h.y + 0.11, 0.0))).id();
-            commands.entity(root).add_child(chimney);
-            let light = PointLight { color: Color::srgb(1.0, 0.72, 0.38), intensity: 0.0, range: 14.0, radius: 0.04, shadows_enabled: false, ..default() };
-            let glow = commands.spawn((LampGlow, light, Transform::from_xyz(0.0, 0.04, 0.0))).id();
-            commands.entity(root).add_child(glow);
-            for k in 0..4 {
-                let a = k as f32 * std::f32::consts::FRAC_PI_2 + 0.4;
-                part(commands, meshes, root, block(0.006, 0.1, 0.006), brass.clone(), Transform::from_xyz(a.cos() * h.x * 0.74, -h.y + 0.11, a.sin() * h.x * 0.74));
-            }
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.8, 0.03)), brass.clone(), Transform::from_xyz(0.0, -h.y + 0.175, 0.0));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.45, 0.02)), verdigris, Transform::from_xyz(0.0, -h.y + 0.2, 0.0));
-            part(commands, meshes, root, Mesh::from(Torus::new(0.022, 0.03)), brass, Transform::from_xyz(0.0, h.y - 0.012, 0.0).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
-        }
-        ItemKind::Tin => {
-            // A round enamel dinner tin, cream with a blue rim, chipped,
-            // with a wire handle. Full, it has a red cloth knotted over it.
-            let enamel = paint(materials, 0xe8e2cf, 0.45);
-            let blue = paint(materials, 0x2f5d8a, 0.45);
-            let wire = paint(materials, 0x4a4d50, 0.5);
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x, h.y * 2.0 - 0.03)), enamel.clone(), Transform::from_xyz(0.0, -0.015, 0.0));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x + 0.004, 0.012)), blue.clone(), Transform::from_xyz(0.0, h.y - 0.036, 0.0));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x - 0.004, 0.022)), enamel, Transform::from_xyz(0.0, h.y - 0.02, 0.0));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.014, 0.012)), blue, Transform::from_xyz(0.0, h.y - 0.006, 0.0));
-            part(commands, meshes, root, block(0.02, 0.016, 0.03), paint(materials, 0x23262a, 0.6), Transform::from_xyz(h.x - 0.004, 0.0, 0.03));
-            for sx in [-1.0, 1.0] {
-                part(commands, meshes, root, block(0.005, 0.05, 0.005), wire.clone(), Transform::from_xyz(sx * (h.x + 0.004), h.y - 0.05, 0.0));
-            }
-            let cloth = commands.spawn((TinCloth(index), Transform::IDENTITY, Visibility::Inherited)).id();
-            commands.entity(root).add_child(cloth);
-            let red = paint(materials, 0xb5382e, 0.95);
-            part(commands, meshes, cloth, Mesh::from(Sphere::new(h.x + 0.012)), red.clone(), Transform::from_xyz(0.0, h.y - 0.04, 0.0).with_scale(Vec3::new(1.0, 0.42, 1.0)));
-            part(commands, meshes, cloth, Mesh::from(Sphere::new(0.024)), red.clone(), Transform::from_xyz(0.0, h.y + 0.012, 0.0));
-            for (sx, tilt) in [(-1.0, 0.5), (1.0, -0.5)] {
-                part(commands, meshes, cloth, block(0.05, 0.006, 0.026), red.clone(), Transform::from_xyz(sx * 0.03, h.y + 0.022, 0.0).with_rotation(Quat::from_rotation_z(tilt)));
-            }
-            part(commands, meshes, cloth, block(h.x * 2.0 + 0.03, 0.004, 0.02), paint(materials, 0xf0e8d8, 0.95), Transform::from_xyz(0.0, h.y - 0.028, 0.03));
-        }
-        ItemKind::Greens => {
-            // A slatted crate, damp moss showing between the slats and
-            // leaves standing out of the top. DEPOT in chalk, more or less.
-            let slat = paint(materials, 0xb39a6c, 0.9);
-            part(commands, meshes, root, block(h.x * 2.0, 0.012, h.z * 2.0), slat.clone(), Transform::from_xyz(0.0, -h.y + 0.006, 0.0));
-            part(commands, meshes, root, block(h.x * 2.0 - 0.02, h.y * 1.5, h.z * 2.0 - 0.02), paint(materials, 0x4f6a3a, 0.95), Transform::from_xyz(0.0, -h.y * 0.2, 0.0));
-            for sy in [-0.55, 0.05, 0.65] {
-                for sx in [-1.0, 1.0] {
-                    part(commands, meshes, root, block(0.01, 0.03, h.z * 2.0), slat.clone(), Transform::from_xyz(sx * (h.x - 0.005), sy * h.y, 0.0));
-                }
-                for sz in [-1.0, 1.0] {
-                    part(commands, meshes, root, block(h.x * 2.0, 0.03, 0.01), slat.clone(), Transform::from_xyz(0.0, sy * h.y, sz * (h.z - 0.005)));
-                }
-            }
-            part(commands, meshes, root, block(0.09, 0.004, 0.012), paint(materials, 0xf3efe4, 0.9), Transform::from_xyz(0.0, 0.05 * h.y + 0.017, h.z + 0.001));
-            let leaf = [paint(materials, 0x7fb04a, 0.8), paint(materials, 0xa6c95a, 0.8), paint(materials, 0x5f9a4e, 0.8)];
-            for k in 0..9 {
-                let (i, j) = ((k % 3) as f32 - 1.0, (k / 3) as f32 - 1.0);
-                part(
-                    commands,
-                    meshes,
-                    root,
-                    Mesh::from(Sphere::new(0.034)),
-                    leaf[k % 3].clone(),
-                    Transform::from_xyz(i * h.x * 0.6, h.y * 0.62 + 0.008 * ((k * 7) % 3) as f32, j * h.z * 0.62).with_scale(Vec3::new(1.0, 0.75, 1.15)),
-                );
-            }
-        }
-        ItemKind::Boards => {
-            // Three sawn boards, new and pale, tied twice round with twine.
-            let wood = [0xdcbf8c, 0xd2b37f, 0xe1c696];
-            for (k, hex) in wood.into_iter().enumerate() {
-                let y = (k as f32 - 1.0) * (h.y * 2.0 / 3.0);
-                let skew = (k as f32 - 1.0) * 0.012;
-                part(commands, meshes, root, block(h.x * 2.0 - 0.01, h.y * 2.0 / 3.0 - 0.004, h.z * 2.0 - 0.02), paint(materials, hex, 0.9), Transform::from_xyz(skew, y, -skew));
-            }
-            for z in [-0.55, 0.55] {
-                part(commands, meshes, root, block(h.x * 2.0 + 0.008, h.y * 2.0 + 0.008, 0.014), paint(materials, 0x8a7a55, 0.95), Transform::from_xyz(0.0, 0.0, z * h.z));
-            }
-        }
-        ItemKind::Paddle => {
-            // Grey weathered wood, the blade worn pale, and a streak of the
-            // red the skiff used to be.
-            let wood = paint(materials, 0x9a8a72, 0.95);
-            part(commands, meshes, root, block(0.03, 0.028, h.z * 1.25), wood.clone(), Transform::from_xyz(0.0, 0.0, -h.z * 0.375));
-            part(commands, meshes, root, block(h.x * 2.0, 0.016, h.z * 0.75), paint(materials, 0xbfb39c, 0.95), Transform::from_xyz(0.0, -0.004, h.z * 0.625));
-            part(commands, meshes, root, block(0.09, 0.03, 0.035), wood, Transform::from_xyz(0.0, 0.0, -h.z + 0.018));
-            part(commands, meshes, root, block(0.032, 0.03, 0.09), paint(materials, 0x8f3a30, 0.8), Transform::from_xyz(0.0, 0.0, -h.z * 0.45));
-        }
     }
 }
 
@@ -351,16 +181,6 @@ fn drift(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         let p = corner(0.1 + k as f32 * 0.2, 0.0);
         let at = Transform::from_xyz(p.x, world.height(p.x, p.y) + 0.03, p.y).with_scale(Vec3::new(1.5, 0.9, 1.0));
         commands.spawn((Mesh3d(cork.clone()), MeshMaterial3d(orange.clone()), at));
-    }
-}
-
-/// Loose things are drawn wherever the game says they are.
-pub fn cargo(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
-    for (view, mut t) in &mut views {
-        if let Some(item) = play.game.items.get(view.0) {
-            t.translation = item.pos;
-            t.rotation = item.rot;
-        }
     }
 }
 
@@ -613,38 +433,6 @@ pub fn fog() -> DistanceFog {
 
 #[derive(Component)]
 pub struct JettyLamp;
-
-/// The found signal lamp's chimney and the light it throws once it is home.
-#[derive(Component)]
-pub struct LampGlass;
-#[derive(Component)]
-pub struct LampGlow;
-
-/// Maro lights the lamp on his crate when the day goes, and it burns till morning.
-pub fn lamp(
-    play: Res<crate::Play>,
-    glass: Query<&MeshMaterial3d<StandardMaterial>, With<LampGlass>>,
-    mut glow: Query<&mut PointLight, With<LampGlow>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<Option<bool>>,
-) {
-    use tango_core::people::Stage;
-    let home = play.game.errands.get(tango_core::island::LAMP_ERRAND).is_some_and(|e| e.stage == Stage::Done);
-    let lit = home && play.game.light() < tango_core::game::DUSK;
-    if *last == Some(lit) {
-        return;
-    }
-    *last = Some(lit);
-    for handle in &glass {
-        if let Some(m) = materials.get_mut(&handle.0) {
-            m.base_color = srgb(if lit { 0xffd890 } else { 0x6a6250 });
-            m.emissive = if lit { LinearRgba::rgb(9.0, 4.6, 1.4) } else { LinearRgba::BLACK };
-        }
-    }
-    for mut light in &mut glow {
-        light.intensity = if lit { 60_000.0 } else { 0.0 };
-    }
-}
 
 pub fn jetty_power(
     play: Res<crate::Play>,

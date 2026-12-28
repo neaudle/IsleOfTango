@@ -2,25 +2,42 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Lists the files in `src/notices/` for `notices.rs`, in name order, so
-//! that a feature's lines across the top of the screen are one file of its
-//! own and no list has to be edited (see `tango_core/build.rs`).
+//! Some parts of the window are registered by being a file in a folder, so
+//! that adding one never touches a list somebody else is also adding to
+//! (see `tango_core/build.rs`). This writes those lists, in name order.
 
 use std::path::Path;
 use std::{env, fs};
 
 fn main() {
-    println!("cargo::rerun-if-changed=src/notices");
-    let folder = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/notices");
-    let mut files: Vec<_> = fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "rs")).collect();
-    files.sort();
-    let mut text = String::from("notices! {\n");
-    for file in files {
-        let name = file.file_stem().unwrap().to_str().unwrap();
-        // `night_watch` announces `Event::NightWatch`.
+    // `main.rs`: each file, or folder with a `mod.rs`, is one part with a `plugin`.
+    list("src/parts", "parts", |name, _, file| format!("{name} {file:?}"));
+    // `notices.rs`: `night_watch.rs` announces `Event::NightWatch`.
+    list("src/notices", "notices", |name, title, file| format!("{name} {title} {file:?}"));
+    // `parts/things/mod.rs`: `net_float.rs` draws `ItemKind::NetFloat`.
+    list("src/parts/things/kinds", "things", |name, title, file| format!("{name} {title} {file:?}"));
+}
+
+fn list(folder: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
+    println!("cargo::rerun-if-changed={folder}");
+    let folder = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join(folder);
+    let mut found: Vec<(String, String)> = Vec::new();
+    for entry in fs::read_dir(&folder).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        if path.extension().is_some_and(|e| e == "rs") {
+            found.push((name, path.to_str().unwrap().to_owned()));
+        } else if path.join("mod.rs").is_file() {
+            found.push((name, path.join("mod.rs").to_str().unwrap().to_owned()));
+        }
+    }
+    found.sort();
+    let mut text = format!("{list}! {{\n");
+    for (name, file) in found {
+        // `night_watch` is `NightWatch`.
         let title: String = name.split('_').map(|word| word[..1].to_uppercase() + &word[1..]).collect();
-        text += &format!("    {name} {title} {:?},\n", file.to_str().unwrap());
+        text += &format!("    {},\n", line(&name, &title, &file));
     }
     text += "}\n";
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("notices.rs"), text).unwrap();
+    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join(format!("{list}.rs")), text).unwrap();
 }

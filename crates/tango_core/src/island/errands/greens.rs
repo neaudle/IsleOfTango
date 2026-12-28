@@ -9,6 +9,11 @@ use super::*;
 
 pub(super) const TAG: &str = "lamp-room-greens";
 
+/// Left for collection outside the Lamp Rooms.
+pub(super) fn thing(world: &World) -> Item {
+    on(world, ItemKind::Greens, GREENS_AT.x, GREENS_AT.y, 0.2)
+}
+
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let rest = laid(world, ItemKind::Greens, Vec2::new(2587.9, 2378.3));
     Errand {

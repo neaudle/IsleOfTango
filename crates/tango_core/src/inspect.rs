@@ -129,19 +129,12 @@ pub fn who(game: &Game, i: usize) -> String {
 pub fn thing(game: &Game, i: usize) -> String {
     let errand = game.errands.iter().find(|e| e.item == i);
     match game.items[i].kind {
-        ItemKind::Battery => "the jetty battery".into(),
         ItemKind::Parcel => match errand {
             Some(e) if game.people[e.who].met => format!("{}'s parcel", game.people[e.who].name),
             Some(e) => format!("the parcel of {}", e.what.trim_start_matches("a ").trim_start_matches("an ")),
             None => "a parcel".into(),
         },
-        ItemKind::Tote => "the fish tote".into(),
-        ItemKind::Float => "the glass float".into(),
-        ItemKind::Lamp => "the signal lamp".into(),
-        ItemKind::Paddle => "the paddle".into(),
-        ItemKind::Tin => "a dinner tin".into(),
-        ItemKind::Greens => "the crate of greens".into(),
-        ItemKind::Boards => "a bundle of boards".into(),
+        kind => kind.facts().called.into(),
     }
 }
 
@@ -411,29 +404,11 @@ pub fn card(game: &Game, s: Subject) -> Card {
             let errand = game.errands.iter().find(|e| e.item == i);
             let owner = errand.map(|e| who(game, e.who));
             card.title = match (it.kind, errand) {
-                (ItemKind::Battery, _) => "Jetty battery".into(),
                 (ItemKind::Parcel, Some(e)) if e.stage == Stage::Waiting => format!("Parcel for {}", owner.clone().unwrap_or_default()),
                 (ItemKind::Parcel, Some(e)) => cap(e.what.trim_start_matches("a ").trim_start_matches("an ")),
-                (ItemKind::Parcel, None) => "Parcel".into(),
-                (ItemKind::Tote, _) => "Fish tote".into(),
-                (ItemKind::Float, _) => "Glass net float".into(),
-                (ItemKind::Lamp, _) => "Signal lamp".into(),
-                (ItemKind::Paddle, _) => "Paddle".into(),
-                (ItemKind::Tin, _) => "Dinner tin".into(),
-                (ItemKind::Greens, _) => "Crate of greens".into(),
-                (ItemKind::Boards, _) => "Bundle of boards".into(),
+                (kind, _) => kind.facts().title.into(),
             };
-            let sort = match it.kind {
-                ItemKind::Battery => "storage pack",
-                ItemKind::Parcel => "brown paper, string and coloured tape",
-                ItemKind::Tote => "open plastic tote",
-                ItemKind::Float => "green glass in a rope sling",
-                ItemKind::Lamp => "brass, glass still whole",
-                ItemKind::Paddle => "wood, longer than your rack",
-                ItemKind::Tin => "enamel, with a wire handle",
-                ItemKind::Greens => "slatted crate, damp moss",
-                ItemKind::Boards => "sawn boards tied with twine",
-            };
+            let sort = it.kind.facts().sort;
             card.kind = format!("{:.1} kg  \u{00b7}  {sort}", it.mass);
             card.now.push(item_now(game, i));
             if let Some(t) = game.tins.iter().find(|t| t.item == i) {

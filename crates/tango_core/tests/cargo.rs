@@ -354,6 +354,30 @@ fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_turn() {
 }
 
 #[test]
+fn a_parcel_set_down_across_another_stays_where_it_was_put() {
+    // Crossways and well off the middle, but with its weight over the one
+    // underneath: a stack a careful driver would trust. It holds whichever
+    // of the two the island happens to count first.
+    let stack = |top_first: bool| {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        let (half, _) = ItemKind::Parcel.build();
+        let spot = game.rover.pos + game.rover.rot * Vec3::new(1.5, 0.0, 0.0);
+        let under = Item::on_ground(ItemKind::Parcel, &game.world, spot.x, spot.z, 0.0);
+        let lift = Vec3::new(0.04, half.y * 2.0 + 0.02, -0.04);
+        let top = Item::at(ItemKind::Parcel, under.pos + lift, under.rot * tango_core::glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+        game.items.extend(if top_first { [top, under] } else { [under, top] });
+        let (t, u) = if top_first { (0, 1) } else { (1, 0) };
+        run(&mut game, idle(), 5.0);
+        let off = game.items[t].pos - game.items[u].pos;
+        assert!((off.y - half.y * 2.0).abs() < 0.01, "it rests flat on the other: {off:?} (top first: {top_first})");
+        assert!(off.x.hypot(off.z) < 0.065, "it has not walked off: {off:?} (top first: {top_first})");
+        assert!((game.items[t].rot * Vec3::Y).y > 0.999, "it is not rocking on an edge (top first: {top_first})");
+    };
+    stack(false);
+    stack(true);
+}
+
+#[test]
 fn the_arm_lifts_each_lost_thing_off_the_ground_onto_the_rack() {
     for kind in [ItemKind::Float, ItemKind::Lamp, ItemKind::Paddle] {
         let mut game = bench(Surface::Sand, 0.0, 0.0);

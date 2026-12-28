@@ -5,18 +5,18 @@
 //! What people are waiting for, and the lost things that are somebody's.
 //!
 //! Every file in `errands/` is one of them and is found by the build; there
-//! is no list to add it to. `paint.rs` gives `TAG`, the tag of the thing
-//! in `stock` it is about, and `errand`, who it is for and what comes of it.
-//! A save knows an errand by that tag, so the file can be renamed but the
-//! tag is for good.
+//! is no list to add it to. `paint.rs` gives `thing`, the loose thing it is
+//! about and where that starts out, `TAG`, what a save calls the thing, and
+//! `errand`, who it is for and what comes of it. A save knows an errand by
+//! that tag, so the file can be renamed but the tag is for good.
 //!
 //! The file's name in capitals (`PAINT_ERRAND`) is its place in the game's
 //! list of errands. They stand in name order, so that place moves when a
 //! new one is written: use the name, never the number.
 
 use super::residents::{BRAM, IBUKI, KAEDE, MARO, RENN, TOVE, bram, tove};
-use super::{FOLD_ALONG, crate_top, laid};
-use crate::cargo::ItemKind;
+use super::{FLOAT_AT, FOLD_ALONG, GREENS_AT, LAMP_AT, PADDLE_AT, crate_top, laid, on};
+use crate::cargo::{Item, ItemKind};
 use crate::people::{Errand, Stage};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -31,6 +31,11 @@ macro_rules! errands {
         #[allow(non_camel_case_types)]
         enum Order { $($name,)* }
         $(pub const $NAME: usize = Order::$name as usize;)*
+
+        /// The thing each errand is about, where it lies at the start.
+        pub(super) fn things(world: &World) -> Vec<Item> {
+            vec![$($name::thing(world).tagged($name::TAG),)*]
+        }
 
         pub(super) fn errands(world: &World) -> Vec<Errand> {
             let stock = super::stock(world);
