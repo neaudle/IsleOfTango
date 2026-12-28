@@ -40,4 +40,8 @@
     Charged(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),
         format!("{} wound a crank pack down into your battery when you were running flat", name(p));
+    /// Somebody pushed a rover that was spinning its wheels: who.
+    Pushed(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} put both hands to you and pushed when your wheels were spinning", name(p));
 }

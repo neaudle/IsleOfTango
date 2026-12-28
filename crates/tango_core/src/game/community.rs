@@ -67,6 +67,25 @@ impl Game {
                 self.events.push(Event::Bot(BotAnswered));
             }
         }
+        // Throttle on, wheels going round, and the machine going nowhere. It
+        // lingers a while after the driver lets up, and is over once it rolls.
+        let r = &self.rover;
+        let (pace, radius) = (r.speed(), r.spec.wheel_radius);
+        let spinning = r.wheels.iter().any(|w| (w.spin * radius - pace).abs() > 0.6);
+        // Up against something solid it is not stuck, it is being stopped:
+        // nobody helps a machine through a wall, a ewe or a neighbour.
+        let way = r.throttle.signum();
+        let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::NEG_Z * way * (r.spec.body_half.z + 0.3));
+        let wall = self.world.obstacles_near(lead.x, lead.z).any(|ob| {
+            let q = ob.to_local(lead).abs();
+            q.x < ob.half.x + 0.3 && q.z < ob.half.z + 0.3 && q.y < ob.half.y + 0.4
+        });
+        let flat = |p: Vec3| glam::Vec2::new(p.x - lead.x, p.z - lead.z).length();
+        let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
+            || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8))
+            || self.bot.as_ref().is_some_and(|b| flat(b.rover.pos) < 0.8);
+        let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body;
+        self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
         let around = people::Around {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
             bot: self.bot.as_mut().map(|b| &mut b.rover),
@@ -82,6 +101,7 @@ impl Game {
             items: &mut self.items,
             clock: self.clock,
             over: self.over,
+            bogged: self.bogged,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
         self.work_walls(STEP);

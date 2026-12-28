@@ -130,6 +130,8 @@ macro_rules! sections {
             knock_quiet: f32,
             /// Seconds the rover has been lying over.
             over: f32,
+            /// Seconds it has spent spinning its wheels and getting nowhere.
+            pub bogged: f32,
         }
 
         impl Game {
@@ -177,6 +179,7 @@ macro_rules! sections {
                     people,
                     errands,
                     over: 0.0,
+                    bogged: 0.0,
                     found: vec![None; world.places.len()],
                     heard: vec![false; world.places.len()],
                     items,

@@ -332,7 +332,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
             let v = (u - 0.6) / 0.4;
             (step - 2.0 * step * v, (v * PI).sin())
         };
-        let toe = Vec3::new(sf * 0.085 * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk)) * h + along * walk);
+        // Braced to push: one foot planted well back, until the thing moves and they step after it.
+        let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
+        let toe = Vec3::new(sf * 0.085 * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk)) * h + along * walk + brace);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
         let hip = pelvis + Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));

@@ -48,6 +48,10 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             let name = play.game.people[i].name.to_uppercase();
             play.say(format!("{name} WOUND YOU A CHARGE"));
         }
+        PeopleEvent::Pushed(i) => {
+            let name = play.game.people[i].name.to_uppercase();
+            play.say(format!("{name} GAVE YOU A PUSH"));
+        }
         PeopleEvent::Gifted(i) => {
             let name = play.game.people[i].name.to_uppercase();
             match tango_core::wear::Keepsake::of(i) {

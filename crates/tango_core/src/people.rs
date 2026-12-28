@@ -11,7 +11,7 @@
 //! and takes it when it comes within reach, however it got there.
 
 use crate::game::events::BotEvent::{Loaded, SetUp};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Finished, Gifted, Handed, Met, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Finished, Gifted, Handed, Met, Pushed, Righted};
 use crate::arm::Arm;
 use crate::cargo::{self, Item};
 use crate::face::Sign;
@@ -142,6 +142,10 @@ pub enum Doing {
     ToCharge,
     /// Down beside it, winding charge into it: seconds at the crank.
     Charging(f32),
+    /// Going round behind a rover that is spinning its wheels and getting nowhere.
+    ToPush,
+    /// Both hands on the end of it, leaning in: seconds since they set them there.
+    Pushing(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -192,6 +196,16 @@ pub const LOW: f32 = 0.3;
 /// crank it takes. A fifth of a stock battery: enough to reach a post.
 pub const CRANK_WH: f32 = 48.0;
 pub const CRANK: f32 = 9.0;
+/// How long a rover has to spin its wheels on the spot before somebody
+/// nearby takes it for stuck, s, and how near they have to be, m.
+pub const BOGGED: f32 = 3.0;
+pub const PUSH_RANGE: f32 = 30.0;
+/// What an islander of ordinary build puts into a shove without bracing
+/// for it, N. They could lift the machine; this is what moves it without
+/// throwing it.
+pub const PUSH: f32 = 170.0;
+/// How far they will walk it before letting it go, m.
+const PUSH_FAR: f32 = 5.0;
 
 /// Where a chore puts a thing.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -290,6 +304,12 @@ pub struct Resident {
     /// The day they last wound their crank pack down into a rover. It is
     /// wound up again by the next morning.
     pub cranked: Option<u32>,
+    /// Which way they are pushing a stuck rover: 1 from behind, -1 from the nose.
+    pub push_way: f32,
+    /// Where it stood when they put their hands on it.
+    pushed_from: Vec2,
+    /// Seconds the driver has left them leaning on a machine that is not trying.
+    slack: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -419,6 +439,9 @@ impl Resident {
             put_off: 0.0,
             on_way: 0.0,
             cranked: None,
+            push_way: 1.0,
+            pushed_from: Vec2::ZERO,
+            slack: 0.0,
         }
     }
 
@@ -759,6 +782,16 @@ pub struct Around<'a> {
     pub tasks: &'a [Option<(Spot, bool)>],
     /// Who is sore at the rover over a hole in their wall, and where it is.
     pub sore: &'a [Option<Vec3>],
+    /// Seconds the rover has spent spinning its wheels and getting nowhere.
+    pub bogged: f32,
+}
+
+/// The middle of whichever end of the rover a push from `way` lands on,
+/// and the level direction the push goes.
+pub fn push_panel(rover: &Rover, way: f32) -> (Vec3, Vec2) {
+    let spec = &rover.spec;
+    let panel = rover.pos + rover.rot * (spec.body_offset + Vec3::new(0.0, 0.2 * spec.body_half.y, spec.body_half.z * way));
+    (panel, (rover.forward().xz() * way).normalize_or_zero())
 }
 
 fn riding(item: usize, a: &Around) -> bool {
@@ -829,6 +862,26 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if let Some(i) = helper {
             people[i].doing = Doing::ToRover;
             people[i].helps_bot = bot;
+        }
+    }
+    // And one puts both hands to a rover that is spinning its wheels on the
+    // spot. Nobody who is sore at it over a wall, and not through the rain.
+    let pushing = people.iter().any(|p| matches!(p.doing, Doing::ToPush | Doing::Pushing(_)));
+    if a.bogged > BOGGED && !pushing && !a.rover.tipped() && !a.rover.flooded && a.arm.bite.is_none() && a.rover.throttle.abs() > 0.3 {
+        let at = a.rover.pos;
+        let near = |p: &Resident| p.at().distance(at.xz());
+        let sore = a.sore;
+        let helper = people
+            .iter()
+            .enumerate()
+            .filter(|(i, p)| p.free() && !p.sheltering && p.put_off == 0.0 && near(p) < PUSH_RANGE && (p.pos.y - at.y).abs() < 4.0 && sore.get(*i).copied().flatten().is_none())
+            .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
+            .map(|(i, _)| i);
+        if let Some(i) = helper {
+            let p = &mut people[i];
+            p.doing = Doing::ToPush;
+            p.push_way = a.rover.throttle.signum();
+            p.on_way = 0.0;
         }
     }
     // Where each of them is to be found right now, for anybody pointing the way.
@@ -1380,6 +1433,84 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.doing = if t >= CRANK { Doing::Thanking(0.0) } else { Doing::Pause(0.0) };
                 }
             }
+            Doing::ToPush => {
+                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                p.target = None;
+                p.on_way += dt;
+                let (panel, fwd) = push_panel(a.rover, p.push_way);
+                if a.rover.tipped() || a.rover.flooded || near > PUSH_RANGE + 8.0 || a.bogged == 0.0 {
+                    // It got itself out, or went over: nothing to push.
+                    p.doing = Doing::Pause(0.0);
+                } else if p.on_way > 18.0 {
+                    // No getting round to it. Leave it a while.
+                    p.put_off = 25.0;
+                    p.doing = Doing::Pause(0.0);
+                } else {
+                    // Round to the end it is trying to get away from, and not through the machine.
+                    let stand = panel.xz() - fwd * (p.radius() + 0.2);
+                    let me = p.at() - rover_at;
+                    let across = Vec2::new(-fwd.y, fwd.x);
+                    let side = if me.dot(across) < 0.0 { -1.0 } else { 1.0 };
+                    let round = rover_at + across * side * (p.radius() + 0.75) - fwd * 0.35;
+                    if me.dot(-fwd) < 0.2 {
+                        p.walk(a.world, round, 0.1, dt);
+                    } else if p.walk(a.world, stand, 0.15, dt) && p.turn(heading_to(fwd), dt).abs() < 0.3 {
+                        p.doing = Doing::Pushing(0.0);
+                        p.pushed_from = rover_at;
+                        p.slack = 0.0;
+                    }
+                }
+            }
+            Doing::Pushing(t) => {
+                p.target = None;
+                let way = p.push_way;
+                let (panel, fwd) = push_panel(a.rover, way);
+                let stand = panel.xz() - fwd * (p.radius() + 0.2);
+                let trying = a.rover.throttle * way > 0.3;
+                p.slack = if trying { 0.0 } else { p.slack + dt };
+                let moved = rover_at.distance(p.pushed_from);
+                let off = p.at().distance(stand);
+                let along = a.rover.vel.dot(a.rover.forward()) * way;
+                if a.rover.tipped() || a.rover.flooded || off > 0.9 || p.slack > 2.5 || a.rover.throttle * way < -0.3 {
+                    // It went over, got away from them or stopped trying: hands off.
+                    if moved > 1.0 {
+                        events.push(Event::People(Pushed(i)));
+                    }
+                    p.doing = Doing::Pause(0.0);
+                } else if (a.bogged == 0.0 && moved > 0.6) || moved > PUSH_FAR {
+                    // Away it goes. Stand and watch it.
+                    events.push(Event::People(Pushed(i)));
+                    p.put_off = 6.0;
+                    p.doing = Doing::Thanking(0.0);
+                } else if t > 14.0 {
+                    // It is not coming out this way. Enough.
+                    if moved > 1.0 {
+                        events.push(Event::People(Pushed(i)));
+                    } else {
+                        p.shrug = 1.9;
+                    }
+                    p.put_off = 40.0;
+                    p.doing = Doing::Pause(0.0);
+                } else {
+                    // Keep up with it a step at a time, hands on the panel.
+                    if off > 0.05 {
+                        p.walk(a.world, stand, 0.05, dt);
+                    } else {
+                        p.speed = (p.speed - 6.0 * dt).max(0.0);
+                    }
+                    p.turn(heading_to(fwd), dt);
+                    p.gaze = Some(panel + Vec3::new(fwd.x, 0.0, fwd.y) * 2.0);
+                    p.reach = Some(panel);
+                    crouch = 0.45;
+                    if trying && off < 0.45 && (p.crouch - crouch).abs() < 0.12 {
+                        // As hard as it takes to bring it up to a walk, and no harder.
+                        let ease = (1.0 - along / (0.8 * p.pace())).clamp(0.0, 1.0);
+                        let f = a.rover.forward() * way * PUSH * p.build.bulk * ease;
+                        a.rover.shove(panel, f);
+                    }
+                    p.doing = Doing::Pushing(t + dt);
+                }
+            }
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
@@ -1387,7 +1518,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_)) {
+        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_)) {
             continue;
         }
         if same_level && meet(p, a.world, a.rover, dt) {
