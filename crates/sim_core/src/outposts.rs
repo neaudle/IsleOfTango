@@ -5,7 +5,7 @@
 //! scenario is built and are saved with it like any authored room.
 use super::*;
 use geography::ground::Ground;
-use geography::network::RoadNetwork;
+use geography::network::{RoadNetwork, RoadPaths};
 
 pub(super) fn slug(name: &str) -> String {
     name.to_ascii_lowercase()
@@ -137,15 +137,22 @@ impl Content {
     }
 
     pub(super) fn add_outposts(&mut self, network: &RoadNetwork, ground: &Ground) {
+        let paths: Vec<_> = self
+            .town_sites()
+            .iter()
+            .map(|town| network.paths_from(&town.name))
+            .collect();
         let mut rooms = vec![];
         for (j, site) in self.landmark_sites().iter().enumerate() {
             if site.part_of.is_some() || self.rooms.iter().any(|r| r.name == site.name) {
                 continue;
             }
             let road = self.road_name(site);
-            let best = (0..self.settlements.len())
-                .filter_map(|k| {
-                    let (m, _, path) = network.path(&self.town_sites()[k].name, &road)?;
+            let best = paths
+                .iter()
+                .enumerate()
+                .filter_map(|(k, paths)| {
+                    let (m, _, path) = paths.as_ref()?.path_to(&road)?;
                     Some((m, k, path))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -207,14 +214,14 @@ impl Content {
             });
         }
         self.rooms.extend(rooms);
-        self.lay_station_trails(network, ground);
+        self.lay_station_trails(&paths, ground);
     }
 
     /// A station is a small settlement reached on foot: its centre is an
     /// authored `trail` room with no path of its own. The road from the
     /// parent's town to the station's site becomes its trail, ending exactly
     /// at the centre, so the people there walk the same ground as anyone else.
-    fn lay_station_trails(&mut self, network: &RoadNetwork, ground: &Ground) {
+    fn lay_station_trails(&mut self, paths: &[Option<RoadPaths<'_>>], ground: &Ground) {
         for id in 0..self.rooms.len() {
             let room = &self.rooms[id];
             if !matches!(room.portal, Portal::Trail) || !room.trail.is_empty() {
@@ -230,7 +237,7 @@ impl Content {
             let parent = &self.rooms[room.parent];
             let mut trail = vec![[parent.x, parent.y, parent.z]];
             if let Some((_, _, road)) =
-                network.path(&self.town_sites()[a].name, &self.town_sites()[b].name)
+                paths[a].as_ref().and_then(|p| p.path_to(&self.town_sites()[b].name))
             {
                 // A road ends where a cart can turn, which may be past the
                 // station: leave it at the point nearest the yard.

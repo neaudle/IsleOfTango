@@ -822,10 +822,25 @@ impl RoadNetwork {
     /// The same shortest way as `distance`, plus the polyline walked, in
     /// island metres from the first site's road end to the second's.
     pub fn path(&self, from: &str, to: &str) -> Option<(f64, f64, Vec<[f64; 3]>)> {
-        let at = |n: &str| self.sites.iter().find(|s| s.name == n)?.reached;
-        let (start, goal) = (key(&at(from)?), key(&at(to)?));
-        let mut edges: BTreeMap<(i64, i64), Vec<((i64, i64), f64, f64)>> = BTreeMap::new();
-        let mut at_key: BTreeMap<(i64, i64), [f64; 3]> = BTreeMap::new();
+        let goal = self.road_end(to)?;
+        self.search_from(from, Some(goal))?.trace(goal)
+    }
+
+    fn road_end(&self, name: &str) -> Option<RoadEnd> {
+        let site = self.sites.iter().find(|s| s.name == name)?;
+        site.reached.as_ref().map(key)
+    }
+
+    /// A single trip can stop at its destination. When placing outposts,
+    /// finish the search once per town and reuse it for every landmark.
+    pub(crate) fn paths_from(&self, from: &str) -> Option<RoadPaths<'_>> {
+        self.search_from(from, None)
+    }
+
+    fn search_from(&self, from: &str, goal: Option<RoadEnd>) -> Option<RoadPaths<'_>> {
+        let start = self.road_end(from)?;
+        let mut edges: BTreeMap<RoadEnd, Vec<(RoadEnd, f64, f64)>> = BTreeMap::new();
+        let mut at_key = BTreeMap::new();
         for r in &self.routes {
             for w in r.points.windows(2) {
                 let (a, b) = (key(&w[0]), key(&w[1]));
@@ -838,23 +853,16 @@ impl RoadNetwork {
                 edges.entry(b).or_default().push((a, m, down));
             }
         }
-        let mut best: BTreeMap<(i64, i64), (f64, f64)> = BTreeMap::from([(start, (0., 0.))]);
-        let mut before: BTreeMap<(i64, i64), (i64, i64)> = BTreeMap::new();
+        let mut best = BTreeMap::from([(start, (0., 0.))]);
+        let mut before = BTreeMap::new();
         let mut open = BinaryHeap::from([(Reverse((0.0f64).to_bits()), start)]);
         while let Some((Reverse(bits), here)) = open.pop() {
             let (m, up) = best[&here];
             if f64::from_bits(bits) > m {
                 continue;
             }
-            if here == goal {
-                let mut points = vec![at_key[&goal]];
-                let mut k = goal;
-                while let Some(&prev) = before.get(&k) {
-                    points.push(at_key[&prev]);
-                    k = prev;
-                }
-                points.reverse();
-                return Some((m, up, points));
+            if Some(here) == goal {
+                break;
             }
             for &(next, dm, dup) in edges.get(&here).into_iter().flatten() {
                 let cost = (m + dm, up + dup);
@@ -865,8 +873,9 @@ impl RoadNetwork {
                 }
             }
         }
-        None
+        Some(RoadPaths { network: self, best, before, at_key })
     }
+
     pub fn total_km(&self) -> f64 {
         self.routes.iter().map(|r| r.length_m).sum::<f64>() / 1000.
     }
@@ -888,6 +897,33 @@ impl RoadNetwork {
                 None => true,
             })
             .collect()
+    }
+}
+
+type RoadEnd = (i64, i64);
+
+pub(crate) struct RoadPaths<'a> {
+    network: &'a RoadNetwork,
+    best: BTreeMap<RoadEnd, (f64, f64)>,
+    before: BTreeMap<RoadEnd, RoadEnd>,
+    at_key: BTreeMap<RoadEnd, [f64; 3]>,
+}
+
+impl RoadPaths<'_> {
+    pub(crate) fn path_to(&self, name: &str) -> Option<(f64, f64, Vec<[f64; 3]>)> {
+        self.trace(self.network.road_end(name)?)
+    }
+
+    fn trace(&self, goal: RoadEnd) -> Option<(f64, f64, Vec<[f64; 3]>)> {
+        let &(m, up) = self.best.get(&goal)?;
+        let mut points = vec![*self.at_key.get(&goal)?];
+        let mut k = goal;
+        while let Some(&prev) = self.before.get(&k) {
+            points.push(self.at_key[&prev]);
+            k = prev;
+        }
+        points.reverse();
+        Some((m, up, points))
     }
 }
 
