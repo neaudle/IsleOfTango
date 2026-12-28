@@ -75,97 +75,41 @@ impl Sim {
         plan.peer = None;
     }
 
-    /// The one serving two residents eat off one pair of hands at the place a
-    /// coast outing is done at, on the one minute they are both standing there
-    /// and the outing begins: the hands that walked out to the water with a
-    /// packed serving give the serving they carried out, and it is worth half
-    /// what it is authored to be worth to EACH of the pair. One serving leaves
-    /// the island's hands and the two of them are eased by its whole worth
-    /// between them. Nothing is cooked, fetched, bought or packed by it, the
-    /// outing's own minutes are not spent on it, and the pair of hands that gave
-    /// it up walk home as hungry as anybody who has eaten half his dinner.
     pub(super) fn share_packed_serving(&mut self, i: Id) -> bool {
         let (k, room) = match (self.get(i).errand, self.get(i).room) {
             (Some(k), room) => (k, room),
             (None, _) => return false,
         };
-        // A day out on the coast, by the content's own word for it: this is the
-        // shore the outing's authored `venue` names. No other outing is shared
-        // over, and no place is walked to for the sake of sharing.
         if self.s.data.errands[k].venue != "shore" || self.s.data.people[i].machine.is_some() {
             return false;
         }
-        // The serving is the packed one the body carried out for the day - the
-        // very portion the island wraps at the counter before a day abroad
-        // (`packed` in `actions.rs`), spent here and not on the walk home. A body
-        // who came out with nothing in their hands has nothing to share, and a
-        // meal that lies in a bag and not in the hands is not carried out to be
-        // eaten on the sand.
         let Some(item) = self.carried_meal(i) else {
             return false;
         };
         let Some(j) = self.outing_peer(i, k, room) else {
             return false;
         };
-        // The portion set aside for the body's own meal is not theirs to give.
-        if self.get(i).packed == Some(item) && self.get(i).inventory[item].count <= 1 {
+        let Some(relief) = self.split_serving(i, j, item) else {
             return false;
-        }
-        // One serving between the two of them: it leaves the hands that carried
-        // it, and eases each of the pair by half of the minutes it is worth.
-        let (relief, dish, place, both) = (
-            (self.s.data.items[item].hunger / 2).max(1),
-            self.s.data.items[item].name.clone(),
-            self.s.data.rooms[room].spoken(),
-            (
-                self.s.data.people[i].name.clone(),
-                self.s.data.people[j].name.clone(),
-            ),
-        );
-        // Both of the pair must be hungry enough to be eased by their half; a
-        // full body is not fed a serving it has no need of.
-        if self.get(i).hunger < relief || self.get(j).hunger < relief {
-            return false;
-        }
-        // Spent from the hands if held there, else from the bag it was carried
-        // out in: never from a count that is not there.
-        if self.get(i).inventory[item].count > 0 {
-            self.edit(i).inventory[item].count -= 1;
-        } else if let Some(bag) = self.bag_with(i, item) {
-            self.s.container_inventory[bag][item].count -= 1;
-        } else {
-            return false;
-        }
-        self.s.stats.item_used += 1;
-        self.s.stats.shared += 1;
-        for who in [i, j] {
-            let a = self.edit(who);
-            a.hunger = (a.hunger - relief).max(0);
-        }
-        let (first, second) = both;
-        let told = format!("{first} shared a packed {dish} with {second} at {place}");
+        };
+        let dish = &self.s.data.items[item].name;
+        let place = self.s.data.rooms[room].spoken();
+        let told = format!("{} shared a packed {dish} with {} at {place}", self.name(i), self.name(j));
+        let other = format!("{} shared the packed {dish} {} had carried out, at {place}", self.name(j), self.name(i));
         let id = self.log(
             i,
             "meal",
             "shared",
             Some(j),
             told.clone(),
-            Payload::Shared {
-                item,
-                peer: j,
-                errand: k,
-                relief,
-            },
+            Payload::Shared { item, peer: j, errand: k, relief },
             vec![],
         );
         self.remember(i, id, told);
-        self.remember(
-            j,
-            id,
-            format!("{second} shared the packed {dish} {first} had carried out, at {place}"),
-        );
+        self.remember(j, id, other);
         true
     }
+
     /// The one pair of hands standing in `room` whose own plan is this very
     /// outing at this very place. The plan names the outing by its ordinal, so
     /// the peer is read off the island's own book of plans and not off nearness:

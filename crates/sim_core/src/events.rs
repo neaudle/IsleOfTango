@@ -705,6 +705,8 @@ pub enum Payload {
     Lift {
         serial: u32,
     },
+    /// Half a packed serving each while waiting for the same launch.
+    FerryLunch { item: Id, relief: i32 },
 }
 
 /// Where a request to repair a broken personal tool stands.

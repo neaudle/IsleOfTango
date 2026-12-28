@@ -81,6 +81,29 @@ impl Sim {
         })
     }
 
+    /// Spend one packed serving only if both diners can use their half.
+    pub(super) fn split_serving(&mut self, i: Id, j: Id, item: Id) -> Option<i32> {
+        let relief = (self.s.data.items[item].hunger / 2).max(1);
+        if self.get(i).hunger < relief || self.get(j).hunger < relief {
+            return None;
+        }
+        let held = self.get(i).inventory[item].count;
+        if self.get(i).packed == Some(item) && held <= 1 {
+            return None;
+        }
+        if held > 0 {
+            self.edit(i).inventory[item].count -= 1;
+        } else {
+            let bag = self.bag_with(i, item)?;
+            self.s.container_inventory[bag][item].count -= 1;
+        }
+        self.s.stats.item_used += 1;
+        self.s.stats.shared += 1;
+        self.edit(i).hunger -= relief;
+        self.edit(j).hunger -= relief;
+        Some(relief)
+    }
+
     pub fn container_item_count(&self, container: Id, item: Id) -> Option<usize> {
         self.s
             .container_inventory

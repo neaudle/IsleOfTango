@@ -1006,6 +1006,9 @@ impl Sim {
             {
                 let why = if ferry.is_some() { "waiting for the next ferry" } else { "letting others through" };
                 if self.yield_for_crowd(i, &plan, next, retry, why) {
+                    if ferry.is_some() {
+                        self.ferry_lunch(i, next);
+                    }
                     return;
                 }
                 return self.fail(i, "postponed the trip because the passage stayed crowded");
