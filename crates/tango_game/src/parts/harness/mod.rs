@@ -45,6 +45,21 @@ pub fn plugin(app: &mut App) {
     use crate::Stage;
     // A request is read after the player's own hands, so it has the last word.
     app.add_systems(Update, (drive.after(crate::input::hands).in_set(Stage::Input), capture.in_set(Stage::Report)));
+    // A stopwatch click between each stage and the next.
+    app.add_systems(
+        Update,
+        (
+            mark::<0>.before(Stage::Input),
+            mark::<1>.after(Stage::Input).before(Stage::Simulate),
+            mark::<2>.after(Stage::Simulate).before(Stage::Show),
+            mark::<3>.after(Stage::Show).before(Stage::Camera),
+            mark::<4>.after(Stage::Camera).before(Stage::Surroundings),
+            mark::<5>.after(Stage::Surroundings).before(Stage::Report),
+        ),
+    );
+    // The instruments and panels are drawn after all that, and the frame is
+    // tidied up; whatever is left of it then is the renderer's.
+    app.add_systems(Last, mark::<6>);
 }
 
 pub fn install(app: &mut App, (w, h): (u32, u32)) {
@@ -152,11 +167,68 @@ pub struct Session {
     /// What the last request did, for the reply.
     outcome: Result<String, String>,
     saved: Saved,
+    pace: Pace,
+}
+
+/// How long this machine took over each frame of the last request: where
+/// a playtester finds a hitch that a still picture cannot show.
+#[derive(Default)]
+struct Pace {
+    last: Option<std::time::Instant>,
+    frames: u32,
+    total_ms: f32,
+    worst_ms: f32,
+    /// Frames that took more than twice the usual one.
+    long: u32,
+    /// Of that, what each stage of the game's own work took, in the order
+    /// of `STAGES`. The rest is the renderer's.
+    stage_ms: [f32; 6],
+    /// The longest any one frame spent in each.
+    stage_worst_ms: [f32; 6],
+    mark: Option<std::time::Instant>,
+}
+
+const STAGES: [&str; 6] = ["input", "simulate", "show", "camera", "surroundings", "interface"];
+
+fn stages(ms: [f32; 6]) -> Value {
+    STAGES.iter().zip(ms).map(|(name, ms)| (name.to_string(), json!((ms * 100.0).round() / 100.0))).collect::<serde_json::Map<_, _>>().into()
+}
+
+fn mark<const N: usize>(mut session: ResMut<Session>) {
+    if matches!(session.phase, Phase::Running { .. }) {
+        let now = std::time::Instant::now();
+        if let (Some(last), true) = (session.pace.mark.replace(now), N > 0) {
+            let ms = (now - last).as_secs_f32() * 1000.0;
+            session.pace.stage_ms[N - 1] += ms;
+            session.pace.stage_worst_ms[N - 1] = session.pace.stage_worst_ms[N - 1].max(ms);
+        }
+    }
+}
+
+impl Pace {
+    fn frame(&mut self) {
+        let now = std::time::Instant::now();
+        if let Some(last) = self.last.replace(now) {
+            let ms = (now - last).as_secs_f32() * 1000.0;
+            if self.frames >= 8 && ms > 2.0 * self.total_ms / self.frames as f32 {
+                self.long += 1;
+            }
+            self.frames += 1;
+            self.total_ms += ms;
+            self.worst_ms = self.worst_ms.max(ms);
+        }
+    }
+
+    fn report(&self) -> Value {
+        let mean = if self.frames > 0 { self.total_ms / self.frames as f32 } else { 0.0 };
+        json!({"frames": self.frames, "mean_ms": (mean * 10.0).round() / 10.0, "worst_ms": (self.worst_ms * 10.0).round() / 10.0, "long_frames": self.long,
+            "stage_ms": stages(self.stage_ms.map(|ms| ms / self.frames.max(1) as f32)), "stage_worst_ms": stages(self.stage_worst_ms)})
+    }
 }
 
 impl Session {
     pub fn new(launch: Launch) -> Session {
-        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default() }
+        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default(), pace: Pace::default() }
     }
 }
 
@@ -252,6 +324,9 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<T
             // playtester can think for as long as they like.
             play.waiting = matches!(session.phase, Phase::Idle);
             if !matches!(session.phase, Phase::Idle) {
+                if matches!(session.phase, Phase::Running { .. }) {
+                    session.pace.frame();
+                }
                 return;
             }
             let path = root.join(format!("request-{}.json", session.step));
@@ -261,6 +336,7 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<T
             let request: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
             match act(&mut play, &request) {
                 Ok((did, seconds)) => {
+                    session.pace = Pace::default();
                     play.waiting = false;
                     session.outcome = Ok(did);
                     session.phase = Phase::Running { frames: (seconds * 60.0) as u32 + 2 };
@@ -390,6 +466,7 @@ pub fn capture(
                             "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
                             "clock": crate::hud::clock_text(&play), "speed": play.rate,
                             "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
+                            "pacing": session.pace.report(),
                             "panels": {"chart": play.panel == Panel::Map, "minimap": play.minimap, "gps": play.gps, "chronicle": play.panel == Panel::Log},
                         },
                         "rover": state(&play),

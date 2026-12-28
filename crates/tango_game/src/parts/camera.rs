@@ -138,17 +138,20 @@ fn place(
     let play = &mut *play;
     let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
     let rover = &play.game.rover;
+    // The rover as drawn this frame: the camera follows what the player sees.
+    let (at, facing) = play.game.shown_rover();
+    let nose = facing * Vec3::NEG_Z;
     let world = &play.game.world;
     let mut fov = 1.05;
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
-    rig.yaw += wrap(rover.heading() - rig.yaw) * ease;
+    rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
     if play.cam != CamMode::Chase || play.assist.is_some() {
         play.chase.held = false;
     }
     play.chase.follow(moving, dt);
-    let want = rover.pos + Vec3::Y * 0.28;
+    let want = at + Vec3::Y * 0.28;
     let snap = 1.0 - (-14.0 * dt).exp();
     rig.focus = if rig.focus.distance(want) > 5.0 { want } else { rig.focus.lerp(want, snap) };
 
@@ -157,7 +160,7 @@ fn place(
         focus.0 = Vec2::new(shot.target.x, shot.target.z);
         (shot.eye, shot.target)
     } else if let Some(a) = &play.assist {
-        focus.0 = rover.pos.xz();
+        focus.0 = at.xz();
         *cam.0 = a.camera(&play.game);
         set_lens(&mut cam.1, assist::FOV, 0.05);
         return;
@@ -173,7 +176,7 @@ fn place(
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 let dist = distance * (1.0 + 0.16 * rig.handoff.weight);
                 // Keep the work area still while the jaws move between ground and lid.
-                let pivot = rig.focus + (rover.forward() * 0.32 - Vec3::Y * 0.16) * close;
+                let pivot = rig.focus + (nose * 0.32 - Vec3::Y * 0.16) * close;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.
                 for p in &play.game.people {
@@ -183,16 +186,16 @@ fn place(
                 }
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
-                focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
+                focus.0 = at.xz();
                 // Look a little past the rover so the way ahead is in frame.
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
                 (eye, road + rig.handoff.pan * room * (1.0 - close))
             }
             CamMode::Mount => {
-                let (aim, fov) = play.mount.view(rover.rot, dt);
-                let eye = rover.pos + rover.rot * mount::lens(&rover.spec);
-                focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
+                let (aim, fov) = play.mount.view(facing, dt);
+                let eye = at + facing * mount::lens(&rover.spec);
+                focus.0 = at.xz();
                 cam.0.translation = eye;
                 cam.0.rotation = aim;
                 set_lens(&mut cam.1, fov, 0.009);

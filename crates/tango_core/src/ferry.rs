@@ -43,10 +43,13 @@ pub struct Ferry {
     pub way: f32,
 }
 
+/// The share of a crossing spent gathering way, and again losing it.
+const EASE: f32 = 0.12;
+
 /// Gentle away from a slip and gentle onto the next: distance made good,
 /// and speed, for a share `t` of the crossing time.
 fn ease(t: f32) -> (f32, f32) {
-    const A: f32 = 0.12;
+    const A: f32 = EASE;
     let top = 1.0 / (1.0 - A);
     if t < A {
         (top * t * t / (2.0 * A), t / A)
@@ -90,6 +93,13 @@ impl Ferry {
     /// About to sail: the lamp is flashing.
     pub fn warning(&self) -> bool {
         self.berth.is_some() && self.leaves_in < WARNING
+    }
+
+    /// How fast the deck is moving over the ground right now, m per real second.
+    pub fn velocity(&self, deck: &Deck) -> Vec2 {
+        let crossing_s = CROSSING * 60.0 / crate::game::TIME_RATE as f32;
+        let speed = deck.run() * self.way / ((1.0 - EASE) * crossing_s);
+        deck.axis() * if self.eastbound { speed } else { -speed }
     }
 
     /// Put the deck where the timetable has it. Returns how far it moved.

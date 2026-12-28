@@ -13,12 +13,47 @@ use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::rover::{Air, Controls, STEP};
 use crate::weather::Sky;
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
 impl Game {
     /// Is the rover standing on the ferry's deck?
     pub fn on_ferry(&self) -> bool {
         self.world.deck.as_ref().is_some_and(|d| ferry::aboard(d, self.rover.pos))
+    }
+
+    /// Real seconds that have gone by since the last physics step. Frames
+    /// rarely land on a step, and something drawn where the step left it
+    /// covers an uneven distance from one frame to the next.
+    pub fn lead(&self) -> f32 {
+        self.carry
+    }
+
+    /// Where to draw something this frame: carried on from the last step by
+    /// its own velocity and, if it is riding the ferry, by the deck's.
+    pub fn shown(&self, pos: Vec3, vel: Vec3) -> Vec3 {
+        pos + (vel + self.deck_velocity(pos)) * self.carry
+    }
+
+    /// The same for something that turns as well.
+    pub fn shown_pose(&self, pos: Vec3, rot: Quat, vel: Vec3, ang: Vec3) -> (Vec3, Quat) {
+        (self.shown(pos, vel), (Quat::from_scaled_axis(ang * self.carry) * rot).normalize())
+    }
+
+    /// The player's rover as drawn this frame.
+    pub fn shown_rover(&self) -> (Vec3, Quat) {
+        let r = &self.rover;
+        self.shown_pose(r.pos, r.rot, r.vel, r.ang)
+    }
+
+    /// How fast the ferry is carrying whatever stands at `p`, m/s.
+    pub fn deck_velocity(&self, p: Vec3) -> Vec3 {
+        match &self.world.deck {
+            Some(deck) if self.ferry.way > 0.0 && ferry::aboard(deck, p) => {
+                let v = self.ferry.velocity(deck);
+                Vec3::new(v.x, 0.0, v.y)
+            }
+            _ => Vec3::ZERO,
+        }
     }
 
     /// Move the ferry to where the timetable has it, and with it everything

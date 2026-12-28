@@ -7,8 +7,10 @@
 //! island. Every vertex is asked of the same `World` the wheels roll on, so
 //! a rut you can see is a rut you can feel.
 //!
-//! Rings are rebuilt on a worker thread as the focus moves, so driving never
-//! waits on the ground being meshed.
+//! Rings are rebuilt on a worker thread as the focus moves, heights and
+//! triangles both, so driving never waits on the ground being meshed. The
+//! rings that change together are swapped in on the same frame: a ring and
+//! the hole cut for it in the next one out never disagree.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
@@ -42,21 +44,21 @@ pub struct RingData {
 #[derive(Component)]
 pub struct Ring {
     level: usize,
-    data: Option<RingData>,
-    /// Centre asked of the worker and not yet delivered.
-    asked: Option<Vec2>,
-    /// The finer ring's centre this ring's hole was last cut for.
-    hole: Option<Vec2>,
     mesh: Handle<Mesh>,
 }
 
+/// Where each ring is centred, finest first.
+type Plan = [Vec2; LEVELS];
+
 #[derive(Resource)]
 pub struct Ground {
-    ask: Sender<(usize, Vec2)>,
-    done: std::sync::Mutex<Receiver<RingData>>,
+    ask: Sender<Plan>,
+    done: std::sync::Mutex<Receiver<(Plan, Vec<(usize, Mesh)>)>>,
+    /// What is drawn now.
+    plan: Option<Plan>,
     /// Rings that have ground to show. All of them, once the world is ready.
     pub ready: usize,
-    /// The worker still owes some ring its ground.
+    /// The worker still owes the rings their ground.
     pub busy: bool,
 }
 
@@ -112,12 +114,27 @@ pub fn plugin(app: &mut App) {
 }
 
 fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let (ask, asked) = channel::<(usize, Vec2)>();
-    let (send, done) = channel::<RingData>();
+    let (ask, asked) = channel::<Plan>();
+    let (send, done) = channel();
     let shared: Arc<World> = world.0.clone();
     std::thread::spawn(move || {
-        while let Ok((level, centre)) = asked.recv() {
-            if send.send(build_ring(&shared, level, centre)).is_err() {
+        // The ground last sampled for each ring, and the hole last cut in it.
+        let mut sampled: [Option<RingData>; LEVELS] = Default::default();
+        let mut cut: [Option<Vec2>; LEVELS] = [None; LEVELS];
+        while let Ok(plan) = asked.recv() {
+            let mut meshes = Vec::new();
+            for level in 0..LEVELS {
+                let moved = sampled[level].as_ref().is_none_or(|d| d.centre != plan[level]);
+                if moved {
+                    sampled[level] = Some(build_ring(&shared, level, plan[level]));
+                }
+                let hole = (level > 0).then(|| plan[level - 1]);
+                if let (Some(data), true) = (&sampled[level], moved || cut[level] != hole) {
+                    meshes.push((level, mesh_for(data, hole)));
+                    cut[level] = hole;
+                }
+            }
+            if send.send((plan, meshes)).is_err() {
                 break;
             }
         }
@@ -134,7 +151,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
     for level in 0..LEVELS {
         let mesh = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
         commands.spawn((
-            Ring { level, data: None, asked: None, hole: None, mesh: mesh.clone() },
+            Ring { level, mesh: mesh.clone() },
             Mesh3d(mesh),
             MeshMaterial3d(material.clone()),
             Transform::IDENTITY,
@@ -142,7 +159,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
             NoFrustumCulling,
         ));
     }
-    commands.insert_resource(Ground { ask, done: std::sync::Mutex::new(done), ready: 0, busy: true });
+    commands.insert_resource(Ground { ask, done: std::sync::Mutex::new(done), plan: None, ready: 0, busy: false });
 }
 
 fn snapped(level: usize, focus: Vec2) -> Vec2 {
@@ -213,53 +230,36 @@ fn mesh_for(data: &RingData, hole: Option<Vec2>) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-pub fn follow(focus: Res<Focus>, mut ground: ResMut<Ground>, mut rings: Query<(&mut Ring, &mut Visibility)>, mut meshes: ResMut<Assets<Mesh>>) {
-    // Take in whatever the worker has finished.
-    let mut fresh = [false; LEVELS];
-    let arrived: Vec<RingData> = ground.done.lock().map(|rx| rx.try_iter().collect()).unwrap_or_default();
-    for data in arrived {
-        for (mut ring, _) in &mut rings {
-            if ring.level == data.level {
-                fresh[data.level] = true;
-                ring.asked = None;
-                ring.data = Some(data);
-                break;
-            }
-        }
-    }
-    let mut centres = [None; LEVELS];
-    for (ring, _) in &rings {
-        centres[ring.level] = ring.data.as_ref().map(|d| d.centre);
-    }
-    let mut ready = 0;
-    for (mut ring, mut visibility) in &mut rings {
-        let level = ring.level;
-        // Ask for new ground once the focus has strayed far enough.
-        let want = snapped(level, focus.0);
-        let have = ring.data.as_ref().map(|d| d.centre);
-        let unit = cell(level) * 32.0;
-        let stale = have.is_none_or(|c| (focus.0 - c).abs().max_element() > unit * 0.6);
-        if stale && ring.asked.is_none() && have != Some(want) {
-            ring.asked = Some(want);
-            let _ = ground.ask.send((level, want));
-        }
-        let inner = if level > 0 { centres[level - 1] } else { None };
-        // A coarse ring waits for the finer one inside it before showing.
-        let hole_ok = level == 0 || inner.is_some();
-        if let Some(data) = &ring.data
-            && hole_ok
-        {
-            ready += 1;
-            if fresh[level] || ring.hole != inner {
-                let mesh = mesh_for(data, inner);
+pub fn follow(focus: Res<Focus>, mut ground: ResMut<Ground>, mut rings: Query<(&Ring, &mut Visibility)>, mut meshes: ResMut<Assets<Mesh>>) {
+    // Take in whatever the worker has finished: every ring that changed, at once.
+    let arrived = ground.done.lock().ok().and_then(|rx| rx.try_recv().ok());
+    if let Some((plan, built)) = arrived {
+        for (level, mesh) in built {
+            if let Some((ring, _)) = rings.iter().find(|(ring, _)| ring.level == level) {
                 let _ = meshes.insert(&ring.mesh, mesh);
-                ring.hole = inner;
-                *visibility = Visibility::Visible;
             }
         }
+        for (_, mut visibility) in &mut rings {
+            visibility.set_if_neq(Visibility::Visible);
+        }
+        ground.plan = Some(plan);
+        ground.ready = LEVELS;
+        ground.busy = false;
     }
-    ground.ready = ready;
-    ground.busy = rings.iter().any(|(ring, _)| ring.asked.is_some());
+    if ground.busy {
+        return;
+    }
+    // Ask for new ground once the focus has strayed far enough from a ring's middle.
+    let mut want = ground.plan.unwrap_or([Vec2::NAN; LEVELS]);
+    for (level, centre) in want.iter_mut().enumerate() {
+        let unit = cell(level) * 32.0;
+        if !((focus.0 - *centre).abs().max_element() <= unit * 0.6) {
+            *centre = snapped(level, focus.0);
+        }
+    }
+    if ground.plan != Some(want) && ground.ask.send(want).is_ok() {
+        ground.busy = true;
+    }
 }
 
 pub fn all_ready(ground: &Ground) -> bool {

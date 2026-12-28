@@ -520,7 +520,10 @@ those files as they are. When the format changes, write the next one with
   at a fixed 240 Hz. It is deterministic, so a drive that tips the rover in a
   test tips it the same way in the game, and every number that matters
   (spring, motor curve, grip per surface) is one field in a plain struct that
-  later upgrades can change.
+  later upgrades can change. A frame seldom lands on a step, so whatever
+  moves is drawn carried on to the moment of the frame (`Game::shown`,
+  `shown_pose`, `shown_rover`): a new view of something that moves should
+  place it with those, and it will cover even ground at any display rate.
 - **Fast builds and playtesting.** Only `tango_game` depends on Bevy.
   Test the core directly for physics and island rules. Use the game to
   check how those rules feel and what players can see and do.
@@ -596,6 +599,14 @@ is being answered. A request is `{"action": ...}` with one of:
 | `map`, `chronicle` with `open` | open the map; open or close the logbook |
 | `command` with `text`, or `visit-town` with `town` | a typed game command, including driving and tool use (see below) |
 | `close` | quit |
+
+Each answer's `presentation.pacing` says how the frames of that request
+went on this machine: how many, the mean and worst frame time, how many took
+over twice the usual one, and the mean and worst time in each stage of the
+game's own work (`input`, `simulate`, `show`, `camera`, `surroundings`, then
+`interface` for the instruments and the end of the frame). What is left of a
+frame is the renderer's. A windowless run never goes faster than 60 frames a
+second, so read the worst figures, not the mean, when hunting a hitch.
 
 Use the typed command `minimap` to press Shift + M. With the planning map
 open, `gps` toggles tracking and `pin X Z` clicks the chart at world coordinates.
