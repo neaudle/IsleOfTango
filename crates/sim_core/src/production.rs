@@ -228,6 +228,9 @@ impl Sim {
         }
         self.turn_kitchens();
         for (j, r) in self.s.data.resources.iter().enumerate() {
+            if r.origin != ResourceOrigin::Natural {
+                continue;
+            }
             let supply = self
                 .drainage
                 .renewal(self.s.seed, day, r, &self.s.data.landmarks[r.site]);
@@ -1565,6 +1568,21 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn council_hauls_existing_rope_and_cannot_grow_more() {
+        let mut sim = Sim::new(42, crate::ISLAND);
+        let id = sim.s.data.resources.iter().position(|r| r.key == "tarred-rope").unwrap();
+        let work = sim.s.data.resources[id].work;
+        let worker = sim.s.data.people.iter().position(|p| p.job == work).unwrap();
+        assert!(sim.shift_haul_available(worker, work, id) > 0);
+        sim.s.resources[id].gathered = 0;
+        sim.refresh_supplies(1);
+        sim.harvest(worker, work);
+        assert_eq!(sim.s.resources[id].source, 0);
+        assert_eq!(sim.s.resources[id].gathered, 0);
+        assert_eq!(sim.s.stats.harvested[id], 0);
+    }
 
     /// Over four days a workplace's material reaches its store on somebody's
     /// shoulder or in the cart: a load at a time, walked the whole way by

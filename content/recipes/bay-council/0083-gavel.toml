@@ -1,5 +1,0 @@
-key = "gavel"
-workplace = "bay-council"
-inputs = [{ resource = "driftwood", kg = 2 }]
-output = "gavel"
-container = "bay-council-cabinet"

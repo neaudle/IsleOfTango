@@ -1,5 +1,0 @@
-key = "steri-pot"
-workplace = "reach-clinic"
-inputs = [{ resource = "reclaimed-steel", kg = 4 }]
-output = "steri-pot"
-container = "reach-clinic-cabinet"

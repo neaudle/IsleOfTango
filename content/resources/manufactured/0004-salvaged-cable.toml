@@ -1,11 +1,11 @@
 key = "salvaged-cable"
 name = "salvaged cable"
-origin = "manufactured"
+origin = "salvage"
 site = "reach-relay-salvage"
 work = "reach-relay-yard"
 kg = 600
 limit = 900
-renew = 3
+renew = 0
 take = 2
 edible = false
 destination = "reach-cooperative"

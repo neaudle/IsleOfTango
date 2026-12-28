@@ -1,5 +1,0 @@
-key = "suture-kit"
-workplace = "reach-clinic"
-inputs = [{ resource = "reclaimed-steel", kg = 1 }, { resource = "bandage-linen", kg = 1 }]
-output = "suture-kit"
-container = "reach-clinic-cabinet"

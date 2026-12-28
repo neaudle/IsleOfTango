@@ -1,8 +1,0 @@
-key = "steri-pot"
-name = "boiling pot"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-clinic"
-uses = 220
-harvest_bonus = 3

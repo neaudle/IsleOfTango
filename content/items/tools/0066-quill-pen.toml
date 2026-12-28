@@ -1,8 +1,0 @@
-key = "quill-pen"
-name = "dip pen"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-office"
-uses = 120
-harvest_bonus = 1

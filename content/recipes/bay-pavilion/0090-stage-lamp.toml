@@ -1,5 +1,0 @@
-key = "stage-lamp"
-workplace = "bay-pavilion"
-inputs = [{ resource = "reclaimed-steel", kg = 2 }, { resource = "radio-spares", kg = 1 }]
-output = "stage-lamp"
-container = "bay-pavilion-cabinet"
