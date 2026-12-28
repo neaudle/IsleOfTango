@@ -475,7 +475,7 @@ impl Sim {
             {
                 continue;
             }
-            self.record_boat_fault(i, to, boat, k);
+            self.record_boat_fault(i, boat, k);
         }
         if docked {
             self.things.edit(boat).user = None;
@@ -484,16 +484,14 @@ impl Sim {
             self.edit(i).boat = None;
         }
     }
-    pub(super) fn record_boat_fault(&mut self, i: Id, to: Id, boat: u32, k: usize) {
+    fn record_boat_fault(&mut self, i: Id, boat: u32, k: usize) {
         let now = self.s.clock.now;
         let kind = self.kind_of(boat);
         let fault = kind.faults[k].clone();
-        let working = kind.traits.iter().any(|t| t == "working");
-        let docked = !matches!(self.s.data.rooms[to].portal, Portal::Sea);
         self.things.defects_mut(boat).push((k, now));
         self.s.stats.faults += 1;
         let record = self.things.record(boat).unwrap();
-        let incident = self.log(
+        self.log(
             i,
             "vessel",
             "fault",
@@ -513,22 +511,6 @@ impl Sim {
             },
             vec![],
         );
-        if fault.disables && working {
-            self.edit(i).harbor_account = Some(HarborAccount {
-                boat,
-                fault: k,
-                harbor: if docked {
-                    to
-                } else {
-                    self.s.data.rooms[to].parent
-                },
-                at: now,
-                witness: i,
-                incident,
-                report: None,
-                grounded: now,
-            });
-        }
     }
     /// A boat crippled out on the water is rowed back to its harbor at half
     /// speed, as soon as the slip has room. True while the sailor is held by it.
@@ -580,15 +562,7 @@ impl Sim {
         self.start(i, Travel, harbor, minutes);
         true
     }
-    pub(super) fn mend_boat_fault(&mut self, boat: u32, fault: usize, at: Minute) {
-        self.things
-            .defects_mut(boat).retain(|&f| f != (fault, at));
-        self.s.stats.mended += 1;
-    }
-    /// Give witnesses time to tell friends before the regular crew repairs
-    /// the skiff. Rescue work can take priority while the account is untold.
-    /// A listener who has begun mending gets to finish.
-    fn needing_care(&self, room: Id, urgent: bool) -> Option<u32> {
+    fn needing_care(&self, room: Id) -> Option<u32> {
         self.things.at(Place::Room(room)).find(|&s| {
             let kind = self.kind_of(s);
             if kind.class != "vessel" || kind.key == ferry_parts::KIND {
@@ -597,20 +571,15 @@ impl Sim {
             let r = self.things.record(s).unwrap();
             r.user.is_none()
                 && (!r.defects.is_empty() || r.left * 10 < kind.durability * 7)
-                && (urgent || r.defects.is_empty() || !self.has_untold_harbor_account(room, s))
-                && !self
-                    .agents
-                    .iter()
-                    .any(|a| a.act == MendBoat && a.harbor_account.is_some_and(|h| h.boat == s))
         })
     }
-    pub(super) fn boats_need_tending(&self, room: Id, urgent: bool) -> bool {
-        self.needing_care(room, urgent).is_some()
+    pub(super) fn boats_need_tending(&self, room: Id) -> bool {
+        self.needing_care(room).is_some()
     }
     /// A shift at the mooring spent putting a boat right: one fault mended, or
     /// else the hull gone over and some of its wear made good.
-    pub(super) fn tend_boats(&mut self, i: Id, room: Id, urgent: bool) -> bool {
-        let Some(boat) = self.needing_care(room, urgent) else {
+    pub(super) fn tend_boats(&mut self, i: Id, room: Id) -> bool {
+        let Some(boat) = self.needing_care(room) else {
             return false;
         };
         let kind = self.kind_of(boat).clone();

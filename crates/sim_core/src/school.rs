@@ -690,7 +690,7 @@ mod tests {
                     in_yard += 1;
                 }
                 assert!(
-                    !matches!(a.act, Fetch | Supply | MendBoat),
+                    !matches!(a.act, Fetch | Supply),
                     "{} is doing {:?}",
                     sim.s.data.people[i].name,
                     a.act

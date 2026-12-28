@@ -242,7 +242,6 @@ impl Sim {
             workshop_task: None,
             repair_ask: None,
             repair_job: None,
-            harbor_account: None,
             intention: None,
             interruptions: 0,
             agenda: vec![],

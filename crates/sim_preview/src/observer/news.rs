@@ -289,7 +289,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
                 Some("Docked · waiting for power") => "is docked and waiting for power",
                 _ => "is docked for service",
             },
-            Act::MendBoat => "is mending a skiff",
             Act::Fetch | Act::Supply => "is on an errand",
             Act::Travel => "is travelling",
         }

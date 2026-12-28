@@ -303,7 +303,7 @@ impl Sim {
             || a.order.is_some()
             || a.plan
                 .as_ref()
-                .is_some_and(|p| matches!(p.act, Work | Assist | Fetch | Supply | MendBoat))
+                .is_some_and(|p| matches!(p.act, Work | Assist | Fetch | Supply))
     }
 
     /// Runs once per minute in which anyone is due.

@@ -66,7 +66,7 @@ pub fn draw(act: Act, returning: bool) -> u64 {
     match act {
         Travel if returning => 2,
         Travel => TRAVEL_DRAW,
-        Work | Assist | MendBoat => 5,
+        Work | Assist => 5,
         Service | Sleep | Rest | Wait | Wake => 0,
         _ => 1,
     }

@@ -82,21 +82,6 @@ impl Sim {
                 .into_iter()
                 .collect();
         }
-        if p.act == MendBoat {
-            return self
-                .get(i)
-                .harbor_account
-                .and_then(|a| {
-                    Some(
-                        Cause::new(a.report?, Why::Talk)
-                            .who(a.witness)
-                            .place(a.harbor)
-                            .thing(a.boat),
-                    )
-                })
-                .into_iter()
-                .collect();
-        }
         // Both walks answer the same exchange, even when the second
         // takes the debtor to a different room on the work roster.
         if p.act == Personal

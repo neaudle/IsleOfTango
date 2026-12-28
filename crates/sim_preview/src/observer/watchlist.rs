@@ -116,7 +116,6 @@ fn act_word(act: Act) -> &'static str {
         Act::Rest => "resting",
         Act::Wait => "waiting",
         Act::Service => "recharging",
-        Act::MendBoat => "mending a skiff",
         Act::Fetch | Act::Supply => "on an errand",
         Act::Travel => "travelling",
     }

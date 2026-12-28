@@ -14,6 +14,8 @@ pub enum Act {
     Personal,
     Talk,
     Assist,
+    // Old saves can finish the remaining time of a retired skiff repair.
+    #[serde(alias = "MendBoat")]
     Wait,
     /// Walking to a room for a material a deferred job is waiting on, and
     /// walking back with it.
@@ -21,7 +23,6 @@ pub enum Act {
     /// Walking to the shore depot for a part a station's own store is short of,
     /// and walking back with it.
     Supply,
-    MendBoat,
 }
 
 /// One part or consumable one pair of hands is carrying for one station order.
@@ -584,22 +585,6 @@ pub struct RepairJob {
     pub accepted: Minute,
 }
 
-/// A firsthand account, or the one report received in conversation.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-pub struct HarborAccount {
-    pub boat: u32,
-    pub fault: usize,
-    pub harbor: Id,
-    pub at: Minute,
-    pub witness: Id,
-    pub incident: u64,
-    pub report: Option<u64>,
-    /// When the boat came to rest at the harbor; news is fresh from then.
-    /// A disabled boat can wait offshore before it is rowed in.
-    #[serde(default)]
-    pub grounded: Minute,
-}
-
 /// A resident waiting in their current room for their next passage to clear.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct CrowdWait {
@@ -778,8 +763,6 @@ pub struct Agent {
     pub emotion: i32,
     pub bonds: BTreeMap<Id, Bond>,
     pub belief: Option<Belief>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub harbor_account: Option<HarborAccount>,
     pub memories: VecDeque<(u64, String)>,
     pub observations: VecDeque<u64>,
     /// The minute of the last decision.

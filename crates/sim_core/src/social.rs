@@ -475,7 +475,6 @@ impl Sim {
             self.s.stats.help_items += 1;
         }
         self.share_service(i, j, room, event);
-        self.share_harbor_account(i, j, event);
         self.lost_found_talk(i, j, event);
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
             self.consider_pastime(i, j, event);

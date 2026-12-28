@@ -116,7 +116,7 @@ pub fn year_day(minute: u64) -> u32 {
 pub fn activity(act: sim_core::Act) -> u32 {
     use sim_core::Act::*;
     match act {
-        Work | Service | Assist | MendBoat => 0xffb020,
+        Work | Service | Assist => 0xffb020,
         Eat => 0x58c94a,
         Talk => 0xff5c8a,
         Sleep => 0x4a4fb8,
