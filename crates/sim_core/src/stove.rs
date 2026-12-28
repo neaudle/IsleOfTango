@@ -121,17 +121,6 @@ pub enum Taste {
 }
 
 impl Taste {
-    /// A few words for a status line, when there is something to say.
-    pub fn aside(self) -> Option<&'static str> {
-        match self {
-            Taste::Plain => None,
-            Taste::Good => Some("it came out well"),
-            Taste::Fine => Some("it came out exactly right"),
-            Taste::Salty => Some("too much salt in it"),
-            Taste::Caught => Some("it caught, and some was lost"),
-        }
-    }
-
     pub fn of(marks: &[u8]) -> Taste {
         match *marks {
             [_, 0] => Taste::Caught,
@@ -256,30 +245,6 @@ impl Sim {
             };
         }
         mark_by(u64::from(self.cook_skill(pot.cook)), roll)
-    }
-
-    /// The pot this resident is standing over, while a step is still to come.
-    pub fn stove_pot(&self, i: Id) -> Option<&Pot> {
-        let d = &self.s.data;
-        self.s
-            .kitchen
-            .pots
-            .iter()
-            .rev()
-            .take(12)
-            .find(|p| p.cook == i && p.next_step(d).is_some() && self.at_stove(p))
-    }
-
-    /// The newest pot this resident stood over, for a card.
-    pub fn last_pot(&self, i: Id) -> Option<&Pot> {
-        let d = &self.s.data;
-        self.s
-            .kitchen
-            .pots
-            .iter()
-            .rev()
-            .take(60)
-            .find(|p| p.cook == i && p.fire(d).is_some())
     }
 
     /// Everyone standing over a pot with a step still to come, the soonest

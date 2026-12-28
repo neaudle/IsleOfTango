@@ -155,47 +155,6 @@ pub enum Cmd {
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
 }
-/// The dice cups as the selected resident sees them.
-#[derive(Default)]
-pub struct CupsView {
-    /// The game on the table, if there is one.
-    pub(crate) game: Option<sim_core::cups::CupsGame>,
-    pub(crate) nerve: u32,
-    pub(crate) log: sim_core::cups::CupsLog,
-}
-
-/// The pot the selected resident is standing over.
-#[derive(Clone, Debug)]
-pub struct StovePot {
-    pub(crate) stretch: Option<(usize, u8)>,
-    pub(crate) dish: String,
-    pub(crate) place: String,
-    pub(crate) fire: sim_core::stove::Fire,
-    pub(crate) on: u64,
-    pub(crate) bowls: usize,
-    pub(crate) marks: Vec<u8>,
-}
-
-/// A stove as the selected resident sees it.
-#[derive(Default)]
-pub struct StoveView {
-    pub(crate) pot: Option<StovePot>,
-    /// The selected resident's newest dish and how it came out.
-    pub(crate) last: Option<(String, sim_core::stove::Taste)>,
-    pub(crate) table: Option<String>,
-    pub(crate) skill: u32,
-    pub(crate) log: sim_core::stove::CookLog,
-}
-
-/// The target range as the selected resident sees it.
-#[derive(Default)]
-pub struct RangeView {
-    /// How widely the selected resident's throws scatter today, in cm.
-    pub(crate) spread: f32,
-    pub(crate) log: sim_core::target_range::RangeLog,
-    pub(crate) wind_kmh: u64,
-}
-
 /// The search for someone at a pursuit, while the island runs to find one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seek {
@@ -291,19 +250,6 @@ pub struct TripView {
 
 /// How long a search runs before it gives up.
 pub const SEEK_DAYS: u64 = 3;
-
-/// Rod fishing as the selected resident sees it.
-#[derive(Default)]
-pub struct FishingView {
-    /// How long a float usually sits, and why.
-    pub(crate) water: sim_core::angling::Water,
-    /// Why the selected resident could not go fishing now.
-    pub(crate) bar: Option<String>,
-    pub(crate) log: sim_core::angling::RodLog,
-    pub(crate) creel: Vec<sim_core::angling::Fish>,
-    /// Dark enough that the bank fishes by lantern.
-    pub(crate) lantern: bool,
-}
 
 /// The fatigue at which a resident's eyelids grow heavy (bed calls at about
 /// a thousand).
@@ -594,10 +540,8 @@ pub struct Frame {
     pub rover_shift: Option<sim_core::Shift>,
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
-    pub(crate) fishing: FishingView,
-    pub(crate) range: RangeView,
-    pub(crate) stove: StoveView,
-    pub(crate) cups: CupsView,
+    pub(crate) fishing_lantern: bool,
+    pub(crate) cups: Option<sim_core::cups::CupsGame>,
     /// Who is at each pursuit this minute.
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
     /// What each resident is after this month (`sim_core::wishes`).
@@ -1931,48 +1875,7 @@ impl Frame {
                     .cloned()
                     .collect(),
             },
-            range: RangeView {
-                spread: s.range_spread(selected),
-                log: s.throwing_log(selected),
-                wind_kmh: s.weather_at(s.state().clock.now).wind_kmh,
-            },
-            stove: {
-                let d = &s.state().data;
-                let dish = |p: &sim_core::kitchen::Pot| sim_core::kitchen::dish_name(d, p.dish);
-                StoveView {
-                    pot: s.stove_pot(selected).and_then(|p| {
-                        Some(StovePot {
-                            stretch: p.stretch,
-                            dish: dish(p),
-                            place: d.rooms[d.objects[p.counter].room].name.clone(),
-                            fire: p.fire(d)?,
-                            on: p.on,
-                            bowls: p.bowls,
-                            marks: p.marks.clone(),
-                        })
-                    }),
-                    last: s.last_pot(selected).map(|p| (dish(p), p.taste)),
-                    table: s.last_pot(selected).filter(|p| p.marks.len() == 2).map(|p| {
-                        let outcome = match p.stretch {
-                            Some((extra, 0)) => format!("Balanced the salt with {extra} more servings. "),
-                            Some((extra, _)) => format!("Made {extra} extra servings. "),
-                            None => String::new(),
-                        };
-                        let mut report = outcome + &p.table_report(d, s.state().clock.now).unwrap_or_default();
-                        if let Some(i) = p.last_served {
-                            report.push_str(&format!(" {} took the last serving.", d.people[i].name));
-                        }
-                        report
-                    }),
-                    skill: s.cook_skill(selected),
-                    log: s.cook_log(selected),
-                }
-            },
-            cups: CupsView {
-                game: s.cups_game().cloned(),
-                nerve: s.cups_nerve(selected),
-                log: s.cups_log(selected),
-            },
+            cups: s.cups_game().cloned(),
             pursuits: sim_core::pursuits::Pursuit::ALL
                 .into_iter()
                 // The listening row uses live pairs, including talks already under way.
@@ -1990,16 +1893,7 @@ impl Frame {
             journey: None,
             found: None,
             seek_failed: None,
-            fishing: {
-                let a = s.get(selected);
-                FishingView {
-                    water: s.fishing_water(),
-                    bar: s.angle_bar(selected),
-                    log: a.rod,
-                    creel: a.creel.clone(),
-                    lantern: s.lantern_hour(),
-                }
-            },
+            fishing_lantern: s.lantern_hour(),
             bay_cargo: s
                 .things()
                 .iter()

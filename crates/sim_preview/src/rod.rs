@@ -1,11 +1,9 @@
-//! Shore fishing as residents do it: the tackle on the water and the
-//! fishing lines on a resident's card.
+//! Shore fishing tackle and fish on the water.
 
 mod catch;
 use catch::Catches;
 use bevy::{light::NotShadowCaster, prelude::*};
-use bevy_egui::egui;
-use sim_core::angling::{Angling, Kind, Phase, STANDS, Slip, tally};
+use sim_core::angling::{Angling, Kind, Phase, STANDS};
 
 use crate::{
     Feed, View,
@@ -18,131 +16,6 @@ use sim_core::angling::fight::{Reel, Move, kelp_side, TURN_WINDOW, LIFT};
 
 /// Half the width of water a hooked fish can range over, in metres.
 const REACH: f32 = 4.2;
-
-fn first(name: &str) -> &str {
-    name.split(' ').next().unwrap_or(name)
-}
-
-fn water_words(w: &sim_core::angling::Water) -> String {
-    let mut s = format!("Bites come about every {} minutes just now", w.wait);
-    match w.signs.as_slice() {
-        [] => {}
-        [one] => s.push_str(&format!(": {one}")),
-        [one, two, ..] => s.push_str(&format!(": {one}, and {two}")),
-    }
-    s.push('.');
-    s
-}
-
-/// What an angler is doing, for someone only watching.
-pub fn watching(name: &str, g: &Angling) -> String {
-    let n = first(name);
-    match (g.phase, g.fish) {
-        (Phase::Cast, _) => format!("{n} is casting out from the bank."),
-        (Phase::Wait, _) => format!("{n} is watching the float."),
-        (Phase::Bite, _) => format!("{n}'s float is going under!"),
-        (Phase::Reel, _) if g.reel.is_some_and(|r| r.in_kelp()) =>
-            format!("{n} is trying to pull the line free of the kelp."),
-        (Phase::Reel, _) if g.reel.is_some_and(|r| r.belly > 0.) =>
-            format!("It's swimming straight at {n}. The line is loose!"),
-        (Phase::Reel, _) if g.reel.is_some_and(|r| r.rushing() && r.running()) =>
-            format!("It's racing toward {n}!"),
-        (Phase::Reel, _) if g.reel.is_some_and(|r| r.on_turn()) =>
-            format!("{n} turned it! It's coming in."),
-        (Phase::Reel, _) if g.reel.is_some_and(|r| r.running() && r.lateral()) =>
-            format!("The fish is taking line from {n}."),
-        (Phase::Reel, Some(fish)) if fish.big() => format!("{n} has something heavy on."),
-        (Phase::Reel, _) => format!("{n} has a fish on and is reeling it in."),
-        (Phase::Landed, Some(fish)) => format!("{n} has landed {}.", fish.words()),
-        (Phase::Landed, None) => format!("{n} has landed one."),
-        (Phase::Lost, _) => match g.slip {
-            Some(Slip::Snapped) => format!("The line parted. {n} lost it."),
-            Some(Slip::Slack) => format!("It shook the hook. {n} lost it."),
-            Some(Slip::Early) => format!("{n} struck too soon."),
-            Some(Slip::Late) | None => format!("{n} struck too late."),
-        },
-        (Phase::Rig, _) => format!("{n} is tying on a new hook."),
-        (Phase::Pack, _) => format!("{n} is winding in for the day."),
-    }
-}
-
-/// The fishing card on a resident's panel.
-pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
-    let (d, f) = (&feed.data, &feed.view);
-    let v = &f.fishing;
-    let name = d.people[i].name.as_str();
-    let n = first(name);
-    let angling = f.poses.get(i).and_then(|p| p.angling);
-    let keen = d.people[i].likes == "fishing";
-    let Some(g) = angling else {
-        // Not fishing: say so only where fishing is part of this life.
-        let can = v.bar.is_none();
-        if !can && v.log.is_empty() && v.creel.is_empty() && !keen {
-            return;
-        }
-        ui.strong("Fishing");
-        if !v.creel.is_empty() {
-            ui.label(format!(
-                "{n} is carrying {} up to the kitchen.",
-                tally(&v.creel)
-            ));
-        }
-        log_lines(ui, n, v);
-        ui.separator();
-        return;
-    };
-    ui.strong("Fishing from the shore");
-    ui.label(watching(name, &g));
-    ui.weak(water_words(&v.water));
-    if v.creel.is_empty() {
-        ui.weak("Nothing in the creel yet.");
-    } else {
-        ui.label(format!("In the creel: {}.", tally(&v.creel)));
-    }
-    if g.lost > 0 {
-        ui.weak(format!(
-            "{} got away this outing.",
-            match g.lost {
-                1 => "One".to_string(),
-                n => format!("{n}"),
-            }
-        ));
-    }
-    log_lines(ui, n, v);
-    ui.separator();
-}
-
-/// A life with a rod in two lines, for those who have one.
-fn log_lines(ui: &mut egui::Ui, n: &str, v: &crate::bridge::FishingView) {
-    let log = &v.log;
-    if log.outings == 0 {
-        return;
-    }
-    let outings = match log.outings {
-        1 => "one outing".to_string(),
-        k => format!("{k} outings"),
-    };
-    let mut s = match log.landed {
-        0 => format!("{n} has not landed a fish yet in {outings}."),
-        1 => format!("{n} has landed one fish in {outings}."),
-        k => format!("{n} has landed {k} fish in {outings}."),
-    };
-    if let Some((best, at)) = log.best {
-        s.push_str(&format!(
-            " Best: {}, on day {}.",
-            best.words(),
-            at / 1440 + 1
-        ));
-    }
-    if let Some((away, at)) = log.away {
-        s.push_str(&format!(
-            " The one that got away: {}, on day {}.",
-            away.words(),
-            at / 1440 + 1
-        ));
-    }
-    ui.weak(s);
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
@@ -801,7 +674,7 @@ pub fn update(
             Part::Lantern => {
                 *transform = Transform::from_translation(lantern)
                     .with_scale(Vec3::splat(0.07 * size));
-                f.fishing.lantern
+                f.fishing_lantern
             }
         };
         *visibility = if shown {

@@ -14,7 +14,6 @@ mod chronicle;
 mod cladding;
 mod clouds;
 mod console;
-mod cooking;
 mod dice;
 mod crossings;
 mod exterior;

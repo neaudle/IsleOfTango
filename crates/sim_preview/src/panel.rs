@@ -2639,7 +2639,7 @@ pub fn panel(
             label(&painter, at + egui::vec2(0., 27.), &last, theme::BRIGHT);
         }
     }
-    if let Some(game) = f.cups.game.as_ref()
+    if let Some(game) = f.cups.as_ref()
         && v.span < 90.
         && cutaway_room == Some(game.room)
         && let Some(at) = project(
@@ -3532,9 +3532,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         }
         ui.separator();
         talk::last_talk(ui, v, feed, i);
-        if f.poses[i].angling.is_none() && f.fishing.bar.is_none() {
-            crate::rod::section(ui, feed, i);
-        }
         return;
     }
     for meal in f.rover_meals.iter().filter(|r| r.who == i) {
@@ -3562,10 +3559,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
         if f.focus.0 == i {
             portrait(ui, v, feed, watch, i);
-            crate::rod::section(ui, feed, i);
-            crate::throwing::section(ui, feed, i);
-            crate::cooking::section(ui, feed, i);
-            crate::dice::section(ui, feed, i);
             plans_section(ui, v, feed);
             food_section(ui, v, feed);
         }
