@@ -59,7 +59,6 @@ pub mod greenhouse;
 pub mod snatch;
 pub mod gust;
 pub mod runaway;
-mod harbor_news;
 pub mod history;
 mod home_rooms;
 mod house_water;

@@ -117,7 +117,7 @@ pub(crate) fn want(id: usize, on: Inputs) -> Look {
     let talking = on.cue.is_some() || on.act == Act::Talk;
     match on.act {
         // Busy hands narrow the eyes on the work, and some tongues come out.
-        Act::Work | Act::MendBoat | Act::Assist if !talking => {
+        Act::Work | Act::Assist if !talking => {
             l.lid = l.lid.map(|lid| lid.max(0.2) + 0.06);
             l.slant += 0.14;
             l.brow_tilt += 0.1;

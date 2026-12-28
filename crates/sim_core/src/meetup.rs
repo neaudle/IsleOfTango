@@ -1120,7 +1120,7 @@ impl Sim {
         } else {
             match a.act {
                 Sleep => Excuse::Asleep,
-                Work | MendBoat => Excuse::Work,
+                Work => Excuse::Work,
                 Eat => Excuse::Meal,
                 Assist | Fetch | Supply => Excuse::Errand,
                 Talk => Excuse::Talking,

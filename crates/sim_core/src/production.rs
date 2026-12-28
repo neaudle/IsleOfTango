@@ -76,7 +76,7 @@ impl Sim {
         }
         let job = self.s.data.people[i].job;
         if self.sea_work_mooring(job) == Some(work) && work != job {
-            self.tend_boats(i, work, false);
+            self.tend_boats(i, work);
             return;
         }
         // The bench keeps its crafting and hauling when the crew is out harvesting.
@@ -92,7 +92,7 @@ impl Sim {
             && !self.finish_net_repair(i, work)
             && !self.maintain(i, work)
             && !self.craft_at(i, work)
-            && !self.tend_boats(i, work, false)
+            && !self.tend_boats(i, work)
             && !self.haul(i, work)
         {
             self.harvest(i, work);
@@ -617,12 +617,12 @@ impl Sim {
             && !craft
             && !repair
             && !haul
-            && self.boats_need_tending(mooring, false)
+            && self.boats_need_tending(mooring)
         {
             return Some(mooring);
         }
         let boats = harbor.is_some_and(|harbor| {
-            !self.boat_free_at(harbor) || self.boats_need_tending(work, false)
+            !self.boat_free_at(harbor) || self.boats_need_tending(work)
         });
         let reserve = if r.edible { r.limit / 4 } else { 0 };
         (!craft

@@ -479,7 +479,6 @@ impl Sim {
             && plan.act != Wait
             // A walk already under way finishes its current leg before reconsidering.
             && !(plan.errand.is_some() && self.postpone_snow_errand(i, plan.to))
-            && (plan.act != MendBoat || self.harbor_repair_offer(i).is_some())
         {
             return standing("queued", plan);
         }
@@ -511,18 +510,6 @@ impl Sim {
             out.provider = "friend visit";
             self.offer_visit(&cx, &mut out);
         }
-        if !child && let Some((peer, room, walk)) = self.harbor_story_partner(i) {
-            out.provider = "harbor account";
-            // A friend may leave before the sailor gets another chance to tell them.
-            out.add_walked(
-                Need::Company,
-                Talk,
-                room,
-                130 + cx.p.social / 4,
-                Some(peer),
-                (walk / 4) as i32,
-            );
-        }
         if !child && let Some((room, finder)) = self.lost_thanks_offer(i) {
             out.provider = crate::lost_found::THANK_FINDER;
             out.add(
@@ -536,16 +523,6 @@ impl Sim {
         if !child && let Some((act, to, score, peer)) = self.lost_find_offer(i) {
             out.provider = "lost and found";
             out.add(Need::Purpose, act, to, score, peer);
-        }
-        if !child && let Some(account) = self.harbor_repair_offer(i) {
-            out.provider = "harbor account";
-            out.add(
-                Need::Purpose,
-                MendBoat,
-                account.harbor,
-                128 + cx.p.community / 5,
-                None,
-            );
         }
         let mut options = out.options;
         if let Some((peer, trips)) = company {

@@ -28,7 +28,7 @@ pub(super) fn scenes(feed: &Feed) -> Vec<Option<usize>> {
         } else {
             match pose.act {
                 Act::Personal if pose.hobby.is_some() || pose.chore.is_some() => 3,
-                Act::MendBoat | Act::Assist => 2,
+                Act::Assist => 2,
                 Act::Work | Act::Eat => 1,
                 _ => continue,
             }
