@@ -248,6 +248,10 @@ fn state(play: &Play) -> Value {
             "scene": tv.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": tv.with_for,
             "on_offer": tango_core::tv::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
         })),
+        "look": play.look.map(|s| {
+            let card = tango_core::inspect::card(&play.game, s);
+            json!({"subject": format!("{s:?}"), "title": card.title, "kind": card.kind, "now": card.now, "about": card.about, "past": card.past, "earlier": card.earlier})
+        }),
         "signposted": play.game.heard.iter().enumerate().filter(|(i, h)| **h && play.game.found[*i].is_none()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
     });
@@ -281,6 +285,54 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
     let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
     match words.first().map(|w| w.to_lowercase()).as_deref() {
+        Some("look") => {
+            // `look` is the I key; `look off` puts the card away; `look
+            // rover|auklet|ferry|ewe|NAME|KIND|FIXTURE` looks at that one.
+            use tango_core::inspect::Subject;
+            use tango_core::world::Look;
+            let arg = rest.to_lowercase();
+            let near = play.game.rover.pos;
+            let fixture = |look: Look| {
+                let obs = &play.game.world.obstacles;
+                (0..obs.len()).filter(|&k| obs[k].look == look).min_by(|&a, &b| obs[a].centre.distance(near).total_cmp(&obs[b].centre.distance(near))).map(Subject::Fixture)
+            };
+            let chosen = match arg.as_str() {
+                "" => {
+                    play.look_closer();
+                    play.look
+                }
+                "off" => None,
+                "rover" => Some(Subject::Rover),
+                "auklet" => Some(Subject::Bot),
+                "ferry" => Some(Subject::Ferry),
+                "ewe" => play.game.flock.as_ref().and_then(|f| f.sheep.iter().position(|s| s.bold)).map(Subject::Sheep),
+                "house" => fixture(Look::House),
+                "depot" => fixture(Look::Depot),
+                "bunker" => fixture(Look::Bunker),
+                "charger" => fixture(Look::Charger),
+                "jetty charger" => fixture(Look::JettyCharger),
+                "skiff" => fixture(Look::Skiff),
+                "relay" => fixture(Look::Relay),
+                "signpost" => fixture(Look::Signpost),
+                "timetable" => fixture(Look::Timetable),
+                "engine" => fixture(Look::Engine),
+                "hut" => fixture(Look::Hut),
+                "mast" => fixture(Look::Mast),
+                name => {
+                    let items = &play.game.items;
+                    let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
+                    // Or the nearest thing of that kind.
+                    let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
+                    Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, engine, hut, mast")?)
+                }
+            };
+            play.look = chosen;
+            let said = match play.look {
+                Some(s) => format!("Looking closely at {}.", tango_core::inspect::card(&play.game, s).title),
+                None => "Nothing being looked at.".into(),
+            };
+            Ok((said, 0.3))
+        }
         Some("tv") => {
             // Tango TV: `tv` switches it on, `tv off` goes back to the rover,
             // `tv next|prev` steps a channel, `tv auto` lets the island choose,

@@ -44,6 +44,9 @@ Driving:
   B                      switch tyre pressure (road / soft ground)
   E / G                  click the dial under the screen on the nose: eyes, hello,
                          thanks, \"?\" (whose is this thing I am carrying?)
+  I                      look closely at whatever is in the middle of the view (or under
+                         the assist pointer): what it is, how it stands, what has happened
+                         to it. Again for the next nearest thing; Escape puts the card away
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
   Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)
@@ -158,6 +161,10 @@ pub struct Play {
     assist: Option<assist::Assist>,
     /// Tango TV's director. It keeps its subject while the set is off.
     pub tv: Option<tango_core::tv::Director>,
+    /// Whoever or whatever is being looked at closely.
+    pub look: Option<tango_core::inspect::Subject>,
+    /// Where the camera stood and which way it faced on the last frame.
+    pub view: (Vec3, Vec3),
 }
 
 impl Play {
@@ -181,6 +188,25 @@ impl Play {
         } else {
             self.game.claw_open()
         }
+    }
+
+    /// How far off something can be looked at closely, m.
+    fn look_range(&self) -> f32 {
+        if matches!(self.cam, CamMode::Free | CamMode::Tv) || self.shot.is_some() { 160.0 } else { 45.0 }
+    }
+
+    /// Look closely at whatever is in the middle of the view (or under the
+    /// pointer); again for the next nearest thing, and off after the last.
+    pub fn look_closer(&mut self) {
+        let (eye, forward) = match &self.assist {
+            Some(a) => a.ray(&self.game),
+            None => self.view,
+        };
+        let seen = tango_core::inspect::rank(&self.game, eye, forward, self.look_range());
+        self.look = match self.look.and_then(|now| seen.iter().position(|s| *s == now)) {
+            Some(k) => seen.get(k + 1).copied(),
+            None => seen.first().copied(),
+        };
     }
 
     /// Switch Tango TV on or off. The rover stays where it is, hands off.
@@ -299,6 +325,8 @@ fn main() {
         reach: None,
         assist: None,
         tv: None,
+        look: None,
+        view: (Vec3::ZERO, Vec3::NEG_Z),
     };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -377,7 +405,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup, sky::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), (camera_rig, look_fades).chain(), terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -431,8 +459,16 @@ fn hands(
     let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
     if keys.just_pressed(KeyCode::Escape) {
-        play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
-        play.paused = play.panel == Panel::Menu;
+        if play.look.is_some() && play.panel == Panel::None {
+            // Put the card away first.
+            play.look = None;
+        } else {
+            play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
+            play.paused = play.panel == Panel::Menu;
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyI) && play.panel == Panel::None {
+        play.look_closer();
     }
     if keys.just_pressed(KeyCode::KeyP) {
         play.paused = !play.paused;
@@ -856,6 +892,18 @@ fn camera_rig(
     };
     *cam.0 = Transform::from_translation(eye).looking_at(look, Vec3::Y);
     set_lens(&mut cam.1, fov, 0.05);
+}
+
+/// Remember where the camera is for the next look, and put the card away
+/// once whatever it is about has been left well behind.
+fn look_fades(mut play: ResMut<Play>, cam: Single<&Transform, With<MainCam>>) {
+    play.view = (cam.translation, cam.forward().as_vec3());
+    if let Some(s) = play.look
+        && let Some((at, size)) = tango_core::inspect::place_of(&play.game, s)
+        && at.distance(cam.translation) - size > play.look_range() * 1.6
+    {
+        play.look = None;
+    }
 }
 
 fn set_lens(projection: &mut Projection, fov: f32, near: f32) {

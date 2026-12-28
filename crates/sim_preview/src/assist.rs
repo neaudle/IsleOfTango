@@ -38,11 +38,15 @@ impl Assist {
         0.0
     }
 
-    pub fn pick(&self, game: &Game) -> Option<Aim> {
+    /// The line of sight through the pointer: where from, which way.
+    pub fn ray(&self, game: &Game) -> (Vec3, Vec3) {
         let camera = self.camera(game);
         let xy = self.cursor * (2.0 * (FOV * 0.5).tan());
-        let dir = camera.rotation * Vec3::new(xy.x, -xy.y, -1.0);
-        let eye = camera.translation;
+        (camera.translation, camera.rotation * Vec3::new(xy.x, -xy.y, -1.0))
+    }
+
+    pub fn pick(&self, game: &Game) -> Option<Aim> {
+        let (eye, dir) = self.ray(game);
         let r = &game.rover;
         let held = game.arm.held;
         // Intersect the three pairs of faces in each object's local frame.

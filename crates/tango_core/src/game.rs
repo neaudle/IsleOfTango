@@ -13,6 +13,7 @@ use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::ferry::{self, Ferry};
 use crate::flock::{Flock, FlockSave};
 use crate::island;
+use crate::ledger::{Deed, Ledger, Whereabouts};
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
 use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::weather::{self, Sky, Weather};
@@ -141,6 +142,11 @@ pub struct Game {
     pub weather: Weather,
     pub sky: Sky,
     bot_sky: Sky,
+    /// What has happened, written down as it happened.
+    pub ledger: Ledger,
+    /// How many of `events` the ledger has already taken in.
+    noted: usize,
+    was_over: bool,
     /// Where each tin stands on each shelf, and where to stand to reach it:
     /// depot then relay, by tin.
     shelves: [Vec<(Vec3, Vec2)>; 2],
@@ -190,6 +196,8 @@ struct Save {
     /// For each tin: is dinner in it, and when that next changes.
     #[serde(default)]
     tins: Vec<(bool, Option<f64>)>,
+    #[serde(default)]
+    ledger: Ledger,
 }
 
 impl Game {
@@ -217,6 +225,9 @@ impl Game {
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
             bot_sky: Sky::FAIR,
+            ledger: Ledger::default(),
+            noted: 0,
+            was_over: false,
             ferry,
             flock: lived_in.then(|| Flock::new(&world, (clock.rem_euclid(DAY) / 60.0) as f32)),
             bot: lived_in.then(|| Bot::parked(&world)),
@@ -249,6 +260,7 @@ impl Game {
             game.weather.forced = Some(Sky::FAIR);
         }
         game.look_up();
+        game.take_stock(true);
         game
     }
 
@@ -293,6 +305,7 @@ impl Game {
                 self.errands[e].known = true;
                 self.events.push(Event::PickedUp(e));
             }
+            self.note();
         }
         took
     }
@@ -302,6 +315,7 @@ impl Game {
         let dropped = self.arm.open();
         if let Some(i) = dropped {
             self.events.push(Event::Released(i));
+            self.note();
         }
         dropped
     }
@@ -612,6 +626,11 @@ impl Game {
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+        let over = self.over > 1.0;
+        if over && !self.was_over {
+            self.ledger.write(self.clock, self.rover.pos.xz(), Deed::Tipped);
+        }
+        self.was_over = over;
         self.face.step(STEP);
         let shown = if let Some(sign) = self.face.showing() {
             let item = self.in_question();
@@ -709,6 +728,7 @@ impl Game {
             }
             self.turn_tins();
             self.look_up();
+            self.take_stock(false);
         }
         let r = &self.rover;
         self.knock_quiet -= STEP;
@@ -774,6 +794,104 @@ impl Game {
             let cap = self.rover.spec.battery_wh;
             self.rover.battery_wh = (self.rover.battery_wh + CHARGER_W * STEP / 3600.0).min(cap);
         }
+        self.note();
+    }
+
+    /// Write down whatever has happened since the ledger last looked.
+    fn note(&mut self) {
+        let here = self.rover.pos.xz();
+        for k in self.noted.min(self.events.len())..self.events.len() {
+            let item_at = |i: usize| self.items[i].pos.xz();
+            let person_at = |p: usize| self.people[p].pos.xz();
+            let (deed, at) = match self.events[k] {
+                Event::Took(i) => (Deed::Lifted(i), item_at(i)),
+                Event::Slipped(i) => (Deed::Slipped(i), item_at(i)),
+                Event::FishedOut(i) => {
+                    if let Some(last) = self.ledger.last.get_mut(i) {
+                        *last = Whereabouts::Loose;
+                    }
+                    (Deed::Fished(i), item_at(i))
+                }
+                Event::Loaded(p, i) => (Deed::Loaded(p, i), person_at(p)),
+                Event::JettyPower(on) => (Deed::Cradle(on), island::JETTY_CRADLE),
+                Event::Finished(e) => (Deed::Finished(e), person_at(self.errands[e].who)),
+                Event::Met(p) => (Deed::Met(p), person_at(p)),
+                Event::Bumped(p) => (Deed::Bumped(p), person_at(p)),
+                Event::Righted(p) => (Deed::Righted(p), here),
+                Event::SetUp(p) => (Deed::SetUp(p), person_at(p)),
+                Event::Answered(p, Answer::Point) => match self.in_question() {
+                    Some(i) => (Deed::Pointed(p, i), person_at(p)),
+                    None => continue,
+                },
+                Event::Answered(p, Answer::Directions(place)) => (Deed::Directed(p, place), person_at(p)),
+                Event::Found(place) => (Deed::Found(place), here),
+                Event::Knock(v) if v >= 2.5 => {
+                    // One line for a rough stretch, not one for every stone.
+                    let recent = self.ledger.entries.last().is_some_and(|e| matches!(e.deed, Deed::Knock(_)) && self.clock - e.t < 900.0);
+                    if recent {
+                        continue;
+                    }
+                    (Deed::Knock(v * 3.6), here)
+                }
+                Event::Flooded => (Deed::Flooded, here),
+                Event::Recovered => (Deed::Recovered, here),
+                Event::Landed(east) => (Deed::Crossed(east), here),
+                Event::MetBot => (Deed::MetBot, here),
+                Event::MetFlock => (Deed::MetFlock, here),
+                Event::Followed => (Deed::Followed, here),
+                Event::Herded(i) => (Deed::Herded(i), here),
+                _ => continue,
+            };
+            self.ledger.write(self.clock, at, deed);
+        }
+        self.noted = self.events.len();
+    }
+
+    /// See where every loose thing has got to since the last look, and
+    /// write down the ones that changed hands. `quietly` only takes note
+    /// of where things are (a new game, a load, a rover set down by hand).
+    fn take_stock(&mut self, quietly: bool) {
+        let n = self.items.len();
+        self.ledger.rides.resize(n, 0.0);
+        self.ledger.last.resize(n, Whereabouts::Loose);
+        let moved = if quietly { 0.0 } else { (self.rover.odometer - self.ledger.odometer).clamp(0.0, 60.0) };
+        self.ledger.odometer = self.rover.odometer;
+        let h = self.rover.spec.body_half;
+        for i in 0..n {
+            let it = &self.items[i];
+            let was = self.ledger.last[i];
+            let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
+            // A bounce on a rough road is not a fall.
+            let over_rack = !it.carried && local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5;
+            let now = if self.arm.held.is_some_and(|held| held.item == i) {
+                Whereabouts::Held
+            } else if it.carried {
+                Whereabouts::Kept
+            } else if self.aboard(i) || (was == Whereabouts::Rack && over_rack) {
+                Whereabouts::Rack
+            } else {
+                Whereabouts::Loose
+            };
+            self.ledger.last[i] = now;
+            if quietly {
+                continue;
+            }
+            // It rode this far whether it is still aboard or has just left.
+            if matches!(was, Whereabouts::Held | Whereabouts::Rack) {
+                self.ledger.rides[i] += moved;
+            }
+            let deed = match (was, now) {
+                _ if was == now => None,
+                (_, Whereabouts::Kept) => self.people.iter().position(|p| p.carrying == Some(i)).map(|p| Deed::Handed(p, i)),
+                (Whereabouts::Held | Whereabouts::Loose, Whereabouts::Rack) => Some(Deed::Stowed(i)),
+                (Whereabouts::Held, Whereabouts::Loose) => Some(Deed::SetDown(i)),
+                (Whereabouts::Rack, Whereabouts::Loose) => Some(Deed::Fell(i, self.rover.vel.length() * 3.6)),
+                _ => None,
+            };
+            if let Some(deed) = deed {
+                self.ledger.write(self.clock, self.items[i].pos.xz(), deed);
+            }
+        }
     }
 
     /// Somebody fetches the rover back to where it last stood safely. It
@@ -796,6 +914,9 @@ impl Game {
         self.rover.odometer = odometer;
         self.clock += 30.0 * 60.0;
         self.events.push(Event::Recovered);
+        self.note();
+        // Whatever was on the rack stayed where the rover came to grief.
+        self.take_stock(true);
     }
 
     /// Put the rover somewhere on purpose (tools and tests, not play).
@@ -814,6 +935,7 @@ impl Game {
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
         self.look_up();
+        self.take_stock(true);
     }
 
     /// The errand this thing is for, while somebody is still waiting on it.
@@ -858,6 +980,7 @@ impl Game {
             bot: self.bot.as_ref().map(Bot::save),
             flock: self.flock.as_ref().map(Flock::save),
             tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
+            ledger: self.ledger.clone(),
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -992,6 +1115,11 @@ impl Game {
         self.charging = false;
         self.face = Face::default();
         self.events.clear();
+        self.noted = 0;
+        self.was_over = self.rover.tipped();
+        self.ledger = save.ledger;
+        self.ledger.fit(self.items.len(), self.people.len(), self.world.places.len(), self.errands.len());
+        self.take_stock(true);
         self.look_up();
         Ok(())
     }

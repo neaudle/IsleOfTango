@@ -76,10 +76,19 @@ fn chart(world: &World) -> egui::ColorImage {
     egui::ColorImage::from_rgb([w, h], &rgb)
 }
 
-pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Option<egui::TextureHandle>>) -> Result {
+pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Option<egui::TextureHandle>>, cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>) -> Result {
     let ctx = contexts.ctx_mut()?;
     if play.hide_hud {
         return Ok(());
+    }
+    if let Some(subject) = play.look.filter(|_| play.panel == Panel::None) {
+        let mark = tango_core::inspect::place_of(&play.game, subject).and_then(|(at, size)| {
+            let (camera, pose) = *cam;
+            let middle = camera.world_to_viewport(pose, at).ok()?;
+            let edge = camera.world_to_viewport(pose, at + pose.up() * size).ok()?;
+            Some((middle, middle.distance(edge)))
+        });
+        closer(ctx, &play.game, subject, mark);
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover);
@@ -105,7 +114,7 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
         let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   M map   ESC menu")
+                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   I look closer   M map   ESC menu")
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );
@@ -174,6 +183,57 @@ fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist
     egui::Area::new(egui::Id::new("assist")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
             ui.label(RichText::new("ALT orbit    Q manual crane").font(mono(14.0)).color(GLOW));
+        });
+    });
+}
+
+/// The card for whatever is being looked at closely, and four corner
+/// ticks round the thing itself so there is no doubt which it is.
+fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject: tango_core::inspect::Subject, mark: Option<(Vec2, f32)>) {
+    let card = tango_core::inspect::card(game, subject);
+    if let Some((at, size)) = mark {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let r = size.clamp(16.0, 150.0);
+        let tick = (r * 0.35).clamp(6.0, 22.0);
+        let stroke = Stroke::new(2.0_f32, GLOW.gamma_multiply(0.85));
+        for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let corner = Pos2::new(at.x + sx * r, at.y + sy * r);
+            painter.line_segment([corner, corner - V2::new(sx * tick, 0.0)], stroke);
+            painter.line_segment([corner, corner - V2::new(0.0, sy * tick)], stroke);
+        }
+    }
+    let soft = Color32::from_rgb(168, 196, 132);
+    egui::Area::new(egui::Id::new("closer")).anchor(Align2::RIGHT_TOP, [-18.0, 18.0]).show(ctx, |ui| {
+        case().show(ui, |ui| {
+            ui.set_width(350.0);
+            ui.spacing_mut().item_spacing.y = 3.0;
+            ui.label(RichText::new(card.title.to_uppercase()).font(mono(18.0)).color(GLOW));
+            ui.label(RichText::new(&card.kind).font(mono(12.0)).color(DIM));
+            ui.add_space(5.0);
+            for line in &card.now {
+                ui.label(RichText::new(line).font(mono(13.0)).color(GLOW));
+            }
+            if !card.about.is_empty() {
+                ui.add_space(5.0);
+            }
+            for line in &card.about {
+                ui.label(RichText::new(line).font(mono(12.5)).color(soft));
+            }
+            if !card.past.is_empty() {
+                ui.add_space(6.0);
+                let (rect, _) = ui.allocate_exact_size(V2::new(350.0, 1.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 0.0, DIM.gamma_multiply(0.6));
+                ui.add_space(3.0);
+            }
+            for (when, what) in &card.past {
+                ui.label(RichText::new(when).font(mono(10.5)).color(DIM));
+                ui.label(RichText::new(what).font(mono(12.5)).color(soft));
+            }
+            if card.earlier > 0 {
+                ui.label(RichText::new(format!("and {} earlier", card.earlier)).font(mono(10.5)).color(DIM));
+            }
+            ui.add_space(5.0);
+            ui.label(RichText::new("[I] next   [ESC] put away").font(mono(11.0)).color(DIM));
         });
     });
 }

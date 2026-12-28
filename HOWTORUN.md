@@ -29,6 +29,7 @@ Add `--offline` on machines that build from vendored crates.
 | Z / X | turn the claw left / right in either arm mode |
 | Left click / right click | close the claw on what it touches / let go |
 | E / G | click the dial under the screen on the rover's nose, forward / back |
+| I | look closely at whatever is in the middle of the view; again for the next thing |
 | T (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
@@ -126,6 +127,29 @@ releasing it. Left-click to take it, move over the rack, ground or
 jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
 again for manual control, including R and F.
+
+Press I to look closely at something. It works from every view: the
+chase and mounted cameras take whatever is nearest the middle of the
+picture within 45 m, the free camera and Tango TV reach 160 m, and in the
+assist view it is whatever is under the pointer. Four green corners mark the
+thing and a card opens in the top right. Press I again for the next nearest
+thing, and Escape (or driving well away) puts the card away. People, parcels
+and loose things, sheep, Auklet, the ferry, your own rover, houses, the
+depots, chargers, the skiff, the relay, the carding engine, the old mast,
+signposts and the timetable can all be looked at.
+
+The card says what the thing is, how it stands this minute (who is out and
+how far, where a dead charger's battery has got to, how far along a job is,
+what is on a rack) and then what has happened to it, newest first with the
+day and hour. The island keeps that record as things happen: every time a
+thing is picked up, stowed, set down, handed over, loaded onto Auklet,
+dropped off the rack on the road (with the speed) or fished out of the
+water; every time the rover goes over, is set upright, takes a hard knock,
+is carried home or crosses on the ferry; who pointed the way where. A
+parcel's card, the card of whoever took it and the rover's own card tell the
+same handover. Somebody the rover has not met yet is described by their
+looks until they have been met. A building's card includes what happened on
+its doorstep. The record is part of the save.
 
 Loose things are real objects. The 7 kg battery in the depot yard powers the
 Saltgrass Jetty charger for as long as it sits in the cradle beside the post:
@@ -326,6 +350,9 @@ its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
 `glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
+`look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
+`look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
+that one (the nearest of its sort); the report's `look` entry carries the card's lines.
 The `watch-now` action, or the typed command `tv`, switches Tango TV on; `tv NAME`, `tv auklet`, `tv flock`,
 `tv ferry` and `tv rover` stay with one subject, `tv next` and `tv prev` step a channel, `tv auto` lets
 the island choose and `tv off` goes back to the rover. While it is on, the report's `tv` entry says who

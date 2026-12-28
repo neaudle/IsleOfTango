@@ -436,6 +436,14 @@ impl Resident {
         self.doing != Doing::Indoors
     }
 
+    /// The thing they have gone to fetch or have in their hands, if any.
+    pub fn after(&self, errands: &[Errand]) -> Option<usize> {
+        match self.job? {
+            Job::Errand(e) => errands.get(e).map(|e| e.item),
+            Job::Chore(c) => Some(c.item),
+        }
+    }
+
     /// Free to change their mind about what to do next.
     fn free(&self) -> bool {
         matches!(self.doing, Doing::Walking | Doing::At(_))
