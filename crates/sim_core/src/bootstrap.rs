@@ -787,7 +787,6 @@ impl Sim {
                 rover_grounded: None,
                 rover_kit: Default::default(),
                 rover_finds: Default::default(),
-                wiki: Default::default(),
                 rover_looks: Default::default(),
                 town_bots: vec![],
                 rover_shift: None,

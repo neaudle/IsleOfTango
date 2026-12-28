@@ -1117,10 +1117,6 @@ pub struct State {
     /// Old parts lying out on the island and what became of them (`bot_finds.rs`).
     #[serde(default)]
     pub rover_finds: crate::Finds,
-    /// What the visitor has found out about the island's places, and the
-    /// notebooks in the tins out there (`wiki.rs`).
-    #[serde(default, skip_serializing_if = "crate::wiki::Wiki::is_empty")]
-    pub wiki: crate::wiki::Wiki,
     /// What people have left on it and who cleans it (`bot_looks.rs`).
     #[serde(default)]
     pub rover_looks: crate::Looks,

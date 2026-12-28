@@ -143,7 +143,6 @@ fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obse
     ).clicked() {
         watch.play_stories(v, feed);
     }
-    crate::wiki::rail(ui, v, feed);
     let count = watch.marks.len() + watch.rooms.len();
     if count > 0 && icons::rail_button(
         ui, None, None, &format!("★ {count}"), "Pinned people and places", watch.list_open, true, None,
