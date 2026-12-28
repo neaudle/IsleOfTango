@@ -163,6 +163,8 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
             let c = d.centre();
             (Vec3::new(c.x, d.height + 1.0, c.y), 9.0)
         }),
+        // The skiff is wherever it floats, once it has left the green.
+        Subject::Fixture(k) if game.skiff.afloat() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff) => game.skiff_at().map(|at| (at, 2.4)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
     }
 }
@@ -175,7 +177,7 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
     // A fitting on the rover is part of the rover.
     all.extend((0..game.items.len()).filter(|&i| !game.kit.wears(game.items[i].tag)).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
-    all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && o.centre.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
+    all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && if o.look == Look::Skiff { game.skiff_at().unwrap_or(o.centre) } else { o.centre }.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
     let forward = forward.normalize_or_zero();
     let mut scored: Vec<(f32, Subject)> = all
         .into_iter()
@@ -280,6 +282,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Thanking(_) => "Pleased with what just arrived.".into(),
         Doing::ToRover | Doing::Righting(_) => "Setting a tipped cooler back on its wheels.".into(),
         Doing::Pause(_) => "Stopped to look.".into(),
+        Doing::Rowing => "Out on the bay in the skiff, with the paddle that came back from the tarn.".into(),
         Doing::Startled(_) => "Just been run into.".into(),
         Doing::Answering(_) => "Answering the screen on your nose.".into(),
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
@@ -613,10 +616,26 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         }
         Look::Skiff => {
             card.title = if game.people[island::TOVE].met { "Tove's skiff".into() } else { "A skiff".into() };
-            card.kind = "Hauled out on trestles on the green".into();
-            errand_at(game, island::PAINT_ERRAND, card);
-            if game.errands.get(island::PADDLE_ERRAND).is_some_and(|e| e.stage == Stage::Done) {
-                errand_at(game, island::PADDLE_ERRAND, card);
+            let done = |e: usize| game.errands.get(e).is_some_and(|e| e.stage == Stage::Done);
+            let (painted, paddle) = (done(island::PAINT_ERRAND), done(island::PADDLE_ERRAND));
+            if game.skiff.afloat() {
+                card.kind = "Red from bow to stern, and in the water".into();
+                card.now.push(if game.skiff.crewed { "Out round the bay, Tove paddling.".into() } else { format!("Lying in the shallows west of the jetty. She takes it out about {} and again about {}.", ferry::hhmm(crate::skiff::OUTINGS[0].0 + 45.0), ferry::hhmm(crate::skiff::OUTINGS[1].0 + 45.0)) });
+                card.about.push("It stood on trestles on the green, rubbed down to bare wood, until the paint came. The paddle it goes by lay on the shore of Mirror Tarn until somebody brought it down.".into());
+            } else {
+                card.kind = "Hauled out on trestles on the green".into();
+                errand_at(game, island::PAINT_ERRAND, card);
+                if paddle {
+                    errand_at(game, island::PADDLE_ERRAND, card);
+                }
+                // What it is still waiting on, for anybody wondering what comes next.
+                match (painted, paddle, game.skiff_drying()) {
+                    (true, true, Some(hours)) if hours > 0.75 => card.now.push(format!("The paint wants another {} or so to dry. Then it goes in the water.", if hours < 1.5 { "hour".to_string() } else { format!("{:.0} hours", hours) })),
+                    (true, true, _) => card.now.push("Dry, and nothing left to wait for. It goes down to the beach as soon as she has a quiet daylight hour for it.".into()),
+                    (true, false, _) => card.now.push("Fit for the water, and nothing to put it through the water with. There is no paddle in it.".into()),
+                    (false, true, _) => card.now.push("There is a paddle for it now. It wants only its paint.".into()),
+                    (false, false, _) => {}
+                }
             }
         }
         Look::Relay => {

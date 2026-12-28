@@ -9,7 +9,7 @@
 
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
@@ -534,6 +534,9 @@ pub struct World {
     bench: Option<(Surface, f32, f32)>,
     /// The ferry's deck, wherever it is just now.
     pub deck: Option<Deck>,
+    /// The skiff has gone from its trestles on the green: it is in the
+    /// water, and whoever keeps the boat says where (see `skiff`).
+    skiff_away: AtomicBool,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -637,6 +640,7 @@ impl World {
             dry: layout.pads.clone(),
             bench: None,
             deck: None,
+            skiff_away: AtomicBool::new(false),
         };
         for iz in 1..GD - 1 {
             for ix in 1..GW - 1 {
@@ -719,6 +723,7 @@ impl World {
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
             deck: None,
+            skiff_away: AtomicBool::new(false),
         }
     }
 
@@ -867,7 +872,18 @@ impl World {
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize])
+        let away = self.skiff_away();
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff))
+    }
+
+    /// Has the skiff gone from the green? Then nothing stands there to run into.
+    pub fn skiff_away(&self) -> bool {
+        self.skiff_away.load(Ordering::Relaxed)
+    }
+
+    /// Whoever keeps the boat says whether it is still up on its trestles.
+    pub fn set_skiff_away(&self, away: bool) {
+        self.skiff_away.store(away, Ordering::Relaxed);
     }
 
     fn road_hits(&self, x: f32, z: f32, out: &mut [Option<RoadHit>; 3]) {

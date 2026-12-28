@@ -47,6 +47,9 @@ macro_rules! errands {
 
 include!(concat!(env!("OUT_DIR"), "/errands.rs"));
 
+/// What a save calls Tove's paddle: her skiff goes nowhere without it.
+pub const PADDLE_TAG: &str = paddle::TAG;
+
 /// Something somebody is waiting on: it is set down on `bench`, and they
 /// stand at `stand` to do `work` seconds of whatever it was wanted for.
 /// The notes are how it reads while it is awaited, in hand and done.

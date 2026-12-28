@@ -31,7 +31,7 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));
         }
         // Finished work is something to come back and find.
-        PeopleEvent::Finished(_) => {}
+        PeopleEvent::Finished(_) | PeopleEvent::Launched(_) => {}
         // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.
         PeopleEvent::Answered(i, tango_core::people::Answer::Directions(j)) => {
             let who = play.game.people[i].name;

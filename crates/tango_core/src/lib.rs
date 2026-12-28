@@ -23,6 +23,7 @@ pub mod people;
 pub mod roster;
 pub mod rover;
 pub mod setup;
+pub mod skiff;
 pub mod tv;
 pub mod walls;
 pub mod wear;

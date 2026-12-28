@@ -184,6 +184,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.92, "setting a cooler back on its wheels".into())
         }
         Doing::Pause(_) => (0.45, "stopped to look".into()),
+        Doing::Rowing => {
+            scene = Scene::Travel;
+            (0.8, if game.skiff.speed > 0.2 { "out on the bay in the skiff, paddling".into() } else { "getting the skiff under way".into() })
+        }
         Doing::Startled(_) => {
             scene = Scene::Pair;
             with = machine;

@@ -410,6 +410,7 @@ impl Game {
         self.clock += STEP as f64 * TIME_RATE;
         self.track_tip();
         self.step_community(minute);
+        self.step_skiff();
 
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {

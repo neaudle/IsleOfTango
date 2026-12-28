@@ -134,6 +134,8 @@ pub enum Doing {
     Startled(f32),
     /// Turned to the rover to answer what its screen is showing.
     Answering(f32),
+    /// Out on the water in a boat, which takes them where it goes (see `skiff`).
+    Rowing,
     /// Going over to a parked rover with something for it.
     ToGift,
     /// Down beside it, fixing the thing on.
@@ -502,6 +504,27 @@ impl Resident {
         }
     }
 
+    /// Step into a boat. Whoever keeps the boat moves them from here on.
+    pub fn board(&mut self) {
+        self.doing = Doing::Rowing;
+        self.path.clear();
+        self.target = None;
+        self.speed = 0.0;
+        self.job = None;
+        self.reach = None;
+        self.point = None;
+    }
+
+    /// Step out of it again onto the shore, and get on with the day.
+    pub fn land(&mut self, at: Vec3, heading: f32) {
+        self.pos = at;
+        self.heading = heading;
+        self.doing = Doing::Walking;
+        self.target = None;
+        self.path.clear();
+        self.crouch = 0.0;
+    }
+
     pub fn outdoors(&self) -> bool {
         self.doing != Doing::Indoors
     }
@@ -690,6 +713,21 @@ fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
         }
         // No doubling back to a road when the way there is already behind us.
         while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
+            out.remove(0);
+        }
+        // Nobody wades to save a few steps: leave the road, and join it,
+        // where the ground between is dry.
+        let wet = |a: Vec2, b: Vec2| {
+            let steps = a.distance(b).ceil() as usize;
+            (1..steps).any(|k| {
+                let p = a.lerp(b, k as f32 / steps as f32);
+                world.ground(p.x, p.y).water.is_some()
+            })
+        };
+        while out.len() > 1 && wet(out[out.len() - 1], to) {
+            out.pop();
+        }
+        while out.len() > 1 && wet(from, out[0]) {
             out.remove(0);
         }
     }
@@ -936,6 +974,10 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             continue;
         }
+        // Out in a boat: the boat has them, and nothing ashore can call them in.
+        if p.doing == Doing::Rowing {
+            continue;
+        }
         p.gaze = (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15);
         // A wave for a rover that comes by, once every few hours.
         if near < 8.5 && same_level && p.free() && a.clock - p.greeted > 3.0 * 3600.0 {
@@ -1070,7 +1112,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let mut crouch = 0.0;
         p.reach = None;
         match p.doing {
-            Doing::Indoors => {}
+            Doing::Indoors | Doing::Rowing => {}
             Doing::Walking => {
                 let want = p.wanted(minute, stage, task);
                 if p.target != Some(want) {

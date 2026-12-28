@@ -300,22 +300,26 @@ fn seg(a: Vec3, b: Vec3) -> Transform {
 
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
-fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32, out: &mut Vec<(Bone, Transform)>) {
+fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: Option<[Vec3; 2]>, sea: f32, out: &mut Vec<(Bone, Transform)>) {
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
     let cycle = 0.78 * h;
     let ph = p.stride / cycle * TAU;
     let walk = (p.speed / 0.5).clamp(0.0, 1.0);
-    let c = p.crouch;
+    // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
+    let rowing = p.doing == Doing::Rowing;
+    let (c, sit) = if rowing { (0.0, p.crouch) } else { (p.crouch, 0.0) };
     let act = if let Doing::At(act) = p.doing { Some(act) } else { None };
     let startled = matches!(p.doing, Doing::Startled(_));
     let to_local = Quat::from_rotation_y(p.heading);
     let local = |world: Vec3| to_local * (world - p.pos);
     let sway = (t * 0.9).sin() * (1.0 - walk);
 
-    let pelvis = Vec3::new(0.012 * h * sway, h * (0.5 - 0.21 * c) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
+    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
-    let lean = 0.05 + 0.9 * c + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } - if startled { 0.22 } else { 0.0 };
+    // The back goes into each stroke.
+    let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
+    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } - if startled { 0.22 } else { 0.0 };
     let twist = 0.1 * walk * ph.sin();
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -335,10 +339,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
         };
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
         let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
-        let toe = Vec3::new(sf * 0.085 * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk)) * h + along * walk + brace);
+        let toe = Vec3::new(sf * 0.085 * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
         let hip = pelvis + Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
-        let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));
+        // Sat down, the knees come up in front, not out through the planking.
+        let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0).lerp(Vec3::new(sf * 0.1, 1.0, -0.2), sit));
         let toe = hock - shank;
         out.push((Bone::Thigh(s), seg(hip, knee)));
         out.push((Bone::Shin(s), seg(knee, hock)));
@@ -352,7 +357,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.07 * h * k);
     for i in 0..segments {
         let f = i as f32 / segments as f32;
-        let pitch = -0.8 + 1.15 * f + 0.55 * c + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch = -0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / segments as f32);
@@ -388,7 +393,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
         let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, (-0.025 + 0.03 * shrug) * h, 0.0);
         let hang = shoulder + Vec3::new(sf * 0.035 * h, -0.325 * h, (-0.02 - sf * ph.cos() * 0.1 * walk) * h);
         let mut pole = Vec3::new(sf * 0.6, -0.6, 0.7);
-        let want = if let Some((at, half)) = carried {
+        let want = if let (Some(grips), false) = (grips, s > 0 && p.wave > 0.0) {
+            // Left hand over the top of the shaft, right hand low by the blade.
+            local(grips[if s < 0 { 0 } else { 1 }])
+        } else if let Some((at, half)) = carried {
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
         } else if let Some(pack) = pack {
             // One hand holds the pack to the flank, the other goes round with the crank.
@@ -508,7 +516,8 @@ pub fn sync(
         puppet.head = puppet.head.lerp(want, ease);
         let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - p.pos), it.half.x));
         scratch.clear();
-        pose(p, puppet.clock, puppet.head, carried, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);
+        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { None };
+        pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);
         for child in children.iter() {
             if let Ok((bone, mut t)) = bones.get_mut(child)
                 && let Some((_, to)) = scratch.iter().find(|(b, _)| b == bone)
@@ -516,5 +525,36 @@ pub fn sync(
                 t.settle(*to);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sat_in_the_skiff_her_feet_stay_on_the_bottom_boards() {
+        let game = tango_core::game::Game::new(42);
+        let mut p = game.people[tango_core::island::TOVE].clone();
+        p.doing = Doing::Rowing;
+        p.crouch = 1.0;
+        p.speed = 0.0;
+        let mut out = Vec::new();
+        pose(&p, 3.0, Vec2::ZERO, None, None, 0.0, &mut out);
+        let mut feet = 0;
+        for (bone, t) in &out {
+            let at = t.translation;
+            match bone {
+                // Level with where she sits, between the planks, and out in front of her.
+                Bone::Foot(_) => {
+                    feet += 1;
+                    assert!(at.y.abs() < 0.03 && at.x.abs() < 0.3 && at.z < -0.2, "a foot at {at}");
+                }
+                // Nothing of a leg goes down through the bottom of the boat.
+                Bone::Thigh(_) | Bone::Shin(_) | Bone::Meta(_) => assert!(at.y > 0.05, "{bone:?} at {at}"),
+                _ => {}
+            }
+        }
+        assert_eq!(feet, 2);
     }
 }

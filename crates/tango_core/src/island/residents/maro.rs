@@ -8,30 +8,36 @@ use super::*;
 
 pub(super) const OUTINGS: &[&str] = &["Lantern Point", HUT, WEST_SLIP];
 
-pub(super) fn resident(world: &World) -> Resident {
+/// His day. Mid-afternoon he wanders down to see how the skiff is coming
+/// on; once it is afloat, he watches it from the jetty road instead.
+pub(in crate::island) fn day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
     let yard = vec![
         spot(2589.3, 2377.4, 0.0, Act::Sort),
         spot(2584.6, 2374.3, -0.2, Act::Stand),
         spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand),
     ];
+    let waters = if afloat { crate::skiff::Waters::find(world) } else { None };
+    let look_in = match waters {
+        Some(w) => Spot { at: w.watch, face: heading_to(w.route[w.route.len() / 8] - w.watch), act: Act::Stand },
+        None => Spot { at: tove::beside_skiff(world, -2.3, -0.6), face: tove::hull(world), act: Act::Stand },
+    };
+    vec![(hm(6.0, 30.0), round(yard.clone(), 25.0)), (hm(15.0, 0.0), round(vec![look_in], 60.0)), (hm(15.0, 40.0), round(yard, 25.0)), (hm(18.0, 30.0), Plan::Home)]
+}
+
+pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Maro",
         "keeps the depot yard",
         build(Kind::Canine, 2.05, 1.12, 0.4, 0.25, [0xb7793f, 0xf0e2c4, 0x4a3020, 0x5a3a22, 0x2f5d73, 0x3a3d40], Extra::Cap(0xe0a81c)),
         door(world, Vec2::new(2613.6, 2391.6), Look::House),
-        vec![
-            (hm(6.0, 30.0), round(yard.clone(), 25.0)),
-            // Mid-afternoon he wanders down to see how the skiff is coming on.
-            (hm(15.0, 0.0), round(vec![Spot { at: tove::beside_skiff(world, -2.3, -0.6), face: tove::hull(world), act: Act::Stand }], 60.0)),
-            (hm(15.0, 40.0), round(yard, 25.0)),
-            (hm(18.0, 30.0), Plan::Home),
-        ],
+        day(world, false),
     )
 }
 
 pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
         Act::Stand if at.distance(SKIFF) < 8.0 => "seeing how Tove's skiff is coming on",
+        Act::Stand if at.distance(Vec2::new(2642.0, 2541.0)) < 6.0 => "looking out over the bay for Tove's skiff",
         Act::Stand => "keeping an eye on the depot yard",
         Act::Sort => "going through the sorting crate",
         _ => return None,

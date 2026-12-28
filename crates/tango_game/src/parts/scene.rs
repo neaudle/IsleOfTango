@@ -28,7 +28,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (works, engine).in_set(Stage::Show))
+        .add_systems(Update, (works, engine, float_skiff).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
 }
@@ -361,7 +361,16 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
                 commands.spawn((PointLight { color: srgb(0xff7ad0), intensity: 220_000.0, range: 14.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 1.0, h.z + 1.2), ChildOf(root)));
             }
         }
-        Look::Skiff => skiff(commands, meshes, materials, root, h),
+        Look::Skiff => {
+            // The same boat twice: on its trestles, and where it floats
+            // once it has gone in. Only one of them is ever to be seen.
+            commands.entity(root).insert(SkiffAshore);
+            skiff(commands, meshes, materials, root, h, true);
+            let afloat = commands.spawn((SkiffAfloat, Transform::IDENTITY, Visibility::Hidden)).id();
+            // (A standing box is dug in below its lowest corner, so its height
+            // is not the boat's. Afloat, the hull is its own size about the waterline.)
+            skiff(commands, meshes, materials, afloat, Vec3::new(h.x, tango_core::skiff::HALF.y, h.z), false);
+        }
         Look::Relay => relay(commands, meshes, materials, root, h),
         Look::Pier => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x6e5a44, 0.9), Transform::IDENTITY);
@@ -530,7 +539,29 @@ fn strake(a: [f32; 4], b: [f32; 4]) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3) {
+/// The skiff as it stands on the green, and as it lies in the water.
+#[derive(Component)]
+pub struct SkiffAshore;
+#[derive(Component)]
+pub struct SkiffAfloat;
+
+/// The boat is on the green until Tove puts it in the water, and from
+/// then on it is wherever she has taken it.
+fn float_skiff(play: Res<crate::Play>, mut ashore: Query<&mut Visibility, (With<SkiffAshore>, Without<SkiffAfloat>)>, mut afloat: Query<(&mut Visibility, &mut Transform), With<SkiffAfloat>>) {
+    let skiff = &play.game.skiff;
+    let away = skiff.afloat();
+    for mut seen in &mut ashore {
+        seen.set_if_neq(if away { Visibility::Hidden } else { Visibility::Visible });
+    }
+    for (mut seen, mut at) in &mut afloat {
+        seen.set_if_neq(if away { Visibility::Visible } else { Visibility::Hidden });
+        if away {
+            *at = Transform::from_translation(skiff.pos).with_rotation(skiff.rot());
+        }
+    }
+}
+
+fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3, trestles: bool) {
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     // Bow at -z, a flat transom at +z.
     let frames: [[f32; 4]; STRAKES + 1] = [
@@ -553,6 +584,12 @@ fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     part(commands, meshes, root, block(last[1] * 2.0, last[2] * 0.8, 0.03), wood.clone(), Transform::from_xyz(0.0, top + last[3] - last[2] * 0.4, last[0]));
     for z in [-h.z * 0.3, h.z * 0.35] {
         part(commands, meshes, root, block(1.3, 0.03, 0.22), wood.clone(), Transform::from_xyz(0.0, top - 0.16, z));
+    }
+    // Bottom boards, clear of the bilge: something dry to put feet on.
+    part(commands, meshes, root, block(0.84, 0.03, h.z * 1.15), wood.clone(), Transform::from_xyz(0.0, top - 0.345, h.z * 0.275));
+    part(commands, meshes, root, block(0.46, 0.03, h.z * 0.4), wood.clone(), Transform::from_xyz(0.0, top - 0.345, -h.z * 0.5));
+    if !trestles {
+        return;
     }
     // Two trestles under the keel, legs down to the grass.
     let keel = top - 0.57;

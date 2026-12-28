@@ -27,6 +27,8 @@ pub enum PeopleEvent {
     Charged(usize),
     /// A resident pushed the rover out of where it was spinning its wheels: who.
     Pushed(usize),
+    /// A resident got their boat off the green and into the water: who.
+    Launched(usize),
 }
 
 impl PeopleEvent {
@@ -46,6 +48,7 @@ impl PeopleEvent {
             Self::Gifted(p) => (Deed::Gifted(p), here),
             Self::Charged(p) => (Deed::Charged(p), here),
             Self::Pushed(p) => (Deed::Pushed(p), here),
+            Self::Launched(p) => (Deed::Launched(p), person_at(p)),
             Self::Answered(p, Answer::Post(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Handed(..) | Self::Answered(..) => return None,
         })

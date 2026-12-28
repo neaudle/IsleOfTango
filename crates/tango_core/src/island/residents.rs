@@ -60,6 +60,15 @@ macro_rules! residents {
 
 include!(concat!(env!("OUT_DIR"), "/residents.rs"));
 
+/// Tove's and Maro's days turn on whether her skiff is in the water yet.
+pub fn tove_day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
+    tove::day(world, afloat)
+}
+
+pub fn maro_day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
+    maro::day(world, afloat)
+}
+
 fn spot(x: f32, z: f32, face: f32, act: Act) -> Spot {
     Spot { at: Vec2::new(x, z), face, act }
 }
