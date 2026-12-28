@@ -5,6 +5,8 @@
 //! Isle of Tango's game core: the ground, the rover and the rules, with no
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
+pub mod arm;
+pub mod cargo;
 pub mod game;
 pub mod island;
 pub mod noise;

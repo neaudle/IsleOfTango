@@ -20,16 +20,24 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Space | handbrake |
-| E | load the 10 kg battery at Saltgrass Depot or install it at Saltgrass Jetty while parked |
-| R (hold) | lever the rover back onto its wheels |
+| Mouse | swing and lift the arm |
+| R / F | run the boom out / in |
+| Left click / right click | close the claw on what it touches / let go |
+| T (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
 | C | free camera |
-| Right mouse drag, wheel | look around the rover, zoom |
+| Alt (hold) + mouse, wheel | look around the rover, zoom |
 | M | map; click to drop or lift a pin |
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Loose things are real objects. The 7 kg battery in the depot yard powers the
+Saltgrass Jetty charger for as long as it sits in the cradle beside the post:
+park right beside it (the arm is short), pick it up, set it on the lid rack,
+drive it down, and set it in the cradle. The arm holds less the further out it
+reaches, and whatever rides on the rack can slide off.
 
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
@@ -94,10 +102,13 @@ is being answered. A request is `{"action": ...}` with one of:
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `right`,
-`recover`, `transfer` (E); `cam chase|mount|free`; `pause`, `resume`, `save`.
+`recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
+parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
+`reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
+towards that spot; `cam chase|mount|free`; `pause`, `resume`, `save`.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), the rover's arm and general
-cargo, residents, Tango TV, and anything on the eastern island beyond its
-ground.
+Sound (no audio library is available to this build yet), an assisted arm
+mode, anyone to deliver the parcels to, residents, Tango TV, and anything on
+the eastern island beyond its ground.

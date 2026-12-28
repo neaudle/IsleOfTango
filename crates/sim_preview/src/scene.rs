@@ -9,6 +9,7 @@
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
+use tango_core::cargo::{Item, ItemKind};
 use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 
 #[derive(Component)]
@@ -24,7 +25,7 @@ pub fn srgb(hex: u32) -> Color {
 const ROOFS: [u32; 6] = [0xa8322d, 0x1f7a78, 0x2b5d8c, 0xc9a23a, 0x8a2f3b, 0x3f7f4f];
 const WALLS: [u32; 6] = [0x8b8378, 0x6f665c, 0x9a8f7f, 0xd8d2c4, 0x7a6f63, 0xb7ad9c];
 
-pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn setup(mut commands: Commands, world: Res<crate::Island>, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     commands.spawn((
         Sun,
         DirectionalLight { illuminance: 9000.0, shadows_enabled: true, ..default() },
@@ -87,6 +88,79 @@ pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResM
 
     for ob in &world.0.obstacles {
         build(&mut commands, &mut meshes, &mut materials, ob);
+    }
+    for (i, item) in play.game.items.iter().enumerate() {
+        loose(&mut commands, &mut meshes, &mut materials, i, item);
+    }
+    cradle(&mut commands, &mut meshes, &mut materials, &world.0);
+}
+
+/// One loose thing, drawn to its real size.
+#[derive(Component)]
+pub struct ItemView(usize);
+
+fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, index: usize, item: &Item) {
+    let h = item.half;
+    let root = commands.spawn((ItemView(index), Transform::from_translation(item.pos).with_rotation(item.rot), Visibility::Visible)).id();
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    match item.kind {
+        ItemKind::Battery => {
+            // A scuffed grey case with a hazard band, two terminals and a
+            // carry strap: plainly heavy.
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0 - 0.02, h.z * 2.0), paint(materials, 0x3a3f45, 0.6), Transform::from_xyz(0.0, -0.01, 0.0));
+            part(commands, meshes, root, block(h.x * 2.0 + 0.004, 0.02, h.z * 2.0 + 0.004), paint(materials, 0x24272b, 0.5), Transform::from_xyz(0.0, h.y - 0.01, 0.0));
+            part(commands, meshes, root, block(h.x * 2.0 + 0.003, 0.035, h.z * 2.0 + 0.003), paint(materials, 0xe0a81c, 0.6), Transform::from_xyz(0.0, -0.01, 0.0));
+            for (sz, hex) in [(-1.0, 0xb0362c), (1.0, 0x1c1d20)] {
+                part(commands, meshes, root, Mesh::from(Cylinder::new(0.012, 0.016)), paint(materials, hex, 0.4), Transform::from_xyz(0.035, h.y + 0.006, sz * h.z * 0.6));
+            }
+            part(commands, meshes, root, block(0.02, 0.006, h.z * 1.1), paint(materials, 0xeb792a, 0.85), Transform::from_xyz(-0.03, h.y + 0.004, 0.0));
+        }
+        ItemKind::Parcel => {
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xb08a5a, 0.9), Transform::IDENTITY);
+            part(commands, meshes, root, block(0.035, h.y * 2.0 + 0.002, h.z * 2.0 + 0.002), paint(materials, 0xd8cfb8, 0.6), Transform::IDENTITY);
+            part(commands, meshes, root, block(0.07, 0.002, 0.05), paint(materials, 0xf3efe4, 0.8), Transform::from_xyz(0.045, h.y + 0.001, 0.05));
+        }
+        ItemKind::Tote => {
+            let shell = paint(materials, 0x2f6f8f, 0.7);
+            part(commands, meshes, root, block(h.x * 2.0, 0.012, h.z * 2.0), shell.clone(), Transform::from_xyz(0.0, -h.y + 0.006, 0.0));
+            for sx in [-1.0, 1.0] {
+                part(commands, meshes, root, block(0.012, h.y * 2.0, h.z * 2.0), shell.clone(), Transform::from_xyz(sx * (h.x - 0.006), 0.0, 0.0));
+            }
+            for sz in [-1.0, 1.0] {
+                part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, 0.012), shell.clone(), Transform::from_xyz(0.0, 0.0, sz * (h.z - 0.006)));
+            }
+            // A coil of line left in the bottom.
+            part(commands, meshes, root, Mesh::from(Cylinder::new(0.06, 0.03)), paint(materials, 0xd9c9a0, 0.95), Transform::from_xyz(0.01, -h.y + 0.027, 0.03));
+        }
+    }
+}
+
+/// The battery cradle beside the jetty's charger: a steel tray wired to the post.
+fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
+    let c = tango_core::island::JETTY_CRADLE;
+    let y = world.height(c.x, c.y);
+    let root = commands.spawn((Transform::from_xyz(c.x, y, c.y), Visibility::Visible)).id();
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    let steel = paint(materials, 0x2b2d30, 0.6);
+    let yellow = paint(materials, 0xd9a520, 0.5);
+    part(commands, meshes, root, block(0.5, 0.008, 0.5), steel.clone(), Transform::from_xyz(0.0, 0.004, 0.0));
+    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        part(commands, meshes, root, block(0.07, 0.012, 0.07), yellow.clone(), Transform::from_xyz(sx * 0.215, 0.012, sz * 0.215));
+    }
+    // Two sprung contacts and the cable run to the post.
+    for sz in [-0.08, 0.08] {
+        part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
+    }
+    part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
+}
+
+/// Loose things are drawn wherever the game says they are.
+pub fn cargo(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
+    for (view, mut t) in &mut views {
+        if let Some(item) = play.game.items.get(view.0) {
+            t.translation = item.pos;
+            t.rotation = item.rot;
+        }
     }
 }
 
@@ -316,7 +390,7 @@ pub fn jetty_power(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut last: Local<Option<bool>>,
 ) {
-    let on = play.game.jetty_battery() == tango_core::game::JettyBattery::Installed;
+    let on = play.game.jetty_powered();
     if *last == Some(on) {
         return;
     }

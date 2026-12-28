@@ -29,15 +29,20 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
-  E                      load or install the jetty battery while parked
-  R (hold)               lever the rover back onto its wheels
+  T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+
+The arm:
+  Mouse                  swing the arm left and right, raise and lower it
+  R / F                  run the boom out / draw it in
+  Left click             close the claw on whatever it is around
+  Right click            open the claw
 
 Looking:
   V                      chase camera / mounted camera
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
-  Right mouse drag       look around the rover; mouse wheel zooms
+  Alt (hold) + mouse     look around the rover; mouse wheel zooms
   M                      map (click to drop or lift a pin)
   L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu
@@ -121,20 +126,11 @@ pub struct Play {
     pub still: bool,
     /// Seconds since the game opened, for the opening hint.
     pub age: f32,
+    /// A point a stand-in operator is working the claw towards.
+    pub reach: Option<Vec3>,
 }
 
 impl Play {
-    fn transfer(&mut self) -> bool {
-        if self.paused || self.panel != Panel::None || !self.game.transfer() {
-            return false;
-        }
-        self.say(match self.game.jetty_battery() {
-            tango_core::game::JettyBattery::OnBoard => "Battery stowed  ·  Take the gravel turn off Bay Road",
-            _ => "Saltgrass Jetty  ·  Charger back online",
-        });
-        true
-    }
-
     pub fn say(&mut self, text: impl Into<String>) {
         self.banner = Some((text.into(), 6.0));
     }
@@ -224,6 +220,7 @@ fn main() {
         waiting: false,
         still: false,
         age: 0.0,
+        reach: None,
     };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -296,7 +293,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, rover_view::sync, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, rover_view::sync, scene::cargo, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -332,6 +329,7 @@ fn setup_camera(mut commands: Commands, target: Res<harness::Target>) {
 
 /// The player's hands on the keyboard and mouse.
 fn hands(
+    mut cursor: Option<Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -360,9 +358,6 @@ fn hands(
     if keys.just_pressed(KeyCode::KeyL) {
         play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
     }
-    if keys.just_pressed(KeyCode::KeyE) {
-        play.transfer();
-    }
     if keys.just_pressed(KeyCode::KeyV) {
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
     }
@@ -381,7 +376,18 @@ fn hands(
     if keys.just_pressed(KeyCode::F9) {
         play.load();
     }
-    let looking = mouse.pressed(MouseButton::Right);
+    // The mouse belongs to the arm while driving, and to the pointer
+    // whenever a panel is open.
+    let working = play.panel == Panel::None && !play.paused;
+    if let Some(cursor) = &mut cursor {
+        let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
+        if cursor.grab_mode != grab {
+            cursor.grab_mode = grab;
+            cursor.visible = !working;
+        }
+    }
+    let free = play.cam == CamMode::Free;
+    let looking = if free { mouse.pressed(MouseButton::Right) || working } else { keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) };
     if play.cam == CamMode::Free {
         if looking {
             rig.free_yaw += motion.delta.x * 0.004;
@@ -404,8 +410,20 @@ fn hands(
         throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
         steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
         handbrake: keys.pressed(KeyCode::Space),
-        right: keys.pressed(KeyCode::KeyR),
+        right: keys.pressed(KeyCode::KeyT),
+        reach: axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)),
     };
+    if working {
+        if !looking {
+            play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
+        }
+        if mouse.just_pressed(MouseButton::Left) {
+            play.game.claw_close();
+        }
+        if mouse.just_pressed(MouseButton::Right) {
+            play.game.claw_open();
+        }
+    }
     // Recovery is a deliberate, held request.
     if keys.pressed(KeyCode::Backspace) && !play.paused {
         play.recover_hold += dt;
@@ -432,10 +450,16 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
     }
     for _ in 0..play.rate {
         let play = &mut *play;
-        let input = match &mut play.driver {
+        let mut input = match &mut play.driver {
             Some(driver) => driver.controls(&play.game.rover),
             None => play.held,
         };
+        if let Some(target) = play.reach {
+            match play.game.arm.steer_to(&play.game.rover, target) {
+                Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
+                _ => play.reach = None,
+            }
+        }
         if play.driver.as_ref().is_some_and(|d| d.arrived()) {
             play.driver = None;
         }
@@ -451,7 +475,17 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
             Event::Flooded => play.say("WATER IN THE ELECTRICS  \u{00b7}  hold BACKSPACE to call for recovery"),
             Event::Recovered => play.say("CARRIED BACK TO DRY GROUND  \u{00b7}  half an hour gone"),
             Event::ChargerOn if play.banner.is_none() => play.say("CHARGING"),
-            Event::ChargerOn | Event::ChargerOff | Event::Knock(_) => {}
+            Event::Slipped(i) => {
+                let name = play.game.items[i].kind.name();
+                play.say(format!("LOST GRIP  \u{00b7}  {name}"));
+            }
+            Event::FishedOut(i) => {
+                let name = play.game.items[i].kind.name();
+                play.say(format!("{name} FISHED OUT OF THE WATER  \u{00b7}  put back where it came from"));
+            }
+            Event::JettyPower(true) => play.say("SALTGRASS JETTY  \u{00b7}  charger back online"),
+            Event::JettyPower(false) => play.say("SALTGRASS JETTY  \u{00b7}  charger dark"),
+            Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }
 }
@@ -502,7 +536,8 @@ fn camera_rig(
             }
             CamMode::Mount => {
                 fov = 1.35;
-                let eye = rover.pos + rover.rot * Vec3::new(0.0, 0.33, -0.2);
+                // The camera rides a stub mast beside the arm's pedestal.
+                let eye = rover.pos + rover.rot * Vec3::new(0.13, 0.41, -0.27);
                 focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
                 cam.0.translation = eye;
                 cam.0.rotation = rover.rot * Quat::from_rotation_x(-0.12);

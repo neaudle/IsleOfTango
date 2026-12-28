@@ -10,7 +10,7 @@ use crate::{Panel, Play};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
-use tango_core::game::{JettyBattery, PACK_KG};
+use tango_core::cargo::ItemKind;
 use tango_core::island::JETTY;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
@@ -86,11 +86,11 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
             });
         });
     }
-    if play.age < 14.0 && play.panel == Panel::None {
-        let fade = ((14.0 - play.age) / 2.0).clamp(0.0, 1.0);
+    if play.age < 20.0 && play.panel == Panel::None {
+        let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   SPACE brake   M map   L logbook   ESC menu")
+                RichText::new("W A S D drive   MOUSE arm   R F boom   CLICK grab / RIGHT CLICK let go   M map   ESC menu")
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );
@@ -169,7 +169,7 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             let warning = if rover.flooded {
                 Some("FLOODED  hold BACKSPACE")
             } else if rover.tipped() {
-                Some("OVER  hold R to right")
+                Some("OVER  hold T to right")
             } else if rover.battery_wh <= 0.0 {
                 Some("BATTERY FLAT  limping")
             } else if play.game.charging {
@@ -182,26 +182,30 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             if let Some(text) = warning {
                 ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
             }
-            let loaded = play.game.jetty_battery() == JettyBattery::OnBoard;
+            // The arm: what the claw has, and when the shoulder is at its limit.
+            let arm = &play.game.arm;
+            if let Some(item) = arm.held.and_then(|h| play.game.items.get(h.item)) {
+                let colour = if arm.strain > 0.9 { AMBER } else { GLOW };
+                ui.label(RichText::new(format!("CLAW  {} {:.0} kg", item.kind.name(), item.mass)).font(mono(13.0)).color(colour));
+            }
+            if arm.strain > 0.9 {
+                ui.label(RichText::new("ARM AT ITS LIMIT  draw it in").font(mono(13.0)).color(AMBER));
+            }
+            let pack = play.game.item_of(ItemKind::Battery);
+            let loaded = pack.is_some_and(|i| play.game.aboard(i));
             let jetty = play.game.world.places.iter().find(|p| p.name == JETTY);
             let here = Vec2::new(rover.pos.x, rover.pos.z);
-            if jetty.is_some_and(|p| p.pos.distance(here) < p.radius) && !loaded {
-                let text = if play.game.jetty_battery() == JettyBattery::Installed {
-                    "JETTY CHARGER ONLINE"
+            if jetty.is_some_and(|p| p.pos.distance(here) < p.radius) {
+                let (text, colour) = if play.game.jetty_powered() {
+                    ("JETTY CHARGER ONLINE", GLOW)
+                } else if loaded {
+                    ("CHARGER DEAD  set the battery in its cradle", AMBER)
                 } else {
-                    "OFFLINE  Battery at depot"
+                    ("CHARGER DEAD  its cradle is empty", AMBER)
                 };
-                ui.label(RichText::new(text).font(mono(13.0)).color(if play.game.jetty_battery() == JettyBattery::Installed { GLOW } else { AMBER }));
+                ui.label(RichText::new(text).font(mono(13.0)).color(colour));
             }
-            if play.game.transfer_available() && play.panel == Panel::None && !play.paused {
-                let task = if loaded { "Install battery" } else { "Load jetty battery" };
-                let key = if play.game.parked() { "E" } else { "Stop" };
-                ui.label(RichText::new(format!("{key}  {task}")).font(mono(14.0)).color(AMBER));
-            }
-            if loaded {
-                ui.label(RichText::new(format!("BATTERY  +{PACK_KG} kg")).font(mono(13.0)).color(AMBER));
-            }
-            let delivery = jetty.filter(|_| loaded).map(|p| (p.pos, "JETTY"));
+            let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY"));
             for (pin, label) in delivery.into_iter().chain(play.pin.map(|p| (p, "PIN"))) {
                 let to = pin - here;
                 let bearing = to.x.atan2(-to.y) - rover.heading();
@@ -252,7 +256,7 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
             }
             // Only places the rover has been to are named.
             for (i, place) in world.places.iter().enumerate() {
-                let target = place.name == JETTY && play.game.jetty_battery() == JettyBattery::OnBoard;
+                let target = place.name == JETTY && play.game.item_of(ItemKind::Battery).is_some_and(|i| play.game.aboard(i));
                 if play.game.found[i].is_none() && !target {
                     continue;
                 }
@@ -306,10 +310,13 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                     .color(INK.gamma_multiply(0.7)),
             );
             ui.add_space(10.0);
-            let status = match play.game.jetty_battery() {
-                JettyBattery::Depot => format!("Jetty charger offline. Pick up its {PACK_KG} kg battery at Saltgrass Depot."),
-                JettyBattery::OnBoard => format!("{PACK_KG} kg battery aboard. Park by the yellow post at Saltgrass Jetty and press E."),
-                JettyBattery::Installed => "Saltgrass Jetty charger repaired. Park there to top up.".into(),
+            let pack = play.game.item_of(ItemKind::Battery);
+            let status = if play.game.jetty_powered() {
+                "The Saltgrass Jetty charger has its battery. Park there to top up."
+            } else if pack.is_some_and(|i| play.game.aboard(i)) {
+                "The jetty's battery is aboard. Its cradle is beside the yellow post at the end of Saltgrass Jetty."
+            } else {
+                "The charger at Saltgrass Jetty is dead: its battery is lying loose somewhere. It was last seen in the depot yard."
             };
             ui.label(RichText::new(status).color(INK));
             ui.add_space(8.0);
@@ -344,10 +351,13 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
                 ("SPACE", "handbrake"),
-                ("R (hold)", "right the rover"),
+                ("mouse", "swing and lift the arm"),
+                ("R / F", "boom out / in"),
+                ("click / right click", "close / open the claw"),
+                ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),
                 ("V / C", "mounted / free camera"),
-                ("right mouse, wheel", "look around, zoom"),
+                ("ALT + mouse, wheel", "look around, zoom"),
                 ("M / L", "map / logbook"),
                 ("P", "pause"),
                 ("F6 / F9", "save / load"),

@@ -6,6 +6,8 @@
 //! rover has found. The window feeds it controls and draws it. Tests and
 //! tools feed it the same controls with no window at all.
 
+use crate::arm::{Arm, ArmSave, ClawEvent};
+use crate::cargo::{self, Item, ItemKind, ItemSave};
 use crate::island;
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::world::World;
@@ -29,22 +31,24 @@ pub enum Event {
     Recovered,
     ChargerOn,
     ChargerOff,
+    /// The claw took hold of a loose thing.
+    Took(usize),
+    /// The claw let a thing go on purpose.
+    Released(usize),
+    /// A thing was torn out of the claw.
+    Slipped(usize),
+    /// The jetty charger gained or lost its battery.
+    JettyPower(bool),
+    /// A thing lost in the water was fished out and put back where it belongs.
+    FishedOut(usize),
 }
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub enum JettyBattery {
-    #[default]
-    Depot,
-    OnBoard,
-    Installed,
-}
-
-pub const PACK_KG: f32 = 10.0;
 
 pub struct Game {
-    jetty_battery: JettyBattery,
     pub world: Arc<World>,
     pub rover: Rover,
+    pub arm: Arm,
+    /// Every loose thing on the island.
+    pub items: Vec<Item>,
     /// Island time in seconds since midnight of day 0.
     pub clock: f64,
     /// For each place, the island time it was first reached.
@@ -53,21 +57,35 @@ pub struct Game {
     pub safe: (Vec2, f32),
     pub charging: bool,
     pub events: Vec<Event>,
+    jetty_power: bool,
     carry: f32,
     safe_timer: f32,
     knock_quiet: f32,
 }
 
+/// Where the jetty battery was in saves from before it was a real object.
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+enum OldBattery {
+    #[default]
+    Depot,
+    OnBoard,
+    Installed,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Save {
-    #[serde(default)]
-    jetty_battery: JettyBattery,
+    #[serde(default, skip_serializing)]
+    jetty_battery: OldBattery,
     version: u32,
     seed: u32,
     clock: f64,
     found: Vec<(String, f64)>,
     safe: ([f32; 2], f32),
     rover: RoverSave,
+    #[serde(default)]
+    items: Vec<ItemSave>,
+    #[serde(default)]
+    arm: Option<ArmSave>,
 }
 
 impl Game {
@@ -78,8 +96,9 @@ impl Game {
     pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
         let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
         Game {
-            jetty_battery: JettyBattery::Depot,
             found: vec![None; world.places.len()],
+            items: if world.places.is_empty() { Vec::new() } else { island::stock(&world) },
+            arm: Arm::stock(&rover),
             world,
             rover,
             // Day 3, 12:20.
@@ -87,54 +106,65 @@ impl Game {
             safe: (at, heading),
             charging: false,
             events: Vec::new(),
+            jetty_power: false,
             carry: 0.0,
             safe_timer: 0.0,
             knock_quiet: 0.0,
         }
     }
 
-    pub fn jetty_battery(&self) -> JettyBattery {
-        self.jetty_battery
+    /// The jetty charger works while a battery lies in its cradle.
+    pub fn jetty_powered(&self) -> bool {
+        self.jetty_power
     }
 
-    fn set_battery(&mut self, next: JettyBattery) {
-        // The pack rides inside the tub, centred between the axles.
-        if self.jetty_battery == JettyBattery::OnBoard {
-            self.rover.spec.mass -= PACK_KG;
+    fn battery_in_cradle(&self) -> bool {
+        let cradle = island::JETTY_CRADLE;
+        let floor = self.world.height(cradle.x, cradle.y);
+        self.items.iter().enumerate().any(|(i, it)| {
+            it.kind == ItemKind::Battery
+                && Vec2::new(it.pos.x, it.pos.z).distance(cradle) < island::CRADLE_REACH
+                && (it.pos.y - floor).abs() < 0.3
+                && it.vel.length() < 0.25
+                && self.arm.held.is_none_or(|h| h.item != i)
+        })
+    }
+
+    /// The first item of a kind, if the island has one.
+    pub fn item_of(&self, kind: ItemKind) -> Option<usize> {
+        self.items.iter().position(|it| it.kind == kind)
+    }
+
+    /// Is this thing riding on the rover (on the rack or in the claw)?
+    pub fn aboard(&self, item: usize) -> bool {
+        let it = &self.items[item];
+        let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
+        let h = self.rover.spec.body_half;
+        self.arm.held.is_some_and(|held| held.item == item)
+            || (local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5 && it.vel.distance(self.rover.vel) < 1.0)
+    }
+
+    /// Close the claw on whatever it is around.
+    pub fn claw_close(&mut self) -> Option<usize> {
+        let took = self.arm.close(&mut self.items, &self.rover);
+        if let Some(i) = took {
+            self.events.push(Event::Took(i));
         }
-        if next == JettyBattery::OnBoard {
-            self.rover.spec.mass += PACK_KG;
+        took
+    }
+
+    /// Open the claw.
+    pub fn claw_open(&mut self) -> Option<usize> {
+        let dropped = self.arm.open();
+        if let Some(i) = dropped {
+            self.events.push(Event::Released(i));
         }
-        self.jetty_battery = next;
+        dropped
     }
 
     pub fn parked(&self) -> bool {
         let r = &self.rover;
         !r.flooded && r.vel.length() < 0.3 && r.grounded_wheels() >= 3 && r.up().y > 0.85
-    }
-
-    pub fn transfer_available(&self) -> bool {
-        let here = Vec2::new(self.rover.pos.x, self.rover.pos.z);
-        self.world.place_at(here).is_some_and(|i| {
-            let p = &self.world.places[i];
-            match self.jetty_battery {
-                JettyBattery::Depot => p.kind == crate::world::PlaceKind::Depot,
-                JettyBattery::OnBoard => p.name == island::JETTY,
-                JettyBattery::Installed => false,
-            }
-        })
-    }
-
-    pub fn transfer(&mut self) -> bool {
-        if !self.parked() || !self.transfer_available() {
-            return false;
-        }
-        self.set_battery(match self.jetty_battery {
-            JettyBattery::Depot => JettyBattery::OnBoard,
-            JettyBattery::OnBoard => JettyBattery::Installed,
-            JettyBattery::Installed => return false,
-        });
-        true
     }
 
     /// Minutes since midnight today.
@@ -156,13 +186,36 @@ impl Game {
 
     fn step(&mut self, input: &Controls) {
         let was_flooded = self.rover.flooded;
+        let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
+        self.arm.drive(&self.world, &self.rover, input.reach, load, STEP);
+        cargo::forces(&mut self.items, &self.world, &mut self.rover, STEP);
+        match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
+            Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
+            Some(ClawEvent::Took(_)) | None => {}
+        }
         self.rover.step(&self.world, input, STEP);
+        cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {
             self.recover();
             return;
         }
+        for i in 0..self.items.len() {
+            let it = &mut self.items[i];
+            let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
+            let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
+            it.sunk = if deep { it.sunk + STEP } else { 0.0 };
+            // Somebody with a boat hook brings it back, eventually.
+            if lost || it.sunk > 8.0 {
+                it.send_home();
+                if self.arm.held.is_some_and(|h| h.item == i) {
+                    self.arm.open();
+                }
+                self.events.push(Event::FishedOut(i));
+            }
+        }
+        let r = &self.rover;
         self.knock_quiet -= STEP;
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
             self.events.push(Event::Knock(r.knock));
@@ -176,6 +229,12 @@ impl Game {
         self.safe_timer += STEP;
         if self.safe_timer > 1.0 {
             self.safe_timer = 0.0;
+            let powered = self.battery_in_cradle();
+            if powered != self.jetty_power {
+                self.jetty_power = powered;
+                self.events.push(Event::JettyPower(powered));
+            }
+            let r = &self.rover;
             let dry = self.world.ground(here.x, here.y).water.is_none();
             if dry && r.grounded_wheels() == 4 && r.up().y > 0.85 && !r.flooded && r.vel.length() < 9.0 {
                 self.safe = (here, r.heading());
@@ -192,7 +251,7 @@ impl Game {
             .places
             .iter()
             .any(|p| {
-                (p.charger || (p.name == island::JETTY && self.jetty_battery == JettyBattery::Installed))
+                (p.charger || (p.name == island::JETTY && self.jetty_power))
                     && p.pos.distance(here) < p.radius
             })
             && self.parked()
@@ -211,6 +270,7 @@ impl Game {
     /// costs half an hour of island time and dries the machine out.
     pub fn recover(&mut self) {
         let (at, heading) = self.safe;
+        self.arm.open();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
@@ -222,6 +282,7 @@ impl Game {
 
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
+        self.arm.open();
         let battery = self.rover.battery_wh;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.battery_wh = battery;
@@ -234,8 +295,10 @@ impl Game {
 
     pub fn save(&self) -> String {
         let save = Save {
-            version: 2,
-            jetty_battery: self.jetty_battery,
+            version: 3,
+            jetty_battery: OldBattery::Depot,
+            items: self.items.iter().map(Item::save).collect(),
+            arm: Some(self.arm.save()),
             seed: self.world.seed,
             clock: self.clock,
             found: self
@@ -254,7 +317,7 @@ impl Game {
     /// a save of this island.
     pub fn load(&mut self, text: &str) -> Result<(), String> {
         let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if !matches!(save.version, 1 | 2) || save.seed != self.world.seed {
+        if !matches!(save.version, 1..=3) || save.seed != self.world.seed {
             return Err("this save is from a different island".into());
         }
         if !Vec3::from(save.rover.pos).is_finite() {
@@ -268,8 +331,36 @@ impl Game {
             }
         }
         self.safe = (Vec2::from(save.safe.0), save.safe.1);
-        self.set_battery(save.jetty_battery);
         self.rover.restore(&save.rover);
+        self.items = island::stock(&self.world);
+        self.arm = Arm::stock(&self.rover);
+        if save.version < 3 {
+            // The battery used to be a note in the save. Put the real one
+            // where that note said it was.
+            if let Some(i) = self.item_of(ItemKind::Battery) {
+                match save.jetty_battery {
+                    OldBattery::Depot => {}
+                    OldBattery::OnBoard => {
+                        self.items[i].pos = cargo::rack_centre(&self.rover) + self.rover.up() * (self.items[i].half.y + 0.01);
+                        self.items[i].rot = self.rover.rot;
+                    }
+                    OldBattery::Installed => {
+                        let c = island::JETTY_CRADLE;
+                        self.items[i] = Item::on_ground(ItemKind::Battery, &self.world, c.x, c.y, 0.0);
+                    }
+                }
+            }
+        } else {
+            for (item, saved) in self.items.iter_mut().zip(&save.items) {
+                if item.kind == saved.kind {
+                    item.restore(saved);
+                }
+            }
+            if let Some(arm) = &save.arm {
+                self.arm.restore(arm, self.items.len());
+            }
+        }
+        self.jetty_power = self.battery_in_cradle();
         // The old jetty ran downhill to the water. Lift older saves onto
         // the new deck and move any rover under the new post back to gravel.
         if save.version == 1 {
@@ -303,11 +394,18 @@ pub struct Driver {
     pub next: usize,
     /// Speed it tries to hold, m/s.
     pub cruise: f32,
+    /// Parking: creep right up to the last point instead of rolling in.
+    pub precise: bool,
 }
 
 impl Driver {
     pub fn along(path: Vec<Vec2>, cruise: f32) -> Driver {
-        Driver { path, next: 0, cruise }
+        Driver { path, next: 0, cruise, precise: false }
+    }
+
+    /// Straight to a spot, slowly, stopping on it.
+    pub fn creep(target: Vec2) -> Driver {
+        Driver { path: vec![target], next: 0, cruise: 0.9, precise: true }
     }
 
     pub fn to(world: &World, rover: &Rover, target: Vec2, cruise: f32) -> Driver {
@@ -324,7 +422,8 @@ impl Driver {
         let look = 1.6 + 0.45 * speed.abs();
         while self.next < self.path.len() {
             let last = self.next + 1 == self.path.len();
-            if self.path[self.next].distance(here) < if last { 1.2 } else { look } {
+            let close = if self.precise { 0.1 } else { 1.2 };
+            if self.path[self.next].distance(here) < if last { close } else { look } {
                 self.next += 1;
             } else {
                 break;
@@ -338,7 +437,8 @@ impl Driver {
         // Positive when the target is to the right of the nose.
         let off = (-f.z * to.x + f.x * to.y).atan2(f.x * to.x + f.z * to.y);
         let remaining = to.length() + (self.path.len() - self.next - 1) as f32 * 4.0;
-        let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(0.8 + remaining * 0.6);
+        let ease_in = if self.precise { 0.25 + remaining * 0.9 } else { 0.8 + remaining * 0.6 };
+        let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(ease_in);
         Controls {
             throttle: ((want - speed) * 0.9).clamp(-1.0, 1.0),
             steer: (off * 2.4).clamp(-1.0, 1.0),

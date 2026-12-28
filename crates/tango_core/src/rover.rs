@@ -120,6 +120,8 @@ pub struct Controls {
     pub handbrake: bool,
     /// Push against the ground to roll back onto the wheels.
     pub right: bool,
+    /// Arm boom: 1 extends, -1 retracts.
+    pub reach: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -177,6 +179,10 @@ pub struct Rover {
     pub scraping: bool,
     /// Water has reached the electrics.
     pub flooded: bool,
+    /// What cargo and the arm are doing to the chassis this step: a force
+    /// through the centre of mass, N, and a torque about it, N m.
+    pub push: Vec3,
+    pub twist: Vec3,
 }
 
 /// The part of the rover's state worth keeping between sessions.
@@ -212,7 +218,19 @@ impl Rover {
             knock: 0.0,
             scraping: false,
             flooded: false,
+            push: Vec3::ZERO,
+            twist: Vec3::ZERO,
         }
+    }
+
+    /// Velocity of the point of the machine that is at `p` in the world.
+    pub fn point_vel(&self, p: Vec3) -> Vec3 {
+        self.vel + self.ang.cross(p - self.pos)
+    }
+    /// Something outside the rover pushes on it at `p`.
+    pub fn shove(&mut self, p: Vec3, force: Vec3) {
+        self.push += force;
+        self.twist += (p - self.pos).cross(force);
     }
 
     pub fn forward(&self) -> Vec3 {
@@ -294,10 +312,13 @@ impl Rover {
             1.0
         };
         // Parked: the motors hold the wheels.
-        let holding = input.handbrake || (self.throttle.abs() < 0.03 && input.throttle == 0.0 && speed.abs() < 0.35);
+        let slow = speed.abs() < 0.35;
+        let parked = slow && (input.handbrake || (self.throttle.abs() < 0.03 && input.throttle == 0.0));
 
-        let mut force = Vec3::new(0.0, -spec.mass * GRAVITY, 0.0);
-        let mut torque = Vec3::ZERO;
+        let mut force = Vec3::new(0.0, -spec.mass * GRAVITY, 0.0) + self.push;
+        let mut torque = self.twist;
+        self.push = Vec3::ZERO;
+        self.twist = Vec3::ZERO;
         let mut power_w = 9.0 * power;
         let mut knock = 0.0f32;
         let mut scraping = false;
@@ -346,7 +367,9 @@ impl Rover {
             };
             let drive = motor(w.spin);
             power_w += if drive * w.spin > 0.0 { drive * w.spin / 0.8 } else { drive * w.spin * 0.3 };
-            let brake = if holding { 14.0 } else { 0.0 };
+            // The handbrake works the rear wheels: locking the fronts at
+            // speed would put a loaded rover on its nose.
+            let brake = if parked || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
 
             let mut ground_torque = 0.0;
             let resist = brake;

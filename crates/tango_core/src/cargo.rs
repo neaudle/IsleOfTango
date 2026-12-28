@@ -1,0 +1,447 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Loose things: boxes with weight that lie where they were left. Each one
+//! rests on the ground, on the rover or on another box through its corners,
+//! with friction that holds until it is overcome. Whatever sits on the rover
+//! presses on the rover, so a load is felt in the springs and on the slope.
+//!
+//! Nothing here knows what an item is for. A battery powers a charger
+//! because of where it lies, which is the game's business, not this file's.
+
+use crate::rover::{GRAVITY, Rover};
+use crate::world::World;
+use glam::{Quat, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// Rail around the rover's lid rack: height and thickness, m.
+pub const RAIL_H: f32 = 0.06;
+pub const RAIL_T: f32 = 0.016;
+/// The rack starts this far behind the nose, leaving room for the arm.
+pub const RACK_FRONT: f32 = 0.13;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ItemKind {
+    /// A charger's storage pack: small, dense and worth not dropping.
+    Battery,
+    Parcel,
+    /// A light open fish tote.
+    Tote,
+}
+
+impl ItemKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ItemKind::Battery => "BATTERY",
+            ItemKind::Parcel => "PARCEL",
+            ItemKind::Tote => "TOTE",
+        }
+    }
+    /// Half size (x across, y up, z along) and mass in kg.
+    pub fn build(self) -> (Vec3, f32) {
+        match self {
+            ItemKind::Battery => (Vec3::new(0.08, 0.075, 0.13), 7.0),
+            ItemKind::Parcel => (Vec3::new(0.09, 0.06, 0.12), 1.6),
+            ItemKind::Tote => (Vec3::new(0.10, 0.07, 0.15), 0.9),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Item {
+    pub kind: ItemKind,
+    pub half: Vec3,
+    pub mass: f32,
+    pub pos: Vec3,
+    pub rot: Quat,
+    pub vel: Vec3,
+    pub ang: Vec3,
+    /// Where it belongs when nobody has moved it: position and facing.
+    pub home: (Vec3, Quat),
+    /// Lying still with nothing near: not worth simulating.
+    pub asleep: bool,
+    /// Seconds spent under water.
+    pub sunk: f32,
+    /// How far each corner's footing has been dragged from where it gripped.
+    stick: [Vec3; 8],
+    quiet: f32,
+    force: Vec3,
+    torque: Vec3,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ItemSave {
+    pub kind: ItemKind,
+    pub pos: [f32; 3],
+    pub rot: [f32; 4],
+    pub vel: [f32; 3],
+    pub ang: [f32; 3],
+}
+
+impl Item {
+    /// Set down on the ground at `(x, z)`, turned `yaw` clockwise.
+    pub fn on_ground(kind: ItemKind, world: &World, x: f32, z: f32, yaw: f32) -> Item {
+        let (half, _) = kind.build();
+        let n = world.normal(x, z);
+        let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-yaw);
+        let pos = Vec3::new(x, world.height(x, z), z) + n * (half.y + 0.002);
+        Item::at(kind, pos, rot)
+    }
+
+    pub fn at(kind: ItemKind, pos: Vec3, rot: Quat) -> Item {
+        let (half, mass) = kind.build();
+        Item {
+            kind,
+            half,
+            mass,
+            pos,
+            rot,
+            vel: Vec3::ZERO,
+            ang: Vec3::ZERO,
+            home: (pos, rot),
+            asleep: false,
+            sunk: 0.0,
+            stick: [Vec3::ZERO; 8],
+            quiet: 0.0,
+            force: Vec3::ZERO,
+            torque: Vec3::ZERO,
+        }
+    }
+
+    pub fn corner(&self, i: usize) -> Vec3 {
+        let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+        self.pos + self.rot * (self.half * Vec3::new(s(1), s(2), s(4)))
+    }
+    pub fn point_vel(&self, p: Vec3) -> Vec3 {
+        self.vel + self.ang.cross(p - self.pos)
+    }
+    /// Something pushes on the item at `p`.
+    pub fn shove(&mut self, p: Vec3, force: Vec3) {
+        self.force += force;
+        self.torque += (p - self.pos).cross(force);
+        self.wake();
+    }
+    pub fn twist(&mut self, torque: Vec3) {
+        self.torque += torque;
+    }
+    pub fn wake(&mut self) {
+        self.asleep = false;
+        self.quiet = 0.0;
+    }
+    /// Moment of inertia about each of its own axes.
+    pub fn inertia(&self) -> Vec3 {
+        let h = self.half;
+        let k = self.mass / 3.0;
+        Vec3::new(k * (h.y * h.y + h.z * h.z), k * (h.x * h.x + h.z * h.z), k * (h.x * h.x + h.y * h.y))
+    }
+    pub fn send_home(&mut self) {
+        (self.pos, self.rot) = self.home;
+        self.vel = Vec3::ZERO;
+        self.ang = Vec3::ZERO;
+        self.sunk = 0.0;
+        self.stick = [Vec3::ZERO; 8];
+        self.wake();
+    }
+
+    pub fn save(&self) -> ItemSave {
+        ItemSave {
+            kind: self.kind,
+            pos: self.pos.to_array(),
+            rot: self.rot.to_array(),
+            vel: self.vel.to_array(),
+            ang: self.ang.to_array(),
+        }
+    }
+    pub fn restore(&mut self, s: &ItemSave) {
+        let pos = Vec3::from(s.pos);
+        if !pos.is_finite() {
+            return;
+        }
+        self.pos = pos;
+        self.rot = Quat::from_array(s.rot).normalize();
+        self.vel = Vec3::from(s.vel);
+        self.ang = Vec3::from(s.ang);
+        self.stick = [Vec3::ZERO; 8];
+        self.wake();
+    }
+}
+
+/// A solid box, somewhere in the world.
+#[derive(Clone, Copy)]
+pub struct Solid {
+    pub centre: Vec3,
+    pub rot: Quat,
+    pub half: Vec3,
+    /// A thin rail: which of its own axes is the thin one. A rail pushes
+    /// things back to the side they came from, so nothing tunnels through.
+    pub rail: Option<usize>,
+}
+
+impl Solid {
+    /// If `p` (a ball of `radius`) is inside: the way out and how deep.
+    /// `from` is where the thing `p` belongs to has its centre.
+    pub fn hit(&self, p: Vec3, radius: f32, from: Vec3) -> Option<(Vec3, f32)> {
+        let inv = self.rot.inverse();
+        let q = inv * (p - self.centre);
+        let room = self.half + Vec3::splat(radius) - q.abs();
+        if room.min_element() <= 0.0 {
+            return None;
+        }
+        if let Some(axis) = self.rail {
+            if room.y < 0.01 && q.y > 0.0 {
+                return Some((self.rot * Vec3::Y, room.y));
+            }
+            let side = (inv * (from - self.centre))[axis].signum();
+            let mut n = Vec3::ZERO;
+            n[axis] = side;
+            return Some((self.rot * n, (self.half[axis] + radius - side * q[axis]).min(self.half[axis] * 2.0)));
+        }
+        let axis = if room.x < room.y && room.x < room.z {
+            0
+        } else if room.y < room.z {
+            1
+        } else {
+            2
+        };
+        let mut n = Vec3::ZERO;
+        n[axis] = q[axis].signum();
+        Some((self.rot * n, room[axis]))
+    }
+}
+
+/// The parts of the rover a loose thing can rest on or bump into: the
+/// cooler itself, the arm's pedestal and the rails of the lid rack.
+pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
+    let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
+    let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
+    let top = o.y + h.y;
+    // The rails are rooted in the lid, so a corner resting on the lid
+    // cannot slip under them.
+    let root = 0.03;
+    let y = top + (RAIL_H - root) * 0.5;
+    let (t, rh) = (RAIL_T * 0.5, (RAIL_H + root) * 0.5);
+    let front = -h.z + RACK_FRONT;
+    let mid = (front + h.z) * 0.5;
+    let len = (h.z - front) * 0.5;
+    [
+        solid(o, h, None),
+        solid(Vec3::new(o.x, top + 0.03, -h.z + 0.06), Vec3::new(0.05, 0.03, 0.05), None),
+        solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
+        solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
+        solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
+        solid(Vec3::new(o.x, y, h.z - t), Vec3::new(h.x, rh, t), Some(2)),
+    ]
+}
+
+/// Centre of the lid rack's floor, in the world.
+pub fn rack_centre(rover: &Rover) -> Vec3 {
+    let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
+    rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (RACK_FRONT) * 0.5)
+}
+
+/// The points of the rover that can knock into a loose thing: body corners,
+/// the middle of each bumper, and the wheels.
+fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
+    let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
+    let mut out = [(Vec3::ZERO, 0.0); 30];
+    // The top edge of the rack's rails: what a box leans on when it slides.
+    let top = o.y + h.y + RAIL_H;
+    let front = -h.z + RACK_FRONT;
+    for k in 0..5 {
+        let z = front + (h.z - front) * (k as f32 + 0.5) / 5.0;
+        out[14 + k] = (Vec3::new(o.x - h.x + RAIL_T, top, z), 0.0);
+        out[19 + k] = (Vec3::new(o.x + h.x - RAIL_T, top, z), 0.0);
+    }
+    for k in 0..3 {
+        let x = o.x + h.x * (k as f32 - 1.0) * 0.6;
+        out[24 + k] = (Vec3::new(x, top, front + RAIL_T), 0.0);
+        out[27 + k] = (Vec3::new(x, top, h.z - RAIL_T), 0.0);
+    }
+    for (i, slot) in out.iter_mut().take(8).enumerate() {
+        let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+        *slot = (o + h * Vec3::new(s(1), s(2), s(4)), 0.0);
+    }
+    out[8] = (o + Vec3::new(0.0, -h.y, -h.z), 0.0);
+    out[9] = (o + Vec3::new(0.0, -h.y, h.z), 0.0);
+    for i in 0..4 {
+        out[10 + i] = (
+            rover.spec.wheels[i].attach - Vec3::Y * (rover.spec.strut - rover.wheels[i].compression),
+            // Nearer a tyre's width than its height: a wheel is a disc.
+            rover.spec.wheel_radius * 0.75,
+        );
+    }
+    out
+}
+
+/// One contact: push `load` along `n`, and rub against the sliding.
+/// Returns the force on the thing at the point.
+fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap: f32, stick: Option<(&mut Vec3, f32, f32)>) -> Vec3 {
+    let vn = rel.dot(n);
+    let load = (k * depth - c * vn).clamp(0.0, cap);
+    let vt = rel - n * vn;
+    let rub = match stick {
+        Some((anchor, kt, dt)) => {
+            // Footing that holds like a spring until friction lets go.
+            *anchor += vt * dt;
+            *anchor -= n * anchor.dot(n);
+            let mut f = -(*anchor * kt + vt * (kt * 0.012));
+            let limit = mu * load;
+            let len = f.length();
+            if len > limit {
+                f *= limit * 0.9 / len.max(1e-6);
+                *anchor = -f / kt;
+            }
+            f
+        }
+        None => -vt * (mu * load / vt.length().max(0.08)),
+    };
+    n * load + rub
+}
+
+/// Work out every force between the loose things, the ground, what stands
+/// on it and the rover. Forces on the rover are handed to the rover.
+pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
+    let solids = rover_solids(rover);
+    let points = rover_points(rover);
+    let reach = rover.spec.body_half.length() + 0.35;
+    for i in 0..items.len() {
+        let near_rover = items[i].pos.distance(rover.pos) < reach + items[i].half.length();
+        if near_rover {
+            items[i].wake();
+        }
+        if items[i].asleep {
+            continue;
+        }
+        let it = items[i].clone();
+        let (k, c) = (it.mass * 2000.0, it.mass * 34.0);
+        let cap = it.mass * GRAVITY * 20.0;
+        let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
+        let mut torque = Vec3::ZERO;
+        let mut stick = it.stick;
+        let volume = it.half.x * it.half.y * it.half.z * 8.0;
+        for (ci, anchor) in stick.iter_mut().enumerate() {
+            let p = it.corner(ci);
+            let v = it.point_vel(p);
+            let mut gripped = false;
+            let mut add = |f: Vec3| {
+                force += f;
+                torque += (p - it.pos).cross(f);
+            };
+            // The ground.
+            let ground = world.ground(p.x, p.z);
+            let depth = ground.height - p.y;
+            if depth > 0.0 {
+                let n = world.normal(p.x, p.z);
+                add(press(k, c, ground.surface.grip().min(0.7), depth, n, v, cap, Some((&mut *anchor, it.mass * 1500.0, dt))));
+                gripped = true;
+            }
+            if let Some(level) = ground.water {
+                let under = ((level - p.y) / (it.half.y * 2.0)).clamp(0.0, 1.0);
+                // Sealed boxes float a little; a battery does not.
+                let float = if it.kind == ItemKind::Battery { 0.25 } else { 1.1 };
+                add(Vec3::Y * (1000.0 * GRAVITY * volume * float / 8.0 * under).min(it.mass * GRAVITY * float.max(1.0) / 4.0) - v * (it.mass * 1.2 * under));
+            }
+            // Houses, posts and crates.
+            for ob in world.obstacles_near(p.x, p.z) {
+                let solid = Solid { centre: ob.centre, rot: Quat::from_rotation_y(ob.yaw), half: ob.half, rail: None };
+                if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
+                    add(press(k * 2.0, c * 1.4, 0.5, depth, n, v, cap, None));
+                }
+            }
+            // The rover: its lid, its sides, the rails of its rack.
+            if near_rover {
+                for solid in &solids {
+                    if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
+                        let rel = v - rover.point_vel(p);
+                        let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0, dt)) };
+                        gripped |= hold.is_some();
+                        let f = press(k * 2.0, c, 0.6, depth, n, rel, cap, hold);
+                        add(f);
+                        rover.shove(p, -f);
+                    }
+                }
+            }
+            if !gripped {
+                *anchor = Vec3::ZERO;
+            }
+        }
+        // The rover's corners and wheels against this thing.
+        if near_rover {
+            let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
+            for (local, radius) in points {
+                let p = rover.pos + rover.rot * local;
+                if let Some((n, depth)) = me.hit(p, radius, rover.pos) {
+                    // `n` points out of the item: the rover is pushed that way.
+                    let rel = rover.point_vel(p) - it.point_vel(p);
+                    let f = press(k * 2.0, c, 0.5, depth, n, rel, cap, None);
+                    rover.shove(p, f);
+                    force -= f;
+                    torque -= (p - it.pos).cross(f);
+                }
+            }
+        }
+        let item = &mut items[i];
+        item.stick = stick;
+        item.force += force;
+        item.torque += torque;
+    }
+    // Thing against thing: each one's corners in the other.
+    for a in 0..items.len() {
+        for b in 0..items.len() {
+            if a == b || (items[a].asleep && items[b].asleep) {
+                continue;
+            }
+            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
+                continue;
+            }
+            let (ia, ib) = (items[a].clone(), items[b].clone());
+            let other = Solid { centre: ib.pos, rot: ib.rot, half: ib.half, rail: None };
+            let m = ia.mass.min(ib.mass);
+            for ci in 0..8 {
+                let p = ia.corner(ci);
+                if let Some((n, depth)) = other.hit(p, 0.0, ia.pos) {
+                    let rel = ia.point_vel(p) - ib.point_vel(p);
+                    let f = press(m * 2000.0, m * 34.0, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
+                    items[a].shove(p, f);
+                    items[b].shove(p, -f);
+                }
+            }
+        }
+    }
+}
+
+/// Move every loose thing on by one step under the forces gathered on it.
+pub fn integrate(items: &mut [Item], dt: f32) {
+    for it in items.iter_mut() {
+        if it.asleep {
+            it.force = Vec3::ZERO;
+            it.torque = Vec3::ZERO;
+            continue;
+        }
+        it.force -= it.vel * it.vel.length() * 0.02;
+        it.vel += it.force / it.mass * dt;
+        let m = glam::Mat3::from_quat(it.rot);
+        let inertia = m * glam::Mat3::from_diagonal(it.inertia()) * m.transpose();
+        it.ang += inertia.inverse() * (it.torque - it.ang.cross(inertia * it.ang)) * dt;
+        it.ang *= 1.0 - 0.6 * dt;
+        it.ang = it.ang.clamp_length_max(40.0);
+        it.pos += it.vel * dt;
+        let spin = it.ang.length();
+        if spin > 1e-6 {
+            it.rot = (Quat::from_axis_angle(it.ang / spin, spin * dt) * it.rot).normalize();
+        }
+        it.force = Vec3::ZERO;
+        it.torque = Vec3::ZERO;
+        if it.vel.length() < 0.03 && it.ang.length() < 0.08 {
+            it.quiet += dt;
+            if it.quiet > 1.5 {
+                it.asleep = true;
+                it.vel = Vec3::ZERO;
+                it.ang = Vec3::ZERO;
+            }
+        } else {
+            it.quiet = 0.0;
+        }
+    }
+}

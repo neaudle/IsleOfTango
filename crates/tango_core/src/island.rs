@@ -9,6 +9,7 @@
 //! bay. East, across the strait, is the low green island. It has ground to
 //! stand on but no road or ferry yet.
 
+use crate::cargo::{Item, ItemKind};
 use crate::world::{Bump, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Surface, World};
 use glam::{Vec2, Vec3};
 
@@ -17,6 +18,10 @@ pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
 /// Heading the rover faces at the start, radians clockwise from north.
 pub const START_HEADING: f32 = 2.6;
 pub const JETTY: &str = "Saltgrass Jetty";
+/// The empty battery cradle beside the jetty's charger post, and how close
+/// to its middle a battery has to lie to make contact.
+pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
+pub const CRADLE_REACH: f32 = 0.26;
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
@@ -308,4 +313,15 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     stand(Look::Cairn, 2856.0, 1644.0, Vec3::new(0.5, 0.6, 0.5), 0.4, 0);
     stand(Look::Bunker, 2872.0, 1672.0, Vec3::new(3.0, 1.1, 2.2), 0.9, 0);
     out
+}
+
+/// The loose things the island starts with, each where somebody left it.
+pub fn stock(world: &World) -> Vec<Item> {
+    vec![
+        // The jetty charger's battery, waiting in the depot yard for a lift.
+        Item::on_ground(ItemKind::Battery, world, 2596.4, 2373.9, 0.4),
+        Item::on_ground(ItemKind::Parcel, world, 2590.9, 2375.4, 1.2),
+        Item::on_ground(ItemKind::Parcel, world, 2591.1, 2373.2, 0.2),
+        Item::on_ground(ItemKind::Tote, world, 2641.4, 2562.5, 2.0),
+    ]
 }

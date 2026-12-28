@@ -35,8 +35,21 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
     child
 }
 
+/// The arm's turntable: it swings about the rover's up axis.
 #[derive(Component)]
-pub struct CargoStrap;
+pub struct ArmSwing;
+/// The boom: it tips up and down at the shoulder.
+#[derive(Component)]
+pub struct ArmBoom;
+/// The sliding inner section of the boom.
+#[derive(Component)]
+pub struct ArmSlide;
+/// The wrist keeps the claw hanging straight down.
+#[derive(Component)]
+pub struct ArmWrist;
+/// One finger of the claw: -1 left, 1 right.
+#[derive(Component)]
+pub struct ArmFinger(f32);
 
 pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
@@ -61,22 +74,69 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
     part(&mut commands, &mut meshes, root, block(h.x * 2.0, h.y * 2.0 - lid, h.z * 2.0), &teal, at(0.0, -lid * 0.5, 0.0));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.02, lid, h.z * 2.0 + 0.02), &cream, at(0.0, h.y - lid * 0.5, 0.0));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.006, 0.012, h.z * 2.0 + 0.006), &steel, at(0.0, h.y - lid, 0.0));
-    // Cinch the lid shut over a heavy load.
-    let webbing = paint(&mut materials, 0xeb792a, 0.85, 0.0);
-    for z in [-0.17, 0.17] {
-        let strap = commands.spawn((CargoStrap, Visibility::Hidden, at(0.0, 0.0, z), ChildOf(root))).id();
-        part(&mut commands, &mut meshes, strap, block(0.432, 0.012, 0.04), &webbing, Transform::from_xyz(0.0, h.y + 0.006, 0.0));
-        for x in [-0.211, 0.211] {
-            part(&mut commands, &mut meshes, strap, block(0.01, 0.34, 0.04), &webbing, Transform::from_xyz(x, 0.01, 0.0));
-        }
-        part(&mut commands, &mut meshes, strap, block(0.07, 0.022, 0.055), &steel, Transform::from_xyz(0.11, h.y + 0.015, 0.0));
-    }
-    // Carry handle folded over the lid.
-    part(&mut commands, &mut meshes, root, block(h.x * 1.7, 0.022, 0.03), &steel, at(0.0, h.y + 0.05, 0.02));
+    // Moulded side grips.
     for sx in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(0.022, 0.06, 0.03), &steel, at(sx * h.x * 0.85, h.y + 0.025, 0.02));
-        // Moulded side grips.
         part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &teal_worn, at(sx * (h.x + 0.008), 0.02, 0.0));
+    }
+    // The lid rack: a low welded rail that keeps a load from sliding off.
+    {
+        use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
+        let front = -h.z + RACK_FRONT;
+        let (mid, len) = ((front + h.z) * 0.5, h.z - front);
+        let bar = 0.012;
+        for sx in [-1.0, 1.0] {
+            part(&mut commands, &mut meshes, root, block(bar, bar, len), &steel, at(sx * (h.x - RAIL_T * 0.5), h.y + RAIL_H - bar * 0.5, mid));
+            for z in [front + RAIL_T * 0.5, mid, h.z - RAIL_T * 0.5] {
+                part(&mut commands, &mut meshes, root, block(bar, RAIL_H, bar), &steel, at(sx * (h.x - RAIL_T * 0.5), h.y + RAIL_H * 0.5, z));
+            }
+        }
+        for z in [front + RAIL_T * 0.5, h.z - RAIL_T * 0.5] {
+            part(&mut commands, &mut meshes, root, block(h.x * 2.0, bar, bar), &steel, at(0.0, h.y + RAIL_H - bar * 0.5, z));
+            part(&mut commands, &mut meshes, root, block(bar, RAIL_H, bar), &steel, at(0.0, h.y + RAIL_H * 0.5, z));
+        }
+        // A worn rubber mat on the rack floor.
+        part(&mut commands, &mut meshes, root, block(h.x * 2.0 - 0.05, 0.004, len - 0.04), &rubber, at(0.0, h.y + 0.002, mid));
+    }
+    // The arm: a pedestal on the nose, a telescoping boom and a claw.
+    {
+        let arm = &play.game.arm.spec;
+        let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
+        let base = arm.base;
+        part(&mut commands, &mut meshes, root, block(0.10, 0.06, 0.10), &olive, Transform::from_xyz(base.x, base.y - 0.06, base.z));
+        let swing = commands.spawn((ArmSwing, Transform::from_translation(base), Visibility::Visible)).id();
+        commands.entity(root).add_child(swing);
+        part(&mut commands, &mut meshes, swing, Mesh::from(Cylinder::new(0.045, 0.03)), &steel, Transform::from_xyz(0.0, -0.02, 0.0));
+        for sx in [-1.0, 1.0] {
+            part(&mut commands, &mut meshes, swing, block(0.008, 0.05, 0.04), &steel, Transform::from_xyz(sx * 0.024, 0.0, 0.0));
+        }
+        let boom = commands.spawn((ArmBoom, Transform::IDENTITY, Visibility::Visible)).id();
+        commands.entity(swing).add_child(boom);
+        part(&mut commands, &mut meshes, boom, block(0.036, 0.036, arm.min_len - 0.02), &yellow, Transform::from_xyz(0.0, 0.0, -(arm.min_len - 0.02) * 0.5));
+        part(&mut commands, &mut meshes, boom, block(0.04, 0.04, 0.012), &steel, Transform::from_xyz(0.0, 0.0, -(arm.min_len - 0.02)));
+        let slide = commands
+            .spawn((ArmSlide, Mesh3d(meshes.add(block(0.022, 0.022, 1.0))), MeshMaterial3d(tape.clone()), Transform::IDENTITY))
+            .id();
+        commands.entity(boom).add_child(slide);
+        let wrist = commands.spawn((ArmWrist, Transform::IDENTITY, Visibility::Visible)).id();
+        commands.entity(boom).add_child(wrist);
+        let drop = arm.drop;
+        part(&mut commands, &mut meshes, wrist, Mesh::from(Sphere::new(0.018)), &steel, Transform::IDENTITY);
+        // The palm sits 7 cm above the grip, the fingers reach 3 cm below it.
+        let palm = drop - 0.07;
+        part(&mut commands, &mut meshes, wrist, block(0.012, palm, 0.012), &steel, Transform::from_xyz(0.0, -palm * 0.5, 0.0));
+        part(&mut commands, &mut meshes, wrist, block(arm.jaw + 0.03, 0.014, 0.034), &yellow, Transform::from_xyz(0.0, -palm, 0.0));
+        for side in [-1.0, 1.0] {
+            let finger = commands
+                .spawn((
+                    ArmFinger(side),
+                    Mesh3d(meshes.add(block(0.012, 0.10, 0.03))),
+                    MeshMaterial3d(steel.clone()),
+                    Transform::from_xyz(side * arm.jaw * 0.5, -palm - 0.05, 0.0),
+                ))
+                .id();
+            commands.entity(wrist).add_child(finger);
+            part(&mut commands, &mut meshes, finger, block(0.005, 0.03, 0.032), &rubber, Transform::from_xyz(-side * 0.008, -0.03, 0.0));
+        }
     }
     // Years of use: a taped corner, a faded panel, a sticker somebody chose.
     part(&mut commands, &mut meshes, root, block(0.09, 0.012, 0.12), &tape, at(h.x - 0.05, h.y + 0.004, h.z - 0.07).with_rotation(Quat::from_rotation_y(0.3)));
@@ -201,18 +261,32 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
 pub fn sync(
     play: Res<crate::Play>,
     time: Res<Time>,
-    mut straps: Query<&mut Visibility, With<CargoStrap>>,
     mut body: Single<&mut Transform, With<RoverBody>>,
     mut wheels: Query<(&WheelView, &mut Transform), Without<RoverBody>>,
     mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>)>,
+    mut arm: Query<
+        (&mut Transform, Has<ArmSwing>, Has<ArmBoom>, Has<ArmSlide>, Has<ArmWrist>, Option<&ArmFinger>),
+        (Or<(With<ArmSwing>, With<ArmBoom>, With<ArmSlide>, With<ArmWrist>, With<ArmFinger>)>, Without<RoverBody>, Without<WheelView>, Without<Whip>),
+    >,
 ) {
     let rover = &play.game.rover;
-    for mut strap in &mut straps {
-        *strap = if play.game.jetty_battery() == tango_core::game::JettyBattery::OnBoard {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        };
+    let a = &play.game.arm;
+    for (mut t, swing, boom, slide, wrist, finger) in &mut arm {
+        if swing {
+            t.rotation = Quat::from_rotation_y(-a.swing);
+        } else if boom {
+            t.rotation = Quat::from_rotation_x(a.elev);
+        } else if slide {
+            // From inside the outer tube to the wrist.
+            let from = a.spec.min_len * 0.4;
+            t.translation = Vec3::new(0.0, 0.0, -(from + a.len) * 0.5);
+            t.scale = Vec3::new(1.0, 1.0, (a.len - from).max(0.01));
+        } else if wrist {
+            t.translation = Vec3::new(0.0, 0.0, -a.len);
+            t.rotation = Quat::from_rotation_x(-a.elev);
+        } else if let Some(finger) = finger {
+            t.translation.x = finger.0 * (a.gap * 0.5 + 0.006);
+        }
     }
     body.translation = rover.pos;
     body.rotation = rover.rot;

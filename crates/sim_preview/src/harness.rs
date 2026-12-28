@@ -185,8 +185,17 @@ fn state(play: &Play) -> Value {
         "battery": r.charge(),
         "power_w": r.power_w,
         "odometer_m": r.odometer,
-        "jetty_battery": play.game.jetty_battery(),
-        "mass_kg": r.spec.mass,
+        "jetty_powered": play.game.jetty_powered(),
+        "arm": {
+            "swing_deg": play.game.arm.swing.to_degrees(), "lift_deg": play.game.arm.elev.to_degrees(), "boom_m": play.game.arm.len,
+            "claw": play.game.arm.grip(r).to_array(), "closed": play.game.arm.closed,
+            "holding": play.game.arm.held.and_then(|h| play.game.items.get(h.item)).map(|it| it.kind.name()),
+            "strain": play.game.arm.strain, "pressing": play.game.arm.pressing,
+        },
+        "cargo": play.game.items.iter().enumerate().map(|(i, it)| json!({
+            "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": play.game.aboard(i),
+            "reach": play.game.arm.solve(r, it.pos).map(|s| s.2),
+        })).collect::<Vec<_>>(),
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
@@ -198,7 +207,7 @@ fn summary(play: &Play, did: &str) -> String {
     let r = &play.game.rover;
     let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
     format!(
-        "{did} {}. Rover at {:.0},{:.0} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%. {} logged.",
+        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%. {} logged.",
         crate::hud::clock_text(play),
         r.pos.x,
         r.pos.z,
@@ -220,20 +229,58 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
     let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
     match words.first().map(|w| w.to_lowercase()).as_deref() {
-        Some("stop") | Some("release") => {
+        Some("stop") => {
             play.held = Controls::default();
+            play.reach = None;
             play.driver = None;
             Ok(("Controls released.".into(), 0.3))
         }
-        Some("transfer") => {
-            if !play.transfer() {
-                return Err("Park at the battery pickup or drop-off first.".into());
+        Some("arm") => {
+            let (swing, lift) = (number(1).ok_or("arm needs SWING LIFT in degrees")?, number(2).ok_or("arm needs SWING LIFT in degrees")?);
+            play.reach = None;
+            play.game.arm.aim(swing.to_radians(), lift.to_radians());
+            Ok((format!("Arm aimed {swing:.0} deg round, {lift:.0} deg up."), 1.5))
+        }
+        Some("boom") => {
+            play.reach = None;
+            play.held.reach = number(1).ok_or("boom needs a number from -1 (in) to 1 (out)")?.clamp(-1.0, 1.0);
+            Ok((format!("Boom control held at {}.", play.held.reach), 0.2))
+        }
+        Some("reach") => {
+            let r = &play.game.rover;
+            let target = match (number(1), number(2), number(3)) {
+                (Some(x), Some(y), Some(z)) => Vec3::new(x, y, z),
+                _ => match rest.to_lowercase().as_str() {
+                    "rack" => tango_core::cargo::rack_centre(r) + r.up() * 0.13,
+                    "cradle" => {
+                        let c = tango_core::island::JETTY_CRADLE;
+                        Vec3::new(c.x, play.game.world.height(c.x, c.y) + 0.11, c.y)
+                    }
+                    name => {
+                        let near = |it: &&tango_core::cargo::Item| (it.pos.distance(r.pos) * 1000.0) as i32;
+                        play.game.items.iter().filter(|it| it.kind.name().to_lowercase() == name).min_by_key(near).map(|it| it.pos).ok_or("reach takes rack, cradle, a kind of cargo or X Y Z")?
+                    }
+                },
+            };
+            if play.game.arm.solve(r, target).is_none() {
+                return Err(format!("That is out of the arm's reach from here ({:.2} m from the rover).", target.distance(r.pos)));
             }
-            Ok(("Battery transferred.".into(), 0.5))
+            play.held.reach = 0.0;
+            play.reach = Some(target);
+            Ok(("Working the claw over there.".into(), 3.0))
+        }
+        Some("grip") => {
+            let took = play.game.claw_close().map(|i| play.game.items[i].kind.name());
+            Ok((format!("Claw closed on {}.", took.unwrap_or("nothing")), 0.6))
+        }
+        Some("release") => {
+            let dropped = play.game.claw_open().map(|i| play.game.items[i].kind.name());
+            Ok((format!("Claw opened, letting go of {}.", dropped.unwrap_or("nothing")), 1.0))
         }
         Some("throttle") => {
             play.driver = None;
             play.held.throttle = number(1).ok_or("throttle needs a number from -1 to 1")?.clamp(-1.0, 1.0);
+            play.held.handbrake = false;
             Ok((format!("Throttle held at {}.", play.held.throttle), 0.2))
         }
         Some("steer") => {
@@ -285,6 +332,12 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.driver = None;
             play.game.place_rover(Vec2::new(x, z), number(3).unwrap_or(0.0).to_radians());
             Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+        }
+        Some("creep") => {
+            let (x, z) = (number(1).ok_or("creep needs X Z")?, number(2).ok_or("creep needs X Z")?);
+            play.held = Controls::default();
+            play.driver = Some(Driver::creep(Vec2::new(x, z)));
+            Ok((format!("The stand-in driver is creeping straight to {x:.1},{z:.1}."), 0.3))
         }
         Some("drive") => {
             let target = match (number(1), number(2)) {
