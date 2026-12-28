@@ -680,7 +680,7 @@ pub struct Agent {
     /// A repair they agreed to do for someone else.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repair_job: Option<RepairJob>,
-    /// Personal currency earned from completed work and spent in peer sales.
+    /// Personal currency earned from completed work and spent on purchases.
     #[serde(default)]
     pub money: u64,
     /// An Icon's last call at a household's door (`neighbourly.rs`): the

@@ -267,7 +267,6 @@ impl Sim {
             self.start(i, Wait, room, 5);
             return;
         }
-        self.peer_sale(i, j);
         assert!(self.s.clock.queue.remove(&(until, j)));
         self.s.stats.interrupted += 1;
         self.s.stats.social += 1;
@@ -526,6 +525,42 @@ impl Sim {
                 intent,
                 [reactions[0].2, reactions[1].2],
             );
+        }
+    }
+}
+
+#[test]
+fn accepting_a_conversation_keeps_packed_meals_and_money_with_their_owners() {
+    for swap in [false, true] {
+        let mut sim = Sim::new(42, VILLAGE);
+        let mut meals = sim.s.data.items.iter().enumerate()
+            .filter(|(_, item)| item.category == "meal" && item.stack >= 2)
+            .map(|(id, _)| id);
+        let (a, b) = (meals.next().unwrap(), meals.next().unwrap());
+        let room = sim.get(1).room;
+        for i in [0, 1] {
+            let person = sim.edit(i);
+            person.room = room;
+            person.money = 5;
+            for slot in &mut person.inventory {
+                slot.count = 0;
+            }
+        }
+        sim.edit(0).inventory[a].count = 2;
+        if swap {
+            sim.edit(1).inventory[b].count = 2;
+        }
+        sim.s.clock.now = 1440;
+        sim.start(1, Personal, room, 90);
+        sim.s.clock.now += 15;
+        sim.edit(1).mood = 100;
+        sim.talk(0, 1);
+        assert_eq!(sim.s.stats.social, 1);
+        for i in [0, 1] {
+            let person = sim.get(i);
+            assert_eq!(person.money, 5);
+            assert_eq!(person.inventory[a].count, if i == 0 { 2 } else { 0 });
+            assert_eq!(person.inventory[b].count, if i == 1 && swap { 2 } else { 0 });
         }
     }
 }
