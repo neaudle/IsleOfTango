@@ -111,7 +111,8 @@ fn the_rover_card_keeps_count_of_its_mishaps() {
     assert!(card.about.iter().any(|l| l.contains("over on its side once") && l.contains("set upright by a neighbour once")), "{:?}", card.about);
     // Newest first, each with its hour.
     assert!(card.past[0].0.starts_with("DAY 3 "), "{:?}", card.past[0]);
-    assert!(card.past[0].1.contains("Maro set you back"), "{:?}", card.past);
+    let line = |what: &str| card.past.iter().position(|l| l.1.contains(what)).unwrap();
+    assert!(line("Maro set you back") < line("You went over"), "{:?}", card.past);
     // And it is on his card too.
     assert!(told(&inspect::card(&game, Subject::Person(maro)), "set you back on your wheels"));
 }

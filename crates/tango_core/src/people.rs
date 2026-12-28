@@ -23,6 +23,9 @@ use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
+mod young;
+pub use young::{BLOCK, lens};
+
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Act {
@@ -148,6 +151,14 @@ pub enum Doing {
     ToPush,
     /// Both hands on the end of it, leaning in: seconds since they set them there.
     Pushing(f32),
+    /// A child running over to a parked rover to see what it is looking at.
+    ToPeer,
+    /// Down in front of its lens, pulling faces at it: seconds there.
+    Peering(f32),
+    /// It moved. Away, fast: seconds since it did.
+    Scattering(f32),
+    /// Running along beside a rover that is going somewhere: seconds at it.
+    Racing(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -312,6 +323,16 @@ pub struct Resident {
     pushed_from: Vec2,
     /// Seconds the driver has left them leaning on a machine that is not trying.
     slack: f32,
+    /// A child: small, quick, and not able to leave a rover alone (see `young`).
+    pub young: bool,
+    /// How much faster than a walk their feet are going: 1 is a walk.
+    hurry: f32,
+    /// Seconds before a rover is interesting again.
+    keen: f32,
+    /// Seconds a rover has stood parked where they can see it.
+    parked: f32,
+    /// Metres run beside it this time.
+    raced: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -444,12 +465,23 @@ impl Resident {
             push_way: 1.0,
             pushed_from: Vec2::ZERO,
             slack: 0.0,
+            young: false,
+            hurry: 1.0,
+            keen: 0.0,
+            parked: 0.0,
+            raced: 0.0,
         }
     }
 
     /// Somebody who stays at their work whatever the sky does.
     pub fn hardy(mut self) -> Resident {
         self.hardy = true;
+        self
+    }
+
+    /// A child, out of lessons and looking for something to do.
+    pub fn young(mut self) -> Resident {
+        self.young = true;
         self
     }
 
@@ -573,6 +605,11 @@ impl Resident {
         !errand.find || errand.who == me || errand.sender == Some(me) || self.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if passes(spots)))
     }
 
+    /// Seconds they have been down in front of a rover's lens, if they are.
+    pub fn peering(&self) -> Option<f32> {
+        if let Doing::Peering(t) = self.doing { Some(t) } else { None }
+    }
+
     /// How far the pointing arm is up while they answer, 0 to 1.
     pub fn arm_out(&self) -> f32 {
         match (self.doing, self.point) {
@@ -588,7 +625,7 @@ impl Resident {
 
     /// The walking pace of somebody this size, m/s.
     fn pace(&self) -> f32 {
-        0.66 * self.build.height
+        0.66 * self.build.height * self.hurry
     }
 
     fn radius(&self) -> f32 {
@@ -643,7 +680,7 @@ impl Resident {
         let off = self.turn(heading_to(gap), dt);
         // Slow for a sharp turn and for the last step.
         let want = self.pace() * (1.0 - 0.85 * (off.abs() / 1.1).min(1.0)) * (d / 0.6 + 0.2).min(1.0);
-        self.speed += (want - self.speed).clamp(-5.0 * dt, 2.5 * dt);
+        self.speed += (want - self.speed).clamp(-5.0 * dt, 2.5 * self.hurry * dt);
         self.shift(world, dir(self.heading) * self.speed * dt);
         // Something solid is in the way: work round it, one side then the other.
         let made = d - (to - self.at()).length();
@@ -852,7 +889,7 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool
 fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) -> bool {
     let rover_at = rover.pos.xz();
     let v = rover.vel.xz();
-    if v.length() > 0.8 && p.free() {
+    if v.length() > 0.8 && (p.free() || young::afoot(p)) {
         let rel = p.at() - rover_at;
         let t = (rel.dot(v) / v.length_squared()).clamp(0.0, 1.2);
         let miss = rel - v * t;
@@ -1049,7 +1086,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 // Running flat, and it shows. Whoever has a wound pack
                 // brings it over; anybody else knows where the nearest post is.
                 (Sign::Low, _) if a.rover.flooded => Some(Answer::Shrug),
-                (Sign::Low, _) if a.rover.charge() < LOW && p.free() && p.cranked != Some(today) && !charging => {
+                (Sign::Low, _) if a.rover.charge() < LOW && p.free() && !p.young && p.cranked != Some(today) && !charging => {
                     charging = true;
                     Some(Answer::Charge)
                 }
@@ -1111,8 +1148,16 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         let mut crouch = 0.0;
         p.reach = None;
+        // A child's ordinary way of getting about is half a skip.
+        p.hurry = if p.young { 1.4 } else { 1.0 };
+        if p.young {
+            young::notice(p, &a, sore.is_some() || coming || gift.is_some(), dt);
+        }
         match p.doing {
             Doing::Indoors | Doing::Rowing => {}
+            Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => {
+                crouch = young::step(p, i, &mut a, dt, events);
+            }
             Doing::Walking => {
                 let want = p.wanted(minute, stage, task);
                 if p.target != Some(want) {

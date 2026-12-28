@@ -29,6 +29,11 @@ pub struct MudSkin;
 pub struct ScuffRoot;
 #[derive(Component)]
 pub struct Token(Keepsake);
+/// The loose black disc in a googly eye, which goes wherever down is.
+#[derive(Component)]
+pub struct Pupil;
+/// How far the pupil can roll from the middle of its dome, m.
+const ROLL: f32 = 0.017;
 
 #[derive(Resource)]
 pub struct WearLook {
@@ -121,7 +126,7 @@ pub fn install(
     // The keepsakes, each where the hand that gave it reached.
     let token = |commands: &mut Commands, k: Keepsake, parent: Entity, at: Vec3| commands.spawn((ChildOf(parent), Token(k), Transform::from_translation(at), Visibility::Hidden)).id();
     let mut piece = |commands: &mut Commands, parent: Entity, mesh: Mesh, material: &Handle<StandardMaterial>, at: Transform| {
-        commands.spawn((ChildOf(parent), Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at));
+        commands.spawn((ChildOf(parent), Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at)).id()
     };
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     let cord = paint(materials, 0x2b2622, 0.9);
@@ -168,6 +173,18 @@ pub fn install(
                     piece(commands, t, Sphere::new(r).into(), &wool, Transform::from_xyz(x, y, z));
                 }
             }
+            Keepsake::GooglyEye => {
+                // A white dome a good deal bigger than the lens beside it,
+                // stuck on a little crooked, with a pupil loose inside.
+                let white = paint(materials, 0xf6f4ec, 0.25);
+                let black = paint(materials, 0x0c0c0d, 0.3);
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, -0.004));
+                let flat = Quat::from_rotation_x(FRAC_PI_2);
+                piece(commands, t, Cylinder::new(0.04, 0.006).into(), &black, Transform::from_rotation(flat));
+                piece(commands, t, Sphere::new(0.037).into(), &white, Transform::from_xyz(0.0, 0.0, -0.004).with_scale(Vec3::new(1.0, 1.0, 0.3)));
+                let pupil = piece(commands, t, Cylinder::new(0.018, 0.004).into(), &black, Transform::from_xyz(0.0, -ROLL, -0.015).with_rotation(flat));
+                commands.entity(pupil).insert(Pupil);
+            }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);
                 // On the tub, above the tray it stands in.
@@ -191,7 +208,34 @@ fn towards(from: u32, to: [f32; 3], k: f32) -> Color {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, sync.in_set(crate::Stage::Show));
+    app.add_systems(Update, (sync, roll).in_set(crate::Stage::Show));
+}
+
+/// The pupil of a googly eye lies wherever down is for the rover just now,
+/// and is thrown about by every bump on the way.
+fn roll(play: Res<crate::Play>, time: Res<Time>, mut pupils: Query<&mut Transform, With<Pupil>>, mut at: Local<(Vec2, Vec2, Vec3)>) {
+    if pupils.is_empty() || !play.game.wear.has(Keepsake::GooglyEye) {
+        return;
+    }
+    let dt = if play.paused || play.waiting { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.05) };
+    let rover = &play.game.rover;
+    // What the eye feels, in its own frame: gravity, less however the nose is being thrown.
+    let (place, speed, last) = &mut *at;
+    let accel = if dt > 0.0 { (rover.vel - *last) / dt } else { Vec3::ZERO };
+    *last = rover.vel;
+    let felt = rover.rot.inverse() * (Vec3::NEG_Y * 9.8 - accel.clamp_length_max(30.0));
+    // A disc sliding in a shallow dish: pulled along, a little damped, kept in by the rim.
+    *speed += (Vec2::new(felt.x, felt.y) * 0.35 - *speed * 9.0) * dt;
+    *place += *speed * dt;
+    if place.length() > ROLL {
+        *place = place.normalize() * ROLL;
+        let out = place.normalize();
+        *speed -= out * speed.dot(out).max(0.0) * 1.5;
+    }
+    for mut pupil in &mut pupils {
+        pupil.translation.x = place.x;
+        pupil.translation.y = place.y;
+    }
 }
 
 /// Draw the rover as worn as the game says it is.

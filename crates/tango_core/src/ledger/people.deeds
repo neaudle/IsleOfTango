@@ -48,4 +48,8 @@
     Launched(p: usize => people)
         => about == Subject::Person(p) || game.errands.get(crate::island::PADDLE_ERRAND).is_some_and(|e| about == Subject::Item(e.item)) || matches!(about, Subject::Fixture(k) if game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff)),
         format!("{} took the skiff off the green and put it back in the water", name(p));
+    /// A child got down in front of the rover's lens and pulled faces at it: who.
+    Peered(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p),
+        format!("{} got down in front of your lens and pulled faces at it", name(p));
 }

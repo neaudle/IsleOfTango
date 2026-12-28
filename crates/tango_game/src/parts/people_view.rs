@@ -55,6 +55,8 @@ pub enum Bone {
     /// The crank pack anybody keeps by the door for a flat battery.
     Pack,
     Crank,
+    /// A child's tongue, for sticking out at a camera.
+    Tongue,
 }
 
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
@@ -83,6 +85,22 @@ impl Maker<'_, '_, '_> {
         self.shape(id, Capsule3d::new(radius, length), material, Transform::IDENTITY);
         id
     }
+}
+
+/// How big the head is drawn for the body: a child's is most of them.
+fn head_scale(young: bool) -> f32 {
+    if young { 1.5 } else { 1.22 }
+}
+
+/// Nose to brow, before the head is scaled. A child's has not grown out yet.
+fn snout(b: &Build, young: bool) -> f32 {
+    let long = match b.kind {
+        Kind::Dragon => 0.15,
+        Kind::Canine => 0.12,
+        Kind::Bear => 0.085,
+        Kind::Hare => 0.105,
+    };
+    b.height * long * if young { 0.72 } else { 1.0 }
 }
 
 fn tail_radius(b: &Build, i: usize) -> f32 {
@@ -145,12 +163,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         // Head: a long snout on a small rounded chin, eyes under heavy lids.
         let head = m.bone(Bone::Head);
         m.commands.entity(head).insert(FaceRadius(0.17 * h));
-        let snout = h * match b.kind {
-            Kind::Dragon => 0.15,
-            Kind::Canine => 0.12,
-            Kind::Bear => 0.085,
-            Kind::Hare => 0.105,
-        };
+        let snout = snout(&b, p.young);
         let forward = Quat::from_rotation_x(-FRAC_PI_2);
         m.shape(head, Sphere::new(0.078 * h), &fur, Transform::from_scale(Vec3::new(1.0, 0.94, 1.1)));
         m.shape(
@@ -255,6 +268,11 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             m.shape(crank, Cuboid::new(0.02, 0.1, 0.022), &iron, at(0.0, 0.04, 0.0));
             m.shape(crank, Cuboid::new(0.07, 0.028, 0.028), &ash, at(0.035, 0.08, 0.0));
         }
+        if p.young {
+            let pink = paint(&mut materials, 0xe8788a);
+            let tongue = m.bone(Bone::Tongue);
+            m.shape(tongue, Capsule3d::new(0.016 * h, 0.035 * h), &pink, Transform::from_scale(Vec3::new(1.0, 1.0, 0.5)));
+        }
         // What they work with. Each shows only while it is in use.
         if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Fish))) {
             let cane = paint(&mut materials, 0xc9a86a);
@@ -311,15 +329,23 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let (c, sit) = if rowing { (0.0, p.crouch) } else { (p.crouch, 0.0) };
     let act = if let Doing::At(act) = p.doing { Some(act) } else { None };
     let startled = matches!(p.doing, Doing::Startled(_));
+    // A child at a rover's lens is down on all fours, then up on their
+    // haunches with a thumb in each ear and their tongue out, and down again.
+    let peer = p.peering();
+    let pulling = peer.is_some_and(|at| at > 1.4 && (at - 1.4).rem_euclid(3.4) < 2.1);
+    let down = if peer.is_some() && !pulling { 1.0 } else { 0.0 };
+    let fleeing = matches!(p.doing, Doing::Scattering(_));
+    // Running, the whole body goes into it.
+    let run = ((p.speed / (0.66 * h) - 1.6) / 1.2).clamp(0.0, 1.0);
     let to_local = Quat::from_rotation_y(p.heading);
     let local = |world: Vec3| to_local * (world - p.pos);
     let sway = (t * 0.9).sin() * (1.0 - walk);
 
-    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
+    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
     let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
-    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } - if startled { 0.22 } else { 0.0 };
+    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } - if startled { 0.22 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run;
     let twist = 0.1 * walk * ph.sin();
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -358,7 +384,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     for i in 0..segments {
         let f = i as f32 / segments as f32;
         let pitch = -0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
-        let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist;
+        // And wags when there is a rover to look at.
+        let wag = if peer.is_some() { (t * 8.0 - i as f32 * 0.5).sin() * 0.3 * (0.3 + f) } else { 0.0 };
+        let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist + wag;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / segments as f32);
         next.y = next.y.max(tail_radius(b, i + 1) + 0.02);
@@ -370,15 +398,21 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let skull = neck + Vec3::new(0.0, 0.085 * h, -0.02 * h - 0.03 * h * c);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
-    let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 } + 0.24 * shrug;
+    let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 } + 0.24 * shrug + if pulling { 0.34 * (t * 5.0).sin() } else { 0.0 };
     // A nod: two dips of the muzzle.
     let nod = if p.nod > 0.0 { -0.32 * ((1.4 - p.nod) * TAU / 0.6).sin().max(0.0) * (p.nod / 0.3).min(1.0) } else { 0.0 };
-    out.push((
-        Bone::Head,
-        Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
-            .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod) * Quat::from_rotation_z(tilt))
-            .with_scale(Vec3::splat(1.22)),
-    ));
+    let big = head_scale(p.young);
+    let face = Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
+        .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod) * Quat::from_rotation_z(tilt))
+        .with_scale(Vec3::splat(big));
+    out.push((Bone::Head, face));
+    if p.young {
+        // Out from under the nose and hanging down, while a face is being pulled.
+        let long = snout(b, true);
+        let tip = face.transform_point(Vec3::new(0.0, -0.062 * h, -0.045 * h - long * 0.86));
+        let hang = face.rotation * Quat::from_rotation_x(0.5);
+        out.push((Bone::Tongue, if pulling { Transform::from_translation(tip).with_rotation(hang).with_scale(Vec3::splat(big)) } else { Transform::from_scale(Vec3::ZERO) }));
+    }
     let pointing = p.arm_out();
     // Winding a crank pack: where it is held against the rover, and how far round the handle is.
     let pack = match (p.doing, p.reach) {
@@ -406,6 +440,18 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         } else if p.wave > 0.0 && s > 0 {
             pole = Vec3::new(1.0, -0.3, 0.2);
             shoulder + Vec3::new((0.11 + 0.07 * (t * 10.0).sin()) * h, 0.2 * h, -0.05 * h)
+        } else if pulling {
+            // A thumb in each ear and the fingers going.
+            pole = Vec3::new(sf, -0.4, 0.3);
+            skull + Vec3::new(sf * 0.15 * h, (0.03 + 0.025 * (t * 11.0 + sf).sin()) * h, 0.0)
+        } else if peer.is_some() {
+            // Both hands flat on the ground, either side of the nose.
+            pole = Vec3::new(sf * 0.8, 0.3, 0.6);
+            Vec3::new(sf * 0.13 * h, 0.035 * h, shoulder.z - 0.06 * h)
+        } else if fleeing {
+            // Both arms in the air, all the way.
+            pole = Vec3::new(sf, -0.2, 0.2);
+            shoulder + Vec3::new(sf * 0.13 * h, (0.27 + 0.04 * (t * 15.0 + sf * 1.3).sin()) * h, -0.03 * h)
         } else if startled {
             shoulder + Vec3::new(sf * 0.07 * h, -0.06 * h, -0.13 * h)
         } else if let (Some(at), true) = (p.point, pointing > 0.0 && s > 0) {
@@ -506,6 +552,8 @@ pub fn sync(
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * p.crouch - if matches!(p.doing, Doing::At(Act::Sand | Act::Paint | Act::Sort)) { 0.25 } else { 0.0 });
         let want = match p.gaze {
+            // Nose to the glass: the head is already down where the lens is.
+            Some(_) if p.peering().is_some() => Vec2::new(0.0, -0.32),
             Some(at) => {
                 let d = to_local * (at - (p.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * p.crouch)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))

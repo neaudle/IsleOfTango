@@ -157,6 +157,11 @@ pub const ELEV_MAX: f32 = 1.35;
 const STOW: (f32, f32) = (0.0, 0.55);
 
 impl Arm {
+    /// At work: something in the claw, or the boom on the move.
+    pub fn busy(&self) -> bool {
+        self.held.is_some() || self.bite.is_some() || self.rates.iter().any(|r| r.abs() > 0.05)
+    }
+
     pub fn stock(rover: &Rover) -> Arm {
         let spec = ArmSpec::stock(rover);
         let mut arm = Arm {

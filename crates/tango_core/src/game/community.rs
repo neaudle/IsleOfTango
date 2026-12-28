@@ -4,7 +4,7 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Peered, Righted};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -148,7 +148,7 @@ impl Game {
     fn react(&mut self, start: usize) {
         for event in &self.events[start..] {
             match event {
-                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
+                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
                 | Event::Bot(BotAnswered)
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {

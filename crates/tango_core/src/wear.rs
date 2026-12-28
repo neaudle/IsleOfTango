@@ -42,9 +42,11 @@ pub enum Keepsake {
     WoolTuft,
     /// Sorrel's red flock mark, dabbed on the rump like one of her ewes.
     Raddle,
+    /// A googly eye out of Yrsa's pocket, stuck on the nose beside the lens.
+    GooglyEye,
 }
 
-pub const KEEPSAKES: [Keepsake; 6] = [Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle];
+pub const KEEPSAKES: [Keepsake; 7] = [Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye];
 
 impl Keepsake {
     /// Whose it is to give.
@@ -56,6 +58,7 @@ impl Keepsake {
             Keepsake::StoresTag => island::MARO,
             Keepsake::WoolTuft => island::BRAM,
             Keepsake::Raddle => island::SORREL,
+            Keepsake::GooglyEye => island::YRSA,
         }
     }
 
@@ -72,6 +75,7 @@ impl Keepsake {
             Keepsake::StoresTag => "a yellow depot stores tag wired to the rack",
             Keepsake::WoolTuft => "a tuft of carded wool tied to the rack",
             Keepsake::Raddle => "a dab of red flock mark on the rump",
+            Keepsake::GooglyEye => "a googly eye stuck on the nose beside the lens",
         }
     }
 
@@ -84,6 +88,7 @@ impl Keepsake {
             Keepsake::StoresTag => "wired a yellow depot stores tag to your rack",
             Keepsake::WoolTuft => "tied a tuft of carded wool to your rack",
             Keepsake::Raddle => "dabbed her red flock mark on your rump",
+            Keepsake::GooglyEye => "stuck a googly eye on your nose, beside the lens",
         }
     }
 
@@ -96,6 +101,7 @@ impl Keepsake {
             Keepsake::StoresTag => "so the stores book has the rover in it too",
             Keepsake::WoolTuft => "the first off the engine once it ran again",
             Keepsake::Raddle => "the same mark her ewes carry",
+            Keepsake::GooglyEye => "so the lens has another eye to go with it",
         }
     }
 
@@ -111,6 +117,7 @@ impl Keepsake {
                 Keepsake::StoresTag => Vec3::new(-0.08, h.y + 0.04, -h.z + 0.13),
                 Keepsake::WoolTuft => Vec3::new(-h.x, h.y + 0.05, 0.02),
                 Keepsake::Raddle => Vec3::new(h.x * 0.45, -0.1, h.z),
+                Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.105, -h.z),
             }
     }
 
@@ -124,6 +131,8 @@ impl Keepsake {
             Keepsake::StoresTag => done(island::LAMP_ERRAND) || done(island::GREENS_ERRAND),
             Keepsake::WoolTuft => done(island::BELT_ERRAND),
             Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,
+            // Once they have had a proper look at it, it plainly needs one.
+            Keepsake::GooglyEye => ledger.count(|d| matches!(d, Deed::Peered(_))) > 0,
         }
     }
 }

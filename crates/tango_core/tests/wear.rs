@@ -160,8 +160,9 @@ fn a_rover_that_drives_straight_off_gets_its_keepsake_the_next_time_it_stops_by(
     }
     game.place_rover(island::START, 0.0);
     let seen = run(&mut game, IDLE, 60.0);
-    assert!(seen.contains(&Event::People(Finished(island::FLOAT_ERRAND))) && !seen.iter().any(|e| matches!(e, Event::People(Gifted(_)))));
-    assert!(game.wear.gifts.is_empty());
+    assert!(seen.contains(&Event::People(Finished(island::FLOAT_ERRAND))) && !seen.contains(&Event::People(Gifted(i))));
+    // Whatever a child in the yard has stuck on it meanwhile, his is not there.
+    assert!(!game.wear.has(Keepsake::CorkFloat));
     // Nor is it thrown at a rover going past.
     game.place_rover(beside, 0.0);
     game.rover.vel = game.rover.forward() * 2.0;

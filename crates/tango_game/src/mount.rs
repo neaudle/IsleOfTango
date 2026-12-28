@@ -8,8 +8,7 @@ use tango_core::rover::STEP;
 
 /// Optical centre of the wide-angle lens on the right cheek.
 pub fn lens(spec: &tango_core::rover::RoverSpec) -> Vec3 {
-    let h = spec.body_half;
-    spec.body_offset + Vec3::new(h.x - 0.038, h.y - 0.105, -h.z - 0.063)
+    spec.lens()
 }
 
 #[derive(Default)]
