@@ -370,8 +370,35 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
     assert_eq!(answers(&seen), vec![(maro, people::Answer::Point)]);
     let cradle = island::JETTY_CRADLE;
     assert!(game.people[maro].forward().xz().dot((cradle - game.people[maro].at()).normalize()) > 0.95);
-    // With nothing aboard, a question mark is only a question mark.
+}
+
+#[test]
+fn asking_for_an_outing_gives_a_bearing_and_a_map_lead_until_visited() {
+    use tango_core::face::Sign;
     let (mut game, maro) = face_up_to("Maro", Vec2::new(-3.0, -3.0), None);
+    game.face.set(Sign::Ask);
+    let seen = run(&mut game, Controls::default(), 2.2);
+    let point = game.world.place_named("Lantern Point").unwrap();
+    assert_eq!(answers(&seen), vec![(maro, people::Answer::Directions(point))]);
+    let p = &game.people[maro];
+    let bearing = (game.world.places[point].pos - p.at()).normalize();
+    assert!(p.arm_out() > 0.9 && p.forward().xz().dot(bearing) > 0.95);
+    let mut later = game_at(island::START, 0.0);
+    later.load(&game.save()).unwrap();
+    assert!(later.heard[point] && later.found[point].is_none());
+
+    let hut = game.world.place_named(island::HUT).unwrap();
+    for j in [hut, point] {
+        run(&mut game, Controls::default(), 7.0);
+        game.face.set(Sign::Ask);
+        let seen = run(&mut game, Controls::default(), 2.2);
+        assert_eq!(answers(&seen), vec![(maro, people::Answer::Directions(j))]);
+        // Leave just the point unvisited.
+        game.found[hut] = Some(game.clock);
+        game.found[game.world.place_named(island::WEST_SLIP).unwrap()] = Some(game.clock);
+    }
+    game.found[point] = Some(game.clock);
+    run(&mut game, Controls::default(), 7.0);
     game.face.set(Sign::Ask);
     let seen = run(&mut game, Controls::default(), 1.5);
     assert_eq!(answers(&seen), vec![(maro, people::Answer::Shrug)]);

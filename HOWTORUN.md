@@ -181,6 +181,13 @@ owner is right now; anybody else shrugs. Maro knows the whole village's
 things, Renn up at the mast knows none of them, and everybody knows where the
 jetty's battery goes. The logbook keeps who pointed and whereabouts.
 
+With no cargo to ask about, face a local and click G once from the eyes.
+They point towards a favourite place you haven't visited. Look on the map
+for its name in faint ink. Ask again for another suggestion. Once you've
+heard of all their haunts they can still give a bearing, and once you've
+been to them all they shrug. Try following a lead to the end of a road
+and looking around for something the islander might recognise.
+
 Outside the village the land is not empty. Boulders and ribs of rock stand
 wherever the ground is steep or a road was cut into the hill, and willow
 thickets fill the hollows out of the wind; both are solid, so a line across
@@ -293,7 +300,7 @@ its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
 `glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
-The report lists `signposted` places (named by a signpost, not yet visited) beside `logged`.
+The report lists `signposted` places (named by a signpost or a local, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
 clock on and stands everybody where that hour has them, `weather

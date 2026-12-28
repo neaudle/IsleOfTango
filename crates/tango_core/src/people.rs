@@ -136,13 +136,17 @@ pub enum Answer {
     Nod,
     /// An arm out towards wherever the thing belongs.
     Point,
+    /// An arm out towards an unvisited place on the map.
+    Directions(usize),
     /// No idea.
     Shrug,
 }
 
 /// A sign the rover has had up long enough to be read.
 #[derive(Clone, Copy, Debug)]
-pub struct Shown {
+pub struct Shown<'a> {
+    pub found: &'a [Option<f64>],
+    pub heard: &'a [bool],
     pub sign: Sign,
     /// Different for every showing, so each is answered once.
     pub serial: u32,
@@ -618,7 +622,7 @@ pub struct Around<'a> {
     /// Seconds the rover has been lying over.
     pub over: f32,
     /// What the rover's screen is saying, if anything.
-    pub shown: Option<Shown>,
+    pub shown: Option<Shown<'a>>,
     /// The depot's cooler, and how long it has been lying over.
     pub bot: Option<&'a mut Rover>,
     pub bot_over: f32,
@@ -775,6 +779,21 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.point = s.belongs;
                     Some(Answer::Point)
                 }
+                (Sign::Ask, None) if s.item.is_none() => {
+                    // Offer a fresh lead first. If the driver already has
+                    // the names, still give a bearing until they've been.
+                    let destination = crate::island::outings(i).iter()
+                        .filter_map(|name| a.world.place_named(name))
+                        .filter(|&j| s.found[j].is_none())
+                        .min_by_key(|&j| s.heard[j]);
+                    Some(if let Some(j) = destination {
+                        let at = a.world.places[j].pos;
+                        p.point = Some(Vec3::new(at.x, a.world.height(at.x, at.y), at.y));
+                        Answer::Directions(j)
+                    } else {
+                        Answer::Shrug
+                    })
+                }
                 (Sign::Ask, _) => Some(Answer::Shrug),
             };
             if let Some(answer) = answer {
@@ -782,7 +801,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     Answer::Wave => p.wave = 1.8,
                     Answer::Nod => p.nod = 1.4,
                     Answer::Shrug => p.shrug = 1.9,
-                    Answer::Point => {}
+                    Answer::Point | Answer::Directions(_) => {}
                 }
                 if !p.met {
                     p.met = true;

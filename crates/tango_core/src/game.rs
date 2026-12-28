@@ -119,7 +119,7 @@ pub struct Game {
     pub clock: f64,
     /// For each place, the island time it was first reached.
     pub found: Vec<Option<f64>>,
-    /// Places a signpost has named, whether or not the rover has been.
+    /// Places a signpost or resident has named, whether or not the rover has been.
     pub heard: Vec<bool>,
     /// Where the rover last stood safely on its wheels: position, heading.
     pub safe: (Vec2, f32),
@@ -402,24 +402,6 @@ impl Game {
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
 
-    fn shown(&self) -> Option<Shown> {
-        let sign = self.face.showing()?;
-        let item = self.in_question();
-        // Everybody knows where the jetty's battery goes.
-        let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
-            let c = island::JETTY_CRADLE;
-            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
-        });
-        // And whose dinner tin it is, and where that person is just now.
-        let whose = item.and_then(|i| self.tin_for(i));
-        let belongs = belongs.or(whose.map(|w| {
-            let p = &self.people[w];
-            let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
-            at + Vec3::Y * p.build.height * 0.6
-        }));
-        Some(Shown { sign, serial: self.face.serial, item, belongs, whose })
-    }
-
     /// How the machine is getting on, for its eyes.
     pub fn mood(&self) -> Mood {
         let r = &self.rover;
@@ -631,7 +613,22 @@ impl Game {
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
         self.face.step(STEP);
-        let shown = self.shown();
+        let shown = if let Some(sign) = self.face.showing() {
+            let item = self.in_question();
+            // Everybody knows where the jetty's battery goes.
+            let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
+                let c = island::JETTY_CRADLE;
+                Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
+            });
+            // And whose dinner tin it is, and where that person is just now.
+            let whose = item.and_then(|i| self.tin_for(i));
+            let belongs = belongs.or(whose.map(|w| {
+                let p = &self.people[w];
+                let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
+                at + Vec3::Y * p.build.height * 0.6
+            }));
+            Some(Shown { found: &self.found, heard: &self.heard, sign, serial: self.face.serial, item, belongs, whose })
+        } else { None };
         let heard = self.events.len();
         if let (Some(s), Some(bot)) = (shown, &mut self.bot)
             && bot.read(&self.rover, s.sign, s.serial)
@@ -651,6 +648,11 @@ impl Game {
             over: self.over,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        for event in &self.events[heard..] {
+            if let Event::Answered(_, Answer::Directions(j)) = *event {
+                self.heard[j] = true;
+            }
+        }
         if let Some(flock) = &mut self.flock {
             let hit = match &mut self.bot {
                 Some(bot) => flock.step(&self.world, &mut [&mut self.rover, &mut bot.rover], &self.people, minute, STEP, &mut self.events),

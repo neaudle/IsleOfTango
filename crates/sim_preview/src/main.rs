@@ -661,6 +661,11 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             // Finished work is something to come back and find.
             Event::Finished(_) => {}
             // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.
+            Event::Answered(i, tango_core::people::Answer::Directions(j)) => {
+                let who = play.game.people[i].name;
+                let place = play.game.world.places[j].name;
+                play.say(format!("{who}  ·  {place}  ·  M for map"));
+            }
             Event::Answered(..) => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }

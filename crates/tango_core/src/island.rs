@@ -75,7 +75,25 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
 pub const HUT: &str = "Halfway Hut";
 /// Who is who in [`people`], for the things only they do.
 pub const MARO: usize = 0;
+pub const TOVE: usize = 1;
+pub const IBUKI: usize = 2;
 pub const RENN: usize = 3;
+
+/// Favourite outings, in order. The old mast, boat skids and fishing
+/// grounds have personal connections, even before anything turns up there.
+pub fn outings(who: usize) -> &'static [&'static str] {
+    match who {
+        MARO => &["Lantern Point", HUT, WEST_SLIP],
+        TOVE => &["Mirror Tarn", JETTY],
+        IBUKI => &["Cinder Strand", WEST_SLIP],
+        RENN => &["The Kettle", "Cinder Strand", HUT],
+        HALLA => &[EAST_SLIP, WEST_SLIP, "Ramsfold"],
+        SORREL => &[LAMP_ROOMS, EAST_SLIP],
+        BRAM => &[LAMP_ROOMS, EAST_SLIP],
+        KAEDE => &["Ramsfold", EAST_SLIP],
+        _ => &[],
+    }
+}
 /// The two dinner tins in [`stock`]: one goes up the hill full each
 /// afternoon, the other comes down empty.
 pub const TINS: [usize; 2] = [7, 8];
