@@ -1195,9 +1195,6 @@ fn fit_foundations(data: &sim_core::Content, heights: &mut [f64], nx: usize) {
         } else if r.key == sim_core::ring::VENUE {
             let at = crate::ring::middle(data, j);
             level(at.x.into(), at.z.into(), 5., 5.);
-        } else if r.key == sim_core::target_range::VENUE {
-            let at = crate::target_range::point(data, j);
-            level(at.x.into(), at.z.into(), crate::target_range::HALF.x.into(), crate::target_range::HALF.z.into());
         } else if !r.outdoor && r.building != "outside" && r.z == 0. {
             let (s, c) = data.yaw(j).sin_cos();
             let dx = (c.abs() * r.width + s.abs() * r.depth) * 0.5;

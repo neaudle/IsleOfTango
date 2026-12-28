@@ -1049,8 +1049,6 @@ pub struct State {
     #[serde(default)]
     pub(super) tugs: tug::Tugs,
     pub(super) rings: ring::Rings,
-    #[serde(default)]
-    pub(super) target_range: target_range::RangeState,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]

@@ -115,8 +115,6 @@ mod style;
 mod shore;
 mod surf;
 mod tango_models;
-mod target_range;
-mod throwing;
 mod tumble;
 mod turf;
 mod terrain;
@@ -739,7 +737,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (field_game::build, tug::build, ring::build, target_range::build, throwing::build),
+                (field_game::build, tug::build, ring::build),
             ),
         )
         .add_systems(
@@ -899,7 +897,7 @@ fn main() {
                 props::move_floats,
                 wind_grass::blow,
                 infra::glow,
-                (landmark::shine, mast_landing::shine, hot_springs::steam, rod::update, throwing::update, quit),
+                (landmark::shine, mast_landing::shine, hot_springs::steam, rod::update, quit),
                 storefront::show,
                 show_activity.after(animate),
                 bedding::tuck.after(animate),
@@ -1906,9 +1904,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
             .or_else(|| school::chase_pose(feed, i))
     {
         return (at, Some(heading), walking);
-    }
-    if let Some(at) = target_range::pose(feed, i) {
-        return (at, Some(0.), false);
     }
     let t = progress(f, a);
     if let Some((point, heading, walking)) = a.seat.and_then(|slot| d.dining_pose(a.room, slot, t))
