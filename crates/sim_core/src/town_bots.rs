@@ -678,7 +678,7 @@ impl Sim {
             .s
             .kitchen
             .pot(pot)
-            .is_some_and(|p| p.done.is_none() && p.ready <= now && self.bowl_free_for(p, Id::MAX));
+            .is_some_and(|p| p.done.is_none() && p.ready <= now && p.left > 0);
         if !free {
             return false;
         }

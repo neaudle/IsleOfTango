@@ -452,7 +452,6 @@ pub struct PlansView {
 #[derive(Default)]
 pub(crate) struct Table {
     pub pots: Vec<sim_core::kitchen::Pot>,
-    pub shortage: Option<String>,
 }
 
 fn tables(sim: &Sim) -> BTreeMap<Id, Table> {
@@ -467,9 +466,6 @@ fn tables(sim: &Sim) -> BTreeMap<Id, Table> {
         } else {
             tables.entry(pot.counter).or_default().pots.push(pot.clone());
         }
-    }
-    for (&counter, table) in &mut tables {
-        table.shortage = sim.table_short_line(counter);
     }
     // Keep the most recent finished dish available for inspection after the live ones.
     for (counter, pot) in finished {

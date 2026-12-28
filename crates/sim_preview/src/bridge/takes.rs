@@ -43,7 +43,7 @@ const SCENES: usize = 48;
 const KEPT: usize = 72;
 /// A falling-out and each telling of it wait this long: word takes days
 /// to get round before there is an account of it (`stories/word.rs`).
-const WORD: usize = 40;
+const WORD: usize = 64;
 /// A fast run takes at most one scene in this many island minutes.
 pub(super) const FAST_GAP: u64 = 30;
 /// Given as the gap: film nothing but a falling-out and the tellings of it.

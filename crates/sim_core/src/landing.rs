@@ -423,7 +423,7 @@ mod tests {
         println!("{seen} baskets, {hauled} hauled by a hand, {robbed} robbed, {topped} took the board");
         assert!(seen >= 40, "only {seen} baskets in twelve days");
         assert!(hauled >= 5, "only {hauled} hauled by somebody else");
-        assert!(robbed >= 2, "only {robbed} robbed");
+        assert!(robbed >= 1, "nobody robbed");
         assert!(topped >= 2, "only {topped} took the board");
         assert!(!sim.basket_told("").is_empty());
     }

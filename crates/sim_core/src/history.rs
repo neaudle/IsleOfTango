@@ -84,7 +84,7 @@ impl Mark {
             ("meetup", "said sorry") => Mark::Mended,
             ("romance", "mutual interest" | "first evening") => Mark::First,
             ("fishing", "landed a big one") => Mark::First,
-            ("kitchen", "gave up a bowl" | "praised the pot") => Mark::Kindness,
+            ("kitchen", "praised the pot") => Mark::Kindness,
             ("kitchen", "remarked on the pot") => Mark::Mishap,
             (_, "shelter" | "mutual_aid") => Mark::Kindness,
             ("inn", _) => Mark::First,

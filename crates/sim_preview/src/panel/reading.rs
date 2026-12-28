@@ -314,18 +314,16 @@ mod tests {
         let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 5760);
         let films = crate::screening::films(&feed.view.tales, &feed, None);
         // The cast list shows its first few names without scrolling: take a
-        // film whose channel is one of them, whatever else the day told.
+        // film one of them is in, whatever else the day told.
         let mut cast: Vec<String> = films.iter().flat_map(|f| &f.people).map(|&i| feed.data.people[i].name.clone()).collect();
         cast.sort_unstable();
         cast.dedup();
         cast.truncate(4);
-        let at = films
-            .iter()
-            .skip(1)
-            .position(|f| cast.contains(&feed.data.people[*f.people.last().unwrap()].name))
+        let listed = |f: &&sim_core::stories::Told| f.people.iter().copied().find(|&i| cast.contains(&feed.data.people[i].name));
+        let chosen = films.iter().skip(1).find(|f| listed(f).is_some())
             .expect("a film with someone at the head of the cast list");
-        let chosen = films[at + 1].clone();
-        let who = *chosen.people.last().unwrap();
+        let who = listed(chosen).unwrap();
+        let chosen = (*chosen).clone();
         let name = feed.data.people[who].name.clone();
         let title = format!("Play · {}", chosen.headline);
         let mut watch = observer::Watch::default();

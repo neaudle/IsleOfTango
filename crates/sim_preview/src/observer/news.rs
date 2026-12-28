@@ -553,10 +553,6 @@ pub(super) fn stories_for(
             // lane's small change; what they add up to leads (`passing`).
             ("street", "first nod" | "not seen") => Local,
             ("street", _) => Highlights,
-            // So is a bowl given up to someone else at the table, or split
-            // with them. An offer that was refused is local colour.
-            ("kitchen", "gave up a bowl" | "split a bowl") => Highlights,
-            ("kitchen", "offered a bowl") => Local,
             // A pot that caught cost the table servings, and one that went
             // exactly right is rare: both lead. Too much salt, and what a
             // diner said about any of them, are local colour.
@@ -715,7 +711,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("visit", "welcomed")
         | ("power", "outage" | "restored")
         | ("vessel", "fault")
-        | ("kitchen", "thanked the cook" | "carried a bowl" | "gave up a bowl" | "split a bowl")
+        | ("kitchen", "thanked the cook" | "carried a bowl")
         | ("kitchen", "bot brought a bowl")
         | ("street", "belled the bot" | "sent the bot home" | "bell came off" | "mended the bot" | "fitted the bot" | "decorated the bot" | "wheeled the bot home" | "wiped the bot down" | "washed the bot" | "told the bot of a find" | "took in the bot’s find" | "bot went through a wall" | "found the hole in the shed" | "bot owned up" | "bot would not mend the wall" | "mended the wall together" | "mended the wall alone")
         | ("kitchen", "pot caught" | "pot fine" | "praised the pot")

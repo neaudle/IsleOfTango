@@ -91,7 +91,6 @@ pub use hot_plate::{MealCall, MealFavor, OpenPot, RoverMeal, RoverWord};
 pub mod meetup;
 pub mod kitchen;
 pub mod stove;
-pub mod last_bowl;
 mod knowledge;
 mod layout;
 pub mod lifts;

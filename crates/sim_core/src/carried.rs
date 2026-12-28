@@ -46,9 +46,6 @@ pub enum Why {
     AtWork,
     /// Their own catch is in the pot and they have not tasted it.
     OwnCatch,
-    /// They gave up a bowl of their own for the carrier a few days ago
-    /// (`last_bowl.rs`).
-    Owed,
 }
 
 /// How an errand ended.
@@ -216,28 +213,17 @@ impl Sim {
         }
         known
             .into_iter()
-            .filter(|&j| {
-                // A bowl owed is brought once the kindness is a few hours old,
-                // and to someone only peckish too.
-                self.could_use_a_bowl(i, j)
-                    || self
-                        .owed_bowl(i, j)
-                        .is_some_and(|(_, at)| now >= at + 180 && self.bowl_welcome(i, j, 130))
-            })
+            .filter(|&j| self.could_use_a_bowl(i, j))
             .filter_map(|j| {
                 let b = self.get(j);
                 let q = &self.s.data.people[j];
                 let bond = a.bonds.get(&j);
                 let trust = bond.map_or(0, |x| x.trust);
-                let owed = self.owed_bowl(i, j).is_some_and(|(_, at)| now >= at + 180);
-                let close = owed
-                    || q.home == p.home
+                let close = q.home == p.home
                     || p.friend == j
                     || bond.is_some_and(|x| x.friends.is_some() || x.trust >= 7);
                 let why = if pot.from.iter().any(|s| s.who == j) && !pot.eaters.contains(&j) {
                     Why::OwnCatch
-                } else if owed {
-                    Why::Owed
                 } else if !close {
                     return None;
                 } else if b.ill_until > now {
@@ -268,7 +254,6 @@ impl Sim {
                 };
                 let weight = match why {
                     Why::OwnCatch => 150,
-                    Why::Owed => 140,
                     Why::Ill => 120,
                     _ => 0,
                 };
@@ -322,24 +307,7 @@ impl Sim {
                     .map_or("catch", |s| d.resources[s.resource].name.as_str());
                 format!("brought in the {stuff} it was made with and had not had any")
             }
-            Why::Owed => format!(
-                "had given up a {} for them {}",
-                unit_of(d, pot.dish),
-                self.owed_bowl_ago(to)
-            ),
         }
-    }
-
-    /// When the one now carrying a bowl to `to` was given theirs, in words.
-    /// Read while the errand is being decided, so the carrier is whoever
-    /// `to` gave a bowl to most recently.
-    fn owed_bowl_ago(&self, to: Id) -> String {
-        let now = self.s.clock.now;
-        self.last_bowls()
-            .iter()
-            .rev()
-            .find(|o| o.giver == to && o.repaid.is_none())
-            .map_or("the other day".to_string(), |o| crate::last_bowl::days_ago(now, o.at))
     }
 
     /// A diner has just had a bowl at `counter`. Now and then they think of
@@ -374,7 +342,7 @@ impl Sim {
         };
         let trust = a.bonds.get(&to).map_or(0, |b| b.trust);
         let roll = (draw(self.s.seed, i * 197 + to, now + 31) % 100) as i32;
-        if roll >= 45 + p.community / 2 + trust + if why == Why::Owed { 40 } else { 0 } {
+        if roll >= 45 + p.community / 2 + trust {
             return;
         }
         let Some(pot) = self.take_for_another(pot.serial) else {
@@ -449,12 +417,6 @@ impl Sim {
                 format!("{you} brought this in and hasn't had a taste of it. One more, to take over."),
                 format!("One more, for {you}. It's only right, it was {you} who brought it in."),
                 format!("{you} ought to taste what came of that haul. I'll take some over."),
-            ][roll]
-                .clone(),
-            Why::Owed => [
-                format!("{you} went without so I could eat. One more, and this time I'm the one carrying it."),
-                format!("One more, for {you}. I owe {you} a {unit} and I've not forgotten."),
-                format!("I've a debt to {you} that a {unit} of this will settle. One more."),
             ][roll]
                 .clone(),
         };
@@ -698,12 +660,6 @@ impl Sim {
         } else {
             "had eaten by then, and kept it for later"
         };
-        let owed_ago = self
-            .owed_bowl(i, peer)
-            .map_or("the other day".to_string(), |(_, at)| crate::last_bowl::days_ago(now, at));
-        if c.why == Why::Owed {
-            self.repay_bowl(i, peer);
-        }
         let roll = |salt: u64, n: usize| {
             (draw(self.s.seed, i * 311 + peer, now + 700 + salt + u64::from(c.serial) * 37) % n as u64) as usize
         };
@@ -745,12 +701,6 @@ impl Sim {
                     format!("I was at {from}, {you}, and you were not. So here is {dish}."),
                 ][roll(1, 4)]
                 .clone(),
-                (Why::Owed, _) => [
-                    format!("You gave me yours {owed_ago}, {you}, and ate from the pantry. This is {theirs} {dish}. Now sit."),
-                    format!("I said I'd not forget, {you}. It's {theirs} {dish}, {still_hot}."),
-                    format!("A {unit} for a {unit}, {you}. You went without for me {owed_ago}."),
-                ][roll(1, 3)]
-                .clone(),
                 (Why::AtWork, _) => [
                     format!("You missed {}, {you}. I brought you some of {theirs} {dish}.", meal_at(now)),
                     format!("Put that down a minute, {you}. There's {dish} here, {still_hot}."),
@@ -787,13 +737,6 @@ impl Sim {
                 format!("{}. You remembered.", capital(&dish)),
                 format!("My favourite, and I never said a word. Thank you, {me}."),
             ][roll(2, 2)]
-            .clone()
-        } else if c.why == Why::Owed {
-            [
-                format!("I never gave it to get one back. But thank you, {me}."),
-                format!("Then we're square, {me}. Stay while I eat."),
-                format!("You walked that over for me? You didn't owe me a thing, {me}."),
-            ][roll(2, 3)]
             .clone()
         } else if c.why == Why::OwnCatch && c.cook != i {
             [
@@ -840,9 +783,6 @@ impl Sim {
             match (c.why, &stuff) {
                 (Why::OwnCatch, Some(stuff)) => {
                     format!("who had brought in the {stuff} it was made with, at {place}")
-                }
-                (Why::Owed, _) => {
-                    format!("who had given up a {unit} for them {owed_ago}, at {place}")
                 }
                 (Why::Ill, _) => format!("laid up with a cold at {place}"),
                 (Why::AtWork, _) => format!("who was working through {} at {place}", meal_at(now)),
