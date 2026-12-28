@@ -55,6 +55,7 @@ pub fn hands(
     target: Res<harness::Target>,
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
+    mut glance: Local<f32>,
 ) {
     if target.windowless {
         return;
@@ -165,7 +166,23 @@ pub fn hands(
         }
     }
     let free = play.cam == CamMode::Free;
-    let looking = if free { mouse.pressed(MouseButton::Right) || working } else { keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) };
+    let alt = down(KeyCode::AltLeft, KeyCode::AltRight);
+    if working && !free && play.bench.is_none() && play.assist.is_none()
+        && keys.just_pressed(KeyCode::Digit1)
+    {
+        play.mouse_arm = !play.mouse_arm;
+    }
+    // Let a glance linger between mouse strokes. An idle mouse must leave
+    // the camera free to frame a visitor and follow the road again.
+    let camera_mouse = !play.mouse_arm && play.assist.is_none();
+    if !working || free || !camera_mouse || alt || keys.just_pressed(KeyCode::KeyV) {
+        *glance = 0.0;
+    } else if motion.delta != Vec2::ZERO || scroll.delta.y != 0.0 {
+        *glance = 1.6;
+    } else if play.game.rover.vel.length() > 0.8 {
+        *glance = (*glance - dt).max(0.0);
+    }
+    let looking = if free { mouse.pressed(MouseButton::Right) || working } else { alt || *glance > 0.0 };
     let mounted = play.cam == CamMode::Mount && play.assist.is_none();
     if mounted && working && keys.just_pressed(KeyCode::KeyK) {
         play.game.rover.glass.wipe();
@@ -291,7 +308,7 @@ pub fn hands(
         play.held.throttle = cruise.step(speed, dt);
     }
     if working {
-        if !looking && play.assist.is_none() {
+        if play.mouse_arm && !looking && play.assist.is_none() {
             play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
         }
         if mouse.just_pressed(MouseButton::Left) {
@@ -428,6 +445,66 @@ mod tests {
                 assert_eq!(play(&app).held.throttle, 0.0);
             }
         }
+    }
+
+    #[test]
+    fn glance_aside_with_speed_held_and_hands_off_the_pedal() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        for _ in 0..180 {
+            hold(&mut app, &[KeyW]);
+            if play(&app).game.rover.speed() > 2.5 { break; }
+        }
+        let target = play(&app).game.rover.speed();
+        let arm = play(&app).game.arm.want_swing;
+        tap(&mut app, &[ControlLeft]);
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * 200.0;
+        tap(&mut app, &[]);
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+        assert!(play(&app).chase.held);
+        for _ in 0..150 { tap(&mut app, &[]); }
+        // The view has gone back to the road and the rover is still rolling.
+        assert!(!play(&app).chase.held);
+        assert!(play(&app).cruise.is_some());
+        assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
+        assert_eq!(play(&app).game.arm.want_swing, arm);
+    }
+
+    #[test]
+    fn look_out_while_driving_then_work_the_arm() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        let frame = readouts();
+        let move_by = |app: &mut App, x| {
+            app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * x;
+        };
+        let arm = play(&app).game.arm.want_swing;
+        for _ in 0..45 { hold(&mut app, &[KeyW]); }
+        frame(&app);
+        move_by(&mut app, 200.0);
+        hold(&mut app, &[KeyW]);
+        assert_eq!(play(&app).game.arm.want_swing, arm);
+        assert!((play(&app).chase.orbit.x - 1.0).abs() < 0.01);
+        move_by(&mut app, 0.0);
+        for _ in 0..30 { hold(&mut app, &[KeyW]); }
+        assert!(play(&app).chase.held);
+        for _ in 0..90 { hold(&mut app, &[KeyW]); }
+        assert!(!play(&app).chase.held);
+        move_by(&mut app, -100.0);
+        tap(&mut app, &[Digit1]);
+        let swung = play(&app).game.arm.want_swing;
+        assert!((swung - arm + 0.4).abs() < 0.01);
+        assert!(frame(&app).iter().any(|(s, pos, clip)| s == "LOOK" && clip.contains(*pos)));
+        tap(&mut app, &[AltLeft]);
+        assert_eq!(play(&app).game.arm.want_swing, swung);
+        tap(&mut app, &[Digit1]);
+        tap(&mut app, &[KeyV]);
+        tap(&mut app, &[]);
+        assert_eq!(play(&app).game.arm.want_swing, swung);
+        let mut p = app.world_mut().resource_mut::<Play>();
+        let body = p.game.rover.rot;
+        let (view, _) = p.mount.view(body, 0.016);
+        assert!((body.inverse() * view * Vec3::NEG_Z).x < -0.25);
     }
 
     #[test]

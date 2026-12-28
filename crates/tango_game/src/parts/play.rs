@@ -52,6 +52,8 @@ pub struct Play {
     pub cam: CamMode,
     pub mount: mount::Mount,
     pub chase: chase::Chase,
+    /// Outside pointer assist, route mouse motion to the boom instead of the view.
+    pub mouse_arm: bool,
     pub dash: hud::Dash,
     pub traction: hud::Traction,
     pub switches: hud::Switches,
@@ -113,6 +115,7 @@ impl Play {
             cam: CamMode::Chase,
             mount: Default::default(),
             chase: Default::default(),
+            mouse_arm: false,
             dash: Default::default(),
             traction: Default::default(),
             switches: Default::default(),
