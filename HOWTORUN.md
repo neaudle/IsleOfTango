@@ -105,12 +105,4 @@ cargo run --locked -p sim_cli -- --seed 42 --days 1 --report
 cargo run --locked -p sim_cli -- --seed 42 --days 3 --stories
 ```
 
-To compare resident behavior across builds, save a baseline before changing the simulation. Run the second command after the change with the same seed and duration.
-
-```sh
-mkdir -p target
-cargo run --locked --release -p sim_doctor -- --seed 42 --days 7 --json > target/baseline.json
-cargo run --locked --release -p sim_doctor -- --seed 42 --days 7 --against target/baseline.json
-```
-
 These are useful for following residents and checking behavior, but are not substitutes for looking at the game. For visual changes, open actual screenshots or play the preview. Put generated captures and scratch files under the ignored `target/` directory.

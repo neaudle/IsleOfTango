@@ -1,9 +1,7 @@
 //! World-invariant audit: one place that says what a sound world looks like.
 //!
 //! `Sim::check` is the asserting form: it panics on the first violation.
-//! `Sim::audit` walks the world and returns every broken invariant as data, so
-//! a release build, `sim_doctor` and a test can each decide what to do with
-//! it. The audit reads only; it never repairs.
+//! `Sim::audit` returns all violations without changing the world.
 //!
 //! The invariants, by family:
 //!

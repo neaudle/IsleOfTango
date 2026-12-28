@@ -229,10 +229,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// roster; their resident indices, minutes and run times were written for it.
 pub const VILLAGE: usize = layout::AUTHORED_RESIDENT_COUNT;
 /// The default playable roster: the curated village plus two seeded civilians
-/// per curated resident. The CLI, doctor, inspector and preview app start here.
+/// per curated resident.
 pub const ISLAND: usize = VILLAGE * 3;
 /// The island as it is played: every grown-up of [`ISLAND`] and the children
-/// who go to the schoolhouse (`school.rs`). The app, the CLI and the doctor
+/// who go to the schoolhouse (`school.rs`). The app and CLI
 /// start here; fixtures written for the grown-up roster keep [`ISLAND`].
 pub const EVERYONE: usize = ISLAND + school::PUPILS;
 /// Smallest batch of due residents whose scoring `Sim::advance` fans out to

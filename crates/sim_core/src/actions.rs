@@ -721,7 +721,7 @@ impl Sim {
 
     /// The kernel's own estimate of a resident's walk between two rooms, at
     /// their pace and in the weather of the moment, or `None` when the rules
-    /// of entry leave them no route. Read-only: the doctor buckets homes by it.
+    /// of entry leave them no route.
     pub fn walk_estimate(&self, i: Id, from: Id, to: Id) -> Option<Minute> {
         self.resident_route(i, from, to, None).ok()?;
         Some(self.travel_minutes(i, from, to))
