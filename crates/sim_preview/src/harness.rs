@@ -229,12 +229,27 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
     let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
     match words.first().map(|w| w.to_lowercase()).as_deref() {
+        Some("assist") => {
+            if play.cam == CamMode::Free { return Err("return to the rover first".into()); }
+            play.toggle_assist();
+            Ok(("Toggled pointer assist.".into(), 0.1))
+        }
+        Some("point") => {
+            let a = play.assist.as_mut().ok_or("enable assist first")?;
+            let xy = Vec2::new(number(1).ok_or("point X Y")?, number(2).ok_or("point X Y")?);
+            if !xy.is_finite() { return Err("invalid pointer".into()); }
+            a.cursor = xy;
+            a.active = true;
+            Ok(("Moved the pointer.".into(), 0.2))
+        }
         Some("stop") => {
+            if let Some(a) = &mut play.assist { a.active = false; }
             play.held = Controls::default();
             play.reach = None;
             play.driver = None;
             Ok(("Controls released.".into(), 0.3))
         }
+        Some("arm" | "boom" | "reach") if play.assist.is_some() => Err("toggle assist off for manual control".into()),
         Some("arm") => {
             let (swing, lift) = (number(1).ok_or("arm needs SWING LIFT in degrees")?, number(2).ok_or("arm needs SWING LIFT in degrees")?);
             play.reach = None;
@@ -270,11 +285,11 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             Ok(("Working the claw over there.".into(), 3.0))
         }
         Some("grip") => {
-            let took = play.game.claw_close().map(|i| play.game.items[i].kind.name());
+            let took = play.claw(true).map(|i| play.game.items[i].kind.name());
             Ok((format!("Claw closed on {}.", took.unwrap_or("nothing")), 0.6))
         }
         Some("release") => {
-            let dropped = play.game.claw_open().map(|i| play.game.items[i].kind.name());
+            let dropped = play.claw(false).map(|i| play.game.items[i].kind.name());
             Ok((format!("Claw opened, letting go of {}.", dropped.unwrap_or("nothing")), 1.0))
         }
         Some("throttle") => {
@@ -308,6 +323,7 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 Some("free") => CamMode::Free,
                 _ => return Err("cam takes chase, mount or free".into()),
             };
+            play.assist = None;
             Ok((format!("Camera: {:?}.", play.cam), 0.5))
         }
         Some("close") => {

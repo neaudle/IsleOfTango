@@ -86,11 +86,13 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
             });
         });
     }
-    if play.age < 20.0 && play.panel == Panel::None {
+    if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
+        pointer(ctx, &play.game, a);
+    } else if play.age < 20.0 && play.panel == Panel::None {
         let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   MOUSE arm   R F boom   CLICK grab / RIGHT CLICK let go   M map   ESC menu")
+                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   CLICK grab / RIGHT CLICK let go   M map   ESC menu")
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );
@@ -107,6 +109,55 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
         Panel::None => {}
     }
     Ok(())
+}
+
+fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist::Assist) {
+    let rect = ctx.content_rect();
+    let pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
+    let arm = &game.arm;
+    let (label, colour) = if !a.active {
+        ("Move to aim".to_owned(), PAPER)
+    } else if let Some(aim) = a.pick(game) {
+        let gap = arm.grip(&game.rover).distance(aim.point);
+        if game.rover.flooded {
+            ("Arm offline".to_owned(), AMBER)
+        } else if arm.solve(&game.rover, aim.point).is_none() {
+            (format!("{}   Out of reach", aim.name), AMBER)
+        } else if gap > 0.025 {
+            (format!("{}   {:.0} cm", aim.name, gap * 100.0), PAPER)
+        } else if let Some(i) = aim.item && arm.grasp_width(&game.items[i], &game.rover).is_none() {
+            (format!("{}   Too wide at this angle", aim.name), AMBER)
+        } else if aim.item.is_some() {
+            (format!("{}   Click to grab", aim.name), GLOW)
+        } else if arm.held.is_some() {
+            (format!("{}   Right click to drop", aim.name), GLOW)
+        } else {
+            (aim.name.to_owned(), GLOW)
+        }
+    } else {
+        ("Blocked".to_owned(), AMBER)
+    };
+    let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
+    paint.circle_stroke(pos, 8.0, Stroke::new(5.0_f32, CASE));
+    paint.circle_stroke(pos, 8.0, Stroke::new(2.0_f32, colour));
+    paint.circle_filled(pos, 2.0, colour);
+    let text = paint.layout_no_wrap(label, mono(14.0), colour);
+    let right = pos.x >= rect.center().x;
+    let x = if right { pos.x + 96.0 } else { pos.x - 96.0 - text.size().x };
+    let x = x.clamp(10.0, (rect.right() - text.size().x - 10.0).max(10.0));
+    let y = if pos.y < 120.0 { pos.y + 74.0 } else { pos.y - 88.0 };
+    let bubble = Rect::from_min_size(Pos2::new(x, y), text.size());
+    let end = bubble.clamp(pos);
+    let line = [pos + (end - pos).normalized() * 10.0, end];
+    paint.line_segment(line, Stroke::new(3.0_f32, CASE));
+    paint.line_segment(line, Stroke::new(1.0_f32, colour));
+    paint.rect_filled(bubble.expand(5.0), 4.0, CASE);
+    paint.galley(bubble.min, text, colour);
+    egui::Area::new(egui::Id::new("assist")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
+        case().show(ui, |ui| {
+            ui.label(RichText::new("ALT orbit    Q manual crane").font(mono(14.0)).color(GLOW));
+        });
+    });
 }
 
 fn instrument(ctx: &egui::Context, play: &Play) {
@@ -352,6 +403,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("W A S D / arrows", "drive"),
                 ("SPACE", "handbrake"),
                 ("mouse", "swing and lift the arm"),
+                ("Q", "pointer assist / manual crane"),
                 ("R / F", "boom out / in"),
                 ("click / right click", "close / open the claw"),
                 ("T (hold)", "right the rover"),

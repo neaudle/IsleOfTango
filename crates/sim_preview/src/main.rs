@@ -6,6 +6,7 @@
 //! this crate takes the player's hands to the rover's controls, draws the
 //! island, and offers the same game to capture and playtest tools.
 
+mod assist;
 mod harness;
 mod hud;
 mod rover_view;
@@ -33,6 +34,7 @@ Driving:
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
 
 The arm:
+  Q                      toggle pointer assist / manual crane
   Mouse                  swing the arm left and right, raise and lower it
   R / F                  run the boom out / draw it in
   Left click             close the claw on whatever it is around
@@ -128,9 +130,27 @@ pub struct Play {
     pub age: f32,
     /// A point a stand-in operator is working the claw towards.
     pub reach: Option<Vec3>,
+    assist: Option<assist::Assist>,
 }
 
 impl Play {
+    fn toggle_assist(&mut self) {
+        self.reach = None;
+        self.held.reach = 0.0;
+        self.assist = self.assist.is_none().then(assist::Assist::default);
+    }
+
+    fn claw(&mut self, close: bool) -> Option<usize> {
+        if let Some(a) = &mut self.assist {
+            a.active = false;
+        }
+        if close {
+            self.game.claw_close()
+        } else {
+            self.game.claw_open()
+        }
+    }
+
     pub fn say(&mut self, text: impl Into<String>) {
         self.banner = Some((text.into(), 6.0));
     }
@@ -221,6 +241,7 @@ fn main() {
         still: false,
         age: 0.0,
         reach: None,
+        assist: None,
     };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -329,6 +350,7 @@ fn setup_camera(mut commands: Commands, target: Res<harness::Target>) {
 
 /// The player's hands on the keyboard and mouse.
 fn hands(
+    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
     mut cursor: Option<Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
@@ -376,6 +398,11 @@ fn hands(
     if keys.just_pressed(KeyCode::F9) {
         play.load();
     }
+    if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
+        play.assist = None;
+    } else if keys.just_pressed(KeyCode::KeyQ) && play.panel == Panel::None && !play.paused {
+        play.toggle_assist();
+    }
     // The mouse belongs to the arm while driving, and to the pointer
     // whenever a panel is open.
     let working = play.panel == Panel::None && !play.paused;
@@ -401,27 +428,42 @@ fn hands(
         play.held = Controls::default();
         return;
     }
-    if looking {
-        rig.orbit.x += motion.delta.x * 0.005;
-        rig.orbit.y = (rig.orbit.y + motion.delta.y * 0.004).clamp(-0.25, 1.1);
+    if let Some(a) = &mut play.assist {
+        if !working || looking {
+            a.active = false;
+            if working {
+                a.orbit += motion.delta * Vec2::new(0.005, 0.004);
+                a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
+            }
+        } else if motion.delta != Vec2::ZERO && let Some(window) = window {
+            let size = window.physical_size().as_vec2().max(Vec2::ONE);
+            let bounds = size * 0.48 / size.y;
+            a.cursor = (a.cursor + motion.delta / size.y).clamp(-bounds, bounds);
+            a.active = true;
+        }
+    } else {
+        if looking {
+            rig.orbit.x += motion.delta.x * 0.005;
+            rig.orbit.y = (rig.orbit.y + motion.delta.y * 0.004).clamp(-0.25, 1.1);
+        }
+        rig.dist = (rig.dist * (1.0 - scroll.delta.y * 0.1)).clamp(1.2, 14.0);
     }
-    rig.dist = (rig.dist * (1.0 - scroll.delta.y * 0.1)).clamp(1.2, 14.0);
     play.held = Controls {
         throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
         steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
         handbrake: keys.pressed(KeyCode::Space),
         right: keys.pressed(KeyCode::KeyT),
-        reach: axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)),
+        reach: if play.assist.is_some() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
     if working {
-        if !looking {
+        if !looking && play.assist.is_none() {
             play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
         }
         if mouse.just_pressed(MouseButton::Left) {
-            play.game.claw_close();
+            play.claw(true);
         }
         if mouse.just_pressed(MouseButton::Right) {
-            play.game.claw_open();
+            play.claw(false);
         }
     }
     // Recovery is a deliberate, held request.
@@ -454,7 +496,9 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
             Some(driver) => driver.controls(&play.game.rover),
             None => play.held,
         };
-        if let Some(target) = play.reach {
+        if let Some(a) = &play.assist {
+            input.reach = a.control(&mut play.game);
+        } else if let Some(target) = play.reach {
             match play.game.arm.steer_to(&play.game.rover, target) {
                 Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
                 _ => play.reach = None,
@@ -521,6 +565,11 @@ fn camera_rig(
         fov = shot.fov;
         focus.0 = Vec2::new(shot.target.x, shot.target.z);
         (shot.eye, shot.target)
+    } else if let Some(a) = &play.assist {
+        focus.0 = rover.pos.xz();
+        *cam.0 = a.camera(&play.game);
+        set_fov(&mut cam.1, assist::FOV);
+        return;
     } else {
         match play.cam {
             CamMode::Chase => {

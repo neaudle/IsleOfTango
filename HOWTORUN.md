@@ -20,7 +20,8 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Space | handbrake |
-| Mouse | swing and lift the arm |
+| Q | switch between manual crane and pointer assist |
+| Mouse | swing and lift the arm, or point in assist |
 | R / F | run the boom out / in |
 | Left click / right click | close the claw on what it touches / let go |
 | T (hold) | lever the rover back onto its wheels |
@@ -32,6 +33,12 @@ Add `--offline` on machines that build from vendored crates.
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Press Q for a close view. Move the pointer over an item and wait for the
+green grab prompt. Left-click to take it, move over the rack, ground or
+jetty cradle, then right-click to let go. Clicking acts immediately, even
+mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
+again for manual control, including R and F.
 
 Loose things are real objects. The 7 kg battery in the depot yard powers the
 Saltgrass Jetty charger for as long as it sits in the cradle beside the post:
@@ -105,10 +112,11 @@ Typed commands: a place name sets the rover down there; `drive PLACE` or
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
-towards that spot; `cam chase|mount|free`; `pause`, `resume`, `save`.
+towards that spot; `assist` toggles the close view and `point X Y` moves
+its pointer in screen heights from centre (right and down are positive,
+`point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`; `pause`, `resume`, `save`.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), an assisted arm
-mode, anyone to deliver the parcels to, residents, Tango TV, and anything on
+Sound (no audio library is available to this build yet), anyone to deliver the parcels to, residents, Tango TV, and anything on
 the eastern island beyond its ground.

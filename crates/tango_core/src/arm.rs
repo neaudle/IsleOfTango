@@ -259,6 +259,13 @@ impl Arm {
         self.gap += (want - self.gap).clamp(-0.9 * dt, 0.9 * dt);
     }
 
+    /// Width across the fingers, if the jaws can span this load.
+    pub fn grasp_width(&self, item: &Item, rover: &Rover) -> Option<f32> {
+        let across = item.rot.inverse() * (self.claw_rot(rover) * Vec3::X);
+        let width = 2.0 * (across.abs() * item.half).element_sum();
+        (width <= self.spec.jaw + 0.02).then_some(width.min(self.spec.jaw))
+    }
+
     /// Close the claw. It takes hold of the first loose thing it is around.
     pub fn close(&mut self, items: &mut [Item], rover: &Rover) -> Option<usize> {
         self.closed = true;
@@ -276,16 +283,12 @@ impl Arm {
             if q.abs().cmpgt(it.half + slack).any() {
                 continue;
             }
-            // The fingers close across the claw's own x: the thing has to
-            // be narrow enough that way round.
-            let across = it.rot.inverse() * (claw * Vec3::X);
-            let width = 2.0 * (across.abs() * it.half).element_sum();
-            if width > self.spec.jaw + 0.02 {
+            let Some(width) = self.grasp_width(it, rover) else {
                 continue;
-            }
+            };
             let anchor = q.clamp(-it.half, it.half);
             it.wake();
-            self.grasp = width.min(self.spec.jaw);
+            self.grasp = width;
             self.held = Some(Held { item: i, anchor: anchor.to_array(), rel: (claw.inverse() * it.rot).to_array() });
             return Some(i);
         }
