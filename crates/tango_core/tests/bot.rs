@@ -198,6 +198,8 @@ fn it_stops_for_the_rover_and_then_goes_round_it() {
     game.place_rover(block, heading);
     let held = Controls { handbrake: true, ..Default::default() };
     let mut nearest = f32::MAX;
+    let mut braking_frames = 0;
+    let mut backed_up = false;
     let mut stopped = false;
     let mut passed = false;
     for _ in 0..(25.0 * 60.0) as usize {
@@ -205,9 +207,15 @@ fn it_stops_for_the_rover_and_then_goes_round_it() {
         let b = &game.bot.as_ref().unwrap().rover;
         let gap = b.pos.distance(game.rover.pos);
         nearest = nearest.min(gap);
+        if !stopped && b.brake_lights() {
+            braking_frames += 1;
+        }
+        backed_up |= stopped && b.speed() < -0.2 && b.lamps(1.0).1;
         stopped |= gap < 3.0 && b.vel.length() < 0.1;
         passed |= (b.pos.xz() - block).dot(ahead) > 3.0;
     }
+    assert!(braking_frames >= 6, "too brief to see it braking ({braking_frames} frames)");
+    assert!(backed_up, "no reversing lamps on the detour");
     assert!(stopped, "it never pulled up for the rover in its way: nearest {nearest:.2}");
     assert!(passed, "it never got past");
     assert!(nearest > 0.55, "they came to {nearest:.2} m: one went through the other");

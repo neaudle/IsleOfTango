@@ -304,10 +304,15 @@ fn lamps_follow_dusk_and_actual_direction_and_draw_power() {
     run(&mut game, GO, 2.0);
     run(&mut game, reverse, 0.2);
     assert!(game.rover.speed() > 0.2 && game.rover.throttle < 0.0);
+    assert!(game.rover.brake_lights());
     assert_eq!(game.rover.lamps(dark), (true, false));
     run(&mut game, reverse, 2.0);
     assert_eq!(game.rover.lamps(noon), (false, true));
+    assert!(!game.rover.brake_lights());
+    run(&mut game, IDLE, 0.25);
+    assert!(game.rover.brake_lights() && game.rover.lamps(noon).1);
     game.rover.flooded = true;
+    assert!(!game.rover.brake_lights());
     assert_eq!(game.rover.lamps(dark), (false, false));
 }
 
@@ -326,4 +331,16 @@ fn headlight_switch_survives_loading_until_daylight_changes() {
     game.clock = 86400.0;
     run(&mut game, IDLE, 0.5);
     assert_eq!(game.rover.power_w, 21.0);
+}
+
+#[test]
+fn brake_lights_distinguish_braking_from_parking() {
+    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+    run(&mut game, GO, 2.0);
+    assert!(!game.rover.brake_lights());
+    let stop = Controls { handbrake: true, ..IDLE };
+    run(&mut game, stop, 0.1);
+    assert!(game.rover.brake_lights());
+    run(&mut game, stop, 4.0);
+    assert!(!game.rover.brake_lights());
 }

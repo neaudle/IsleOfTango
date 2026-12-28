@@ -230,6 +230,7 @@ impl Tyres {
 
 #[derive(Clone, Debug)]
 pub struct Rover {
+    braking: bool,
     pub tyres: Tyres,
     pub(crate) head_override: Option<bool>,
     pub spec: RoverSpec,
@@ -291,6 +292,7 @@ impl Rover {
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
             wheels: [Wheel::default(); 4],
+            braking: false,
             throttle: 0.0,
             steer: 0.0,
             energy_error_wh: 0.0,
@@ -360,6 +362,7 @@ impl Rover {
     }
 
     pub fn restore(&mut self, s: &RoverSave) {
+        self.braking = false;
         self.pos = Vec3::from(s.pos);
         self.rot = Quat::from_array(s.rot).normalize();
         self.vel = Vec3::from(s.vel);
@@ -372,6 +375,10 @@ impl Rover {
         self.odometer = s.odometer;
         self.flooded = s.flooded;
         self.wheels = [Wheel::default(); 4];
+    }
+
+    pub fn brake_lights(&self) -> bool {
+        self.braking && !self.flooded && self.battery_wh > 0.0
     }
 
     /// Dusk switch and reverse contact. Opposite throttle first brakes
@@ -416,6 +423,7 @@ impl Rover {
         self.push = Vec3::ZERO;
         self.twist = Vec3::ZERO;
         let mut power_w = 9.0 * power + self.tyres.step(dt, live && self.battery_wh > 0.0);
+        let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
@@ -473,6 +481,7 @@ impl Rover {
             let resist = brake;
             w.skid = None;
             if let Some(t) = hit {
+                hub_torque += drive;
                 let squeeze = reach - t;
                 let comp = squeeze.min(spec.travel);
                 let p = top - up * t;
@@ -531,6 +540,12 @@ impl Rover {
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
             self.wheels[i] = w;
         }
+
+        // Sense retarding torque at grounded hubs, including lift-off braking.
+        // Two thresholds (m/s² equivalent) keep chatter out of the lamps.
+        let retardation = -hub_torque * speed.signum() / (spec.wheel_radius * spec.mass);
+        let threshold = if self.braking { 0.4 } else { 0.9 };
+        self.braking = speed.abs() > 0.2 && (input.handbrake || retardation > threshold);
 
         // The body itself: corners and belly against ground, water and walls.
         let h = spec.body_half;
@@ -663,6 +678,9 @@ impl Rover {
         let (head, reverse) = self.lamps(sun);
         if head {
             power_w += 12.0;
+        }
+        if self.brake_lights() {
+            power_w += 4.0;
         }
         if reverse {
             power_w += 4.0;

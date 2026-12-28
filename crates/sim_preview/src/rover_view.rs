@@ -201,19 +201,14 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
     }
     // A pair of low driving lights and split red/clear rear lenses.
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
-    let red = paint(&mut materials, 0xab1814, 0.25, 0.1);
-    let clear = paint(&mut materials, 0xdce6e8, 0.25, 0.1);
-    commands.insert_resource(Lenses { warm: warm.clone(), red: red.clone(), clear: clear.clone() });
+    let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &rubber, h, o);
+    commands.insert_resource(Lenses { warm: warm.clone(), rear });
     for sx in [-1.0, 1.0] {
         let x = sx * h.x * 0.7;
         let y = belly + 0.02;
         let z = h.z + 0.058;
-        for side in [-1.0, 1.0] {
-            part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, side * (z - 0.005)));
-        }
+        part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, -(z - 0.005)));
         part(&mut commands, &mut meshes, root, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
-        part(&mut commands, &mut meshes, root, block(0.042, 0.034, 0.012), &red, at(x + sx * 0.015, y, z));
-        part(&mut commands, &mut meshes, root, block(0.026, 0.034, 0.012), &clear, at(x - sx * 0.023, y, z));
         for rear in [false, true] {
             let side = if rear { 1.0 } else { -1.0 };
             let origin = at(if rear { x - sx * 0.023 } else { x }, y, side * (z + 0.012));
@@ -412,6 +407,11 @@ pub struct Beam {
 #[derive(Resource)]
 pub struct Lenses {
     warm: Handle<StandardMaterial>,
+    rear: RearLenses,
+}
+
+pub struct RearLenses {
+    stop: Handle<StandardMaterial>,
     red: Handle<StandardMaterial>,
     clear: Handle<StandardMaterial>,
 }
@@ -433,14 +433,47 @@ pub fn lights(
             light.intensity = intensity;
         }
     }
-    for (handle, on, glow) in [
-        (&lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6)),
-        (&lenses.red, head, LinearRgba::rgb(2.0, 0.05, 0.02)),
-        (&lenses.clear, reverse, LinearRgba::rgb(4.0, 4.4, 5.0)),
-    ] {
-        let emission = if on { glow } else { LinearRgba::BLACK };
-        if materials.get(handle).is_some_and(|m| m.emissive != emission) {
-            materials.get_mut(handle).unwrap().emissive = emission;
+    set_glow(&mut materials, &lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6));
+    lenses.rear.update(&mut materials, head, reverse, game.rover.brake_lights());
+}
+
+pub fn set_glow(materials: &mut Assets<StandardMaterial>, handle: &Handle<StandardMaterial>, on: bool, glow: LinearRgba) {
+    let emission = if on { glow } else { LinearRgba::BLACK };
+    if materials.get(handle).is_some_and(|m| m.emissive != emission) {
+        materials.get_mut(handle).unwrap().emissive = emission;
+    }
+}
+
+impl RearLenses {
+    pub fn install(
+        commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>,
+        root: Entity, trim: &Handle<StandardMaterial>, h: Vec3, o: Vec3,
+    ) -> Self {
+        let red = paint(materials, 0xab1814, 0.25, 0.1);
+        let clear = paint(materials, 0xdce6e8, 0.25, 0.1);
+        let stop = paint(materials, 0x651813, 0.25, 0.1);
+        let mut fit = |size: [f32; 3], material, x, y, z| {
+            let mesh = Mesh::from(Cuboid::from_size(size.into()));
+            part(commands, meshes, root, mesh, material, Transform::from_translation(o + Vec3::new(x, y, h.z + z)));
+        };
+        for sx in [-1.0, 1.0] {
+            let x = sx * h.x * 0.7;
+            let y = -h.y + 0.02;
+            fit([0.086, 0.046, 0.018], trim, x, y, 0.053);
+            fit([0.042, 0.034, 0.012], &red, x + sx * 0.015, y, 0.058);
+            fit([0.026, 0.034, 0.012], &clear, x - sx * 0.023, y, 0.058);
         }
+        // A separate stop strip stays legible over the running lights at night.
+        fit([0.164, 0.042, 0.016], trim, 0.0, h.y - 0.05, 0.016);
+        fit([0.146, 0.026, 0.012], &stop, 0.0, h.y - 0.05, 0.023);
+        Self { red, clear, stop }
+    }
+
+    pub fn update(&self, materials: &mut Assets<StandardMaterial>, head: bool, reverse: bool, braking: bool) {
+        let bright = LinearRgba::rgb(3.8, 0.015, 0.005);
+        let tail = LinearRgba::rgb(0.85, 0.012, 0.006);
+        set_glow(materials, &self.red, head || braking, if braking { bright } else { tail });
+        set_glow(materials, &self.stop, braking, bright);
+        set_glow(materials, &self.clear, reverse, LinearRgba::rgb(4.0, 4.4, 5.0));
     }
 }

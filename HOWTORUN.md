@@ -40,7 +40,10 @@ Add `--offline` on machines that build from vendored crates.
 
 Headlights and red tail lamps come on at dusk and draw 12 W. Press H to
 override them until the next dawn or dusk. White reversing lights draw
-another 4 W while backing up. A flat battery or flooded electrics cut the lights.
+another 4 W while backing up. On both rovers the red lamps brighten and a
+strip on the lid lights up under braking, including strong motor braking when
+you lift off the throttle. They draw an extra 4 W and return to their
+usual state at a stop. A flat battery or flooded electrics cut the lights.
 
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press

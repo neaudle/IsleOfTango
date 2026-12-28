@@ -7,7 +7,7 @@
 //! with an orange nose, a plain rack and an amber beacon where an arm
 //! would go. Built from its own `RoverSpec`, so it sits where its physics is.
 
-use crate::rover_view::lamp_image;
+use crate::rover_view::{RearLenses, lamp_image, set_glow};
 use crate::scene::srgb;
 use bevy::prelude::*;
 use tango_core::face::Glyph;
@@ -27,7 +27,7 @@ pub struct BotBeam;
 #[derive(Resource)]
 pub struct BotLenses {
     warm: Handle<StandardMaterial>,
-    red: Handle<StandardMaterial>,
+    rear: RearLenses,
     beacon: Handle<StandardMaterial>,
 }
 
@@ -115,12 +115,11 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.05, 0.036), &orange, at(0.0, belly + 0.025, -(h.z + 0.036)));
     part(&mut commands, &mut meshes, root, block(h.x * 1.1, 0.03, 0.02), &orange, at(0.0, belly + 0.075, -(h.z + 0.012)));
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
-    let red = paint(&mut materials, 0xab1814, 0.25, 0.1);
-    commands.insert_resource(BotLenses { warm: warm.clone(), red: red.clone(), beacon: amber });
+    let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &frame, h, o);
+    commands.insert_resource(BotLenses { warm: warm.clone(), rear, beacon: amber });
     for sx in [-1.0, 1.0] {
         let x = sx * h.x * 0.7;
         part(&mut commands, &mut meshes, root, Mesh::from(Cylinder::new(0.026, 0.014)), &warm, at(x, belly + 0.085, -(h.z + 0.006)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
-        part(&mut commands, &mut meshes, root, block(0.05, 0.03, 0.012), &red, at(x, belly + 0.02, h.z + 0.055));
     }
     // One lamp's worth of light on the road ahead after dark.
     commands.spawn((
@@ -227,7 +226,7 @@ pub fn sync(
         }
     }
     let sun = tango_core::game::sun_height(game.minute_of_day());
-    let (head, _) = rover.lamps(sun);
+    let (head, reverse) = rover.lamps(sun);
     for (mut light, mut visibility) in &mut beams {
         visibility.set_if_neq(if head { Visibility::Inherited } else { Visibility::Hidden });
         let intensity = if head { 900_000.0 } else { 0.0 };
@@ -242,14 +241,7 @@ pub fn sync(
     let real = game.clock / tango_core::game::TIME_RATE;
     let live = !rover.flooded && rover.battery_wh > 0.0;
     let beat = if rover.tipped() { real.rem_euclid(0.5) < 0.25 } else { bot.driver.is_some() && real.rem_euclid(1.6) < 0.5 };
-    for (handle, on, glow) in [
-        (&lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6)),
-        (&lenses.red, head, LinearRgba::rgb(2.0, 0.05, 0.02)),
-        (&lenses.beacon, live && beat, LinearRgba::rgb(5.0, 2.6, 0.3)),
-    ] {
-        let emission = if on { glow } else { LinearRgba::BLACK };
-        if materials.get(handle).is_some_and(|m| m.emissive != emission) {
-            materials.get_mut(handle).unwrap().emissive = emission;
-        }
-    }
+    set_glow(&mut materials, &lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6));
+    set_glow(&mut materials, &lenses.beacon, live && beat, LinearRgba::rgb(5.0, 2.6, 0.3));
+    lenses.rear.update(&mut materials, head, reverse, rover.brake_lights());
 }
