@@ -23,9 +23,11 @@ pub enum Sign {
     Thanks,
     /// A question mark: whose is this thing I am carrying?
     Ask,
+    /// A battery with one bar left: I am running flat.
+    Low,
 }
 
-pub const DIAL: [Sign; 4] = [Sign::Eyes, Sign::Hello, Sign::Thanks, Sign::Ask];
+pub const DIAL: [Sign; 5] = [Sign::Eyes, Sign::Hello, Sign::Thanks, Sign::Low, Sign::Ask];
 
 /// How the machine is getting on, as its eyes show it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -147,6 +149,19 @@ pub fn sign_glyph(sign: Sign) -> Glyph {
             "...........",
             ".....##....",
             ".....##....",
+            "...........",
+        ],
+        Sign::Low => [
+            "...........",
+            "...........",
+            ".#########.",
+            ".#.......##",
+            ".#.##....##",
+            ".#.##....##",
+            ".#.##....##",
+            ".#.......##",
+            ".#########.",
+            "...........",
             "...........",
         ],
     })

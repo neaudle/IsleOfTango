@@ -379,8 +379,8 @@ green lamps behind dark glass, and a repeater of it beside the instrument
 panel because the driver sits behind it. Left alone the screen shows a pair of
 eyes: they blink, follow whoever is standing in front, screw up at a knock,
 go glad when somebody waves or takes a parcel, cross out when the electrics
-flood. E and G click its dial round four detents: the eyes, an open hand
-(hello), a heart (thanks) and a question mark. A sign has to stay up half a
+flood. E and G click its dial round five detents: the eyes, an open hand
+(hello), a heart (thanks), a battery with one bar left and a question mark. A sign has to stay up half a
 second before anybody takes it as meant, and it goes back to the eyes after
 seven. Only somebody who can see the glass answers: within nine metres, in
 front of the nose, with the rover moving slower than a brisk walk. A hello
@@ -390,6 +390,16 @@ past the place it is missing from turns and points an arm at wherever its
 owner is right now; anybody else shrugs. Maro knows the whole village's
 things, Renn up at the mast knows none of them, and everybody knows where the
 jetty's battery goes. The logbook keeps who pointed and whereabouts.
+
+The battery sign says the rover is running flat. Shown to somebody when the
+pack is under 30%, it gets a nod: they come round to the left flank with a
+yellow crank pack, get down beside the rover and wind a fifth of a battery
+into it over nine seconds while the gauge climbs. Stay put until they stand
+back; drive off early and you keep only what went in. Each islander's pack
+is good for one winding a day. Anybody whose pack is spent, or who can see
+the rover has plenty left, points an arm at the nearest working charging
+post instead and its name goes on the map. Auklet has no hands and only
+looks. The logbook keeps who wound you a charge.
 
 With no cargo to ask about, face a local and click G once from the eyes.
 They point towards a favourite place you haven't visited. Look on the map
@@ -654,7 +664,7 @@ open, `gps` toggles tracking and `pin X Z` clicks the chart at world coordinates
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `dash` (cycle dashboard), `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
-screen dial, negative for back), `right`,
+screen dial, negative for back), `battery PERCENT` (a tool: runs the pack down or up), `right`,
 `recover`; `heat C [auklet]` (a tool: sets the drive temperature); `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm

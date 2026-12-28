@@ -50,6 +50,16 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "setup" => setup(play, cmd),
         "dial" => dial(play, cmd),
+        "battery" => {
+            // A tool: the pack run down (or up) to this many percent.
+            let percent = match cmd.number(1) {
+                Some(n) => n.clamp(0.0, 100.0),
+                None => return Some(Err("battery needs a percentage".into())),
+            };
+            let rover = &mut play.game.rover;
+            rover.battery_wh = rover.spec.battery_wh * percent / 100.0;
+            Ok((format!("Battery at {percent:.0}%."), 0.2))
+        }
         "at" => at(play, cmd),
         "tip" => {
             // A tool: the rover rolled onto its side where it stands.

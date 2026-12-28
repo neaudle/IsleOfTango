@@ -363,6 +363,8 @@ impl Bot {
             Sign::Hello => self.sign = Some((Sign::Hello, 2.6)),
             Sign::Thanks => self.glad = 2.6,
             Sign::Ask => self.sign = Some((Sign::Ask, 2.6)),
+            // It has no charge to spare and no hands to give it with.
+            Sign::Low => return false,
         }
         true
     }

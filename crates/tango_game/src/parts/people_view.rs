@@ -51,6 +51,9 @@ pub enum Bone {
     Block,
     Brush,
     Hammer,
+    /// The crank pack anybody keeps by the door for a flat battery.
+    Pack,
+    Crank,
 }
 
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
@@ -240,6 +243,16 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             let hammer = m.bone(Bone::Hammer);
             m.shape(hammer, Cuboid::new(0.028, 0.26, 0.028), &ash, at(0.0, 0.07, 0.0));
             m.shape(hammer, Cuboid::new(0.05, 0.05, 0.12), &iron, at(0.0, 0.2, -0.015));
+            // And a crank pack for a flat battery: a yellow tin box with a
+            // webbing strap, and a cranked handle on its right-hand end.
+            let (tin, web) = (paint(&mut materials, 0xd9a52b), paint(&mut materials, 0x3a3d36));
+            let pack = m.bone(Bone::Pack);
+            m.shape(pack, Cuboid::new(0.2, 0.13, 0.1), &tin, Transform::IDENTITY);
+            m.shape(pack, Cuboid::new(0.045, 0.14, 0.105), &web, at(-0.045, 0.0, 0.0));
+            m.shape(pack, Cuboid::new(0.12, 0.02, 0.03), &web, at(0.0, 0.085, 0.0));
+            let crank = m.bone(Bone::Crank);
+            m.shape(crank, Cuboid::new(0.02, 0.1, 0.022), &iron, at(0.0, 0.04, 0.0));
+            m.shape(crank, Cuboid::new(0.07, 0.028, 0.028), &ash, at(0.035, 0.08, 0.0));
         }
         // What they work with. Each shows only while it is in use.
         if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Fish))) {
@@ -359,6 +372,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
             .with_scale(Vec3::splat(1.22)),
     ));
     let pointing = p.arm_out();
+    // Winding a crank pack: where it is held against the rover, and how far round the handle is.
+    let pack = match (p.doing, p.reach) {
+        (Doing::Charging(_), Some(at)) => Some(local(at) + Vec3::new(0.0, 0.03, 0.07)),
+        _ => None,
+    };
+    let wind = if let Doing::Charging(spent) = p.doing { -spent * 9.0 } else { 0.0 };
 
     let mut hands = [Vec3::ZERO; 2];
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
@@ -368,6 +387,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
         let mut pole = Vec3::new(sf * 0.6, -0.6, 0.7);
         let want = if let Some((at, half)) = carried {
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
+        } else if let Some(pack) = pack {
+            // One hand holds the pack to the flank, the other goes round with the crank.
+            if s < 0 { pack + Vec3::new(-0.07, 0.07, 0.0) } else { pack + Vec3::new(0.14, 0.0, 0.0) + Quat::from_rotation_x(wind) * Vec3::Y * 0.08 }
         } else if let Some(at) = p.reach {
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
         } else if p.wave > 0.0 && s > 0 {
@@ -424,6 +446,18 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
     let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
     let hammer = Transform::from_translation(hands[1]).with_rotation(Quat::from_rotation_x(-FRAC_PI_2 + 1.1 * swing));
     out.push((Bone::Hammer, if act == Some(Act::Mend) { hammer } else { gone }));
+    // The pack swings from the right hand on the way over, then sits against the rover.
+    let (held, handle) = match (pack, p.doing) {
+        (Some(at), _) => (Transform::from_translation(at), Transform::from_translation(at + Vec3::X * 0.11).with_rotation(Quat::from_rotation_x(wind))),
+        (None, Doing::ToCharge) => {
+            let at = hands[1] + Vec3::new(0.0, -0.1, 0.0);
+            let side = Quat::from_rotation_y(FRAC_PI_2);
+            (Transform::from_translation(at).with_rotation(side), Transform::from_translation(at + Vec3::NEG_Z * 0.11).with_rotation(side))
+        }
+        _ => (gone, gone),
+    };
+    out.push((Bone::Pack, held));
+    out.push((Bone::Crank, handle));
 }
 
 pub fn sync(

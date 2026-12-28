@@ -11,7 +11,7 @@
 //! and takes it when it comes within reach, however it got there.
 
 use crate::game::events::BotEvent::{Loaded, SetUp};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Finished, Gifted, Handed, Met, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Finished, Gifted, Handed, Met, Righted};
 use crate::arm::Arm;
 use crate::cargo::{self, Item};
 use crate::face::Sign;
@@ -138,6 +138,10 @@ pub enum Doing {
     ToGift,
     /// Down beside it, fixing the thing on.
     Gifting(f32),
+    /// Going over to a rover that says it is running flat, crank pack in hand.
+    ToCharge,
+    /// Down beside it, winding charge into it: seconds at the crank.
+    Charging(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -153,6 +157,10 @@ pub enum Answer {
     Shrug,
     /// An arm out at the hole in their wall, and a look back at the rover.
     Blame,
+    /// A nod, and over they come with their crank pack.
+    Charge,
+    /// An arm out towards the nearest working charging post: this place.
+    Post(usize),
 }
 
 /// A sign the rover has had up long enough to be read.
@@ -169,6 +177,8 @@ pub struct Shown<'a> {
     pub belongs: Option<Vec3>,
     /// And whose it is to deal with, if everybody knows that too.
     pub whose: Option<usize>,
+    /// The nearest charging post that works, for a rover asking after one.
+    pub post: Option<usize>,
 }
 
 /// How near somebody has to be to read the screen, m.
@@ -176,6 +186,12 @@ pub const READ_RANGE: f32 = 9.0;
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
 const POINT: f32 = 3.6;
+/// A rover with less than this in its battery is plainly running flat.
+pub const LOW: f32 = 0.3;
+/// What one winding of a crank pack puts back, Wh, and the seconds at the
+/// crank it takes. A fifth of a stock battery: enough to reach a post.
+pub const CRANK_WH: f32 = 48.0;
+pub const CRANK: f32 = 9.0;
 
 /// Where a chore puts a thing.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -271,6 +287,9 @@ pub struct Resident {
     put_off: f32,
     /// Seconds spent on the way to the rover with a keepsake.
     on_way: f32,
+    /// The day they last wound their crank pack down into a rover. It is
+    /// wound up again by the next morning.
+    pub cranked: Option<u32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -321,6 +340,8 @@ pub struct PersonSave {
     pub pos: [f32; 2],
     pub heading: f32,
     pub met: bool,
+    #[serde(default)]
+    pub cranked: Option<u32>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -397,6 +418,7 @@ impl Resident {
             called_out: false,
             put_off: 0.0,
             on_way: 0.0,
+            cranked: None,
         }
     }
 
@@ -478,9 +500,9 @@ impl Resident {
     fn answer(&mut self, me: usize, answer: Answer, clock: f64, events: &mut Vec<Event>) {
         match answer {
             Answer::Wave => self.wave = 1.8,
-            Answer::Nod => self.nod = 1.4,
+            Answer::Nod | Answer::Charge => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
-            Answer::Point | Answer::Directions(_) | Answer::Blame => {}
+            Answer::Point | Answer::Directions(_) | Answer::Blame | Answer::Post(_) => {}
         }
         if !self.met {
             self.met = true;
@@ -488,7 +510,8 @@ impl Resident {
             events.push(Event::People(Met(me)));
         }
         if self.free() {
-            self.doing = Doing::Answering(0.0);
+            self.doing = if answer == Answer::Charge { Doing::ToCharge } else { Doing::Answering(0.0) };
+            self.on_way = 0.0;
         }
         events.push(Event::People(Answered(me, answer)));
     }
@@ -611,7 +634,7 @@ impl Resident {
     }
 
     pub fn save(&self) -> PersonSave {
-        PersonSave { name: self.name.to_string(), pos: self.at().to_array(), heading: self.heading, met: self.met }
+        PersonSave { name: self.name.to_string(), pos: self.at().to_array(), heading: self.heading, met: self.met, cranked: self.cranked }
     }
 }
 
@@ -688,6 +711,7 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
             continue;
         };
         p.met = s.met;
+        p.cranked = s.cranked;
         let at = Vec2::from(s.pos);
         if p.outdoors() && at.is_finite() && s.heading.is_finite() {
             p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
@@ -701,6 +725,13 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
             }
         }
     }
+}
+
+/// Where a crank pack's lead plugs in, in the rover's own frame: low on
+/// the left flank, between the wheels.
+pub fn socket(spec: &crate::rover::RoverSpec) -> Vec3 {
+    let h = spec.body_half;
+    spec.body_offset + Vec3::new(-h.x, -0.3 * h.y, 0.0)
 }
 
 /// Everything a resident can see and touch this instant.
@@ -806,6 +837,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         .map(|p| if p.outdoors() { p.pos } else { Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y) } + Vec3::Y * p.build.height * 0.6)
         .collect();
     let mut told: Vec<(usize, usize, Vec2)> = Vec::new();
+    let today = (a.clock / 86_400.0) as u32;
+    // One crank pack at a time is plenty.
+    let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
     for (i, p) in people.iter_mut().enumerate() {
         let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
@@ -917,6 +951,21 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     })
                 }
                 (Sign::Ask, _) => Some(Answer::Shrug),
+                // Running flat, and it shows. Whoever has a wound pack
+                // brings it over; anybody else knows where the nearest post is.
+                (Sign::Low, _) if a.rover.flooded => Some(Answer::Shrug),
+                (Sign::Low, _) if a.rover.charge() < LOW && p.free() && p.cranked != Some(today) && !charging => {
+                    charging = true;
+                    Some(Answer::Charge)
+                }
+                (Sign::Low, _) => match s.post {
+                    Some(j) => {
+                        let at = a.world.places[j].pos;
+                        p.point = Some(Vec3::new(at.x, a.world.height(at.x, at.y) + 1.0, at.y));
+                        Some(Answer::Post(j))
+                    }
+                    None => Some(Answer::Shrug),
+                },
             };
             if let Some(answer) = answer {
                 p.answer(i, answer, a.clock, events);
@@ -1284,6 +1333,53 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     _ => p.doing = Doing::Pause(0.0),
                 }
             }
+            Doing::ToCharge => {
+                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                p.target = None;
+                p.on_way += dt;
+                let still = a.rover.vel.length() < 0.6 && !a.rover.tipped() && !a.rover.flooded;
+                if !still || near > 20.0 || p.on_way > 20.0 {
+                    // It drove off, or there is no getting to it.
+                    p.doing = Doing::Pause(0.0);
+                } else {
+                    // Round to the flank the socket is on, and not through the machine.
+                    let spot = a.rover.pos + a.rover.rot * socket(&a.rover.spec);
+                    let out = (a.rover.rot * Vec3::NEG_X).xz().normalize_or_zero();
+                    let stand = spot.xz() + out * (p.radius() + 0.3);
+                    let me = p.at() - rover_at;
+                    let across = Vec2::new(-out.y, out.x);
+                    let side = if me.dot(across) < 0.0 { -1.0 } else { 1.0 };
+                    let round = rover_at + across * side * (p.radius() + 0.75) + out * 0.35;
+                    if me.dot(out) < 0.2 {
+                        p.walk(a.world, round, 0.1, dt);
+                    } else if p.walk(a.world, stand, 0.15, dt) && p.turn(heading_to(spot.xz() - p.at()), dt).abs() < 0.25 {
+                        p.doing = Doing::Charging(0.0);
+                    }
+                }
+            }
+            Doing::Charging(t) => {
+                p.speed = 0.0;
+                p.target = None;
+                let spot = a.rover.pos + a.rover.rot * socket(&a.rover.spec);
+                if a.rover.vel.length() < 0.6 && near < 2.2 && !a.rover.flooded && t < CRANK {
+                    p.gaze = Some(spot);
+                    p.turn(heading_to(spot.xz() - p.at()), dt);
+                    p.reach = Some(spot);
+                    crouch = ((0.6 * p.build.height - (spot.y - p.pos.y)) / (0.42 * p.build.height)).clamp(0.0, 1.0);
+                    if (p.crouch - crouch).abs() < 0.12 {
+                        // What the pack holds goes in at the rate the crank turns.
+                        a.rover.battery_wh = (a.rover.battery_wh + CRANK_WH * dt / CRANK).min(a.rover.spec.battery_wh);
+                        p.cranked = Some(today);
+                        p.doing = Doing::Charging(t + dt);
+                    }
+                } else {
+                    if t > 0.0 {
+                        events.push(Event::People(Charged(i)));
+                    }
+                    // Stand back and see whether it perks up.
+                    p.doing = if t >= CRANK { Doing::Thanking(0.0) } else { Doing::Pause(0.0) };
+                }
+            }
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
@@ -1291,7 +1387,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_)) {
+        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_)) {
             continue;
         }
         if same_level && meet(p, a.world, a.rover, dt) {

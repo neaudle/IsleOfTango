@@ -36,4 +36,8 @@
             Some(k) => format!("{} {}", name(p), k.deed()),
             None => format!("{} fixed something of theirs to you", name(p)),
         };
+    /// Somebody wound charge into a rover that was running flat: who.
+    Charged(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p),
+        format!("{} wound a crank pack down into your battery when you were running flat", name(p));
 }

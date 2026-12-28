@@ -38,7 +38,16 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             let place = play.game.world.places[j].name;
             play.say(format!("{who}  ·  {place}  ·  M for map"));
         }
+        PeopleEvent::Answered(i, tango_core::people::Answer::Post(j)) => {
+            let who = play.game.people[i].name;
+            let place = play.game.world.places[j].name;
+            play.say(format!("{who}  ·  charging post at {place}  ·  M for map"));
+        }
         PeopleEvent::Answered(..) => {}
+        PeopleEvent::Charged(i) => {
+            let name = play.game.people[i].name.to_uppercase();
+            play.say(format!("{name} WOUND YOU A CHARGE"));
+        }
         PeopleEvent::Gifted(i) => {
             let name = play.game.people[i].name.to_uppercase();
             match tango_core::wear::Keepsake::of(i) {

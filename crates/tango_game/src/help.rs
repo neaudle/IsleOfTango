@@ -16,7 +16,8 @@ Driving:
   O                      cycle dash: drive / trail / quiet
   B                      switch tyre pressure (road / soft ground)
   E / G                  click the dial under the screen on the nose: eyes, hello,
-                         thanks, \"?\" (whose is this thing I am carrying?)
+                         thanks, low battery (running flat: somebody may wind a charge
+                         into it), \"?\" (whose is this thing I am carrying?)
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
                          lamps at whoever is up the road
