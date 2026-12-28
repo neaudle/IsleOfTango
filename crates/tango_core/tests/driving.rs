@@ -390,6 +390,24 @@ fn crawl_parks_within_a_wheel_radius_of_release() {
 }
 
 #[test]
+fn a_hot_boost_drive_still_brakes_downhill() {
+    let slowing = |hot: bool| {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.12);
+        game.rover.drive.cycle();
+        game.rover.drive.cycle();
+        run(&mut game, GO, 3.0);
+        if hot {
+            game.rover.drive.heat_to(98.0);
+        }
+        let before = game.rover.speed();
+        run(&mut game, Controls { throttle: -1.0, ..GO }, 0.6);
+        before - game.rover.speed()
+    };
+    let cold = slowing(false);
+    assert!(cold > 1.0 && slowing(true) >= cold - 0.1);
+}
+
+#[test]
 fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
     let mut game = bench(Surface::Asphalt, 0.0, -0.43);
     let mut normal = bench(Surface::Asphalt, 0.0, -0.43);
@@ -408,6 +426,7 @@ fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
     assert_eq!(game.rover.drive.mode, hot.mode);
     assert_eq!(game.rover.drive.temperature(), hot.temperature());
     run(&mut game, IDLE, 12.0);
+    assert!(game.rover.speed().abs() < 0.1, "rolled away while cooling");
     assert!(!game.rover.drive.limited());
 }
 

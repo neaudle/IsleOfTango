@@ -107,6 +107,35 @@ fn it_seats_on_the_lid_and_the_claw_lifts_it_off_again() {
 }
 
 #[test]
+fn sustained_boost_on_gravel_rewards_fitting_the_blower_or_backing_off() {
+    let climb = |boost: bool, blower: bool| {
+        let mut game = Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, -0.26)), Vec2::splat(1000.0), 0.0);
+        if blower {
+            fit(&mut game);
+        }
+        if boost {
+            game.rover.drive.cycle();
+            game.rover.drive.cycle();
+        }
+        run(&mut game, GO, 8.0);
+        let early = game.rover.speed();
+        run(&mut game, GO, 42.0);
+        (game, early)
+    };
+    let (normal, _) = climb(false, false);
+    let (mut bare, early) = climb(true, false);
+    let (blown, _) = climb(true, true);
+    assert!(bare.rover.speed() > normal.rover.speed());
+    assert!(bare.rover.battery_wh < normal.rover.battery_wh);
+    assert!(bare.rover.speed() < early - 0.1);
+    assert!(bare.rover.drive.limited() && !normal.rover.drive.limited());
+    assert!(blown.rover.drive.fan() > 0.0 && !blown.rover.drive.limited());
+    bare.rover.drive.cycle();
+    run(&mut bare, GO, 12.0);
+    assert!(!bare.rover.drive.limited() && bare.rover.speed() > 1.0);
+}
+
+#[test]
 fn it_cuts_in_hot_and_keeps_a_slog_through_sand_out_of_the_limiter_for_longer() {
     let (mut bare, mut blown) = (hill(false), hill(true));
     // Cold, it stands still and draws nothing.
