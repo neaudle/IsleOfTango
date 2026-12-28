@@ -9,6 +9,7 @@
 
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
 use glam::{Vec2, Vec3};
+use std::sync::atomic::{AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
@@ -20,6 +21,8 @@ const GD: usize = (WORLD_D / CELL) as usize + 1;
 const HASH_CELL: f32 = 32.0;
 const HW: usize = (WORLD_W / HASH_CELL) as usize;
 const HD: usize = (WORLD_D / HASH_CELL) as usize;
+/// Height of a ferry slip's end, and of the deck that lies against it.
+pub const SLIP_HEIGHT: f32 = 1.3;
 /// How far beyond its edge a road still shapes the ground (cut and fill).
 const SHOULDER: f32 = 5.0;
 /// The widest a cut or fill bank may spread from the road's edge.
@@ -37,6 +40,8 @@ pub enum Surface {
     Snow,
     /// Bed of the sea or a lake.
     Water,
+    /// Chequered steel plate: the ferry's deck.
+    Deck,
 }
 
 impl Surface {
@@ -52,6 +57,7 @@ impl Surface {
             Surface::Rock => 0.80,
             Surface::Snow => 0.24,
             Surface::Water => 0.35,
+            Surface::Deck => 0.82,
         }
     }
     /// Rolling resistance coefficient.
@@ -66,6 +72,7 @@ impl Surface {
             Surface::Rock => 0.03,
             Surface::Snow => 0.12,
             Surface::Water => 0.2,
+            Surface::Deck => 0.02,
         }
     }
     /// How far a wheel sinks before it finds something firm, metres.
@@ -90,6 +97,7 @@ impl Surface {
             Surface::Rock => "ROCK",
             Surface::Snow => "SNOW",
             Surface::Water => "WATER",
+            Surface::Deck => "DECK",
         }
     }
 }
@@ -107,6 +115,84 @@ pub struct Ground {
     /// shows through here (0 at the ragged edge, 1 on the carriageway).
     pub beside: Surface,
     pub paved: f32,
+}
+
+/// The ferry's deck: a level steel floor that is somewhere along a straight
+/// line between two slips. It is ground like any other, so wheels, feet and
+/// loose things all stand on it; it is the one piece of ground that moves.
+pub struct Deck {
+    /// The seaward end of the west slip and of the east slip.
+    pub west: Vec2,
+    pub east: Vec2,
+    /// Half the beam and half the length of the floor, m.
+    pub half: Vec2,
+    /// Height of the floor above the sea.
+    pub height: f32,
+    /// Metres the deck's middle has come from its west berth.
+    along: AtomicU32,
+    /// How far each end's ramp is raised, 0 flat .. 1 up: west end, east end.
+    gates: [AtomicU32; 2],
+}
+
+/// How high the bulwarks and the raised ramps stand above the floor, m.
+pub const BULWARK: f32 = 0.5;
+/// How far in from the edge they slope back down to the floor.
+const BULWARK_FOOT: f32 = 0.45;
+
+impl Deck {
+    pub fn new(west: Vec2, east: Vec2, height: f32) -> Deck {
+        Deck { west, east, half: Vec2::new(2.7, 6.5), height, along: AtomicU32::new(0), gates: [AtomicU32::new(0), AtomicU32::new(0)] }
+    }
+    /// Unit vector from the west slip to the east slip.
+    pub fn axis(&self) -> Vec2 {
+        (self.east - self.west).normalize()
+    }
+    /// How far the deck's middle travels between berths.
+    pub fn run(&self) -> f32 {
+        self.west.distance(self.east) - 2.0 * self.half.y
+    }
+    pub fn along(&self) -> f32 {
+        f32::from_bits(self.along.load(Ordering::Relaxed))
+    }
+    pub fn gate(&self, east: bool) -> f32 {
+        f32::from_bits(self.gates[east as usize].load(Ordering::Relaxed))
+    }
+    /// Move the deck. Whoever calls this carries along what stands on it.
+    pub fn set(&self, along: f32, gate_west: f32, gate_east: f32) {
+        self.along.store(along.clamp(0.0, self.run()).to_bits(), Ordering::Relaxed);
+        self.gates[0].store(gate_west.to_bits(), Ordering::Relaxed);
+        self.gates[1].store(gate_east.to_bits(), Ordering::Relaxed);
+    }
+    /// The middle of the floor.
+    pub fn centre(&self) -> Vec2 {
+        self.west + self.axis() * (self.half.y + self.along())
+    }
+    /// A point in the deck's own frame: x to starboard of the eastward
+    /// course, y towards the east end.
+    pub fn local(&self, p: Vec2) -> Vec2 {
+        let a = self.axis();
+        let d = p - self.centre();
+        Vec2::new(d.x * -a.y + d.y * a.x, d.dot(a))
+    }
+    pub fn to_world(&self, local: Vec2) -> Vec2 {
+        let a = self.axis();
+        self.centre() + Vec2::new(-a.y, a.x) * local.x + a * local.y
+    }
+    pub fn covers(&self, p: Vec2) -> bool {
+        let l = self.local(p).abs();
+        l.x <= self.half.x && l.y <= self.half.y
+    }
+    /// Height of the steel under a point, if the deck is there: the floor,
+    /// the foot of a bulwark, or a raised ramp.
+    pub fn floor(&self, p: Vec2) -> Option<f32> {
+        let l = self.local(p);
+        if l.x.abs() > self.half.x || l.y.abs() > self.half.y {
+            return None;
+        }
+        let side = smoothstep(self.half.x - BULWARK_FOOT, self.half.x - 0.08, l.x.abs());
+        let end = self.gate(l.y > 0.0) * smoothstep(self.half.y - BULWARK_FOOT, self.half.y - 0.08, l.y.abs());
+        Some(self.height + BULWARK * side.max(end))
+    }
 }
 
 pub struct Road {
@@ -179,6 +265,12 @@ pub enum Look {
     /// A rescue hut.
     Hut,
     Bench,
+    /// A board with the ferry's times on it.
+    Timetable,
+    /// One run of post-and-rail fence.
+    Fence,
+    /// A small stationary engine with a flywheel.
+    Engine,
 }
 
 /// One board on a signpost.
@@ -289,6 +381,8 @@ pub struct World {
     dry: Vec<(Vec2, f32)>,
     /// A test bench: one endless tilted plane of one surface.
     bench: Option<(Surface, f32, f32)>,
+    /// The ferry's deck, wherever it is just now.
+    pub deck: Option<Deck>,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -389,6 +483,7 @@ impl World {
             lakes,
             dry: layout.pads.clone(),
             bench: None,
+            deck: None,
         };
         for iz in 1..GD - 1 {
             for ix in 1..GW - 1 {
@@ -401,6 +496,11 @@ impl World {
         // at the height it was actually built.
         for plan in layout.roads {
             world.lay_road(plan);
+        }
+        // The ferry runs between the ends of the two slips, if both were built.
+        let slip_end = |name: &str| world.roads.iter().find(|r| r.name == name).and_then(|r| r.pts.last()).map(|p| Vec2::new(p.x, p.z));
+        if let (Some(west), Some(east)) = (slip_end("Narrows Slip"), slip_end("Ramsfold Slip")) {
+            world.deck = Some(Deck::new(west, east, SLIP_HEIGHT + 0.04));
         }
         for o in crate::island::furnish(&world) {
             world.add_obstacle(o);
@@ -434,6 +534,7 @@ impl World {
             lakes: Vec::new(),
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
+            deck: None,
         }
     }
 
@@ -569,6 +670,15 @@ impl World {
             let start = flat.iter().position(|p| p.distance(flat[n - 1]) <= 24.0).unwrap();
             let deck = h[start];
             h[start..].fill(deck);
+        }
+        // A ferry slip ends level, at the height of the deck that meets it.
+        if plan.name.ends_with("Slip") {
+            let start = flat.iter().position(|p| p.distance(flat[n - 1]) <= 16.0).unwrap();
+            h[start..].fill(SLIP_HEIGHT);
+            for i in (0..start).rev() {
+                let ds = flat[i].distance(flat[i + 1]);
+                h[i] = h[i].clamp(h[i + 1] - plan.max_grade * ds, h[i + 1] + plan.max_grade * ds);
+            }
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         let road = self.roads.len() as u16;
@@ -746,8 +856,17 @@ impl World {
         d
     }
 
-    /// Everything about the ground at a point.
+    /// Everything about the ground at a point: the land, or the ferry's
+    /// deck if that is over it just now.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
+        if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0 };
+        }
+        self.land(x, z)
+    }
+
+    /// The land and sea bed alone, which never move.
+    pub fn land(&self, x: f32, z: f32) -> Ground {
         if let Some((surface, gx, gz)) = self.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
             return Ground { height, hard: height - surface.sink(), surface, water: None, beside: surface, paved: 1.0 };
@@ -778,6 +897,17 @@ impl World {
     pub fn height(&self, x: f32, z: f32) -> f32 {
         if self.bench.is_some() {
             return self.ground(x, z).height;
+        }
+        if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+            return height;
+        }
+        self.land_height(x, z)
+    }
+
+    /// Height of the land or sea bed alone.
+    pub fn land_height(&self, x: f32, z: f32) -> f32 {
+        if self.bench.is_some() {
+            return self.land(x, z).height;
         }
         let (h, blend, road) = self.core(x, z);
         h + self.detail(x, z, blend, road)
@@ -841,6 +971,7 @@ impl World {
             }
             Surface::Snow => [0.93, 0.95, 0.97],
             Surface::Water => [0.13, 0.2, 0.22],
+            Surface::Deck => [0.33, 0.36, 0.37],
             Surface::Grass => {
                 // Lush near the shore, gold on the open slopes, scree up high.
                 let gold = smoothstep(40.0, 230.0, g.height + n1 * 60.0);

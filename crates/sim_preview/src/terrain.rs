@@ -72,7 +72,7 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
     for j in 0..m {
         for i in 0..m {
             let (x, z) = at(i, j);
-            heights[j * m + i] = world.height(x, z);
+            heights[j * m + i] = world.land_height(x, z);
         }
     }
     let mut positions = Vec::with_capacity(SIDE * SIDE);
@@ -91,7 +91,7 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
             let taps: &[(f32, f32)] = if level >= 2 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
             for (dx, dz) in taps {
                 let (px, pz) = (x + dx * s, z + dz * s);
-                let g = world.ground(px, pz);
+                let g = world.land(px, pz);
                 let k = world.colour(px, pz, &g);
                 for a in 0..3 {
                     c[a] += k[a] / taps.len() as f32;

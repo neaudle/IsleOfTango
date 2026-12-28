@@ -59,14 +59,19 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     // Only the people are stepped: a whole day in a blink, the rover parked
     // far away. They must reach each place their day names, on dry ground
     // and outside every wall.
-    let mut game = game_at(Vec2::new(2300.0, 2500.0), 0.0);
-    game.clock = 5.0 * 3600.0;
+    // A world of its own: the ferry's deck is part of the ground, and the
+    // other tests here sail it about at hours of their own.
+    let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2500.0), 0.0);
+    game.bot = None;
+    game.clock = 4.5 * 3600.0;
+    // The ferry lies at the west slip all through this day: nothing here sails it.
+    game.sail();
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
-    assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home at five in the morning");
+    assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home at half past four in the morning");
     let mut seen: Vec<Vec<Act>> = vec![Vec::new(); game.people.len()];
     let mut events = Vec::new();
     let dt = 1.0 / 20.0;
-    while game.clock < 29.0 * 3600.0 {
+    while game.clock < 28.5 * 3600.0 {
         game.clock += dt as f64 * 30.0;
         let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, bot: None, bot_over: 0.0, chores: &[] };
         people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
@@ -92,7 +97,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     assert!(did("Ibuki", Act::Fish), "Ibuki fishes: {seen:?}");
     assert!(did("Renn", Act::Tinker), "Renn tinkers: {seen:?}");
     let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.door)).collect();
-    assert!(out.is_empty(), "everyone should be home again by five the next morning: {out:?}");
+    assert!(out.is_empty(), "everyone should be home again by half past four the next morning: {out:?}");
     assert!(events.is_empty(), "nothing involved the rover: {events:?}");
 }
 

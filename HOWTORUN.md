@@ -64,7 +64,7 @@ park right beside it (the arm is short), pick it up, set it on the lid rack,
 drive it down, and set it in the cradle. The arm holds less the further out it
 reaches, and whatever rides on the rack can slide off.
 
-Four islanders live around Saltgrass so far, each with their own day: Maro
+Four islanders live around Saltgrass, each with their own day: Maro
 keeps the depot yard, Tove is doing up a skiff on the green by the jetty road,
 Ibuki fishes from the jetty, and Renn minds the relay mast at the top of the
 Saddle Road. They look up and wave when the rover comes by, step out of its
@@ -75,6 +75,27 @@ parcel to its owner and stop beside them; they lift it off the rack
 themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
+
+A ferry crosses the Narrows to the low island in the east. Follow the
+signpost out of the bay along the Narrows Road to the Narrows Slip; the board
+beside the slip has the times (it leaves the west side at 06:00, 10:00, 14:00
+and 18:00, comes back two hours later each time, and lies at the west slip
+overnight). When the ramp is down, drive up the slip onto the deck and stop;
+the instrument panel says when it sails. The lamp on the wheelhouse flashes
+for the last few minutes, the ramp comes up, and the deck carries the rover,
+whatever is on its rack and anything left loose on the plates across in 70
+island minutes. Stay and watch the crossing, or hold TAB while parked (on the
+deck or anywhere else) and the island's time runs ten times as fast. Halla is
+the skipper and rides every crossing. The map shows the ferry's line and
+where the boat is once you have found or heard of a slip.
+
+Four more people live on the east island. Ramsfold, up the road from the
+landing, has a sheep pen that Sorrel keeps (she walks down to meet the
+afternoon boat), a wool shed where Bram is waiting for a drive belt for his
+carding engine (the third parcel in the depot yard), and a charging post in
+the shed yard. The Table Track climbs on from there to the Lamp Rooms, an old
+bunker where Kaede grows salad under pink lamps; the crate of greens outside
+is for the depot, and Kaede or the panel will tell you so once it is aboard.
 
 The rover has no voice. It has a small round screen on its nose, a grid of
 green lamps behind dark glass, and a repeater of it beside the instrument
@@ -216,8 +237,15 @@ its tail, `auklet tip` rolls it over, `auklet relay [METRES]` puts it that
 far short of the mast with its load, and `watch auklet` and `drive auklet`
 work as they do for a person. The report's `auklet` and `tins` entries say
 where it is on its round, what is on its rack, and where each tin stands.
+For the ferry: `ferry` sets the rover down on its deck, `ferry slip [METRES]`
+on the slip it is lying at or bound for, facing the water, `wait SECONDS`
+does what holding TAB does (the rover has to be parked), and `watch ferry
+[DISTANCE] [DEGREES]` looks at the boat from off its beam. The report's
+`ferry` entry says where it is, which berth, how the ramps stand, when it
+next sails and whether the rover is aboard.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen, more than four of them, Tango TV, and anything on
-the eastern island beyond its ground.
+Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen, Tango TV,
+sheep in the Ramsfold pen, and anybody but the rover and the skipper taking
+the ferry.

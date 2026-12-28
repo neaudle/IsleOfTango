@@ -10,6 +10,7 @@ use crate::arm::{Arm, ArmSave, ClawEvent};
 use crate::bot::{self, Bot, BotSave, Load};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
 use crate::face::{self, Face, Glyph, Mood, Sign};
+use crate::ferry::{self, Ferry};
 use crate::island;
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
@@ -79,6 +80,12 @@ pub enum Event {
     BotAnswered,
     /// The rover came close to the depot's cooler for the first time.
     MetBot,
+    /// The rover drove onto the ferry's deck.
+    Boarded,
+    /// The ferry left a slip with the rover aboard: bound for the east one?
+    Sailed(bool),
+    /// The ferry's ramp came down with the rover aboard: at the east slip?
+    Landed(bool),
 }
 
 /// One of the two dinner tins that go up to the relay and come back.
@@ -115,12 +122,16 @@ pub struct Game {
     /// The depot's own cooler, out on its round or standing in its bay.
     pub bot: Option<Bot>,
     pub tins: Vec<Tin>,
+    /// Where the ferry is on its timetable right now.
+    pub ferry: Ferry,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
     /// Where each tin stands on each shelf, and where to stand to reach it:
     /// depot then relay, by tin.
     shelves: [Vec<(Vec3, Vec2)>; 2],
     jetty_power: bool,
+    /// The rover was on the ferry's deck at the last step.
+    riding: bool,
     carry: f32,
     safe_timer: f32,
     knock_quiet: f32,
@@ -172,13 +183,21 @@ impl Game {
     pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
         let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
         // Day 3, 12:20.
-        let clock = 5060.0 * 60.0;
+        let clock: f64 = 5060.0 * 60.0;
         let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
+        let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
+        if let Some(deck) = &world.deck {
+            ferry.moor(deck);
+        }
+        for p in &mut people {
+            p.man_station(&world);
+        }
         people::settle(&mut people, &errands, &world, clock);
         let lived_in = !world.places.is_empty();
         let tins = if lived_in { island::TINS.to_vec() } else { Vec::new() };
         let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
         Game {
+            ferry,
             bot: lived_in.then(|| Bot::parked(&world)),
             shelves: [shelf(false), shelf(true)],
             // The first is on the depot's crate with dinner in it, the second empty at the relay.
@@ -199,6 +218,7 @@ impl Game {
             events: Vec::new(),
             face: Face::default(),
             jetty_power: false,
+            riding: false,
             carry: 0.0,
             safe_timer: 0.0,
             knock_quiet: 0.0,
@@ -242,7 +262,7 @@ impl Game {
         if let Some(i) = took {
             self.events.push(Event::Took(i));
             // A thing nobody sent for goes in the logbook the first time it is picked up.
-            if let Some(e) = self.errands.iter().position(|e| e.item == i && e.find && !e.known) {
+            if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
                 self.errands[e].known = true;
                 self.events.push(Event::PickedUp(e));
             }
@@ -446,7 +466,71 @@ impl Game {
         }
     }
 
+    /// Is the rover standing on the ferry's deck?
+    pub fn on_ferry(&self) -> bool {
+        self.world.deck.as_ref().is_some_and(|d| ferry::aboard(d, self.rover.pos))
+    }
+
+    /// Move the ferry to where the timetable has it, and with it everything
+    /// that is standing on its deck.
+    pub fn sail(&mut self) {
+        let world = self.world.clone();
+        let Some(deck) = &world.deck else {
+            return;
+        };
+        let riding = |p: Vec3| ferry::aboard(deck, p);
+        let rover = riding(self.rover.pos);
+        let bot = self.bot.as_ref().is_some_and(|b| riding(b.rover.pos));
+        let items: Vec<bool> = self.items.iter().map(|it| !it.carried && riding(it.pos)).collect();
+        let people: Vec<bool> = self.people.iter().map(|p| p.outdoors() && riding(p.pos)).collect();
+        let before = self.ferry;
+        self.ferry = Ferry::at(self.minute_of_day());
+        // What the pilot would want to know, if the rover is aboard.
+        if rover && !self.riding {
+            self.events.push(Event::Boarded);
+        }
+        self.riding = rover;
+        if rover && before.berth.is_some() && self.ferry.berth.is_none() {
+            self.events.push(Event::Sailed(self.ferry.eastbound));
+        }
+        if let (true, Some(east)) = (rover, self.ferry.berth)
+            && before.ramps[east as usize] > 0.0
+            && self.ferry.ramps[east as usize] == 0.0
+        {
+            self.events.push(Event::Landed(east));
+        }
+        let facing = if self.ferry.eastbound { 0.0 } else { std::f32::consts::PI };
+        for p in &mut self.people {
+            if let Some((_, face)) = &mut p.station {
+                *face = facing;
+            }
+        }
+        let by = self.ferry.moor(deck);
+        if by == Vec2::ZERO {
+            return;
+        }
+        let by = Vec3::new(by.x, 0.0, by.y);
+        if rover {
+            self.rover.pos += by;
+        }
+        if let Some(b) = self.bot.as_mut().filter(|_| bot) {
+            b.rover.pos += by;
+        }
+        for (it, on) in self.items.iter_mut().zip(items) {
+            if on {
+                it.pos += by;
+            }
+        }
+        for (p, on) in self.people.iter_mut().zip(people) {
+            if on {
+                p.pos += by;
+            }
+            p.man_station(&world);
+        }
+    }
+
     fn step(&mut self, input: &Controls) {
+        self.sail();
         let was_flooded = self.rover.flooded;
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
@@ -563,7 +647,7 @@ impl Game {
             }
             let r = &self.rover;
             let dry = self.world.ground(here.x, here.y).water.is_none();
-            if dry && r.grounded_wheels() == 4 && r.up().y > 0.85 && !r.flooded && r.vel.length() < 9.0 {
+            if dry && r.grounded_wheels() == 4 && r.up().y > 0.85 && !r.flooded && r.vel.length() < 9.0 && !self.on_ferry() {
                 self.safe = (here, r.heading());
             }
             if let Some(i) = self.world.place_at(here)
@@ -694,6 +778,15 @@ impl Game {
             return Err("the save is damaged".into());
         }
         self.clock = save.clock;
+        // The ferry is wherever that hour has it; a rover saved on its deck
+        // is already standing there.
+        self.ferry = Ferry::at(self.minute_of_day());
+        if let Some(deck) = &self.world.deck {
+            self.ferry.moor(deck);
+        }
+        for p in &mut self.people {
+            p.man_station(&self.world);
+        }
         self.found = vec![None; self.world.places.len()];
         for (name, t) in &save.found {
             if let Some(i) = self.world.place_named(name) {

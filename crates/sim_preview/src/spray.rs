@@ -36,7 +36,7 @@ impl Spray {
         for (i, w) in rover.wheels.iter().enumerate() {
             let Some(skid) = w.skid else { continue };
             let density = match w.surface {
-                Surface::Asphalt | Surface::Rock | Surface::Water => continue,
+                Surface::Asphalt | Surface::Rock | Surface::Water | Surface::Deck => continue,
                 Surface::Grass | Surface::Gravel => 0.55,
                 Surface::Dirt | Surface::Sand => 0.8,
                 Surface::Mud | Surface::Snow => 1.0,

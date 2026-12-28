@@ -7,6 +7,7 @@
 //! island, and offers the same game to capture and playtest tools.
 
 mod assist;
+mod ferry_view;
 mod harness;
 mod hud;
 mod people_view;
@@ -41,6 +42,7 @@ Driving:
                          thanks, \"?\" (whose is this thing I am carrying?)
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+  Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)
 
 The arm:
   Q                      toggle pointer assist / manual crane
@@ -331,10 +333,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, scene::cargo, scene::tins, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -500,6 +502,8 @@ fn hands(
             play.claw(false);
         }
     }
+    // Parked with nothing to do but wait: let the island get on with it.
+    play.rate = if working && keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
     // Recovery is a deliberate, held request.
     if keys.pressed(KeyCode::Backspace) && !play.paused {
         play.recover_hold += dt;
@@ -593,7 +597,26 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             }
             Event::PickedUp(e) => {
                 let what = play.game.errands[e].what.to_uppercase();
-                play.say(format!("FOUND  \u{00b7}  {what}"));
+                if play.game.errands[e].find {
+                    play.say(format!("FOUND  \u{00b7}  {what}"));
+                } else {
+                    let name = play.game.people[play.game.errands[e].who].name.to_uppercase();
+                    play.say(format!("ABOARD  \u{00b7}  {what} for {name}"));
+                }
+            }
+            Event::Boarded => {
+                let ferry = play.game.ferry;
+                if ferry.berth.is_some() {
+                    play.say(format!("ABOARD THE FERRY  \u{00b7}  sails {}  \u{00b7}  TAB passes the time", tango_core::ferry::hhmm(ferry.next.1)));
+                }
+            }
+            Event::Sailed(east) => {
+                let to = if east { tango_core::island::EAST_SLIP } else { tango_core::island::WEST_SLIP };
+                play.say(format!("UNDER WAY  \u{00b7}  for {to}"));
+            }
+            Event::Landed(east) => {
+                let at = if east { tango_core::island::EAST_SLIP } else { tango_core::island::WEST_SLIP };
+                play.say(format!("RAMP DOWN  \u{00b7}  {at}"));
             }
             Event::MetBot => play.say(format!("{}  \u{00b7}  a cooler with a round of its own", tango_core::bot::NAME.to_uppercase())),
             // What the islanders and the other cooler do with each other is there to be seen.

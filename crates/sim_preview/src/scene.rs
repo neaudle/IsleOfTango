@@ -110,6 +110,21 @@ pub fn setup(
     drift(&mut commands, &mut meshes, &mut materials, &world.0);
 }
 
+/// The flywheel of the carding engine at Ramsfold.
+#[derive(Component)]
+pub struct Flywheel;
+
+/// The engine turns once its belt has been fitted.
+pub fn engine(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<&mut Transform, With<Flywheel>>) {
+    use tango_core::people::Stage;
+    if play.paused || !play.game.errands.get(tango_core::island::BELT_ERRAND).is_some_and(|e| e.stage == Stage::Done) {
+        return;
+    }
+    for mut t in &mut wheels {
+        t.rotate_local_y(time.delta_secs() * 5.0);
+    }
+}
+
 /// One loose thing, drawn to its real size.
 #[derive(Component)]
 pub struct ItemView(usize);
@@ -223,6 +238,34 @@ fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
                 part(commands, meshes, cloth, block(0.05, 0.006, 0.026), red.clone(), Transform::from_xyz(sx * 0.03, h.y + 0.022, 0.0).with_rotation(Quat::from_rotation_z(tilt)));
             }
             part(commands, meshes, cloth, block(h.x * 2.0 + 0.03, 0.004, 0.02), paint(materials, 0xf0e8d8, 0.95), Transform::from_xyz(0.0, h.y - 0.028, 0.03));
+        }
+        ItemKind::Greens => {
+            // A slatted crate, damp moss showing between the slats and
+            // leaves standing out of the top. DEPOT in chalk, more or less.
+            let slat = paint(materials, 0xb39a6c, 0.9);
+            part(commands, meshes, root, block(h.x * 2.0, 0.012, h.z * 2.0), slat.clone(), Transform::from_xyz(0.0, -h.y + 0.006, 0.0));
+            part(commands, meshes, root, block(h.x * 2.0 - 0.02, h.y * 1.5, h.z * 2.0 - 0.02), paint(materials, 0x4f6a3a, 0.95), Transform::from_xyz(0.0, -h.y * 0.2, 0.0));
+            for sy in [-0.55, 0.05, 0.65] {
+                for sx in [-1.0, 1.0] {
+                    part(commands, meshes, root, block(0.01, 0.03, h.z * 2.0), slat.clone(), Transform::from_xyz(sx * (h.x - 0.005), sy * h.y, 0.0));
+                }
+                for sz in [-1.0, 1.0] {
+                    part(commands, meshes, root, block(h.x * 2.0, 0.03, 0.01), slat.clone(), Transform::from_xyz(0.0, sy * h.y, sz * (h.z - 0.005)));
+                }
+            }
+            part(commands, meshes, root, block(0.09, 0.004, 0.012), paint(materials, 0xf3efe4, 0.9), Transform::from_xyz(0.0, 0.05 * h.y + 0.017, h.z + 0.001));
+            let leaf = [paint(materials, 0x7fb04a, 0.8), paint(materials, 0xa6c95a, 0.8), paint(materials, 0x5f9a4e, 0.8)];
+            for k in 0..9 {
+                let (i, j) = ((k % 3) as f32 - 1.0, (k / 3) as f32 - 1.0);
+                part(
+                    commands,
+                    meshes,
+                    root,
+                    Mesh::from(Sphere::new(0.034)),
+                    leaf[k % 3].clone(),
+                    Transform::from_xyz(i * h.x * 0.6, h.y * 0.62 + 0.008 * ((k * 7) % 3) as f32, j * h.z * 0.62).with_scale(Vec3::new(1.0, 0.75, 1.15)),
+                );
+            }
         }
         ItemKind::Paddle => {
             // Grey weathered wood, the blade worn pale, and a streak of the
@@ -393,13 +436,43 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Hut | Look::Bench => {}
+        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Hut | Look::Bench | Look::Timetable => {}
+        Look::Fence => {
+            // Posts every couple of metres and two grey rails between them.
+            let wood = paint(materials, 0x8f8676, 0.95);
+            let posts = (h.x / 1.1).ceil().max(1.0) as i32;
+            for k in -posts..=posts {
+                part(commands, meshes, root, block(0.09, h.y * 2.0, 0.09), wood.clone(), Transform::from_xyz(k as f32 * h.x / posts as f32, 0.0, 0.0));
+            }
+            for y in [0.55, 0.2] {
+                part(commands, meshes, root, block(h.x * 2.0, 0.07, 0.035), wood.clone(), Transform::from_xyz(0.0, h.y - 0.9 + y + 0.3, 0.0));
+            }
+        }
+        Look::Engine => {
+            // A stationary engine on a cast bed: green paint, a brass
+            // oiler, and a spoked flywheel that turns once it has a belt.
+            let green = paint(materials, 0x2f5d44, 0.6);
+            let iron = paint(materials, 0x2a2c2e, 0.7);
+            part(commands, meshes, root, block(h.x * 2.0, 0.16, h.z * 2.0), iron.clone(), Transform::from_xyz(0.0, -h.y + 0.08, 0.0));
+            part(commands, meshes, root, block(h.x * 1.3, h.y * 1.3, h.z * 1.2), green.clone(), Transform::from_xyz(0.0, -h.y * 0.2, -h.z * 0.25));
+            part(commands, meshes, root, Mesh::from(Cylinder::new(0.035, 0.16)), paint(materials, 0xc9a23a, 0.35), Transform::from_xyz(0.0, h.y * 0.55, -h.z * 0.25));
+            let wheel = commands
+                .spawn((Flywheel, Transform::from_xyz(h.x + 0.05, 0.02, h.z * 0.35).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)), Visibility::Visible, ChildOf(root)))
+                .id();
+            part(commands, meshes, wheel, Mesh::from(Torus::new(0.25, 0.31)), iron.clone(), Transform::IDENTITY);
+            for k in 0..3 {
+                part(commands, meshes, wheel, block(0.56, 0.03, 0.035), iron.clone(), Transform::from_rotation(Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_3)));
+            }
+            part(commands, meshes, wheel, Mesh::from(Cylinder::new(0.05, 0.07)), green, Transform::IDENTITY);
+        }
         Look::House | Look::Shed | Look::Depot => {
             let wall = match ob.look {
+                // The Ramsfold wool shed is tarred boards under a red roof.
+                Look::Depot if ob.tint == 1 => paint(materials, 0x4b4038, 0.9),
                 Look::Depot => paint(materials, 0x8d9496, 0.6),
                 _ => paint(materials, WALLS[tint], 0.9),
             };
-            let roof = paint(materials, if ob.look == Look::Depot { 0x4a5a63 } else { ROOFS[tint] }, 0.7);
+            let roof = paint(materials, if ob.look == Look::Depot && ob.tint == 0 { 0x4a5a63 } else { ROOFS[if ob.look == Look::Depot { 0 } else { tint }] }, 0.7);
             let dark = paint(materials, 0x23262b, 0.4);
             let trim = paint(materials, 0xe9e4d6, 0.8);
             let base = paint(materials, 0x5c5852, 0.95);
@@ -467,6 +540,13 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x7d8078, 0.95), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 1.3, 0.28, 0.1), paint(materials, 0x15171a, 0.5), Transform::from_xyz(0.0, h.y - 0.6, h.z));
             part(commands, meshes, root, block(h.x * 2.2, 0.25, h.z * 2.2), paint(materials, 0x5d6a4a, 0.95), Transform::from_xyz(0.0, h.y + 0.1, 0.0));
+            if ob.tint == 1 {
+                // Grow rooms: the door stands open on pink lamplight, day and night.
+                let lamps = materials.add(StandardMaterial { base_color: srgb(0xff8ad8), emissive: LinearRgba::rgb(7.0, 1.6, 5.0), ..default() });
+                part(commands, meshes, root, block(1.0, 1.7, 0.06), lamps.clone(), Transform::from_xyz(0.0, h.y - 1.3, h.z + 0.01));
+                part(commands, meshes, root, block(h.x * 1.3, 0.2, 0.12), lamps, Transform::from_xyz(0.0, h.y - 0.6, h.z));
+                commands.spawn((PointLight { color: srgb(0xff7ad0), intensity: 220_000.0, range: 14.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 1.0, h.z + 1.2), ChildOf(root)));
+            }
         }
         Look::Skiff => skiff(commands, meshes, materials, root, h),
         Look::Relay => relay(commands, meshes, materials, root, h),

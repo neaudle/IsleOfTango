@@ -219,6 +219,12 @@ fn state(play: &Play) -> Value {
             "shelf": play.game.tin_shelved(t).map(|mast| if mast { "relay" } else { "depot" }),
             "position": play.game.items[play.game.tins[t].item].pos.to_array(),
         })).collect::<Vec<_>>(),
+        "ferry": {
+            "across": play.game.ferry.across, "berth": play.game.ferry.berth.map(|east| if east { "east" } else { "west" }),
+            "eastbound": play.game.ferry.eastbound, "ramps": play.game.ferry.ramps, "leaves_in_min": play.game.ferry.leaves_in,
+            "next_sailing": tango_core::ferry::hhmm(play.game.ferry.next.1), "warning": play.game.ferry.warning(), "rover_aboard": play.game.on_ferry(),
+            "position": play.game.world.deck.as_ref().map(|d| d.centre().to_array()),
+        },
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
@@ -385,6 +391,16 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
                 return Ok(("Watching the depot's cooler from the front.".into(), 0.5));
             }
+            if name == "ferry" {
+                // From off its beam, high enough to see the deck.
+                let deck = play.game.world.deck.as_ref().ok_or("no ferry here")?;
+                let (c, axis) = (deck.centre(), deck.axis());
+                let out = Quat::from_rotation_y(-round) * Vec3::new(-axis.y, 0.0, axis.x);
+                let dist = number(2).unwrap_or(22.0);
+                let eye = Vec3::new(c.x, deck.height, c.y) + out * dist + Vec3::Y * (2.0 + 0.3 * dist);
+                play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
+                return Ok(("Watching the ferry from off its beam.".into(), 0.5));
+            }
             if name == "rover" {
                 // From in front of its nose, as somebody it has driven up to would see it.
                 let r = &play.game.rover;
@@ -501,6 +517,36 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 }
             }
         }
+        Some("ferry") => {
+            // Tools for the ferry: the rover set down on its deck, or on the
+            // slip it is lying at (or bound for), facing the water.
+            let world = play.game.world.clone();
+            let deck = world.deck.as_ref().ok_or("no ferry here")?;
+            let slip = words.get(1).copied() == Some("slip");
+            let east = play.game.ferry.berth.unwrap_or(play.game.ferry.eastbound);
+            // On a slip the water is towards the other island; on the deck
+            // the way off is the way it is going, or the shore it lies at.
+            let to_east = if slip { !east } else { east };
+            let course = tango_core::people::heading_to(deck.axis() * if to_east { 1.0 } else { -1.0 });
+            play.driver = None;
+            play.held = Controls::default();
+            if slip {
+                play.game.place_rover(tango_core::island::on_slip(east, number(2).unwrap_or(12.0), 0.0), course);
+                Ok((format!("Rover set down on the {} slip, facing the water.", if east { "east" } else { "west" }), 1.0))
+            } else {
+                play.game.place_rover(deck.centre(), course);
+                Ok(("Rover set down on the ferry's deck.".into(), 1.0))
+            }
+        }
+        Some("wait") => {
+            // What holding TAB does: the island runs on while the rover stands.
+            if !play.game.parked() {
+                return Err("the rover has to be parked to wait".into());
+            }
+            play.rate = 10;
+            let seconds = number(1).unwrap_or(5.0).clamp(1.0, 10.0);
+            Ok((format!("Let the time go by for {seconds} s at 10x."), seconds))
+        }
         Some("clock") => {
             // A tool for reaching an hour of the day: everybody is stood where their day has them.
             let (h, m) = (number(1).ok_or("clock needs HOUR [MINUTE]")?, number(2).unwrap_or(0.0));
@@ -508,6 +554,7 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             let mut clock = day * 86_400.0 + (h as f64 * 60.0 + m as f64) * 60.0;
             if clock < play.game.clock { clock += 86_400.0; }
             play.game.clock = clock;
+            play.game.sail();
             tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
             Ok((format!("The island clock now reads {}.", crate::hud::clock_text(play)), 0.5))
         }

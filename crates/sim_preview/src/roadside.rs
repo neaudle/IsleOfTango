@@ -162,6 +162,29 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 }
             }
         }
+        Look::Timetable => {
+            // Two posts and a cream board: the boat's times from this slip.
+            let wood = paint(materials, 0x6b5a48, 0.9);
+            for sx in [-1.0, 1.0] {
+                part(commands, meshes, root, block(0.08, h.y * 2.0, 0.08), wood.clone(), Transform::from_xyz(sx * (h.x - 0.04), 0.0, 0.0));
+            }
+            let east = ob.tint == 1;
+            let times: Vec<String> = tango_core::ferry::SAILINGS.iter().map(|w| tango_core::ferry::hhmm(w + if east { tango_core::ferry::TURNAROUND } else { 0.0 }).replace(':', ".")).collect();
+            let lines = ["FERRY".to_string(), format!("{} {}", times[0], times[1]), format!("{} {}", times[2], times[3])];
+            let dot = 0.013;
+            let tall = TALL as f32 * dot;
+            for (k, words) in lines.iter().enumerate() {
+                let (ground, ink) = if k == 0 { (0x1f3550, 0xf0e6cf) } else { (0xeee8d5, 0x23262b) };
+                let long = board_width(words) as f32 * dot;
+                let y = h.y - 0.2 - k as f32 * (tall + 0.02);
+                part(commands, meshes, root, block(h.x * 2.0 - 0.1, tall, 0.03), paint(materials, ground, 0.8), Transform::from_xyz(0.0, y, 0.0));
+                for turned in [false, true] {
+                    let lettered = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(words, ground, ink))), perceptual_roughness: 0.8, ..default() });
+                    let lane = commands.spawn((Transform::from_xyz(0.0, y, 0.0), Visibility::Visible, ChildOf(root))).id();
+                    part(commands, meshes, lane, face(-long * 0.5, long * 0.5, tall, if turned { -0.017 } else { 0.017 }, turned), lettered, Transform::IDENTITY);
+                }
+            }
+        }
         Look::Post => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd8d2c4, 0.7), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 2.0 + 0.012, 0.16, h.z * 2.0 + 0.012), paint(materials, if ob.tint == 0 { 0xeb792a } else { 0x23262b }, 0.5), Transform::from_xyz(0.0, h.y - 0.14, 0.0));

@@ -55,13 +55,13 @@ fn chart(world: &World) -> egui::ColorImage {
     for py in 0..h {
         for px in 0..w {
             let (x, z) = (px as f32 * m, py as f32 * m);
-            let g = world.ground(x, z);
+            let g = world.land(x, z);
             let mut c = world.colour(x, z, &g);
             if let Some(level) = g.water {
                 let deep = ((level - g.height) / 14.0).clamp(0.0, 1.0);
                 c = [0.62 - 0.2 * deep, 0.74 - 0.16 * deep, 0.76 - 0.1 * deep];
             } else {
-                let shade = (0.8 + (world.height(x - 6.0, z - 6.0) - world.height(x + 6.0, z + 6.0)) / 6.0 * 0.4).clamp(0.45, 1.25);
+                let shade = (0.8 + (world.land_height(x - 6.0, z - 6.0) - world.land_height(x + 6.0, z + 6.0)) / 6.0 * 0.4).clamp(0.45, 1.25);
                 // Washed out towards paper, like a printed chart.
                 for v in &mut c {
                     *v = (*v * shade) * 0.6 + 0.36;
@@ -83,6 +83,7 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
         let fade = (left / 0.6).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("banner")).anchor(Align2::CENTER_TOP, [0.0, 34.0]).show(ctx, |ui| {
             case().multiply_with_opacity(fade).show(ui, |ui| {
+                ui.set_max_width(620.0);
                 ui.label(RichText::new(text).font(mono(20.0)).color(GLOW.gamma_multiply(fade)));
             });
         });
@@ -288,6 +289,30 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 };
                 ui.label(RichText::new(text).font(mono(13.0)).color(colour));
             }
+            // The ferry, while the rover is on it or waiting at a slip.
+            let ferry = play.game.ferry;
+            let slip = [false, true].into_iter().find(|&east| tango_core::island::on_slip(east, 20.0, 0.0).distance(here) < 45.0);
+            let minute = play.game.minute_of_day();
+            let line = if play.game.on_ferry() {
+                Some(match ferry.berth {
+                    Some(_) => format!("FERRY  sails {}", tango_core::ferry::hhmm(ferry.next.1)),
+                    None => {
+                        let left = (if ferry.eastbound { 1.0 - ferry.across } else { ferry.across }) * tango_core::ferry::CROSSING;
+                        format!("FERRY  under way  {:.0} min", left.ceil())
+                    }
+                })
+            } else {
+                slip.map(|east| match ferry.berth {
+                    Some(side) if side == east => format!("FERRY IN  sails {}", tango_core::ferry::hhmm(ferry.next.1)),
+                    _ => format!("FERRY AWAY  next from here {}", tango_core::ferry::hhmm(tango_core::ferry::next_from(east, minute))),
+                })
+            };
+            if let Some(text) = line {
+                ui.label(RichText::new(text).font(mono(13.0)).color(if ferry.warning() { AMBER } else { GLOW }));
+                if play.game.parked() {
+                    ui.label(RichText::new(if play.rate > 1 { "[TAB] time passing..." } else { "[TAB] hold to pass the time" }).font(mono(13.0)).color(DIM));
+                }
+            }
             let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY".to_owned()));
             for (pin, label) in delivery.into_iter().chain(drops).chain(play.pin.map(|p| (p, "PIN".to_owned()))) {
                 let to = pin - here;
@@ -379,6 +404,27 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
                 };
                 let points: Vec<Pos2> = road.pts.iter().step_by(3).map(|p| to_map(Vec2::new(p.x, p.z))).collect();
                 painter.add(egui::Shape::line(points, Stroke::new(width, colour)));
+            }
+            // The ferry's line across the Narrows, and the boat on it, once
+            // the rover knows there is one.
+            if let Some(deck) = world.deck.as_ref().filter(|_| {
+                world.places.iter().enumerate().any(|(i, p)| (p.name == tango_core::island::WEST_SLIP || p.name == tango_core::island::EAST_SLIP) && (play.game.found[i].is_some() || play.game.heard[i]))
+            }) {
+                let (a, b) = (to_map(deck.west), to_map(deck.east));
+                let dashes = 34;
+                for k in 0..dashes {
+                    let (t0, t1) = (k as f32 / dashes as f32, (k as f32 + 0.55) / dashes as f32);
+                    painter.line_segment([a + (b - a) * t0, a + (b - a) * t1], Stroke::new(1.4_f32, INK.gamma_multiply(0.7)));
+                }
+                let boat = to_map(deck.centre());
+                painter.rect_filled(Rect::from_center_size(boat, V2::new(11.0, 6.0)), 1.5, INK);
+                painter.rect_filled(Rect::from_center_size(boat, V2::new(7.0, 3.0)), 1.0, PAPER);
+                let ferry = play.game.ferry;
+                let word = match ferry.berth {
+                    Some(_) => format!("Ferry, sails {}", tango_core::ferry::hhmm(ferry.next.1)),
+                    None => "Ferry".to_string(),
+                };
+                painter.text(boat + V2::new(0.0, -10.0), Align2::CENTER_BOTTOM, word, FontId::proportional(12.0), INK);
             }
             // Places the rover has been to are named. So, fainter, are the
             // ones a signpost has told it about.

@@ -21,7 +21,7 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "probe") {
         for pair in args[i + 1..].chunks(2) {
             let (x, z): (f32, f32) = (pair[0].parse().unwrap(), pair[1].parse().unwrap());
-            let g = world.ground(x, z);
+            let g = world.land(x, z);
             println!("{x} {z}: h {:.1} {:?} slope {:.2} water {:?}", g.height, g.surface, world.slope_at(x, z), g.water);
         }
         return;
@@ -30,7 +30,7 @@ fn main() {
     for py in 0..h {
         for px in 0..w {
             let (x, z) = (x0 + px as f32 * m, z0 + py as f32 * m);
-            let g = world.ground(x, z);
+            let g = world.land(x, z);
             let mut c = world.colour(x, z, &g);
             let e = m.max(2.0);
             let shade = (0.75 + ((world.height(x - e, z - e) - world.height(x + e, z + e)) / e) * 0.45).clamp(0.35, 1.3);

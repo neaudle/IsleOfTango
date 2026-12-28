@@ -6,8 +6,9 @@
 //! what stands in the settlements. Everything else grows from this plan.
 //!
 //! West is the high volcanic island with the harbour village in its southern
-//! bay. East, across the strait, is the low green island. It has ground to
-//! stand on but no road or ferry yet.
+//! bay. East, across the Narrows, is the low green island: sheep country,
+//! with the hamlet of Ramsfold above its landing and grow rooms in the old
+//! bunker on the hill. A ferry runs between the two slips.
 
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Act, Build, Errand, Extra, Kind, Plan, Resident, Spot, Stage, heading_to};
@@ -40,6 +41,37 @@ pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
 pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
 pub const PADDLE_AT: Vec2 = Vec2::new(2150.0, 2262.0);
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
+/// The hamlet above the east landing, where the Fold Road passes the wool shed.
+pub const RAMSFOLD: Vec2 = Vec2::new(5420.0, 2400.0);
+/// The seaward ends of the two ferry slips. The ferry runs straight between them.
+pub const SLIP_WEST: Vec2 = Vec2::new(3650.0, 2505.0);
+pub const SLIP_EAST: Vec2 = Vec2::new(5150.0, 2480.0);
+pub const WEST_SLIP: &str = "Narrows Slip";
+pub const EAST_SLIP: &str = "Ramsfold Landing";
+pub const LAMP_ROOMS: &str = "Lamp Rooms";
+/// The belt for the carding engine, and the crate of greens for the depot.
+pub const BELT_ERRAND: usize = 5;
+pub const GREENS_ERRAND: usize = 6;
+pub const HALLA: usize = 4;
+pub const SORREL: usize = 5;
+pub const BRAM: usize = 6;
+pub const KAEDE: usize = 7;
+/// Along the Fold Road through Ramsfold, and square across it to the south.
+const FOLD_ALONG: Vec2 = Vec2::new(0.943, -0.333);
+const FOLD_SOUTH: Vec2 = Vec2::new(0.333, 0.943);
+/// The sheep pen, north of the road at the west end of the hamlet.
+pub const PEN: Vec2 = Vec2::new(5395.8, 2391.6);
+pub const PEN_HALF: Vec2 = Vec2::new(6.0, 4.5);
+/// Where the greens were left for collection, outside the Lamp Rooms.
+pub const GREENS_AT: Vec2 = Vec2::new(6366.2, 1667.4);
+
+/// A point on a slip: `back` metres inland of its seaward end and `side`
+/// metres to the south of its centreline.
+pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
+    let axis = (SLIP_EAST - SLIP_WEST).normalize();
+    let south = Vec2::new(-axis.y, axis.x);
+    if east { SLIP_EAST + axis * back + south * side } else { SLIP_WEST - axis * back + south * side }
+}
 pub const HUT: &str = "Halfway Hut";
 /// Who is who in [`people`], for the things only they do.
 pub const MARO: usize = 0;
@@ -98,7 +130,7 @@ pub fn layout() -> Layout {
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
     ];
-    Layout { bumps, lakes, roads: roads(), places: places(), pads: vec![(VILLAGE, 190.0)] }
+    Layout { bumps, lakes, roads: roads(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)] }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -211,7 +243,74 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.3,
             through: vec![(2100.0, 2560.0), (2125.0, 2420.0), (2165.0, 2330.0), (2166.0, 2290.0), (2156.0, 2266.0)],
         },
+        // The ferry slip on the east shore: a paved ramp straight down into
+        // the Narrows, in line with the one across the water.
+        slip("Narrows Slip", false),
+        // Out of the bay and round the low shoulder of the hill to the slip.
+        RoadPlan {
+            name: "Narrows Road",
+            kind: Surface::Gravel,
+            half_width: 2.0,
+            max_grade: 0.13,
+            through: vec![(3080.0, 2800.0), (3160.0, 2722.0), (3260.0, 2645.0), (3380.0, 2582.0), (3490.0, 2535.0), on_slip(false, 80.0, 0.0).into()],
+        },
+        slip("Ramsfold Slip", true),
+        // The east island's one made road: up from the landing, through
+        // Ramsfold and across the sheep walks to the foot of the Table.
+        RoadPlan {
+            name: "Fold Road",
+            kind: Surface::Gravel,
+            half_width: 2.0,
+            max_grade: 0.13,
+            through: vec![
+                on_slip(true, 80.0, 0.0).into(),
+                (5290.0, 2455.0),
+                (5350.0, 2425.0),
+                (5420.0, 2400.0),
+                (5500.0, 2372.0),
+                (5600.0, 2312.0),
+                (5720.0, 2240.0),
+                (5850.0, 2150.0),
+                (5980.0, 2062.0),
+                (6080.0, 1985.0),
+            ],
+        },
+        // The yard in front of the wool shed.
+        RoadPlan {
+            name: "Fold Yard",
+            kind: Surface::Gravel,
+            half_width: 6.0,
+            max_grade: 0.03,
+            through: vec![(5420.3, 2400.9), (5424.0, 2411.3), (5427.3, 2420.7)],
+        },
+        // Up the hill to the grow rooms: steep, rutted and worth the view.
+        RoadPlan {
+            name: "Table Track",
+            kind: Surface::Dirt,
+            half_width: 1.3,
+            max_grade: 0.34,
+            through: vec![(6080.0, 1985.0), (6135.0, 1905.0), (6195.0, 1842.0), (6265.0, 1790.0), (6325.0, 1730.0), (6372.0, 1676.0)],
+        },
+        RoadPlan {
+            name: "Lamp Yard",
+            kind: Surface::Gravel,
+            half_width: 9.0,
+            max_grade: 0.03,
+            through: vec![(6372.0, 1676.0), (6372.5, 1667.0), (6373.0, 1658.0)],
+        },
     ]
+}
+
+fn slip(name: &'static str, east: bool) -> RoadPlan {
+    RoadPlan {
+        name,
+        kind: Surface::Asphalt,
+        // Wider than the deck, so a rover coming off a little askew still
+        // lands on something hard and not with one side in the beach.
+        half_width: 3.6,
+        max_grade: 0.12,
+        through: vec![on_slip(east, 80.0, 0.0).into(), on_slip(east, 40.0, 0.0).into(), on_slip(east, 0.0, 0.0).into()],
+    }
 }
 
 fn places() -> Vec<Place> {
@@ -238,7 +337,7 @@ fn places() -> Vec<Place> {
             2643.0,
             2560.0,
             9.0,
-            "The end of the stone jetty. From here the whole village fits in one look, and across the strait the low green island sits on the horizon with no road to it yet.",
+            "The end of the stone jetty. From here the whole village fits in one look, and across the strait the low green island sits on the horizon. The ferry to it goes from the slip round the headland.",
         ),
         Place {
             name: HUT,
@@ -288,6 +387,38 @@ fn places() -> Vec<Place> {
             190.0,
             "The crater of the old volcano. No road comes here. You found a way anyway.",
         ),
+        Place {
+            name: WEST_SLIP,
+            kind: PlaceKind::Shore,
+            pos: on_slip(false, 20.0, 0.0),
+            radius: 13.0,
+            note: "The ferry slip on the east shore. The boat leaves here at six, ten, two and six, and lies here overnight; the board by the ramp has the times. Drive on when the ramp is down and stand clear of it when the lamp starts flashing.",
+            charger: false,
+        },
+        Place {
+            name: EAST_SLIP,
+            kind: PlaceKind::Shore,
+            pos: on_slip(true, 20.0, 0.0),
+            radius: 13.0,
+            note: "The low island's one way in. The boat goes back at eight, twelve, four and eight. The road climbs from the slip to the roofs of Ramsfold, and the hill with the flat top stands behind everything.",
+            charger: false,
+        },
+        Place {
+            name: "Ramsfold",
+            kind: PlaceKind::Village,
+            pos: Vec2::new(5426.0, 2416.0),
+            radius: 9.0,
+            note: "A handful of houses, a sheep pen and the wool shed, on the first rise above the landing. The post in the shed yard charges if you park close. Everything here smells of lanolin, and the grass is cropped as short as a carpet.",
+            charger: true,
+        },
+        place(
+            LAMP_ROOMS,
+            PlaceKind::Lookout,
+            6373.0,
+            1667.0,
+            15.0,
+            "An old gun bunker dug into the Table, turned into grow rooms: salad under pink lamps the whole year round. The yard has its back to the hill and looks east over nothing but open sea; the bench is there for that.",
+        ),
     ]
 }
 
@@ -327,13 +458,20 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     let clear_of_roads = |c: Vec2, reach: f32| {
         world.roads.iter().all(|r| r.pts.iter().all(|p| Vec2::new(p.x, p.z).distance(c) > reach + r.half_width + 1.0))
     };
-    let mut plots: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0)];
+    // What already has its ground: the depot, and in Ramsfold the wool
+    // shed, its yard and the sheep pen.
+    let shed_at = RAMSFOLD + FOLD_ALONG * 16.5 + FOLD_SOUTH * 14.0;
+    let mut plots: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (shed_at, 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
     let mut tint = 0u8;
+    let fold = world.roads.iter().find(|r| r.name == "Fold Road");
+    let streets = [(Some(bay), VILLAGE, 175.0), (fold, RAMSFOLD, 96.0)];
+    for (street, middle, within) in streets.into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))) {
+    let bay = street;
     let mut since = 0.0;
     for pair in bay.pts.windows(2) {
         let (a, b) = (Vec2::new(pair[0].x, pair[0].z), Vec2::new(pair[1].x, pair[1].z));
         since += a.distance(b);
-        if a.distance(VILLAGE) > 175.0 || since < 17.0 {
+        if a.distance(middle) > within || since < 17.0 {
             continue;
         }
         since = 0.0;
@@ -369,6 +507,43 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
                 }
             }
         }
+    }
+    }
+    // The ferry: a board with the times at each slip, and the skipper's
+    // house above the west one.
+    if world.deck.is_some() {
+        for east in [false, true] {
+            let at = on_slip(east, 22.0, 4.9);
+            stand(Look::Timetable, at.x, at.y, Vec3::new(0.55, 0.95, 0.05), heading_to(on_slip(east, 30.0, 0.0) - on_slip(east, 0.0, 0.0)), east as u8);
+        }
+        stand(Look::House, 3527.3, 2511.5, Vec3::new(3.3, 1.5, 2.8), 0.35, 3);
+        // Ramsfold: the wool shed with its door to the yard, the carding
+        // engine by the door, a crate for the fleeces and a charging post.
+        let door_wall = shed_at - FOLD_ALONG * 5.0;
+        stand(Look::Depot, shed_at.x, shed_at.y, Vec3::new(4.0, 2.0, 5.0), (-FOLD_ALONG.x).atan2(-FOLD_ALONG.y), 1);
+        let (engine, fleeces, post) = (door_wall + FOLD_SOUTH * 3.3 - FOLD_ALONG * 0.6, door_wall - FOLD_SOUTH * 3.1 - FOLD_ALONG * 0.5, RAMSFOLD + FOLD_SOUTH * 22.0 + FOLD_ALONG * 5.0);
+        stand(Look::Engine, engine.x, engine.y, Vec3::new(0.3, 0.42, 0.45), heading_to(FOLD_ALONG), 0);
+        stand(Look::Crate, fleeces.x, fleeces.y, Vec3::new(0.42, 0.34, 0.5), 0.3, 1);
+        stand(Look::Charger, post.x, post.y, Vec3::new(0.22, 0.6, 0.22), 0.3, 0);
+        // The pen: four runs of fence with a gap in the road side for a gate.
+        let north = -FOLD_SOUTH;
+        let (along_yaw, across_yaw) = (FOLD_ALONG.y.atan2(FOLD_ALONG.x) * -1.0, north.y.atan2(north.x) * -1.0);
+        let rail = |len: f32| Vec3::new(len, 0.5, 0.05);
+        let far = PEN + north * PEN_HALF.y;
+        stand(Look::Fence, far.x, far.y, rail(PEN_HALF.x), along_yaw, 0);
+        for end in [-1.0, 1.0] {
+            let side = PEN + FOLD_ALONG * PEN_HALF.x * end;
+            stand(Look::Fence, side.x, side.y, rail(PEN_HALF.y), across_yaw, 0);
+            // The road side, left open for two metres in the middle.
+            let near = PEN - north * PEN_HALF.y + FOLD_ALONG * (PEN_HALF.x * 0.5 + 0.5) * end;
+            stand(Look::Fence, near.x, near.y, rail(PEN_HALF.x * 0.5 - 0.5), along_yaw, 0);
+        }
+        // The Lamp Rooms: the bunker with its door to the yard, and trays
+        // of seedlings hardening off outside.
+        stand(Look::Bunker, 6359.6, 1664.0, Vec3::new(3.0, 1.1, 2.2), std::f32::consts::FRAC_PI_2, 1);
+        stand(Look::Crate, 6364.6, 1659.6, Vec3::new(0.5, 0.3, 0.35), 0.05, 3);
+        stand(Look::Crate, 6364.5, 1668.6, Vec3::new(0.5, 0.3, 0.35), -0.08, 3);
+        stand(Look::Bench, 6380.6, 1663.0, Vec3::new(0.75, 0.24, 0.2), std::f32::consts::FRAC_PI_2, 0);
     }
     stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
     // Landmarks out of town.
@@ -419,13 +594,18 @@ fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 6] = [
-        (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point"]),
+    let wanted: [(f32, f32, &[&str]); 10] = [
+        (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
         (2853.0, 1663.0, &["Cinder Strand", HUT, "Saltgrass Depot"]),
         (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
         (2104.0, 2552.0, &["Mirror Tarn", "Lantern Point", "Saltgrass Depot"]),
+        // The way to the ferry, and the posts of the low island.
+        (3090.0, 2790.0, &[WEST_SLIP, "Saltgrass Depot"]),
+        (5240.0, 2470.0, &["Ramsfold", LAMP_ROOMS]),
+        (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
+        (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();
@@ -602,6 +782,9 @@ pub fn stock(world: &World) -> Vec<Item> {
         // it up, and yesterday's tin waiting by the relay to come down.
         shelved(world, false, 0),
         shelved(world, true, 1),
+        // A parcel for across the water, and what the far island sends back.
+        Item::on_ground(ItemKind::Parcel, world, 2592.6, 2374.4, 2.6),
+        Item::on_ground(ItemKind::Greens, world, GREENS_AT.x, GREENS_AT.y, 0.2),
     ]
 }
 
@@ -676,6 +859,27 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
         spot(2845.6, 1660.2, PI, Act::Stand),
         spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
     ];
+    // Ramsfold: the pen gate and the far corner of the pen for Sorrel, the
+    // engine, the fleece crate and the yard for Bram.
+    let shed_door = RAMSFOLD + FOLD_ALONG * 11.5 + FOLD_SOUTH * 14.0;
+    let engine_at = shed_door + FOLD_SOUTH * 3.3 - FOLD_ALONG * 0.6;
+    let fleece_box = crate_top(world, shed_door - FOLD_SOUTH * 3.1 - FOLD_ALONG * 0.5);
+    let pen_side = vec![
+        Spot { at: PEN + FOLD_SOUTH * (PEN_HALF.y + 0.9), face: heading_to(-FOLD_SOUTH), act: Act::Stand },
+        Spot { at: PEN - FOLD_ALONG * (PEN_HALF.x + 0.9) - FOLD_SOUTH * 1.5, face: heading_to(FOLD_ALONG), act: Act::Sort },
+        Spot { at: PEN + FOLD_SOUTH * (PEN_HALF.y + 0.9) + FOLD_ALONG * 3.0, face: heading_to(-FOLD_SOUTH), act: Act::Stand },
+    ];
+    let wool = vec![
+        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
+        Spot { at: fleece_box.xz() - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Sort },
+        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
+    ];
+    let lamp_rooms = vec![
+        spot(6365.8, 1659.6, -FRAC_PI_2, Act::Sort),
+        spot(6363.3, 1664.0, -FRAC_PI_2, Act::Tinker),
+        spot(6365.7, 1668.6, -FRAC_PI_2, Act::Sort),
+        spot(6379.5, 1664.6, FRAC_PI_2, Act::Stand),
+    ];
     let people = vec![
         Resident::new(
             "Maro",
@@ -716,6 +920,45 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             door(world, Vec2::new(2840.5, 1650.0), Look::Bunker),
             vec![(hm(8.0, 0.0), round(saddle, 30.0)), (hm(21.0, 0.0), Plan::Home)],
         ),
+        // Halla runs the ferry. Her place is on its deck, wherever that is.
+        Resident::new(
+            "Halla",
+            "runs the ferry across the Narrows",
+            build(Kind::Dragon, 2.0, 1.1, 0.5, 0.35, [0x4d6b5a, 0xd9d6b8, 0x2c3a33, 0x23312b, 0x1f3550, 0x2b2d30], Extra::Cap(0xe9e4d6)),
+            door(world, Vec2::new(3527.3, 2511.5), Look::House),
+            vec![(hm(4.0, 50.0), round(vec![spot(SLIP_WEST.x, SLIP_WEST.y, 0.0, Act::Stand)], 60.0)), (hm(21.0, 20.0), Plan::Home)],
+        )
+        .stationed(Vec2::new(-1.65, 0.4)),
+        // Sorrel keeps the sheep, and goes down to see the afternoon boat in.
+        Resident::new(
+            "Sorrel",
+            "keeps the sheep at Ramsfold",
+            build(Kind::Canine, 1.9, 0.98, 0.45, 0.2, [0x2f2c2a, 0xe8e2d2, 0x1d1b1a, 0x2f2c2a, 0x9a3b2e, 0x5a5346], Extra::Scarf(0xd9c36a)),
+            door(world, RAMSFOLD - FOLD_SOUTH * 12.0 + FOLD_ALONG * 14.0, Look::House),
+            vec![
+                (hm(6.0, 30.0), round(pen_side.clone(), 35.0)),
+                // It is a long walk down: she sets out well before the boat is due.
+                (hm(13.0, 15.0), round(vec![Spot { at: on_slip(true, 24.0, 1.9), face: heading_to(SLIP_WEST - SLIP_EAST), act: Act::Stand }], 60.0)),
+                (hm(16.0, 10.0), round(pen_side, 35.0)),
+                (hm(19.0, 30.0), Plan::Home),
+            ],
+        ),
+        // Bram cards and bales the wool, when the engine runs.
+        Resident::new(
+            "Bram",
+            "works the wool shed at Ramsfold",
+            build(Kind::Bear, 2.1, 1.3, 0.05, 0.5, [0xa98a63, 0xe6d8bd, 0x4a3a28, 0xa98a63, 0x55663a, 0x3a3d40], Extra::Apron(0x6e5a44)),
+            door(world, RAMSFOLD + FOLD_SOUTH * 30.0 - FOLD_ALONG * 20.0, Look::House),
+            vec![(hm(7.0, 30.0), round(wool, 30.0)), (hm(18.0, 0.0), Plan::Home)],
+        ),
+        // Kaede grows salad under lamps in the old bunker on the Table.
+        Resident::new(
+            "Kaede",
+            "grows greens in the Lamp Rooms",
+            build(Kind::Hare, 2.15, 0.9, 0.4, 0.3, [0x8a6f5c, 0xf0e6d6, 0x4c3b30, 0x3b2a22, 0x7a4f8a, 0x4b5340], Extra::Beanie(0xc7d36a)),
+            door(world, Vec2::new(6359.6, 1664.0), Look::Bunker),
+            vec![(hm(7.0, 0.0), round(lamp_rooms, 40.0)), (hm(20.0, 0.0), Plan::Home)],
+        ),
     ];
     let errand = |who, item, what, place, notes, bench: Vec3, stand: Vec2, work| Errand {
         who,
@@ -729,6 +972,7 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
         work,
         find: false,
         known: true,
+        sender: None,
         stage: Stage::Waiting,
         progress: 0.0,
         delivered: None,
@@ -748,6 +992,7 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
     let lamp_rest = crate_top(world, Vec2::new(2589.5, 2374.5)) + Vec3::Y * (ItemKind::Lamp.build().0.y - ItemKind::Parcel.build().0.y);
     let paddle_rest = laid(world, ItemKind::Paddle, beside(-0.95, 0.2));
     let keel = skiff.map_or(0.0, |o| heading_to(o.dir_to_world(Vec3::Z).xz()));
+    let greens_rest = laid(world, ItemKind::Greens, Vec2::new(2587.9, 2378.3));
     let errands = vec![
         errand(
             1,
@@ -819,6 +1064,41 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             keel,
             paddle_rest.xz() + skiff.map_or(Vec2::new(-0.8, 0.0), |o| o.dir_to_world(Vec3::NEG_X).xz() * 0.8),
         ),
+        errand(
+            BRAM,
+            9,
+            "a drive belt",
+            "at the wool shed in Ramsfold, across the Narrows",
+            [
+                "The carding engine in the Ramsfold wool shed has stood idle since its belt went, and the clip is piling up. The belt is in the yard. The ferry goes from the slip at the end of the Narrows Road.",
+                "Fitting the new belt to the carding engine.",
+                "The carding engine at Ramsfold is turning again. You can hear it from the road.",
+            ],
+            fleece_box,
+            fleece_box.xz() - FOLD_ALONG * 0.9,
+            80.0,
+        ),
+        // Nobody at the depot asked for it; it is simply what the Lamp Rooms
+        // send over when somebody is going that way.
+        Errand {
+            known: false,
+            sender: Some(KAEDE),
+            bench_yaw: 0.4,
+            ..errand(
+                MARO,
+                10,
+                "a crate of greens",
+                "Saltgrass Depot",
+                [
+                    "Lettuce and pea shoots from the Lamp Rooms, packed in damp moss. DEPOT is chalked on the slats. They will not thank you for a rough crossing.",
+                    "",
+                    "The greens from the Lamp Rooms reached the depot. Maro shares them out along the Bay Road.",
+                ],
+                greens_rest,
+                greens_rest.xz() + Vec2::new(0.0, 0.95),
+                0.0,
+            )
+        },
     ];
     (people, errands)
 }

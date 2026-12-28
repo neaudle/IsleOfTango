@@ -203,6 +203,9 @@ pub struct Resident {
     pub door: Vec2,
     /// Their day: island minute each plan starts at, in order.
     pub day: Vec<(f32, Plan)>,
+    /// Their work is aboard the ferry: where on its deck they stand (in the
+    /// deck's own frame) and which way they face, off its eastward course.
+    pub station: Option<(Vec2, f32)>,
     /// Feet on the ground here.
     pub pos: Vec3,
     /// Radians clockwise from north, like the rover.
@@ -271,6 +274,8 @@ pub struct Errand {
     pub work: f32,
     /// A thing somebody lost, lying wherever it ended up. Nobody sent for it.
     pub find: bool,
+    /// Who sent it, if somebody did: they know where it is going.
+    pub sender: Option<usize>,
     /// The rover has had it aboard, so it is in the logbook.
     pub known: bool,
     pub stage: Stage,
@@ -331,6 +336,7 @@ impl Resident {
             build,
             door,
             day,
+            station: None,
             pos: Vec3::new(door.x, 0.0, door.y),
             heading: 0.0,
             speed: 0.0,
@@ -360,6 +366,29 @@ impl Resident {
         self.pos.xz()
     }
 
+    /// Give them a place on the ferry's deck to work from.
+    pub fn stationed(mut self, at: Vec2) -> Resident {
+        self.station = Some((at, 0.0));
+        self
+    }
+
+    /// Somebody who works the ferry stands at their place on its deck,
+    /// wherever the deck has got to.
+    pub fn man_station(&mut self, world: &World) {
+        let (Some((at, face)), Some(deck)) = (self.station, &world.deck) else {
+            return;
+        };
+        let (here, facing) = (deck.to_world(at), heading_to(deck.axis()) + face);
+        for (_, plan) in &mut self.day {
+            if let Plan::Round { spots, .. } = plan {
+                for s in spots {
+                    s.at = here;
+                    s.face = facing;
+                }
+            }
+        }
+    }
+
     pub fn forward(&self) -> Vec3 {
         let d = dir(self.heading);
         Vec3::new(d.x, 0.0, d.y)
@@ -378,7 +407,7 @@ impl Resident {
     /// their own day takes them past the place it is missing from.
     fn knows(&self, me: usize, errand: &Errand) -> bool {
         let passes = |spots: &[Spot]| spots.iter().any(|s| s.at.distance(errand.bench.xz()) < 120.0);
-        !errand.find || errand.who == me || self.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if passes(spots)))
+        !errand.find || errand.who == me || errand.sender == Some(me) || self.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if passes(spots)))
     }
 
     /// How far the pointing arm is up while they answer, 0 to 1.
@@ -780,7 +809,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         p.doing = Doing::Fetching;
                     }
                     // Still their spot, though the work there may have moved on.
-                    Target::Spot(s) if p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at)) => {
+                    Target::Spot(s) if p.station.is_some() || p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at)) => {
                         p.target = Some(want);
                         p.doing = Doing::At(s.act);
                         if p.at().distance(s.at) > 0.4 && near > 1.8 {
