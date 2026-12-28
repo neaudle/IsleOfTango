@@ -88,6 +88,19 @@ themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
+Saltgrass and Ramsfold are board houses in strong paint gone thin in the
+weather, under tin roofs. There are more houses than people: the ones with
+nobody in them are faded, and a few are bare grey with boards across the
+windows. Round them stand lean-tos, oil tanks, woodpiles, rain barrels,
+washing lines and, by the harbour, crab pots, fish racks and upturned
+dinghies. All of it is solid; none of it is in a road or a doorway. Lamps on
+poles down the streets, over the depot door and at the head of the jetty come
+on at dusk. A house somebody lives in keeps a lamp lit by its door all
+night, and its windows are lit only while that person is indoors and still up
+(until half past eleven), so a dark window means they are out or asleep. Two
+boats lie on moorings off the jetty, with bollards and timber piles round
+its head.
+
 A ferry crosses the Narrows to the low island in the east. Follow the
 signpost out of the bay along the Narrows Road to the Narrows Slip; the board
 beside the slip has the times (it leaves the west side at 06:00, 10:00, 14:00

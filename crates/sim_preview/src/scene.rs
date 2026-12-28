@@ -25,9 +25,6 @@ pub fn srgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-/// Roof paints of the harbour village.
-const ROOFS: [u32; 6] = [0xa8322d, 0x1f7a78, 0x2b5d8c, 0xc9a23a, 0x8a2f3b, 0x3f7f4f];
-const WALLS: [u32; 6] = [0x8b8378, 0x6f665c, 0x9a8f7f, 0xd8d2c4, 0x7a6f63, 0xb7ad9c];
 
 pub fn setup(
     mut commands: Commands,
@@ -98,10 +95,12 @@ pub fn setup(
         }
     }
 
+    let mut kit = crate::village::Kit::default();
     // Rock and willow are drawn by the hillside, in `wild`.
     for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow)) {
-        build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, ob);
+        build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
+    commands.insert_resource(kit);
     for (i, item) in play.game.items.iter().enumerate() {
         let tape = play.game.errands.iter().find(|e| e.item == i).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
         loose(&mut commands, &mut meshes, &mut materials, i, item, tape);
@@ -425,14 +424,15 @@ pub fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, me
     commands.entity(root).add_child(child);
 }
 
-fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, ob: &Obstacle) {
+#[allow(clippy::too_many_arguments)]
+fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, kit: &mut crate::village::Kit, people: &[tango_core::people::Resident], ob: &Obstacle) {
     let h = ob.half;
     let tint = ob.tint as usize % 6;
     let root = commands
         .spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible))
         .id();
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    if crate::roadside::build(commands, meshes, materials, images, world, root, ob) {
+    if crate::roadside::build(commands, meshes, materials, images, world, root, ob) || crate::village::build(commands, meshes, materials, images, world, kit, people, root, ob) {
         return;
     }
     match ob.look {
@@ -465,44 +465,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             }
             part(commands, meshes, wheel, Mesh::from(Cylinder::new(0.05, 0.07)), green, Transform::IDENTITY);
         }
-        Look::House | Look::Shed | Look::Depot => {
-            let wall = match ob.look {
-                // The Ramsfold wool shed is tarred boards under a red roof.
-                Look::Depot if ob.tint == 1 => paint(materials, 0x4b4038, 0.9),
-                Look::Depot => paint(materials, 0x8d9496, 0.6),
-                _ => paint(materials, WALLS[tint], 0.9),
-            };
-            let roof = paint(materials, if ob.look == Look::Depot && ob.tint == 0 { 0x4a5a63 } else { ROOFS[if ob.look == Look::Depot { 0 } else { tint }] }, 0.7);
-            let dark = paint(materials, 0x23262b, 0.4);
-            let trim = paint(materials, 0xe9e4d6, 0.8);
-            let base = paint(materials, 0x5c5852, 0.95);
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), wall, Transform::IDENTITY);
-            // A stone footing that shows where the ground falls away.
-            part(commands, meshes, root, block(h.x * 2.0 + 0.12, 0.5, h.z * 2.0 + 0.12), base, Transform::from_xyz(0.0, -h.y + 0.25, 0.0));
-            let rise = if ob.look == Look::Shed { h.x * 0.45 } else { h.x * 0.75 };
-            part(commands, meshes, root, gable(h.x + 0.35, h.z + 0.4, rise), roof, Transform::from_xyz(0.0, h.y, 0.0));
-            // Door on the south end, windows either side of it and along the walls.
-            let door_h = if ob.look == Look::Depot { 3.0 } else { 1.9 };
-            let door_w = if ob.look == Look::Depot { 3.4 } else { 0.9 };
-            let wall_h = match ob.look {
-                Look::Depot => 4.4,
-                Look::Shed => 2.2,
-                _ => 3.0,
-            };
-            part(commands, meshes, root, block(door_w, door_h, 0.08), dark.clone(), Transform::from_xyz(0.0, h.y - wall_h + door_h * 0.5, h.z));
-            if ob.look == Look::House {
-                for sx in [-1.0, 1.0] {
-                    part(commands, meshes, root, block(0.95, 0.85, 0.08), trim.clone(), Transform::from_xyz(sx * h.x * 0.58, h.y - 1.45, h.z));
-                    part(commands, meshes, root, block(0.75, 0.65, 0.1), dark.clone(), Transform::from_xyz(sx * h.x * 0.58, h.y - 1.45, h.z + 0.01));
-                    for sz in [-0.45, 0.45] {
-                        part(commands, meshes, root, block(0.08, 0.85, 0.95), trim.clone(), Transform::from_xyz(sx * h.x, h.y - 1.45, sz * h.z));
-                        part(commands, meshes, root, block(0.1, 0.65, 0.75), dark.clone(), Transform::from_xyz(sx * (h.x + 0.01), h.y - 1.45, sz * h.z));
-                    }
-                }
-                // Chimney.
-                part(commands, meshes, root, block(0.45, 1.1, 0.45), paint(materials, 0x4f4a45, 0.9), Transform::from_xyz(h.x * 0.4, h.y + h.x * 0.6, -h.z * 0.4));
-            }
-        }
+        Look::House | Look::Shed | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::Woodpile | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat => {}
         Look::Charger | Look::JettyCharger => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd9a520, 0.5), Transform::IDENTITY);
             let lamp = materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.6, 3.2, 0.5), ..default() });

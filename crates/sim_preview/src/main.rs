@@ -19,6 +19,7 @@ mod bot_view;
 mod rover_view;
 mod scene;
 mod terrain;
+mod village;
 mod spray;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
@@ -349,7 +350,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {

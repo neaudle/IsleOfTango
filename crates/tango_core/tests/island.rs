@@ -92,3 +92,39 @@ fn the_two_islands_stand_apart_across_open_water() {
     assert!(world.ground(4600.0, 2000.0).water.is_some(), "the strait should be sea");
     assert_ne!(world.ground(2596.0, 2372.0).surface, Surface::Water);
 }
+
+/// What stands round the houses is lived-in clutter, not a trap: every
+/// street has it, none of it blocks a front door or a road, and nothing
+/// but a moored boat stands in the water.
+#[test]
+fn yards_are_furnished_and_leave_the_doors_and_roads_clear() {
+    use tango_core::glam::{Vec3, Vec3Swizzles};
+    use tango_core::world::Look;
+    let world = world();
+    let yard = [Look::Leanto, Look::Tank, Look::Pots, Look::Woodpile, Look::DryRack, Look::Line, Look::Dinghy, Look::Barrel];
+    let count = |look: Look| world.obstacles.iter().filter(|o| o.look == look).count();
+    let houses = count(Look::House);
+    let things: usize = yard.iter().map(|&l| count(l)).sum();
+    assert!(things >= houses, "{things} yard things for {houses} houses");
+    assert!(count(Look::StreetLamp) >= 6, "only {} street lamps", count(Look::StreetLamp));
+    assert_eq!(count(Look::Boat), 2, "two boats lie off the jetty");
+    assert!(count(Look::Pile) >= 8 && count(Look::Bollard) == 2);
+    for o in &world.obstacles {
+        let at = o.centre.xz();
+        if o.look == Look::Boat {
+            assert!(world.ground(at.x, at.y).water.is_some(), "a boat aground at {at}");
+            continue;
+        }
+        if !yard.contains(&o.look) && o.look != Look::StreetLamp {
+            continue;
+        }
+        assert!(world.ground(at.x, at.y).water.is_none(), "{:?} in the water at {at}", o.look);
+        assert!(world.off_road(at.x, at.y, 0.3), "{:?} on a road at {at}", o.look);
+        // Clear of every front door and the step outside it.
+        for house in world.obstacles.iter().filter(|h| h.look == Look::House) {
+            let step = house.centre.xz() + house.dir_to_world(Vec3::Z).xz() * (house.half.z + 0.9);
+            let reach = o.half.x.max(o.half.z);
+            assert!(step.distance(at) > reach + 0.4, "{:?} at {at} blocks the door at {step}", o.look);
+        }
+    }
+}

@@ -64,14 +64,14 @@ fn glyph(c: char) -> [u8; 7] {
 const MARGIN: u32 = 3;
 const TALL: u32 = 7 + MARGIN * 2;
 /// Metres of board per painted dot.
-const DOT: f32 = 0.0215;
+pub(crate) const DOT: f32 = 0.0215;
 
-fn board_width(text: &str) -> u32 {
+pub(crate) fn board_width(text: &str) -> u32 {
     text.chars().count() as u32 * 6 - 1 + MARGIN * 2 + 2
 }
 
 /// A painted board: stencil letters on a flat ground, with a darker rim.
-fn board_image(text: &str, ground: u32, ink: u32) -> Image {
+pub(crate) fn board_image(text: &str, ground: u32, ink: u32) -> Image {
     let wide = board_width(text);
     let rgb = |c: u32| [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255];
     let rim = {
@@ -105,7 +105,7 @@ fn board_image(text: &str, ground: u32, ink: u32) -> Image {
 /// One face of a board in the xy plane from `x0` to `x1`, `tall` high,
 /// facing +z or (turned) -z, lettered so it reads left to right from the
 /// side it faces.
-fn face(x0: f32, x1: f32, tall: f32, z: f32, turned: bool) -> Mesh {
+pub(crate) fn face(x0: f32, x1: f32, tall: f32, z: f32, turned: bool) -> Mesh {
     let (t, b) = (tall * 0.5, -tall * 0.5);
     let (positions, uvs, n) = if turned {
         (vec![[x1, b, z], [x0, b, z], [x0, t, z], [x1, t, z]], vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]], [0.0, 0.0, -1.0])

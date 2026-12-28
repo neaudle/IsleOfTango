@@ -463,6 +463,10 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     let shed_at = RAMSFOLD + FOLD_ALONG * 16.5 + FOLD_SOUTH * 14.0;
     let mut plots: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (shed_at, 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
     let mut tint = 0u8;
+    // Every house that gets built: where, half its footprint, which way
+    // its door faces and whether it is one of the harbour's.
+    let mut houses: Vec<(Vec2, Vec2, f32, bool)> = Vec::new();
+    let mut afloat: Vec<Obstacle> = Vec::new();
     let fold = world.roads.iter().find(|r| r.name == "Fold Road");
     let streets = [(Some(bay), VILLAGE, 175.0), (fold, RAMSFOLD, 96.0)];
     for (street, middle, within) in streets.into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))) {
@@ -498,6 +502,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             // The door is on the local +z wall: turn it to face the street.
             let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
             stand(Look::House, centre.x, centre.y, Vec3::new(hx, 1.5, hz), yaw, tint % 6);
+            houses.push((centre, Vec2::new(hx, hz), yaw, middle == VILLAGE));
             // Some yards have a shed out the back.
             if back == 0.0 && pick(75) > 0.62 {
                 let spot = centre + out * (hz + 3.4) + along * (hx * 0.5);
@@ -508,6 +513,106 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             }
         }
     }
+    }
+    // What gathers round a house that is lived in or was: a lean-to, the
+    // oil tank, firewood, washing, and by the harbour the gear of the
+    // fishing. Each stands close in against its own walls, clear of the
+    // door, the roads and the neighbours.
+    plots.push((SKIFF, 6.0));
+    for &(centre, half, yaw, harbour) in &houses {
+        let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
+        let (s, c) = yaw.sin_cos();
+        let at = |lx: f32, lz: f32| centre + Vec2::new(c * lx + s * lz, -s * lx + c * lz);
+        let free = |spot: Vec2, reach: f32| {
+            clear_of_roads(spot, reach + 0.6)
+                && world.ground(spot.x, spot.y).water.is_none()
+                && world.slope_at(spot.x, spot.y) < 0.35
+                && plots.iter().all(|(c, r)| *c == centre || c.distance(spot) > r + reach + 0.4)
+        };
+        let side = if pick(1) < 0.5 { -1.0 } else { 1.0 };
+        let (hx, hz) = (half.x, half.y);
+        // The yard things each house might have: look, spot in the house's
+        // own frame, half size, turn, chance.
+        let mut yard: Vec<(Look, f32, f32, Vec3, f32, f32)> = vec![
+            (Look::Leanto, side * (hx + 1.15), -hz * 0.25, Vec3::new(1.15, 1.0, hz * 0.62), 0.0, 0.5),
+            (Look::Tank, -hx * 0.42, -(hz + 0.6), Vec3::new(0.85, 0.62, 0.42), 0.0, 0.62),
+            (Look::Woodpile, -side * (hx + 0.42), -hz * 0.2, Vec3::new(0.32, 0.5, 1.2), 0.0, 0.5),
+            (Look::Barrel, -side * (hx + 0.42), hz - 0.35, Vec3::new(0.3, 0.45, 0.3), 0.0, 0.45),
+            (Look::Line, side * hx * 0.2, -(hz + 3.4), Vec3::new(2.0, 0.95, 0.06), (pick(9) - 0.5) * 0.5, 0.42),
+        ];
+        if harbour {
+            yard.push((Look::Pots, side * (hx + 0.2), hz + 1.6, Vec3::new(0.62, 0.5, 0.62), pick(10) * 1.5, 0.38));
+            yard.push((Look::DryRack, -side * (hx + 2.6), -hz * 0.4, Vec3::new(0.25, 0.95, 1.3), (pick(11) - 0.5) * 0.4, 0.3));
+            yard.push((Look::Dinghy, -side * (hx + 1.9), hz * 0.9, Vec3::new(0.62, 0.3, 1.45), (pick(12) - 0.5) * 1.2, 0.26));
+        }
+        for (k, (look, lx, lz, size, turn, chance)) in yard.into_iter().enumerate() {
+            let spot = at(lx, lz);
+            if pick(20 + k as u32) > chance || !free(spot, size.x.max(size.z)) {
+                continue;
+            }
+            // A lean-to remembers which side its house is on.
+            let tint = if look == Look::Leanto { (side > 0.0) as u8 } else { (pick(40 + k as u32) * 255.0) as u8 };
+            stand(look, spot.x, spot.y, size, yaw + turn, tint);
+        }
+    }
+    // Lamps on poles down the village streets, one side then the other.
+    for (street, middle, within) in streets.into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))) {
+        let (mut since, mut n) = (20.0, 0);
+        for pair in street.pts.windows(2) {
+            let (a, b) = (pair[0].xz(), pair[1].xz());
+            since += a.distance(b);
+            if a.distance(middle) > within || since < 44.0 {
+                continue;
+            }
+            let along = (b - a).normalize_or_zero();
+            let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+            let spot = a + Vec2::new(-along.y, along.x) * side * (street.half_width + 1.7);
+            if world.off_road(spot.x, spot.y, 1.2) && world.ground(spot.x, spot.y).water.is_none() && plots.iter().all(|(c, r)| c.distance(spot) > r + 0.5) {
+                // Its arm reaches out over the road.
+                let over = -Vec2::new(-along.y, along.x) * side;
+                stand(Look::StreetLamp, spot.x, spot.y, Vec3::new(0.08, 2.3, 0.08), over.x.atan2(over.y), 0);
+                since = 0.0;
+                n += 1;
+            }
+        }
+    }
+    // The jetty: a lamp and two bollards at its head, timber piles round
+    // the stone where boats come alongside, pots stacked out of the way
+    // and a couple of boats lying off on their moorings.
+    if let Some(jetty) = world.roads.iter().find(|r| r.name == "Jetty") {
+        let end = jetty.pts[jetty.pts.len() - 1].xz();
+        let along = (end - jetty.pts[jetty.pts.len() - 6].xz()).normalize_or_zero();
+        let across = Vec2::new(-along.y, along.x);
+        let yaw = heading_to(along);
+        // How far it is from a spot on the jetty to the edge of the water, going one way.
+        let shore = |from: Vec2, dir: Vec2| (1..160).map(|k| k as f32 * 0.25).find(|d| {
+            let g = world.ground(from.x + dir.x * d, from.y + dir.y * d);
+            g.water.is_some_and(|w| w - g.height > 0.15)
+        });
+        for side in [-1.0, 1.0] {
+            let post = end + along * 2.4 + across * side * 2.6;
+            stand(Look::Bollard, post.x, post.y, Vec3::new(0.13, 0.28, 0.13), yaw, 0);
+            // Piles down both faces of the last stretch.
+            for k in 0..9 {
+                let from = end - along * (k as f32 * 3.2 - 4.0);
+                if let Some(d) = shore(from, across * side) {
+                    let p = from + across * side * (d - 0.15);
+                    stand(Look::Pile, p.x, p.y, Vec3::new(0.14, 0.75, 0.14), yaw + k as f32, k as u8);
+                }
+            }
+            // A boat a few metres off each face, bow to the weather.
+            let from = end - along * (5.0 + side * 6.0);
+            if let Some(d) = shore(from, across * side) {
+                let p = from + across * side * (d + 4.5);
+                afloat.push(Obstacle { look: Look::Boat, centre: Vec3::new(p.x, world.water_level(p.x, p.y) + 0.12, p.y), half: Vec3::new(0.85, 0.42, 2.5), yaw: yaw + 0.5 * side + 0.2, tint: (side > 0.0) as u8 });
+            }
+        }
+        let lamp = end + along * 1.2 - across * 3.4;
+        stand(Look::StreetLamp, lamp.x, lamp.y, Vec3::new(0.08, 2.3, 0.08), across.x.atan2(across.y), 0);
+        let pots = end - along * 9.0 - across * 4.6;
+        stand(Look::Pots, pots.x, pots.y, Vec3::new(0.62, 0.5, 0.62), yaw + 0.4, 7);
+        let more = end - along * 10.6 - across * 4.9;
+        stand(Look::Pots, more.x, more.y, Vec3::new(0.62, 0.32, 0.62), yaw - 0.3, 3);
     }
     // The ferry: a board with the times at each slip, and the skipper's
     // house above the west one.
@@ -579,6 +684,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             }
         }
     }
+    out.extend(afloat);
     out
 }
 

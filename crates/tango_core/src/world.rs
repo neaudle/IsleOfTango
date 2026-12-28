@@ -271,6 +271,29 @@ pub enum Look {
     Fence,
     /// A small stationary engine with a flywheel.
     Engine,
+    /// A lean-to built onto the side of a house.
+    Leanto,
+    /// A heating-oil tank on a timber cradle.
+    Tank,
+    /// Crab pots stacked for the season.
+    Pots,
+    Woodpile,
+    /// A rack of split fish drying in the wind.
+    DryRack,
+    /// A washing line between two posts.
+    Line,
+    /// A dinghy turned over on the grass.
+    Dinghy,
+    /// A rain barrel under the eave.
+    Barrel,
+    /// A lamp on a pole by the road.
+    StreetLamp,
+    /// A mooring post on the jetty.
+    Bollard,
+    /// A timber pile at the water's edge.
+    Pile,
+    /// A boat lying to a mooring off the jetty.
+    Boat,
 }
 
 /// One board on a signpost.
