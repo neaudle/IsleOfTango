@@ -97,7 +97,13 @@ pub fn tape_visible(play: &Play) -> bool {
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     instrument(ctx, play);
-    if tape_visible(play) {
+    controls(ctx, play);
+}
+
+fn controls(ctx: &egui::Context, play: &Play) {
+    if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
+        pointer(ctx, &play.game, a);
+    } else if tape_visible(play) {
         tape(ctx, play);
     }
 }
@@ -139,11 +145,7 @@ fn draw(
             bench(ctx, &play.game, row);
         }
     }
-    if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
-        pointer(ctx, &play.game, a);
-    } else if tape_visible(&play) {
-        tape(ctx, &play);
-    }
+    controls(ctx, &play);
     let mini = play.minimap && play.look.is_none() && play.assist.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
     if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))

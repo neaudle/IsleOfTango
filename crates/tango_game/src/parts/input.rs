@@ -306,16 +306,18 @@ mod tests {
         app.world().resource::<Play>()
     }
 
-    #[test]
-    fn dashboard_stays_put_when_readings_change() {
-        use bevy_egui::egui;
-        use KeyCode::*;
+    fn driving_desk() -> App {
         let mut app = desk();
         app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
         crate::play::plugin(&mut app);
         app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+        app
+    }
+
+    fn readouts() -> impl Fn(&App) -> Vec<(String, bevy_egui::egui::Pos2, bevy_egui::egui::Rect)> {
+        use bevy_egui::egui;
         let ctx = egui::Context::default();
-        let frame = |app: &App| {
+        move |app: &App| {
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280., 720.))),
                 ..Default::default()
@@ -325,7 +327,14 @@ mod tests {
                 let egui::Shape::Text(t) = s.shape else { return None };
                 Some((t.galley.text().to_owned(), t.pos, s.clip_rect))
             }).collect::<Vec<_>>()
-        };
+        }
+    }
+
+    #[test]
+    fn dashboard_stays_put_when_readings_change() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        let frame = readouts();
         // egui measures new areas on their first pass.
         tap(&mut app, &[]);
         frame(&app);
@@ -357,6 +366,48 @@ mod tests {
             saw_sign |= sign;
         }
         panic!("sign reminder did not come and go");
+    }
+
+    #[test]
+    fn point_at_a_road_post_then_haul_and_push_in_assist() {
+        use tango_core::world::Look;
+        let mut app = driving_desk();
+        let world = play(&app).game.world.clone();
+        let post = world.obstacles.iter().find(|o| o.look == Look::Post && world.normal(o.centre.x, o.centre.z - 0.8).y > 0.97).unwrap();
+        let foot = post.centre.xz() + Vec2::Y * (0.62 + play(&app).game.rover.spec.body_half.z);
+        app.world_mut().resource_mut::<Play>().game.place_rover(foot, 0.0);
+        for _ in 0..60 { app.update(); }
+        tap(&mut app, &[KeyCode::KeyQ]);
+        let p = play(&app);
+        let camera = p.assist.as_ref().unwrap().camera(&p.game);
+        let target = Vec3::new(post.centre.x, p.game.rover.pos.y + 0.12, post.centre.z + post.half.z);
+        let local = camera.rotation.inverse() * (target - camera.translation);
+        let cursor = Vec2::new(local.x, -local.y) / (-local.z * 2.0 * (crate::assist::FOV * 0.5).tan());
+        let window = Window::default();
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = cursor * window.physical_height() as f32;
+        app.world_mut().spawn((window, bevy::window::PrimaryWindow));
+        app.update();
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+        for _ in 0..180 { app.update(); }
+        let frame = readouts();
+        let labels = frame(&app);
+        assert!(labels.iter().any(|(s, ..)| s.contains("POST   Click to bite")), "{labels:?}");
+        let start = play(&app).game.rover.pos.z;
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Left);
+        app.update();
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().reset_all();
+        assert_eq!(play(&app).game.arm.bite.unwrap().hold, None);
+        assert!(frame(&app).iter().any(|(s, ..)| s.contains("F haul")));
+        for _ in 0..100 { hold(&mut app, &[KeyCode::KeyF]); }
+        let hauled = play(&app).game.rover.pos.z;
+        assert!(start - hauled > 0.2, "hauled {} m", start - hauled);
+        tap(&mut app, &[]);
+        for _ in 0..80 { hold(&mut app, &[KeyCode::KeyR]); }
+        assert!(play(&app).game.rover.pos.z - hauled > 0.15);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Right);
+        app.update();
+        assert!(play(&app).game.arm.bite.is_none());
+        assert!(frame(&app).iter().any(|(s, ..)| s == "Move to aim"));
     }
 
     #[test]

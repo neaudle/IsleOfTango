@@ -19,7 +19,7 @@
 
 use crate::cargo::{Item, Solid, rover_solids};
 use crate::rover::{Controls, Rover};
-use crate::world::{Look, Surface, World};
+use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -365,12 +365,20 @@ impl Arm {
         if self.held.is_some() || self.bite.is_some() || rover.flooded {
             return false;
         }
+        self.bite = self.contact(world, rover);
+        self.bite.is_some()
+    }
+
+    pub fn can_hook(&self, ob: &Obstacle) -> bool {
+        ob.look == Look::Rock || 2.0 * ob.half.x.min(ob.half.z) <= self.spec.jaw
+    }
+
+    /// Where empty fingers would catch at their current position.
+    pub fn contact(&self, world: &World, rover: &Rover) -> Option<Bite> {
         let g = self.grip(rover);
         for ob in world.obstacles_near(g.x, g.z) {
-            let narrow = 2.0 * ob.half.x.min(ob.half.z) <= self.spec.jaw;
-            if (narrow || ob.look == Look::Rock) && ob.to_local(g).abs().cmple(ob.half + 0.06).all() {
-                self.bite = Some(Bite { at: g.to_array(), hold: None });
-                return true;
+            if self.can_hook(ob) && ob.to_local(g).abs().cmple(ob.half + 0.06).all() {
+                return Some(Bite { at: g.to_array(), hold: None });
             }
         }
         let tip = g - rover.up() * 0.03;
@@ -378,10 +386,9 @@ impl Arm {
         if tip.y - ground.height < 0.04
             && let Some(hold) = purchase(ground.surface)
         {
-            self.bite = Some(Bite { at: Vec3::new(tip.x, tip.y.min(ground.height), tip.z).to_array(), hold });
-            return true;
+            return Some(Bite { at: Vec3::new(tip.x, tip.y.min(ground.height), tip.z).to_array(), hold });
         }
-        false
+        None
     }
 
     /// Open the claw, letting go of whatever it has.

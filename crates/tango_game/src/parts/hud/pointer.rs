@@ -8,10 +8,20 @@ use super::*;
 
 pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist::Assist) {
     let rect = ctx.content_rect();
-    let pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
+    let mut pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
     let arm = &game.arm;
     let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
-    let (label, colour) = if !a.active {
+    let (label, colour) = if let Some(bite) = arm.bite {
+        // Closing the jaws stops aiming. Keep the callout on the actual
+        // hold as the rover moves, even if the fingers start to drag.
+        let camera = a.camera(game);
+        let v = camera.rotation.inverse() * (Vec3::from(bite.at) - camera.translation);
+        let focal = rect.height() / (2.0 * (crate::assist::FOV * 0.5).tan());
+        pos = rect.shrink(12.0).clamp(rect.center() + V2::new(v.x, -v.y) * (focal / (-v.z).max(0.05)));
+        let dragging = bite.hold.is_some() && arm.strain >= 1.0;
+        let state = if dragging { "SLIPPING" } else { "HOLDING" };
+        (format!("{state}   F haul   R push   RMB release"), if dragging { AMBER } else { GLOW })
+    } else if !a.active {
         ("Move to aim".to_owned(), PAPER)
     } else if let Some(aim) = a.pick(game) {
         let gap = arm.grip(&game.rover).distance(aim.point);
@@ -30,6 +40,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {
             Some(e) => format!("{} for {}", aim.name, game.people[e.who].name.to_uppercase()),
+            None if aim.name == "GROUND" => game.world.ground(aim.point.x, aim.point.z).surface.name().to_owned(),
             None => aim.name.to_owned(),
         };
         if game.rover.flooded {
@@ -42,12 +53,12 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             (format!("{}   Too wide   Z / X to turn", name), AMBER)
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
-        } else if arm.bite.is_some() {
-            ("HOLDING   F haul in   R push off".to_owned(), GLOW)
-        } else if aim.name == "GROUND" && tango_core::arm::purchase(game.world.ground(aim.point.x, aim.point.z).surface).is_some() {
-            (format!("{}   Click to bite", name), GLOW)
         } else if arm.held.is_some() {
             (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
+        } else if arm.contact(&game.world, &game.rover).is_some() {
+            (format!("{name}   Click to bite"), GLOW)
+        } else if aim.name == "GROUND" {
+            (format!("{name}   No hold"), AMBER)
         } else {
             (name, GLOW)
         }

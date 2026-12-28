@@ -256,12 +256,14 @@ is not over what it stands on. Set squarely, or crossways with its middle
 over the one below, it stays.
 
 Closed on nothing loose, the claw bites whatever it is touching. Lower it
-to the ground ahead (or point at the ground in the Q view) and left-click:
+to the ground ahead and left-click. In the Q view, point at the ground,
+a rock or a narrow post and wait for “Click to bite”. The pointer follows
+the hold as you pull and shows when the claw starts to slip. Once closed,
 the fingers set into turf, dirt, gravel, mud, sand or snow, or lock onto
 rock, a marker post, a fence rail or anything else narrow enough to close
 on. Asphalt and the ferry's deck give them nothing. With a hold, F draws
 the boom in and hauls the rover up to its claw, R pushes it away, and the
-mouse swings the nose round the hold; the motors let the wheels roll while
+mouse in manual mode swings the nose round the hold; the motors let the wheels roll while
 the boom is working and hold them again when it stops, so a bank can be
 climbed a reach at a time: bite, haul, let go, reach again. Throttle and
 arm work together. The arm pulls harder than the wheels do, but only as

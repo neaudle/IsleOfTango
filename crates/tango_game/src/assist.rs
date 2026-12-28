@@ -158,7 +158,25 @@ impl Assist {
         for ob in game.world.obstacles_near(r.pos.x, r.pos.z) {
             if let Some(t) = hit(ob.centre, Quat::from_rotation_y(ob.yaw), ob.half) && t < best {
                 best = t;
-                aim = None;
+                // Stand the grip off the face so the fingers can close
+                // without driving the joint through the solid.
+                aim = if held.is_none() && game.arm.can_hook(ob) {
+                    use tango_core::world::Look;
+                    let face = eye + dir * t;
+                    let q = ob.to_local(face);
+                    let gaps = (ob.half - q.abs()).abs();
+                    let axis = if gaps.y < gaps.x.min(gaps.z) { Vec3::Y } else if gaps.x < gaps.z { Vec3::X } else { Vec3::Z };
+                    let normal = Quat::from_rotation_y(ob.yaw) * (axis * q.signum());
+                    let name = match ob.look {
+                        Look::Rock => "ROCK",
+                        Look::Post | Look::Signpost => "POST",
+                        Look::Fence => "FENCE",
+                        _ => "HOLD",
+                    };
+                    Some(Aim { landing: None, point: face + normal * 0.035, name, item: None })
+                } else {
+                    None
+                };
             }
         }
         // The view points steeply down. Bisect to the ground only if it

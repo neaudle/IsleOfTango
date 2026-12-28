@@ -313,7 +313,10 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             play.acting = (hands.is_some() || (gesture == Gesture::Flash && t < 0.25)).then_some((gesture, t + dt));
         }
         if let Some(a) = &play.assist {
-            input.reach = a.control(&mut play.game);
+            // Once anchored the driver works the boom directly with F/R.
+            if play.game.arm.bite.is_none() {
+                input.reach = a.control(&mut play.game);
+            }
         } else if let Some(target) = play.reach {
             match play.game.arm.steer_to(&play.game.rover, target) {
                 Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
