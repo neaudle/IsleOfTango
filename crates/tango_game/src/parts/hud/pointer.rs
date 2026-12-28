@@ -42,6 +42,10 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             (format!("{}   Too wide   Z / X to turn", name), AMBER)
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
+        } else if arm.bite.is_some() {
+            ("HOLDING   F haul in   R push off".to_owned(), GLOW)
+        } else if aim.name == "GROUND" && tango_core::arm::purchase(game.world.ground(aim.point.x, aim.point.z).surface).is_some() {
+            (format!("{}   Click to bite", name), GLOW)
         } else if arm.held.is_some() {
             (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
         } else {

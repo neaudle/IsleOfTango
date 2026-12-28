@@ -255,6 +255,23 @@ you release. A stack can topple as soon as you open the claw if its weight
 is not over what it stands on. Set squarely, or crossways with its middle
 over the one below, it stays.
 
+Closed on nothing loose, the claw bites whatever it is touching. Lower it
+to the ground ahead (or point at the ground in the Q view) and left-click:
+the fingers set into turf, dirt, gravel, mud, sand or snow, or lock onto
+rock, a marker post, a fence rail or anything else narrow enough to close
+on. Asphalt and the ferry's deck give them nothing. With a hold, F draws
+the boom in and hauls the rover up to its claw, R pushes it away, and the
+mouse swings the nose round the hold; the motors let the wheels roll while
+the boom is working and hold them again when it stops, so a bank can be
+climbed a reach at a time: bite, haul, let go, reach again. Throttle and
+arm work together. The arm pulls harder than the wheels do, but only as
+hard as the ground holds: turf takes nearly all of it, mud and snow about
+half, sand less, and past that the fingers rake through (the panel says
+CLAW raking through) and keep what resistance there is. Rock and posts do
+not give; drag the rover off one and the fingers come away. Right-click
+lets go. The first time the wheels spin and get nowhere, a strip of tape
+suggests it.
+
 Press I to look closely at something. It works from every view: the
 chase and mounted cameras take whatever is nearest the middle of the
 picture within 45 m, the free camera and Tango TV reach 160 m, and in the

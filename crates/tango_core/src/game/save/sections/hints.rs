@@ -22,6 +22,9 @@ pub struct State {
     pub sign_seconds: f32,
     pub look_seconds: f32,
     pub map_seconds: f32,
+    /// Times the claw has been set into the island to haul on.
+    pub bites: u8,
+    pub bite_seconds: f32,
 }
 
 pub(super) type Saved = Option<State>;

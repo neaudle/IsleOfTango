@@ -34,6 +34,8 @@ The arm:
   R / F                  run the boom out / draw it in
   Z / X                  turn the claw left / right
   Left click             close the claw on whatever it is around
+                         (on turf, mud, rock or a post it bites and holds: F then hauls
+                         the rover up to its claw and R pushes it off)
   Right click            open the claw
 
 Looking:

@@ -236,6 +236,9 @@ impl Game {
                 self.errands[e].known = true;
                 self.events.push(Event::Cargo(PickedUp(e)));
             }
+        } else {
+            // Nothing loose in it: the fingers set into the island itself.
+            self.arm.bite(&self.world, &self.rover);
         }
         took
     }

@@ -10,10 +10,16 @@
 //! chassis and can tip it. The claw pressed on the ground pushes the rover
 //! the other way. The arm is only so strong: ask too much and the load
 //! lags, sags and finally slips out of the claw.
+//!
+//! Closed on nothing loose, the claw bites whatever it is touching: turf,
+//! mud, a crack in the rock, a fence rail. From then on the arm works
+//! against the island instead of a parcel, and running the boom in hauls
+//! the rover towards its claw. Soft ground only holds so much before the
+//! fingers rake through it; a post does not give at all.
 
 use crate::cargo::{Item, Solid, rover_solids};
 use crate::rover::{Controls, Rover};
-use crate::world::World;
+use crate::world::{Look, Surface, World};
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -58,6 +64,39 @@ pub struct Held {
     pub rel: [f32; 4],
 }
 
+/// A hold on the island itself.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bite {
+    /// Where the fingers are set, in the world.
+    pub at: [f32; 3],
+    /// The most this ground holds before the fingers rake through it, N.
+    /// `None` for something that does not give: rock, a post, a rail.
+    pub hold: Option<f32>,
+}
+
+/// What a closed claw can hang on to in each kind of ground, N. Paving and
+/// steel plate give the fingers nothing to close on.
+pub fn purchase(surface: Surface) -> Option<Option<f32>> {
+    match surface {
+        Surface::Asphalt | Surface::Deck => None,
+        Surface::Rock => Some(None),
+        Surface::Grass => Some(Some(130.0)),
+        Surface::Dirt => Some(Some(110.0)),
+        Surface::Gravel => Some(Some(75.0)),
+        Surface::Mud => Some(Some(65.0)),
+        Surface::Snow => Some(Some(55.0)),
+        Surface::Sand | Surface::Water => Some(Some(45.0)),
+    }
+}
+
+/// Spring and damper between the claw and what it has bitten, N/m, N s/m.
+const BITE_K: f32 = 4000.0;
+const BITE_D: f32 = 260.0;
+/// The joints stop working against a bite once the claw is this far off it.
+const BITE_STRETCH: f32 = 0.05;
+/// Dragged this far off a hold that will not give, the fingers come away.
+const BITE_TEAR: f32 = 0.14;
+
 #[derive(Clone, Debug)]
 pub struct Arm {
     pub spec: ArmSpec,
@@ -72,6 +111,8 @@ pub struct Arm {
     pub want_elev: f32,
     pub closed: bool,
     pub held: Option<Held>,
+    /// What the closed claw has hold of when it is not a loose thing.
+    pub bite: Option<Bite>,
     /// Gap between the claw's fingers, m, for drawing.
     pub gap: f32,
     /// How much of its strength the arm is using, 0..1.
@@ -94,6 +135,8 @@ pub struct ArmSave {
     pub len: f32,
     pub closed: bool,
     pub held: Option<Held>,
+    #[serde(default)]
+    pub bite: Option<Bite>,
 }
 
 /// What the claw just did.
@@ -101,6 +144,8 @@ pub struct ArmSave {
 pub enum ClawEvent {
     Took(usize),
     Slipped(usize),
+    /// The rover was dragged off something the claw had hold of.
+    Tore,
 }
 
 pub const ELEV_MIN: f32 = -1.25;
@@ -120,6 +165,7 @@ impl Arm {
             want_elev: STOW.1,
             closed: false,
             held: None,
+            bite: None,
             gap: spec.jaw,
             strain: 0.0,
             pressing: false,
@@ -239,26 +285,35 @@ impl Arm {
             *rate += (want - *rate).clamp(-accel * dt, accel * dt);
             from + *rate * dt
         };
+        // With a bite on the island the claw can only go where its hold
+        // lets it: a joint works until the arm is taut, then waits for the
+        // rover to come along.
+        let bite = self.bite.map(|b| Vec3::from(b.at));
+        let off = |g: Vec3| bite.map_or(0.0, |a| (rover.pos + rover.rot * (g - Vec3::Y * 0.03)).distance(a));
+        let taut = off(self.grip_local()).max(BITE_STRETCH);
+        let free = |arm: &Arm, g: Vec3| if bite.is_some() { off(g) <= taut } else { arm.jam(world, rover, &solids, g) <= now };
         let swing = servo(self.swing, &mut self.rates[0], self.want_swing, 2.4);
-        if self.jam(world, rover, &solids, self.local(swing, self.elev, self.len)) <= now {
+        if free(self, self.local(swing, self.elev, self.len)) {
             self.swing = swing;
         } else {
             self.want_swing = self.swing;
             self.rates[0] = 0.0;
         }
         let elev = servo(self.elev, &mut self.rates[1], self.want_elev, 1.6);
-        if self.jam(world, rover, &solids, self.local(self.swing, elev, self.len)) <= now {
+        if free(self, self.local(self.swing, elev, self.len)) {
             self.elev = elev;
         } else {
             self.want_elev = self.elev;
             self.rates[1] = 0.0;
         }
         let len = (self.len + input.reach.clamp(-1.0, 1.0) * 0.42 * ease * dt).clamp(self.spec.min_len, self.spec.max_len);
-        if self.jam(world, rover, &solids, self.local(self.swing, self.elev, len)) <= now {
+        if free(self, self.local(self.swing, self.elev, len)) {
             self.len = len;
         }
         let want = if self.held.is_some() {
             self.grasp
+        } else if self.bite.is_some() {
+            0.05
         } else if self.closed {
             0.012
         } else {
@@ -303,9 +358,36 @@ impl Arm {
         None
     }
 
+    /// Set the closed, empty claw into whatever it is touching: the ground
+    /// under its fingers, or something standing that is narrow enough to
+    /// close on. Returns whether it found a hold.
+    pub fn bite(&mut self, world: &World, rover: &Rover) -> bool {
+        if self.held.is_some() || self.bite.is_some() || rover.flooded {
+            return false;
+        }
+        let g = self.grip(rover);
+        for ob in world.obstacles_near(g.x, g.z) {
+            let narrow = 2.0 * ob.half.x.min(ob.half.z) <= self.spec.jaw;
+            if (narrow || ob.look == Look::Rock) && ob.to_local(g).abs().cmple(ob.half + 0.06).all() {
+                self.bite = Some(Bite { at: g.to_array(), hold: None });
+                return true;
+            }
+        }
+        let tip = g - rover.up() * 0.03;
+        let ground = world.ground(tip.x, tip.z);
+        if tip.y - ground.height < 0.04
+            && let Some(hold) = purchase(ground.surface)
+        {
+            self.bite = Some(Bite { at: Vec3::new(tip.x, tip.y.min(ground.height), tip.z).to_array(), hold });
+            return true;
+        }
+        false
+    }
+
     /// Open the claw, letting go of whatever it has.
     pub fn open(&mut self) -> Option<usize> {
         self.closed = false;
+        self.bite = None;
         self.held.take().map(|h| h.item)
     }
 
@@ -328,7 +410,35 @@ impl Arm {
         let tip = g - rover.up() * 0.03;
         let ground = world.ground(tip.x, tip.z);
         let depth = ground.height - tip.y;
-        if depth > 0.0 && self.held.is_none() {
+        if let Some(bite) = &mut self.bite {
+            // The arm between the rover and a fixed point. Along the boom it
+            // has the whole strength of the ram; across it, only what the
+            // shoulder can turn.
+            let a = Vec3::from(bite.at);
+            let gap = a - tip;
+            let boom = (rover.rot * out).normalize_or_zero();
+            let f = gap * BITE_K - v * BITE_D;
+            let along = (boom * f.dot(boom)).clamp_length_max(self.spec.strength);
+            let across = (f - boom * f.dot(boom)).clamp_length_max(strength);
+            let mut f = along + across;
+            self.strain = (along.length() / self.spec.strength).max(across.length() / strength);
+            match bite.hold {
+                Some(hold) if f.length() > hold => {
+                    // The ground gives: the fingers rake through it and
+                    // keep what resistance it has.
+                    f *= hold / f.length();
+                    bite.at = (tip + gap.normalize_or_zero() * (hold / BITE_K)).to_array();
+                    self.strain = 1.0;
+                }
+                _ if gap.length() > BITE_TEAR || !gap.is_finite() => {
+                    self.bite = None;
+                    return Some(ClawEvent::Tore);
+                }
+                _ => {}
+            }
+            rover.shove(tip, f);
+            self.pressing = true;
+        } else if depth > 0.0 && self.held.is_none() {
             let n = world.normal(tip.x, tip.z);
             let vn = v.dot(n);
             let load = (9000.0 * depth - 120.0 * vn).clamp(0.0, strength);
@@ -379,7 +489,7 @@ impl Arm {
     }
 
     pub fn save(&self) -> ArmSave {
-        ArmSave { wrist: self.wrist, swing: self.swing, elev: self.elev, len: self.len, closed: self.closed, held: self.held }
+        ArmSave { wrist: self.wrist, swing: self.swing, elev: self.elev, len: self.len, closed: self.closed, held: self.held, bite: self.bite }
     }
     pub fn restore(&mut self, s: &ArmSave, items: &[Item]) {
         if !(s.wrist.is_finite() && s.swing.is_finite() && s.elev.is_finite() && s.len.is_finite()) {
@@ -393,6 +503,7 @@ impl Arm {
         self.want_elev = self.elev;
         self.closed = s.closed;
         self.held = s.held.filter(|h| h.item < items.len());
+        self.bite = s.bite.filter(|b| s.closed && self.held.is_none() && Vec3::from(b.at).is_finite());
         self.gap = if let Some(h) = self.held {
             let across = Quat::from_array(h.rel).inverse() * Vec3::X;
             self.grasp = (2.0 * (across.abs() * items[h.item].half).element_sum()).min(self.spec.jaw);

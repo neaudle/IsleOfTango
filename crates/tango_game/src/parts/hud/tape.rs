@@ -21,6 +21,10 @@ use tango_core::kit::Fitting;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Strip {
     Drive,
+    /// Wheels turning and going nowhere: the claw can take hold of the ground.
+    Bite,
+    /// The claw has hold of the island.
+    Haul,
     Fit,
     Carry,
     Grab,
@@ -29,7 +33,7 @@ pub enum Strip {
     Map,
 }
 
-const STRIPS: [Strip; 7] = [Strip::Drive, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
+const STRIPS: [Strip; 9] = [Strip::Drive, Strip::Bite, Strip::Haul, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
 
 /// No more than this many strips are up at once: the first that apply.
 const ROOM: usize = 3;
@@ -46,6 +50,8 @@ impl Strip {
     fn bits(self, chase: bool) -> &'static [Bit] {
         match self {
             Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Bite => &[Word("STUCK?"), Key("MOUSE"), Word("CLAW TO THE GROUND"), Key("LMB"), Word("BITE")],
+            Strip::Haul => &[Key("F"), Word("HAUL IN"), Key("R"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
             Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
             Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("R"), Key("F"), Word("BOOM"), Key("Z"), Key("X"), Word("TURN")],
             Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
@@ -73,9 +79,13 @@ pub struct Hands {
 #[derive(Default)]
 pub struct Tape {
     /// How firmly each strip is stuck on, 0..1, in the order of [`STRIPS`].
-    stuck: [f32; 7],
+    stuck: [f32; 9],
     /// How long the rover has stood still.
     parked: f32,
+    /// How long the driver has held the throttle and got nowhere.
+    bogged: f32,
+    /// Last frame: the claw had hold of the island.
+    bitten: bool,
     /// Last frame: what was in the claw, and how many fittings were on.
     was: Option<(bool, usize)>,
 }
@@ -91,6 +101,8 @@ impl Tape {
         let h = &game.hints;
         match strip {
             Strip::Drive => h.driven > 5.0 || h.drive_seconds > CURLS,
+            Strip::Bite => h.bites >= 1 || h.bite_seconds > CURLS,
+            Strip::Haul => h.bites >= 3,
             Strip::Fit => h.fitted,
             Strip::Carry => h.drops >= 2,
             Strip::Grab => h.grabs >= 2,
@@ -107,6 +119,8 @@ impl Tape {
         let slow = rover.speed().abs() < 1.0;
         match strip {
             Strip::Drive => !rover.tipped(),
+            Strip::Bite => self.bogged > 2.5 && held.is_none() && game.arm.bite.is_none(),
+            Strip::Haul => game.arm.bite.is_some(),
             Strip::Fit => held.is_some_and(|it| Fitting::of(it.kind).is_some()),
             Strip::Carry => held.is_some(),
             Strip::Grab => {
@@ -149,6 +163,12 @@ impl Tape {
             h.driven += speed * dt;
         }
         self.parked = if speed < 0.15 { self.parked + dt } else { 0.0 };
+        // Trying and not getting anywhere; it lingers a while after the driver lets up.
+        let trying = hands.throttle && speed < 0.35 && !game.rover.tipped() && !game.rover.flooded;
+        self.bogged = if trying { self.bogged + dt } else if speed > 1.5 { 0.0 } else { (self.bogged - dt * 0.25).max(0.0) };
+        let bitten = game.arm.bite.is_some();
+        h.bites = h.bites.saturating_add((bitten && !self.bitten) as u8);
+        self.bitten = bitten;
         h.signed |= game.face.sign != Sign::Eyes;
         h.looked |= hands.looking;
         h.mapped |= hands.map;
@@ -163,6 +183,7 @@ impl Tape {
             if on {
                 match strip {
                     Strip::Drive => h.drive_seconds += dt,
+                    Strip::Bite => h.bite_seconds += dt,
                     Strip::Sign => h.sign_seconds += dt,
                     Strip::Look => h.look_seconds += dt,
                     Strip::Map => h.map_seconds += dt,
@@ -337,6 +358,41 @@ mod tests {
         game.claw_open();
         frames(&mut t, &mut game, Controls::default(), Hands::default(), 1.0);
         assert!(!t.up(&game).iter().any(|s| matches!(s, Strip::Grab | Strip::Carry | Strip::Fit)), "{:?}", t.up(&game));
+    }
+
+    #[test]
+    fn spinning_wheels_bring_up_the_bite_and_a_hold_brings_up_the_haul() {
+        use std::sync::Arc;
+        use tango_core::world::{Surface, World};
+        // Nose up a mud bank the tyres cannot climb.
+        let mut game = Game::in_world(Arc::new(World::bench(Surface::Mud, 0.0, -0.3)), tango_core::glam::Vec2::new(1000.0, 1000.0), 0.0);
+        game.hints.driven = 100.0;
+        let mut t = Tape::default();
+        let driving = Hands { throttle: true, ..Default::default() };
+        frames(&mut t, &mut game, Controls { throttle: 1.0, ..Default::default() }, driving, 1.0);
+        assert!(!t.up(&game).contains(&Strip::Bite), "a moment's wheelspin is not being stuck");
+        frames(&mut t, &mut game, Controls { throttle: 1.0, ..Default::default() }, driving, 4.0);
+        assert!(game.rover.speed().abs() < 0.35, "the bank should beat the tyres: {} m/s", game.rover.speed());
+        assert!(t.up(&game).contains(&Strip::Bite), "{:?}", t.up(&game));
+        // It stays up while the driver lets go of the throttle to work the arm.
+        let r = &game.rover;
+        let spot = r.pos + r.rot * Vec3::new(0.0, 0.0, -0.85);
+        let spot = Vec3::new(spot.x, game.world.height(spot.x, spot.z) + 0.04, spot.z);
+        for _ in 0..600 {
+            let Some(boom) = game.arm.steer_to(&game.rover, spot) else { break };
+            frames(&mut t, &mut game, Controls { reach: boom, ..Default::default() }, Hands::default(), 1.0 / 60.0);
+            if game.arm.at(&game.rover, spot, 0.02) { break; }
+        }
+        assert!(t.up(&game).contains(&Strip::Bite), "{:?}", t.up(&game));
+        game.claw_close();
+        assert!(game.arm.bite.is_some());
+        frames(&mut t, &mut game, Controls::default(), Hands::default(), 0.2);
+        let up = t.up(&game);
+        assert!(up.contains(&Strip::Haul) && !up.contains(&Strip::Bite), "{up:?}");
+        assert_eq!(game.hints.bites, 1);
+        game.claw_open();
+        frames(&mut t, &mut game, Controls::default(), Hands::default(), 0.2);
+        assert!(!t.up(&game).iter().any(|s| matches!(s, Strip::Haul | Strip::Bite)));
     }
 
     #[test]

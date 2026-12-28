@@ -368,6 +368,9 @@ pub struct Rover {
     pub struck: Option<(Vec3, Vec3, f32)>,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
+    /// The arm is hauling on a hold, forwards (1) or backwards (-1): the
+    /// motors let the wheels roll that way and hold them against the other.
+    pub hauling: Option<f32>,
     /// Water has reached the electrics.
     pub flooded: bool,
     /// What cargo and the arm are doing to the chassis this step: a force
@@ -423,6 +426,7 @@ impl Rover {
             knock_at: None,
             struck: None,
             scraping: false,
+            hauling: None,
             flooded: false,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
@@ -544,7 +548,7 @@ impl Rover {
         };
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
-        let parked = slow && (input.handbrake || (self.throttle.abs() < 0.03 && input.throttle == 0.0));
+        let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
 
         let mut force = Vec3::new(0.0, -spec.mass * GRAVITY, 0.0) + self.push;
         let mut torque = self.twist;
@@ -610,7 +614,9 @@ impl Rover {
             power_w += if drive * w.spin > 0.0 { drive * w.spin / 0.8 } else { drive * w.spin * 0.3 };
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
-            let brake = if parked || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
+            // Hauled on the arm with no throttle, a wheel is a ratchet.
+            let ratchet = self.hauling.is_some_and(|way| slow && input.throttle == 0.0 && w.spin * way < -0.2);
+            let brake = if parked || ratchet || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
 
             let mut ground_torque = 0.0;
             let resist = brake;

@@ -132,7 +132,7 @@ impl Game {
         }
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
-            Some(ClawEvent::Took(_)) | None => {}
+            Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
         let sun = sun_height(self.minute_of_day());
         let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
@@ -151,6 +151,10 @@ impl Game {
                 *bot = Bot::parked(&self.world);
             }
         }
+        self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
+            let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
+            (-ahead * input.reach).signum()
+        });
         self.rover.step(&self.world, input, STEP, air);
         if met > self.rover.knock
             && let Some(bot) = &self.bot

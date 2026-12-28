@@ -19,7 +19,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "reach" => reach(play, cmd),
         "grip" => {
             let took = play.claw(true).map(|i| play.game.items[i].kind.name());
-            Ok((format!("Claw closed on {}.", took.unwrap_or("nothing")), 0.6))
+            let what = match play.game.arm.bite {
+                Some(b) if b.hold.is_some() => "the ground",
+                Some(_) => "something fixed",
+                None => "nothing",
+            };
+            Ok((format!("Claw closed on {}.", took.unwrap_or(what)), 0.6))
         }
         "release" => {
             let dropped = play.claw(false).map(|i| play.game.items[i].kind.name());
