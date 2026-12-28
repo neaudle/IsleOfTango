@@ -72,11 +72,7 @@ impl ItemKind {
     pub fn build(self) -> (Vec3, f32) {
         (self.facts().half, self.facts().kg)
     }
-    /// How much of the ground's grip the underside of a thing finds:
-    /// a sled is on runners.
-    pub fn slide(self) -> f32 {
-        if self == ItemKind::Sled { 0.35 } else { 1.0 }
-    }
+
     /// The kind a save wrote down, if the island still has such things.
     pub fn saved_as(name: &str) -> Option<ItemKind> {
         Self::ALL.iter().copied().find(|kind| format!("{kind:?}") == name)
@@ -383,21 +379,37 @@ pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap
     let vt = rel - n * vn;
     let rub = match stick {
         Some((anchor, kt, dt)) => {
-            // Footing that holds like a spring until friction lets go.
             *anchor += vt * dt;
             *anchor -= n * anchor.dot(n);
-            let mut f = -(*anchor * kt + vt * (kt * 0.012));
-            let limit = mu * load;
-            let len = f.length();
-            if len > limit {
-                f *= limit * 0.9 / len.max(1e-6);
-                *anchor = -f / kt;
-            }
-            f
+            footing(anchor, vt, kt, mu * load)
         }
         None => -vt * (mu * load / vt.length().max(0.08)),
     };
     n * load + rub
+}
+
+/// Footing holds like a spring until friction lets go.
+fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec3 {
+    let mut f = -(*anchor * kt + slip * (kt * 0.012));
+    let len = f.length();
+    if len > limit {
+        f *= limit * 0.9 / len.max(1e-6);
+        *anchor = -f / kt;
+    }
+    f
+}
+
+/// The upturned tips skid round a bend while the long flat heels
+/// resist slewing. Sliding forward doesn't use up the edges' grip.
+fn runner(anchor: &mut Vec3, v: Vec3, n: Vec3, side: Vec3, heel: bool, kt: f32, dt: f32, limit: f32) -> Vec3 {
+    let along = n.cross(side);
+    *anchor += v * dt;
+    let mut glide = along * anchor.dot(along);
+    let mut edge = side * anchor.dot(side);
+    let drag = footing(&mut glide, along * v.dot(along), kt, limit * 0.35);
+    let bite = footing(&mut edge, side * v.dot(side), kt, limit * if heel { 1.3 } else { 0.4 });
+    *anchor = glide + edge;
+    drag + bite
 }
 
 /// Work out every force between the loose things, the ground, what stands
@@ -435,7 +447,15 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let depth = ground.height - p.y;
             if depth > 0.0 {
                 let n = world.normal(p.x, p.z);
-                add(press(k, c, ground.surface.grip().min(0.7) * it.kind.slide(), depth, n, v, cap, Some((&mut *anchor, it.mass * 1500.0, dt))));
+                let grip = ground.surface.grip().min(0.7);
+                let kt = it.mass * 1500.0;
+                if it.kind == ItemKind::Sled && ci & 2 == 0 && (it.rot * Vec3::Y).dot(n) > 0.5 {
+                    let side = (it.rot * Vec3::Z).cross(n).normalize();
+                    let load = (k * depth - c * v.dot(n)).clamp(0.0, cap);
+                    add(n * load + runner(anchor, v, n, side, ci & 4 != 0, kt, dt, grip * load));
+                } else {
+                    add(press(k, c, grip, depth, n, v, cap, Some((anchor, kt, dt))));
+                }
                 gripped = true;
             }
             if let Some(level) = ground.water {

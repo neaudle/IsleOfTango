@@ -202,3 +202,27 @@ fn the_depot_sled_lies_in_view_of_the_start_and_a_save_keeps_it_hitched() {
     let rope = tow::ring(&again.items[sled]).distance(tow::hook(&again.rover));
     assert!(rope < tow::ROPE + 0.08, "and it is still following: {rope:.2} m");
 }
+
+#[test]
+fn runners_settle_behind_the_hook_after_an_s_bend() {
+    for loaded in [false, true] {
+        let mut game = bench(Surface::Asphalt, 0.0);
+        let sled = sled_behind(&mut game, 0.6);
+        let battery = loaded.then(|| set_on(&mut game, sled, ItemKind::Battery, 0.0));
+        hitch(&mut game, sled);
+        run(&mut game, drive(0.5), 3.0);
+        for steer in [0.65, -0.65, 0.0] {
+            run(&mut game, Controls { steer, ..drive(0.5) }, 1.0);
+        }
+        // Allow a second to unwind, then watch for a swing back across the road.
+        for _ in 0..120 {
+            game.tick(&drive(0.5), 1.0 / 60.0);
+            let delta = game.rover.rot.inverse() * (game.items[sled].pos - tow::hook(&game.rover));
+            assert!(delta.z > 0.5 && delta.x.abs() < 0.3, "sled relative to hook {delta:?}, loaded {loaded}");
+        }
+        assert_eq!(game.towing(), Some(sled));
+        if let Some(item) = battery {
+            assert!(game.sled_load(sled).contains(&item));
+        }
+    }
+}
