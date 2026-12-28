@@ -57,9 +57,12 @@ pub fn plugin(app: &mut App) {
             mark::<5>.after(Stage::Surroundings).before(Stage::Report),
         ),
     );
-    // The instruments and panels are drawn after all that, and the frame is
-    // tidied up; whatever is left of it then is the renderer's.
-    app.add_systems(Last, mark::<6>);
+    // The instruments and panels are drawn after all that: the engine hands
+    // the frame over, the interface is laid out, and the frame is tidied
+    // up. Whatever is left of it then is the renderer's.
+    app.add_systems(bevy_egui::EguiPrimaryContextPass, (mark::<6>.before(crate::hud::Drawing), mark::<7>.after(crate::hud::Drawing)));
+    app.add_systems(Last, mark::<8>);
+    app.add_systems(Last, census);
 }
 
 pub fn install(app: &mut App, (w, h): (u32, u32)) {
@@ -182,15 +185,17 @@ struct Pace {
     long: u32,
     /// Of that, what each stage of the game's own work took, in the order
     /// of `STAGES`. The rest is the renderer's.
-    stage_ms: [f32; 6],
+    stage_ms: [f32; 8],
     /// The longest any one frame spent in each.
-    stage_worst_ms: [f32; 6],
+    stage_worst_ms: [f32; 8],
     mark: Option<std::time::Instant>,
+    /// Things put somewhere new, summed over the frames.
+    moved: u64,
 }
 
-const STAGES: [&str; 6] = ["input", "simulate", "show", "camera", "surroundings", "interface"];
+const STAGES: [&str; 8] = ["input", "simulate", "show", "camera", "surroundings", "handover", "interface", "tidy"];
 
-fn stages(ms: [f32; 6]) -> Value {
+fn stages(ms: [f32; 8]) -> Value {
     STAGES.iter().zip(ms).map(|(name, ms)| (name.to_string(), json!((ms * 100.0).round() / 100.0))).collect::<serde_json::Map<_, _>>().into()
 }
 
@@ -202,6 +207,15 @@ fn mark<const N: usize>(mut session: ResMut<Session>) {
             session.pace.stage_ms[N - 1] += ms;
             session.pace.stage_worst_ms[N - 1] = session.pace.stage_worst_ms[N - 1].max(ms);
         }
+    }
+}
+
+/// How many things were put somewhere new this frame. Each one is
+/// re-placed, re-measured and sent to the renderer again, so a view that
+/// writes a place every frame for something standing still shows up here.
+fn census(mut session: ResMut<Session>, moved: Query<(), Changed<GlobalTransform>>) {
+    if matches!(session.phase, Phase::Running { .. }) {
+        session.pace.moved += moved.iter().count() as u64;
     }
 }
 
@@ -222,6 +236,7 @@ impl Pace {
     fn report(&self) -> Value {
         let mean = if self.frames > 0 { self.total_ms / self.frames as f32 } else { 0.0 };
         json!({"frames": self.frames, "mean_ms": (mean * 10.0).round() / 10.0, "worst_ms": (self.worst_ms * 10.0).round() / 10.0, "long_frames": self.long,
+            "moved": self.moved / self.frames.max(1) as u64,
             "stage_ms": stages(self.stage_ms.map(|ms| ms / self.frames.max(1) as f32)), "stage_worst_ms": stages(self.stage_worst_ms)})
     }
 }

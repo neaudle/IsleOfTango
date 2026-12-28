@@ -8,6 +8,7 @@
 //! frame from what the game says each one is doing.
 
 use crate::scene::srgb;
+use crate::rest::{Settle, in_detail, unseen};
 use bevy::prelude::*;
 use tango_core::flock::Doing;
 
@@ -101,7 +102,14 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     }
 }
 
-pub fn sync(play: Res<crate::Play>, time: Res<Time>, mut roots: Query<(&mut Woolly, &mut Transform, &Children)>, mut parts: Query<(&Part, &mut Transform, Option<&Children>), Without<Woolly>>) {
+pub fn sync(
+    play: Res<crate::Play>,
+    time: Res<Time>,
+    mut roots: Query<(&mut Woolly, &mut Transform, &Children)>,
+    mut parts: Query<(&Part, &mut Transform, Option<&Children>), Without<Woolly>>,
+    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Woolly>, Without<Part>)>,
+) {
+    let everybody = play.cam == crate::CamMode::Tv || play.shot.is_some();
     let Some(flock) = &play.game.flock else {
         return;
     };
@@ -116,8 +124,14 @@ pub fn sync(play: Res<crate::Play>, time: Res<Time>, mut roots: Query<(&mut Wool
         // Stand square to the slope, mostly.
         let n = play.game.world.normal(s.pos.x, s.pos.z);
         let lean = Quat::from_rotation_arc(Vec3::Y, Vec3::Y.lerp(n, 0.75).normalize());
-        root.translation = s.pos;
-        root.rotation = lean * Quat::from_rotation_y(-s.heading);
+        let scale = root.scale;
+        let near = everybody || in_detail(cam.0, cam.1, s.pos, s.size);
+        let to = Transform { translation: s.pos, rotation: lean * Quat::from_rotation_y(-s.heading), scale };
+        root.settle_within(to, if near { 0.0 } else { unseen(cam.0, cam.1, s.pos) });
+        // A flock on the far hill is seen to move, not to chew.
+        if !near {
+            continue;
+        }
         let lying = s.doing == Doing::Lying;
         let ease = |rate: f32| if frozen { 1.0 } else { 1.0 - (-rate * dt).exp() };
         w.down += ((lying as u8 as f32) - w.down) * ease(2.5);
@@ -172,16 +186,20 @@ pub fn sync(play: Res<crate::Play>, time: Res<Time>, mut roots: Query<(&mut Wool
         // The body, and what hangs off it.
         let mut below: Vec<Entity> = Vec::new();
         for child in children.iter() {
-            if let Ok((part, mut tf, kids)) = parts.get_mut(child) {
+            if let Ok((part, mut at, kids)) = parts.get_mut(child) {
+                let mut tf = *at;
                 pose(part, &mut tf);
+                at.settle(tf);
                 if let Some(kids) = kids {
                     below.extend(kids.iter());
                 }
             }
         }
         for child in below {
-            if let Ok((part, mut tf, _)) = parts.get_mut(child) {
+            if let Ok((part, mut at, _)) = parts.get_mut(child) {
+                let mut tf = *at;
                 pose(part, &mut tf);
+                at.settle(tf);
             }
         }
     }

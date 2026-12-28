@@ -667,9 +667,16 @@ Each answer's `presentation.pacing` says how the frames of that request
 went on this machine: how many, the mean and worst frame time, how many took
 over twice the usual one, and the mean and worst time in each stage of the
 game's own work (`input`, `simulate`, `show`, `camera`, `surroundings`, then
-`interface` for the instruments and the end of the frame). What is left of a
-frame is the renderer's. A windowless run never goes faster than 60 frames a
-second, so read the worst figures, not the mean, when hunting a hitch.
+`handover` to the engine, `interface` for laying out the instruments and
+panels, and `tidy` for the engine's end of the frame: placing, measuring
+and culling everything drawn). What is left of a frame is the renderer's.
+`moved` is how many drawn things were put somewhere new in an average
+frame. `tidy` and the renderer both grow with it, so a view that re-places
+something standing still shows up there: write places through `settle` in
+`rest.rs`. The typed command `rest off` re-places everything every frame the
+way the game once did, and `rest on` puts it back, to time the same drive
+both ways. A windowless run never goes faster than 60 frames a second, so
+read the worst figures, not the mean, when hunting a hitch.
 
 Use the typed command `minimap` to press Shift + M. With the planning map
 open, `gps` toggles tracking and `pin X Z` clicks the chart at world coordinates.

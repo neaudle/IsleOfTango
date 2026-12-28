@@ -7,6 +7,7 @@
 //! shower on its way, and the streaks fall only where the road is getting
 //! wet.
 
+use crate::rest::{Settle, unseen};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use tango_core::noise::{rand01, smoothstep};
@@ -119,7 +120,7 @@ pub fn sync(
     play: Res<crate::Play>,
     mut seen: ResMut<Seen>,
     paints: Res<Paints>,
-    cam: Single<&Transform, (With<crate::MainCam>, Without<Heap>, Without<Streak>)>,
+    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Heap>, Without<Streak>)>,
     mut heaps: Query<(&mut Heap, &mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>), Without<Streak>>,
     mut streaks: Query<(&Streak, &mut Transform, &mut Visibility), Without<Heap>>,
     mut lid: Single<(&mut Transform, &MeshMaterial3d<StandardMaterial>), (With<Lid>, Without<Heap>, Without<Streak>, Without<crate::MainCam>)>,
@@ -127,6 +128,7 @@ pub fn sync(
     mut started: Local<bool>,
 ) {
     let game = &play.game;
+    let (cam, lens) = *cam;
     let eye = cam.translation;
     let now = game.weather.at(game.clock, eye.xz(), game.world.height(eye.x, eye.z).max(0.0));
     // A still picture and the first frame take the sky as it is.
@@ -181,9 +183,9 @@ pub fn sync(
         }
         visible.set_if_neq(Visibility::Inherited);
         let base = 760.0 + 420.0 * r(5) - 330.0 * smoothstep(0.6, 1.0, cover);
-        at.translation = Vec3::new(ground.x, base, ground.y);
-        at.rotation = Quat::from_rotation_y(r(6) * 6.28);
-        at.scale = Vec3::new(size, size * (0.5 + 0.25 * r(7)), size);
+        // A heap drifts and swells in steps too small to see from the ground.
+        let to = Transform { translation: Vec3::new(ground.x, base, ground.y), rotation: Quat::from_rotation_y(r(6) * 6.28), scale: Vec3::new(size, size * (0.5 + 0.25 * r(7)), size) };
+        at.settle_within(to, if play.shot.is_none() { unseen(cam, lens, to.translation) } else { 0.0 });
         let shade = if cover > 0.8 { 2 } else if cover > 0.56 { 1 } else { 0 };
         if heap.shade != shade {
             heap.shade = shade;

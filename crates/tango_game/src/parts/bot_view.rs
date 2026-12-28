@@ -9,6 +9,7 @@
 
 use crate::rover_view::{RearLenses, lamp_image, set_glow};
 use crate::scene::srgb;
+use crate::rest::Settle;
 use bevy::prelude::*;
 use tango_core::face::Glyph;
 
@@ -212,12 +213,16 @@ pub fn sync(
     };
     let rover = &bot.rover;
     for mut t in &mut body {
-        (t.translation, t.rotation) = game.shown_pose(rover.pos, rover.rot, rover.vel, rover.ang);
+        let (translation, rotation) = game.shown_pose(rover.pos, rover.rot, rover.vel, rover.ang);
+        let scale = t.scale;
+        t.settle(Transform { translation, rotation, scale });
     }
     for (view, mut t) in &mut wheels {
         let w = &rover.wheels[view.0];
-        t.translation = rover.spec.wheels[view.0].attach - Vec3::Y * (rover.spec.strut - w.compression);
-        t.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
+        let translation = rover.spec.wheels[view.0].attach - Vec3::Y * (rover.spec.strut - w.compression);
+        let rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
+        let scale = t.scale;
+        t.settle(Transform { translation, rotation, scale });
     }
     if let Some(now) = glyph(&play) {
         for (mut face, material) in &mut screens {

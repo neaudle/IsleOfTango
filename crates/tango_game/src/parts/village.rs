@@ -10,6 +10,7 @@
 
 use crate::roadside::{board_image, board_width, face};
 use crate::scene::srgb;
+use crate::rest::{Settle, in_detail};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -734,12 +735,22 @@ fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&Night
 }
 
 /// Washing lifts and falls on the line; boats rock on their moorings.
-pub fn breeze(time: Res<Time>, play: Res<crate::Play>, mut things: Query<(&Sway, &mut Transform)>) {
+pub fn breeze(
+    time: Res<Time>,
+    play: Res<crate::Play>,
+    mut things: Query<(&Sway, &mut Transform, &GlobalTransform)>,
+    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Sway>)>,
+) {
+    let everything = play.cam == crate::CamMode::Tv || play.shot.is_some();
     let t = time.elapsed_secs();
     // A stiff wind stands the washing out from the line and works the boats.
     let blow = (play.game.sky.wind.length() / 5.5).clamp(0.25, 2.2);
-    for (sway, mut at) in &mut things {
-        *at = if sway.afloat {
+    for (sway, mut at, place) in &mut things {
+        // A shirt across the bay hangs still for all anyone can tell.
+        if !everything && !in_detail(cam.0, cam.1, place.translation(), if sway.afloat { 12.0 } else { 3.0 }) {
+            continue;
+        }
+        let to = if sway.afloat {
             let roll = (t * 0.9 + sway.phase).sin() * 0.05 * blow;
             let pitch = (t * 0.6 + sway.phase * 1.7).sin() * 0.025 * blow;
             Transform::from_xyz(0.0, (t * 0.7 + sway.phase).sin() * 0.035 * blow, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
@@ -748,5 +759,6 @@ pub fn breeze(time: Res<Time>, play: Res<crate::Play>, mut things: Query<(&Sway,
             let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;
             sway.rest * Transform::from_rotation(Quat::from_rotation_x(lift))
         };
+        at.settle(to);
     }
 }

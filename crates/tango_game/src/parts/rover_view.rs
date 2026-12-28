@@ -8,6 +8,7 @@
 //! and suspension travel.
 
 use crate::scene::srgb;
+use crate::rest::Settle;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
@@ -437,7 +438,8 @@ pub fn sync(
 ) {
     let rover = &play.game.rover;
     let a = &play.game.arm;
-    for (mut t, swing, boom, slide, wrist, finger) in &mut arm {
+    for (mut at, swing, boom, slide, wrist, finger) in &mut arm {
+        let mut t = *at;
         if swing {
             t.rotation = Quat::from_rotation_y(-a.swing);
         } else if boom {
@@ -453,23 +455,33 @@ pub fn sync(
         } else if let Some(finger) = finger {
             t.translation.x = finger.0 * (a.gap * 0.5 + 0.006);
         }
+        at.settle(t);
     }
     // Drawn where it is this frame, which is seldom where a step left it.
-    (body.translation, body.rotation) = play.game.shown_rover();
+    // Parked, it is left exactly where it stands.
+    let (translation, rotation) = play.game.shown_rover();
+    let scale = body.scale;
+    body.settle(Transform { translation, rotation, scale });
     // The running gear is wherever the spanners last left it.
-    for (view, mut t) in &mut struts {
+    for (view, mut at) in &mut struts {
         let spec = &rover.spec;
+        let mut t = *at;
         t.translation = spec.wheels[view.0].attach - Vec3::Y * spec.strut * 0.5;
         t.scale.y = spec.strut / view.1;
+        at.settle(t);
     }
-    for (view, mut t) in &mut axles {
+    for (view, mut at) in &mut axles {
+        let mut t = *at;
         t.translation.z = rover.spec.wheels[view.0].attach.z;
+        at.settle(t);
     }
-    for (view, mut t) in &mut wheels {
+    for (view, mut at) in &mut wheels {
         let w = &rover.wheels[view.0];
         let spec = &rover.spec;
+        let mut t = *at;
         t.translation = spec.wheels[view.0].attach - Vec3::Y * (spec.strut - w.compression);
         t.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
+        at.settle(t);
     }
     // The whip is a damped spring pushed by whatever the chassis just did.
     let dt = time.delta_secs().clamp(0.001, 0.05);
@@ -485,7 +497,13 @@ pub fn sync(
         state.lean += rate * dt;
         state.lean = state.lean.clamp_length_max(0.6);
     }
-    transform.rotation = Quat::from_rotation_z(-state.lean.x) * Quat::from_rotation_x(state.lean.y);
+    // The whip comes to rest: stop short of chasing the last hair of sway.
+    if push.length() < 1e-4 && state.lean.length() < 2e-4 && state.rate.length() < 2e-3 {
+        (state.lean, state.rate) = (Vec2::ZERO, Vec2::ZERO);
+    }
+    let rotation = Quat::from_rotation_z(-state.lean.x) * Quat::from_rotation_x(state.lean.y);
+    let now = **transform;
+    transform.settle(Transform { rotation, ..now });
 }
 
 #[derive(Component)]

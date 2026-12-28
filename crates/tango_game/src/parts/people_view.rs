@@ -9,6 +9,7 @@
 //! swings against the stride and lifts to balance a deep crouch.
 
 use crate::scene::srgb;
+use crate::rest::{Settle, in_detail, unseen};
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::people::{Act, Build, Doing, Extra, Kind, Resident};
@@ -466,20 +467,30 @@ pub fn sync(
     mut roots: Query<(&mut Puppet, &mut Transform, &mut Visibility, &Children)>,
     mut bones: Query<(&Bone, &mut Transform), Without<Puppet>>,
     mut scratch: Local<Vec<(Bone, Transform)>>,
+    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Puppet>, Without<Bone>)>,
 ) {
+    // The set can cut to anybody, and a posed picture can be of anybody.
+    let everybody = play.cam == crate::CamMode::Tv || play.shot.is_some();
     let frozen = play.paused || play.waiting;
     let dt = if frozen { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1) };
     for (mut puppet, mut root, mut seen, children) in &mut roots {
         let Some(p) = play.game.people.get(puppet.who) else {
             continue;
         };
-        *seen = if p.outdoors() { Visibility::Visible } else { Visibility::Hidden };
+        seen.set_if_neq(if p.outdoors() { Visibility::Visible } else { Visibility::Hidden });
         if !p.outdoors() {
             continue;
         }
         puppet.clock += dt;
-        root.translation = play.game.shown(p.pos, Vec3::ZERO);
-        root.rotation = Quat::from_rotation_y(-p.heading);
+        let scale = root.scale;
+        let near = everybody || in_detail(cam.0, cam.1, p.pos, p.build.height);
+        let to = Transform { translation: play.game.shown(p.pos, Vec3::ZERO), rotation: Quat::from_rotation_y(-p.heading), scale };
+        root.settle_within(to, if near { 0.0 } else { unseen(cam.0, cam.1, p.pos) });
+        // Too far off for a nod or a stride to show: they keep their place
+        // on the island and hold the pose they were last seen in.
+        if !near {
+            continue;
+        }
         let to_local = Quat::from_rotation_y(p.heading);
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
@@ -500,7 +511,7 @@ pub fn sync(
             if let Ok((bone, mut t)) = bones.get_mut(child)
                 && let Some((_, to)) = scratch.iter().find(|(b, _)| b == bone)
             {
-                *t = *to;
+                t.settle(*to);
             }
         }
     }

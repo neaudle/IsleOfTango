@@ -85,8 +85,13 @@ fn sheet() -> egui::Frame {
         .inner_margin(18.0)
 }
 
+/// Laying out the instruments and panels, for whatever wants to run
+/// either side of it.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Drawing;
+
 pub fn plugin(app: &mut App) {
-    app.add_systems(bevy_egui::EguiPrimaryContextPass, draw);
+    app.add_systems(bevy_egui::EguiPrimaryContextPass, draw.in_set(Drawing));
 }
 
 pub fn tape_visible(play: &Play) -> bool {
@@ -113,7 +118,7 @@ fn draw(
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
     mut contexts: EguiContexts,
     mut play: ResMut<Play>,
-    mut map: Local<Option<egui::TextureHandle>>,
+    mut map: Local<Chart>,
     cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -165,17 +170,55 @@ fn draw(
     } else {
         *placement = Default::default();
     }
+    // The chart is printed while the driver is busy with other things.
+    map.print(&play.game.world);
+    map.printed(ctx, false);
     match play.panel {
         Panel::Log => log_panel(ctx, &play),
         Panel::Menu => menu_panel(ctx, &mut play),
         Panel::None if !mini => {}
         Panel::Map | Panel::None => {
-            let texture = map.get_or_insert_with(|| ctx.load_texture("chart", chart(&play.game.world), egui::TextureOptions::LINEAR));
-            let id = texture.id();
+            let id = map.printed(ctx, true).expect("the chart is printed when asked for");
             map_panel(ctx, &mut play, id);
         }
     }
     Ok(())
+}
+
+/// The island chart, printed once on a thread of its own from the moment
+/// the game opens: painting it takes about half a second, which used to
+/// be spent in one frame the first time the map came up.
+#[derive(Default)]
+enum Chart {
+    #[default]
+    Unasked,
+    Printing(std::sync::mpsc::Receiver<egui::ColorImage>),
+    Printed(egui::TextureHandle),
+}
+
+impl Chart {
+    fn print(&mut self, world: &std::sync::Arc<World>) {
+        if matches!(self, Chart::Unasked) {
+            let (done, wait) = std::sync::mpsc::channel();
+            let world = world.clone();
+            std::thread::spawn(move || {
+                let _ = done.send(chart(&world));
+            });
+            *self = Chart::Printing(wait);
+        }
+    }
+
+    /// The finished chart, if it is ready. `now` waits for it.
+    fn printed(&mut self, ctx: &egui::Context, now: bool) -> Option<egui::TextureId> {
+        if let Chart::Printing(wait) = self {
+            let image = if now { wait.recv().ok() } else { wait.try_recv().ok() }?;
+            *self = Chart::Printed(ctx.load_texture("chart", image, egui::TextureOptions::LINEAR));
+        }
+        match self {
+            Chart::Printed(texture) => Some(texture.id()),
+            _ => None,
+        }
+    }
 }
 
 fn visibility_text(metres: f32) -> String {

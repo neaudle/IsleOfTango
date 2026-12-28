@@ -8,6 +8,7 @@
 //! are where the rover's wheels find them.
 
 use crate::scene::{paint, part, srgb};
+use crate::rest::{Settle, unseen};
 use bevy::prelude::*;
 use tango_core::game::{DUSK, sun_height};
 use tango_core::world::BULWARK;
@@ -123,6 +124,7 @@ pub fn sync(
     glass: Query<&MeshMaterial3d<StandardMaterial>, With<NightGlass>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut last: Local<(u8, bool)>,
+    cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Hull>, Without<Ramp>, Without<Wake>)>,
 ) {
     let Some(deck) = &world.0.deck else {
         return;
@@ -132,18 +134,23 @@ pub fn sync(
     // A slow lift and settle under way, small enough that the wheels do not mind.
     let swell = ferry.way * 0.03 * ((play.game.clock / 30.0 * 1.3) as f32).sin();
     for mut t in &mut hull {
-        *t = Transform::from_xyz(c.x, deck.height + swell, c.y).looking_to(Vec3::new(axis.x, 0.0, axis.y), Vec3::Y);
+        // Seen from the far shore, the boat crosses in steps too small to see.
+        let to = Transform::from_xyz(c.x, deck.height + swell, c.y).looking_to(Vec3::new(axis.x, 0.0, axis.y), Vec3::Y);
+        let far = cam.0.translation.distance(to.translation) > 150.0 && play.shot.is_none();
+        t.settle_within(to, if far { unseen(cam.0, cam.1, to.translation) } else { 0.0 });
     }
     for (ramp, mut t) in &mut ramps {
         let up = ferry.ramps[ramp.0 as usize] * 1.15;
         // The east ramp lies out along -Z and the west one along +Z: each
         // turns about its hinge the way that lifts its far edge.
-        t.rotation = Quat::from_rotation_x(if ramp.0 { up } else { -up });
+        let rotation = Quat::from_rotation_x(if ramp.0 { up } else { -up });
+        let now = *t;
+        t.settle(Transform { rotation, ..now });
     }
     for (mut t, mut visible) in &mut wake {
         let astern = if ferry.eastbound { 1.0 } else { -1.0 };
         let long = 22.0 * ferry.way;
-        *t = Transform::from_xyz(0.0, -deck.height + 0.06, astern * (deck.half.y + long * 0.5)).with_scale(Vec3::new(1.0, 1.0, long.max(0.01)));
+        t.settle(Transform::from_xyz(0.0, -deck.height + 0.06, astern * (deck.half.y + long * 0.5)).with_scale(Vec3::new(1.0, 1.0, long.max(0.01))));
         visible.set_if_neq(if ferry.way > 0.05 { Visibility::Inherited } else { Visibility::Hidden });
     }
     // The lamp flashes amber before sailing and burns white after dark.

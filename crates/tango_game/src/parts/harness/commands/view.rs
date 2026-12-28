@@ -19,6 +19,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "cam" => cam(play, cmd),
         "watch" => watch(play, cmd),
+        // A measuring tool: `rest off` re-places everything every frame.
+        "rest" => {
+            let off = cmd.rest == "off";
+            crate::rest::RESTLESS.store(off, std::sync::atomic::Ordering::Relaxed);
+            Ok((if off { "Everything is re-placed every frame." } else { "Still things are left alone." }.into(), 0.2))
+        }
         "dash" => {
             play.dash.cycle();
             Ok((format!("Dashboard set to {:?}.", play.dash), 0.2))
