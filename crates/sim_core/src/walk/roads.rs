@@ -552,15 +552,11 @@ impl Sim {
     /// The worst worn road section in a town: most wear, then most passes,
     /// then the lowest section number.
     pub(crate) fn worn_section(&self, town: Id) -> Option<Id> {
-        self.s
-            .data
-            .streets()
+        self.s.data.index.roads_by_town.get(town)?
             .iter()
-            .zip(&self.s.surfaces)
-            .enumerate()
-            .filter(|(_, (s, w))| w.wear >= ROAD_WORN && s.town == town && s.road)
-            .max_by_key(|(k, (_, w))| (w.wear, w.passes, std::cmp::Reverse(*k)))
-            .map(|(k, _)| k)
+            .copied()
+            .filter(|&k| self.s.surfaces.get(k).is_some_and(|w| w.wear >= ROAD_WORN))
+            .max_by_key(|&k| self.road_patch_priority(k))
     }
 
     /// Road work waiting at this bench: the section, the material, and
@@ -1092,5 +1088,18 @@ impl Sim {
             }
         }
         self.edit(i).plan = None;
+    }
+}
+
+#[test]
+fn road_repairs_consider_only_local_roads_and_break_ties_in_street_order() {
+    let mut sim = Sim::new(42, EVERYONE);
+    for surface in &mut sim.s.surfaces {
+        surface.wear = ROAD_WORN;
+        surface.passes = 0;
+    }
+    for town in 0..sim.s.data.settlements.len() {
+        let first = sim.s.data.streets().iter().position(|s| s.town == town && s.road);
+        assert_eq!(sim.worn_section(town), first);
     }
 }

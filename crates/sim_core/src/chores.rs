@@ -220,10 +220,9 @@ impl Sim {
             {
                 continue;
             }
-            if room == home || r.handler == Some(i) {
-                found.push((t, room));
-            }
+            found.push((t, room));
         }
+        found.sort_unstable();
         found
     }
 

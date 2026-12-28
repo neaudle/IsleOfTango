@@ -242,18 +242,14 @@ impl Things {
     pub(super) fn owned_by_workplace(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
         self.workplace.get(&room).into_iter().flatten().copied()
     }
-    /// Everything lying in a room, with the room, in serial order.
-    pub(super) fn lying_about(&self) -> Vec<(u32, Id)> {
-        let mut out: Vec<(u32, Id)> = self
-            .by_place
+    /// Loose things in room order. Callers can sort just the ones they need.
+    pub(super) fn lying_about(&self) -> impl Iterator<Item = (u32, Id)> + '_ {
+        self.by_place
             .range(Place::Room(0)..=Place::Room(Id::MAX))
             .flat_map(|(place, serials)| {
                 let Place::Room(room) = *place else { unreachable!() };
                 serials.iter().map(move |&t| (t, room))
             })
-            .collect();
-        out.sort_unstable();
-        out
     }
     /// Things signed out for a trip, in serial order.
     pub(super) fn on_trips(&self) -> impl Iterator<Item = u32> + '_ {
