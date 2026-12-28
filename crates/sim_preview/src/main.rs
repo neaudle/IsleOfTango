@@ -34,6 +34,7 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
+  B                      switch tyre pressure (road / soft ground)
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
 
@@ -441,6 +442,9 @@ fn hands(
         rig.free_eye += step * speed * dt;
         play.held = Controls::default();
         return;
+    }
+    if working && keys.just_pressed(KeyCode::KeyB) {
+        play.game.rover.tyres.toggle();
     }
     if let Some(a) = &mut play.assist {
         if !working || looking {

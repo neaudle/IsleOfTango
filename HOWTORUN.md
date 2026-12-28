@@ -20,6 +20,7 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Space | handbrake |
+| B | switch tyre pressure between road and soft ground |
 | Q | switch between manual crane and pointer assist |
 | Mouse | swing and lift the arm, or point in assist |
 | R / F | run the boom out / in |
@@ -33,6 +34,11 @@ Add `--offline` on machines that build from vendored crates.
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
+so they sink less and grip better in mud, sand and snow. On pavement, press
+B again for better range. The pump takes six seconds to reach 90 kPa and
+draws 65 W. You can keep driving and reverse the change at any time.
 
 Press Q for a close view. Move the pointer over an item and wait for the
 green grab prompt. Left-click to take it, move over the rack, ground or
@@ -124,7 +130,7 @@ is being answered. A request is `{"action": ...}` with one of:
 | action | does |
 |---|---|
 | `forward`, `back` | hold the throttle forward or in reverse |
-| `still` | let go of everything |
+| `still` | look without releasing controls (use the typed command `stop` to release) |
 | `observe` with `seconds` (1-10) and `speed` (`1x` or `MAX`) | let the island run |
 | `map`, `chronicle` with `open` | open the map; open or close the logbook |
 | `visit-town` with `town` | a typed command, below |
@@ -132,7 +138,7 @@ is being answered. A request is `{"action": ...}` with one of:
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
-`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `right`,
+`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `tyres`, `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm

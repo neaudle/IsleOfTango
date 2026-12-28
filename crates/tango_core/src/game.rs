@@ -341,7 +341,9 @@ impl Game {
         self.arm.open();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
+        let tyres = self.rover.tyres;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        self.rover.tyres = tyres;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
         self.rover.odometer = odometer;
         self.clock += 30.0 * 60.0;
@@ -352,7 +354,9 @@ impl Game {
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
         let battery = self.rover.battery_wh;
+        let tyres = self.rover.tyres;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        self.rover.tyres = tyres;
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
     }

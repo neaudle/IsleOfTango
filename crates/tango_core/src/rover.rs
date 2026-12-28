@@ -168,8 +168,65 @@ impl Default for Wheel {
     }
 }
 
+/// One air circuit feeds all four tyres. The valve can reverse mid-cycle.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Tyres {
+    kpa: f32,
+    pub soft: bool,
+}
+
+impl Default for Tyres {
+    fn default() -> Self {
+        Self { kpa: Self::ROAD, soft: false }
+    }
+}
+
+impl Tyres {
+    const ROAD: f32 = 90.0;
+    const SOFT: f32 = 30.0;
+
+    pub fn toggle(&mut self) {
+        self.soft = !self.soft;
+    }
+
+    pub fn pressure(self) -> f32 {
+        self.kpa
+    }
+
+    pub fn target(self) -> f32 {
+        if self.soft { Self::SOFT } else { Self::ROAD }
+    }
+
+    /// Return compressor draw in watts. Venting needs no compressor.
+    fn step(&mut self, dt: f32, powered: bool) -> f32 {
+        if self.soft {
+            self.kpa = (self.kpa - 20.0 * dt).max(Self::SOFT);
+        } else if powered && self.kpa < Self::ROAD {
+            self.kpa = (self.kpa + 10.0 * dt).min(Self::ROAD);
+            return 65.0;
+        }
+        0.0
+    }
+
+    // A wider footprint floats on loose soil. On hard ground the extra
+    // sidewall flex just costs energy. Water drag is independent of flotation.
+    fn contact(self, surface: Surface) -> (f32, f32, f32) {
+        let low = (Self::ROAD - self.kpa) / (Self::ROAD - Self::SOFT);
+        let loose = match surface {
+            Surface::Mud | Surface::Sand | Surface::Snow => low,
+            Surface::Grass | Surface::Dirt | Surface::Gravel => low * 0.45,
+            _ => 0.0,
+        };
+        let lift = surface.sink() * 0.55 * loose;
+        let grip = surface.grip() * (1.0 + 0.35 * loose);
+        let rolling = surface.rolling() * (1.0 - 0.5 * loose) + 0.016 * low;
+        (lift, grip, rolling)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rover {
+    pub tyres: Tyres,
     pub spec: RoverSpec,
     /// Centre of mass.
     pub pos: Vec3,
@@ -199,6 +256,8 @@ pub struct Rover {
 /// The part of the rover's state worth keeping between sessions.
 #[derive(Serialize, Deserialize)]
 pub struct RoverSave {
+    #[serde(default)]
+    pub tyres: Tyres,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
     pub vel: [f32; 3],
@@ -215,6 +274,7 @@ impl Rover {
         let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
+            tyres: Tyres::default(),
             battery_wh: spec.battery_wh,
             spec,
             pos,
@@ -281,6 +341,7 @@ impl Rover {
             rot: self.rot.to_array(),
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
+            tyres: self.tyres,
             battery_wh: self.battery_wh,
             odometer: self.odometer,
             flooded: self.flooded,
@@ -292,6 +353,8 @@ impl Rover {
         self.rot = Quat::from_array(s.rot).normalize();
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
+        self.tyres = s.tyres;
+        self.tyres.kpa = self.tyres.kpa.clamp(Tyres::SOFT, Tyres::ROAD);
         self.battery_wh = s.battery_wh;
         self.odometer = s.odometer;
         self.flooded = s.flooded;
@@ -330,7 +393,7 @@ impl Rover {
         let mut torque = self.twist;
         self.push = Vec3::ZERO;
         self.twist = Vec3::ZERO;
-        let mut power_w = 9.0 * power;
+        let mut power_w = 9.0 * power + self.tyres.step(dt, live && self.battery_wh > 0.0);
         let mut knock = 0.0f32;
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
@@ -343,7 +406,9 @@ impl Rover {
             // Find where the strut's line meets firm ground.
             let gap = |t: f32| {
                 let p = top - up * t;
-                (p.y - world.ground(p.x, p.z).hard, p)
+                let ground = world.ground(p.x, p.z);
+                let (lift, _, _) = self.tyres.contact(ground.surface);
+                (p.y - ground.hard - lift, p)
             };
             let (g0, _) = gap(0.0);
             let (g1, _) = gap(reach);
@@ -408,7 +473,8 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let limit = ground.surface.grip() * load;
+                let (_, grip, rolling) = self.tyres.contact(ground.surface);
+                let limit = grip * load;
                 let len = f.length();
                 w.slip = 0.0;
                 if len > limit {
@@ -421,7 +487,7 @@ impl Rover {
                 // Rolling resistance drags on the machine itself: soft ground
                 // has to be pushed aside whether or not the wheel is turning.
                 let v_along = v.dot(along);
-                let drag = -ground.surface.rolling() * load * (v_along / 0.25).clamp(-1.0, 1.0);
+                let drag = -rolling * load * (v_along / 0.25).clamp(-1.0, 1.0);
                 let push = n * load + along * (f.x + drag) + across * f.y;
                 force += push;
                 torque += r.cross(push);

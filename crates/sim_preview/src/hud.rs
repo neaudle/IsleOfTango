@@ -221,6 +221,20 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(format!("{:>4.0} W", rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
                 ui.label(RichText::new(under).font(mono(13.0)).color(GLOW));
             });
+            let tyres = rover.tyres;
+            let mode = if tyres.soft { "TYRES SOFT" } else { "TYRES ROAD" };
+            let changing = tyres.pressure() != tyres.target();
+            let status = if changing {
+                if tyres.soft {
+                    "VENT > SOFT"
+                } else if rover.flooded || rover.battery_wh <= 0.0 {
+                    "PUMP OFF"
+                } else {
+                    "PUMP > ROAD"
+                }
+            } else { mode };
+            ui.label(RichText::new(format!("[B] {:>2.0} kPa  {status}", tyres.pressure()))
+                .font(mono(13.0)).color(if changing { AMBER } else { GLOW }));
             ui.label(RichText::new(clock_text(play)).font(mono(13.0)).color(DIM));
             // Warnings only when there is something to act on.
             let warning = if rover.flooded {
@@ -458,6 +472,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
                 ("SPACE", "handbrake"),
+                ("B", "tyres: road / soft ground"),
                 ("mouse", "swing and lift the arm"),
                 ("Q", "pointer assist / manual crane"),
                 ("R / F", "boom out / in"),
