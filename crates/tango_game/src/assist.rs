@@ -5,7 +5,7 @@
 //! A hand camera and a pointer measured in screen heights from its centre.
 //! The camera and the picking ray share one lens, including during orbit.
 use bevy::prelude::*;
-use tango_core::{cargo, game::Game, island};
+use tango_core::{cargo, game::Game, island, kit::Fitting};
 
 pub const FOV: f32 = 0.94;
 
@@ -20,7 +20,7 @@ pub struct Assist {
 pub struct Landing {
     pub corners: [Vec3; 4],
     pub caution: bool,
-    pub on_lid: bool,
+    pub fitting: Option<Fitting>,
 }
 
 pub struct Aim {
@@ -127,7 +127,12 @@ impl Assist {
         // A bundle can overhang the bare edge and still seat when its
         // centre is supported. A rail or a stack lifts it off the lid.
         let on_lid = height == 0.0 && at.abs().cmplt(floor).all();
-        Aim { point, name, item: None, landing: Some(Landing { corners, caution: over || !on_lid, on_lid }) }
+        let fitting = if on_lid { Fitting::of(game.items[held.item].kind) } else { None };
+        if fitting.is_some() {
+            name = lid;
+        }
+        let caution = !on_lid || (over && fitting.is_none());
+        Aim { point, name, item: None, landing: Some(Landing { corners, caution, fitting }) }
     }
 
     pub fn pick(&self, game: &Game) -> Option<Aim> {
@@ -246,12 +251,45 @@ mod tests {
         let bare = a.pick(&game).unwrap();
         assert_eq!(bare.name, "OVER EDGE");
         assert!(bare.landing.unwrap().caution);
-        assert!(bare.landing.unwrap().on_lid);
+        assert!(bare.landing.unwrap().fitting.is_none());
         game.fit(tango_core::kit::Fitting::Rack);
         let rails = a.pick(&game).unwrap();
         assert_eq!(rails.name, "OVER RAIL");
-        assert!(!rails.landing.unwrap().on_lid);
+        assert!(rails.landing.unwrap().caution);
         assert!(((rails.point - bare.point).dot(game.rover.up()) - cargo::RAIL_H).abs() < 0.001);
+    }
+
+    #[test]
+    fn crosswise_rails_can_seat_even_with_a_corner_past_the_edge() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2598.2, 2375.7), 0.0);
+        game.strip_kit();
+        let idle = Assist::default();
+        run(&mut game, &idle, 1);
+        let mut a = Assist { cursor: Vec2::new(0.0, -0.135), active: true, ..default() };
+        run(&mut game, &a, 2);
+        assert_eq!(game.claw_close(), game.item_of(ItemKind::LidRack));
+        a.cursor = Vec2::new(0.0, 0.13);
+        run(&mut game, &a, 3);
+        let over_edge = |game: &Game| {
+            let r = &game.rover;
+            a.pick(game).unwrap().landing.unwrap().corners.iter().any(|&p| {
+                (r.rot.inverse() * (p - cargo::rack_centre(r))).x.abs() > r.spec.body_half.x + 0.003
+            })
+        };
+        for _ in 0..240 {
+            if over_edge(&game) { break; }
+            let reach = a.control(&mut game);
+            game.tick(&Controls { reach, wrist: 1.0, ..default() }, 1.0 / 60.0);
+        }
+        assert!(over_edge(&game));
+        let aim = a.pick(&game).unwrap();
+        let landing = aim.landing.unwrap();
+        assert_eq!(aim.name, "LID");
+        assert_eq!(landing.fitting, Some(Fitting::Rack));
+        assert!(!landing.caution);
+        game.claw_open();
+        run(&mut game, &idle, 2);
+        assert!(game.rover.spec.rails);
     }
 
     #[test]

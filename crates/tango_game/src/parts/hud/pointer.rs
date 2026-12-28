@@ -56,11 +56,11 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             let it = &game.items[i];
             Fitting::of(it.kind).map(|f| (f, it.tag))
         });
-        let on_lid = aim.landing.is_some_and(|l| l.on_lid);
+        let fit = aim.landing.and_then(|l| l.fitting);
         if let Some((f, tag)) = part {
             detail = Some(part_label(f, tag));
-        } else if on_lid {
-            detail = fitting.map(|f| f.name().to_uppercase());
+        } else if let Some(f) = fit {
+            detail = Some(f.name().to_uppercase());
         }
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {
@@ -77,7 +77,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             (format!("{}   Too wide   Z / X to turn", name), AMBER)
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
-        } else if fitting.is_some() && on_lid {
+        } else if fit.is_some() {
             (format!("{name}   Right click to fit"), GLOW)
         } else if arm.held.is_some() {
             (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
