@@ -1,14 +1,16 @@
 # How to run Isle of Tango
 
-Tango 2 is written in Rust. The game is the `tango_game` binary; everything
-the rover and the island *do* lives in `tango_core`, which has no window,
-renderer or engine in it.
+The playable Tango 2 game is the Rust binary `tango_game`. It handles input,
+the play session, camera, rendering, interface and playtest commands.
+`tango_core` runs the rover physics and island simulation without a window or GPU.
 
 ```
 cargo run -p tango_game              # play (continues your save)
 cargo run -p tango_game -- --new     # start afresh
 cargo run -p tango_game -- --help    # keys and flags
-cargo test -p tango_core              # physics and island checks, about half a minute, no GPU
+cargo test -p tango_core             # physics and island checks, no GPU
+cargo test -p tango_game             # game session and input checks
+cargo test --workspace               # both crates (plain cargo test runs only tango_core)
 ```
 
 Add `--offline` on machines that build from vendored crates.
@@ -487,9 +489,9 @@ those files as they are. When the format changes, write the next one with
   test tips it the same way in the game, and every number that matters
   (spring, motor curve, grip per surface) is one field in a plain struct that
   later upgrades can change.
-- **Fast builds and playtesting.** The core crate compiles in seconds and its
-  whole test suite, including a 1.2 km drive up the mountain, runs in about
-  five. Only the thin `tango_game` shell depends on Bevy.
+- **Fast builds and playtesting.** Only `tango_game` depends on Bevy.
+  Test the core directly for physics and island rules. Use the game to
+  check how those rules feel and what players can see and do.
 - **Scalable simulation.** The world is a pure function of a seed and an
   authored layout, sampled on demand; the simulation is ordinary data stepped
   by ordinary functions. Hundreds of residents can be stepped without a frame
@@ -560,7 +562,7 @@ is being answered. A request is `{"action": ...}` with one of:
 | `still` | look without releasing controls (use the typed command `stop` to release) |
 | `observe` with `seconds` (1-10) and `speed` (`1x` or `MAX`) | let the island run |
 | `map`, `chronicle` with `open` | open the map; open or close the logbook |
-| `visit-town` with `town` | a typed command, below |
+| `command` with `text`, or `visit-town` with `town` | a typed game command, including driving and tool use (see below) |
 | `close` | quit |
 
 Use the typed command `minimap` to press Shift + M. With the planning map
