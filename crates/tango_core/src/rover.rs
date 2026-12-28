@@ -671,36 +671,16 @@ impl Rover {
                 };
                 t * power
             };
-            let drive = motor(w.spin);
-            // Current follows torque. Even stalled hubs draw power.
-            if (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
-                losses += 42.0 * (drive / spec.stall_torque).powi(2);
-            }
-            let shaft_w = drive * w.spin;
-            if shaft_w > 0.0 {
-                let motor_w = shaft_w / 0.8;
-                // More hub speed needs more voltage. Ramp the converter
-                // up to half free speed, losing up to 18 W per 100 W
-                // delivered. Near stall, current losses dominate instead.
-                let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
-                if self.drive.boosting() {
-                    losses += motor_w * 0.18 * duty;
-                }
-                power_w += motor_w;
-            } else {
-                power_w += shaft_w * 0.3;
-            }
+            let mut drive = motor(w.spin);
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
             // Hauled on the arm with no throttle, a wheel is a ratchet.
             let ratchet = self.hauling.is_some_and(|way| slow && input.throttle == 0.0 && w.spin * way < -0.2);
-            let brake = if parked || ratchet || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
+            let mut resist: f32 = if parked || ratchet || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
 
             let mut ground_torque = 0.0;
-            let resist = brake;
             w.skid = None;
             if let Some(t) = hit {
-                hub_torque += drive;
                 let squeeze = reach - t;
                 let comp = squeeze.min(spec.travel);
                 let p = top - up * t;
@@ -725,6 +705,18 @@ impl Rover {
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
                 let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet);
                 let limit = grip * load;
+                // Braking unloads the trailing axle. If it locks, even a
+                // slight camber can swing the tail right round. Share the
+                // available braking torque between motor and brake, leaving
+                // some grip for steering. At parking speed allow full lock.
+                if !slow && ws.attach.z * speed > 0.0 {
+                    let direction = speed.signum();
+                    let lateral = f.y.clamp(-limit, limit);
+                    let budget = 0.95 * (limit * limit - lateral * lateral).sqrt() * spec.wheel_radius;
+                    drive = direction * (drive * direction).max(-budget);
+                    resist = resist.min(budget + drive * direction);
+                }
+                hub_torque += drive;
                 let len = f.length();
                 w.slip = 0.0;
                 if len > limit {
@@ -752,6 +744,24 @@ impl Rover {
                 w.slip = 0.0;
                 w.grounded = false;
                 w.tread = Vec2::ZERO;
+            }
+            // Current follows torque. Even stalled hubs draw power.
+            if (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
+                losses += 42.0 * (drive / spec.stall_torque).powi(2);
+            }
+            let shaft_w = drive * w.spin;
+            if shaft_w > 0.0 {
+                let motor_w = shaft_w / 0.8;
+                // More hub speed needs more voltage. Ramp the converter
+                // up to half free speed, losing up to 18 W per 100 W
+                // delivered. Near stall, current losses dominate instead.
+                let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
+                if self.drive.boosting() {
+                    losses += motor_w * 0.18 * duty;
+                }
+                power_w += motor_w;
+            } else {
+                power_w += shaft_w * 0.3;
             }
             w.spin += (drive + ground_torque) / spec.wheel_inertia * dt;
             let slow = resist / spec.wheel_inertia * dt;
