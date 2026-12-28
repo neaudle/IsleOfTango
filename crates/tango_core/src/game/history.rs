@@ -18,18 +18,7 @@ impl Game {
     /// notifications between any two calls, even without advancing time.
     pub(super) fn note_since(&mut self, start: usize) {
         for i in start..self.events.len() {
-            let entry = match self.events[i] {
-                Event::Exploration(event) => event.history(self),
-                Event::Motion(event) => event.history(self),
-                Event::Service(event) => event.history(self),
-                Event::Cargo(event) => event.history(self),
-                Event::People(event) => event.history(self),
-                Event::Bot(event) => event.history(self),
-                Event::Ferry(event) => event.history(self),
-                Event::Flock(event) => event.history(self),
-                // Wall repairs and damage are recorded at the wall itself.
-                Event::Wall(_) => None,
-            };
+            let entry = self.events[i].history(self);
             if let Some((deed, at)) = entry {
                 self.ledger.write(self.clock, at, deed);
             }

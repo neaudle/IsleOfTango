@@ -4,30 +4,29 @@
 
 //! Which of the things that happen are worth a line across the top of the
 //! screen, and what the line says. Most are left to be seen.
+//!
+//! Every file in `notices/` speaks for the events of the same name in
+//! `tango_core` (`wall.rs` for `Event::Wall`) and is found by the build;
+//! there is no list to add it to. Events with no file here say nothing.
 
 use crate::Play;
 use tango_core::game::Event;
 
-pub fn announce(play: &mut Play, event: Event) {
-    match event {
-        Event::Exploration(event) => exploration::announce(play, event),
-        Event::Motion(event) => motion::announce(play, event),
-        Event::Service(event) => service::announce(play, event),
-        Event::Cargo(event) => cargo::announce(play, event),
-        Event::People(event) => people::announce(play, event),
-        Event::Bot(event) => bot::announce(play, event),
-        Event::Ferry(event) => ferry::announce(play, event),
-        Event::Flock(event) => flock::announce(play, event),
-        Event::Wall(event) => wall::announce(play, event),
-    }
+macro_rules! notices {
+    ($($name:ident $Feature:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
+
+        pub fn announce(play: &mut Play, event: Event) {
+            #[allow(unreachable_patterns)]
+            match event {
+                $(Event::$Feature(event) => $name::announce(play, event),)*
+                _ => {}
+            }
+        }
+    };
 }
 
-mod exploration;
-mod motion;
-mod service;
-mod cargo;
-mod people;
-mod bot;
-mod ferry;
-mod flock;
-mod wall;
+include!(concat!(env!("OUT_DIR"), "/notices.rs"));

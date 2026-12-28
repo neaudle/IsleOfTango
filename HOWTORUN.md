@@ -387,12 +387,20 @@ has drops out of the story. When adding to the island, give a new thing in
 
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
 the rover, places, cargo, residents and walls in dependency order. For an
-independent feature, follow `flock.rs` or `ledger.rs`. Define `Saved`,
-`save` and `load` in one module and list its name once in `sections!` in
-`game/save.rs`. The name is a permanent top-level JSON key. Choose one
-unused by earlier saves. Sections load after the island has matched up
-its lists, in the order given. Missing sections get `Saved::default()`.
+independent feature, add a file to `save/sections/` beside `flock.rs` and
+`ledger.rs` that defines `Saved`, `save` and `load`. That is all: the build
+finds every file in the folder, so there is no list to add it to. The file
+name is a permanent top-level JSON key. Choose one unused by earlier saves.
+Sections load after the island has matched up its lists, in name order, and
+must not depend on one another. Missing sections get `Saved::default()`.
 Restore from that starting point even when loading over a running game.
+
+Things that happen work the same way. A file in `game/events/` is one
+feature's events: `wall.rs` holds `WallEvent`, the game raises it as
+`Event::Wall(..)`, and its `history` says what the ledger keeps. A file of
+the same name in `sim_preview/src/notices/` gives the lines across the top
+of the screen; without one the events pass unannounced. Two people adding
+two features add two sets of files and never edit the same line.
 
 Keep new fields inside their section and give them serde defaults. This
 build preserves unknown top-level sections when saving again. It cannot
@@ -440,7 +448,7 @@ those files as they are. When the format changes, write the next one with
   `harness/commands/`, and anything it should report in a function in
   `harness/report.rs`.
 - **A line across the top of the screen** for something that happened goes in
-  `notices.rs`.
+  the feature's own file under `notices/`.
 
 `cargo test -p sim_preview` presses real keys against the session and types
 real playtest commands, without a window.

@@ -11,3 +11,10 @@ pub enum WallEvent {
     /// A hole has been boarded over.
     Mended(usize),
 }
+
+impl WallEvent {
+    /// Damage and repairs are written down at the wall itself (`walls.rs`).
+    pub(in crate::game) fn history(self, _: &crate::game::Game) -> Option<(crate::ledger::Deed, glam::Vec2)> {
+        None
+    }
+}

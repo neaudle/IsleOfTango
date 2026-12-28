@@ -6,7 +6,9 @@
 //!
 //! Restore the island and its named lists first. Independent sections
 //! load once the rover, people, cargo and buildings are in place.
-//! Each section owns one permanent JSON key, also its module name.
+//! Every file in `save/sections/` is one of them and is found by the build;
+//! there is no list to add it to. Each owns one permanent JSON key, its
+//! file name, and they load in name order.
 //! Add fields with serde defaults and handle a missing section in load.
 //! The original flat fields remain reserved for saves going back to v1.
 
@@ -30,12 +32,15 @@ use serde::{Deserialize, Serialize};
 pub(super) type Unrecognized = std::collections::BTreeMap<String, serde_json::Value>;
 
 macro_rules! sections {
-    ($($name:ident),+ $(,)?) => {
-        $(mod $name;)+
+    ($($name:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
 
         #[derive(Serialize, Deserialize)]
         struct Sections {
-            $(#[serde(default)] $name: $name::Saved,)+
+            $(#[serde(default)] $name: $name::Saved,)*
             #[serde(flatten)]
             unrecognized: Unrecognized,
         }
@@ -43,24 +48,20 @@ macro_rules! sections {
         impl Sections {
             fn save(game: &Game) -> Self {
                 Self {
-                    $($name: $name::save(game),)+
+                    $($name: $name::save(game),)*
                     unrecognized: game.unrecognized_sections.clone(),
                 }
             }
 
             fn load(self, game: &mut Game, now: &Remap) {
-                $( $name::load(game, self.$name, now); )+
+                $( $name::load(game, self.$name, now); )*
                 game.unrecognized_sections = self.unrecognized;
             }
         }
     };
 }
 
-sections! {
-    bot,
-    flock,
-    ledger,
-}
+include!(concat!(env!("OUT_DIR"), "/sections.rs"));
 
 /// 5: everything is named, so the island's lists can change under a save
 /// (see `roster`).

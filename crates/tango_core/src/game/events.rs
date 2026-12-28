@@ -5,36 +5,37 @@
 //! A single ordered stream, including events raised between simulation steps.
 //! Each feature defines its own variants and decides what goes in the ledger.
 //! These are transient. Only the resulting deeds are saved.
+//!
+//! Every file in `events/` is one feature's events and is found by the build;
+//! there is no list to add it to. `wall.rs` holds `WallEvent`, reached as
+//! `Event::Wall(..)`, with a `history` that says what the ledger keeps of it.
 
-mod exploration;
-mod motion;
-mod service;
-mod cargo;
-mod people;
-mod bot;
-mod ferry;
-mod flock;
-mod wall;
+use super::Game;
+use crate::ledger::Deed;
+use glam::Vec2;
 
-pub use exploration::ExplorationEvent;
-pub use motion::MotionEvent;
-pub use service::ServiceEvent;
-pub use cargo::CargoEvent;
-pub use people::PeopleEvent;
-pub use bot::BotEvent;
-pub use ferry::FerryEvent;
-pub use flock::FlockEvent;
-pub use wall::WallEvent;
+macro_rules! events {
+    ($($name:ident $Feature:ident $Kind:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+            pub use $name::$Kind;
+        )*
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Event {
-    Exploration(ExplorationEvent),
-    Motion(MotionEvent),
-    Service(ServiceEvent),
-    Cargo(CargoEvent),
-    People(PeopleEvent),
-    Bot(BotEvent),
-    Ferry(FerryEvent),
-    Flock(FlockEvent),
-    Wall(WallEvent),
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        pub enum Event {
+            $($Feature($Kind),)*
+        }
+
+        impl Event {
+            /// The line this leaves in the ledger, if any, and where.
+            pub(super) fn history(self, game: &mut Game) -> Option<(Deed, Vec2)> {
+                match self {
+                    $(Event::$Feature(event) => event.history(game),)*
+                }
+            }
+        }
+    };
 }
+
+include!(concat!(env!("OUT_DIR"), "/events.rs"));
