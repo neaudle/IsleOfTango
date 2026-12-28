@@ -20,6 +20,7 @@ pub struct Assist {
 pub struct Landing {
     pub corners: [Vec3; 4],
     pub caution: bool,
+    pub on_lid: bool,
 }
 
 pub struct Aim {
@@ -72,12 +73,13 @@ impl Assist {
     fn rack(&self, game: &Game, local: Vec3) -> Aim {
         let r = &game.rover;
         let centre = cargo::rack_centre(r);
+        let lid = if r.spec.rails { "RACK" } else { "LID" };
         let Some(held) = game.arm.held else {
-            return Aim { point: centre + r.up() * 0.13, name: "RACK", item: None, landing: None };
+            return Aim { point: centre + r.up() * 0.13, name: lid, item: None, landing: None };
         };
         let half = game.items[held.item].half;
         let floor = r.spec.body_half.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
-        let inside = floor - Vec2::splat(cargo::RAIL_T);
+        let inside = if r.spec.rails { floor - Vec2::splat(cargo::RAIL_T) } else { floor };
         let cursor = local.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
         // A little play at centre makes a balanced load easy to pick.
         let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
@@ -101,8 +103,12 @@ impl Assist {
         let (rot, span, offset) = pose(grip);
         let at = grip - offset.xz();
         let over = (at.abs() + span.xz()).cmpgt(inside).any();
-        let mut height = if over { cargo::RAIL_H } else { 0.0 };
-        let mut name = if over { "OVER RAIL" } else { "RACK" };
+        let mut height = if over && r.spec.rails { cargo::RAIL_H } else { 0.0 };
+        let mut name = match (over, r.spec.rails) {
+            (false, _) => lid,
+            (true, true) => "OVER RAIL",
+            (true, false) => "OVER EDGE",
+        };
         for (i, other) in game.items.iter().enumerate() {
             if i == held.item || !game.aboard(i) { continue; }
             let p = r.rot.inverse() * (other.pos - centre);
@@ -118,7 +124,10 @@ impl Assist {
             bottom + r.rot * (Vec3::Y * span.y + rot * (half * Vec3::new(x, -1., z)))
         });
         let point = bottom + r.rot * (offset + Vec3::Y * (span.y + 0.035));
-        Aim { point, name, item: None, landing: Some(Landing { corners, caution: over || height > 0.0 }) }
+        // A bundle can overhang the bare edge and still seat when its
+        // centre is supported. A rail or a stack lifts it off the lid.
+        let on_lid = height == 0.0 && at.abs().cmplt(floor).all();
+        Aim { point, name, item: None, landing: Some(Landing { corners, caution: over || !on_lid, on_lid }) }
     }
 
     pub fn pick(&self, game: &Game) -> Option<Aim> {
@@ -222,6 +231,27 @@ mod tests {
         let across = (rot * Vec3::X).xz();
         assert!(!overlap(across * 0.19, rot, half, rot, half));
         assert!(overlap(across * 0.17, rot, half, rot, half));
+    }
+
+    #[test]
+    fn a_bare_lid_does_not_lift_a_long_load_over_invisible_rails() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
+        game.strip_kit();
+        let a = Assist { cursor: Vec2::new(0.0, 0.13), active: true, ..default() };
+        assert_eq!(a.pick(&game).unwrap().name, "LID");
+        let i = game.item_of(ItemKind::Paddle).unwrap();
+        game.items[i].pos = game.arm.grip(&game.rover);
+        game.items[i].rot = game.rover.rot;
+        assert_eq!(game.claw_close(), Some(i));
+        let bare = a.pick(&game).unwrap();
+        assert_eq!(bare.name, "OVER EDGE");
+        assert!(bare.landing.unwrap().caution);
+        assert!(bare.landing.unwrap().on_lid);
+        game.fit(tango_core::kit::Fitting::Rack);
+        let rails = a.pick(&game).unwrap();
+        assert_eq!(rails.name, "OVER RAIL");
+        assert!(!rails.landing.unwrap().on_lid);
+        assert!(((rails.point - bare.point).dot(game.rover.up()) - cargo::RAIL_H).abs() < 0.001);
     }
 
     #[test]

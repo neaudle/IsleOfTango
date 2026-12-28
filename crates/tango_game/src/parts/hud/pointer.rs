@@ -5,12 +5,25 @@
 //! The pointer that works the claw in assist.
 
 use super::*;
+use tango_core::kit::{Fitting, pennant_colour};
+
+fn part_label(part: Fitting, tag: &str) -> String {
+    match part {
+        Fitting::Rack => "LID RACK   Keeps cargo aboard".into(),
+        Fitting::Screen => "NOSE SCREEN   E / G show signs".into(),
+        Fitting::Lamps => "LAMP BAR   H lights the road".into(),
+        Fitting::Pennant => format!("{} PENNANT   Flies on the aerial", pennant_colour(tag).to_uppercase()),
+        Fitting::Blower => "BLOWER   Cools a hot drive".into(),
+    }
+}
 
 pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist::Assist) {
     let rect = ctx.content_rect();
     let mut pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
     let arm = &game.arm;
     let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
+    let fitting = arm.held.and_then(|h| Fitting::of(game.items[h.item].kind));
+    let mut detail = fitting.map(|f| format!("Set {} on the lid", f.name()));
     let (label, colour) = if let Some(bite) = arm.bite {
         // Closing the jaws stops aiming. Keep the callout on the actual
         // hold as the rover moves, even if the fingers start to drag.
@@ -37,9 +50,22 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
                 paint.add(egui::Shape::closed_line(outline.to_vec(), stroke));
             }
         }
+        // Follow the same part from the ground to the lid. Keep the
+        // clearance and grip warnings even when we know what it does.
+        let part = aim.item.and_then(|i| {
+            let it = &game.items[i];
+            Fitting::of(it.kind).map(|f| (f, it.tag))
+        });
+        let on_lid = aim.landing.is_some_and(|l| l.on_lid);
+        if let Some((f, tag)) = part {
+            detail = Some(part_label(f, tag));
+        } else if on_lid {
+            detail = fitting.map(|f| f.name().to_uppercase());
+        }
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {
             Some(e) => format!("{} for {}", aim.name, game.people[e.who].name.to_uppercase()),
+            None if part.is_some() => "CLAW".to_owned(),
             None if aim.name == "GROUND" => game.world.ground(aim.point.x, aim.point.z).surface.name().to_owned(),
             None => aim.name.to_owned(),
         };
@@ -51,6 +77,8 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             (format!("{}   Too wide   Z / X to turn", name), AMBER)
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
+        } else if fitting.is_some() && on_lid {
+            (format!("{name}   Right click to fit"), GLOW)
         } else if arm.held.is_some() {
             (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
         } else if arm.contact(&game.world, &game.rover).is_some() {
@@ -66,6 +94,10 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     paint.circle_stroke(pos, 8.0, Stroke::new(5.0_f32, CASE));
     paint.circle_stroke(pos, 8.0, Stroke::new(2.0_f32, colour));
     paint.circle_filled(pos, 2.0, colour);
+    let label = match detail {
+        Some(line) => format!("{line}\n{label}"),
+        None => label,
+    };
     let text = paint.layout_no_wrap(label, mono(14.0), colour);
     let right = pos.x >= rect.center().x;
     let x = if right { pos.x + 96.0 } else { pos.x - 96.0 - text.size().x };
