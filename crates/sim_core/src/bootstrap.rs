@@ -242,10 +242,6 @@ impl Sim {
             workshop_task: None,
             repair_ask: None,
             repair_job: None,
-            intention: None,
-            interruptions: 0,
-            agenda: vec![],
-            agenda_since: 0,
             // Wages build the opening purse while households use their initial stores.
             money: 0,
             pay_accrued: 0,

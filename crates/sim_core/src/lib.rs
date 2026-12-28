@@ -591,7 +591,6 @@ impl Sim {
                 if decided {
                     self.s.stats.decisions += 1;
                     self.edit(i).decided = self.s.clock.now;
-                    self.intend(i, &plan);
                     let causes = self.reason(i, &plan);
                     self.log_caused(
                         i,

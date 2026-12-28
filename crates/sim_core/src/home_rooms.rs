@@ -204,7 +204,6 @@ impl Sim {
                 provider: MORNING_WASH.into(),
                 need: Need::Ease,
                 room_choice: Some("They went for a wash after waking up.".into()),
-                committed: true,
                 ..Reason::default()
             }),
         })
@@ -244,7 +243,6 @@ impl Sim {
                 provider: HYGIENE.into(),
                 need: Need::Ease,
                 room_choice: Some("They wanted a wash because they felt unclean.".into()),
-                committed: true,
                 ..Reason::default()
             }),
         })

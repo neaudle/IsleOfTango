@@ -329,12 +329,6 @@ pub struct Reason {
     /// choice is worth telling (`home_rooms.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_choice: Option<String>,
-    /// This option carries on the intention the resident already held.
-    #[serde(default)]
-    pub committed: bool,
-    /// The intention dropped for this, if the resident held another.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interrupted: Option<Need>,
 }
 
 /// The plan's reason bound to the particular activity it started.
@@ -366,28 +360,6 @@ impl Agent {
             .then_some(active.hall_chair)
             .flatten()
     }
-}
-
-/// What a resident has set out to do and means to keep doing: the goal that
-/// outlasts one activity. Options that carry it on are worth `commitment`
-/// more; a different pick interrupts it and is recorded as such.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Intention {
-    pub need: Need,
-    pub act: Act,
-    pub to: Id,
-    pub since: Minute,
-    pub commitment: i32,
-    /// Decisions in a row that carried it on.
-    pub steps: u32,
-}
-
-/// One step of the small plan a resident follows after what they are doing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Step {
-    pub need: Need,
-    pub act: Act,
-    pub to: Id,
 }
 
 /// The option the wind bulletin talked a resident out of at a decision: what
@@ -729,19 +701,6 @@ pub struct Agent {
     pub plan: Option<Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crowd_wait: Option<CrowdWait>,
-    /// The goal held across decisions; see [`Intention`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub intention: Option<Intention>,
-    /// How many intentions this resident has dropped for something else.
-    #[serde(default)]
-    pub interruptions: u64,
-    /// What comes after the present activity, next step first: back to the
-    /// bench once the material is fetched, home after a day abroad.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub agenda: Vec<Step>,
-    /// The minute the agenda was drawn up; it lapses rather than nags.
-    #[serde(default)]
-    pub agenda_since: Minute,
     /// The material a deferred job at this resident's own bench is waiting on,
     /// asked for by name and carried by hand from the room that has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

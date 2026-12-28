@@ -458,12 +458,6 @@ impl Sim {
                 "somebody a tiding names",
             );
             refer(
-                agent
-                    .intention
-                    .is_none_or(|held| held.to < rooms && held.since <= now),
-                "the room the held intention is bound for",
-            );
-            refer(
                 agent.packed.is_none_or(|k| k < d.items.len()),
                 "the packed meal",
             );

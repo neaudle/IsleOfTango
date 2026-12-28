@@ -1,6 +1,5 @@
 //! Biases that come from the resident themselves: how pressing each need is,
-//! their temperament, what they remember of a crossing or a place, and the
-//! plan or intention they are already carrying.
+//! their temperament, and what they remember of a crossing.
 
 use super::*;
 
@@ -60,41 +59,4 @@ impl Bias for Memory {
         }
         -15
     }
-}
-
-/// The small plan: the next step of the agenda is worth more than a fresh idea.
-pub(super) struct Agenda;
-impl Bias for Agenda {
-    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        match cx.a.agenda.first() {
-            Some(s) if cx.now < cx.a.agenda_since + AGENDA_MINUTES && is_step(s, o) => 15,
-            _ => 0,
-        }
-    }
-}
-
-pub(super) fn is_step(s: &Step, o: &Plan) -> bool {
-    // A shift is a shift, at the bench or the far site.
-    s.act == o.act && (s.to == o.to || o.act == Work)
-}
-
-/// What the resident already meant to do: carrying on is worth a little more
-/// than starting something else, so a close rival does not pull them off it.
-pub(super) struct Commitment;
-impl Bias for Commitment {
-    fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
-        match cx.a.intention {
-            Some(g) if carries_on(&g, o, cx.now) => g.commitment,
-            _ => 0,
-        }
-    }
-}
-
-pub(super) fn carries_on(g: &Intention, o: &Plan, now: Minute) -> bool {
-    // Sleep and meals end when the body says so, not when the will does.
-    now < g.since + INTENT_MINUTES
-        && g.act == o.act
-        && g.to == o.to
-        && g.need == need_of(o)
-        && !matches!(g.need, Need::Food | Need::Sleep | Need::Upkeep)
 }

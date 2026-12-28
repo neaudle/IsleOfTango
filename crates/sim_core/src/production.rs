@@ -839,7 +839,6 @@ impl Sim {
                 why: Some(Reason {
                     provider: "cable haul".into(),
                     need: Need::Purpose,
-                    committed: true,
                     ..Reason::default()
                 }),
                 packed: None,
@@ -924,7 +923,6 @@ impl Sim {
                 why: Some(Reason {
                     provider: WALKED_HAUL.into(),
                     need: Need::Purpose,
-                    committed: true,
                     ..Reason::default()
                 }),
                 packed: None,

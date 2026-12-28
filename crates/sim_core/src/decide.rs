@@ -3,10 +3,10 @@
 //! One pipeline, read-only over the world so a batch can be evaluated in
 //! parallel:
 //!
-//! 1. A [`Ctx`] is read off the resident: body, hour, needs, the intention held.
+//! 1. A [`Ctx`] is read off the resident: body, hour, needs.
 //! 2. Every [`Provider`] in [`PROVIDERS`] offers options, each tagged with the
 //!    [`Need`] it serves and a [`Reason`] identifying the provider.
-//! 3. Every [`Bias`] in [`BIASES`] (temperament, bonds, memory, commitment)
+//! 3. Every [`Bias`] in [`BIASES`] (temperament, bonds, memory)
 //!    adjusts the scores.
 //! 4. Constraints (illness, the wind bulletin) have the last word.
 //! 5. The best option is taken, unless the access rules give the resident no
@@ -35,7 +35,7 @@ use company::{
     VisitToMakeAmends,
 };
 use housework::Chores;
-use leanings::{Agenda, Commitment, Memory, Temperament, Urgency, carries_on, is_step};
+use leanings::{Memory, Temperament, Urgency};
 use leisure::{
     Angle, Creel, ExerciseBreak, Festival, FieldFootball, Leisure, Rope,
     TargetRange, TugOfWar,
@@ -48,10 +48,6 @@ use work::{Haulage, Mending, Shift};
 
 /// Time awake after which the night is bedtime whatever the fatigue.
 const LONG_DAY: Minute = 19 * 60;
-/// An intention older than this is a habit of the morning, not a commitment.
-const INTENT_MINUTES: Minute = 360;
-/// A plan not taken up in this long is forgotten.
-const AGENDA_MINUTES: Minute = 300;
 /// How many options one provider may put forward of a kind.
 const OFFERS: usize = 3;
 /// How many of the best options a decision checks for a permitted route
@@ -202,8 +198,6 @@ pub(crate) static BIASES: &[&dyn Bias] = &[
     &Bonds,
     &Standing,
     &Memory,
-    &Commitment,
-    &Agenda,
     &Foreboding,
     &SnowAtHome,
     &Restraint,
@@ -238,73 +232,6 @@ impl Sim {
                 let up = self.upkeep(p.home);
                 pct(up.dirt + up.dishes * 9, 150)
             },
-        }
-    }
-
-    /// The intention a taken plan leaves the resident holding.
-    pub(super) fn intend(&mut self, i: Id, plan: &Plan) {
-        let Some(why) = &plan.why else { return };
-        let now = self.s.clock.now;
-        let duty = self.s.data.people[i].duty;
-        let follow_ups = self.follow_ups(i, plan);
-        let a = self.edit(i);
-        if why.interrupted.is_some() {
-            a.interruptions += 1;
-        }
-        // The agenda: a step taken is struck off; anything but the body's
-        // own business taken instead means the plan is dropped.
-        if a.agenda.first().is_some_and(|s| is_step(s, plan)) {
-            a.agenda.remove(0);
-        } else if !matches!(why.need, Need::Food | Need::Sleep | Need::Ease) {
-            a.agenda.clear();
-        }
-        if a.agenda.is_empty() {
-            a.agenda = follow_ups;
-            a.agenda_since = now;
-        }
-        a.intention = Some(match a.intention {
-            Some(g) if why.committed => Intention {
-                steps: g.steps + 1,
-                ..g
-            },
-            _ => Intention {
-                need: why.need,
-                act: plan.act,
-                to: plan.to,
-                since: now,
-                // The dutiful hold to a course harder.
-                commitment: (8 + duty / 10).clamp(4, 20),
-                steps: 0,
-            },
-        });
-    }
-
-    /// What a choice commits the resident to afterwards: the plan it opens.
-    fn follow_ups(&self, i: Id, plan: &Plan) -> Vec<Step> {
-        let d = &self.s.data;
-        let p = &d.people[i];
-        if p.machine.is_some() {
-            return vec![];
-        }
-        let on_shift = self.on_shift(i);
-        let work = Step {
-            need: Need::Purpose,
-            act: Work,
-            to: p.job,
-        };
-        let home = Step {
-            need: Need::Ease,
-            act: Rest,
-            to: p.home,
-        };
-        match plan.act {
-            // The material is for the bench, the part for the station.
-            Act::Fetch | Act::Supply => vec![work],
-            // A meal in working hours is a break, not the end of the day.
-            Eat if on_shift => vec![work],
-            // A day abroad ends at home.
-            Personal if d.district(plan.to) != d.district(p.home) => vec![home],
-            _ => vec![],
         }
     }
 
@@ -460,7 +387,6 @@ impl Sim {
             plan.why.get_or_insert_with(|| Reason {
                 provider: provider.into(),
                 need: Need::Purpose,
-                committed: true,
                 ..Reason::default()
             });
             (plan, false, None)
@@ -488,7 +414,7 @@ impl Sim {
             return standing(crate::home_rooms::MORNING_WASH, plan);
         }
         let cx = self.context(i);
-        let (a, p, now) = (cx.a, cx.p, cx.now);
+        let p = cx.p;
         let mut out = Offers {
             cx: &cx,
             provider: "",
@@ -549,16 +475,6 @@ impl Sim {
         let outlook = self.heed_bulletin(i, &mut options);
         let heeded = best_of(&options);
         let chosen = self.pass_over_unroutable(i, &mut options, heeded);
-        if let Some(g) = a.intention.filter(|g| now < g.since + INTENT_MINUTES) {
-            let carried = carries_on(&g, &options[chosen], now);
-            if let Some(w) = &mut options[chosen].why {
-                w.committed = carried;
-                // Finishing a meal or a night is not an interruption.
-                if !carried && !matches!(g.need, Need::Food | Need::Sleep | Need::Upkeep) {
-                    w.interrupted = Some(g.need);
-                }
-            }
-        }
         // The bulletin's own doing only: a pick it changed, before any place
         // without a permitted route was passed over.
         let gave_way = outlook
