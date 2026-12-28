@@ -1,0 +1,5 @@
+# Build-latency settings; measurements and rationale: docs/BUILD.md.
+[target.x86_64-pc-windows-msvc]
+# rust-lld ships with the toolchain and linked the workspace test binaries ~30% faster than link.exe.
+linker = "rust-lld.exe"
+

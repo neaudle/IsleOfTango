@@ -1,0 +1,297 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Sky, sun, sea and everything that stands on the island. Buildings are
+//! drawn straight from the world's obstacle list, so a wall the rover can
+//! bump into is exactly the wall on screen.
+
+use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::pbr::{DistanceFog, FogFalloff};
+use bevy::prelude::*;
+use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
+
+#[derive(Component)]
+pub struct Sun;
+#[derive(Component)]
+pub struct SkyDome;
+
+pub fn srgb(hex: u32) -> Color {
+    Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+}
+
+/// Roof paints of the harbour village.
+const ROOFS: [u32; 6] = [0xa8322d, 0x1f7a78, 0x2b5d8c, 0xc9a23a, 0x8a2f3b, 0x3f7f4f];
+const WALLS: [u32; 6] = [0x8b8378, 0x6f665c, 0x9a8f7f, 0xd8d2c4, 0x7a6f63, 0xb7ad9c];
+
+pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    commands.spawn((
+        Sun,
+        DirectionalLight { illuminance: 9000.0, shadows_enabled: true, ..default() },
+        Transform::from_xyz(-400.0, 660.0, 300.0).looking_at(Vec3::ZERO, Vec3::Y),
+        CascadeShadowConfigBuilder { num_cascades: 4, minimum_distance: 0.3, first_cascade_far_bound: 7.0, maximum_distance: 420.0, ..default() }.build(),
+    ));
+    commands.insert_resource(GlobalAmbientLight { color: srgb(0xf2f1ea), brightness: 520.0, ..default() });
+
+    // The sky: a big unlit shell that travels with the camera.
+    let sky = materials.add(StandardMaterial { base_color: Color::WHITE, unlit: true, cull_mode: None, fog_enabled: false, ..default() });
+    commands.spawn((
+        SkyDome,
+        Mesh3d(meshes.add(sky_mesh())),
+        MeshMaterial3d(sky),
+        Transform::from_scale(Vec3::splat(11000.0)),
+        NotShadowCaster,
+    ));
+
+    // The sea, and the tarn.
+    let sea = materials.add(StandardMaterial {
+        base_color: Color::srgba(0.03, 0.17, 0.28, 0.9),
+        perceptual_roughness: 0.12,
+        reflectance: 0.6,
+        alpha_mode: AlphaMode::Blend,
+        ..default()
+    });
+    commands.spawn((
+        Mesh3d(meshes.add(Plane3d::default().mesh().size(60000.0, 60000.0))),
+        MeshMaterial3d(sea.clone()),
+        Transform::from_xyz(WORLD_W / 2.0, 0.0, WORLD_D / 2.0),
+        NotShadowCaster,
+    ));
+    for lake in &world.0.lakes {
+        commands.spawn((
+            Mesh3d(meshes.add(Circle::new(lake.radius))),
+            MeshMaterial3d(sea.clone()),
+            Transform::from_xyz(lake.centre.x, lake.level, lake.centre.y).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            NotShadowCaster,
+        ));
+    }
+
+    // A few fair-weather clouds, far off, for depth.
+    let cloud = materials.add(StandardMaterial { base_color: Color::linear_rgb(2.6, 2.6, 2.7), unlit: true, fog_enabled: false, ..default() });
+    let puff = meshes.add(Sphere::new(1.0).mesh().ico(3).unwrap());
+    for i in 0..26 {
+        let r = |salt: u32| world.0.scatter(i, 7, salt);
+        let centre = Vec3::new(r(1) * 16000.0 - 4000.0, 1100.0 + r(2) * 500.0, r(3) * 14000.0 - 5000.0);
+        for k in 0..5 {
+            let q = |salt: u32| world.0.scatter(i * 16 + k, 9, salt);
+            let size = 220.0 + q(1) * 260.0;
+            commands.spawn((
+                Mesh3d(puff.clone()),
+                MeshMaterial3d(cloud.clone()),
+                Transform::from_translation(centre + Vec3::new((q(2) - 0.5) * 900.0, (q(3) - 0.5) * 90.0, (q(4) - 0.5) * 500.0))
+                    .with_scale(Vec3::new(size * 1.7, size * 0.42, size)),
+                NotShadowCaster,
+            ));
+        }
+    }
+
+    for ob in &world.0.obstacles {
+        build(&mut commands, &mut meshes, &mut materials, ob);
+    }
+}
+
+/// A sphere whose colour brightens from the zenith down to the horizon.
+/// The material carries the zenith colour; these vertex colours multiply it.
+fn sky_mesh() -> Mesh {
+    use bevy::mesh::VertexAttributeValues;
+    let mut mesh = Sphere::new(1.0).mesh().uv(48, 24);
+    let colours: Vec<[f32; 4]> = match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
+        Some(VertexAttributeValues::Float32x3(points)) => points
+            .iter()
+            .map(|p| {
+                let t = 1.0 - (p[1].max(0.0) / 0.55).clamp(0.0, 1.0);
+                let t = t * t;
+                [1.0 + 2.6 * t, 1.0 + 1.1 * t, 1.0 + 0.32 * t, 1.0]
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
+    mesh
+}
+
+/// A gable roof over a `2a x 2b` footprint, ridge along z, `rise` high.
+fn gable(a: f32, b: f32, rise: f32) -> Mesh {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::mesh::{Indices, PrimitiveTopology};
+    let mut positions: Vec<[f32; 3]> = Vec::new();
+    let mut normals: Vec<[f32; 3]> = Vec::new();
+    let mut indices: Vec<u32> = Vec::new();
+    let mut face = |pts: &[Vec3]| {
+        let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize();
+        let base = positions.len() as u32;
+        for p in pts {
+            positions.push(p.to_array());
+            normals.push(n.to_array());
+        }
+        for k in 1..pts.len() as u32 - 1 {
+            indices.extend([base, base + k, base + k + 1]);
+        }
+    };
+    let (l, r, top) = (-a, a, rise);
+    face(&[Vec3::new(l, 0.0, b), Vec3::new(0.0, top, b), Vec3::new(0.0, top, -b), Vec3::new(l, 0.0, -b)]);
+    face(&[Vec3::new(r, 0.0, -b), Vec3::new(0.0, top, -b), Vec3::new(0.0, top, b), Vec3::new(r, 0.0, b)]);
+    face(&[Vec3::new(l, 0.0, b), Vec3::new(r, 0.0, b), Vec3::new(0.0, top, b)]);
+    face(&[Vec3::new(r, 0.0, -b), Vec3::new(l, 0.0, -b), Vec3::new(0.0, top, -b)]);
+    face(&[Vec3::new(l, 0.0, -b), Vec3::new(r, 0.0, -b), Vec3::new(r, 0.0, b), Vec3::new(l, 0.0, b)]);
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_indices(Indices::U32(indices))
+}
+
+fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32) -> Handle<StandardMaterial> {
+    materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, ..default() })
+}
+
+fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: Mesh, material: Handle<StandardMaterial>, at: Transform) {
+    let child = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), at)).id();
+    commands.entity(root).add_child(child);
+}
+
+fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, ob: &Obstacle) {
+    let h = ob.half;
+    let tint = ob.tint as usize % 6;
+    let root = commands
+        .spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible))
+        .id();
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    match ob.look {
+        Look::House | Look::Shed | Look::Depot => {
+            let wall = match ob.look {
+                Look::Depot => paint(materials, 0x8d9496, 0.6),
+                _ => paint(materials, WALLS[tint], 0.9),
+            };
+            let roof = paint(materials, if ob.look == Look::Depot { 0x4a5a63 } else { ROOFS[tint] }, 0.7);
+            let dark = paint(materials, 0x23262b, 0.4);
+            let trim = paint(materials, 0xe9e4d6, 0.8);
+            let base = paint(materials, 0x5c5852, 0.95);
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), wall, Transform::IDENTITY);
+            // A stone footing that shows where the ground falls away.
+            part(commands, meshes, root, block(h.x * 2.0 + 0.12, 0.5, h.z * 2.0 + 0.12), base, Transform::from_xyz(0.0, -h.y + 0.25, 0.0));
+            let rise = if ob.look == Look::Shed { h.x * 0.45 } else { h.x * 0.75 };
+            part(commands, meshes, root, gable(h.x + 0.35, h.z + 0.4, rise), roof, Transform::from_xyz(0.0, h.y, 0.0));
+            // Door on the south end, windows either side of it and along the walls.
+            let door_h = if ob.look == Look::Depot { 3.0 } else { 1.9 };
+            let door_w = if ob.look == Look::Depot { 3.4 } else { 0.9 };
+            let wall_h = match ob.look {
+                Look::Depot => 4.4,
+                Look::Shed => 2.2,
+                _ => 3.0,
+            };
+            part(commands, meshes, root, block(door_w, door_h, 0.08), dark.clone(), Transform::from_xyz(0.0, h.y - wall_h + door_h * 0.5, h.z));
+            if ob.look == Look::House {
+                for sx in [-1.0, 1.0] {
+                    part(commands, meshes, root, block(0.95, 0.85, 0.08), trim.clone(), Transform::from_xyz(sx * h.x * 0.58, h.y - 1.45, h.z));
+                    part(commands, meshes, root, block(0.75, 0.65, 0.1), dark.clone(), Transform::from_xyz(sx * h.x * 0.58, h.y - 1.45, h.z + 0.01));
+                    for sz in [-0.45, 0.45] {
+                        part(commands, meshes, root, block(0.08, 0.85, 0.95), trim.clone(), Transform::from_xyz(sx * h.x, h.y - 1.45, sz * h.z));
+                        part(commands, meshes, root, block(0.1, 0.65, 0.75), dark.clone(), Transform::from_xyz(sx * (h.x + 0.01), h.y - 1.45, sz * h.z));
+                    }
+                }
+                // Chimney.
+                part(commands, meshes, root, block(0.45, 1.1, 0.45), paint(materials, 0x4f4a45, 0.9), Transform::from_xyz(h.x * 0.4, h.y + h.x * 0.6, -h.z * 0.4));
+            }
+        }
+        Look::Charger => {
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd9a520, 0.5), Transform::IDENTITY);
+            let lamp = materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.6, 3.2, 0.5), ..default() });
+            part(commands, meshes, root, block(0.3, 0.12, 0.3), lamp, Transform::from_xyz(0.0, h.y + 0.06, 0.0));
+        }
+        Look::Crate => {
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, [0x8a6a45, 0x2f6f73, 0x9c8f7a][tint % 3], 0.85), Transform::IDENTITY);
+        }
+        Look::Mast => {
+            let steel = paint(materials, 0x9b3a2e, 0.6);
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), steel.clone(), Transform::IDENTITY);
+            part(commands, meshes, root, block(2.6, 0.12, 0.12), steel.clone(), Transform::from_xyz(0.0, h.y - 0.8, 0.0));
+            part(commands, meshes, root, block(0.12, 0.12, 1.8), steel, Transform::from_xyz(0.0, h.y - 1.6, 0.0));
+            let lamp = materials.add(StandardMaterial { base_color: srgb(0xff5040), emissive: LinearRgba::rgb(6.0, 0.6, 0.3), ..default() });
+            part(commands, meshes, root, Mesh::from(Sphere::new(0.22)), lamp, Transform::from_xyz(0.0, h.y + 0.2, 0.0));
+        }
+        Look::Cairn => {
+            let stone = paint(materials, 0x6b6964, 0.95);
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 1.1, h.z * 2.0), stone.clone(), Transform::from_xyz(0.0, -h.y * 0.45, 0.0));
+            part(commands, meshes, root, block(h.x * 1.4, h.y * 0.7, h.z * 1.4), stone.clone(), Transform::from_xyz(0.05, h.y * 0.45, -0.03).with_rotation(Quat::from_rotation_y(0.5)));
+            part(commands, meshes, root, block(h.x * 0.8, h.y * 0.4, h.z * 0.8), stone, Transform::from_xyz(-0.03, h.y * 0.95, 0.02).with_rotation(Quat::from_rotation_y(1.1)));
+        }
+        Look::Bunker => {
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x7d8078, 0.95), Transform::IDENTITY);
+            part(commands, meshes, root, block(h.x * 1.3, 0.28, 0.1), paint(materials, 0x15171a, 0.5), Transform::from_xyz(0.0, h.y - 0.6, h.z));
+            part(commands, meshes, root, block(h.x * 2.2, 0.25, h.z * 2.2), paint(materials, 0x5d6a4a, 0.95), Transform::from_xyz(0.0, h.y + 0.1, 0.0));
+        }
+        Look::Pier => {
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x6e5a44, 0.9), Transform::IDENTITY);
+        }
+    }
+}
+
+/// Sun height above the horizon (-1..1) for a minute of the day.
+pub fn sun_height(minute: f32) -> f32 {
+    // Noon at 13:00 local, a long northern summer day.
+    let phase = (minute / 1440.0 - 13.0 / 24.0) * std::f32::consts::TAU;
+    0.42 + 0.58 * phase.cos() - 0.18
+}
+
+fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+}
+
+pub struct Daylight {
+    pub sun_dir: Vec3,
+    pub sky: [f32; 3],
+    pub horizon: [f32; 3],
+    pub sun_colour: [f32; 3],
+    pub strength: f32,
+}
+
+pub fn daylight(minute: f32) -> Daylight {
+    let h = sun_height(minute);
+    let phase = (minute / 1440.0 - 13.0 / 24.0) * std::f32::consts::TAU;
+    // The sun swings round through the south.
+    let elevation = (h.clamp(-0.3, 1.0) * 0.95).asin().max(0.07);
+    let azimuth = phase;
+    let sun_dir = Vec3::new(-azimuth.sin() * elevation.cos(), elevation.sin(), elevation.cos() * azimuth.cos()).normalize();
+    let day = ((h + 0.05) / 0.3).clamp(0.0, 1.0);
+    let dusk = (1.0 - (h / 0.28).abs()).clamp(0.0, 1.0);
+    let sky = blend(blend([0.02, 0.03, 0.07], [0.30, 0.52, 0.82], day), [0.42, 0.44, 0.66], dusk * 0.6);
+    let horizon = blend(blend([0.05, 0.07, 0.12], [0.74, 0.85, 0.93], day), [0.98, 0.62, 0.40], dusk * 0.75);
+    let sun_colour = blend([1.0, 0.97, 0.9], [1.0, 0.58, 0.32], dusk);
+    Daylight { sun_dir, sky, horizon, sun_colour, strength: day }
+}
+
+pub fn light(
+    play: Res<crate::Play>,
+    mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    mut dome: Single<(&MeshMaterial3d<StandardMaterial>, &mut Transform), (With<SkyDome>, Without<Sun>, Without<crate::MainCam>)>,
+    mut fog: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut clear: ResMut<ClearColor>,
+) {
+    let d = daylight(play.game.minute_of_day());
+    let c = |v: [f32; 3]| Color::srgb(v[0], v[1], v[2]);
+    sun.0.illuminance = 1200.0 + 13500.0 * d.strength;
+    sun.0.color = c(d.sun_colour);
+    *sun.1 = Transform::IDENTITY.looking_to(-d.sun_dir, Vec3::Y);
+    ambient.brightness = 150.0 + 1250.0 * d.strength;
+    ambient.color = c(blend(d.sky, [1.0, 0.98, 0.94], 0.78));
+    // Distance fades to the horizon colour, bluer the farther you look.
+    let haze = blend(d.horizon, d.sky, 0.2);
+    fog.0.color = c(haze);
+    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35);
+    clear.0 = c(haze);
+    if let Some(material) = materials.get_mut(&dome.0.0) {
+        material.base_color = c(d.sky);
+    }
+    dome.1.translation = fog.1.translation;
+}
+
+pub fn fog() -> DistanceFog {
+    DistanceFog {
+        color: Color::srgb(0.7, 0.8, 0.9),
+        directional_light_color: Color::srgba(1.0, 0.95, 0.85, 0.35),
+        directional_light_exponent: 18.0,
+        falloff: FogFalloff::from_visibility_colors(9000.0, Color::srgb(0.35, 0.5, 0.66), Color::srgb(0.8, 0.84, 0.9)),
+    }
+}

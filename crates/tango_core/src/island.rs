@@ -1,0 +1,309 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The authored shape of the two islands: landforms, roads, named places and
+//! what stands in the settlements. Everything else grows from this plan.
+//!
+//! West is the high volcanic island with the harbour village in its southern
+//! bay. East, across the strait, is the low green island. It has ground to
+//! stand on but no road or ferry yet.
+
+use crate::world::{Bump, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Surface, World};
+use glam::{Vec2, Vec3};
+
+/// Where the rover lives: the depot yard in the harbour village.
+pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
+/// Heading the rover faces at the start, radians clockwise from north.
+pub const START_HEADING: f32 = 2.6;
+const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
+
+fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
+    Bump { x, z, r, h, cone: 0.0 }
+}
+fn cone(x: f32, z: f32, r: f32, h: f32) -> Bump {
+    Bump { x, z, r, h, cone: 1.0 }
+}
+
+pub fn layout() -> Layout {
+    let bumps = vec![
+        // West island: lowland lobes that set the coast.
+        dome(2300.0, 1900.0, 1500.0, 62.0),
+        dome(3250.0, 2250.0, 1100.0, 58.0),
+        dome(1500.0, 2550.0, 800.0, 52.0),
+        dome(2900.0, 1100.0, 900.0, 50.0),
+        // The harbour bay, open to the south, between two headlands.
+        dome(2620.0, 2930.0, 640.0, -90.0),
+        dome(3080.0, 2880.0, 300.0, 40.0),
+        dome(2080.0, 2900.0, 330.0, 44.0),
+        // The old volcano and its crater.
+        cone(2250.0, 1450.0, 1050.0, 520.0),
+        dome(2250.0, 1450.0, 150.0, -70.0),
+        // The eastern peak and the ridge out to the west point.
+        cone(3350.0, 1850.0, 700.0, 310.0),
+        cone(1650.0, 2250.0, 560.0, 190.0),
+        // East island: broad, low and rolling, with one flat-topped hill.
+        dome(6100.0, 2000.0, 1500.0, 56.0),
+        dome(6900.0, 2600.0, 900.0, 50.0),
+        dome(5500.0, 2700.0, 800.0, 48.0),
+        dome(6350.0, 1600.0, 520.0, 110.0),
+        dome(6350.0, 2900.0, 450.0, -50.0),
+    ];
+    let lakes = vec![
+        Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
+    ];
+    Layout { bumps, lakes, roads: roads(), places: places(), pads: vec![(VILLAGE, 190.0)] }
+}
+
+fn roads() -> Vec<RoadPlan> {
+    vec![
+        // The one well-kept road: around the bay, through the village.
+        RoadPlan {
+            name: "Bay Road",
+            kind: Surface::Asphalt,
+            half_width: 2.6,
+            max_grade: 0.10,
+            through: vec![
+                (3100.0, 2960.0),
+                (3080.0, 2800.0),
+                (2990.0, 2610.0),
+                (2800.0, 2455.0),
+                (2600.0, 2400.0),
+                (2400.0, 2460.0),
+                (2230.0, 2600.0),
+                (2140.0, 2800.0),
+            ],
+        },
+        // The depot yard, a patch of asphalt off the Bay Road.
+        RoadPlan {
+            name: "Depot Yard",
+            kind: Surface::Asphalt,
+            half_width: 7.0,
+            max_grade: 0.03,
+            through: vec![(2600.0, 2398.0), (2597.0, 2384.0), (2594.0, 2362.0)],
+        },
+        // A stone jetty out into the bay.
+        RoadPlan {
+            name: "Jetty",
+            kind: Surface::Gravel,
+            half_width: 2.2,
+            max_grade: 0.16,
+            through: vec![(2622.0, 2404.0), (2632.0, 2440.0), (2640.0, 2500.0), (2644.0, 2570.0)],
+        },
+        // The long way over the island: gravel, with switchbacks.
+        RoadPlan {
+            name: "Saddle Road",
+            kind: Surface::Gravel,
+            half_width: 2.0,
+            max_grade: 0.15,
+            through: vec![
+                (2640.0, 2408.0),
+                (2700.0, 2330.0),
+                (2800.0, 2280.0),
+                (2880.0, 2180.0),
+                (2820.0, 2080.0),
+                (2700.0, 2040.0),
+                (2640.0, 1960.0),
+                (2700.0, 1860.0),
+                (2800.0, 1800.0),
+                (2860.0, 1720.0),
+                (2850.0, 1650.0),
+                (2930.0, 1520.0),
+                (3010.0, 1400.0),
+                (2940.0, 1280.0),
+                (2860.0, 1180.0),
+                (2930.0, 1060.0),
+                (2960.0, 940.0),
+                (2900.0, 820.0),
+                (2880.0, 730.0),
+            ],
+        },
+        // The short way: a rutted track straight up the hill.
+        RoadPlan {
+            name: "Goat Track",
+            kind: Surface::Dirt,
+            half_width: 1.2,
+            max_grade: 0.5,
+            through: vec![(2668.0, 2372.0), (2660.0, 2200.0), (2740.0, 1950.0), (2820.0, 1760.0), (2850.0, 1655.0)],
+        },
+        // West along the coast to the point.
+        RoadPlan {
+            name: "Point Road",
+            kind: Surface::Gravel,
+            half_width: 1.8,
+            max_grade: 0.14,
+            through: vec![
+                (2232.0, 2598.0),
+                (2100.0, 2560.0),
+                (1950.0, 2600.0),
+                (1800.0, 2640.0),
+                (1650.0, 2700.0),
+                (1500.0, 2720.0),
+                (1350.0, 2705.0),
+                (1262.0, 2700.0),
+            ],
+        },
+        // Up to the tarn.
+        RoadPlan {
+            name: "Tarn Track",
+            kind: Surface::Dirt,
+            half_width: 1.2,
+            max_grade: 0.3,
+            through: vec![(2100.0, 2560.0), (2125.0, 2420.0), (2165.0, 2330.0), (2166.0, 2290.0), (2156.0, 2266.0)],
+        },
+    ]
+}
+
+fn places() -> Vec<Place> {
+    let place = |name, kind, x: f32, z: f32, radius, note| Place {
+        name,
+        kind,
+        pos: Vec2::new(x, z),
+        radius,
+        note,
+        charger: false,
+    };
+    vec![
+        Place {
+            name: "Saltgrass Depot",
+            kind: PlaceKind::Depot,
+            pos: Vec2::new(2594.0, 2364.0),
+            radius: 9.0,
+            note: "Home. The yard charger works if you park close. The Bay Road runs both ways round the water, and the gravel behind the houses climbs towards the notch in the skyline.",
+            charger: true,
+        },
+        place(
+            "Saltgrass Jetty",
+            PlaceKind::Shore,
+            2643.0,
+            2560.0,
+            9.0,
+            "The end of the stone jetty. From here the whole village fits in one look, and across the strait the low green island sits on the horizon with no road to it yet.",
+        ),
+        place(
+            "Windy Saddle",
+            PlaceKind::Lookout,
+            2850.0,
+            1650.0,
+            16.0,
+            "The top of the Saddle Road, with both coasts in view. The rutted Goat Track drops straight back to the village from here: shorter, steeper, and it shows where others lost their grip.",
+        ),
+        place(
+            "Cinder Strand",
+            PlaceKind::Shore,
+            2885.0,
+            735.0,
+            16.0,
+            "Black sand on the north shore, soft enough to swallow a wheel. Nobody keeps this end of the road.",
+        ),
+        place(
+            "Lantern Point",
+            PlaceKind::Shore,
+            1266.0,
+            2700.0,
+            14.0,
+            "The western tip. The Point Road ends at the old signal mast and the sea takes over.",
+        ),
+        place(
+            "Mirror Tarn",
+            PlaceKind::Water,
+            2156.0,
+            2266.0,
+            16.0,
+            "A cold lake in a bowl the ice left behind. The track stops at the water. The slope above keeps going, to the snow and the crater.",
+        ),
+        place(
+            "The Kettle",
+            PlaceKind::Summit,
+            2250.0,
+            1450.0,
+            190.0,
+            "The crater of the old volcano. No road comes here. You found a way anyway.",
+        ),
+    ]
+}
+
+/// Houses, sheds and other solid things, stood on the finished ground.
+pub fn furnish(world: &World) -> Vec<Obstacle> {
+    let mut out = Vec::new();
+    let mut stand = |look, x: f32, z: f32, half: Vec3, yaw: f32, tint: u8| {
+        // Sit each box on its lowest corner's ground so nothing floats.
+        let (s, c) = yaw.sin_cos();
+        let mut low = f32::MAX;
+        let mut high = f32::MIN;
+        for (dx, dz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, 0.0)] {
+            let (lx, lz) = (dx * half.x, dz * half.z);
+            let h = world.height(x + c * lx + s * lz, z - s * lx + c * lz);
+            low = low.min(h);
+            high = high.max(h);
+        }
+        let top = high + half.y * 2.0;
+        let bottom = low - 0.6;
+        out.push(Obstacle {
+            look,
+            centre: Vec3::new(x, (top + bottom) * 0.5, z),
+            half: Vec3::new(half.x, (top - bottom) * 0.5, half.z),
+            yaw,
+            tint,
+        });
+    };
+    // The depot shed and its charger post, beside the yard.
+    stand(Look::Depot, 2583.0, 2366.0, Vec3::new(4.5, 2.2, 7.0), 0.13, 0);
+    stand(Look::Charger, 2590.6, 2358.0, Vec3::new(0.22, 0.6, 0.22), 0.13, 0);
+    stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
+    stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);
+    // Houses line the Bay Road through the village, doors to the street,
+    // with a second row climbing the slope behind.
+    let bay = &world.roads[0];
+    let clear_of_roads = |c: Vec2, reach: f32| {
+        world.roads.iter().all(|r| r.pts.iter().all(|p| Vec2::new(p.x, p.z).distance(c) > reach + r.half_width + 1.0))
+    };
+    let mut plots: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0)];
+    let mut tint = 0u8;
+    let mut since = 0.0;
+    for pair in bay.pts.windows(2) {
+        let (a, b) = (Vec2::new(pair[0].x, pair[0].z), Vec2::new(pair[1].x, pair[1].z));
+        since += a.distance(b);
+        if a.distance(VILLAGE) > 175.0 || since < 17.0 {
+            continue;
+        }
+        since = 0.0;
+        let along = (b - a).normalize();
+        let uphill = Vec2::new(along.y, -along.x) * if along.x < 0.0 { 1.0 } else { -1.0 };
+        for (side, back) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 15.0)] {
+            tint = tint.wrapping_add(1);
+            let pick = |salt: u32| world.scatter(a.x as i32, a.y as i32 + back as i32, salt + side as u32);
+            if pick(71) < 0.28 {
+                continue;
+            }
+            let (hx, hz) = (3.1 + pick(72) * 1.3, 2.6 + pick(73) * 0.7);
+            let out = uphill * side;
+            let centre = a + out * (bay.half_width + 3.2 + hz + back);
+            let reach = hx.hypot(hz);
+            let g = world.ground(centre.x, centre.y);
+            if g.height < 3.0 || world.slope_at(centre.x, centre.y) > 0.4 || !clear_of_roads(centre, reach) {
+                continue;
+            }
+            if plots.iter().any(|(c, r)| c.distance(centre) < r + reach + 1.5) {
+                continue;
+            }
+            plots.push((centre, reach));
+            // The door is on the local +z wall: turn it to face the street.
+            let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
+            stand(Look::House, centre.x, centre.y, Vec3::new(hx, 1.5, hz), yaw, tint % 6);
+            // Some yards have a shed out the back.
+            if back == 0.0 && pick(75) > 0.62 {
+                let spot = centre + out * (hz + 3.4) + along * (hx * 0.5);
+                if clear_of_roads(spot, 2.8) && plots.iter().all(|(c, r)| c.distance(spot) > r + 3.2) {
+                    plots.push((spot, 2.8));
+                    stand(Look::Shed, spot.x, spot.y, Vec3::new(2.0, 1.1, 1.5), yaw + 0.3, (tint + 3) % 6);
+                }
+            }
+        }
+    }
+    // Landmarks out of town.
+    stand(Look::Mast, 1258.0, 2694.0, Vec3::new(0.35, 5.0, 0.35), 0.0, 0);
+    stand(Look::Cairn, 2856.0, 1644.0, Vec3::new(0.5, 0.6, 0.5), 0.4, 0);
+    stand(Look::Bunker, 2872.0, 1672.0, Vec3::new(3.0, 1.1, 2.2), 0.9, 0);
+    out
+}

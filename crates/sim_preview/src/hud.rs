@@ -1,0 +1,350 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What the rover tells its driver: one small phosphor instrument in the
+//! corner, and the map, logbook and menu on demand. The view of the world
+//! stays clear; warnings appear on the instrument only when they matter.
+
+use crate::{Panel, Play};
+use bevy::prelude::*;
+use bevy_egui::{EguiContexts, egui};
+use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
+use tango_core::world::{PlaceKind, Surface, WORLD_D, WORLD_W, World};
+
+const GLOW: Color32 = Color32::from_rgb(200, 255, 90);
+const DIM: Color32 = Color32::from_rgb(86, 120, 44);
+const AMBER: Color32 = Color32::from_rgb(255, 176, 40);
+const CASE: Color32 = Color32::from_rgb(10, 14, 12);
+const PAPER: Color32 = Color32::from_rgb(236, 228, 208);
+const INK: Color32 = Color32::from_rgb(40, 38, 34);
+
+fn mono(size: f32) -> FontId {
+    FontId::monospace(size)
+}
+
+pub fn clock_text(play: &Play) -> String {
+    let m = play.game.minute_of_day() as u32;
+    format!("DAY {} {:02}:{:02}", play.game.day(), m / 60, m % 60)
+}
+
+fn case() -> egui::Frame {
+    egui::Frame::new()
+        .fill(CASE)
+        .stroke(Stroke::new(2.0_f32, Color32::from_rgb(52, 58, 50)))
+        .corner_radius(5.0)
+        .inner_margin(12.0)
+}
+
+fn sheet() -> egui::Frame {
+    egui::Frame::new()
+        .fill(PAPER)
+        .stroke(Stroke::new(2.0_f32, Color32::from_rgb(120, 108, 84)))
+        .corner_radius(3.0)
+        .inner_margin(18.0)
+}
+
+/// Paints the island chart once: ground colour with hill shading.
+fn chart(world: &World) -> egui::ColorImage {
+    let (w, h) = (1024usize, 512usize);
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    let m = WORLD_W / w as f32;
+    for py in 0..h {
+        for px in 0..w {
+            let (x, z) = (px as f32 * m, py as f32 * m);
+            let g = world.ground(x, z);
+            let mut c = world.colour(x, z, &g);
+            if let Some(level) = g.water {
+                let deep = ((level - g.height) / 14.0).clamp(0.0, 1.0);
+                c = [0.62 - 0.2 * deep, 0.74 - 0.16 * deep, 0.76 - 0.1 * deep];
+            } else {
+                let shade = (0.8 + (world.height(x - 6.0, z - 6.0) - world.height(x + 6.0, z + 6.0)) / 6.0 * 0.4).clamp(0.45, 1.25);
+                // Washed out towards paper, like a printed chart.
+                for v in &mut c {
+                    *v = (*v * shade) * 0.6 + 0.36;
+                }
+            }
+            rgb.extend(c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+        }
+    }
+    egui::ColorImage::from_rgb([w, h], &rgb)
+}
+
+pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Option<egui::TextureHandle>>) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    if play.hide_hud {
+        return Ok(());
+    }
+    instrument(ctx, &play);
+    if let Some((text, left)) = &play.banner {
+        let fade = (left / 0.6).clamp(0.0, 1.0);
+        egui::Area::new(egui::Id::new("banner")).anchor(Align2::CENTER_TOP, [0.0, 34.0]).show(ctx, |ui| {
+            case().multiply_with_opacity(fade).show(ui, |ui| {
+                ui.label(RichText::new(text).font(mono(20.0)).color(GLOW.gamma_multiply(fade)));
+            });
+        });
+    }
+    if play.age < 14.0 && play.panel == Panel::None {
+        let fade = ((14.0 - play.age) / 2.0).clamp(0.0, 1.0);
+        egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
+            ui.label(
+                RichText::new("W A S D drive   SPACE brake   M map   L logbook   ESC menu")
+                    .font(mono(14.0))
+                    .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
+            );
+        });
+    }
+    match play.panel {
+        Panel::Map => {
+            let texture = map.get_or_insert_with(|| ctx.load_texture("chart", chart(&play.game.world), egui::TextureOptions::LINEAR));
+            let id = texture.id();
+            map_panel(ctx, &mut play, id);
+        }
+        Panel::Log => log_panel(ctx, &play),
+        Panel::Menu => menu_panel(ctx, &mut play),
+        Panel::None => {}
+    }
+    Ok(())
+}
+
+fn instrument(ctx: &egui::Context, play: &Play) {
+    let rover = &play.game.rover;
+    egui::Area::new(egui::Id::new("instrument")).anchor(Align2::LEFT_BOTTOM, [18.0, -18.0]).show(ctx, |ui| {
+        case().show(ui, |ui| {
+            ui.set_width(214.0);
+            ui.spacing_mut().item_spacing.y = 5.0;
+            let kmh = rover.vel.length() * 3.6;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{kmh:>3.0}")).font(mono(40.0)).color(GLOW));
+                ui.vertical(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("km/h").font(mono(13.0)).color(DIM));
+                    let gear = if rover.throttle < -0.05 && rover.speed() < 0.3 { "REV" } else { "" };
+                    ui.label(RichText::new(gear).font(mono(13.0)).color(AMBER));
+                });
+                // Four lamps, laid out like the wheels: lit when a tyre is sliding.
+                let (rect, _) = ui.allocate_exact_size(V2::new(58.0, 46.0), egui::Sense::hover());
+                let painter = ui.painter();
+                for (i, w) in rover.wheels.iter().enumerate() {
+                    let (cx, cy) = ((i % 2) as f32, (i / 2) as f32);
+                    let lamp = Rect::from_min_size(rect.min + V2::new(18.0 + cx * 22.0, 4.0 + cy * 21.0), V2::new(15.0, 17.0));
+                    let colour = if !w.grounded {
+                        Color32::from_rgb(24, 30, 24)
+                    } else if w.slip > 0.35 {
+                        AMBER
+                    } else {
+                        DIM
+                    };
+                    painter.rect_filled(lamp, 2.0, colour);
+                }
+            });
+            // Charge as a row of segments.
+            let charge = rover.charge();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("BATT").font(mono(13.0)).color(DIM));
+                let (rect, _) = ui.allocate_exact_size(V2::new(112.0, 14.0), egui::Sense::hover());
+                let painter = ui.painter();
+                for k in 0..12 {
+                    let lit = (k as f32 + 0.5) / 12.0 <= charge;
+                    let colour = if !lit {
+                        Color32::from_rgb(24, 30, 24)
+                    } else if charge < 0.2 {
+                        AMBER
+                    } else {
+                        GLOW
+                    };
+                    painter.rect_filled(Rect::from_min_size(rect.min + V2::new(k as f32 * 9.4, 1.0), V2::new(7.4, 12.0)), 1.0, colour);
+                }
+                ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
+            });
+            let under = rover.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{:>4.0} W", rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
+                ui.label(RichText::new(under).font(mono(13.0)).color(GLOW));
+            });
+            ui.label(RichText::new(clock_text(play)).font(mono(13.0)).color(DIM));
+            // Warnings only when there is something to act on.
+            let warning = if rover.flooded {
+                Some("FLOODED  hold BACKSPACE")
+            } else if rover.tipped() {
+                Some("OVER  hold R to right")
+            } else if rover.battery_wh <= 0.0 {
+                Some("BATTERY FLAT  limping")
+            } else if play.game.charging {
+                Some("CHARGING")
+            } else if play.recover_hold > 0.0 {
+                Some("CALLING FOR RECOVERY...")
+            } else {
+                None
+            };
+            if let Some(text) = warning {
+                ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
+            }
+            if let Some(pin) = play.pin {
+                let here = Vec2::new(rover.pos.x, rover.pos.z);
+                let to = pin - here;
+                let bearing = to.x.atan2(-to.y) - rover.heading();
+                ui.horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(V2::splat(18.0), egui::Sense::hover());
+                    let c = rect.center();
+                    let dir = V2::new(bearing.sin(), -bearing.cos());
+                    let side = V2::new(-dir.y, dir.x);
+                    ui.painter().add(egui::Shape::convex_polygon(
+                        vec![c + dir * 8.0, c - dir * 6.0 + side * 5.0, c - dir * 6.0 - side * 5.0],
+                        GLOW,
+                        Stroke::NONE,
+                    ));
+                    ui.label(RichText::new(format!("PIN {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
+                });
+            }
+        });
+    });
+    if play.paused && play.panel != Panel::Menu && !play.still {
+        egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
+            case().show(ui, |ui| {
+                ui.label(RichText::new("PAUSED").font(mono(22.0)).color(GLOW));
+            });
+        });
+    }
+}
+
+fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 120.0).min(1240.0);
+    let size = V2::new(width, width * WORLD_D / WORLD_W);
+    egui::Area::new(egui::Id::new("map")).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        sheet().show(ui, |ui| {
+            let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+            let painter = ui.painter_at(rect);
+            painter.image(texture, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            let scale = rect.width() / WORLD_W;
+            let to_map = |p: Vec2| rect.min + V2::new(p.x * scale, p.y * scale);
+            let world = play.game.world.clone();
+            for road in &world.roads {
+                let (colour, width) = match road.kind {
+                    Surface::Asphalt => (Color32::from_rgb(60, 56, 52), 2.4),
+                    Surface::Gravel => (Color32::from_rgb(120, 96, 66), 1.8_f32),
+                    _ => (Color32::from_rgb(150, 110, 70), 1.0),
+                };
+                let points: Vec<Pos2> = road.pts.iter().step_by(3).map(|p| to_map(Vec2::new(p.x, p.z))).collect();
+                painter.add(egui::Shape::line(points, Stroke::new(width, colour)));
+            }
+            // Only places the rover has been to are named.
+            for (i, place) in world.places.iter().enumerate() {
+                if play.game.found[i].is_none() || place.kind == PlaceKind::Depot && false {
+                    continue;
+                }
+                let at = to_map(place.pos);
+                painter.circle_filled(at, 4.0, INK);
+                painter.circle_filled(at, 2.0, PAPER);
+                painter.text(at + V2::new(8.0, -2.0), Align2::LEFT_CENTER, place.name, FontId::proportional(14.0), INK);
+            }
+            if let Some(pin) = play.pin {
+                let at = to_map(pin);
+                painter.line_segment([at, at + V2::new(0.0, -16.0)], Stroke::new(2.0_f32, Color32::from_rgb(190, 40, 30)));
+                painter.circle_filled(at + V2::new(0.0, -18.0), 5.0, Color32::from_rgb(190, 40, 30));
+            }
+            // The rover: an arrow pointing where its nose points.
+            let rover = &play.game.rover;
+            let at = to_map(Vec2::new(rover.pos.x, rover.pos.z));
+            let h = rover.heading();
+            let dir = V2::new(h.sin(), -h.cos());
+            let side = V2::new(-dir.y, dir.x);
+            painter.add(egui::Shape::convex_polygon(
+                vec![at + dir * 11.0, at - dir * 7.0 + side * 7.0, at - dir * 3.0, at - dir * 7.0 - side * 7.0],
+                Color32::from_rgb(20, 120, 116),
+                Stroke::new(1.5_f32, PAPER),
+            ));
+            painter.text(rect.left_bottom() + V2::new(10.0, -10.0), Align2::LEFT_BOTTOM, format!("{}    click to drop or lift a pin", crate::hud::clock_text(play)), FontId::proportional(13.0), INK);
+            // North arrow and a scale bar.
+            let n = rect.right_top() + V2::new(-28.0, 40.0);
+            painter.line_segment([n, n + V2::new(0.0, -24.0)], Stroke::new(2.0_f32, INK));
+            painter.text(n + V2::new(0.0, -30.0), Align2::CENTER_BOTTOM, "N", FontId::proportional(14.0), INK);
+            let bar = rect.right_bottom() + V2::new(-30.0 - 1000.0 * scale, -16.0);
+            painter.line_segment([bar, bar + V2::new(1000.0 * scale, 0.0)], Stroke::new(2.0_f32, INK));
+            painter.text(bar + V2::new(500.0 * scale, -4.0), Align2::CENTER_BOTTOM, "1 km", FontId::proportional(12.0), INK);
+            if response.clicked()
+                && let Some(pos) = response.interact_pointer_pos()
+            {
+                let p = Vec2::new((pos.x - rect.min.x) / scale, (pos.y - rect.min.y) / scale);
+                play.pin = if play.pin.is_some_and(|old| old.distance(p) < 60.0) { None } else { Some(p) };
+            }
+        });
+    });
+}
+
+fn log_panel(ctx: &egui::Context, play: &Play) {
+    egui::Area::new(egui::Id::new("log")).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        sheet().show(ui, |ui| {
+            ui.set_width(620.0);
+            ui.label(RichText::new("Logbook").font(FontId::proportional(26.0)).color(INK));
+            ui.label(
+                RichText::new(format!("{:.1} km on the clock", play.game.rover.odometer / 1000.0))
+                    .font(FontId::proportional(13.0))
+                    .color(INK.gamma_multiply(0.7)),
+            );
+            ui.add_space(10.0);
+            let mut entries: Vec<(f64, usize)> = play.game.found.iter().enumerate().filter_map(|(i, t)| t.map(|t| (t, i))).collect();
+            entries.sort_by(|a, b| b.0.total_cmp(&a.0));
+            if entries.is_empty() {
+                ui.label(RichText::new("Nothing written yet. Go and look.").font(FontId::proportional(16.0)).color(INK));
+            }
+            for (t, i) in entries {
+                let place = &play.game.world.places[i];
+                let minute = ((t.rem_euclid(86_400.0)) / 60.0) as u32;
+                ui.label(RichText::new(place.name).font(FontId::proportional(19.0)).color(INK).strong());
+                ui.label(
+                    RichText::new(format!("Day {}, {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60))
+                        .font(FontId::proportional(12.0))
+                        .color(INK.gamma_multiply(0.65)),
+                );
+                ui.label(RichText::new(place.note).font(FontId::proportional(15.0)).color(INK));
+                ui.add_space(12.0);
+            }
+        });
+    });
+}
+
+fn menu_panel(ctx: &egui::Context, play: &mut Play) {
+    egui::Area::new(egui::Id::new("menu")).anchor(Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        case().show(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(RichText::new("ISLE OF TANGO").font(mono(24.0)).color(GLOW));
+            ui.label(RichText::new("paused").font(mono(13.0)).color(DIM));
+            ui.add_space(10.0);
+            for (keys, what) in [
+                ("W A S D / arrows", "drive"),
+                ("SPACE", "handbrake"),
+                ("R (hold)", "right the rover"),
+                ("BACKSPACE (hold)", "call for recovery"),
+                ("V / C", "mounted / free camera"),
+                ("right mouse, wheel", "look around, zoom"),
+                ("M / L", "map / logbook"),
+                ("P", "pause"),
+                ("F6 / F9", "save / load"),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{keys:<20}")).font(mono(14.0)).color(GLOW));
+                    ui.label(RichText::new(what).font(mono(14.0)).color(DIM));
+                });
+            }
+            ui.add_space(12.0);
+            let button = |ui: &mut egui::Ui, text: &str| ui.add(egui::Button::new(RichText::new(text).font(mono(15.0)).color(CASE)).fill(GLOW)).clicked();
+            ui.horizontal(|ui| {
+                if button(ui, "RESUME") {
+                    play.panel = Panel::None;
+                    play.paused = false;
+                }
+                if button(ui, "SAVE") {
+                    play.save();
+                }
+                if button(ui, "LOAD") {
+                    play.load();
+                }
+                if button(ui, "SAVE & QUIT") {
+                    play.quit = true;
+                }
+            });
+        });
+    });
+}

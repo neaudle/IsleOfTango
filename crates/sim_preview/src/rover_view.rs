@@ -1,0 +1,219 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The rover you can see: a scuffed picnic cooler on an old olive logistics
+//! frame. It is assembled from the same `RoverSpec` the physics uses, so the
+//! wheels sit where the forces act, and each wheel shows its own spin, steer
+//! and suspension travel.
+
+use crate::scene::srgb;
+use bevy::prelude::*;
+use tango_core::rover::RoverSpec;
+
+#[derive(Component)]
+pub struct RoverBody;
+#[derive(Component)]
+pub struct WheelView(usize);
+/// The antenna whip: it lags behind every shove the chassis gets.
+#[derive(Component, Default)]
+pub struct Whip {
+    lean: Vec2,
+    rate: Vec2,
+    last_vel: Vec3,
+}
+#[derive(Component)]
+pub struct Face;
+
+fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
+    materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, metallic: metal, ..default() })
+}
+
+fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: Mesh, material: &Handle<StandardMaterial>, at: Transform) -> Entity {
+    let child = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(material.clone()), at)).id();
+    commands.entity(root).add_child(child);
+    child
+}
+
+pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let spec: RoverSpec = play.game.rover.spec.clone();
+    let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
+    let teal_worn = paint(&mut materials, 0x3f9a92, 0.8, 0.0);
+    let cream = paint(&mut materials, 0xe6dcc3, 0.6, 0.0);
+    let olive = paint(&mut materials, 0x4b5340, 0.75, 0.3);
+    let steel = paint(&mut materials, 0x2b2d30, 0.5, 0.6);
+    let rubber = paint(&mut materials, 0x1b1b1d, 0.95, 0.0);
+    let tape = paint(&mut materials, 0xb9b8ae, 0.7, 0.2);
+    let sticker = paint(&mut materials, 0xe2b23a, 0.6, 0.0);
+    let glass = paint(&mut materials, 0x0d1412, 0.2, 0.0);
+
+    let root = commands.spawn((RoverBody, Transform::IDENTITY, Visibility::Visible)).id();
+    let h = spec.body_half;
+    let o = spec.body_offset;
+    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    let at = |x: f32, y: f32, z: f32| Transform::from_xyz(o.x + x, o.y + y, o.z + z);
+
+    // The cooler: teal tub, cream lid, a dark seam between them.
+    let lid = 0.10;
+    part(&mut commands, &mut meshes, root, block(h.x * 2.0, h.y * 2.0 - lid, h.z * 2.0), &teal, at(0.0, -lid * 0.5, 0.0));
+    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.02, lid, h.z * 2.0 + 0.02), &cream, at(0.0, h.y - lid * 0.5, 0.0));
+    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.006, 0.012, h.z * 2.0 + 0.006), &steel, at(0.0, h.y - lid, 0.0));
+    // Carry handle folded over the lid.
+    part(&mut commands, &mut meshes, root, block(h.x * 1.7, 0.022, 0.03), &steel, at(0.0, h.y + 0.05, 0.02));
+    for sx in [-1.0, 1.0] {
+        part(&mut commands, &mut meshes, root, block(0.022, 0.06, 0.03), &steel, at(sx * h.x * 0.85, h.y + 0.025, 0.02));
+        // Moulded side grips.
+        part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &teal_worn, at(sx * (h.x + 0.008), 0.02, 0.0));
+    }
+    // Years of use: a taped corner, a faded panel, a sticker somebody chose.
+    part(&mut commands, &mut meshes, root, block(0.09, 0.012, 0.12), &tape, at(h.x - 0.05, h.y + 0.004, h.z - 0.07).with_rotation(Quat::from_rotation_y(0.3)));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.14, 0.2), &teal_worn, at(-(h.x + 0.001), -0.07, 0.12));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.06, 0.06), &sticker, at(h.x + 0.002, -0.02, -0.16).with_rotation(Quat::from_rotation_x(0.2)));
+
+    // The old logistics frame under it, with bumpers and tie-down lugs.
+    let belly = -h.y;
+    part(&mut commands, &mut meshes, root, block(h.x * 1.8, 0.03, h.z * 2.0 + 0.06), &olive, at(0.0, belly - 0.012, 0.0));
+    for sz in [-1.0, 1.0] {
+        part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.035, 0.03), &olive, at(0.0, belly + 0.02, sz * (h.z + 0.035)));
+        for sx in [-1.0, 1.0] {
+            part(&mut commands, &mut meshes, root, block(0.03, 0.03, 0.05), &steel, at(sx * (h.x + 0.012), belly + 0.03, sz * h.z * 0.55));
+        }
+    }
+    // Lamps: warm at the front, red at the back.
+    let warm = materials.add(StandardMaterial { base_color: srgb(0xfff0c0), emissive: LinearRgba::rgb(3.0, 2.4, 1.2), ..default() });
+    let red = materials.add(StandardMaterial { base_color: srgb(0xc02020), emissive: LinearRgba::rgb(1.6, 0.1, 0.1), ..default() });
+    for sx in [-1.0, 1.0] {
+        part(&mut commands, &mut meshes, root, block(0.05, 0.03, 0.012), &warm, at(sx * h.x * 0.7, belly + 0.02, -(h.z + 0.052)));
+        part(&mut commands, &mut meshes, root, block(0.04, 0.025, 0.012), &red, at(sx * h.x * 0.7, belly + 0.02, h.z + 0.052));
+    }
+
+    // The face: a small round screen on the nose, tilted up to be read by
+    // someone standing over it.
+    let screen = commands
+        .spawn((at(0.0, 0.0, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Visible))
+        .id();
+    commands.entity(root).add_child(screen);
+    let bezel = commands
+        .spawn((
+            Mesh3d(meshes.add(Cylinder::new(0.078, 0.02))),
+            MeshMaterial3d(steel.clone()),
+            Transform::from_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ))
+        .id();
+    let pane = commands
+        .spawn((
+            Mesh3d(meshes.add(Cylinder::new(0.066, 0.004))),
+            MeshMaterial3d(glass),
+            Transform::from_xyz(0.0, 0.0, -0.011).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        ))
+        .id();
+    let glow = materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.2, 2.6, 0.5), ..default() });
+    commands.entity(screen).add_children(&[bezel, pane]);
+    for sx in [-1.0, 1.0] {
+        let eye = commands
+            .spawn((Face, Mesh3d(meshes.add(block(0.022, 0.03, 0.004))), MeshMaterial3d(glow.clone()), Transform::from_xyz(sx * 0.026, 0.008, -0.014)))
+            .id();
+        commands.entity(screen).add_child(eye);
+    }
+
+    // Antenna whip with a little orange pennant, so it can be found in the grass.
+    let whip = commands.spawn((Whip::default(), at(-h.x + 0.03, h.y, h.z - 0.04), Visibility::Visible)).id();
+    commands.entity(root).add_child(whip);
+    let rod = commands
+        .spawn((Mesh3d(meshes.add(Cylinder::new(0.004, 0.5))), MeshMaterial3d(steel.clone()), Transform::from_xyz(0.0, 0.25, 0.0)))
+        .id();
+    let pennant = commands
+        .spawn((
+            Mesh3d(meshes.add(block(0.004, 0.05, 0.1))),
+            MeshMaterial3d(paint(&mut materials, 0xf0732a, 0.7, 0.0)),
+            Transform::from_xyz(0.0, 0.46, 0.055),
+        ))
+        .id();
+    commands.entity(whip).add_children(&[rod, pennant]);
+
+    // Wheels and their struts.
+    let r = spec.wheel_radius;
+    let tyre = meshes.add(Cylinder::new(r, 0.07));
+    let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
+    let lug = meshes.add(block(0.074, 0.02, 0.028));
+    let bolt = meshes.add(block(0.012, 0.03, 0.03));
+    for (i, w) in spec.wheels.iter().enumerate() {
+        part(&mut commands, &mut meshes, root, block(0.022, spec.strut, 0.022), &steel, Transform::from_translation(w.attach - Vec3::Y * spec.strut * 0.5));
+        // An arm from the frame out to each strut.
+        let reach = w.attach.x.abs() - h.x * 0.8;
+        part(
+            &mut commands,
+            &mut meshes,
+            root,
+            block(reach, 0.02, 0.03),
+            &olive,
+            Transform::from_xyz(w.attach.x.signum() * (h.x * 0.8 + reach * 0.5), w.attach.y, w.attach.z),
+        );
+        let wheel = commands.spawn((WheelView(i), Transform::from_translation(w.attach), Visibility::Visible)).id();
+        commands.entity(root).add_child(wheel);
+        let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        let mut kids = vec![
+            commands.spawn((Mesh3d(tyre.clone()), MeshMaterial3d(rubber.clone()), Transform::from_rotation(side))).id(),
+            commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(cream.clone()), Transform::from_rotation(side))).id(),
+        ];
+        // Tread blocks and hub bolts make the spin readable at a glance.
+        for k in 0..10 {
+            let a = k as f32 / 10.0 * std::f32::consts::TAU;
+            kids.push(
+                commands
+                    .spawn((
+                        Mesh3d(lug.clone()),
+                        MeshMaterial3d(rubber.clone()),
+                        Transform::from_xyz(0.0, a.cos() * r, a.sin() * r).with_rotation(Quat::from_rotation_x(a)),
+                    ))
+                    .id(),
+            );
+        }
+        for k in 0..3 {
+            let a = k as f32 / 3.0 * std::f32::consts::TAU;
+            kids.push(
+                commands
+                    .spawn((
+                        Mesh3d(bolt.clone()),
+                        MeshMaterial3d(olive.clone()),
+                        Transform::from_xyz(w.attach.x.signum() * 0.036, a.cos() * r * 0.3, a.sin() * r * 0.3).with_rotation(Quat::from_rotation_x(a)),
+                    ))
+                    .id(),
+            );
+        }
+        commands.entity(wheel).add_children(&kids);
+    }
+}
+
+pub fn sync(
+    play: Res<crate::Play>,
+    time: Res<Time>,
+    mut body: Single<&mut Transform, With<RoverBody>>,
+    mut wheels: Query<(&WheelView, &mut Transform), Without<RoverBody>>,
+    mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>)>,
+) {
+    let rover = &play.game.rover;
+    body.translation = rover.pos;
+    body.rotation = rover.rot;
+    for (view, mut t) in &mut wheels {
+        let w = &rover.wheels[view.0];
+        let spec = &rover.spec;
+        t.translation = spec.wheels[view.0].attach - Vec3::Y * (spec.strut - w.compression);
+        t.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
+    }
+    // The whip is a damped spring pushed by whatever the chassis just did.
+    let dt = time.delta_secs().clamp(0.001, 0.05);
+    let (state, transform) = &mut *whip;
+    let accel = (rover.vel - state.last_vel) / dt;
+    state.last_vel = rover.vel;
+    let local = rover.rot.inverse() * accel;
+    let push = Vec2::new(local.x, local.z).clamp_length_max(40.0) * -0.012;
+    if !play.paused {
+        let spring = (push - state.lean) * 160.0 - state.rate * 5.0;
+        state.rate += spring * dt;
+        let rate = state.rate;
+        state.lean += rate * dt;
+        state.lean = state.lean.clamp_length_max(0.6);
+    }
+    transform.rotation = Quat::from_rotation_z(-state.lean.x) * Quat::from_rotation_x(state.lean.y);
+}

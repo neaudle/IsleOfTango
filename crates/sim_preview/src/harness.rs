@@ -1,0 +1,533 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Seeing and playing the game without a desk: windowless stills, and a
+//! mailbox playtest that holds the same controls a player holds.
+//!
+//! A windowless run has no window and no display server. The ordinary main
+//! camera and interface draw into one image, and screenshots read it. The
+//! game underneath is the same code as the windowed one.
+
+use crate::{CamMode, Panel, Play, Shot, terrain};
+use bevy::asset::uuid_handle;
+use bevy::camera::{ImageRenderTarget, RenderTarget};
+use bevy::prelude::*;
+use bevy::render::render_resource::{TextureFormat, TextureUsages};
+use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use tango_core::game::Driver;
+use tango_core::rover::Controls;
+
+pub const OUTPUT: Handle<Image> = uuid_handle!("4f6c2a7e-31d8-4b0a-9d55-8a3e7c1f2b64");
+
+#[derive(Resource)]
+pub struct Target {
+    pub windowless: bool,
+    pub size: (u32, u32),
+}
+
+pub fn camera_target(windowless: bool) -> RenderTarget {
+    if windowless {
+        RenderTarget::Image(ImageRenderTarget { handle: OUTPUT, scale_factor: 1.0 })
+    } else {
+        RenderTarget::default()
+    }
+}
+
+pub fn install(app: &mut App, (w, h): (u32, u32)) {
+    let mut image = Image::new_target_texture(w, h, TextureFormat::bevy_default(), None);
+    image.texture_descriptor.usage |= TextureUsages::COPY_SRC;
+    app.world_mut()
+        .resource_mut::<Assets<Image>>()
+        .insert(OUTPUT.id(), image)
+        .expect("the windowless target image could not be stored");
+}
+
+#[derive(Clone)]
+pub enum View {
+    /// The game as it opens: chase camera on the rover, instruments showing.
+    Harbor,
+    Town { x: f32, z: f32, span: f32 },
+    Pose { eye: Vec3, target: Vec3, fov: f32 },
+}
+
+pub enum Launch {
+    Play,
+    Capture { views: Vec<(View, String)>, sha: String },
+    Mailbox { root: PathBuf, sha: String, windowless: bool },
+}
+
+impl Launch {
+    pub fn windowless(&self) -> bool {
+        match self {
+            Launch::Play => false,
+            Launch::Capture { .. } => true,
+            Launch::Mailbox { windowless, .. } => *windowless,
+        }
+    }
+}
+
+fn numbers(args: &[String], flag: &str, count: usize) -> Option<Vec<f32>> {
+    let i = args.iter().position(|a| a == flag)?;
+    let found: Vec<f32> = args[i + 1..].iter().filter(|a| *a != "at").take(count).filter_map(|a| a.parse().ok()).collect();
+    (found.len() == count).then_some(found)
+}
+
+pub fn parse(args: &[String]) -> Result<Launch, String> {
+    if let Some(i) = args.iter().position(|a| a == "--isolated-playtester-v1") {
+        let (Some(root), Some(sha)) = (args.get(i + 1), args.get(i + 2)) else {
+            return Err("expected --isolated-playtester-v1 MAILBOX BUILD_SHA [--windowless]".into());
+        };
+        let root = PathBuf::from(root);
+        if !root.is_absolute() || !root.is_dir() {
+            return Err("the playtest mailbox must be an existing absolute folder".into());
+        }
+        return Ok(Launch::Mailbox { root, sha: sha.clone(), windowless: args.get(i + 3).is_some_and(|a| a == "--windowless") });
+    }
+    let capturing = args.iter().any(|a| a.starts_with("--capture"));
+    let Some(i) = args.iter().position(|a| a == "--windowless-capture") else {
+        return if capturing { Err("captures need --windowless-capture SHA as the last flag".into()) } else { Ok(Launch::Play) };
+    };
+    let sha = args.get(i + 1).cloned().ok_or("--windowless-capture needs the build SHA")?;
+    let mut views = Vec::new();
+    if let Some(j) = args.iter().position(|a| a == "--capture-views") {
+        let raw = args.get(j + 1).ok_or("--capture-views needs a JSON list")?;
+        let list: Vec<Option<[f32; 3]>> = serde_json::from_str(raw).map_err(|_| "invalid capture views")?;
+        for (n, entry) in list.into_iter().enumerate() {
+            let view = match entry {
+                Some([x, z, span]) => View::Town { x, z, span },
+                None => View::Harbor,
+            };
+            views.push((view, format!("target/view-{n}.png")));
+        }
+    } else if let Some(v) = numbers(args, "--capture-town", 3) {
+        views.push((View::Town { x: v[0], z: v[1], span: v[2] }, "target/town.png".into()));
+    } else if let Some(v) = numbers(args, "--capture-pose", 7) {
+        views.push((
+            View::Pose { eye: Vec3::new(v[0], v[1], v[2]), target: Vec3::new(v[3], v[4], v[5]), fov: v[6].clamp(10.0, 120.0).to_radians() },
+            "target/pose.png".into(),
+        ));
+    } else {
+        views.push((View::Harbor, "target/harbor.png".into()));
+    }
+    if views.is_empty() {
+        return Err("nothing to capture".into());
+    }
+    Ok(Launch::Capture { views, sha })
+}
+
+type Saved = Arc<Mutex<HashMap<String, Result<[u32; 2], String>>>>;
+
+enum Phase {
+    /// Waiting for the ground and the first frames.
+    Opening,
+    Idle,
+    /// Letting the game run before the picture.
+    Running { frames: u32 },
+    Shooting { name: String, waited: u32 },
+    Done,
+}
+
+#[derive(Resource)]
+pub struct Session {
+    launch: Launch,
+    phase: Phase,
+    index: usize,
+    step: u64,
+    steady: u32,
+    frames: u64,
+    /// What the last request did, for the reply.
+    outcome: Result<String, String>,
+    saved: Saved,
+}
+
+impl Session {
+    pub fn new(launch: Launch) -> Session {
+        Session { launch, phase: Phase::Opening, index: 0, step: 0, steady: 0, frames: 0, outcome: Ok(String::new()), saved: Saved::default() }
+    }
+}
+
+fn shoot(commands: &mut Commands, windowless: bool, path: PathBuf, name: String, saved: Saved) {
+    commands.spawn(Screenshot(camera_target(windowless))).observe(move |event: On<ScreenshotCaptured>| {
+        let outcome = match event.image.clone().try_into_dynamic() {
+            Err(_) => Err("could not read the captured frame".to_owned()),
+            Ok(image) => {
+                let image = image.to_rgb8();
+                let temp = path.with_extension("pending.png");
+                if image.save(&temp).is_ok() && std::fs::rename(&temp, &path).is_ok() {
+                    Ok([image.width(), image.height()])
+                } else {
+                    Err("could not save the captured frame".to_owned())
+                }
+            }
+        };
+        if let Ok(mut saved) = saved.lock() {
+            saved.insert(name.clone(), outcome);
+        }
+    });
+}
+
+fn state(play: &Play) -> Value {
+    let r = &play.game.rover;
+    json!({
+        "position": [r.pos.x, r.pos.y, r.pos.z],
+        "heading_deg": r.heading().to_degrees().rem_euclid(360.0),
+        "speed_kmh": r.vel.length() * 3.6,
+        "surface": r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()),
+        "wheels_down": r.grounded_wheels(),
+        "sliding_wheels": r.wheels.iter().filter(|w| w.slip > 0.35).count(),
+        "upright": !r.tipped(),
+        "flooded": r.flooded,
+        "battery": r.charge(),
+        "power_w": r.power_w,
+        "odometer_m": r.odometer,
+        "charging": play.game.charging,
+        "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
+        "driver": play.driver.is_some(),
+        "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
+    })
+}
+
+fn summary(play: &Play, did: &str) -> String {
+    let r = &play.game.rover;
+    let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
+    format!(
+        "{did} {}. Rover at {:.0},{:.0} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%. {} logged.",
+        crate::hud::clock_text(play),
+        r.pos.x,
+        r.pos.z,
+        r.pos.y,
+        r.heading().to_degrees().rem_euclid(360.0),
+        r.vel.length() * 3.6,
+        r.grounded_wheels(),
+        if r.tipped() { ", OVER" } else { "" },
+        if r.flooded { ", FLOODED" } else { "" },
+        r.charge() * 100.0,
+        play.game.found_count(),
+    )
+}
+
+/// A typed command, as a playtester would give it. Returns what it did and
+/// how many seconds to let the game run before looking.
+fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
+    let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
+    match words.first().map(|w| w.to_lowercase()).as_deref() {
+        Some("stop") | Some("release") => {
+            play.held = Controls::default();
+            play.driver = None;
+            Ok(("Controls released.".into(), 0.3))
+        }
+        Some("throttle") => {
+            play.driver = None;
+            play.held.throttle = number(1).ok_or("throttle needs a number from -1 to 1")?.clamp(-1.0, 1.0);
+            Ok((format!("Throttle held at {}.", play.held.throttle), 0.2))
+        }
+        Some("steer") => {
+            play.driver = None;
+            play.held.steer = number(1).ok_or("steer needs a number from -1 (left) to 1 (right)")?.clamp(-1.0, 1.0);
+            Ok((format!("Steering held at {}.", play.held.steer), 0.2))
+        }
+        Some("brake") => {
+            play.held.handbrake = true;
+            play.held.throttle = 0.0;
+            Ok(("Handbrake on.".into(), 0.2))
+        }
+        Some("right") => {
+            play.held.right = true;
+            Ok(("Righting held.".into(), 0.2))
+        }
+        Some("recover") => {
+            play.game.recover();
+            Ok(("Called for recovery.".into(), 1.0))
+        }
+        Some("cam") => {
+            play.cam = match words.get(1).copied() {
+                Some("chase") => CamMode::Chase,
+                Some("mount") => CamMode::Mount,
+                Some("free") => CamMode::Free,
+                _ => return Err("cam takes chase, mount or free".into()),
+            };
+            Ok((format!("Camera: {:?}.", play.cam), 0.5))
+        }
+        Some("close") => {
+            play.panel = Panel::None;
+            Ok(("Panel closed.".into(), 0.3))
+        }
+        Some("pause") => {
+            play.paused = true;
+            Ok(("Paused.".into(), 0.2))
+        }
+        Some("resume") => {
+            play.paused = false;
+            Ok(("Resumed.".into(), 0.2))
+        }
+        Some("save") => {
+            let text = play.game.save();
+            play.game.load(&text)?;
+            Ok(("Saved and reloaded in place.".into(), 0.5))
+        }
+        Some("at") => {
+            let (x, z) = (number(1).ok_or("at needs X Z [HEADING]")?, number(2).ok_or("at needs X Z [HEADING]")?);
+            play.driver = None;
+            play.game.place_rover(Vec2::new(x, z), number(3).unwrap_or(0.0).to_radians());
+            Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+        }
+        Some("drive") => {
+            let target = match (number(1), number(2)) {
+                (Some(x), Some(z)) => Vec2::new(x, z),
+                _ => play.game.world.places[play.game.world.place_named(&rest).ok_or_else(|| format!("no place called {rest}"))?].pos,
+            };
+            play.driver = Some(Driver::to(&play.game.world, &play.game.rover, target, 4.5));
+            Ok((format!("The stand-in driver is heading for {rest} by road."), 0.3))
+        }
+        Some(_) => {
+            let i = play.game.world.place_named(text).ok_or_else(|| format!("no place or command called {text}"))?;
+            let pos = play.game.world.places[i].pos;
+            let heading = play.game.rover.heading();
+            play.driver = None;
+            play.game.place_rover(pos, heading);
+            Ok((format!("Rover set down at {}.", play.game.world.places[i].name), 1.0))
+        }
+        None => Err("empty command".into()),
+    }
+}
+
+fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
+    let text = |key: &str| request[key].as_str().map(str::to_owned);
+    match request["action"].as_str() {
+        Some("still") => Ok(("Looked.".into(), 0.0)),
+        Some("observe") => {
+            let seconds = request["seconds"].as_u64().filter(|s| (1..=12).contains(s)).ok_or("observe needs seconds from 1 to 12")?;
+            play.rate = if request["speed"] == "MAX" { 4 } else { 1 };
+            Ok((format!("Watched for {seconds} s at {}x.", play.rate), seconds as f32))
+        }
+        Some("forward") => {
+            play.driver = None;
+            play.held.throttle = 1.0;
+            play.held.handbrake = false;
+            Ok(("Throttle held forward.".into(), 0.2))
+        }
+        Some("back") => {
+            play.driver = None;
+            play.held.throttle = -1.0;
+            play.held.handbrake = false;
+            Ok(("Throttle held in reverse.".into(), 0.2))
+        }
+        Some("map") => {
+            play.panel = Panel::Map;
+            Ok(("Map opened.".into(), 0.8))
+        }
+        Some("chronicle") => {
+            play.panel = if request["open"] == true { Panel::Log } else { Panel::None };
+            Ok(("Logbook toggled.".into(), 0.5))
+        }
+        Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
+        Some("watch-now") => Err("Tango TV has nothing to show yet.".into()),
+        _ => Err("Unsupported action.".into()),
+    }
+}
+
+/// Reads the next playtest request, or lines up the next capture view.
+pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, target: Res<Target>, mut exit: MessageWriter<AppExit>) {
+    session.frames += 1;
+    let session = &mut *session;
+    match &session.launch {
+        Launch::Play => {}
+        Launch::Capture { views, .. } => {
+            if matches!(session.phase, Phase::Opening | Phase::Idle)
+                && let Some((view, _)) = views.get(session.index)
+            {
+                let aspect = target.size.0 as f32 / target.size.1 as f32;
+                play.panel = Panel::None;
+                (play.shot, play.hide_hud) = match view {
+                    View::Harbor => (None, false),
+                    View::Town { span, .. } if *span >= 90_000.0 => {
+                        play.panel = Panel::Map;
+                        (None, false)
+                    }
+                    View::Town { x, z, span } => {
+                        let fov = 0.6f32;
+                        let at = Vec3::new(*x, play.game.world.height(*x, *z).max(0.0), *z);
+                        let d = span / (2.0 * aspect * (fov * 0.5).tan());
+                        (Some(Shot { eye: at + Vec3::new(0.0, 0.62, 0.78).normalize() * d, target: at, fov }), true)
+                    }
+                    View::Pose { eye, target, fov } => (Some(Shot { eye: *eye, target: *target, fov: *fov }), true),
+                };
+            }
+        }
+        Launch::Mailbox { root, .. } => {
+            if !root.is_dir() || session.frames > 60 * 60 * 40 {
+                exit.write(AppExit::Success);
+                return;
+            }
+            // Time only passes while a request is being carried out, so a
+            // playtester can think for as long as they like.
+            play.waiting = matches!(session.phase, Phase::Idle);
+            if !matches!(session.phase, Phase::Idle) {
+                return;
+            }
+            let path = root.join(format!("request-{}.json", session.step));
+            let Ok(bytes) = std::fs::read(&path) else {
+                return;
+            };
+            let request: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+            match act(&mut play, &request) {
+                Ok((did, seconds)) => {
+                    play.waiting = false;
+                    session.outcome = Ok(did);
+                    session.phase = Phase::Running { frames: (seconds * 60.0) as u32 + 2 };
+                }
+                Err(why) => {
+                    session.outcome = Err(why);
+                    session.phase = Phase::Running { frames: 0 };
+                }
+            }
+        }
+    }
+}
+
+/// Takes the pictures and answers the mail.
+pub fn capture(
+    mut commands: Commands,
+    mut session: ResMut<Session>,
+    mut play: ResMut<Play>,
+    ground: Res<terrain::Ground>,
+    target: Res<Target>,
+    adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+    cam: Single<&Transform, With<crate::MainCam>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let session = &mut *session;
+    if matches!(session.launch, Launch::Play) {
+        return;
+    }
+    let settled = terrain::all_ready(&ground) && !ground.busy;
+    session.steady = if settled { session.steady + 1 } else { 0 };
+    if session.frames > 60 * 60 * 3 && matches!(session.phase, Phase::Opening) {
+        eprintln!("The ground never finished drawing.");
+        exit.write(AppExit::error());
+        return;
+    }
+    let mailbox = matches!(session.launch, Launch::Mailbox { .. });
+    match &mut session.phase {
+        Phase::Opening | Phase::Idle if !mailbox => {
+            if session.steady >= 45 {
+                let Launch::Capture { views, .. } = &session.launch else { return };
+                let name = views[session.index].1.clone();
+                let _ = std::fs::create_dir_all("target");
+                shoot(&mut commands, true, PathBuf::from(&name), name.clone(), session.saved.clone());
+                session.phase = Phase::Shooting { name, waited: 0 };
+            }
+        }
+        Phase::Opening => {
+            if session.steady >= 60 {
+                session.outcome = Ok("Opened.".into());
+                session.phase = Phase::Running { frames: 1 };
+            }
+        }
+        Phase::Idle | Phase::Done => {}
+        Phase::Running { frames } => {
+            if *frames > 0 {
+                *frames -= 1;
+                return;
+            }
+            play.rate = 1;
+            let Launch::Mailbox { root, .. } = &session.launch else { return };
+            if session.outcome.is_ok() {
+                let name = format!("frame-{}-1.png", session.step);
+                shoot(&mut commands, target.windowless, root.join(&name), name.clone(), session.saved.clone());
+                session.phase = Phase::Shooting { name, waited: 0 };
+            } else {
+                session.phase = Phase::Shooting { name: String::new(), waited: 0 };
+            }
+        }
+        Phase::Shooting { name, waited } => {
+            *waited += 1;
+            let result = if name.is_empty() { Some(Err(String::new())) } else { session.saved.lock().ok().and_then(|s| s.get(name.as_str()).cloned()) };
+            let late = *waited > 900;
+            let Some(result) = result.or(late.then(|| Err("the frame was never captured".to_owned()))) else {
+                return;
+            };
+            let name = name.clone();
+            match &session.launch {
+                Launch::Capture { views, sha } => {
+                    if let Err(why) = &result {
+                        eprintln!("Capture failed: {why}");
+                        exit.write(AppExit::error());
+                        return;
+                    }
+                    let report = json!({
+                        "build": sha, "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
+                        "image": name, "viewport": [target.size.0, target.size.1],
+                        "camera": {
+                            "target": match &views[session.index].0 {
+                                View::Town { x, z, .. } => [*x, play.game.world.height(*x, *z).max(0.0), *z],
+                                View::Pose { target, .. } => target.to_array(),
+                                View::Harbor => play.game.rover.pos.to_array(),
+                            },
+                            "span": match &views[session.index].0 {
+                                View::Town { span, .. } => *span,
+                                _ => cam.translation.distance(play.game.rover.pos),
+                            },
+                            "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array(),
+                            "fov_deg": play.shot.map_or(1.05f32, |s| s.fov).to_degrees(),
+                        },
+                        "adapter": adapter.as_ref().map(|a| json!({"name": a.name, "backend": format!("{:?}", a.backend), "device_type": format!("{:?}", a.device_type)})),
+                        "rover": state(&play),
+                    });
+                    println!("Windowless capture: {report}");
+                    session.index += 1;
+                    if session.index >= views.len() {
+                        session.phase = Phase::Done;
+                        exit.write(AppExit::Success);
+                    } else {
+                        session.steady = 0;
+                        session.phase = Phase::Idle;
+                    }
+                }
+                Launch::Mailbox { root, sha, windowless } => {
+                    let observed = session.outcome.is_ok() && result.is_ok();
+                    let detail = match (&session.outcome, &result) {
+                        (Err(why), _) => why.clone(),
+                        (_, Err(why)) => why.clone(),
+                        (Ok(did), Ok(_)) => summary(&play, did),
+                    };
+                    let mut reply = json!({
+                        "build": sha, "step": session.step, "phase": "ordinary",
+                        "status": if observed { "observed" } else { "unavailable" },
+                        "summary": if detail.chars().count() >= 8 { detail } else { "The game could not do that.".into() },
+                        "presentation": {
+                            "mode": if *windowless { "windowless" } else { "window" },
+                            "viewport": [target.size.0, target.size.1],
+                            "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
+                            "clock": crate::hud::clock_text(&play), "speed": play.rate,
+                            "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array()},
+                            "panels": {"chart": play.panel == Panel::Map, "chronicle": play.panel == Panel::Log},
+                        },
+                        "rover": state(&play),
+                    });
+                    if let (true, Ok(size)) = (observed, &result) {
+                        reply["images"] = json!([name]);
+                        reply["scene"] = json!("island-preview");
+                        reply["presentation"]["frames"] = json!([{"name": name, "size": size}]);
+                    }
+                    let pending = root.join(format!(".response-{}", session.step));
+                    let done = std::fs::write(&pending, reply.to_string()).and_then(|_| std::fs::rename(&pending, root.join(format!("response-{}.json", session.step))));
+                    if done.is_err() {
+                        exit.write(AppExit::error());
+                        return;
+                    }
+                    session.step += 1;
+                    session.phase = Phase::Idle;
+                }
+                Launch::Play => {}
+            }
+        }
+    }
+}

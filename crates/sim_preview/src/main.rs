@@ -1,0 +1,524 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Isle of Tango: the window on the game. All rules live in `tango_core`;
+//! this crate takes the player's hands to the rover's controls, draws the
+//! island, and offers the same game to capture and playtest tools.
+
+mod harness;
+mod hud;
+mod rover_view;
+mod scene;
+mod terrain;
+
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::prelude::*;
+use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tango_core::game::{Driver, Event, Game};
+use tango_core::rover::Controls;
+use tango_core::world::World;
+
+pub const HELP: &str = "Isle of Tango: drive a small rover around a living island.
+
+usage: sim_preview [SEED] [FLAGS...]
+
+Driving:
+  W / S or Up / Down     throttle forward / brake and reverse
+  A / D or Left / Right  steer
+  Space                  handbrake
+  R (hold)               lever the rover back onto its wheels
+  Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+
+Looking:
+  V                      chase camera / mounted camera
+  C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
+                         hold right mouse to look)
+  Right mouse drag       look around the rover; mouse wheel zooms
+  M                      map (click to drop or lift a pin)
+  L                      logbook of places found
+  P                      pause; Escape closes a panel or opens the menu
+  F6 / F9                save / load
+
+Flags:
+  -h, --help                 print this help and exit
+  --new                      start afresh instead of continuing the save
+  --minute M                 start at island minute M (default 5060: day 3, 12:20)
+  --at X Z [HEADING]         start with the rover at X,Z facing HEADING degrees
+  --window-size W H          window or capture size (default 1440 900)
+
+Capture (render one or more PNGs under target/ without a window, then exit):
+  --windowless-capture SHA   required last; SHA is echoed in the report
+  --capture-harbor           the game as it opens, rover in the depot yard (target/harbor.png)
+  --capture-town X Z SPAN    look down at X,Z from the south, SPAN metres across (target/town.png)
+  --capture-pose EX EY EZ at TX TY TZ FOV
+                             camera at E looking at T (target/pose.png)
+  --capture-views JSON       several of the above: [[x,z,span], null, ...] where null is
+                             the harbor view (target/view-N.png)
+
+Playtest (drive the real game from files in a mailbox folder):
+  --isolated-playtester-v1 MAILBOX SHA [--windowless]
+                             see HOWTORUN.md for the request format
+";
+
+#[derive(Resource)]
+pub struct Island(pub Arc<World>);
+
+#[derive(Component)]
+pub struct MainCam;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CamMode {
+    Chase,
+    Mount,
+    Free,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Panel {
+    None,
+    Map,
+    Log,
+    Menu,
+}
+
+/// A fixed camera for a capture: eye, target, vertical field of view.
+#[derive(Clone, Copy)]
+pub struct Shot {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub fov: f32,
+}
+
+#[derive(Resource)]
+pub struct Play {
+    pub game: Game,
+    pub paused: bool,
+    pub panel: Panel,
+    pub cam: CamMode,
+    /// What the player's hands (or a harness) are holding.
+    pub held: Controls,
+    /// A stand-in driver working the controls, for playtests.
+    pub driver: Option<Driver>,
+    /// Simulation steps per frame: 1 normally.
+    pub rate: u32,
+    pub banner: Option<(String, f32)>,
+    /// A pin dropped on the map to steer by.
+    pub pin: Option<Vec2>,
+    /// Frame time to use instead of the real clock (windowless runs).
+    pub fixed_dt: Option<f32>,
+    pub save_path: Option<PathBuf>,
+    pub recover_hold: f32,
+    pub quit: bool,
+    pub shot: Option<Shot>,
+    pub hide_hud: bool,
+    /// A playtest is between requests: the island waits for the next one.
+    pub waiting: bool,
+    /// Held still for a picture: paused without saying so.
+    pub still: bool,
+    /// Seconds since the game opened, for the opening hint.
+    pub age: f32,
+}
+
+impl Play {
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.banner = Some((text.into(), 6.0));
+    }
+
+    pub fn save(&mut self) {
+        let Some(path) = self.save_path.clone() else {
+            return;
+        };
+        let written = path
+            .parent()
+            .map(std::fs::create_dir_all)
+            .unwrap_or(Ok(()))
+            .and_then(|_| std::fs::write(&path, self.game.save()));
+        match written {
+            Ok(()) => self.say("SAVED"),
+            Err(e) => self.say(format!("COULD NOT SAVE: {e}")),
+        }
+    }
+
+    pub fn load(&mut self) {
+        let Some(path) = self.save_path.clone() else {
+            return;
+        };
+        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|text| self.game.load(&text)) {
+            Ok(()) => self.say("LOADED"),
+            Err(e) => self.say(format!("NOTHING LOADED: {e}")),
+        }
+    }
+}
+
+#[derive(Resource)]
+pub struct Rig {
+    yaw: f32,
+    pitch: f32,
+    dist: f32,
+    orbit: Vec2,
+    focus: Vec3,
+    free_eye: Vec3,
+    free_yaw: f32,
+    free_pitch: f32,
+}
+
+fn arg_after<'a>(args: &'a [String], flag: &str) -> Option<&'a [String]> {
+    args.iter().position(|a| a == flag).map(|i| &args[i + 1..])
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{HELP}");
+        return;
+    }
+    let seed = args.first().and_then(|a| a.parse::<u32>().ok()).unwrap_or(42);
+    let launch = match harness::parse(&args) {
+        Ok(launch) => launch,
+        Err(why) => {
+            eprintln!("{why}\nsee --help");
+            std::process::exit(2);
+        }
+    };
+    let windowless = launch.windowless();
+    let size = arg_after(&args, "--window-size")
+        .and_then(|rest| Some((rest.first()?.parse::<u32>().ok()?, rest.get(1)?.parse::<u32>().ok()?)))
+        .filter(|(w, h)| (640..=4096).contains(w) && (480..=4096).contains(h))
+        .unwrap_or((1440, 900));
+
+    let world = Arc::new(World::new(seed));
+    let mut game = Game::in_world(world.clone(), tango_core::island::START, tango_core::island::START_HEADING);
+    let ordinary = matches!(launch, harness::Launch::Play);
+    let save_path = ordinary.then(save_file).flatten();
+    let mut play = Play {
+        game: Game::in_world(world.clone(), tango_core::island::START, tango_core::island::START_HEADING),
+        paused: false,
+        panel: Panel::None,
+        cam: CamMode::Chase,
+        held: Controls::default(),
+        driver: None,
+        rate: 1,
+        banner: None,
+        pin: None,
+        fixed_dt: windowless.then_some(1.0 / 60.0),
+        save_path,
+        recover_hold: 0.0,
+        quit: false,
+        shot: None,
+        hide_hud: false,
+        waiting: false,
+        still: false,
+        age: 0.0,
+    };
+    if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
+        game.clock = m * 60.0;
+    }
+    if let Some(rest) = arg_after(&args, "--at")
+        && let (Some(x), Some(z)) = (rest.first().and_then(|v| v.parse().ok()), rest.get(1).and_then(|v| v.parse().ok()))
+    {
+        let heading = rest.get(2).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
+        game.place_rover(Vec2::new(x, z), heading);
+    }
+    if matches!(launch, harness::Launch::Capture { .. }) {
+        // A still is one paused moment: let the rover settle on its springs,
+        // then hold the island at the requested minute for every view.
+        let minute = game.clock;
+        for _ in 0..120 {
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        game.clock = minute;
+        game.events.clear();
+        play.paused = true;
+        play.still = true;
+    }
+    play.game = game;
+    if ordinary && !args.iter().any(|a| a == "--new") && play.save_path.as_ref().is_some_and(|p| p.exists()) {
+        play.load();
+        play.banner = Some(("WELCOME BACK".into(), 4.0));
+    }
+    println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
+
+    let mut plugins = DefaultPlugins.set(WindowPlugin {
+        primary_window: (!windowless).then(|| Window {
+            title: "Isle of Tango".into(),
+            resolution: size.into(),
+            ..default()
+        }),
+        exit_condition: if windowless { bevy::window::ExitCondition::DontExit } else { bevy::window::ExitCondition::OnAllClosed },
+        ..default()
+    });
+    if windowless {
+        // No display server: a paced loop ticks the app and cameras draw to an image.
+        plugins = plugins
+            .disable::<bevy::winit::WinitPlugin>()
+            .set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
+            .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
+    }
+    let focus = Vec2::new(play.game.rover.pos.x, play.game.rover.pos.z);
+    let rig = Rig {
+        yaw: play.game.rover.heading(),
+        pitch: 0.3,
+        dist: 2.5,
+        orbit: Vec2::ZERO,
+        focus: play.game.rover.pos,
+        free_eye: play.game.rover.pos + Vec3::new(0.0, 3.0, 6.0),
+        free_yaw: 0.0,
+        free_pitch: -0.3,
+    };
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb(0.7, 0.8, 0.9)))
+        .insert_resource(bevy_egui::EguiGlobalSettings { auto_create_primary_context: false, ..default() })
+        .add_plugins(plugins)
+        .add_plugins(EguiPlugin::default())
+        // New letters are drawn into the font sheet in the same frame as the
+        // words that need them; unordered, that frame shows blanks instead.
+        .configure_sets(PostUpdate, bevy_egui::EguiPostUpdateSet::PostProcessOutput.before(bevy::asset::AssetEventSystems))
+        .insert_resource(Island(world))
+        .insert_resource(play)
+        .insert_resource(rig)
+        .insert_resource(terrain::Focus(focus))
+        .insert_resource(harness::Target { windowless, size })
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup))
+        .add_systems(
+            Update,
+            (hands, harness::drive, simulate, rover_view::sync, camera_rig, terrain::follow, scene::light, harness::capture, leave).chain(),
+        )
+        .add_systems(EguiPrimaryContextPass, hud::draw);
+    if windowless {
+        app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(std::time::Duration::from_secs_f64(1.0 / 60.0)));
+        harness::install(&mut app, size);
+    }
+    app.insert_resource(harness::Session::new(launch));
+    if let AppExit::Error(code) = app.run()
+        && windowless
+    {
+        std::process::exit(i32::from(code.get()));
+    }
+}
+
+fn save_file() -> Option<PathBuf> {
+    let dir = std::env::var_os("TANGO_SAVE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".isle-of-tango").join("tango2")))?;
+    Some(dir.join("save.json"))
+}
+
+fn setup_camera(mut commands: Commands, target: Res<harness::Target>) {
+    commands.spawn((
+        Camera3d::default(),
+        harness::camera_target(target.windowless),
+        MainCam,
+        bevy_egui::PrimaryEguiContext,
+        Projection::Perspective(PerspectiveProjection { fov: 1.05, near: 0.05, far: 30000.0, ..default() }),
+        Transform::from_xyz(0.0, 100.0, 0.0),
+        scene::fog(),
+    ));
+}
+
+/// The player's hands on the keyboard and mouse.
+fn hands(
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    time: Res<Time>,
+    target: Res<harness::Target>,
+    mut play: ResMut<Play>,
+    mut rig: ResMut<Rig>,
+) {
+    if target.windowless {
+        return;
+    }
+    let dt = time.delta_secs();
+    let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
+    let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
+    if keys.just_pressed(KeyCode::Escape) {
+        play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
+        play.paused = play.panel == Panel::Menu;
+    }
+    if keys.just_pressed(KeyCode::KeyP) {
+        play.paused = !play.paused;
+    }
+    if keys.just_pressed(KeyCode::KeyM) {
+        play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
+    }
+    if keys.just_pressed(KeyCode::KeyL) {
+        play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
+    }
+    if keys.just_pressed(KeyCode::KeyV) {
+        play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+    }
+    if keys.just_pressed(KeyCode::KeyC) {
+        play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { CamMode::Free };
+        if play.cam == CamMode::Free {
+            let back = Quat::from_rotation_y(-rig.yaw) * Vec3::new(0.0, 1.2, 3.5);
+            rig.free_eye = play.game.rover.pos + back;
+            rig.free_yaw = rig.yaw;
+            rig.free_pitch = -0.25;
+        }
+    }
+    if keys.just_pressed(KeyCode::F6) {
+        play.save();
+    }
+    if keys.just_pressed(KeyCode::F9) {
+        play.load();
+    }
+    let looking = mouse.pressed(MouseButton::Right);
+    if play.cam == CamMode::Free {
+        if looking {
+            rig.free_yaw += motion.delta.x * 0.004;
+            rig.free_pitch = (rig.free_pitch - motion.delta.y * 0.004).clamp(-1.5, 1.5);
+        }
+        let speed = if keys.pressed(KeyCode::ShiftLeft) { 60.0 } else { 8.0 };
+        let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
+        let step = turn * Vec3::new(axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)), 0.0, -axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)))
+            + Vec3::Y * axis(keys.pressed(KeyCode::Space), keys.pressed(KeyCode::ControlLeft));
+        rig.free_eye += step * speed * dt;
+        play.held = Controls::default();
+        return;
+    }
+    if looking {
+        rig.orbit.x += motion.delta.x * 0.005;
+        rig.orbit.y = (rig.orbit.y + motion.delta.y * 0.004).clamp(-0.25, 1.1);
+    }
+    rig.dist = (rig.dist * (1.0 - scroll.delta.y * 0.1)).clamp(1.2, 14.0);
+    play.held = Controls {
+        throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
+        steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
+        handbrake: keys.pressed(KeyCode::Space),
+        right: keys.pressed(KeyCode::KeyR),
+    };
+    // Recovery is a deliberate, held request.
+    if keys.pressed(KeyCode::Backspace) && !play.paused {
+        play.recover_hold += dt;
+        if play.recover_hold > 1.5 {
+            play.recover_hold = 0.0;
+            play.game.recover();
+        }
+    } else {
+        play.recover_hold = 0.0;
+    }
+}
+
+fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
+    let dt = play.fixed_dt.unwrap_or(time.delta_secs());
+    play.age += dt;
+    if let Some((_, left)) = &mut play.banner {
+        *left -= dt;
+        if *left <= 0.0 {
+            play.banner = None;
+        }
+    }
+    if play.paused || play.waiting {
+        return;
+    }
+    for _ in 0..play.rate {
+        let play = &mut *play;
+        let input = match &mut play.driver {
+            Some(driver) => driver.controls(&play.game.rover),
+            None => play.held,
+        };
+        if play.driver.as_ref().is_some_and(|d| d.arrived()) {
+            play.driver = None;
+        }
+        play.game.tick(&input, dt);
+    }
+    let events: Vec<Event> = play.game.events.drain(..).collect();
+    for event in events {
+        match event {
+            Event::Found(i) => {
+                let name = play.game.world.places[i].name;
+                play.say(format!("LOGGED  \u{00b7}  {name}"));
+            }
+            Event::Flooded => play.say("WATER IN THE ELECTRICS  \u{00b7}  hold BACKSPACE to call for recovery"),
+            Event::Recovered => play.say("CARRIED BACK TO DRY GROUND  \u{00b7}  half an hour gone"),
+            Event::ChargerOn => play.say("CHARGING"),
+            Event::ChargerOff | Event::Knock(_) => {}
+        }
+    }
+}
+
+fn wrap(a: f32) -> f32 {
+    (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+}
+
+/// Places the camera for whichever way the player is looking at the world.
+fn camera_rig(
+    time: Res<Time>,
+    play: Res<Play>,
+    mut rig: ResMut<Rig>,
+    mut focus: ResMut<terrain::Focus>,
+    mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
+) {
+    let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
+    let rover = &play.game.rover;
+    let world = &play.game.world;
+    let mut fov = 1.05;
+    // Keep the rig following even when another view is showing.
+    let moving = rover.vel.length() > 0.8;
+    let ease = 1.0 - (-3.2 * dt).exp();
+    rig.yaw += wrap(rover.heading() - rig.yaw) * ease;
+    if moving && rig.orbit.x.abs() > 0.001 {
+        rig.orbit.x *= 1.0 - (1.0 - (-0.7 * dt).exp());
+    }
+    let want = rover.pos + Vec3::Y * 0.28;
+    let snap = 1.0 - (-14.0 * dt).exp();
+    rig.focus = if rig.focus.distance(want) > 5.0 { want } else { rig.focus.lerp(want, snap) };
+
+    let (eye, look) = if let Some(shot) = play.shot {
+        fov = shot.fov;
+        focus.0 = Vec2::new(shot.target.x, shot.target.z);
+        (shot.eye, shot.target)
+    } else {
+        match play.cam {
+            CamMode::Chase => {
+                let yaw = rig.yaw + rig.orbit.x;
+                let pitch = (rig.pitch + rig.orbit.y).clamp(0.05, 1.45);
+                let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+                let mut eye = rig.focus + back * (rig.dist * pitch.cos()) + Vec3::Y * (rig.dist * pitch.sin());
+                // Never under the ground.
+                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
+                focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
+                // Look a little past the rover so the way ahead is in frame.
+                (eye, rig.focus - back * 0.9 + Vec3::Y * 0.1)
+            }
+            CamMode::Mount => {
+                fov = 1.35;
+                let eye = rover.pos + rover.rot * Vec3::new(0.0, 0.33, -0.2);
+                focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
+                cam.0.translation = eye;
+                cam.0.rotation = rover.rot * Quat::from_rotation_x(-0.12);
+                set_fov(&mut cam.1, fov);
+                return;
+            }
+            CamMode::Free => {
+                let mut eye = rig.free_eye;
+                eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.2);
+                rig.free_eye = eye;
+                focus.0 = Vec2::new(eye.x, eye.z);
+                let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
+                (eye, eye + turn * Vec3::NEG_Z)
+            }
+        }
+    };
+    *cam.0 = Transform::from_translation(eye).looking_at(look, Vec3::Y);
+    set_fov(&mut cam.1, fov);
+}
+
+fn set_fov(projection: &mut Projection, fov: f32) {
+    if let Projection::Perspective(lens) = projection
+        && lens.fov != fov
+    {
+        lens.fov = fov;
+    }
+}
+
+fn leave(mut play: ResMut<Play>, mut exit: MessageWriter<AppExit>) {
+    if play.quit {
+        play.save();
+        exit.write(AppExit::Success);
+    }
+}

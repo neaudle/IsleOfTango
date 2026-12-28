@@ -1,0 +1,876 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The ground everybody shares. One `World` answers, for any point, how high
+//! the ground is, what it is made of and what stands on it. The renderer, the
+//! map and the rover physics all ask the same questions here, so what the
+//! player sees and what the wheels feel cannot drift apart.
+
+use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
+use glam::{Vec2, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// World extent in metres. X runs east, Z runs south, Y is up.
+pub const WORLD_W: f32 = 8192.0;
+pub const WORLD_D: f32 = 4096.0;
+const CELL: f32 = 8.0;
+const GW: usize = (WORLD_W / CELL) as usize + 1;
+const GD: usize = (WORLD_D / CELL) as usize + 1;
+const HASH_CELL: f32 = 32.0;
+const HW: usize = (WORLD_W / HASH_CELL) as usize;
+const HD: usize = (WORLD_D / HASH_CELL) as usize;
+/// How far beyond its edge a road still shapes the ground (cut and fill).
+const SHOULDER: f32 = 5.0;
+/// The widest a cut or fill bank may spread from the road's edge.
+const BANK: f32 = 32.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Surface {
+    Asphalt,
+    Gravel,
+    Dirt,
+    Grass,
+    Mud,
+    Sand,
+    Rock,
+    Snow,
+    /// Bed of the sea or a lake.
+    Water,
+}
+
+impl Surface {
+    /// Peak friction coefficient between a rubber tyre and this ground.
+    pub fn grip(self) -> f32 {
+        match self {
+            Surface::Asphalt => 0.95,
+            Surface::Gravel => 0.68,
+            Surface::Dirt => 0.62,
+            Surface::Grass => 0.55,
+            Surface::Mud => 0.32,
+            Surface::Sand => 0.48,
+            Surface::Rock => 0.80,
+            Surface::Snow => 0.24,
+            Surface::Water => 0.35,
+        }
+    }
+    /// Rolling resistance coefficient.
+    pub fn rolling(self) -> f32 {
+        match self {
+            Surface::Asphalt => 0.015,
+            Surface::Gravel => 0.04,
+            Surface::Dirt => 0.05,
+            Surface::Grass => 0.08,
+            Surface::Mud => 0.14,
+            Surface::Sand => 0.16,
+            Surface::Rock => 0.03,
+            Surface::Snow => 0.12,
+            Surface::Water => 0.2,
+        }
+    }
+    /// How far a wheel sinks before it finds something firm, metres.
+    pub fn sink(self) -> f32 {
+        match self {
+            Surface::Mud => 0.07,
+            Surface::Sand => 0.035,
+            Surface::Snow => 0.06,
+            Surface::Grass => 0.012,
+            Surface::Water => 0.03,
+            _ => 0.0,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Surface::Asphalt => "ASPHALT",
+            Surface::Gravel => "GRAVEL",
+            Surface::Dirt => "DIRT",
+            Surface::Grass => "TUNDRA",
+            Surface::Mud => "MUD",
+            Surface::Sand => "SAND",
+            Surface::Rock => "ROCK",
+            Surface::Snow => "SNOW",
+            Surface::Water => "WATER",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Ground {
+    /// Top of the ground: what you see.
+    pub height: f32,
+    /// Where a wheel finds firm support (below the top on soft ground).
+    pub hard: f32,
+    pub surface: Surface,
+    /// Water surface height here, if this point is under water.
+    pub water: Option<f32>,
+    /// What the ground would be without a road, and how much of the road
+    /// shows through here (0 at the ragged edge, 1 on the carriageway).
+    pub beside: Surface,
+    pub paved: f32,
+}
+
+pub struct Road {
+    pub name: &'static str,
+    pub kind: Surface,
+    pub half_width: f32,
+    /// Centreline, about 4 m apart: x, road height, z.
+    pub pts: Vec<Vec3>,
+}
+
+/// How a road is described before it is laid on the ground.
+pub struct RoadPlan {
+    pub name: &'static str,
+    pub kind: Surface,
+    pub half_width: f32,
+    /// Steepest allowed grade along the road (rise over run).
+    pub max_grade: f32,
+    pub through: Vec<(f32, f32)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PlaceKind {
+    Depot,
+    Village,
+    Lookout,
+    Shore,
+    Ruin,
+    Summit,
+    Water,
+}
+
+pub struct Place {
+    pub name: &'static str,
+    pub kind: PlaceKind,
+    pub pos: Vec2,
+    /// Coming this close logs the place.
+    pub radius: f32,
+    /// What the logbook says once the rover has been there.
+    pub note: &'static str,
+    /// Batteries charge here.
+    pub charger: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Look {
+    House,
+    Shed,
+    Depot,
+    Mast,
+    Crate,
+    Pier,
+    Bunker,
+    Cairn,
+    Charger,
+}
+
+/// A solid box standing on the ground: a house, a shed, a crate.
+#[derive(Clone, Copy, Debug)]
+pub struct Obstacle {
+    pub look: Look,
+    pub centre: Vec3,
+    pub half: Vec3,
+    pub yaw: f32,
+    /// Which paint, out of the village's handful.
+    pub tint: u8,
+}
+
+impl Obstacle {
+    pub fn to_local(&self, p: Vec3) -> Vec3 {
+        let d = p - self.centre;
+        let (s, c) = self.yaw.sin_cos();
+        Vec3::new(c * d.x - s * d.z, d.y, s * d.x + c * d.z)
+    }
+    pub fn dir_to_world(&self, v: Vec3) -> Vec3 {
+        let (s, c) = self.yaw.sin_cos();
+        Vec3::new(c * v.x + s * v.z, v.y, -s * v.x + c * v.z)
+    }
+}
+
+pub struct Lake {
+    pub centre: Vec2,
+    pub radius: f32,
+    pub level: f32,
+}
+
+/// One rounded landform added to the island: a lowland lobe, a peak, a bay.
+#[derive(Clone, Copy)]
+pub struct Bump {
+    pub x: f32,
+    pub z: f32,
+    pub r: f32,
+    pub h: f32,
+    /// 0 = broad dome, 1 = cone with concave flanks.
+    pub cone: f32,
+}
+
+pub struct Layout {
+    pub bumps: Vec<Bump>,
+    pub lakes: Vec<Lake>,
+    pub roads: Vec<RoadPlan>,
+    pub places: Vec<Place>,
+    /// Flat pads to level under settlements: centre, radius.
+    pub pads: Vec<(Vec2, f32)>,
+}
+
+struct RoadHit {
+    /// Distance from the centreline.
+    d: f32,
+    /// Signed offset to the right of the road's direction.
+    lateral: f32,
+    h: f32,
+    road: usize,
+}
+
+pub struct World {
+    pub seed: u32,
+    base: Vec<f32>,
+    slope: Vec<f32>,
+    pub roads: Vec<Road>,
+    road_hash: Vec<Vec<(u16, u16)>>,
+    pub places: Vec<Place>,
+    pub obstacles: Vec<Obstacle>,
+    obstacle_hash: Vec<Vec<u16>>,
+    pub lakes: Vec<Lake>,
+    /// Settled ground that is kept drained: centre, radius.
+    dry: Vec<(Vec2, f32)>,
+    /// A test bench: one endless tilted plane of one surface.
+    bench: Option<(Surface, f32, f32)>,
+}
+
+fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
+    let d = ((x - b.x).powi(2) + (z - b.z).powi(2)).sqrt() / b.r;
+    if d >= 1.0 {
+        return 0.0;
+    }
+    let dome = (1.0 - d * d).powi(2);
+    let cone = (1.0 - d).powf(1.7);
+    b.h * mix(dome, cone, b.cone)
+}
+
+fn raw_height(layout: &Layout, seed: u32, x: f32, z: f32) -> f32 {
+    // Warp the plan so coasts and ridges wander instead of following circles.
+    let wx = x + 110.0 * fbm(x / 520.0, z / 520.0, 3, seed ^ 11);
+    let wz = z + 110.0 * fbm(x / 520.0 + 40.0, z / 520.0 - 17.0, 3, seed ^ 12);
+    let wx = wx + 34.0 * fbm(x / 170.0, z / 170.0, 3, seed ^ 13);
+    let wz = wz + 34.0 * fbm(x / 170.0 - 9.0, z / 170.0 + 31.0, 3, seed ^ 14);
+    let mut e = -38.0;
+    for b in &layout.bumps {
+        e += bump_height(b, wx, wz);
+    }
+    let land = smoothstep(-4.0, 22.0, e);
+    let high = e.max(0.0);
+    e += (ridged(x / 420.0, z / 420.0, 5, seed ^ 21) - 0.5) * (14.0 + 0.42 * high) * land;
+    e += fbm(x / 150.0, z / 150.0, 4, seed ^ 22) * 7.0 * land;
+    // A gentle shelf at the shore: beaches you can drive onto, shallows beyond.
+    if e < 9.0 {
+        let t = smoothstep(-14.0, 9.0, e);
+        e *= mix(0.55, 1.0, t * t);
+    }
+    e
+}
+
+impl World {
+    pub fn new(seed: u32) -> World {
+        Self::build(seed, crate::island::layout())
+    }
+
+    pub fn build(seed: u32, layout: Layout) -> World {
+        let mut base = vec![0.0f32; GW * GD];
+        for iz in 0..GD {
+            for ix in 0..GW {
+                base[iz * GW + ix] = raw_height(&layout, seed, ix as f32 * CELL, iz as f32 * CELL);
+            }
+        }
+        // Level a pad under each settlement so buildings have somewhere to stand.
+        for &(c, r) in &layout.pads {
+            let centre_h = sample_grid(&base, c.x, c.y).max(2.5);
+            let (x0, x1) = (((c.x - r) / CELL) as usize, ((c.x + r) / CELL) as usize + 1);
+            let (z0, z1) = (((c.y - r) / CELL) as usize, ((c.y + r) / CELL) as usize + 1);
+            for iz in z0..=z1.min(GD - 1) {
+                for ix in x0..=x1.min(GW - 1) {
+                    let d = Vec2::new(ix as f32 * CELL, iz as f32 * CELL).distance(c);
+                    let t = 1.0 - smoothstep(r * 0.45, r, d);
+                    let h = &mut base[iz * GW + ix];
+                    // Keep a little fall across the pad so it still drains.
+                    *h = mix(*h, centre_h + (*h - centre_h) * 0.18, t);
+                }
+            }
+        }
+        // Each lake digs its own bowl: the water stands just under the lowest
+        // point of the rim, and `level` arrives as the depth at the middle.
+        let mut lakes = layout.lakes;
+        for lake in &mut lakes {
+            let (c, r) = (lake.centre, lake.radius);
+            let mut rim = f32::MAX;
+            for k in 0..96 {
+                let a = k as f32 / 96.0 * std::f32::consts::TAU;
+                rim = rim.min(sample_grid(&base, c.x + a.cos() * r, c.y + a.sin() * r));
+            }
+            let (level, depth) = (rim - 0.6, lake.level);
+            let (x0, x1) = (((c.x - r) / CELL) as usize, ((c.x + r) / CELL) as usize + 1);
+            let (z0, z1) = (((c.y - r) / CELL) as usize, ((c.y + r) / CELL) as usize + 1);
+            for iz in z0..=z1.min(GD - 1) {
+                for ix in x0..=x1.min(GW - 1) {
+                    let d = Vec2::new(ix as f32 * CELL, iz as f32 * CELL).distance(c) / r;
+                    if d >= 1.0 {
+                        continue;
+                    }
+                    let floor = level - depth * (1.0 - d * d);
+                    let h = &mut base[iz * GW + ix];
+                    *h = mix(floor, *h, smoothstep(0.45, 1.0, d));
+                }
+            }
+            lake.level = level;
+        }
+        let mut world = World {
+            seed,
+            slope: vec![0.0; GW * GD],
+            base,
+            roads: Vec::new(),
+            road_hash: vec![Vec::new(); HW * HD],
+            places: layout.places,
+            obstacles: Vec::new(),
+            obstacle_hash: vec![Vec::new(); HW * HD],
+            lakes,
+            dry: layout.pads.clone(),
+            bench: None,
+        };
+        for iz in 1..GD - 1 {
+            for ix in 1..GW - 1 {
+                let dx = world.base[iz * GW + ix + 1] - world.base[iz * GW + ix - 1];
+                let dz = world.base[(iz + 1) * GW + ix] - world.base[(iz - 1) * GW + ix];
+                world.slope[iz * GW + ix] = (dx * dx + dz * dz).sqrt() / (2.0 * CELL);
+            }
+        }
+        // Roads are laid one at a time so a later road meets an earlier one
+        // at the height it was actually built.
+        for plan in layout.roads {
+            world.lay_road(plan);
+        }
+        for o in crate::island::furnish(&world) {
+            world.add_obstacle(o);
+        }
+        world
+    }
+
+    /// A featureless plane of one surface, rising `grade_x` per metre east
+    /// and `grade_z` per metre south, for trying one thing at a time.
+    pub fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> World {
+        World {
+            seed: 0,
+            base: Vec::new(),
+            slope: Vec::new(),
+            roads: Vec::new(),
+            road_hash: vec![Vec::new(); HW * HD],
+            places: Vec::new(),
+            obstacles: Vec::new(),
+            obstacle_hash: vec![Vec::new(); HW * HD],
+            lakes: Vec::new(),
+            dry: Vec::new(),
+            bench: Some((surface, grade_x, grade_z)),
+        }
+    }
+
+    fn base_at(&self, x: f32, z: f32) -> f32 {
+        sample_grid(&self.base, x, z)
+    }
+
+    pub fn slope_at(&self, x: f32, z: f32) -> f32 {
+        let gx = (x / CELL).clamp(0.0, (GW - 2) as f32);
+        let gz = (z / CELL).clamp(0.0, (GD - 2) as f32);
+        let (ix, iz) = (gx as usize, gz as usize);
+        let (fx, fz) = (gx - ix as f32, gz - iz as f32);
+        let s = |i: usize, j: usize| self.slope[j * GW + i];
+        mix(
+            mix(s(ix, iz), s(ix + 1, iz), fx),
+            mix(s(ix, iz + 1), s(ix + 1, iz + 1), fx),
+            fz,
+        )
+    }
+
+    fn lay_road(&mut self, plan: RoadPlan) {
+        // Catmull-Rom through the plan's points, then resample every 4 m.
+        let c = &plan.through;
+        let mut dense: Vec<Vec2> = Vec::new();
+        for i in 0..c.len() - 1 {
+            let p0 = Vec2::from(c[i.saturating_sub(1)]);
+            let p1 = Vec2::from(c[i]);
+            let p2 = Vec2::from(c[i + 1]);
+            let p3 = Vec2::from(c[(i + 2).min(c.len() - 1)]);
+            let steps = (p1.distance(p2) / 2.0).ceil().max(1.0) as usize;
+            for s in 0..steps {
+                let t = s as f32 / steps as f32;
+                let (t2, t3) = (t * t, t * t * t);
+                dense.push(
+                    0.5 * ((2.0 * p1)
+                        + (-p0 + p2) * t
+                        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3),
+                );
+            }
+        }
+        dense.push(Vec2::from(c[c.len() - 1]));
+        let mut flat = vec![dense[0]];
+        let mut carry = 0.0;
+        for w in dense.windows(2) {
+            let len = w[0].distance(w[1]);
+            let mut at = 4.0 - carry;
+            while at <= len {
+                flat.push(w[0].lerp(w[1], at / len));
+                at += 4.0;
+            }
+            carry = (carry + len) % 4.0;
+        }
+        if flat.last().unwrap().distance(*dense.last().unwrap()) > 1.0 {
+            flat.push(*dense.last().unwrap());
+        }
+        // Follow the ground, never below the tide, then ease the grades.
+        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).0.max(1.2)).collect();
+        // Where this road crosses or joins one already built, it takes that
+        // road's height exactly, so the crossing is flush.
+        let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).2.is_some()).collect();
+        let mut h = ground.clone();
+        let n = h.len();
+        pinned[0] = true;
+        let window = if plan.kind == Surface::Dirt { 2 } else { 5 };
+        for _ in 0..3 {
+            let prev = h.clone();
+            for i in 1..n - 1 {
+                if pinned[i] {
+                    continue;
+                }
+                let (a, b) = (i.saturating_sub(window), (i + window).min(n - 1));
+                h[i] = prev[a..=b].iter().sum::<f32>() / (b - a + 1) as f32;
+            }
+        }
+        for _ in 0..4 {
+            for i in 1..n {
+                if pinned[i] {
+                    continue;
+                }
+                let ds = flat[i].distance(flat[i - 1]);
+                h[i] = h[i].clamp(h[i - 1] - plan.max_grade * ds, h[i - 1] + plan.max_grade * ds);
+            }
+            for i in (0..n - 1).rev() {
+                if pinned[i] {
+                    continue;
+                }
+                let ds = flat[i].distance(flat[i + 1]);
+                h[i] = h[i].clamp(h[i + 1] - plan.max_grade * ds, h[i + 1] + plan.max_grade * ds);
+            }
+        }
+        let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
+        let road = self.roads.len() as u16;
+        let reach = plan.half_width + BANK;
+        for (i, w) in pts.windows(2).enumerate() {
+            let (x0, x1) = (w[0].x.min(w[1].x) - reach, w[0].x.max(w[1].x) + reach);
+            let (z0, z1) = (w[0].z.min(w[1].z) - reach, w[0].z.max(w[1].z) + reach);
+            for cz in (z0 / HASH_CELL) as usize..=((z1 / HASH_CELL) as usize).min(HD - 1) {
+                for cx in (x0 / HASH_CELL) as usize..=((x1 / HASH_CELL) as usize).min(HW - 1) {
+                    self.road_hash[cz * HW + cx].push((road, i as u16));
+                }
+            }
+        }
+        self.roads.push(Road {
+            name: plan.name,
+            kind: plan.kind,
+            half_width: plan.half_width,
+            pts,
+        });
+    }
+
+    pub fn add_obstacle(&mut self, o: Obstacle) {
+        let id = self.obstacles.len() as u16;
+        let r = o.half.x.hypot(o.half.z) + 1.0;
+        for cz in ((o.centre.z - r) / HASH_CELL) as usize..=((o.centre.z + r) / HASH_CELL) as usize {
+            for cx in ((o.centre.x - r) / HASH_CELL) as usize..=((o.centre.x + r) / HASH_CELL) as usize {
+                if cx < HW && cz < HD {
+                    self.obstacle_hash[cz * HW + cx].push(id);
+                }
+            }
+        }
+        self.obstacles.push(o);
+    }
+
+    /// Obstacles that might touch a point near `(x, z)`.
+    pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
+        let cx = ((x / HASH_CELL) as usize).min(HW - 1);
+        let cz = ((z / HASH_CELL) as usize).min(HD - 1);
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize])
+    }
+
+    fn road_hits(&self, x: f32, z: f32, out: &mut [Option<RoadHit>; 3]) {
+        if !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
+            return;
+        }
+        let cell = &self.road_hash[(z / HASH_CELL) as usize * HW + (x / HASH_CELL) as usize];
+        let p = Vec2::new(x, z);
+        for &(r, s) in cell {
+            let road = &self.roads[r as usize];
+            let (a, b) = (road.pts[s as usize], road.pts[s as usize + 1]);
+            let (a2, b2) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
+            let ab = b2 - a2;
+            let t = ((p - a2).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+            let near = a2 + ab * t;
+            let d = p.distance(near);
+            if d > road.half_width + BANK {
+                continue;
+            }
+            let hit = RoadHit {
+                d,
+                lateral: ab.perp_dot(p - a2) / ab.length(),
+                h: mix(a.y, b.y, t),
+                road: r as usize,
+            };
+            // One best hit per road, up to three roads at a junction.
+            let slot = out
+                .iter()
+                .position(|o| o.as_ref().is_some_and(|o| o.road == hit.road))
+                .or_else(|| out.iter().position(|o| o.is_none()));
+            if let Some(slot) = slot
+                && out[slot].as_ref().is_none_or(|o| hit.d < o.d)
+            {
+                out[slot] = Some(hit);
+            }
+        }
+    }
+
+    /// Height before fine detail, how strongly a road shapes this point
+    /// (0..1), and the road under it if any: (road index, lateral offset).
+    fn core(&self, x: f32, z: f32) -> (f32, f32, Option<(usize, f32)>) {
+        let b = self.base_at(x, z);
+        let mut hits = [None, None, None];
+        self.road_hits(x, z, &mut hits);
+        let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
+        let mut on: Option<(usize, f32, f32)> = None;
+        for hit in hits.iter().flatten() {
+            let hw = self.roads[hit.road].half_width;
+            // Deep cuts and high fills get long banks, never walls.
+            let shoulder = ((b - hit.h).abs() * 1.8).clamp(SHOULDER, BANK);
+            let t = 1.0 - smoothstep(hw, hw + shoulder, hit.d);
+            let w = t * t + 1e-4;
+            wsum += w;
+            hsum += hit.h * w;
+            blend = blend.max(t);
+            // The better-surfaced road wins where two overlap.
+            if hit.d <= hw && on.is_none_or(|(r, _, _)| self.roads[hit.road].kind.grip() > self.roads[r].kind.grip()) {
+                on = Some((hit.road, hit.lateral, hit.d));
+            }
+        }
+        if wsum == 0.0 {
+            return (b, 0.0, None);
+        }
+        (mix(b, hsum / wsum, blend), blend, on.map(|(r, l, _)| (r, l)))
+    }
+
+    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+        let p = Vec2::new(x, z);
+        for l in &self.lakes {
+            if l.centre.distance(p) < l.radius {
+                return l.level;
+            }
+        }
+        0.0
+    }
+
+    fn classify(&self, x: f32, z: f32, h: f32, blend: f32, road: Option<(usize, f32)>) -> Surface {
+        if let Some((r, _)) = road {
+            return self.roads[r].kind;
+        }
+        let level = self.water_level(x, z);
+        if h < level - 0.12 {
+            return Surface::Water;
+        }
+        let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
+        let slope = self.slope_at(x, z);
+        if level == 0.0 && h < 2.3 + n * 0.9 {
+            return Surface::Sand;
+        }
+        if slope > 0.78 + n * 0.14 {
+            return Surface::Rock;
+        }
+        if h > 395.0 + n * 30.0 - slope * 40.0 {
+            return Surface::Snow;
+        }
+        // Road shoulders are drained; the bogs start beyond them.
+        if blend == 0.0 && slope < 0.12 && h > 2.5 && h < 170.0 && fbm(x / 70.0, z / 70.0, 3, self.seed ^ 32) > 0.34 && !self.dry.iter().any(|(c, r)| c.distance(Vec2::new(x, z)) < *r) {
+            return Surface::Mud;
+        }
+        Surface::Grass
+    }
+
+    /// Small-scale relief: tussocks, stones, potholes and ruts.
+    fn detail(&self, x: f32, z: f32, blend: f32, road: Option<(usize, f32)>) -> f32 {
+        let s = self.seed;
+        let mut d = 0.0;
+        if blend < 1.0 {
+            let slope = self.slope_at(x, z);
+            let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
+            let wild = noise(x / 1.4, z / 1.4, s ^ 41) * rough + noise(x / 4.7, z / 4.7, s ^ 42) * rough * 1.8;
+            d += wild * (1.0 - blend);
+        }
+        if let Some((r, lateral)) = road {
+            let road = &self.roads[r];
+            // Fade the road's own texture in from its edge.
+            let edge = smoothstep(road.half_width, road.half_width - 0.5, lateral.abs());
+            let wear = fbm(x / 17.0, z / 17.0, 2, s ^ 43);
+            d += edge
+                * match road.kind {
+                    // Worn asphalt: mostly smooth, with the odd settled patch.
+                    Surface::Asphalt => {
+                        noise(x / 0.9, z / 0.9, s ^ 44) * 0.004 - smoothstep(0.32, 0.5, wear) * 0.025 * (0.5 + 0.5 * noise(x / 1.1, z / 1.1, s ^ 45))
+                    }
+                    // Gravel: washboard and potholes where it is most worn.
+                    Surface::Gravel => {
+                        let pot = smoothstep(0.55, 0.8, noise(x / 1.3, z / 1.3, s ^ 46)) * smoothstep(0.05, 0.3, wear);
+                        noise(x / 0.45, z / 0.45, s ^ 47) * 0.012 - pot * 0.07
+                    }
+                    // A dirt track: two ruts and a crown between them.
+                    _ => {
+                        let rut = (1.0 - smoothstep(0.1, 0.34, (lateral.abs() - 0.62).abs())) * (0.045 + 0.045 * smoothstep(-0.2, 0.4, wear));
+                        noise(x / 0.7, z / 0.7, s ^ 48) * 0.02 - rut
+                    }
+                };
+        }
+        d
+    }
+
+    /// Everything about the ground at a point.
+    pub fn ground(&self, x: f32, z: f32) -> Ground {
+        if let Some((surface, gx, gz)) = self.bench {
+            let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
+            return Ground { height, hard: height - surface.sink(), surface, water: None, beside: surface, paved: 1.0 };
+        }
+        let (h, blend, road) = self.core(x, z);
+        let surface = self.classify(x, z, h, blend, road);
+        let height = h + self.detail(x, z, blend, road);
+        let level = self.water_level(x, z);
+        let (beside, paved) = match road {
+            Some((r, lateral)) => {
+                let hw = self.roads[r].half_width;
+                // The edge frays: grass and grit creep in over the last half metre.
+                let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
+                (self.classify(x, z, h, blend, None), smoothstep(hw + fray, hw - 0.55 + fray, lateral.abs()))
+            }
+            None => (surface, 1.0),
+        };
+        Ground {
+            height,
+            hard: height - surface.sink(),
+            surface,
+            water: (height < level).then_some(level),
+            beside,
+            paved,
+        }
+    }
+
+    pub fn height(&self, x: f32, z: f32) -> f32 {
+        if self.bench.is_some() {
+            return self.ground(x, z).height;
+        }
+        let (h, blend, road) = self.core(x, z);
+        h + self.detail(x, z, blend, road)
+    }
+
+    /// Upward normal of the ground at a point.
+    pub fn normal(&self, x: f32, z: f32) -> Vec3 {
+        let e = 0.07;
+        let h = self.height(x, z);
+        Vec3::new(h - self.height(x + e, z), e, h - self.height(x, z + e)).normalize()
+    }
+
+    /// Ground colour in sRGB, shared by the terrain mesh and the map.
+    pub fn colour(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
+        let on = self.surface_colour(x, z, g, g.surface);
+        if g.paved >= 1.0 {
+            return on;
+        }
+        let off = self.surface_colour(x, z, g, g.beside);
+        [mix(off[0], on[0], g.paved), mix(off[1], on[1], g.paved), mix(off[2], on[2], g.paved)]
+    }
+
+    fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
+        let s = self.seed;
+        let n1 = noise(x / 37.0, z / 37.0, s ^ 51);
+        let n2 = noise(x / 5.3, z / 5.3, s ^ 52);
+        // Fine grain you only see from the rover's height.
+        let grain = noise(x / 0.55, z / 0.55, s ^ 54);
+        let speck = noise(x / 0.23, z / 0.23, s ^ 55);
+        let c = match surface {
+            Surface::Asphalt => {
+                let patch = smoothstep(0.1, 0.4, fbm(x / 17.0, z / 17.0, 2, s ^ 43));
+                // Old tar seams wander across the worn patches.
+                let seam = 1.0 - smoothstep(0.0, 0.035, noise(x / 3.1, z / 3.1, s ^ 56).abs());
+                let v = 0.2 + 0.07 * patch + 0.02 * n2 + 0.018 * speck - 0.07 * seam * patch;
+                [v, v, v + 0.012]
+            }
+            Surface::Gravel => {
+                let v = 0.07 * speck + 0.04 * grain + 0.03 * n2;
+                [0.5 + v, 0.47 + v, 0.42 + v * 0.8]
+            }
+            Surface::Dirt => {
+                let v = 0.05 * grain + 0.03 * speck + 0.03 * n2;
+                [0.37 + v, 0.29 + v * 0.8, 0.2 + v * 0.5]
+            }
+            Surface::Mud => {
+                // Peaty bog: dark where water stands, sedge green at the tussocks.
+                let pool = smoothstep(-0.1, 0.5, noise(x / 2.3, z / 2.3, s ^ 57));
+                [mix(0.33, 0.2, pool) + 0.03 * grain, mix(0.36, 0.17, pool) + 0.03 * grain, mix(0.19, 0.12, pool)]
+            }
+            Surface::Sand => {
+                let wet = 1.0 - smoothstep(0.2, 1.6, g.height);
+                // A pale line of foam where the water meets the shore.
+                let foam = (1.0 - smoothstep(0.0, 0.22, (g.height - 0.08).abs())) * (0.6 + 0.4 * noise(x / 1.7, z / 1.7, s ^ 58));
+                let v = 0.23 - 0.07 * wet + 0.02 * n2 + 0.03 * speck;
+                [mix(v, 0.9, foam), mix(v - 0.005, 0.93, foam), mix(v + 0.01, 0.93, foam)]
+            }
+            Surface::Rock => {
+                let v = 0.25 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
+                [v + 0.02, v + 0.005, v - 0.01]
+            }
+            Surface::Snow => [0.93, 0.95, 0.97],
+            Surface::Water => [0.13, 0.2, 0.22],
+            Surface::Grass => {
+                // Lush near the shore, gold on the open slopes, scree up high.
+                let gold = smoothstep(40.0, 230.0, g.height + n1 * 60.0);
+                let scree = smoothstep(250.0, 390.0, g.height + n1 * 50.0);
+                let heath = smoothstep(0.15, 0.5, noise(x / 61.0, z / 61.0, s ^ 53));
+                let mut c = [mix(0.3, 0.6, gold), mix(0.42, 0.55, gold), mix(0.19, 0.27, gold)];
+                // Dry, straw-coloured sweeps even down low, where the wind gets in.
+                let straw = smoothstep(0.1, 0.55, fbm(x / 140.0, z / 140.0, 3, s ^ 59)) * (1.0 - gold);
+                c = [mix(c[0], 0.56, straw * 0.7), mix(c[1], 0.53, straw * 0.7), mix(c[2], 0.27, straw * 0.7)];
+                let dark = [0.22, 0.29, 0.17];
+                let grey = [0.41, 0.38, 0.34];
+                for i in 0..3 {
+                    c[i] = mix(c[i], dark[i], heath * 0.55 * (1.0 - gold * 0.5));
+                    c[i] = mix(c[i], grey[i], scree);
+                    c[i] += 0.035 * n2 + 0.03 * grain + 0.02 * speck;
+                }
+                // Tussocks: darker clumps with a lighter, drier crown.
+                let clump = smoothstep(0.25, 0.6, noise(x / 1.4, z / 1.4, s ^ 41));
+                c[0] -= 0.05 * clump;
+                c[1] -= 0.035 * clump;
+                c[2] -= 0.04 * clump;
+                // A scatter of small flowers in the low meadows.
+                let bloom = smoothstep(0.62, 0.7, speck) * smoothstep(0.1, 0.4, noise(x / 19.0, z / 19.0, s ^ 60)) * (1.0 - scree) * (1.0 - gold * 0.7);
+                let petal = if rand01((x * 3.0) as i32, (z * 3.0) as i32, s ^ 62) > 0.5 { [0.93, 0.9, 0.82] } else { [0.78, 0.5, 0.72] };
+                for i in 0..3 {
+                    c[i] = mix(c[i], petal[i], bloom * 0.8);
+                }
+                c
+            }
+        };
+        c
+    }
+
+    /// The first place within reach of a point, if any.
+    pub fn place_at(&self, p: Vec2) -> Option<usize> {
+        self.places.iter().position(|pl| pl.pos.distance(p) < pl.radius)
+    }
+
+    pub fn place_named(&self, name: &str) -> Option<usize> {
+        let want = name.trim().to_lowercase();
+        self.places.iter().position(|p| p.name.to_lowercase() == want)
+    }
+
+    /// A route along the roads from the road point nearest `from` to the one
+    /// nearest `to`, as a list of points to drive through.
+    pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
+        // Every road point is a node; roads join where their points come close.
+        let mut nodes: Vec<Vec2> = Vec::new();
+        let mut first = Vec::new();
+        // A sensible driver keeps to made roads: a rutted track counts as
+        // much longer than it measures.
+        let mut effort: Vec<f32> = Vec::new();
+        for r in &self.roads {
+            first.push(nodes.len());
+            nodes.extend(r.pts.iter().map(|p| Vec2::new(p.x, p.z)));
+            let cost = match r.kind {
+                Surface::Asphalt => 1.0,
+                Surface::Gravel => 1.15,
+                _ => 3.0,
+            };
+            effort.extend(std::iter::repeat_n(cost, r.pts.len()));
+        }
+        if nodes.is_empty() {
+            return vec![to];
+        }
+        let nearest = |p: Vec2| {
+            (0..nodes.len())
+                .min_by(|&a, &b| nodes[a].distance_squared(p).total_cmp(&nodes[b].distance_squared(p)))
+                .unwrap()
+        };
+        let (start, goal) = (nearest(from), nearest(to));
+        let mut links: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
+        for (ri, r) in self.roads.iter().enumerate() {
+            for i in 0..r.pts.len() - 1 {
+                links[first[ri] + i].push(first[ri] + i + 1);
+                links[first[ri] + i + 1].push(first[ri] + i);
+            }
+            // Join each end, and anything else that runs close, to other roads.
+            for i in 0..r.pts.len() {
+                let a = first[ri] + i;
+                for (rj, other) in self.roads.iter().enumerate().skip(ri + 1) {
+                    let reach = (r.half_width + other.half_width).max(5.0);
+                    for j in 0..other.pts.len() {
+                        let b = first[rj] + j;
+                        if nodes[a].distance(nodes[b]) < reach {
+                            links[a].push(b);
+                            links[b].push(a);
+                        }
+                    }
+                }
+            }
+        }
+        let mut dist = vec![f32::INFINITY; nodes.len()];
+        let mut prev = vec![usize::MAX; nodes.len()];
+        let mut heap = std::collections::BinaryHeap::new();
+        dist[start] = 0.0;
+        heap.push((std::cmp::Reverse(0u32), start));
+        while let Some((std::cmp::Reverse(d), at)) = heap.pop() {
+            if at == goal {
+                break;
+            }
+            if d as f32 / 16.0 > dist[at] + 0.1 {
+                continue;
+            }
+            for &next in &links[at] {
+                let nd = dist[at] + nodes[at].distance(nodes[next]) * effort[at].max(effort[next]);
+                if nd < dist[next] {
+                    dist[next] = nd;
+                    prev[next] = at;
+                    heap.push((std::cmp::Reverse((nd * 16.0) as u32), next));
+                }
+            }
+        }
+        let mut path = vec![to];
+        let mut at = goal;
+        while at != usize::MAX {
+            path.push(nodes[at]);
+            at = prev[at];
+        }
+        path.reverse();
+        path
+    }
+
+    /// A stable 0..1 number for a spot, for scattering things.
+    pub fn scatter(&self, ix: i32, iz: i32, salt: u32) -> f32 {
+        rand01(ix, iz, self.seed ^ salt)
+    }
+}
+
+/// Catmull-Rom sample of a height grid: smooth enough to drive on.
+fn sample_grid(grid: &[f32], x: f32, z: f32) -> f32 {
+    let gx = (x / CELL).clamp(1.0, (GW - 3) as f32);
+    let gz = (z / CELL).clamp(1.0, (GD - 3) as f32);
+    let (ix, iz) = (gx as usize, gz as usize);
+    let (fx, fz) = (gx - ix as f32, gz - iz as f32);
+    let cubic = |p0: f32, p1: f32, p2: f32, p3: f32, t: f32| {
+        p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)))
+    };
+    let row = |j: usize| {
+        let o = j * GW + ix;
+        cubic(grid[o - 1], grid[o], grid[o + 1], grid[o + 2], fx)
+    };
+    cubic(row(iz - 1), row(iz), row(iz + 1), row(iz + 2), fz)
+}

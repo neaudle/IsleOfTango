@@ -1,0 +1,541 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The rover as a physical machine: one rigid body on four sprung, driven
+//! wheels. Each wheel finds the ground under it, pushes on it through a tyre
+//! that can grip, slide or spin, and is turned by its own hub motor fed from
+//! one battery. Nothing here knows about roads or missions: handling comes
+//! out of mass, geometry, the motors and whatever ground is underneath.
+//!
+//! The build is data (`RoverSpec`), so a different chassis, a higher load or
+//! a terrible idea is a different spec, not different code.
+
+use crate::world::{Surface, World};
+use glam::{Mat3, Quat, Vec2, Vec3};
+use serde::{Deserialize, Serialize};
+
+pub const GRAVITY: f32 = 9.81;
+/// Physics step. The game runs four of these per 60 Hz frame.
+pub const STEP: f32 = 1.0 / 240.0;
+
+/// Tyre tread stiffness, N per metre of tread deflection.
+const TREAD_K: f32 = 14_000.0;
+const TREAD_D: f32 = 40.0;
+/// Rolling distance over which the tread forgets a deflection.
+const RELAX: f32 = 0.08;
+const BODY_K: f32 = 30_000.0;
+const BODY_D: f32 = 260.0;
+const WATER_DENSITY: f32 = 1000.0;
+
+#[derive(Clone, Copy, Debug)]
+pub struct WheelSpec {
+    /// Top of the suspension strut, relative to the centre of mass.
+    pub attach: Vec3,
+    pub steers: bool,
+    pub driven: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct RoverSpec {
+    pub mass: f32,
+    /// Half size of the body box: x across, y up, z along.
+    pub body_half: Vec3,
+    /// Centre of the body box relative to the centre of mass. Raise the load
+    /// and this goes down: the mass sits higher in the box.
+    pub body_offset: Vec3,
+    pub wheels: [WheelSpec; 4],
+    pub wheel_radius: f32,
+    pub wheel_inertia: f32,
+    /// Strut length at full droop, from its top to the hub.
+    pub strut: f32,
+    pub travel: f32,
+    pub spring: f32,
+    pub damper: f32,
+    /// Torque of one hub motor at standstill, N m.
+    pub stall_torque: f32,
+    /// Wheel speed at which a motor has no torque left, rad/s.
+    pub free_speed: f32,
+    /// How hard the motors hold back with the throttle released, 0..1.
+    pub drag_brake: f32,
+    pub max_steer: f32,
+    pub battery_wh: f32,
+    /// Fraction of the body's volume that keeps water out.
+    pub sealed: f32,
+}
+
+impl RoverSpec {
+    /// The stock machine: a picnic cooler on an old four-wheel logistics frame.
+    pub fn cooler() -> RoverSpec {
+        let wheel = |x: f32, z: f32, steers: bool| WheelSpec {
+            attach: Vec3::new(x, -0.02, z),
+            steers,
+            driven: true,
+        };
+        RoverSpec {
+            mass: 26.0,
+            body_half: Vec3::new(0.20, 0.18, 0.31),
+            body_offset: Vec3::new(0.0, 0.07, 0.0),
+            wheels: [
+                wheel(-0.25, -0.21, true),
+                wheel(0.25, -0.21, true),
+                wheel(-0.25, 0.21, false),
+                wheel(0.25, 0.21, false),
+            ],
+            wheel_radius: 0.11,
+            wheel_inertia: 0.012,
+            strut: 0.10,
+            travel: 0.08,
+            spring: 2100.0,
+            damper: 105.0,
+            stall_torque: 3.4,
+            free_speed: 68.0,
+            drag_brake: 0.45,
+            max_steer: 0.6,
+            battery_wh: 240.0,
+            sealed: 0.22,
+        }
+    }
+
+    fn inertia(&self) -> Vec3 {
+        // A solid box, a little heavier at the ends for wheels and motors.
+        let (w, h, l) = (self.body_half.x * 2.4, self.body_half.y * 2.0, self.body_half.z * 2.2);
+        let k = self.mass / 12.0;
+        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h))
+    }
+
+    /// Height of the centre of mass above flat ground when parked.
+    pub fn ride_height(&self) -> f32 {
+        let sag = self.mass * GRAVITY / 4.0 / self.spring;
+        -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Controls {
+    /// -1 full reverse .. 1 full forward.
+    pub throttle: f32,
+    /// -1 full left .. 1 full right.
+    pub steer: f32,
+    pub handbrake: bool,
+    /// Push against the ground to roll back onto the wheels.
+    pub right: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Wheel {
+    /// Rad/s, positive rolling forward.
+    pub spin: f32,
+    /// Accumulated rotation, for drawing.
+    pub angle: f32,
+    pub compression: f32,
+    pub steer: f32,
+    /// Normal load, N.
+    pub load: f32,
+    /// How fast the tyre is sliding over the ground, m/s.
+    pub slip: f32,
+    pub grounded: bool,
+    pub surface: Surface,
+    tread: Vec2,
+}
+
+impl Default for Wheel {
+    fn default() -> Self {
+        Wheel {
+            spin: 0.0,
+            angle: 0.0,
+            compression: 0.0,
+            steer: 0.0,
+            load: 0.0,
+            slip: 0.0,
+            grounded: false,
+            surface: Surface::Asphalt,
+            tread: Vec2::ZERO,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Rover {
+    pub spec: RoverSpec,
+    /// Centre of mass.
+    pub pos: Vec3,
+    pub rot: Quat,
+    pub vel: Vec3,
+    pub ang: Vec3,
+    pub wheels: [Wheel; 4],
+    /// Smoothed controls: what the machine is actually doing.
+    pub throttle: f32,
+    pub steer: f32,
+    pub battery_wh: f32,
+    /// Electrical power being drawn right now, W.
+    pub power_w: f32,
+    pub odometer: f32,
+    /// Hardest knock in the last step, m/s into something solid.
+    pub knock: f32,
+    /// The body is touching the ground or a wall.
+    pub scraping: bool,
+    /// Water has reached the electrics.
+    pub flooded: bool,
+}
+
+/// The part of the rover's state worth keeping between sessions.
+#[derive(Serialize, Deserialize)]
+pub struct RoverSave {
+    pub pos: [f32; 3],
+    pub rot: [f32; 4],
+    pub vel: [f32; 3],
+    pub ang: [f32; 3],
+    pub battery_wh: f32,
+    pub odometer: f32,
+    pub flooded: bool,
+}
+
+impl Rover {
+    /// Parked on its wheels at a spot, facing `heading` (clockwise from north).
+    pub fn parked(spec: RoverSpec, world: &World, at: Vec2, heading: f32) -> Rover {
+        let n = world.normal(at.x, at.y);
+        let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
+        let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
+        Rover {
+            battery_wh: spec.battery_wh,
+            spec,
+            pos,
+            rot,
+            vel: Vec3::ZERO,
+            ang: Vec3::ZERO,
+            wheels: [Wheel::default(); 4],
+            throttle: 0.0,
+            steer: 0.0,
+            power_w: 0.0,
+            odometer: 0.0,
+            knock: 0.0,
+            scraping: false,
+            flooded: false,
+        }
+    }
+
+    pub fn forward(&self) -> Vec3 {
+        self.rot * Vec3::NEG_Z
+    }
+    pub fn up(&self) -> Vec3 {
+        self.rot * Vec3::Y
+    }
+    /// Speed along the nose, m/s.
+    pub fn speed(&self) -> f32 {
+        self.vel.dot(self.forward())
+    }
+    /// Clockwise from north, radians.
+    pub fn heading(&self) -> f32 {
+        let f = self.forward();
+        f.x.atan2(-f.z)
+    }
+    pub fn grounded_wheels(&self) -> usize {
+        self.wheels.iter().filter(|w| w.grounded).count()
+    }
+    pub fn charge(&self) -> f32 {
+        (self.battery_wh / self.spec.battery_wh).clamp(0.0, 1.0)
+    }
+    /// On its side or its back.
+    pub fn tipped(&self) -> bool {
+        self.up().y < 0.35
+    }
+    /// World position of a wheel hub, for drawing.
+    pub fn hub(&self, i: usize) -> Vec3 {
+        let s = &self.spec;
+        self.pos + self.rot * (s.wheels[i].attach - Vec3::Y * (s.strut - self.wheels[i].compression))
+    }
+
+    pub fn save(&self) -> RoverSave {
+        RoverSave {
+            pos: self.pos.to_array(),
+            rot: self.rot.to_array(),
+            vel: self.vel.to_array(),
+            ang: self.ang.to_array(),
+            battery_wh: self.battery_wh,
+            odometer: self.odometer,
+            flooded: self.flooded,
+        }
+    }
+
+    pub fn restore(&mut self, s: &RoverSave) {
+        self.pos = Vec3::from(s.pos);
+        self.rot = Quat::from_array(s.rot).normalize();
+        self.vel = Vec3::from(s.vel);
+        self.ang = Vec3::from(s.ang);
+        self.battery_wh = s.battery_wh;
+        self.odometer = s.odometer;
+        self.flooded = s.flooded;
+        self.wheels = [Wheel::default(); 4];
+    }
+
+    /// Advance one physics step of `dt` seconds.
+    pub fn step(&mut self, world: &World, input: &Controls, dt: f32) {
+        let spec = self.spec.clone();
+        let up = self.up();
+        let fwd = self.forward();
+        let speed = self.vel.dot(fwd);
+
+        // The driver's hands: quick, but not instant.
+        let want = input.throttle.clamp(-1.0, 1.0);
+        self.throttle += (want - self.throttle).clamp(-7.0 * dt, 7.0 * dt);
+        // Less lock at speed, so a keyboard tap is not a spin.
+        let lock = spec.max_steer / (1.0 + (speed / 3.5).powi(2));
+        let want = input.steer.clamp(-1.0, 1.0) * lock;
+        self.steer += (want - self.steer).clamp(-3.0 * dt, 3.0 * dt);
+
+        let live = !self.flooded;
+        // A flat battery still crawls home.
+        let power = if !live {
+            0.0
+        } else if self.battery_wh <= 0.0 {
+            0.12
+        } else {
+            1.0
+        };
+        // Parked: the motors hold the wheels.
+        let holding = input.handbrake || (self.throttle.abs() < 0.03 && input.throttle == 0.0 && speed.abs() < 0.35);
+
+        let mut force = Vec3::new(0.0, -spec.mass * GRAVITY, 0.0);
+        let mut torque = Vec3::ZERO;
+        let mut power_w = 9.0 * power;
+        let mut knock = 0.0f32;
+        let mut scraping = false;
+        let reach = spec.strut + spec.wheel_radius;
+
+        for i in 0..4 {
+            let ws = spec.wheels[i];
+            let mut w = self.wheels[i];
+            w.steer = if ws.steers { self.steer } else { 0.0 };
+            let top = self.pos + self.rot * ws.attach;
+            // Find where the strut's line meets firm ground.
+            let gap = |t: f32| {
+                let p = top - up * t;
+                (p.y - world.ground(p.x, p.z).hard, p)
+            };
+            let (g0, _) = gap(0.0);
+            let (g1, _) = gap(reach);
+            let hit = if g0 <= 0.0 {
+                Some(0.0)
+            } else if g1 > 0.0 {
+                None
+            } else {
+                let (mut a, mut ga, mut b, mut gb) = (0.0, g0, reach, g1);
+                for _ in 0..3 {
+                    let t = a + (b - a) * ga / (ga - gb);
+                    let (g, _) = gap(t);
+                    if g > 0.0 {
+                        (a, ga) = (t, g);
+                    } else {
+                        (b, gb) = (t, g);
+                    }
+                }
+                Some(a + (b - a) * ga / (ga - gb))
+            };
+            let motor = |spin: f32| {
+                if !ws.driven {
+                    return 0.0;
+                }
+                let rel = spin / spec.free_speed;
+                let t = if self.throttle.abs() > 0.02 {
+                    spec.stall_torque * (self.throttle - rel)
+                } else {
+                    -spec.drag_brake * spec.stall_torque * (spin / 5.0).clamp(-1.0, 1.0)
+                };
+                t.clamp(-spec.stall_torque, spec.stall_torque) * power
+            };
+            let drive = motor(w.spin);
+            power_w += if drive * w.spin > 0.0 { drive * w.spin / 0.8 } else { drive * w.spin * 0.3 };
+            let brake = if holding { 14.0 } else { 0.0 };
+
+            let mut ground_torque = 0.0;
+            let resist = brake;
+            if let Some(t) = hit {
+                let squeeze = reach - t;
+                let comp = squeeze.min(spec.travel);
+                let p = top - up * t;
+                let ground = world.ground(p.x, p.z);
+                let n = world.normal(p.x, p.z);
+                let r = p - self.pos;
+                let v = self.vel + self.ang.cross(r);
+                let vn = v.dot(n);
+                // Spring, damper, and a hard stop when the travel runs out.
+                let load = (spec.spring * comp + 60_000.0 * (squeeze - comp) - spec.damper * vn - if squeeze > comp { 300.0 * vn } else { 0.0 })
+                    .clamp(0.0, spec.mass * GRAVITY * 12.0);
+                if squeeze > comp && vn < -1.2 {
+                    knock = knock.max(-vn * 0.5);
+                }
+                // The tyre's own axes on the ground.
+                let aim = self.rot * (Quat::from_rotation_y(-w.steer) * Vec3::NEG_Z);
+                let along = (aim - n * aim.dot(n)).normalize_or_zero();
+                let across = along.cross(n);
+                let roll = w.spin * spec.wheel_radius;
+                let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
+                w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
+                let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
+                let limit = ground.surface.grip() * load;
+                let len = f.length();
+                w.slip = 0.0;
+                if len > limit {
+                    // The tyre lets go: it slides, a little less grippy than it held.
+                    f *= limit * 0.92 / len.max(1e-6);
+                    w.tread = -f / TREAD_K;
+                    w.slip = slide.length();
+                }
+                // Rolling resistance drags on the machine itself: soft ground
+                // has to be pushed aside whether or not the wheel is turning.
+                let v_along = v.dot(along);
+                let drag = -ground.surface.rolling() * load * (v_along / 0.25).clamp(-1.0, 1.0);
+                let push = n * load + along * (f.x + drag) + across * f.y;
+                force += push;
+                torque += r.cross(push);
+                ground_torque = -f.x * spec.wheel_radius;
+                w.compression = comp;
+                w.load = load;
+                w.grounded = true;
+                w.surface = ground.surface;
+            } else {
+                w.compression = (w.compression - 1.5 * dt).max(0.0);
+                w.load = 0.0;
+                w.slip = 0.0;
+                w.grounded = false;
+                w.tread = Vec2::ZERO;
+            }
+            w.spin += (drive + ground_torque) / spec.wheel_inertia * dt;
+            let slow = resist / spec.wheel_inertia * dt;
+            w.spin = if w.spin.abs() <= slow { 0.0 } else { w.spin - slow * w.spin.signum() };
+            w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
+            self.wheels[i] = w;
+        }
+
+        // The body itself: corners and belly against ground, water and walls.
+        let h = spec.body_half;
+        let o = spec.body_offset;
+        let volume = h.x * h.y * h.z * 8.0;
+        let mut points = [(Vec3::ZERO, 0.0f32); 14];
+        let mut k = 0;
+        for sx in [-1.0, 1.0] {
+            for sy in [-1.0, 1.0] {
+                for sz in [-1.0, 1.0] {
+                    points[k] = (o + Vec3::new(sx * h.x, sy * h.y, sz * h.z), 0.0);
+                    k += 1;
+                }
+            }
+        }
+        points[8] = (o - Vec3::Y * h.y, 0.0);
+        points[9] = (o + Vec3::Y * h.y, 0.0);
+        for i in 0..4 {
+            points[10 + i] = (
+                spec.wheels[i].attach - Vec3::Y * (spec.strut - self.wheels[i].compression),
+                spec.wheel_radius,
+            );
+        }
+        let mut wet = 0.0;
+        for (local, radius) in points {
+            let r = self.rot * local;
+            let p = self.pos + r;
+            let v = self.vel + self.ang.cross(r);
+            let is_wheel = radius > 0.0;
+            let ground = world.ground(p.x, p.z);
+            {
+                // A wheel's hub rides above the ground on its tyre; only when
+                // the rover is over on its side does the wheel itself land.
+                let skid = if is_wheel { radius * 0.75 } else { 0.0 };
+                let depth = ground.height - (p.y - skid);
+                if depth > 0.0 {
+                    scraping = true;
+                    let firm = ground.hard - (p.y - skid);
+                    if firm > 0.0 {
+                        let n = world.normal(p.x, p.z);
+                        let vn = v.dot(n);
+                        let load = (BODY_K * firm - BODY_D * vn).clamp(0.0, spec.mass * GRAVITY * 20.0);
+                        if vn < -1.2 {
+                            knock = knock.max(-vn);
+                        }
+                        let vt = v - n * vn;
+                        let rub = -vt * (ground.surface.grip() * 0.8 * load / vt.length().max(0.25));
+                        let push = n * load + rub;
+                        force += push;
+                        torque += r.cross(push);
+                    } else {
+                        // Ploughing through the soft top layer.
+                        let drag = -v * 70.0 * (depth / ground.surface.sink().max(0.01)).min(1.0);
+                        force += drag;
+                        torque += r.cross(drag);
+                    }
+                }
+                if let Some(level) = ground.water
+                    && !is_wheel
+                {
+                    // Eight corners share the body's buoyancy.
+                    let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
+                    if under > 0.0 && local != points[8].0 && local != points[9].0 {
+                        wet += under / 8.0;
+                        let lift = Vec3::Y * (WATER_DENSITY * GRAVITY * volume * spec.sealed / 8.0 * under) - v * (22.0 * under);
+                        force += lift;
+                        torque += r.cross(lift);
+                    }
+                }
+            }
+            for ob in world.obstacles_near(p.x, p.z) {
+                let q = ob.to_local(p);
+                let inside = q.abs().cmple(ob.half + Vec3::splat(radius)).all();
+                if !inside {
+                    continue;
+                }
+                // Out through the nearest face: a wall, or the top.
+                let room = ob.half + Vec3::splat(radius) - q.abs();
+                let (axis, depth) = if room.y < room.x && room.y < room.z && q.y > 0.0 {
+                    (Vec3::Y, room.y)
+                } else if room.x < room.z {
+                    (Vec3::X * q.x.signum(), room.x)
+                } else {
+                    (Vec3::Z * q.z.signum(), room.z)
+                };
+                let n = ob.dir_to_world(axis);
+                let vn = v.dot(n);
+                let load = (40_000.0 * depth - 320.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
+                if vn < -1.2 {
+                    knock = knock.max(-vn);
+                }
+                let vt = v - n * vn;
+                let rub = -vt * (0.5 * load / vt.length().max(0.25));
+                let push = n * load + rub;
+                force += push;
+                torque += r.cross(push);
+                scraping = true;
+            }
+        }
+        // Water over the lid gets into the electrics.
+        if wet > 0.92 {
+            self.flooded = true;
+        }
+
+        // Levering back onto the wheels.
+        if input.right && live && up.y < 0.8 && (scraping || self.grounded_wheels() > 0) {
+            let axis = up.cross(Vec3::Y).normalize_or_zero();
+            torque += axis * 85.0 - self.ang * 9.0;
+            force += Vec3::Y * 70.0;
+            power_w += 60.0;
+        }
+
+        force -= self.vel * self.vel.length() * 0.12;
+        self.vel += force / spec.mass * dt;
+        let inertia = spec.inertia();
+        let m = Mat3::from_quat(self.rot);
+        let world_inertia = m * Mat3::from_diagonal(inertia) * m.transpose();
+        let gyro = self.ang.cross(world_inertia * self.ang);
+        self.ang += world_inertia.inverse() * (torque - gyro) * dt;
+        self.ang *= 1.0 - 0.15 * dt;
+        self.pos += self.vel * dt;
+        let spin = self.ang.length();
+        if spin > 1e-6 {
+            self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
+        }
+        self.battery_wh = (self.battery_wh - power_w * dt / 3600.0).clamp(0.0, spec.battery_wh);
+        self.power_w = power_w;
+        self.odometer += self.vel.length() * dt;
+        self.knock = knock;
+        self.scraping = scraping;
+    }
+}

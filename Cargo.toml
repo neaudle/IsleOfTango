@@ -1,0 +1,20 @@
+[workspace]
+members=["crates/*"]
+# Agent tools can leave an empty `.claude` folder under crates/.
+exclude=["crates/.claude"]
+# Plain `cargo test` runs the renderer-free game core only: it is where the
+# rover, the ground and the rules live, and it needs no GPU.
+default-members=["crates/tango_core"]
+resolver="3"
+
+[profile.dev]
+debug=0
+opt-level=1
+# Dependencies are compiled once and then left alone, so they run fast.
+[profile.dev.package."*"]
+opt-level=3
+# The physics and terrain are what the player and the tests wait on.
+[profile.dev.package.tango_core]
+opt-level=3
+[profile.release]
+opt-level=2
