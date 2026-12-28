@@ -5,6 +5,8 @@
 //! What the rover's body shows of where it has been: dirt off the road,
 //! scrapes off walls, and what people fix to it in thanks.
 
+use tango_core::game::events::MotionEvent::{Knock, Scuffed};
+use tango_core::game::events::PeopleEvent::{Finished, Gifted, Handed};
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Event, Game};
@@ -95,7 +97,7 @@ fn driving_into_a_house_leaves_a_scrape_on_the_nose_for_good() {
     assert!(old > 0 && game.wear.scuffs.iter().all(|s| s.t < 0.0));
     assert!(card(&game).contains("from before your time"), "{}", card(&game));
     let seen = run(&mut game, GO, 8.0);
-    assert!(seen.contains(&Event::Scuffed), "it hit the wall: {:?}", seen.iter().filter(|e| matches!(e, Event::Knock(_))).collect::<Vec<_>>());
+    assert!(seen.contains(&Event::Motion(Scuffed)), "it hit the wall: {:?}", seen.iter().filter(|e| matches!(e, Event::Motion(Knock(_)))).collect::<Vec<_>>());
     let s = *game.wear.scuffs.iter().find(|s| s.t >= 0.0).unwrap();
     let h = game.rover.spec.body_half;
     assert!(s.at[2] < -h.z + 0.08, "the mark is at the front, at {:?}", s.at);
@@ -125,22 +127,22 @@ fn the_fisherman_ties_a_cork_float_on_the_rover_that_brought_his_glass_one_home(
     let i = island::IBUKI;
     let item = game.errands[island::FLOAT_ERRAND].item;
     game.place_rover(game.people[i].at() + Vec2::new(0.0, -2.2), 0.0);
-    assert!(run(&mut game, IDLE, 20.0).iter().all(|e| !matches!(e, Event::Gifted(_))), "nothing is owed before anything is done");
+    assert!(run(&mut game, IDLE, 20.0).iter().all(|e| !matches!(e, Event::People(Gifted(_)))), "nothing is owed before anything is done");
     game.items[item] = Item::at(ItemKind::Float, cargo::rack_centre(&game.rover) + Vec3::Y * 0.1, game.rover.rot);
     let seen = run(&mut game, IDLE, 60.0);
-    let order: Vec<&Event> = seen.iter().filter(|e| matches!(e, Event::Finished(_) | Event::Gifted(_))).collect();
-    assert_eq!(order, [&Event::Finished(island::FLOAT_ERRAND), &Event::Gifted(i)], "he put the float away, then came back with the cork");
+    let order: Vec<&Event> = seen.iter().filter(|e| matches!(e, Event::People(Finished(_)) | Event::People(Gifted(_)))).collect();
+    assert_eq!(order, [&Event::People(Finished(island::FLOAT_ERRAND)), &Event::People(Gifted(i))], "he put the float away, then came back with the cork");
     assert!(game.wear.has(Keepsake::CorkFloat));
     assert_eq!(game.ledger.count(|d| matches!(d, Deed::Gifted(_))), 1);
     assert!(card(&game).contains("cork net float"), "{}", card(&game));
     assert!(game.rover.pos.xz().distance(game.people[i].at()) > 0.5 && !game.rover.tipped(), "and he did not shove it about doing so");
     // Once is enough.
-    assert!(run(&mut game, IDLE, 40.0).iter().all(|e| !matches!(e, Event::Gifted(_))));
+    assert!(run(&mut game, IDLE, 40.0).iter().all(|e| !matches!(e, Event::People(Gifted(_)))));
     let text = game.save();
     let mut again = game_at(island::START, 0.0);
     again.load(&text).unwrap();
     assert_eq!(again.wear.gifts, game.wear.gifts);
-    assert!(run(&mut again, IDLE, 40.0).iter().all(|e| !matches!(e, Event::Gifted(_))), "nor again after a load");
+    assert!(run(&mut again, IDLE, 40.0).iter().all(|e| !matches!(e, Event::People(Gifted(_)))), "nor again after a load");
 }
 
 #[test]
@@ -153,21 +155,21 @@ fn a_rover_that_drives_straight_off_gets_its_keepsake_the_next_time_it_stops_by(
     game.items[item] = Item::at(ItemKind::Float, cargo::rack_centre(&game.rover) + Vec3::Y * 0.1, game.rover.rot);
     // Gone the moment he has it in his hands.
     let mut seen = Vec::new();
-    while !seen.iter().any(|e| matches!(e, Event::Handed(..))) {
+    while !seen.iter().any(|e| matches!(e, Event::People(Handed(..)))) {
         seen.extend(run(&mut game, IDLE, 0.5));
     }
     game.place_rover(island::START, 0.0);
     let seen = run(&mut game, IDLE, 60.0);
-    assert!(seen.contains(&Event::Finished(island::FLOAT_ERRAND)) && !seen.iter().any(|e| matches!(e, Event::Gifted(_))));
+    assert!(seen.contains(&Event::People(Finished(island::FLOAT_ERRAND))) && !seen.iter().any(|e| matches!(e, Event::People(Gifted(_)))));
     assert!(game.wear.gifts.is_empty());
     // Nor is it thrown at a rover going past.
     game.place_rover(beside, 0.0);
     game.rover.vel = game.rover.forward() * 2.0;
-    assert!(run(&mut game, Controls { throttle: 0.5, ..IDLE }, 1.0).iter().all(|e| !matches!(e, Event::Gifted(_))));
+    assert!(run(&mut game, Controls { throttle: 0.5, ..IDLE }, 1.0).iter().all(|e| !matches!(e, Event::People(Gifted(_)))));
     // Back beside him and standing still.
     game.place_rover(game.people[i].at() + Vec2::new(0.0, -2.2), 0.0);
     let seen = run(&mut game, IDLE, 40.0);
-    assert!(seen.contains(&Event::Gifted(i)), "he came over with it: {:?}", game.people[i].doing);
+    assert!(seen.contains(&Event::People(Gifted(i))), "he came over with it: {:?}", game.people[i].doing);
 }
 
 #[test]
@@ -197,7 +199,7 @@ fn everybody_with_a_keepsake_can_get_round_the_rover_to_put_it_on() {
             }
             game.place_rover(at, 0.7);
             let seen = run(&mut game, IDLE, 45.0);
-            assert!(seen.contains(&Event::Gifted(who)), "{} from {offset}: {:?} at {} rover {} spot {}", game.people[who].name, game.people[who].doing, game.people[who].pos, game.rover.pos, game.rover.pos + game.rover.rot * k.mount(&game.rover.spec));
+            assert!(seen.contains(&Event::People(Gifted(who))), "{} from {offset}: {:?} at {} rover {} spot {}", game.people[who].name, game.people[who].doing, game.people[who].pos, game.rover.pos, game.rover.pos + game.rover.rot * k.mount(&game.rover.spec));
             assert!(game.wear.has(k) && !game.rover.tipped());
         }
     }

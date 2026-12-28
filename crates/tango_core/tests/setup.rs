@@ -7,6 +7,7 @@
 //! down anywhere: they are measured here on the same physics the player
 //! drives.
 
+use tango_core::game::events::ServiceEvent::Tuned;
 use std::sync::{Arc, OnceLock};
 use tango_core::game::{Event, Game};
 use tango_core::glam::Vec2;
@@ -51,7 +52,7 @@ fn the_spanners_only_come_out_at_a_post_and_the_rover_rises_on_its_struts() {
     let (was, stood) = (game.rover.pos.y, game.rover.pos);
     assert!(game.turn_dial(Dial::Ride, 1) && game.turn_dial(Dial::Ride, 1), "two holes up");
     assert!(!game.turn_dial(Dial::Ride, 1), "there are only two holes above stock");
-    assert!(game.events.contains(&Event::Tuned(Dial::Ride)));
+    assert!(game.events.contains(&Event::Service(Tuned(Dial::Ride))));
     // It does not jump: the struts wind out over a few seconds.
     run(&mut game, IDLE, 1.0);
     let part = game.rover.pos.y - was;

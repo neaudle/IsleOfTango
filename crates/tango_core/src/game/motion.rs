@@ -2,6 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use crate::game::events::CargoEvent::{FishedOut, Slipped};
+use crate::game::events::FerryEvent::{Boarded, Landed, Sailed};
+use crate::game::events::MotionEvent::{Flooded, Knock, Scuffed};
 use super::{Event, Game, sun_height};
 use crate::arm::ClawEvent;
 use crate::bot::{self, Bot, Load};
@@ -40,17 +43,17 @@ impl Game {
         self.ferry = Ferry::at(self.minute_of_day());
         // What the pilot would want to know, if the rover is aboard.
         if rover && !self.riding {
-            self.events.push(Event::Boarded);
+            self.events.push(Event::Ferry(Boarded));
         }
         self.riding = rover;
         if rover && before.berth.is_some() && self.ferry.berth.is_none() {
-            self.events.push(Event::Sailed(self.ferry.eastbound));
+            self.events.push(Event::Ferry(Sailed(self.ferry.eastbound)));
         }
         if let (true, Some(east)) = (rover, self.ferry.berth)
             && before.ramps[east as usize] > 0.0
             && self.ferry.ramps[east as usize] == 0.0
         {
-            self.events.push(Event::Landed(east));
+            self.events.push(Event::Ferry(Landed(east)));
         }
         let facing = if self.ferry.eastbound { 0.0 } else { std::f32::consts::PI };
         for p in &mut self.people {
@@ -93,7 +96,7 @@ impl Game {
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
         }
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
-            Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
+            Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_)) | None => {}
         }
         let sun = sun_height(self.minute_of_day());
@@ -150,7 +153,7 @@ impl Game {
                 if self.arm.held.is_some_and(|h| h.item == i) {
                     self.arm.open();
                 }
-                self.events.push(Event::FishedOut(i));
+                self.events.push(Event::Cargo(FishedOut(i)));
             }
         }
     }
@@ -159,17 +162,17 @@ impl Game {
         let r = &self.rover;
         self.knock_quiet -= STEP;
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
-            self.events.push(Event::Knock(r.knock));
+            self.events.push(Event::Motion(Knock(r.knock)));
             self.knock_quiet = 0.4;
             self.face.wince = 0.8;
             if let Some(at) = r.knock_at
                 && self.wear.knock(&r.spec, at, r.knock, self.clock, r.pos.xz())
             {
-                self.events.push(Event::Scuffed);
+                self.events.push(Event::Motion(Scuffed));
             }
         }
         if r.flooded && !was_flooded {
-            self.events.push(Event::Flooded);
+            self.events.push(Event::Motion(Flooded));
         }
     }
 }

@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use crate::game::events::ExplorationEvent::{Found, Signpost};
 use super::{Event, Game, SIGN_READ};
 use glam::Vec3Swizzles;
 
@@ -18,7 +19,7 @@ impl Game {
             && self.found[i].is_none()
         {
             self.found[i] = Some(self.clock);
-            self.events.push(Event::Found(i));
+            self.events.push(Event::Exploration(Found(i)));
         }
         // Close enough to a signpost to read it.
         for (i, sign) in self.world.signs.iter().enumerate() {
@@ -29,7 +30,7 @@ impl Game {
                     self.heard[f.place] = true;
                 }
                 if news {
-                    self.events.push(Event::Signpost(i));
+                    self.events.push(Event::Exploration(Signpost(i)));
                 }
             }
         }

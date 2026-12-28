@@ -2,6 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use crate::game::events::ServiceEvent::{ChargerOff, ChargerOn, JettyPower, Refitted, Tuned};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -35,7 +36,7 @@ impl Game {
         }
         self.bench_from.get_or_insert(before);
         self.fitting = true;
-        self.events.push(Event::Tuned(dial));
+        self.events.push(Event::Service(Tuned(dial)));
         true
     }
 
@@ -60,7 +61,7 @@ impl Game {
         let powered = self.battery_in_cradle();
         if powered != self.jetty_power {
             self.jetty_power = powered;
-            self.events.push(Event::JettyPower(powered));
+            self.events.push(Event::Service(JettyPower(powered)));
         }
     }
 
@@ -70,7 +71,7 @@ impl Game {
             && (r.battery_wh < r.spec.battery_wh * 0.985 || self.charging && r.battery_wh < r.spec.battery_wh);
         if at_charger != self.charging {
             self.charging = at_charger;
-            self.events.push(if at_charger { Event::ChargerOn } else { Event::ChargerOff });
+            self.events.push(if at_charger { Event::Service(ChargerOn) } else { Event::Service(ChargerOff) });
         }
         if self.charging {
             let cap = self.rover.spec.battery_wh;
@@ -87,7 +88,7 @@ impl Game {
         {
             self.bench_from = None;
             if from != self.setup {
-                self.events.push(Event::Refitted);
+                self.events.push(Event::Service(Refitted));
             }
         }
     }

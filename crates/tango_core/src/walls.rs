@@ -13,6 +13,7 @@
 //! unless a bundle comes to them first. Until then they have no time for
 //! the rover they blame.
 
+use crate::game::events::WallEvent::{Broke, Mended, Noticed};
 use crate::cargo::ItemKind;
 use crate::game::{Event, Game, DAY};
 use crate::inspect::{self, cap, compass, stamp, who, Card};
@@ -258,10 +259,10 @@ impl Game {
                 self.holes.len() - 1
             }
         };
-        self.events.push(Event::Broke(h));
+        self.events.push(Event::Wall(Broke(h)));
         self.ledger.write(self.clock, foot.xz(), if by_bot { Deed::BotBroke(h, kmh) } else { Deed::Broke(h, kmh) });
         if let Some(k) = keeper.filter(|_| hole.known.is_some()) {
-            self.events.push(Event::Noticed(h));
+            self.events.push(Event::Wall(Noticed(h)));
             self.ledger.write(self.clock, foot.xz(), Deed::Noticed(k, h));
         }
         Some(h)
@@ -403,7 +404,7 @@ impl Game {
                             *last = crate::ledger::Whereabouts::Loose;
                         }
                         let foot = hole.foot(&world);
-                        self.events.push(Event::Mended(h));
+                        self.events.push(Event::Wall(Mended(h)));
                         self.ledger.write(self.clock, foot.xz(), Deed::Mended(k, h));
                         if hole.brought && self.rover.pos.distance(foot) < 14.0 {
                             self.people[k].wave = 2.0;
@@ -429,7 +430,7 @@ impl Game {
             let passing = p.outdoors() && p.at().distance(foot.xz()) < 15.0;
             if passing || self.clock >= hole.told_at() {
                 self.holes[h].known = Some(self.clock);
-                self.events.push(Event::Noticed(h));
+                self.events.push(Event::Wall(Noticed(h)));
                 self.ledger.write(self.clock, foot.xz(), Deed::Noticed(k, h));
             }
         }

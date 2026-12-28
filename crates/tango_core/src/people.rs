@@ -10,6 +10,8 @@
 //! Nothing here knows about the player. A resident wants a particular thing
 //! and takes it when it comes within reach, however it got there.
 
+use crate::game::events::BotEvent::{Loaded, SetUp};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Finished, Gifted, Handed, Met, Righted};
 use crate::arm::Arm;
 use crate::cargo::{self, Item};
 use crate::face::Sign;
@@ -819,14 +821,14 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             p.greeted = a.clock;
             if !p.met {
                 p.met = true;
-                events.push(Event::Met(i));
+                events.push(Event::People(Met(i)));
             }
             match sore {
                 // No wave for the machine that went through their wall.
                 Some(hole) => {
                     p.point = Some(hole);
                     p.doing = Doing::Answering(0.0);
-                    events.push(Event::Answered(i, Answer::Blame));
+                    events.push(Event::People(Answered(i, Answer::Blame)));
                 }
                 None => p.wave = 2.0,
             }
@@ -886,10 +888,10 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 if !p.met {
                     p.met = true;
                     p.greeted = a.clock;
-                    events.push(Event::Met(i));
+                    events.push(Event::People(Met(i)));
                 }
                 p.doing = Doing::Answering(0.0);
-                events.push(Event::Answered(i, answer));
+                events.push(Event::People(Answered(i, answer)));
             }
         }
         // Flag it down.
@@ -1006,7 +1008,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         p.doing = Doing::Carrying;
                         p.path.clear();
                         if told {
-                            events.push(Event::Handed(i, item));
+                            events.push(Event::People(Handed(i, item)));
                         }
                     }
                 }
@@ -1080,7 +1082,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                                 // It only had to come home.
                                 errands[e].stage = Stage::Done;
                                 errands[e].finished = Some(a.clock);
-                                events.push(Event::Finished(e));
+                                events.push(Event::People(Finished(e)));
                             }
                             p.doing = Doing::Thanking(0.0);
                         }
@@ -1090,7 +1092,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                             it.vel = Vec3::ZERO;
                             it.ang = Vec3::ZERO;
                             it.wake();
-                            events.push(Event::Loaded(i, item));
+                            events.push(Event::Bot(Loaded(i, item)));
                             p.doing = Doing::Pause(0.6);
                         }
                         _ => p.doing = Doing::Pause(0.9),
@@ -1131,7 +1133,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.doing = Doing::Righting(t + dt);
                 let up = r.up();
                 if up.y > 0.9 {
-                    events.push(if p.helps_bot { Event::SetUp(i) } else { Event::Righted(i) });
+                    events.push(if p.helps_bot { Event::Bot(SetUp(i)) } else { Event::People(Righted(i)) });
                     p.doing = Doing::Pause(-1.0);
                 } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {
                     p.doing = Doing::Pause(0.0);
@@ -1221,7 +1223,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         let ready = (p.crouch - crouch).abs() < 0.12;
                         p.doing = Doing::Gifting(t + if ready { dt } else { 0.0 });
                         if t > 2.2 {
-                            events.push(Event::Gifted(i));
+                            events.push(Event::People(Gifted(i)));
                             // Stand back and look at it.
                             p.doing = Doing::Thanking(0.0);
                         }
@@ -1241,7 +1243,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         if same_level && meet(p, a.world, a.rover, dt) {
             p.doing = Doing::Startled(0.0);
-            events.push(Event::Bumped(i));
+            events.push(Event::People(Bumped(i)));
         }
         if let Some(bot) = a.bot.as_deref_mut()
             && (bot.pos.y - p.pos.y).abs() < 4.0
@@ -1260,7 +1262,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             if errand.progress >= 1.0 {
                 errand.stage = Stage::Done;
                 errand.finished = Some(a.clock);
-                events.push(Event::Finished(e));
+                events.push(Event::People(Finished(e)));
             }
         }
     }

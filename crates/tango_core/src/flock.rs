@@ -9,6 +9,7 @@
 //! them morning and evening, and wants to be home when the light goes. A
 //! rover can therefore part them, drive them, lose one and bring it back.
 
+use crate::game::events::FlockEvent::{Followed, Herded, MetFlock};
 use crate::game::Event;
 use crate::island::{FOLD_ALONG, FOLD_SOUTH, PEN, PEN_HALF, SORREL};
 use crate::people::{Resident, heading_to};
@@ -509,7 +510,7 @@ impl Flock {
                 }
                 if !self.followed && d < 6.0 {
                     self.followed = true;
-                    events.push(Event::Followed);
+                    events.push(Event::Flock(Followed));
                 }
             } else if let Some(m) = mother.filter(|m| m.distance(at) > 2.6) {
                 let to = via(at, m);
@@ -612,7 +613,7 @@ impl Flock {
             } else if s.astray && off < WALK_REACH + 6.0 {
                 s.astray = false;
                 if s.moved_by_rover > 0.0 {
-                    events.push(Event::Herded(i));
+                    events.push(Event::Flock(Herded(i)));
                 }
             }
         }
@@ -621,7 +622,7 @@ impl Flock {
             && self.sheep.iter().any(|s| s.pos.distance(p) < 22.0)
         {
             self.met = true;
-            events.push(Event::MetFlock);
+            events.push(Event::Flock(MetFlock));
         }
         hit
     }

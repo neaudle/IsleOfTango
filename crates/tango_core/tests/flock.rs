@@ -6,6 +6,7 @@
 //! pen and the walk, what they do about wheels, and how one that has
 //! wandered gets home.
 
+use tango_core::game::events::FlockEvent::{Followed, Herded, MetFlock};
 use std::sync::Arc;
 use tango_core::flock::{self, Doing, FOLD, WALK, WALK_REACH};
 use tango_core::game::{Event, Game};
@@ -119,7 +120,7 @@ fn a_rover_driven_at_them_parts_the_flock_and_they_gather_again() {
         }
     }
     assert!(game.rover.pos.xz().distance(start) > 45.0, "the rover never got up the hill: {}", game.rover.pos.xz());
-    assert!(seen.contains(&Event::MetFlock));
+    assert!(seen.contains(&Event::Flock(MetFlock)));
     assert!(ran, "nobody ran");
     assert!(nearest > 0.75, "one of them stood there and was run into: {nearest}");
     let moved = game.flock.as_ref().unwrap().sheep.iter().zip(&before).filter(|(s, b)| s.at().distance(**b) > 3.0).count();
@@ -148,7 +149,7 @@ fn the_dark_ewe_trails_after_a_slow_rover_and_goes_home_at_dusk() {
     }
     let flock = game.flock.as_ref().unwrap();
     let s = &flock.sheep[ewe];
-    assert!(seen.contains(&Event::Followed) && flock.followed, "she took no notice");
+    assert!(seen.contains(&Event::Flock(Followed)) && flock.followed, "she took no notice");
     assert!(game.rover.pos.xz().distance(at) > 70.0, "the rover did not get far: {}", game.rover.pos.xz().distance(at));
     assert!(s.at().distance(game.rover.pos.xz()) < 9.0, "she is {} m behind", s.at().distance(game.rover.pos.xz()));
     assert!(s.astray, "she is a long way from the others now");
@@ -183,7 +184,7 @@ fn a_stray_driven_back_to_the_others_is_noticed() {
     for _ in 0..(120.0 * 60.0) as usize {
         let s = &game.flock.as_ref().unwrap().sheep[0];
         strayed |= s.astray;
-        if seen.iter().any(|e| matches!(e, Event::Herded(0))) {
+        if seen.iter().any(|e| matches!(e, Event::Flock(Herded(0)))) {
             break;
         }
         // Get round behind her, on the far side from the flock, and then drive at her.
@@ -198,7 +199,7 @@ fn a_stray_driven_back_to_the_others_is_noticed() {
         seen.append(&mut game.events);
     }
     assert!(strayed, "she was never counted as astray");
-    assert!(seen.contains(&Event::Herded(0)), "she never got back: {} m off", game.flock.as_ref().unwrap().sheep[0].at().distance(WALK));
+    assert!(seen.contains(&Event::Flock(Herded(0))), "she never got back: {} m off", game.flock.as_ref().unwrap().sheep[0].at().distance(WALK));
     assert_eq!(game.flock.as_ref().unwrap().astray(), 0);
 }
 

@@ -2,6 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
+use crate::game::events::FlockEvent::{Followed, Herded};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Gifted, Handed, Met, Righted};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -44,7 +47,7 @@ impl Game {
         if let (Some(s), Some(bot)) = (shown, &mut self.bot)
             && bot.read(&self.rover, s.sign, s.serial)
         {
-            self.events.push(Event::BotAnswered);
+            self.events.push(Event::Bot(BotAnswered));
         }
         let around = people::Around {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
@@ -69,8 +72,8 @@ impl Game {
         let mut given = false;
         for event in &self.events[start..] {
             match *event {
-                Event::Answered(_, Answer::Directions(j)) => self.heard[j] = true,
-                Event::Gifted(who) => {
+                Event::People(Answered(_, Answer::Directions(j))) => self.heard[j] = true,
+                Event::People(Gifted(who)) => {
                     if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
                         self.wear.gifts.push(Gift { what, t: self.clock });
                     }
@@ -95,7 +98,7 @@ impl Game {
                 self.face.wince = 1.2;
             }
             // Sorrel sees one of hers brought back.
-            if self.events[start..].iter().any(|e| matches!(e, Event::Herded(_)))
+            if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
                 && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
             {
                 p.wave = 2.5;
@@ -104,24 +107,26 @@ impl Game {
     }
 
     fn react(&mut self, start: usize) {
-        // Its eyes show what just happened to it.
-        if self.events[start..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered | Event::Herded(_) | Event::Followed | Event::Gifted(_))) {
-            self.face.glad = 2.5;
-        }
-        if let Some(bot) = &mut self.bot
-            && self.events[start..].iter().any(|e| matches!(e, Event::Loaded(..) | Event::SetUp(_)))
-        {
-            bot.glad = 2.5;
-        }
-        if self.events[start..].iter().any(|e| matches!(e, Event::Bumped(_) | Event::Answered(_, Answer::Blame))) {
-            self.face.wince = 1.2;
+        for event in &self.events[start..] {
+            match event {
+                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Answered(_, Answer::Wave | Answer::Nod))
+                | Event::Bot(BotAnswered)
+                | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
+                Event::Bot(Loaded(..) | SetUp(_)) => {
+                    if let Some(bot) = &mut self.bot {
+                        bot.glad = 2.5;
+                    }
+                }
+                Event::People(Bumped(_) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
+                _ => {}
+            }
         }
     }
 
     pub(super) fn check_chores(&mut self) {
         if let Some(bot) = self.bot.as_mut().filter(|b| !b.met && b.rover.pos.distance(self.rover.pos) < 9.0) {
             bot.met = true;
-            self.events.push(Event::MetBot);
+            self.events.push(Event::Bot(MetBot));
         }
         self.turn_tins();
         self.mind_walls();

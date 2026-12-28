@@ -8,11 +8,15 @@
 //! The deck's place is part of the world it belongs to, so every test here
 //! builds an island of its own.
 
+use tango_core::game::events::ExplorationEvent::Found;
+use tango_core::game::events::PeopleEvent::{Finished, Handed};
 use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
 use tango_core::game::{Event, Game};
+use tango_core::game::events::FerryEvent::{Boarded, Sailed, Landed};
+use tango_core::ledger::Deed;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, HALLA, SORREL};
 use tango_core::people::Doing;
@@ -107,13 +111,19 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     assert!(game.aboard(1), "the parcel is still on the rack");
     assert!(ferry::aboard(game.world.deck.as_ref().unwrap(), game.items[2].pos), "the loose parcel is still on the deck");
     assert!(game.safe.0.distance(safe) < 1.0, "a moving deck is never remembered as safe ground");
+    let crossing: Vec<_> = seen.iter().filter_map(|event| match event {
+        Event::Ferry(step) => Some(*step),
+        _ => None,
+    }).collect();
+    assert_eq!(crossing, [Boarded, Sailed(true), Landed(true)]);
+    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Crossed(true))), 1);
     // And off up the far slip.
     seen.extend(run(&mut game, Controls { throttle: 0.7, ..idle() }, 9.0));
     seen.extend(run(&mut game, idle(), 2.0));
     let here = game.rover.pos;
     assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.flooded, "ashore on the east island at {here:?}");
     let landing = game.world.place_named(island::EAST_SLIP).unwrap();
-    assert!(seen.contains(&Event::Found(landing)), "the landing goes in the logbook");
+    assert!(seen.contains(&Event::Exploration(Found(landing))), "the landing goes in the logbook");
     assert!(game.safe.0.x > island::SLIP_EAST.x, "the far shore is safe ground to be fetched back to");
 }
 
@@ -159,18 +169,18 @@ fn the_belt_starts_the_carding_engine_and_the_greens_reach_the_depot() {
         let rack = cargo::rack_centre(&game.rover) + Vec3::Y * 0.08;
         game.items[item] = Item::at(game.items[item].kind, rack, game.rover.rot);
         let seen = run(&mut game, idle(), 16.0);
-        assert!(seen.contains(&Event::Handed(who, item)), "{} never took it: {:?}", game.people[who].name, game.people[who].doing);
+        assert!(seen.contains(&Event::People(Handed(who, item))), "{} never took it: {:?}", game.people[who].name, game.people[who].doing);
     }
     assert_eq!(game.items[game.errands[island::GREENS_ERRAND].item].kind, ItemKind::Greens);
     // The belt goes on in Bram's own time, and then the engine runs.
     let mut seen = Vec::new();
     for _ in 0..40 {
         seen.extend(run(&mut game, idle(), 30.0));
-        if seen.contains(&Event::Finished(island::BELT_ERRAND)) {
+        if seen.contains(&Event::People(Finished(island::BELT_ERRAND))) {
             break;
         }
     }
-    assert!(seen.contains(&Event::Finished(island::BELT_ERRAND)), "Bram never got the belt on: {:?}", game.errands[island::BELT_ERRAND].stage);
+    assert!(seen.contains(&Event::People(Finished(island::BELT_ERRAND))), "Bram never got the belt on: {:?}", game.errands[island::BELT_ERRAND].stage);
 }
 
 #[test]

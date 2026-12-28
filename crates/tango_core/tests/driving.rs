@@ -6,6 +6,7 @@
 //! the player has. Bench worlds isolate one surface and slope; the island
 //! tests make real journeys.
 
+use tango_core::game::events::ExplorationEvent::Found;
 use std::sync::{Arc, OnceLock};
 use tango_core::game::{Driver, Event, Game};
 use tango_core::glam::Vec2;
@@ -163,7 +164,7 @@ fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
         driver.path.get(driver.next)
     );
     assert!(game.found[jetty].is_some(), "the jetty should be in the logbook");
-    assert!(game.events.contains(&Event::Found(jetty)));
+    assert!(game.events.contains(&Event::Exploration(Found(jetty))));
     assert!(!game.rover.tipped());
 
     let saved = game.save();

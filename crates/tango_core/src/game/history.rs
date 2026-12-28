@@ -3,9 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use super::{Event, Game};
-use crate::island;
 use crate::ledger::{Deed, Whereabouts};
-use crate::people::Answer;
 use glam::Vec3Swizzles;
 
 impl Game {
@@ -19,55 +17,24 @@ impl Game {
     /// Only use a cursor within one action or step. The display can drain
     /// notifications between any two calls, even without advancing time.
     pub(super) fn note_since(&mut self, start: usize) {
-        let here = self.rover.pos.xz();
-        for event in &self.events[start..] {
-            let item_at = |i: usize| self.items[i].pos.xz();
-            let person_at = |p: usize| self.people[p].pos.xz();
-            let (deed, at) = match *event {
-                Event::Took(i) => (Deed::Lifted(i), item_at(i)),
-                Event::Slipped(i) => (Deed::Slipped(i), item_at(i)),
-                Event::FishedOut(i) => {
-                    if let Some(last) = self.ledger.last.get_mut(i) {
-                        *last = Whereabouts::Loose;
-                    }
-                    (Deed::Fished(i), item_at(i))
-                }
-                Event::Loaded(p, i) => (Deed::Loaded(p, i), person_at(p)),
-                Event::JettyPower(on) => (Deed::Cradle(on), island::JETTY_CRADLE),
-                Event::Finished(e) => (Deed::Finished(e), person_at(self.errands[e].who)),
-                Event::Met(p) => (Deed::Met(p), person_at(p)),
-                Event::Bumped(p) => (Deed::Bumped(p), person_at(p)),
-                Event::Righted(p) => (Deed::Righted(p), here),
-                Event::SetUp(p) => (Deed::SetUp(p), person_at(p)),
-                Event::Answered(p, Answer::Point) => match self.in_question() {
-                    Some(i) => (Deed::Pointed(p, i), person_at(p)),
-                    None => continue,
-                },
-                Event::Answered(p, Answer::Directions(place)) => (Deed::Directed(p, place), person_at(p)),
-                Event::Found(place) => (Deed::Found(place), here),
-                Event::Knock(v) if v >= 2.5 => {
-                    // One line for a rough stretch, not one for every stone.
-                    let recent = self.ledger.entries.last().is_some_and(|e| matches!(e.deed, Deed::Knock(_)) && self.clock - e.t < 900.0);
-                    if recent {
-                        continue;
-                    }
-                    (Deed::Knock(v * 3.6), here)
-                }
-                Event::Flooded => (Deed::Flooded, here),
-                Event::Recovered => (Deed::Recovered, here),
-                Event::Landed(east) => (Deed::Crossed(east), here),
-                Event::MetBot => (Deed::MetBot, here),
-                Event::MetFlock => (Deed::MetFlock, here),
-                Event::Followed => (Deed::Followed, here),
-                Event::Herded(i) => (Deed::Herded(i), here),
-                Event::Gifted(p) => (Deed::Gifted(p), here),
-                Event::Refitted => (Deed::Tuned(self.setup), here),
-                _ => continue,
+        for i in start..self.events.len() {
+            let entry = match self.events[i] {
+                Event::Exploration(event) => event.history(self),
+                Event::Motion(event) => event.history(self),
+                Event::Service(event) => event.history(self),
+                Event::Cargo(event) => event.history(self),
+                Event::People(event) => event.history(self),
+                Event::Bot(event) => event.history(self),
+                Event::Ferry(event) => event.history(self),
+                Event::Flock(event) => event.history(self),
+                // Wall repairs and damage are recorded at the wall itself.
+                Event::Wall(_) => None,
             };
-            self.ledger.write(self.clock, at, deed);
+            if let Some((deed, at)) = entry {
+                self.ledger.write(self.clock, at, deed);
+            }
         }
     }
-
 
     /// See where every loose thing has got to since the last look, and
     /// write down the ones that changed hands. `quietly` only takes note

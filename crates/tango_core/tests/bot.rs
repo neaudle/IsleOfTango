@@ -6,6 +6,9 @@
 //! as the player's rover would: its round, what the islanders do with its
 //! rack, and what happens when the two coolers get in each other's way.
 
+use tango_core::game::events::BotEvent::{Loaded, SetUp};
+use tango_core::game::events::MotionEvent::Knock;
+use tango_core::game::events::PeopleEvent::{Answered, Handed, Righted};
 use std::sync::{Arc, OnceLock};
 use tango_core::bot::{self, Leg};
 use tango_core::cargo;
@@ -98,7 +101,7 @@ fn the_depot_loads_dinner_and_the_cooler_sets_out_with_it() {
     assert_eq!(game.tin_shelved(0), Some(false));
     assert!(game.tins[0].full && !game.tins[1].full);
     let (left, seen) = run_until(&mut game, 40.0, |g| g.bot.as_ref().unwrap().at().distance(bot::BAY) > 12.0);
-    assert!(seen.contains(&Event::Loaded(MARO, game.tins[0].item)), "Maro never loaded it: {:?}", game.people[MARO].doing);
+    assert!(seen.contains(&Event::Bot(Loaded(MARO, game.tins[0].item))), "Maro never loaded it: {:?}", game.people[MARO].doing);
     assert!(left, "it never left its bay");
     let b = game.bot.as_ref().unwrap();
     assert_eq!(b.leg, Leg::Up);
@@ -142,7 +145,7 @@ fn the_tins_change_over_at_the_relay() {
     let (left, seen) = run_until(&mut game, 90.0, |g| g.bot.as_ref().unwrap().leg == Leg::Down);
     assert!(left, "it never started home: Renn is {:?}", game.people[RENN].doing);
     assert_eq!(game.tin_shelved(0), Some(true), "dinner is not on Renn's box");
-    assert!(seen.contains(&Event::Loaded(RENN, game.tins[1].item)));
+    assert!(seen.contains(&Event::Bot(Loaded(RENN, game.tins[1].item))));
     assert!(on_rack(&game, 1), "the empty is not on the rack");
     assert!(game.bot.as_ref().unwrap().rover.up().y > 0.9);
     // A couple of hours later the dinner has been eaten.
@@ -175,7 +178,7 @@ fn the_empty_comes_home_and_goes_out_full_the_next_day() {
     at_hour(&mut game, 12.1);
     let (left, seen) = run_until(&mut game, 80.0, |g| g.bot.as_ref().unwrap().leg == Leg::Up);
     assert!(left, "it did not go out the next day");
-    assert!(seen.contains(&Event::Loaded(MARO, game.tins[1].item)));
+    assert!(seen.contains(&Event::Bot(Loaded(MARO, game.tins[1].item))));
     run(&mut game, Controls::default(), 3.0);
     assert!(on_rack(&game, 1));
 }
@@ -237,7 +240,7 @@ fn the_two_coolers_are_solid_to_each_other() {
     let b = &game.bot.as_ref().unwrap().rover;
     assert!(b.pos.xz().distance(start) > 0.3, "it was not moved by the knock");
     assert!((b.pos.xz() - game.rover.pos.xz()).dot(ahead) > 0.5, "the rover went through it");
-    assert!(seen.iter().any(|e| matches!(e, Event::Knock(v) if *v > 1.8)), "no knock was felt: {seen:?}");
+    assert!(seen.iter().any(|e| matches!(e, Event::Motion(Knock(v)) if *v > 1.8)), "no knock was felt: {seen:?}");
 }
 
 #[test]
@@ -250,8 +253,8 @@ fn a_neighbour_sets_it_back_on_its_wheels() {
     let (up, seen) = run_until(&mut game, 40.0, |g| g.bot.as_ref().unwrap().rover.up().y > 0.9);
     assert!(up, "nobody came: Maro is {:?}", game.people[MARO].doing);
     let seen = [seen, run(&mut game, Controls::default(), 1.0)].concat();
-    assert!(seen.contains(&Event::SetUp(MARO)), "{seen:?}");
-    assert!(!seen.iter().any(|e| matches!(e, Event::Righted(_))), "that is for the player's rover");
+    assert!(seen.contains(&Event::Bot(SetUp(MARO))), "{seen:?}");
+    assert!(!seen.iter().any(|e| matches!(e, Event::People(Righted(_)))), "that is for the player's rover");
 }
 
 #[test]
@@ -273,7 +276,7 @@ fn spilled_dinner_can_be_carried_up_by_the_rover() {
     game.face.set(Sign::Ask);
     let seen = run(&mut game, Controls::default(), 8.0);
     assert!(game.aboard(item), "Maro took a dinner that was on its way up: {:?}", game.people[MARO].doing);
-    assert!(seen.contains(&Event::Answered(MARO, Answer::Point)), "{seen:?}");
+    assert!(seen.contains(&Event::People(Answered(MARO, Answer::Point))), "{seen:?}");
     let renn = game.people[RENN].at();
     game.place_rover(renn + Vec2::new(2.2, 1.2), people::heading_to(Vec2::new(-2.2, -1.2)));
     let it = &mut game.items[item];
@@ -282,7 +285,7 @@ fn spilled_dinner_can_be_carried_up_by_the_rover() {
     it.vel = Vec3::ZERO;
     it.wake();
     let (shelved, seen) = run_until(&mut game, 40.0, |g| g.tin_shelved(0) == Some(true));
-    assert!(seen.contains(&Event::Handed(RENN, item)), "Renn never took it: {:?}", game.people[RENN].doing);
+    assert!(seen.contains(&Event::People(Handed(RENN, item))), "Renn never took it: {:?}", game.people[RENN].doing);
     assert!(shelved, "he never put it down");
 }
 

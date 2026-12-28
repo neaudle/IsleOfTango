@@ -6,6 +6,8 @@
 //! stays until its keeper boards it over, with boards they fetch
 //! themselves or boards the rover brings.
 
+use tango_core::game::events::PeopleEvent::Answered;
+use tango_core::game::events::WallEvent::Broke;
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, ItemKind};
 use tango_core::face::Sign;
@@ -110,7 +112,7 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
     let hole = game.holes[0];
     assert_eq!((hole.ob, hole.face), (ob, face));
     assert!(hole.kmh >= walls::BREAK * 3.6, "{}", hole.kmh);
-    assert!(seen.contains(&Event::Broke(0)));
+    assert!(seen.contains(&Event::Wall(Broke(0))));
     assert!(game.rover.vel.length() < fastest * 0.6, "the boards took the speed off it: {:.1} of {:.1}", game.rover.vel.length(), fastest);
     assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
     // Hitting the same gap again makes no second hole.
@@ -144,8 +146,8 @@ fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
     };
     let _ = stand;
     assert!(game.holes[h].looked.is_some(), "Maro went and stood in front of it");
-    assert!(seen.contains(&Event::Answered(island::MARO, Answer::Blame)), "an arm out at the hole for the rover parked beside it");
-    assert!(!seen.iter().any(|e| matches!(e, Event::Answered(_, Answer::Wave))));
+    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Blame))), "an arm out at the hole for the rover parked beside it");
+    assert!(!seen.iter().any(|e| matches!(e, Event::People(Answered(_, Answer::Wave)))));
     // A hello gets the same, back at his own work.
     assert!(run_until(&mut game, 120.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_none()));
     let maro = game.people[island::MARO].at();
@@ -153,7 +155,7 @@ fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
     run(&mut game, IDLE, 4.5);
     game.face.set(Sign::Hello);
     let seen = run(&mut game, IDLE, 3.0);
-    assert!(seen.contains(&Event::Answered(island::MARO, Answer::Blame)), "{seen:?}");
+    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Blame))), "{seen:?}");
     let card = inspect::card(&game, Subject::Person(island::MARO));
     assert!(card.about.iter().any(|l| l.contains("no wave for you")), "{card:?}");
 }
@@ -209,7 +211,7 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     run(&mut game, IDLE, 4.5);
     game.face.set(Sign::Hello);
     let seen = run(&mut game, IDLE, 3.0);
-    assert!(seen.contains(&Event::Answered(island::MARO, Answer::Wave)), "{seen:?}");
+    assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Wave))), "{seen:?}");
 }
 
 #[test]

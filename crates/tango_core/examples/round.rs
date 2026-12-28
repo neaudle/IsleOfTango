@@ -7,6 +7,7 @@
 //!
 //! `cargo run -p tango_core --example round -- [island hours]`
 
+use tango_core::game::events::BotEvent::{Loaded, SetUp};
 use tango_core::game::{Event, Game};
 use tango_core::rover::Controls;
 
@@ -24,8 +25,8 @@ fn main() {
         let bot = game.bot.as_ref().unwrap();
         for event in events {
             match event {
-                Event::Loaded(who, _) => println!("{}  {} set a tin on the rack", stamp(&game), game.people[who].name),
-                Event::SetUp(who) => println!("{}  {} set it back on its wheels", stamp(&game), game.people[who].name),
+                Event::Bot(Loaded(who, _)) => println!("{}  {} set a tin on the rack", stamp(&game), game.people[who].name),
+                Event::Bot(SetUp(who)) => println!("{}  {} set it back on its wheels", stamp(&game), game.people[who].name),
                 _ => {}
             }
         }

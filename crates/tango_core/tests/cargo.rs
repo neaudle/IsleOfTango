@@ -4,6 +4,8 @@
 
 //! Loose cargo and the arm, worked through the controls a player has.
 
+use tango_core::game::events::CargoEvent::{FishedOut, Released, Took};
+use tango_core::game::events::ServiceEvent::JettyPower;
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Driver, Event, Game};
@@ -176,7 +178,7 @@ fn the_arm_lifts_a_battery_from_beside_the_rover_onto_its_rack() {
     assert_eq!(game.claw_open(), Some(pack));
     run(&mut game, idle(), 2.0);
     assert!(game.aboard(pack) && game.arm.held.is_none());
-    assert!(game.events.contains(&Event::Took(pack)) && game.events.contains(&Event::Released(pack)));
+    assert!(game.events.contains(&Event::Cargo(Took(pack))) && game.events.contains(&Event::Cargo(Released(pack))));
 }
 
 /// Take hold of a thing lying to the right, lift it level, then run the
@@ -284,7 +286,7 @@ fn the_jetty_charger_runs_while_a_battery_lies_in_its_cradle() {
     assert!(!game.jetty_powered(), "a battery still in the claw powered the post");
     game.claw_open();
     run(&mut game, idle(), 3.0);
-    assert!(game.jetty_powered() && game.events.contains(&Event::JettyPower(true)));
+    assert!(game.jetty_powered() && game.events.contains(&Event::Service(JettyPower(true))));
     let before = game.rover.battery_wh;
     run(&mut game, idle(), 2.0);
     assert!(game.charging && game.rover.battery_wh > before);
@@ -311,7 +313,7 @@ fn a_thing_lost_in_the_sea_is_fished_out_and_put_back() {
     game.items[parcel].pos = Vec3::new(2644.0, 1.0, 2600.0);
     game.items[parcel].wake();
     run(&mut game, idle(), 14.0);
-    assert!(game.events.contains(&Event::FishedOut(parcel)));
+    assert!(game.events.contains(&Event::Cargo(FishedOut(parcel))));
     assert!(game.items[parcel].pos.distance(home) < 0.1);
 }
 

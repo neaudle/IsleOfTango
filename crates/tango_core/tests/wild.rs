@@ -6,6 +6,7 @@
 //! only where there is shelter, signposts that tell the truth, and a hut
 //! halfway up the hill that is worth stopping at.
 
+use tango_core::game::events::ExplorationEvent::Signpost;
 use std::sync::{Arc, OnceLock};
 use tango_core::game::{Event, Game, SIGN_READ};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -116,13 +117,13 @@ fn reading_a_signpost_is_remembered() {
     game.rover = tango_core::rover::Rover::parked(game.rover.spec.clone(), &world, road, 0.0);
     game.events.clear();
     run(&mut game, IDLE, 2.5);
-    assert!(game.events.contains(&Event::Signpost(1)), "{:?}", game.events);
+    assert!(game.events.contains(&Event::Exploration(Signpost(1))), "{:?}", game.events);
     assert!(sign.fingers.iter().all(|f| game.heard[f.place]));
     assert!(game.found[hut].is_none(), "hearing of a place is not having been there");
     // Standing there longer says nothing new.
     game.events.clear();
     run(&mut game, IDLE, 2.5);
-    assert!(!game.events.iter().any(|e| matches!(e, Event::Signpost(_))));
+    assert!(!game.events.iter().any(|e| matches!(e, Event::Exploration(Signpost(_)))));
     let saved = game.save();
     let mut again = Game::in_world(world.clone(), island::START, island::START_HEADING);
     again.load(&saved).unwrap();

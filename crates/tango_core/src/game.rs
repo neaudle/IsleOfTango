@@ -8,11 +8,15 @@
 
 mod community;
 mod deliveries;
+pub mod events;
+pub use events::Event;
 mod exploration;
 mod history;
 mod motion;
 mod service;
 
+use crate::game::events::CargoEvent::{PickedUp, Released, Took};
+use crate::game::events::MotionEvent::Recovered;
 use crate::arm::{Arm, ArmSave};
 use crate::bot::{Bot, BotSave};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
@@ -21,11 +25,11 @@ use crate::ferry::Ferry;
 use crate::flock::{Flock, FlockSave};
 use crate::island;
 use crate::ledger::Ledger;
-use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Resident, Spot, Stage};
+use crate::people::{self, Chore, Errand, ErrandSave, PersonSave, Resident, Spot, Stage};
 use crate::walls::Hole;
 use crate::roster::{self, Map, Remap};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
-use crate::setup::{Dial, Setup};
+use crate::setup::Setup;
 use crate::wear::{Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
@@ -47,78 +51,6 @@ pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
 /// How close the rover has to come to a signpost to take in its boards, m.
 pub const SIGN_READ: f32 = 14.0;
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// The rover reached a place for the first time.
-    Found(usize),
-    /// The rover came up to a signpost that had something new on it.
-    Signpost(usize),
-    /// A hard knock, m/s.
-    Knock(f32),
-    Flooded,
-    Recovered,
-    ChargerOn,
-    ChargerOff,
-    /// The claw took hold of a loose thing.
-    Took(usize),
-    /// The claw let a thing go on purpose.
-    Released(usize),
-    /// A thing was torn out of the claw.
-    Slipped(usize),
-    /// The jetty charger gained or lost its battery.
-    JettyPower(bool),
-    /// A thing lost in the water was fished out and put back where it belongs.
-    FishedOut(usize),
-    /// The rover came close enough to a resident to be greeted, the first time.
-    Met(usize),
-    /// A resident took a thing into their own hands: who, what.
-    Handed(usize, usize),
-    /// The rover ran into somebody hard enough to matter.
-    Bumped(usize),
-    /// A resident tipped the rover back onto its wheels.
-    Righted(usize),
-    /// The work an errand was holding up is finished.
-    Finished(usize),
-    /// The claw closed on a lost thing for the first time: which errand.
-    PickedUp(usize),
-    /// A resident read the rover's screen and answered it: who, how.
-    Answered(usize, Answer),
-    /// A resident set a thing on the rack of the depot's cooler: who, what.
-    Loaded(usize, usize),
-    /// A resident tipped the depot's cooler back onto its wheels.
-    SetUp(usize),
-    /// The depot's cooler read the rover's screen and answered in kind.
-    BotAnswered,
-    /// The rover came close to the depot's cooler for the first time.
-    MetBot,
-    /// The rover drove onto the ferry's deck.
-    Boarded,
-    /// The ferry left a slip with the rover aboard: bound for the east one?
-    Sailed(bool),
-    /// The ferry's ramp came down with the rover aboard: at the east slip?
-    Landed(bool),
-    /// The rover came close to the sheep for the first time.
-    MetFlock,
-    /// The dark ewe took to trailing after the rover, the first time.
-    Followed,
-    /// A sheep that had strayed is back with the others, with the rover's help.
-    Herded(usize),
-    /// A resident fixed a keepsake of theirs to the rover: who.
-    Gifted(usize),
-    /// A hard knock left a mark in the paint.
-    Scuffed,
-    /// A cooler went through a board wall: which hole.
-    Broke(usize),
-    /// The keeper of a wall found out about the hole in it.
-    Noticed(usize),
-    /// A hole has been boarded over.
-    Mended(usize),
-    /// A spanner moved one of the rover's settings a hole.
-    Tuned(Dial),
-    /// The rover drove away from a post set up differently from how it came.
-    Refitted,
-}
 
 /// One of the two dinner tins that go up to the relay and come back.
 #[derive(Clone, Copy, Debug)]
@@ -340,11 +272,11 @@ impl Game {
     pub fn claw_close(&mut self) -> Option<usize> {
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
-            self.record(Event::Took(i));
+            self.record(Event::Cargo(Took(i)));
             // A thing nobody sent for goes in the logbook the first time it is picked up.
             if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
                 self.errands[e].known = true;
-                self.events.push(Event::PickedUp(e));
+                self.events.push(Event::Cargo(PickedUp(e)));
             }
         }
         took
@@ -354,7 +286,7 @@ impl Game {
     pub fn claw_open(&mut self) -> Option<usize> {
         let dropped = self.arm.open();
         if let Some(i) = dropped {
-            self.record(Event::Released(i));
+            self.record(Event::Cargo(Released(i)));
         }
         dropped
     }
@@ -546,7 +478,7 @@ impl Game {
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
         self.rover.odometer = odometer;
         self.clock += 30.0 * 60.0;
-        self.record(Event::Recovered);
+        self.record(Event::Motion(Recovered));
         // Whatever was on the rack stayed where the rover came to grief.
         self.take_stock(true);
     }

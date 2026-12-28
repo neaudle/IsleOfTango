@@ -6,6 +6,8 @@
 //! happens when a parcel reaches the person waiting for it, and what
 //! happens when the rover gets in their way or ends up on its side.
 
+use tango_core::game::events::CargoEvent::PickedUp;
+use tango_core::game::events::PeopleEvent::{Answered, Bumped, Finished, Handed, Met, Righted};
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Event, Game};
@@ -107,7 +109,7 @@ fn the_parcel_is_lifted_off_the_rack_and_the_work_gets_done() {
     let item = game.errands[errand].item;
     assert_eq!(game.addressed(item).map(|e| e.who), Some(tove));
     let seen = run(&mut game, Controls::default(), 14.0);
-    assert!(seen.contains(&Event::Handed(tove, item)), "she never took it: {:?}, {seen:?}", game.people[tove].doing);
+    assert!(seen.contains(&Event::People(Handed(tove, item))), "she never took it: {:?}, {seen:?}", game.people[tove].doing);
     assert_eq!(game.errands[errand].stage, Stage::Working, "{:?}", game.people[tove].doing);
     assert!(game.items[item].pos.distance(game.errands[errand].bench) < 0.01, "the parcel ends up on her box");
     assert!(!game.aboard(item) && game.addressed(item).is_none());
@@ -116,7 +118,7 @@ fn the_parcel_is_lifted_off_the_rack_and_the_work_gets_done() {
     let before = game.errands[errand].progress;
     let seen = run(&mut game, Controls::default(), 30.0);
     assert!(game.errands[errand].progress > before + 0.05, "no painting got done: {:?}", game.people[tove].doing);
-    assert!(!seen.contains(&Event::Finished(errand)));
+    assert!(!seen.contains(&Event::People(Finished(errand))));
     run(&mut game, Controls::default(), 170.0);
     assert_eq!(game.errands[errand].stage, Stage::Done);
     // A save taken now comes back with the job still done.
@@ -133,9 +135,9 @@ fn nobody_snatches_a_parcel_off_a_rover_that_drives_past() {
     let (mut game, tove, errand) = pull_up_with_parcel("Tove", Vec2::new(-2.5, 6.0));
     let item = game.errands[errand].item;
     let seen = run(&mut game, Controls { throttle: 0.5, ..Default::default() }, 6.0);
-    assert!(!seen.iter().any(|e| matches!(e, Event::Handed(..))), "{seen:?}");
+    assert!(!seen.iter().any(|e| matches!(e, Event::People(Handed(..)))), "{seen:?}");
     assert_eq!(game.errands[errand].stage, Stage::Waiting);
-    assert!(seen.contains(&Event::Met(tove)), "but she did see it go by");
+    assert!(seen.contains(&Event::People(Met(tove))), "but she did see it go by");
     assert!(!game.items[item].carried);
 }
 
@@ -147,7 +149,7 @@ fn a_parcel_held_out_in_the_claw_is_taken_from_it() {
     game.items[item] = Item::at(ItemKind::Parcel, grip, game.rover.rot * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
     assert_eq!(game.claw_close(), Some(item));
     let seen = run(&mut game, Controls::default(), 14.0);
-    assert!(seen.contains(&Event::Handed(tove, item)), "{:?}", game.people[tove].doing);
+    assert!(seen.contains(&Event::People(Handed(tove, item))), "{:?}", game.people[tove].doing);
     assert!(game.arm.held.is_none(), "the claw let her have it");
     assert_eq!(game.errands[errand].stage, Stage::Working);
 }
@@ -172,7 +174,7 @@ fn an_islander_stops_a_rover_and_is_none_the_worse() {
     let p = &game.people[maro];
     assert!(p.outdoors() && p.at().distance(stood) < 4.0, "he was carried off to {}", p.at());
     assert!(p.pos.is_finite() && game.rover.pos.is_finite());
-    assert!(seen.contains(&Event::Bumped(maro)) || closest > 0.6, "he neither got out of the way nor noticed: {seen:?}");
+    assert!(seen.contains(&Event::People(Bumped(maro))) || closest > 0.6, "he neither got out of the way nor noticed: {seen:?}");
 }
 
 #[test]
@@ -187,7 +189,7 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     run(&mut game, Controls::default(), 1.0);
     assert!(game.rover.tipped());
     let seen = run(&mut game, Controls::default(), 18.0);
-    assert!(seen.contains(&Event::Righted(maro)), "{:?} {seen:?}", game.people[maro].doing);
+    assert!(seen.contains(&Event::People(Righted(maro))), "{:?} {seen:?}", game.people[maro].doing);
     assert!(!game.rover.tipped() && game.rover.grounded_wheels() >= 3);
     // And then he goes back to what he was doing.
     run(&mut game, Controls::default(), 12.0);
@@ -224,8 +226,8 @@ fn a_lost_thing_brought_home_is_taken_in_by_whoever_lost_it() {
     game.place_rover(game.people[i].at() + Vec2::new(0.0, -2.2), 0.0);
     game.items[item] = Item::at(ItemKind::Float, cargo::rack_centre(&game.rover) + Vec3::Y * 0.1, game.rover.rot);
     let seen = run(&mut game, Controls::default(), 30.0);
-    assert!(seen.contains(&Event::Handed(i, item)), "he lifted it off the rack: {seen:?}");
-    assert!(seen.contains(&Event::Finished(e)));
+    assert!(seen.contains(&Event::People(Handed(i, item))), "he lifted it off the rack: {seen:?}");
+    assert!(seen.contains(&Event::People(Finished(e))));
     assert_eq!(game.errands[e].stage, Stage::Done);
     assert!(game.items[item].pos.distance(game.errands[e].bench) < 0.01 && game.items[item].carried);
     // And a save remembers it is home.
@@ -247,12 +249,12 @@ fn picking_a_lost_thing_up_writes_it_in_the_logbook_once() {
     let grip = game.arm.grip(&game.rover);
     game.items[item] = Item::at(ItemKind::Lamp, grip, game.rover.rot);
     assert_eq!(game.claw_close(), Some(item));
-    assert!(game.events.contains(&Event::PickedUp(e)) && game.errands[e].known);
+    assert!(game.events.contains(&Event::Cargo(PickedUp(e))) && game.errands[e].known);
     game.claw_open();
     game.events.clear();
     game.items[item] = Item::at(ItemKind::Lamp, game.arm.grip(&game.rover), game.rover.rot);
     assert_eq!(game.claw_close(), Some(item));
-    assert!(!game.events.contains(&Event::PickedUp(e)));
+    assert!(!game.events.contains(&Event::Cargo(PickedUp(e))));
 }
 
 #[test]
@@ -299,7 +301,7 @@ fn face_up_to(name: &str, offset: Vec2, aboard: Option<ItemKind>) -> (Game, usiz
 }
 
 fn answers(seen: &[Event]) -> Vec<(usize, people::Answer)> {
-    seen.iter().filter_map(|e| if let Event::Answered(who, how) = e { Some((*who, *how)) } else { None }).collect()
+    seen.iter().filter_map(|e| if let Event::People(Answered(who, how)) = e { Some((*who, *how)) } else { None }).collect()
 }
 
 #[test]
