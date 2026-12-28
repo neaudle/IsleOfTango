@@ -102,7 +102,7 @@ The town name must match a town on the map, ignoring case. The jump uses the sam
 
 ```sh
 cargo run --locked -p sim_cli -- --seed 42 --days 1 --report
-cargo run --locked -p sim_cli -- --seed 42 --days 3 --stories
+cargo run --locked -p sim_cli -- --seed 42 --days 1 --search harvest --limit 10
 ```
 
 To compare resident behavior across builds, save a baseline before changing the simulation. Run the second command after the change with the same seed and duration.

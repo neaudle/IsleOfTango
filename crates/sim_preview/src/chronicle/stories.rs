@@ -1,6 +1,5 @@
 //! The Chronicle's Stories and a resident's own days, read on the simulation
-//! thread from the same folds the CLI uses: `sim_core::stories::Stories`
-//! (`--stories`) and `sim_core::narrative::Lives` (`--follow`).
+//! thread from recorded events.
 //!
 //! [`TaleCache`] reads every new event once, as the island runs, so a story
 //! or a day survives the kernel's event ring moving on. It publishes a shared
@@ -32,8 +31,7 @@ impl Life {
 /// The Chronicle’s Stories, resident days and People snapshot.
 #[derive(Clone, Debug, Default)]
 pub struct Tales {
-    /// The fullest story of each kind in each week, as `--stories` prints
-    /// them, oldest first.
+    /// The fullest story of each kind in each week, oldest first.
     pub island: Vec<Told>,
     /// Every story told, oldest first, so a resident's own can be found.
     pub every: Vec<Told>,

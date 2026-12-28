@@ -1024,15 +1024,6 @@ mod tests {
                 tell(&sim, &run);
                 let d = sim.s.data.clone();
                 for who in [run.who, run.to] {
-                    println!("  DIARY {}", d.people[who].name);
-                    for line in crate::narrative::Follow::recent(&sim, who).lines() {
-                        if ["arried", "ook ", "brought", "helping", "taking", "bowl"]
-                            .iter()
-                            .any(|w| line.contains(w))
-                        {
-                            println!("    {line}");
-                        }
-                    }
                     for (line, _) in sim.food_lines(who) {
                         println!("    FOOD {line}");
                     }

@@ -199,7 +199,6 @@ use layout::Index;
 pub use lost_found::{FindEnd, FindMoment, FindStage, LostFind};
 pub use neighbourly::NEIGHBOURLY_CALL;
 pub use objects::{HANDS, ObjectAct, WORK_KIT};
-pub use pastimes::PastimeShadow;
 pub use pockets::{PackSize, PocketMount};
 pub use sites::{Site, SiteId, regional_minutes};
 pub use skills::*;

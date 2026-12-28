@@ -1320,30 +1320,6 @@ mod tests {
         assert_eq!(when(600, 500), "this morning");
     }
 
-    /// Reading aid: one pot's cook, its fisher and one of its diners, each in
-    /// their own diary.
-    #[test]
-    #[ignore]
-    fn diaries() {
-        let mut sim = Sim::new(42, ISLAND);
-        sim.advance(1440 + 13 * 60 + 30);
-        let pot = sim
-            .kitchens()
-            .pots
-            .iter()
-            .rev()
-            .find(|p| !p.from.is_empty() && p.eaters.len() > 3)
-            .cloned()
-            .expect("a pot made from a catch");
-        let people = [pot.cook, pot.from[0].who, pot.eaters[0], *pot.eaters.last().unwrap()];
-        for who in people {
-            println!("DIARY of {}", sim.name(who));
-            for line in crate::narrative::Follow::recent(&sim, who).lines() {
-                println!("  {line}");
-            }
-        }
-    }
-
     /// Five seeds, five days each, with the island's own audit.
     #[test]
     #[ignore]
