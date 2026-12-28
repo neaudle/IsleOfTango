@@ -96,12 +96,12 @@ impl Content {
             let mut recruits = 0;
             let mut trainers = Vec::new();
             let town_first = self.people.len();
-            let lots = self.housing_lots(center, ground, drainage);
+            let mut lots = self.housing_lots(center, ground, drainage);
             for remaining in (0..count).step_by(PER_HOME) {
                 let occupancy = (count - remaining).min(PER_HOME);
                 let room_id = self.rooms.len();
                 self.rooms
-                    .push(self.civilian_home(town, center, house_name(house, 0), ground, &lots));
+                    .push(self.civilian_home(town, center, house_name(house, 0), ground, &mut lots));
 
                 let first = self.people.len();
                 for member in 0..occupancy {
@@ -189,11 +189,14 @@ impl Content {
     /// the water: a lot is good for lying near the natural shoreline and
     /// for being near the centre, so houses string out round the cove in a
     /// row or two rather than ringing the market square.
-    fn housing_lots(
-        &self, parent: Id, ground: &Ground, drainage: &geography::Drainage,
-    ) -> Vec<[f64; 2]> {
+    fn housing_lots<'a>(
+        &self, parent: Id, ground: &'a Ground, drainage: &'a geography::Drainage,
+    ) -> impl Iterator<Item = [f64; 2]> + use<'a> {
+        use std::{cmp::Reverse, collections::BinaryHeap};
+
         let hub = &self.rooms[parent];
         let mut lots = Vec::new();
+        let mut costs = Vec::new();
         // Include the step outside a hut and the two metres it can be set back.
         let wet = drainage.water_near((hub.x, hub.y), SEARCH, 15.);
         let reach = (SEARCH / STEP) as i32;
@@ -207,19 +210,32 @@ impl Content {
                 if !(24. ..=SEARCH).contains(&away) {
                     continue;
                 }
-                let natural = ground.natural(x, y);
-                if natural < -1. || wet(x, y) {
-                    continue;
-                }
-                // A walk matters more than a view: a house a hundred metres
-                // further out has to be twelve metres nearer the beach's
-                // level, and nobody goes much over that for the shore.
-                let cost = 0.55 * away + 4.5 * (natural - SHORE).abs().min(14.);
-                lots.push((cost, [x, y]));
+                // Walking cost is a lower bound. All costs are positive, so
+                // their bits sort numerically. Break ties in grid order.
+                costs.push(Reverse(((0.55 * away).to_bits(), lots.len(), false)));
+                lots.push([x, y]);
             }
         }
-        lots.sort_by(|a, b| a.0.total_cmp(&b.0));
-        lots.into_iter().map(|(_, at)| at).collect()
+        // Survey only sites that could still win. A surveyed site reaching
+        // the front beats every remaining site even at ideal shore height.
+        let mut queue = BinaryHeap::from(costs);
+        std::iter::from_fn(move || {
+            while let Some(Reverse((cost, id, surveyed))) = queue.pop() {
+                let [x, y] = lots[id];
+                if surveyed {
+                    return Some([x, y]);
+                }
+                if wet(x, y) {
+                    continue;
+                }
+                let natural = ground.natural(x, y);
+                if natural >= -1. {
+                    let total = f64::from_bits(cost) + 4.5 * (natural - SHORE).abs().min(14.);
+                    queue.push(Reverse((total.to_bits(), id, true)));
+                }
+            }
+            None
+        })
     }
 
     /// The way the natural ground falls at a point, or towards `hub` on a
@@ -244,15 +260,16 @@ impl Content {
         parent: Id,
         surname: &str,
         ground: &Ground,
-        lots: &[[f64; 2]],
+        lots: &mut impl Iterator<Item = [f64; 2]>,
     ) -> Room {
         let hub = &self.rooms[parent];
         // A circumscribed radius avoids overlaps regardless of the angle of
         // nearby buildings.
         let lot_radius = WIDTH.hypot(DEPTH) / 2.;
-        let &[x, y] = lots
-            .iter()
-            .find(|&&[x, y]| {
+        // Each new house can only rule out more lots. Streets and
+        // ground stay fixed, so rejected sites never need another look.
+        let [x, y] = lots
+            .find(|&[x, y]| {
                 !self.rooms.iter().any(|r| {
                     r.town == hub.town
                         && (!r.outdoor || r.key == crate::school::SCHOOL_YARD)
