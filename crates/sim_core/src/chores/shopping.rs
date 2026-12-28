@@ -3,43 +3,10 @@
 
 use super::*;
 
-/// The stackable goods every household keeps a reserve of, buys when short
-/// and can swap when it has more than the reserve (`barter.rs`).
-pub(crate) const KEPT_STORES: [&str; 11] = [
-    "smoked-fish",
-    "dried-kelp",
-    "berry-preserve",
-    "potato-flour",
-    "stove-wood",
-    "lye-soap",
-    "tarred-twine",
-    "tool-oil",
-    "coarse-salt",
-    crate::freighter::RICE,
-    crate::freighter::TINNED,
-];
-
 impl Sim {
-    /// How many of a kept good the household wants in hand. A larger
-    /// household keeps two of each cooking staple, so a pot cooked tonight
-    /// does not leave tomorrow's kitchen bare. Every household keeps two
-    /// sticks of stove wood, since every cooked meal burns one.
-    pub(crate) fn reserve_of(&self, home: Id, key: &str) -> usize {
-        match key {
-            "stove-wood" => 2,
-            "smoked-fish" | "dried-kelp" | "berry-preserve" | "potato-flour" | "rice"
-                if self.s.data.household_size(home) >= 3 =>
-            {
-                2
-            }
-            _ => 1,
-        }
-    }
-
-    /// What the household would buy: whatever it found missing, then a staple
-    /// or a store that has run out. Private to the household: it is what the
-    /// kitchen says, not what the shelf holds.
-    pub(crate) fn shopping_list(&self, i: Id) -> Vec<Wanted> {
+    /// Replace worn coats, cover a recent shortage or supply a kitchen
+    /// that cannot make any meal from the stores it has left.
+    pub(crate) fn shopping_list(&self, i: Id, room: Id) -> Vec<Wanted> {
         let home = self.s.data.people[i].home;
         let mut list = vec![];
         for key in [RAINCOAT, wardrobe::PARKA] {
@@ -57,63 +24,42 @@ impl Sim {
                 Lack::Item(k) => Wanted::Item(*k),
             });
         }
-        // Spoiled fish does not count (`freshness.rs`).
-        for key in KEPT_STORES {
-            if let Some(k) = self.s.data.item_id(key)
-                && self.stores_of(home, k) + self.carried_count(i, k) < self.reserve_of(home, key)
-            {
-                list.push(Wanted::Item(k));
+        // Only restock for one dish, and only when this shelf can cover it.
+        if list.is_empty() && self.kitchen_short(home) && let Some(shelf) = self.shelf(room) {
+            let space = self.carried_capacity(i).max(4).saturating_sub(self.personal_item_count(i));
+            'dish: for dish in &self.s.data.chores {
+                if dish.kind != "cook" || dish.assigned_only {
+                    continue;
+                }
+                let mut money = self.get(i).money;
+                let mut groceries = Vec::new();
+                for ingredient in &dish.consumes {
+                    let k = ingredient.item_id;
+                    let have = self.stores_of(home, k) + self.carried_count(i, k);
+                    let missing = ingredient.count.saturating_sub(have);
+                    if missing == 0 {
+                        continue;
+                    }
+                    let price = self.shelf_price(room, shelf, k);
+                    if missing > 1 || groceries.len() >= space || money < price
+                        || !self.market_can_buy(i, room, &Wanted::Item(k))
+                    {
+                        continue 'dish;
+                    }
+                    money -= price;
+                    groceries.push(Wanted::Item(k));
+                }
+                return groceries;
             }
-        }
-        if self.s.data.rooms[home].town == "reach"
-            && let Some(basil) = self.s.data.item_id("fresh-basil")
-            && self.stores_of(home, basil) + self.carried_count(i, basil) == 0
-            && self
-                .s
-                .data
-                .containers
-                .iter()
-                .enumerate()
-                .any(|(c, container)| {
-                    container.key == "reach-pantry"
-                        && self.s.container_inventory[c][basil].count > 0
-                })
-        {
-            list.push(Wanted::Item(basil));
         }
         list
     }
 
-    pub(crate) fn price_of(&self, w: &Wanted) -> u64 {
-        match w {
-            Wanted::Item(k) | Wanted::Garment(k) => self.s.data.items[*k].price.max(1),
-            Wanted::Function(f) => self
-                .s
-                .data
-                .items
-                .iter()
-                .filter(|item| item.can(f))
-                .map(|item| item.price.max(1))
-                .min()
-                .unwrap_or(1),
-        }
+    fn item_price(&self, item: Id) -> u64 {
+        self.s.data.items[item].price.max(1)
     }
 
-    pub(crate) fn market_has_wanted(&self, room: Id, list: &[Wanted]) -> bool {
-        let Some(shelf) = self.shelf(room) else {
-            return false;
-        };
-        list.iter().any(|wanted| match wanted {
-            Wanted::Item(k) => self.s.container_inventory[shelf][*k].count > 0,
-            Wanted::Garment(item) => self.garment_stock(shelf, *item, None).next().is_some(),
-            Wanted::Function(f) => self
-                .things_at(Place::Stored(shelf))
-                .into_iter()
-                .any(|thing| self.can_do(thing, f)),
-        })
-    }
-
-    pub(crate) fn market_can_buy(&self, i: Id, room: Id, list: &[Wanted]) -> bool {
+    pub(crate) fn market_can_buy(&self, i: Id, room: Id, wanted: &Wanted) -> bool {
         let Some(shelf) = self.shelf(room) else {
             return false;
         };
@@ -123,7 +69,7 @@ impl Sim {
                     owner == i || self.get(owner).money.checked_add(price).is_some()
                 })
         };
-        list.iter().any(|wanted| match wanted {
+        match wanted {
             Wanted::Item(k) => {
                 self.s.container_inventory[shelf][*k].count > 0
                     && self.personal_item_count(i) < self.carried_capacity(i).max(4)
@@ -132,7 +78,7 @@ impl Sim {
             }
             Wanted::Garment(item) => self.garment_stock(shelf, *item, Some(i)).any(|thing| {
                 self.can_hold(i, thing)
-                    && can_pay(self.price_of(&Wanted::Garment(self.thing_item(thing).unwrap())))
+                    && can_pay(self.item_price(self.thing_item(thing).unwrap()))
             }),
             Wanted::Function(f) => self
                 .things_at(Place::Stored(shelf))
@@ -140,9 +86,9 @@ impl Sim {
                 .any(|thing| {
                     self.can_do(thing, f)
                         && self.can_hold(i, thing)
-                        && can_pay(self.price_of(&Wanted::Item(self.thing_item(thing).unwrap())))
+                        && can_pay(self.item_price(self.thing_item(thing).unwrap()))
                 }),
-        })
+        }
     }
 
     /// Shelf garments for the same weather as `item`; with a `buyer`, only
@@ -189,7 +135,7 @@ impl Sim {
 
     /// Buy what the household is short of from the shelf, as far as the
     /// purse and the hands allow.
-    pub(super) fn shop(&mut self, i: Id, chore: &Chore) -> String {
+    pub(super) fn shop(&mut self, i: Id) -> String {
         let here = self.get(i).room;
         let Some(shelf) = self.shelf(here) else {
             return "found the shop shut".into();
@@ -197,18 +143,11 @@ impl Sim {
         if self.retail_open(here) == Some(false) {
             return format!("found {} shut", self.s.data.rooms[here].spoken());
         }
-        let list = self.shopping_list(i);
+        let list = self.shopping_list(i, here);
         let mut bought = vec![];
         let mut missed = vec![];
         let bay_market = self.s.data.rooms[here].key == "bay-market";
         for w in list {
-            if !bay_market
-                && !matches!(w, Wanted::Garment(_))
-                && self.get(i).money < self.price_of(&w)
-            {
-                missed.push("could not pay".to_string());
-                break;
-            }
             match w {
                 Wanted::Item(k) => {
                     if self.s.container_inventory[shelf][k].count == 0 {
@@ -230,10 +169,13 @@ impl Sim {
                         || self.get(i).inventory[k].count >= self.s.data.items[k].stack
                         || !self.pay_shop(i, here, price)
                     {
-                        break;
+                        continue;
                     }
                     self.s.container_inventory[shelf][k].count -= 1;
                     self.edit(i).inventory[k].count += 1;
+                    if matches!(self.get(i).lacks, Some((Lack::Item(item), _)) if item == k) {
+                        self.edit(i).lacks = None;
+                    }
                     self.s.stats.bought += 1;
                     bought.push(self.s.data.items[k].name.to_lowercase());
                     let note = format!(
@@ -294,7 +236,7 @@ impl Sim {
                             self.can_hold(i, t)
                                 && self
                                     .thing_item(t)
-                                    .is_some_and(|k| self.price_of(&Wanted::Garment(k)) <= money)
+                                    .is_some_and(|k| self.item_price(k) <= money)
                         })
                         .collect();
                     let Some((t, why)) = self.garment_by_taste(i, &stock, Some(money)) else {
@@ -314,7 +256,7 @@ impl Sim {
                         }
                         continue;
                     };
-                    let price = self.price_of(&Wanted::Garment(self.thing_item(t).unwrap()));
+                    let price = self.item_price(self.thing_item(t).unwrap());
                     // What fit but lost out, so the choice reads as a choice.
                     let passed_over: Vec<String> = self
                         .garment_stock(shelf, item, None)
@@ -389,19 +331,16 @@ impl Sim {
                     let found = self
                         .things_at(Place::Stored(shelf))
                         .into_iter()
-                        .filter(|&t| self.can_do(t, &f) && (!bay_market || self.can_hold(i, t)))
+                        .filter(|&t| self.can_do(t, &f) && self.can_hold(i, t))
                         .min_by_key(|&t| {
-                            (self.price_of(&Wanted::Item(self.thing_item(t).unwrap())), t)
+                            (self.item_price(self.thing_item(t).unwrap()), t)
                         });
                     let Some(t) = found else {
                         missed.push(format!("nothing to {f} with on the shelf"));
                         continue;
                     };
-                    if !self.can_hold(i, t) {
-                        break;
-                    }
                     let item = self.thing_item(t).unwrap();
-                    let price = self.s.data.items[item].price.max(1);
+                    let price = self.item_price(item);
                     if self.get(i).money < price || !self.pay_shop(i, here, price) {
                         missed.push("could not pay".to_string());
                         continue;
@@ -438,7 +377,6 @@ impl Sim {
                 }
             }
         }
-        let _ = chore;
         let shop = &self.s.data.rooms[here].spoken();
         if bought.is_empty() {
             format!(
@@ -455,4 +393,17 @@ impl Sim {
             )
         }
     }
+}
+
+#[test]
+fn a_stocked_kitchen_only_shops_for_an_actual_shortage() {
+    let mut sim = Sim::new(42, EVERYONE);
+    let i = (0..sim.s.data.people.len())
+        .find(|&i| !sim.kitchen_short(sim.s.data.people[i].home))
+        .unwrap();
+    let oil = sim.s.data.item_id("tool-oil").unwrap();
+    sim.edit(i).lacks = None;
+    assert!(!sim.shopping_list(i, sim.get(i).room).iter().any(|w| matches!(w, Wanted::Item(_))));
+    sim.edit(i).lacks = Some((Lack::Item(oil), sim.s.clock.now));
+    assert!(sim.shopping_list(i, sim.get(i).room).contains(&Wanted::Item(oil)));
 }

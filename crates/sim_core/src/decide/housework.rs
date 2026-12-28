@@ -272,48 +272,10 @@ impl Sim {
                     if self.retail_open(room) == Some(false) {
                         continue;
                     }
-                    let list = self.shopping_list(i);
-                    let Some(first) = list.iter().find(|wanted| {
-                        !matches!(wanted, Wanted::Garment(_))
-                            || self.market_can_buy(i, room, std::slice::from_ref(*wanted))
-                    }) else {
+                    let list = self.shopping_list(i, room);
+                    let Some(first) = list.iter().find(|w| self.market_can_buy(i, room, w)) else {
                         continue;
                     };
-                    if matches!(
-                        data.rooms[room].key.as_str(),
-                        "bay-market"
-                            | "alder-pantry"
-                            | "reach-co-op-shop"
-                            | supply::ISLAND_STORE
-                    ) && !self.market_has_wanted(room, &list)
-                    {
-                        continue;
-                    }
-                    let affordable = if data.rooms[room].key == "bay-market" {
-                        self.market_can_buy(i, room, &list)
-                    } else {
-                        a.money >= self.price_of(first)
-                    };
-                    // Parts for a repair the household or crew is wanted
-                    // for are worth a trip on their own.
-                    let replacement = list.iter().any(|wanted| {
-                        matches!(wanted, Wanted::Garment(_))
-                            && self.market_can_buy(i, room, std::slice::from_ref(wanted))
-                    });
-                    // A kitchen with nothing it can cook (staples used up
-                    // or gone off) is worth a trip for one good.
-                    let restock = self.kitchen_short(home)
-                        && list.iter().any(|w| {
-                            matches!(w, Wanted::Item(k) if data.items[*k].category == "grocery")
-                        });
-                    if !affordable
-                        || (list.len() < 2
-                            && a.lacks.is_none()
-                            && !restock
-                            && !replacement)
-                    {
-                        continue;
-                    }
                     // A resident with a neighbour who has it to lend would
                     // rather ask than pay, some of the time.
                     if matches!(first, Wanted::Function(_))
@@ -322,13 +284,12 @@ impl Sim {
                     {
                         continue;
                     }
-                    (
-                        room,
-                        None,
-                        25 + 10 * list.len().min(5) as i32
-                            + if replacement { 70 } else { 0 }
-                            + if restock { 90 } else { 0 },
-                    )
+                    let priority = match first {
+                        Wanted::Garment(_) => 105,
+                        Wanted::Item(_) if self.kitchen_short(home) => 125,
+                        _ => 35,
+                    };
+                    (room, None, priority)
                 }
                 "borrow" => {
                     let Some((Lack::Function(f), _)) = &a.lacks else {

@@ -783,7 +783,7 @@ impl Sim {
                 }
                 result = format!("{result}: {put} things back in the cupboard");
             }
-            "shop" => result = self.shop(i, &chore),
+            "shop" => result = self.shop(i),
             crate::house_water::FETCH_KIND => result = self.settle_fetch_water(i, here),
             crate::snow::DIG_KIND => result = self.settle_dig(i, here),
             crate::snow::FIGURE_KIND => result = self.settle_figure(i),

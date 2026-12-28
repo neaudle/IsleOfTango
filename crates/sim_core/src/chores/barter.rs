@@ -4,12 +4,11 @@
 //! chore mechanism calls in.
 //!
 //! Nothing marks a household as poor. The errand runner's own purse decides
-//! how much a swap is worth to them: one who cannot cover the shopping list
+//! how much a swap is worth to them: one who cannot replace missing reserves
 //! will part with any spare, while one who can pay offers only a real
 //! surplus and would usually rather shop. Goods are only moved, never made,
 //! so a swap cannot feed a runaway or starve anyone.
 
-use super::shopping::KEPT_STORES;
 use super::*;
 
 /// A swap both households would take: who to call on, at which door, and
@@ -26,7 +25,39 @@ pub(crate) struct Swap {
     pub cash_tight: bool,
 }
 
+/// The stackable goods every household keeps a reserve of
+/// and can swap when it has more than the reserve.
+const KEPT_STORES: [&str; 11] = [
+    "smoked-fish",
+    "dried-kelp",
+    "berry-preserve",
+    "potato-flour",
+    "stove-wood",
+    "lye-soap",
+    "tarred-twine",
+    "tool-oil",
+    "coarse-salt",
+    crate::freighter::RICE,
+    crate::freighter::TINNED,
+];
+
 impl Sim {
+    /// How many of a kept good the household wants in hand. A larger
+    /// household keeps two of each cooking staple, so a pot cooked tonight
+    /// does not leave tomorrow's kitchen bare. Every household keeps two
+    /// sticks of stove wood, since every cooked meal burns one.
+    fn reserve_of(&self, home: Id, key: &str) -> usize {
+        match key {
+            "stove-wood" => 2,
+            "smoked-fish" | "dried-kelp" | "berry-preserve" | "potato-flour" | "rice"
+                if self.s.data.household_size(home) >= 3 =>
+            {
+                2
+            }
+            _ => 1,
+        }
+    }
+
     /// Units of a kept good beyond what the household keeps in reserve.
     fn spare_stores(&self, home: Id, key: &str) -> usize {
         self.s.data.item_id(key).map_or(0, |k| {
@@ -35,16 +66,18 @@ impl Sim {
         })
     }
 
-    /// Whether the resident's purse falls short of the goods on the
-    /// household's shopping list.
+    /// Barter considers the cost of replacing the household's reserves.
     pub(crate) fn cash_tight(&self, i: Id) -> bool {
-        let cost: u64 = self
-            .shopping_list(i)
+        let home = self.s.data.people[i].home;
+        let cost: u64 = KEPT_STORES
             .iter()
-            .filter(|w| matches!(w, Wanted::Item(_)))
-            .map(|w| self.price_of(w))
+            .filter_map(|key| {
+                let k = self.s.data.item_id(key)?;
+                (self.stores_of(home, k) + self.carried_count(i, k) < self.reserve_of(home, key))
+                    .then(|| self.s.data.items[k].price.max(1))
+            })
             .sum();
-        cost > 0 && self.get(i).money < cost
+        self.get(i).money < cost
     }
 
     /// The swap this resident's household could make with one neighbouring
