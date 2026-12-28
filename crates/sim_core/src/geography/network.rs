@@ -217,12 +217,6 @@ struct Field {
     road: Vec<bool>,
 }
 
-#[derive(Clone, Copy)]
-struct Plan {
-    grade: f64,
-    span: u8,
-}
-
 impl Field {
     fn new(seed: u64, drainage: &Drainage) -> Self {
         let lakes = Lakes::new(drainage);
@@ -299,11 +293,11 @@ impl Field {
         (along(at(-1, 0), at(1, 0)), along(at(0, -1), at(0, 1)))
     }
     /// Bridges from a cell in one of the eight directions: the first solid
-    /// ground across a gap of water of at most `plan.span` cells, if its
+    /// ground across a gap of water of at most `class.span()` cells, if its
     /// abutments are level enough for the deck. Each is a cell and a price.
-    fn bridge(&self, a: Cell, d: (i32, i32), plan: Plan) -> Option<(Cell, f64)> {
+    fn bridge(&self, a: Cell, d: (i32, i32), class: Class) -> Option<(Cell, f64)> {
         let mut deep = 0.;
-        for n in 1..=i32::from(plan.span) + 1 {
+        for n in 1..=i32::from(class.span()) + 1 {
             let t = Self::offset(a, d.0 * n, d.1 * n)?;
             if self.lake[idx(t)] {
                 return None;
@@ -317,7 +311,7 @@ impl Field {
                 return None;
             }
             let run = CELL * f64::from(d.0 * d.0 + d.1 * d.1).sqrt() * f64::from(n);
-            if (self.at(t) - self.at(a)).abs() / run > plan.grade {
+            if (self.at(t) - self.at(a)).abs() / run > class.grade() {
                 return None;
             }
             return Some((t, run * BRIDGE_COST + CELL * deep));
@@ -326,7 +320,7 @@ impl Field {
     }
     /// Price in equivalent metres of one move over ground, or `None` if the
     /// move is not allowed.
-    fn step(&self, a: Cell, b: Cell, d: (i32, i32), plan: Plan) -> Option<f64> {
+    fn step(&self, a: Cell, b: Cell, d: (i32, i32), class: Class) -> Option<f64> {
         if !self.land(b) {
             return None;
         }
@@ -334,7 +328,6 @@ impl Field {
         let knight = d.0.abs() + d.1.abs() == 3;
         let (za, zb) = (self.at(a), self.at(b));
         let wet = if zb < 6. { 0.4 } else { 0. };
-        let reuse = if self.road[idx(b)] { REUSE } else { 1. };
         if knight {
             // A knight move passes between two cells; both must be land and
             // the ground between must not hide a cliff or a gully.
@@ -346,13 +339,13 @@ impl Field {
             };
             for (mx, my) in mids {
                 let m = Self::offset(a, mx, my)?;
-                if !self.land(m) || (self.at(m) - (za + zb) / 2.).abs() > run * plan.grade * 0.6 {
+                if !self.land(m) || (self.at(m) - (za + zb) / 2.).abs() > run * class.grade() * 0.6 {
                     return None;
                 }
             }
         }
         let grade = (zb - za).abs() / run;
-        if grade > plan.grade {
+        if grade > class.grade() {
             return None;
         }
         // Gentle ground is nearly free; grades are charged quadratically. A
@@ -361,7 +354,7 @@ impl Field {
         let (ux, uy) = (f64::from(d.0) * CELL / run, f64::from(d.1) * CELL / run);
         let across = (-gx * uy + gy * ux).abs();
         let price = 1. + (grade / 0.06).powi(2) + (across / 0.2).powi(2) + wet;
-        Some(run * price * reuse)
+        Some(run * price)
     }
 }
 
@@ -388,8 +381,50 @@ impl Search {
     }
 }
 
+struct Edge {
+    to: u32,
+    price: f64,
+    bridge: bool,
+}
+
+/// Survey each possible move once per class. Building a route changes only
+/// the reuse discount on land, never the slope, water depth or bridge price.
+struct Moves {
+    starts: Vec<usize>,
+    edges: Vec<Edge>,
+}
+
+impl Moves {
+    fn new(field: &Field, class: Class) -> Self {
+        let mut starts = Vec::with_capacity(COLS * ROWS + 1);
+        let mut edges = Vec::new();
+        for i in 0..COLS * ROWS {
+            starts.push(edges.len());
+            let at = (i % COLS, i / COLS);
+            if !field.land(at) {
+                continue;
+            }
+            // Preserve search tie order: ordinary moves before bridges.
+            for d in MOVES {
+                if let Some(next) = Field::offset(at, d.0, d.1)
+                    && let Some(price) = field.step(at, next, d, class)
+                {
+                    edges.push(Edge { to: idx(next) as u32, price, bridge: false });
+                }
+            }
+            for &d in &MOVES[..8] {
+                if let Some((next, price)) = field.bridge(at, d, class) {
+                    edges.push(Edge { to: idx(next) as u32, price, bridge: true });
+                }
+            }
+        }
+        starts.push(edges.len());
+        Self { starts, edges }
+    }
+}
+
 /// Multi-source least-cost search over the lattice.
-fn search(field: &Field, sources: &[Cell], plan: Plan) -> Search {
+fn search(field: &Field, sources: &[Cell], moves: &Moves) -> Search {
     let mut s = Search {
         cost: vec![f64::INFINITY; COLS * ROWS],
         prev: vec![NONE; COLS * ROWS],
@@ -405,18 +440,14 @@ fn search(field: &Field, sources: &[Cell], plan: Plan) -> Search {
         if k as f64 / 1000. > s.cost[st] + 1e-6 {
             continue;
         }
-        let at = (st % COLS, st / COLS);
-        let bridges = MOVES
-            .iter()
-            .take(8)
-            .filter_map(|&d| field.bridge(at, d, plan));
-        let steps = MOVES.iter().filter_map(|&d| {
-            let next = Field::offset(at, d.0, d.1)?;
-            Some((next, field.step(at, next, d, plan)?))
-        });
-        for (next, step) in steps.chain(bridges).collect::<Vec<_>>() {
+        for edge in &moves.edges[moves.starts[st]..moves.starts[st + 1]] {
+            let ns = edge.to as usize;
+            let step = if !edge.bridge && field.road[ns] {
+                edge.price * REUSE
+            } else {
+                edge.price
+            };
             let total = s.cost[st] + step;
-            let ns = idx(next);
             if total < s.cost[ns] - 1e-9 {
                 s.cost[ns] = total;
                 s.prev[ns] = st as u32;
@@ -480,14 +511,10 @@ impl RoadNetwork {
             .iter()
             .find(|p| p.1 == Kind::Settlement)
             .and_then(|p| nearest(p.2, |c| field.land(c)));
-        let reach = |class: Class| {
-            let plan = Plan {
-                grade: class.grade(),
-                span: class.span(),
-            };
-            search(&field, home.as_slice(), plan)
-        };
-        let (by_road, by_track) = (reach(Class::Road), reach(Class::Track));
+        let roads = Moves::new(&field, Class::Road);
+        let tracks = Moves::new(&field, Class::Track);
+        let by_road = search(&field, home.as_slice(), &roads);
+        let by_track = search(&field, home.as_slice(), &tracks);
         for (name, kind, at) in places {
             let cell = nearest_land(
                 &field,
@@ -521,22 +548,16 @@ impl RoadNetwork {
         joined[first] = true;
         // Join in order of how cheaply each site reaches the network, so the
         // trunk forms between settlements before spurs hang off it.
-        for pass in [Kind::Settlement, Kind::Landmark] {
-            let class = if pass == Kind::Settlement {
-                Class::Road
-            } else {
-                Class::Track
-            };
-            let plan = Plan {
-                grade: class.grade(),
-                span: class.span(),
-            };
+        for (pass, class, moves) in [
+            (Kind::Settlement, Class::Road, &roads),
+            (Kind::Landmark, Class::Track, &tracks),
+        ] {
             loop {
                 let sources: Vec<Cell> = (0..COLS * ROWS)
                     .filter(|&i| field.road[i])
                     .map(|i| (i % COLS, i / COLS))
                     .collect();
-                let found = search(&field, &sources, plan);
+                let found = search(&field, &sources, moves);
                 let next = (0..places.len())
                     .filter(|&i| !joined[i] && places[i].1 == pass)
                     .filter_map(|i| Some((found.price(cells[i]?)?, i, cells[i]?)))
@@ -546,7 +567,7 @@ impl RoadNetwork {
                 joined[i] = true;
             }
         }
-        net.shortcuts(&mut field, places, &cells);
+        net.shortcuts(&mut field, places, &cells, &roads);
         for p in net.sites.iter_mut().filter_map(|s| s.reached.as_mut()) {
             p[2] = ground.height(p[0], p[1]).max(0.);
         }
@@ -688,12 +709,9 @@ impl RoadNetwork {
         field: &mut Field,
         places: &[(String, Kind, [f64; 2])],
         cells: &[Option<Cell>],
+        roads: &Moves,
     ) {
         let ids: Vec<usize> = (0..places.len()).filter(|&i| cells[i].is_some()).collect();
-        let plan = Plan {
-            grade: ROAD_GRADE,
-            span: ROAD_SPAN,
-        };
         for _ in 0..4 {
             let mut best: Option<(f64, Vec<Cell>)> = None;
             for (n, &i) in ids.iter().enumerate() {
@@ -711,7 +729,7 @@ impl RoadNetwork {
                     if around < 1.4 * direct || direct > 14000. {
                         continue;
                     }
-                    let s = found.get_or_insert_with(|| search(field, &[a], plan));
+                    let s = found.get_or_insert_with(|| search(field, &[a], roads));
                     let Some(price) = s.price(b) else { continue };
                     let path = s.trace(b);
                     let new: f64 = path

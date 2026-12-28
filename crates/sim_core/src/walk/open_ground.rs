@@ -163,15 +163,15 @@ fn to_segment(p: [f64; 2], a: Waypoint, b: Waypoint) -> f64 {
 /// What bars open ground: standing water and buildings, on the seeded ground.
 pub(crate) struct Barriers<'a> {
     ground: &'a Ground,
-    drainage: Drainage,
+    drainage: &'a Drainage,
     walls: Vec<([f64; 2], f64)>,
 }
 
 impl<'a> Barriers<'a> {
-    pub(crate) fn new(seed: u64, ground: &'a Ground, d: &Content) -> Self {
+    pub(crate) fn new(drainage: &'a Drainage, ground: &'a Ground, d: &Content) -> Self {
         Self {
             ground,
-            drainage: Drainage::new(seed, d),
+            drainage,
             walls: d
                 .rooms
                 .iter()
@@ -329,7 +329,7 @@ impl Content {
     /// the other on the route ahead and no line was ever weighed. The walker
     /// still decides each trip by time, weather and load; this only puts the
     /// lines where people already walk the long way round.
-    pub(crate) fn survey_crossings(&mut self, seed: u64, ground: &Ground) {
+    pub(crate) fn survey_crossings(&mut self, drainage: &Drainage, ground: &Ground) {
         self.crossings.clear();
         let n = self.rooms.len();
         let commutes: Vec<Vec<Id>> = self
@@ -371,7 +371,7 @@ impl Content {
                 if effort(straight * (1. + ROUGH), 0.) > SURVEY_SHARE * road_ab.max(road_ba) {
                     continue;
                 }
-                let barriers = barriers.get_or_insert_with(|| Barriers::new(seed, ground, self));
+                let barriers = barriers.get_or_insert_with(|| Barriers::new(drainage, ground, self));
                 let (dx, dy) = (
                     (end[0] - start[0]) / straight,
                     (end[1] - start[1]) / straight,

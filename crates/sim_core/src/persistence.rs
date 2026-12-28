@@ -1,9 +1,19 @@
 //! Rebuild derived state and verify occupancy, reservations and resident invariants.
 
 use super::*;
+use bootstrap::Survey;
 
 impl Sim {
-    pub fn restore(mut s: State, agents: Vec<Agent>) -> Result<Self, String> {
+    pub fn restore(s: State, agents: Vec<Agent>) -> Result<Self, String> {
+        // Scenarios may have edited the terrain inputs since initial_state.
+        Self::restore_with_survey(s, agents, None)
+    }
+
+    pub(super) fn restore_with_survey(
+        mut s: State,
+        agents: Vec<Agent>,
+        survey: Option<Survey>,
+    ) -> Result<Self, String> {
         s.data.resolve()?;
         if s.surfaces.is_empty() {
             s.surfaces
@@ -92,18 +102,8 @@ impl Sim {
         }
         // Derived geography depends only on the seed and content: build it concurrently.
         // `collect` on an indexed parallel iterator keeps landmark order.
-        // The roads go round the drainage model's lakes, so they are built after it.
-        let ((drainage, network), fetch) = rayon::join(
-            || {
-                let drainage = geography::Drainage::new(s.seed, &s.data);
-                let network = geography::network::RoadNetwork::new(
-                    s.seed,
-                    &s.data.road_sites(),
-                    &drainage,
-                    &geography::ground::Ground::survey(s.seed, &s.data),
-                );
-                (drainage, network)
-            },
+        let (Survey { drainage, network }, fetch) = rayon::join(
+            || survey.unwrap_or_else(|| Survey::new(s.seed, &s.data)),
             || {
                 use rayon::prelude::*;
                 s.data

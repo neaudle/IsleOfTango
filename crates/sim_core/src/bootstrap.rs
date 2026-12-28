@@ -2,10 +2,30 @@
 
 use super::*;
 
+/// Built before outposts and homes are placed. Those additions are excluded
+/// by town_drains and Ground::survey when rebuilding from a saved world.
+pub(super) struct Survey {
+    pub drainage: geography::Drainage,
+    pub network: geography::network::RoadNetwork,
+}
+
+impl Survey {
+    pub fn new(seed: u64, data: &Content) -> Self {
+        let drainage = geography::Drainage::new(seed, data);
+        let network = geography::network::RoadNetwork::new(
+            seed,
+            &data.road_sites(),
+            &drainage,
+            &geography::ground::Ground::survey(seed, data),
+        );
+        Self { drainage, network }
+    }
+}
+
 impl Sim {
     pub fn new(seed: u64, n: usize) -> Self {
-        let (state, agents) = Self::initial_state(seed, n);
-        let mut sim = Self::restore(state, agents).expect("valid scenario");
+        let (state, agents, survey) = Self::build_island(seed, n);
+        let mut sim = Self::restore_with_survey(state, agents, Some(survey)).expect("valid scenario");
         sim.open_coop_greenhouse();
         sim.open_home_gardens();
         sim
@@ -207,24 +227,22 @@ impl Sim {
 
     /// Scenario authors edit these records before restore builds runtime indices.
     pub fn initial_state(seed: u64, n: usize) -> (State, Vec<Agent>) {
+        let (state, agents, _) = Self::build_island(seed, n);
+        (state, agents)
+    }
+
+    fn build_island(seed: u64, n: usize) -> (State, Vec<Agent>, Survey) {
         let mut data = Content::parse(layout::village_toml()).unwrap();
-        // Both are pure functions of the seed and the parsed content.
-        let ((network, drainage), ground) = rayon::join(
-            || {
-                let drainage = geography::Drainage::new(seed, &data);
-                let roads = geography::network::RoadNetwork::new(
-                    seed, &data.road_sites(), &drainage, &geography::ground::Ground::survey(seed, &data),
-                );
-                (roads, drainage)
-            },
+        let (survey, ground) = rayon::join(
+            || Survey::new(seed, &data),
             || geography::ground::Ground::new(seed, &data),
         );
-        data.add_outposts(&network, &ground);
+        data.add_outposts(&survey.network, &ground);
         data.add_sea_rooms(&ground);
         data.add_households();
         assert!(n >= 15);
         if n > VILLAGE {
-            data.add_civilian_households(seed, &ground, &drainage);
+            data.add_civilian_households(seed, &ground, &survey.drainage);
             if n == EVERYONE {
                 data.add_pupils(seed);
             }
@@ -233,7 +251,7 @@ impl Sim {
             data.add_households();
         }
         // Every room and wall is in place: lay the lines across open ground.
-        data.survey_crossings(seed, &ground);
+        data.survey_crossings(&survey.drainage, &ground);
         data.resolve().unwrap();
         data.people.truncate(n);
         let container_count = data.containers.len();
@@ -728,6 +746,27 @@ impl Sim {
             }
             .with_initial_pockets(),
             agents,
+            survey,
         )
     }
+}
+
+#[test]
+fn fresh_survey_matches_reopened_island() {
+    let fresh = Sim::new(42, EVERYONE);
+    let (state, agents) = fresh.snapshot();
+    let reopened = Sim::restore(state, agents).unwrap();
+    let a = fresh.roads();
+    let b = reopened.roads();
+    assert_eq!(a.routes.len(), b.routes.len());
+    for (left, right) in a.routes.iter().zip(&b.routes) {
+        assert_eq!(left.points, right.points, "{} to {}", left.from, left.to);
+        assert_eq!(left.bridges, right.bridges);
+    }
+    assert!(fresh.drainage().channels().eq(reopened.drainage().channels()));
+    assert!(fresh
+        .drainage()
+        .pools()
+        .flat_map(|p| p.wet_vertices())
+        .eq(reopened.drainage().pools().flat_map(|p| p.wet_vertices())));
 }
