@@ -335,6 +335,30 @@ fn headlight_switch_survives_loading_until_daylight_changes() {
 }
 
 #[test]
+fn hard_stops_on_a_camber_leave_room_to_steer() {
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Grass] {
+        for brake in [Controls { handbrake: true, ..IDLE }, Controls { throttle: -1.0, ..IDLE }] {
+            let mut game = bench(surface, 0.08, 0.0);
+            run(&mut game, IDLE, 1.0);
+            run(&mut game, GO, 3.0);
+            let heading = game.rover.heading();
+            let start = game.rover.pos;
+            assert!(game.rover.speed() > 4.0);
+            for _ in 0..180 {
+                game.tick(&brake, 1.0 / 60.0);
+                let turn = (game.rover.heading() - heading).to_degrees();
+                assert!(turn.abs() < 10.0, "{surface:?} swung {turn} degrees");
+                if game.rover.speed() < 0.1 {
+                    break;
+                }
+            }
+            assert!(game.rover.vel.length() < 0.3, "{surface:?} still moving");
+            assert!(game.rover.pos.distance(start) < 6.0, "{surface:?} ran long");
+        }
+    }
+}
+
+#[test]
 fn brake_lights_distinguish_braking_from_parking() {
     let mut game = bench(Surface::Asphalt, 0.0, 0.0);
     run(&mut game, GO, 2.0);
