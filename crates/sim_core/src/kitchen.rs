@@ -672,16 +672,6 @@ impl Sim {
             .then_some(extra)
     }
 
-    /// The observer may mix in unseasoned food once, before starting the heat.
-    pub fn stove_extra(&self, serial: u32) -> Option<(usize, String)> {
-        let pot = self.s.kitchen.pot(serial)?;
-        let extra = self.spare_batch(pot)?;
-        let d = &self.s.data;
-        let ingredients = &d.items[pot.dish].resolved_ingredients;
-        let names = ingredients.iter().map(|&r| d.resources[r].name.clone()).collect::<Vec<_>>();
-        Some((extra, if names.is_empty() { "pantry stores".into() } else { list(&names) }))
-    }
-
     pub(super) fn stretch_batch(&mut self, serial: u32) -> Option<()> {
         let at = self.s.kitchen.pots.iter().rposition(|p| p.serial == serial)?;
         let pot = &self.s.kitchen.pots[at];
@@ -837,92 +827,6 @@ impl Sim {
             }
         }
         Some(serial)
-    }
-
-    /// The cook thinks better of it before anything is seasoned: the pot
-    /// becomes another dish off the same menu. The catch drawn for the first
-    /// goes back to the kitchen and the new dish draws its own.
-    pub(super) fn swap_dish(&mut self, serial: u32, dish: Id) -> Option<()> {
-        let at = self.s.kitchen.pots.iter().rposition(|p| p.serial == serial)?;
-        let old = self.s.kitchen.pots[at].clone();
-        if old.dish == dish || !self.s.data.objects[old.counter].resolved_meals.contains(&dish) {
-            return None;
-        }
-        for share in &old.from {
-            self.s.kitchen.landings.push_back(Landing {
-                counter: old.counter,
-                who: share.who,
-                resource: share.resource,
-                left: share.kg,
-                event: share.event,
-                at: share.at,
-            });
-        }
-        self.s.kitchen.landings.make_contiguous().sort_by_key(|l| l.at);
-        let from = self.draw_recipe(old.counter, dish, old.bowls);
-        let now = self.s.clock.now;
-        let mut pot = old.clone();
-        pot.dish = dish;
-        pot.from = from;
-        let d = &self.s.data;
-        let detail = format!(
-            "{} thought better of the {} and {} instead, {}.",
-            d.people[pot.cook].name,
-            dish_name(d, old.dish),
-            pot.made(d),
-            match pot.origin(d, now) {
-                Some(origin) => format!("made with {origin}"),
-                None => "from the stores".into(),
-            }
-        );
-        let mut parents: Vec<u64> = pot.from.iter().map(|s| s.event).collect();
-        parents.dedup();
-        let supplier = pot
-            .from
-            .iter()
-            .filter(|s| s.who != pot.cook)
-            .max_by_key(|s| s.kg)
-            .map(|s| s.who);
-        pot.event = self.log(
-            pot.cook,
-            "kitchen",
-            "pot on",
-            supplier,
-            detail,
-            Payload::Item {
-                item: dish,
-                container: None,
-                quantity: pot.bowls,
-                used: false,
-            },
-            parents,
-        );
-        self.s.kitchen.pots[at] = pot;
-        Some(())
-    }
-
-    /// What a dish off this counter's menu would be made with right now:
-    /// who brought in the catch that is waiting for it.
-    pub(crate) fn fresh_for(&self, counter: Id, dish: Id) -> Option<String> {
-        let d = &self.s.data;
-        let now = self.s.clock.now;
-        let best = self
-            .s
-            .kitchen
-            .landings
-            .iter()
-            .filter(|l| {
-                l.counter == counter
-                    && l.left > 0
-                    && d.items[dish].resolved_ingredients.contains(&l.resource)
-            })
-            .max_by_key(|l| l.left)?;
-        Some(format!(
-            "the {} {} brought in {}",
-            d.resources[best.resource].name,
-            d.people[best.who].name,
-            when(now, best.at)
-        ))
     }
 
     /// The dish a diner at this counter is served and the pot it came from.

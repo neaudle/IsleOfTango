@@ -289,7 +289,7 @@ pub(super) fn button(ui: &mut egui::Ui, tape: &Arc<Tape>) {
 }
 
 pub(super) fn show(ctx: &egui::Context, feed: &Feed, v: &View, project: impl Fn(Vec3) -> Option<Pos2>) {
-    if v.quiet_ui && !v.join {
+    if v.quiet_ui {
         return;
     }
     if !v.quiet_ui && v.span < 125. && v.embodiment.is_none() && feed.view.field_game.is_none()

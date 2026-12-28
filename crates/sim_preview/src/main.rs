@@ -151,8 +151,6 @@ use speed_keys::{SPEED_KEYS, speed_for_key};
 struct View {
     saves: saves::Desk,
     rover: rover::Rover,
-    rod_game: Option<rod::Game>,
-    rod_camera: Option<usize>,
     reading_width: f32,
     aim: Vec3,
     focus: Vec3,
@@ -194,9 +192,7 @@ struct View {
     #[cfg(target_os = "macos")]
     ambience_gain: f32,
     /// The quick menu, while Escape has it open.
-    menu: Option<panel::join::QuickMenu>,
-    /// The "Join in" list is open.
-    join: bool,
+    menu: Option<panel::quick_menu::QuickMenu>,
     /// The last search result the camera has already gone to.
     found_seen: u64,
     /// The quick menu's Quit was pressed.
@@ -210,8 +206,6 @@ impl Default for View {
         Self {
             saves: default(),
             rover: default(),
-            rod_game: None,
-            rod_camera: None,
             reading_width: 0.,
             aim,
             focus: aim,
@@ -251,7 +245,6 @@ impl Default for View {
             #[cfg(target_os = "macos")]
             ambience_gain: 1.,
             menu: None,
-            join: false,
             found_seen: 0,
             quit: false,
             wiki: default(),
@@ -1302,7 +1295,7 @@ fn control(
     let mut escape = keys.just_pressed(KeyCode::Escape);
     if v.menu.is_some() {
         if escape {
-            panel::join::close_menu(&mut v, &feed);
+            panel::quick_menu::close_menu(&mut v, &feed);
         }
         escape = false;
     }
@@ -1311,14 +1304,6 @@ fn control(
     if rover::drive(&mut v, &feed, &mut watch, keys, dt, &mut camera, &mut proj, &mut flight) {
         return;
     }
-    // With a rod in hand, A, D, the side arrows and Space work the rod.
-    let rod_keys;
-    let keys = if v.follow && feed.view.fishing.hand == Some(v.selected) {
-        rod_keys = rod::without_rod_keys(keys);
-        &rod_keys
-    } else {
-        keys
-    };
     if !v.keyboard && !v.finder.open {
         use KeyCode::*;
         if keys.just_pressed(KeyF)
@@ -1390,7 +1375,7 @@ fn control(
         if !was_embodied && !typing && flight.active() && escape {
             escape = false;
             flight.unlock();
-            panel::join::open_menu(&mut v, &feed);
+            panel::quick_menu::open_menu(&mut v, &feed);
         }
         if !typing && flight.active() && keys.just_pressed(KeyL) {
             flight.toggle_lock();
@@ -1466,7 +1451,7 @@ fn control(
                 v.ferry = None;
                 v.room = None;
             } else {
-                panel::join::open_menu(&mut v, &feed);
+                panel::quick_menu::open_menu(&mut v, &feed);
             }
         }
         let drag = mouse.pressed(MouseButton::Middle) && !v.pointer;
@@ -1533,40 +1518,7 @@ fn control(
             };
         }
     }
-    if feed.view.fishing.hand != v.rod_camera {
-        v.rod_camera = None;
-    }
-    if v.follow && feed.view.fishing.hand == Some(v.selected)
-        && let Some(g) = feed.view.poses[v.selected].angling
-    {
-        let float = world(g.spot.float).with_y(water::surface_height(feed.view.minute));
-        // Look out over the angler's shoulder so the line runs away up the
-        // picture and a fish going left or right goes left or right.
-        // Set the lens once, leaving orbit and zoom in the player's hands.
-        let wide = (v.aim.distance(float) * 0.82 + 4.).max(10.);
-        let out = (float - v.aim).with_y(0.).normalize_or_zero();
-        if v.rod_camera.is_none() {
-            v.rod_camera = Some(v.selected);
-            // Stand behind the angler's shoulder, whichever way this bank
-            // faces, far enough round that the catch comes in beside them.
-            v.yaw = (-out.x).atan2(-out.z) + 0.5;
-            v.tilt = 0.59;
-            v.zoom = wide;
-        }
-        let size = cast::ground_scale(1.24, v.span, false, v.follow);
-        let close = v.aim + out * 0.65;
-        if let Some((at, frame)) = rod::shot(&feed, &g, v.rod_game.as_ref(), size) {
-            // A bite or a fight: the lens goes out to the fish and stays
-            // on it, coming back to the bank as the fish does.
-            span = (v.zoom / wide * frame).max(2.5);
-            v.aim = at;
-        } else {
-            let line = rod::framing(&g, v.rod_game.as_ref());
-            span = (v.zoom * (5. + (wide - 5.) * line) / wide).max(2.5);
-            // Favour the water: the float is the thing to watch.
-            v.aim = close.lerp(v.aim.lerp(float, 0.58), line);
-        }
-    } else if v.follow
+    if v.follow
         && v.ferry.is_none()
         // A close shot already looks past the watcher at what they see.
         && v.zoom > 12.

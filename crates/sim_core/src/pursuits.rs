@@ -42,29 +42,6 @@ impl Pursuit {
         }
     }
 
-    /// The observer can take a hand in this one, not only watch it.
-    pub fn playable(self) -> bool {
-        matches!(
-            self,
-            Pursuit::Fishing | Pursuit::Range | Pursuit::Cooking | Pursuit::Cups | Pursuit::BoardGame
-        )
-    }
-
-    /// What joining is, in a few words.
-    pub fn blurb(self) -> &'static str {
-        match self {
-            Pursuit::Fishing => "Take the rod: strike when the float goes under, then reel.",
-            Pursuit::Range => "Take the bow: three arrows at the target each turn.",
-            Pursuit::Cooking => "Take the spoon: choose the dish, season it, then mind the heat.",
-            Pursuit::Cups => "Take a cup: bid on dice nobody can see, or call the last bidder a liar.",
-            Pursuit::BoardGame => "Play the next turn. Get three in a row to win.",
-            Pursuit::FieldGame => "Watch Gold play Blue. Real sides, a real ball, nothing rehearsed.",
-            Pursuit::Ring => "Watch two people try to put each other out of the rope. Whoever is left stays in.",
-            Pursuit::Exercise => "Watch someone out on the ridge or the hill path.",
-            Pursuit::Conversation => "Listen from the first line.",
-        }
-    }
-
     /// "is fishing", for "Cam Day is fishing".
     pub fn doing(self) -> &'static str {
         match self {
@@ -82,18 +59,18 @@ impl Pursuit {
 }
 
 impl Sim {
-    /// Everyone at this pursuit right now. The first is the one to join:
+    /// Everyone at this pursuit right now. The first is the one to watch:
     /// for a game with turns, whoever is about to play.
     pub fn pursuing(&self, p: Pursuit) -> Vec<Id> {
         match p {
             Pursuit::Fishing => {
                 let mut v = self.anglers();
-                // Someone winding in is no longer worth joining.
-                v.retain(|&i| self.rod_block(i).is_none());
+                // Someone winding in is no longer worth watching.
+                v.retain(|&i| self.get(i).angling.is_some_and(|g| g.phase != crate::angling::Phase::Pack));
                 v
             }
             Pursuit::Range => {
-                // One archer waiting for company is not a round to join yet.
+                // One archer waiting for company is not a round yet.
                 let Some(next) = self.range_turn() else { return vec![] };
                 let mut v = self.range_players();
                 v.sort_by_key(|&i| i != next);

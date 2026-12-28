@@ -284,17 +284,7 @@ pub struct Sim {
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
     angle_venue: Option<(Id, Vec<angling::Spot>)>,
-    /// Whose rod the observer holds (`angling.rs`). Never saved.
-    rod_hand: Option<Id>,
-    /// Whose throws at the target range the observer has taken. Never saved.
-    range_hand: Option<Id>,
-    /// Whose dice cup the observer has taken (`cups.rs`). Never saved.
-    cup_hand: Option<Id>,
     cups_venue: Option<Id>,
-    /// Whose spoon at a stove the observer has taken (`stove.rs`), and the
-    /// step of their pot that is waiting on the observer. Never saved.
-    stove_hand: Option<Id>,
-    stove_wait: Option<stove::Wait>,
     service_line: Option<transport::Line>,
     table_venue: Option<Id>,
     field_venue: Option<Id>,

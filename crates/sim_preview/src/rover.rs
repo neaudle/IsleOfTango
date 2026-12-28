@@ -587,7 +587,6 @@ pub fn drive(
         watch.stop_tour(v);
         v.release_follow();
         v.embodiment = None;
-        v.join = false;
         v.room = None;
         v.cut = false;
         v.atlas = false;

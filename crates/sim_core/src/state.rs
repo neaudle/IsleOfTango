@@ -1236,7 +1236,7 @@ pub struct RoverFavor {
     pub delivery: u64,
 }
 
-pub const SAVE_VERSION: u32 = 3;
+pub const SAVE_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct State {

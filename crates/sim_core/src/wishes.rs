@@ -45,7 +45,7 @@ pub enum Want {
 }
 
 impl Want {
-    /// What the observer can take a hand in to help it along.
+    /// The pastime at which this wish can come true.
     pub fn pursuit(self) -> Option<Pursuit> {
         Some(match self {
             Want::BigFish => Pursuit::Fishing,
@@ -92,10 +92,6 @@ pub struct Wish {
     /// What set them wanting it, when something did, in the island's words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<(Minute, String)>,
-    /// The observer has taken the rod, the cup, the bow or the spoon for
-    /// them at some point while they wanted it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub helped: bool,
 }
 
 /// A wish that came true, kept past the event ring.
@@ -112,9 +108,6 @@ pub struct Granted {
     pub detail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer: Option<Id>,
-    /// The observer had a hand in it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub helped: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -276,24 +269,6 @@ impl Sim {
         &self.s.wishes.now
     }
 
-    /// Residents who are at the very thing they wish for right now, and
-    /// what the observer could join to help: the best reason on the island
-    /// to take a rod or a cup.
-    pub fn wish_chances(&self) -> Vec<(Id, Pursuit)> {
-        let mut out = vec![];
-        for p in Pursuit::ALL {
-            if !p.playable() {
-                continue;
-            }
-            for i in self.pursuing(p) {
-                if self.wish(i).is_some_and(|w| w.want.pursuit() == Some(p)) {
-                    out.push((i, p));
-                }
-            }
-        }
-        out
-    }
-
     fn can_wish(&self, i: Id) -> bool {
         let p = &self.s.data.people[i];
         p.machine.is_none() && !p.inactive && p.age >= 8
@@ -400,7 +375,7 @@ impl Sim {
         let now = self.s.clock.now;
         let w = &mut self.s.wishes;
         w.count[i] = w.count[i].saturating_add(1);
-        w.now[i] = Some(Wish { want, with, since: now, tries: 0, tried_at: now, origin, helped: false });
+        w.now[i] = Some(Wish { want, with, since: now, tries: 0, tried_at: now, origin });
     }
 
     /// What an event was, for anyone's wish: a try, a setback or the thing itself.
@@ -538,19 +513,6 @@ impl Sim {
         if self.s.wishes.now.is_empty() {
             return;
         }
-        // Whoever the observer is playing for just now is being helped.
-        for (hand, pursuit) in [
-            (self.rod_hand, Pursuit::Fishing),
-            (self.cup_hand, Pursuit::Cups),
-            (self.range_hand, Pursuit::Range),
-            (self.stove_hand, Pursuit::Cooking),
-        ] {
-            if let Some(w) = hand.and_then(|i| self.s.wishes.now.get_mut(i)?.as_mut())
-                && w.want.pursuit() == Some(pursuit)
-            {
-                w.helped = true;
-            }
-        }
         if last > self.s.wishes.seen {
             let new = (last - self.s.wishes.seen) as usize;
             let len = self.s.events.len();
@@ -648,7 +610,6 @@ impl Sim {
 
     fn grant(&mut self, i: Id, e: &Event, with: Option<Id>) {
         let Some(wish) = self.s.wishes.now[i].take() else { return };
-        let helped = wish.helped;
         let now = self.s.clock.now;
         let name = self.name(i);
         let me = first(&name).to_string();
@@ -762,7 +723,6 @@ impl Sim {
             },
             wish,
             peer,
-            helped,
         };
         let did = self.granted_words(&granted);
         self.remember(i, event, format!("I {}.", first_person(&did)));
@@ -785,7 +745,7 @@ impl Sim {
         }
         for (day, mut all) in days {
             all.sort_by_key(|g| {
-                std::cmp::Reverse((g.helped, g.wish.origin.is_some(), g.wish.tries, g.at - g.wish.since, g.event))
+                std::cmp::Reverse((g.wish.origin.is_some(), g.wish.tries, g.at - g.wish.since, g.event))
             });
             if needle.is_empty() {
                 // One of a kind a day, and two in all.
@@ -821,9 +781,6 @@ impl Sim {
                 write!(story, " Day {}: {}", day + 1, g.detail).unwrap();
                 if !story.ends_with(['.', '!', '?']) {
                     story.push('.');
-                }
-                if g.helped {
-                    story.push_str(" Somebody unseen had lent a hand.");
                 }
                 if !needle.is_empty()
                     && !story.to_lowercase().contains(needle)

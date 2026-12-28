@@ -586,7 +586,7 @@ impl Director {
     pub fn frame(&mut self, now: f64, feed: &Feed, view: &mut View) {
         let frame = &feed.view;
         let requested = frame.found.and_then(|(serial, pursuit, who)| {
-            (view.quiet_ui && !view.join && serial != view.found_seen
+            (view.quiet_ui && serial != view.found_seen
                 && pursuit == sim_core::pursuits::Pursuit::Conversation).then_some((serial, who))
         });
         if let Some(missed) = &mut self.missed {

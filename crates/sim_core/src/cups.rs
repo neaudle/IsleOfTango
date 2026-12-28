@@ -12,10 +12,6 @@
 //! call sooner. Someone who has sat with the bidder before sometimes reads
 //! whether they hold the face at all, and someone caught lying often enough
 //! is believed less by the whole table.
-//!
-//! The observer may take one player's cup ([`Sim::take_cup`]). When that
-//! player's turn comes the table waits a few minutes for
-//! [`Sim::cups_play`]; left unanswered, the resident plays for themselves.
 use super::*;
 use crate::dialogue::Line;
 
@@ -37,8 +33,6 @@ const SHOW: u64 = 8;
 const SESSION: u64 = WAIT + GATHER + PLAY + SHOW;
 const OPEN: u64 = 17 * 60;
 const CLOSE: u64 = 22 * 60 + 10;
-/// Minutes a turn waits for the observer's hand before the resident plays.
-const PATIENCE: u8 = 4;
 /// Games set out in one evening.
 const GAMES: u8 = 2;
 
@@ -111,11 +105,6 @@ pub struct CupsGame {
     pub shown: Option<Reveal>,
     pub winner: Option<Id>,
     pub deadline: u64,
-    /// The turn that is due waits for the observer's hand.
-    #[serde(default)]
-    pub waiting: bool,
-    #[serde(default)]
-    waited: u8,
     /// When the first round was rolled.
     began: u64,
     /// The first to lose their last die.
@@ -452,13 +441,6 @@ impl Sim {
         })
     }
 
-    /// Whose bid or call is next, once the dice are rolled.
-    #[cfg(test)]
-    fn cups_turn(&self) -> Option<Id> {
-        let g = self.cups_game().filter(|g| g.phase == Phase::Bidding)?;
-        Some(g.seats[g.turn].who)
-    }
-
     pub fn cups_log(&self, i: Id) -> CupsLog {
         self.s.cups.logs.get(&i).copied().unwrap_or_default()
     }
@@ -498,61 +480,6 @@ impl Sim {
             tell: caught.then_some(b.bare),
             doubted: self.cups_log(bidder).known_bluffer(),
         })
-    }
-
-    /// Whose cup the observer has taken.
-    pub fn cup_hand(&self) -> Option<Id> {
-        self.cup_hand
-    }
-
-    /// The player whose turn waits on the observer right now.
-    pub fn cups_waiting(&self) -> Option<Id> {
-        let g = self.cups_game()?;
-        (g.waiting && g.phase == Phase::Bidding)
-            .then_some(self.cup_hand)
-            .flatten()
-    }
-
-    /// The observer takes this player's cup for the rest of the game.
-    pub fn take_cup(&mut self, i: Id) -> Result<(), String> {
-        if !self.cups_players().contains(&i) {
-            return Err("They are not at the cups just now.".into());
-        }
-        self.cup_hand = Some(i);
-        Ok(())
-    }
-
-    /// The observer steps back: the resident plays for themselves.
-    pub fn drop_cup(&mut self) {
-        self.cup_hand = None;
-        if let Some(g) = &mut self.s.cups.game {
-            g.waiting = false;
-            g.waited = 0;
-        }
-    }
-
-    /// The observer's bid or call for the turn that is waiting.
-    pub fn cups_play(&mut self, i: Id, mv: Move) -> Result<(), String> {
-        let Some(mut g) = self.s.cups.game.clone().filter(|g| g.waiting && g.phase == Phase::Bidding)
-        else {
-            return Err("It is not their turn.".into());
-        };
-        if self.cup_hand != Some(i) || g.seats[g.turn].who != i {
-            return Err("It is not their turn.".into());
-        }
-        match mv {
-            Move::Call if g.bid().is_none() => {
-                return Err("Nobody has bid yet: there is nothing to call.".into());
-            }
-            Move::Bid(count, face) if !legal(g.bid(), count, face, g.total()) => {
-                return Err("That bid does not raise the last one.".into());
-            }
-            _ => {}
-        }
-        g.waiting = false;
-        g.waited = 0;
-        self.cups_move(g, mv);
-        Ok(())
     }
 
     fn cups_line(&self, i: Id, salt: u64, lines: &[&str]) -> String {
@@ -662,8 +589,6 @@ impl Sim {
                 shown: None,
                 winner: None,
                 deadline: now + WAIT,
-                waiting: false,
-                waited: 0,
                 began: 0,
                 first_out: None,
                 event,
@@ -718,8 +643,6 @@ impl Sim {
 
     fn cups_close(&mut self, mut g: CupsGame) {
         let now = self.s.clock.now;
-        self.cup_hand = None;
-        g.waiting = false;
         g.phase = Phase::Over;
         g.deadline = now + SHOW;
         self.cups_release(&g, g.deadline);
@@ -728,7 +651,6 @@ impl Sim {
 
     pub(super) fn update_cups(&mut self) {
         let Some(mut g) = self.s.cups.game.clone() else {
-            self.cup_hand = None;
             return;
         };
         let now = self.s.clock.now;
@@ -737,12 +659,6 @@ impl Sim {
                 self.s.cups.game = None;
             }
             return;
-        }
-        if self
-            .cup_hand
-            .is_some_and(|i| g.seat_of(i).is_none_or(|k| g.phase == Phase::Bidding && g.seats[k].dice.is_empty()))
-        {
-            self.cup_hand = None;
         }
         // Anyone who has got up from their chair.
         let gone: Vec<usize> = g
@@ -792,8 +708,6 @@ impl Sim {
                 g.round += 1;
                 g.turn = g.next_alive(gone[0]);
                 self.cups_roll(&mut g);
-                g.waiting = false;
-                g.waited = 0;
                 g.deadline = now + TURN;
             } else if g.seats.len() < 2 {
                 g.phase = Phase::Waiting;
@@ -844,17 +758,6 @@ impl Sim {
                 self.s.cups.game = Some(g);
             }
             Phase::Bidding => {
-                let player = g.seats[g.turn].who;
-                if self.cup_hand == Some(player) && g.waited < PATIENCE {
-                    // The observer has this cup: give them time to think.
-                    g.waited += 1;
-                    g.waiting = true;
-                    g.deadline = now + 1;
-                    self.s.cups.game = Some(g);
-                    return;
-                }
-                g.waiting = false;
-                g.waited = 0;
                 let mv = self.cups_own_move(&g);
                 self.cups_move(g, mv);
             }
@@ -997,9 +900,6 @@ impl Sim {
         if g.seats[loser].dice.is_empty() && g.first_out.is_none() {
             g.first_out = Some(l);
         }
-        if self.cup_hand == Some(l) && g.seats[loser].dice.is_empty() {
-            self.cup_hand = None;
-        }
         let late = now >= g.began + PLAY;
         if g.alive() < 2 || late {
             return self.cups_finish(g, late);
@@ -1007,8 +907,6 @@ impl Sim {
         g.round += 1;
         g.turn = if g.seats[loser].dice.is_empty() { g.next_alive(loser) } else { loser };
         self.cups_roll(&mut g);
-        g.waiting = false;
-        g.waited = 0;
         g.deadline = now + REVEAL + TURN;
         self.s.cups.game = Some(g);
     }
@@ -1212,50 +1110,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// The observer takes a cup, the table waits at that player's turn, and
-    /// the observer's call or bid is the one that is played.
-    #[test]
-    fn a_hand_at_the_cups() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let mut m = 0;
-        let who = loop {
-            m += 1;
-            sim.advance(m);
-            assert!(m < 6 * 1440, "nobody sat down to the cups in six days");
-            if let Some(i) = sim.cups_turn() {
-                break i;
-            }
-        };
-        assert!(sim.take_cup(who).is_ok());
-        let mut plays = 0;
-        while sim.cups_game().is_some_and(CupsGame::live) && plays < 40 {
-            m += 1;
-            sim.advance(m);
-            if sim.cups_waiting() == Some(who) {
-                let g = sim.cups_game().unwrap().clone();
-                assert_eq!(g.seats[g.turn].who, who);
-                assert!(sim.cups_play(who, Move::Bid(0, 9)).is_err());
-                let before = g.bids.len();
-                let mv = match g.bid() {
-                    // Raise by one die of whatever they hold, or call.
-                    Some(b) if b.count >= 3 => Move::Call,
-                    Some(b) => Move::Bid(b.count + 1, g.seats[g.turn].dice[0]),
-                    None => Move::Bid(1, g.seats[g.turn].dice[0]),
-                };
-                assert_eq!(sim.cups_play(who, mv), Ok(()));
-                let after = sim.cups_game().unwrap();
-                match mv {
-                    Move::Call => assert!(after.shown.is_some()),
-                    _ => assert_eq!(after.bids.len(), before + 1),
-                }
-                assert!(sim.cups_waiting().is_none());
-                plays += 1;
-            }
-            assert!(m < 7 * 1440);
-        }
-        assert!(plays > 0, "the table never waited for the observer");
-        assert!(sim.audit().is_empty(), "{:?}", sim.audit());
     }
 }
