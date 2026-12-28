@@ -204,6 +204,16 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = Some(game.rover.pos);
             (0.93, "fixing a keepsake onto the rover".into())
         }
+        Doing::ToCharge => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.85, "bringing a crank pack to the rover".into())
+        }
+        Doing::Charging(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.93, "winding charge into the rover".into())
+        }
     };
     // A wave is for somebody: keep them both in the picture.
     let (pull, line, scene, with) = if p.wave > 0.0 && scene == Scene::Still {

@@ -4,7 +4,7 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Gifted, Handed, Met, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Righted};
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -42,7 +42,14 @@ impl Game {
                 let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
                 at + Vec3::Y * p.build.height * 0.6
             }));
-            Some(Shown { found: &self.found, heard: &self.heard, sign, serial: self.face.serial, item, belongs, whose })
+            // And the nearest post that works, for a rover running flat.
+            let here = glam::Vec2::new(self.rover.pos.x, self.rover.pos.z);
+            let live = |j: &usize| self.world.places[*j].charger || (self.world.places[*j].name == island::JETTY && self.jetty_power);
+            let post = (0..self.world.places.len())
+                .filter(|_| sign == crate::face::Sign::Low)
+                .filter(live)
+                .min_by(|&x, &y| self.world.places[x].pos.distance(here).total_cmp(&self.world.places[y].pos.distance(here)));
+            Some(Shown { found: &self.found, heard: &self.heard, sign, serial: self.face.serial, item, belongs, whose, post })
         } else { None };
         if let (Some(s), Some(bot)) = (shown, &mut self.bot)
             && bot.read(&self.rover, s.sign, s.serial)
@@ -84,7 +91,7 @@ impl Game {
         let mut given = false;
         for event in &self.events[start..] {
             match *event {
-                Event::People(Answered(_, Answer::Directions(j))) => self.heard[j] = true,
+                Event::People(Answered(_, Answer::Directions(j) | Answer::Post(j))) => self.heard[j] = true,
                 Event::People(Gifted(who)) => {
                     if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
                         self.wear.gifts.push(Gift { what, t: self.clock });
@@ -121,7 +128,7 @@ impl Game {
     fn react(&mut self, start: usize) {
         for event in &self.events[start..] {
             match event {
-                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Answered(_, Answer::Wave | Answer::Nod))
+                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
                 | Event::Bot(BotAnswered)
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {

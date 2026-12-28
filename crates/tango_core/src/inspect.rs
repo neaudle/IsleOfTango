@@ -283,6 +283,8 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Startled(_) => "Just been run into.".into(),
         Doing::Answering(_) => "Answering the screen on your nose.".into(),
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
+        Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
+        Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
     }
 }
 

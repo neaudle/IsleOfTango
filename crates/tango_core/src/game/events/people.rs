@@ -23,6 +23,8 @@ pub enum PeopleEvent {
     Answered(usize, Answer),
     /// A resident fixed a keepsake of theirs to the rover: who.
     Gifted(usize),
+    /// A resident wound their crank pack down into the rover's battery: who.
+    Charged(usize),
 }
 
 impl PeopleEvent {
@@ -40,6 +42,8 @@ impl PeopleEvent {
             },
             Self::Answered(p, Answer::Directions(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Gifted(p) => (Deed::Gifted(p), here),
+            Self::Charged(p) => (Deed::Charged(p), here),
+            Self::Answered(p, Answer::Post(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Handed(..) | Self::Answered(..) => return None,
         })
     }
