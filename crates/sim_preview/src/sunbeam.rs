@@ -7,7 +7,7 @@
 //! stands in daylight and fold to walk. The lower beak works with the
 //! words. The head moves as a bird's does: it snaps to whoever it is
 //! talking with, cocks to one side to listen, and turns up to the visitor
-//! when Tanny speaks down the link or is picked out to be followed.
+//! when Tanny is picked out to be followed.
 //!
 //! The visor's display is normally off to save power. It lights while Tanny
 //! talks, listens or notices you, with one of six faces: open, wide, an arch
@@ -213,23 +213,6 @@ pub(crate) fn face_for(part: Part, tone: Tone) -> Face {
     }
 }
 
-/// The face for something said to the visitor, read from the words.
-pub(crate) fn face_for_words(text: &str) -> Face {
-    let lower = text.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| lower.contains(w));
-    if has(&["falling-out", "quarrel", "not speaking", "not, at present, speaking","careful", "mind the", "knocked", "ran into", "hit ", "won't", "cross with"]) {
-        Face::Stern
-    } else if has(&["sorry", "afraid", "miss", "alone", "worr", "tired", "lost", "hungry", "cold"]) {
-        Face::Soft
-    } else if has(&["glad", "lovely", "good", "friend", "fond", "well done", "thank", "birthday", "welcome", "you're through", "delivered"]) {
-        Face::Happy
-    } else if text.trim_end().ends_with('?') {
-        Face::Wide
-    } else {
-        Face::Open
-    }
-}
-
 /// How far the crest stands for a feeling, on top of the weather's share.
 fn bristle(part: Part, tone: Tone) -> f32 {
     match (part, tone) {
@@ -331,7 +314,6 @@ pub(crate) fn act(
     stage: Res<Stage>,
     faces: Res<crate::cast::face::Faces>,
     walk: Res<crate::activity::Walking>,
-    presence: Res<crate::presence::Presence>,
     camera: Single<&Transform, (With<scene::MainCam>, Without<scene::Figure>)>,
     figures: Query<(&scene::Figure, &Transform), Without<scene::MainCam>>,
     mut bodies: Local<HashMap<usize, Body>>,
@@ -357,7 +339,6 @@ pub(crate) fn act(
     let dt = time.delta_secs().min(0.05);
     let f = &feed.view;
     let sun = scene::solar_elevation(f.minute);
-    let said = presence.voice(time.elapsed_secs_f64());
     for (sway, mut head) in &mut heads {
         let id = sway.id;
         let Some(pose) = f.poses.get(id) else { continue };
@@ -377,18 +358,7 @@ pub(crate) fn act(
             .and_then(|other| figures.iter().find(|(figure, _)| figure.0 == other))
             .map(|(_, at)| at.translation + Vec3::Y * 1.5);
         let picked = view.follow && view.selected == id;
-        let attention = if let Some((_, age, typing, text)) = said.filter(|said| said.0 == id) {
-            // Down the link to the visitor: the beak works while the words arrive.
-            let greeting = age < 1.4;
-            Attention {
-                face: if greeting { Face::Happy } else { face_for_words(text) },
-                mouth: if typing { 0.35 + 0.65 * (now * 13.).sin().abs() * (0.6 + 0.4 * (now * 3.1).sin().abs()) } else { 0. },
-                speaking: typing,
-                bristle: if greeting { 0.3 } else { 0.1 },
-                look: Some(camera.translation),
-                cock: !typing,
-            }
-        } else if let Some(cue) = stage.cue(id) {
+        let attention = if let Some(cue) = stage.cue(id) {
             let speaking = cue.part == Part::Speaking;
             Attention {
                 face: face_for(cue.part, cue.tone),
@@ -579,10 +549,6 @@ mod tests {
         // Shouted at, Tanny is startled rather than cross in return.
         assert_eq!(face_for(Part::Hearing, Tone::Cross), Face::Wide);
         assert_eq!(face_for(Part::Hearing, Tone::Plain), Face::Open);
-        assert_eq!(face_for_words("We are not, at present, speaking. My fault, probably."), Face::Stern);
-        assert_eq!(face_for_words("Tanny here. You're through, and the picture's holding."), Face::Happy);
-        assert_eq!(face_for_words("Shall I show you?"), Face::Wide);
-        assert_eq!(face_for_words("That is Pearl. She mends nets."), Face::Open);
     }
 
     #[test]

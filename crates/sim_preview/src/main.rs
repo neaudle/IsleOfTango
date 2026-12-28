@@ -74,7 +74,6 @@ mod panel;
 mod parcels;
 mod playtest;
 mod ports;
-mod presence;
 mod power;
 mod props;
 mod road_rides;
@@ -647,7 +646,6 @@ fn main() {
         // Capture runs neither read nor write the bookmarks file, so they stay
         // reproducible.
         .insert_resource(watch)
-        .insert_resource(presence::Presence::new(exact_capture))
         .insert_resource(ClearColor(style::raw(0x6fb4dc)))
         .add_plugins(plugins)
         .insert_resource(Windowless(windowless.then_some(resolution)))
@@ -917,7 +915,6 @@ fn main() {
                 observer::ui,
                 town_bots::labels,
                 belongings::labels,
-                presence::speak,
                 snow::labels,
             )
                 .chain(),

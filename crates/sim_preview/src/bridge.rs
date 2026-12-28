@@ -527,10 +527,6 @@ pub struct Frame {
     /// What is said of particular things (`sim_core::legends`), and the mug's serial.
     pub legends: Vec<sim_core::legends::Legend>,
     pub mug: Option<u32>,
-    /// Icons that have stood down for want of company, with when
-    /// (`sim_core::custom`), and the latest time somebody went and sat.
-    pub quiet: Vec<(Id, sim_core::Minute)>,
-    pub sat: Option<sim_core::custom::Sat>,
     /// A search in progress.
     pub seek: Option<Seek>,
     /// The plan picked by the last story search, through its closing shot.
@@ -1815,8 +1811,6 @@ impl Frame {
                 .collect(),
             legends: s.legends().iter().filter(|l| l.name.is_some()).cloned().collect(),
             mug: s.world_mug(),
-            quiet: s.quiet_icons().map(|(i, q)| (i, q.noticed)).collect(),
-            sat: s.sittings().last().cloned(),
             seek: None,
             filmed_plan: None,
             journey: None,
