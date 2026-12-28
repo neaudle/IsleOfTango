@@ -160,7 +160,6 @@ mod transport;
 pub mod trek;
 mod visits;
 pub mod welcome;
-pub mod wishes;
 pub mod legends;
 mod road_rides;
 mod voyage;
@@ -521,7 +520,6 @@ impl Sim {
             self.update_treks();
             self.update_tidelines();
             self.update_birthday();
-            self.update_wishes();
             self.update_legends();
             self.update_custom();
             self.update_nooks();

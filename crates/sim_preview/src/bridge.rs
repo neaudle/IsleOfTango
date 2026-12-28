@@ -542,10 +542,6 @@ pub struct Frame {
     pub(crate) cups: Option<sim_core::cups::CupsGame>,
     /// Who is at each pursuit this minute.
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
-    /// What each resident is after this month (`sim_core::wishes`).
-    pub wishes: Vec<Option<sim_core::wishes::Wish>>,
-    /// The wishes the island remembers coming true, oldest first.
-    pub granted: Vec<sim_core::wishes::Granted>,
     /// What is said of particular things (`sim_core::legends`), and the mug's serial.
     pub legends: Vec<sim_core::legends::Legend>,
     pub mug: Option<u32>,
@@ -1853,8 +1849,6 @@ impl Frame {
                 .filter(|p| *p != sim_core::pursuits::Pursuit::Conversation)
                 .map(|p| (p, s.pursuing(p)))
                 .collect(),
-            wishes: s.wishes().to_vec(),
-            granted: s.wishes_granted().cloned().collect(),
             legends: s.legends().iter().filter(|l| l.name.is_some()).cloned().collect(),
             mug: s.world_mug(),
             quiet: s.quiet_icons().map(|(i, q)| (i, q.noticed)).collect(),

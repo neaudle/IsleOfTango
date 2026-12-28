@@ -820,7 +820,6 @@ impl Sim {
                 inn_stays: BTreeMap::new(),
                 treks: Default::default(),
                 tidelines: Default::default(),
-                wishes: Default::default(),
                 legends: Default::default(),
                 custom: Default::default(),
                 nooks: Default::default(),

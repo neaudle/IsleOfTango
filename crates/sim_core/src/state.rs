@@ -1222,9 +1222,6 @@ pub struct State {
     /// Trips to far places, planned, under way and remembered (`trek.rs`).
     #[serde(default)]
     pub(super) treks: trek::Treks,
-    /// What each resident is after, and the wishes that came true (`wishes.rs`).
-    #[serde(default)]
-    pub(super) wishes: wishes::Wishes,
     /// What is said of particular things, and the mug (`legends.rs`).
     #[serde(default)]
     pub(super) legends: legends::Legends,

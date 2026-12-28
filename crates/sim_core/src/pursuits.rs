@@ -41,21 +41,6 @@ impl Pursuit {
             Pursuit::Conversation => "A conversation",
         }
     }
-
-    /// "is fishing", for "Cam Day is fishing".
-    pub fn doing(self) -> &'static str {
-        match self {
-            Pursuit::Fishing => "is fishing",
-            Pursuit::Range => "is at the target range",
-            Pursuit::Cooking => "is cooking",
-            Pursuit::Cups => "is at the dice cups",
-            Pursuit::BoardGame => "is at the game table",
-            Pursuit::FieldGame => "is on the field",
-            Pursuit::Ring => "is at the rope",
-            Pursuit::Exercise => "is out exercising",
-            Pursuit::Conversation => "is talking",
-        }
-    }
 }
 
 impl Sim {
