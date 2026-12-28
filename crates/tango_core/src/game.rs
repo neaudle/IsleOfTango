@@ -16,6 +16,7 @@ use crate::island;
 use crate::ledger::{Deed, Ledger, Whereabouts};
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Spot, Stage};
 use crate::walls::Hole;
+use crate::roster::{self, Map, Remap};
 use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::setup::{self, Dial, Setup};
 use crate::wear::{self, Gift, Keepsake, Wear};
@@ -236,6 +237,12 @@ struct Save {
     wear: Wear,
     #[serde(default)]
     holes: Vec<Hole>,
+    /// For each hole, where the middle of its building stands.
+    #[serde(default)]
+    hole_sites: Vec<[f32; 2]>,
+    /// Every place by name, in the order the ledger counts them.
+    #[serde(default)]
+    places: Vec<String>,
     #[serde(default)]
     setup: Setup,
 }
@@ -259,7 +266,8 @@ impl Game {
         }
         people::settle(&mut people, &errands, &world, clock);
         let lived_in = !world.places.is_empty();
-        let tins = if lived_in { island::TINS.to_vec() } else { Vec::new() };
+        let items = if lived_in { island::stock(&world) } else { Vec::new() };
+        let tins: Vec<usize> = island::TINS.iter().filter_map(|tag| island::tagged(&items, tag)).collect();
         let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
         let mut game = Game {
             weather: Weather::new(world.seed),
@@ -288,7 +296,7 @@ impl Game {
             over: 0.0,
             found: vec![None; world.places.len()],
             heard: vec![false; world.places.len()],
-            items: if world.places.is_empty() { Vec::new() } else { island::stock(&world) },
+            items,
             arm: Arm::stock(&rover),
             world,
             rover,
@@ -1081,12 +1089,17 @@ impl Game {
 
     pub fn save(&self) -> String {
         let save = Save {
-            version: 4,
+            // 5: everything is named, so the island's lists can change
+            // under a save (see `roster`).
+            version: 5,
             people: self.people.iter().map(Resident::save).collect(),
+            places: self.world.places.iter().map(|p| p.name.to_string()).collect(),
+            hole_sites: self.holes.iter().map(|h| self.world.obstacles[h.ob].centre.xz().to_array()).collect(),
             errands: self
                 .errands
                 .iter()
                 .map(|e| ErrandSave {
+                    key: self.items[e.item].tag.to_string(),
                     stage: e.stage,
                     progress: e.progress,
                     delivered: e.delivered,
@@ -1124,12 +1137,34 @@ impl Game {
     /// a save of this island.
     pub fn load(&mut self, text: &str) -> Result<(), String> {
         let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if !matches!(save.version, 1..=4) || save.seed != self.world.seed {
+        if !matches!(save.version, 1..=5) || save.seed != self.world.seed {
             return Err("this save is from a different island".into());
         }
         if !Vec3::from(save.rover.pos).is_finite() {
             return Err("the save is damaged".into());
         }
+        // Where everything the save counted is in today's lists. Saves from
+        // before they named things are read against the island as it was.
+        let old = save.version < 5;
+        let fresh = island::stock(&self.world);
+        let names = |named: Vec<String>, was: &[&str]| if old && named.is_empty() { was.iter().map(|s| s.to_string()).collect() } else { named };
+        let people = names(save.people.iter().map(|p| p.name.clone()).collect(), &roster::v4::PEOPLE);
+        let items = names(save.items.iter().map(|i| i.tag.clone()).filter(|_| !old).collect(), &roster::v4::ITEMS);
+        let errands = names(save.errands.iter().map(|e| e.key.clone()).filter(|_| !old).collect(), &roster::v4::ERRANDS);
+        let item_map = Map::named(&items, fresh.len(), |tag| island::tagged(&fresh, tag));
+        let mut now = Remap {
+            people: Map::named(&people, self.people.len(), |name| self.people.iter().position(|p| p.name == name)),
+            errands: Map::named(&errands, self.errands.len(), |key| {
+                self.errands.iter().position(|e| fresh.get(e.item).is_some_and(|i| i.tag == key))
+            }),
+            places: if save.places.is_empty() {
+                Map::same(self.world.places.len())
+            } else {
+                Map::named(&save.places, self.world.places.len(), |name| self.world.place_named(name))
+            },
+            items: item_map,
+            holes: Map::same(0),
+        };
         self.clock = save.clock;
         // The ferry is wherever that hour has it; a rover saved on its deck
         // is already standing there.
@@ -1158,7 +1193,7 @@ impl Game {
         self.fitting = false;
         self.bench_from = None;
         self.rover.restore(&save.rover);
-        self.items = island::stock(&self.world);
+        self.items = fresh;
         self.arm = Arm::stock(&self.rover);
         if save.version < 3 {
             // The battery used to be a note in the save. Put the real one
@@ -1177,13 +1212,17 @@ impl Game {
                 }
             }
         } else {
-            for (item, saved) in self.items.iter_mut().zip(&save.items) {
-                if item.kind == saved.kind {
+            for (was, saved) in save.items.iter().enumerate() {
+                if let Some(item) = now.items.get(was).map(|i| &mut self.items[i])
+                    && item.kind == saved.kind
+                {
                     item.restore(saved);
                 }
             }
             if let Some(arm) = &save.arm {
-                self.arm.restore(arm, &self.items);
+                // The claw lets go of a thing the island no longer has.
+                let held = arm.held.and_then(|h| Some(crate::arm::Held { item: now.items.get(h.item)?, ..h }));
+                self.arm.restore(&ArmSave { held, ..*arm }, &self.items);
             }
         }
         self.jetty_power = self.battery_in_cradle();
@@ -1205,7 +1244,10 @@ impl Game {
         }
         // Everybody goes back to their day, and to whatever they had got on with.
         (self.people, self.errands) = island::people(&self.world);
-        for (errand, saved) in self.errands.iter_mut().zip(&save.errands) {
+        for (was, saved) in save.errands.iter().enumerate() {
+            let Some(errand) = now.errands.get(was).map(|e| &mut self.errands[e]) else {
+                continue;
+            };
             errand.stage = saved.stage;
             errand.progress = saved.progress.clamp(0.0, 1.0);
             errand.delivered = saved.delivered;
@@ -1256,10 +1298,9 @@ impl Game {
         self.events.clear();
         self.noted = 0;
         self.was_over = self.rover.tipped();
-        self.holes = save.holes;
-        self.fit_walls();
+        now.holes = self.fit_walls(save.holes, &save.hole_sites, &now);
         self.ledger = save.ledger;
-        self.ledger.fit(self.items.len(), self.people.len(), self.world.places.len(), self.errands.len(), self.holes.len());
+        self.ledger.fit(&now);
         self.wear = save.wear;
         self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
         self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());

@@ -8,6 +8,7 @@
 //! made up afterwards; looking closely at a person or a thing reads back
 //! the lines that concern it.
 
+use crate::roster::Remap;
 use serde::{Deserialize, Serialize};
 
 /// One thing that happened. People, things, places and sheep are named by
@@ -127,21 +128,58 @@ impl Ledger {
         self.entries.iter().filter(|e| which(&e.deed)).count()
     }
 
-    /// Drop anything that names a person, thing or place this island does
-    /// not have (a save from an older build).
-    pub(crate) fn fit(&mut self, items: usize, people: usize, places: usize, errands: usize, holes: usize) {
-        self.entries.retain(|e| match e.deed {
-            Deed::Lifted(i) | Deed::Stowed(i) | Deed::SetDown(i) | Deed::Fell(i, _) | Deed::Slipped(i) | Deed::Fished(i) => i < items,
-            Deed::Handed(p, i) | Deed::Loaded(p, i) | Deed::Pointed(p, i) => p < people && i < items,
-            Deed::Finished(e) => e < errands,
-            Deed::Met(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Gifted(p) => p < people,
-            Deed::Directed(p, place) => p < people && place < places,
-            Deed::Found(place) => place < places,
-            Deed::Broke(h, _) | Deed::BotBroke(h, _) => h < holes,
-            Deed::Noticed(p, h) | Deed::Mended(p, h) => p < people && h < holes,
-            _ => true,
-        });
-        self.rides.resize(items, 0.0);
-        self.last.resize(items, Whereabouts::Loose);
+    /// After a load: everything the book names, found again where it is
+    /// today. A line about somebody or something this island no longer has
+    /// is dropped.
+    pub(crate) fn fit(&mut self, now: &Remap) {
+        self.entries = self.entries.iter().filter_map(|e| Some(Entry { deed: e.deed.moved(now)?, ..*e })).collect();
+        self.rides = now.items.carry(&self.rides, 0.0);
+        self.last = now.items.carry(&self.last, Whereabouts::Loose);
+    }
+}
+
+impl Deed {
+    /// The same deed, naming everybody and everything by where they are in
+    /// today's lists. A new kind of deed that names something is added here.
+    fn moved(self, now: &Remap) -> Option<Deed> {
+        let person = |i| now.people.get(i);
+        let item = |i| now.items.get(i);
+        let place = |i| now.places.get(i);
+        let hole = |i| now.holes.get(i);
+        Some(match self {
+            Deed::Lifted(i) => Deed::Lifted(item(i)?),
+            Deed::Stowed(i) => Deed::Stowed(item(i)?),
+            Deed::SetDown(i) => Deed::SetDown(item(i)?),
+            Deed::Fell(i, kmh) => Deed::Fell(item(i)?, kmh),
+            Deed::Slipped(i) => Deed::Slipped(item(i)?),
+            Deed::Fished(i) => Deed::Fished(item(i)?),
+            Deed::Handed(p, i) => Deed::Handed(person(p)?, item(i)?),
+            Deed::Loaded(p, i) => Deed::Loaded(person(p)?, item(i)?),
+            Deed::Pointed(p, i) => Deed::Pointed(person(p)?, item(i)?),
+            Deed::Finished(e) => Deed::Finished(now.errands.get(e)?),
+            Deed::Met(p) => Deed::Met(person(p)?),
+            Deed::Bumped(p) => Deed::Bumped(person(p)?),
+            Deed::Righted(p) => Deed::Righted(person(p)?),
+            Deed::SetUp(p) => Deed::SetUp(person(p)?),
+            Deed::Gifted(p) => Deed::Gifted(person(p)?),
+            Deed::Directed(p, at) => Deed::Directed(person(p)?, place(at)?),
+            Deed::Found(at) => Deed::Found(place(at)?),
+            Deed::Broke(h, kmh) => Deed::Broke(hole(h)?, kmh),
+            Deed::BotBroke(h, kmh) => Deed::BotBroke(hole(h)?, kmh),
+            Deed::Noticed(p, h) => Deed::Noticed(person(p)?, hole(h)?),
+            Deed::Mended(p, h) => Deed::Mended(person(p)?, hole(h)?),
+            // Sheep have no names: a strayed one is counted, not known.
+            Deed::Cradle(_)
+            | Deed::Tipped
+            | Deed::Knock(_)
+            | Deed::Flooded
+            | Deed::Recovered
+            | Deed::Crossed(_)
+            | Deed::MetBot
+            | Deed::MetFlock
+            | Deed::Followed
+            | Deed::Herded(_)
+            | Deed::Tuned(_) => self,
+        })
     }
 }

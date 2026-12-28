@@ -17,6 +17,7 @@ use crate::cargo::ItemKind;
 use crate::game::{Event, Game, DAY};
 use crate::inspect::{self, cap, compass, stamp, who, Card};
 use crate::ledger::Deed;
+use crate::roster::{Map, Remap};
 use crate::people::{heading_to, Act, Chore, Doing, Put, Resident, Spot};
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -447,20 +448,50 @@ impl Game {
         }
     }
 
-    /// After a load: forget holes this island cannot have, and put the
-    /// boards that were lying at a wall back there.
-    pub(crate) fn fit_walls(&mut self) {
+    /// After a load: take up a save's holes, each on the building that
+    /// stands where its own stood (`sites`, where the save gave them),
+    /// forget those this island cannot have, and put the boards that were
+    /// lying at a wall back there. Says where each saved hole now is.
+    pub(crate) fn fit_walls(&mut self, saved: Vec<Hole>, sites: &[[f32; 2]], now: &Remap) -> Map {
         let world = self.world.clone();
-        let (people, items) = (self.people.len(), self.items.len());
-        self.holes.retain(|h| {
-            world.obstacles.get(h.ob).is_some_and(|o| breakable(o.look))
-                && h.face < 4
-                && h.along.is_finite()
-                && h.keeper.is_none_or(|k| k < people)
-                && h.seen_by.is_none_or(|k| k < people)
-                && !matches!(h.fix, Fix::Boards { item } if item >= items)
-        });
-        self.holes.truncate(ROOM);
+        let mut to = vec![None; saved.len()];
+        self.holes.clear();
+        for (was, mut h) in saved.into_iter().enumerate() {
+            // A building is the one standing on the same spot, wherever it
+            // has got to in the island's list.
+            if let Some(site) = sites.get(was) {
+                let site = Vec2::from(*site);
+                let Some(ob) = world.obstacles.iter().position(|o| breakable(o.look) && o.centre.xz().distance(site) < 0.5) else {
+                    continue;
+                };
+                h.ob = ob;
+            }
+            // Without its keeper nobody minds it; without its witness it
+            // simply went unseen.
+            if let Some(k) = h.keeper {
+                let Some(k) = now.people.get(k) else {
+                    continue;
+                };
+                h.keeper = Some(k);
+            }
+            h.seen_by = h.seen_by.and_then(|k| now.people.get(k));
+            if let Fix::Boards { item } = h.fix {
+                let Some(item) = now.items.get(item) else {
+                    continue;
+                };
+                h.fix = Fix::Boards { item };
+            }
+            if self.holes.len() < ROOM && world.obstacles.get(h.ob).is_some_and(|o| breakable(o.look)) && h.face < 4 && h.along.is_finite() {
+                to[was] = Some(self.holes.len());
+                self.holes.push(h);
+            }
+        }
+        self.put_boards_back();
+        Map::placed(to, self.holes.len())
+    }
+
+    fn put_boards_back(&mut self) {
+        let world = self.world.clone();
         for h in 0..self.holes.len() {
             if let Fix::Boards { item } = self.holes[h].fix {
                 if self.items[item].kind != ItemKind::Boards {

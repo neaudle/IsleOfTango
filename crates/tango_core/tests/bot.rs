@@ -98,7 +98,7 @@ fn the_depot_loads_dinner_and_the_cooler_sets_out_with_it() {
     assert_eq!(game.tin_shelved(0), Some(false));
     assert!(game.tins[0].full && !game.tins[1].full);
     let (left, seen) = run_until(&mut game, 40.0, |g| g.bot.as_ref().unwrap().at().distance(bot::BAY) > 12.0);
-    assert!(seen.contains(&Event::Loaded(MARO, island::TINS[0])), "Maro never loaded it: {:?}", game.people[MARO].doing);
+    assert!(seen.contains(&Event::Loaded(MARO, game.tins[0].item)), "Maro never loaded it: {:?}", game.people[MARO].doing);
     assert!(left, "it never left its bay");
     let b = game.bot.as_ref().unwrap();
     assert_eq!(b.leg, Leg::Up);
@@ -111,7 +111,7 @@ fn the_depot_loads_dinner_and_the_cooler_sets_out_with_it() {
 fn it_goes_without_dinner_at_last_call_and_only_once_a_day() {
     let mut game = game();
     // Somebody has walked off with the tin.
-    let it = &mut game.items[island::TINS[0]];
+    let it = &mut game.items[game.tins[0].item];
     it.pos = Vec3::new(2300.0, 200.0, 2400.0);
     game.clock = (3.0 * 24.0 + 12.0) * 3600.0 + 58.0 * 60.0;
     run(&mut game, Controls::default(), 3.0);
@@ -142,7 +142,7 @@ fn the_tins_change_over_at_the_relay() {
     let (left, seen) = run_until(&mut game, 90.0, |g| g.bot.as_ref().unwrap().leg == Leg::Down);
     assert!(left, "it never started home: Renn is {:?}", game.people[RENN].doing);
     assert_eq!(game.tin_shelved(0), Some(true), "dinner is not on Renn's box");
-    assert!(seen.contains(&Event::Loaded(RENN, island::TINS[1])));
+    assert!(seen.contains(&Event::Loaded(RENN, game.tins[1].item)));
     assert!(on_rack(&game, 1), "the empty is not on the rack");
     assert!(game.bot.as_ref().unwrap().rover.up().y > 0.9);
     // A couple of hours later the dinner has been eaten.
@@ -160,7 +160,7 @@ fn the_empty_comes_home_and_goes_out_full_the_next_day() {
     game.bot.as_mut().unwrap().run_day = Some(game.day());
     // Dinner went up today: the first tin is at the relay, the second is coming down.
     let (shelf, _) = island::tin_shelf(&game.world, true, 0);
-    game.items[island::TINS[0]].pos = shelf;
+    game.items[game.tins[0].item].pos = shelf;
     rack(&mut game, 1);
     let (home, _) = run_until(&mut game, 40.0, |g| g.bot.as_ref().unwrap().leg == Leg::Depot);
     assert!(home, "it never got back to its bay");
@@ -175,7 +175,7 @@ fn the_empty_comes_home_and_goes_out_full_the_next_day() {
     at_hour(&mut game, 12.1);
     let (left, seen) = run_until(&mut game, 80.0, |g| g.bot.as_ref().unwrap().leg == Leg::Up);
     assert!(left, "it did not go out the next day");
-    assert!(seen.contains(&Event::Loaded(MARO, island::TINS[1])));
+    assert!(seen.contains(&Event::Loaded(MARO, game.tins[1].item)));
     run(&mut game, Controls::default(), 3.0);
     assert!(on_rack(&game, 1));
 }
@@ -261,7 +261,7 @@ fn spilled_dinner_can_be_carried_up_by_the_rover() {
     // Renn lifts it off himself.
     let mut game = game();
     at_hour(&mut game, 14.0);
-    let item = island::TINS[0];
+    let item = game.tins[0].item;
     let maro = game.people[MARO].at();
     game.place_rover(maro + Vec2::new(2.2, 0.4), people::heading_to(Vec2::new(-2.2, -0.4)));
     let it = &mut game.items[item];

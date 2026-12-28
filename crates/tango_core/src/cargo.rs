@@ -75,6 +75,9 @@ impl ItemKind {
 #[derive(Clone, Debug)]
 pub struct Item {
     pub kind: ItemKind,
+    /// What saves call this one thing, whatever else joins the island. Empty
+    /// for something made up on the spot that no save needs to tell apart.
+    pub tag: &'static str,
     pub half: Vec3,
     pub mass: f32,
     pub pos: Vec3,
@@ -98,6 +101,8 @@ pub struct Item {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ItemSave {
+    #[serde(default)]
+    pub tag: String,
     pub kind: ItemKind,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
@@ -119,6 +124,7 @@ impl Item {
         let (half, mass) = kind.build();
         Item {
             kind,
+            tag: "",
             half,
             mass,
             pos,
@@ -134,6 +140,12 @@ impl Item {
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
         }
+    }
+
+    /// The same thing, with the name saves know it by.
+    pub fn tagged(mut self, tag: &'static str) -> Item {
+        self.tag = tag;
+        self
     }
 
     pub fn corner(&self, i: usize) -> Vec3 {
@@ -173,6 +185,7 @@ impl Item {
 
     pub fn save(&self) -> ItemSave {
         ItemSave {
+            tag: self.tag.to_string(),
             kind: self.kind,
             pos: self.pos.to_array(),
             rot: self.rot.to_array(),

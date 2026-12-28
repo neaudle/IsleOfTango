@@ -320,6 +320,9 @@ pub struct PersonSave {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ErrandSave {
+    /// The tag of the thing it is about.
+    #[serde(default)]
+    pub key: String,
     pub stage: Stage,
     pub progress: f32,
     pub delivered: Option<f64>,

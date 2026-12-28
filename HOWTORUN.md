@@ -377,6 +377,14 @@ If loading fails, the existing file is protected from writes. Check the island
 seed or restore the file from your backup and retry with F9. Starting with
 `--new` skips loading and **will replace the old save** on save or exit.
 
+A save names everything it refers to: residents and places by name, loose
+things by tag, a damaged building by where it stands. A later build can add,
+remove or reorder any of these and an earlier save still loads, with each
+line of history on the right person and thing. Whatever a build no longer
+has drops out of the story. When adding to the island, give a new thing in
+`island::stock` a tag of its own and never reuse a retired name
+(`tango_core/src/roster.rs`).
+
 ## Why Rust and Bevy
 
 - **Rover physics.** The rover is a rigid body on four sprung, driven wheels

@@ -94,9 +94,9 @@ pub fn outings(who: usize) -> &'static [&'static str] {
         _ => &[],
     }
 }
-/// The two dinner tins in [`stock`]: one goes up the hill full each
+/// The two dinner tins in [`stock`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
-pub const TINS: [usize; 2] = [7, 8];
+pub const TINS: [&str; 2] = ["dinner-tin", "spare-tin"];
 
 /// What a neighbour would say somebody is doing at their work, for a
 /// viewer who has not met them. `under_way` is whether the ferry is.
@@ -956,32 +956,40 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
 
 /// The loose things the island starts with, each where somebody left it.
 pub fn stock(world: &World) -> Vec<Item> {
+    // Each has a tag of its own, which is how a save finds it again. A new
+    // thing can go anywhere in this list; a tag is never used twice.
+    let on = |kind, x: f32, z: f32, yaw: f32, tag| Item::on_ground(kind, world, x, z, yaw).tagged(tag);
     vec![
         // The jetty charger's battery, waiting in the depot yard for a lift.
-        Item::on_ground(ItemKind::Battery, world, 2596.4, 2373.9, 0.4),
-        Item::on_ground(ItemKind::Parcel, world, 2590.9, 2375.4, 1.2),
-        Item::on_ground(ItemKind::Parcel, world, 2591.1, 2373.2, 0.2),
-        Item::on_ground(ItemKind::Tote, world, 2641.4, 2562.5, 2.0),
+        on(ItemKind::Battery, 2596.4, 2373.9, 0.4, "jetty-battery"),
+        on(ItemKind::Parcel, 2590.9, 2375.4, 1.2, "hull-paint"),
+        on(ItemKind::Parcel, 2591.1, 2373.2, 0.2, "relay-part"),
+        on(ItemKind::Tote, 2641.4, 2562.5, 2.0, "jetty-tote"),
         // Things the island lost and has not missed yet: a net float thrown
         // up on the black sand, the lamp off the old signal mast, and a
         // paddle left where a boat was last pulled out of the tarn.
-        Item::on_ground(ItemKind::Float, world, FLOAT_AT.x, FLOAT_AT.y, 0.7),
-        Item::on_ground(ItemKind::Lamp, world, LAMP_AT.x, LAMP_AT.y, 2.2),
-        Item::on_ground(ItemKind::Paddle, world, PADDLE_AT.x, PADDLE_AT.y, 0.9),
+        on(ItemKind::Float, FLOAT_AT.x, FLOAT_AT.y, 0.7, "net-float"),
+        on(ItemKind::Lamp, LAMP_AT.x, LAMP_AT.y, 2.2, "signal-lamp"),
+        on(ItemKind::Paddle, PADDLE_AT.x, PADDLE_AT.y, 0.9, "tarn-paddle"),
         // Renn's dinner, on the sorting crate until the depot's cooler takes
         // it up, and yesterday's tin waiting by the relay to come down.
-        shelved(world, false, 0),
-        shelved(world, true, 1),
+        shelved(world, false, 0).tagged(TINS[0]),
+        shelved(world, true, 1).tagged(TINS[1]),
         // A parcel for across the water, and what the far island sends back.
-        Item::on_ground(ItemKind::Parcel, world, 2592.6, 2374.4, 2.6),
-        Item::on_ground(ItemKind::Greens, world, GREENS_AT.x, GREENS_AT.y, 0.2),
+        on(ItemKind::Parcel, 2592.6, 2374.4, 2.6, "drive-belt"),
+        on(ItemKind::Greens, GREENS_AT.x, GREENS_AT.y, 0.2, "lamp-room-greens"),
         // Timber for mending, two bundles to a stack: against the depot's
         // yard wall, and in the wool shed yard across the water.
-        Item::on_ground(ItemKind::Boards, world, 2588.75, 2368.2, 0.13),
-        Item::on_ground(ItemKind::Boards, world, 2589.05, 2368.3, 0.13),
-        Item::on_ground(ItemKind::Boards, world, 5431.0, 2412.0, 0.3),
-        Item::on_ground(ItemKind::Boards, world, 5431.3, 2412.1, 0.3),
+        on(ItemKind::Boards, 2588.75, 2368.2, 0.13, "depot-boards-a"),
+        on(ItemKind::Boards, 2589.05, 2368.3, 0.13, "depot-boards-b"),
+        on(ItemKind::Boards, 5431.0, 2412.0, 0.3, "ramsfold-boards-a"),
+        on(ItemKind::Boards, 5431.3, 2412.1, 0.3, "ramsfold-boards-b"),
     ]
+}
+
+/// Where in a list of things the one with this tag is.
+pub fn tagged(items: &[Item], tag: &str) -> Option<usize> {
+    items.iter().position(|i| i.tag == tag)
 }
 
 fn shelved(world: &World, mast: bool, slot: usize) -> Item {
@@ -1023,8 +1031,7 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 }
 
 /// Who lives here, what their days look like, and what each is waiting for.
-/// The second thing in [`stock`] is the first errand's parcel, the third the
-/// second's.
+/// Each errand names the thing in [`stock`] it is about by its tag.
 pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
     use std::f32::consts::{FRAC_PI_2, PI};
     let spot = |x: f32, z: f32, face: f32, act| Spot { at: Vec2::new(x, z), face, act };
@@ -1166,6 +1173,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             vec![(hm(7.0, 0.0), round(lamp_rooms, 40.0)), (hm(20.0, 0.0), Plan::Home)],
         ),
     ];
+    let stock = stock(world);
+    let thing = |tag: &str| tagged(&stock, tag).expect("an errand is about a thing in stock");
     let errand = |who, item, what, place, notes, bench: Vec3, stand: Vec2, work| Errand {
         who,
         item,
@@ -1201,8 +1210,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
     let greens_rest = laid(world, ItemKind::Greens, Vec2::new(2587.9, 2378.3));
     let errands = vec![
         errand(
-            1,
-            1,
+            TOVE,
+            thing("hull-paint"),
             "hull paint",
             "on the green beside the jetty road",
             [
@@ -1215,8 +1224,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             150.0,
         ),
         errand(
-            3,
-            2,
+            RENN,
+            thing("relay-part"),
             "a relay part",
             "at the top of the Saddle Road",
             [
@@ -1229,8 +1238,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             70.0,
         ),
         find(
-            2,
-            4,
+            IBUKI,
+            thing("net-float"),
             "a glass net float",
             "Cinder Strand",
             [
@@ -1243,8 +1252,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             float_rest.xz() + Vec2::new(0.85, 0.0),
         ),
         find(
-            0,
-            5,
+            MARO,
+            thing("signal-lamp"),
             "an old signal lamp",
             "Lantern Point",
             [
@@ -1257,8 +1266,8 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             lamp_rest.xz() + Vec2::new(0.0, 1.05),
         ),
         find(
-            1,
-            6,
+            TOVE,
+            thing("tarn-paddle"),
             "a paddle",
             "Mirror Tarn",
             [
@@ -1272,7 +1281,7 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
         ),
         errand(
             BRAM,
-            9,
+            thing("drive-belt"),
             "a drive belt",
             "at the wool shed in Ramsfold, across the Narrows",
             [
@@ -1292,7 +1301,7 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             bench_yaw: 0.4,
             ..errand(
                 MARO,
-                10,
+                thing("lamp-room-greens"),
                 "a crate of greens",
                 "Saltgrass Depot",
                 [
