@@ -232,6 +232,15 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
         }
     }
 
+    // A rubber boot, cream bezel and dark wide-angle lens under the lid.
+    let lens = crate::mount::lens(&spec);
+    let ring = |z| Transform::from_translation(lens + Vec3::Z * z)
+        .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+    part(&mut commands, &mut meshes, root, block(0.064, 0.062, 0.049), &rubber,
+        Transform::from_translation(lens + Vec3::Z * 0.04));
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.027, 0.012).into(), &cream, ring(0.011));
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.021, 0.008).into(), &glass, ring(0.004));
+
     // The face: a small round screen on the nose, tilted up to be read by
     // someone standing over it.
     let screen = commands

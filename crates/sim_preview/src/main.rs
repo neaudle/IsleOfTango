@@ -7,6 +7,7 @@
 //! island, and offers the same game to capture and playtest tools.
 
 mod assist;
+mod mount;
 mod ferry_view;
 mod harness;
 mod hud;
@@ -54,6 +55,7 @@ The arm:
 
 Looking:
   V                      chase camera / mounted camera
+  J                      mounted damping: soft / steady / rigid
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
   Alt (hold) + mouse     look around the rover; mouse wheel zooms
@@ -118,6 +120,7 @@ pub struct Play {
     pub paused: bool,
     pub panel: Panel,
     pub cam: CamMode,
+    mount: mount::Mount,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     /// A stand-in driver working the controls, for playtests.
@@ -146,6 +149,11 @@ pub struct Play {
 }
 
 impl Play {
+    fn cycle_mount(&mut self) {
+        let label = self.mount.cycle();
+        self.banner = Some((label.into(), 1.6));
+    }
+
     fn toggle_assist(&mut self) {
         self.reach = None;
         self.held.reach = 0.0;
@@ -243,6 +251,7 @@ fn main() {
         paused: false,
         panel: Panel::None,
         cam: CamMode::Chase,
+        mount: Default::default(),
         held: Controls::default(),
         driver: None,
         rate: 1,
@@ -437,6 +446,13 @@ fn hands(
     }
     let free = play.cam == CamMode::Free;
     let looking = if free { mouse.pressed(MouseButton::Right) || working } else { keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) };
+    let mounted = play.cam == CamMode::Mount && play.assist.is_none();
+    if mounted && working && keys.just_pressed(KeyCode::KeyJ) {
+        play.cycle_mount();
+    }
+    if !mounted || !working || !looking {
+        play.mount.release();
+    }
     if play.cam == CamMode::Free {
         if looking {
             rig.free_yaw += motion.delta.x * 0.004;
@@ -475,6 +491,10 @@ fn hands(
             let bounds = size * 0.48 / size.y;
             a.cursor = (a.cursor + motion.delta / size.y).clamp(-bounds, bounds);
             a.active = true;
+        }
+    } else if mounted {
+        if working && looking {
+            play.mount.look(motion.delta, scroll.delta.y);
         }
     } else {
         if looking {
@@ -545,7 +565,10 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
         if play.driver.as_ref().is_some_and(|d| d.arrived()) {
             play.driver = None;
         }
-        play.game.tick_with(&input, dt, |rover| spray.step(rover));
+        play.game.tick_with(&input, dt, |rover| {
+            spray.step(rover);
+            play.mount.step(rover.rot);
+        });
     }
     let events: Vec<Event> = play.game.events.drain(..).collect();
     for event in events {
@@ -637,11 +660,12 @@ fn wrap(a: f32) -> f32 {
 /// Places the camera for whichever way the player is looking at the world.
 fn camera_rig(
     time: Res<Time>,
-    play: Res<Play>,
+    mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<terrain::Focus>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
+    let play = &mut *play;
     let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
     let rover = &play.game.rover;
     let world = &play.game.world;
@@ -664,7 +688,7 @@ fn camera_rig(
     } else if let Some(a) = &play.assist {
         focus.0 = rover.pos.xz();
         *cam.0 = a.camera(&play.game);
-        set_fov(&mut cam.1, assist::FOV);
+        set_lens(&mut cam.1, assist::FOV, 0.05);
         return;
     } else {
         match play.cam {
@@ -710,13 +734,12 @@ fn camera_rig(
                 (eye, (rig.focus - back * 0.9 + Vec3::Y * 0.1).lerp(toward, k))
             }
             CamMode::Mount => {
-                fov = 1.35;
-                // The camera rides a stub mast beside the arm's pedestal.
-                let eye = rover.pos + rover.rot * Vec3::new(0.13, 0.41, -0.27);
+                let (aim, fov) = play.mount.view(rover.rot, dt);
+                let eye = rover.pos + rover.rot * mount::lens(&rover.spec);
                 focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
                 cam.0.translation = eye;
-                cam.0.rotation = rover.rot * Quat::from_rotation_x(-0.12);
-                set_fov(&mut cam.1, fov);
+                cam.0.rotation = aim;
+                set_lens(&mut cam.1, fov, 0.009);
                 return;
             }
             CamMode::Free => {
@@ -730,14 +753,15 @@ fn camera_rig(
         }
     };
     *cam.0 = Transform::from_translation(eye).looking_at(look, Vec3::Y);
-    set_fov(&mut cam.1, fov);
+    set_lens(&mut cam.1, fov, 0.05);
 }
 
-fn set_fov(projection: &mut Projection, fov: f32) {
+fn set_lens(projection: &mut Projection, fov: f32, near: f32) {
     if let Projection::Perspective(lens) = projection
-        && lens.fov != fov
+        && (lens.fov != fov || lens.near != near)
     {
         lens.fov = fov;
+        lens.near = near;
     }
 }
 

@@ -608,6 +608,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),
                 ("V / C", "mounted / free camera"),
+                ("J", "mounted camera damping"),
                 ("ALT + mouse, wheel", "look around, zoom"),
                 ("M / L", "map / logbook"),
                 ("P", "pause"),

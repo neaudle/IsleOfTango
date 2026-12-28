@@ -31,12 +31,19 @@ Add `--offline` on machines that build from vendored crates.
 | T (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
+| J | cycle mounted camera damping |
 | C | free camera |
 | Alt (hold) + mouse, wheel | look around the rover, zoom |
 | M | map; click to drop or lift a pin |
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Press V to drive through the lens on the right side of the nose. Hold Alt
+and move the mouse to look to either side or up at a neighbor. Scroll while
+holding Alt to zoom in. Release Alt to return to the road. J cycles from
+soft to steady to rigid and back. Steady smooths out more of the bumps.
+Rigid follows every movement of the chassis.
 
 Headlights and red tail lamps come on at dusk and draw 12 W. Press H to
 override them until the next dawn or dusk. White reversing lights draw
@@ -222,7 +229,9 @@ parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `relea
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
-`point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`; `pause`, `resume`, `save`.
+`point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
+`glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
+`glance off` releases Alt and `damping` cycles the mount setting; `pause`, `resume`, `save`.
 The report lists `signposted` places (named by a signpost, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island

@@ -367,7 +367,22 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.recover();
             Ok(("Called for recovery.".into(), 1.0))
         }
+        Some("glance" | "damping") => {
+            if play.cam != CamMode::Mount || play.assist.is_some() { return Err("use cam mount first".into()); }
+            if words[0].eq_ignore_ascii_case("damping") {
+                play.cycle_mount();
+            } else if words.get(1) == Some(&"off") {
+                play.mount.release();
+            } else {
+                let motion = Vec2::new(number(1).ok_or("glance DX DY [WHEEL]")?, number(2).ok_or("missing DY")?);
+                let scroll = number(3).unwrap_or_default();
+                if !motion.is_finite() || !scroll.is_finite() { return Err("invalid glance".into()); }
+                play.mount.look(motion, scroll);
+            }
+            Ok(("Adjusted mounted camera.".into(), 0.5))
+        }
         Some("cam") => {
+            play.mount.release();
             play.cam = match words.get(1).copied() {
                 Some("chase") => CamMode::Chase,
                 Some("mount") => CamMode::Mount,
@@ -804,7 +819,7 @@ pub fn capture(
                             "viewport": [target.size.0, target.size.1],
                             "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
                             "clock": crate::hud::clock_text(&play), "speed": play.rate,
-                            "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array()},
+                            "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
                             "panels": {"chart": play.panel == Panel::Map, "chronicle": play.panel == Panel::Log},
                         },
                         "rover": state(&play),
