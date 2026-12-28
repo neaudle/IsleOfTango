@@ -1835,7 +1835,13 @@ fn saves_mid_lift_and_drives_away_with_one_bag() {
     }
     assert!(r.pos.distance(v.rover.pos) > 0.5);
     let at = r.pos;
-    saves::save(&feed, &restored, path.clone(), true).unwrap();
+    let pending = saves::start_save(&feed, &restored, path.clone(), true).unwrap();
+    for _ in 0..10 {
+        restored.rover.frame(&feed, &throttle, 0.05);
+    }
+    assert!(restored.rover.pos.distance(at) > 0.1);
+    // Leaving play must finish publishing the position at the keypress.
+    drop(pending);
     let (sim, place) = saves::read(std::fs::File::open(&path).unwrap()).unwrap();
     std::fs::remove_file(path).unwrap();
     assert!(sim.state().rover_loaded);

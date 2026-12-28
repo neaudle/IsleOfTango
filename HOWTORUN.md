@@ -14,7 +14,7 @@ The game opens on Tango TV. **Change story** picks another live story. Open **TV
 - **Recent & pinned** shows what people are doing now. It remembers the six most recent live subjects during this session, plus pinned residents. Choose **Catch up** to watch the latest available film with new events since you saw them, or **Live** to follow them now.
 - **Replays** lists films featuring the current resident first, then stories from around the island. The island waits during a replay. Choose **Live** with a resident’s name to follow them in the present, or **Back** to return to your previous view.
 
-**Quick save** with F6 during live play, including while driving. Each press replaces the separate Quick save across all islands. Press F9 to check its date and seed, then F9 again to reload or Esc to keep playing. Reloading discards unsaved changes.
+**Quick save** with F6 during live play, including while driving. Keep playing while “Saving…” is visible. Once verified, the new save replaces the separate Quick save across all islands. An immediate F9 waits for verification. Press F9 to check its date and seed, then F9 again to reload or Esc to keep playing. Reloading discards unsaved changes.
 
 **Save and load** with F5 in live play, including at the wheel, or choose **Save / Load** in the Escape menu. Pick one of three slots. Loading reopens the game on the saved island and discards unsaved changes after confirmation. Start normally and use F5 to return to a save from another session. When you skip to a season or advance by 90 days or more, the game first replaces a separate **Before skip** save.
 

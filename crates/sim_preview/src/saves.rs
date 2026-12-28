@@ -1,6 +1,6 @@
 //! Local island saves. Only the simulation thread can pair a snapshot with
-//! all of the driver's preceding commands. The driver stays frozen until
-//! the file is checked and published.
+//! all of the driver's preceding commands. A quick save can then be checked
+//! and published while the player continues driving.
 use crate::{Feed, View, bridge::Cmd, rover::Rover};
 use bevy::prelude::{ButtonInput, KeyCode};
 use bevy_egui::egui;
@@ -95,22 +95,22 @@ pub fn read(mut file: impl Read) -> Outcome<(Sim, Place)> {
     Ok((sim, place))
 }
 
-pub struct WriteIsland {
-    path: PathBuf,
-    place: Vec<u8>,
-    replace: bool,
-    done: mpsc::Sender<Outcome<()>>,
-}
+type Snapshot = (sim_core::State, Vec<sim_core::Agent>);
+
+pub struct WriteIsland(mpsc::Sender<Snapshot>);
 
 impl WriteIsland {
     pub fn finish(self, sim: &Sim) {
-        let _ = self.done.send(write(sim, &self.path, &self.place, self.replace));
+        let _ = self.0.send(sim.snapshot());
     }
 }
 
-fn write(sim: &Sim, path: &Path, place: &[u8], replace: bool) -> Outcome<()> {
+fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcome<()> {
+    let seed = snapshot.0.seed;
+    let minute = snapshot.0.clock.now;
     let mut bytes = vec![b'['];
-    serde_json::to_writer(&mut bytes, &sim.snapshot()).map_err(err)?;
+    serde_json::to_writer(&mut bytes, &snapshot).map_err(err)?;
+    drop(snapshot);
     bytes.push(b',');
     bytes.extend_from_slice(place);
     bytes.push(b']');
@@ -118,7 +118,7 @@ fn write(sim: &Sim, path: &Path, place: &[u8], replace: bool) -> Outcome<()> {
     let mut out = File::create_new(&temp).map_err(err)?;
     let result = (|| {
         out.write_all(MAGIC).map_err(err)?;
-        for n in [sim.state().seed, sim.state().clock.now, checksum(&bytes)] {
+        for n in [seed, minute, checksum(&bytes)] {
             out.write_all(&n.to_le_bytes()).map_err(err)?;
         }
         out.write_all(&bytes).map_err(err)?;
@@ -137,6 +137,31 @@ fn write(sim: &Sim, path: &Path, place: &[u8], replace: bool) -> Outcome<()> {
 }
 
 pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outcome<()> {
+    start_save(feed, v, path, replace)?.wait()
+}
+
+// A normal quit must finish an outstanding F6, even if no more frames run.
+#[derive(Default)]
+pub(crate) struct Pending(Option<std::thread::JoinHandle<Outcome<()>>>);
+
+impl Pending {
+    fn wait(&mut self) -> Outcome<()> {
+        match self.0.take() {
+            None => Ok(()),
+            Some(job) => job.join().map_err(|_| "Save worker stopped".to_string())?,
+        }
+    }
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Err(e) = self.wait() {
+            eprintln!("Quick save failed. {e}");
+        }
+    }
+}
+
+pub(crate) fn start_save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outcome<Pending> {
     // Borrow the rover, including an in-progress lift, without cloning the
     // terrain collision cache or handing render resources to the worker.
     let place = serde_json::to_vec(&Place {
@@ -148,9 +173,12 @@ pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outco
         yaw: v.yaw,
         tilt: v.tilt,
     }).map_err(err)?;
-    let (done, rx) = mpsc::channel();
-    feed.input.try_send(Cmd::Save(WriteIsland { path, place, replace, done })).map_err(err)?;
-    rx.recv().map_err(err)?
+    let (tx, rx) = mpsc::channel();
+    feed.input.try_send(Cmd::Save(WriteIsland(tx))).map_err(err)?;
+    let job = std::thread::Builder::new().name("island-save".into()).spawn(move || {
+        write(rx.recv().map_err(err)?, &path, &place, replace)
+    }).map_err(err)?;
+    Ok(Pending(Some(job)))
 }
 
 // A different seed owns different terrain, meshes, resident entities and
@@ -184,6 +212,7 @@ pub struct Desk {
     pub enabled: bool,
     pub open: bool,
     quick_load: Option<File>,
+    pending: Pending,
     saved: Option<std::time::Instant>,
     confirm: Option<(usize, bool)>,
     message: String,
@@ -194,6 +223,20 @@ pub struct Desk {
 
 pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool {
     use KeyCode::*;
+    // Resolve before another save or load so F9 never offers a stale slot.
+    if feed.screened.is_none()
+        && let Some(job) = &v.saves.pending.0
+        && (job.is_finished() || keys.any_just_pressed([F5, F6, F9]))
+    {
+        match v.saves.pending.wait() {
+            Ok(()) => v.saves.saved = Some(std::time::Instant::now()),
+            Err(e) => {
+                open(v, feed);
+                v.saves.message = format!("Quick save failed. {e}");
+                return true;
+            }
+        }
+    }
     if v.saves.open {
         if keys.just_pressed(Escape) || keys.just_pressed(F5) {
             close(v, feed);
@@ -229,8 +272,12 @@ pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool 
             Err(e) => v.saves.message = e,
         }
     } else if keys.just_pressed(F6) {
-        match store(feed, v, QUICK, true) {
-            Ok(()) => v.saves.saved = Some(std::time::Instant::now()),
+        v.saves.saved = None;
+        match folder().and_then(|root| {
+            fs::create_dir_all(&root).map_err(err)?;
+            start_save(feed, v, slot(&root, QUICK), true)
+        }) {
+            Ok(job) => v.saves.pending = job,
             Err(e) => {
                 open(v, feed);
                 v.saves.message = format!("Quick save failed. {e}");
@@ -260,14 +307,15 @@ fn load_quick(v: &mut View) {
 }
 
 pub fn receipt(ctx: &egui::Context, v: &View) {
-    if v.saves.saved.is_some_and(|at| at.elapsed().as_secs() < 2) {
+    let saving = v.saves.pending.0.is_some();
+    if saving || v.saves.saved.is_some_and(|at| at.elapsed().as_secs() < 2) {
         egui::Area::new("quick save receipt".into())
             .anchor(egui::Align2::RIGHT_TOP, [-14., 14.])
             .interactable(false)
             .order(egui::Order::Tooltip)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.colored_label(crate::theme::GLASS, "Quick saved   ·   F9 to load");
+                    ui.colored_label(crate::theme::GLASS, if saving { "Saving…" } else { "Quick saved   ·   F9 to load" });
                 });
             });
     }
@@ -275,6 +323,7 @@ pub fn receipt(ctx: &egui::Context, v: &View) {
 
 pub fn open(v: &mut View, feed: &Feed) {
     if !v.saves.enabled || feed.screened.is_some() { return; }
+    let pending = v.saves.pending.wait();
     let mut desk = Desk {
         enabled: true,
         open: true,
@@ -294,6 +343,9 @@ pub fn open(v: &mut View, feed: &Feed) {
     } else { desk.message = "No home folder found".into(); }
     if feed.view.speed != 0 && feed.input.send(Cmd::Rate(0)).is_err() {
         desk.message = "Island unavailable".into();
+    }
+    if let Err(e) = pending {
+        desk.message = format!("Quick save failed. {e}");
     }
     v.saves = desk;
 }
@@ -462,13 +514,33 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     press(&mut v, F9);
     assert!(v.saves.message.contains("No quick save"));
     press(&mut v, Escape);
+    let start = std::time::Instant::now();
     press(&mut v, F6);
-    assert!(!v.saves.open && v.saves.saved.is_some());
+    let returned = start.elapsed();
+    assert!(!v.saves.open && v.saves.saved.is_none() && v.saves.pending.0.is_some());
+    while v.saves.saved.is_none() {
+        assert!(start.elapsed().as_secs() < 30);
+        assert!(!controls(&mut v, &feed, &ButtonInput::default()));
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    eprintln!("F6 returned in {returned:?}, verified in {:?}", start.elapsed());
     press(&mut v, F9);
     draw(&mut v, vec![]);
     assert!(draw(&mut v, vec![]).iter().any(|(s, _)| s.contains("seed 42")));
     press(&mut v, Escape);
     assert!(!v.saves.open && v.saves.quick_load.is_none());
+
+    // Even a late failure in read-back must keep the previous quick save.
+    let previous = fs::read(slot(&root, QUICK)).unwrap();
+    let selected = v.selected;
+    v.selected = usize::MAX;
+    press(&mut v, F6);
+    v.selected = selected;
+    press(&mut v, F9);
+    assert!(v.saves.open && v.saves.message.contains("Quick save failed"));
+    assert!(v.saves.saved.is_none() && v.saves.quick_load.is_none());
+    assert_eq!(previous, fs::read(slot(&root, QUICK)).unwrap());
+    press(&mut v, Escape);
 
     v.yaw = 1.25;
     press(&mut v, F6);
