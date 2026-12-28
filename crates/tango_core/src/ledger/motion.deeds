@@ -1,0 +1,21 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The rover went over.
+    Tipped
+        => about == Subject::Rover || near(),
+        "you went over".into();
+    /// A hard knock, km/h.
+    Knock(v: f32)
+        => about == Subject::Rover || near(),
+        format!("a hard knock at {v:.0} km/h");
+    Flooded
+        => about == Subject::Rover,
+        "water got into your electrics".into();
+    /// Carried back to safe ground.
+    Recovered
+        => about == Subject::Rover,
+        return "You were carried back to safe ground.".into();
+}

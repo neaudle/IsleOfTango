@@ -1,0 +1,39 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The work a thing was wanted for is finished: which errand.
+    Finished(errand: usize => errands)
+        => game.errands.get(errand).is_some_and(|e| about == Subject::Person(e.who) || about == Subject::Item(e.item)),
+        {
+            let e = &game.errands[errand];
+            if e.find || e.work == 0.0 { format!("{} put {} where it belongs", name(e.who), it(e.item)) } else { format!("{} finished the work {} was wanted for", name(e.who), it(e.item)) }
+        };
+    Met(p: usize => people)
+        => about == Subject::Person(p) || near(),
+        format!("you met {}", game.people[p].name);
+    /// The rover ran into somebody.
+    Bumped(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("you ran into {}", name(p));
+    /// Somebody set the rover back on its wheels.
+    Righted(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} set you back on your wheels", name(p));
+    /// Somebody pointed out where a thing belongs: who, what.
+    Pointed(p: usize => people, i: usize => items)
+        => about == Subject::Item(i) || about == Subject::Person(p),
+        format!("{} pointed out where {} belongs", name(p), it(i));
+    /// Somebody pointed the way to a place: who, where.
+    Directed(p: usize => people, place: usize => places)
+        => about == Subject::Person(p),
+        format!("{} pointed the way to {}", name(p), game.world.places[place].name);
+    /// Somebody fixed a keepsake to the rover: who.
+    Gifted(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p),
+        match crate::wear::Keepsake::of(p) {
+            Some(k) => format!("{} {}", name(p), k.deed()),
+            None => format!("{} fixed something of theirs to you", name(p)),
+        };
+}

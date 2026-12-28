@@ -402,6 +402,16 @@ the same name in `sim_preview/src/notices/` gives the lines across the top
 of the screen; without one the events pass unannounced. Two people adding
 two features add two sets of files and never edit the same line.
 
+For permanent history add a file in `tango_core/src/ledger/` like
+`cargo.deeds`. Each declaration gives a saved variant, a test for whose
+inspection card it belongs on and the line to read there. Mark roster
+indices with their table (`i: usize => items`) so they follow the same
+object across builds. Buildings also remember nearby events and lines
+normally end with the location. Use an explicit `return` to override
+either default, as in `wall.deeds` and `ferry.deeds`. Keep variant names
+and tuple layouts stable. Loading skips unknown variants, so saving
+again drops those lines. Never recycle a retired name.
+
 Keep new fields inside their section and give them serde defaults. This
 build preserves unknown top-level sections when saving again. It cannot
 update references inside them, so use stable names for anything they

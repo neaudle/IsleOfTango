@@ -1,0 +1,17 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    MetFlock
+        => about == Subject::Rover,
+        "you met Sorrel's flock".into();
+    /// The dark ewe took to following the rover.
+    Followed
+        => about == Subject::Rover || matches!(about, Subject::Sheep(i) if game.flock.as_ref().is_some_and(|f| f.sheep[i].bold)),
+        "the dark ewe took to following you".into();
+    /// The rover walked a strayed sheep back to the others.
+    Herded(sheep: usize)
+        => about == Subject::Rover || about == Subject::Sheep(sheep),
+        "you walked a strayed sheep back to the others".into();
+}

@@ -11,71 +11,8 @@
 use crate::roster::Remap;
 use serde::{Deserialize, Serialize};
 
-/// One thing that happened. People, things, places and sheep are named by
-/// their place in the game's own lists.
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-pub enum Deed {
-    /// The rover's claw took hold of a thing.
-    Lifted(usize),
-    /// A thing came to rest on the rover's rack.
-    Stowed(usize),
-    /// The claw set a thing down on the ground.
-    SetDown(usize),
-    /// A thing came off the rack on its own, at this speed in km/h.
-    Fell(usize, f32),
-    /// A thing was torn out of the claw.
-    Slipped(usize),
-    /// A thing went into the water and was fished out and put back.
-    Fished(usize),
-    /// Somebody took a thing into their own hands: who, what.
-    Handed(usize, usize),
-    /// Somebody set a thing on the depot cooler's rack: who, what.
-    Loaded(usize, usize),
-    /// The jetty charger gained or lost its battery.
-    Cradle(bool),
-    /// The work a thing was wanted for is finished: which errand.
-    Finished(usize),
-    Met(usize),
-    /// The rover ran into somebody.
-    Bumped(usize),
-    /// Somebody set the rover back on its wheels.
-    Righted(usize),
-    /// Somebody set the depot's cooler back on its wheels.
-    SetUp(usize),
-    /// Somebody pointed out where a thing belongs: who, what.
-    Pointed(usize, usize),
-    /// Somebody pointed the way to a place: who, where.
-    Directed(usize, usize),
-    /// The rover reached a place for the first time.
-    Found(usize),
-    /// The rover went over.
-    Tipped,
-    /// A hard knock, km/h.
-    Knock(f32),
-    Flooded,
-    /// Carried back to safe ground.
-    Recovered,
-    /// The rover crossed on the ferry: landed at the east slip?
-    Crossed(bool),
-    MetBot,
-    MetFlock,
-    /// The dark ewe took to following the rover.
-    Followed,
-    /// The rover walked a strayed sheep back to the others.
-    Herded(usize),
-    /// Somebody fixed a keepsake to the rover: who.
-    Gifted(usize),
-    /// The rover went through a board wall: which hole, km/h.
-    Broke(usize, f32),
-    /// The depot's cooler went through one.
-    BotBroke(usize, f32),
-    /// Its keeper found out about a hole: who, which.
-    Noticed(usize, usize),
-    /// Somebody boarded a hole over: who, which.
-    Mended(usize, usize),
-    /// The rover left a charging post set up like this.
-    Tuned(crate::setup::Setup),
-}
+mod rules;
+pub use rules::Deed;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Entry {
@@ -104,6 +41,7 @@ const ROOM: usize = 1200;
 
 #[derive(Clone, Default, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Ledger {
+    #[serde(deserialize_with = "read_entries")]
     pub entries: Vec<Entry>,
     /// Metres each thing has ridden on the rover.
     #[serde(default)]
@@ -138,48 +76,31 @@ impl Ledger {
     }
 }
 
-impl Deed {
-    /// The same deed, naming everybody and everything by where they are in
-    /// today's lists. A new kind of deed that names something is added here.
-    fn moved(self, now: &Remap) -> Option<Deed> {
-        let person = |i| now.people.get(i);
-        let item = |i| now.items.get(i);
-        let place = |i| now.places.get(i);
-        let hole = |i| now.holes.get(i);
-        Some(match self {
-            Deed::Lifted(i) => Deed::Lifted(item(i)?),
-            Deed::Stowed(i) => Deed::Stowed(item(i)?),
-            Deed::SetDown(i) => Deed::SetDown(item(i)?),
-            Deed::Fell(i, kmh) => Deed::Fell(item(i)?, kmh),
-            Deed::Slipped(i) => Deed::Slipped(item(i)?),
-            Deed::Fished(i) => Deed::Fished(item(i)?),
-            Deed::Handed(p, i) => Deed::Handed(person(p)?, item(i)?),
-            Deed::Loaded(p, i) => Deed::Loaded(person(p)?, item(i)?),
-            Deed::Pointed(p, i) => Deed::Pointed(person(p)?, item(i)?),
-            Deed::Finished(e) => Deed::Finished(now.errands.get(e)?),
-            Deed::Met(p) => Deed::Met(person(p)?),
-            Deed::Bumped(p) => Deed::Bumped(person(p)?),
-            Deed::Righted(p) => Deed::Righted(person(p)?),
-            Deed::SetUp(p) => Deed::SetUp(person(p)?),
-            Deed::Gifted(p) => Deed::Gifted(person(p)?),
-            Deed::Directed(p, at) => Deed::Directed(person(p)?, place(at)?),
-            Deed::Found(at) => Deed::Found(place(at)?),
-            Deed::Broke(h, kmh) => Deed::Broke(hole(h)?, kmh),
-            Deed::BotBroke(h, kmh) => Deed::BotBroke(hole(h)?, kmh),
-            Deed::Noticed(p, h) => Deed::Noticed(person(p)?, hole(h)?),
-            Deed::Mended(p, h) => Deed::Mended(person(p)?, hole(h)?),
-            // Sheep have no names: a strayed one is counted, not known.
-            Deed::Cradle(_)
-            | Deed::Tipped
-            | Deed::Knock(_)
-            | Deed::Flooded
-            | Deed::Recovered
-            | Deed::Crossed(_)
-            | Deed::MetBot
-            | Deed::MetFlock
-            | Deed::Followed
-            | Deed::Herded(_)
-            | Deed::Tuned(_) => self,
-        })
+// A retired deed may refer to a roster we no longer have. Discard just
+// that line, as fit does for a missing person. Never hide a bad payload
+// for a known tag, or a damaged timestamp or position.
+fn read_entries<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Entry>, D::Error> {
+    use serde_json::Value;
+    #[derive(Deserialize)]
+    struct Saved {
+        t: f64,
+        at: [f32; 2],
+        deed: Value,
     }
+
+    let lines = Vec::<Saved>::deserialize(input)?;
+    let mut entries = Vec::with_capacity(lines.len());
+    for Saved { t, at, deed } in lines {
+        let tag = match &deed {
+            Value::String(tag) => Some(tag),
+            Value::Object(fields) if fields.len() == 1 => fields.keys().next(),
+            _ => None,
+        };
+        if tag.is_some_and(|name| !Deed::known(name)) {
+            continue;
+        }
+        let deed = serde_json::from_value(deed).map_err(serde::de::Error::custom)?;
+        entries.push(Entry { t, at, deed });
+    }
+    Ok(entries)
 }

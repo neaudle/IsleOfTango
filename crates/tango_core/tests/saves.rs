@@ -145,3 +145,22 @@ fn an_absent_feature_keeps_its_section_only_for_the_loaded_island() {
     game.load(V5).unwrap();
     assert!(json(&game.save()).get("orchard").is_none());
 }
+
+#[test]
+fn retired_deeds_leave_the_rest_of_the_story_intact() {
+    let mut save = json(V5);
+    let entries = save["ledger"]["entries"].as_array_mut().unwrap();
+    let original = entries.clone();
+    for deed in [serde_json::json!("Retired"), serde_json::json!({"RetiredTrip": [2, 5]})] {
+        let mut line = entries[0].clone();
+        line["deed"] = deed;
+        entries.insert(1, line);
+    }
+    let mut game = loaded(&island(), &save.to_string());
+    assert_eq!(json(&game.save())["ledger"]["entries"], Value::Array(original));
+
+    save["ledger"]["entries"][1]["deed"] = serde_json::json!({"Knock": "broken"});
+    let before = game.save();
+    assert!(game.load(&save.to_string()).is_err());
+    assert_eq!(game.save(), before);
+}

@@ -4,7 +4,7 @@
 
 //! Some parts of the game are registered by being a file in a folder, so
 //! that adding one never touches a list somebody else is also adding to.
-//! This writes those lists: one line per `.rs` file, in name order, handed
+//! This writes those lists: one entry per file, in name order, handed
 //! to a macro beside the folder that says what being listed means.
 
 use std::path::Path;
@@ -12,15 +12,18 @@ use std::{env, fs};
 
 fn main() {
     // `game/save.rs`: each file is one independent section of the save.
-    list("src/game/save/sections", "sections", |name, _, file| format!("{name} {file:?}"));
+    list("src/game/save/sections", "rs", "sections", |name, _, file| format!("{name} {file:?}"));
     // `game/events.rs`: each file is one feature's events, `wall.rs` holding `WallEvent`.
-    list("src/game/events", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
+    list("src/game/events", "rs", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
+    // The variants of the saved enum must expand together. Pass the
+    // declarations through verbatim, leaving Rust to parse the fields.
+    list("src/ledger", "deeds", "deeds", |_, _, file| fs::read_to_string(file).unwrap().trim_end().to_owned());
 }
 
-fn list(folder: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
+fn list(folder: &str, extension: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {
     println!("cargo::rerun-if-changed={folder}");
     let folder = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join(folder);
-    let mut files: Vec<_> = fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "rs")).collect();
+    let mut files: Vec<_> = fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == extension)).collect();
     files.sort();
     let mut text = format!("{list}! {{\n");
     for file in files {

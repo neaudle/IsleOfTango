@@ -1,0 +1,35 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Only the affected building records a breach, even on a shared doorstep.
+|game, about, it, name, near| {
+    /// The rover went through a board wall: which hole, km/h.
+    Broke(h: usize => holes, v: f32)
+        => return about == Subject::Rover || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
+        match about {
+            Subject::Fixture(_) => format!("you went through the boards at {v:.0} km/h"),
+            _ => format!("you went through the boards of {} at {v:.0} km/h", hole_name(game, h)),
+        };
+    /// The depot's cooler went through one.
+    BotBroke(h: usize => holes, v: f32)
+        => return about == Subject::Bot || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
+        match about {
+            Subject::Fixture(_) => format!("{} went through the boards at {v:.0} km/h", crate::bot::NAME),
+            _ => format!("{} went through the boards of {} at {v:.0} km/h", crate::bot::NAME, hole_name(game, h)),
+        };
+    /// Its keeper found out about a hole: who, which.
+    Noticed(p: usize => people, h: usize => holes)
+        => return about == Subject::Person(p) || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
+        match about {
+            Subject::Fixture(_) => format!("{} found the hole", name(p)),
+            _ => format!("{} found the hole in {}", name(p), hole_name(game, h)),
+        };
+    /// Somebody boarded a hole over: who, which.
+    Mended(p: usize => people, h: usize => holes)
+        => return about == Subject::Person(p) || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
+        match about {
+            Subject::Fixture(_) => format!("{} boarded the hole over", name(p)),
+            _ => format!("{} boarded over the hole in {}", name(p), hole_name(game, h)),
+        };
+}

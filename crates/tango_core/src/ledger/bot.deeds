@@ -1,0 +1,13 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    MetBot
+        => about == Subject::Rover || about == Subject::Bot,
+        format!("you met {}", crate::bot::NAME);
+    /// Somebody set the depot's cooler back on its wheels.
+    SetUp(p: usize => people)
+        => about == Subject::Bot || about == Subject::Person(p),
+        format!("{} set {} back on its wheels", name(p), crate::bot::NAME);
+}
