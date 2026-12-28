@@ -57,7 +57,9 @@ The minimap steps aside while you inspect something or aim in assist.
 
 In chase view, hold Alt and drag to watch the wheels from the side or
 look behind while reversing. Keep Alt held to stay at that angle. Release
-it while driving to ease back behind the rover. The camera moves in and
+it while driving to ease back behind the rover. When you park for a
+handoff, the camera eases aside if the rover and visitor line up. Use Alt
+to take over the view for the rest of that stop. The camera moves in and
 up beside walls and pulls back out when there is room again.
 
 Press O in chase or mounted view to change the dashboard. Drive shows
