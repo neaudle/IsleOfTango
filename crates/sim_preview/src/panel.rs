@@ -1372,7 +1372,6 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ),
     ("F", "Follow and inspect the selected resident"),
     ("M", "Open the island overview or Return"),
-    ("K", "Open or close the island wiki"),
     ("Backspace", "Return to the previous view or panel"),
     ("Shift+Backspace", "Go forward after returning to a previous view"),
     ("Ctrl/⌘+F", "Find a resident or place"),

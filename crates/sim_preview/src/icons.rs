@@ -34,7 +34,6 @@ pub(crate) enum Icon {
     Pot,
     Ball,
     Runner,
-    Cairn,
 }
 
 /// Leading room for the icon inside an ordinary egui button label.
@@ -276,14 +275,6 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             line(&[(0.15, 0.43), (0.36, 0.28), (0.56, 0.35), (0.72, 0.51), (0.93, 0.36)]),
             line(&[(0.56, 0.35), (0.4, 0.61), (0.68, 0.72), (0.72, 0.96)]),
             line(&[(0.4, 0.61), (0.23, 0.82), (0.04, 0.72)]),
-        ],
-        // Three courses of stones and a rag on a stick: the island wiki.
-        Icon::Cairn => vec![
-            line(&[(0.08, 0.93), (0.2, 0.68), (0.8, 0.68), (0.92, 0.93), (0.08, 0.93)]),
-            line(&[(0.24, 0.68), (0.33, 0.46), (0.69, 0.46), (0.76, 0.68)]),
-            line(&[(0.38, 0.46), (0.44, 0.29), (0.6, 0.29), (0.64, 0.46)]),
-            line(&[(0.5, 0.29), (0.5, 0.04)]),
-            fill(&[(0.5, 0.04), (0.82, 0.11), (0.5, 0.19)]),
         ],
         Icon::Pause => vec![
             fill(&[(0.2, 0.14), (0.41, 0.14), (0.41, 0.86), (0.2, 0.86)]),
