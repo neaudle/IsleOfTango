@@ -201,7 +201,10 @@ fn state(play: &Play) -> Value {
         "people": play.game.people.iter().map(|p| json!({
             "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
             "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
+            "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.point.map(|at| [at.x, at.z]),
         })).collect::<Vec<_>>(),
+        "face": {"sign": format!("{:?}", play.game.face.sign), "read": play.game.face.showing().is_some(), "mood": format!("{:?}", play.game.mood()),
+            "about": play.game.in_question().map(|i| play.game.items[i].kind.name())},
         "errands": play.game.errands.iter().map(|e| json!({
             "for": play.game.people[e.who].name, "what": e.what, "found": e.find, "known": e.known, "stage": format!("{:?}", e.stage), "progress": e.progress,
         })).collect::<Vec<_>>(),
@@ -322,6 +325,14 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             tyres.toggle();
             Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
         }
+        Some("dial") => {
+            // The same clicks the E and G keys give.
+            let clicks = number(1).ok_or("dial needs a number of clicks, negative for back")? as i32;
+            for _ in 0..clicks.abs().min(8) {
+                play.game.face.turn(clicks.signum());
+            }
+            Ok((format!("The screen's dial rests on {:?}.", play.game.face.sign), 0.2))
+        }
         Some("brake") => {
             play.held.handbrake = true;
             play.held.throttle = 0.0;
@@ -352,8 +363,15 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 play.shot = None;
                 return Ok(("Back to the rover's camera.".into(), 0.3));
             }
-            let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, or off")?;
             let (dist, round) = (number(2).unwrap_or(4.0), number(3).unwrap_or(35.0).to_radians());
+            if name == "rover" {
+                // From in front of its nose, as somebody it has driven up to would see it.
+                let r = &play.game.rover;
+                let eye = r.pos + Quat::from_rotation_y(-round) * r.forward() * dist + Vec3::Y * (0.25 + 0.3 * dist);
+                play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
+                return Ok(("Watching the rover from the front.".into(), 0.5));
+            }
+            let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, or off")?;
             let out = Quat::from_rotation_y(-round) * p.forward();
             let eye = p.pos + out * dist + Vec3::Y * (p.build.height * 0.7);
             play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });

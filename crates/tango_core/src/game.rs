@@ -8,8 +8,9 @@
 
 use crate::arm::{Arm, ArmSave, ClawEvent};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
+use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::island;
-use crate::people::{self, Errand, ErrandSave, PersonSave, Resident, Stage};
+use crate::people::{self, Answer, Errand, ErrandSave, PersonSave, Resident, Shown, Stage};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::world::World;
 use glam::{Vec2, Vec3};
@@ -58,6 +59,8 @@ pub enum Event {
     Finished(usize),
     /// The claw closed on a lost thing for the first time: which errand.
     PickedUp(usize),
+    /// A resident read the rover's screen and answered it: who, how.
+    Answered(usize, Answer),
 }
 
 pub struct Game {
@@ -79,6 +82,8 @@ pub struct Game {
     pub safe: (Vec2, f32),
     pub charging: bool,
     pub events: Vec<Event>,
+    /// The screen on the rover's nose.
+    pub face: Face,
     jetty_power: bool,
     carry: f32,
     safe_timer: f32,
@@ -143,6 +148,7 @@ impl Game {
             safe: (at, heading),
             charging: false,
             events: Vec::new(),
+            face: Face::default(),
             jetty_power: false,
             carry: 0.0,
             safe_timer: 0.0,
@@ -204,6 +210,63 @@ impl Game {
         dropped
     }
 
+    /// What a question on the screen would be about: the first thing aboard
+    /// that somebody is still without.
+    pub fn in_question(&self) -> Option<usize> {
+        let unsettled = |i: &usize| self.addressed(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power);
+        (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
+    }
+
+    fn shown(&self) -> Option<Shown> {
+        let sign = self.face.showing()?;
+        let item = self.in_question();
+        // Everybody knows where the jetty's battery goes.
+        let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
+            let c = island::JETTY_CRADLE;
+            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
+        });
+        Some(Shown { sign, serial: self.face.serial, item, belongs })
+    }
+
+    /// How the machine is getting on, for its eyes.
+    pub fn mood(&self) -> Mood {
+        let r = &self.rover;
+        let real = self.clock / TIME_RATE;
+        if r.flooded {
+            Mood::Out
+        } else if r.tipped() {
+            Mood::Dizzy
+        } else if self.face.wince > 0.0 || self.arm.strain > 0.9 {
+            Mood::Wince
+        } else if self.face.glad > 0.0 {
+            Mood::Glad
+        } else if r.battery_wh <= 0.0 || self.charging {
+            Mood::Drowsy
+        } else if real.rem_euclid(4.3) < 0.13 {
+            Mood::Blink
+        } else {
+            Mood::Calm
+        }
+    }
+
+    /// The lamps lit on the screen right now, as somebody facing it sees them.
+    pub fn face_glyph(&self) -> Glyph {
+        if self.face.sign != Sign::Eyes {
+            return face::sign_glyph(self.face.sign);
+        }
+        // The eyes go to whoever is standing nearest in front.
+        let r = &self.rover;
+        let look = self
+            .people
+            .iter()
+            .filter(|p| p.outdoors())
+            .map(|p| r.rot.inverse() * (p.pos - r.pos))
+            .filter(|local| local.z < -0.3 && local.length() < people::READ_RANGE)
+            .min_by(|a, b| a.length().total_cmp(&b.length()))
+            .map_or(0, |local| if local.x.abs() < 0.35 * local.z.abs() { 0 } else { -local.x.signum() as i32 });
+        face::eyes(self.mood(), look)
+    }
+
     pub fn parked(&self) -> bool {
         let r = &self.rover;
         !r.flooded && r.vel.length() < 0.3 && r.grounded_wheels() >= 3 && r.up().y > 0.85
@@ -245,7 +308,11 @@ impl Game {
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+        self.face.step(STEP);
+        let shown = self.shown();
+        let heard = self.events.len();
         let around = people::Around {
+            shown,
             world: &self.world,
             rover: &mut self.rover,
             arm: &mut self.arm,
@@ -254,6 +321,13 @@ impl Game {
             over: self.over,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        // Its eyes show what just happened to it.
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_))) {
+            self.face.glad = 2.5;
+        }
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Bumped(_))) {
+            self.face.wince = 1.2;
+        }
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {
             self.recover();
@@ -281,6 +355,7 @@ impl Game {
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
             self.events.push(Event::Knock(r.knock));
             self.knock_quiet = 0.4;
+            self.face.wince = 0.8;
         }
         if r.flooded && !was_flooded {
             self.events.push(Event::Flooded);
@@ -384,7 +459,14 @@ impl Game {
             errands: self
                 .errands
                 .iter()
-                .map(|e| ErrandSave { stage: e.stage, progress: e.progress, delivered: e.delivered, finished: e.finished, known: e.known })
+                .map(|e| ErrandSave {
+                    stage: e.stage,
+                    progress: e.progress,
+                    delivered: e.delivered,
+                    finished: e.finished,
+                    known: e.known,
+                    told: e.told.map(|(who, at)| (self.people[who].name.to_string(), at.to_array())),
+                })
                 .collect(),
             jetty_battery: OldBattery::Depot,
             items: self.items.iter().map(Item::save).collect(),
@@ -466,6 +548,7 @@ impl Game {
             errand.delivered = saved.delivered;
             errand.finished = saved.finished;
             errand.known |= saved.known;
+            errand.told = saved.told.as_ref().and_then(|(name, at)| Some((self.people.iter().position(|p| p.name == name)?, Vec2::from(*at))));
             if errand.stage != Stage::Waiting
                 && let Some(item) = self.items.get_mut(errand.item)
             {
@@ -500,6 +583,7 @@ impl Game {
             }
         }
         self.charging = false;
+        self.face = Face::default();
         self.events.clear();
         Ok(())
     }

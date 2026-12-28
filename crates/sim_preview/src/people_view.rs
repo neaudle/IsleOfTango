@@ -330,13 +330,23 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     let skull = neck + Vec3::new(0.0, 0.085 * h, -0.02 * h - 0.03 * h * c);
-    let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 };
-    out.push((Bone::Head, Transform::from_translation(skull).with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y) * Quat::from_rotation_z(tilt)).with_scale(Vec3::splat(1.22))));
+    // A shrug: shoulders up, palms out, head on one side. It rises and settles.
+    let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
+    let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 } + 0.24 * shrug;
+    // A nod: two dips of the muzzle.
+    let nod = if p.nod > 0.0 { -0.32 * ((1.4 - p.nod) * TAU / 0.6).sin().max(0.0) * (p.nod / 0.3).min(1.0) } else { 0.0 };
+    out.push((
+        Bone::Head,
+        Transform::from_translation(skull + Vec3::Y * 0.012 * h * shrug)
+            .with_rotation(Quat::from_rotation_y(-head.x) * Quat::from_rotation_x(head.y + nod) * Quat::from_rotation_z(tilt))
+            .with_scale(Vec3::splat(1.22)),
+    ));
+    let pointing = p.arm_out();
 
     let mut hands = [Vec3::ZERO; 2];
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
-        let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, -0.025 * h, 0.0);
+        let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, (-0.025 + 0.03 * shrug) * h, 0.0);
         let hang = shoulder + Vec3::new(sf * 0.035 * h, -0.325 * h, (-0.02 - sf * ph.cos() * 0.1 * walk) * h);
         let mut pole = Vec3::new(sf * 0.6, -0.6, 0.7);
         let want = if let Some((at, half)) = carried {
@@ -348,6 +358,15 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
             shoulder + Vec3::new((0.11 + 0.07 * (t * 10.0).sin()) * h, 0.2 * h, -0.05 * h)
         } else if startled {
             shoulder + Vec3::new(sf * 0.07 * h, -0.06 * h, -0.13 * h)
+        } else if let (Some(at), true) = (p.point, pointing > 0.0 && s > 0) {
+            // The whole arm out straight at it, a little above level so it reads from behind.
+            let to = local(at) - shoulder;
+            let level = Vec3::new(to.x, (to.y / to.xz().length().max(1.0)).clamp(-0.3, 0.5) * to.xz().length() + 0.08 * to.xz().length(), to.z).normalize_or(Vec3::NEG_Z);
+            pole = Vec3::new(0.3, -1.0, 0.0);
+            hang.lerp(shoulder + level * (UPPER + FORE) * h, pointing)
+        } else if shrug > 0.0 {
+            pole = Vec3::new(sf * 0.2, -1.0, 0.6);
+            hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
         } else {
             match act {
                 Some(Act::Sand | Act::Paint) if s > 0 => Vec3::new((0.02 + 0.14 * (t * 3.4).sin()) * h, (0.36 + 0.04 * (t * 1.3).sin()) * h, -0.33 * h),

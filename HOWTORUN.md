@@ -26,6 +26,7 @@ Add `--offline` on machines that build from vendored crates.
 | R / F | run the boom out / in |
 | Z / X | turn the claw left / right in either arm mode |
 | Left click / right click | close the claw on what it touches / let go |
+| E / G | click the dial under the screen on the rover's nose, forward / back |
 | T (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
@@ -66,6 +67,23 @@ parcel to its owner and stop beside them; they lift it off the rack
 themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
+
+The rover has no voice. It has a small round screen on its nose, a grid of
+green lamps behind dark glass, and a repeater of it beside the instrument
+panel because the driver sits behind it. Left alone the screen shows a pair of
+eyes: they blink, follow whoever is standing in front, screw up at a knock,
+go glad when somebody waves or takes a parcel, cross out when the electrics
+flood. E and G click its dial round four detents: the eyes, an open hand
+(hello), a heart (thanks) and a question mark. A sign has to stay up half a
+second before anybody takes it as meant, and it goes back to the eyes after
+seven. Only somebody who can see the glass answers: within nine metres, in
+front of the nose, with the rover moving slower than a brisk walk. A hello
+gets a wave and a thank-you gets a nod. The question mark asks about whatever
+unclaimed thing is aboard: whose is this? Somebody whose own day takes them
+past the place it is missing from turns and points an arm at wherever its
+owner is right now; anybody else shrugs. Maro knows the whole village's
+things, Renn up at the mast knows none of them, and everybody knows where the
+jetty's battery goes. The logbook keeps who pointed and whereabouts.
 
 Outside the village the land is not empty. Boulders and ribs of rock stand
 wherever the ground is steep or a road was cut into the hill, and willow
@@ -152,7 +170,8 @@ is being answered. A request is `{"action": ...}` with one of:
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
-`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `tyres`, `right`,
+`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `tyres`, `dial N` (N clicks of the
+screen dial, negative for back), `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
@@ -165,9 +184,11 @@ them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
 clock on and stands everybody where that hour has them, `load KIND` sets the
 nearest loose thing of that kind on the rack, `tip` rolls the rover onto its
 side, and `watch NAME [DISTANCE] [DEGREES]` / `watch off` points the camera at
-somebody.
+somebody (`watch rover` looks back at the rover's nose). The report's `face`
+says what the screen shows, and each islander's entry says whether they are
+waving, nodding, shrugging or pointing.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), talking with the islanders, more than four of them, Tango TV, and anything on
+Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen, more than four of them, Tango TV, and anything on
 the eastern island beyond its ground.

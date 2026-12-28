@@ -12,6 +12,7 @@
 
 use crate::arm::Arm;
 use crate::cargo::Item;
+use crate::face::Sign;
 use crate::game::Event;
 use crate::rover::Rover;
 use crate::world::World;
@@ -124,7 +125,38 @@ pub enum Doing {
     Pause(f32),
     /// Just been run into.
     Startled(f32),
+    /// Turned to the rover to answer what its screen is showing.
+    Answering(f32),
 }
+
+/// What somebody does about a sign on the rover's screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Answer {
+    Wave,
+    Nod,
+    /// An arm out towards wherever the thing belongs.
+    Point,
+    /// No idea.
+    Shrug,
+}
+
+/// A sign the rover has had up long enough to be read.
+#[derive(Clone, Copy, Debug)]
+pub struct Shown {
+    pub sign: Sign,
+    /// Different for every showing, so each is answered once.
+    pub serial: u32,
+    /// The thing aboard that a question would be about.
+    pub item: Option<usize>,
+    /// Where that thing goes, if it is the sort of thing everybody knows.
+    pub belongs: Option<Vec3>,
+}
+
+/// How near somebody has to be to read the screen, m.
+pub const READ_RANGE: f32 = 9.0;
+/// How long an answer keeps them from their work, s.
+const ANSWER: f32 = 2.4;
+const POINT: f32 = 3.6;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Target {
@@ -158,12 +190,19 @@ pub struct Resident {
     pub gaze: Option<Vec3>,
     /// Seconds of waving left.
     pub wave: f32,
+    /// Seconds of nodding and of shrugging left.
+    pub nod: f32,
+    pub shrug: f32,
+    /// Where they are pointing, while they answer a question.
+    pub point: Option<Vec3>,
     pub carrying: Option<usize>,
     /// The rover has been close enough to be greeted.
     pub met: bool,
     path: Vec<Vec2>,
     target: Option<Target>,
     greeted: f64,
+    /// The last showing of the rover's screen they answered.
+    answered: u32,
     beckon: f32,
     /// Seconds spent pushing against something on the way.
     stuck: f32,
@@ -207,6 +246,8 @@ pub struct Errand {
     pub progress: f32,
     pub delivered: Option<f64>,
     pub finished: Option<f64>,
+    /// Who pointed the rover towards its owner, and whereabouts they pointed.
+    pub told: Option<(usize, Vec2)>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -225,6 +266,8 @@ pub struct ErrandSave {
     pub finished: Option<f64>,
     #[serde(default)]
     pub known: bool,
+    #[serde(default)]
+    pub told: Option<(String, [f32; 2])>,
 }
 
 fn dir(heading: f32) -> Vec2 {
@@ -266,6 +309,10 @@ impl Resident {
             reach: None,
             gaze: None,
             wave: 0.0,
+            nod: 0.0,
+            shrug: 0.0,
+            point: None,
+            answered: 0,
             carrying: None,
             met: false,
             path: Vec::new(),
@@ -293,6 +340,21 @@ impl Resident {
     /// Free to change their mind about what to do next.
     fn free(&self) -> bool {
         matches!(self.doing, Doing::Walking | Doing::At(_))
+    }
+
+    /// Somebody knows where a lost thing belongs if it is theirs, or if
+    /// their own day takes them past the place it is missing from.
+    fn knows(&self, me: usize, errand: &Errand) -> bool {
+        let passes = |spots: &[Spot]| spots.iter().any(|s| s.at.distance(errand.bench.xz()) < 120.0);
+        !errand.find || errand.who == me || self.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if passes(spots)))
+    }
+
+    /// How far the pointing arm is up while they answer, 0 to 1.
+    pub fn arm_out(&self) -> f32 {
+        match (self.doing, self.point) {
+            (Doing::Answering(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
+            _ => 0.0,
+        }
     }
 
     /// Where a thing rides when they carry it: in both hands, at the chest.
@@ -428,6 +490,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.speed = 0.0;
         p.carrying = None;
         p.job = None;
+        p.point = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
     }
 }
@@ -458,6 +521,8 @@ pub struct Around<'a> {
     pub clock: f64,
     /// Seconds the rover has been lying over.
     pub over: f32,
+    /// What the rover's screen is saying, if anything.
+    pub shown: Option<Shown>,
 }
 
 fn riding(item: usize, a: &Around) -> bool {
@@ -492,6 +557,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
             people[i].doing = Doing::ToRover;
         }
     }
+    // Where each of them is to be found right now, for anybody pointing the way.
+    let whereabouts: Vec<Vec3> = people
+        .iter()
+        .map(|p| if p.outdoors() { p.pos } else { Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y) } + Vec3::Y * p.build.height * 0.6)
+        .collect();
+    let mut told: Vec<(usize, usize, Vec2)> = Vec::new();
     for (i, p) in people.iter_mut().enumerate() {
         let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
@@ -500,6 +571,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
         let in_reach = |p: &Resident, range: f32| errands.iter().position(|e| wants(e) && within_reach(p, e.item, &a, range));
         let waiting_for = p.job.filter(|&e| wants(&errands[e])).map(|e| errands[e].item);
         p.wave = (p.wave - dt).max(0.0);
+        p.nod = (p.nod - dt).max(0.0);
+        p.shrug = (p.shrug - dt).max(0.0);
         if p.doing == Doing::Indoors {
             if p.wanted(minute, stage) != Target::Home {
                 p.pos = Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y);
@@ -519,6 +592,45 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
             if !p.met {
                 p.met = true;
                 events.push(Event::Met(i));
+            }
+        }
+        // The screen on its nose is saying something, and they can see the glass.
+        let nose = a.rover.forward().xz().normalize_or_zero();
+        let legible = near < READ_RANGE && same_level && !a.rover.tipped() && a.rover.vel.length() < 3.0 && nose.dot(-to_rover) > 0.3 * near;
+        if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible && p.free()) {
+            p.answered = s.serial;
+            let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
+            let answer = match (s.sign, about) {
+                (Sign::Eyes, _) => None,
+                (Sign::Hello, _) => Some(Answer::Wave),
+                (Sign::Thanks, _) => Some(Answer::Nod),
+                // Their own: a nod, and they will have it off the rack as soon as it stops.
+                (Sign::Ask, Some(e)) if errands[e].who == i => Some(Answer::Nod),
+                (Sign::Ask, Some(e)) if p.knows(i, &errands[e]) => {
+                    p.point = Some(whereabouts[errands[e].who]);
+                    told.push((e, i, whereabouts[errands[e].who].xz()));
+                    Some(Answer::Point)
+                }
+                (Sign::Ask, None) if s.belongs.is_some() => {
+                    p.point = s.belongs;
+                    Some(Answer::Point)
+                }
+                (Sign::Ask, _) => Some(Answer::Shrug),
+            };
+            if let Some(answer) = answer {
+                match answer {
+                    Answer::Wave => p.wave = 1.8,
+                    Answer::Nod => p.nod = 1.4,
+                    Answer::Shrug => p.shrug = 1.9,
+                    Answer::Point => {}
+                }
+                if !p.met {
+                    p.met = true;
+                    p.greeted = a.clock;
+                    events.push(Event::Met(i));
+                }
+                p.doing = Doing::Answering(0.0);
+                events.push(Event::Answered(i, answer));
             }
         }
         // Their parcel is coming down the road on the rover: flag it down.
@@ -720,6 +832,29 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 p.doing = if t > 1.4 { Doing::Walking } else { Doing::Pause(t + dt) };
                 p.target = None;
             }
+            Doing::Answering(t) => {
+                p.speed = 0.0;
+                p.target = None;
+                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                match p.point {
+                    // Turn to it, look where the arm goes, then back to see it was understood.
+                    Some(at) if t > 0.4 => {
+                        p.turn(heading_to(at.xz() - p.at()), dt);
+                        if t < 1.9 {
+                            p.gaze = Some(at);
+                        }
+                    }
+                    _ => {
+                        p.turn(heading_to(to_rover), dt);
+                    }
+                }
+                if t > if p.point.is_some() { POINT } else { ANSWER } {
+                    p.point = None;
+                    p.doing = Doing::Walking;
+                } else {
+                    p.doing = Doing::Answering(t + dt);
+                }
+            }
             Doing::Startled(t) => {
                 p.speed = 0.0;
                 p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
@@ -766,6 +901,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 events.push(Event::Bumped(i));
             }
         }
+    }
+    for (e, by, at) in told {
+        errands[e].told = Some((by, at));
     }
     // The work gets done only while somebody is actually doing it.
     for (e, errand) in errands.iter_mut().enumerate() {

@@ -35,6 +35,8 @@ Driving:
   A / D or Left / Right  steer
   Space                  handbrake
   B                      switch tyre pressure (road / soft ground)
+  E / G                  click the dial under the screen on the nose: eyes, hello,
+                         thanks, \"?\" (whose is this thing I am carrying?)
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
 
@@ -330,7 +332,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -446,6 +448,13 @@ fn hands(
     }
     if working && keys.just_pressed(KeyCode::KeyB) {
         play.game.rover.tyres.toggle();
+    }
+    // The dial under the screen on the nose: one click each way.
+    if working && keys.just_pressed(KeyCode::KeyE) {
+        play.game.face.turn(1);
+    }
+    if working && keys.just_pressed(KeyCode::KeyG) {
+        play.game.face.turn(-1);
     }
     if let Some(a) = &mut play.assist {
         if !working || looking {
@@ -581,6 +590,8 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             }
             // Finished work is something to come back and find.
             Event::Finished(_) => {}
+            // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.
+            Event::Answered(..) => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }
@@ -628,7 +639,7 @@ fn camera_rig(
                 // Someone handling the rover or its load is worth turning to see.
                 let busy = play.game.people.iter().position(|p| {
                     use tango_core::people::Doing::*;
-                    matches!(p.doing, Fetching | Lifting(_) | Carrying | Setting(_) | Thanking(_) | ToRover | Righting(_))
+                    matches!(p.doing, Fetching | Lifting(_) | Carrying | Setting(_) | Thanking(_) | ToRover | Righting(_) | Answering(_))
                 });
                 // Stay with them a moment after they are done.
                 rig.linger = (rig.linger - dt).max(0.0);

@@ -8,7 +8,11 @@
 //! and suspension travel.
 
 use crate::scene::srgb;
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use tango_core::face::{GRID, Glyph};
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
@@ -22,8 +26,51 @@ pub struct Whip {
     rate: Vec2,
     last_vel: Vec3,
 }
+/// The lamps behind the glass of the screen on the nose.
 #[derive(Component)]
-pub struct Face;
+pub struct Face {
+    lamps: Handle<Image>,
+    last: Glyph,
+}
+
+/// Dots of this many pixels, with a dark pixel between neighbours.
+const DOT: usize = 4;
+
+fn lamp_image(glyph: &Glyph) -> Image {
+    let side = GRID * DOT;
+    let mut data = vec![0u8; side * side * 4];
+    for (y, row) in glyph.iter().enumerate() {
+        for x in (0..GRID).filter(|x| row >> (GRID - 1 - x) & 1 == 1) {
+            for (py, px) in (0..DOT - 1).flat_map(|py| (0..DOT - 1).map(move |px| (py, px))) {
+                let at = ((y * DOT + py) * side + x * DOT + px) * 4;
+                data[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+    }
+    let mut image = Image::new(
+        Extent3d { width: side as u32, height: side as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::default(),
+    );
+    image.sampler = ImageSampler::nearest();
+    image
+}
+
+/// Repaint the screen when what it shows has changed.
+pub fn face(play: Res<crate::Play>, mut screens: Query<(&mut Face, &MeshMaterial3d<StandardMaterial>)>, mut images: ResMut<Assets<Image>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let glyph = play.game.face_glyph();
+    for (mut face, material) in &mut screens {
+        if face.last == glyph {
+            continue;
+        }
+        face.last = glyph;
+        let _ = images.insert(face.lamps.id(), lamp_image(&glyph));
+        // The material has to notice its picture is new.
+        let _ = materials.get_mut(&material.0);
+    }
+}
 
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, metallic: metal, ..default() })
@@ -51,7 +98,7 @@ pub struct ArmWrist;
 #[derive(Component)]
 pub struct ArmFinger(f32);
 
-pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
     let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
     let teal_worn = paint(&mut materials, 0x3f9a92, 0.8, 0.0);
@@ -180,14 +227,28 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
             Transform::from_xyz(0.0, 0.0, -0.011).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
         ))
         .id();
-    let glow = materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.2, 2.6, 0.5), ..default() });
     commands.entity(screen).add_children(&[bezel, pane]);
-    for sx in [-1.0, 1.0] {
-        let eye = commands
-            .spawn((Face, Mesh3d(meshes.add(block(0.022, 0.03, 0.004))), MeshMaterial3d(glow.clone()), Transform::from_xyz(sx * 0.026, 0.008, -0.014)))
-            .id();
-        commands.entity(screen).add_child(eye);
-    }
+    // Behind the glass, a square of lamps. Whatever the game says is lit
+    // is painted into this picture every time it changes.
+    let lamps = images.add(lamp_image(&play.game.face_glyph()));
+    // Lamps make their own light: the same by night as by day, and nothing
+    // of the square shows where no lamp is lit.
+    let lit = materials.add(StandardMaterial {
+        base_color: srgb(0xc8ff5a),
+        base_color_texture: Some(lamps.clone()),
+        alpha_mode: AlphaMode::Mask(0.5),
+        unlit: true,
+        ..default()
+    });
+    let grid = commands
+        .spawn((
+            Face { lamps, last: play.game.face_glyph() },
+            Mesh3d(meshes.add(Rectangle::new(0.094, 0.094))),
+            MeshMaterial3d(lit),
+            Transform::from_xyz(0.0, 0.0, -0.0135).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
+        ))
+        .id();
+    commands.entity(screen).add_child(grid);
 
     // Antenna whip with a little orange pennant, so it can be found in the grass.
     let whip = commands.spawn((Whip::default(), at(-h.x + 0.03, h.y, h.z - 0.04), Visibility::Visible)).id();

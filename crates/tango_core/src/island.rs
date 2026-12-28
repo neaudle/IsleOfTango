@@ -703,6 +703,7 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
         progress: 0.0,
         delivered: None,
         finished: None,
+        told: None,
     };
     // A lost thing: nobody is waiting on it, but its owner knows it on sight.
     let find = |who, item, what, place, notes, bench: Vec3, bench_yaw: f32, stand: Vec2| Errand {

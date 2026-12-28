@@ -93,7 +93,7 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
         let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   M map   ESC menu")
+                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   M map   ESC menu")
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );
@@ -307,6 +307,7 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             }
         });
     });
+    screen_mirror(ctx, play);
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
             case().show(ui, |ui| {
@@ -314,6 +315,48 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             });
         });
     }
+}
+
+/// What the screen on the nose is showing, since the driver sits behind it:
+/// a small round repeater beside the instrument, with the dial's four
+/// detents round its rim.
+fn screen_mirror(ctx: &egui::Context, play: &Play) {
+    use tango_core::face::{DIAL, GRID, Sign};
+    let face = &play.game.face;
+    egui::Area::new(egui::Id::new("face")).anchor(Align2::LEFT_BOTTOM, [270.0, -18.0]).show(ctx, |ui| {
+        let (rect, _) = ui.allocate_exact_size(V2::new(84.0, 118.0), egui::Sense::hover());
+        let painter = ui.painter();
+        let c = rect.center_top() + V2::new(0.0, 42.0);
+        painter.circle_filled(c, 41.0, Color32::from_rgb(52, 58, 50));
+        painter.circle_filled(c, 37.0, CASE);
+        // A sign glows full once it has been up long enough to be read.
+        let read = face.sign == Sign::Eyes || face.showing().is_some();
+        let colour = if read { GLOW } else { DIM };
+        let pitch = 4.6;
+        let origin = c - V2::splat(pitch * (GRID as f32 - 1.0) * 0.5);
+        for (y, row) in play.game.face_glyph().iter().enumerate() {
+            for x in 0..GRID {
+                let at = origin + V2::new(x as f32, y as f32) * pitch;
+                if (at - c).length() > 33.0 {
+                    continue;
+                }
+                let lit = row >> (GRID - 1 - x) & 1 == 1;
+                painter.circle_filled(at, if lit { 2.1 } else { 0.9 }, if lit { colour } else { Color32::from_rgb(24, 30, 24) });
+            }
+        }
+        // The dial: a notch for each detent, the lit one where it rests.
+        let at = DIAL.iter().position(|s| *s == face.sign).unwrap_or(0);
+        for k in 0..DIAL.len() {
+            let x = c.x + (k as f32 - (DIAL.len() as f32 - 1.0) * 0.5) * 13.0;
+            let notch = Rect::from_center_size(Pos2::new(x, c.y + 51.0), V2::new(9.0, 5.0));
+            painter.rect_filled(notch, 1.0, if k == at { GLOW } else { Color32::from_rgb(52, 58, 50) });
+        }
+        if face.sign != Sign::Eyes || play.age < 20.0 {
+            let keys = Rect::from_center_size(Pos2::new(c.x, c.y + 67.0), V2::new(74.0, 17.0));
+            painter.rect_filled(keys, 3.0, CASE);
+            painter.text(keys.center(), Align2::CENTER_CENTER, "G <  > E", mono(13.0), GLOW);
+        }
+    });
 }
 
 fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
@@ -439,7 +482,15 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                     (Stage::Done, _, Some(t)) if e.find => format!("Brought home {}", stamp(t)),
                     (Stage::Done, _, Some(t)) => format!("Finished {}", stamp(t)),
                     (Stage::Working, Some(t), _) => format!("Delivered {}", stamp(t)),
-                    _ if e.find => "Whose is it?".to_string(),
+                    _ if e.find => match e.told {
+                        // Somebody pointed: which way, as near as the chart can say.
+                        Some((who, at)) => {
+                            let places = &play.game.world.places;
+                            let near = places.iter().min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at)));
+                            format!("Whose is it? {} pointed towards {}.", play.game.people[who].name, near.map_or("the village", |p| p.name))
+                        }
+                        None => "Whose is it? Somebody may know: show it to them with the \"?\" on the screen (E).".to_string(),
+                    },
                     _ => format!("Contents: {}", e.what),
                 };
                 ui.label(RichText::new(when).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
@@ -488,6 +539,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("R / F", "boom out / in"),
                 ("Z / X", "turn claw left / right"),
                 ("click / right click", "close / open the claw"),
+                ("E / G", "screen dial: hello, thanks, ?"),
                 ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),
                 ("V / C", "mounted / free camera"),
