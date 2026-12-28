@@ -1,5 +1,0 @@
-key = "trestle-set"
-workplace = "bay-pavilion"
-inputs = [{ resource = "driftwood", kg = 8 }, { resource = "reclaimed-steel", kg = 1 }]
-output = "trestle-set"
-container = "bay-pavilion-cabinet"

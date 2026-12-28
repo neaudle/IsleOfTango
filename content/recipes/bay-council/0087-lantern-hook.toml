@@ -1,5 +1,0 @@
-key = "lantern-hook"
-workplace = "bay-council"
-inputs = [{ resource = "reclaimed-steel", kg = 2 }]
-output = "lantern-hook"
-container = "bay-council-cabinet"

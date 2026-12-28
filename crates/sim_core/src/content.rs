@@ -685,6 +685,7 @@ pub struct Container {
 pub enum ResourceOrigin {
     #[default]
     Natural,
+    Salvage,
     Manufactured,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -1,11 +1,11 @@
 key = "reclaimed-steel"
 name = "reclaimed steel"
-origin = "manufactured"
+origin = "salvage"
 site = "bay-installation-stores"
 work = "bay-forge"
 kg = 2400
 limit = 3000
-renew = 8
+renew = 0
 take = 3
 edible = false
 destination = "bay-market"

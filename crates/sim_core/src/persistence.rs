@@ -37,6 +37,20 @@ impl Sim {
         {
             return Err("incompatible state".into());
         }
+        // Saved islands carry their own resource definitions. Older ones
+        // classified salvage as finished goods and kept supplies unharvested.
+        for (stock, r) in s.resources.iter_mut().zip(&mut s.data.resources) {
+            if r.origin != ResourceOrigin::Manufactured {
+                continue;
+            }
+            if matches!(r.key.as_str(), production::CABLE | "reclaimed-steel") {
+                r.origin = ResourceOrigin::Salvage;
+                continue;
+            }
+            stock.gathered = stock.gathered.checked_add(stock.source)
+                .ok_or("invalid manufactured stock")?;
+            stock.source = 0;
+        }
         if s.rover_favors.iter().any(|r| {
             r.who >= s.data.people.len()
                 || r.station >= s.data.rooms.len()

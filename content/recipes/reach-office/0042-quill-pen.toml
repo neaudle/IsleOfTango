@@ -1,5 +1,0 @@
-key = "quill-pen"
-workplace = "reach-office"
-inputs = [{ resource = "driftwood", kg = 1 }, { resource = "reclaimed-steel", kg = 1 }]
-output = "quill-pen"
-container = "reach-office-cabinet"

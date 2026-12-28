@@ -1,5 +1,0 @@
-key = "stamp-press"
-workplace = "reach-office"
-inputs = [{ resource = "reclaimed-steel", kg = 3 }, { resource = "driftwood", kg = 1 }]
-output = "stamp-press"
-container = "reach-office-cabinet"
