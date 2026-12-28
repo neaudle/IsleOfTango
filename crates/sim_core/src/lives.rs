@@ -15,7 +15,7 @@
 //! a dislike is one the island acts on (a housemate's pastime, noise,
 //! crowds, gossip) or a plain irritation to grumble about; and someone who
 //! learned the trade from an older hand counts that hand as their friend,
-//! so the bond, its trust and the favour owed start out across two houses
+//! so the bond and its trust start out across two houses
 //! rather than inside one.
 
 use super::*;

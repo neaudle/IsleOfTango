@@ -7,10 +7,10 @@
 //! a room, or walk to the workshop in its working hours and ask at the door
 //! (`repair_errand`, offered by the `Mending` provider in `decide.rs`). A
 //! request that is agreed to hands the tool over, leaves the repairer with a
-//! job for that exact tool, and leaves the asker owing them a favour
+//! job for that exact tool
 //! (`request_repair`). The job then goes through the same two stations as
 //! the workshop's own tools, and the owner comes back for the tool a day
-//! later (`collect_repair`). Nothing here says how the favour is returned.
+//! later (`collect_repair`).
 use super::*;
 
 /// The name the `Mending` provider signs its options with. A plan that
@@ -111,7 +111,7 @@ impl Sim {
 
     /// Whom the owner of a broken tool would ask: a resident who works at
     /// the workshop that can repair it, the one the owner trusts most, a
-    /// friend before the rest. Someone the owner already owes a favour, has
+    /// friend before the rest. Someone the owner has
     /// an open quarrel with or is feuding with is not asked, nor is anyone
     /// in `skip`.
     fn choose_repairer(&self, owner: Id, item: Id, skip: &[Id]) -> Option<Id> {
@@ -124,7 +124,7 @@ impl Sim {
             }
             let bond = bonds.get(&q.id);
             if self.s.data.rooms[shop].key != NET_SHED
-                && bond.is_some_and(|b| b.owed > 0 || b.rift.is_some() || b.feud.is_some())
+                && bond.is_some_and(|b| b.rift.is_some() || b.feud.is_some())
             {
                 continue;
             }
@@ -420,7 +420,7 @@ impl Sim {
             return self.reconsider_repair(i, j);
         }
         // Agreed. The tool changes hands, the repairer has a job for that
-        // exact tool, and the asker owes them for it.
+        // exact tool.
         self.set_place(thing, Place::Carried(j));
         self.handle(thing, j);
         let request = self.log_repair(i, j, thing, item, RepairStage::Accepted, "request");
@@ -439,7 +439,7 @@ impl Sim {
         let event = if net_shed {
             request
         } else {
-            self.owe_favour(i, j, &format!("repairing {tool}"), request)
+            self.record_favor(i, j, &format!("repairing {tool}"), request)
         };
         let asker = self.s.data.people[i].name.clone();
         let repairer = self.s.data.people[j].name.clone();

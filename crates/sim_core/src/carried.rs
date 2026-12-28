@@ -233,7 +233,7 @@ impl Sim {
                 let close = owed
                     || q.home == p.home
                     || p.friend == j
-                    || bond.is_some_and(|x| x.friends.is_some() || x.owed > 0 || x.trust >= 7);
+                    || bond.is_some_and(|x| x.friends.is_some() || x.trust >= 7);
                 let why = if pot.from.iter().any(|s| s.who == j) && !pot.eaters.contains(&j) {
                     Why::OwnCatch
                 } else if owed {

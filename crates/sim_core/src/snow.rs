@@ -7,7 +7,7 @@
 //!   is an ordinary chore (`dig-out`), so it competes with breakfast and the
 //!   shift like any other. Whoever lives there does it; a household with
 //!   nobody able (the old, a child alone) is dug out by a neighbour who is
-//!   free, and that is a favour done, told and owed like any other favour.
+//!   free, and remembers who did the digging.
 //!   A town's roads come clear as its doors do.
 //! - **Snow figures.** With enough lying, children (and adults who never grew
 //!   out of it) build a figure by their door: another chore (`snow-figure`).
@@ -231,8 +231,8 @@ impl Sim {
             Payload::Failure,
             vec![],
         );
-        self.fabric_owe(helped, i, 4);
-        self.owe_favour(helped, i, "digging the door out of the snow", cause);
+        self.appreciate_help(helped, i, 4);
+        self.record_favor(helped, i, "digging the door out of the snow", cause);
         format!(
             "dug {}'s door out of {cm} cm of snow",
             self.s.data.people[helped].name

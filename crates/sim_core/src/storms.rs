@@ -268,7 +268,7 @@ impl Sim {
             };
             let event = self.log(i, "weather", kind, peer, detail, what.clone(), vec![root]);
             if let Some(j) = peer {
-                self.fabric_owe(j, i, 2);
+                self.appreciate_help(j, i, 2);
             }
             self.edit(i).storm_ready = sp.starts;
             if let Some(j) = peer {
@@ -453,7 +453,7 @@ impl Sim {
                 what.clone(),
                 vec![root],
             );
-            self.fabric_owe(j, i, 6);
+            self.appreciate_help(j, i, 6);
             let a = self.edit(j);
             a.strain = (a.strain - 60).max(0);
             a.storm_ready = sp.starts;
@@ -541,9 +541,8 @@ impl Sim {
                 })
                 .max_by_key(|&i| {
                     let a = self.get(i);
-                    let owes = a.bonds.get(&j).is_some_and(|b| b.owed > 0);
                     let score = self.regard(i, j) + self.regard(j, i) / 2
-                        + 24 * i32::from(owes) + self.s.data.people[i].community / 4
+                        + self.s.data.people[i].community / 4
                         - a.strain / 12;
                     (score, draw(seed, 8910 + i * 131 + j, day))
                 });
@@ -581,9 +580,6 @@ impl Sim {
         let a = self.name(i);
         let b = self.name(j);
         let (kind, detail) = match &exchange.payload {
-            Payload::Exchange { aid: Some(aid), .. } if aid.repayment => (
-                "mutual_aid", format!("At {room}, {a} paid {b} back with half an hour of work"),
-            ),
             Payload::Exchange { aid: Some(_), .. } => (
                 "mutual_aid", format!("{a} found {b} at {room} and stayed half an hour to help"),
             ),
@@ -601,7 +597,7 @@ impl Sim {
             vec![Cause::new(call.aftermath, Why::Follows), conversation],
         );
         if kind == "aid_declined" { return; }
-        self.fabric_owe(j, i, 4);
+        self.appreciate_help(j, i, 4);
         self.remember(j, event, format!("{} gave me a break after the {}", self.name(i), sp.name()));
     }
 }

@@ -164,7 +164,7 @@ pub struct Meetups {
 enum Invitation {
     Ordinary,
     Birthday,
-    AfterHelp { room: Id, repaid: bool },
+    AfterHelp { room: Id },
 }
 
 /// What a meeting place is like, for the words said there.
@@ -627,7 +627,7 @@ impl Sim {
         {
             return;
         }
-        let occasion = Invitation::AfterHelp { room: e.room, repaid: aid.repayment };
+        let occasion = Invitation::AfterHelp { room: e.room };
         self.propose_meeting(i, j, talk, occasion);
     }
 
@@ -649,7 +649,6 @@ impl Sim {
         let friends = bond.is_some_and(|b| b.friends.is_some());
         let chance = match invitation {
             Invitation::Birthday => 100,
-            Invitation::AfterHelp { repaid: true, .. } => 65,
             Invitation::AfterHelp { .. } => 5 + self.s.data.people[i].social as u64 / 4,
             Invitation::Ordinary if kin && friends => 8,
             Invitation::Ordinary if kin => return,
@@ -696,11 +695,8 @@ impl Sim {
                 Line { who: j, text: opening.into() },
                 Line { who: i, text: format!("{reply} {} {}?", v.1, when_words(now, asked)) },
             ]
-        } else if let Invitation::AfterHelp { repaid, .. } = invitation {
-            let choices: &[&str] = if repaid {
-                &["So we're square. I'll need a new excuse to see you.", "Next time, let's leave the work out of it.",
-                  "I was getting used to having an excuse to look you up."]
-            } else if self.s.data.people[i].social < 50 {
+        } else if let Invitation::AfterHelp { .. } = invitation {
+            let choices: &[&str] = if self.s.data.people[i].social < 50 {
                 &["I like having you here.", "I'd like to talk when I've got my breath back.", "Before I lose my nerve."]
             } else {
                 &["I could do with more of the company and less of the work.", "Let's get out of here when we're done.",

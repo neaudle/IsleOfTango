@@ -22,8 +22,6 @@ const MEND: i32 = 8;
 /// Trust each side needs, and acquaintances made, before they count as friends.
 const FRIEND_TRUST: i32 = 10;
 const FRIEND_MET: u32 = 8;
-/// A favor unreturned this long starts to rankle.
-const PATIENCE: Minute = 7 * DAY;
 /// A second sharp exchange this soon after the first opens a rift.
 pub(super) const SHARP_WINDOW: Minute = 7 * DAY;
 /// Quarrels can be retold second-hand, with a finite chain of retellings.
@@ -189,15 +187,14 @@ impl Sim {
         j: Id,
         event: u64,
         intent: &str,
-        helping: Option<(Id, Id, bool)>,
+        helping: Option<(Id, Id)>,
         feelings: [i32; 2],
         rifts: [Option<Rift>; 2],
     ) {
         let now = self.s.clock.now;
         let room = self.get(i).room;
-        if let Some((helper, recipient, repaid)) = helping {
-            let tale = if repaid { Tale::Repaid } else { Tale::Helped };
-            let t = self.tiding(tale, helper, recipient, event);
+        if let Some((helper, recipient)) = helping {
+            let t = self.tiding(Tale::Helped, helper, recipient, event);
             self.witnessed([helper, recipient], room, t, [None, None]);
         }
         let mut occasion = event;
@@ -242,9 +239,9 @@ impl Sim {
             let t = self.tiding(Tale::Amends, i, j, made);
             self.witnessed([i, j], room, t, [None, None]);
         } else if intent != "belated birthday"
-            && let Some(over) = self.falling_out(i, j, intent, feelings, helping.is_some())
+            && self.falling_out(i, j, intent, feelings, helping.is_some())
         {
-            self.quarrel(i, j, event, over);
+            self.quarrel(i, j, event);
         }
         // Resolve the argument before a gift can turn the pair into friends.
         // The friend brings their own present in the birthday exchange.
@@ -258,7 +255,7 @@ impl Sim {
         self.gossip(i, j, event);
     }
 
-    /// Whether this conversation ends in a falling-out, and over what.
+    /// Whether this conversation ends in a falling-out.
     fn falling_out(
         &mut self,
         i: Id,
@@ -266,27 +263,18 @@ impl Sim {
         intent: &str,
         feelings: [i32; 2],
         helped: bool,
-    ) -> Option<Over> {
+    ) -> bool {
         let now = self.s.clock.now;
         let (pi, pj) = (self.person(i), self.person(j));
         if helped || self.get(i).bonds[&j].rift.is_some() {
-            return None;
+            return false;
         }
         let roll = (draw(self.s.seed, i, now + 41) % 100) as i32;
         let bond = &self.get(i).bonds[&j];
-        let owed = &self.get(j).bonds[&i];
-        // A favor left standing for a week makes the creditor sour. A patient,
-        // community-minded creditor lets it lie much longer.
-        if owed.owed > 0
-            && owed.favor_event.is_some()
-            && now >= owed.owed_at + PATIENCE
-            && roll < 4 + (100 - pi.community).max(0) / 10
-        {
-            return Some(Over::Unpaid);
-        }
+        let other = &self.get(j).bonds[&i];
         if matches!(intent, "disagree" | "complain") {
             let clash = pi.dislikes == pj.likes || pj.dislikes == pi.likes;
-            let sour = bond.trust < 0 || owed.trust < 0;
+            let sour = bond.trust < 0 || other.trust < 0;
             let angry = feelings[0] < 0 && feelings[1] < 0;
             let mild = (100 - (pi.community + pj.community) / 2).max(0) / 14;
             let heat = 1
@@ -298,24 +286,22 @@ impl Sim {
             // A sharp word is easier to provoke than a rift. The pair must
             // trade two sharp words within a week, whoever starts the talk.
             if roll < (heat * 5).clamp(1, 75) {
-                let prev = bond.sharp_at.max(owed.sharp_at);
+                let prev = bond.sharp_at.max(other.sharp_at);
                 if prev.is_some_and(|p| now >= p && now - p <= SHARP_WINDOW) {
-                    return Some(Over::Words);
+                    return true;
                 }
                 let speaker = self.edit(i).bonds.get_mut(&j).unwrap();
                 speaker.sharp_at = Some(now);
                 speaker.sharp_remark = None;
             }
         }
-        None
+        false
     }
 
-    fn quarrel(&mut self, i: Id, j: Id, event: u64, over: Over) {
+    fn quarrel(&mut self, i: Id, j: Id, event: u64) {
         let now = self.s.clock.now;
         let room = self.get(i).room;
-        // Each side holds the other in the wrong unless they are conscientious
-        // enough to see their own part. A creditor blames the debtor, who owns
-        // the debt only if duty is strong.
+        // Each side holds the other in the wrong unless duty says otherwise.
         let blame_of = |sim: &Sim, x: Id, y: Id, at_fault: bool| {
             if sim.person(x).duty >= if at_fault { 45 } else { 65 } {
                 x
@@ -323,37 +309,20 @@ impl Sim {
                 y
             }
         };
-        let (bi, bj) = match over {
-            // i spoke sharply: j blames i; i blames j unless duty says otherwise.
-            Over::Words => (blame_of(self, i, j, true), blame_of(self, j, i, false)),
-            // i is the creditor, j the debtor.
-            Over::Unpaid => (j, blame_of(self, j, i, true)),
-        };
-        let mut parents = vec![event];
-        if over == Over::Unpaid {
-            parents.extend(self.get(j).bonds[&i].favor_event);
-        }
+        let bi = blame_of(self, i, j, true);
+        let bj = blame_of(self, j, i, false);
         let fell = self.log(
             i,
             "social",
             "quarrel",
             Some(j),
-            format!(
-                "{} and {} fell out ({})",
-                self.name(i),
-                self.name(j),
-                if over == Over::Unpaid {
-                    "an unreturned favor"
-                } else {
-                    "sharp words"
-                }
-            ),
+            format!("{} and {} fell out (sharp words)", self.name(i), self.name(j)),
             Payload::Quarrel {
-                over,
+                over: Over::Words,
                 blame: [bi, bj],
                 trust: FALL,
             },
-            parents,
+            vec![event],
         );
         self.s.stats.quarrels += 1;
         for (x, y, blame) in [(i, j, bi), (j, i, bj)] {
@@ -851,13 +820,26 @@ mod tests {
             // The next sharp word can come from either side.
             sim.s.clock.now = (now + 120..now + DAY)
                 .find(|t| draw(sim.s.seed, j, t + 41) % 100 == 0).unwrap();
-            assert_eq!(sim.falling_out(j, i, "disagree", [-5; 2], false), (!accepts).then_some(Over::Words));
+            assert_eq!(sim.falling_out(j, i, "disagree", [-5; 2], false), !accepts);
         }
     }
 
     #[test]
+    fn help_keeps_its_value_after_a_week_without_a_return() {
+        let mut sim = Sim::new(42, VILLAGE);
+        let (helper, recipient) = (0, 1);
+        sim.edit(helper).bonds.insert(recipient, Bond::default());
+        sim.edit(recipient).bonds.insert(helper, Bond::default());
+        sim.record_favor(recipient, helper, "the washing", 0);
+        sim.s.clock.now = (8 * DAY..9 * DAY)
+            .find(|t| draw(sim.s.seed, helper, t + 41) % 100 == 0).unwrap();
+        assert!(!sim.falling_out(helper, recipient, "chat", [0; 2], false));
+        assert!(sim.regard(recipient, helper) > 0);
+    }
+
+    #[test]
     fn peace_offering_costs_time_but_never_creates_a_debt() {
-        for (owes, accepts) in [(false, true), (true, true), (true, false)] {
+        for (tired, accepts) in [(false, true), (true, true), (true, false)] {
             let mut sim = Sim::new(42, VILLAGE);
             let (i, j) = (0, 1);
             let room = sim.get(j).room;
@@ -873,25 +855,21 @@ mod tests {
             );
             sim.edit(j).bonds.insert(i, Bond::default());
             sim.edit(i).bonds.insert(j, Bond::default());
-            if owes {
-                sim.owe_favour(i, j, "the washing", origin);
-            }
-            sim.quarrel(j, i, origin, if owes { Over::Unpaid } else { Over::Words });
+            sim.quarrel(j, i, origin);
             let listener = sim.person(j);
             let threshold = 30 + listener.community / 2 + listener.duty / 4;
             let now = (13 * DAY..14 * DAY)
                 .find(|t| (((draw(sim.s.seed, j, t + 2) % 100) as i32) < threshold) == accepts)
                 .unwrap();
             sim.s.clock.now = now - 15;
-            let activity = if owes { Personal } else { Work };
+            let activity = if tired { Personal } else { Work };
             sim.start(j, activity, room, 90);
             sim.s.clock.now = now;
-            // The debtor is tired enough to ask for help themselves.
             // The other speaker notices strain from the ongoing shift.
-            sim.edit(i).strain = if owes { 130 } else { 0 };
+            sim.edit(i).strain = if tired { 130 } else { 0 };
             sim.edit(i).fatigue = 0;
             sim.edit(i).hunger = 0;
-            sim.edit(j).strain = if owes { 200 } else { 45 };
+            sim.edit(j).strain = if tired { 200 } else { 45 };
             sim.talk(i, j);
             let mut stories = stories::Stories::default();
             for e in &sim.s.events {
@@ -901,22 +879,20 @@ mod tests {
             if !accepts {
                 assert!(told.is_empty());
                 assert_eq!(sim.get(j).strain, 200);
-                assert_eq!(sim.get(i).bonds[&j].owed, 1);
                 assert!(sim.get(j).bonds[&i].rift.is_some());
                 assert_eq!(sim.get(j).act, Personal);
                 continue;
             }
-            assert_eq!(sim.get(j).strain, if owes { 140 } else { 0 });
+            assert_eq!(sim.get(j).strain, if tired { 140 } else { 0 });
             for (x, y) in [(i, j), (j, i)] {
                 assert_eq!(sim.get(x).act, Assist);
                 assert_eq!(sim.get(x).end, now + 30);
                 let b = &sim.get(x).bonds[&y];
                 assert!(b.rift.is_none() && b.amends_before_help.is_none());
-                assert_eq!(b.owed, 0);
             }
             assert_eq!(told.len(), 1);
             assert_eq!(told[0].cited.len(), 3);
-            assert_eq!(told[0].story.contains("returning the favor"), owes);
+            assert!(!told[0].story.contains("returning the favor"));
             assert!(told[0].story.contains("answered"));
         }
     }

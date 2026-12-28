@@ -59,7 +59,7 @@ impl Sim {
         let Some((giver, guest, item)) = pair else { return };
         let Some(relief) = self.split_serving(giver, guest, item) else { return };
         self.bond_over(giver, guest, 1);
-        self.fabric_owe(guest, giver, 2);
+        self.appreciate_help(guest, giver, 2);
 
         let dish = &self.s.data.items[item].name;
         let place = self.s.data.rooms[room].spoken();

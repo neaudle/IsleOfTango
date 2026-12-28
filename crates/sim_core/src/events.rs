@@ -53,6 +53,7 @@ impl Outcome {
 pub struct Aid {
     pub helper: Id,
     pub recipient: Id,
+    /// Older exchanges can refer to a favor that was paid back.
     pub repayment: bool,
     pub origin: Option<u64>,
     pub strain_before: i32,
@@ -714,7 +715,7 @@ pub enum RepairStage {
     /// The owner settled on whom to ask.
     Chosen,
     /// The request was made and agreed to: the repairer has the tool and a
-    /// job for it, and the asker owes them.
+    /// job for it.
     Accepted,
     /// The request was made and turned down.
     Refused,

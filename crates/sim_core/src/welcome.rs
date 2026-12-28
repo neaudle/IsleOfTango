@@ -11,10 +11,8 @@
 //! After bad weather even a reserved adult may cook for the neighbour
 //! who took them in. That invitation needn't wait for either to be lonely.
 //!
-//! Supper leaves the guest owing the host a kindness. Some days later the guest
-//! may choose, on a free evening, to walk to the host's door and look in, or
-//! return the favour when they next meet through the ordinary `talk`
-//! exchange. Either one names the supper as its cause.
+//! Some days later the guest may choose to walk to the host’s door and
+//! look in. The visit names the supper as its cause.
 //!
 //! What must stay true:
 //! - Adulthood, temper, prior shelter, the larder, the hour,
@@ -715,16 +713,8 @@ impl Sim {
             self.remember(x, event, detail.clone());
             self.bond_over(x, w.guest, 1);
         }
-        // The guest now owes the host a kindness. They may come back to that door
-        // (`CHECK_IN`), or return it when they next meet in the ordinary
-        // talk exchange, which names this supper as its origin.
         let bond = self.edit(w.guest).bonds.get_mut(&w.host).unwrap();
         bond.cause = event;
-        if bond.owed == 0 {
-            bond.owed = 1;
-            bond.owed_at = now;
-            bond.favor_event = Some(event);
-        }
         self.edit(w.host).bonds.get_mut(&w.guest).unwrap().cause = event;
         let g = self.edit(w.guest);
         g.emotion = (g.emotion + 20).clamp(-1000, 1000);
@@ -857,12 +847,7 @@ impl Sim {
         self.remember(i, event, detail.clone());
         self.remember(w.host, event, detail.clone());
         self.bond_over(i, w.host, 2);
-        // Coming back is the kindness returned, if it is still owed for
-        // this supper.
         let bond = self.edit(i).bonds.get_mut(&w.host).unwrap();
-        if bond.favor_event == Some(supper) {
-            bond.settle_favor();
-        }
         bond.cause = event;
         let h = self.edit(w.host);
         h.emotion = (h.emotion + 15).clamp(-1000, 1000);
