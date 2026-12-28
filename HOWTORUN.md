@@ -21,6 +21,7 @@ Add `--offline` on machines that build from vendored crates.
 |---|---|
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
+| Ctrl | hold current forward speed, tap again or press a drive pedal to cancel |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |
 | O | cycle the dashboard through Drive, Trail and Quiet |

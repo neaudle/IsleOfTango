@@ -15,6 +15,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             ui.add_space(10.0);
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
+                ("CTRL", "hold speed / release"),
                 ("SPACE", "handbrake"),
                 ("Y", "drive / crawl / boost"),
                 ("O", "dash: drive / trail / quiet"),

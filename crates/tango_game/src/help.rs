@@ -9,6 +9,7 @@ pub const HELP: &str = "Isle of Tango: drive a small rover around a living islan
 usage: tango_game [SEED] [FLAGS...]
 
 Driving:
+  Ctrl                   hold forward speed / release, pedals cancel
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake

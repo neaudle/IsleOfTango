@@ -10,6 +10,35 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
 
+/// A forward speed governor. Only moves the pedal, leaving traction,
+/// motor limits and the actual braking effort to the wheels.
+pub struct Cruise {
+    pub target: f32,
+    pedal: f32,
+}
+
+impl Cruise {
+    pub fn available(rover: &tango_core::rover::Rover) -> bool {
+        rover.speed() >= 0.45 && !rover.tipped() && !rover.flooded
+    }
+
+    fn engage(rover: &tango_core::rover::Rover) -> Self {
+        let target = rover.speed();
+        let mut pedal = target / (rover.spec.free_speed * rover.spec.wheel_radius);
+        if rover.drive.mode == tango_core::rover::DriveMode::Crawl {
+            pedal *= 13.0;
+        }
+        Self { target, pedal: pedal.min(1.0) }
+    }
+
+    fn step(&mut self, speed: f32, dt: f32) -> f32 {
+        // Trim for load and grade without winding up on a long climb.
+        let error = self.target - speed;
+        self.pedal = (self.pedal + error * dt * 0.9).clamp(0.0, 1.0);
+        (self.pedal + 0.65 * error).clamp(0.0, 1.0)
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, hands.in_set(crate::Stage::Input));
 }
@@ -67,6 +96,7 @@ pub fn hands(
         play.toggle_tv();
     }
     if play.cam == CamMode::Tv {
+        play.cruise = None;
         let working = play.panel == Panel::None && !play.paused;
         if let Some(cursor) = &mut cursor {
             let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
@@ -147,6 +177,7 @@ pub fn hands(
         play.mount.release();
     }
     if play.cam == CamMode::Free {
+        play.cruise = None;
         if looking {
             rig.free_yaw += motion.delta.x * 0.004;
             rig.free_pitch = (rig.free_pitch - motion.delta.y * 0.004).clamp(-1.5, 1.5);
@@ -164,6 +195,7 @@ pub fn hands(
     }
     // Spanners out: the driving keys choose a setting and move it a hole.
     if let Some(row) = play.bench.filter(|_| working) {
+        play.cruise = None;
         let n = tango_core::setup::Dial::ALL.len();
         if keys.just_pressed(KeyCode::KeyS) || keys.just_pressed(KeyCode::ArrowDown) {
             play.bench = Some((row + 1) % n);
@@ -215,7 +247,7 @@ pub fn hands(
                 a.orbit += motion.delta * Vec2::new(0.005, 0.004);
                 a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
             }
-        } else if motion.delta != Vec2::ZERO && let Some(window) = window {
+        } else if motion.delta != Vec2::ZERO && let Some(window) = &window {
             let size = window.physical_size().as_vec2().max(Vec2::ONE);
             let bounds = size * 0.48 / size.y;
             a.cursor = (a.cursor + motion.delta / size.y).clamp(-bounds, bounds);
@@ -240,6 +272,24 @@ pub fn hands(
         // The pointer runs the boom, except against a hold on the island.
         reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
+    let toggle = keys.just_pressed(KeyCode::ControlLeft) || keys.just_pressed(KeyCode::ControlRight);
+    let rover = &play.game.rover;
+    if !working || window.as_ref().is_some_and(|w| !w.focused)
+        || keys.just_pressed(KeyCode::F9) || keys.just_pressed(KeyCode::KeyY)
+        || down(KeyCode::KeyS, KeyCode::ArrowDown) || play.held.handbrake
+        || play.held.right || keys.pressed(KeyCode::Backspace)
+        || rover.speed() < 0.2 || rover.tipped() || rover.flooded
+    {
+        play.cruise = None;
+    } else if toggle {
+        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::engage(rover));
+    } else if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+        play.cruise = None;
+    }
+    let speed = play.game.rover.speed();
+    if let Some(cruise) = &mut play.cruise {
+        play.held.throttle = cruise.step(speed, dt);
+    }
     if working {
         if !looking && play.assist.is_none() {
             play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
@@ -331,6 +381,52 @@ mod tests {
                 let egui::Shape::Text(t) = s.shape else { return None };
                 Some((t.galley.text().to_owned(), t.pos, s.clip_rect))
             }).collect::<Vec<_>>()
+        }
+    }
+
+    #[test]
+    fn hold_speed_from_the_dash_then_steer_and_brake() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        let frame = readouts();
+        frame(&app);
+        for _ in 0..180 {
+            hold(&mut app, &[KeyW]);
+            if play(&app).game.rover.speed() > 2.5 { break; }
+        }
+        assert!(frame(&app).iter().any(|(s, ..)| s == "[CTRL] hold speed"));
+        let target = play(&app).game.rover.speed();
+        tap(&mut app, &[ControlLeft]);
+        for i in 0..240 {
+            tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
+            assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
+        }
+        assert!(frame(&app).iter().any(|(s, ..)| s.starts_with("HOLD ")));
+        tap(&mut app, &[KeyV]);
+        assert!(play(&app).cruise.is_some());
+        tap(&mut app, &[KeyS]);
+        assert!(play(&app).cruise.is_none());
+        assert_eq!(play(&app).held.throttle, -1.0);
+    }
+
+    #[test]
+    fn hold_speed_releases_when_leaving_the_controls() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        tap(&mut app, &[ControlRight]);
+        assert!(play(&app).cruise.is_none());
+        for _ in 0..60 {
+            hold(&mut app, &[ArrowUp]);
+        }
+        for key in [ControlRight, ArrowUp, KeyM, KeyP, KeyC, KeyN, Space] {
+            tap(&mut app, &[ControlLeft]);
+            assert!(play(&app).cruise.is_some());
+            tap(&mut app, &[key]);
+            assert!(play(&app).cruise.is_none());
+            if matches!(key, KeyM | KeyP | KeyC | KeyN) {
+                tap(&mut app, &[key]);
+                assert_eq!(play(&app).held.throttle, 0.0);
+            }
         }
     }
 
