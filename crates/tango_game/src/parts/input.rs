@@ -204,6 +204,10 @@ pub fn hands(
     if working && keys.just_pressed(KeyCode::KeyG) {
         play.game.face.turn(-1);
     }
+    // The tail hook: let go of whatever is on it.
+    if working && keys.just_pressed(KeyCode::Enter) {
+        play.game.cast_off();
+    }
     if let Some(a) = &mut play.assist {
         if !working || looking {
             a.active = false;
@@ -433,6 +437,26 @@ mod tests {
         chase.close = true;
         chase.follow(false, 0.5);
         assert_eq!(chase.framing(), work);
+    }
+
+    #[test]
+    fn enter_lets_go_of_a_sled_the_rover_backed_up_to() {
+        use tango_core::rover::Controls;
+        let mut app = desk();
+        {
+            let mut play = app.world_mut().resource_mut::<Play>();
+            let game = &mut play.game;
+            let sled = game.items.iter().position(|it| tango_core::tow::towable(it.kind)).expect("the island has a sled");
+            let nose = game.items[sled].rot * Vec3::NEG_Z;
+            let at = tango_core::tow::ring(&game.items[sled]) + nose * 1.2;
+            game.place_rover(Vec2::new(at.x, at.z), nose.x.atan2(-nose.z));
+            for _ in 0..480 {
+                game.tick(&Controls { throttle: -0.4, ..Default::default() }, 1.0 / 60.0);
+            }
+            assert_eq!(game.towing(), Some(sled));
+        }
+        tap(&mut app, &[KeyCode::Enter]);
+        assert_eq!(play(&app).game.towing(), None);
     }
 
     #[test]

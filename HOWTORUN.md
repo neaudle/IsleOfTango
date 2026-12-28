@@ -36,6 +36,7 @@ Add `--offline` on machines that build from vendored crates.
 | E / G | click the dial under the screen on the rover's nose, forward / back |
 | I | look closely at whatever is in the middle of the view; again for the next thing |
 | T (hold) | lever the rover back onto its wheels |
+| S, then Enter | back the tail up to the ring on a sled's nose to hitch it / let the sled go |
 | Backspace (hold) | tow the rover alone to safe ground (30 island minutes). After a steep drop, the tow stays uphill until you climb back or find good footing 30 m from the landing |
 | V | chase camera / mounted camera |
 | J | cycle mounted camera damping |
@@ -708,7 +709,7 @@ Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `dash` (cycle dashboard), `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
 screen dial, negative for back), `battery PERCENT` (a tool: runs the pack down or up), `right`,
-`recover`; `heat C [auklet]` (a tool: sets the drive temperature); `creep X Z` (a slow straight line that stops within 0.1 m, for
+`recover`; `cast off` (Enter: lets the sled on the tail hook go), `sled` (a tool: sets the rover a metre ahead of the sled's ring, tail to it, ready to back up) and `sled KIND` (a tool: sets the nearest loose thing of that kind on the sled's deck; the report's `tow` entry says whether it is hitched, how hard the rope pulls and what rides on it); `heat C [auklet]` (a tool: sets the drive temperature); `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
 towards that spot; `assist` toggles the close view and `point X Y` moves

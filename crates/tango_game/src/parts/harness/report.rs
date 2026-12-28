@@ -30,6 +30,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("signposted", signposted),
     ("sky", sky),
     ("tins", tins),
+    ("tow", tow),
     ("tv", tv),
     ("wear", wear),
 ];
@@ -98,6 +99,21 @@ fn arm(play: &Play) -> Value {
         "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
         "strain": game.arm.strain, "pressing": game.arm.pressing,
         "bite": game.arm.bite.map(|b| json!({ "at": b.at, "holds_n": b.hold })),
+    })
+}
+
+fn tow(play: &Play) -> Value {
+    let game = &play.game;
+    let Some(sled) = game.items.iter().position(|it| tango_core::tow::towable(it.kind)) else { return Value::Null };
+    let it = &game.items[sled];
+    json!({
+        "hitched": game.towing().is_some(),
+        "tension_n": game.tow.tension,
+        "towed_kg": game.towed_kg(),
+        "sled": [it.pos.x, it.pos.y, it.pos.z],
+        "sled_level": (it.rot * bevy::math::Vec3::Y).y,
+        "ring_to_hook_m": tango_core::tow::ring(it).distance(tango_core::tow::hook(&game.rover)),
+        "riding": game.sled_load(sled).iter().map(|&i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
 }
 

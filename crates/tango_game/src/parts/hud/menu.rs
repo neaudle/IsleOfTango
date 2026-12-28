@@ -29,6 +29,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("A D A / W S W / H H", "parked: wiggle hello, nod, flash lamps"),
                 ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),
+                ("S, then ENTER", "back up to a sled to hitch it / let it go"),
                 ("V / C", "mounted / free camera"),
                 ("J", "mounted camera damping"),
                 ("K", "wipe mounted camera"),

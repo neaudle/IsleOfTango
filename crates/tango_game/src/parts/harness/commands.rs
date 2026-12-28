@@ -18,6 +18,7 @@ mod herd;
 mod island;
 mod panels;
 mod places;
+mod tow;
 mod view;
 mod walls;
 mod wear;
@@ -41,6 +42,7 @@ const HANDLERS: &[Handler] = &[
     herd::command,
     island::command,
     panels::command,
+    tow::command,
     view::command,
     walls::command,
     wear::command,

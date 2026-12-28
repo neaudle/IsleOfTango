@@ -468,6 +468,21 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         card.about.push(format!("Just now it is {}'s to deal with.", who(game, whose)));
                     }
                 }
+                ItemKind::Sled => {
+                    card.about.push("The depot's own, for a load the rack will not take. Whatever is set down between its boards rides with it, as long as the boards can hold it.".into());
+                    let load = game.sled_load(i);
+                    let kg: f32 = load.iter().map(|&k| game.items[k].mass).sum();
+                    let carrying = match load.len() {
+                        0 => "It is empty.".to_string(),
+                        1 => format!("It has {} on it.", thing(game, load[0])),
+                        n => format!("It has {n} things on it, {kg:.1} kg."),
+                    };
+                    card.about.push(if game.towing() == Some(i) {
+                        format!("Its ring is on your tail hook. {carrying} A rope only pulls: it runs up behind you when you brake and has to be shoved when you back up.")
+                    } else {
+                        format!("{carrying} Back your tail up to the ring on its nose and the hook takes it.")
+                    });
+                }
                 kind => {
                     if let Some(fitting) = crate::kit::Fitting::of(kind) {
                         if kind == ItemKind::Pennant {

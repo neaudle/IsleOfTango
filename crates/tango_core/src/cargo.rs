@@ -72,6 +72,11 @@ impl ItemKind {
     pub fn build(self) -> (Vec3, f32) {
         (self.facts().half, self.facts().kg)
     }
+    /// How much of the ground's grip the underside of a thing finds:
+    /// a sled is on runners.
+    pub fn slide(self) -> f32 {
+        if self == ItemKind::Sled { 0.35 } else { 1.0 }
+    }
     /// The kind a save wrote down, if the island still has such things.
     pub fn saved_as(name: &str) -> Option<ItemKind> {
         Self::ALL.iter().copied().find(|kind| format!("{kind:?}") == name)
@@ -262,6 +267,28 @@ impl Solid {
     }
 }
 
+/// How far a sled's side boards stand above its deck, and how thick they are, m.
+pub const BOARD_H: f32 = 0.05;
+pub const BOARD_T: f32 = 0.014;
+
+/// The boards round a sled's deck: what keeps a load on it. They are rails
+/// like the rack's, rooted in the deck so nothing slips under them.
+pub fn deck_boards(it: &Item) -> Option<[Solid; 4]> {
+    if it.kind != ItemKind::Sled {
+        return None;
+    }
+    let h = it.half;
+    let (t, root) = (BOARD_T * 0.5, 0.015);
+    let (y, rh) = (h.y + (BOARD_H - root) * 0.5, (BOARD_H + root) * 0.5);
+    let solid = |c: Vec3, half: Vec3, axis| Solid { centre: it.pos + it.rot * c, rot: it.rot, half, rail: Some(axis) };
+    Some([
+        solid(Vec3::new(-h.x + t, y, 0.0), Vec3::new(t, rh, h.z), 0),
+        solid(Vec3::new(h.x - t, y, 0.0), Vec3::new(t, rh, h.z), 0),
+        solid(Vec3::new(0.0, y, -h.z + t), Vec3::new(h.x, rh, t), 2),
+        solid(Vec3::new(0.0, y, h.z - t), Vec3::new(h.x, rh, t), 2),
+    ])
+}
+
 /// The parts of the rover a loose thing can rest on or bump into: the
 /// cooler itself, the arm's pedestal, the rails of the lid rack and the
 /// drive blower on the back of the lid, if one is fitted.
@@ -397,7 +424,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let depth = ground.height - p.y;
             if depth > 0.0 {
                 let n = world.normal(p.x, p.z);
-                add(press(k, c, ground.surface.grip().min(0.7), depth, n, v, cap, Some((&mut *anchor, it.mass * 1500.0, dt))));
+                add(press(k, c, ground.surface.grip().min(0.7) * it.kind.slide(), depth, n, v, cap, Some((&mut *anchor, it.mass * 1500.0, dt))));
                 gripped = true;
             }
             if let Some(level) = ground.water {
@@ -508,6 +535,17 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     point[u] = x;
                     point[v] = y;
                     contact(ia.pos + ia.rot * (point * ia.half));
+                }
+            }
+            // The boards round a sled's deck hold in what is lying on it.
+            if let Some(boards) = deck_boards(&ib) {
+                for ci in 0..8 {
+                    let p = ia.corner(ci);
+                    for board in &boards {
+                        if let Some((n, depth)) = board.hit(p, 0.0, ia.pos) {
+                            touching.push((p, n, depth));
+                        }
+                    }
                 }
             }
             // A flat face on a flat face touches at many of these at once.

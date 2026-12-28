@@ -16,6 +16,7 @@ mod kit;
 mod motion;
 mod save;
 mod service;
+mod tow;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
@@ -451,6 +452,8 @@ impl Game {
         self.sky = self.sky_at(at);
         self.landing = None;
         self.arm.open();
+        // A sled on the hook stays where the rover came to grief, like the load.
+        self.tow.let_go();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         let drive = self.rover.drive;
@@ -472,6 +475,7 @@ impl Game {
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
+        self.tow.let_go();
         let battery = self.rover.battery_wh;
         let drive = self.rover.drive;
         let tyres = self.rover.tyres;
