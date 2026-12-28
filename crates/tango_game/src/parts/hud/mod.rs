@@ -19,11 +19,13 @@ mod map;
 mod menu;
 mod pointer;
 mod switches;
+mod tape;
 mod traction;
 mod tv;
 
 pub use dash::Dash;
 pub use switches::Switches;
+pub use tape::{Hands, Tape};
 pub use traction::Traction;
 
 use bench::bench;
@@ -35,6 +37,7 @@ use map::{chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
 use switches::switches;
+use tape::tape;
 use tv::television;
 
 use crate::{Panel, Play};
@@ -52,6 +55,9 @@ const AMBER: Color32 = Color32::from_rgb(255, 176, 40);
 const CASE: Color32 = Color32::from_rgb(10, 14, 12);
 const PAPER: Color32 = Color32::from_rgb(236, 228, 208);
 const INK: Color32 = Color32::from_rgb(40, 38, 34);
+/// Embossing tape, and the letters pressed up out of it.
+const TAPE: Color32 = Color32::from_rgb(20, 20, 18);
+const EMBOSS: Color32 = Color32::from_rgb(222, 222, 208);
 
 fn mono(size: f32) -> FontId {
     FontId::monospace(size)
@@ -124,19 +130,8 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
     }
     if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
         pointer(ctx, &play.game, a);
-    } else if play.age < 20.0 && play.panel == Panel::None && !tv && play.bench.is_none() {
-        let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
-        egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
-            ui.label(
-                RichText::new(if play.game.kit.has(tango_core::kit::Fitting::Screen) {
-                    "W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   E G screen   I look closer   M map   ESC menu"
-                } else {
-                    "W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   I look closer   M map   ESC menu"
-                })
-                    .font(mono(14.0))
-                    .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
-            );
-        });
+    } else if play.panel == Panel::None && !tv && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused {
+        tape(ctx, &play);
     }
     let mini = play.minimap && play.look.is_none() && play.assist.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);

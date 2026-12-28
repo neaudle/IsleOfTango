@@ -11,7 +11,7 @@
 //! it: the pressure creeping up while the pump lamp burns, the drive
 //! warming after a spell in Boost, the lamps staying dark on a flat pack.
 
-use super::{Play, mono};
+use super::{EMBOSS, Play, TAPE, mono};
 use bevy_egui::egui::{self, Align2, Color32, Pos2, Rect, Stroke, Vec2 as V2};
 use tango_core::game::Game;
 use tango_core::rover::DriveMode;
@@ -25,8 +25,6 @@ const BARE: Color32 = Color32::from_rgb(150, 150, 138);
 const BAKELITE: Color32 = Color32::from_rgb(22, 22, 20);
 const DIAL: Color32 = Color32::from_rgb(226, 220, 198);
 const INK: Color32 = Color32::from_rgb(34, 32, 28);
-const TAPE: Color32 = Color32::from_rgb(20, 20, 18);
-const EMBOSS: Color32 = Color32::from_rgb(222, 222, 208);
 const AMBER: Color32 = Color32::from_rgb(255, 170, 40);
 const RED: Color32 = Color32::from_rgb(255, 70, 50);
 const GREEN: Color32 = Color32::from_rgb(140, 255, 110);

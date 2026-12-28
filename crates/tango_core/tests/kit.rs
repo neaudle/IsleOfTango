@@ -168,3 +168,42 @@ fn the_kit_is_kept_in_the_save() {
     let rack = island::tagged(&again.items, "kit-rack").unwrap();
     assert!(!again.items[rack].carried && again.items[rack].kind == ItemKind::LidRack);
 }
+
+/// Work the arm until the claw is on `target`, as an operator would.
+fn reach(game: &mut Game, target: Vec3) -> bool {
+    for _ in 0..60 * 30 {
+        let Some(boom) = game.arm.steer_to(&game.rover, target) else { return false };
+        game.tick(&Controls { reach: boom, ..Default::default() }, 1.0 / 60.0);
+        if game.arm.at(&game.rover, target, 0.02) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn the_claw_lifts_each_fitting_off_the_asphalt_and_seats_it() {
+    for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-blue"] {
+        let mut game = game();
+        game.strip_kit();
+        run(&mut game, Controls::default(), 1.0);
+        // Pulled up with the part just off the nose, lying as the yard has it.
+        let i = island::tagged(&game.items, tag).unwrap();
+        let spot = game.rover.pos + game.rover.rot * Vec3::new(0.1, 0.0, -0.75);
+        let it = &mut game.items[i];
+        it.pos = Vec3::new(spot.x, game.world.height(spot.x, spot.z) + it.half.y + 0.01, spot.z);
+        it.vel = Vec3::ZERO;
+        it.wake();
+        run(&mut game, Controls::default(), 1.0);
+        let target = game.items[i].pos;
+        assert!(reach(&mut game, target), "{tag}: the claw cannot get down to it");
+        assert_eq!(game.claw_close(), Some(i), "{tag}: the jaws do not take it");
+        let over = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + 0.06);
+        assert!(reach(&mut game, over), "{tag}: could not swing it over the lid");
+        run(&mut game, Controls::default(), 0.5);
+        assert!(game.kit.fitted.is_empty(), "{tag}: seated while still in the claw");
+        game.claw_open();
+        run(&mut game, Controls::default(), 3.0);
+        assert!(game.kit.wears(tag), "{tag} did not seat: it lies at {:?}", game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos));
+    }
+}

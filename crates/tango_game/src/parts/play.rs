@@ -55,6 +55,8 @@ pub struct Play {
     pub dash: hud::Dash,
     pub traction: hud::Traction,
     pub switches: hud::Switches,
+    /// The key labels taped along the bottom of the view.
+    pub tape: hud::Tape,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     /// A stand-in driver working the controls, for playtests.
@@ -111,6 +113,7 @@ impl Play {
             dash: Default::default(),
             traction: Default::default(),
             switches: Default::default(),
+            tape: Default::default(),
             held: Controls::default(),
             driver: None,
             rate: 1,
@@ -315,6 +318,8 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     {
         let play = &mut *play;
         play.switches.step(&play.game, dt);
+        let hands = hud::Hands { throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1, looking: play.look.is_some(), map: play.panel == Panel::Map };
+        play.tape.step(&play.game, hands, dt);
     }
     for event in std::mem::take(&mut play.game.events) {
         notices::announce(&mut play, event);
