@@ -15,7 +15,8 @@
 //! Some fittings are not the depot's. The drive blower is found out on the
 //! island (`island/stock/blower.rs`), rides on the back of the lid where the
 //! claw can lift it off again, and costs what it weighs, what it draws and
-//! the rack floor it sits on (`BLOWER`).
+//! the rack floor it sits on (`BLOWER`). The line winch is kept at the same
+//! hut and rides on the front of the lid (`winch.rs`).
 //!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
@@ -31,6 +32,7 @@ pub enum Fitting {
     Lamps,
     Pennant,
     Blower,
+    Winch,
 }
 
 /// What the cooler left the depot with. A found fitting is not one of these.
@@ -50,6 +52,7 @@ impl Fitting {
             ItemKind::LampBar => Some(Fitting::Lamps),
             ItemKind::Pennant => Some(Fitting::Pennant),
             ItemKind::Blower => Some(Fitting::Blower),
+            ItemKind::Winch => Some(Fitting::Winch),
             _ => None,
         }
     }
@@ -61,6 +64,7 @@ impl Fitting {
             Fitting::Lamps => "lamp bar",
             Fitting::Pennant => "pennant",
             Fitting::Blower => "drive blower",
+            Fitting::Winch => "line winch",
         }
     }
 
@@ -72,6 +76,7 @@ impl Fitting {
             Fitting::Lamps => "Driving lamps that come on at dusk and in fog.",
             Fitting::Pennant => "Flies from the aerial, so your cooler can be told from the depot's.",
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
+            Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
         }
     }
 
@@ -83,6 +88,7 @@ impl Fitting {
             Fitting::Lamps => "No lamp bar: it throws no light ahead.",
             Fitting::Pennant => "Nothing flies from the aerial.",
             Fitting::Blower => "Nothing but the wind cools the drive.",
+            Fitting::Winch => "Nothing to haul on but its own wheels and the claw.",
         }
     }
 
@@ -94,6 +100,12 @@ impl Fitting {
                 let (h, o) = (spec.body_half, spec.body_offset);
                 let half = ItemKind::Blower.build().0;
                 Some(Vec3::new(o.x, o.y + h.y + half.y, h.z - RAIL_T - half.z - 0.004))
+            }
+            // Beside the crane pedestal, ahead of the rack's front rail.
+            Fitting::Winch => {
+                let (h, o) = (spec.body_half, spec.body_offset);
+                let half = ItemKind::Winch.build().0;
+                Some(Vec3::new(o.x - 0.14, o.y + h.y + half.y, -h.z + 0.06))
             }
             _ => None,
         }
@@ -127,6 +139,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-screen" => Some(Fitting::Screen),
         "kit-lamps" => Some(Fitting::Lamps),
         "kit-blower" => Some(Fitting::Blower),
+        "kit-winch" => Some(Fitting::Winch),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

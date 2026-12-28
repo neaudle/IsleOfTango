@@ -267,6 +267,21 @@ pub fn hands(
     if working && keys.just_pressed(KeyCode::Enter) {
         play.game.cast_off();
     }
+    // The line winch: 2 throws the hook the way the driver is looking,
+    // then stands the lever at in; 3 stands it at out. The lever stays
+    // where it is put, so nothing has to be held.
+    if working && keys.just_pressed(KeyCode::Digit2) {
+        if play.game.winch.stowed() {
+            let aim = play.view.1.xz();
+            let aim = (play.cam != CamMode::Free && aim.length() > 0.2).then_some(aim);
+            play.game.cast_winch(aim);
+        } else {
+            play.game.winch_lever(tango_core::winch::Lever::In);
+        }
+    }
+    if working && keys.just_pressed(KeyCode::Digit3) {
+        play.game.winch_lever(tango_core::winch::Lever::Out);
+    }
     if let Some(a) = &mut play.assist {
         if !working || looking {
             a.active = false;
@@ -658,6 +673,27 @@ mod tests {
         chase.close = true;
         chase.follow(false, 0.5);
         assert_eq!(chase.framing(), work);
+    }
+
+    #[test]
+    fn the_winch_throws_on_2_and_its_lever_stays_where_a_tap_puts_it() {
+        use tango_core::winch::Lever;
+        use KeyCode::*;
+        let mut app = driving_desk();
+        tap(&mut app, &[Digit2]);
+        assert!(play(&app).game.winch.stowed(), "no winch fitted, nothing to throw");
+        app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Winch);
+        tap(&mut app, &[Digit2]);
+        assert!(!play(&app).game.winch.stowed(), "2 did not throw the hook");
+        // Nothing is held down: each tap moves the lever and it stays.
+        tap(&mut app, &[Digit2]);
+        assert_eq!(play(&app).game.winch.lever, Lever::In);
+        app.update();
+        assert_eq!(play(&app).game.winch.lever, Lever::In);
+        tap(&mut app, &[Digit3]);
+        assert_eq!(play(&app).game.winch.lever, Lever::Out);
+        tap(&mut app, &[Digit3]);
+        assert_eq!(play(&app).game.winch.lever, Lever::Hold);
     }
 
     #[test]

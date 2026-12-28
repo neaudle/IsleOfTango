@@ -453,6 +453,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if ridden >= 20.0 {
                 card.now.push(format!("It has ridden {} with you.", metres(ridden)));
             }
+            card.about.extend(crate::scree::about(game, i));
             match it.kind {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
@@ -495,6 +496,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         if fitting == crate::kit::Fitting::Blower {
                             card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg on the back of the lid, takes the rear of the rack and draws up to {:.0} W while it turns.", it.mass, crate::kit::blower::DRAW_W));
+                            card.about.push("Lift it with the claw and set it down on the rover's lid: it seats itself. The claw lifts it off again.".into());
+                        } else if fitting == crate::kit::Fitting::Winch {
+                            card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
+                            card.about.push(format!("It is {:.1} kg on the front of the lid with {:.0} m of cord. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
                             card.about.push("Lift it with the claw and set it down on the rover's lid: it seats itself. The claw lifts it off again.".into());
                         } else {
                             card.about.push(format!("Off your rover. {}", fitting.does()));

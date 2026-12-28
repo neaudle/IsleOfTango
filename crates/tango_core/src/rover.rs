@@ -50,6 +50,8 @@ pub struct RoverSpec {
     pub rails: bool,
     /// A drive blower is on the back of the lid (`kit.rs`).
     pub blower: bool,
+    /// A winch occupies the left front corner of the lid.
+    pub winch: bool,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
     pub wheel_radius: f32,
@@ -98,6 +100,7 @@ impl RoverSpec {
             ],
             rails: true,
             blower: false,
+            winch: false,
             headlamps: true,
             wheel_radius: 0.11,
             wheel_inertia: 0.012,

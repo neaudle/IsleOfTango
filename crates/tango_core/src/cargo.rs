@@ -125,6 +125,8 @@ pub struct ItemSave {
     pub rot: [f32; 4],
     pub vel: [f32; 3],
     pub ang: [f32; 3],
+    #[serde(default)]
+    pub asleep: bool,
 }
 
 impl Item {
@@ -208,6 +210,7 @@ impl Item {
             rot: self.rot.to_array(),
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
+            asleep: self.asleep,
         }
     }
     pub fn restore(&mut self, s: &ItemSave) {
@@ -216,11 +219,15 @@ impl Item {
             return;
         }
         self.pos = pos;
-        self.rot = Quat::from_array(s.rot).normalize();
+        // Written back exactly as it was read, so a thing that has not
+        // moved is the same thing in the next save.
+        let rot = Quat::from_array(s.rot);
+        self.rot = if rot.is_normalized() { rot } else { rot.normalize() };
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
         self.stick = [Vec3::ZERO; 8];
         self.wake();
+        self.asleep = s.asleep;
     }
 }
 
@@ -291,10 +298,16 @@ pub fn deck_boards(it: &Item) -> Option<[Solid; 4]> {
 
 /// The parts of the rover a loose thing can rest on or bump into: the
 /// cooler itself, the arm's pedestal, the rails of the lid rack and the
-/// drive blower on the back of the lid, if one is fitted.
-pub fn rover_solids(rover: &Rover) -> [Solid; 7] {
+/// equipment fitted to the lid.
+pub fn rover_solids(rover: &Rover) -> [Solid; 8] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
+    let fitting = |kind: ItemKind, fitted: bool| {
+        match crate::kit::Fitting::of(kind).filter(|_| fitted).and_then(|f| f.mount(&rover.spec)) {
+            Some(at) => solid(at, kind.build().0, None),
+            None => solid(o, Vec3::ZERO, None),
+        }
+    };
     let top = o.y + h.y;
     // The rails are rooted in the lid, so a corner resting on the lid
     // cannot slip under them.
@@ -312,10 +325,8 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 7] {
         solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
         solid(Vec3::new(o.x, y, h.z - t), Vec3::new(h.x, rh, t), Some(2)),
-        match crate::kit::Fitting::Blower.mount(&rover.spec).filter(|_| rover.spec.blower) {
-            Some(at) => solid(at, ItemKind::Blower.build().0, None),
-            None => solid(o, Vec3::ZERO, None),
-        },
+        fitting(ItemKind::Blower, rover.spec.blower),
+        fitting(ItemKind::Winch, rover.spec.winch),
     ]
 }
 

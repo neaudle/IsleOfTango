@@ -137,6 +137,7 @@ impl Game {
             it.pos = self.rover.pos;
         }
         let spec = &mut self.rover.spec;
+        spec.winch = self.kit.has(Fitting::Winch);
         spec.blower = self.kit.has(Fitting::Blower);
         spec.rails = self.kit.has(Fitting::Rack);
         spec.headlamps = self.kit.has(Fitting::Lamps);

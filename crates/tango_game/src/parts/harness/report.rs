@@ -33,6 +33,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("tow", tow),
     ("tv", tv),
     ("wear", wear),
+    ("winch", winch),
 ];
 
 pub fn state(play: &Play) -> Value {
@@ -102,6 +103,27 @@ fn arm(play: &Play) -> Value {
     })
 }
 
+fn winch(play: &Play) -> Value {
+    let game = &play.game;
+    let Some(fairlead) = game.fairlead() else { return Value::Null };
+    let w = &game.winch;
+    json!({
+        "hook": match w.hook {
+            tango_core::winch::Hook::Stowed => "Stowed",
+            tango_core::winch::Hook::Flying { .. } => "Flying",
+            tango_core::winch::Hook::Lying { .. } => "Lying",
+            tango_core::winch::Hook::Set { fast: true, .. } => "Fast",
+            tango_core::winch::Hook::Set { .. } => "Dug in",
+        },
+        "hook_at": w.hook_at().map(|p| p.to_array()),
+        "hook_m": w.hook_at().map(|p| p.distance(fairlead)),
+        "line_out_m": w.out,
+        "lever": format!("{:?}", w.lever),
+        "tension_n": w.tension,
+        "draw_w": w.draw_w,
+    })
+}
+
 fn tow(play: &Play) -> Value {
     let game = &play.game;
     let Some(sled) = game.items.iter().position(|it| tango_core::tow::towable(it.kind)) else { return Value::Null };
@@ -122,6 +144,8 @@ fn cargo(play: &Play) -> Value {
     game.items
         .iter()
         .enumerate()
+        // The hill's stones are only worth a line while the rover is among them.
+        .filter(|(_, it)| !it.tag.starts_with("scree-") || it.pos.distance(r.pos) < 60.0)
         .map(|(i, it)| {
             json!({
                 "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),

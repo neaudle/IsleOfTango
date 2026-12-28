@@ -38,6 +38,8 @@ Add `--offline` on machines that build from vendored crates.
 | E / G | click the dial under the screen on the rover's nose, forward / back |
 | I | look closely at whatever is in the middle of the view; again for the next thing |
 | T (hold) | lever the rover back onto its wheels |
+| 2 | with the line winch fitted: throw its hook the way you are looking; once it is out, wind in / stop |
+| 3 | line winch: pay out / stop. A metre of slack lets a set hook drop free |
 | S, then Enter | back the tail up to the ring on a sled's nose to hitch it / let the sled go |
 | Backspace (hold) | tow the rover alone to safe ground (30 island minutes). After a steep drop, the tow stays uphill until you climb back or find good footing 30 m from the landing |
 | V | chase camera / mounted camera |
@@ -84,6 +86,14 @@ over it starts to waver, the drive is working hard: a loaded climb, soft
 ground or a stall. It pours off near the limiter and comes off as steam
 when the rover is wet from rain or a ford. Ease off or park and watch it
 thin out as the drive cools. The depot's cooler shows the same.
+
+Where a gravel road or a track is cut under a steep bank, loose stones
+sit on the bank above it, and a good soaking brings some of them down. A
+few are already lying in the road on the first day. A stone the size of
+a loaf fits between the wheels. Catch it with a tyre and it
+pulls the steering. A rock is too tall to straddle and nearly the
+rover's own weight: steer round it, shove it slowly, or take it in the
+claw and drag it off. Rain only shifts stones still on their original ledges. Press I on one to read how it got there.
 
 Press V to drive through the lens on the right side of the nose. Move
 the mouse to look to either side or up at a neighbor. Scroll
@@ -206,7 +216,7 @@ loads with everything on. Playtests start fully fitted: type `kit bare` to
 get the new-game yard and `kit full` to put everything back; the report's
 `wear.fitted` lists what is on.
 
-One fitting is not the depot's. A drive blower, a long drum fan in a tin
+Two fittings are kept at the Halfway Hut. A drive blower, a long drum fan in a tin
 shroud with a faded orange cover, lies by the charging post at the Halfway
 Hut. Set it on the lid like the others and it seats across the back of the
 rack. It cuts in when the drive passes 45°C, turns faster the hotter the
@@ -218,6 +228,13 @@ it turns, the back strip of the rack floor (a long load on the rails still
 rides over it), and 1.2 kg high on the tail, which takes grip off the front
 wheels where a climb is at its limit. Close the claw on it to lift it off
 again. In a playtest, `kit blower` fits it.
+
+Look by the bench for the orange line winch. Set it on the lid to fit it
+beside the crane. Face uphill and tap 2 to cast, then tap 2 again to wind
+in. The hook digs into turf as it drags. Sand gives way more easily, and
+bare rock offers no grip. Tap 3 to pay out until the hook drops free,
+then 2 to bring it home. In a playtest, `winch` fits it and `winch throw`,
+`winch in`, `winch out` and `winch hold` operate it.
 
 Strips of black embossing tape in the bottom right corner give the keys
 for what the rover is doing right now: W A S D until you have driven a few

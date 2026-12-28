@@ -15,6 +15,7 @@ pub(super) fn announce(play: &mut Play, event: KitEvent) {
         Fitting::Screen => "NOSE SCREEN ON  \u{00b7}  E / G turn its dial: hello, thanks, ?".to_string(),
         Fitting::Lamps => "LAMP BAR ON  \u{00b7}  H switches the lamps".to_string(),
         Fitting::Blower => "DRIVE BLOWER ON  \u{00b7}  it cuts in when the drive runs hot".to_string(),
+        Fitting::Winch => "LINE WINCH ON  \u{00b7}  2 throws the hook where you look".to_string(),
         Fitting::Pennant => format!("{} PENNANT UP", play.game.kit.pennant().unwrap_or("").to_uppercase()),
     });
 }

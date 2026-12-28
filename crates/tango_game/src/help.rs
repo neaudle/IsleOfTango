@@ -27,6 +27,9 @@ Driving:
                          to it. Again for the next nearest thing; Escape puts the card away
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+  2                      line winch (kept at the Halfway Hut): throw the hook the way
+                         you are looking; with the hook out, wind in / stop
+  3                      line winch: pay out / stop. A metre of slack drops the hook
   Enter                  let go of the sled on the tail hook (back the tail up to the
                          ring on a sled's nose and the hook takes it)
   Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)

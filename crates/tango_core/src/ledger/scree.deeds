@@ -1,0 +1,14 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// Rain brought a stone down off its bank onto a road.
+    StoneFell(i: usize => items)
+        => about == Subject::Item(i),
+        format!("the rain brought {} down off the bank", it(i));
+    /// The rover got a stone off the carriageway.
+    StoneCleared(i: usize => items)
+        => about == Subject::Item(i),
+        format!("you got {} off the road", it(i));
+}

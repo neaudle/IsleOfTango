@@ -14,6 +14,7 @@ fn part_label(part: Fitting, tag: &str) -> String {
         Fitting::Lamps => "LAMP BAR   H lights the road".into(),
         Fitting::Pennant => format!("{} PENNANT   Flies on the aerial", pennant_colour(tag).to_uppercase()),
         Fitting::Blower => "BLOWER   Cools a hot drive".into(),
+        Fitting::Winch => "LINE WINCH   2 throws its hook".into(),
     }
 }
 

@@ -17,6 +17,7 @@ mod motion;
 mod save;
 mod service;
 mod tow;
+mod winch;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
@@ -434,6 +435,7 @@ impl Game {
         self.record_damage(was_flooded, was_damp);
         if survey {
             self.check_jetty_power();
+            self.step_scree();
             self.survey();
         }
         self.service_rover();

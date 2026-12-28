@@ -22,6 +22,7 @@ mod tow;
 mod view;
 mod walls;
 mod wear;
+mod winch;
 
 use crate::Play;
 use tango_core::rover::Controls;
@@ -46,6 +47,7 @@ const HANDLERS: &[Handler] = &[
     view::command,
     walls::command,
     wear::command,
+    winch::command,
     places::command,
 ];
 

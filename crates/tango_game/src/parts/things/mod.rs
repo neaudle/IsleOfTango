@@ -99,7 +99,7 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             };
             let scale = t.scale;
             t.settle(Transform { translation, rotation, scale });
-            visibility.set_if_neq(if play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
+            visibility.set_if_neq(if item.kind != ItemKind::Winch && play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }
 }

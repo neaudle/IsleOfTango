@@ -1,0 +1,343 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A small drum winch with a grapnel on a cord, somebody's rescue gear.
+//!
+//! Fitted on the front of the lid (`kit.rs`), its cord runs down the nose
+//! to an eye at hub height, and it throws its hook ahead on a spring. The hook is a real thing on a real line: it flies, lands and
+//! lies where it fell until the line drags it. Dragged, it catches on
+//! whatever stands in its way, a rock, a post, a fence, and that holds
+//! anything the cooler can pull. In open ground it digs in, and how well
+//! depends on the ground: turf holds about a cooler's weight, loose gravel
+//! half of that, sand and bog very little, bare rock and tar nothing at
+//! all. Asked for more than it has, it tears out and has to be dragged
+//! a way before it bites again.
+//!
+//! The drum has a lever with three places. In winds the line on, and with
+//! the hook set that hauls the rover towards it, up a bank its wheels
+//! cannot climb or out of a bog. Out pays line off, so the rover can back
+//! down a slope hanging on it. Given a metre of slack on the way out, a
+//! set hook falls free. Wound right up to a set hook the drum stops and
+//! holds, in case the rover is hanging on it; in again takes the hook home.
+
+use crate::rover::{GRAVITY, Rover};
+use crate::world::{Surface, World};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+
+/// How much cord is on the drum, m.
+pub const LINE: f32 = 14.0;
+/// How fast the drum winds in and pays out, m/s.
+pub const REEL: f32 = 0.32;
+pub const PAY: f32 = 0.6;
+/// The most the motor can pull before it stalls, N: a little more than
+/// the cooler weighs.
+pub const PULL: f32 = 340.0;
+/// How hard the spring throws the hook, m/s, and how steeply, rad.
+pub const THROW: f32 = 11.0;
+pub const LOFT: f32 = 0.62;
+/// The farthest either side of the nose the thrower can be swung, rad.
+pub const SWING: f32 = 1.2;
+/// What a hook caught round something solid holds, N.
+pub const FAST: f32 = 1500.0;
+/// Closer to the drum than this, the hook is home, m.
+const HOME: f32 = 0.3;
+/// How far a hook is dragged over the ground before its flukes dig in,
+/// and how much farther after it has torn out once, m.
+const DIG: f32 = 0.3;
+const REDIG: f32 = 0.9;
+/// How long the line can ask for more than the hook holds before it goes, s.
+const GIVE: f32 = 0.2;
+/// Slack on a line being paid out that lets a set hook fall free, m.
+const SLACK: f32 = 1.0;
+/// The cord's stretch: N for each metre it is stretched per metre of its
+/// length, so a long line is springier than a short one. And what damps
+/// it, N s/m.
+const STIFF: f32 = 9000.0;
+const DAMP: f32 = 420.0;
+/// With less cord out than this the hook is at the roller, m.
+const SHORT: f32 = 0.45;
+/// What the motor draws turning free, W, and what share of its work
+/// reaches the line.
+const IDLE_W: f32 = 8.0;
+const EFFICIENCY: f32 = 0.55;
+/// What it draws stalled, all of it going to heat, W.
+const STALL_W: f32 = 90.0;
+
+/// Where the cord leaves the rover, in its own frame: down from the drum
+/// and out through an eye on the nose at hub height. Hauled on from up on
+/// the lid, a cooler goes over its own front wheels.
+pub fn fairlead(spec: &crate::rover::RoverSpec) -> Vec3 {
+    Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, -(spec.body_half.z + 0.04))
+}
+
+/// What flukes dug into this ground hold, N, after `wet` (0..1) of rain.
+pub fn hold(surface: Surface, wet: f32) -> f32 {
+    let soft = 1.0 - 0.25 * wet.clamp(0.0, 1.0);
+    match surface {
+        Surface::Grass => 240.0 * soft,
+        Surface::Dirt => 190.0 * soft,
+        Surface::Gravel => 110.0,
+        Surface::Sand => 80.0,
+        Surface::Snow => 70.0,
+        Surface::Mud => 60.0,
+        Surface::Asphalt | Surface::Rock | Surface::Water | Surface::Deck => 0.0,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum Hook {
+    /// On the drum.
+    Stowed,
+    Flying { pos: Vec3, vel: Vec3 },
+    /// On the ground, holding nothing. `dragged` is how far the line has
+    /// pulled it since it landed or tore out.
+    Lying { pos: Vec3, dragged: f32 },
+    /// Holding: dug in, or `fast` round something solid.
+    Set { pos: Vec3, hold: f32, fast: bool },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub enum Lever {
+    In,
+    #[default]
+    Hold,
+    Out,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Change {
+    /// The hook took hold: round something solid, or in the ground.
+    Bit { fast: bool },
+    /// It was asked for more than it holds.
+    Tore,
+    /// Slack let it fall out.
+    Freed,
+    /// Wound up short to a set hook, the drum stopped and is holding.
+    Short,
+    /// It is back on the drum.
+    Home,
+    /// The battery has nothing for the drum.
+    Spent,
+}
+
+#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Winch {
+    pub hook: Hook,
+    /// Cord off the drum, m.
+    pub out: f32,
+    pub lever: Lever,
+    /// What the line is pulling with, N.
+    pub tension: f32,
+    /// How fast the drum is turning, m/s of line: in is negative.
+    pub turning: f32,
+    /// What the motor is drawing, W.
+    pub draw_w: f32,
+    strain: f32,
+    // Once dropped free, the hook trails home without digging in again.
+    released: bool,
+    /// The line has been wound up short to a set hook and is holding there.
+    wound: bool,
+}
+
+impl Default for Winch {
+    fn default() -> Self {
+        Winch { hook: Hook::Stowed, out: 0.0, lever: Lever::Hold, tension: 0.0, turning: 0.0, draw_w: 0.0, strain: 0.0, released: false, wound: false }
+    }
+}
+
+/// Is the hook up against something standing on the ground?
+fn snagged(world: &World, p: Vec3) -> bool {
+    const REACH: f32 = 0.06;
+    world.obstacles_near(p.x, p.z).any(|o| {
+        let l = o.to_local(p);
+        l.x.abs() < o.half.x + REACH && l.z.abs() < o.half.z + REACH && l.y < o.half.y + REACH && l.y > -o.half.y - 0.5
+    })
+}
+
+impl Winch {
+    pub fn stowed(&self) -> bool {
+        self.hook == Hook::Stowed
+    }
+
+    /// Where the hook is, if it is off the drum.
+    pub fn hook_at(&self) -> Option<Vec3> {
+        match self.hook {
+            Hook::Stowed => None,
+            Hook::Flying { pos, .. } | Hook::Lying { pos, .. } | Hook::Set { pos, .. } => Some(pos),
+        }
+    }
+
+    /// Is the hook holding, and if so is it round something solid?
+    pub fn set(&self) -> Option<bool> {
+        match self.hook {
+            Hook::Set { fast, .. } => Some(fast),
+            _ => None,
+        }
+    }
+
+    /// Put everything back on the drum at once.
+    pub fn stow(&mut self) {
+        *self = Winch::default();
+    }
+
+    /// Throw the hook from `from` towards `aim` (level, any length), on top
+    /// of however the rover is moving.
+    pub fn cast(&mut self, from: Vec3, aim: Vec2, carried: Vec3) -> bool {
+        let aim = aim.normalize_or_zero();
+        if !self.stowed() || aim == Vec2::ZERO {
+            return false;
+        }
+        let (up, along) = LOFT.sin_cos();
+        let vel = carried + Vec3::new(aim.x * along, up, aim.y * along) * THROW;
+        *self = Winch { hook: Hook::Flying { pos: from, vel }, ..Winch::default() };
+        self.out = 0.15;
+        true
+    }
+
+    /// Move the lever; the same way again puts it back to hold. There is
+    /// nothing to wind with the hook on the drum. Moved while the hook is
+    /// in the air, it takes up as soon as the hook is down.
+    pub fn pull_lever(&mut self, to: Lever) {
+        if !self.stowed() {
+            self.lever = if self.lever == to { Lever::Hold } else { to };
+        }
+    }
+
+    /// One step: `fairlead` is where the line leaves the drum, in the world.
+    pub fn step(&mut self, rover: &mut Rover, world: &World, fairlead: Vec3, wet: f32, dt: f32) -> Option<Change> {
+        let pulled = self.tension;
+        (self.tension, self.turning, self.draw_w) = (0.0, 0.0, 0.0);
+        let mut change = None;
+        match self.hook {
+            Hook::Stowed => {
+                self.lever = Lever::Hold;
+                return None;
+            }
+            Hook::Flying { mut pos, mut vel } => {
+                vel.y -= GRAVITY * dt;
+                vel *= 1.0 - 0.12 * dt;
+                pos += vel * dt;
+                // The end of the cord snubs it.
+                let reach = pos - fairlead;
+                if reach.length() > LINE {
+                    let dir = reach.normalize();
+                    pos = fairlead + dir * LINE;
+                    vel -= dir * vel.dot(dir).max(0.0);
+                }
+                self.out = ((pos - fairlead).length() + 0.15).min(LINE);
+                let ground = world.height(pos.x, pos.z);
+                self.hook = if pos.y > ground + 0.02 && snagged(world, pos) {
+                    change = Some(Change::Bit { fast: true });
+                    Hook::Set { pos, hold: FAST, fast: true }
+                } else if pos.y <= ground {
+                    Hook::Lying { pos: Vec3::new(pos.x, ground, pos.z), dragged: 0.0 }
+                } else {
+                    Hook::Flying { pos, vel }
+                };
+                return change;
+            }
+            _ => {}
+        }
+        match self.lever {
+            Lever::In if rover.battery_wh <= 0.0 => {
+                self.lever = Lever::Hold;
+                change = Some(Change::Spent);
+            }
+            Lever::In => {
+                // The harder the line pulls back, the slower the motor
+                // turns, down to a stall; and the more it draws.
+                let load = (pulled / PULL).clamp(0.0, 1.0);
+                let speed = REEL * (1.0 - load);
+                self.out = (self.out - speed * dt).max(0.0);
+                self.turning = -speed;
+                self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;
+                rover.battery_wh = (rover.battery_wh - self.draw_w * dt / 3600.0).max(0.0);
+            }
+            Lever::Out => {
+                self.out += PAY * dt;
+                self.turning = PAY;
+                if self.out >= LINE {
+                    self.out = LINE;
+                    self.lever = Lever::Hold;
+                }
+            }
+            Lever::Hold => {}
+        }
+        match self.hook {
+            Hook::Lying { mut pos, mut dragged } => {
+                let reach = pos - fairlead;
+                let over = reach.length() - self.out;
+                if over > 0.0 {
+                    // The line drags it over the ground towards the drum.
+                    let step = over.min(reach.xz().length());
+                    let to = pos.xz() - reach.xz().normalize_or_zero() * step;
+                    pos = Vec3::new(to.x, world.height(to.x, to.y), to.y);
+                    dragged += step;
+                    self.tension = 12.0;
+                    let grip = hold(world.ground(pos.x, pos.z).surface, wet);
+                    if !self.released && snagged(world, pos + Vec3::Y * 0.05) {
+                        self.hook = Hook::Set { pos, hold: FAST, fast: true };
+                        return Some(Change::Bit { fast: true });
+                    } else if !self.released && dragged >= DIG && grip > 0.0 && (pos - fairlead).length() > HOME * 3.0 {
+                        self.hook = Hook::Set { pos, hold: grip, fast: false };
+                        return Some(Change::Bit { fast: false });
+                    }
+                }
+                self.hook = Hook::Lying { pos, dragged };
+                if self.out <= HOME && (pos - fairlead).xz().length() < HOME {
+                    self.stow();
+                    return Some(Change::Home);
+                }
+            }
+            Hook::Set { pos, hold, fast } => {
+                let reach = pos - fairlead;
+                let length = reach.length();
+                if self.out > SHORT + 0.02 {
+                    self.wound = false;
+                }
+                if self.lever == Lever::In && self.out <= SHORT {
+                    // Wound right up to its hook, the drum stops and holds:
+                    // the rover may be hanging on it. Asked again, it
+                    // takes the hook out and home, whatever follows.
+                    if self.wound {
+                        self.stow();
+                        return Some(Change::Home);
+                    }
+                    self.out = SHORT;
+                    self.lever = Lever::Hold;
+                    self.wound = true;
+                    return Some(Change::Short);
+                }
+                if (self.lever == Lever::Out || self.turning > 0.0) && self.out - length > SLACK {
+                    self.released = true;
+                    self.strain = 0.0;
+                    self.hook = Hook::Lying { pos, dragged: 0.0 };
+                    self.lever = Lever::Hold;
+                    return Some(Change::Freed);
+                }
+                let stretch = length - self.out;
+                if stretch > 0.0 {
+                    let dir = reach / length;
+                    let parting = -rover.point_vel(fairlead).dot(dir);
+                    let asked = (STIFF / self.out.max(1.5) * stretch + DAMP * parting).max(0.0);
+                    self.tension = asked.min(hold * 1.15);
+                    rover.shove(fairlead, dir * self.tension);
+                    self.strain = if asked > hold { self.strain + dt } else { 0.0 };
+                    if self.strain > GIVE {
+                        self.strain = 0.0;
+                        self.tension = 0.0;
+                        self.hook = Hook::Lying { pos, dragged: if fast { 0.0 } else { DIG - REDIG } };
+                        return Some(Change::Tore);
+                    }
+                } else {
+                    self.strain = 0.0;
+                }
+            }
+            _ => {}
+        }
+        change
+    }
+}

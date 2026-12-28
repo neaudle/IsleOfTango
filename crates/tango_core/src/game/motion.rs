@@ -131,6 +131,7 @@ impl Game {
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
         }
         self.pull_tow();
+        self.pull_winch();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
@@ -156,7 +157,12 @@ impl Game {
             let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
             (-ahead * input.reach).signum()
         });
+        if self.rover.hauling.is_none() {
+            self.rover.hauling = self.winch_haul();
+        }
         self.rover.step(&self.world, input, STEP, air);
+        // The drum's motor runs off the same battery and shows on the same meter.
+        self.rover.power_w += self.winch.draw_w;
         if met > self.rover.knock
             && let Some(bot) = &self.bot
         {
