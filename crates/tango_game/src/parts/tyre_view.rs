@@ -1,0 +1,143 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Rubber flexes at the road while the hub and tread roll through the patch.
+//! Both coolers use the same wheel construction, with their own paint and hubs.
+
+use crate::rest::Settle;
+use bevy::asset::RenderAssetUsages;
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::prelude::*;
+use std::sync::Arc;
+
+const STEPS: usize = 14;
+const LUGS: usize = 14;
+
+// A millimetre per step. Leave rubber between the ground and the rim
+// even at full bump. At rest each corner carries roughly 64 N.
+fn squash(load: f32, kpa: f32) -> usize {
+    ((load * 5.0 / kpa).round() as usize).min(STEPS)
+}
+
+#[derive(Component)]
+struct Wheel {
+    index: usize,
+    bot: bool,
+    shapes: Arc<[Handle<Mesh>]>,
+}
+
+#[derive(Component)]
+enum Rolling {
+    Hub,
+    Lug(f32),
+}
+
+pub struct Tyres {
+    shapes: Arc<[Handle<Mesh>]>,
+    lug: Handle<Mesh>,
+}
+
+impl Tyres {
+    pub fn new(meshes: &mut Assets<Mesh>, radius: f32) -> Self {
+        Self {
+            shapes: (0..=STEPS).map(|i| meshes.add(casing(radius, i as f32 * 0.001))).collect(),
+            lug: meshes.add(Cuboid::new(0.074, 0.012, 0.024)),
+        }
+    }
+
+    /// Returns the rotating hub for the metalwork.
+    pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, bot: bool, paint: &Handle<StandardMaterial>) -> Entity {
+        let wheel = commands.spawn((
+            Wheel { index, bot, shapes: self.shapes.clone() },
+            Mesh3d(self.shapes[0].clone()), MeshMaterial3d(paint.clone()), ChildOf(root),
+        )).id();
+        for i in 0..LUGS {
+            commands.spawn((
+                Rolling::Lug(std::f32::consts::TAU * i as f32 / LUGS as f32),
+                Mesh3d(self.lug.clone()), MeshMaterial3d(paint.clone()), ChildOf(wheel),
+            ));
+        }
+        commands.spawn((Rolling::Hub, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id()
+    }
+}
+
+// Revolve a rounded shoulder and a recessed bead around the axle. Spread
+// the lower sidewall out as the crown flattens, keeping the bead on the rim.
+fn casing(r: f32, sag: f32) -> Mesh {
+    let profile = [
+        (-0.032, 0.47), (-0.036, 0.54), (-0.036, 0.59), (-0.041, 0.74),
+        (-0.040, 0.86), (-0.033, 0.94), (0.033, 0.94), (0.040, 0.86),
+        (0.041, 0.74), (0.036, 0.59), (0.036, 0.54), (0.032, 0.47),
+    ];
+    let mut points = Vec::new();
+    let mut indices = Vec::new();
+    const N: u32 = 40;
+    let stride = profile.len() as u32;
+    for i in 0..N {
+        let (z, y) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
+        let contact = ((-y - 0.65) / 0.35).clamp(0.0, 1.0);
+        for (j, (x, radius)) in profile.into_iter().enumerate() {
+            let flex = contact * sag * ((radius - 0.59_f32) / 0.15).clamp(0.0, 1.0);
+            let width = x * (1.0 + flex * 22.0);
+            let height = (y * radius * r).max(-radius * r + flex);
+            points.push([width, height, z * radius * r]);
+            if j > 0 {
+                let a = i * stride + j as u32 - 1;
+                let b = (a + stride) % (N * stride);
+                indices.extend([a, b, a+1, b, b+1, a+1]);
+            }
+        }
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, points)
+        .with_inserted_indices(Indices::U32(indices))
+        .with_computed_smooth_normals()
+}
+
+fn tread(angle: f32, r: f32, sag: f32) -> Transform {
+    let (z, y) = angle.sin_cos();
+    let height = y * (r - 0.006);
+    let floor = -r + sag + 0.006;
+    let flat = ((floor - height + 0.003) / 0.006).clamp(0.0, 1.0);
+    let tilt = (z * (1.0 - flat)).atan2(y);
+    Transform::from_xyz(0.0, height.max(floor), z * (r - 0.006))
+        .with_rotation(Quat::from_rotation_x(tilt))
+        .with_scale(Vec3::new(1.0 + flat * sag * 18.0, 1.0, 1.0))
+}
+
+fn sync(
+    play: Res<crate::Play>,
+    mut wheels: Query<(&Wheel, &Children, &mut Transform, &mut Mesh3d)>,
+    mut rolling: Query<(&Rolling, &mut Transform), Without<Wheel>>,
+) {
+    for (wheel, children, mut at, mut mesh) in &mut wheels {
+        let rover = if wheel.bot {
+            let Some(bot) = &play.game.bot else { continue };
+            &bot.rover
+        } else {
+            &play.game.rover
+        };
+        let spec = &rover.spec;
+        let w = &rover.wheels[wheel.index];
+        let step = squash(w.load, rover.tyres.pressure());
+        let sag = step as f32 * 0.001;
+        if mesh.0 != wheel.shapes[step] {
+            mesh.0 = wheel.shapes[step].clone();
+        }
+        // Compression measures from the contact point at nominal radius.
+        let hub = spec.wheels[wheel.index].attach - Vec3::Y * (spec.strut - w.compression + sag);
+        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)));
+        let mut parts = rolling.iter_many_mut(children);
+        while let Some((part, mut t)) = parts.fetch_next() {
+            t.settle(match part {
+                Rolling::Hub => Transform::from_rotation(Quat::from_rotation_x(-w.angle)),
+                Rolling::Lug(a) => tread(a - w.angle, spec.wheel_radius, sag),
+            });
+        }
+    }
+}
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, sync.in_set(crate::Stage::Show));
+}

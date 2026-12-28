@@ -19,8 +19,6 @@ use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
 pub struct RoverBody;
-#[derive(Component)]
-pub struct WheelView(usize);
 /// The antenna whip: it lags behind every shove the chassis gets.
 #[derive(Component, Default)]
 pub struct Whip {
@@ -369,9 +367,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
     // Wheels and their struts.
     let r = spec.wheel_radius;
-    let tyre = meshes.add(Cylinder::new(r, 0.07));
+    let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
-    let lug = meshes.add(block(0.074, 0.02, 0.028));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
     for (i, w) in spec.wheels.iter().enumerate() {
         let strut = part(&mut commands, &mut meshes, root, block(0.022, spec.strut, 0.022), &steel, Transform::from_translation(w.attach - Vec3::Y * spec.strut * 0.5));
@@ -387,26 +384,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             Transform::from_xyz(w.attach.x.signum() * (h.x * 0.8 + reach * 0.5), w.attach.y, w.attach.z),
         );
         commands.entity(axle).insert(AxleArm(i));
-        let wheel = commands.spawn((WheelView(i), Transform::from_translation(w.attach), Visibility::Visible)).id();
-        commands.entity(root).add_child(wheel);
+        let wheel = tyres.install(&mut commands, root, i, false, &tyre_paint);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![
-            commands.spawn((Mesh3d(tyre.clone()), MeshMaterial3d(tyre_paint.clone()), Transform::from_rotation(side))).id(),
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),
         ];
         // Tread blocks and hub bolts make the spin readable at a glance.
-        for k in 0..10 {
-            let a = k as f32 / 10.0 * std::f32::consts::TAU;
-            kids.push(
-                commands
-                    .spawn((
-                        Mesh3d(lug.clone()),
-                        MeshMaterial3d(tyre_paint.clone()),
-                        Transform::from_xyz(0.0, a.cos() * r, a.sin() * r).with_rotation(Quat::from_rotation_x(a)),
-                    ))
-                    .id(),
-            );
-        }
         for k in 0..3 {
             let a = k as f32 / 3.0 * std::f32::consts::TAU;
             kids.push(
@@ -427,13 +410,12 @@ pub fn sync(
     play: Res<crate::Play>,
     time: Res<Time>,
     mut body: Single<&mut Transform, With<RoverBody>>,
-    mut wheels: Query<(&WheelView, &mut Transform), Without<RoverBody>>,
-    mut struts: Query<(&StrutView, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<AxleArm>)>,
-    mut axles: Query<(&AxleArm, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<StrutView>)>,
-    mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>, Without<StrutView>, Without<AxleArm>)>,
+    mut struts: Query<(&StrutView, &mut Transform), (Without<RoverBody>, Without<AxleArm>)>,
+    mut axles: Query<(&AxleArm, &mut Transform), (Without<RoverBody>, Without<StrutView>)>,
+    mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<StrutView>, Without<AxleArm>)>,
     mut arm: Query<
         (&mut Transform, Has<ArmSwing>, Has<ArmBoom>, Has<ArmSlide>, Has<ArmWrist>, Option<&ArmFinger>),
-        (Or<(With<ArmSwing>, With<ArmBoom>, With<ArmSlide>, With<ArmWrist>, With<ArmFinger>)>, Without<RoverBody>, Without<WheelView>, Without<Whip>, Without<StrutView>, Without<AxleArm>),
+        (Or<(With<ArmSwing>, With<ArmBoom>, With<ArmSlide>, With<ArmWrist>, With<ArmFinger>)>, Without<RoverBody>, Without<Whip>, Without<StrutView>, Without<AxleArm>),
     >,
 ) {
     let rover = &play.game.rover;
@@ -473,14 +455,6 @@ pub fn sync(
     for (view, mut at) in &mut axles {
         let mut t = *at;
         t.translation.z = rover.spec.wheels[view.0].attach.z;
-        at.settle(t);
-    }
-    for (view, mut at) in &mut wheels {
-        let w = &rover.wheels[view.0];
-        let spec = &rover.spec;
-        let mut t = *at;
-        t.translation = spec.wheels[view.0].attach - Vec3::Y * (spec.strut - w.compression);
-        t.rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
         at.settle(t);
     }
     // The whip is a damped spring pushed by whatever the chassis just did.
