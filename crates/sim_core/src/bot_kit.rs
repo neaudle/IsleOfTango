@@ -220,6 +220,15 @@ pub struct Kit {
     /// The road it is carrying about, up to `FILTH` (`bot_looks.rs`).
     #[serde(default)]
     pub soil: u32,
+    /// The lead it is on away from the depot (`bot_leads.rs`).
+    #[serde(default)]
+    pub lead: Option<Id>,
+    /// Everyone who has had a reason to thank it, first thanks first.
+    #[serde(default)]
+    pub friends: Vec<Id>,
+    /// Leads hung by doors for it.
+    #[serde(default)]
+    pub leads: Vec<crate::DoorLead>,
 }
 
 impl Default for Kit {
@@ -236,6 +245,9 @@ impl Default for Kit {
             fitting: None,
             plugged: false,
             soil: 0,
+            lead: None,
+            friends: vec![],
+            leads: vec![],
         }
     }
 }
@@ -366,6 +378,7 @@ impl Sim {
         if self.rover_shunned(who) {
             return 0;
         }
+        self.rover_befriended(who);
         let amount = wanted.min(self.get(who).money);
         if amount == 0 {
             return 0;
@@ -423,6 +436,7 @@ impl Sim {
             return false;
         }
         kit.plugged = on;
+        kit.lead = None;
         true
     }
 
@@ -515,9 +529,13 @@ impl Sim {
     /// Charge on the lead, and finish bench work whose time has come.
     pub(super) fn update_rover_kit(&mut self) {
         let now = self.s.clock.now;
+        if !self.s.rover_kit.plugged {
+            self.s.rover_kit.lead = None;
+        }
+        let rate = self.rover_lead_rate().unwrap_or(LEAD);
         let kit = &mut self.s.rover_kit;
         if kit.plugged {
-            kit.charge = (kit.charge + LEAD).min(kit.cell());
+            kit.charge = (kit.charge + rate).min(kit.cell());
             if kit.charge >= kit.cell() {
                 kit.plugged = false;
             }

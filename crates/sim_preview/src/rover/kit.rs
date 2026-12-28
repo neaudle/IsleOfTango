@@ -13,7 +13,7 @@ pub(super) struct Gear {
     /// last look: a new one is said once.
     seen_worn: Option<usize>,
     seen_clean: Option<Option<u64>>,
-    flash: Option<(String, f32)>,
+    pub(super) flash: Option<(String, f32)>,
     /// The depot's parts are on the board instead of the jobs.
     pub shop: bool,
     /// A row clicked on the board, waiting for the next frame.
@@ -156,16 +156,21 @@ impl Rover {
         if let Some((text, _)) = &self.gear.flash {
             ui.colored_label(crate::theme::LAMP, text);
         }
-        if kit.flat() {
-            ui.colored_label(
-                crate::theme::TROUBLE,
-                "Cell flat · crawling home on the reserve · C at the depot to charge",
-            );
-        } else if kit.charge * 5 < kit.cell() && !kit.plugged {
-            ui.colored_label(
-                crate::theme::LAMP,
-                format!("Cell low · {} m left · C at the depot to charge", kit.range()),
-            );
+        if (kit.flat() || kit.charge * 5 < kit.cell()) && !kit.plugged {
+            // Say where, not only that: the nearest lead by name.
+            let (name, far) = self.lead_nearest(feed);
+            let far = (far / 10.).round() * 10.;
+            if kit.flat() {
+                ui.colored_label(
+                    crate::theme::TROUBLE,
+                    format!("Cell flat · crawling on the reserve · nearest lead {far:.0} m, {name}"),
+                );
+            } else {
+                ui.colored_label(
+                    crate::theme::LAMP,
+                    format!("Cell low · {} m left · nearest lead {far:.0} m, {name}", kit.range()),
+                );
+            }
         }
         if kit.bald() {
             ui.colored_label(
@@ -196,7 +201,7 @@ impl Rover {
             };
             return Some(format!("On the bench · {who} is {work} · {left} min"));
         }
-        if kit.plugged {
+        if kit.plugged && kit.lead.is_none() {
             return Some(format!(
                 "On the depot lead · {}% · drive off when you like",
                 kit.charge * 100 / kit.cell()

@@ -128,6 +128,10 @@ pub enum Cmd {
     RoverRolled(u32),
     /// On or off the depot charging lead.
     RoverPlug(bool),
+    /// Nose onto the lead by this room's door, or off it (`bot_leads`).
+    RoverDock(Option<usize>),
+    /// A rehearsal rig only: everyone has thanked the bot.
+    RoverStageThanks,
     /// Have a part fitted (true) or taken off at the depot.
     RoverFit(sim_core::Fit, bool),
     /// A new set of tyres at the depot.
@@ -808,6 +812,8 @@ pub struct Frame {
     /// What has gone off the back of a truck and not been brought in
     /// (`sim_core::lifts::shed`).
     pub fallen: Vec<sim_core::lifts::Fallen>,
+    /// Every lead the bot can charge on away from the depot.
+    pub rover_leads: Vec<sim_core::Lead>,
     /// The island's bicycles, the stretch each ridden one is on laid out
     /// as the island rides it, the spills still worth playing and the
     /// bends somebody has come off at (`cycling`).
@@ -1800,6 +1806,7 @@ impl Frame {
             mires: s.mires(),
             rover_mired: s.rover_mired().copied(),
             fallen: s.fallen().to_vec(),
+            rover_leads: s.rover_leads(),
             bikes: s.bikes().to_vec(),
             bike_lays: s.bikes().iter().map(|b| b.leg.as_ref().map(|leg| Arc::new(s.bike_lay(leg)))).collect(),
             bike_spills: {
@@ -2789,6 +2796,12 @@ impl Feed {
                                 }
                                 Cmd::RoverPlug(on) => {
                                     sim.rover_plug(on);
+                                }
+                                Cmd::RoverDock(place) => {
+                                    sim.rover_dock(place);
+                                }
+                                Cmd::RoverStageThanks => {
+                                    sim.rover_stage_thanks();
                                 }
                                 Cmd::RoverFit(fit, on) => {
                                     if on {

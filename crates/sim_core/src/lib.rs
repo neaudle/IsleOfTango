@@ -75,6 +75,8 @@ mod bot_kit;
 pub use bot_kit::{CELL, Fit, Fitting, Handling, Job, Kit, TREAD, TYRES, Thanks, Tip};
 mod hot_plate;
 mod town_bots;
+mod bot_leads;
+pub use bot_leads::{DoorLead, Lead, LeadKind};
 mod bot_pile;
 pub use bot_pile::PILE;
 mod bot_finds;

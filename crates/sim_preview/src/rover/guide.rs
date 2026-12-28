@@ -12,6 +12,9 @@ impl Rover {
         if let Some(text) = self.gear_instruction(feed) {
             return text;
         }
+        if let Some(text) = self.lead_instruction(feed) {
+            return text;
+        }
         if let Some(text) = self.mend_instruction(feed) {
             return text;
         }
