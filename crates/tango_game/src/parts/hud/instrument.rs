@@ -6,6 +6,8 @@
 
 use super::*;
 
+const AMBER_CHARGE: f32 = 0.2;
+
 pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let rover = &play.game.rover;
     // A bottom-anchored Area positions itself using last frame's height.
@@ -137,6 +139,9 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                     ui.label(RichText::new(format!("{label} {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
                 });
             }
+            if !calling && let Some(line) = charge_help(&play.game) {
+                ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
+            }
             // Grow upward so speed and grip stay in place when a reading appears.
             play.dash.draw(ui, play);
             let kmh = rover.vel.length() * 3.6;
@@ -160,7 +165,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                     let lit = (k as f32 + 0.5) / 12.0 <= charge;
                     let colour = if !lit {
                         Color32::from_rgb(24, 30, 24)
-                    } else if charge < 0.2 {
+                    } else if charge < AMBER_CHARGE {
                         AMBER
                     } else {
                         GLOW
@@ -184,7 +189,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
 }
 
 /// What the screen on the nose is showing, since the driver sits behind it:
-/// a small round repeater beside the instrument, with the dial's four
+/// a small round repeater beside the instrument, with the dial's five
 /// detents round its rim.
 fn screen_mirror(ctx: &egui::Context, play: &Play) {
     use tango_core::face::{DIAL, GRID, Sign};
@@ -227,4 +232,74 @@ fn screen_mirror(ctx: &egui::Context, play: &Play) {
             painter.text(keys.center(), Align2::CENTER_CENTER, "G <  > E", mono(13.0), GLOW);
         }
     });
+}
+
+/// Follow the person once they answer. The sign times out before a full
+/// winding, and the battery can cross the low mark while they're working.
+fn charge_help(game: &tango_core::game::Game) -> Option<String> {
+    use tango_core::face::Sign;
+    use tango_core::kit::Fitting;
+    use tango_core::people::{Doing, LOW, READ_RANGE};
+
+    let rover = &game.rover;
+    if rover.flooded || rover.tipped() || game.charging || !game.kit.has(Fitting::Screen) {
+        return None;
+    }
+    for p in &game.people {
+        match p.doing {
+            Doing::ToCharge => return Some(format!("{} · bringing pack\nStay parked", p.name)),
+            Doing::Charging(_) => return Some(format!("{} · winding charge\nStay parked", p.name)),
+            _ => {}
+        }
+    }
+    let charge = rover.charge();
+    if charge >= LOW || game.at_post() {
+        return None;
+    }
+    let sign = game.face.sign;
+    // Prompt at the amber gauge. Honour a deliberate request even before then.
+    if charge >= AMBER_CHARGE && sign != Sign::Low {
+        return None;
+    }
+    let action = match sign {
+        Sign::Eyes => "[G] [G] ask for charge",
+        Sign::Hello => "[E] [E] ask for charge",
+        Sign::Thanks => "[E] ask for charge",
+        Sign::Ask => "[G] ask for charge",
+        Sign::Low => "Asking for charge",
+    };
+    Some(format!("{action}\nPark facing someone <{READ_RANGE} m"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::charge_help;
+    use tango_core::face::{DIAL, Sign};
+    use tango_core::game::Game;
+    use tango_core::people::Doing;
+
+    #[test]
+    fn charge_prompt_tracks_the_dial_and_outlasts_the_sign() {
+        let mut game = Game::new(42);
+        game.place_rover(tango_core::glam::Vec2::new(1000.0, 1000.0), 0.0);
+        game.rover.battery_wh = 0.08 * game.rover.spec.battery_wh;
+        for sign in DIAL {
+            game.face.set(sign);
+            let line = charge_help(&game).unwrap();
+            for key in line.split_whitespace() {
+                match key {
+                    "[E]" => game.face.turn(1),
+                    "[G]" => game.face.turn(-1),
+                    _ => {}
+                }
+            }
+            assert_eq!(game.face.sign, Sign::Low);
+        }
+        game.face.step(10.0);
+        game.rover.battery_wh = 0.34 * game.rover.spec.battery_wh;
+        game.people[0].doing = Doing::Charging(8.0);
+        assert!(charge_help(&game).unwrap().contains(game.people[0].name));
+        game.people[0].doing = Doing::Thanking(0.0);
+        assert!(charge_help(&game).is_none());
+    }
 }
