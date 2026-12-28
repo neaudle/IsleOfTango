@@ -9,6 +9,7 @@
 //! This file holds the look they share and decides which of them are up.
 //! Each one draws itself from a file of its own.
 
+mod banner;
 mod bench;
 mod card;
 mod dash;
@@ -93,7 +94,14 @@ pub fn tape_visible(play: &Play) -> bool {
         && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused && play.assist.is_none()
 }
 
-fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Option<egui::TextureHandle>>, cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>) -> Result {
+fn draw(
+    mut placement: Local<banner::Placement>,
+    heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
+    mut contexts: EguiContexts,
+    mut play: ResMut<Play>,
+    mut map: Local<Option<egui::TextureHandle>>,
+    cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>,
+) -> Result {
     let ctx = contexts.ctx_mut()?;
     if play.hide_hud {
         return Ok(());
@@ -123,16 +131,6 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
             bench(ctx, &play.game, row);
         }
     }
-    if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
-        .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {
-        let fade = (left / 0.6).clamp(0.0, 1.0);
-        egui::Area::new(egui::Id::new("banner")).anchor(Align2::CENTER_TOP, [0.0, 34.0]).show(ctx, |ui| {
-            case().multiply_with_opacity(fade).show(ui, |ui| {
-                ui.set_max_width(620.0);
-                ui.label(RichText::new(text).font(mono(20.0)).color(GLOW.gamma_multiply(fade)));
-            });
-        });
-    }
     if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
         pointer(ctx, &play.game, a);
     } else if tape_visible(&play) {
@@ -140,6 +138,23 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
     }
     let mini = play.minimap && play.look.is_none() && play.assist.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
+    if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
+        .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {
+        let (camera, pose) = *cam;
+        let faces = heads.iter().filter_map(|(head, visible, radius)| {
+            if !visible.get() {
+                return None;
+            }
+            let at = head.translation();
+            let center = camera.world_to_viewport(pose, at).ok()?;
+            let edge = camera.world_to_viewport(pose, at + pose.up() * radius.0).ok()?;
+            let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
+            Some(Rect::from_center_size(Pos2::new(center.x, center.y) * scale, V2::splat(2.0 * center.distance(edge) * scale)))
+        });
+        placement.show(ctx, text, left, faces, tv, mini || play.look.is_some());
+    } else {
+        *placement = Default::default();
+    }
     match play.panel {
         Panel::Log => log_panel(ctx, &play),
         Panel::Menu => menu_panel(ctx, &mut play),

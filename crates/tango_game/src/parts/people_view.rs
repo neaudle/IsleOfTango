@@ -20,6 +20,10 @@ const UPPER: f32 = 0.17;
 const FORE: f32 = 0.17;
 const TAIL: usize = 6;
 
+/// Radius around the moving head to keep clear of notices, in metres.
+#[derive(Component)]
+pub struct FaceRadius(pub f32);
+
 #[derive(Component)]
 pub struct Puppet {
     who: usize,
@@ -136,6 +140,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
         // Head: a long snout on a small rounded chin, eyes under heavy lids.
         let head = m.bone(Bone::Head);
+        m.commands.entity(head).insert(FaceRadius(0.17 * h));
         let snout = h * match b.kind {
             Kind::Dragon => 0.15,
             Kind::Canine => 0.12,
