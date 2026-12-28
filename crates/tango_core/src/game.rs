@@ -16,6 +16,7 @@ use crate::island;
 use crate::ledger::{Deed, Ledger, Whereabouts};
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
 use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
+use crate::wear::{self, Gift, Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -95,6 +96,10 @@ pub enum Event {
     Followed,
     /// A sheep that had strayed is back with the others, with the rover's help.
     Herded(usize),
+    /// A resident fixed a keepsake of theirs to the rover: who.
+    Gifted(usize),
+    /// A hard knock left a mark in the paint.
+    Scuffed,
 }
 
 /// One of the two dinner tins that go up to the relay and come back.
@@ -144,6 +149,10 @@ pub struct Game {
     bot_sky: Sky,
     /// What has happened, written down as it happened.
     pub ledger: Ledger,
+    /// What the rover's body shows of where it has been.
+    pub wear: Wear,
+    /// Who has a keepsake to give the rover and has not given it yet.
+    owed: Vec<(usize, Keepsake)>,
     /// How many of `events` the ledger has already taken in.
     noted: usize,
     was_over: bool,
@@ -198,6 +207,8 @@ struct Save {
     tins: Vec<(bool, Option<f64>)>,
     #[serde(default)]
     ledger: Ledger,
+    #[serde(default)]
+    wear: Wear,
 }
 
 impl Game {
@@ -226,6 +237,8 @@ impl Game {
             sky: Sky::FAIR,
             bot_sky: Sky::FAIR,
             ledger: Ledger::default(),
+            wear: Wear::worn(&rover.spec),
+            owed: Vec::new(),
             noted: 0,
             was_over: false,
             ferry,
@@ -622,7 +635,14 @@ impl Game {
             }
         }
         self.rover.step(&self.world, input, STEP, air);
+        if met > self.rover.knock
+            && let Some(bot) = &self.bot
+        {
+            // The other cooler's corner, wherever it came in from.
+            self.rover.knock_at = Some(self.rover.rot.inverse() * (bot.rover.pos - self.rover.pos));
+        }
         self.rover.knock = self.rover.knock.max(met);
+        self.wear.step(&self.rover, self.sky.rain, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
@@ -658,6 +678,7 @@ impl Game {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
             bot: self.bot.as_mut().map(|b| &mut b.rover),
             chores: &self.chores,
+            owed: &self.owed,
             shown,
             world: &self.world,
             rover: &mut self.rover,
@@ -667,10 +688,21 @@ impl Game {
             over: self.over,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        let mut given = false;
         for event in &self.events[heard..] {
-            if let Event::Answered(_, Answer::Directions(j)) = *event {
-                self.heard[j] = true;
+            match *event {
+                Event::Answered(_, Answer::Directions(j)) => self.heard[j] = true,
+                Event::Gifted(who) => {
+                    if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
+                        self.wear.gifts.push(Gift { what, t: self.clock });
+                    }
+                    given = true;
+                }
+                _ => {}
             }
+        }
+        if given {
+            self.owe();
         }
         if let Some(flock) = &mut self.flock {
             let hit = match &mut self.bot {
@@ -688,7 +720,7 @@ impl Game {
             }
         }
         // Its eyes show what just happened to it.
-        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered | Event::Herded(_) | Event::Followed)) {
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered | Event::Herded(_) | Event::Followed | Event::Gifted(_))) {
             self.face.glad = 2.5;
         }
         if let Some(bot) = &mut self.bot
@@ -727,6 +759,7 @@ impl Game {
                 self.events.push(Event::MetBot);
             }
             self.turn_tins();
+            self.owe();
             self.look_up();
             self.take_stock(false);
         }
@@ -736,6 +769,11 @@ impl Game {
             self.events.push(Event::Knock(r.knock));
             self.knock_quiet = 0.4;
             self.face.wince = 0.8;
+            if let Some(at) = r.knock_at
+                && self.wear.knock(&r.spec, at, r.knock, self.clock, r.pos.xz())
+            {
+                self.events.push(Event::Scuffed);
+            }
         }
         if r.flooded && !was_flooded {
             self.events.push(Event::Flooded);
@@ -840,11 +878,17 @@ impl Game {
                 Event::MetFlock => (Deed::MetFlock, here),
                 Event::Followed => (Deed::Followed, here),
                 Event::Herded(i) => (Deed::Herded(i), here),
+                Event::Gifted(p) => (Deed::Gifted(p), here),
                 _ => continue,
             };
             self.ledger.write(self.clock, at, deed);
         }
         self.noted = self.events.len();
+    }
+
+    /// Work out who has a keepsake for the rover that it does not wear yet.
+    fn owe(&mut self) {
+        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && self.wear.owed(k.who(), &self.errands, &self.ledger).is_some()).map(|k| (k.who(), k)).collect();
     }
 
     /// See where every loose thing has got to since the last look, and
@@ -981,6 +1025,7 @@ impl Game {
             flock: self.flock.as_ref().map(Flock::save),
             tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
             ledger: self.ledger.clone(),
+            wear: self.wear.clone(),
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -1119,6 +1164,10 @@ impl Game {
         self.was_over = self.rover.tipped();
         self.ledger = save.ledger;
         self.ledger.fit(self.items.len(), self.people.len(), self.world.places.len(), self.errands.len());
+        self.wear = save.wear;
+        self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
+        self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());
+        self.owe();
         self.take_stock(true);
         self.look_up();
         Ok(())

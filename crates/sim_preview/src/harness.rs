@@ -256,6 +256,7 @@ fn state(play: &Play) -> Value {
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
     });
     state["drive"] = json!(r.drive);
+    state["wear"] = wear_report(&play.game);
     state
 }
 
@@ -585,6 +586,21 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.driver = None;
             play.game.place_rover(Vec2::new(x, z), number(3).unwrap_or(0.0).to_radians());
             Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+        }
+        Some("keepsakes") => {
+            // A tool for looking at them: everything anybody could have given it.
+            for what in tango_core::wear::KEEPSAKES {
+                if !play.game.wear.has(what) {
+                    play.game.wear.gifts.push(tango_core::wear::Gift { what, t: play.game.clock });
+                }
+            }
+            Ok(("The rover wears every keepsake.".into(), 0.2))
+        }
+        Some("mud") => {
+            // A tool: this much road dirt on the rover, 0 clean to 1 caked.
+            let mud = number(1).ok_or("mud needs an amount from 0 to 1")?.clamp(0.0, 1.0);
+            play.game.wear.mud = mud;
+            Ok((format!("Mud set to {mud:.2}."), 0.2))
         }
         Some("tip") => {
             // A tool: the rover rolled onto its side where it stands.
@@ -1011,4 +1027,14 @@ pub fn capture(
             }
         }
     }
+}
+
+/// What the rover's body shows: dirt, scrapes and keepsakes.
+fn wear_report(game: &tango_core::game::Game) -> serde_json::Value {
+    let wear = &game.wear;
+    json!({
+        "mud": wear.mud,
+        "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
+        "keepsakes": wear.gifts.iter().map(|g| json!({"from": game.people[g.what.who()].name, "what": g.what.name()})).collect::<Vec<_>>(),
+    })
 }

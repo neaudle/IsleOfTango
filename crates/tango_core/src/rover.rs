@@ -322,6 +322,9 @@ pub struct Rover {
     pub odometer: f32,
     /// Hardest knock in the last step, m/s into something solid.
     pub knock: f32,
+    /// Where on the body that knock landed, in the rover's own frame, if
+    /// it was the body and not a wheel that took it.
+    pub knock_at: Option<Vec3>,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
     /// Water has reached the electrics.
@@ -376,6 +379,7 @@ impl Rover {
             power_w: 0.0,
             odometer: 0.0,
             knock: 0.0,
+            knock_at: None,
             scraping: false,
             flooded: false,
             push: Vec3::ZERO,
@@ -508,6 +512,7 @@ impl Rover {
         let mut power_w = 9.0 * power + self.tyres.step(dt, live && self.battery_wh > 0.0);
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
+        let mut knock_at = None;
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
 
@@ -679,6 +684,9 @@ impl Rover {
                         let vn = v.dot(n);
                         let load = (BODY_K * firm - BODY_D * vn).clamp(0.0, spec.mass * GRAVITY * 20.0);
                         if vn < -1.2 {
+                            if !is_wheel && -vn > knock {
+                                knock_at = Some(local - self.rot.inverse() * n * 0.5);
+                            }
                             knock = knock.max(-vn);
                         }
                         let vt = v - n * vn;
@@ -725,6 +733,11 @@ impl Rover {
                 let vn = v.dot(n);
                 let load = (40_000.0 * depth - 320.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
                 if vn < -1.2 {
+                    // A wheel against a wall takes the corner of the tub with it.
+                    if -vn > knock {
+                        // Towards whatever it hit: the mark goes on that face.
+                        knock_at = Some(local - self.rot.inverse() * n * 0.5);
+                    }
                     knock = knock.max(-vn);
                 }
                 let vt = v - n * vn;
@@ -786,6 +799,7 @@ impl Rover {
         self.power_w = power_w;
         self.odometer += self.vel.length() * dt;
         self.knock = knock;
+        self.knock_at = knock_at;
         self.scraping = scraping;
     }
 }

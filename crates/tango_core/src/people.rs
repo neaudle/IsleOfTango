@@ -15,6 +15,7 @@ use crate::cargo::{self, Item};
 use crate::face::Sign;
 use crate::game::Event;
 use crate::rover::Rover;
+use crate::wear::Keepsake;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -127,6 +128,10 @@ pub enum Doing {
     Startled(f32),
     /// Turned to the rover to answer what its screen is showing.
     Answering(f32),
+    /// Going over to a parked rover with something for it.
+    ToGift,
+    /// Down beside it, fixing the thing on.
+    Gifting(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -252,6 +257,10 @@ pub struct Resident {
     /// unless something of theirs turns up at the door.
     pub sheltering: bool,
     called_out: bool,
+    /// Seconds before they try again to reach a rover they could not get round.
+    put_off: f32,
+    /// Seconds spent on the way to the rover with a keepsake.
+    on_way: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -372,6 +381,8 @@ impl Resident {
             hardy: false,
             sheltering: false,
             called_out: false,
+            put_off: 0.0,
+            on_way: 0.0,
         }
     }
 
@@ -655,6 +666,8 @@ pub struct Around<'a> {
     pub bot_over: f32,
     /// What there is to carry about today, beyond the errands.
     pub chores: &'a [Chore],
+    /// Who has a keepsake for the rover that it does not wear yet.
+    pub owed: &'a [(usize, Keepsake)],
 }
 
 fn riding(item: usize, a: &Around) -> bool {
@@ -847,6 +860,15 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.beckon = 4.0;
                 p.wave = 1.6;
             }
+        }
+        // Something of theirs for a rover that helped, once it is standing
+        // still beside them with nothing else going on.
+        let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
+        let standing = a.rover.vel.length() < 0.3 && !a.rover.tipped() && !a.rover.flooded && a.over == 0.0;
+        p.put_off = (p.put_off - dt).max(0.0);
+        if gift.is_some() && p.free() && p.job.is_none() && !coming && standing && near < 9.0 && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none() {
+            p.doing = Doing::ToGift;
+            p.on_way = 0.0;
         }
         let mut crouch = 0.0;
         p.reach = None;
@@ -1116,6 +1138,57 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.doing = if t > 1.6 { Doing::Walking } else { Doing::Startled(t + dt) };
                 p.target = None;
             }
+            Doing::ToGift => {
+                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                p.target = None;
+                p.on_way += dt;
+                match gift {
+                    // Something is in the way that they cannot get round. Later, then.
+                    Some(_) if p.on_way > 14.0 => {
+                        p.put_off = 25.0;
+                        p.doing = Doing::Pause(0.0);
+                    }
+                    Some(k) if standing && near < 14.0 => {
+                        // Round to whichever side of it the thing goes on.
+                        let spot = a.rover.pos + a.rover.rot * k.mount(&a.rover.spec);
+                        let out = (spot - a.rover.pos).xz().normalize_or_zero();
+                        let stand = spot.xz() + out * (p.radius() + 0.3);
+                        // From the far side, go round the end of it and not through it.
+                        let me = p.at() - rover_at;
+                        let across = Vec2::new(-out.y, out.x);
+                        let side = if me.dot(across) < 0.0 { -1.0 } else { 1.0 };
+                        let round = rover_at + across * side * (p.radius() + 0.75) + out * 0.35;
+                        if me.dot(out) < 0.2 {
+                            p.walk(a.world, round, 0.1, dt);
+                        } else if p.walk(a.world, stand, 0.15, dt) && p.turn(heading_to(spot.xz() - p.at()), dt).abs() < 0.25 {
+                            p.doing = Doing::Gifting(0.0);
+                        }
+                    }
+                    // It drove off before they got there. Another time.
+                    _ => p.doing = Doing::Pause(0.0),
+                }
+            }
+            Doing::Gifting(t) => {
+                p.speed = 0.0;
+                p.target = None;
+                match gift {
+                    Some(k) if a.rover.vel.length() < 0.6 && near < 2.2 => {
+                        let spot = a.rover.pos + a.rover.rot * k.mount(&a.rover.spec);
+                        p.gaze = Some(spot);
+                        p.turn(heading_to(spot.xz() - p.at()), dt);
+                        p.reach = Some(spot);
+                        crouch = ((0.6 * p.build.height - (spot.y - p.pos.y)) / (0.42 * p.build.height)).clamp(0.0, 1.0);
+                        let ready = (p.crouch - crouch).abs() < 0.12;
+                        p.doing = Doing::Gifting(t + if ready { dt } else { 0.0 });
+                        if t > 2.2 {
+                            events.push(Event::Gifted(i));
+                            // Stand back and look at it.
+                            p.doing = Doing::Thanking(0.0);
+                        }
+                    }
+                    _ => p.doing = Doing::Pause(0.0),
+                }
+            }
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
@@ -1123,7 +1196,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover) {
+        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_)) {
             continue;
         }
         if same_level && meet(p, a.world, a.rover, dt) {

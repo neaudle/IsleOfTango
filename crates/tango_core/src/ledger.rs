@@ -62,6 +62,8 @@ pub enum Deed {
     Followed,
     /// The rover walked a strayed sheep back to the others.
     Herded(usize),
+    /// Somebody fixed a keepsake to the rover: who.
+    Gifted(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -122,7 +124,7 @@ impl Ledger {
             Deed::Lifted(i) | Deed::Stowed(i) | Deed::SetDown(i) | Deed::Fell(i, _) | Deed::Slipped(i) | Deed::Fished(i) => i < items,
             Deed::Handed(p, i) | Deed::Loaded(p, i) | Deed::Pointed(p, i) => p < people && i < items,
             Deed::Finished(e) => e < errands,
-            Deed::Met(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) => p < people,
+            Deed::Met(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Gifted(p) => p < people,
             Deed::Directed(p, place) => p < people && place < places,
             Deed::Found(place) => place < places,
             _ => true,

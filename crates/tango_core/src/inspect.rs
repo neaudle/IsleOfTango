@@ -219,9 +219,10 @@ fn concerns(game: &Game, e: &Entry, s: Subject) -> bool {
         (Subject::Item(i), Deed::Finished(errand)) => item_of(errand) == Some(i),
         (Subject::Item(i), Deed::Cradle(_)) => game.items[i].kind == ItemKind::Battery,
         (Subject::Person(p), Deed::Handed(q, _) | Deed::Loaded(q, _) | Deed::Pointed(q, _) | Deed::Directed(q, _)) => p == q,
-        (Subject::Person(p), Deed::Met(q) | Deed::Bumped(q) | Deed::Righted(q) | Deed::SetUp(q)) => p == q,
+        (Subject::Person(p), Deed::Met(q) | Deed::Bumped(q) | Deed::Righted(q) | Deed::SetUp(q) | Deed::Gifted(q)) => p == q,
         (Subject::Person(p), Deed::Finished(errand)) => game.errands.get(errand).is_some_and(|e| e.who == p),
         (Subject::Rover, Deed::Tipped | Deed::Knock(_) | Deed::Flooded | Deed::Recovered | Deed::Crossed(_) | Deed::Righted(_) | Deed::Bumped(_)) => true,
+        (Subject::Rover, Deed::Gifted(_)) => true,
         (Subject::Rover, Deed::Found(_) | Deed::MetBot | Deed::MetFlock | Deed::Followed | Deed::Herded(_) | Deed::Fell(..) | Deed::Slipped(_)) => true,
         (Subject::Bot, Deed::Loaded(..) | Deed::SetUp(_) | Deed::MetBot) => true,
         (Subject::Sheep(i), Deed::Herded(j)) => i == j,
@@ -279,6 +280,10 @@ fn tell(game: &Game, e: &Entry, about: Subject) -> String {
         Deed::MetFlock => "you met Sorrel's flock".into(),
         Deed::Followed => "the dark ewe took to following you".into(),
         Deed::Herded(_) => "you walked a strayed sheep back to the others".into(),
+        Deed::Gifted(p) => match crate::wear::Keepsake::of(p) {
+            Some(k) => format!("{} {}", name(p), k.deed()),
+            None => format!("{} fixed something of theirs to you", name(p)),
+        },
     };
     format!("{}, {}.", cap(&line), whereabouts(game, Vec2::from(e.at)))
 }
@@ -356,6 +361,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Pause(_) => "Stopped to look.".into(),
         Doing::Startled(_) => "Just been run into.".into(),
         Doing::Answering(_) => "Answering the screen on your nose.".into(),
+        Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
     }
 }
 
@@ -389,6 +395,25 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.now.push(if load.is_empty() { "Nothing aboard.".into() } else { format!("Aboard: {}.", load.join(", ")) });
             if !r.glass.spots.is_empty() {
                 card.now.push("The lens wants a wipe.".into());
+            }
+            let wear = &game.wear;
+            if let Some(grime) = wear.grime() {
+                card.now.push(grime.into());
+            }
+            // The newest mark in the paint, and how many there are behind it.
+            // Marks from before the driver's time have no story to tell here.
+            if let Some(last) = wear.scuffs.iter().filter(|s| s.t >= 0.0).max_by(|a, b| a.t.total_cmp(&b.t)) {
+                let more = match wear.scuffs.len() - 1 {
+                    0 => String::new(),
+                    1 => " One older mark besides.".into(),
+                    n => format!(" {n} older marks besides."),
+                };
+                card.now.push(format!("A scrape on {} from {:.0} km/h, {}.{more}", crate::wear::Wear::side(&r.spec, last), last.kmh, whereabouts(game, Vec2::from(last.place))));
+            } else if !wear.scuffs.is_empty() {
+                card.now.push("A few old scrapes in the paint, from before your time.".into());
+            }
+            for g in &wear.gifts {
+                card.now.push(format!("{}: {}, {}.", cap(g.what.name()), game.people[g.what.who()].name, g.what.why()));
             }
             card.about.push("An old logistics frame under an ice-box lid, with a claw where a handle used to be. It has no voice: the round screen on its nose does the talking.".into());
             let mut tally = Vec::new();

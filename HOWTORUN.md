@@ -174,6 +174,18 @@ themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
+The rover shows where it has been. It starts with a few old scrapes from
+before your time. Mud climbs the tub from the wheels on wet
+ground, sand and shingle, and comes off in rain or a ford; dry asphalt adds
+none. A knock harder than 9 km/h leaves a scrape for good on the panel that
+took it. And six of the islanders, once the rover has done their job, walk
+over when it is next parked beside them and fix something of their own to it:
+Tove a stripe of hull paint, Ibuki a cork float, Renn an aerial ribbon, Maro a
+stores tag, Bram a tuft of wool, Sorrel her flock mark. They will not try it
+on a moving rover, and all of it is kept in the save. The rover's own card
+(I, parked, looking at nothing else) says how dirty it is, where the newest
+scrape came from, and who gave what and why.
+
 Saltgrass and Ramsfold are board houses in strong paint gone thin in the
 weather, under tin roofs. There are more houses than people: the ones with
 nobody in them are faded, and a few are bare grey with boards across the
@@ -389,6 +401,9 @@ sets the rover down that far south of the middle of the flock, `ewe [METRES]`
 in front of the dark ewe and facing away from her, and `watch flock` /
 `watch ewe` look at them. The report's `flock` entry says where each sheep
 is, what it is doing, and how many are penned or astray.
+For the rover's wear: `mud 0..1` sets the mud, `keepsakes` puts all six on
+at once (for looking, not earned), and the report's `wear` entry lists the
+mud, each scrape with the panel it is on, and each keepsake with its giver.
 
 ## What is not here yet
 

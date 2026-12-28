@@ -23,6 +23,7 @@ mod sky;
 mod terrain;
 mod village;
 mod spray;
+mod wear_view;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -402,7 +403,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup, sky::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), (camera_rig, look_fades).chain(), terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, (rover_view::sync, wear_view::sync).chain(), rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), (camera_rig, look_fades).chain(), terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -765,6 +766,15 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
                 play.say(format!("{who}  ·  {place}  ·  M for map"));
             }
             Event::Answered(..) => {}
+            Event::Gifted(i) => {
+                let name = play.game.people[i].name.to_uppercase();
+                match tango_core::wear::Keepsake::of(i) {
+                    Some(k) => play.say(format!("{name}  \u{00b7}  {}", k.deed())),
+                    None => play.say(format!("{name} PUT SOMETHING ON YOUR ROVER")),
+                }
+            }
+            // A scrape is there to be seen on the paint.
+            Event::Scuffed => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }

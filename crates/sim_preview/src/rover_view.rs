@@ -298,6 +298,8 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
         ))
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);
+    let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
+    crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
 
     // Wheels and their struts.
     let r = spec.wheel_radius;
@@ -321,8 +323,8 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
         commands.entity(root).add_child(wheel);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![
-            commands.spawn((Mesh3d(tyre.clone()), MeshMaterial3d(rubber.clone()), Transform::from_rotation(side))).id(),
-            commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(cream.clone()), Transform::from_rotation(side))).id(),
+            commands.spawn((Mesh3d(tyre.clone()), MeshMaterial3d(tyre_paint.clone()), Transform::from_rotation(side))).id(),
+            commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),
         ];
         // Tread blocks and hub bolts make the spin readable at a glance.
         for k in 0..10 {
@@ -331,7 +333,7 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
                 commands
                     .spawn((
                         Mesh3d(lug.clone()),
-                        MeshMaterial3d(rubber.clone()),
+                        MeshMaterial3d(tyre_paint.clone()),
                         Transform::from_xyz(0.0, a.cos() * r, a.sin() * r).with_rotation(Quat::from_rotation_x(a)),
                     ))
                     .id(),
