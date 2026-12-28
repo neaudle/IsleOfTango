@@ -122,6 +122,9 @@ pub struct Controls {
     pub right: bool,
     /// Arm boom: 1 extends, -1 retracts.
     pub reach: f32,
+    /// Wrist turn viewed from above, positive clockwise.
+    #[serde(default)]
+    pub wrist: f32,
 }
 
 /// A sliding contact, in world space.

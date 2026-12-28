@@ -24,6 +24,7 @@ Add `--offline` on machines that build from vendored crates.
 | Q | switch between manual crane and pointer assist |
 | Mouse | swing and lift the arm, or point in assist |
 | R / F | run the boom out / in |
+| Z / X | turn the claw left / right in either arm mode |
 | Left click / right click | close the claw on what it touches / let go |
 | T (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
@@ -41,7 +42,9 @@ B again for better range. The pump takes six seconds to reach 90 kPa and
 draws 65 W. You can keep driving and reverse the change at any time.
 
 Press Q for a close view. Move the pointer over an item and wait for the
-green grab prompt. Left-click to take it, move over the rack, ground or
+green grab prompt. If the jaws are too narrow, hold Z or X to turn them
+across the short side. You can also turn a load above the rack before
+releasing it. Left-click to take it, move over the rack, ground or
 jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
 again for manual control, including R and F.
@@ -151,7 +154,7 @@ Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `tyres`, `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
-parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
+parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,

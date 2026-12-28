@@ -283,7 +283,7 @@ pub fn sync(
             t.scale = Vec3::new(1.0, 1.0, (a.len - from).max(0.01));
         } else if wrist {
             t.translation = Vec3::new(0.0, 0.0, -a.len);
-            t.rotation = Quat::from_rotation_x(-a.elev);
+            t.rotation = Quat::from_rotation_x(-a.elev) * Quat::from_rotation_y(-a.wrist);
         } else if let Some(finger) = finger {
             t.translation.x = finger.0 * (a.gap * 0.5 + 0.006);
         }

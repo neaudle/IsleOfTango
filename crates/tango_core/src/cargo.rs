@@ -386,6 +386,20 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
         }
         // The rover's corners and wheels against this thing.
         if near_rover {
+            // Both ends of a long load can overhang the body. Support the
+            // middle of its long edges even when all eight corners miss.
+            if it.half.z > rover.spec.body_half.z {
+                for ci in 0..4 {
+                    let p = (it.corner(ci) + it.corner(ci + 4)) * 0.5;
+                    if let Some((n, depth)) = solids[0].hit(p, 0.0, it.pos) {
+                        let rel = it.point_vel(p) - rover.point_vel(p);
+                        let f = press(k * 2.0, c, 0.6, depth, n, rel, cap, None);
+                        rover.shove(p, -f);
+                        force += f;
+                        torque += (p - it.pos).cross(f);
+                    }
+                }
+            }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
             for (local, radius) in points {
                 let p = rover.pos + rover.rot * local;

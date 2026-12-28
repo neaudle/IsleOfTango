@@ -235,7 +235,7 @@ impl Game {
     fn step(&mut self, input: &Controls) {
         let was_flooded = self.rover.flooded;
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
-        self.arm.drive(&self.world, &self.rover, input.reach, load, STEP);
+        self.arm.drive(&self.world, &self.rover, input, load, STEP);
         cargo::forces(&mut self.items, &self.world, &mut self.rover, STEP);
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
@@ -454,7 +454,7 @@ impl Game {
                 }
             }
             if let Some(arm) = &save.arm {
-                self.arm.restore(arm, self.items.len());
+                self.arm.restore(arm, &self.items);
             }
         }
         self.jetty_power = self.battery_in_cradle();

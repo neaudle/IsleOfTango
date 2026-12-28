@@ -189,7 +189,7 @@ fn state(play: &Play) -> Value {
         "odometer_m": r.odometer,
         "jetty_powered": play.game.jetty_powered(),
         "arm": {
-            "swing_deg": play.game.arm.swing.to_degrees(), "lift_deg": play.game.arm.elev.to_degrees(), "boom_m": play.game.arm.len,
+            "wrist_deg": play.game.arm.wrist.to_degrees(), "swing_deg": play.game.arm.swing.to_degrees(), "lift_deg": play.game.arm.elev.to_degrees(), "boom_m": play.game.arm.len,
             "claw": play.game.arm.grip(r).to_array(), "closed": play.game.arm.closed,
             "holding": play.game.arm.held.and_then(|h| play.game.items.get(h.item)).map(|it| it.kind.name()),
             "strain": play.game.arm.strain, "pressing": play.game.arm.pressing,
@@ -265,6 +265,10 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.reach = None;
             play.game.arm.aim(swing.to_radians(), lift.to_radians());
             Ok((format!("Arm aimed {swing:.0} deg round, {lift:.0} deg up."), 1.5))
+        }
+        Some("wrist") => {
+            play.held.wrist = number(1).ok_or("wrist needs a number from -1 (left) to 1 (right)")?.clamp(-1.0, 1.0);
+            Ok((format!("Wrist control held at {}.", play.held.wrist), 0.2))
         }
         Some("boom") => {
             play.reach = None;

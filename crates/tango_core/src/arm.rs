@@ -12,7 +12,7 @@
 //! lags, sags and finally slips out of the claw.
 
 use crate::cargo::{Item, Solid, rover_solids};
-use crate::rover::Rover;
+use crate::rover::{Controls, Rover};
 use crate::world::World;
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -63,6 +63,8 @@ pub struct Arm {
     pub spec: ArmSpec,
     /// Clockwise from straight ahead, radians.
     pub swing: f32,
+    /// Clockwise rotation of the jaws relative to the boom.
+    pub wrist: f32,
     /// Boom angle above level, radians.
     pub elev: f32,
     pub len: f32,
@@ -85,6 +87,8 @@ pub struct Arm {
 
 #[derive(Serialize, Deserialize)]
 pub struct ArmSave {
+    #[serde(default)]
+    pub wrist: f32,
     pub swing: f32,
     pub elev: f32,
     pub len: f32,
@@ -109,6 +113,7 @@ impl Arm {
         let spec = ArmSpec::stock(rover);
         let mut arm = Arm {
             swing: STOW.0,
+            wrist: 0.0,
             elev: STOW.1,
             len: spec.min_len,
             want_swing: STOW.0,
@@ -139,7 +144,7 @@ impl Arm {
     }
     /// The claw's own facing in the world: it turns with the boom.
     pub fn claw_rot(&self, rover: &Rover) -> Quat {
-        rover.rot * Quat::from_rotation_y(-self.swing)
+        rover.rot * Quat::from_rotation_y(-self.swing - self.wrist)
     }
 
     /// Move the aim by a little: swing clockwise, lift up.
@@ -213,7 +218,7 @@ impl Arm {
 
     /// Turn the joints towards where the driver is aiming. A joint that
     /// would drive the claw into something solid stalls instead.
-    pub fn drive(&mut self, world: &World, rover: &Rover, reach: f32, load_kg: f32, dt: f32) {
+    pub fn drive(&mut self, world: &World, rover: &Rover, input: &Controls, load_kg: f32, dt: f32) {
         if rover.flooded {
             return;
         }
@@ -223,6 +228,9 @@ impl Arm {
         // A loaded arm is a slow arm.
         let strain = self.strain.clamp(0.0, 1.0);
         let ease = (1.0 - 0.9 * strain * strain).min(1.0 / (1.0 + load_kg / 4.0));
+        // A full turn takes three seconds unloaded. Keep small taps precise.
+        self.wrist += input.wrist.clamp(-1.0, 1.0) * (std::f32::consts::TAU / 3.0) * ease * dt;
+        self.wrist %= std::f32::consts::TAU;
         // Each joint gathers speed and slows into its mark.
         let servo = |from: f32, rate: &mut f32, to: f32, top: f32| {
             let gap = to - from;
@@ -245,7 +253,7 @@ impl Arm {
             self.want_elev = self.elev;
             self.rates[1] = 0.0;
         }
-        let len = (self.len + reach.clamp(-1.0, 1.0) * 0.42 * ease * dt).clamp(self.spec.min_len, self.spec.max_len);
+        let len = (self.len + input.reach.clamp(-1.0, 1.0) * 0.42 * ease * dt).clamp(self.spec.min_len, self.spec.max_len);
         if self.jam(world, rover, &solids, self.local(self.swing, self.elev, len)) <= now {
             self.len = len;
         }
@@ -358,8 +366,11 @@ impl Arm {
                     err = -err;
                 }
                 let (axis, angle) = err.to_axis_angle();
-                let inertia = it.inertia().max_element();
-                let t = (axis * angle * (inertia * 1400.0) + (rover.ang - it.ang) * (inertia * 70.0)).clamp_length_max(self.spec.strength * 0.06);
+                // A long load rolls around its shaft much more easily than it
+                // swings end over end. Apply damping in its principal axes.
+                let accel = axis * angle * 1400.0 + (rover.ang - it.ang) * 70.0;
+                let torque = it.rot * (it.inertia() * (it.rot.inverse() * accel));
+                let t = torque.clamp_length_max(self.spec.strength * 0.06);
                 it.twist(t);
                 rover.twist -= t;
             }
@@ -368,21 +379,29 @@ impl Arm {
     }
 
     pub fn save(&self) -> ArmSave {
-        ArmSave { swing: self.swing, elev: self.elev, len: self.len, closed: self.closed, held: self.held }
+        ArmSave { wrist: self.wrist, swing: self.swing, elev: self.elev, len: self.len, closed: self.closed, held: self.held }
     }
-    pub fn restore(&mut self, s: &ArmSave, items: usize) {
-        if !(s.swing.is_finite() && s.elev.is_finite() && s.len.is_finite()) {
+    pub fn restore(&mut self, s: &ArmSave, items: &[Item]) {
+        if !(s.wrist.is_finite() && s.swing.is_finite() && s.elev.is_finite() && s.len.is_finite()) {
             return;
         }
         self.swing = s.swing;
+        self.wrist = s.wrist;
         self.elev = s.elev.clamp(ELEV_MIN, ELEV_MAX);
         self.len = s.len.clamp(self.spec.min_len, self.spec.max_len);
         self.want_swing = self.swing;
         self.want_elev = self.elev;
         self.closed = s.closed;
-        self.held = s.held.filter(|h| h.item < items);
-        self.gap = if s.closed { 0.012 } else { self.spec.jaw };
-        self.grasp = 0.16;
+        self.held = s.held.filter(|h| h.item < items.len());
+        self.gap = if let Some(h) = self.held {
+            let across = Quat::from_array(h.rel).inverse() * Vec3::X;
+            self.grasp = (2.0 * (across.abs() * items[h.item].half).element_sum()).min(self.spec.jaw);
+            self.grasp
+        } else if s.closed {
+            0.012
+        } else {
+            self.spec.jaw
+        };
         self.last_grip = self.grip_local();
     }
 }

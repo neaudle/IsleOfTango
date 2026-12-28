@@ -133,4 +133,45 @@ mod tests {
         run(&mut game, &Assist::default(), 2);
         assert!(game.jetty_powered());
     }
+
+    #[test]
+    fn turn_paddle_at_mirror_tarn() {
+        let at = island::PADDLE_AT + Vec2::new(0.0, 0.76);
+        let mut game = Game::in_world(Arc::new(World::new(42)), at, 0.0);
+        let i = game.item_of(ItemKind::Paddle).unwrap();
+        let run = |game: &mut Game, a: &Assist, wrist, frames| {
+            for _ in 0..frames {
+                let reach = a.control(game);
+                game.tick(&Controls { reach, wrist, ..default() }, 1.0 / 60.0);
+            }
+        };
+        let idle = Assist::default();
+        run(&mut game, &idle, 0.0, 60);
+        let mut a = Assist { cursor: Vec2::new(0.037, -0.167), active: true, ..default() };
+        assert_eq!(a.pick(&game).unwrap().item, Some(i));
+        run(&mut game, &a, 0.0, 240);
+        assert!(game.arm.at(&game.rover, game.items[i].pos, 0.025));
+        assert_eq!(game.claw_close(), None);
+        game.claw_open();
+        run(&mut game, &a, 1.0, 26);
+        assert_eq!(game.claw_close(), Some(i));
+        a.cursor = Vec2::new(0.0, 0.13);
+        assert_eq!(a.pick(&game).unwrap().name, "RACK");
+        run(&mut game, &a, 0.0, 300);
+        let axis = |g: &Game| g.rover.rot.inverse() * (g.items[i].rot * Vec3::Z);
+        let before = axis(&game);
+        let gap = game.arm.gap;
+        game.load(&game.save()).unwrap();
+        assert!((game.arm.gap - gap).abs() < 0.001);
+        run(&mut game, &idle, 0.0, 60);
+        assert!(before.dot(axis(&game)) > 0.99);
+        run(&mut game, &a, -1.0, 32);
+        run(&mut game, &idle, 0.0, 60);
+        assert!(game.items[i].ang.length() < 0.2, "paddle still spinning");
+        assert!(axis(&game).z.abs() > 0.95);
+        assert!(before.dot(axis(&game)) < 0.8);
+        assert_eq!(game.claw_open(), Some(i));
+        run(&mut game, &idle, 0.0, 150);
+        assert!(game.aboard(i));
+    }
 }

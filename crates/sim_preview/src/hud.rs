@@ -93,7 +93,7 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
         let fade = ((20.0 - play.age) / 2.0).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("hint")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
             ui.label(
-                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   CLICK grab / RIGHT CLICK let go   M map   ESC menu")
+                RichText::new("W A S D drive   MOUSE arm   Q assist   R F boom   Z X turn   LMB grab / RMB drop   M map   ESC menu")
                     .font(mono(14.0))
                     .color(Color32::WHITE.gamma_multiply(fade * 0.85)),
             );
@@ -132,7 +132,7 @@ fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist
         } else if gap > 0.025 {
             (format!("{}   {:.0} cm", name, gap * 100.0), PAPER)
         } else if let Some(i) = aim.item && arm.grasp_width(&game.items[i], &game.rover).is_none() {
-            (format!("{}   Too wide at this angle", name), AMBER)
+            (format!("{}   Too wide   Z / X to turn", name), AMBER)
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
         } else if arm.held.is_some() {
@@ -486,6 +486,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("mouse", "swing and lift the arm"),
                 ("Q", "pointer assist / manual crane"),
                 ("R / F", "boom out / in"),
+                ("Z / X", "turn claw left / right"),
                 ("click / right click", "close / open the claw"),
                 ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),

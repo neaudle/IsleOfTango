@@ -42,6 +42,7 @@ The arm:
   Q                      toggle pointer assist / manual crane
   Mouse                  swing the arm left and right, raise and lower it
   R / F                  run the boom out / draw it in
+  Z / X                  turn the claw left / right
   Left click             close the claw on whatever it is around
   Right click            open the claw
 
@@ -471,6 +472,7 @@ fn hands(
         steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
         handbrake: keys.pressed(KeyCode::Space),
         right: keys.pressed(KeyCode::KeyT),
+        wrist: axis(keys.pressed(KeyCode::KeyX), keys.pressed(KeyCode::KeyZ)),
         reach: if play.assist.is_some() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
     if working {
