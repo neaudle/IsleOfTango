@@ -109,7 +109,6 @@ mod cords;
 #[cfg(target_os = "macos")]
 mod soundscape;
 mod speed_keys;
-mod spirit;
 mod storage_scenes;
 mod storefront;
 mod streams;
@@ -177,7 +176,6 @@ struct View {
     finder: finder::Finder,
     peek: Option<finder::Target>,
     peek_ferry: Option<ferry::Crossing>,
-    embodiment: Option<navigation::Embodiment>,
     navigation: std::collections::VecDeque<navigation::Stop>,
     forward: std::collections::VecDeque<navigation::Stop>,
     story_room: Option<usize>,
@@ -230,7 +228,6 @@ impl Default for View {
             finder: Default::default(),
             peek: None,
             peek_ferry: None,
-            embodiment: None,
             navigation: Default::default(),
             forward: Default::default(),
             story_room: None,
@@ -274,7 +271,6 @@ impl View {
     }
 
     fn reset_camera(&mut self) {
-        self.embodiment = None;
         let defaults = Self::default();
         self.aim = defaults.aim;
         self.focus = defaults.focus;
@@ -287,7 +283,6 @@ impl View {
     }
 
     fn island(&mut self) {
-        self.embodiment = None;
         self.aim = Vec3::new(10000., 0., 0.);
         self.focus = self.aim;
         self.zoom = 34000.;
@@ -307,7 +302,6 @@ impl View {
         let Some(pier) = feed.fleet.piers.origin(0.) else {
             return;
         };
-        self.embodiment = None;
         self.aim = pier.shore.midpoint(pier.head()).with_y(0.);
         self.focus = self.aim;
         self.zoom = 165.;
@@ -1342,36 +1336,15 @@ fn control(
     } else {
         navigation::back
     };
-    let was_embodied = v.embodiment.is_some();
-    if let Some(active) = &v.embodiment {
-        let plain = !keys.any_pressed([
-            KeyCode::ControlLeft,
-            KeyCode::ControlRight,
-            KeyCode::SuperLeft,
-            KeyCode::SuperRight,
-        ]);
-        let shortcuts = !v.keyboard && !v.finder.open && plain;
-        if active.subject.anchor(&feed).is_none()
-            || shortcuts && (escape || keys.just_pressed(KeyCode::KeyC))
-        {
-            escape = false;
-            navigation::leave(&mut v, &feed, &mut watch);
-        } else if shortcuts && keys.just_pressed(KeyCode::Backspace) {
-            step_history(&mut v, &feed, &mut watch);
-        }
-    }
-    if v.embodiment.is_some() && flight.active() {
-        *proj = scene::main_projection();
-    }
-    if v.embodiment.is_none() && staged.is_none() && free_pose.is_none() {
+    if staged.is_none() && free_pose.is_none() {
         use KeyCode::*;
         let typing = v.keyboard || v.finder.open;
         let plain = !keys.any_pressed([ControlLeft, ControlRight, SuperLeft, SuperRight]);
         let mut asked = flight.request.take();
-        if !was_embodied && !typing && plain && keys.just_pressed(KeyC) {
+        if !typing && plain && keys.just_pressed(KeyC) {
             asked = Some(!flight.active());
         }
-        if !was_embodied && !typing && flight.active() && escape {
+        if !typing && flight.active() && escape {
             escape = false;
             flight.unlock();
             panel::quick_menu::open_menu(&mut v, &feed);
@@ -1426,10 +1399,10 @@ fn control(
         if keys.just_pressed(KeyM) {
             panel::toggle_overview(&mut v, &feed, &mut watch);
         }
-        if !was_embodied && keys.just_pressed(Backspace) {
+        if keys.just_pressed(Backspace) {
             step_history(&mut v, &feed, &mut watch);
         }
-        if !was_embodied && escape {
+        if escape {
             // Escape first lets go of whatever is being followed or
             // inspected; with nothing to let go of, it opens the quick menu.
             let busy = watch.auto
@@ -1467,9 +1440,6 @@ fn control(
         if drag && !orbit {
             pan -= Vec3::new(motion.delta.x, 0., motion.delta.y / v.camera_tilt().sin()) / 800.;
         }
-        if v.embodiment.is_some() {
-            pan = Vec3::ZERO;
-        }
         // Orbit changes the angle around a moving subject. Only a pan
         // chooses a different point on the island.
         if pan != Vec3::ZERO {
@@ -1481,29 +1451,18 @@ fn control(
     }
     if wheel != 0. {
         watch.keep_shot_zoom();
-        v.zoom = if v.embodiment.is_some() {
-            (v.zoom * wheel_factor(wheel)).clamp(2.5, 16.)
-        } else if watch.subtitle().is_some() {
+        v.zoom = if watch.subtitle().is_some() {
             (v.zoom * wheel_factor(wheel)).clamp(2.5, 45_000.)
         } else {
             wheel_span(v.zoom, wheel)
         };
         // A film shot sits low. Pulling back from one climbs as it goes, so
         // a wide view never ends up grazing the ground from far away.
-        if v.embodiment.is_none() {
-            let wide = ((v.zoom / 12.).ln() / (90f32 / 12.).ln()).clamp(0., 1.);
-            v.tilt = v.tilt.max(0.15 + 0.47 * wide);
-        }
+        let wide = ((v.zoom / 12.).ln() / (90f32 / 12.).ln()).clamp(0., 1.);
+        v.tilt = v.tilt.max(0.15 + 0.47 * wide);
     }
     let alpha = 1. - (-12. * dt).exp();
     watch.direct(real.elapsed_secs_f64(), &feed, &mut v);
-    let anchor = v
-        .embodiment
-        .as_ref()
-        .and_then(|active| active.subject.anchor(&feed));
-    if let Some(anchor) = anchor {
-        v.aim = anchor;
-    }
     let mut span = v.zoom;
     if v.follow {
         if let Some(id) = v.ferry {
@@ -1534,8 +1493,7 @@ fn control(
     if let Some(i) = v.sequence_resident {
         v.aim = location(&feed, i);
         v.focus = v.aim;
-    } else if anchor.is_some()
-        || jump
+    } else if jump
         || v.follow && (v.ferry.is_some() || feed.fleet.passenger(v.selected).is_some())
     {
         v.focus = v.aim;
@@ -1569,7 +1527,7 @@ fn control(
         *camera = pose.transform();
         return;
     }
-    let tracking = v.follow || watch.auto || anchor.is_some() || v.sequence_resident.is_some();
+    let tracking = v.follow || watch.auto || v.sequence_resident.is_some();
     *camera = v.place_overhead(&mut proj, tracking, dt, free_camera::floor(&feed));
 }
 

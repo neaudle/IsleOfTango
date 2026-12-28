@@ -16,12 +16,6 @@ pub(crate) fn framed_room(
     if !view.cut {
         return None;
     }
-    if let Some(active) = &view.embodiment {
-        return match active.subject {
-            crate::spirit::Subject::Resident(id) => poses.get(id).map(|pose| pose.room),
-            _ => None,
-        };
-    }
     let Some(room) = view.story_room else {
         if view.peek_ferry.is_some() {
             return None;

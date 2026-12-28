@@ -110,7 +110,7 @@ fn time_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obser
 }
 
 fn travel_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let can_go_back = v.embodiment.is_some() || !v.navigation.is_empty();
+    let can_go_back = !v.navigation.is_empty();
     if icons::rail_button(ui, Some(Icon::Back), None, "Back", "Previous view or panel (Backspace)", false, can_go_back, None).clicked() {
         crate::navigation::back(v, feed, watch);
     }
@@ -178,16 +178,14 @@ fn bot_control(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observe
 }
 
 fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_camera::Flight) {
-    if v.embodiment.is_none() {
-        let flying = flight.active();
-        let hint = if flying {
-            "Return to the previous view (C)"
-        } else {
-            "Fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
-        };
-        if icons::rail(ui, Icon::Camera, "Free camera", hint, flying).clicked() {
-            flight.request = Some(!flying);
-        }
+    let flying = flight.active();
+    let hint = if flying {
+        "Return to the previous view (C)"
+    } else {
+        "Fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
+    };
+    if icons::rail(ui, Icon::Camera, "Free camera", hint, flying).clicked() {
+        flight.request = Some(!flying);
     }
     for (flag, icon, name, hint) in [
         (&mut v.roofs, Icon::Roof, "Roofs", "Show roofs except on the open building"),
@@ -229,10 +227,6 @@ pub(super) fn bar(
         camera_controls(ui, v, flight);
         let r = icons::rail(ui, Icon::Eye, "View", "Destinations, display settings, and controls", false);
         menu_beside(&r).show(|ui| view_menu(ui, v, feed, watch, arrivals));
-        if v.embodiment.is_some() {
-            gap(ui);
-            crate::spirit::toolbar(ui, v, feed, watch);
-        }
     });
 }
 

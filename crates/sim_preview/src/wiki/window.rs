@@ -458,7 +458,6 @@ pub(super) fn show(ctx: &egui::Context, v: &mut View, feed: &Feed, watch: &mut W
                 watch.stop_tour(v);
             }
             v.release_follow();
-            v.embodiment = None;
             v.aim = at;
             v.focus = at;
             v.zoom = (reach * 2.2).clamp(150., 700.);

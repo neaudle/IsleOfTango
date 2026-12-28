@@ -462,7 +462,7 @@ impl Choices {
                             }
                             if self.generator && ui.key("Inspect generator").clicked() {
                                 destination = Some(Destination::Inspect(
-                                    crate::spirit::Subject::Generator.inspector(feed),
+                                    crate::power::target(feed),
                                 ));
                             }
                             if let Some(j) = self.room {

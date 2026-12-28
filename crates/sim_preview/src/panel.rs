@@ -401,7 +401,6 @@ pub(crate) fn select(v: &mut View, feed: &Feed, i: usize) {
 }
 
 pub(crate) fn select_resident(v: &mut View, feed: &Feed, i: usize) {
-    v.embodiment = None;
     v.ferry = None;
     v.room = None;
     v.peek = None;
@@ -1278,7 +1277,6 @@ fn spoken_cues(
 pub(crate) const JUMP_DISTANCE: f32 = 1800.;
 
 pub(crate) fn focus(v: &mut View, p: Vec3, z: f32) {
-    v.embodiment = None;
     v.follow = false;
     v.aim = p;
     v.zoom = z;
@@ -2370,7 +2368,7 @@ pub fn panel(
                     });
             });
     }
-    if flight.active() && v.embodiment.is_none() {
+    if flight.active() {
         free_camera_hint(ctx, &feed, &mut flight);
     }
     if v.quiet_ui && (watch.auto || v.follow) && !flight.active() {
@@ -3224,7 +3222,7 @@ pub fn panel(
     // A hover probe must never initiate navigation.
     let hit = hit.filter(|_| click.is_some());
     let generator_hit = (generator && hit.is_none() && click.is_some())
-        .then(|| crate::spirit::Subject::Generator.inspector(&feed));
+        .then(|| crate::power::target(&feed));
     let target = if let Some(generator) = generator_hit {
         Some(navigation::Destination::Inspect(generator))
     } else if let Some(room) = outage_hit {
@@ -3546,14 +3544,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         let last = crate::chronicle::clock(favor.last_minute);
         let count = if favor.runs == 1 { "once".into() } else { format!("{} times", favor.runs) };
         ui.colored_label(GOLD, format!("You brought salt to {place} for {} {count} · Last on {last}", p.name));
-    }
-    let resident = crate::spirit::Subject::Resident(i);
-    crate::spirit::entry(ui, v, feed, watch, resident);
-    if v.embodiment.as_ref().is_some_and(|active| active.subject == resident)
-        && let Some(room) = resident.room(feed)
-        && ui.link(&d.rooms[room].name).clicked()
-    {
-        crate::spirit::related(v, feed, watch, finder::Target::Place(room));
     }
     if p.is_active() {
         ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));

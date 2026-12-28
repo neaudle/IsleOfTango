@@ -171,7 +171,7 @@ impl Chronicle {
         };
         let mut go = None;
         self.programme.refresh(feed);
-        let available = !v.rover.active && v.embodiment.is_none();
+        let available = !v.rover.active;
         let empty = Filmed::new();
         if self.trail.can_go_back() {
             self.trail.bar(ui, title);

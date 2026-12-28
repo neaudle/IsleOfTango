@@ -16,7 +16,6 @@ pub(crate) enum Icon {
     Forward,
     Find,
     Map,
-    Spirit,
     Lamp,
     Bot,
     Book,
@@ -319,13 +318,6 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             line(&[(0.04, 0.68), (0.28, 0.5), (0.4, 0.16), (0.5, 0.27), (0.6, 0.16), (0.74, 0.5), (0.96, 0.68)]),
             line(&[(0.04, 0.9), (0.2, 0.83), (0.36, 0.9), (0.52, 0.83), (0.68, 0.9), (0.84, 0.83), (0.96, 0.9)]),
         ],
-        // The machine spirit: a four-pointed spark.
-        Icon::Spirit => vec![
-            fill(&[(0.5, 0.0), (0.63, 0.37), (0.5, 0.5), (0.37, 0.37)]),
-            fill(&[(1.0, 0.5), (0.63, 0.63), (0.5, 0.5), (0.63, 0.37)]),
-            fill(&[(0.5, 1.0), (0.37, 0.63), (0.5, 0.5), (0.63, 0.63)]),
-            fill(&[(0.0, 0.5), (0.37, 0.37), (0.5, 0.5), (0.37, 0.63)]),
-        ],
         // A stone oil lamp, the light stories are told by.
         Icon::Lamp => vec![
             fill(&[(0.5, 0.02), (0.66, 0.32), (0.5, 0.5), (0.34, 0.32)]),
@@ -419,10 +411,10 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 28] = [
+    const ALL: [Icon; 27] = [
         Icon::Bot,
         Icon::Pause, Icon::Play, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
-        Icon::Map, Icon::Spirit, Icon::Lamp, Icon::Book, Icon::Camera, Icon::Roof,
+        Icon::Map, Icon::Lamp, Icon::Book, Icon::Camera, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
         Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Die, Icon::Grid, Icon::Ball, Icon::Runner,
     ];

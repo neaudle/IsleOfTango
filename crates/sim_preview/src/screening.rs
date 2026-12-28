@@ -636,7 +636,7 @@ impl Screening {
     /// player is at the wheel.
     pub(crate) fn start(&mut self, told: Told, feed: &mut Feed, v: &mut View, watch: &mut Watch, now: f64) -> bool {
         let requested = v.screen_subject.take();
-        if v.rover.active || v.embodiment.is_some() {
+        if v.rover.active {
             return false;
         }
         if let Some(old) = &self.0 {

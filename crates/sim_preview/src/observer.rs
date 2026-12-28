@@ -126,7 +126,6 @@ impl Watch {
 
     pub(crate) fn play_stories(&mut self, view: &mut View, feed: &Feed) {
         navigation::jump(view, self, |v, w| {
-            v.embodiment = None;
             v.cut = true;
             v.quiet_ui = true;
             v.ferry = None;
@@ -152,7 +151,6 @@ impl Watch {
             w.stop_tour(v);
             w.chronicle.open = false;
             v.follow = false;
-            v.embodiment = None;
             v.room = None;
             v.ferry = None;
             v.peek = None;
@@ -213,7 +211,7 @@ impl Watch {
             return false;
         }
         let on_air = self.auto.then(|| self.director.noticing(f)).flatten();
-        let followed = (!self.auto && view.follow && view.embodiment.is_none())
+        let followed = (!self.auto && view.follow)
             .then(|| habit::about(f, view.selected))
             .flatten();
         let Some(m) = on_air.or(followed).cloned() else {
@@ -458,7 +456,6 @@ impl Watch {
         // follow, keeps that person in sight.
         let filmed = self.director.filmed().filter(|_| self.auto && view.quiet_ui);
         let followed = (view.follow
-            && view.embodiment.is_none()
             && view.ferry.is_none()
             && !view.atlas
             && view.selected < feed.view.poses.len()
@@ -475,7 +472,6 @@ impl Watch {
         // Text focus gates shortcuts. Typing over a shot must not tear down
         // its dialogue, cutaway or reading clock.
         let blocked = view.follow
-            || view.embodiment.is_some()
             || view.room.is_some()
             || view.atlas
             || view.finder.open

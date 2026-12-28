@@ -292,7 +292,7 @@ pub(super) fn show(ctx: &egui::Context, feed: &Feed, v: &View, project: impl Fn(
     if v.quiet_ui {
         return;
     }
-    if !v.quiet_ui && v.span < 125. && v.embodiment.is_none() && feed.view.field_game.is_none()
+    if !v.quiet_ui && v.span < 125. && feed.view.field_game.is_none()
         && let Some(tape) = &feed.view.last_match
         && let Some(pos) = project(
             crate::field_game::pitch(&feed.data, tape.minutes[0].room) + Vec3::new(0., 2., -12.),

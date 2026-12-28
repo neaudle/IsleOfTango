@@ -98,19 +98,17 @@ pub(super) fn menu(
                 if ui.add(big("Resume (Esc)")).clicked() {
                     close = true;
                 }
-                if v.embodiment.is_none() {
-                    let flying = flight.active();
-                    if ui
-                        .add(big(if flying {
-                            "Switch to the overhead map (C)"
-                        } else {
-                            "Switch to the free camera (C)"
-                        }))
-                        .clicked()
-                    {
-                        flight.request = Some(!flying);
-                        close = true;
-                    }
+                let flying = flight.active();
+                if ui
+                    .add(big(if flying {
+                        "Switch to the overhead map (C)"
+                    } else {
+                        "Switch to the free camera (C)"
+                    }))
+                    .clicked()
+                {
+                    flight.request = Some(!flying);
+                    close = true;
                 }
                 if ui
                     .add(big(if state.controls { "Hide controls" } else { "Controls" }))

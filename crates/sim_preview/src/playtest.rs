@@ -81,8 +81,6 @@ pub const COMMANDS: &[&str] = &[
     "routines",
     "find",
     "inspect",
-    "embody",
-    "leave-embodiment",
     "locate",
     "visit-town",
     "follow",
@@ -231,10 +229,6 @@ pub enum Command {
     Inspect {
         target: String,
     },
-    Embody {
-        target: String,
-    },
-    LeaveEmbodiment,
     VisitTown {
         town: String,
     },
@@ -395,7 +389,6 @@ fn check(command: &Command) -> Result<(), String> {
     match command {
         Command::Find { query: t }
         | Command::Inspect { target: t }
-        | Command::Embody { target: t }
         | Command::VisitTown { town: t }
         | Command::Locate { target: t }
         | Command::Follow { target: t }
@@ -616,8 +609,6 @@ fn name(command: &Command) -> &'static str {
         Command::Routines => "routines",
         Command::Find { .. } => "find",
         Command::Inspect { .. } => "inspect",
-        Command::Embody { .. } => "embody",
-        Command::LeaveEmbodiment => "leave-embodiment",
         Command::VisitTown { .. } => "visit-town",
         Command::Locate { .. } => "locate",
         Command::Follow { .. } => "follow",
@@ -820,7 +811,7 @@ fn state(
         u32::MAX => json!("max"),
         n => json!(n),
     };
-    let camera = match (staged, link.flying.filter(|_| v.embodiment.is_none())) {
+    let camera = match (staged, link.flying) {
         (None, Some(pose)) => {
             let mut replay = vec![
                 feed.seed.to_string(),
@@ -863,10 +854,6 @@ fn state(
         "view": format!("view:{}", link.view),
         "camera": camera,
         "following": v.follow.then(|| format!("resident:{}", v.selected)),
-        "embodied": v.embodiment.as_ref().map(|active| match active.subject {
-            crate::spirit::Subject::Resident(id) => format!("resident:{id}"),
-            crate::spirit::Subject::Generator => "generator".to_owned(),
-        }),
         "selected": resident_brief(feed, v.selected),
         "room": v.room.map(|r| json!({"id": format!("place:{r}"), "name": feed.data.rooms[r].name})),
         "panels": {
@@ -1198,31 +1185,6 @@ fn run(
             let t = resolve(feed, target)?;
             navigation::go(v, feed, watch, Destination::Inspect(t), Source::Scene);
             Ok(json!({"target": target_id(t)}))
-        }
-        Command::Embody { target } => {
-            use crate::spirit::Subject;
-            if staged.is_some() {
-                return Err("Return to the ordinary camera first".into());
-            }
-            let subject = if target == "generator" {
-                Subject::Generator
-            } else if let Target::Resident(id) = resolve(feed, target)? {
-                Subject::Resident(id)
-            } else {
-                return Err("Choose the generator or a resident".into());
-            };
-            if !navigation::embody(v, feed, watch, subject) {
-                return Err(
-                    "Leave the current perspective or choose a subject on the island".into(),
-                );
-            }
-            Ok(json!({"target": target_id(subject.inspector(feed))}))
-        }
-        Command::LeaveEmbodiment => {
-            if !navigation::leave(v, feed, watch) {
-                return Err("There is no embodiment to leave".into());
-            }
-            Ok(Value::Null)
         }
         Command::VisitTown { town } => {
             if !v.atlas || staged.is_some() || flight.active() {

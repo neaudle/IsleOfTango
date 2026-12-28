@@ -23,7 +23,7 @@ fn grid_status(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observe
                 ui.horizontal_wrapped(|ui| {
                     ui.label(source);
                     if ui.link(&person.name).clicked() {
-                        crate::spirit::related(v, feed, watch, finder::Target::Resident(i));
+                        navigation::go(v, feed, watch, navigation::Destination::Inspect(finder::Target::Resident(i)), navigation::Source::Scene);
                     }
                     ui.weak(crate::chronicle::clock(at));
                 });
@@ -42,12 +42,6 @@ pub(super) fn show(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
     observer::watchlist::pin_button(ui, watch, finder::Target::Place(j));
     if r.key == sim_core::power::SITE {
         grid_status(ui, v, feed, watch);
-        crate::spirit::entry(ui, v, feed, watch, crate::spirit::Subject::Generator);
-        if v.embodiment.as_ref().is_some_and(|active| active.subject == crate::spirit::Subject::Generator) {
-            crate::spirit::generator(ui, v, feed, watch);
-            feeder_record(ui, v, feed, watch, j);
-            return;
-        }
     }
     if let Some((hall, annexes)) = room_cutaway::divided_home(d, j) {
         ui.horizontal_wrapped(|ui| {

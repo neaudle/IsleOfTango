@@ -9,7 +9,7 @@ use crate::{
     panel,
 };
 use bevy::prelude::Vec3;
-use std::{collections::VecDeque, sync::Arc};
+use std::collections::VecDeque;
 
 const LIMIT: usize = 16;
 
@@ -36,7 +36,6 @@ pub(crate) struct Stop {
     quiet_ui: bool,
     finder: Finder,
     panels: Option<PanelContext>,
-    embodiment: Option<Embodiment>,
 }
 
 impl Stop {
@@ -63,7 +62,6 @@ impl Stop {
             quiet_ui: v.quiet_ui,
             finder: v.finder.clone(),
             panels: None,
-            embodiment: v.embodiment.clone(),
         }
     }
 
@@ -96,80 +94,6 @@ impl Stop {
         v.cut = self.cut;
         v.quiet_ui = self.quiet_ui;
         v.finder = self.finder;
-        v.embodiment = self.embodiment;
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Embodiment {
-    pub subject: crate::spirit::Subject,
-    // Keep the entry view even if an extended visit fills Back's bounded history.
-    origin: Arc<Stop>,
-}
-
-pub(crate) fn embody(
-    v: &mut View,
-    feed: &Feed,
-    watch: &mut Watch,
-    subject: crate::spirit::Subject,
-) -> bool {
-    if v.embodiment.is_some() {
-        return false;
-    }
-    let Some(at) = subject.anchor(feed) else {
-        return false;
-    };
-    v.forward.clear();
-    let origin = snapshot(v, watch);
-    watch.stop_tour(v);
-    v.fridge = None;
-    v.embodiment = Some(Embodiment {
-        subject,
-        origin: Arc::new(origin),
-    });
-    v.follow = false;
-    v.room = None;
-    v.ferry = None;
-    v.atlas = false;
-    v.finder.open = false;
-    v.quiet_ui = false;
-    v.show_upper = true;
-    v.cut = true;
-    v.aim = at;
-    v.focus = at;
-    (v.yaw, v.tilt, v.zoom) = subject.opening(feed);
-    v.span = v.zoom;
-    inspect_target(v, feed, subject.inspector(feed));
-    true
-}
-
-pub(crate) fn leave(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
-    let Some(embodiment) = v.embodiment.take() else {
-        return false;
-    };
-    v.forward.clear();
-    v.navigation.retain(|stop| {
-        stop.embodiment
-            .as_ref()
-            .is_none_or(|prior| !Arc::ptr_eq(&prior.origin, &embodiment.origin))
-    });
-    restore((*embodiment.origin).clone(), v, feed, watch);
-    true
-}
-
-fn relinquish_if_reframed(v: &mut View, before: &Stop) {
-    if before.embodiment.is_some()
-        && (v.aim != before.aim
-            || v.focus != before.focus
-            || v.zoom != before.zoom
-            || v.yaw != before.yaw
-            || v.tilt != before.tilt
-            || v.room != before.room
-            || v.follow != before.follow
-            || v.ferry != before.ferry
-            || v.atlas != before.atlas)
-    {
-        v.embodiment = None;
     }
 }
 
@@ -378,7 +302,7 @@ pub(crate) fn inspect_target(v: &mut View, feed: &Feed, target: Target) {
     v.peek_ferry = None;
     v.inspect = true;
     if let Target::Resident(id) = target {
-        if !v.follow && v.embodiment.is_none() {
+        if !v.follow {
             v.selected = id;
         }
         let _ = feed.input.try_send(Cmd::Select(id));
@@ -428,7 +352,6 @@ fn show(v: &mut View, feed: &Feed, watch: &mut Watch, target: Destination) {
 pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View, &mut Watch)) {
     let before = snapshot(v, watch);
     apply(v, watch);
-    relinquish_if_reframed(v, &before);
     if before != snapshot(v, watch) {
         v.forward.clear();
         push(&mut v.navigation, before);
@@ -439,7 +362,6 @@ pub(crate) fn jump(v: &mut View, watch: &mut Watch, apply: impl FnOnce(&mut View
 pub(crate) fn change_camera(v: &mut View, apply: impl FnOnce(&mut View)) {
     let before = Stop::read(v);
     apply(v);
-    relinquish_if_reframed(v, &before);
     if before != Stop::read(v) {
         v.forward.clear();
         push(&mut v.navigation, before);
@@ -471,21 +393,6 @@ fn push(stops: &mut VecDeque<Stop>, stop: Stop) {
 }
 
 pub(crate) fn back(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
-    if let Some(active) = &v.embodiment
-        && !v
-            .navigation
-            .back()
-            .and_then(|stop| stop.embodiment.as_ref())
-            .is_some_and(|prior| Arc::ptr_eq(&prior.origin, &active.origin))
-    {
-        // Entry has a dedicated origin outside the bounded history. At
-        // this boundary there are no more stops within the visit to undo.
-        let origin = (*active.origin).clone();
-        let current = snapshot(v, watch);
-        push(&mut v.forward, current);
-        restore(origin, v, feed, watch);
-        return true;
-    }
     let Some(stop) = v.navigation.pop_back() else {
         return false;
     };
@@ -502,22 +409,13 @@ fn snapshot(v: &View, watch: &Watch) -> Stop {
 }
 
 pub(crate) fn forward(v: &mut View, feed: &Feed, watch: &mut Watch) -> bool {
-    while let Some(stop) = v.forward.pop_back() {
-        if let Some(active) = &stop.embodiment
-            && active.subject.anchor(feed).is_none()
-        {
-            continue;
-        }
-        // Re-entering a visit already carries its origin. Pushing it
-        // again would leave a duplicate stop after exiting the visit.
-        if stop.embodiment.is_none() || v.embodiment.is_some() {
-            let current = snapshot(v, watch);
-            push(&mut v.navigation, current);
-        }
-        restore(stop, v, feed, watch);
-        return true;
-    }
-    false
+    let Some(stop) = v.forward.pop_back() else {
+        return false;
+    };
+    let current = snapshot(v, watch);
+    push(&mut v.navigation, current);
+    restore(stop, v, feed, watch);
+    true
 }
 
 fn restore(mut stop: Stop, v: &mut View, feed: &Feed, watch: &mut Watch) {
@@ -530,12 +428,6 @@ fn restore(mut stop: Stop, v: &mut View, feed: &Feed, watch: &mut Watch) {
         feed.data.rooms.len(),
         |trip| feed.fleet.live.contains_key(&trip),
     );
-    if let Some(active) = &v.embodiment
-        && active.subject.anchor(feed).is_none()
-    {
-        leave(v, feed, watch);
-        return;
-    }
     watch.auto = false; // do not immediately replace the requested view with a News cut
     if !feed.view.poses.is_empty() {
         let id = v
@@ -659,29 +551,5 @@ mod tests {
         assert!(back(&mut v, &feed, &mut watch));
         change_camera(&mut v, |v| v.zoom += 1.);
         assert!(!forward(&mut v, &feed, &mut watch));
-    }
-
-    #[test]
-    fn revisiting_a_spirit_keeps_one_origin() {
-        let (mut v, feed, mut watch) = scene();
-        let origin = snapshot(&v, &watch);
-        assert!(embody(
-            &mut v,
-            &feed,
-            &mut watch,
-            crate::spirit::Subject::Generator
-        ));
-        let visit = snapshot(&v, &watch);
-        change_camera(&mut v, |v| v.inspect = false);
-        assert!(back(&mut v, &feed, &mut watch));
-        assert!(back(&mut v, &feed, &mut watch));
-        assert_eq!(snapshot(&v, &watch), origin);
-        assert!(forward(&mut v, &feed, &mut watch));
-        assert_eq!(snapshot(&v, &watch), visit);
-        assert!(forward(&mut v, &feed, &mut watch));
-        assert!(!v.inspect);
-        assert!(leave(&mut v, &feed, &mut watch));
-        assert_eq!(snapshot(&v, &watch), origin);
-        assert!(!back(&mut v, &feed, &mut watch));
     }
 }

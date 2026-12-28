@@ -72,7 +72,7 @@ pub(crate) fn room_label(feed: &Feed, room: usize, state: ServiceState) -> &'sta
     }
 }
 
-pub(crate) const HOUSING_HEIGHT: f32 = 2.2;
+const HOUSING_HEIGHT: f32 = 2.2;
 const HOUSING_SIZE: Vec3 = Vec3::new(7., 3.4, 4.2);
 
 pub(crate) fn housing_distance(feed: &Feed, ray: Ray3d) -> Option<f32> {
@@ -81,6 +81,12 @@ pub(crate) fn housing_distance(feed: &Feed, ray: Ray3d) -> Option<f32> {
         RayCast3d::from_ray(ray, 180.)
             .aabb_intersection_at(&housing)
     })
+}
+
+pub fn target(feed: &Feed) -> crate::finder::Target {
+    let yard = feed.data.rooms.iter().position(|room| room.key == SITE)
+        .expect("a generator has a relay yard");
+    crate::finder::Target::Place(yard)
 }
 
 pub fn plant(feed: &Feed) -> Option<Vec3> {
