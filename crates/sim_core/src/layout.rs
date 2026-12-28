@@ -40,6 +40,7 @@ struct Owners {
     meals: Vec<Id>,
     homes: BTreeMap<Id, Vec<Id>>,
     bags: Vec<Vec<Id>>,
+    cabinets: BTreeMap<Id, Vec<Id>>,
     pockets: BTreeMap<Id, Vec<Id>>,
     coats: BTreeMap<u32, Id>,
 }
@@ -60,6 +61,9 @@ impl Content {
         for (k, c) in self.containers.iter().enumerate() {
             if let Some(i) = c.owner.filter(|&i| i < o.bags.len() && matches!(c.category.as_str(), "bag" | "backpack")) {
                 o.bags[i].push(k);
+            }
+            if let Some(room) = c.room.filter(|_| c.category == "storage") {
+                o.cabinets.entry(room).or_default().push(k);
             }
             match c.pocket {
                 Some(crate::pockets::PocketMount::Coat(serial)) => {
@@ -122,6 +126,16 @@ impl Content {
         match self.owners() {
             Some(o) => o.homes.get(&home).map_or(0, Vec::len),
             None => self.household(home).len(),
+        }
+    }
+
+    /// Fixed storage in content order, including during setup before indexing.
+    pub(super) fn cabinets_in(&self, room: Id) -> Vec<Id> {
+        match self.owners() {
+            Some(o) => o.cabinets.get(&room).cloned().unwrap_or_default(),
+            None => self.containers.iter().enumerate()
+                .filter_map(|(id, c)| (c.room == Some(room) && c.category == "storage").then_some(id))
+                .collect(),
         }
     }
 
