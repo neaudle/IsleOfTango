@@ -247,8 +247,59 @@ impl Air {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DriveMode {
+    #[default]
+    Normal,
+    Crawl,
+    Boost,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Drive {
+    pub mode: DriveMode,
+    // Shared drive electronics, degrees above a nominal 20 C.
+    rise: f32,
+}
+
+impl Drive {
+    pub fn cycle(&mut self) {
+        self.mode = match self.mode {
+            DriveMode::Normal => DriveMode::Crawl,
+            DriveMode::Crawl => DriveMode::Boost,
+            DriveMode::Boost => DriveMode::Normal,
+        };
+    }
+
+    pub fn temperature(self) -> f32 {
+        20.0 + self.rise
+    }
+
+    pub fn limited(self) -> bool {
+        self.temperature() > 80.0
+    }
+
+    fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
+        // Crawl regulates wheel speed in either direction. Keep braking
+        // available during thermal cutback and when switching at speed.
+        let demand = match self.mode {
+            DriveMode::Normal => throttle - relative_speed,
+            DriveMode::Crawl => (throttle - 13.0 * relative_speed).clamp(-0.65, 0.65),
+            DriveMode::Boost => 1.55 * (throttle - relative_speed),
+        };
+        if demand * relative_speed < 0.0 {
+            return demand.clamp(-1.0, 1.0);
+        }
+        let peak = if self.mode == DriveMode::Boost { 1.55 } else { 1.0 };
+        let hot = ((self.rise - 60.0) / 20.0).clamp(0.0, 1.0);
+        let limit = peak + (0.35 - peak) * hot;
+        demand.clamp(-limit, limit)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Rover {
+    pub drive: Drive,
     braking: bool,
     pub tyres: Tyres,
     pub glass: crate::glass::Glass,
@@ -285,6 +336,8 @@ pub struct Rover {
 #[derive(Serialize, Deserialize)]
 pub struct RoverSave {
     #[serde(default)]
+    pub drive: Drive,
+    #[serde(default)]
     pub tyres: Tyres,
     #[serde(default)]
     pub glass: crate::glass::Glass,
@@ -305,6 +358,7 @@ impl Rover {
         let rot = Quat::from_rotation_arc(Vec3::Y, n) * Quat::from_rotation_y(-heading);
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
+            drive: Drive::default(),
             tyres: Tyres::default(),
             glass: Default::default(),
             head_override: None,
@@ -376,6 +430,7 @@ impl Rover {
             rot: self.rot.to_array(),
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
+            drive: self.drive,
             tyres: self.tyres,
             glass: self.glass.clone(),
             head_override: self.head_override,
@@ -391,6 +446,7 @@ impl Rover {
         self.rot = Quat::from_array(s.rot).normalize();
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
+        self.drive = s.drive;
         self.tyres = s.tyres;
         self.glass = s.glass.clone();
         self.head_override = s.head_override;
@@ -448,6 +504,7 @@ impl Rover {
         let mut torque = self.twist;
         self.push = Vec3::ZERO;
         self.twist = Vec3::ZERO;
+        let mut losses = 0.0;
         let mut power_w = 9.0 * power + self.tyres.step(dt, live && self.battery_wh > 0.0);
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
@@ -491,13 +548,17 @@ impl Rover {
                 }
                 let rel = spin / spec.free_speed;
                 let t = if self.throttle.abs() > 0.02 {
-                    spec.stall_torque * (self.throttle - rel)
+                    spec.stall_torque * self.drive.torque(self.throttle, rel)
                 } else {
                     -spec.drag_brake * spec.stall_torque * (spin / 5.0).clamp(-1.0, 1.0)
                 };
-                t.clamp(-spec.stall_torque, spec.stall_torque) * power
+                t * power
             };
             let drive = motor(w.spin);
+            // Current follows torque. Even stalled hubs draw power.
+            if (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
+                losses += 42.0 * (drive / spec.stall_torque).powi(2);
+            }
             power_w += if drive * w.spin > 0.0 { drive * w.spin / 0.8 } else { drive * w.spin * 0.3 };
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
@@ -567,6 +628,8 @@ impl Rover {
             self.wheels[i] = w;
         }
 
+        power_w += losses;
+        self.drive.rise += dt * (losses / 28.0 - self.drive.rise * (0.032 + 0.008 * speed.abs()));
         power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.

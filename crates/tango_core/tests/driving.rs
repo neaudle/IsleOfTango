@@ -373,3 +373,39 @@ fn wheelspin_marks_the_camera_until_the_blade_passes() {
         assert!(g.rover.glass.spots.is_empty());
     }
 }
+
+#[test]
+fn crawl_parks_within_a_wheel_radius_of_release() {
+    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+    game.rover.drive.cycle();
+    for sign in [1.0, -1.0] {
+        let start = game.rover.pos;
+        run(&mut game, Controls { throttle: sign, ..GO }, 1.0);
+        let release = game.rover.pos;
+        assert!((0.4..0.65).contains(&((start.z - release.z) * sign)));
+        run(&mut game, IDLE, 1.0);
+        assert!(release.distance(game.rover.pos) < game.rover.spec.wheel_radius);
+    }
+}
+
+#[test]
+fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
+    let mut game = bench(Surface::Asphalt, 0.0, -0.43);
+    let mut normal = bench(Surface::Asphalt, 0.0, -0.43);
+    game.rover.drive.cycle();
+    game.rover.drive.cycle();
+    run(&mut normal, GO, 5.0);
+    run(&mut game, GO, 5.0);
+    assert!(game.rover.pos.y > normal.rover.pos.y + 1.5);
+    assert!(game.rover.battery_wh < normal.rover.battery_wh);
+    run(&mut game, GO, 25.0);
+    let hot = game.rover.drive;
+    assert!(hot.limited());
+    let save = game.save();
+    game.rover.drive.cycle();
+    game.load(&save).unwrap();
+    assert_eq!(game.rover.drive.mode, hot.mode);
+    assert_eq!(game.rover.drive.temperature(), hot.temperature());
+    run(&mut game, IDLE, 12.0);
+    assert!(!game.rover.drive.limited());
+}

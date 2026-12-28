@@ -279,6 +279,12 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             if let Some(word) = sky.word() {
                 ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(sky.visibility()))).font(mono(13.0)).color(DIM));
             }
+            let drive = rover.drive;
+            let temp = drive.temperature();
+            let mode = format!("{:?}", drive.mode).to_uppercase();
+            let status = if drive.limited() { "LIMIT" } else { "DRIVE" };
+            ui.label(RichText::new(format!("[Y] {mode:<6} {status} {temp:>2.0}°C"))
+                .font(mono(13.0)).color(if temp >= 65.0 { AMBER } else { GLOW }));
             let tyres = rover.tyres;
             let mode = if tyres.soft { "TYRES SOFT" } else { "TYRES ROAD" };
             let changing = tyres.pressure() != tyres.target();
@@ -673,6 +679,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
                 ("SPACE", "handbrake"),
+                ("Y", "drive / crawl / boost"),
                 ("B", "tyres: road / soft ground"),
                 ("mouse", "swing and lift the arm"),
                 ("Q", "pointer assist / manual crane"),

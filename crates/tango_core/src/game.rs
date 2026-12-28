@@ -783,10 +783,12 @@ impl Game {
         self.arm.open();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
+        let drive = self.rover.drive;
         let tyres = self.rover.tyres;
         let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        self.rover.drive.mode = drive.mode; // Cooled during the tow.
         self.rover.tyres = tyres;
         self.rover.glass = glass;
         self.rover.head_override = head_override;
@@ -800,10 +802,12 @@ impl Game {
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
         let battery = self.rover.battery_wh;
+        let drive = self.rover.drive;
         let tyres = self.rover.tyres;
         let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
+        self.rover.drive = drive;
         self.rover.tyres = tyres;
         self.rover.glass = glass;
         self.rover.head_override = head_override;

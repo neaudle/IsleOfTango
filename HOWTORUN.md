@@ -21,6 +21,7 @@ Add `--offline` on machines that build from vendored crates.
 | A / D, Left / Right | steer |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |
+| Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
 | Q | switch between manual crane and pointer assist |
 | Mouse | swing and lift the arm, or point in assist |
@@ -104,6 +105,14 @@ The four tyres beside the speedometer steer with the rover. More green bars
 mean more weight on that wheel. Amber bars show a skid, an empty amber
 outline means the wheel is off the ground. Watch for GRIP as you ease off.
 The surface readout shows up to two materials when you straddle a verge.
+
+Press Y once from Normal to creep at about 2 km/h on level ground, forward
+or backward. Use Crawl to line up the claw. Press Y again for Boost when
+a climb needs more torque, then once more for Normal. Boost can spin the
+tyres and draw more current. Pushing against a wall costs charge even at
+a standstill. The drive temperature turns amber at 65°C. Above 80°C the
+panel reads LIMIT and the controller gradually cuts torque. Ease off or
+park to cool down. Changing modes keeps the heat.
 
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press
@@ -307,7 +316,7 @@ is being answered. A request is `{"action": ...}` with one of:
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
-`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `tyres`, `dial N` (N clicks of the
+`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
 screen dial, negative for back), `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and

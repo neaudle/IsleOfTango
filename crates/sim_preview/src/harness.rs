@@ -173,7 +173,7 @@ fn shoot(commands: &mut Commands, windowless: bool, path: PathBuf, name: String,
 
 fn state(play: &Play) -> Value {
     let r = &play.game.rover;
-    json!({
+    let mut state = json!({
         "position": [r.pos.x, r.pos.y, r.pos.z],
         "heading_deg": r.heading().to_degrees().rem_euclid(360.0),
         "speed_kmh": r.vel.length() * 3.6,
@@ -250,7 +250,9 @@ fn state(play: &Play) -> Value {
         })),
         "signposted": play.game.heard.iter().enumerate().filter(|(i, h)| **h && play.game.found[*i].is_none()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
-    })
+    });
+    state["drive"] = json!(r.drive);
+    state
 }
 
 fn summary(play: &Play, did: &str) -> String {
@@ -394,6 +396,11 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
         Some("lights") => {
             play.game.toggle_lights();
             Ok(("Headlights switched.".into(), 0.2))
+        }
+        Some("gear") => {
+            let drive = &mut play.game.rover.drive;
+            drive.cycle();
+            Ok((format!("Drive set to {:?}.", drive.mode), 0.2))
         }
         Some("tyres") => {
             let tyres = &mut play.game.rover.tyres;

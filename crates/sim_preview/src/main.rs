@@ -545,6 +545,9 @@ fn hands(
     if working && keys.just_pressed(KeyCode::KeyH) {
         play.game.toggle_lights();
     }
+    if working && keys.just_pressed(KeyCode::KeyY) {
+        play.game.rover.drive.cycle();
+    }
     if working && keys.just_pressed(KeyCode::KeyB) {
         play.game.rover.tyres.toggle();
     }
