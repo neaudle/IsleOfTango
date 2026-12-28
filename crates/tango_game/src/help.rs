@@ -28,6 +28,7 @@ Driving:
   Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)
 
 The arm:
+  Middle click           toggle claw view in chase camera
   Q                      toggle pointer assist / manual crane
   Mouse                  swing the arm left and right, raise and lower it
   R / F                  run the boom out / draw it in

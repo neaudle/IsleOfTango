@@ -28,6 +28,7 @@ Add `--offline` on machines that build from vendored crates.
 | B | switch tyre pressure between road and soft ground |
 | U | at a charging post: take the spanners down and change the rover's setup |
 | Q | switch between manual crane and pointer assist |
+| Middle click | toggle a close view of the claw in chase camera |
 | Mouse | swing and lift the arm, or point in assist |
 | R / F | run the boom out / in |
 | Z / X | turn the claw left / right in either arm mode |
@@ -54,6 +55,10 @@ Shift + M puts a north-up map in the corner while you drive. It shows
 Tick GPS on the planning map to see your rover on both maps and have
 the minimap follow it. GPS and the minimap start off each session.
 The minimap steps aside while you inspect something or aim in assist.
+
+In chase view, middle click to look down over the claw while parked.
+Middle click again or drive away to return to your driving angle.
+Each view remembers its own zoom and orbit.
 
 In chase view, hold Alt and drag to watch the wheels from the side or
 look behind while reversing. Keep Alt held to stay at that angle. Release
@@ -601,7 +606,7 @@ parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `relea
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
-`point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
+`point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`, `clawcam` (middle click),
 `glance DX DY [WHEEL]` (chase or mounted Alt drag in pixels, optional scroll steps),
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`. The last command saves and reloads in
 `MAILBOX/session/`, separate from your regular island.

@@ -43,11 +43,12 @@ enum Bit {
 use Bit::{Key, Word};
 
 impl Strip {
-    fn bits(self) -> &'static [Bit] {
+    fn bits(self, chase: bool) -> &'static [Bit] {
         match self {
             Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
             Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
             Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("R"), Key("F"), Word("BOOM"), Key("Z"), Key("X"), Word("TURN")],
+            Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
             Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
             Strip::Sign => &[Key("E"), Key("G"), Word("SHOW A SIGN")],
             Strip::Look => &[Key("I"), Word("LOOK CLOSER")],
@@ -200,21 +201,21 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
             }
             // Smoothed, so a strip slides in from the edge and settles.
             let ease = stuck * stuck * (3.0 - 2.0 * stuck);
-            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), strip, ease, k);
+            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), strip.bits(play.cam == crate::CamMode::Chase && play.assist.is_none()), ease, k);
             bottom -= (HEIGHT + GAP) * ease;
         }
     });
 }
 
 /// One strip, its right-hand end at `end`.
-fn draw(p: &egui::Painter, end: Pos2, strip: Strip, opacity: f32, k: usize) {
+fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], opacity: f32, k: usize) {
     let font = mono(13.0);
     let wide = |text: &str| p.layout_no_wrap(text.to_string(), font.clone(), EMBOSS).size().x;
-    let widths: Vec<f32> = strip.bits().iter().map(|b| match b {
+    let widths: Vec<f32> = bits.iter().map(|b| match b {
         Key(text) => wide(text) + 10.0,
         Word(text) => wide(text),
     }).collect();
-    let spaces: Vec<f32> = strip.bits().windows(2).map(|w| match w {
+    let spaces: Vec<f32> = bits.windows(2).map(|w| match w {
         [Key(_), Key(_)] => 3.0,
         [Key(_), Word(_)] => 6.0,
         _ => 14.0,
@@ -234,7 +235,7 @@ fn draw(p: &egui::Painter, end: Pos2, strip: Strip, opacity: f32, k: usize) {
     // The sheen along the top edge of pressed vinyl.
     p.hline(body.x_range().shrink(4.0), body.top() + 1.5, Stroke::new(1.0_f32, Color32::from_white_alpha((26.0 * opacity) as u8)));
     let mut x = body.left() + 10.0;
-    for (n, bit) in strip.bits().iter().enumerate() {
+    for (n, bit) in bits.iter().enumerate() {
         match bit {
             Key(text) => {
                 let cap = Rect::from_min_size(Pos2::new(x, end.y - 8.5), V2::new(widths[n], 17.0));

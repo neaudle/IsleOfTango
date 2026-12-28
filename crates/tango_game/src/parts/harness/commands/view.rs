@@ -13,6 +13,10 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "look" => look(play, cmd),
         "tv" => tv(play, cmd),
         "glance" | "damping" | "wipe" => glance(play, cmd),
+        "clawcam" if play.cam == CamMode::Chase && play.assist.is_none() => {
+            play.chase.close = !play.chase.close;
+            Ok(("Toggled claw view.".into(), 0.6))
+        }
         "cam" => cam(play, cmd),
         "watch" => watch(play, cmd),
         "dash" => {

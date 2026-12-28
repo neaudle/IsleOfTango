@@ -48,7 +48,7 @@ impl Handoff {
     // Start dragging from the angle actually on screen. Otherwise the camera
     // unwinds underneath the mouse as the automatic framing fades.
     fn take_over(&mut self, chase: &mut crate::chase::Chase) {
-        if chase.held && self.turn != 0.0 {
+        if chase.held && !chase.close && self.turn != 0.0 {
             chase.orbit.x = wrap(chase.orbit.x + self.turn);
             self.turn = 0.0;
         }
@@ -58,7 +58,7 @@ impl Handoff {
         use tango_core::people::Doing::*;
         let game = &play.game;
         let rover = &game.rover;
-        self.manual = play.chase.held || (self.manual && !moving);
+        self.manual = play.chase.close || play.chase.held || (self.manual && !moving);
         self.linger = (self.linger - dt).max(0.0);
         let forward = Vec3::new(heading.sin(), 0.0, -heading.cos());
         let right = forward.cross(Vec3::Y);
@@ -165,13 +165,16 @@ fn place(
         match play.cam {
             CamMode::Chase => {
                 rig.handoff.take_over(&mut play.chase);
-                let heading = rig.yaw + play.chase.orbit.x;
+                let (orbit, distance, close) = play.chase.framing();
+                let heading = rig.yaw + orbit.x;
                 rig.handoff.update(play, heading, moving, dt);
                 let yaw = heading + rig.handoff.turn;
-                let pitch = (0.3 + play.chase.orbit.y).clamp(0.05, 1.45);
+                let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let dist = play.chase.distance * (1.0 + 0.16 * rig.handoff.weight);
-                let mut eye = play.chase.eye(world, rig.focus, back, pitch, dist, dt);
+                let dist = distance * (1.0 + 0.16 * rig.handoff.weight);
+                // Keep the work area still while the jaws move between ground and lid.
+                let pivot = rig.focus + (rover.forward() * 0.32 - Vec3::Y * 0.16) * close;
+                let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.
                 for p in &play.game.people {
                     if p.pos.xz().distance(eye.xz()) < 0.9 && !matches!(p.doing, tango_core::people::Doing::Indoors) {
@@ -182,9 +185,9 @@ fn place(
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
                 // Look a little past the rover so the way ahead is in frame.
-                let room = ((eye.xz().distance(rig.focus.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
-                let road = rig.focus + (-back * 0.9 + Vec3::Y * 0.1) * room;
-                (eye, road + rig.handoff.pan * room)
+                let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
+                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
+                (eye, road + rig.handoff.pan * room * (1.0 - close))
             }
             CamMode::Mount => {
                 let (aim, fov) = play.mount.view(rover.rot, dt);
