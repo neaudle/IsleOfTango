@@ -79,6 +79,7 @@ fn rover(play: &Play) -> Value {
         "target_kpa": r.tyres.target(),
         "odometer_m": r.odometer,
         "drive": r.drive,
+        "switches": play.switches.report(),
         "charging": play.game.charging,
         "jetty_powered": play.game.jetty_powered(),
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},

@@ -45,30 +45,16 @@ impl Dash {
             ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(sky.visibility()))).font(mono(13.0)).color(DIM));
         }
 
-        // Expand either compact page while the drive is hot or the tyres are changing.
-        let drive = rover.drive;
-        let temp = drive.temperature();
-        let mode = format!("{:?}", drive.mode).to_uppercase();
+        // The switch box carries the drive and the tyres. Only what needs
+        // acting on is spelled out here, where the driver reads speed.
+        let temp = rover.drive.temperature();
+        if temp >= 65.0 {
+            let status = if rover.drive.limited() { "LIMIT" } else { "HOT" };
+            ui.label(RichText::new(format!("DRIVE {status} {temp:.0}°C  ease off")).font(mono(13.0)).color(AMBER));
+        }
         let tyres = rover.tyres;
-        let changing = tyres.pressure() != tyres.target();
-        let rubber = if tyres.soft { "SOFT" } else { "ROAD" };
-        if self == Self::Drive || temp >= 65.0 || changing {
-            let status = if drive.limited() { "LIMIT" } else { "DRIVE" };
-            ui.label(RichText::new(format!("[Y] {mode:<6} {status} {temp:>2.0}°C"))
-                .font(mono(13.0)).color(if temp >= 65.0 { AMBER } else { GLOW }));
-            let status = if !changing {
-                if tyres.soft { "TYRES SOFT" } else { "TYRES ROAD" }
-            } else if tyres.soft {
-                "VENT > SOFT"
-            } else if rover.flooded || rover.battery_wh <= 0.0 {
-                "PUMP OFF"
-            } else {
-                "PUMP > ROAD"
-            };
-            ui.label(RichText::new(format!("[B] {:>2.0} kPa  {status}", tyres.pressure()))
-                .font(mono(13.0)).color(if changing { AMBER } else { GLOW }));
-        } else if self == Self::Trail || tyres.soft || drive.mode != tango_core::rover::DriveMode::Normal {
-            ui.label(RichText::new(format!("[Y] {mode:<6}   [B] {rubber}")).font(mono(13.0)).color(GLOW));
+        if !tyres.soft && tyres.pressure() < tyres.target() && (rover.flooded || rover.battery_wh <= 0.0) {
+            ui.label(RichText::new(format!("PUMP OFF  {:.0} kPa", tyres.pressure())).font(mono(13.0)).color(AMBER));
         }
         if self == Self::Drive {
             ui.label(RichText::new(format!("{}    {:>4.0} W", clock_text(play), rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));

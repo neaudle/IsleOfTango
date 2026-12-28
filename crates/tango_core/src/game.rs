@@ -347,6 +347,11 @@ impl Game {
         self.look_up();
     }
 
+    /// Whether the headlamp switch stands at on, by hand or by the dusk relay.
+    pub fn lights_asked(&self) -> bool {
+        self.rover.head_override.unwrap_or(self.light() < DUSK)
+    }
+
     pub fn toggle_lights(&mut self) {
         let automatic = self.light() < DUSK;
         let next = !self.rover.head_override.unwrap_or(automatic);

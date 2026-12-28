@@ -18,10 +18,12 @@ mod log;
 mod map;
 mod menu;
 mod pointer;
+mod switches;
 mod traction;
 mod tv;
 
 pub use dash::Dash;
+pub use switches::Switches;
 pub use traction::Traction;
 
 use bench::bench;
@@ -32,6 +34,7 @@ use log::log_panel;
 use map::{chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
+use switches::switches;
 use tv::television;
 
 use crate::{Panel, Play};
@@ -101,6 +104,10 @@ fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<Optio
         television(ctx, &play);
     } else {
         instrument(ctx, &play);
+        // Quiet keeps the plate out of sight until something on it is moving.
+        if play.dash != Dash::Quiet || play.switches.busy() {
+            switches(ctx, &play);
+        }
         if let Some(row) = play.bench.filter(|_| play.panel == Panel::None) {
             bench(ctx, &play.game, row);
         }

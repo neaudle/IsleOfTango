@@ -59,11 +59,11 @@ it while driving to ease back behind the rover. The camera moves in and
 up beside walls and pulls back out when there is room again.
 
 Press O in chase or mounted view to change the dashboard. Drive shows
-power, temperature, tyre pressure and island time. Trail gives you a
+the ground under the wheels, power and island time. Trail gives you a
 compass and two levels. NOSE tells you how far the nose points up or
 down. LEAN tells you which side is low. Both follow the rover even when
 the camera stays level. Each tick is 15 degrees. Quiet hides routine
-readings but still shows a change of tyre pressure or a hot drive.
+readings and puts the switch box away until something on it moves.
 All three keep the grip display, battery, warnings and directions.
 Each session starts in Drive.
 
@@ -131,12 +131,24 @@ mean more weight on that wheel. Amber bars show a skid, an empty amber
 outline means the wheel is off the ground. Watch for GRIP as you ease off.
 The surface readout shows up to two materials when you straddle a verge.
 
+The painted plate beside the screen is the rover's switch box: the
+drive selector (Y), the tyre valve (B) and the lamp switch (H), each with
+its key on a strip of tape. A knob or lever is where you put it and goes
+there at once. The gauge and the jewel lamp beside it are what the machine
+has done about it. Throw the valve up to ROAD and the amber lamp burns
+while the compressor runs and the needle climbs back to its mark; with
+water in the electrics or a flat pack the lever still goes up, the lamp
+only blinks and the needle stays where it was. The green lamp is lit only
+while the headlamps really are. The small gauge beside the drive knob is
+the drive's temperature, with an amber band from 65°C and a red one from
+80°C, and the red lamp under it means the controller is cutting torque.
+
 Press Y once from Normal to creep at about 2 km/h on level ground, forward
 or backward. Use Crawl to line up the claw. Press Y again for Boost when
 a climb needs more torque, then once more for Normal. Boost can spin the
 tyres and draw more current. Pushing against a wall costs charge even at
-a standstill. The drive temperature turns amber at 65°C. Above 80°C the
-panel reads LIMIT and the controller gradually cuts torque. Ease off or
+a standstill. The screen warns DRIVE HOT at 65°C. Above 80°C it
+reads LIMIT and the controller gradually cuts torque. Ease off or
 park to cool down. Changing modes keeps the heat.
 
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
