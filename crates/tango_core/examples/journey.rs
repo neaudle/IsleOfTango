@@ -19,6 +19,14 @@ fn main() {
         let at = game.world.places[i].pos;
         game.place_rover(at, 0.0);
     }
+    // Optional: kilograms of load strapped to the frame, and BOOST.
+    if let Some(kg) = args.get(4).and_then(|a| a.parse::<f32>().ok()) {
+        game.rover.spec.mass += kg;
+    }
+    if args.get(5).is_some_and(|a| a.eq_ignore_ascii_case("boost")) {
+        game.rover.drive.cycle();
+        game.rover.drive.cycle();
+    }
     let target = game.world.places[game.world.place_named(&to).expect("unknown place")].pos;
     let mut driver = Driver::to(&game.world, &game.rover, target, cruise);
     println!("route: {} points", driver.path.len());
@@ -35,7 +43,7 @@ fn main() {
             let r = &game.rover;
             let here = Vec2::new(r.pos.x, r.pos.z);
             println!(
-                "{t:6.0}s  at {:6.0},{:6.0} h {:5.1}  {:4.1} m/s  {:?}  slip {:.1}  up {:.2}  batt {:3.0}%  to go {:5.0} m",
+                "{t:6.0}s  at {:6.0},{:6.0} h {:5.1}  {:4.1} m/s  {:?}  slip {:.1}  up {:.2}  batt {:3.0}%  drive {:3.0} C {:4.0} W  to go {:5.0} m",
                 r.pos.x,
                 r.pos.z,
                 r.pos.y,
@@ -44,6 +52,8 @@ fn main() {
                 r.wheels.iter().map(|w| w.slip).fold(0.0, f32::max),
                 r.up().y,
                 r.charge() * 100.0,
+                r.drive.temperature(),
+                r.power_w,
                 here.distance(target),
             );
         }

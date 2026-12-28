@@ -76,6 +76,12 @@ readings and puts the switch box away until something on it moves.
 All three keep the grip display, battery, warnings and directions.
 Each session starts in Drive.
 
+The drive breathes through the louvred vent on the tail. When the air
+over it starts to waver, the drive is working hard: a loaded climb, soft
+ground or a stall. It pours off near the limiter and comes off as steam
+when the rover is wet from rain or a ford. Ease off or park and watch it
+thin out as the drive cools. The depot's cooler shows the same.
+
 Press V to drive through the lens on the right side of the nose. Hold Alt
 and move the mouse to look to either side or up at a neighbor. Scroll while
 holding Alt to zoom in. Release Alt to return to the road. J cycles from
@@ -628,7 +634,7 @@ Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `dash` (cycle dashboard), `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
 screen dial, negative for back), `right`,
-`recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
+`recover`; `heat C [auklet]` (a tool: sets the drive temperature); `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and
 `reach rack|cradle|battery|parcel|tote` or `reach X Y Z`, which works the arm
 towards that spot; `assist` toggles the close view and `point X Y` moves

@@ -59,10 +59,21 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             rover.pos.y += 0.1;
             Ok(("The rover is on its side.".into(), 1.0))
         }
+        "heat" => heat(play, cmd),
         "creep" => creep(play, cmd),
         "drive" => drive(play, cmd),
         _ => return None,
     })
+}
+
+/// A tool: the drive as hot as a hard climb would leave it. `heat C [auklet]`.
+fn heat(play: &mut Play, cmd: &Cmd) -> Reply {
+    let celsius = cmd.number(1).ok_or("heat needs a temperature in deg C")?.clamp(20.0, 110.0);
+    match (cmd.word(2), &mut play.game.bot) {
+        (Some("auklet"), Some(bot)) => bot.rover.drive.heat_to(celsius),
+        _ => play.game.rover.drive.heat_to(celsius),
+    }
+    Ok((format!("The drive is at {celsius:.0} C."), 0.2))
 }
 
 fn throttle(play: &mut Play, cmd: &Cmd) -> Reply {

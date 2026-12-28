@@ -287,6 +287,16 @@ impl Drive {
         20.0 + self.rise
     }
 
+    /// The air over the drive's vent starts to waver above this, deg C:
+    /// warmer than an empty cooler gets on the road, cooler than a loaded
+    /// one runs on a climb. How it looks is `heat_view.rs` in the game.
+    pub const HAZE: f32 = 50.0;
+
+    /// A tool for tests and playtests: the drive as hot as this, deg C.
+    pub fn heat_to(&mut self, celsius: f32) {
+        self.rise = (celsius - 20.0).max(0.0);
+    }
+
     pub fn limited(self) -> bool {
         self.temperature() > 80.0
     }

@@ -307,6 +307,11 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.kind = "A cooler on four wheels with a small arm".into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C.", r.tyres.pressure(), r.drive.temperature()));
+            if r.drive.limited() {
+                card.now.push("Heat is pouring off the vent on the tail: the drive has cut its power back until it cools.".into());
+            } else if r.drive.temperature() > crate::rover::Drive::HAZE {
+                card.now.push("The air over the vent on the tail is wavering: the drive is working hard.".into());
+            }
             let belly = (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0;
             card.now.push(format!("Set up {}: {belly:.0} cm under the belly.", game.setup.line()));
             if r.flooded {
