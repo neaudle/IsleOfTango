@@ -238,6 +238,9 @@ pub struct Solid {
     pub rail: Option<usize>,
 }
 
+// The top centimetre of a rail can support a box set down on it.
+const RAIL_TOP: f32 = 0.01;
+
 impl Solid {
     /// If `p` (a ball of `radius`) is inside: the way out and how deep.
     /// `from` is where the thing `p` belongs to has its centre.
@@ -249,7 +252,7 @@ impl Solid {
             return None;
         }
         if let Some(axis) = self.rail {
-            if room.y < 0.01 && q.y > 0.0 {
+            if room.y < RAIL_TOP && q.y > 0.0 {
                 return Some((self.rot * Vec3::Y, room.y));
             }
             let side = (inv * (from - self.centre))[axis].signum();
@@ -271,7 +274,7 @@ impl Solid {
 }
 
 /// How far a sled's side boards stand above its deck, and how thick they are, m.
-pub const BOARD_H: f32 = 0.05;
+pub const BOARD_H: f32 = 0.10;
 pub const BOARD_T: f32 = 0.014;
 
 /// The boards round a sled's deck: what keeps a load on it. They are rails
@@ -290,6 +293,25 @@ pub fn deck_boards(it: &Item) -> Option<[Solid; 4]> {
         solid(Vec3::new(0.0, y, -h.z + t), Vec3::new(h.x, rh, t), 2),
         solid(Vec3::new(0.0, y, h.z - t), Vec3::new(h.x, rh, t), 2),
     ])
+}
+
+/// A low board can meet a box partway up its side. Follow each
+/// upright edge to just below the lip, so a box leaning out bears
+/// against the rim even when its bottom corner has cleared the wood.
+fn board_contacts(item: &Item, board: Solid) -> impl Iterator<Item = (Vec3, Vec3, f32)> + '_ {
+    let up = board.rot * Vec3::Y;
+    let local = item.rot.inverse() * up;
+    let axis = local.abs().max_position();
+    let bit = 1 << axis;
+    (0..8).filter(move |i| i & bit == 0).filter_map(move |i| {
+        let (mut lo, mut hi) = (item.corner(i), item.corner(i | bit));
+        if local[axis] < 0.0 { std::mem::swap(&mut lo, &mut hi); }
+        let rise = (board.centre - lo).dot(up) + board.half.y - RAIL_TOP - 0.001;
+        let edge = hi - lo;
+        let lip = lo + edge * (rise / edge.dot(up)).clamp(0.0, 1.0);
+        let hit = |p| board.hit(p, 0.0, item.pos).map(|(n, d)| (p, n, d));
+        [hit(lo), hit(lip)].into_iter().flatten().max_by(|a, b| a.2.total_cmp(&b.2))
+    })
 }
 
 /// The parts of the rover a loose thing can rest on or bump into: the
@@ -534,7 +556,11 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
                 continue;
             }
-            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
+            let mut extent = items[b].half;
+            if items[b].kind == ItemKind::Sled {
+                extent.y += BOARD_H;
+            }
+            if items[a].pos.distance(items[b].pos) > items[a].half.length() + extent.length() {
                 continue;
             }
             let (ia, ib) = (items[a].clone(), items[b].clone());
@@ -568,17 +594,6 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     contact(ia.pos + ia.rot * (point * ia.half));
                 }
             }
-            // The boards round a sled's deck hold in what is lying on it.
-            if let Some(boards) = deck_boards(&ib) {
-                for ci in 0..8 {
-                    let p = ia.corner(ci);
-                    for board in &boards {
-                        if let Some((n, depth)) = board.hit(p, 0.0, ia.pos) {
-                            touching.push((p, n, depth));
-                        }
-                    }
-                }
-            }
             // A flat face on a flat face touches at many of these at once.
             // Share one footing's worth of spring between them: stacked
             // up, they are stiffer than a step can follow, and the load
@@ -589,6 +604,18 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 let f = press(m * 2000.0 * share, m * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
                 items[a].shove(p, f);
                 items[b].shove(p, -f);
+            }
+            // Each board bears its own load. Deck samples mustn't dilute
+            // the sideways reaction when a sliding box hits the rim.
+            if let Some(boards) = deck_boards(&ib) {
+                for board in boards {
+                    for (p, n, depth) in board_contacts(&ia, board) {
+                        let rel = ia.point_vel(p) - ib.point_vel(p);
+                        let f = press(m * 4500.0, m * 60.0, 0.4, depth, n, rel, m * GRAVITY * 20.0, None);
+                        items[a].shove(p, f);
+                        items[b].shove(p, -f);
+                    }
+                }
             }
         }
     }

@@ -226,3 +226,25 @@ fn runners_settle_behind_the_hook_after_an_s_bend() {
         }
     }
 }
+
+#[test]
+fn battery_meets_the_boards_in_a_fast_bend() {
+    let mut game = bench(Surface::Asphalt, 0.0);
+    let sled = sled_behind(&mut game, 0.6);
+    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0);
+    hitch(&mut game, sled);
+    run(&mut game, drive(1.0), 3.0);
+    let mut travel = 0.0_f32;
+    for steer in [0.65, -0.65, 0.0, 0.0, 0.0] {
+        for _ in 0..60 {
+            game.tick(&Controls { steer, ..drive(1.0) }, 1.0 / 60.0);
+            let s = &game.items[sled];
+            let offset = s.rot.inverse() * (game.items[battery].pos - s.pos);
+            travel = travel.max(offset.x.abs());
+            assert!(offset.x.abs() < s.half.x && offset.z.abs() < s.half.z, "battery escaped at {offset:?}");
+        }
+    }
+    assert!(travel > 0.07, "the battery should still slide across the deck");
+    assert_eq!(game.towing(), Some(sled));
+    assert!(game.sled_load(sled).contains(&battery));
+}
