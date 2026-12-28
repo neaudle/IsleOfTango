@@ -27,10 +27,14 @@ pub struct FaceRadius(pub f32);
 
 #[derive(Component)]
 pub struct Puppet {
-    who: usize,
+    pub who: usize,
     /// Where the head has turned to: yaw, pitch.
-    head: Vec2,
-    clock: f32,
+    pub head: Vec2,
+    /// Where it is on its way to. The eyes get there first.
+    pub want: Vec2,
+    pub clock: f32,
+    /// Near enough for the camera to make out a face.
+    pub near: bool,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
@@ -92,17 +96,6 @@ fn head_scale(young: bool) -> f32 {
     if young { 1.5 } else { 1.22 }
 }
 
-/// Nose to brow, before the head is scaled. A child's has not grown out yet.
-fn snout(b: &Build, young: bool) -> f32 {
-    let long = match b.kind {
-        Kind::Dragon => 0.15,
-        Kind::Canine => 0.12,
-        Kind::Bear => 0.085,
-        Kind::Hare => 0.105,
-    };
-    b.height * long * if young { 0.72 } else { 1.0 }
-}
-
 fn tail_radius(b: &Build, i: usize) -> f32 {
     let base = b.height
         * b.bulk
@@ -121,18 +114,18 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
 }
 
-fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>) {
+    // Heads carry their colours in the shape itself.
+    let plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
     for (who, p) in play.game.people.iter().enumerate() {
         let b = p.build;
         let (h, k) = (b.height, b.bulk);
         let fur = paint(&mut materials, b.fur);
         let pale = paint(&mut materials, b.pale);
         let paws = paint(&mut materials, b.paws);
-        let hair = paint(&mut materials, b.hair);
         let top = paint(&mut materials, b.top);
         let legs = paint(&mut materials, b.legs);
-        let dark = materials.add(StandardMaterial { base_color: srgb(0x16130f), perceptual_roughness: 0.3, ..default() });
-        let root = commands.spawn((Puppet { who, head: Vec2::ZERO, clock: who as f32 * 1.7 }, Transform::from_translation(p.pos), Visibility::Visible)).id();
+        let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false }, Transform::from_translation(p.pos), Visibility::Visible)).id();
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
@@ -145,7 +138,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         let torso = m.bone(Bone::Torso);
         m.shape(torso, Capsule3d::new(0.086 * h * k, 0.17 * h), &top, Transform::IDENTITY);
         m.shape(torso, Sphere::new(0.05 * h), &fur, at(0.0, 0.17 * h, -0.005 * h).with_scale(Vec3::new(1.0, 1.3, 1.0)));
-        m.shape(torso, Sphere::new(0.05 * h * k), &pale, at(0.0, 0.11 * h, -0.05 * h * k).with_scale(Vec3::new(1.1, 0.8, 0.6)));
         match b.extra {
             Extra::Apron(hex) => {
                 let cloth = paint(&mut materials, hex);
@@ -157,83 +149,17 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
                 m.shape(torso, Cylinder::new(0.066 * h, 0.045 * h), &cloth, at(0.0, 0.155 * h, -0.004 * h));
                 m.shape(torso, Cuboid::new(0.04 * h, 0.16 * h, 0.012), &cloth, at(0.03 * h, 0.07 * h, -0.092 * h * k).with_rotation(Quat::from_rotation_z(0.12)));
             }
-            _ => {}
+            Extra::None | Extra::Cap(_) | Extra::Beanie(_) => {}
         }
 
-        // Head: a long snout on a small rounded chin, eyes under heavy lids.
+        // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);
         m.commands.entity(head).insert(FaceRadius(0.17 * h));
-        let snout = snout(&b, p.young);
-        let forward = Quat::from_rotation_x(-FRAC_PI_2);
-        m.shape(head, Sphere::new(0.078 * h), &fur, Transform::from_scale(Vec3::new(1.0, 0.94, 1.1)));
-        m.shape(
-            head,
-            ConicalFrustum { radius_top: 0.024 * h, radius_bottom: 0.05 * h, height: snout },
-            &fur,
-            at(0.0, -0.012 * h, -0.05 * h - snout * 0.5).with_rotation(forward * Quat::from_rotation_x(-0.1)).with_scale(Vec3::new(1.0, 1.0, 0.8)),
-        );
-        m.shape(
-            head,
-            ConicalFrustum { radius_top: 0.017 * h, radius_bottom: 0.04 * h, height: snout * 0.9 },
-            &pale,
-            at(0.0, -0.04 * h, -0.045 * h - snout * 0.45).with_rotation(forward).with_scale(Vec3::new(1.0, 1.0, 0.6)),
-        );
-        m.shape(head, Sphere::new(0.017 * h), &dark, at(0.0, 0.004 * h, -0.052 * h - snout));
-        let white = paint(&mut materials, 0xf4f1e6);
-        for s in [-1.0, 1.0] {
-            // A big pale eye with a dark pupil, set a little to the side.
-            m.shape(head, Sphere::new(0.024 * h), &white, at(s * 0.045 * h, 0.022 * h, -0.058 * h).with_scale(Vec3::new(0.8, 1.0, 0.6)));
-            m.shape(head, Sphere::new(0.015 * h), &dark, at(s * 0.046 * h, 0.019 * h, -0.07 * h).with_scale(Vec3::new(0.8, 1.0, 0.5)));
-            // The lid comes down over the eye; the outer corner droops with it.
-            m.shape(
-                head,
-                Cuboid::new(0.05 * h, 0.03 * h, 0.034 * h),
-                &fur,
-                at(s * 0.047 * h, (0.058 - 0.026 * b.lids) * h, -0.062 * h).with_rotation(Quat::from_rotation_z(-s * (0.1 + 0.3 * b.lids))),
-            );
-            let ear = |tilt_out: f32, tilt_back: f32| Quat::from_rotation_z(-s * tilt_out) * Quat::from_rotation_x(tilt_back);
-            match b.kind {
-                Kind::Canine => {
-                    m.shape(head, Cone::new(0.036 * h, 0.12 * h), &fur, at(s * 0.052 * h, 0.105 * h, 0.012 * h).with_rotation(ear(0.3, 0.1)));
-                    m.shape(head, Cone::new(0.02 * h, 0.085 * h), &pale, at(s * 0.052 * h, 0.098 * h, 0.002 * h).with_rotation(ear(0.3, 0.1)));
-                    m.shape(head, Sphere::new(0.034 * h), &pale, at(s * 0.058 * h, -0.03 * h, -0.02 * h).with_scale(Vec3::new(0.8, 0.9, 1.1)));
-                }
-                Kind::Dragon => {
-                    m.shape(head, Cone::new(0.03 * h, 0.17 * h), &fur, at(s * 0.085 * h, 0.07 * h, 0.07 * h).with_rotation(ear(0.75, 1.0)).with_scale(Vec3::new(1.0, 1.0, 0.45)));
-                    m.shape(head, Cone::new(0.014 * h, 0.13 * h), &pale, at(s * 0.035 * h, 0.105 * h, 0.065 * h).with_rotation(ear(0.15, 0.95)));
-                }
-                Kind::Bear => {
-                    m.shape(head, Sphere::new(0.03 * h), &fur, at(s * 0.06 * h, 0.066 * h, 0.01 * h).with_scale(Vec3::new(1.0, 1.0, 0.6)));
-                }
-                Kind::Hare => {
-                    m.shape(head, Cone::new(0.03 * h, 0.3 * h), &fur, at(s * 0.045 * h, 0.2 * h, 0.07 * h).with_rotation(ear(0.14, 0.4)).with_scale(Vec3::new(1.0, 1.0, 0.5)));
-                    m.shape(head, Cone::new(0.017 * h, 0.24 * h), &pale, at(s * 0.045 * h, 0.19 * h, 0.058 * h).with_rotation(ear(0.14, 0.4)).with_scale(Vec3::new(1.0, 1.0, 0.5)));
-                }
-            }
-        }
-        if b.kind != Kind::Bear {
-            // A fringe swept to one side, and more down the back of the neck.
-            for (x, y, z, roll) in [(0.03, 0.082, -0.03, 1.0), (-0.012, 0.09, -0.022, 1.25), (0.055, 0.066, -0.008, 0.75)] {
-                m.shape(head, Capsule3d::new(0.021 * h, 0.05 * h), &hair, at(x * h, y * h, z * h).with_rotation(Quat::from_rotation_z(roll)));
-            }
-            m.shape(head, Capsule3d::new(0.035 * h, 0.07 * h), &hair, at(0.0, 0.0, 0.066 * h).with_rotation(Quat::from_rotation_x(0.25)));
-        }
-        match b.extra {
-            Extra::Cap(hex) => {
-                let cloth = paint(&mut materials, hex);
-                m.shape(head, Sphere::new(0.08 * h), &cloth, at(0.0, 0.042 * h, 0.006 * h).with_scale(Vec3::new(1.0, 0.56, 1.08)));
-                m.shape(head, Cuboid::new(0.1 * h, 0.008 * h, 0.055 * h), &cloth, at(0.0, 0.066 * h, -0.092 * h).with_rotation(Quat::from_rotation_x(0.2)));
-            }
-            Extra::Beanie(hex) => {
-                let cloth = paint(&mut materials, hex);
-                m.shape(head, Sphere::new(0.083 * h), &cloth, at(0.0, 0.028 * h, 0.006 * h).with_scale(Vec3::new(1.0, 0.8, 1.08)));
-                m.shape(head, Sphere::new(0.02 * h), &pale, at(0.0, 0.098 * h, 0.01 * h));
-            }
-            _ => {}
-        }
+        crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young);
 
         // Legs: a heavy thigh, a shin running back to a raised hock, and a
         // long foot coming forward again to the toes.
+        let forward = Quat::from_rotation_x(-FRAC_PI_2);
         for s in [-1i8, 1] {
             m.limb(Bone::Thigh(s), 0.052 * h * k, THIGH * h * 0.8, &legs);
             m.limb(Bone::Shin(s), 0.036 * h * k, SHIN * h, &fur);
@@ -408,8 +334,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     out.push((Bone::Head, face));
     if p.young {
         // Out from under the nose and hanging down, while a face is being pulled.
-        let long = snout(b, true);
-        let tip = face.transform_point(Vec3::new(0.0, -0.062 * h, -0.045 * h - long * 0.86));
+        let tip = face.transform_point(crate::faces::tongue_root(b, true));
         let hang = face.rotation * Quat::from_rotation_x(0.5);
         out.push((Bone::Tongue, if pulling { Transform::from_translation(tip).with_rotation(hang).with_scale(Vec3::splat(big)) } else { Transform::from_scale(Vec3::ZERO) }));
     }
@@ -540,6 +465,9 @@ pub fn sync(
         puppet.clock += dt;
         let scale = root.scale;
         let near = everybody || in_detail(cam.0, cam.1, p.pos, p.build.height);
+        if puppet.near != near {
+            puppet.near = near;
+        }
         let to = Transform { translation: play.game.shown(p.pos, Vec3::ZERO), rotation: Quat::from_rotation_y(-p.heading), scale };
         root.settle_within(to, if near { 0.0 } else { unseen(cam.0, cam.1, p.pos) });
         // Too far off for a nod or a stride to show: they keep their place
@@ -561,6 +489,7 @@ pub fn sync(
             None => rest,
         };
         let ease = if frozen { 1.0 } else { 1.0 - (-6.0 * dt).exp() };
+        puppet.want = want;
         puppet.head = puppet.head.lerp(want, ease);
         let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - p.pos), it.half.x));
         scratch.clear();

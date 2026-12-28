@@ -18,7 +18,8 @@ pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Kaede",
         "grows greens in the Lamp Rooms",
-        build(Kind::Hare, 2.15, 0.9, 0.4, 0.3, [0x8a6f5c, 0xf0e6d6, 0x4c3b30, 0x3b2a22, 0x7a4f8a, 0x4b5340], Extra::Beanie(0xc7d36a)),
+        build(Kind::Hare, 2.15, 0.9, 0.4, 0.3, [0x8a6f5c, 0xf0e6d6, 0x4c3b30, 0x3b2a22, 0x7a4f8a, 0x4b5340], Extra::Beanie(0xc7d36a))
+            .with_face(Features { iris: 0x9a6fd0, marking: Marking::Blaze, mark: 0xf0e6d6, hair: Hair::Long, rest: 0.3, wry: 0.0, fang: false }),
         door(world, Vec2::new(6359.6, 1664.0), Look::Bunker),
         vec![(hm(7.0, 0.0), round(lamp_rooms, 40.0)), (hm(20.0, 0.0), Plan::Home)],
     )

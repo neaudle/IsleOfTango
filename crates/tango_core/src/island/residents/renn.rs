@@ -18,7 +18,8 @@ pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Renn",
         "keeps the relay going up at Windy Saddle",
-        build(Kind::Hare, 2.3, 0.86, 0.5, 0.1, [0xd9d2c0, 0xf6f3ea, 0x6b6258, 0xa8322d, 0x3f7f4f, 0x2b2d30], Extra::Scarf(0xeb792a)),
+        build(Kind::Hare, 2.3, 0.86, 0.5, 0.1, [0xd9d2c0, 0xf6f3ea, 0x6b6258, 0xa8322d, 0x3f7f4f, 0x2b2d30], Extra::Scarf(0xeb792a))
+            .with_face(Features { iris: 0xd0553a, marking: Marking::Plain, mark: 0xb8ab92, hair: Hair::Sweep, rest: -0.1, wry: 0.4, fang: false }),
         door(world, Vec2::new(2840.5, 1650.0), Look::Bunker),
         vec![(hm(8.0, 0.0), round(saddle, 30.0)), (hm(21.0, 0.0), Plan::Home)],
     )
