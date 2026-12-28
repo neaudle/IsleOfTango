@@ -102,6 +102,7 @@ pub fn setup(
         loose(&mut commands, &mut meshes, &mut materials, i, item, tape);
     }
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
+    drift(&mut commands, &mut meshes, &mut materials, &world.0);
 }
 
 /// One loose thing, drawn to its real size.
@@ -142,6 +143,56 @@ fn loose(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             // A coil of line left in the bottom.
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.06, 0.03)), paint(materials, 0xd9c9a0, 0.95), Transform::from_xyz(0.01, -h.y + 0.027, 0.03));
         }
+        ItemKind::Float => {
+            // Sea-green glass, hand blown and a little cloudy, in a sling of
+            // tarred rope with the broken end of its lanyard still on.
+            let glass = materials.add(StandardMaterial {
+                base_color: Color::srgba(0.20, 0.62, 0.50, 0.82),
+                perceptual_roughness: 0.12,
+                reflectance: 0.7,
+                emissive: LinearRgba::rgb(0.01, 0.07, 0.05),
+                alpha_mode: AlphaMode::Blend,
+                ..default()
+            });
+            part(commands, meshes, root, Mesh::from(Sphere::new(h.x - 0.004)), glass, Transform::IDENTITY);
+            let rope = paint(materials, 0x4a3b2a, 0.95);
+            for turn in 0..3 {
+                let hoop = Transform::from_rotation(Quat::from_rotation_y(turn as f32 * 1.047) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+                part(commands, meshes, root, Mesh::from(Torus::new(h.x - 0.008, h.x + 0.001)), rope.clone(), hoop);
+            }
+            part(commands, meshes, root, Mesh::from(Torus::new(0.016, 0.026)), rope.clone(), Transform::from_xyz(0.0, h.y - 0.004, 0.0));
+            part(commands, meshes, root, block(0.012, 0.012, 0.11), rope, Transform::from_xyz(0.02, h.y - 0.012, 0.06).with_rotation(Quat::from_rotation_x(0.5)));
+        }
+        ItemKind::Lamp => {
+            // A brass storm lamp gone green at the seams: base, glass
+            // chimney in a wire guard, a vented cap and a carrying hoop.
+            let brass = materials.add(StandardMaterial { base_color: srgb(0xa98538), perceptual_roughness: 0.45, metallic: 0.7, ..default() });
+            let verdigris = paint(materials, 0x5f8f7c, 0.8);
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x, 0.05)), brass.clone(), Transform::from_xyz(0.0, -h.y + 0.025, 0.0));
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.8, 0.012)), verdigris.clone(), Transform::from_xyz(0.0, -h.y + 0.056, 0.0));
+            let glass = materials.add(StandardMaterial { base_color: srgb(0x6a6250), perceptual_roughness: 0.15, ..default() });
+            let chimney = commands.spawn((LampGlass, Mesh3d(meshes.add(Cylinder::new(h.x * 0.62, 0.1))), MeshMaterial3d(glass), Transform::from_xyz(0.0, -h.y + 0.11, 0.0))).id();
+            commands.entity(root).add_child(chimney);
+            let light = PointLight { color: Color::srgb(1.0, 0.72, 0.38), intensity: 0.0, range: 14.0, radius: 0.04, shadows_enabled: false, ..default() };
+            let glow = commands.spawn((LampGlow, light, Transform::from_xyz(0.0, 0.04, 0.0))).id();
+            commands.entity(root).add_child(glow);
+            for k in 0..4 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_2 + 0.4;
+                part(commands, meshes, root, block(0.006, 0.1, 0.006), brass.clone(), Transform::from_xyz(a.cos() * h.x * 0.74, -h.y + 0.11, a.sin() * h.x * 0.74));
+            }
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.8, 0.03)), brass.clone(), Transform::from_xyz(0.0, -h.y + 0.175, 0.0));
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x * 0.45, 0.02)), verdigris, Transform::from_xyz(0.0, -h.y + 0.2, 0.0));
+            part(commands, meshes, root, Mesh::from(Torus::new(0.022, 0.03)), brass, Transform::from_xyz(0.0, h.y - 0.012, 0.0).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+        }
+        ItemKind::Paddle => {
+            // Grey weathered wood, the blade worn pale, and a streak of the
+            // red the skiff used to be.
+            let wood = paint(materials, 0x9a8a72, 0.95);
+            part(commands, meshes, root, block(0.03, 0.028, h.z * 1.25), wood.clone(), Transform::from_xyz(0.0, 0.0, -h.z * 0.375));
+            part(commands, meshes, root, block(h.x * 2.0, 0.016, h.z * 0.75), paint(materials, 0xbfb39c, 0.95), Transform::from_xyz(0.0, -0.004, h.z * 0.625));
+            part(commands, meshes, root, block(0.09, 0.03, 0.035), wood, Transform::from_xyz(0.0, 0.0, -h.z + 0.018));
+            part(commands, meshes, root, block(0.032, 0.03, 0.09), paint(materials, 0x8f3a30, 0.8), Transform::from_xyz(0.0, 0.0, -h.z * 0.45));
+        }
     }
 }
 
@@ -162,6 +213,64 @@ fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut As
         part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
     }
     part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
+}
+
+/// What lies flat around two of the lost things and catches the eye before
+/// they do: the torn net the float came ashore in, and the two skid timbers
+/// a boat was last dragged out of the tarn over. Nothing here stands higher
+/// than a tyre tread.
+fn drift(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
+    use tango_core::island::{FLOAT_AT, PADDLE_AT};
+    // One straight length lying on the ground from `a` to `b`, following the fall of it.
+    let mut strand = |a: Vec2, b: Vec2, wide: f32, thick: f32, material: Handle<StandardMaterial>| {
+        let (pa, pb) = (Vec3::new(a.x, world.height(a.x, a.y), a.y), Vec3::new(b.x, world.height(b.x, b.y), b.y));
+        let mid = (a + b) * 0.5;
+        let centre = Vec3::new(mid.x, world.height(mid.x, mid.y).max((pa.y + pb.y) * 0.5) + thick * 0.4, mid.y);
+        let at = Transform::from_translation(centre).looking_to(pb - pa, world.normal(mid.x, mid.y));
+        commands.spawn((Mesh3d(meshes.add(Cuboid::new(wide, thick, pa.distance(pb)))), MeshMaterial3d(material), at));
+    };
+    // The net: a square of tarred twine dragged out of true, the kelp the
+    // tide left with it, and cork floats along its head rope.
+    let twine = paint(materials, 0x2c241c, 0.95);
+    let (o, u, v) = (FLOAT_AT + Vec2::new(0.25, 0.2), Vec2::new(0.92, 0.38), Vec2::new(-0.3, 0.95));
+    let corner = |i: f32, j: f32| o + u * (i - 0.5) * 1.5 + v * (j - 0.5) * (1.5 - 0.35 * i);
+    for k in 0..8 {
+        let t = k as f32 / 7.0;
+        for half in 0..2 {
+            let (h0, h1) = (half as f32 * 0.5, half as f32 * 0.5 + 0.5);
+            strand(corner(t, h0), corner(t, h1), 0.012, 0.012, twine.clone());
+            strand(corner(h0, t), corner(h1, t), 0.012, 0.012, twine.clone());
+        }
+    }
+    strand(corner(0.0, 0.0), corner(1.0, 0.0), 0.022, 0.02, paint(materials, 0x8a7a5c, 0.9));
+    let kelp = paint(materials, 0x34321a, 0.5);
+    for (x, z, dx, dz) in [(-0.9, 0.7, 0.5, 0.3), (-0.5, 0.95, 0.45, -0.1), (0.8, -0.7, -0.2, 0.5), (-1.2, -0.1, 0.3, 0.35), (1.1, 0.5, 0.35, 0.3)] {
+        let a = FLOAT_AT + Vec2::new(x, z);
+        strand(a, a + Vec2::new(dx, dz), 0.045, 0.012, kelp.clone());
+        strand(a + Vec2::new(dx, dz), a + Vec2::new(dx * 1.5 + dz * 0.4, dz * 1.5 - dx * 0.4), 0.035, 0.012, kelp.clone());
+    }
+    // The skids: two grey split logs sunk in the turf, pointing at the
+    // water, and the three rungs that held them apart.
+    let down = (Vec2::new(2080.0, 2200.0) - PADDLE_AT).normalize();
+    let across = Vec2::new(-down.y, down.x);
+    let log = paint(materials, 0x7d766a, 0.95);
+    let head = PADDLE_AT + down * 0.5 + across * 0.9;
+    for side in [-0.4, 0.4] {
+        for length in 0..3 {
+            let a = head + across * side + down * length as f32;
+            strand(a, a + down, 0.13, 0.05, log.clone());
+        }
+    }
+    for rung in [0.4, 1.5, 2.6] {
+        strand(head - across * 0.55 + down * rung, head + across * 0.55 + down * rung, 0.09, 0.07, log.clone());
+    }
+    let cork = meshes.add(Sphere::new(0.032));
+    let orange = paint(materials, 0xd9662a, 0.8);
+    for k in 0..5 {
+        let p = corner(0.1 + k as f32 * 0.2, 0.0);
+        let at = Transform::from_xyz(p.x, world.height(p.x, p.y) + 0.03, p.y).with_scale(Vec3::new(1.5, 0.9, 1.0));
+        commands.spawn((Mesh3d(cork.clone()), MeshMaterial3d(orange.clone()), at));
+    }
 }
 
 /// Loose things are drawn wherever the game says they are.
@@ -399,6 +508,38 @@ pub fn fog() -> DistanceFog {
 
 #[derive(Component)]
 pub struct JettyLamp;
+
+/// The found signal lamp's chimney and the light it throws once it is home.
+#[derive(Component)]
+pub struct LampGlass;
+#[derive(Component)]
+pub struct LampGlow;
+
+/// Maro lights the lamp on his crate when the day goes, and it burns till morning.
+pub fn lamp(
+    play: Res<crate::Play>,
+    glass: Query<&MeshMaterial3d<StandardMaterial>, With<LampGlass>>,
+    mut glow: Query<&mut PointLight, With<LampGlow>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut last: Local<Option<bool>>,
+) {
+    use tango_core::people::Stage;
+    let home = play.game.errands.get(tango_core::island::LAMP_ERRAND).is_some_and(|e| e.stage == Stage::Done);
+    let lit = home && sun_height(play.game.minute_of_day()) < 0.12;
+    if *last == Some(lit) {
+        return;
+    }
+    *last = Some(lit);
+    for handle in &glass {
+        if let Some(m) = materials.get_mut(&handle.0) {
+            m.base_color = srgb(if lit { 0xffd890 } else { 0x6a6250 });
+            m.emissive = if lit { LinearRgba::rgb(9.0, 4.6, 1.4) } else { LinearRgba::BLACK };
+        }
+    }
+    for mut light in &mut glow {
+        light.intensity = if lit { 60_000.0 } else { 0.0 };
+    }
+}
 
 pub fn jetty_power(
     play: Res<crate::Play>,

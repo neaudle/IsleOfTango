@@ -167,6 +167,8 @@ pub struct Resident {
     beckon: f32,
     /// Seconds spent pushing against something on the way.
     stuck: f32,
+    /// Which errand's thing they have gone to fetch or have in their hands.
+    job: Option<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -192,8 +194,15 @@ pub struct Errand {
     /// Where they put it down, and where they stand to do so.
     pub bench: Vec3,
     pub stand: Vec2,
-    /// Seconds of actual work the job takes once they have it.
+    /// Which way the thing lies once it is set down, radians clockwise from north.
+    pub bench_yaw: f32,
+    /// Seconds of actual work the job takes once they have it. Nothing, for
+    /// a thing that only had to come home.
     pub work: f32,
+    /// A thing somebody lost, lying wherever it ended up. Nobody sent for it.
+    pub find: bool,
+    /// The rover has had it aboard, so it is in the logbook.
+    pub known: bool,
     pub stage: Stage,
     pub progress: f32,
     pub delivered: Option<f64>,
@@ -214,6 +223,8 @@ pub struct ErrandSave {
     pub progress: f32,
     pub delivered: Option<f64>,
     pub finished: Option<f64>,
+    #[serde(default)]
+    pub known: bool,
 }
 
 fn dir(heading: f32) -> Vec2 {
@@ -262,6 +273,7 @@ impl Resident {
             greeted: f64::MIN,
             beckon: 0.0,
             stuck: 0.0,
+            job: None,
         }
     }
 
@@ -402,7 +414,7 @@ fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
 pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock: f64) {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     for (i, p) in people.iter_mut().enumerate() {
-        let stage = errands.iter().find(|e| e.who == i).map(|e| e.stage);
+        let stage = errands.iter().find(|e| e.who == i && !e.find).map(|e| e.stage);
         let want = p.wanted(minute, stage);
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
@@ -415,6 +427,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.path.clear();
         p.speed = 0.0;
         p.carrying = None;
+        p.job = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
     }
 }
@@ -480,9 +493,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
         }
     }
     for (i, p) in people.iter_mut().enumerate() {
-        let errand = errands.iter().position(|e| e.who == i);
+        let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
-        let waiting_for = errand.filter(|&e| errands[e].stage == Stage::Waiting).map(|e| errands[e].item);
+        // Everything of theirs that is still out in the world somewhere.
+        let wants = |e: &Errand| e.who == i && e.stage == Stage::Waiting;
+        let in_reach = |p: &Resident, range: f32| errands.iter().position(|e| wants(e) && within_reach(p, e.item, &a, range));
+        let waiting_for = p.job.filter(|&e| wants(&errands[e])).map(|e| errands[e].item);
         p.wave = (p.wave - dt).max(0.0);
         if p.doing == Doing::Indoors {
             if p.wanted(minute, stage) != Target::Home {
@@ -506,7 +522,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
             }
         }
         // Their parcel is coming down the road on the rover: flag it down.
-        let coming = waiting_for.is_some_and(|item| riding(item, &a) && near < 24.0 && same_level);
+        let coming = near < 24.0 && same_level && errands.iter().any(|e| wants(e) && riding(e.item, &a));
         if coming && p.free() {
             p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
             p.beckon -= dt;
@@ -529,7 +545,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                     };
                     p.path = path(a.world, p.at(), to);
                 }
-                if waiting_for.is_some_and(|item| within_reach(p, item, &a, 14.0)) {
+                if let Some(e) = in_reach(p, 14.0) {
+                    p.job = Some(e);
                     p.doing = Doing::Fetching;
                 } else if let Some(&next) = p.path.first() {
                     let last = p.path.len() == 1;
@@ -552,8 +569,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 let want = p.wanted(minute, stage);
                 p.speed = 0.0;
                 crouch = act.crouch();
+                let fetch = in_reach(p, 14.0);
                 match want {
-                    _ if waiting_for.is_some_and(|item| within_reach(p, item, &a, 14.0)) => p.doing = Doing::Fetching,
+                    _ if fetch.is_some() => {
+                        p.job = fetch;
+                        p.doing = Doing::Fetching;
+                    }
                     // Still their spot, though the work there may have moved on.
                     Target::Spot(s) if p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at)) => {
                         p.target = Some(want);
@@ -607,7 +628,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 _ => p.doing = Doing::Pause(0.0),
             },
             Doing::Carrying => {
-                let Some(e) = errand else {
+                let Some(e) = p.job else {
                     p.doing = Doing::Walking;
                     continue;
                 };
@@ -625,7 +646,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 }
             }
             Doing::Setting(t) => {
-                let Some(e) = errand else {
+                let Some(e) = p.job else {
                     p.doing = Doing::Walking;
                     continue;
                 };
@@ -635,12 +656,23 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 if let Some(item) = p.carrying {
                     let it = &mut a.items[item];
                     it.pos = p.hands().lerp(bench, (t / 0.8).clamp(0.0, 1.0));
-                    it.rot = Quat::from_rotation_y(-p.heading);
+                    let lie = Quat::from_rotation_y(-errands[e].bench_yaw);
+                    it.rot = Quat::from_rotation_y(-p.heading).slerp(lie, (t / 0.8).clamp(0.0, 1.0));
                     if t > 1.0 {
                         it.pos = bench;
+                        it.rot = lie;
                         p.carrying = None;
-                        errands[e].stage = Stage::Working;
+                        p.job = None;
                         errands[e].delivered = Some(a.clock);
+                        errands[e].known = true;
+                        if errands[e].work > 0.0 {
+                            errands[e].stage = Stage::Working;
+                        } else {
+                            // It only had to come home.
+                            errands[e].stage = Stage::Done;
+                            errands[e].finished = Some(a.clock);
+                            events.push(Event::Finished(e));
+                        }
                         p.doing = Doing::Thanking(0.0);
                     }
                 }

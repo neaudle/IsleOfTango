@@ -31,6 +31,14 @@ pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
 /// Which of [`people`]'s errands is which.
 pub const PAINT_ERRAND: usize = 0;
 pub const RELAY_ERRAND: usize = 1;
+/// The lost things, in the order [`people`] lists them after the parcels.
+pub const FLOAT_ERRAND: usize = 2;
+pub const LAMP_ERRAND: usize = 3;
+pub const PADDLE_ERRAND: usize = 4;
+/// Where each lost thing lies until somebody brings it in.
+pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
+pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
+pub const PADDLE_AT: Vec2 = Vec2::new(2150.0, 2262.0);
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 pub const HUT: &str = "Halfway Hut";
 /// The rescue hut on the first shelf of the Saddle Road, and the way its door faces.
@@ -134,7 +142,13 @@ fn roads() -> Vec<RoadPlan> {
                 (2930.0, 1060.0),
                 (2960.0, 940.0),
                 (2900.0, 820.0),
-                (2880.0, 730.0),
+                (2885.0, 745.0),
+                // Down across the face of the bluff to the black sand.
+                (2850.0, 690.0),
+                (2790.0, 655.0),
+                (2725.0, 628.0),
+                (2675.0, 608.0),
+                (2640.0, 601.0),
             ],
         },
         // The lay-by cut into the hill for the rescue hut.
@@ -226,10 +240,10 @@ fn places() -> Vec<Place> {
         place(
             "Cinder Strand",
             PlaceKind::Shore,
-            2885.0,
-            735.0,
-            16.0,
-            "Black sand on the north shore, soft enough to swallow a wheel. Nobody keeps this end of the road.",
+            2636.0,
+            600.0,
+            24.0,
+            "Black sand on the north shore, soft enough to swallow a wheel. Nobody keeps this end of the road, and whatever the sea throws up here lies until somebody comes for it.",
         ),
         place(
             "Lantern Point",
@@ -558,6 +572,12 @@ pub fn stock(world: &World) -> Vec<Item> {
         Item::on_ground(ItemKind::Parcel, world, 2590.9, 2375.4, 1.2),
         Item::on_ground(ItemKind::Parcel, world, 2591.1, 2373.2, 0.2),
         Item::on_ground(ItemKind::Tote, world, 2641.4, 2562.5, 2.0),
+        // Things the island lost and has not missed yet: a net float thrown
+        // up on the black sand, the lamp off the old signal mast, and a
+        // paddle left where a boat was last pulled out of the tarn.
+        Item::on_ground(ItemKind::Float, world, FLOAT_AT.x, FLOAT_AT.y, 0.7),
+        Item::on_ground(ItemKind::Lamp, world, LAMP_AT.x, LAMP_AT.y, 2.2),
+        Item::on_ground(ItemKind::Paddle, world, PADDLE_AT.x, PADDLE_AT.y, 0.9),
     ]
 }
 
@@ -581,6 +601,11 @@ fn crate_top(world: &World, near: Vec2) -> Vec3 {
         .min_by(|a, b| a.centre.xz().distance(near).total_cmp(&b.centre.xz().distance(near)))
         .map(|o| o.centre + Vec3::Y * (o.half.y + ItemKind::Parcel.build().0.y + 0.002))
         .unwrap_or(Vec3::new(near.x, world.height(near.x, near.y) + 0.1, near.y))
+}
+
+/// Where a thing of this kind rests when it is set down on the ground at a spot.
+fn laid(world: &World, kind: ItemKind, at: Vec2) -> Vec3 {
+    Vec3::new(at.x, world.height(at.x, at.y) + kind.build().0.y + 0.002, at.y)
 }
 
 fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32; 6], extra: Extra) -> Build {
@@ -669,13 +694,29 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
         place,
         notes,
         bench,
+        bench_yaw: 0.0,
         stand,
         work,
+        find: false,
+        known: true,
         stage: Stage::Waiting,
         progress: 0.0,
         delivered: None,
         finished: None,
     };
+    // A lost thing: nobody is waiting on it, but its owner knows it on sight.
+    let find = |who, item, what, place, notes, bench: Vec3, bench_yaw: f32, stand: Vec2| Errand {
+        bench_yaw,
+        find: true,
+        known: false,
+        ..errand(who, item, what, place, notes, bench, stand, 0.0)
+    };
+    // The float goes with Ibuki's gear on the jetty, the lamp on Maro's
+    // crate in the yard, the paddle along the skiff's keel on the green.
+    let float_rest = laid(world, ItemKind::Float, Vec2::new(2641.25, 2563.35));
+    let lamp_rest = crate_top(world, Vec2::new(2589.5, 2374.5)) + Vec3::Y * (ItemKind::Lamp.build().0.y - ItemKind::Parcel.build().0.y);
+    let paddle_rest = laid(world, ItemKind::Paddle, beside(-0.95, 0.2));
+    let keel = skiff.map_or(0.0, |o| heading_to(o.dir_to_world(Vec3::Z).xz()));
     let errands = vec![
         errand(
             1,
@@ -704,6 +745,48 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
             relay_box,
             relay_box.xz() + Vec2::new(0.0, -0.85),
             70.0,
+        ),
+        find(
+            2,
+            4,
+            "a glass net float",
+            "Cinder Strand",
+            [
+                "Green glass in a rope sling, thrown up on the black sand. It came off somebody's gear. Anyone who fishes this water would know whose.",
+                "",
+                "Ibuki's. It went out with a net two winters back and he had stopped looking. It sits with his gear at the end of Saltgrass Jetty.",
+            ],
+            float_rest,
+            0.6,
+            float_rest.xz() + Vec2::new(0.85, 0.0),
+        ),
+        find(
+            0,
+            5,
+            "an old signal lamp",
+            "Lantern Point",
+            [
+                "Brass, with the glass still whole, lying at the foot of the old signal mast. It is depot issue: there is a stores number stamped under the handle.",
+                "",
+                "Maro had it down in the stores book as lost with the mast. It stands on his crate in the depot yard, and he lights it when the day goes.",
+            ],
+            lamp_rest,
+            0.5,
+            lamp_rest.xz() + Vec2::new(0.0, 1.05),
+        ),
+        find(
+            1,
+            6,
+            "a paddle",
+            "Mirror Tarn",
+            [
+                "A wooden paddle on the shore of the tarn, the blade worn pale. There is a streak of old red paint on the shaft. Somebody had a boat up here once.",
+                "",
+                "Tove's. It lies along the keel of her skiff on the green: the last time that boat was in the water was up at the tarn.",
+            ],
+            paddle_rest,
+            keel,
+            paddle_rest.xz() + skiff.map_or(Vec2::new(-0.8, 0.0), |o| o.dir_to_world(Vec3::NEG_X).xz() * 0.8),
         ),
     ];
     (people, errands)

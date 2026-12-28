@@ -262,7 +262,10 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             // Whose things are aboard, and which way they are.
             let mut drops: Vec<(Vec2, String)> = Vec::new();
             for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
-                if let Some(e) = play.game.addressed(i) {
+                if let Some(e) = play.game.addressed(i).filter(|e| e.find) {
+                    // Nothing on it says whose it is.
+                    ui.label(RichText::new(format!("ABOARD  {}", e.what)).font(mono(13.0)).color(GLOW));
+                } else if let Some(e) = play.game.addressed(i) {
                     let p = &play.game.people[e.who];
                     ui.label(RichText::new(format!("ABOARD  {} for {}", e.what, p.name.to_uppercase())).font(mono(13.0)).color(GLOW));
                     drops.push((p.at(), p.name.to_uppercase()));
@@ -352,7 +355,7 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
             }
             // Whoever is waiting for something the rover has aboard.
             for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
-                if let Some(e) = play.game.addressed(i) {
+                if let Some(e) = play.game.addressed(i).filter(|e| !e.find) {
                     let p = &play.game.people[e.who];
                     let at = to_map(p.at());
                     painter.circle_filled(at, 5.0, INK);
@@ -420,16 +423,23 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                 let minute = (t.rem_euclid(86_400.0) / 60.0) as u32;
                 format!("Day {}, {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
             };
-            for e in &play.game.errands {
+            for e in play.game.errands.iter().filter(|e| e.known) {
                 let p = &play.game.people[e.who];
-                let head = match e.stage {
-                    Stage::Waiting => format!("Parcel for {}, {}", p.name, e.place),
-                    _ => format!("{}, {}", p.name, e.place),
+                let mut what = e.what.trim_start_matches("an ").trim_start_matches("a ").to_string();
+                what[..1].make_ascii_uppercase();
+                let head = match (e.find, e.stage) {
+                    // Whose it is stays a question until they take it.
+                    (true, Stage::Done) => format!("{what}, home with {}", p.name),
+                    (true, _) => format!("{what}, found at {}", e.place),
+                    (false, Stage::Waiting) => format!("Parcel for {}, {}", p.name, e.place),
+                    (false, _) => format!("{}, {}", p.name, e.place),
                 };
                 ui.label(RichText::new(head).font(FontId::proportional(17.0)).color(INK).strong());
                 let when = match (e.stage, e.delivered, e.finished) {
+                    (Stage::Done, _, Some(t)) if e.find => format!("Brought home {}", stamp(t)),
                     (Stage::Done, _, Some(t)) => format!("Finished {}", stamp(t)),
                     (Stage::Working, Some(t), _) => format!("Delivered {}", stamp(t)),
+                    _ if e.find => "Whose is it?".to_string(),
                     _ => format!("Contents: {}", e.what),
                 };
                 ui.label(RichText::new(when).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));

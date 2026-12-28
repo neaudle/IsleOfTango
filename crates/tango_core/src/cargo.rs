@@ -28,6 +28,12 @@ pub enum ItemKind {
     Parcel,
     /// A light open fish tote.
     Tote,
+    /// A glass net float in its rope sling, off somebody's gear.
+    Float,
+    /// A brass signal lamp, heavy for its size.
+    Lamp,
+    /// A wooden paddle, longer than the rack it rides on.
+    Paddle,
 }
 
 impl ItemKind {
@@ -36,6 +42,9 @@ impl ItemKind {
             ItemKind::Battery => "BATTERY",
             ItemKind::Parcel => "PARCEL",
             ItemKind::Tote => "TOTE",
+            ItemKind::Float => "FLOAT",
+            ItemKind::Lamp => "LAMP",
+            ItemKind::Paddle => "PADDLE",
         }
     }
     /// Half size (x across, y up, z along) and mass in kg.
@@ -44,6 +53,9 @@ impl ItemKind {
             ItemKind::Battery => (Vec3::new(0.08, 0.075, 0.13), 7.0),
             ItemKind::Parcel => (Vec3::new(0.09, 0.06, 0.12), 1.6),
             ItemKind::Tote => (Vec3::new(0.10, 0.07, 0.15), 0.9),
+            ItemKind::Float => (Vec3::new(0.095, 0.095, 0.095), 0.9),
+            ItemKind::Lamp => (Vec3::new(0.07, 0.11, 0.07), 2.6),
+            ItemKind::Paddle => (Vec3::new(0.055, 0.018, 0.40), 1.1),
         }
     }
 }

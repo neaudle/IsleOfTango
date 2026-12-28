@@ -329,7 +329,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -559,7 +559,11 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             Event::Handed(who, item) => {
                 let name = play.game.people[who].name.to_uppercase();
                 let what = play.game.errands.iter().find(|e| e.item == item).map_or("it", |e| e.what);
-                play.say(format!("{name} HAS THE PARCEL  \u{00b7}  {what}"));
+                if play.game.errands.iter().any(|e| e.item == item && e.find) {
+                    play.say(format!("{name} KNOWS IT  \u{00b7}  {what}"));
+                } else {
+                    play.say(format!("{name} HAS THE PARCEL  \u{00b7}  {what}"));
+                }
             }
             Event::Bumped(i) => {
                 let name = play.game.people[i].name.to_uppercase();
@@ -568,6 +572,10 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             Event::Righted(i) => {
                 let name = play.game.people[i].name.to_uppercase();
                 play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));
+            }
+            Event::PickedUp(e) => {
+                let what = play.game.errands[e].what.to_uppercase();
+                play.say(format!("FOUND  \u{00b7}  {what}"));
             }
             // Finished work is something to come back and find.
             Event::Finished(_) => {}

@@ -184,3 +184,91 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     run(&mut game, Controls::default(), 12.0);
     assert!(matches!(game.people[maro].doing, Doing::At(_) | Doing::Walking), "{:?}", game.people[maro].doing);
 }
+
+#[test]
+fn lost_things_lie_where_a_rover_can_reach_them() {
+    let game = game_at(island::START, 0.0);
+    for (e, place) in [(island::FLOAT_ERRAND, "Cinder Strand"), (island::LAMP_ERRAND, "Lantern Point"), (island::PADDLE_ERRAND, "Mirror Tarn")] {
+        let errand = &game.errands[e];
+        let it = &game.items[errand.item];
+        let g = game.world.ground(it.pos.x, it.pos.z);
+        println!("{} {:?} at {} h {:.2} {:?} slope {:.2} water {:?}", errand.what, it.kind, it.pos, g.height, g.surface, game.world.slope_at(it.pos.x, it.pos.z), g.water);
+        assert!(errand.find && !errand.known && errand.place == place);
+        assert!(g.water.is_none() && g.height > game.world.water_level(it.pos.x, it.pos.z) + 0.4, "{} is in the water", errand.what);
+        assert!(game.world.slope_at(it.pos.x, it.pos.z) < 0.25, "{} is on a slope too steep to park beside", errand.what);
+        let spot = game.world.places[game.world.place_named(place).unwrap()].pos;
+        assert!(spot.distance(it.pos.xz()) < 30.0, "{} is {} m from {place}", errand.what, spot.distance(it.pos.xz()));
+        assert!(game.world.obstacles_near(it.pos.x, it.pos.z).all(|o| o.to_local(it.pos).abs().cmpgt(o.half + 0.3).any()), "{} is inside something", errand.what);
+        // Where it ends up is dry, level and clear of walls too.
+        let b = errand.bench;
+        assert!(game.world.ground(b.x, b.z).water.is_none() && b.y - game.world.height(b.x, b.z) < 1.2);
+    }
+}
+
+#[test]
+fn a_lost_thing_brought_home_is_taken_in_by_whoever_lost_it() {
+    // Ibuki knows his float on sight, with no parcel label to tell him.
+    let mut game = game_at(island::START, 0.0);
+    let i = who(&game, "Ibuki");
+    let e = island::FLOAT_ERRAND;
+    let item = game.errands[e].item;
+    game.place_rover(game.people[i].at() + Vec2::new(0.0, -2.2), 0.0);
+    game.items[item] = Item::at(ItemKind::Float, cargo::rack_centre(&game.rover) + Vec3::Y * 0.1, game.rover.rot);
+    let seen = run(&mut game, Controls::default(), 30.0);
+    assert!(seen.contains(&Event::Handed(i, item)), "he lifted it off the rack: {seen:?}");
+    assert!(seen.contains(&Event::Finished(e)));
+    assert_eq!(game.errands[e].stage, Stage::Done);
+    assert!(game.items[item].pos.distance(game.errands[e].bench) < 0.01 && game.items[item].carried);
+    // And a save remembers it is home.
+    let text = game.save();
+    let mut again = game_at(island::START, 0.0);
+    again.load(&text).unwrap();
+    assert_eq!(again.errands[e].stage, Stage::Done);
+    assert!(again.errands[e].known && again.items[item].pos.distance(again.errands[e].bench) < 0.01);
+    // Tove still has her paint to wait for: one person, two things.
+    let t = who(&game, "Tove");
+    assert_eq!(game.errands.iter().filter(|x| x.who == t && x.stage == Stage::Waiting).count(), 2);
+}
+
+#[test]
+fn picking_a_lost_thing_up_writes_it_in_the_logbook_once() {
+    let mut game = game_at(island::START, 0.0);
+    let e = island::LAMP_ERRAND;
+    let item = game.errands[e].item;
+    let grip = game.arm.grip(&game.rover);
+    game.items[item] = Item::at(ItemKind::Lamp, grip, game.rover.rot);
+    assert_eq!(game.claw_close(), Some(item));
+    assert!(game.events.contains(&Event::PickedUp(e)) && game.errands[e].known);
+    game.claw_open();
+    game.events.clear();
+    game.items[item] = Item::at(ItemKind::Lamp, game.arm.grip(&game.rover), game.rover.rot);
+    assert_eq!(game.claw_close(), Some(item));
+    assert!(!game.events.contains(&Event::PickedUp(e)));
+}
+
+#[test]
+fn the_float_rides_up_from_the_black_sand_to_the_saddle() {
+    // The new end of the Saddle Road as a player would use it: off the
+    // beach and up the face of the bluff, with the float loose on the rack.
+    // (Carried on down to the village at this pace it comes off at the
+    // last corner, which is the driver's lookout, not the road's.)
+    use tango_core::game::Driver;
+    let mut game = game_at(island::START, 0.0);
+    let strand = game.world.place_named("Cinder Strand").unwrap();
+    let saddle = game.world.place_named("Windy Saddle").unwrap();
+    // On the last of the gravel, nose to the hill: the sea is a dozen metres behind.
+    game.place_rover(Vec2::new(2643.0, 601.6), 1.77);
+    let item = game.errands[island::FLOAT_ERRAND].item;
+    game.items[item] = Item::at(ItemKind::Float, cargo::rack_centre(&game.rover) + Vec3::Y * 0.11, game.rover.rot);
+    let mut driver = Driver::to(&game.world, &game.rover, game.world.places[saddle].pos, 4.0);
+    let mut seconds = 0.0;
+    while !driver.arrived() && seconds < 700.0 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+        seconds += 1.0 / 60.0;
+        assert!(!game.rover.flooded && !game.rover.tipped(), "came to grief at {} after {seconds:.0} s", game.rover.pos);
+    }
+    assert!(driver.arrived(), "stopped at {} after {seconds:.0} s", game.rover.pos);
+    assert!(game.found[strand].is_some() && game.found[saddle].is_some());
+    assert!(game.aboard(item), "the float fell off on the way: it is at {}", game.items[item].pos);
+}

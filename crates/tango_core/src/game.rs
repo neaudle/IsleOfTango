@@ -56,6 +56,8 @@ pub enum Event {
     Righted(usize),
     /// The work an errand was holding up is finished.
     Finished(usize),
+    /// The claw closed on a lost thing for the first time: which errand.
+    PickedUp(usize),
 }
 
 pub struct Game {
@@ -184,6 +186,11 @@ impl Game {
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
             self.events.push(Event::Took(i));
+            // A thing nobody sent for goes in the logbook the first time it is picked up.
+            if let Some(e) = self.errands.iter().position(|e| e.item == i && e.find && !e.known) {
+                self.errands[e].known = true;
+                self.events.push(Event::PickedUp(e));
+            }
         }
         took
     }
@@ -377,7 +384,7 @@ impl Game {
             errands: self
                 .errands
                 .iter()
-                .map(|e| ErrandSave { stage: e.stage, progress: e.progress, delivered: e.delivered, finished: e.finished })
+                .map(|e| ErrandSave { stage: e.stage, progress: e.progress, delivered: e.delivered, finished: e.finished, known: e.known })
                 .collect(),
             jetty_battery: OldBattery::Depot,
             items: self.items.iter().map(Item::save).collect(),
@@ -458,11 +465,12 @@ impl Game {
             errand.progress = saved.progress.clamp(0.0, 1.0);
             errand.delivered = saved.delivered;
             errand.finished = saved.finished;
+            errand.known |= saved.known;
             if errand.stage != Stage::Waiting
                 && let Some(item) = self.items.get_mut(errand.item)
             {
                 item.pos = errand.bench;
-                item.rot = glam::Quat::IDENTITY;
+                item.rot = glam::Quat::from_rotation_y(-errand.bench_yaw);
                 item.vel = Vec3::ZERO;
                 item.ang = Vec3::ZERO;
                 item.carried = true;

@@ -203,7 +203,7 @@ fn state(play: &Play) -> Value {
             "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
         })).collect::<Vec<_>>(),
         "errands": play.game.errands.iter().map(|e| json!({
-            "for": play.game.people[e.who].name, "what": e.what, "stage": format!("{:?}", e.stage), "progress": e.progress,
+            "for": play.game.people[e.who].name, "what": e.what, "found": e.find, "known": e.known, "stage": format!("{:?}", e.stage), "progress": e.progress,
         })).collect::<Vec<_>>(),
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
@@ -420,8 +420,10 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             let spot = tango_core::cargo::rack_centre(r);
             let (up, rot, at) = (r.up(), r.rot, r.pos);
             let item = play.game.items.iter_mut().filter(|it| !it.carried && it.kind.name().eq_ignore_ascii_case(&rest)).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at))).ok_or("load takes a kind of cargo")?;
-            item.pos = spot + up * (item.half.y + 0.01);
-            item.rot = rot;
+            // Anything longer than the rack lies on its rails, a little askew so it stays put.
+            let long = item.half.z > 0.2;
+            item.pos = spot + up * (item.half.y + if long { tango_core::cargo::RAIL_H + 0.02 } else { 0.01 });
+            item.rot = if long { rot * Quat::from_rotation_y(0.7) } else { rot };
             item.vel = Vec3::ZERO;
             item.ang = Vec3::ZERO;
             item.wake();

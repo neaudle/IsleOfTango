@@ -76,6 +76,17 @@ roads. Halfway up the Saddle Road a lay-by is cut into the hill for the
 rescue hut: level ground, a bench with the bay below it, and a charging post
 that works like the one in the depot yard.
 
+Three things lie lost at the far ends of the roads: a glass net float in a
+torn net on the black sand of Cinder Strand, the lamp off the old signal mast
+at Lantern Point, and a paddle by the boat skids on the shore of Mirror Tarn.
+Nobody sent for them and nothing on them says whose they are. Pick one up and
+the logbook notes what it is and where it lay; carry it past the right person
+and they wave it down, lift it off the rack and put it where it belongs. The
+lamp is lit on its crate in the depot yard every evening after that. The
+paddle is longer than the rack: lay it corner to corner on the rails or take
+the bends gently. The Saddle Road now runs on past its old end, down across
+the bluff to the sand itself.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
 

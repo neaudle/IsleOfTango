@@ -328,3 +328,44 @@ fn an_old_save_with_the_battery_installed_still_powers_the_jetty() {
     run(&mut game, idle(), 2.0);
     assert!(game.jetty_powered());
 }
+
+#[test]
+fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_turn() {
+    // How it is laid decides whether it gets home: along the rails it
+    // rides a straight road and is thrown by a hard corner; wedged
+    // corner to corner it stays through the same corner.
+    let carry = |yaw: f32| {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        let (half, _) = ItemKind::Paddle.build();
+        let pos = cargo::rack_centre(&game.rover) + game.rover.up() * (half.y + cargo::RAIL_H + 0.03);
+        game.items.push(Item::at(ItemKind::Paddle, pos, game.rover.rot * tango_core::glam::Quat::from_rotation_y(yaw)));
+        let i = game.items.len() - 1;
+        run(&mut game, idle(), 2.0);
+        assert!(game.aboard(i), "it lies on the rails of a parked rover");
+        run(&mut game, Controls { throttle: 0.6, ..idle() }, 4.0);
+        let straight = game.aboard(i);
+        run(&mut game, Controls { throttle: 0.5, steer: 0.6, ..idle() }, 4.0);
+        (straight, game.aboard(i))
+    };
+    assert_eq!(carry(0.0), (true, false), "laid along the rack");
+    assert_eq!(carry(0.7), (true, true), "laid corner to corner");
+}
+
+#[test]
+fn the_arm_lifts_each_lost_thing_off_the_ground_onto_the_rack() {
+    for kind in [ItemKind::Float, ItemKind::Lamp, ItemKind::Paddle] {
+        let mut game = bench(Surface::Sand, 0.0, 0.0);
+        run(&mut game, idle(), 1.0);
+        let i = beside(&mut game, kind, 0.1, 0.75);
+        run(&mut game, idle(), 1.0);
+        let target = game.items[i].pos;
+        assert!(reach(&mut game, target).is_some(), "{kind:?}: the claw cannot get to it");
+        assert_eq!(game.claw_close(), Some(i), "{kind:?}: the jaws do not span it");
+        let over = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + cargo::RAIL_H + 0.06);
+        assert!(reach(&mut game, over).is_some(), "{kind:?}: could not swing it over the rack");
+        run(&mut game, idle(), 1.0);
+        game.claw_open();
+        run(&mut game, idle(), 2.5);
+        assert!(game.aboard(i), "{kind:?} did not stay on the rack: {:?}", game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos));
+    }
+}
