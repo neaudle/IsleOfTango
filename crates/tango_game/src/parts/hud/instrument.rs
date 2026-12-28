@@ -144,10 +144,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             }
             // Grow upward so speed and grip stay in place when a reading appears.
             if let Some(cruise) = &play.cruise {
-                let text = format!("HOLD {:>2.0} km/h   CTRL off", cruise.target * 3.6);
+                let text = format!("HOLD {:>2.0} km/h   SHIFT off", cruise.target * 3.6);
                 ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
             } else if crate::input::Cruise::available(rover) && play.held.throttle >= 0.0 && !play.held.handbrake {
-                ui.label(RichText::new("[CTRL] hold speed").font(mono(13.0)).color(DIM));
+                ui.label(RichText::new("[SHIFT] hold speed").font(mono(13.0)).color(DIM));
             }
             play.dash.draw(ui, play);
             let kmh = rover.vel.length() * 3.6;

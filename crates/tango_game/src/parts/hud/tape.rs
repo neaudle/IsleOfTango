@@ -51,14 +51,15 @@ impl Strip {
         match self {
             Strip::Drive if arm => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
             Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Bite if arm => &[Word("STUCK?"), Key("Q"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Bite => &[Word("STUCK?"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Haul => &[Key("F"), Word("HAUL IN"), Key("R"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
             Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
             Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("R"), Key("F"), Word("BOOM"), Key("Z"), Key("X"), Word("TURN")],
             Strip::Grab if !arm && chase => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
             Strip::Grab if !arm => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
-            Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
-            Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
+            Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("LOOK")],
+            Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("LOOK")],
             Strip::Sign => &[Key("E"), Key("G"), Word("SHOW A SIGN")],
             Strip::Look => &[Key("I"), Word("LOOK CLOSER")],
             Strip::Map => &[Key("M"), Word("MAP")],
@@ -186,7 +187,7 @@ impl Tape {
             if on {
                 match strip {
                     Strip::Drive => h.drive_seconds += dt,
-                    Strip::Bite => h.bite_seconds += dt,
+            Strip::Bite => h.bite_seconds += dt,
                     Strip::Sign => h.sign_seconds += dt,
                     Strip::Look => h.look_seconds += dt,
                     Strip::Map => h.map_seconds += dt,
@@ -221,7 +222,7 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
         let mut bottom = rect.bottom();
         if play.mouse_arm {
             draw(p, Pos2::new(rect.right(), bottom - HEIGHT * 0.5),
-                &[Key("MOUSE"), Word("ARM"), Key("1"), Word("LOOK")], 1.0, ROOM);
+                &[Key("MOUSE"), Word("ARM"), Key("Q"), Word("LOOK")], 1.0, ROOM);
             bottom -= HEIGHT + GAP;
         }
         for (k, strip) in STRIPS.into_iter().enumerate() {

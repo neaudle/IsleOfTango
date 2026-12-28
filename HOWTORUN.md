@@ -21,14 +21,14 @@ Add `--offline` on machines that build from vendored crates.
 |---|---|
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
-| Ctrl | hold current forward speed, tap again or press a drive pedal to cancel |
+| Tap Shift | hold current forward speed, tap again or press a drive pedal to cancel |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |
 | O | cycle the dashboard through Drive, Trail and Quiet |
 | Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
 | U | at a charging post: take the spanners down and change the rover's setup |
-| Q | toggle pointer assist |
+| Q | cycle pointer assist → manual arm → look |
 | Middle click | toggle a close view of the claw in chase camera |
 | 1 | switch mouse motion between looking and moving the arm |
 | Mouse | look around by default, point in assist |
@@ -266,13 +266,14 @@ wheels on rough ground, firm ones stand flatter. The rover's card (I) says
 how it is set up, and the record notes each time it drove off a post
 changed.
 
-Press Q for a close view. Move the pointer over an item and wait for the
+From look, press Q for a close view. Move the pointer over an item and wait for the
 green grab prompt. If the jaws are too narrow, hold Z or X to turn them
 across the short side. You can also turn a load above the rack before
 releasing it. Left-click to take it, move over the rack, ground or
 jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
-again to return to the previous mouse setting. Press 1 to switch it.
+again for manual arm control and once more to look around. Outside
+pointer assist, 1 switches directly between manual arm and look.
 
 With a load in the claw, point at the part of the rack you want to use.
 The outline shows where the load should land. Aim near the middle to

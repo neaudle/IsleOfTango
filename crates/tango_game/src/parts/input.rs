@@ -56,10 +56,14 @@ pub fn hands(
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut glance: Local<f32>,
+    mut shift_pending: Local<bool>,
 ) {
     if target.windowless {
         return;
     }
+    // Only a Shift tap in the driving context counts. Early returns
+    // (free camera, TV, workbench) discard a pending tap.
+    let pending = std::mem::take(&mut *shift_pending);
     let dt = time.delta_secs();
     let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
@@ -153,7 +157,13 @@ pub fn hands(
     if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
         play.assist = None;
     } else if keys.just_pressed(KeyCode::KeyQ) && play.panel == Panel::None && !play.paused {
-        play.toggle_assist();
+        // Q cycles look -> pointer assist -> manual arm -> look.
+        if play.mouse_arm {
+            play.mouse_arm = false;
+        } else {
+            play.toggle_assist();
+            play.mouse_arm = play.assist.is_none();
+        }
     }
     // The mouse belongs to the arm while driving, and to the pointer
     // whenever a panel is open.
@@ -289,7 +299,12 @@ pub fn hands(
         // The pointer runs the boom, except against a hold on the island.
         reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
-    let toggle = keys.just_pressed(KeyCode::ControlLeft) || keys.just_pressed(KeyCode::ControlRight);
+    // Wait for release so Shift+M never toggles cruise, even across frames.
+    let shift = down(KeyCode::ShiftLeft, KeyCode::ShiftRight);
+    let tap = working && !keys.just_pressed(KeyCode::KeyM)
+        && (pending || keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight));
+    *shift_pending = tap && shift;
+    let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
     if !working || window.as_ref().is_some_and(|w| !w.focused)
         || keys.just_pressed(KeyCode::F9) || keys.just_pressed(KeyCode::KeyY)
@@ -361,7 +376,10 @@ mod tests {
         let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         board.clear();
         board.release_all();
-        board.clear();
+        if keys.iter().any(|k| matches!(k, KeyCode::ShiftLeft | KeyCode::ShiftRight)) {
+            app.update();
+        }
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
     }
 
     fn hold(app: &mut App, keys: &[KeyCode]) {
@@ -402,6 +420,36 @@ mod tests {
     }
 
     #[test]
+    fn minimap_chord_does_not_change_speed_hold() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        for _ in 0..60 { hold(&mut app, &[KeyW]); }
+        tap(&mut app, &[ControlLeft]);
+        assert!(play(&app).cruise.is_none());
+        hold(&mut app, &[ShiftLeft]);
+        tap(&mut app, &[ShiftLeft, KeyM]);
+        assert!(play(&app).minimap);
+        assert!(play(&app).cruise.is_none());
+        tap(&mut app, &[ShiftRight]);
+        assert!(play(&app).cruise.is_some());
+        tap(&mut app, &[ShiftRight, KeyM]);
+        assert!(!play(&app).minimap);
+        assert!(play(&app).cruise.is_some());
+    }
+
+    #[test]
+    fn crane_key_cycles_from_look_through_both_modes_and_back_while_driving() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        for (aim, manual) in [(true, false), (false, true), (false, false)] {
+            tap(&mut app, &[KeyW, KeyQ]);
+            let p = play(&app);
+            assert_eq!((p.assist.is_some(), p.mouse_arm), (aim, manual));
+            assert_eq!(p.held.throttle, 1.0);
+        }
+    }
+
+    #[test]
     fn hold_speed_from_the_dash_then_steer_and_brake() {
         use KeyCode::*;
         let mut app = driving_desk();
@@ -411,9 +459,9 @@ mod tests {
             hold(&mut app, &[KeyW]);
             if play(&app).game.rover.speed() > 2.5 { break; }
         }
-        assert!(frame(&app).iter().any(|(s, ..)| s == "[CTRL] hold speed"));
+        assert!(frame(&app).iter().any(|(s, ..)| s == "[SHIFT] hold speed"));
         let target = play(&app).game.rover.speed();
-        tap(&mut app, &[ControlLeft]);
+        tap(&mut app, &[ShiftLeft]);
         for i in 0..240 {
             tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
             assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
@@ -430,13 +478,13 @@ mod tests {
     fn hold_speed_releases_when_leaving_the_controls() {
         use KeyCode::*;
         let mut app = driving_desk();
-        tap(&mut app, &[ControlRight]);
+        tap(&mut app, &[ShiftRight]);
         assert!(play(&app).cruise.is_none());
         for _ in 0..60 {
             hold(&mut app, &[ArrowUp]);
         }
-        for key in [ControlRight, ArrowUp, KeyM, KeyP, KeyC, KeyN, Space] {
-            tap(&mut app, &[ControlLeft]);
+        for key in [ShiftRight, ArrowUp, KeyM, KeyP, KeyC, KeyN, Space] {
+            tap(&mut app, &[ShiftLeft]);
             assert!(play(&app).cruise.is_some());
             tap(&mut app, &[key]);
             assert!(play(&app).cruise.is_none());
@@ -457,7 +505,7 @@ mod tests {
         }
         let target = play(&app).game.rover.speed();
         let arm = play(&app).game.arm.want_swing;
-        tap(&mut app, &[ControlLeft]);
+        tap(&mut app, &[ShiftLeft]);
         app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * 200.0;
         tap(&mut app, &[]);
         app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;

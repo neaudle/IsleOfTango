@@ -15,14 +15,14 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             ui.add_space(10.0);
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
-                ("CTRL", "hold speed / release"),
+                ("SHIFT", "hold speed / release"),
                 ("SPACE", "handbrake"),
                 ("Y", "drive / crawl / boost"),
                 ("O", "dash: drive / trail / quiet"),
                 ("B", "tyres: road / soft ground"),
                 ("1", "mouse: look / move arm"),
                 ("middle click", "claw view in chase camera"),
-                ("Q", "pointer assist on / off"),
+                ("Q", "pointer assist / manual arm / look"),
                 ("R / F", "boom out / in"),
                 ("Z / X", "turn claw left / right"),
                 ("click / right click", "close / open the claw"),
