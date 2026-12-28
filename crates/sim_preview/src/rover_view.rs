@@ -432,7 +432,7 @@ pub fn lights(
     mut beams: Query<(&Beam, &mut SpotLight, &mut Visibility)>,
 ) {
     let game = &play.game;
-    let sun = tango_core::game::sun_height(game.minute_of_day());
+    let sun = game.light();
     let (head, reverse) = game.rover.lamps(sun);
     for (beam, mut light, mut visibility) in &mut beams {
         let on = if beam.rear { reverse } else { head };

@@ -143,7 +143,7 @@ pub fn sync(
         visible.set_if_neq(if ferry.way > 0.05 { Visibility::Inherited } else { Visibility::Hidden });
     }
     // The lamp flashes amber before sailing and burns white after dark.
-    let dark = sun_height(play.game.minute_of_day()) < DUSK;
+    let dark = sun_height(play.game.minute_of_day()) - play.game.sky.gloom() < DUSK;
     let flash = ferry.warning() && (play.game.clock / 30.0).rem_euclid(1.0) < 0.5;
     let state = (if flash { 2 } else { dark as u8 }, dark);
     if *last == state {

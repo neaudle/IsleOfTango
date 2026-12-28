@@ -18,6 +18,7 @@ mod wild;
 mod bot_view;
 mod rover_view;
 mod scene;
+mod sky;
 mod terrain;
 mod village;
 mod spray;
@@ -348,10 +349,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup, sky::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {

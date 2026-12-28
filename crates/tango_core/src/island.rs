@@ -1021,7 +1021,9 @@ pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
                 (hm(11.0, 30.0), round(jetty, 30.0)),
                 (hm(19.0, 30.0), Plan::Home),
             ],
-        ),
+        )
+        // Fish bite in the rain.
+        .hardy(),
         Resident::new(
             "Renn",
             "keeps the relay going up at Windy Saddle",

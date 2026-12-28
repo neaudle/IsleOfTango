@@ -698,7 +698,8 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 /// indoors, until they go to bed.
 pub fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>, mut windows: Local<Vec<bool>>) {
     let minute = play.game.minute_of_day();
-    let dark = sun_height(minute) < DUSK;
+    // Fog and heavy rain bring them on in the daytime too.
+    let dark = sun_height(minute) - play.game.sky.gloom() < DUSK;
     if kit.was != Some(dark) {
         kit.was = Some(dark);
         for (lamp, mut light) in &mut lamps {
@@ -724,15 +725,18 @@ pub fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&N
 }
 
 /// Washing lifts and falls on the line; boats rock on their moorings.
-pub fn breeze(time: Res<Time>, mut things: Query<(&Sway, &mut Transform)>) {
+pub fn breeze(time: Res<Time>, play: Res<crate::Play>, mut things: Query<(&Sway, &mut Transform)>) {
     let t = time.elapsed_secs();
+    // A stiff wind stands the washing out from the line and works the boats.
+    let blow = (play.game.sky.wind.length() / 5.5).clamp(0.25, 2.2);
     for (sway, mut at) in &mut things {
         *at = if sway.afloat {
-            let roll = (t * 0.9 + sway.phase).sin() * 0.05;
-            let pitch = (t * 0.6 + sway.phase * 1.7).sin() * 0.025;
-            Transform::from_xyz(0.0, (t * 0.7 + sway.phase).sin() * 0.035, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
+            let roll = (t * 0.9 + sway.phase).sin() * 0.05 * blow;
+            let pitch = (t * 0.6 + sway.phase * 1.7).sin() * 0.025 * blow;
+            Transform::from_xyz(0.0, (t * 0.7 + sway.phase).sin() * 0.035 * blow, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
         } else {
-            let lift = 0.22 + 0.16 * (t * 1.7 + sway.phase).sin() + 0.06 * (t * 4.3 + sway.phase * 2.0).sin();
+            let quick = 0.7 + 0.3 * blow;
+            let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;
             sway.rest * Transform::from_rotation(Quat::from_rotation_x(lift))
         };
     }

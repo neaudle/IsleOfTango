@@ -214,17 +214,36 @@ impl Tyres {
 
     // A wider footprint floats on loose soil. On hard ground the extra
     // sidewall flex just costs energy. Water drag is independent of flotation.
-    fn contact(self, surface: Surface) -> (f32, f32, f32) {
+    fn contact(self, surface: Surface, wet: f32) -> (f32, f32, f32) {
         let low = (Self::ROAD - self.kpa) / (Self::ROAD - Self::SOFT);
         let loose = match surface {
             Surface::Mud | Surface::Sand | Surface::Snow => low,
             Surface::Grass | Surface::Dirt | Surface::Gravel => low * 0.45,
             _ => 0.0,
         };
+        let (slick, heavy) = surface.wet();
         let lift = surface.sink() * 0.55 * loose;
-        let grip = surface.grip() * (1.0 + 0.35 * loose);
-        let rolling = surface.rolling() * (1.0 - 0.5 * loose) + 0.016 * low;
+        let grip = surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
+        let rolling = surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low;
         (lift, grip, rolling)
+    }
+}
+
+/// What the weather is doing to a machine this step.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Air {
+    /// Sun height less whatever cloud and fog take away: lamps go by it.
+    pub light: f32,
+    /// How wet the ground under it is, 0..1.
+    pub wet: f32,
+    /// How hard it is raining on it, 0..1.
+    pub rain: f32,
+}
+
+impl Air {
+    /// A dry day with the sun at this height.
+    pub fn dry(light: f32) -> Air {
+        Air { light, wet: 0.0, rain: 0.0 }
     }
 }
 
@@ -397,7 +416,8 @@ impl Rover {
     }
 
     /// Advance one physics step of `dt` seconds.
-    pub fn step(&mut self, world: &World, input: &Controls, dt: f32, sun: f32) {
+    pub fn step(&mut self, world: &World, input: &Controls, dt: f32, air: Air) {
+        let sun = air.light;
         let spec = self.spec.clone();
         let up = self.up();
         let fwd = self.forward();
@@ -443,7 +463,7 @@ impl Rover {
             let gap = |t: f32| {
                 let p = top - up * t;
                 let ground = world.ground(p.x, p.z);
-                let (lift, _, _) = self.tyres.contact(ground.surface);
+                let (lift, _, _) = self.tyres.contact(ground.surface, air.wet);
                 (p.y - ground.hard - lift, p)
             };
             let (g0, _) = gap(0.0);
@@ -510,7 +530,7 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let (_, grip, rolling) = self.tyres.contact(ground.surface);
+                let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet);
                 let limit = grip * load;
                 let len = f.length();
                 w.slip = 0.0;
@@ -547,7 +567,7 @@ impl Rover {
             self.wheels[i] = w;
         }
 
-        power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt);
+        power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.
         let retardation = -hub_torque * speed.signum() / (spec.wheel_radius * spec.mass);

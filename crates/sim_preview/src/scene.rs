@@ -10,6 +10,8 @@ use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use tango_core::game::sun_height;
+use tango_core::noise::smoothstep;
+use tango_core::weather::Sky;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 
@@ -17,9 +19,6 @@ use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 pub struct Sun;
 #[derive(Component)]
 pub struct SkyDome;
-
-#[derive(Resource)]
-pub struct Clouds(Handle<StandardMaterial>);
 
 pub fn srgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -73,26 +72,6 @@ pub fn setup(
             Transform::from_xyz(lake.centre.x, lake.level, lake.centre.y).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
             NotShadowCaster,
         ));
-    }
-
-    // A few fair-weather clouds, far off, for depth.
-    let cloud = materials.add(StandardMaterial { base_color: Color::linear_rgb(2.6, 2.6, 2.7), unlit: true, fog_enabled: false, ..default() });
-    commands.insert_resource(Clouds(cloud.clone()));
-    let puff = meshes.add(Sphere::new(1.0).mesh().ico(3).unwrap());
-    for i in 0..26 {
-        let r = |salt: u32| world.0.scatter(i, 7, salt);
-        let centre = Vec3::new(r(1) * 16000.0 - 4000.0, 1100.0 + r(2) * 500.0, r(3) * 14000.0 - 5000.0);
-        for k in 0..5 {
-            let q = |salt: u32| world.0.scatter(i * 16 + k, 9, salt);
-            let size = 220.0 + q(1) * 260.0;
-            commands.spawn((
-                Mesh3d(puff.clone()),
-                MeshMaterial3d(cloud.clone()),
-                Transform::from_translation(centre + Vec3::new((q(2) - 0.5) * 900.0, (q(3) - 0.5) * 90.0, (q(4) - 0.5) * 500.0))
-                    .with_scale(Vec3::new(size * 1.7, size * 0.42, size)),
-                NotShadowCaster,
-            ));
-        }
     }
 
     let mut kit = crate::village::Kit::default();
@@ -519,7 +498,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
 }
 
-fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
@@ -546,34 +525,59 @@ pub fn daylight(minute: f32) -> Daylight {
     Daylight { sun_dir, sky, horizon, sun_colour, strength: day }
 }
 
+/// The grey a lid of cloud turns the sky at this hour.
+fn lid(d: &Daylight) -> [f32; 3] {
+    let day = 0.07 + 0.93 * d.strength;
+    blend([0.60 * day, 0.64 * day, 0.69 * day], d.horizon, 0.12)
+}
+
+/// What distance fades to: the horizon's colour, greyer under cloud and
+/// paler in fog.
+pub fn haze(d: &Daylight, sky: &Sky) -> [f32; 3] {
+    let clear = blend(d.horizon, d.sky, 0.2);
+    let grey = lid(d);
+    let pale = blend(grey, [grey[0] * 1.22, grey[1] * 1.2, grey[2] * 1.17], 1.0);
+    blend(blend(clear, grey, smoothstep(0.5, 0.95, sky.cover)), pale, sky.fog)
+}
+
 pub fn light(
     play: Res<crate::Play>,
+    seen: Res<crate::sky::Seen>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
     mut ambient: ResMut<GlobalAmbientLight>,
     mut dome: Single<(&MeshMaterial3d<StandardMaterial>, &mut Transform), (With<SkyDome>, Without<Sun>, Without<crate::MainCam>)>,
     mut fog: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut clear: ResMut<ClearColor>,
-    clouds: Res<Clouds>,
+    soil: Res<crate::terrain::Soil>,
 ) {
     let d = daylight(play.game.minute_of_day());
+    let sky = seen.0;
     let c = |v: [f32; 3]| Color::srgb(v[0], v[1], v[2]);
-    sun.0.illuminance = 1200.0 + 13500.0 * d.strength;
+    // A lid of cloud takes the sun off the ground and the shadows with it;
+    // what is left comes from the whole grey sky at once.
+    let shade = smoothstep(0.42, 0.9, sky.cover).max(sky.fog);
+    sun.0.illuminance = (1200.0 + 13500.0 * d.strength) * (1.0 - 0.92 * shade);
     sun.0.color = c(blend([0.60, 0.72, 1.0], d.sun_colour, (d.strength * 4.0).min(1.0)));
     *sun.1 = Transform::IDENTITY.looking_to(-d.sun_dir, Vec3::Y);
-    ambient.brightness = 410.0 + 990.0 * d.strength;
-    ambient.color = c(blend(d.sky, [1.0, 0.98, 0.94], 0.78));
+    ambient.brightness = (410.0 + 990.0 * d.strength) * (1.0 + 0.42 * shade * d.strength - 0.22 * sky.rain);
+    ambient.color = c(blend(blend(d.sky, [1.0, 0.98, 0.94], 0.78), [0.86, 0.9, 0.96], shade * 0.7));
     // Distance fades to the horizon colour, bluer the farther you look.
-    let haze = blend(d.horizon, d.sky, 0.2);
+    let haze = haze(&d, &sky);
     fog.0.color = c(haze);
-    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35 * d.strength);
+    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35 * d.strength * (1.0 - shade));
+    let far = blend([0.35, 0.5, 0.66], [0.6, 0.62, 0.64], shade);
+    fog.0.falloff = FogFalloff::from_visibility_colors(sky.visibility(), c(far), c(blend([0.8, 0.84, 0.9], haze, shade)));
     clear.0 = c(haze);
     if let Some(material) = materials.get_mut(&dome.0.0) {
         material.base_color = c(d.sky);
     }
-    if let Some(material) = materials.get_mut(&clouds.0) {
-        let colour = blend(d.horizon, [1.0, 0.97, 0.98], d.strength);
-        material.base_color = c(colour);
+    // Wet ground is darker and has a shine on it.
+    if let Some(material) = materials.get_mut(&soil.0) {
+        let k = 1.0 - 0.34 * sky.wet;
+        material.base_color = Color::srgb(k, k, k * 1.03);
+        material.perceptual_roughness = 0.95 - 0.33 * sky.wet;
+        material.reflectance = 0.12 + 0.14 * sky.wet;
     }
     dome.1.translation = fog.1.translation;
 }
@@ -606,7 +610,7 @@ pub fn lamp(
 ) {
     use tango_core::people::Stage;
     let home = play.game.errands.get(tango_core::island::LAMP_ERRAND).is_some_and(|e| e.stage == Stage::Done);
-    let lit = home && sun_height(play.game.minute_of_day()) < tango_core::game::DUSK;
+    let lit = home && play.game.light() < tango_core::game::DUSK;
     if *last == Some(lit) {
         return;
     }

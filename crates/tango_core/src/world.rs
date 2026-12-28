@@ -75,6 +75,21 @@ impl Surface {
             Surface::Deck => 0.02,
         }
     }
+    /// What a soaking does to it: the share of its grip that goes, and how
+    /// much heavier it gets to roll through. Wet sand packs down firm.
+    pub fn wet(self) -> (f32, f32) {
+        match self {
+            Surface::Asphalt => (0.24, 0.0),
+            Surface::Gravel => (0.1, 0.1),
+            Surface::Dirt => (0.34, 0.6),
+            Surface::Grass => (0.3, 0.2),
+            Surface::Mud => (0.28, 0.45),
+            Surface::Sand => (-0.12, -0.3),
+            Surface::Rock => (0.3, 0.0),
+            Surface::Deck => (0.32, 0.0),
+            Surface::Snow | Surface::Water => (0.0, 0.0),
+        }
+    }
     /// How far a wheel sinks before it finds something firm, metres.
     pub fn sink(self) -> f32 {
         match self {

@@ -103,6 +103,10 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
     RingData { level, centre, positions, normals, colours }
 }
 
+/// The one material all the ground is drawn with: rain darkens it.
+#[derive(Resource)]
+pub struct Soil(pub Handle<StandardMaterial>);
+
 pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let (ask, asked) = channel::<(usize, Vec2)>();
     let (send, done) = channel::<RingData>();
@@ -122,6 +126,7 @@ pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResM
         cull_mode: None,
         ..default()
     });
+    commands.insert_resource(Soil(material.clone()));
     for level in 0..LEVELS {
         let mesh = meshes.add(Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default()));
         commands.spawn((

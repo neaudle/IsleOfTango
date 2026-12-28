@@ -201,6 +201,7 @@ fn state(play: &Play) -> Value {
         "people": play.game.people.iter().map(|p| json!({
             "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
             "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
+            "sheltering": p.sheltering,
             "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.point.map(|at| [at.x, at.z]),
         })).collect::<Vec<_>>(),
         "face": {"sign": format!("{:?}", play.game.face.sign), "read": play.game.face.showing().is_some(), "mood": format!("{:?}", play.game.mood()),
@@ -227,6 +228,11 @@ fn state(play: &Play) -> Value {
                 "astray": s.astray, "metres_away": s.pos.distance(r.pos),
             })).collect::<Vec<_>>(),
         })),
+        "sky": {
+            "cover": play.game.sky.cover, "rain": play.game.sky.rain, "fog": play.game.sky.fog, "wet": play.game.sky.wet,
+            "wind_ms": play.game.sky.wind.length(), "visibility_m": play.game.sky.visibility(), "word": play.game.sky.word(),
+            "forced": play.game.weather.forced.is_some(), "lens_beads": r.glass.spots.iter().filter(|s| s.rain).count(),
+        },
         "ferry": {
             "across": play.game.ferry.across, "berth": play.game.ferry.berth.map(|east| if east { "east" } else { "west" }),
             "eastbound": play.game.ferry.eastbound, "ramps": play.game.ferry.ramps, "leaves_in_min": play.game.ferry.leaves_in,
@@ -589,6 +595,23 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 Ok(("Rover set down on the ferry's deck.".into(), 1.0))
             }
         }
+        Some("weather") => {
+            // A tool for looking at a kind of day: one sky over the whole map.
+            use tango_core::weather::Sky;
+            let wind = Sky::FAIR.wind;
+            let sky = match words.get(1).map(|w| w.to_ascii_lowercase()).as_deref() {
+                Some("fair") => Some(Sky::FAIR),
+                Some("overcast") => Some(Sky { cover: 0.85, rain: 0.0, fog: 0.0, wet: 0.0, wind: wind * 1.6 }),
+                Some("drizzle") => Some(Sky { cover: 0.9, rain: 0.2, fog: 0.1, wet: 0.7, wind: wind * 1.4 }),
+                Some("rain") => Some(Sky { cover: 1.0, rain: 0.8, fog: 0.2, wet: 1.0, wind: wind * 2.2 }),
+                Some("wet") => Some(Sky { cover: 0.4, rain: 0.0, fog: 0.0, wet: 0.9, wind }),
+                Some("fog") => Some(Sky { cover: 0.5, rain: 0.0, fog: 0.85, wet: 0.3, wind: wind * 0.4 }),
+                Some("auto") => None,
+                _ => return Err("weather fair|overcast|drizzle|rain|wet|fog|auto".into()),
+            };
+            play.game.force_sky(sky);
+            Ok((format!("The sky is {}.", words[1].to_ascii_lowercase()), 1.5))
+        }
         Some("wait") => {
             // What holding TAB does: the island runs on while the rover stands.
             if !play.game.parked() {
@@ -607,6 +630,7 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.clock = clock;
             play.game.sail();
             tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
+            play.game.look_up();
             let minute = play.game.minute_of_day();
             if let Some(flock) = &mut play.game.flock {
                 flock.settle(&play.game.world, minute);

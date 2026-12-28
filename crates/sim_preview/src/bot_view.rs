@@ -225,7 +225,7 @@ pub fn sync(
             }
         }
     }
-    let sun = tango_core::game::sun_height(game.minute_of_day());
+    let sun = game.light_at(rover.pos.xz());
     let (head, reverse) = rover.lamps(sun);
     for (mut light, mut visibility) in &mut beams {
         visibility.set_if_neq(if head { Visibility::Inherited } else { Visibility::Hidden });

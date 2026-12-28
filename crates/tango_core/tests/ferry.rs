@@ -176,6 +176,8 @@ fn the_belt_starts_the_carding_engine_and_the_greens_reach_the_depot() {
 #[test]
 fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_boat() {
     let mut game = game();
+    // A dry day: what a shower does to it is in tests/weather.rs.
+    game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     at_time(&mut game, 4.0, 0.0);
     assert_eq!(game.people[HALLA].doing, Doing::Indoors);

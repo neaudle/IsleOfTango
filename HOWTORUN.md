@@ -50,6 +50,32 @@ Spinning the front tyres in mud or snow throws spray onto the nose camera,
 even while driving in chase view. Press K in mounted view for one sweep
 out and back. The wiper needs battery power. The chase view stays clear.
 
+The island has weather. Banks of cloud drift in from the south-west and
+cross both islands in a couple of island hours, so the east shore can be
+dry while Saltgrass is under a shower, and a dark bank down the bay is rain
+on its way. The thick of a bank rains. The road stays wet for an hour or
+so afterwards, and on a still early morning fog lies on the low ground.
+High ground stands in the cloud when the lid comes down: the Saddle Road
+climbs out of the rain into fog. The sky is the same for a given hour
+however you get there, so a save, a ferry crossing or a long wait all come
+back to the weather that was due.
+
+Wet ground drives differently. Asphalt, rock and the ferry's steel deck
+lose about a quarter of their grip, a dirt track turns slick and heavy,
+mud gets deeper, and wet sand packs down and carries better than dry. The
+panel puts an amber WET before the surface name while it matters, and adds
+a line for RAIN or FOG with how far you can see. Rain beads on the nose
+camera, faster the quicker you drive into it; K sweeps it off, and the
+beads dry by themselves once the shower has gone over. Fog or a heavy
+shower brings the headlights, the street lamps and lit windows on in the
+daytime.
+
+People go in when it rains hard and come back out when it eases. Ibuki
+goes on fishing, and Halla keeps to her deck. Anybody will come out into the
+wet for a parcel of theirs that turns up at the door, and Maro still
+carries Renn's dinner out to Auklet. Washing stands out from the line in a
+stiff wind.
+
 Headlights and red tail lamps come on at dusk and draw 12 W. Press H to
 override them until the next dawn or dusk. White reversing lights draw
 another 4 W while backing up. On both rovers the red lamps brighten and a
@@ -223,6 +249,7 @@ cargo run -p tango_core --example map -- island.png            # the whole chart
 cargo run -p tango_core --example map -- depot.png 2400 2200 400
 cargo run -p tango_core --example journey -- "Windy Saddle"    # a stand-in drives there by road
 cargo run -p tango_core --example round -- 8                   # Auklet's day, hours to run
+cargo run -p tango_core --example forecast -- 3                # the weather to come, days to print
 ```
 
 Captures render the real game to PNGs under `target/` and print a one-line
@@ -269,7 +296,10 @@ its pointer in screen heights from centre (right and down are positive,
 The report lists `signposted` places (named by a signpost, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
-clock on and stands everybody where that hour has them, `load KIND` sets the
+clock on and stands everybody where that hour has them, `weather
+fair|overcast|drizzle|rain|wet|fog` puts one sky over the whole map and
+`weather auto` hands it back (the report's `sky` entry says what is over the
+rover, and each islander's `sheltering` whether the rain has sent them in), `load KIND` sets the
 nearest loose thing of that kind on the rack, `tip` rolls the rover onto its
 side, and `watch NAME [DISTANCE] [DEGREES]` / `watch off` points the camera at
 somebody (`watch rover` looks back at the rover's nose). The report's `face`

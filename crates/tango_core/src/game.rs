@@ -14,9 +14,10 @@ use crate::ferry::{self, Ferry};
 use crate::flock::{Flock, FlockSave};
 use crate::island;
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
-use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
+use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
+use crate::weather::{self, Sky, Weather};
 use crate::world::World;
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -135,6 +136,11 @@ pub struct Game {
     pub flock: Option<Flock>,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
+    /// The weather over the whole map, and the sky over the rover as of
+    /// the last second.
+    pub weather: Weather,
+    pub sky: Sky,
+    bot_sky: Sky,
     /// Where each tin stands on each shelf, and where to stand to reach it:
     /// depot then relay, by tin.
     shelves: [Vec<(Vec3, Vec2)>; 2],
@@ -207,7 +213,10 @@ impl Game {
         let lived_in = !world.places.is_empty();
         let tins = if lived_in { island::TINS.to_vec() } else { Vec::new() };
         let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
-        Game {
+        let mut game = Game {
+            weather: Weather::new(world.seed),
+            sky: Sky::FAIR,
+            bot_sky: Sky::FAIR,
             ferry,
             flock: lived_in.then(|| Flock::new(&world, (clock.rem_euclid(DAY) / 60.0) as f32)),
             bot: lived_in.then(|| Bot::parked(&world)),
@@ -234,7 +243,13 @@ impl Game {
             carry: 0.0,
             safe_timer: 0.0,
             knock_quiet: 0.0,
+        };
+        // A bare proving ground keeps its dry day: weather belongs to the island.
+        if !lived_in {
+            game.weather.forced = Some(Sky::FAIR);
         }
+        game.look_up();
+        game
     }
 
     /// The jetty charger works while a battery lies in its cradle.
@@ -457,8 +472,46 @@ impl Game {
         (self.clock / DAY) as u32
     }
 
+    /// The weather at a spot on the ground right now.
+    pub fn sky_at(&self, at: Vec2) -> Sky {
+        self.weather.at(self.clock, at, self.world.height(at.x, at.y).max(0.0))
+    }
+
+    /// Daylight where the rover is: the sun's height less what the cloud
+    /// and fog take away. Lamps switch on below `DUSK`.
+    pub fn light(&self) -> f32 {
+        sun_height(self.minute_of_day()) - self.sky.gloom()
+    }
+
+    /// Daylight at some other spot.
+    pub fn light_at(&self, at: Vec2) -> f32 {
+        sun_height(self.minute_of_day()) - self.sky_at(at).gloom()
+    }
+
+    /// Take in the weather: over the rover, over the depot's cooler, and
+    /// over everybody who has to decide whether to stay out in it.
+    pub fn look_up(&mut self) {
+        self.sky = self.sky_at(self.rover.pos.xz());
+        if let Some(at) = self.bot.as_ref().map(|b| b.rover.pos.xz()) {
+            self.bot_sky = self.sky_at(at);
+        }
+        for i in 0..self.people.len() {
+            let p = &self.people[i];
+            let rain = self.sky_at(if p.outdoors() { p.at() } else { p.door }).rain;
+            let p = &mut self.people[i];
+            // In at a real shower, out again when it has all but stopped.
+            p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { weather::SHELTER * 0.4 } else { weather::SHELTER };
+        }
+    }
+
+    /// Put one sky over the whole map, or hand it back to the weather.
+    pub fn force_sky(&mut self, sky: Option<Sky>) {
+        self.weather.forced = sky;
+        self.look_up();
+    }
+
     pub fn toggle_lights(&mut self) {
-        let automatic = sun_height(self.minute_of_day()) < DUSK;
+        let automatic = self.light() < DUSK;
         let next = !self.rover.head_override.unwrap_or(automatic);
         self.rover.head_override = (next != automatic).then_some(next);
     }
@@ -556,6 +609,8 @@ impl Game {
             Some(ClawEvent::Took(_)) | None => {}
         }
         let sun = sun_height(self.minute_of_day());
+        let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
+        let (air, bot_air) = (air(&self.sky), air(&self.bot_sky));
         let (minute, day) = (self.minute_of_day(), self.day());
         // The other cooler: solid to this one, and getting on with its day.
         let mut met = 0.0;
@@ -565,12 +620,12 @@ impl Game {
                 bot.wince = 1.0;
             }
             let controls = bot.think(&self.world, minute, day, round, &self.rover, STEP);
-            bot.rover.step(&self.world, &controls, STEP, sun);
+            bot.rover.step(&self.world, &controls, STEP, bot_air);
             if !bot.rover.pos.is_finite() || !bot.rover.vel.is_finite() {
                 *bot = Bot::parked(&self.world);
             }
         }
-        self.rover.step(&self.world, input, STEP, sun);
+        self.rover.step(&self.world, input, STEP, air);
         self.rover.knock = self.rover.knock.max(met);
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
@@ -651,6 +706,7 @@ impl Game {
                 self.events.push(Event::MetBot);
             }
             self.turn_tins();
+            self.look_up();
         }
         let r = &self.rover;
         self.knock_quiet -= STEP;
@@ -751,6 +807,7 @@ impl Game {
         self.rover.head_override = head_override;
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
+        self.look_up();
     }
 
     /// The errand this thing is for, while somebody is still waiting on it.
@@ -929,6 +986,7 @@ impl Game {
         self.charging = false;
         self.face = Face::default();
         self.events.clear();
+        self.look_up();
         Ok(())
     }
 }

@@ -210,10 +210,19 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
             });
             let under = traction::footing(rover);
+            let sky = play.game.sky;
+            // Wet ground grips differently: say so where the surface is named.
+            let soaked = sky.wet > 0.35 && rover.wheels.iter().any(|w| w.grounded && w.surface.wet().0 != 0.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{:>4.0} W", rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
+                if soaked {
+                    ui.label(RichText::new("WET").font(mono(13.0)).color(AMBER));
+                }
                 ui.label(RichText::new(under).font(mono(13.0)).color(GLOW));
             });
+            if let Some(word) = sky.word() {
+                ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(sky.visibility()))).font(mono(13.0)).color(DIM));
+            }
             let tyres = rover.tyres;
             let mode = if tyres.soft { "TYRES SOFT" } else { "TYRES ROAD" };
             let changing = tyres.pressure() != tyres.target();
@@ -651,6 +660,10 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
     });
 }
 
+fn visibility_text(metres: f32) -> String {
+    if metres >= 950.0 { format!("{:.0} km", metres / 1000.0) } else { format!("{:.0} m", (metres / 50.0).round() * 50.0) }
+}
+
 fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover) {
     let glass = &rover.glass;
     let rect = ctx.content_rect();
@@ -660,6 +673,14 @@ fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover) {
     for spot in &glass.spots {
         let centre = pivot + V2::new(spot.x * rect.width(), -spot.y * scale);
         let r = spot.radius * scale;
+        if spot.rain {
+            // A clear bead: a pale rim, a dark lower lip and a glint.
+            paint.circle_filled(centre, r, Color32::from_rgba_unmultiplied(205, 220, 228, 40));
+            paint.circle_stroke(centre, r, Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(225, 236, 242, 52)));
+            paint.circle_filled(centre + V2::new(0.0, 0.3) * r, r * 0.62, Color32::from_rgba_unmultiplied(24, 34, 42, 42));
+            paint.circle_filled(centre - V2::new(0.3, 0.38) * r, r * 0.2, Color32::from_white_alpha(150));
+            continue;
+        }
         let [red, green, blue] = if spot.snow { [222, 237, 242] } else { [66, 42, 29] };
         // Soft defocused fringes, a trailing bead and flecks around the impact.
         let seed = (spot.x * 71.0 + spot.y * 13.0).abs();

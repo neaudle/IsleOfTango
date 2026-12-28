@@ -242,6 +242,12 @@ pub struct Resident {
     job: Option<Job>,
     /// The rover they have gone to set upright is the depot's, not the player's.
     helps_bot: bool,
+    /// Rain does not send them in.
+    pub hardy: bool,
+    /// It is raining hard where they are: they keep indoors until it eases,
+    /// unless something of theirs turns up at the door.
+    pub sheltering: bool,
+    called_out: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -359,7 +365,16 @@ impl Resident {
             stuck: 0.0,
             job: None,
             helps_bot: false,
+            hardy: false,
+            sheltering: false,
+            called_out: false,
         }
+    }
+
+    /// Somebody who stays at their work whatever the sky does.
+    pub fn hardy(mut self) -> Resident {
+        self.hardy = true;
+        self
     }
 
     pub fn at(&self) -> Vec2 {
@@ -435,6 +450,7 @@ impl Resident {
     fn wanted(&self, minute: f32, stage: Option<Stage>) -> Target {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
+            _ if self.sheltering && !self.called_out => Target::Home,
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
@@ -712,6 +728,13 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         p.wave = (p.wave - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
+        let to_rover = rover_at - p.at();
+        let near = to_rover.length();
+        let same_level = (a.rover.pos.y - p.pos.y).abs() < 4.0;
+        // Their parcel is coming down the road on the rover.
+        let coming = near < 24.0 && same_level && (errands.iter().any(|e| wants(e) && riding(e.item, &a)) || a.chores.iter().any(|c| c.who == i && !c.shelved && riding(c.item, &a)));
+        // That, or a job that will not wait, is worth getting wet for.
+        p.called_out = coming || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && in_reach(p, 14.0).is_some());
         if p.doing == Doing::Indoors {
             if p.wanted(minute, stage) != Target::Home {
                 p.pos = Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y);
@@ -720,9 +743,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             continue;
         }
-        let to_rover = rover_at - p.at();
-        let near = to_rover.length();
-        let same_level = (a.rover.pos.y - p.pos.y).abs() < 4.0;
         p.gaze = (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15);
         // A wave for a rover that comes by, once every few hours.
         if near < 8.5 && same_level && p.free() && a.clock - p.greeted > 3.0 * 3600.0 {
@@ -773,8 +793,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 events.push(Event::Answered(i, answer));
             }
         }
-        // Their parcel is coming down the road on the rover: flag it down.
-        let coming = near < 24.0 && same_level && (errands.iter().any(|e| wants(e) && riding(e.item, &a)) || a.chores.iter().any(|c| c.who == i && !c.shelved && riding(c.item, &a)));
+        // Flag it down.
         if coming && p.free() {
             p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
             p.beckon -= dt;
