@@ -113,6 +113,25 @@ impl Rover {
         let _ = feed.input.try_send(Cmd::RoverShift(Some((at, heading))));
     }
 
+    /// Brings the camera over the bot wherever it stands. Nothing moves
+    /// while the player is at its wheel or directing it: the camera is
+    /// already there.
+    pub fn find(v: &mut crate::View, watch: &mut crate::observer::Watch) {
+        if !v.rover.exists() || v.rover.active || v.rover.directing() {
+            return;
+        }
+        let at = v.rover.place();
+        crate::navigation::jump(v, watch, |v, _| {
+            v.release_follow();
+            v.room = None;
+            v.atlas = false;
+            v.aim = at;
+            v.focus = at;
+            v.span = 45.;
+            v.zoom = 45.;
+        });
+    }
+
     /// Whether there is a bot in the world to find yet.
     pub fn exists(&self) -> bool {
         self.initialized
@@ -328,19 +347,6 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
     );
     looks(ui, feed);
     ui.separator();
-    if v.rover.exists() && !v.rover.active && ui.key("Find it").on_hover_text("Bring the camera over the bot").clicked() {
-        let at = v.rover.place();
-        crate::navigation::jump(v, watch, |v, _| {
-            v.release_follow();
-            v.room = None;
-            v.atlas = false;
-            v.aim = at;
-            v.focus = at;
-            v.span = 45.;
-            v.zoom = 45.;
-        });
-        shut = true;
-    }
     if !v.rover.active
         && !f.salt_stops.is_empty()
         && !v.rover.directing()
@@ -411,6 +417,30 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
         notes(ui, feed, s, 6);
     }
     shut
+}
+
+/// The Bot rail button brings the camera to the bot at once, keeps the old
+/// view for Back, and leaves a driver's own camera alone.
+#[test]
+fn finding_the_bot_brings_the_camera_to_it() {
+    let feed = Feed::at(42, 600);
+    let mut v = crate::View::default();
+    let mut watch = crate::observer::Watch::default();
+    Rover::find(&mut v, &mut watch);
+    assert!(v.navigation.is_empty(), "no bot yet, nowhere to go");
+    v.rover.alone_step(&feed, 0.);
+    assert!(v.rover.exists(), "the bot stands in its bay from the first morning");
+    let at = v.rover.place();
+    v.atlas = true;
+    watch.auto = true;
+    Rover::find(&mut v, &mut watch);
+    assert_eq!((v.aim, v.focus), (at, at));
+    assert!(!v.atlas && !v.follow && !watch.auto);
+    assert_eq!(v.navigation.len(), 1, "Back returns to where the player was");
+    v.aim = Vec3::ZERO;
+    v.rover.active = true;
+    Rover::find(&mut v, &mut watch);
+    assert_eq!(v.aim, Vec3::ZERO, "a driver keeps their own camera");
 }
 
 #[test]

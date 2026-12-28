@@ -169,10 +169,14 @@ fn bot_control(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observe
     let trouble = status.as_ref().is_some_and(|s| s.1);
     let hint = match &status {
         Some((text, _)) => format!("Your delivery bot · {text}"),
-        None => "Your delivery bot: find it, drive it, direct it from above, or leave it working".to_string(),
+        None => "Your delivery bot: click to go to it, then drive it, direct it from above, or leave it working".to_string(),
     };
     let tint = if trouble { Some(theme::TROUBLE) } else { status.is_some().then_some(theme::GLASS) };
     let r = icons::rail_button(ui, Some(Icon::Bot), None, "Bot", &hint, v.rover.active, true, tint);
+    // The click that opens the bot's menu also brings the camera to the bot.
+    if r.clicked() {
+        crate::rover::Rover::find(v, watch);
+    }
     menu_beside(&r).show(|ui| {
         if crate::rover::menu(ui, v, feed, watch) {
             ui.close();
@@ -188,7 +192,7 @@ fn camera_controls(ui: &mut egui::Ui, v: &mut View, flight: &mut crate::free_cam
         } else {
             "Fly with WASD, Space and Ctrl. Hold right mouse to look. (C)"
         };
-        if icons::rail(ui, Icon::Gull, "Free camera", hint, flying).clicked() {
+        if icons::rail(ui, Icon::Camera, "Free camera", hint, flying).clicked() {
             flight.request = Some(!flying);
         }
     }

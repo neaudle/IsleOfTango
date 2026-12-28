@@ -965,6 +965,11 @@ pub(crate) fn deed(feed: &Feed, e: &Event) -> Option<Fact> {
         "carried the bot’s salt back" => format!("{name} has carried back what you dropped. Do say thank you, in whatever way a cooler can."),
         _ => return None,
     };
+    // The kitchens' own bots are pushed free and dressed up under the same
+    // names. Those are the town's doing, and no news of the visitor's bot.
+    if feed.view.town_bots.iter().any(|b| e.detail.contains(&b.name)) {
+        return None;
+    }
     Some(island("deed", e.id, text, None))
 }
 

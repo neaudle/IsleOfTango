@@ -4,7 +4,7 @@
 //! the colour of the button's own text, so it follows hover, selection and
 //! disabled states and needs no texture. The subjects come from the island
 //! where one fits: a volcano over the sea for the map, a stone oil lamp for
-//! stories, a gull for the free camera, a visor spiral for a life.
+//! stories, a hand camera for the free camera, a visor spiral for a life.
 use bevy_egui::egui::{self, Color32, Pos2, Rect, Response, RichText, Shape, Stroke, Ui, pos2, vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub(crate) enum Icon {
     Lamp,
     Bot,
     Book,
-    Gull,
+    Camera,
     Roof,
     Cutaway,
     Stairs,
@@ -344,9 +344,13 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             line(&[(0.5, 0.24), (0.3, 0.14), (0.06, 0.2), (0.06, 0.82), (0.3, 0.78), (0.5, 0.88)]),
             line(&[(0.5, 0.24), (0.7, 0.14), (0.94, 0.2), (0.94, 0.82), (0.7, 0.78), (0.5, 0.88)]),
         ],
-        Icon::Gull => vec![
-            line(&[(0.02, 0.5), (0.14, 0.36), (0.3, 0.32), (0.42, 0.42), (0.5, 0.62)]),
-            line(&[(0.5, 0.62), (0.58, 0.42), (0.7, 0.32), (0.86, 0.36), (0.98, 0.5)]),
+        // A hand camera in profile: body, the lens hood flaring out in
+        // front, and two film reels on top.
+        Icon::Camera => vec![
+            line(&[(0.08, 0.46), (0.64, 0.46), (0.64, 0.86), (0.08, 0.86), (0.08, 0.46)]),
+            line(&[(0.64, 0.6), (0.94, 0.46), (0.94, 0.86), (0.64, 0.72)]),
+            ring(0.23, 0.28, 0.13),
+            ring(0.5, 0.26, 0.15),
         ],
         Icon::Roof => vec![
             fill(&[(0.5, 0.08), (0.98, 0.5), (0.02, 0.5)]),
@@ -418,7 +422,7 @@ mod tests {
     const ALL: [Icon; 28] = [
         Icon::Bot,
         Icon::Pause, Icon::Play, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
-        Icon::Map, Icon::Spirit, Icon::Lamp, Icon::Book, Icon::Gull, Icon::Roof,
+        Icon::Map, Icon::Spirit, Icon::Lamp, Icon::Book, Icon::Camera, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
         Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Die, Icon::Grid, Icon::Ball, Icon::Runner,
     ];

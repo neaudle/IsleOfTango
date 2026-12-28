@@ -601,6 +601,16 @@ mod tests {
         assert!(line.contains("seals"), "{line}");
         e.kind = "bot round".into();
         assert!(voice::deed(&feed, &e).is_none(), "the town's own bots are not the visitor's doing");
+        // A kitchen's bot pushed out of a rut is logged under the same name
+        // as the visitor's own rescue. Only the visitor's is theirs to hear.
+        e.kind = "pushed the bot free".into();
+        e.detail = "Someone found the visiting delivery bot in a rut, and pushed it free.".into();
+        assert!(voice::deed(&feed, &e).expect("the visitor's own rescue").text.contains("pushed you free"));
+        let town = feed.view.town_bots.first().expect("the kitchens keep bots");
+        e.detail = format!("Someone found {} in a rut, and pushed it free.", town.name);
+        assert!(voice::deed(&feed, &e).is_none(), "a kitchen bot's rescue is not the visitor's");
+        e.kind = "decorated the bot".into();
+        assert!(voice::deed(&feed, &e).is_none(), "nor is a ribbon on a kitchen bot");
     }
 
     #[test]
