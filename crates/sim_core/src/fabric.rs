@@ -90,8 +90,6 @@ impl Sim {
                 b.owed = 1;
                 b.owed_at = now;
                 b.favor_event = Some(event);
-                b.revisit = None;
-                b.missed_favor_at = None;
             }
         }
         // The one helped thinks the better of the helper for it.

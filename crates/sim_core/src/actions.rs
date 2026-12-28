@@ -1222,36 +1222,6 @@ impl Sim {
         {
             return;
         }
-        if plan.act == Personal
-            && plan.errand.is_none()
-            && let Some(j) = plan.peer
-            && let Some(origin) = self.get(i).bonds[&j].favor_event
-        {
-            let available = self.present[here].contains(&j) && self.available(j);
-            let now = self.s.clock.now;
-            let bond = self.edit(i).bonds.get_mut(&j).unwrap();
-            let first_try = bond.revisit.take().is_some();
-            if !available {
-                bond.missed_favor_at = first_try.then_some(now);
-            }
-            self.log(
-                i,
-                "social",
-                "revisit",
-                Some(j),
-                format!("looking to repay #{origin}, available {available}"),
-                Payload::Revisit { origin, available },
-                vec![origin],
-            );
-            if available {
-                self.talk(i, j);
-                // Even a refusal ends the search.
-                self.edit(i).bonds.get_mut(&j).unwrap().missed_favor_at = None;
-                return;
-            }
-            self.start(i, Personal, here, 30);
-            return;
-        }
         if plan.act == Work && self.start_road_patch(i, here) {
             return;
         }

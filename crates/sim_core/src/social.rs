@@ -2,17 +2,10 @@ use super::*;
 
 pub(super) const AMENDS_VISIT: &str = "seeking someone to make amends";
 
-pub(super) fn offers_help(seed: u64, speaker: Id, now: Minute, friends: bool) -> bool {
-    // The listener's acceptance roll must not choose the speaker's intention.
-    draw(seed, speaker, now + 31) % if friends { 4 } else { 6 } == 0
-}
-
 impl Bond {
     pub(super) fn settle_favor(&mut self) {
         self.owed = 0;
         self.favor_event = None;
-        self.revisit = None;
-        self.missed_favor_at = None;
     }
 }
 
@@ -109,8 +102,7 @@ impl Sim {
         let old_trust = self.get(i).bonds.get(&j).map_or(0, |x| x.trust);
         let prior = b.cause;
         let until = b.end;
-        let owes = |x, y| self.get(x).bonds.get(&y).is_some_and(|bond| bond.owed > 0);
-        let returning = owes(i, j);
+        let returning = self.get(i).bonds.get(&j).is_some_and(|bond| bond.owed > 0);
         let stacking = self.stacking_alone(j);
         // A peace offering costs the speaker half an hour, even when
         // they owe nothing. Only offer if it will leave the other better
@@ -124,32 +116,15 @@ impl Sim {
             && self.get(i).hunger < 300
             && (returning || self.get(i).strain < strain);
         let cleanup = visit.filter(|_| !amending && !cold);
-        let birthday = if cleanup.is_none() && !amending && !cold && !stacking && !returning
-        {
+        let birthday = if cleanup.is_none() && !amending && !cold && !stacking {
             self.belated_index(i, j)
         } else {
             None
         };
-        let helping = if birthday.is_some() {
-            false
-        } else if peace_offering || cleanup.is_some() {
-            true
-        } else if stacking {
-            self.can_offer_stacking(i, j)
-        } else {
-            !amending
-                && !cold
-                && (returning
-                    || offers_help(self.s.seed, i, now, self.friends(i, j)))
-        };
-        // A strained initiator may ask; approaching a visible stack is an offer.
-        let requesting = helping && cleanup.is_none()
-            && !amending
-            && !stacking
-            && !returning
-            && self.get(i).strain >= 120;
-        let (helper, recipient) = if requesting { (j, i) } else { (i, j) };
-        let repaying = helping && owes(helper, recipient);
+        let helping = peace_offering || cleanup.is_some()
+            || (stacking && self.can_offer_stacking(i, j));
+        let (helper, recipient) = (i, j);
+        let repaying = helping && returning;
         // After cooling off, the one who snapped may bring it up unprompted.
         // Keep concrete offers, quarrels and the observer's visit intact.
         let regret = self.get(i).bonds.get(&j).and_then(|bond| {
@@ -170,11 +145,7 @@ impl Sim {
         } else if cold {
             "keep away"
         } else if helping {
-            if !requesting {
-                "offer help"
-            } else {
-                "request help"
-            }
+            "offer help"
         } else if regret.is_some() || trust < -8 {
             "apologize"
         } else {
@@ -245,7 +216,6 @@ impl Sim {
                     feelings: [-3, 0],
                     cold,
                     aid: helping.then_some((helper, recipient, repaying)),
-                    stacking,
                 },
             );
             if let Some(call) = cleanup {
@@ -391,12 +361,12 @@ impl Sim {
         } else {
             None
         };
-        let revisit = (self.s.data.rooms[room].rule() == Entry::Public
+        let revisitable_favor = (helping && !amending && !repaying
+            && self.s.data.rooms[room].rule() == Entry::Public
             && !self.s.data.rooms[room].private)
-            .then_some((room, now));
-        let revisitable_favor = revisit
-            .filter(|_| helping && !amending && !repaying)
-            .and_then(|_| self.s.event(event).cloned())
+            .then(|| self.s.event(event))
+            .flatten()
+            .cloned()
             .map(Box::new);
         for (x, y, feeling, old, new) in reactions {
             let a = self.edit(x);
@@ -415,7 +385,6 @@ impl Sim {
                 bond.settle_favor();
             } else if helping && !amending && !repaying && x == recipient && bond.owed == 0 {
                 bond.favor_event = Some(event);
-                bond.revisit = revisit;
                 if revisitable_favor.is_some() {
                     bond.last_revisitable_favor = revisitable_favor.clone();
                 }
@@ -466,9 +435,6 @@ impl Sim {
             self.edit(x).partner = Some(y);
             self.edit(x).started_talk = !helping && x == i;
         }
-        if helping && !amending && !stacking && self.hand_over(helper, recipient).is_some() {
-            self.s.stats.help_items += 1;
-        }
         self.share_service(i, j, room, event);
         self.lost_found_talk(i, j, event);
         if !helping && matches!(intent, "question" | "appreciate") && reactions[0].2 > 0 {
@@ -500,7 +466,6 @@ impl Sim {
                 feelings: [reactions[0].2, reactions[1].2],
                 cold,
                 aid: helping.then_some((helper, recipient, repaying)),
-                stacking,
             },
         );
         if let Some(call) = cleanup {
@@ -550,6 +515,9 @@ fn accepting_a_conversation_keeps_packed_meals_and_money_with_their_owners() {
         sim.edit(1).mood = 100;
         sim.talk(0, 1);
         assert_eq!(sim.s.stats.social, 1);
+        assert_eq!(sim.s.stats.help_outcomes, 0);
+        assert_eq!(sim.get(0).act, Talk);
+        assert_eq!(sim.get(1).act, Talk);
         for i in [0, 1] {
             let person = sim.get(i);
             assert_eq!(person.money, 5);

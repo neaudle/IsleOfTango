@@ -834,9 +834,7 @@ mod tests {
                 ..Bond::default()
             });
             sim.edit(j).bonds.insert(i, Bond { trust: -10, ..Bond::default() });
-            let now = (DAY..2 * DAY)
-                .find(|&t| !crate::social::offers_help(sim.s.seed, i, t, false))
-                .unwrap();
+            let now = DAY;
             sim.s.clock.now = now - 15;
             sim.start(j, Personal, room, 90);
             sim.s.clock.now = now;

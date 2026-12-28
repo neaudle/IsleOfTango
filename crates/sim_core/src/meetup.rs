@@ -1879,15 +1879,30 @@ mod tests {
 
     #[test]
     fn off_duty_plans_remember_the_actual_favor() {
-        let mut sim = Sim::new(42, EVERYONE);
-        let open = |sim: &Sim| sim.meetups().iter()
-            .find(|m| m.helped_at.is_some() && m.after.is_none() && m.end.is_none()).cloned();
-        while open(&sim).is_none() && sim.s.clock.now < 7 * 1440 {
-            sim.advance(sim.s.clock.now + 20);
+        // Start at the end of a cleanup visit. Ordinary conversation no
+        // longer generates a stream of favors for this test to sample.
+        let mut sim = Sim::new(42, VILLAGE);
+        sim.advance(513);
+        let (recipient, helper) = (0, 2);
+        for (i, j) in [(recipient, helper), (helper, recipient)] {
+            sim.edit(i).bonds.entry(j).or_default().trust = 10;
         }
-        let plan = open(&sim).expect("no invitation after a week of favors");
+        let talk = sim.log(helper, "social", "accepted", Some(recipient), "offer help".into(),
+            Payload::Exchange {
+                intent: "offer help".into(),
+                aid: Some(Aid { helper, recipient, repayment: false, origin: None,
+                    strain_before: 90, relief: 60 }),
+                trust_delta: [2; 2],
+            }, vec![]);
+        sim.add_said(talk, &[
+            Line { who: helper, text: "Let me help.".into() },
+            Line { who: recipient, text: "Here, take this end.".into() },
+        ]);
+        sim.invite_after_help(recipient, helper, talk);
+        let plan = sim.meetups().iter().find(|m| m.helped_at.is_some()).unwrap().clone();
         let proposal = sim.s.event(plan.event).unwrap();
-        let work = sim.s.event(proposal.parents[0]).unwrap();
+        assert_eq!(proposal.parents[0], talk);
+        let work = sim.s.event(talk).unwrap();
         let Payload::Exchange { aid: Some(aid), .. } = &work.payload else { panic!() };
         assert_eq!((plan.who, plan.with), (aid.recipient, aid.helper));
         assert_eq!(plan.helped_at, Some(work.room));

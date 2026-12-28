@@ -82,22 +82,6 @@ impl Sim {
                 .into_iter()
                 .collect();
         }
-        // Both walks answer the same exchange, even when the second
-        // takes the debtor to a different room on the work roster.
-        if p.act == Personal
-            && let Some(j) = p.peer
-            && let Some(Bond {
-                favor_event: Some(favor),
-                revisit,
-                missed_favor_at,
-                ..
-            }) = self.get(i).bonds.get(&j)
-            && (revisit.is_some_and(|(room, _)| room == p.to)
-                || (missed_favor_at.is_some() && self.s.data.people[j].job == p.to))
-            && p.to != self.get(i).room
-        {
-            return vec![Cause::new(*favor, Why::Answers).who(j).place(p.to)];
-        }
         if p.act != Eat
             || p.packed.is_some()
             || self.s.data.index.counters[p.to].is_none()

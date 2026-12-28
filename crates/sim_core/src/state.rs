@@ -495,15 +495,9 @@ pub struct Bond {
     pub owed: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favor_event: Option<u64>,
-    /// The original exchange can leave the event ring before a resident walks back.
+    /// The original exchange can leave the event ring before the next conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_revisitable_favor: Option<Box<crate::Event>>,
-    /// One opportunity to look for the helper at the original public venue.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revisit: Option<(Id, Minute)>,
-    /// Missed at the original venue. One more chance to try the work roster.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub missed_favor_at: Option<Minute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -944,10 +938,6 @@ pub struct Stats {
     pub help_outcomes: u64,
     #[serde(default)]
     pub help_declined: u64,
-    /// The times a help was the passing of a thing from one pair of hands to
-    /// another, rather than only company.
-    #[serde(default)]
-    pub help_items: u64,
     /// The practice the island's work has added up, by skill family.
     #[serde(default)]
     pub skills: SkillLedger,

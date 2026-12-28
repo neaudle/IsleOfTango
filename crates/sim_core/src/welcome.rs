@@ -724,8 +724,6 @@ impl Sim {
             bond.owed = 1;
             bond.owed_at = now;
             bond.favor_event = Some(event);
-            bond.revisit = None;
-            bond.missed_favor_at = None;
         }
         self.edit(w.host).bonds.get_mut(&w.guest).unwrap().cause = event;
         let g = self.edit(w.guest);
