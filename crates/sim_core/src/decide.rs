@@ -5,13 +5,12 @@
 //!
 //! 1. A [`Ctx`] is read off the resident: body, hour, needs, the intention held.
 //! 2. Every [`Provider`] in [`PROVIDERS`] offers options, each tagged with the
-//!    [`Need`] it serves and a [`Reason`] recording the provider's own worth.
+//!    [`Need`] it serves and a [`Reason`] identifying the provider.
 //! 3. Every [`Bias`] in [`BIASES`] (temperament, bonds, memory, commitment)
-//!    nudges those worths and names its nudge on the reason.
+//!    adjusts the scores.
 //! 4. Constraints (illness, the wind bulletin) have the last word.
 //! 5. The best option is taken, unless the access rules give the resident no
-//!    permitted route to it: then the next best is taken, and both reasons
-//!    say so. The reason also says what it carried on or dropped.
+//!    permitted route to it. The next best records the blocked route.
 //!
 //! To teach residents something new, add a provider or a bias to the
 //! registry. Nothing else scores options.
@@ -47,8 +46,6 @@ use weather::{Foreboding, SnowAtHome, Stormwatch};
 use wildlife::{Restraint, Wildwatch};
 use work::{Haulage, Mending, Shift};
 
-/// How many of the options weighed at a decision the resident keeps for the observer.
-const WEIGHED: usize = 4;
 /// Time awake after which the night is bedtime whatever the fatigue.
 const LONG_DAY: Minute = 19 * 60;
 /// An intention older than this is a habit of the morning, not a commitment.
@@ -60,23 +57,6 @@ const OFFERS: usize = 3;
 /// How many of the best options a decision checks for a permitted route
 /// before it settles for the next one unchecked.
 const ROUTE_CHECKS: usize = 3;
-/// "unroutable": the access rules give the resident no permitted route to
-/// this place from where they stand, so the option was passed over.
-const UNROUTABLE: &str = "unroutable";
-
-/// "walk": the way to another room; flat for most options, a third of the real minutes for a meal.
-const WALK: &str = "walk";
-/// "walk home": a third of the real minutes from where they stand to their own larder.
-const WALK_HOME: &str = "walk home";
-/// "eating out": what a counter meal costs that a home meal does not; least at a workday midday, most at breakfast and supper.
-const EATING_OUT: &str = "eating out";
-/// "family table": a home meal is worth a little more when another of the household is in.
-const FAMILY_TABLE: &str = "family table";
-/// "dishes piled": a home meal is worth less with the household's unwashed dishes stacked on the table.
-const DISHES_PILED: &str = "dishes piled";
-/// "appetite": hunger settles whether to eat and the costs only where, so the best meal offered is lifted back to what the counter alone was worth.
-const APPETITE: &str = "appetite";
-
 /// What the family table adds to a meal at home.
 const FAMILY: i32 = 8;
 
@@ -99,7 +79,6 @@ pub(crate) struct Ctx<'a> {
     pub service: Id,
     pub service_out: bool,
     pub counter_fallback: Option<CounterFallback>,
-    pub avoid: bool,
     /// A meal in hand, or in the larder of the home they are in. A larder
     /// they are away from is weighed by `Body` beside the counter instead.
     pub packed: Option<Id>,
@@ -120,15 +99,12 @@ pub(crate) struct Offers<'a> {
 const ICON_NOON: std::ops::Range<u64> = 11 * 60..13 * 60 + 40;
 
 impl Offers<'_> {
-    /// Offer one option. The walk to another room costs a little, and says so.
+    /// Offer one option. The walk to another room costs a little.
     pub fn add(&mut self, need: Need, act: Act, to: Id, score: i32, peer: Option<Id>) -> &mut Plan {
         let walk = if self.cx.a.room == to { 0 } else { 6 };
-        self.add_walked(need, act, to, score, peer, WALK, walk)
+        self.add_walked(need, act, to, score, peer, walk)
     }
 
-    /// Offer one option whose walk has been measured by its provider, and
-    /// is written on the reason under `name`.
-    #[allow(clippy::too_many_arguments)]
     fn add_walked(
         &mut self,
         need: Need,
@@ -136,20 +112,14 @@ impl Offers<'_> {
         to: Id,
         score: i32,
         peer: Option<Id>,
-        name: &str,
         walk: i32,
     ) -> &mut Plan {
         let cx = self.cx;
-        let mut why = Reason {
+        let why = Reason {
             provider: self.provider.into(),
             need,
-            urgency: cx.needs.of(need),
-            base: score,
             ..Reason::default()
         };
-        if walk != 0 {
-            why.factors.push((name.into(), -walk));
-        }
         self.options.push(Plan {
             packed: if act == Eat { cx.packed } else { None },
             errand: None,
@@ -174,7 +144,6 @@ pub(crate) trait Provider: Sync {
 /// Something that tilts worths without offering anything itself: who the
 /// resident is, whom they are close to, what they remember, what they meant to do.
 pub(crate) trait Bias: Sync {
-    fn name(&self) -> &'static str;
     /// The nudge for one option, or 0.
     fn nudge(&self, sim: &Sim, cx: &Ctx, option: &Plan) -> i32;
 }
@@ -248,34 +217,22 @@ fn need_of(o: &Plan) -> Need {
     o.why.as_ref().map_or(Need::Play, |w| w.need)
 }
 
-/// Move an option's worth and write the move on its reason.
-fn nudge(o: &mut Plan, name: &str, d: i32) {
-    if d == 0 {
-        return;
-    }
-    o.score += d;
-    if let Some(w) = &mut o.why {
-        w.factors.push((name.into(), d));
-    }
+pub(crate) struct Needs {
+    ease: i32,
+    pub company: i32,
+    play: i32,
+    order: i32,
 }
 
 impl Sim {
     /// How pressing each of a resident's needs is right now.
-    pub fn needs(&self, i: Id) -> Needs {
+    fn needs(&self, i: Id) -> Needs {
         let a = self.get(i);
         let p = &self.s.data.people[i];
         let now = self.s.clock.now;
         let pct = |v: i32, full: i32| (v * 100 / full).clamp(0, 100);
-        let on_shift = self.on_shift(i);
         Needs {
-            food: pct(a.hunger, 430),
-            sleep: pct(a.fatigue, 1030),
             ease: pct(a.strain / 3 + a.cold, 200),
-            purpose: if on_shift {
-                pct(60 + p.duty / 3, 100)
-            } else {
-                10
-            },
             company: pct(
                 (now.saturating_sub(a.last_chat) / 4).min(600) as i32 + p.social,
                 300,
@@ -286,23 +243,6 @@ impl Sim {
                 pct(up.dirt + up.dishes * 9, 150)
             },
         }
-    }
-
-    /// Why the resident is doing what they last chose, in one line.
-    pub fn why(&self, i: Id) -> Option<String> {
-        let plan = self.get(i).weighed.first()?;
-        let mut reason = plan.why.as_ref()?.explain();
-        if plan.act == Eat
-            && let Some(item) = plan
-                .packed
-                .filter(|item| Some(*item) == self.favorite_meal(i))
-        {
-            reason.push_str(&format!(
-                " · Favorite dish: {}",
-                self.s.data.items[item].name
-            ));
-        }
-        Some(reason)
     }
 
     /// The intention a taken plan leaves the resident holding.
@@ -494,7 +434,6 @@ impl Sim {
                 };
                 immediate_meal.is_none() && skipped != service
             }),
-            avoid,
             packed,
             // Sitting in company eases fatigue, so tiredness alone let a
             // sociable resident sit up in the hall night after night. A day
@@ -509,8 +448,8 @@ impl Sim {
         }
     }
 
-
-    pub(super) fn choose(&self, i: Id) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+    /// Returns the plan, whether it is a fresh decision, and any trip displaced by wind.
+    pub(super) fn choose(&self, i: Id) -> (Plan, bool, Option<GaveWay>) {
         self.choose_with_company(i, None)
     }
 
@@ -518,19 +457,17 @@ impl Sim {
         &self,
         i: Id,
         company: Option<(Id, &[(Id, Id)])>,
-    ) -> (Plan, String, Vec<Plan>, Option<GaveWay>) {
+    ) -> (Plan, bool, Option<GaveWay>) {
         // Standing orders are not weighed: a workshop job in hand and a step
         // already queued are carried out, and say so.
         let standing = |provider: &str, mut plan: Plan| {
-            let base = plan.score;
             plan.why.get_or_insert_with(|| Reason {
                 provider: provider.into(),
                 need: Need::Purpose,
-                base,
                 committed: true,
                 ..Reason::default()
             });
-            (plan, String::new(), vec![], None)
+            (plan, false, None)
         };
         let child = self.is_child(i);
         if !child && let Some(plan) = self.workshop_plan(i) {
@@ -583,7 +520,6 @@ impl Sim {
                 room,
                 130 + cx.p.social / 4,
                 Some(peer),
-                "walk to tell a friend",
                 (walk / 4) as i32,
             );
         }
@@ -624,8 +560,7 @@ impl Sim {
         }
         for bias in BIASES {
             for o in options.iter_mut() {
-                let d = bias.nudge(self, &cx, o);
-                nudge(o, bias.name(), d);
+                o.score += bias.nudge(self, &cx, o);
             }
         }
         let best_of = |options: &[Plan]| {
@@ -637,30 +572,8 @@ impl Sim {
                 .unwrap()
         };
         let unheeded = best_of(&options);
-        // Constraints have the last word, and sign what they changed.
-        let before: Vec<i32> = options.iter().map(|o| o.score).collect();
         self.heed_illness(i, &mut options);
-        for (o, &was) in options.iter_mut().zip(&before) {
-            if let Some(w) = &mut o.why
-                && o.score != was
-            {
-                let reason = if a.ill_until > now {
-                    "illness"
-                } else {
-                    "run down"
-                };
-                w.factors.push((reason.into(), o.score - was));
-            }
-        }
-        let before: Vec<i32> = options.iter().map(|o| o.score).collect();
         let outlook = self.heed_bulletin(i, &mut options);
-        for (o, &was) in options.iter_mut().zip(&before) {
-            if let Some(w) = &mut o.why
-                && o.score != was
-            {
-                w.factors.push(("bulletin".into(), o.score - was));
-            }
-        }
         let heeded = best_of(&options);
         let chosen = self.pass_over_unroutable(i, &mut options, heeded);
         if let Some(g) = a.intention.filter(|g| now < g.since + INTENT_MINUTES) {
@@ -673,28 +586,6 @@ impl Sim {
                 }
             }
         }
-        let best = options[chosen].clone();
-        let mut trace = format!(
-            "hunger {} fatigue {} strain {} duty {} mood {} noise {} avoid cafe {} local counter {:?}",
-            a.hunger,
-            a.fatigue,
-            a.strain,
-            p.duty,
-            a.mood,
-            cx.noise,
-            cx.avoid,
-            self.s.data.index.counters[a.room].map(|k| self.s.stock[k]),
-        );
-        for (&k, &until) in &a.retry_meal {
-            if until > now
-                && let Some(service) = self.s.data.objects.get(k)
-            {
-                trace.push_str(&format!(
-                    " | {} unavailable, retry after minute {until}",
-                    self.s.data.rooms[service.room].name
-                ));
-            }
-        }
         // The bulletin's own doing only: a pick it changed, before any place
         // without a permitted route was passed over.
         let gave_way = outlook
@@ -705,26 +596,18 @@ impl Sim {
                 wind_kmh,
                 limit,
             });
-        let mut weighed = options.clone();
-        weighed.sort_by_key(|o| std::cmp::Reverse(o.score));
-        let mut seen = vec![];
-        weighed.retain(|o| {
-            let key = (o.act, o.to, o.peer, o.errand, o.chore, o.visit);
-            let fresh = !seen.contains(&key);
-            seen.push(key);
-            fresh
-        });
-        weighed.truncate(WEIGHED);
-        (best, trace, weighed, gave_way)
+        let mut plan = options.swap_remove(chosen);
+        if let Some(reason) = &mut plan.why {
+            reason.changed_by_bulletin = gave_way.is_some();
+        }
+        (plan, true, gave_way)
     }
 
     /// The option to take, starting from `best`: a place the access rules give
     /// the resident no permitted route to is no choice at all, so it is passed
     /// over for the next best, and so on. Only the top `ROUTE_CHECKS` are
     /// looked at, which keeps the cost near one path search per decision. A
-    /// passed-over option sinks below every other and says why
-    /// (`UNROUTABLE`); the option taken instead names what it was taken over,
-    /// so `Sim::why` can tell the story.
+    /// passed-over option sinks below the rest. The winner records the first barrier.
     fn pass_over_unroutable(&self, i: Id, options: &mut [Plan], best: usize) -> usize {
         if !self.skip_unroutable {
             return best;
@@ -752,22 +635,12 @@ impl Sim {
             }
             passed.push(chosen);
             floor -= 1;
-            let d = floor - o.score;
-            nudge(&mut options[chosen], UNROUTABLE, d);
+            options[chosen].score = floor;
             chosen = best_of(&*options);
         }
         if passed.is_empty() || passed.contains(&chosen) {
             return chosen;
         }
-        let d = &self.s.data;
-        let note = passed
-            .iter()
-            .map(|&k| {
-                let act = format!("{:?}", options[k].act).to_lowercase();
-                format!("{act} at {}", d.rooms[options[k].to].name)
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
         let first_passed = options[passed[0]].to;
         let route_barrier = self
             .decision_route(i, here, &options[passed[0]])
@@ -776,8 +649,6 @@ impl Sim {
         if let Some(w) = &mut options[chosen].why {
             w.passed_over_route = Some(first_passed);
             w.route_barrier = route_barrier;
-            w.factors
-                .push((format!("{UNROUTABLE}: passed over {note}"), 0));
         }
         chosen
     }

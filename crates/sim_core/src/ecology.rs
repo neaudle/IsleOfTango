@@ -268,14 +268,8 @@ fn haul_out(ground: &geography::ground::Ground, x: f64, y: f64) -> Option<[f64; 
         .map(|(_, center)| center)
 }
 
-pub const SIGHTING_TIP: &str = "Word from ";
-
 pub fn follows_sighting(reason: &Reason) -> bool {
-    reason.provider == WILDWATCH
-        && reason
-            .factors
-            .iter()
-            .any(|(label, _)| label.starts_with(SIGHTING_TIP))
+    reason.provider == WILDWATCH && reason.follows_sighting
 }
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]

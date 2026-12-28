@@ -576,7 +576,7 @@ impl Sim {
             // Start plans in the same resident order with any worker count.
             // If two people chose the last seat, the first can take it and
             // the second must recheck. See the parallel_batch parity tests.
-            for (i, (plan, trace, weighed, gave_way)) in batch.into_iter().zip(plans) {
+            for (i, (plan, decided, gave_way)) in batch.into_iter().zip(plans) {
                 // Someone earlier in this batch has already started this
                 // resident on something shared (a friend arriving at the
                 // place they were waiting, say). Their own old wake-up must
@@ -605,14 +605,9 @@ impl Sim {
                         self.note_ferry_detour(i, skipped, plan.to);
                     }
                 }
-                if !trace.is_empty() {
+                if decided {
                     self.s.stats.decisions += 1;
-                    let now = self.s.clock.now;
-                    let a = self.edit(i);
-                    a.scores = trace;
-                    a.weighed = weighed;
-                    a.decided = now;
-                    a.gave_way = gave_way;
+                    self.edit(i).decided = self.s.clock.now;
                     self.intend(i, &plan);
                     let causes = self.reason(i, &plan);
                     self.log_caused(
@@ -620,7 +615,7 @@ impl Sim {
                         "utility",
                         "choose",
                         plan.peer,
-                        format!("{:?} -> {} | {}", plan.act, plan.to, self.get(i).scores),
+                        format!("{:?} -> {}", plan.act, plan.to),
                         Payload::Decision(plan.clone()),
                         causes,
                     );

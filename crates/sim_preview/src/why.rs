@@ -1,6 +1,6 @@
 //! Plain words for why a resident is doing what they are doing.
 
-use sim_core::{Act, Agent, Content, CounterFallback, Need};
+use sim_core::{Act, Agent, Content, CounterFallback};
 
 /// A word for what someone is doing, as a gerund: "Resting".
 pub fn act_word(act: Act) -> &'static str {
@@ -56,7 +56,7 @@ pub(crate) fn live_favor_choice(pose: &crate::bridge::Pose, choice: &sim_core::E
 
 
 /// Only reasons attached to the active plan or already-started action belong
-/// here. Last decision scores can outlive the activity they were recorded for.
+/// here.
 pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
     if a.act == Act::Travel
         && let Some(plan) = a.plan.as_ref().filter(|plan| plan.is_amends_visit())
@@ -89,8 +89,7 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
             d.rooms[room].name
         ));
     }
-    if a.gave_way.is_some() && a.weighed.first().and_then(|plan| plan.why.as_ref()) == Some(reason)
-    {
+    if reason.changed_by_bulletin {
         return Some("The wind bulletin changed their plans.".into());
     }
     if let Some(fallback) = reason.counter_fallback {
@@ -130,21 +129,8 @@ pub fn decision_reason(d: &Content, who: usize, a: &Agent) -> Option<String> {
             d.items[item].name
         ));
     }
-    Some(
-        match reason.need {
-            Need::Food => "They needed a meal.",
-            Need::Sleep => "They needed sleep.",
-            Need::Ease => "They needed relief.",
-            Need::Company => "They were seeking company.",
-            Need::Play => "They were making time for leisure.",
-            Need::Order => "They were tending to chores.",
-            Need::Upkeep => "They needed to recharge.",
-            Need::Purpose => return None,
-        }
-        .into(),
-    )
+    None
 }
-
 
 /// The wind for the header: "12 km/h", plus "bulletin 50 km/h" when one is in force.
 pub fn wind_label(now: u64, bulletin: Option<u64>) -> String {

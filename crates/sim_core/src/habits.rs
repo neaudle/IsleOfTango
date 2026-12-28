@@ -71,8 +71,7 @@ pub struct Instead {
     /// Kept in by a cold.
     #[serde(default)]
     pub ill: bool,
-    /// Why, in a story's words, from the decision itself (`Reason::tell`):
-    /// "They wanted company, and they were fond of the company."
+    /// A counter or route that kept them from their first choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<String>,
 }
@@ -311,7 +310,7 @@ impl Sim {
                     format!("They had been turned away from {} already.", counter(c))
                 }
                 (None, Some(room)) => format!("They could not get through to {}.", d.rooms[room].spoken()),
-                _ => why.tell(),
+                _ => return None,
             })
         };
         if a.act == Travel

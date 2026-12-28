@@ -120,7 +120,7 @@ impl Provider for Body {
             {
                 let walk = (sim.travel_minutes(cx.i, a.room, yard) / 3).max(1) as i32;
                 if walk <= YARD_LUNCH_WALK {
-                    out.add_walked(Need::Food, Eat, yard, score + 6 + p.social / 8, None, WALK, walk);
+                    out.add_walked(Need::Food, Eat, yard, score + 6 + p.social / 8, None, walk);
                 }
             }
         } else {
@@ -179,7 +179,6 @@ impl Provider for Body {
                         hall.room,
                         a.hunger / 2 + 265 + p.social / 3 + if company { 25 } else { 0 },
                         None,
-                        WALK,
                         walk(hall.room),
                     );
                 }
@@ -245,19 +244,16 @@ impl Provider for Body {
             // work and sleep exactly as it did.
             let appetite = (alone - best).max(0);
             if let Some(minutes) = to_counter {
-                let o = out.add_walked(Need::Food, Eat, counter.room, base, None, WALK, minutes);
-                nudge(o, EATING_OUT, -out_cost);
+                let o = out.add_walked(Need::Food, Eat, counter.room, base, None, minutes);
+                o.score += appetite - out_cost;
                 if let Some(why) = &mut o.why {
                     why.counter_fallback = cx.counter_fallback;
                 }
-                nudge(o, APPETITE, appetite);
             }
             if let Some((item, to_home, family, piled)) = home {
-                let o = out.add_walked(Need::Food, Eat, p.home, base, None, WALK_HOME, to_home);
+                let o = out.add_walked(Need::Food, Eat, p.home, base, None, to_home);
                 o.packed = Some(item);
-                nudge(o, FAMILY_TABLE, family);
-                nudge(o, DISHES_PILED, -piled);
-                nudge(o, APPETITE, appetite);
+                o.score += family - piled + appetite;
             }
         }
     }

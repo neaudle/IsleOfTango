@@ -722,7 +722,6 @@ pub struct Frame {
     pub lost_story_events: Vec<Event>,
     lost_story_id: Option<u64>,
     pub focus: (Id, Agent),
-    pub needs: [(&'static str, i32); 7],
     /// The wind the current bulletin gives for now, in km/h.
     pub bulletin_kmh: Option<u64>,
     /// The wind outlook Marit has posted for the current ferry forecast window.
@@ -1761,18 +1760,6 @@ impl Frame {
                 beats
             }),
             focus: (selected, s.get(selected).clone()),
-            needs: {
-                let n = s.needs(selected);
-                [
-                    ("Food", n.food),
-                    ("Sleep", n.sleep),
-                    ("Ease", n.ease),
-                    ("Purpose", n.purpose),
-                    ("Company", n.company),
-                    ("Play", n.play),
-                    ("Order", n.order),
-                ]
-            },
             bulletin_kmh: Some(s.wind_outlook(s.state().clock.now)),
             kittiwake_outlook_kmh: s
                 .kittiwake_outlook_current()

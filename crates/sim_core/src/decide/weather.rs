@@ -68,9 +68,6 @@ impl Provider for Stormwatch {
 /// home and company are where to be.
 pub(super) struct Foreboding;
 impl Bias for Foreboding {
-    fn name(&self) -> &'static str {
-        "weather"
-    }
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         if cx.p.machine.is_some() {
             return 0;
@@ -109,14 +106,8 @@ impl Bias for Foreboding {
     }
 }
 
-pub(super) const SNOW_AT_HOME: &str = "snow falling outside";
-
 pub(super) struct SnowAtHome;
 impl Bias for SnowAtHome {
-    fn name(&self) -> &'static str {
-        SNOW_AT_HOME
-    }
-
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         // Errands out of doors are already postponed in snow. A pastime
         // errand at home keeps someone who is already indoors there, but it

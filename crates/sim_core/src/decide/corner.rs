@@ -27,7 +27,7 @@ impl Provider for Corner {
         for (room, what, walk, score) in sim.nook_offers(cx.i) {
             let need = if what == crate::nook::SIT { Need::Ease } else { Need::Purpose };
             let option =
-                out.add_walked(need, Personal, room, score, None, "the walk out there", (walk / 4) as i32);
+                out.add_walked(need, Personal, room, score, None, (walk / 4) as i32);
             // The three errands are told apart by name when the walk ends.
             if let Some(why) = &mut option.why {
                 why.provider = what.into();
