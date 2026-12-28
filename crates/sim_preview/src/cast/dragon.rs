@@ -736,8 +736,7 @@ pub(crate) fn act(
             && pose.work_tool.is_none()
             && pose.load.is_none()
             && pose.bench.is_none()
-            && feed.view.household_hands[i][0].is_none()
-            && crate::table_game::seated(&feed, i).is_none();
+            && feed.view.household_hands[i][0].is_none();
         // Follow the same handoff as the face. Ease back to the clip
         // between lines, but give a newly occupied hand up immediately.
         rig.gesture = rig.gesture_weight(time.delta_secs(), speaking, free);

@@ -14,7 +14,6 @@ mod chronicle;
 mod cladding;
 mod clouds;
 mod console;
-mod dice;
 mod crossings;
 mod exterior;
 mod falls;
@@ -115,7 +114,6 @@ mod sunbeam;
 mod style;
 mod shore;
 mod surf;
-mod table_game;
 mod tango_models;
 mod target_range;
 mod throwing;
@@ -746,7 +744,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (table_game::build, field_game::build, tug::build, ring::build, target_range::build, throwing::build),
+                (field_game::build, tug::build, ring::build, target_range::build, throwing::build),
             ),
         )
         .add_systems(
@@ -886,7 +884,7 @@ fn main() {
             Update,
             (
                 scene::overhead_shadows.after(control),
-                (table_game::show, field_game::show, tug::show, ring::show).after(control),
+                (field_game::show, tug::show, ring::show).after(control),
             ),
         )
         .add_systems(Update, camp::show.after(control))
@@ -1917,12 +1915,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(at) = target_range::pose(feed, i) {
         return (at, Some(0.), false);
     }
-    if let Some((at, heading)) = table_game::seat(feed, i) {
-        return (at, Some(heading), false);
-    }
-    if let Some((at, heading)) = dice::seat(feed, i) {
-        return (at, Some(heading), false);
-    }
     let t = progress(f, a);
     if let Some((point, heading, walking)) = a.seat.and_then(|slot| d.dining_pose(a.room, slot, t))
     {
@@ -2037,7 +2029,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     // Café conversations keep both claimed spots, clear of seats and the line.
     // The figure turns to the partner's drawn position below.
-    if a.act == Act::Talk && d.rooms[a.room].key == sim_core::table_game::VENUE {
+    if a.act == Act::Talk && d.rooms[a.room].key == sim_core::power::CAFE {
         return (spot(i), None, false);
     }
     // Two residents who are talking to each other stand a short pace apart,
@@ -2383,10 +2375,7 @@ fn animate(
         let relay = modelled.is_some() && cast::is_relay_crawler(p_);
         // A wash-house bather sits low in the tub, a waiter on the settle.
         let wash_seat = occupancy::wash_house_seat(d, a).filter(|_| !walking);
-        let settle = table_game::seated(&feed, i)
-            .or_else(|| dice::seated(&feed, i))
-            .map(|_| 1.)
-            .or_else(|| dining_settle(&feed, a))
+        let settle = dining_settle(&feed, a)
             .or_else(|| feed.fleet.seated(i))
             .or_else(|| wash_seat.map(|_| 1.))
             .or_else(|| perch.then_some(1.))
@@ -2715,8 +2704,6 @@ fn animate(
                 .map_or(0., |((_, _, seated, _), (phase, _))| {
                     road_rides::leg(phase, seated, l.1)
                 }),
-            Act::Personal if table_game::seated(&feed, l.0).is_some() => -1.32,
-            Act::Personal if dice::seated(&feed, l.0).is_some() => -1.32,
             _ if occupancy::wash_house_seat(d, a).is_some() => -1.32,
             _ if occupancy::crafting(a) => -1.32,
             // Up off the bench after a gull.

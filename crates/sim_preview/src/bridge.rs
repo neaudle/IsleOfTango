@@ -534,7 +534,6 @@ pub struct Frame {
     /// Whoever is working at the depot and could fit a part.
     pub rover_mechanic: Option<Id>,
     pub(crate) fishing_lantern: bool,
-    pub(crate) cups: Option<sim_core::cups::CupsGame>,
     /// Who is at each pursuit this minute.
     pub pursuits: Vec<(sim_core::pursuits::Pursuit, Vec<Id>)>,
     /// What is said of particular things (`sim_core::legends`), and the mug's serial.
@@ -640,7 +639,6 @@ pub struct Frame {
     pub bike_corners: Vec<sim_core::cycling::Corner>,
     pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
-    pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
     pub meal_availability: Vec<(Id, sim_core::Availability)>,
     pub ferry_availability: Vec<(Id, sim_core::Availability)>,
@@ -1613,7 +1611,6 @@ impl Frame {
             },
             bike_corners: s.bike_corners().to_vec(),
             armfuls: s.armfuls(),
-            table_game: s.table_game(),
             range_visit: s.range_visit(),
             clinic: s.clinic_status(),
             drainage: s.drainage().clone(),
@@ -1829,7 +1826,6 @@ impl Frame {
                     .cloned()
                     .collect(),
             },
-            cups: s.cups_game().cloned(),
             pursuits: sim_core::pursuits::Pursuit::ALL
                 .into_iter()
                 // The listening row uses live pairs, including talks already under way.

@@ -655,7 +655,6 @@ impl Stories {
             }
             ("fishing", "landed a big one")
             | ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
-            | ("dice cups", "caught bluffing" | "called wrong")
             | ("welcome", "supper") => {
                 self.scenes.insert(e.id, vec![e.clone()]);
                 return;
@@ -993,28 +992,6 @@ impl Stories {
                 };
                 let n = chain.len() as u64;
                 ("From the kitchen", n + 1, n, headline, tell(2))
-            }
-            ("dice cups", kind) => {
-                // A bid of more than a single die is the bolder tale.
-                let bold = first.said.first().is_some_and(|l| !l.text.starts_with("One "));
-                let rank = 1 + u64::from(bold);
-                if kind == "called wrong" {
-                    (
-                        "At the dice cups",
-                        rank,
-                        2,
-                        format!("{a} called {b} a liar at the dice cups, and was wrong"),
-                        tell(4),
-                    )
-                } else {
-                    (
-                        "At the dice cups",
-                        rank,
-                        1,
-                        format!("{a} caught {b} bluffing at the dice cups"),
-                        tell(3),
-                    )
-                }
             }
             ("fishing", _) => {
                 let maiden = first.detail.contains("first fish");

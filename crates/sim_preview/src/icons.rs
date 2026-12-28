@@ -32,8 +32,6 @@ pub(crate) enum Icon {
     Fish,
     Target,
     Pot,
-    Die,
-    Grid,
     Ball,
     Runner,
     Cairn,
@@ -266,14 +264,6 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
             line(&[(0.03, 0.44), (0.97, 0.44)]),
             line(&[(0.33, 0.27), (0.4, 0.07)]), line(&[(0.59, 0.27), (0.66, 0.07)]),
         ],
-        Icon::Die => vec![
-            line(&[(0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9), (0.1, 0.1)]),
-            dot(0.3, 0.7, 0.09), dot(0.5, 0.5, 0.09), dot(0.7, 0.3, 0.09),
-        ],
-        Icon::Grid => vec![
-            line(&[(0.34, 0.05), (0.34, 0.95)]), line(&[(0.66, 0.05), (0.66, 0.95)]),
-            line(&[(0.05, 0.34), (0.95, 0.34)]), line(&[(0.05, 0.66), (0.95, 0.66)]),
-        ],
         Icon::Ball => vec![
             ring(0.5, 0.5, 0.44),
             fill(&[(0.5, 0.28), (0.72, 0.44), (0.64, 0.68), (0.36, 0.68), (0.28, 0.44)]),
@@ -411,12 +401,12 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 27] = [
+    const ALL: [Icon; 25] = [
         Icon::Bot,
         Icon::Pause, Icon::Play, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
         Icon::Map, Icon::Lamp, Icon::Book, Icon::Camera, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
-        Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Die, Icon::Grid, Icon::Ball, Icon::Runner,
+        Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Ball, Icon::Runner,
     ];
 
     /// An icon that strays outside its square would run into the label.

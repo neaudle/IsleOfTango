@@ -230,12 +230,10 @@ pub(crate) fn idle(feed: &Feed, i: usize) -> bool {
         && activity::held(d, a).is_none_or(|kind| kind == Kind::Cup && !activity::at_table(d, a))
         && !activity::at_table(d, a)
         && !crate::hall_yard::seat(d, a)
-        && d.rooms[a.room].key != sim_core::table_game::VENUE
+        && d.rooms[a.room].key != sim_core::power::CAFE
         && feed.view.household_hands[i].iter().all(Option::is_none)
         && activity::seat(feed, i).is_none()
         && crate::bedding::perch(feed, i).is_none()
-        && crate::dice::seat(feed, i).is_none()
-        && crate::table_game::seat(feed, i).is_none()
         && crate::icon_places::pose(feed, i).is_none()
         && crate::camp::pose(feed, i).is_none()
 }

@@ -96,7 +96,7 @@ impl Instead {
             (_, with, Some(p)) => {
                 let what = match p.split(' ').next() {
                     Some("a" | "an" | "the") => format!("there for {p}"),
-                    // "shore fishing", "dice cups", "tug of war".
+                    // "shore fishing", "tug of war".
                     _ => format!("there for the {p}"),
                 };
                 match with {
@@ -156,7 +156,7 @@ impl Instead {
 }
 
 /// The providers every day is made of. A choice from any other has a name
-/// worth saying: "dice cups", "a plan to meet".
+/// worth saying: "tug of war", "a plan to meet".
 const GENERAL: [&str; 9] = ["body", "shift", "haulage", "rest", "leisure", "company", "errands", "chores", ""];
 
 /// Somebody was not where they always are, and somebody noticed.

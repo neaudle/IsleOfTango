@@ -143,9 +143,7 @@ pub mod exercise;
 pub mod field_game;
 pub mod ring;
 pub mod inn;
-pub mod cups;
 pub mod cycling;
-pub mod table_game;
 pub mod tug;
 pub mod target_range;
 mod things;
@@ -278,9 +276,7 @@ pub struct Sim {
     network: std::sync::Arc<geography::network::RoadNetwork>,
     clinic_nurse: Option<Id>,
     angle_venue: Option<(Id, Vec<angling::Spot>)>,
-    cups_venue: Option<Id>,
     service_line: Option<transport::Line>,
-    table_venue: Option<Id>,
     field_venue: Option<Id>,
     tug_venue: Option<Id>,
     ring_venue: Option<Id>,
@@ -421,13 +417,11 @@ impl Sim {
                 .min(crop_tick);
             let batch = self.s.clock.next_batch(
                 deadline
-                    .min(self.table_deadline())
                     .min(self.field_deadline())
                     .min(self.tug_deadline())
                     .min(self.ring_deadline())
                     .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.range_deadline())
-                    .min(self.cups_deadline())
                     .min(self.stove_deadline())
                     .min(self.town_bot_deadline())
                     .min(self.rover_shift_deadline())
@@ -439,12 +433,10 @@ impl Sim {
             if self.s.clock.now == crop_tick {
                 self.update_crops();
             }
-            self.update_table_game();
             self.update_field_game();
             self.update_tug();
             self.update_ring();
             self.update_range();
-            self.update_cups();
             self.update_school();
             self.update_stove();
             self.expire_lost_thanks();

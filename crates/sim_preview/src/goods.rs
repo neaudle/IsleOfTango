@@ -215,7 +215,7 @@ pub fn build(
         let shapes = menu_shapes(&o.meals);
         if matches!(
             r.key.as_str(),
-            sim_core::table_game::VENUE | sim_core::BEER_HALL
+            sim_core::power::CAFE | sim_core::BEER_HALL
         ) {
             let serving = if r.key == sim_core::BEER_HALL {
                 "beer-hall-supper"
@@ -422,7 +422,7 @@ pub fn stock(
     for (dish, mut vis) in &mut dishes {
         let n = feed.view.stock.get(dish.service).copied().unwrap_or(0);
         let service = &feed.data.objects[dish.service];
-        let cafe = feed.data.rooms[service.room].key == sim_core::table_game::VENUE;
+        let cafe = feed.data.rooms[service.room].key == sim_core::power::CAFE;
         let low_stock_display = usize::from(
             n > 0 && (cafe || matches!(service.key.as_str(), "bay-main" | sim_core::BEER_HALL)),
         );

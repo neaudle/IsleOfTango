@@ -786,10 +786,8 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
         let Some(&one) = who.first() else { continue };
         let text = match pursuit {
             Pursuit::Fishing => format!("{} has a line in the water. Patience of a heron.", first(d, one)),
-            Pursuit::Cups => format!("{} is at the dice cups. Somebody is about to be called a liar.", first(d, one)),
             Pursuit::Cooking => format!("{} is at the stove. I could watch that all day. I have.", first(d, one)),
             Pursuit::Range => format!("{} is throwing at the range. Stand well back. Figuratively.", first(d, one)),
-            Pursuit::BoardGame => format!("{} has the board out.", first(d, one)),
             Pursuit::Exercise => format!("{} is out running the ridge. In this.", first(d, one)),
             Pursuit::FieldGame | Pursuit::Ring | Pursuit::Conversation => continue,
         };

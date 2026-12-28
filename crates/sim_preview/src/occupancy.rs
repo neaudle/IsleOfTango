@@ -303,7 +303,7 @@ impl Claims {
         // both people. Never move a bystander to make room for a pair.
         for (i, a) in poses.iter().enumerate() {
             let venue = d.rooms[a.room].key.as_str();
-            if !matches!(venue, HALL_YARD | sim_core::table_game::VENUE) || a.act != Act::Talk {
+            if !matches!(venue, HALL_YARD | sim_core::power::CAFE) || a.act != Act::Talk {
                 continue;
             }
             let Some(j) = a.partner.filter(|&j| j > i) else {
@@ -325,7 +325,7 @@ impl Claims {
             }
             // In the café the two original spots can be across the whole
             // dining room. Prefer to move just one person into earshot.
-            let pair = if venue == sim_core::table_game::VENUE {
+            let pair = if venue == sim_core::power::CAFE {
                 let spots = self
                     .spots
                     .entry(a.room)
@@ -654,7 +654,7 @@ fn clear_spots(d: &Content, room: Id, want: usize) -> Vec<Vec3> {
     // spots of anyone calling there.
     // Nor does anyone stand in a dining room's tables and chairs, least of
     // all in the lap of someone sat at one making something.
-    if r.key == sim_core::table_game::VENUE
+    if r.key == sim_core::power::CAFE
         || store
         || r.key == crate::furniture::WEATHER_HUT
         || !crate::furniture::spare_seats(d, room).is_empty()

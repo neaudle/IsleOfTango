@@ -85,7 +85,6 @@ pub(crate) fn take_worthy(e: &Event) -> Option<bool> {
     Some(match (e.system.as_str(), e.kind.as_str()) {
         ("social", "accepted" | "declined") | ("street", _) => true,
         ("kitchen", "thanked the cook" | "took a bowl" | "carried a bowl" | "bot brought a bowl") => true,
-        ("dice cups", "called right") => true,
         _ => false,
     })
 }

@@ -76,7 +76,6 @@ impl Sim {
             self.cancel_road_patch(i);
         }
         self.cancel_smokehouse_batch(i);
-        self.leave_table_game(i);
         self.leave_field_game(i);
         self.leave_tug(i);
         self.leave_ring(i);
@@ -1142,20 +1141,6 @@ impl Sim {
             Some(exercise::RECOVERY) => return self.begin_exercise_recovery(i),
             _ => {}
         }
-        if plan
-            .why
-            .as_ref()
-            .is_some_and(|why| why.provider == table_game::OFFER)
-        {
-            return self.take_table_seat(i, plan);
-        }
-        if plan
-            .why
-            .as_ref()
-            .is_some_and(|why| why.provider == cups::OFFER)
-        {
-            return self.take_cup_seat(i, plan);
-        }
         if plan.act == Personal
             && plan
                 .why
@@ -1527,7 +1512,6 @@ impl Sim {
         if plan.act == Rest && self.s.data.room_use(to) == RoomUse::Bathroom {
             self.note_hygiene(i, to, "wash started", "began washing in");
         }
-        self.note_table_break(i, &plan);
         self.note_snow_company(i, &plan);
         let a = self.edit(i);
         a.activity_reason = plan.why.map(|reason| ActivityReason {
