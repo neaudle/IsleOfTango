@@ -11,6 +11,7 @@
 //! The build is data (`RoverSpec`), so a different chassis, a higher load or
 //! a terrible idea is a different spec, not different code.
 
+use crate::game::DUSK;
 use crate::world::{Surface, World};
 use glam::{Mat3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
@@ -230,6 +231,7 @@ impl Tyres {
 #[derive(Clone, Debug)]
 pub struct Rover {
     pub tyres: Tyres,
+    pub(crate) head_override: Option<bool>,
     pub spec: RoverSpec,
     /// Centre of mass.
     pub pos: Vec3,
@@ -241,6 +243,8 @@ pub struct Rover {
     pub throttle: f32,
     pub steer: f32,
     pub battery_wh: f32,
+    // Carry sub-ULP energy between ticks, especially for small accessories.
+    energy_error_wh: f32,
     /// Electrical power being drawn right now, W.
     pub power_w: f32,
     pub odometer: f32,
@@ -261,6 +265,7 @@ pub struct Rover {
 pub struct RoverSave {
     #[serde(default)]
     pub tyres: Tyres,
+    pub(crate) head_override: Option<bool>,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
     pub vel: [f32; 3],
@@ -278,6 +283,7 @@ impl Rover {
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
             tyres: Tyres::default(),
+            head_override: None,
             battery_wh: spec.battery_wh,
             spec,
             pos,
@@ -287,6 +293,7 @@ impl Rover {
             wheels: [Wheel::default(); 4],
             throttle: 0.0,
             steer: 0.0,
+            energy_error_wh: 0.0,
             power_w: 0.0,
             odometer: 0.0,
             knock: 0.0,
@@ -345,6 +352,7 @@ impl Rover {
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
             tyres: self.tyres,
+            head_override: self.head_override,
             battery_wh: self.battery_wh,
             odometer: self.odometer,
             flooded: self.flooded,
@@ -357,15 +365,26 @@ impl Rover {
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
         self.tyres = s.tyres;
+        self.head_override = s.head_override;
         self.tyres.kpa = self.tyres.kpa.clamp(Tyres::SOFT, Tyres::ROAD);
         self.battery_wh = s.battery_wh;
+        self.energy_error_wh = 0.0;
         self.odometer = s.odometer;
         self.flooded = s.flooded;
         self.wheels = [Wheel::default(); 4];
     }
 
+    /// Dusk switch and reverse contact. Opposite throttle first brakes
+    /// the rover. Keep the reversing light on while coasting backwards.
+    pub fn lamps(&self, sun: f32) -> (bool, bool) {
+        let live = !self.flooded && self.battery_wh > 0.0;
+        let speed = self.speed();
+        let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
+        (live && self.head_override.unwrap_or(sun < DUSK), live && reverse)
+    }
+
     /// Advance one physics step of `dt` seconds.
-    pub fn step(&mut self, world: &World, input: &Controls, dt: f32) {
+    pub fn step(&mut self, world: &World, input: &Controls, dt: f32, sun: f32) {
         let spec = self.spec.clone();
         let up = self.up();
         let fwd = self.forward();
@@ -637,7 +656,25 @@ impl Rover {
         if spin > 1e-6 {
             self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
         }
-        self.battery_wh = (self.battery_wh - power_w * dt / 3600.0).clamp(0.0, spec.battery_wh);
+        // Return the switch to automatic when daylight catches up.
+        if self.head_override == Some(sun < DUSK) {
+            self.head_override = None;
+        }
+        let (head, reverse) = self.lamps(sun);
+        if head {
+            power_w += 12.0;
+        }
+        if reverse {
+            power_w += 4.0;
+        }
+        let draw = power_w * dt / 3600.0 + self.energy_error_wh;
+        let next = (self.battery_wh - draw).clamp(0.0, spec.battery_wh);
+        self.energy_error_wh = if next > 0.0 && next < spec.battery_wh {
+            draw - (self.battery_wh - next)
+        } else {
+            0.0
+        };
+        self.battery_wh = next;
         self.power_w = power_w;
         self.odometer += self.vel.length() * dt;
         self.knock = knock;

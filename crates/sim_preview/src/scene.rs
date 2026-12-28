@@ -9,6 +9,7 @@
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
+use tango_core::game::sun_height;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 
@@ -16,6 +17,9 @@ use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 pub struct Sun;
 #[derive(Component)]
 pub struct SkyDome;
+
+#[derive(Resource)]
+pub struct Clouds(Handle<StandardMaterial>);
 
 pub fn srgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -76,6 +80,7 @@ pub fn setup(
 
     // A few fair-weather clouds, far off, for depth.
     let cloud = materials.add(StandardMaterial { base_color: Color::linear_rgb(2.6, 2.6, 2.7), unlit: true, fog_enabled: false, ..default() });
+    commands.insert_resource(Clouds(cloud.clone()));
     let puff = meshes.add(Sphere::new(1.0).mesh().ico(3).unwrap());
     for i in 0..26 {
         let r = |salt: u32| world.0.scatter(i, 7, salt);
@@ -436,13 +441,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
 }
 
-/// Sun height above the horizon (-1..1) for a minute of the day.
-pub fn sun_height(minute: f32) -> f32 {
-    // Noon at 13:00 local, a long northern summer day.
-    let phase = (minute / 1440.0 - 13.0 / 24.0) * std::f32::consts::TAU;
-    0.42 + 0.58 * phase.cos() - 0.18
-}
-
 fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
@@ -478,21 +476,26 @@ pub fn light(
     mut fog: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut clear: ResMut<ClearColor>,
+    clouds: Res<Clouds>,
 ) {
     let d = daylight(play.game.minute_of_day());
     let c = |v: [f32; 3]| Color::srgb(v[0], v[1], v[2]);
     sun.0.illuminance = 1200.0 + 13500.0 * d.strength;
-    sun.0.color = c(d.sun_colour);
+    sun.0.color = c(blend([0.60, 0.72, 1.0], d.sun_colour, (d.strength * 4.0).min(1.0)));
     *sun.1 = Transform::IDENTITY.looking_to(-d.sun_dir, Vec3::Y);
-    ambient.brightness = 150.0 + 1250.0 * d.strength;
+    ambient.brightness = 410.0 + 990.0 * d.strength;
     ambient.color = c(blend(d.sky, [1.0, 0.98, 0.94], 0.78));
     // Distance fades to the horizon colour, bluer the farther you look.
     let haze = blend(d.horizon, d.sky, 0.2);
     fog.0.color = c(haze);
-    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35);
+    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35 * d.strength);
     clear.0 = c(haze);
     if let Some(material) = materials.get_mut(&dome.0.0) {
         material.base_color = c(d.sky);
+    }
+    if let Some(material) = materials.get_mut(&clouds.0) {
+        let colour = blend(d.horizon, [1.0, 0.97, 0.98], d.strength);
+        material.base_color = c(colour);
     }
     dome.1.translation = fog.1.translation;
 }
@@ -525,7 +528,7 @@ pub fn lamp(
 ) {
     use tango_core::people::Stage;
     let home = play.game.errands.get(tango_core::island::LAMP_ERRAND).is_some_and(|e| e.stage == Stage::Done);
-    let lit = home && sun_height(play.game.minute_of_day()) < 0.12;
+    let lit = home && sun_height(play.game.minute_of_day()) < tango_core::game::DUSK;
     if *last == Some(lit) {
         return;
     }

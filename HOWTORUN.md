@@ -20,6 +20,7 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Space | handbrake |
+| H | switch headlights until dawn or dusk |
 | B | switch tyre pressure between road and soft ground |
 | Q | switch between manual crane and pointer assist |
 | Mouse | swing and lift the arm, or point in assist |
@@ -36,6 +37,10 @@ Add `--offline` on machines that build from vendored crates.
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Headlights and red tail lamps come on at dusk and draw 12 W. Press H to
+override them until the next dawn or dusk. White reversing lights draw
+another 4 W while backing up. A flat battery or flooded electrics cut the lights.
 
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press
@@ -170,7 +175,7 @@ is being answered. A request is `{"action": ...}` with one of:
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
-`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `tyres`, `dial N` (N clicks of the
+`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `tyres`, `dial N` (N clicks of the
 screen dial, negative for back), `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and

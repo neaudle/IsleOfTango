@@ -287,3 +287,43 @@ fn tyre_pump_resumes_after_save_and_recovery() {
     assert!(game.rover.tyres.pressure() > midway);
     assert_eq!(game.rover.tyres.pressure(), game.rover.tyres.target());
 }
+
+#[test]
+fn lamps_follow_dusk_and_actual_direction_and_draw_power() {
+    use tango_core::game::sun_height;
+    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+    let dark = sun_height(0.0);
+    let noon = sun_height(780.0);
+    game.clock = 0.0;
+    let start = game.rover.battery_wh;
+    run(&mut game, IDLE, 1.0);
+    assert_eq!(game.rover.lamps(dark), (true, false));
+    assert_eq!(game.rover.lamps(noon), (false, false));
+    assert!((start - game.rover.battery_wh - 21.0 / 3600.0).abs() < 0.0001);
+    let reverse = Controls { throttle: -1.0, ..IDLE };
+    run(&mut game, GO, 2.0);
+    run(&mut game, reverse, 0.2);
+    assert!(game.rover.speed() > 0.2 && game.rover.throttle < 0.0);
+    assert_eq!(game.rover.lamps(dark), (true, false));
+    run(&mut game, reverse, 2.0);
+    assert_eq!(game.rover.lamps(noon), (false, true));
+    game.rover.flooded = true;
+    assert_eq!(game.rover.lamps(dark), (false, false));
+}
+
+#[test]
+fn headlight_switch_survives_loading_until_daylight_changes() {
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    game.clock = 0.0;
+    game.toggle_lights();
+    let saved = game.save();
+    game.toggle_lights();
+    game.load(&saved).unwrap();
+    run(&mut game, IDLE, 0.5);
+    assert_eq!(game.rover.power_w, 9.0);
+    game.clock = 43200.0;
+    run(&mut game, IDLE, 0.5);
+    game.clock = 86400.0;
+    run(&mut game, IDLE, 0.5);
+    assert_eq!(game.rover.power_w, 21.0);
+}

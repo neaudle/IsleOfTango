@@ -199,12 +199,42 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
             part(&mut commands, &mut meshes, root, block(0.03, 0.03, 0.05), &steel, at(sx * (h.x + 0.012), belly + 0.03, sz * h.z * 0.55));
         }
     }
-    // Lamps: warm at the front, red at the back.
-    let warm = materials.add(StandardMaterial { base_color: srgb(0xfff0c0), emissive: LinearRgba::rgb(3.0, 2.4, 1.2), ..default() });
-    let red = materials.add(StandardMaterial { base_color: srgb(0xc02020), emissive: LinearRgba::rgb(1.6, 0.1, 0.1), ..default() });
+    // A pair of low driving lights and split red/clear rear lenses.
+    let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
+    let red = paint(&mut materials, 0xab1814, 0.25, 0.1);
+    let clear = paint(&mut materials, 0xdce6e8, 0.25, 0.1);
+    commands.insert_resource(Lenses { warm: warm.clone(), red: red.clone(), clear: clear.clone() });
     for sx in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(0.05, 0.03, 0.012), &warm, at(sx * h.x * 0.7, belly + 0.02, -(h.z + 0.052)));
-        part(&mut commands, &mut meshes, root, block(0.04, 0.025, 0.012), &red, at(sx * h.x * 0.7, belly + 0.02, h.z + 0.052));
+        let x = sx * h.x * 0.7;
+        let y = belly + 0.02;
+        let z = h.z + 0.058;
+        for side in [-1.0, 1.0] {
+            part(&mut commands, &mut meshes, root, block(0.086, 0.046, 0.018), &rubber, at(x, y, side * (z - 0.005)));
+        }
+        part(&mut commands, &mut meshes, root, block(0.072, 0.034, 0.012), &warm, at(x, y, -z));
+        part(&mut commands, &mut meshes, root, block(0.042, 0.034, 0.012), &red, at(x + sx * 0.015, y, z));
+        part(&mut commands, &mut meshes, root, block(0.026, 0.034, 0.012), &clear, at(x - sx * 0.023, y, z));
+        for rear in [false, true] {
+            let side = if rear { 1.0 } else { -1.0 };
+            let origin = at(if rear { x - sx * 0.023 } else { x }, y, side * (z + 0.012));
+            let aim = Vec3::new(sx * 0.12, if rear { -0.14 } else { 0.06 }, side);
+            commands.spawn((
+                ChildOf(root),
+                Beam { rear },
+                SpotLight {
+                    color: srgb(if rear { 0xe5efff } else { 0xffdfac }),
+                    intensity: 0.0,
+                    range: if rear { 7.0 } else { 19.0 },
+                    inner_angle: if rear { 0.24 } else { 0.12 },
+                    outer_angle: if rear { 0.81 } else { 0.48 },
+                    shadows_enabled: true,
+                    shadow_depth_bias: 0.005,
+                    shadow_normal_bias: 2.0,
+                    ..default()
+                },
+                origin.looking_to(aim, Vec3::Y),
+            ));
+        }
     }
 
     // The face: a small round screen on the nose, tilted up to be read by
@@ -372,4 +402,45 @@ pub fn sync(
         state.lean = state.lean.clamp_length_max(0.6);
     }
     transform.rotation = Quat::from_rotation_z(-state.lean.x) * Quat::from_rotation_x(state.lean.y);
+}
+
+#[derive(Component)]
+pub struct Beam {
+    rear: bool,
+}
+
+#[derive(Resource)]
+pub struct Lenses {
+    warm: Handle<StandardMaterial>,
+    red: Handle<StandardMaterial>,
+    clear: Handle<StandardMaterial>,
+}
+
+pub fn lights(
+    play: Res<crate::Play>,
+    lenses: Res<Lenses>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut beams: Query<(&Beam, &mut SpotLight, &mut Visibility)>,
+) {
+    let game = &play.game;
+    let sun = tango_core::game::sun_height(game.minute_of_day());
+    let (head, reverse) = game.rover.lamps(sun);
+    for (beam, mut light, mut visibility) in &mut beams {
+        let on = if beam.rear { reverse } else { head };
+        visibility.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+        let intensity = if !on { 0.0 } else if beam.rear { 55_000.0 } else { 1_650_000.0 };
+        if light.intensity != intensity {
+            light.intensity = intensity;
+        }
+    }
+    for (handle, on, glow) in [
+        (&lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6)),
+        (&lenses.red, head, LinearRgba::rgb(2.0, 0.05, 0.02)),
+        (&lenses.clear, reverse, LinearRgba::rgb(4.0, 4.4, 5.0)),
+    ] {
+        let emission = if on { glow } else { LinearRgba::BLACK };
+        if materials.get(handle).is_some_and(|m| m.emissive != emission) {
+            materials.get_mut(handle).unwrap().emissive = emission;
+        }
+    }
 }

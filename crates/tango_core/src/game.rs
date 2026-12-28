@@ -17,6 +17,15 @@ use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+/// Sun height at which outdoor lamps switch on.
+pub const DUSK: f32 = 0.12;
+/// Sun height above the horizon (-1..1) for a minute of the day.
+pub fn sun_height(minute: f32) -> f32 {
+    // Noon at 13:00 local, a long northern summer day.
+    let phase = (minute / 1440.0 - 13.0 / 24.0) * std::f32::consts::TAU;
+    0.42 + 0.58 * phase.cos() - 0.18
+}
+
 /// Island seconds per real second: a day lasts 48 minutes.
 pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
@@ -280,6 +289,12 @@ impl Game {
         (self.clock / DAY) as u32
     }
 
+    pub fn toggle_lights(&mut self) {
+        let automatic = sun_height(self.minute_of_day()) < DUSK;
+        let next = !self.rover.head_override.unwrap_or(automatic);
+        self.rover.head_override = (next != automatic).then_some(next);
+    }
+
     /// Advance by `dt` real seconds with the given controls held.
     pub fn tick(&mut self, input: &Controls, dt: f32) {
         self.tick_with(input, dt, |_| {});
@@ -304,7 +319,7 @@ impl Game {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
             Some(ClawEvent::Took(_)) | None => {}
         }
-        self.rover.step(&self.world, input, STEP);
+        self.rover.step(&self.world, input, STEP, sun_height(self.minute_of_day()));
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
@@ -424,8 +439,10 @@ impl Game {
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         let tyres = self.rover.tyres;
+        let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.tyres = tyres;
+        self.rover.head_override = head_override;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
         self.rover.odometer = odometer;
         self.clock += 30.0 * 60.0;
@@ -437,8 +454,10 @@ impl Game {
         self.arm.open();
         let battery = self.rover.battery_wh;
         let tyres = self.rover.tyres;
+        let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.tyres = tyres;
+        self.rover.head_override = head_override;
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
     }

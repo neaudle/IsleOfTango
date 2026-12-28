@@ -320,6 +320,10 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.held.steer = number(1).ok_or("steer needs a number from -1 (left) to 1 (right)")?.clamp(-1.0, 1.0);
             Ok((format!("Steering held at {}.", play.held.steer), 0.2))
         }
+        Some("lights") => {
+            play.game.toggle_lights();
+            Ok(("Headlights switched.".into(), 0.2))
+        }
         Some("tyres") => {
             let tyres = &mut play.game.rover.tyres;
             tyres.toggle();

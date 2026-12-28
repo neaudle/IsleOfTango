@@ -34,6 +34,7 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
+  H                      switch headlights until dawn or dusk
   B                      switch tyre pressure (road / soft ground)
   E / G                  click the dial under the screen on the nose: eyes, hello,
                          thanks, \"?\" (whose is this thing I am carrying?)
@@ -332,7 +333,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -445,6 +446,9 @@ fn hands(
         rig.free_eye += step * speed * dt;
         play.held = Controls::default();
         return;
+    }
+    if working && keys.just_pressed(KeyCode::KeyH) {
+        play.game.toggle_lights();
     }
     if working && keys.just_pressed(KeyCode::KeyB) {
         play.game.rover.tyres.toggle();
