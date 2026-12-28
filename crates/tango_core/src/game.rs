@@ -13,28 +13,27 @@ pub use events::Event;
 mod exploration;
 mod history;
 mod motion;
+mod save;
 mod service;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
-use crate::arm::{Arm, ArmSave};
-use crate::bot::{Bot, BotSave};
-use crate::cargo::{self, Item, ItemKind, ItemSave};
+use crate::arm::Arm;
+use crate::bot::Bot;
+use crate::cargo::{Item, ItemKind};
 use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::ferry::Ferry;
-use crate::flock::{Flock, FlockSave};
+use crate::flock::Flock;
 use crate::island;
 use crate::ledger::Ledger;
-use crate::people::{self, Chore, Errand, ErrandSave, PersonSave, Resident, Spot, Stage};
+use crate::people::{self, Chore, Errand, Resident, Spot, Stage};
 use crate::walls::Hole;
-use crate::roster::{self, Map, Remap};
-use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
+use crate::rover::{Controls, Rover, RoverSpec, STEP};
 use crate::setup::Setup;
 use crate::wear::{Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Sun height at which outdoor lamps switch on.
@@ -128,58 +127,6 @@ pub struct Game {
     knock_quiet: f32,
     /// Seconds the rover has been lying over.
     over: f32,
-}
-
-/// Where the jetty battery was in saves from before it was a real object.
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-enum OldBattery {
-    #[default]
-    Depot,
-    OnBoard,
-    Installed,
-}
-
-#[derive(Serialize, Deserialize)]
-struct Save {
-    #[serde(default, skip_serializing)]
-    jetty_battery: OldBattery,
-    version: u32,
-    seed: u32,
-    clock: f64,
-    found: Vec<(String, f64)>,
-    #[serde(default)]
-    heard: Vec<String>,
-    safe: ([f32; 2], f32),
-    rover: RoverSave,
-    #[serde(default)]
-    items: Vec<ItemSave>,
-    #[serde(default)]
-    arm: Option<ArmSave>,
-    #[serde(default)]
-    people: Vec<PersonSave>,
-    #[serde(default)]
-    errands: Vec<ErrandSave>,
-    #[serde(default)]
-    bot: Option<BotSave>,
-    #[serde(default)]
-    flock: Option<FlockSave>,
-    /// For each tin: is dinner in it, and when that next changes.
-    #[serde(default)]
-    tins: Vec<(bool, Option<f64>)>,
-    #[serde(default)]
-    ledger: Ledger,
-    #[serde(default)]
-    wear: Wear,
-    #[serde(default)]
-    holes: Vec<Hole>,
-    /// For each hole, where the middle of its building stands.
-    #[serde(default)]
-    hole_sites: Vec<[f32; 2]>,
-    /// Every place by name, in the order the ledger counts them.
-    #[serde(default)]
-    places: Vec<String>,
-    #[serde(default)]
-    setup: Setup,
 }
 
 impl Game {
@@ -509,228 +456,6 @@ impl Game {
 
     pub fn found_count(&self) -> usize {
         self.found.iter().flatten().count()
-    }
-
-    pub fn save(&self) -> String {
-        let save = Save {
-            // 5: everything is named, so the island's lists can change
-            // under a save (see `roster`).
-            version: 5,
-            people: self.people.iter().map(Resident::save).collect(),
-            places: self.world.places.iter().map(|p| p.name.to_string()).collect(),
-            hole_sites: self.holes.iter().map(|h| self.world.obstacles[h.ob].centre.xz().to_array()).collect(),
-            errands: self
-                .errands
-                .iter()
-                .map(|e| ErrandSave {
-                    key: self.items[e.item].tag.to_string(),
-                    stage: e.stage,
-                    progress: e.progress,
-                    delivered: e.delivered,
-                    finished: e.finished,
-                    known: e.known,
-                    told: e.told.map(|(who, at)| (self.people[who].name.to_string(), at.to_array())),
-                })
-                .collect(),
-            jetty_battery: OldBattery::Depot,
-            items: self.items.iter().map(Item::save).collect(),
-            arm: Some(self.arm.save()),
-            seed: self.world.seed,
-            clock: self.clock,
-            found: self
-                .found
-                .iter()
-                .enumerate()
-                .filter_map(|(i, t)| t.map(|t| (self.world.places[i].name.to_string(), t)))
-                .collect(),
-            heard: self.heard.iter().enumerate().filter(|(_, h)| **h).map(|(i, _)| self.world.places[i].name.to_string()).collect(),
-            safe: (self.safe.0.to_array(), self.safe.1),
-            rover: self.rover.save(),
-            bot: self.bot.as_ref().map(Bot::save),
-            flock: self.flock.as_ref().map(Flock::save),
-            tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
-            ledger: self.ledger.clone(),
-            wear: self.wear.clone(),
-            holes: self.holes.clone(),
-            setup: self.setup,
-        };
-        serde_json::to_string_pretty(&save).unwrap()
-    }
-
-    /// Returns to a saved moment. Fails, changing nothing, if the text is not
-    /// a save of this island.
-    pub fn load(&mut self, text: &str) -> Result<(), String> {
-        let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if !matches!(save.version, 1..=5) || save.seed != self.world.seed {
-            return Err("this save is from a different island".into());
-        }
-        if !Vec3::from(save.rover.pos).is_finite() {
-            return Err("the save is damaged".into());
-        }
-        // Where everything the save counted is in today's lists. Saves from
-        // before they named things are read against the island as it was.
-        let old = save.version < 5;
-        let fresh = island::stock(&self.world);
-        let names = |named: Vec<String>, was: &[&str]| if old && named.is_empty() { was.iter().map(|s| s.to_string()).collect() } else { named };
-        let people = names(save.people.iter().map(|p| p.name.clone()).collect(), &roster::v4::PEOPLE);
-        let items = names(save.items.iter().map(|i| i.tag.clone()).filter(|_| !old).collect(), &roster::v4::ITEMS);
-        let errands = names(save.errands.iter().map(|e| e.key.clone()).filter(|_| !old).collect(), &roster::v4::ERRANDS);
-        let item_map = Map::named(&items, fresh.len(), |tag| island::tagged(&fresh, tag));
-        let mut now = Remap {
-            people: Map::named(&people, self.people.len(), |name| self.people.iter().position(|p| p.name == name)),
-            errands: Map::named(&errands, self.errands.len(), |key| {
-                self.errands.iter().position(|e| fresh.get(e.item).is_some_and(|i| i.tag == key))
-            }),
-            places: if save.places.is_empty() {
-                Map::same(self.world.places.len())
-            } else {
-                Map::named(&save.places, self.world.places.len(), |name| self.world.place_named(name))
-            },
-            items: item_map,
-            holes: Map::same(0),
-        };
-        self.clock = save.clock;
-        // The ferry is wherever that hour has it; a rover saved on its deck
-        // is already standing there.
-        self.ferry = Ferry::at(self.minute_of_day());
-        if let Some(deck) = &self.world.deck {
-            self.ferry.moor(deck);
-        }
-        for p in &mut self.people {
-            p.man_station(&self.world);
-        }
-        self.found = vec![None; self.world.places.len()];
-        for (name, t) in &save.found {
-            if let Some(i) = self.world.place_named(name) {
-                self.found[i] = Some(*t);
-            }
-        }
-        self.heard = vec![false; self.world.places.len()];
-        for name in &save.heard {
-            if let Some(i) = self.world.place_named(name) {
-                self.heard[i] = true;
-            }
-        }
-        self.safe = (Vec2::from(save.safe.0), save.safe.1);
-        self.setup = save.setup.fitted();
-        self.rover.spec = self.setup.spec();
-        self.fitting = false;
-        self.bench_from = None;
-        self.rover.restore(&save.rover);
-        self.items = fresh;
-        self.arm = Arm::stock(&self.rover);
-        if save.version < 3 {
-            // The battery used to be a note in the save. Put the real one
-            // where that note said it was.
-            if let Some(i) = self.item_of(ItemKind::Battery) {
-                match save.jetty_battery {
-                    OldBattery::Depot => {}
-                    OldBattery::OnBoard => {
-                        self.items[i].pos = cargo::rack_centre(&self.rover) + self.rover.up() * (self.items[i].half.y + 0.01);
-                        self.items[i].rot = self.rover.rot;
-                    }
-                    OldBattery::Installed => {
-                        let c = island::JETTY_CRADLE;
-                        self.items[i] = Item::on_ground(ItemKind::Battery, &self.world, c.x, c.y, 0.0);
-                    }
-                }
-            }
-        } else {
-            for (was, saved) in save.items.iter().enumerate() {
-                if let Some(item) = now.items.get(was).map(|i| &mut self.items[i])
-                    && item.kind == saved.kind
-                {
-                    item.restore(saved);
-                }
-            }
-            if let Some(arm) = &save.arm {
-                // The claw lets go of a thing the island no longer has.
-                let held = arm.held.and_then(|h| Some(crate::arm::Held { item: now.items.get(h.item)?, ..h }));
-                self.arm.restore(&ArmSave { held, ..*arm }, &self.items);
-            }
-        }
-        self.jetty_power = self.battery_in_cradle();
-        // The depot's cooler and its tins, wherever the round had got to.
-        // In a save from before it existed, today's run has already gone.
-        if let Some(bot) = &mut self.bot {
-            *bot = Bot::parked(&self.world);
-            match &save.bot {
-                Some(saved) => bot.restore(&self.world, saved),
-                None => bot.run_day = Some((save.clock / DAY) as u32),
-            }
-        }
-        for t in 0..self.tins.len() {
-            let (full, turns) = save.tins.get(t).copied().unwrap_or((t == 0, None));
-            self.tins[t].full = full;
-            self.tins[t].turns = turns;
-            let it = &mut self.items[self.tins[t].item];
-            it.carried = self.shelves.iter().any(|shelf| shelf[t].0.distance(it.pos) < 0.05);
-        }
-        // Everybody goes back to their day, and to whatever they had got on with.
-        (self.people, self.errands) = island::people(&self.world);
-        for (was, saved) in save.errands.iter().enumerate() {
-            let Some(errand) = now.errands.get(was).map(|e| &mut self.errands[e]) else {
-                continue;
-            };
-            errand.stage = saved.stage;
-            errand.progress = saved.progress.clamp(0.0, 1.0);
-            errand.delivered = saved.delivered;
-            errand.finished = saved.finished;
-            errand.known |= saved.known;
-            errand.told = saved.told.as_ref().and_then(|(name, at)| Some((self.people.iter().position(|p| p.name == name)?, Vec2::from(*at))));
-            if errand.stage != Stage::Waiting
-                && let Some(item) = self.items.get_mut(errand.item)
-            {
-                item.pos = errand.bench;
-                item.rot = glam::Quat::from_rotation_y(-errand.bench_yaw);
-                item.vel = Vec3::ZERO;
-                item.ang = Vec3::ZERO;
-                item.carried = true;
-            }
-        }
-        people::settle(&mut self.people, &self.errands, &self.world, self.clock);
-        people::restore(&mut self.people, &self.world, &save.people);
-        if let Some(flock) = &mut self.flock {
-            flock.settle(&self.world, (self.clock.rem_euclid(DAY) / 60.0) as f32);
-            if let Some(was) = &save.flock {
-                flock.restore(&self.world, was);
-            }
-        }
-        self.over = 0.0;
-        // The old jetty ran downhill to the water. Lift older saves onto
-        // the new deck and move any rover under the new post back to gravel.
-        if save.version == 1 {
-            let r = &mut self.rover;
-            let at = Vec2::new(r.pos.x, r.pos.z);
-            if let Some(jetty) = self.world.places.iter().find(|p| p.name == island::JETTY)
-                && at.distance(jetty.pos) < 40.0
-            {
-                if self.world.obstacles.iter().any(|o| {
-                    o.look == crate::world::Look::JettyCharger
-                        && at.distance(Vec2::new(o.centre.x, o.centre.z)) < 0.85
-                }) {
-                    r.pos.x = jetty.pos.x;
-                    r.pos.z = jetty.pos.y;
-                    self.safe = (jetty.pos, r.heading());
-                }
-                let floor = self.world.height(r.pos.x, r.pos.z);
-                r.pos.y = r.pos.y.max(floor + r.spec.ride_height());
-            }
-        }
-        self.charging = false;
-        self.face = Face::default();
-        self.events.clear();
-        self.was_over = self.rover.tipped();
-        now.holes = self.fit_walls(save.holes, &save.hole_sites, &now);
-        self.ledger = save.ledger;
-        self.ledger.fit(&now);
-        self.wear = save.wear;
-        self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
-        self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());
-        self.owe();
-        self.take_stock(true);
-        self.look_up();
-        Ok(())
     }
 }
 

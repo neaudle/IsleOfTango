@@ -665,8 +665,13 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
         if p.outdoors() && at.is_finite() && s.heading.is_finite() {
             p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
             p.heading = s.heading;
-            p.doing = Doing::Walking;
-            p.target = None;
+            // Somebody with a station on the ferry is already standing at
+            // it: the ferry is wherever this hour has it. Walking after a
+            // moving deck, they would never catch it up.
+            if p.station.is_none() {
+                p.doing = Doing::Walking;
+                p.target = None;
+            }
         }
     }
 }

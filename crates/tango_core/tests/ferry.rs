@@ -155,6 +155,11 @@ fn a_save_made_in_mid_crossing_comes_back_on_the_deck() {
     assert_eq!(game.clock, clock);
     run(&mut game, idle(), 2.0);
     assert!(game.on_ferry() && game.rover.pos.distance(pos) < 30.0 && !game.rover.flooded, "back aboard at {:?}", game.rover.pos);
+    // Halla is standing at her place by the rail again, not trotting after
+    // it for the rest of the crossing.
+    let at = game.world.deck.as_ref().unwrap().local(game.people[HALLA].at());
+    assert!(matches!(game.people[HALLA].doing, Doing::At(_)), "Halla is {:?} after the load", game.people[HALLA].doing);
+    assert!(at.distance(Vec2::new(-1.65, 0.4)) < 0.6, "Halla is at {at:?} on the deck");
 }
 
 #[test]

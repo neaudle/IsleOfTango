@@ -1,0 +1,130 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Saves the game really wrote, one from every format it has ever had,
+//! still come back as the evening they were saved on.
+//!
+//! Each file under `saves/` is the same short story played with no window
+//! by the game as it stood when that format was current
+//! (`examples/story.rs`): a drive from the depot down to Saltgrass Jetty,
+//! then two island hours parked there. They are history. Never rewrite
+//! one; when the format moves on, add the next beside them.
+
+use serde_json::Value;
+use std::sync::Arc;
+use tango_core::game::Game;
+use tango_core::glam::Vec3Swizzles;
+use tango_core::island;
+use tango_core::rover::Controls;
+use tango_core::world::World;
+
+const V1: &str = include_str!("saves/v1-jetty-evening.json");
+const V2: &str = include_str!("saves/v2-jetty-evening.json");
+const V3: &str = include_str!("saves/v3-jetty-evening.json");
+const V4: &str = include_str!("saves/v4-jetty-evening.json");
+const V5: &str = include_str!("saves/v5-jetty-evening.json");
+
+/// The island each test loads into is its own: the ferry's deck is part of
+/// the ground, and it is wherever the last game to touch it left it.
+fn island() -> Arc<World> {
+    Arc::new(World::new(42))
+}
+
+fn loaded(world: &Arc<World>, text: &str) -> Game {
+    let mut game = Game::in_world(world.clone(), island::START, island::START_HEADING);
+    game.load(text).unwrap();
+    game
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+/// Everything `was` says that `now` does not say too. `now` may say more:
+/// a part of the game that has since begun saving something new.
+fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
+    match (was, now) {
+        (Value::Object(a), Value::Object(b)) => {
+            for (key, v) in a {
+                match b.get(key) {
+                    Some(n) => lost(v, n, &format!("{path}/{key}"), out),
+                    None => out.push(format!("{path}/{key} is gone")),
+                }
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (i, (v, n)) in a.iter().zip(b).enumerate() {
+                lost(v, n, &format!("{path}/{i}"), out);
+            }
+        }
+        _ if was == now => {}
+        _ => out.push(format!("{path} was {was} and is now {now}")),
+    }
+}
+
+#[test]
+fn todays_save_comes_back_exactly_as_it_was_written() {
+    let mut changed = Vec::new();
+    lost(&json(V5), &json(&loaded(&island(), V5).save()), "", &mut changed);
+    assert!(changed.is_empty(), "loading and saving again changed the story:\n{}", changed.join("\n"));
+}
+
+/// The same story as today's save, written before saves named anything.
+/// Nothing between the two builds changed how that evening plays out, so
+/// both must come back as the very same moment: every resident, parcel,
+/// sheep and line of the logbook.
+#[test]
+fn a_save_from_before_things_had_names_is_the_same_evening() {
+    assert_eq!(json(V4)["version"], 4);
+    let world = island();
+    let (old, new) = (loaded(&world, V4), loaded(&world, V5));
+    assert!(old.ledger.entries.len() > 3, "the story has some history in it");
+    assert_eq!(json(&old.save()), json(&new.save()));
+}
+
+/// Formats 1 to 3 knew less of the island. What they did know comes back,
+/// and the rest of the island is simply as it would be at that hour.
+#[test]
+fn the_oldest_saves_still_put_the_rover_back_on_the_jetty() {
+    let world = island();
+    for (version, text) in [(1, V1), (2, V2), (3, V3)] {
+        let was = json(text);
+        assert_eq!(was["version"], version);
+        let mut game = loaded(&world, text);
+        assert_eq!(game.clock, was["clock"].as_f64().unwrap(), "v{version}: the hour");
+        for name in ["Saltgrass Depot", island::JETTY] {
+            assert!(game.found[game.world.place_named(name).unwrap()].is_some(), "v{version}: {name} is still in the logbook");
+        }
+        assert_eq!(game.found_count(), 2);
+        assert_eq!(game.rover.odometer, was["rover"]["odometer"].as_f64().unwrap() as f32, "v{version}: the distance driven");
+        assert_eq!(game.rover.battery_wh, was["rover"]["battery_wh"].as_f64().unwrap() as f32, "v{version}: the charge");
+        let jetty = game.world.places[game.world.place_named(island::JETTY).unwrap()].pos;
+        assert!(game.rover.pos.xz().distance(jetty) < 12.0, "v{version}: it is at the jetty");
+        // The first jetty sloped down to the water where a deck stands now.
+        // A rover saved on it must not come back underneath.
+        let floor = game.world.height(game.rover.pos.x, game.rover.pos.z);
+        assert!(game.rover.pos.y > floor + 0.05, "v{version}: the rover is {:.2} m under the jetty", floor - game.rover.pos.y);
+        for _ in 0..180 {
+            game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        assert!(game.parked(), "v{version}: it is standing quietly where it was left");
+        // Read once, it is a save of today's sort and stays put.
+        let today = game.save();
+        assert_eq!(json(&loaded(&world, &today).save()), json(&today), "v{version}");
+    }
+}
+
+#[test]
+fn a_save_of_another_island_is_refused_and_changes_nothing() {
+    let mut game = loaded(&island(), V5);
+    let before = game.save();
+    let mut other = json(V5);
+    other["seed"] = 7.into();
+    assert!(game.load(&other.to_string()).is_err());
+    assert!(game.load("{ not a save").is_err());
+    let mut broken = json(V5);
+    broken["rover"]["pos"][1] = Value::Null;
+    assert!(game.load(&broken.to_string()).is_err());
+    assert_eq!(game.save(), before);
+}

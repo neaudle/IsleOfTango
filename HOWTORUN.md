@@ -385,6 +385,18 @@ has drops out of the story. When adding to the island, give a new thing in
 `island::stock` a tag of its own and never reuse a retired name
 (`tango_core/src/roster.rs`).
 
+Each part of the game saves and loads itself from a file of its own in
+`tango_core/src/game/save/`: where the rover has been, the machine, loose
+things, residents, walls and the logbook. To save something new, add a
+field marked `#[serde(default)]` to that part's `Saved`. A part that has
+never saved anything gets a file there and three lines in `game/save.rs`.
+
+`tango_core/tests/saves/` holds a save written by the game under every
+format it has had, each the same drive to Saltgrass Jetty and two hours
+parked there. `cargo test -p tango_core --test saves` loads them all. Leave
+those files as they are. When the format changes, write the next one with
+`cargo run -p tango_core --example story` before changing it.
+
 ## Why Rust and Bevy
 
 - **Rover physics.** The rover is a rigid body on four sprung, driven wheels
