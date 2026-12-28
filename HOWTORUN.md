@@ -161,8 +161,9 @@ B again for better range. The pump takes six seconds to reach 90 kPa and
 draws 65 W. You can keep driving and reverse the change at any time.
 
 A new game (no save yet, or `--new`) starts with the depot's old cooler
-part-stripped. Its lid rack, nose screen and lamp bar lie on the asphalt a few
-metres ahead, with three rolled pennants (orange, blue, yellow) beside them.
+part-stripped. Its lid rack, nose screen and lamp bar lie on a pale canvas
+tarp a few metres ahead, with three rolled pennants (orange, blue, yellow)
+beside them.
 Pull up beside one, lift it with the claw and set it down on the lid; once it
 has lain still for a moment it seats and is part of the rover. Until then the
 rover does without: a bare lid lets a load slide off, there is no face or sign
@@ -173,6 +174,17 @@ is not fitted, and each part's card says what it does. A save from before this
 loads with everything on. Playtests start fully fitted: type `kit bare` to
 get the new-game yard and `kit full` to put everything back; the report's
 `wear.fitted` lists what is on.
+
+Strips of black embossing tape in the bottom right corner give the keys
+for what the rover is doing right now: W A S D until you have driven a few
+metres, the arm keys when something lies within its reach, how to let go
+and turn a load once it is in the claw, where a fitting goes, E / G when
+somebody is standing in front of the screen, I when you first park and M
+once you are well away from the yard. A strip peels off for good once you
+have done the thing (twice, for the claw), or after 45 seconds on show if
+it is only a reminder. Continuing a save skips the driving, looking and map
+strips. The Quiet dashboard (O) hides them all, and every key is listed in
+the pause menu (Escape).
 
 The rover can be set up differently, and the spanners for it hang on the
 charging posts: the depot yard, the Halfway Hut, the Ramsfold wool yard and
