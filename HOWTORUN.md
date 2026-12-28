@@ -156,6 +156,20 @@ so they sink less and grip better in mud, sand and snow. On pavement, press
 B again for better range. The pump takes six seconds to reach 90 kPa and
 draws 65 W. You can keep driving and reverse the change at any time.
 
+A new game (no save yet, or `--new`) starts with the depot's old cooler
+part-stripped. Its lid rack, nose screen and lamp bar lie on the asphalt a few
+metres ahead, with three rolled pennants (orange, blue, yellow) beside them.
+Pull up beside one, lift it with the claw and set it down on the lid; once it
+has lain still for a moment it seats and is part of the rover. Until then the
+rover does without: a bare lid lets a load slide off, there is no face or sign
+to show anybody (E / G do nothing), and H has no lamps to switch. Fit them in
+any order, or drive off without. One pennant flies at a time; set another on
+the lid and the old one drops beside the rover. The rover's card (I) lists what
+is not fitted, and each part's card says what it does. A save from before this
+loads with everything on. Playtests start fully fitted: type `kit bare` to
+get the new-game yard and `kit full` to put everything back; the report's
+`wear.fitted` lists what is on.
+
 The rover can be set up differently, and the spanners for it hang on the
 charging posts: the depot yard, the Halfway Hut, the Ramsfold wool yard and
 the jetty once its battery is in. Park beside one and press U. W and S choose

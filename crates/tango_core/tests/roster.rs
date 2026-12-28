@@ -174,9 +174,12 @@ fn a_save_from_before_things_had_names_still_loads() {
         item.as_object_mut().unwrap().remove("tag");
     }
     let rides: Vec<f32> = serde_json::from_value(save["ledger"]["rides"].clone()).unwrap();
-    let mut rides_then = rides.clone();
+    let mut rides_then = vec![0.0; roster::v4::ITEMS.len()];
     for (now, ridden) in rides.iter().enumerate() {
-        rides_then[thing(now)] = *ridden;
+        // A thing the island has gained since was not there to ride.
+        if let Some(then) = roster::v4::ITEMS.iter().position(|tag| *tag == was.game.items[now].tag) {
+            rides_then[then] = *ridden;
+        }
     }
     save["ledger"]["rides"] = json!(rides_then);
     for errand in save["errands"].as_array_mut().unwrap() {

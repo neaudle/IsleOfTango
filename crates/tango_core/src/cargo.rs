@@ -272,7 +272,8 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
     // cannot slip under them.
     let root = 0.03;
     let y = top + (RAIL_H - root) * 0.5;
-    let (t, rh) = (RAIL_T * 0.5, (RAIL_H + root) * 0.5);
+    // No rack, no rails: a bare lid (`kit.rs`).
+    let (t, rh) = if rover.spec.rails { (RAIL_T * 0.5, (RAIL_H + root) * 0.5) } else { (0.0, 0.0) };
     let front = -h.z + RACK_FRONT;
     let mid = (front + h.z) * 0.5;
     let len = (h.z - front) * 0.5;
@@ -313,6 +314,11 @@ pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
     for (i, slot) in out.iter_mut().take(8).enumerate() {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
         *slot = (o + h * Vec3::new(s(1), s(2), s(4)), 0.0);
+    }
+    if !rover.spec.rails {
+        for i in 14..30 {
+            out[i] = out[i % 8];
+        }
     }
     out[8] = (o + Vec3::new(0.0, -h.y, -h.z), 0.0);
     out[9] = (o + Vec3::new(0.0, -h.y, h.z), 0.0);

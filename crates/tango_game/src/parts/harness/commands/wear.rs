@@ -19,6 +19,20 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Some(Ok(("The rover wears every keepsake.".into(), 0.2)))
         }
         "mud" => Some(mud(play, cmd)),
+        // `kit bare` is how a new game starts; `kit full` puts everything back on.
+        "kit" => Some(match cmd.rest.as_str() {
+            "bare" => {
+                play.game.strip_kit();
+                Ok(("The rover's fittings lie in the depot yard.".into(), 0.5))
+            }
+            "full" => {
+                for fitting in tango_core::kit::FITTINGS {
+                    play.game.fit(fitting);
+                }
+                Ok(("Everything is on the rover.".into(), 0.2))
+            }
+            _ => Err("kit bare or kit full".into()),
+        }),
         _ => None,
     }
 }

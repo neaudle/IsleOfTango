@@ -238,6 +238,7 @@ fn wear(play: &Play) -> Value {
     let wear = &game.wear;
     json!({
         "mud": wear.mud,
+        "fitted": game.kit.fitted,
         "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
         "keepsakes": wear.gifts.iter().map(|g| json!({"from": game.people[g.what.who()].name, "what": g.what.name()})).collect::<Vec<_>>(),
     })
