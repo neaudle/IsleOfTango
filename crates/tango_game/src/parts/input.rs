@@ -613,23 +613,49 @@ mod tests {
     }
 
     #[test]
-    fn enter_lets_go_of_a_sled_the_rover_backed_up_to() {
-        use tango_core::rover::Controls;
+    fn a_released_sled_stays_unhooked_across_reload_until_backed_up_to_again() {
+        use tango_core::tow;
+        use KeyCode::*;
+        let dir = std::env::temp_dir().join(format!("tango-hitch-{}", std::process::id()));
         let mut app = desk();
-        {
-            let mut play = app.world_mut().resource_mut::<Play>();
-            let game = &mut play.game;
-            let sled = game.items.iter().position(|it| tango_core::tow::towable(it.kind)).expect("the island has a sled");
-            let nose = game.items[sled].rot * Vec3::NEG_Z;
-            let at = tango_core::tow::ring(&game.items[sled]) + nose * 1.2;
-            game.place_rover(Vec2::new(at.x, at.z), nose.x.atan2(-nose.z));
-            for _ in 0..480 {
-                game.tick(&Controls { throttle: -0.4, ..Default::default() }, 1.0 / 60.0);
+        app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
+        crate::play::plugin(&mut app);
+        let mut session = app.world_mut().resource_mut::<Play>();
+        session.slot = Some(crate::storage::Slot::new(dir.clone()));
+        let game = &mut session.game;
+        let sled = game.items.iter().position(|it| tow::towable(it.kind)).unwrap();
+        let nose = game.items[sled].rot * Vec3::NEG_Z;
+        let at = tow::ring(&game.items[sled]) + nose * 1.2;
+        game.place_rover(Vec2::new(at.x, at.z), nose.x.atan2(-nose.z));
+        let reverse_to_ring = |app: &mut App| {
+            for _ in 0..240 {
+                hold(app, &[KeyS]);
+                if play(app).game.towing().is_some() {
+                    break;
+                }
             }
-            assert_eq!(game.towing(), Some(sled));
-        }
-        tap(&mut app, &[KeyCode::Enter]);
+            tap(app, &[]);
+            assert_eq!(play(app).game.towing(), Some(sled));
+        };
+        reverse_to_ring(&mut app);
+        tap(&mut app, &[Enter]);
         assert_eq!(play(&app).game.towing(), None);
+        tap(&mut app, &[F6]);
+        tap(&mut app, &[F9]);
+        assert!(play(&app).storage_error.is_none());
+        for _ in 0..60 {
+            app.update();
+        }
+        assert_eq!(play(&app).game.towing(), None, "reloading took the ring again");
+        for _ in 0..45 {
+            hold(&mut app, &[KeyW]);
+        }
+        tap(&mut app, &[]);
+        let game = &play(&app).game;
+        assert_eq!(game.towing(), None);
+        assert!(tow::hook(&game.rover).distance(tow::ring(&game.items[sled])) > tow::ROPE);
+        reverse_to_ring(&mut app);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

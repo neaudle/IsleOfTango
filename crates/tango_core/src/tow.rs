@@ -42,11 +42,11 @@ pub enum Change {
 #[derive(Clone, Debug, Default)]
 pub struct Tow {
     /// What a save calls the thing on the hook.
-    pub tag: Option<String>,
+    pub(crate) tag: Option<String>,
     /// Where that thing is in the game's list, once it has been looked up.
     item: Option<usize>,
     /// The ring was just let go and has not come clear of the hook yet.
-    spent: bool,
+    pub(crate) spent: bool,
     /// How hard the rope is pulling right now, N.
     pub tension: f32,
 }
@@ -78,14 +78,19 @@ pub fn ring(item: &Item) -> Vec3 {
 }
 
 impl Tow {
-    /// Hitched to the thing with this tag, as a save had it.
-    pub fn to(tag: Option<String>) -> Tow {
-        Tow { tag, ..Default::default() }
+    /// Resolve the saved ring before the player can inspect or release it.
+    pub(crate) fn restore_ring(&mut self, items: &[Item]) {
+        if let Some(tag) = &self.tag {
+            self.item = items.iter().position(|it| it.tag == tag.as_str() && towable(it.kind));
+            if self.item.is_none() {
+                self.tag = None;
+            }
+        }
     }
 
     /// The thing on the hook.
     pub fn item(&self) -> Option<usize> {
-        self.item.filter(|_| self.tag.is_some())
+        self.item
     }
 
     /// Take the ring off the hook. Returns what was on it.
@@ -103,13 +108,6 @@ impl Tow {
     /// carried off. `held` is what the claw has hold of.
     pub fn step(&mut self, rover: &mut Rover, items: &mut [Item], held: Option<usize>) -> Option<Change> {
         self.tension = 0.0;
-        // A save names it; find it once.
-        if let (Some(tag), None) = (&self.tag, self.item) {
-            self.item = items.iter().position(|it| it.tag == tag.as_str() && towable(it.kind));
-            if self.item.is_none() {
-                self.tag = None;
-            }
-        }
         let at = hook(rover);
         let Some(i) = self.item() else {
             return self.catch(rover, items, held, at);

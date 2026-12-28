@@ -196,6 +196,7 @@ fn the_depot_sled_lies_in_view_of_the_start_and_a_save_keeps_it_hitched() {
     let saved = game.save();
     let mut again = Game::in_world(island(), island::START, island::START_HEADING);
     again.load(&saved).expect("the save loads");
+    assert_eq!(again.towing(), Some(sled), "the ring is on the hook even before driving");
     run(&mut again, drive(0.5), 2.0);
     assert_eq!(again.towing(), Some(sled), "a loaded game still has it on the hook");
     let rope = tow::ring(&again.items[sled]).distance(tow::hook(&again.rover));

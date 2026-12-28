@@ -6,18 +6,36 @@ use super::Remap;
 use crate::world::World;
 
 pub use crate::tow::Tow as State;
-/// The tag of what is on the tail hook. A save from before there was a
-/// hook has nothing on it.
-pub(super) type Saved = Option<String>;
+
+// Keep reading and writing the original tag or null. Only a hook that
+// still needs to clear the ring after release needs an extra state.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub(super) enum Hook {
+    Hitched(String),
+    Released { spent: bool },
+}
+
+pub(super) type Saved = Option<Hook>;
 
 pub(in crate::game) fn new(_: &World, _: f64) -> State {
     State::default()
 }
 
 pub(super) fn save(tow: &State) -> Saved {
-    tow.tag.clone()
+    if tow.spent {
+        Some(Hook::Released { spent: true })
+    } else {
+        tow.tag.clone().map(Hook::Hitched)
+    }
 }
 
 pub(super) fn load(_: &World, _: f64, saved: Saved, _: &Remap) -> State {
-    State::to(saved)
+    let mut tow = State::default();
+    match saved {
+        Some(Hook::Hitched(tag)) => tow.tag = Some(tag),
+        Some(Hook::Released { spent }) => tow.spent = spent,
+        None => {}
+    }
+    tow
 }

@@ -133,6 +133,7 @@ impl Game {
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);
         save.sections.load(self, &now);
+        self.tow.restore_ring(&self.items);
         self.owe();
         self.keep_kit();
         self.take_stock(true);
