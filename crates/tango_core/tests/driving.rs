@@ -410,3 +410,35 @@ fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
     run(&mut game, IDLE, 12.0);
     assert!(!game.rover.drive.limited());
 }
+
+#[test]
+fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
+    let mut game = Game::in_world(island(), Vec2::new(2000.0, 1475.0), 0.0);
+    run(&mut game, IDLE, 1.2);
+    let ridge = game.rover.pos;
+    run(&mut game, GO, 3.0);
+    run(&mut game, IDLE, 6.0);
+    assert_eq!(game.rover.grounded_wheels(), 4);
+    assert!(game.rover.pos.y < ridge.y - 12.0);
+    assert!(game.uphill_recovery(), "{:?}", game.safe);
+    let save = game.save();
+    let bottom = game.rover.pos;
+    // Carry on down the slope, then lever the rover upright on the next shelf.
+    run(&mut game, GO, 5.0);
+    run(&mut game, Controls { right: true, ..IDLE }, 22.0);
+    run(&mut game, IDLE, 4.0);
+    assert!(game.rover.pos.distance(bottom) > 30.0);
+    assert!(!game.uphill_recovery());
+    let here = game.rover.pos;
+    game.recover();
+    assert!(game.rover.pos.distance(here) < 1.0);
+
+    // Or come back to that same landing and call the tow.
+    game.load(&save).unwrap();
+    run(&mut game, IDLE, 4.0);
+    assert!(game.uphill_recovery());
+    game.recover();
+    assert!(!game.uphill_recovery());
+    run(&mut game, IDLE, 3.0);
+    assert!(game.rover.pos.distance(ridge) < 5.0, "{ridge:?} -> {:?}", game.rover.pos);
+}

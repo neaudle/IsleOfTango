@@ -82,6 +82,8 @@ macro_rules! sections {
             pub heard: Vec<bool>,
             /// Where the rover last stood safely on its wheels: position, heading.
             pub safe: (Vec2, f32),
+            /// First good footing below a steep drop, while the tow still leads uphill.
+            landing: Option<Vec2>,
             pub charging: bool,
             pub events: Vec<Event>,
             /// The screen on the rover's nose.
@@ -180,6 +182,7 @@ macro_rules! sections {
                     rover,
                     clock,
                     safe: (at, heading),
+                    landing: None,
                     charging: false,
                     events: Vec::new(),
                     face: Face::default(),
@@ -413,6 +416,7 @@ impl Game {
     /// costs half an hour of island time and dries the machine out.
     pub fn recover(&mut self) {
         let (at, heading) = self.safe;
+        self.landing = None;
         self.arm.open();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
@@ -448,6 +452,7 @@ impl Game {
         self.rover.head_override = head_override;
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
+        self.landing = None;
         self.look_up();
         self.take_stock(true);
     }

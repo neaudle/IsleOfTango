@@ -7,13 +7,31 @@ use super::{Event, Game, SIGN_READ};
 use glam::Vec3Swizzles;
 
 impl Game {
+    /// A tow back up is available even after stopping to try another way out.
+    pub fn uphill_recovery(&self) -> bool {
+        self.landing.is_some()
+    }
+
     pub(super) fn survey(&mut self) {
         let here = self.rover.pos.xz();
         // Remember good footing every so often, for a recovery to return to.
         let r = &self.rover;
-        let dry = self.world.ground(here.x, here.y).water.is_none();
-        if dry && r.grounded_wheels() == 4 && r.up().y > 0.85 && !r.flooded && r.vel.length() < 9.0 && !self.on_ferry() {
-            self.safe = (here, r.heading());
+        let ground = self.world.ground(here.x, here.y);
+        if ground.water.is_none() && r.grounded_wheels() == 4 && r.up().y > 0.85 && !r.flooded && r.vel.length() < 9.0 && !self.on_ferry() {
+            // A steep loss of height between good footholds can end in a
+            // perfectly level pocket. Give the driver room to manoeuvre there.
+            let last = self.safe.0;
+            let drop = self.world.height(last.x, last.y) - ground.height;
+            let keep = match self.landing {
+                Some(bottom) => drop > 1.0 && here.distance(bottom) < 30.0,
+                None => drop > 3.0 && drop > 0.45 * here.distance(last),
+            };
+            if keep {
+                self.landing.get_or_insert(here);
+            } else {
+                self.landing = None;
+                self.safe = (here, r.heading());
+            }
         }
         if let Some(i) = self.world.place_at(here)
             && self.found[i].is_none()

@@ -33,7 +33,7 @@ Add `--offline` on machines that build from vendored crates.
 | E / G | click the dial under the screen on the rover's nose, forward / back |
 | I | look closely at whatever is in the middle of the view; again for the next thing |
 | T (hold) | lever the rover back onto its wheels |
-| Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
+| Backspace (hold) | tow the rover alone to safe ground (30 island minutes). After a steep drop, the tow stays uphill until you climb back or find good footing 30 m from the landing |
 | V | chase camera / mounted camera |
 | J | cycle mounted camera damping |
 | K | wipe the mounted camera |

@@ -13,7 +13,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             ui.set_width(214.0);
             ui.spacing_mut().item_spacing.y = 5.0;
             // Warnings only when there is something to act on.
-            let warning = if rover.flooded {
+            let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
+            let warning = if calling {
+                Some("TOW  30 min  ·  rover only")
+            } else if rover.flooded {
                 Some("FLOODED  hold BACKSPACE")
             } else if rover.tipped() {
                 Some("OVER  hold T to right")
@@ -21,13 +24,16 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 Some("BATTERY FLAT  limping")
             } else if play.game.charging {
                 Some("CHARGING")
-            } else if play.recover_hold > 0.0 {
-                Some("CALLING FOR RECOVERY...")
             } else {
                 None
             };
             if let Some(text) = warning {
                 ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
+            }
+            if calling {
+                ui.add(egui::ProgressBar::new(play.recover_hold).fill(AMBER).desired_height(5.0));
+            } else if play.game.uphill_recovery() && !rover.flooded {
+                ui.label(RichText::new("TOW UP  hold BACKSPACE").font(mono(13.0)).color(AMBER));
             }
             if play.bench.is_none() && play.game.at_post() {
                 ui.label(RichText::new("[U] spanners on the post").font(mono(13.0)).color(DIM));

@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 pub(super) struct Saved {
     /// Where it last stood safely on its wheels: position, heading.
     safe: ([f32; 2], f32),
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    landing: Option<[f32; 2]>,
     pub(super) rover: RoverSave,
     #[serde(default)]
     wear: Wear,
@@ -27,11 +29,18 @@ pub(super) struct Saved {
 
 impl Game {
     pub(super) fn save_machine(&self) -> Saved {
-        Saved { safe: (self.safe.0.to_array(), self.safe.1), rover: self.rover.save(), wear: self.wear.clone(), setup: self.setup }
+        Saved {
+            safe: (self.safe.0.to_array(), self.safe.1),
+            landing: self.landing.map(|p| p.to_array()),
+            rover: self.rover.save(),
+            wear: self.wear.clone(),
+            setup: self.setup,
+        }
     }
 
     pub(super) fn load_machine(&mut self, saved: Saved) {
         self.safe = (Vec2::from(saved.safe.0), saved.safe.1);
+        self.landing = saved.landing.map(Vec2::from);
         self.setup = saved.setup.fitted();
         self.rover.spec = self.setup.spec();
         self.fitting = false;

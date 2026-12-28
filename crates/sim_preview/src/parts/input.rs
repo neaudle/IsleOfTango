@@ -247,10 +247,12 @@ pub fn hands(
     play.rate = if working && keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
     // Recovery is a deliberate, held request.
     if keys.pressed(KeyCode::Backspace) && !play.paused {
-        play.recover_hold += dt;
-        if play.recover_hold > 1.5 {
-            play.recover_hold = 0.0;
-            play.game.recover();
+        // Latch at full travel until release. One call costs half an hour.
+        if play.recover_hold < 1.0 {
+            play.recover_hold = (play.recover_hold + dt / 1.5).min(1.0);
+            if play.recover_hold == 1.0 {
+                play.game.recover();
+            }
         }
     } else {
         play.recover_hold = 0.0;
@@ -298,6 +300,26 @@ mod tests {
 
     fn play(app: &App) -> &Play {
         app.world().resource::<Play>()
+    }
+
+    #[test]
+    fn recovery_can_be_cancelled_and_only_charges_once_per_hold() {
+        let mut app = desk();
+        app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_millis(100));
+        let before = play(&app).game.clock;
+        for _ in 0..10 {
+            hold(&mut app, &[KeyCode::Backspace]);
+        }
+        tap(&mut app, &[]);
+        app.update();
+        for _ in 0..10 {
+            hold(&mut app, &[KeyCode::Backspace]);
+        }
+        assert_eq!(play(&app).game.clock, before);
+        for _ in 0..30 {
+            hold(&mut app, &[KeyCode::Backspace]);
+        }
+        assert_eq!(play(&app).game.clock, before + 1800.0);
     }
 
     #[test]
