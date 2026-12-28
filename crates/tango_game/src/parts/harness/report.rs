@@ -74,6 +74,8 @@ fn rover(play: &Play) -> Value {
         "upright": !r.tipped(),
         "flooded": r.flooded,
         "drive_damp": r.damp,
+        // Seconds spent spinning its wheels and getting nowhere.
+        "bogged": play.game.bogged,
         "battery": r.charge(),
         "power_w": r.power_w,
         "tyre_kpa": r.tyres.pressure(),

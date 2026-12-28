@@ -139,7 +139,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                     ui.label(RichText::new(format!("{label} {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
                 });
             }
-            if !calling && let Some(line) = charge_help(&play.game) {
+            if !calling && let Some(line) = charge_help(&play.game).or_else(|| push_help(&play.game)) {
                 ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
             }
             // Grow upward so speed and grip stay in place when a reading appears.
@@ -232,6 +232,20 @@ fn screen_mirror(ctx: &egui::Context, play: &Play) {
             painter.text(keys.center(), Align2::CENTER_CENTER, "G <  > E", mono(13.0), GLOW);
         }
     });
+}
+
+/// Somebody is coming to push, or has their hands on: they only push a
+/// machine that is trying, so say which way to hold the throttle.
+fn push_help(game: &tango_core::game::Game) -> Option<String> {
+    use tango_core::people::Doing;
+    game.people.iter().find_map(|p| {
+        let way = if p.push_way < 0.0 { "reverse" } else { "throttle" };
+        match p.doing {
+            Doing::ToPush => Some(format!("{} · coming to push", p.name)),
+            Doing::Pushing(_) => Some(format!("{} · pushing\nKeep the {way} on", p.name)),
+            _ => None,
+        }
+    })
 }
 
 /// Follow the person once they answer. The sign times out before a full

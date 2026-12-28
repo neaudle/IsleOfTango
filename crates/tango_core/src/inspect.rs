@@ -285,6 +285,8 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
         Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
         Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
+        Doing::ToPush => "Coming round to give your rover a push.".into(),
+        Doing::Pushing(_) => "Both hands on your rover, pushing.".into(),
     }
 }
 

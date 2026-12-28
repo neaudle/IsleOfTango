@@ -330,6 +330,19 @@ themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
+Spin the wheels on the spot for a few seconds within thirty metres of
+somebody (mud, sand, snow or a bank too steep to grip, not a wall, a ewe or
+a neighbour in the way) and whoever is nearest and free comes round to the
+end the rover is trying to get away from, sets both hands on it and leans
+in. They push only while the throttle is held their way, as hard as it
+takes to bring the cooler up to a walk, and step after it for up to five
+metres or until it rolls off by itself. Let off and they wait a moment,
+then stand back; reverse and they go to the nose instead. A heavier-built
+islander pushes harder. Nobody comes out through hard rain for it, and
+nobody whose wall the rover went through. The rover's card and theirs keep
+the push. In a playtest the report's `bogged` counts the seconds spent
+spinning.
+
 The rover shows where it has been. It starts with a few old scrapes from
 before your time. Mud climbs the tub from the wheels on wet
 ground, sand and shingle, and comes off in rain or a ford; dry asphalt adds
