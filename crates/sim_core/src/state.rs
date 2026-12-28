@@ -985,7 +985,6 @@ pub struct State {
     pub(super) field_games: field_game::FieldGames,
     #[serde(default)]
     pub(super) tugs: tug::Tugs,
-    pub(super) rings: ring::Rings,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]

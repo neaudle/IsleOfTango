@@ -331,11 +331,6 @@ pub fn parse(text: &str) -> Result<Rehearsal, String> {
                 crate::cycling::hold(number()?);
                 r.pitch = true;
             }
-            // The rope this many seconds past the minute, and nothing else staged.
-            "rope" => {
-                crate::ring::ahead(number()?);
-                r.pitch = true;
-            }
             _ => return Err(format!("{key}: unknown field")),
         }
     }

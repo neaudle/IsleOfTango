@@ -31,7 +31,6 @@ pub fn stands(a: &Pose) -> bool {
         && a.seat.is_none()
         && a.counter_joined.is_none()
         && a.voyage.is_none()
-        && !a.roped
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

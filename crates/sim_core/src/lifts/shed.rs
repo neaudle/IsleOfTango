@@ -544,7 +544,7 @@ mod tests {
     /// them in, and the bot can bring one in and be thanked.
     #[test]
     fn loads_go_off_the_back_and_are_brought_in() {
-        let mut sim = Sim::new(42, EVERYONE);
+        let mut sim = Sim::new(7, EVERYONE);
         let mut kinds = BTreeMap::<String, u32>::new();
         let (mut last, mut bot, mut most) = (0, 0, 0);
         let mut seen = BTreeSet::new();

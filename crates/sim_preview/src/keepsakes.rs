@@ -421,7 +421,6 @@ pub fn show(
     for (bag, mut v, mut tr) in &mut bags {
         let at_home = poses[bag.owner].room == data.people[bag.owner].home;
         let playing = crate::field_game::player(&feed.view, bag.owner).is_some()
-            || crate::ring::at_rope(&feed.view, bag.owner).is_some()
             || crate::school::playing(&feed.view, bag.owner).is_some();
         // A pack stood on the floor beside its owner is not also on their
         // back (`set_down`).

@@ -1585,7 +1585,7 @@ mod tests {
     /// the bot shoves one the truck and everyone in it arrive sooner.
     #[test]
     fn trucks_bog_in_the_wet_and_the_bot_can_shove_one_out() {
-        let mut sim = Sim::new(42, EVERYONE);
+        let mut sim = Sim::new(7, EVERYONE);
         let mut seen = BTreeSet::new();
         let (mut freed, mut crews, mut last) = (0, 0, 0);
         let mut kinds = BTreeMap::<String, u32>::new();

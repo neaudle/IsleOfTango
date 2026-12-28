@@ -1008,7 +1008,7 @@ mod tests {
 
     #[test]
     fn the_island_drops_only_what_it_was_carrying() {
-        let mut sim = Sim::new(42, EVERYONE);
+        let mut sim = Sim::new(7, EVERYONE);
         let mut seen = 0;
         let mut closed = 0;
         for minute in 0..9 * 1440 {

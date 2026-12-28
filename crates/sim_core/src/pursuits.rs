@@ -7,16 +7,14 @@ pub enum Pursuit {
     Fishing,
     Cooking,
     FieldGame,
-    Ring,
     Conversation,
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 5] = [
+    pub const ALL: [Pursuit; 4] = [
         Pursuit::Fishing,
         Pursuit::Cooking,
         Pursuit::FieldGame,
-        Pursuit::Ring,
         Pursuit::Conversation,
     ];
 
@@ -25,7 +23,6 @@ impl Pursuit {
             Pursuit::Fishing => "Fishing from the shore",
             Pursuit::Cooking => "Cooking for the table",
             Pursuit::FieldGame => "Soccer at Hill path",
-            Pursuit::Ring => "The rope by the Hall yard",
             Pursuit::Conversation => "A conversation",
         }
     }
@@ -47,16 +44,6 @@ impl Sim {
                 .field_game()
                 .filter(|g| g.match_clock().is_some())
                 .map_or(vec![], |g| g.players.into_iter().flatten().collect()),
-            // The two in the rope first, then whoever is waiting round it.
-            Pursuit::Ring => self
-                .ring()
-                .filter(|g| g.phase == ring::RingPhase::Bouts)
-                .map_or(vec![], |g| {
-                    let mut v: Vec<Id> = g.people.into_iter().flatten().collect();
-                    let pair = g.pair();
-                    v.sort_by_key(|i| pair.is_none_or(|p| !p.contains(i)));
-                    v
-                }),
             // Only the opening minute counts. Keep each pair together
             // and prefer the longer exchange when several start at once.
             Pursuit::Conversation => {
