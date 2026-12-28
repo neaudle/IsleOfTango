@@ -1,6 +1,0 @@
-key = "luncheon-kelp-slaw"
-name = "fried luncheon meat with kelp slaw"
-category = "meal"
-stack = 3
-hunger = 150
-ingredients = ["kelp"]

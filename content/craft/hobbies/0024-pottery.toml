@@ -1,8 +1,0 @@
-key = "pottery"
-name = "throwing pottery"
-domain = "craft"
-venue = "shop"
-indoor = true
-rest = 25
-social = 8
-mood = 32

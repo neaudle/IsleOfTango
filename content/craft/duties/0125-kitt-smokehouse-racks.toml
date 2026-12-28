@@ -1,7 +1,0 @@
-key = "kitt-smokehouse-racks"
-room = "kitt-smokehouse"
-name = "Cleaning the racks"
-line = "cleaned the intake and cabinet racks"
-stance = "carry"
-minutes = 100
-effort = 120

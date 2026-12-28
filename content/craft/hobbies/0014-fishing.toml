@@ -1,8 +1,0 @@
-key = "fishing"
-name = "fishing"
-domain = "sea"
-venue = "offshore"
-indoor = false
-rest = 30
-social = 10
-mood = 36

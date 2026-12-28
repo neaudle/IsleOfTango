@@ -1,7 +1,0 @@
-key = "tool-oil-bay"
-workplace = "bay-market"
-inputs = [{ resource = "cod", kg = 2 }]
-output = "tool-oil"
-container = "bay-pantry"
-stock_limit = 3
-count = 3

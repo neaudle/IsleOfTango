@@ -1,7 +1,0 @@
-key = "drift-shed-tally"
-room = "drift-sorting-shed"
-name = "Tallying boards"
-line = "tallied sound boards against the Switchback order"
-stance = "desk"
-minutes = 60
-effort = 80

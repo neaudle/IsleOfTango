@@ -1,6 +1,0 @@
-key = "stone-chisel"
-workplace = "reach-workshop"
-inputs = [{ resource = "reclaimed-steel", kg = 2 }, { resource = "basalt", kg = 1 }]
-output = "stone-chisel"
-container = "reach-tool-cabinet"
-specialty = "toolsmithing"

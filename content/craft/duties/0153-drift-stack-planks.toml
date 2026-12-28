@@ -1,7 +1,0 @@
-key = "drift-stack-planks"
-room = "drift-sorting-shed"
-name = "Stacking driftwood"
-line = "carried the dry boards to the pickup stack"
-stance = "carry"
-minutes = 100
-effort = 100

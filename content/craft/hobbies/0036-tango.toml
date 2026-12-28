@@ -1,8 +1,0 @@
-key = "tango"
-name = "dancing tango"
-domain = "social"
-venue = "gather"
-indoor = true
-rest = 25
-social = 30
-mood = 44

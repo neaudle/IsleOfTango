@@ -1,6 +1,0 @@
-key = "tarred-twine-reach"
-workplace = "reach-office"
-inputs = [{ resource = "tarred-rope", kg = 2 }]
-output = "tarred-twine"
-container = "reach-pantry"
-count = 4

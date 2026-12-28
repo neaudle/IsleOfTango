@@ -1,8 +1,0 @@
-key = "sieve-cloth"
-name = "sieve cloth"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "bay-upper-meadow"
-uses = 80
-harvest_bonus = 1

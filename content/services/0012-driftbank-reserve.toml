@@ -1,8 +1,0 @@
-key = "driftbank-reserve"
-name = "pantry lunch"
-location = "drift-pantry"
-meals = ["pantry-fried-rice", "smoked-cod-roll"]
-supply = 1
-tables = [[-5.0, -3.0]]
-slots = 6
-minutes = 20

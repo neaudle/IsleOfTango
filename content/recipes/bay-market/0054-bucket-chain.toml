@@ -1,5 +1,0 @@
-key = "bucket-chain"
-workplace = "bay-market"
-inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "tarred-rope", kg = 3 }]
-output = "bucket-chain"
-container = "bay-market-cabinet"

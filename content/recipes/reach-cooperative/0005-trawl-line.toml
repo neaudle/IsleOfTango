@@ -1,5 +1,0 @@
-key = "trawl-line"
-workplace = "reach-cooperative"
-inputs = [{ resource = "tarred-rope", kg = 4 }, { resource = "reclaimed-steel", kg = 1 }]
-output = "trawl-line"
-container = "reach-fishery-cabinet"

@@ -1,7 +1,0 @@
-key = "dried-kelp-bay"
-workplace = "bay-kelp-shed"
-inputs = [{ resource = "kelp", kg = 3 }]
-output = "dried-kelp"
-container = "bay-pantry"
-stock_limit = 4
-count = 4

@@ -1,7 +1,0 @@
-key = "drift-sort-planks"
-room = "drift-sorting-shed"
-name = "Sorting storm wood"
-line = "sorted sound boards from waterlogged wood"
-stance = "bench"
-minutes = 100
-effort = 100

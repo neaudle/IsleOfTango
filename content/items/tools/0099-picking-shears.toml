@@ -1,8 +1,0 @@
-key = "picking-shears"
-name = "picking shears"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "bay-upper-meadow"
-uses = 120
-harvest_bonus = 2

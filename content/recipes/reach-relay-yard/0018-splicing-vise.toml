@@ -1,6 +1,0 @@
-key = "splicing-vise"
-workplace = "reach-relay-yard"
-inputs = [{ resource = "reclaimed-steel", kg = 4 }, { resource = "salvaged-cable", kg = 1 }]
-output = "splicing-vise"
-container = "reach-relay-cabinet"
-specialty = "splicing"

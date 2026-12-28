@@ -1,8 +1,0 @@
-key = "core-bit-virtanen"
-name = "hardened core-bit"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-workshop"
-uses = 160
-harvest_bonus = 4

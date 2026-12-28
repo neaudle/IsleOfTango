@@ -1,5 +1,0 @@
-key = "core-bit-virtanen"
-workplace = "reach-workshop"
-inputs = [{ resource = "reclaimed-steel", kg = 3 }]
-output = "core-bit-virtanen"
-container = "reach-tool-cabinet"

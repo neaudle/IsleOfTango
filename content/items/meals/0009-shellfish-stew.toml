@@ -1,6 +1,0 @@
-key = "shellfish-stew"
-name = "mussel and urchin stew"
-category = "meal"
-stack = 2
-hunger = 225
-ingredients = ["shellfish"]

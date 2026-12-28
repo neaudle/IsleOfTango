@@ -1,6 +1,0 @@
-key = "fisherman-skillet"
-name = "fisherman's skillet"
-category = "meal"
-stack = 2
-hunger = 250
-ingredients = ["cod", "shellfish"]

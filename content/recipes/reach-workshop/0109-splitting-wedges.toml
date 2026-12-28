@@ -1,5 +1,0 @@
-key = "splitting-wedges"
-workplace = "reach-workshop"
-inputs = [{ resource = "reclaimed-steel", kg = 3 }]
-output = "splitting-wedges"
-container = "reach-tool-cabinet"

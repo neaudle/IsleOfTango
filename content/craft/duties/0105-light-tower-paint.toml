@@ -1,7 +1,0 @@
-key = "light-tower-paint"
-room = "light-tower"
-name = "Chipping and painting"
-line = "scraped and painted the tower ironwork"
-stance = "carry"
-minutes = 100
-effort = 130

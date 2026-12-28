@@ -1,8 +1,0 @@
-key = "chisel-mizuno"
-name = "hammer-chisel set"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-workshop"
-uses = 90
-harvest_bonus = 3

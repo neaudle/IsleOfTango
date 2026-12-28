@@ -1,6 +1,0 @@
-key = "whetstone-bay"
-workplace = "bay-forge"
-inputs = [{ resource = "basalt", kg = 1 }]
-output = "whetstone"
-container = "bay-pantry"
-stock_limit = 1

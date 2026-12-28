@@ -1,8 +1,0 @@
-key = "spring-pump"
-name = "spring-lift pump"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "bay-market"
-uses = 240
-harvest_bonus = 8

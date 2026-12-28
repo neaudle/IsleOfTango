@@ -1,6 +1,0 @@
-key = "mussel-congee"
-name = "mussel rice porridge"
-category = "meal"
-stack = 2
-hunger = 235
-ingredients = ["shellfish"]

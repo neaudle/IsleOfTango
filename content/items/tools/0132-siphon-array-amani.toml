@@ -1,8 +1,0 @@
-key = "siphon-array-amani"
-name = "siphon array"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "bay-market"
-uses = 300
-harvest_bonus = 10

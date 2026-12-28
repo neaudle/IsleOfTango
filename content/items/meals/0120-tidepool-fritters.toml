@@ -1,6 +1,0 @@
-key = "tidepool-fritters"
-name = "tidepool fritters"
-category = "meal"
-stack = 3
-hunger = 170
-ingredients = ["shellfish"]

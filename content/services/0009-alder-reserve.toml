@@ -1,8 +1,0 @@
-key = "alder-reserve"
-name = "pantry lunch"
-location = "alder-pantry"
-meals = ["pantry-fried-rice", "berry-potato-pancakes"]
-supply = 1
-tables = [[-6.0, -4.0]]
-slots = 6
-minutes = 20

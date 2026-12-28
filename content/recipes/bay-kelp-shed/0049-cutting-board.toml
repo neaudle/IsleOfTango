@@ -1,5 +1,0 @@
-key = "cutting-board"
-workplace = "bay-kelp-shed"
-inputs = [{ resource = "driftwood", kg = 2 }]
-output = "cutting-board"
-container = "bay-kelp-cabinet"

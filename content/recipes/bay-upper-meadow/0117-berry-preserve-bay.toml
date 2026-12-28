@@ -1,7 +1,0 @@
-key = "berry-preserve-bay"
-workplace = "bay-upper-meadow"
-inputs = [{ resource = "wild-berries", kg = 3 }]
-output = "berry-preserve"
-container = "bay-pantry"
-stock_limit = 4
-count = 4

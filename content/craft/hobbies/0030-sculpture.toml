@@ -1,8 +1,0 @@
-key = "sculpture"
-name = "carving stone"
-domain = "craft"
-venue = "shop"
-indoor = true
-rest = 25
-social = 10
-mood = 32

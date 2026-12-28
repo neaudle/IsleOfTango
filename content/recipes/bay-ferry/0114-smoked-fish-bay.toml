@@ -1,7 +1,0 @@
-key = "smoked-fish-bay"
-workplace = "bay-ferry"
-inputs = [{ resource = "cod", kg = 3 }]
-output = "smoked-fish"
-container = "bay-ferry-stores"
-stock_limit = 8
-count = 4

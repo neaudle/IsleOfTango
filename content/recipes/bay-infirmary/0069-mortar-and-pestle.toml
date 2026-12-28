@@ -1,5 +1,0 @@
-key = "mortar-and-pestle"
-workplace = "bay-infirmary"
-inputs = [{ resource = "basalt", kg = 3 }]
-output = "mortar-and-pestle"
-container = "bay-infirmary-cabinet"

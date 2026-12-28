@@ -1,8 +1,0 @@
-key = "gardening"
-name = "gardening"
-domain = "land"
-venue = "home"
-indoor = true
-rest = 30
-social = 10
-mood = 34

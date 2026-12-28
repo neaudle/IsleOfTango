@@ -1,5 +1,0 @@
-key = "harbor-lamp"
-workplace = "reach-harbor"
-inputs = [{ resource = "reclaimed-steel", kg = 2 }, { resource = "salvaged-cable", kg = 1 }]
-output = "harbor-lamp"
-container = "reach-harbor-cabinet"

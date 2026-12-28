@@ -1,6 +1,0 @@
-key = "spiced-seaweed-broth"
-name = "peppery seaweed broth"
-category = "meal"
-stack = 2
-hunger = 200
-ingredients = ["kelp"]

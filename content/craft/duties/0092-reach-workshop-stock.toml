@@ -1,7 +1,0 @@
-key = "reach-workshop-stock"
-room = "reach-workshop"
-name = "Carrying stock"
-line = "carried bar stock to the racks"
-stance = "carry"
-minutes = 75
-effort = 145

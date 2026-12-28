@@ -1,8 +1,0 @@
-key = "trawl-line"
-name = "trawl line"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-cooperative"
-uses = 140
-harvest_bonus = 2

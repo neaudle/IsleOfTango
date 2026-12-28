@@ -1,5 +1,0 @@
-key = "bellows"
-workplace = "bay-forge"
-inputs = [{ resource = "driftwood", kg = 2 }, { resource = "sailcloth", kg = 1 }, { resource = "reclaimed-steel", kg = 1 }]
-output = "bellows"
-container = "bay-forge-cabinet"

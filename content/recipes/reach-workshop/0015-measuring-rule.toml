@@ -1,5 +1,0 @@
-key = "measuring-rule"
-workplace = "reach-workshop"
-inputs = [{ resource = "driftwood", kg = 1 }]
-output = "measuring-rule"
-container = "reach-tool-cabinet"

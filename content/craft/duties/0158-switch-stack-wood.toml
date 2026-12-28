@@ -1,7 +1,0 @@
-key = "switch-stack-wood"
-room = "switch-fuel-shed"
-name = "Stacking stove wood"
-line = "carried bundles to the fuel shelf"
-stance = "carry"
-minutes = 100
-effort = 100

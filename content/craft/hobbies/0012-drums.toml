@@ -1,8 +1,0 @@
-key = "drums"
-name = "drumming"
-domain = "social"
-venue = "gather"
-indoor = true
-rest = 25
-social = 24
-mood = 40

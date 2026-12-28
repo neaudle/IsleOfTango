@@ -1,6 +1,0 @@
-key = "base-stew"
-name = "base stew with luncheon meat, noodles and kelp"
-category = "meal"
-stack = 2
-hunger = 230
-ingredients = ["kelp"]

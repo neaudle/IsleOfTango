@@ -1,6 +1,0 @@
-key = "crisped-kelp"
-name = "crisped kelp"
-category = "meal"
-stack = 2
-hunger = 195
-ingredients = ["kelp"]

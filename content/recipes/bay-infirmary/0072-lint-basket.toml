@@ -1,5 +1,0 @@
-key = "lint-basket"
-workplace = "bay-infirmary"
-inputs = [{ resource = "tarred-rope", kg = 2 }]
-output = "lint-basket"
-container = "bay-infirmary-cabinet"

@@ -1,5 +1,0 @@
-key = "bakers-peel"
-workplace = "bay-upper-meadow"
-inputs = [{ resource = "driftwood", kg = 2 }]
-output = "bakers-peel"
-container = "bay-upper-meadow-cabinet"

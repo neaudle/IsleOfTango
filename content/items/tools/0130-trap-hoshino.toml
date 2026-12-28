@@ -1,8 +1,0 @@
-key = "trap-hoshino"
-name = "hatch trap-pot"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-cooperative"
-uses = 100
-harvest_bonus = 2

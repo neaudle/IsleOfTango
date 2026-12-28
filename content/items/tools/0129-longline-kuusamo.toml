@@ -1,8 +1,0 @@
-key = "longline-kuusamo"
-name = "deepwater longline"
-category = "tool"
-stack = 1
-hunger = 0
-workplace = "reach-cooperative"
-uses = 160
-harvest_bonus = 4

@@ -1,5 +1,0 @@
-key = "mooring-lines"
-workplace = "bay-ferry"
-inputs = [{ resource = "tarred-rope", kg = 5 }]
-output = "mooring-lines"
-container = "bay-ferry-cabinet"

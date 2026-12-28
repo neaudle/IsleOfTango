@@ -1,5 +1,0 @@
-key = "quench-trough"
-workplace = "bay-forge"
-inputs = [{ resource = "reclaimed-steel", kg = 3 }]
-output = "quench-trough"
-container = "bay-forge-cabinet"

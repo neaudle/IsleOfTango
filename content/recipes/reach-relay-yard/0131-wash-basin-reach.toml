@@ -1,5 +1,0 @@
-key = "wash-basin-reach"
-workplace = "reach-relay-yard"
-inputs = [{ resource = "reclaimed-steel", kg = 2 }]
-output = "wash-basin"
-container = "reach-pantry"

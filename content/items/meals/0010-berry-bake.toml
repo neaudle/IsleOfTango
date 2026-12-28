@@ -1,6 +1,0 @@
-key = "berry-bake"
-name = "crowberry bake"
-category = "meal"
-stack = 2
-hunger = 215
-ingredients = ["wild-berries"]

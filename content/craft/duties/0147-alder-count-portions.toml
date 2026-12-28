@@ -1,7 +1,0 @@
-key = "alder-count-portions"
-room = "alder-kitchen"
-name = "Counting crew portions"
-line = "counted the portions left for the next shift"
-stance = "counter"
-minutes = 100
-effort = 100

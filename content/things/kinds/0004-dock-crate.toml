@@ -1,5 +1,0 @@
-key = "dock-crate"
-name = "Dock crate"
-class = "cargo"
-durability = 1
-traits = ["handheld"]

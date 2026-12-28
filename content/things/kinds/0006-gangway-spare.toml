@@ -1,5 +1,0 @@
-key = "gangway-spare"
-name = "Gangway pin crate"
-class = "cargo"
-durability = 1
-traits = ["handheld"]

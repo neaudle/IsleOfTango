@@ -1,7 +1,0 @@
-key = "drift-galley-bowls"
-room = "drift-galley"
-name = "Collecting bowls"
-line = "went round the benches collecting and rinsing bowls"
-stance = "rounds"
-minutes = 60
-effort = 90
