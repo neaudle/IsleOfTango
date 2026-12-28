@@ -11,7 +11,8 @@
 
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Act, Build, Errand, Extra, Kind, Plan, Resident, Spot, Stage, heading_to};
-use crate::world::{Bump, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Surface, World};
+use crate::noise::{fbm, smoothstep};
+use crate::world::{Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// Where the rover lives: the depot yard in the harbour village.
@@ -31,6 +32,10 @@ pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
 pub const PAINT_ERRAND: usize = 0;
 pub const RELAY_ERRAND: usize = 1;
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
+pub const HUT: &str = "Halfway Hut";
+/// The rescue hut on the first shelf of the Saddle Road, and the way its door faces.
+const HUT_AT: Vec2 = Vec2::new(2810.2, 2054.5);
+const HUT_YAW: f32 = -0.29;
 
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
     Bump { x, z, r, h, cone: 0.0 }
@@ -132,6 +137,14 @@ fn roads() -> Vec<RoadPlan> {
                 (2880.0, 730.0),
             ],
         },
+        // The lay-by cut into the hill for the rescue hut.
+        RoadPlan {
+            name: "Hut Yard",
+            kind: Surface::Gravel,
+            half_width: 7.0,
+            max_grade: 0.03,
+            through: vec![(2805.5, 2070.0), (2808.0, 2062.0), (2811.0, 2052.0)],
+        },
         // The short way: a rutted track straight up the hill.
         RoadPlan {
             name: "Goat Track",
@@ -194,6 +207,14 @@ fn places() -> Vec<Place> {
             9.0,
             "The end of the stone jetty. From here the whole village fits in one look, and across the strait the low green island sits on the horizon with no road to it yet.",
         ),
+        Place {
+            name: HUT,
+            kind: PlaceKind::Shelter,
+            pos: Vec2::new(2807.5, 2063.0),
+            radius: 9.0,
+            note: "A rescue hut on the one level shelf of the climb, about halfway. Somebody keeps the stove laid and the charging post live. From the bench the whole bay is laid out below, and the hard part of the road is still above.",
+            charger: true,
+        },
         place(
             "Windy Saddle",
             PlaceKind::Lookout,
@@ -328,6 +349,204 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     // A skiff up on trestles for the winter's work, and a box for the tools.
     stand(Look::Skiff, SKIFF.x, SKIFF.y, Vec3::new(0.74, 0.52, 2.2), 0.1, 0);
     stand(Look::Crate, 2639.4, 2455.4, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
+    // The rescue hut halfway up the Saddle Road: door and bench to the view,
+    // a charging post at the corner.
+    let hut = Obstacle { look: Look::Hut, centre: Vec3::new(HUT_AT.x, 0.0, HUT_AT.y), half: Vec3::new(2.3, 1.25, 1.9), yaw: HUT_YAW, tint: 0 };
+    let by_hut = |x: f32, z: f32| hut.centre.xz() + hut.dir_to_world(Vec3::new(x, 0.0, z)).xz();
+    stand(Look::Hut, HUT_AT.x, HUT_AT.y, hut.half, HUT_YAW, 0);
+    let (post, seat) = (by_hut(3.4, 2.3), by_hut(-3.9, 1.6));
+    stand(Look::Charger, post.x, post.y, Vec3::new(0.22, 0.6, 0.22), HUT_YAW, 0);
+    stand(Look::Bench, seat.x, seat.y, Vec3::new(0.75, 0.24, 0.2), HUT_YAW, 0);
+    // Marker poles down the gravel roads, one side then the other, so the
+    // way still shows in fog and under snow.
+    for road in world.roads.iter().filter(|r| r.kind == Surface::Gravel && r.name != "Jetty" && !r.name.ends_with("Yard")) {
+        for (n, i) in (6..road.pts.len() - 1).step_by(14).enumerate() {
+            let (a, b) = (road.pts[i].xz(), road.pts[i + 1].xz());
+            let along = (b - a).normalize_or_zero();
+            let side = if n % 2 == 0 { 1.0 } else { -1.0 };
+            let at = a + Vec2::new(-along.y, along.x) * side * (road.half_width + 1.5);
+            if world.off_road(at.x, at.y, 1.1) && !world.settled(at) && world.ground(at.x, at.y).water.is_none() {
+                stand(Look::Post, at.x, at.y, Vec3::new(0.04, 0.6, 0.04), heading_to(along), (n % 2) as u8);
+            }
+        }
+    }
+    out
+}
+
+/// Whether a spot is clear of everything already standing, by `room` metres.
+fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
+    world.obstacles_near(at.x, at.y).all(|o| {
+        let q = o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs();
+        q.x > o.half.x + room || q.z > o.half.z + room
+    })
+}
+
+/// The signposts at the junctions, and the posts they stand on. Each board
+/// is worked out from the roads as built: which way the route sets off, and
+/// how far it is.
+pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
+    let wanted: [(f32, f32, &[&str]); 6] = [
+        (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point"]),
+        (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
+        (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
+        (2853.0, 1663.0, &["Cinder Strand", HUT, "Saltgrass Depot"]),
+        (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
+        (2104.0, 2552.0, &["Mirror Tarn", "Lantern Point", "Saltgrass Depot"]),
+    ];
+    let mut signs = Vec::new();
+    let mut posts = Vec::new();
+    for (x, z, names) in wanted {
+        // The nearest bit of verge: off the carriageway, clear of walls.
+        let near = Vec2::new(x, z);
+        let mut spot = None;
+        'search: for ring in 0..40 {
+            for k in 0..16 {
+                let a = k as f32 / 16.0 * std::f32::consts::TAU;
+                let at = near + Vec2::new(a.cos(), a.sin()) * ring as f32 * 0.5;
+                // Room for the boards to swing clear of any wall.
+                let walled = world.obstacles.iter().any(|o| {
+                    let q = o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs();
+                    q.x < o.half.x + 3.0 && q.z < o.half.z + 3.0
+                });
+                if world.off_road(at.x, at.y, 1.0) && !walled && world.ground(at.x, at.y).water.is_none() {
+                    spot = Some(at);
+                    break 'search;
+                }
+            }
+        }
+        let Some(pos) = spot else {
+            continue;
+        };
+        let mut fingers = Vec::new();
+        for name in names {
+            let Some(place) = world.place_named(name) else {
+                continue;
+            };
+            let route = world.route(pos, world.places[place].pos);
+            let metres: f32 = route.windows(2).map(|w| w[0].distance(w[1])).sum();
+            // Point the way the road goes once it has left the junction.
+            let mut gone = 0.0;
+            let mut ahead = *route.last().unwrap_or(&pos);
+            for w in route.windows(2) {
+                gone += w[0].distance(w[1]);
+                if gone > 40.0 {
+                    ahead = w[1];
+                    break;
+                }
+            }
+            if metres < 30.0 || ahead.distance(pos) < 5.0 {
+                continue;
+            }
+            fingers.push(Finger { place, heading: heading_to(ahead - pos), metres, kind: world.ground(ahead.x, ahead.y).surface });
+        }
+        let ground = world.height(pos.x, pos.y);
+        let half = Vec3::new(0.06, 1.35, 0.06);
+        posts.push(Obstacle { look: Look::Signpost, centre: Vec3::new(pos.x, ground + half.y - 0.3, pos.y), half, yaw: 0.0, tint: signs.len() as u8 });
+        signs.push(Sign { pos, fingers });
+    }
+    (signs, posts)
+}
+
+/// How likely a rock is at a spot: ribs of bedrock come in bands and show
+/// most where the land is steep or high.
+fn rockiness(world: &World, x: f32, z: f32, slope: f32, h: f32) -> f32 {
+    let rib = fbm(x / 95.0, z / 95.0, 3, world.seed ^ 81);
+    (0.012 + 0.11 * smoothstep(0.35, 0.85, slope) + 0.17 * smoothstep(0.2, 0.5, rib) * smoothstep(0.08, 0.3, slope) + 0.05 * smoothstep(140.0, 300.0, h)).min(0.3)
+}
+
+/// What stands on the island that nobody built: boulders and ribs of rock
+/// wherever the ground is steep or broken, and willow thickets in the
+/// hollows out of the wind. All of it is solid.
+pub fn wild(world: &World) -> Vec<Obstacle> {
+    const STEP: f32 = 9.0;
+    let mut out = Vec::new();
+    for iz in 0..(WORLD_D / STEP) as i32 {
+        for ix in 0..(WORLD_W / STEP) as i32 {
+            let r = |salt: u32| world.scatter(ix, iz, salt);
+            let (x, z) = ((ix as f32 + r(83)) * STEP, (iz as f32 + r(84)) * STEP);
+            let h = world.landform(x, z);
+            if h < 0.8 {
+                continue;
+            }
+            let at = Vec2::new(x, z);
+            let slope = world.slope_at(x, z);
+            // Where a road was cut into the hill, the bank shows the bedrock.
+            let shaped = world.road_shaped(x, z);
+            let cutting = if shaped > 0.0 { smoothstep(0.6, 3.0, h - world.height(x, z)) * smoothstep(0.0, 0.25, shaped) } else { 0.0 };
+            let rock = r(85) < rockiness(world, x, z, slope, h) + 0.3 * cutting;
+            // Willows want shelter, soil and not too much height.
+            let willow = !rock
+                && h > 4.0
+                && h < 190.0
+                && slope < 0.55
+                && r(87) < 0.75 * smoothstep(-0.15, 0.2, fbm(x / 60.0, z / 60.0, 2, world.seed ^ 86))
+                && r(87) < 0.75 * smoothstep(2.2, 6.0, world.shelter(x, z));
+            if !rock && !willow {
+                continue;
+            }
+            if !world.off_road(x, z, 3.2) || world.settled(at) || world.places.iter().any(|p| p.kind != PlaceKind::Summit && p.pos.distance(at) < p.radius + 6.0) {
+                continue;
+            }
+            let g = world.ground(x, z);
+            if g.water.is_some() || g.surface == Surface::Water || !clear_of_things(world, at, 4.0) {
+                continue;
+            }
+            if rock {
+                // Mostly stones a wheel can find; now and then a real boulder.
+                let big = r(88);
+                let s = (0.16 + 1.5 * big.powi(4)) * (1.0 + 0.5 * smoothstep(0.5, 0.9, slope));
+                let half = Vec3::new(s * (0.8 + 0.5 * r(89)), s * (0.5 + 0.4 * r(90)), s * (0.8 + 0.5 * r(91)));
+                out.push(Obstacle { look: Look::Rock, centre: Vec3::new(x, g.height + half.y * 0.45, z), half, yaw: r(92) * std::f32::consts::TAU, tint: (r(93) * 255.0) as u8 });
+            } else if g.surface == Surface::Grass || g.surface == Surface::Mud {
+                let half = Vec3::new(0.8 + 0.7 * r(89), 0.55 + 0.45 * r(90), 0.8 + 0.7 * r(91));
+                out.push(Obstacle { look: Look::Willow, centre: Vec3::new(x, g.height + half.y * 0.8, z), half, yaw: r(92) * std::f32::consts::TAU, tint: (r(93) * 255.0) as u8 });
+            }
+        }
+    }
+    out
+}
+
+/// The low growth that gives the turf its texture, for one patch of the
+/// island: tawny tussocks, heath where it is steep or high, lupine where it
+/// is damp and sheltered. A wheel goes straight over all of it. Asking for
+/// neighbouring patches gives growth that meets without a seam.
+pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
+    const STEP: f32 = 2.8;
+    let mut out = Vec::new();
+    for iz in (min.y / STEP).floor() as i32 - 1..=(max.y / STEP).ceil() as i32 {
+        for ix in (min.x / STEP).floor() as i32 - 1..=(max.x / STEP).ceil() as i32 {
+            let r = |salt: u32| world.scatter(ix, iz, salt);
+            let (x, z) = ((ix as f32 + r(94)) * STEP, (iz as f32 + r(95)) * STEP);
+            if x < min.x || x >= max.x || z < min.y || z >= max.y {
+                continue;
+            }
+            let h = world.landform(x, z);
+            if !(2.5..380.0).contains(&h) {
+                continue;
+            }
+            // Thick in places and thin in others, never quite bare.
+            let patch = fbm(x / 48.0, z / 48.0, 3, world.seed ^ 96);
+            if r(97) > 0.12 + 0.7 * smoothstep(-0.2, 0.3, patch) {
+                continue;
+            }
+            if !world.off_road(x, z, 0.7) || world.settled(Vec2::new(x, z)) && r(101) < 0.8 {
+                continue;
+            }
+            let g = world.ground(x, z);
+            if g.surface != Surface::Grass || g.water.is_some() {
+                continue;
+            }
+            let slope = world.slope_at(x, z);
+            let kind = if h < 120.0 && r(98) < 0.45 * smoothstep(1.5, 5.0, world.shelter(x, z)) * smoothstep(0.0, 0.3, fbm(x / 21.0, z / 21.0, 2, world.seed ^ 102)) {
+                Growth::Lupine
+            } else if r(99) < 0.15 + 0.6 * smoothstep(0.3, 0.6, slope).max(smoothstep(110.0, 220.0, h)) {
+                Growth::Heath
+            } else {
+                Growth::Tussock
+            };
+            out.push(Tuft { kind, pos: Vec3::new(x, g.height, z), size: 0.7 + 0.6 * r(100) });
+        }
+    }
     out
 }
 

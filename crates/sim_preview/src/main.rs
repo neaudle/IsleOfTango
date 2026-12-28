@@ -10,6 +10,8 @@ mod assist;
 mod harness;
 mod hud;
 mod people_view;
+mod roadside;
+mod wild;
 mod rover_view;
 mod scene;
 mod terrain;
@@ -323,10 +325,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, spray::setup, rover_view::setup, people_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -527,6 +529,11 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             Event::Found(i) => {
                 let name = play.game.world.places[i].name;
                 play.say(format!("LOGGED  \u{00b7}  {name}"));
+            }
+            Event::Signpost(i) => {
+                let world = play.game.world.clone();
+                let boards: Vec<&str> = world.signs[i].fingers.iter().map(|f| world.places[f.place].name).collect();
+                play.say(format!("SIGNPOST  \u{00b7}  {}  \u{00b7}  now on the map", boards.join(", ")));
             }
             Event::Flooded => play.say("WATER IN THE ELECTRICS  \u{00b7}  hold BACKSPACE to call for recovery"),
             Event::Recovered => play.say("CARRIED BACK TO DRY GROUND  \u{00b7}  half an hour gone"),

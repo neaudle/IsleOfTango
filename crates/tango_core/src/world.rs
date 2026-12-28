@@ -134,6 +134,8 @@ pub enum PlaceKind {
     Lookout,
     Shore,
     Ruin,
+    /// A hut kept for whoever needs it.
+    Shelter,
     Summit,
     Water,
 }
@@ -166,6 +168,52 @@ pub enum Look {
     Skiff,
     /// A radio relay mast.
     Relay,
+    /// A boulder or a rib of bedrock standing out of the turf.
+    Rock,
+    /// A wind-shaped willow thicket, too dense to push through.
+    Willow,
+    /// A post with a finger board for each way on from a junction.
+    Signpost,
+    /// A marker pole on the verge of a gravel road.
+    Post,
+    /// A rescue hut.
+    Hut,
+    Bench,
+}
+
+/// One board on a signpost.
+#[derive(Clone, Copy, Debug)]
+pub struct Finger {
+    pub place: usize,
+    /// Which way the board points, radians clockwise from north.
+    pub heading: f32,
+    /// How far it is by road.
+    pub metres: f32,
+    /// The road the way starts on.
+    pub kind: Surface,
+}
+
+/// A signpost at a junction. Coming up to one tells the rover where the
+/// roads go.
+#[derive(Clone, Debug)]
+pub struct Sign {
+    pub pos: Vec2,
+    pub fingers: Vec<Finger>,
+}
+
+/// Something low growing on the ground. It gives under a wheel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Growth {
+    Tussock,
+    Heath,
+    Lupine,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Tuft {
+    pub kind: Growth,
+    pub pos: Vec3,
+    pub size: f32,
 }
 
 /// A solid box standing on the ground: a house, a shed, a crate.
@@ -235,6 +283,7 @@ pub struct World {
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
     obstacle_hash: Vec<Vec<u16>>,
+    pub signs: Vec<Sign>,
     pub lakes: Vec<Lake>,
     /// Settled ground that is kept drained: centre, radius.
     dry: Vec<(Vec2, f32)>,
@@ -336,6 +385,7 @@ impl World {
             places: layout.places,
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
+            signs: Vec::new(),
             lakes,
             dry: layout.pads.clone(),
             bench: None,
@@ -355,6 +405,16 @@ impl World {
         for o in crate::island::furnish(&world) {
             world.add_obstacle(o);
         }
+        let (signs, posts) = crate::island::signs(&world);
+        for o in posts {
+            world.add_obstacle(o);
+        }
+        world.signs = signs;
+        // Last, what nobody put there: it grows and lies around whatever
+        // has been built.
+        for o in crate::island::wild(&world) {
+            world.add_obstacle(o);
+        }
         world
     }
 
@@ -370,6 +430,7 @@ impl World {
             places: Vec::new(),
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
+            signs: Vec::new(),
             lakes: Vec::new(),
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
@@ -378,6 +439,44 @@ impl World {
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
         sample_grid(&self.base, x, z)
+    }
+
+    /// The broad shape of the land, before roads and fine detail.
+    pub fn landform(&self, x: f32, z: f32) -> f32 {
+        if self.bench.is_some() { self.ground(x, z).height } else { self.base_at(x, z) }
+    }
+
+    /// How far the land around stands above this spot, in metres: positive
+    /// in a hollow or a gully out of the wind, negative on a crest.
+    pub fn shelter(&self, x: f32, z: f32) -> f32 {
+        if self.bench.is_some() {
+            return 0.0;
+        }
+        let here = self.base_at(x, z);
+        let mut around = 0.0;
+        for k in 0..8 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            around += self.base_at(x + a.cos() * 45.0, z + a.sin() * 45.0);
+        }
+        around / 8.0 - here
+    }
+
+    /// How strongly a road, its shoulder or its banks shape this spot (0..1).
+    pub fn road_shaped(&self, x: f32, z: f32) -> f32 {
+        if self.bench.is_some() { 0.0 } else { self.core(x, z).1 }
+    }
+
+    /// Whether a spot and everything within `margin` of it is clear of every carriageway.
+    pub fn off_road(&self, x: f32, z: f32, margin: f32) -> bool {
+        (0..8).all(|k| {
+            let a = k as f32 * std::f32::consts::FRAC_PI_4;
+            self.core(x + a.cos() * margin, z + a.sin() * margin).2.is_none()
+        }) && self.core(x, z).2.is_none()
+    }
+
+    /// Kept, drained ground around a settlement.
+    pub fn settled(&self, p: Vec2) -> bool {
+        self.dry.iter().any(|(c, r)| c.distance(p) < *r)
     }
 
     pub fn slope_at(&self, x: f32, z: f32) -> f32 {
@@ -767,7 +866,7 @@ impl World {
                 let bloom = smoothstep(0.62, 0.7, speck) * smoothstep(0.1, 0.4, noise(x / 19.0, z / 19.0, s ^ 60)) * (1.0 - scree) * (1.0 - gold * 0.7);
                 let petal = if rand01((x * 3.0) as i32, (z * 3.0) as i32, s ^ 62) > 0.5 { [0.93, 0.9, 0.82] } else { [0.78, 0.5, 0.72] };
                 for i in 0..3 {
-                    c[i] = mix(c[i], petal[i], bloom * 0.8);
+                    c[i] = mix(c[i], petal[i], bloom * 0.3);
                 }
                 c
             }

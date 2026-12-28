@@ -25,7 +25,14 @@ pub fn srgb(hex: u32) -> Color {
 const ROOFS: [u32; 6] = [0xa8322d, 0x1f7a78, 0x2b5d8c, 0xc9a23a, 0x8a2f3b, 0x3f7f4f];
 const WALLS: [u32; 6] = [0x8b8378, 0x6f665c, 0x9a8f7f, 0xd8d2c4, 0x7a6f63, 0xb7ad9c];
 
-pub fn setup(mut commands: Commands, world: Res<crate::Island>, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn setup(
+    mut commands: Commands,
+    world: Res<crate::Island>,
+    play: Res<crate::Play>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+) {
     commands.spawn((
         Sun,
         DirectionalLight { illuminance: 9000.0, shadows_enabled: true, ..default() },
@@ -86,8 +93,9 @@ pub fn setup(mut commands: Commands, world: Res<crate::Island>, play: Res<crate:
         }
     }
 
-    for ob in &world.0.obstacles {
-        build(&mut commands, &mut meshes, &mut materials, ob);
+    // Rock and willow are drawn by the hillside, in `wild`.
+    for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow)) {
+        build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, ob);
     }
     for (i, item) in play.game.items.iter().enumerate() {
         let tape = play.game.errands.iter().find(|e| e.item == i).and_then(|e| play.game.people.get(e.who)).map(|p| p.build.top);
@@ -187,7 +195,7 @@ fn sky_mesh() -> Mesh {
 }
 
 /// A gable roof over a `2a x 2b` footprint, ridge along z, `rise` high.
-fn gable(a: f32, b: f32, rise: f32) -> Mesh {
+pub fn gable(a: f32, b: f32, rise: f32) -> Mesh {
     use bevy::asset::RenderAssetUsages;
     use bevy::mesh::{Indices, PrimitiveTopology};
     let mut positions: Vec<[f32; 3]> = Vec::new();
@@ -216,23 +224,27 @@ fn gable(a: f32, b: f32, rise: f32) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32) -> Handle<StandardMaterial> {
+pub fn paint(materials: &mut Assets<StandardMaterial>, hex: u32, rough: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: rough, ..default() })
 }
 
-fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: Mesh, material: Handle<StandardMaterial>, at: Transform) {
+pub fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: Mesh, material: Handle<StandardMaterial>, at: Transform) {
     let child = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(material), at)).id();
     commands.entity(root).add_child(child);
 }
 
-fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, ob: &Obstacle) {
+fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, ob: &Obstacle) {
     let h = ob.half;
     let tint = ob.tint as usize % 6;
     let root = commands
         .spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible))
         .id();
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
+    if crate::roadside::build(commands, meshes, materials, images, world, root, ob) {
+        return;
+    }
     match ob.look {
+        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Hut | Look::Bench => {}
         Look::House | Look::Shed | Look::Depot => {
             let wall = match ob.look {
                 Look::Depot => paint(materials, 0x8d9496, 0.6),

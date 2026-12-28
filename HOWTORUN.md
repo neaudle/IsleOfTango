@@ -58,6 +58,18 @@ themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
+Outside the village the land is not empty. Boulders and ribs of rock stand
+wherever the ground is steep or a road was cut into the hill, and willow
+thickets fill the hollows out of the wind; both are solid, so a line across
+country has to be picked. Tussock, heath and lupine give under the wheels.
+Signposts stand at the junctions with a painted board for each way on (cream
+for the made road, ochre for gravel, rust for a rough track) and the distance
+by road in kilometres. Coming up to one puts the places it names on the map,
+fainter than the ones the rover has been to. Marker poles follow the gravel
+roads. Halfway up the Saddle Road a lay-by is cut into the hill for the
+rescue hut: level ground, a bench with the bay below it, and a charging post
+that works like the one in the depot yard.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
 
@@ -127,6 +139,7 @@ parking beside something); `arm SWING LIFT`, `boom V`, `grip`, `release`, and
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`; `pause`, `resume`, `save`.
+The report lists `signposted` places (named by a signpost, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
 clock on and stands everybody where that hour has them, `load KIND` sets the

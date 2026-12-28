@@ -206,6 +206,7 @@ fn state(play: &Play) -> Value {
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
+        "signposted": play.game.heard.iter().enumerate().filter(|(i, h)| **h && play.game.found[*i].is_none()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
     })
 }

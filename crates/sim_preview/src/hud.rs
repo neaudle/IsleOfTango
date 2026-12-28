@@ -320,13 +320,18 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
                 let points: Vec<Pos2> = road.pts.iter().step_by(3).map(|p| to_map(Vec2::new(p.x, p.z))).collect();
                 painter.add(egui::Shape::line(points, Stroke::new(width, colour)));
             }
-            // Only places the rover has been to are named.
+            // Places the rover has been to are named. So, fainter, are the
+            // ones a signpost has told it about.
             for (i, place) in world.places.iter().enumerate() {
                 let target = place.name == JETTY && play.game.item_of(ItemKind::Battery).is_some_and(|i| play.game.aboard(i));
+                let at = to_map(place.pos);
                 if play.game.found[i].is_none() && !target {
+                    if play.game.heard[i] {
+                        painter.circle_stroke(at, 4.0, Stroke::new(1.5_f32, INK.gamma_multiply(0.85)));
+                        painter.text(at + V2::new(8.0, -2.0), Align2::LEFT_CENTER, place.name, FontId::proportional(13.0), INK.gamma_multiply(0.85));
+                    }
                     continue;
                 }
-                let at = to_map(place.pos);
                 painter.circle_filled(at, 4.0, INK);
                 painter.circle_filled(at, 2.0, if target { AMBER } else { PAPER });
                 painter.text(at + V2::new(8.0, -2.0), Align2::LEFT_CENTER, place.name, FontId::proportional(14.0), INK);

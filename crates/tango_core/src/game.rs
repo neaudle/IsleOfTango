@@ -19,6 +19,8 @@ use std::sync::Arc;
 /// Island seconds per real second: a day lasts 48 minutes.
 pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
+/// How close the rover has to come to a signpost to take in its boards, m.
+pub const SIGN_READ: f32 = 14.0;
 /// Yard charger power, W.
 const CHARGER_W: f32 = 3600.0;
 
@@ -26,6 +28,8 @@ const CHARGER_W: f32 = 3600.0;
 pub enum Event {
     /// The rover reached a place for the first time.
     Found(usize),
+    /// The rover came up to a signpost that had something new on it.
+    Signpost(usize),
     /// A hard knock, m/s.
     Knock(f32),
     Flooded,
@@ -67,6 +71,8 @@ pub struct Game {
     pub clock: f64,
     /// For each place, the island time it was first reached.
     pub found: Vec<Option<f64>>,
+    /// Places a signpost has named, whether or not the rover has been.
+    pub heard: Vec<bool>,
     /// Where the rover last stood safely on its wheels: position, heading.
     pub safe: (Vec2, f32),
     pub charging: bool,
@@ -96,6 +102,8 @@ struct Save {
     seed: u32,
     clock: f64,
     found: Vec<(String, f64)>,
+    #[serde(default)]
+    heard: Vec<String>,
     safe: ([f32; 2], f32),
     rover: RoverSave,
     #[serde(default)]
@@ -124,6 +132,7 @@ impl Game {
             errands,
             over: 0.0,
             found: vec![None; world.places.len()],
+            heard: vec![false; world.places.len()],
             items: if world.places.is_empty() { Vec::new() } else { island::stock(&world) },
             arm: Arm::stock(&rover),
             world,
@@ -290,6 +299,20 @@ impl Game {
                 self.found[i] = Some(self.clock);
                 self.events.push(Event::Found(i));
             }
+            // Close enough to a signpost to read it.
+            let world = self.world.clone();
+            for (i, sign) in world.signs.iter().enumerate() {
+                if sign.pos.distance(here) < SIGN_READ {
+                    let mut news = false;
+                    for f in &sign.fingers {
+                        news |= !self.heard[f.place] && self.found[f.place].is_none();
+                        self.heard[f.place] = true;
+                    }
+                    if news {
+                        self.events.push(Event::Signpost(i));
+                    }
+                }
+            }
         }
         let at_charger = self
             .world
@@ -363,6 +386,7 @@ impl Game {
                 .enumerate()
                 .filter_map(|(i, t)| t.map(|t| (self.world.places[i].name.to_string(), t)))
                 .collect(),
+            heard: self.heard.iter().enumerate().filter(|(_, h)| **h).map(|(i, _)| self.world.places[i].name.to_string()).collect(),
             safe: (self.safe.0.to_array(), self.safe.1),
             rover: self.rover.save(),
         };
@@ -384,6 +408,12 @@ impl Game {
         for (name, t) in &save.found {
             if let Some(i) = self.world.place_named(name) {
                 self.found[i] = Some(*t);
+            }
+        }
+        self.heard = vec![false; self.world.places.len()];
+        for name in &save.heard {
+            if let Some(i) = self.world.place_named(name) {
+                self.heard[i] = true;
             }
         }
         self.safe = (Vec2::from(save.safe.0), save.safe.1);

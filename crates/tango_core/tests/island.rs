@@ -51,8 +51,8 @@ fn nothing_is_built_on_a_road() {
     let world = world();
     let mut in_the_way = Vec::new();
     for ob in &world.obstacles {
-        // The depot yard is a yard: its shed, charger and crates belong on it.
-        for road in world.roads.iter().filter(|r| r.name != "Depot Yard") {
+        // A yard is a yard: its shed, charger and crates belong on it.
+        for road in world.roads.iter().filter(|r| !r.name.ends_with("Yard")) {
             let clear = road
                 .pts
                 .iter()
