@@ -101,7 +101,6 @@ mod layout;
 pub mod lifts;
 mod lives;
 mod lost_found;
-pub mod narrative;
 pub mod custom;
 pub mod nook;
 pub mod spill;

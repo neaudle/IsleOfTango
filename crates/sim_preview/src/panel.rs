@@ -1701,8 +1701,8 @@ fn portrait(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         }
     }
     if ui
-        .link("Read their diary")
-        .on_hover_text("Where they went, what they chose and why, whom they met and what went wrong, day by day")
+        .link("Remembered moments")
+        .on_hover_text("Stories and events involving this resident, by day")
         .clicked()
     {
         watch.chronicle.open_life(i);

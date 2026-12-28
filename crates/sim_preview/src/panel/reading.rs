@@ -366,7 +366,9 @@ mod tests {
         use crate::chronicle::Page;
 
         let mut feed = Feed::at(42, 1440);
-        let story = feed.view.tales.published().find(|t| t.people.len() >= 2).unwrap();
+        let story = feed.view.tales.every.iter().find(|t| t.people.len() >= 2).unwrap();
+        let day = story.day;
+        let category = story.category;
         let page = Page::Story { category: story.category, opening: story.opening };
         let who = *story.people.last().unwrap();
         let headline = story.headline.clone();
@@ -390,6 +392,13 @@ mod tests {
             dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
         });
         assert!(labels.iter().any(|(label, _)| label == &headline));
+
+        // The resident link should show this day's story on the paused frame.
+        let name = feed.data.people[who].name.clone();
+        let history = clicks(|events| draw_labels(&ctx, 1000., events, |ctx| {
+            dock.show(ctx, &mut v, &mut feed, &mut watch, None, None, |_| None);
+        }))(&name);
+        assert!(history.contains(&format!("Day {} · {}", crate::chronicle::day_number(day), category)));
     }
 
     #[test]
