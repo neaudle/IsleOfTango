@@ -20,6 +20,11 @@ fn squash(load: f32, kpa: f32) -> usize {
     ((load * 5.0 / kpa).round() as usize).min(STEPS)
 }
 
+/// How far this tyre is squashed at the road, in metres.
+pub fn sag(rover: &tango_core::rover::Rover, index: usize) -> f32 {
+    squash(rover.wheels[index].load, rover.tyres.pressure()) as f32 * 0.001
+}
+
 #[derive(Component)]
 struct Wheel {
     index: usize,
@@ -46,8 +51,9 @@ impl Tyres {
         }
     }
 
-    /// Returns the rotating hub for the metalwork.
-    pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, bot: bool, paint: &Handle<StandardMaterial>) -> Entity {
+    /// Returns the wheel, which steers and rides the suspension, and the
+    /// rotating hub inside it for the metalwork that rolls.
+    pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, bot: bool, paint: &Handle<StandardMaterial>) -> (Entity, Entity) {
         let wheel = commands.spawn((
             Wheel { index, bot, shapes: self.shapes.clone() },
             Mesh3d(self.shapes[0].clone()), MeshMaterial3d(paint.clone()), ChildOf(root),
@@ -58,7 +64,7 @@ impl Tyres {
                 Mesh3d(self.lug.clone()), MeshMaterial3d(paint.clone()), ChildOf(wheel),
             ));
         }
-        commands.spawn((Rolling::Hub, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id()
+        (wheel, commands.spawn((Rolling::Hub, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id())
     }
 }
 
@@ -126,7 +132,7 @@ fn sync(
             mesh.0 = wheel.shapes[step].clone();
         }
         // Compression measures from the contact point at nominal radius.
-        let hub = spec.wheels[wheel.index].attach - Vec3::Y * (spec.strut - w.compression + sag);
+        let hub = crate::chassis_view::hub(rover, wheel.index);
         at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)));
         let mut parts = rolling.iter_many_mut(children);
         while let Some((part, mut t)) = parts.fetch_next() {
