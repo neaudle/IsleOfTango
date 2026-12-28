@@ -119,17 +119,30 @@ fn sustained_boost_on_gravel_rewards_fitting_the_blower_or_backing_off() {
         }
         run(&mut game, GO, 8.0);
         let early = game.rover.speed();
-        run(&mut game, GO, 42.0);
-        (game, early)
+        let mut slowest = early;
+        for _ in 0..84 {
+            run(&mut game, GO, 0.5);
+            slowest = slowest.min(game.rover.speed());
+        }
+        (game, early - slowest)
     };
     let (normal, _) = climb(false, false);
-    let (mut bare, early) = climb(true, false);
-    let (blown, _) = climb(true, true);
-    assert!(bare.rover.speed() > normal.rover.speed());
+    let (mut bare, drop) = climb(true, false);
+    let (blown, cooled_drop) = climb(true, true);
+    // The bare drive cycles in and out of Boost. Compare the whole climb.
+    assert!(bare.rover.odometer > normal.rover.odometer);
     assert!(bare.rover.battery_wh < normal.rover.battery_wh);
-    assert!(bare.rover.speed() < early - 0.1);
-    assert!(bare.rover.drive.limited() && !normal.rover.drive.limited());
+    assert!(drop > 1.0 && cooled_drop < 0.2);
+    assert!(blown.rover.odometer > bare.rover.odometer);
     assert!(blown.rover.drive.fan() > 0.0 && !blown.rover.drive.limited());
+    assert!(!normal.rover.drive.limited());
+    for _ in 0..40 {
+        if bare.rover.drive.limited() {
+            break;
+        }
+        run(&mut bare, GO, 0.5);
+    }
+    assert!(bare.rover.drive.limited());
     bare.rover.drive.cycle();
     run(&mut bare, GO, 12.0);
     assert!(!bare.rover.drive.limited() && bare.rover.speed() > 1.0);

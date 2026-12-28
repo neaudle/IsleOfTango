@@ -169,7 +169,7 @@ water in the electrics or a flat pack the lever still goes up, the lamp
 only blinks and the needle stays where it was. The green lamp is lit only
 while the headlamps really are. The small gauge beside the drive knob is
 the drive's temperature, with an amber band from 65°C and a red one from
-80°C, and the red lamp under it means the controller is cutting torque.
+80°C, and the red lamp under it means Boost is unavailable.
 
 Press Y once from Normal to creep at about 2 km/h on level ground, forward
 or backward. Use Crawl to line up the claw. Press Y again for Boost when
@@ -177,9 +177,11 @@ a climb needs more torque, then once more for Normal. Boost can spin the
 tyres and draw more current. On a long climb the extra power heats the
 drive. Switch back to Normal to cool it while still climbing, or fit the
 blower for longer pulls. Pushing against a wall costs charge even at
-a standstill. The screen warns DRIVE HOT at 65°C. Above 80°C it
-reads LIMIT and the controller gradually cuts torque. Ease off or
-park to cool down. Changing modes keeps the heat.
+a standstill. The screen warns DRIVE HOT at 65°C. At 80°C the
+converter cuts out and Boost pulls like Normal. Hotter still, the drive
+limits torque in every mode. Ease off or park to cool down. Boost comes
+back automatically below 70°C if still selected. Changing modes keeps
+the heat and cannot bypass the cutoff.
 
 Press B as you leave the road. The tyres vent to 30 kPa in three seconds,
 so they sink less and grip better in mud, sand and snow. On pavement, press

@@ -272,6 +272,9 @@ pub struct Drive {
     // How fast the blower is turning, 0 stopped .. 1 flat out (`kit.rs`).
     #[serde(default)]
     fan: f32,
+    // Keep the converter off through cooldown, even across mode changes.
+    #[serde(default)]
+    tripped: bool,
 }
 
 impl Drive {
@@ -295,10 +298,19 @@ impl Drive {
     /// A tool for tests and playtests: the drive as hot as this, deg C.
     pub fn heat_to(&mut self, celsius: f32) {
         self.rise = (celsius - 20.0).max(0.0);
+        self.tripped = self.limited();
+    }
+
+    pub const RESET: f32 = 70.0;
+    pub const TRIP: f32 = 80.0;
+
+    fn exchange_heat(&mut self, losses: f32, shed: f32, dt: f32) {
+        self.rise += dt * (losses / 28.0 - self.rise * shed);
+        self.tripped = self.limited();
     }
 
     pub fn limited(self) -> bool {
-        self.temperature() > 80.0
+        self.temperature() >= if self.tripped { Self::RESET } else { Self::TRIP }
     }
 
     /// How fast the blower is turning, 0 stopped .. 1 flat out.
@@ -318,13 +330,11 @@ impl Drive {
     }
 
     fn cutback(self) -> f32 {
-        ((self.rise - 60.0) / 20.0).clamp(0.0, 1.0)
+        ((self.temperature() - Self::TRIP) / 20.0).clamp(0.0, 1.0)
     }
 
-    // Fade the boost stage as the controller throttles back. A torque
-    // ceiling alone leaves fast climbs unaffected until nearly 100 C.
-    fn boost(self) -> f32 {
-        if self.mode == DriveMode::Boost { 1.0 - self.cutback() } else { 0.0 }
+    fn boosting(self) -> bool {
+        self.mode == DriveMode::Boost && !self.limited()
     }
 
     fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
@@ -338,9 +348,9 @@ impl Drive {
         if demand * relative_speed < 0.0 {
             return (peak * demand).clamp(-1.0, 1.0);
         }
+        let peak = if self.boosting() { peak } else { 1.0 };
         let limit = peak + (0.35 - peak) * self.cutback();
-        let demand = demand * (1.0 + (peak - 1.0) * self.boost());
-        demand.clamp(-limit, limit)
+        (peak * demand).clamp(-limit, limit)
     }
 }
 
@@ -666,7 +676,9 @@ impl Rover {
                 // up to half free speed, losing up to 18 W per 100 W
                 // delivered. Near stall, current losses dominate instead.
                 let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
-                losses += motor_w * 0.18 * duty * self.drive.boost();
+                if self.drive.boosting() {
+                    losses += motor_w * 0.18 * duty;
+                }
                 power_w += motor_w;
             } else {
                 power_w += shaft_w * 0.3;
@@ -743,7 +755,7 @@ impl Rover {
 
         power_w += losses + self.drive.blow(spec.blower && live && self.battery_wh > 0.0, dt);
         let shed = 0.032 + 0.008 * speed.abs() + crate::kit::blower::COOLING * self.drive.fan;
-        self.drive.rise += dt * (losses / 28.0 - self.drive.rise * shed);
+        self.drive.exchange_heat(losses, shed, dt);
         power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.

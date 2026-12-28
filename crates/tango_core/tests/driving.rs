@@ -425,7 +425,16 @@ fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
     game.load(&save).unwrap();
     assert_eq!(game.rover.drive.mode, hot.mode);
     assert_eq!(game.rover.drive.temperature(), hot.temperature());
+    // Back in the amber band. A restart or turning the knob must
+    // not give us boost sooner than waiting for the converter to reset.
     run(&mut game, IDLE, 12.0);
+    assert!((70.0..80.0).contains(&game.rover.drive.temperature()));
+    let cooling = game.save();
+    game.rover.drive.heat_to(20.0);
+    game.load(&cooling).unwrap();
+    game.rover.drive.cycle();
+    assert!(game.rover.drive.limited());
+    run(&mut game, IDLE, 6.0);
     assert!(game.rover.speed().abs() < 0.1, "rolled away while cooling");
     assert!(!game.rover.drive.limited());
 }
