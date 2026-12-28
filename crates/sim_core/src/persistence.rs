@@ -105,7 +105,6 @@ impl Sim {
         RoadRide::validate(&s.road_rides, &s.data, &agents)?;
         crate::walk::RoadPatch::validate(&s.data, &agents)?;
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
-        s.tugs.validate(&s.data, &agents, s.clock.now)?;
         s.clinic.validate(agents.len(), s.road_rides.len())?;
         if !s.wash_house.valid(agents.len()) {
             return Err("invalid wash house".into());
@@ -330,7 +329,6 @@ impl Sim {
             angle_venue: angling::venue(s.seed, &s.data),
             service_line: transport::Line::new(&s.data),
             field_venue: field_game::venue(&s.data),
-            tug_venue: tug::venue(&s.data),
             s,
             agents,
             present,

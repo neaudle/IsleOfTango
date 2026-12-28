@@ -101,9 +101,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(out) = crate::nook::doing(d, frame, who) {
         return out;
     }
-    if let Some(out) = crate::tug::doing(frame, who) {
-        return out;
-    }
     if let Some(game) = &frame.field_game
         && pose.room == game.room && pose.act == Act::Personal
     {
@@ -475,10 +472,6 @@ pub(super) fn stories_for(
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
-            (sim_core::tug::OFFER, "won" | "level") => Highlights,
-            (sim_core::tug::OFFER, "strain" | "pull" | "heap" | "held") => Local,
-            // A rope laid out, a latecomer and a rope nobody took.
-            (sim_core::tug::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
             (sim_core::field_game::OFFER, "trip" | "tail" | "dummy" | "foul" | "dive" | "unpunished") => Local,
@@ -731,8 +724,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
-        | (sim_core::field_game::OFFER, "won" | "draw")
-        | (sim_core::tug::OFFER, "won") => true,
+        | (sim_core::field_game::OFFER, "won" | "draw") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
         (sim_core::freighter::SYSTEM, _) => true,
         _ => false,
@@ -952,12 +944,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         | ("nature", "observed" | "missed sighting", _)
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
-        | (
-            sim_core::field_game::OFFER
-            | sim_core::tug::OFFER,
-            _,
-            _,
-        ) => e.detail.clone(),
+        | (sim_core::field_game::OFFER, _, _) => e.detail.clone(),
         ("social", "accepted" | "declined", Some(b)) => exchange(e, a, b),
         ("romance", "mutual interest", Some(b)) => format!(
             "{a} asked {b} to be more than friends at {}, and {b} said yes.",

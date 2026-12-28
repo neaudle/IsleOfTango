@@ -77,7 +77,6 @@ impl Sim {
         }
         self.cancel_smokehouse_batch(i);
         self.leave_field_game(i);
-        self.leave_tug(i);
         self.pause_tool_lesson(i);
         let d = if act == Work {
             let minutes = self.begin_tool_lesson(i, target).unwrap_or(d);
@@ -865,9 +864,6 @@ impl Sim {
         let here = self.get(i).room;
         let to = plan.to;
         if Self::field_plan(&plan) && self.take_field_plan(i, &plan) {
-            return;
-        }
-        if Self::tug_plan(&plan) && self.take_tug_plan(i, &plan) {
             return;
         }
         if here != to {

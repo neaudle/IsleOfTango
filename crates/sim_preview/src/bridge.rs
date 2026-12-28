@@ -558,7 +558,6 @@ pub struct Frame {
     pub chase: Option<crate::school::Chase>,
     pub last_match: Option<Arc<sim_core::field_game::tape::Tape>>,
     pub field_game: Option<sim_core::field_game::FieldGame>,
-    pub tug: Option<sim_core::tug::TugOfWar>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
     /// Who was not where they always are, and who noticed
@@ -1533,7 +1532,6 @@ impl Frame {
             chase: s.school().tag.clone().map(crate::school::Chase::new),
             last_match: s.last_match(),
             field_game: s.field_game(),
-            tug: s.tug(),
             camps: s.camps(),
             missed: s.missed().cloned().collect(),
             tidelines: s.tidelines().to_vec(),

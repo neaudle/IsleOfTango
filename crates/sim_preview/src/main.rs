@@ -21,7 +21,6 @@ mod ferry;
 mod camp;
 mod field_game;
 mod evening;
-mod tug;
 mod tideline;
 mod figure;
 mod finder;
@@ -736,7 +735,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (field_game::build, tug::build),
+                field_game::build,
             ),
         )
         .add_systems(
@@ -876,7 +875,7 @@ fn main() {
             Update,
             (
                 scene::overhead_shadows.after(control),
-                (field_game::show, tug::show).after(control),
+                field_game::show.after(control),
             ),
         )
         .add_systems(Update, camp::show.after(control))
@@ -1870,7 +1869,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     }
     if let Some((at, heading, walking)) =
         field_game::pose(feed, i)
-            .or_else(|| tug::pose(feed, i))
             .or_else(|| school::chase_pose(feed, i))
     {
         return (at, Some(heading), walking);
@@ -2360,8 +2358,6 @@ fn animate(
                 let size = drawn_scale(&feed, &v, cast.as_deref(), i);
                 (-std::f32::consts::FRAC_PI_2 * flat * 0.92, air * size)
             }
-            // On the rope: as far over as their weight really is.
-            _ if let Some(lean) = tug::lean(&feed, i) => lean,
             // Shoulder to a truck that is down to its axles.
             Act::Travel if let Some(lean) = lifts::lean(&feed, i, now, cast.as_ref().map_or(0.7, |c| c.1[i]) * tr.scale.y) => lean,
             _ if let Some(row) = washing => {
@@ -2586,7 +2582,6 @@ fn animate(
             && !matches!(a.act, Act::Sleep | Act::Wake)
             && !bench
             && school::playing(&feed.view, i).is_none()
-            && tug::puller(&feed.view, i).is_none()
             && field_game::player(&feed.view, i).is_none();
         let want = standing.then(|| {
             cast::stance::target(acting.stage.cue(i), i, cast::acting::hand(i), acting.stances.clock)
