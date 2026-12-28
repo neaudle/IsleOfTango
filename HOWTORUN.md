@@ -1,13 +1,13 @@
 # How to run Isle of Tango
 
-Tango 2 is written in Rust. The game is the `sim_preview` binary; everything
+Tango 2 is written in Rust. The game is the `tango_game` binary; everything
 the rover and the island *do* lives in `tango_core`, which has no window,
 renderer or engine in it.
 
 ```
-cargo run -p sim_preview              # play (continues your save)
-cargo run -p sim_preview -- --new     # start afresh
-cargo run -p sim_preview -- --help    # keys and flags
+cargo run -p tango_game              # play (continues your save)
+cargo run -p tango_game -- --new     # start afresh
+cargo run -p tango_game -- --help    # keys and flags
 cargo test -p tango_core              # physics and island checks, about half a minute, no GPU
 ```
 
@@ -390,7 +390,7 @@ Loose things are files too. A **kind** of thing is a file in
 `tango_core/src/cargo/kinds/`: its size, its weight and what people call
 it. `tote.rs` is `ItemKind::Tote`, and a save knows it by that name, so the
 file is never renamed. How the kind looks is the file of the same name in
-`sim_preview/src/parts/things/kinds/`; until somebody writes that one it is
+`tango_game/src/parts/things/kinds/`; until somebody writes that one it is
 drawn as a plain box of the right size, so the two halves can land on
 different days. **One thing** lying somewhere on the island is set down
 either by the errand it belongs to (`thing` in that errand's file) or, if
@@ -428,7 +428,7 @@ only its own data and the shared world, time and index mapping.
 Things that happen work the same way. A file in `game/events/` is one
 feature's events: `wall.rs` holds `WallEvent`, the game raises it as
 `Event::Wall(..)`, and its `history` says what the ledger keeps. A file of
-the same name in `sim_preview/src/notices/` gives the lines across the top
+the same name in `tango_game/src/notices/` gives the lines across the top
 of the screen; without one the events pass unannounced. Two people adding
 two features add two sets of files and never edit the same line.
 
@@ -463,7 +463,7 @@ those files as they are. When the format changes, write the next one with
   later upgrades can change.
 - **Fast builds and playtesting.** The core crate compiles in seconds and its
   whole test suite, including a 1.2 km drive up the mountain, runs in about
-  five. Only the thin `sim_preview` shell depends on Bevy.
+  five. Only the thin `tango_game` shell depends on Bevy.
 - **Scalable simulation.** The world is a pure function of a seed and an
   authored layout, sampled on demand; the simulation is ordinary data stepped
   by ordinary functions. Hundreds of residents can be stepped without a frame
@@ -475,7 +475,7 @@ those files as they are. When the format changes, write the next one with
 
 ## Where a change goes in the game window
 
-`sim_preview` is built so a new feature mostly adds files of its own:
+`tango_game` is built so a new feature mostly adds files of its own:
 
 - **Something drawn** is a file in `src/parts/` (or a folder there with a
   `mod.rs`) with a `plugin` function that adds its own systems to a stage of
@@ -494,7 +494,7 @@ those files as they are. When the format changes, write the next one with
 - **A line across the top of the screen** for something that happened goes in
   the feature's own file under `notices/`.
 
-`cargo test -p sim_preview` presses real keys against the session and types
+`cargo test -p tango_game` presses real keys against the session and types
 real playtest commands, without a window.
 
 ## Tools without a window
@@ -512,15 +512,15 @@ Captures render the real game to PNGs under `target/` and print a one-line
 JSON report (`Windowless capture: {...}`):
 
 ```
-sim_preview 42 --minute 660 --capture-harbor --windowless-capture LABEL
-sim_preview 42 --capture-town 2600 2400 160 --windowless-capture LABEL
-sim_preview 42 --capture-views '[null,[2600,2400,160]]' --windowless-capture LABEL
+tango_game 42 --minute 660 --capture-harbor --windowless-capture LABEL
+tango_game 42 --capture-town 2600 2400 160 --windowless-capture LABEL
+tango_game 42 --capture-views '[null,[2600,2400,160]]' --windowless-capture LABEL
 ```
 
 Scripted play uses a mailbox folder:
 
 ```
-sim_preview 42 --isolated-playtester-v1 MAILBOX LABEL --windowless
+tango_game 42 --isolated-playtester-v1 MAILBOX LABEL --windowless
 ```
 
 The game writes `response-0.json` and a frame when it has opened. Drop

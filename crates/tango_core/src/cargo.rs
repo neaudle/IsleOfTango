@@ -26,7 +26,7 @@ pub const RACK_FRONT: f32 = 0.13;
 /// build; there is no list to add it to. `net_float.rs` is
 /// `ItemKind::NetFloat`, and a save knows the kind by that name, so a file
 /// here is never renamed and a retired name never used again. How a kind
-/// looks is the file of the same name in `sim_preview/src/parts/things/`;
+/// looks is the file of the same name in `tango_game/src/parts/things/`;
 /// until that is written it is drawn as a plain box of the right size.
 pub struct Kind {
     /// On the instrument panel and in playtest reports, in capitals.

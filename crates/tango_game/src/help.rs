@@ -6,7 +6,7 @@
 
 pub const HELP: &str = "Isle of Tango: drive a small rover around a living island.
 
-usage: sim_preview [SEED] [FLAGS...]
+usage: tango_game [SEED] [FLAGS...]
 
 Driving:
   W / S or Up / Down     throttle forward / brake and reverse
