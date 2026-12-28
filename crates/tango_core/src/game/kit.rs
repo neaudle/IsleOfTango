@@ -8,7 +8,7 @@
 use super::{Event, Game};
 use crate::game::events::KitEvent;
 use crate::kit::{Fitting, SEAT};
-use crate::rover::STEP;
+use crate::rover::{GRAVITY, STEP};
 use glam::Vec3;
 
 impl Game {
@@ -40,6 +40,32 @@ impl Game {
     /// The fitting that is settling on the lid, and how nearly it has seated (0..1).
     pub fn seating(&self) -> Option<(usize, f32)> {
         self.kit.seating.map(|(i, t)| (i, (t / SEAT).clamp(0.0, 1.0)))
+    }
+
+    /// Close the claw, on a loose thing or on a fitting it can lift off its
+    /// mount (`Fitting::mount`): that one comes away in the claw.
+    pub(super) fn claw_takes(&mut self) -> Option<usize> {
+        let liftable: Vec<usize> = (0..self.items.len())
+            .filter(|&i| self.kit.wears(self.items[i].tag) && Fitting::of(self.items[i].kind).is_some_and(|f| f.mount(&self.rover.spec).is_some()))
+            .collect();
+        for &i in &liftable {
+            self.items[i].carried = false;
+        }
+        let took = self.arm.close(&mut self.items, &self.rover);
+        for &i in &liftable {
+            if took == Some(i) {
+                let tag = self.items[i].tag;
+                self.kit.fitted.retain(|t| t != tag);
+                self.items[i].vel = self.rover.point_vel(self.items[i].pos);
+                self.events.push(Event::Kit(KitEvent::Unfitted(i)));
+            } else {
+                self.items[i].carried = true;
+            }
+        }
+        if took.is_some_and(|i| liftable.contains(&i)) {
+            self.keep_kit();
+        }
+        took
     }
 
     fn seat(&mut self, i: usize) {
@@ -76,9 +102,15 @@ impl Game {
                 continue;
             }
             if self.kit.wears(self.items[i].tag) {
+                // What the claw can lift off rides where it is mounted, and
+                // its weight bears on the machine there.
+                let mount = Fitting::of(self.items[i].kind).and_then(|f| f.mount(&self.rover.spec)).map(|at| self.rover.pos + self.rover.rot * at);
+                if let Some(at) = mount {
+                    self.rover.shove(at, Vec3::NEG_Y * self.items[i].mass * GRAVITY);
+                }
                 let it = &mut self.items[i];
                 it.carried = true;
-                it.pos = self.rover.pos;
+                it.pos = mount.unwrap_or(self.rover.pos);
                 it.rot = self.rover.rot;
                 it.vel = Vec3::ZERO;
                 it.ang = Vec3::ZERO;
@@ -105,6 +137,7 @@ impl Game {
             it.pos = self.rover.pos;
         }
         let spec = &mut self.rover.spec;
+        spec.blower = self.kit.has(Fitting::Blower);
         spec.rails = self.kit.has(Fitting::Rack);
         spec.headlamps = self.kit.has(Fitting::Lamps);
         if !self.kit.has(Fitting::Screen) {

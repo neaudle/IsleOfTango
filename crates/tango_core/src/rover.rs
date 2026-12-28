@@ -48,6 +48,8 @@ pub struct RoverSpec {
     pub wheels: [WheelSpec; 4],
     /// The lid rack is on: rails round the lid (`kit.rs`).
     pub rails: bool,
+    /// A drive blower is on the back of the lid (`kit.rs`).
+    pub blower: bool,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
     pub wheel_radius: f32,
@@ -88,6 +90,7 @@ impl RoverSpec {
                 wheel(0.25, 0.21, false),
             ],
             rails: true,
+            blower: false,
             headlamps: true,
             wheel_radius: 0.11,
             wheel_inertia: 0.012,
@@ -266,6 +269,9 @@ pub struct Drive {
     pub mode: DriveMode,
     // Shared drive electronics, degrees above a nominal 20 C.
     rise: f32,
+    // How fast the blower is turning, 0 stopped .. 1 flat out (`kit.rs`).
+    #[serde(default)]
+    fan: f32,
 }
 
 impl Drive {
@@ -283,6 +289,22 @@ impl Drive {
 
     pub fn limited(self) -> bool {
         self.temperature() > 80.0
+    }
+
+    /// How fast the blower is turning, 0 stopped .. 1 flat out.
+    pub fn fan(self) -> f32 {
+        self.fan
+    }
+
+    /// The blower's thermostat: it cuts in hot, turns faster the hotter the
+    /// drive is and runs on until the drive has cooled. Returns its draw, W.
+    fn blow(&mut self, able: bool, dt: f32) -> f32 {
+        use crate::kit::blower::{DRAW_W, OFF, ON};
+        let t = self.temperature();
+        let want = able && (t > ON || (self.fan > 0.2 && t > OFF));
+        let pace = if want { 0.45 + 0.55 * ((t - ON) / 30.0).clamp(0.0, 1.0) } else { 0.0 };
+        self.fan += (pace - self.fan).clamp(-0.45 * dt, 1.6 * dt);
+        DRAW_W * self.fan
     }
 
     fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
@@ -644,8 +666,9 @@ impl Rover {
             self.wheels[i] = w;
         }
 
-        power_w += losses;
-        self.drive.rise += dt * (losses / 28.0 - self.drive.rise * (0.032 + 0.008 * speed.abs()));
+        power_w += losses + self.drive.blow(spec.blower && live && self.battery_wh > 0.0, dt);
+        let shed = 0.032 + 0.008 * speed.abs() + crate::kit::blower::COOLING * self.drive.fan;
+        self.drive.rise += dt * (losses / 28.0 - self.drive.rise * shed);
         power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.

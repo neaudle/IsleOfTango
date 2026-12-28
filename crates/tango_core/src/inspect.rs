@@ -326,6 +326,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if let Some(colour) = game.kit.pennant() {
                 card.now.push(format!("It flies the {colour} pennant."));
             }
+            if game.kit.has(crate::kit::Fitting::Blower) {
+                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else { format!("A drive blower on the back of the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
+            }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
                 card.now.push(grime.into());
@@ -450,12 +453,18 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         if kind == ItemKind::Pennant {
                             card.title = format!("{} pennant", cap(crate::kit::pennant_colour(it.tag)));
                         }
-                        card.about.push(format!("Off your rover. {}", fitting.does()));
-                        card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
-                            "Set it down on the lid and it goes up in place of the one flying now.".into()
+                        if fitting == crate::kit::Fitting::Blower {
+                            card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
+                            card.about.push(format!("It is {:.1} kg on the back of the lid, takes the rear of the rack and draws up to {:.0} W while it turns.", it.mass, crate::kit::blower::DRAW_W));
+                            card.about.push("Lift it with the claw and set it down on the rover's lid: it seats itself. The claw lifts it off again.".into());
                         } else {
-                            "Lift it with the claw and set it down on the rover's lid: it seats itself.".into()
-                        });
+                            card.about.push(format!("Off your rover. {}", fitting.does()));
+                            card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
+                                "Set it down on the lid and it goes up in place of the one flying now.".into()
+                            } else {
+                                "Lift it with the claw and set it down on the rover's lid: it seats itself.".into()
+                            });
+                        }
                     }
                 }
             }

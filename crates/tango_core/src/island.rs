@@ -372,7 +372,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Shelter,
             pos: Vec2::new(2807.5, 2063.0),
             radius: 9.0,
-            note: "A rescue hut on the one level shelf of the climb, about halfway. Somebody keeps the stove laid and the charging post live. From the bench the whole bay is laid out below, and the hard part of the road is still above.",
+            note: "A rescue hut on the one level shelf of the climb, about halfway. Somebody keeps the stove laid and the charging post live, and what is left by the post is there for whoever needs it. From the bench the whole bay is laid out below, and the hard part of the road is still above.",
             charger: true,
         },
         place(

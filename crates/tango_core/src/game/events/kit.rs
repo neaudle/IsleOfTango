@@ -12,13 +12,15 @@ pub enum KitEvent {
     Fitted(usize),
     /// A pennant came off the aerial to make way for another: which thing.
     Shed(usize),
+    /// The claw lifted a fitting off the rover: which thing.
+    Unfitted(usize),
 }
 
 impl KitEvent {
     pub(in crate::game) fn history(self, game: &Game) -> Option<(Deed, Vec2)> {
         match self {
             Self::Fitted(i) => Some((Deed::Fitted(i), game.rover.pos.xz())),
-            Self::Shed(_) => None,
+            Self::Shed(_) | Self::Unfitted(_) => None,
         }
     }
 }

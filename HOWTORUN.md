@@ -180,6 +180,19 @@ loads with everything on. Playtests start fully fitted: type `kit bare` to
 get the new-game yard and `kit full` to put everything back; the report's
 `wear.fitted` lists what is on.
 
+One fitting is not the depot's. A drive blower, a long drum fan in a tin
+shroud with a faded orange cover, lies by the charging post at the Halfway
+Hut. Set it on the lid like the others and it seats across the back of the
+rack. It cuts in when the drive passes 45°C, turns faster the hotter the
+drive gets and runs on until it is back under 32°C: you can watch the drum
+go round and the amber pilot lamp burn. It sheds heat about twice as fast,
+so slow heavy going in sand, mud or on a steep pitch that used to end in
+LIMIT inside half a minute can mostly be kept up. It costs up to 16 W while
+it turns, the back strip of the rack floor (a long load on the rails still
+rides over it), and 1.2 kg high on the tail, which takes grip off the front
+wheels where a climb is at its limit. Close the claw on it to lift it off
+again. In a playtest, `kit blower` fits it.
+
 Strips of black embossing tape in the bottom right corner give the keys
 for what the rover is doing right now: W A S D until you have driven a few
 metres, the arm keys when something lies within its reach, how to let go

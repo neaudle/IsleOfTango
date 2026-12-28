@@ -19,7 +19,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Some(Ok(("The rover wears every keepsake.".into(), 0.2)))
         }
         "mud" => Some(mud(play, cmd)),
-        // `kit bare` is how a new game starts; `kit full` puts everything back on.
+        // `kit bare` is how a new game starts; `kit full` puts everything back on;
+        // `kit blower` adds the found fitting.
         "kit" => Some(match cmd.rest.as_str() {
             "bare" => {
                 play.game.strip_kit();
@@ -31,7 +32,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 }
                 Ok(("Everything is on the rover.".into(), 0.2))
             }
-            _ => Err("kit bare or kit full".into()),
+            // The drive blower from the Halfway Hut, as if it had been fetched and fitted.
+            "blower" => {
+                play.game.fit(tango_core::kit::Fitting::Blower);
+                Ok(("The drive blower is on the back of the lid.".into(), 0.2))
+            }
+            _ => Err("kit bare, kit full or kit blower".into()),
         }),
         _ => None,
     }

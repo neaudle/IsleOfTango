@@ -263,8 +263,9 @@ impl Solid {
 }
 
 /// The parts of the rover a loose thing can rest on or bump into: the
-/// cooler itself, the arm's pedestal and the rails of the lid rack.
-pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
+/// cooler itself, the arm's pedestal, the rails of the lid rack and the
+/// drive blower on the back of the lid, if one is fitted.
+pub fn rover_solids(rover: &Rover) -> [Solid; 7] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
     let top = o.y + h.y;
@@ -284,6 +285,10 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 6] {
         solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
         solid(Vec3::new(o.x, y, h.z - t), Vec3::new(h.x, rh, t), Some(2)),
+        match crate::kit::Fitting::Blower.mount(&rover.spec).filter(|_| rover.spec.blower) {
+            Some(at) => solid(at, ItemKind::Blower.build().0, None),
+            None => solid(o, Vec3::ZERO, None),
+        },
     ]
 }
 
