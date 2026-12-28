@@ -72,19 +72,13 @@ impl Sim {
             .find(|&k| self.s.container_inventory[k][item].count > 0)
     }
     pub(super) fn carried_meal(&self, i: Id) -> Option<Id> {
-        self.get(i)
-            .inventory
-            .iter()
-            .zip(&self.s.data.items)
-            .position(|(slot, item)| slot.count > 0 && item.category == "meal")
-            .or_else(|| {
-                self.bag_pockets(i).find_map(|k| {
-                    self.s.container_inventory[k]
-                        .iter()
-                        .zip(&self.s.data.items)
-                        .position(|(slot, item)| slot.count > 0 && item.category == "meal")
-                })
-            })
+        let meals = self.s.data.meals();
+        let first = |stock: &[ItemStack]| {
+            meals.iter().copied().find(|&item| stock[item].count > 0)
+        };
+        first(&self.get(i).inventory).or_else(|| {
+            self.bag_pockets(i).find_map(|k| first(&self.s.container_inventory[k]))
+        })
     }
 
     pub fn container_item_count(&self, container: Id, item: Id) -> Option<usize> {

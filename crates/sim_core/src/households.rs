@@ -127,12 +127,8 @@ impl Sim {
         let Some(l) = self.larder(home) else {
             return 0;
         };
-        self.s.container_inventory[l]
-            .iter()
-            .zip(&self.s.data.items)
-            .enumerate()
-            .filter(|(_, (slot, item))| item.category == "meal" && slot.count > 0)
-            .map(|(k, _)| self.fresh_in(l, k))
+        self.s.data.meals().iter()
+            .map(|&k| self.fresh_in(l, k))
             .sum()
     }
     pub(super) fn favorite_meal(&self, i: Id) -> Option<Id> {
@@ -148,24 +144,18 @@ impl Sim {
     /// day is eaten up before a favourite (`freshness.rs`).
     pub(super) fn larder_choice(&self, home: Id, preferred: Option<Id>) -> Option<Id> {
         let l = self.larder(home)?;
-        self.s.container_inventory[l]
-            .iter()
-            .zip(&self.s.data.items)
-            .enumerate()
-            .filter(|(k, (slot, item))| {
-                slot.count > 0 && item.category == "meal" && self.fresh_in(l, *k) > 0
-            })
-            .max_by_key(|(k, (_, item))| {
+        self.s.data.meals().iter().copied()
+            .filter(|&k| self.fresh_in(l, k) > 0)
+            .max_by_key(|k| {
                 (
                     self.eat_first(l, *k),
                     // A pot that burnt on is passed over for another dish.
                     !self.next_portion_scorched(l, *k),
                     Some(*k) == preferred,
-                    item.hunger,
+                    self.s.data.items[*k].hunger,
                     std::cmp::Reverse(*k),
                 )
             })
-            .map(|(k, _)| k)
     }
 
     /// The opening stock of every home and shop, from the seed alone.

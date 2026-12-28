@@ -9,6 +9,7 @@ pub(super) use tree::village_toml;
 pub struct Index {
     pub(super) sites: Vec<Site>,
     pub(super) streets: Vec<Street>,
+    pub(super) roads_by_town: Vec<Vec<Id>>,
     pub(super) walks: Vec<crate::walk::Link>,
     /// Open-ground lines between places, resolved from `Content::crossings`.
     pub(super) crossings: Vec<crate::walk::Crossing>,
@@ -36,6 +37,7 @@ pub struct Index {
 struct Owners {
     sizes: (usize, usize, usize),
     items: BTreeMap<String, Id>,
+    meals: Vec<Id>,
     homes: BTreeMap<Id, Vec<Id>>,
     bags: Vec<Vec<Id>>,
     pockets: BTreeMap<Id, Vec<Id>>,
@@ -47,6 +49,9 @@ impl Content {
         let mut o = Owners { sizes: self.sizes(), ..Default::default() };
         for (k, item) in self.items.iter().enumerate() {
             o.items.entry(item.key.clone()).or_insert(k);
+            if item.category == "meal" {
+                o.meals.push(k);
+            }
         }
         o.bags = vec![vec![]; self.people.len()];
         for p in self.active_residents().filter(|p| p.machine.is_none()) {
@@ -87,6 +92,16 @@ impl Content {
         match self.owners() {
             Some(o) => o.items.get(key).copied(),
             None => self.items.iter().position(|i| i.key == key),
+        }
+    }
+
+    /// Catalog order breaks ties when choosing a carried meal.
+    pub(super) fn meals(&self) -> std::borrow::Cow<'_, [Id]> {
+        match self.owners() {
+            Some(o) => std::borrow::Cow::Borrowed(&o.meals),
+            None => self.items.iter().enumerate()
+                .filter_map(|(k, item)| (item.category == "meal").then_some(k))
+                .collect::<Vec<_>>().into(),
         }
     }
 
@@ -917,6 +932,12 @@ impl Content {
         index.streets = self.build_streets(&mut index.walks, &index.districts);
         index.crossings =
             self.build_crossings(&index.walks, &index.districts, &mut index.streets)?;
+        index.roads_by_town = vec![Vec::new(); self.settlements.len()];
+        for (id, street) in index.streets.iter().enumerate() {
+            if street.road {
+                index.roads_by_town[street.town].push(id);
+            }
+        }
         index.beds = self.build_beds(&index.walks)?;
         index.larders = vec![None; rooms.len()];
         index.cupboards = vec![None; rooms.len()];
