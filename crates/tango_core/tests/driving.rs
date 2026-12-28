@@ -442,3 +442,23 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     run(&mut game, IDLE, 3.0);
     assert!(game.rover.pos.distance(ridge) < 5.0, "{ridge:?} -> {:?}", game.rover.pos);
 }
+
+#[test]
+fn tow_leaves_time_to_choose_another_route_at_the_lip_of_a_drop() {
+    let mut game = Game::in_world(island(), Vec2::new(2000.0, 1475.0), 0.0);
+    // Pull away just as the survey will catch all four wheels on the lip.
+    run(&mut game, IDLE, 1.5);
+    let ridge = game.rover.pos;
+    run(&mut game, GO, 3.0);
+    run(&mut game, IDLE, 6.0);
+    assert!(game.uphill_recovery());
+    assert!(game.rover.pos.y < ridge.y - 15.0);
+
+    game.recover();
+    let unloaded = game.rover.pos;
+    assert!(unloaded.distance(ridge) < 4.0);
+    run(&mut game, IDLE, 6.0);
+    assert!(game.rover.pos.distance(unloaded) < 0.1, "{unloaded:?} -> {:?}", game.rover.pos);
+    run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.5);
+    assert!(game.rover.pos.z > unloaded.z + 0.5);
+}

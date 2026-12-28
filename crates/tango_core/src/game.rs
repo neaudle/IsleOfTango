@@ -326,14 +326,18 @@ impl Game {
         sun_height(self.minute_of_day()) - self.sky_at(at).gloom()
     }
 
-    /// Take in the weather: over the rover, over the depot's cooler, and
-    /// over everybody who has to decide whether to stay out in it.
-    pub fn look_up(&mut self) {
-        self.sky = self.sky_at(self.rover.pos.xz());
+    fn update_runoff(&self) {
         // The rain that fell on the hill is in the burns by now.
         for burn in &self.world.burns {
             burn.set_spate(self.weather.runoff(self.clock, burn.source()));
         }
+    }
+
+    /// Take in the weather: over the rover, over the depot's cooler, and
+    /// over everybody who has to decide whether to stay out in it.
+    pub fn look_up(&mut self) {
+        self.sky = self.sky_at(self.rover.pos.xz());
+        self.update_runoff();
         if let Some(at) = self.bot.as_ref().map(|b| b.rover.pos.xz()) {
             self.bot_sky = self.sky_at(at);
         }
@@ -429,7 +433,12 @@ impl Game {
     /// Somebody fetches the rover back to where it last stood safely. It
     /// costs half an hour of island time and dries the machine out.
     pub fn recover(&mut self) {
-        let (at, heading) = self.safe;
+        self.clock += 30.0 * 60.0;
+        self.update_runoff();
+        let (last, heading) = self.safe;
+        let at = self.tow_footing(last, heading);
+        self.safe = (at, heading);
+        self.sky = self.sky_at(at);
         self.landing = None;
         self.arm.open();
         let battery = self.rover.battery_wh;
@@ -445,7 +454,6 @@ impl Game {
         self.rover.head_override = head_override;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
         self.rover.odometer = odometer;
-        self.clock += 30.0 * 60.0;
         self.record(Event::Motion(Recovered));
         // Whatever was on the rack stayed where the rover came to grief.
         self.take_stock(true);
