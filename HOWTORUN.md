@@ -8,7 +8,7 @@ renderer or engine in it.
 cargo run -p sim_preview              # play (continues your save)
 cargo run -p sim_preview -- --new     # start afresh
 cargo run -p sim_preview -- --help    # keys and flags
-cargo test -p tango_core              # physics and island checks, a few seconds, no GPU
+cargo test -p tango_core              # physics and island checks, about half a minute, no GPU
 ```
 
 Add `--offline` on machines that build from vendored crates.
@@ -103,6 +103,17 @@ carding engine (the third parcel in the depot yard), and a charging post in
 the shed yard. The Table Track climbs on from there to the Lamp Rooms, an old
 bunker where Kaede grows salad under pink lamps; the crate of greens outside
 is for the depot, and Kaede or the panel will tell you so once it is aboard.
+
+Sorrel's flock is eight ewes and two lambs, each with her red mark on the
+rump. They sleep in the pen, come out through the gap a little before seven,
+and spend the day grazing the brow between the pen and the sea; Sorrel calls
+them in after six and they file home round the fence. They are solid: a ewe
+stops the rover. Come at them fast and they bunch and run from you, come
+slowly and they only lift their heads. One that gets driven far off stays
+where it is until dusk unless you work round behind it and walk it back to
+the others, which Sorrel notices if she is near. The dark ewe with the bell
+is not afraid of anything on wheels and will trail after a rover going at a
+walk. The logbook keeps a line on the flock once you have met it.
 
 The rover has no voice. It has a small round screen on its nose, a grid of
 green lamps behind dark glass, and a repeater of it beside the instrument
@@ -251,10 +262,14 @@ on the slip it is lying at or bound for, facing the water, `wait SECONDS`
 does what holding TAB does (the rover has to be parked), and `watch ferry
 [DISTANCE] [DEGREES]` looks at the boat from off its beam. The report's
 `ferry` entry says where it is, which berth, how the ramps stand, when it
-next sails and whether the rover is aboard.
+next sails and whether the rover is aboard. For the sheep: `flock [METRES]`
+sets the rover down that far south of the middle of the flock, `ewe [METRES]`
+in front of the dark ewe and facing away from her, and `watch flock` /
+`watch ewe` look at them. The report's `flock` entry says where each sheep
+is, what it is doing, and how many are penned or astray.
 
 ## What is not here yet
 
 Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen, Tango TV,
-sheep in the Ramsfold pen, and anybody but the rover and the skipper taking
+a gate on the Ramsfold pen, and anybody but the rover and the skipper taking
 the ferry.

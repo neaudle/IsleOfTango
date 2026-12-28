@@ -10,6 +10,7 @@ pub mod bot;
 pub mod cargo;
 pub mod face;
 pub mod ferry;
+pub mod flock;
 pub mod game;
 pub mod island;
 pub mod noise;

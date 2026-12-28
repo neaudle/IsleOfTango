@@ -562,6 +562,24 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                 );
                 ui.add_space(8.0);
             }
+            if let Some(flock) = play.game.flock.as_ref().filter(|f| f.met) {
+                ui.label(RichText::new("Sorrel's flock, at Ramsfold").font(FontId::proportional(17.0)).color(INK).strong());
+                let (count, penned, astray) = (flock.sheep.len(), flock.penned(), flock.astray());
+                let now = match (penned, astray) {
+                    (p, 0) if p == count => "All in the pen.".to_string(),
+                    (0, 0) => "Out on the walk behind the pen.".to_string(),
+                    (_, 0) => "On their way between the pen and the walk.".to_string(),
+                    (_, 1) => "One of them is off on her own somewhere.".to_string(),
+                    (_, n) => format!("{n} of them are off on their own somewhere."),
+                };
+                ui.label(RichText::new(now).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
+                let mut note = "Eight ewes and two lambs, each with a smudge of Sorrel's red on the rump. She takes them up to the walk in the morning and fetches them down before dark. They keep clear of anything on wheels that is moving, and stay close to each other when they are worried.".to_string();
+                if flock.followed {
+                    note.push_str(" The dark one with the bell is not worried by wheels at all: go slowly and she comes along behind. She takes herself home at dusk.");
+                }
+                ui.label(RichText::new(note).font(FontId::proportional(15.0)).color(INK));
+                ui.add_space(8.0);
+            }
             let met: Vec<String> = play.game.people.iter().filter(|p| p.met).map(|p| format!("{}, who {}", p.name, p.role)).collect();
             if !met.is_empty() {
                 ui.label(RichText::new(format!("Met so far: {}.", met.join("; "))).font(FontId::proportional(14.0)).color(INK.gamma_multiply(0.8)));

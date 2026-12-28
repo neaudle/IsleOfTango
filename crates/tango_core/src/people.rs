@@ -512,25 +512,44 @@ impl Resident {
 /// A way on foot from one spot to another: straight there if it is close,
 /// otherwise along the right-hand verge of the roads.
 fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
-    if from.distance(to) < 16.0 || world.roads.is_empty() {
-        return vec![to];
-    }
-    let route = world.route(from, to);
-    let n = route.len().saturating_sub(1);
     let mut out: Vec<Vec2> = Vec::new();
-    for k in 0..n {
-        let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
-        let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
-        if out.last().is_none_or(|last| last.distance(p) > 2.5) {
-            out.push(p);
+    let route = if from.distance(to) < 16.0 || world.roads.is_empty() { Vec::new() } else { world.route(from, to) };
+    // Nobody goes down to the road and back to cross a field.
+    let by_road: f32 = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+    let open = || {
+        let steps = from.distance(to).ceil() as usize;
+        (0..=steps).all(|k| {
+            let p = from.lerp(to, k as f32 / steps.max(1) as f32);
+            world.ground(p.x, p.y).water.is_none()
+                && world.obstacles_near(p.x, p.y).all(|ob| {
+                    let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
+                    ob.look == crate::world::Look::Fence || q.x > ob.half.x + 0.7 || q.z > ob.half.z + 0.7
+                })
+        })
+    };
+    if by_road <= from.distance(to) * 1.2 + 5.0 || !open() {
+        let n = route.len().saturating_sub(1);
+        for k in 0..n {
+            let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
+            let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
+            if out.last().is_none_or(|last| last.distance(p) > 2.5) {
+                out.push(p);
+            }
+        }
+        // No doubling back to a road when the way there is already behind us.
+        while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
+            out.remove(0);
         }
     }
-    // No doubling back to a road when the way there is already behind us.
-    while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
-        out.remove(0);
-    }
     out.push(to);
-    out
+    // And round the sheep pen, never through its rails.
+    let mut at = from;
+    let mut clear = Vec::new();
+    for p in out {
+        clear.extend(crate::flock::round_pen(at, p));
+        at = p;
+    }
+    clear
 }
 
 /// Stand everybody where their day has them at this hour.
@@ -776,7 +795,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         Target::Home => p.door,
                         Target::Spot(s) => s.at,
                     };
-                    p.path = path(a.world, p.at(), to);
+                    // Somebody whose place is on the ferry's deck walks straight to it:
+                    // it moves under them, and there is no road to plan along out there.
+                    p.path = if p.station.is_some() { vec![to] } else { path(a.world, p.at(), to) };
                 }
                 if let Some(job) = in_reach(p, 14.0) {
                     p.job = Some(job);

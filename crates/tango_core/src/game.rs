@@ -11,6 +11,7 @@ use crate::bot::{self, Bot, BotSave, Load};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
 use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::ferry::{self, Ferry};
+use crate::flock::{Flock, FlockSave};
 use crate::island;
 use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
@@ -86,6 +87,12 @@ pub enum Event {
     Sailed(bool),
     /// The ferry's ramp came down with the rover aboard: at the east slip?
     Landed(bool),
+    /// The rover came close to the sheep for the first time.
+    MetFlock,
+    /// The dark ewe took to trailing after the rover, the first time.
+    Followed,
+    /// A sheep that had strayed is back with the others, with the rover's help.
+    Herded(usize),
 }
 
 /// One of the two dinner tins that go up to the relay and come back.
@@ -124,6 +131,8 @@ pub struct Game {
     pub tins: Vec<Tin>,
     /// Where the ferry is on its timetable right now.
     pub ferry: Ferry,
+    /// The sheep at Ramsfold.
+    pub flock: Option<Flock>,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
     /// Where each tin stands on each shelf, and where to stand to reach it:
@@ -170,6 +179,8 @@ struct Save {
     errands: Vec<ErrandSave>,
     #[serde(default)]
     bot: Option<BotSave>,
+    #[serde(default)]
+    flock: Option<FlockSave>,
     /// For each tin: is dinner in it, and when that next changes.
     #[serde(default)]
     tins: Vec<(bool, Option<f64>)>,
@@ -198,6 +209,7 @@ impl Game {
         let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
         Game {
             ferry,
+            flock: lived_in.then(|| Flock::new(&world, (clock.rem_euclid(DAY) / 60.0) as f32)),
             bot: lived_in.then(|| Bot::parked(&world)),
             shelves: [shelf(false), shelf(true)],
             // The first is on the depot's crate with dinner in it, the second empty at the relay.
@@ -584,8 +596,23 @@ impl Game {
             over: self.over,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        if let Some(flock) = &mut self.flock {
+            let hit = match &mut self.bot {
+                Some(bot) => flock.step(&self.world, &mut [&mut self.rover, &mut bot.rover], &self.people, minute, STEP, &mut self.events),
+                None => flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events),
+            };
+            if hit {
+                self.face.wince = 1.2;
+            }
+            // Sorrel sees one of hers brought back.
+            if self.events[heard..].iter().any(|e| matches!(e, Event::Herded(_)))
+                && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
+            {
+                p.wave = 2.5;
+            }
+        }
         // Its eyes show what just happened to it.
-        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered)) {
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered | Event::Herded(_) | Event::Followed)) {
             self.face.glad = 2.5;
         }
         if let Some(bot) = &mut self.bot
@@ -762,6 +789,7 @@ impl Game {
             safe: (self.safe.0.to_array(), self.safe.1),
             rover: self.rover.save(),
             bot: self.bot.as_ref().map(Bot::save),
+            flock: self.flock.as_ref().map(Flock::save),
             tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
         };
         serde_json::to_string_pretty(&save).unwrap()
@@ -867,6 +895,12 @@ impl Game {
         }
         people::settle(&mut self.people, &self.errands, &self.world, self.clock);
         people::restore(&mut self.people, &self.world, &save.people);
+        if let Some(flock) = &mut self.flock {
+            flock.settle(&self.world, (self.clock.rem_euclid(DAY) / 60.0) as f32);
+            if let Some(was) = &save.flock {
+                flock.restore(&self.world, was);
+            }
+        }
         self.over = 0.0;
         // The old jetty ran downhill to the water. Lift older saves onto
         // the new deck and move any rover under the new post back to gravel.

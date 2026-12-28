@@ -9,6 +9,7 @@
 mod assist;
 mod mount;
 mod ferry_view;
+mod flock_view;
 mod harness;
 mod hud;
 mod people_view;
@@ -342,10 +343,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -642,6 +643,9 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
                 play.say(format!("RAMP DOWN  \u{00b7}  {at}"));
             }
             Event::MetBot => play.say(format!("{}  \u{00b7}  a cooler with a round of its own", tango_core::bot::NAME.to_uppercase())),
+            Event::MetFlock => play.say("SORREL'S FLOCK  \u{00b7}  eight ewes and two lambs"),
+            Event::Followed => play.say("THE DARK EWE IS FOLLOWING YOU"),
+            Event::Herded(_) => play.say("BACK WITH THE FLOCK"),
             // What the islanders and the other cooler do with each other is there to be seen.
             Event::Loaded(..) | Event::SetUp(_) | Event::BotAnswered => {}
             // Finished work is something to come back and find.

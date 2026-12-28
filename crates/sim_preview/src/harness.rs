@@ -219,6 +219,14 @@ fn state(play: &Play) -> Value {
             "shelf": play.game.tin_shelved(t).map(|mast| if mast { "relay" } else { "depot" }),
             "position": play.game.items[play.game.tins[t].item].pos.to_array(),
         })).collect::<Vec<_>>(),
+        "flock": play.game.flock.as_ref().map(|f| json!({
+            "met": f.met, "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
+            "centre": f.centre().to_array(), "metres_away": f.centre().distance(r.pos),
+            "sheep": f.sheep.iter().map(|s| json!({
+                "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
+                "astray": s.astray, "metres_away": s.pos.distance(r.pos),
+            })).collect::<Vec<_>>(),
+        })),
         "ferry": {
             "across": play.game.ferry.across, "berth": play.game.ferry.berth.map(|east| if east { "east" } else { "west" }),
             "eastbound": play.game.ferry.eastbound, "ramps": play.game.ferry.ramps, "leaves_in_min": play.game.ferry.leaves_in,
@@ -416,6 +424,17 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
                 return Ok(("Watching the ferry from off its beam.".into(), 0.5));
             }
+            if name == "flock" || name == "ewe" {
+                // The whole flock from a little above, or the dark ewe from close by.
+                let flock = play.game.flock.as_ref().ok_or("no sheep here")?;
+                let (target, dist) = match flock.sheep.iter().find(|s| s.bold).filter(|_| name == "ewe") {
+                    Some(s) => (s.pos + Vec3::Y * 0.5, number(2).unwrap_or(3.5)),
+                    None => (flock.centre() + Vec3::Y * 0.5, number(2).unwrap_or(26.0)),
+                };
+                let out = Quat::from_rotation_y(-round) * Vec3::Z;
+                play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.6 + 0.28 * dist), target, fov: 0.85 });
+                return Ok(("Watching the sheep.".into(), 0.5));
+            }
             if name == "rover" {
                 // From in front of its nose, as somebody it has driven up to would see it.
                 let r = &play.game.rover;
@@ -478,6 +497,19 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             };
             play.driver = Some(Driver::to(&play.game.world, &play.game.rover, target, 4.5));
             Ok((format!("The stand-in driver is heading for {rest} by road."), 0.3))
+        }
+        Some("flock") | Some("ewe") => {
+            // A tool: set the rover down below the flock looking up at it, or beside the dark ewe.
+            let flock = play.game.flock.as_ref().ok_or("no sheep here")?;
+            let south = tango_core::island::FOLD_SOUTH;
+            let (at, heading) = match flock.sheep.iter().find(|s| s.bold).filter(|_| words[0] == "ewe") {
+                Some(s) => (s.at() + south * number(1).unwrap_or(3.0), tango_core::people::heading_to(south)),
+                None => (flock.centre().xz() + south * number(1).unwrap_or(30.0), tango_core::people::heading_to(-south)),
+            };
+            play.driver = None;
+            play.held = Controls::default();
+            play.game.place_rover(at, heading);
+            Ok(("Rover set down by the sheep.".into(), 1.0))
         }
         Some("auklet") => {
             // Tools for the depot's cooler: set the rover down beside it, in
@@ -571,6 +603,10 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.clock = clock;
             play.game.sail();
             tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
+            let minute = play.game.minute_of_day();
+            if let Some(flock) = &mut play.game.flock {
+                flock.settle(&play.game.world, minute);
+            }
             Ok((format!("The island clock now reads {}.", crate::hud::clock_text(play)), 0.5))
         }
         Some("load") => {
