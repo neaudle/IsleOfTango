@@ -96,8 +96,9 @@ pub fn install(
         ..default()
     });
     // One sheet a hair off each side of the tub.
-    let tall = h.y * 2.0 - LID;
-    let y = o.y - LID * 0.5;
+    let deck = crate::chassis_view::DECK;
+    let tall = h.y * 2.0 - LID - deck;
+    let y = o.y + (deck - LID) * 0.5;
     let off = 0.0048;
     let sheets = [
         (h.z * 2.0, Vec3::new(h.x + off, y, 0.0), FRAC_PI_2),
@@ -169,7 +170,8 @@ pub fn install(
             }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);
-                let t = token(commands, k, root, at + Vec3::Z * 0.0062);
+                // On the tub, above the tray it stands in.
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.07, 0.0062));
                 let flat = Quat::from_rotation_x(FRAC_PI_2);
                 piece(commands, t, Cylinder::new(0.045, 0.003).into(), &raddle, Transform::from_rotation(flat).with_scale(Vec3::new(1.0, 1.0, 0.8)));
                 piece(commands, t, Cylinder::new(0.02, 0.003).into(), &raddle, Transform::from_xyz(0.04, 0.03, 0.0).with_rotation(flat));
@@ -257,7 +259,7 @@ fn sync(
             let dir = (along * tilt.cos() + across * tilt.sin()).normalize();
             let centre = at + normal * 0.0056 + across * ((k as f32 - 1.0) * 0.014 + (r(3) - 0.5) * 0.006) + along * (r(4) - 0.5) * 0.03;
             // Keep it on the panel it belongs to.
-            let centre = Vec3::new(centre.x.clamp(o.x - h.x - 0.006, o.x + h.x + 0.006), centre.y.clamp(o.y - h.y, o.y + h.y + 0.006), centre.z.clamp(o.z - h.z - 0.006, o.z + h.z + 0.006));
+            let centre = Vec3::new(centre.x.clamp(o.x - h.x - 0.006, o.x + h.x + 0.006), centre.y.clamp(o.y - h.y + crate::chassis_view::DECK + 0.008, o.y + h.y + 0.006), centre.z.clamp(o.z - h.z - 0.006, o.z + h.z + 0.006));
             let turn = Quat::from_mat3(&Mat3::from_cols(dir, normal.cross(dir), normal));
             commands.spawn((
                 ChildOf(root),

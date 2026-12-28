@@ -225,12 +225,20 @@ it is only a reminder. Continuing a save skips the driving, looking and map
 strips. The Quiet dashboard (O) hides them all, and every key is listed in
 the pause menu (Escape).
 
+Both coolers ride on the same old logistics frame, and it can be read from
+outside. The tub is strapped into a tray on two rails. At each corner a pair
+of wishbones holds the hub motor, with a coil spring laid between them: the
+coils close up under a load or over a bump and open as a wheel drops away.
+Under the nose a servo pushes a rack across and two tie rods turn the front
+wheels. The arm (Auklet's beacon) stands on a hoop off the front rail ends,
+clear of the lid.
+
 The rover can be set up differently, and the spanners for it hang on the
 charging posts: the depot yard, the Halfway Hut, the Ramsfold wool yard and
 the jetty once its battery is in. Park beside one and press U. W and S choose
 between ride height, springs, wheelbase and gearing, A and D move the chosen
 one a hole (two either side of how it left the depot), and U or Escape hangs
-the spanners up again. The struts and axles wind to the new hole over a few
+the spanners up again. The wishbones and springs wind to the new hole over a few
 seconds while you watch, and the card reads off what the machine now
 measures: centimetres under the belly, spring rate, axle spacing, pull and
 top speed. Away from a post the setup is what it is until the next one.
