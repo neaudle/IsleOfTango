@@ -355,7 +355,6 @@ impl Sim {
             batches: Default::default(),
             open_ground_tally: Default::default(),
         };
-        sim.seed_wishes();
         sim.seed_legends();
         sim.check();
         Ok(sim)

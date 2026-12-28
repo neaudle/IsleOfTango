@@ -583,7 +583,7 @@ pub enum Payload {
     FieldGame,
     /// A bout, or an hour of them, in the rope by the Hall yard (`ring.rs`).
     Ring,
-    /// Something a resident had been after came true (`wishes.rs`).
+    /// Retained for events in older saves.
     Wish,
     /// An Icon stood down for want of company, or somebody came and sat
     /// with it (`custom.rs`). `last_word` is its last conversation before.

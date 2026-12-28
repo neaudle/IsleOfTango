@@ -469,31 +469,6 @@ pub(crate) fn about(feed: &Feed, tanny: usize, who: usize) -> (usize, Vec<Fact>)
     let pose = feed.view.poses.get(who);
     let mut facts = vec![fact(who, "intro", 0, intro(feed, tanny, who))];
 
-    // What they are hoping for, or have just had come true.
-    if let Some(g) = feed.view.granted.iter().rev().find(|g| g.who == who && day(g.at) + 2 >= today) {
-        facts.push(fact(
-            who,
-            "granted",
-            g.event,
-            format!(
-                "{name} {} {}. Wanted it since day {}. Look at the walk on them.",
-                sim_core::wishes::did(d, g),
-                when(day(g.at), today),
-                g.wish.since / 1440 + 1
-            ),
-        ));
-    }
-    if let Some(w) = feed.view.wishes.get(who).and_then(Option::as_ref) {
-        let words = sim_core::wishes::words(d, who, w);
-        let how = sim_core::wishes::progress(w).map_or(String::new(), |p| format!(" {p}."));
-        facts.push(fact(
-            who,
-            "wish",
-            w.since,
-            format!("What {name} wants just now is to {words}.{how}"),
-        ));
-    }
-
     // Who they are with, right now.
     if let Some(other) = pose.and_then(|pose| pose.partner).filter(|&q| q != who && q < d.people.len()) {
         // Keyed by day: what lies between two people can change.
@@ -665,31 +640,6 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             break;
         }
     }
-    // Somebody at the very thing they have been wishing for.
-    for (pursuit, who) in &v.pursuits {
-        let Some((one, w)) = who.iter().find_map(|&i| {
-            let w = v.wishes.get(i)?.as_ref()?;
-            (w.want.pursuit() == Some(*pursuit)).then_some((i, w))
-        }) else {
-            continue;
-        };
-        let how = match sim_core::wishes::progress(w) {
-            Some(p) => format!(" {p}."),
-            None => String::new(),
-        };
-        facts.push(island(
-            "wish chance",
-            one as u64 * 4099 + w.since,
-            format!(
-                "{} {} and wants to {}.{how}",
-                d.people[one].name,
-                pursuit.doing(),
-                sim_core::wishes::words(d, one, w)
-            ),
-            Some(Go::Person(one)),
-        ));
-        break;
-    }
     // Somebody sitting with an Icon that had gone quiet, or one still alone.
     if let Some(s) = v.sat.as_ref().filter(|s| s.at + 40 > v.minute && s.who < people && s.icon < people) {
         let text = if s.icon == tanny {
@@ -714,20 +664,6 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
                 d.rooms[d.people[icon].home].spoken()
             ),
             Some(Go::Person(icon)),
-        ));
-    }
-    // A wish that came true in the last few hours.
-    if let Some(g) = v.granted.iter().rev().find(|g| g.at + 240 > v.minute && g.who < people) {
-        facts.push(island(
-            "wish granted",
-            g.event,
-            format!(
-                "{} {}. Wanted it since day {}. Go and look at the face on them.",
-                d.people[g.who].name,
-                sim_core::wishes::did(d, g),
-                g.wish.since / 1440 + 1
-            ),
-            Some(Go::Person(g.who)),
         ));
     }
     // Someone standing waiting for someone.

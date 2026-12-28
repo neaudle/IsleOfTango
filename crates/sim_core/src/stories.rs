@@ -2512,8 +2512,6 @@ impl Stories {
         rows.extend(sim.cycling_told(&needle));
         // And what has changed between two who keep passing there (`passing.rs`).
         rows.extend(sim.pass_told(&needle));
-        // So is a wish that came true (`wishes.rs`).
-        rows.extend(sim.wish_told(&needle));
         // And what the tide came for on a strand (`tideline.rs`).
         rows.extend(sim.tideline_told(&needle));
         // And umbrellas the wind had a go at (`gust.rs`).
