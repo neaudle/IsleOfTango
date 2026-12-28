@@ -43,7 +43,7 @@ mod parcels;
 mod stack;
 pub(crate) use freight::SALT_COUNTER;
 pub use freight::{
-    FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter,
+    FreightDrop, FreightRoute, FreightTruck, RoadRecovery, SaltCounter,
 };
 pub(crate) use parcels::Parcel;
 pub use parcels::ParcelView;
@@ -482,7 +482,6 @@ impl Sim {
         };
         let weather = run.crew.is_some() || self.road_open();
         posted
-            && self.freight_collection_due(id.number())
             && !self.freight_aboard(id.0)
             && !line.carrier.is_some_and(|c| c != i)
             && !(a.order.is_some() && !mine)
@@ -762,14 +761,6 @@ impl Sim {
                     .and_then(|run| self.latest_salt_delivery(run)),
             );
         }
-        if let Some(miss) = self
-            .s
-            .missed_freight
-            .as_ref()
-            .filter(|miss| miss.order == order.number())
-        {
-            parents.push(miss.delay.id);
-        }
         self.log(
             i,
             "supply",
@@ -799,14 +790,6 @@ impl Sim {
             },
             parents,
         );
-        if let Some(miss) = self
-            .s
-            .missed_freight
-            .as_mut()
-            .filter(|miss| miss.order == order.number())
-        {
-            miss.pickup = self.s.events.back().cloned();
-        }
         let home = if trucking && self.s.data.rooms[carried.to].key == ISLAND_STORE {
             self.s
                 .data
@@ -927,11 +910,6 @@ impl Sim {
             self.s.data.containers[box_].name.clone(),
         );
         self.edit(i).order = None;
-        let missed = self
-            .s
-            .missed_freight
-            .as_ref()
-            .filter(|miss| miss.order == order.number());
         let recovery = self.s.roadside_outcome.as_ref().and_then(|event| {
             matches!(event.payload, Payload::Freight { order: n, .. } if n == order.number())
                 .then_some(event.id)
@@ -945,11 +923,6 @@ impl Sim {
             }));
         }
         parents.extend(recovery);
-        if let Some(miss) = missed {
-            parents.push(miss.delay.id);
-            parents.extend(miss.pickup.as_ref().map(|event| event.id));
-            parents.extend(miss.shift.as_ref().map(|event| event.id));
-        }
         self.log(
             i,
             "supply",
@@ -987,14 +960,6 @@ impl Sim {
         );
         if recovery.is_some() {
             self.s.roadside_outcome = self.s.events.back().cloned();
-        }
-        if let Some(miss) = self
-            .s
-            .missed_freight
-            .as_mut()
-            .filter(|miss| miss.order == order.number())
-        {
-            miss.delivery = self.s.events.back().cloned();
         }
     }
     /// A keeper who turns from an order leaves the walk behind them, not the

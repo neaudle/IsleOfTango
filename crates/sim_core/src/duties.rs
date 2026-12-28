@@ -80,19 +80,9 @@ impl Sim {
         }
 
         if let Some(counter) = normal.filter(|&k| self.s.data.duties[k].key == supply::SALT_COUNTER)
-            && self
-                .s
-                .missed_freight
-                .as_ref()
-                .is_some_and(|miss| miss.delivery.is_none())
             && self.salt_counter_empty(work)
         {
-            let other = self.pick_duty_except(i, work, Some(counter));
-            self.record_salt_shift(i, work, other);
-            return other;
-        }
-        if normal.is_some_and(|k| self.s.data.duties[k].key == supply::SALT_COUNTER) {
-            self.record_salt_recovery(i, work);
+            return self.pick_duty_except(i, work, Some(counter));
         }
         normal
     }
@@ -147,15 +137,6 @@ impl Sim {
                 .find(|&&k| power::workshop_powered_duty(&self.s.data.duties[k].key))
         {
             return Some(duty);
-        }
-        // Reopen the counter at the first eligible shift after the retry.
-        // Until someone actually starts serving, the delivered stock is only shelf stock.
-        if self.salt_counter_waiting_to_reopen(work)
-            && let Some(&counter) = fits
-                .iter()
-                .find(|&&k| self.s.data.duties[k].key == supply::SALT_COUNTER)
-        {
-            return Some(counter);
         }
         if fits.len() > 1 {
             fits.retain(|k| Some(*k) != last);

@@ -36,73 +36,6 @@ impl Sim {
         }
     }
 
-    /// Alder's regular pantry does not carry the coarse salt used in pottage.
-    pub(crate) fn alder_salt_needed(&self, i: Id) -> Option<Id> {
-        let home = self.s.data.people[i].home;
-        if self.s.data.rooms[home].town != "alder-cut" {
-            return None;
-        }
-        let salt = self.s.data.item_id("coarse-salt")?;
-        (self.stores_of(home, salt) == 0 && self.carried_count(i, salt) == 0).then_some(salt)
-    }
-
-    pub(crate) fn alder_salt_shop(&self, i: Id, local_shop: Id, minutes: Minute) -> Option<Id> {
-        let salt = Wanted::Item(self.alder_salt_needed(i)?);
-        if self.market_has_wanted(local_shop, std::slice::from_ref(&salt))
-            || self.personal_item_count(i) >= self.carried_capacity(i).max(4)
-        {
-            return None;
-        }
-        let data = &self.s.data;
-        let home_town = data.district(self.s.data.people[i].home);
-        let bay = data.index.towns[home_town].visit;
-        let market = data.objects[data.index.towns[bay].backup].room;
-        if self.specialty_shop_open(market) != Some(true)
-            || !self.market_can_buy(i, market, &[salt])
-        {
-            return None;
-        }
-        let walk = self.walk_estimate(i, self.get(i).room, market)?;
-        let finish = self.s.clock.now % 1440 + walk + minutes;
-        economy::BAY_MARKET_HOURS
-            .contains(&finish)
-            .then_some(market)
-    }
-
-    pub(crate) fn sill_pottage(&self, i: Id) -> Option<&Chore> {
-        let home = self.s.data.people[i].home;
-        (self.s.data.rooms[home].key == "alder-sill-house")
-            .then(|| {
-                self.s
-                    .data
-                    .chores
-                    .iter()
-                    .find(|c| c.key == "cook-seaweed-soup")
-            })
-            .flatten()
-    }
-
-    /// The empty counter is relevant only if salt is the ingredient missing
-    /// from this household's pottage.
-    pub(crate) fn sill_supper_delay(&self, i: Id) -> Option<u64> {
-        let pottage = self.sill_pottage(i)?;
-        let salt = self.alder_salt_needed(i)?;
-        let home = self.s.data.people[i].home;
-        let counter = self.salt_counter()?;
-        let miss = self.s.missed_freight.as_ref()?;
-        if miss.delivery.is_some()
-            || miss.supper.is_some()
-            || counter.bags != 0
-            || pottage
-                .consumes
-                .iter()
-                .any(|c| c.item_id != salt && self.stores_of(home, c.item_id) < c.count)
-        {
-            return None;
-        }
-        Some(miss.delay.id)
-    }
-
     /// What the household would buy: whatever it found missing, then a staple
     /// or a store that has run out. Private to the household: it is what the
     /// kitchen says, not what the shelf holds.
@@ -264,13 +197,7 @@ impl Sim {
         if self.retail_open(here) == Some(false) {
             return format!("found {} shut", self.s.data.rooms[here].spoken());
         }
-        let mut list = self.shopping_list(i);
-        if self.s.data.rooms[here].key == "bay-market"
-            && let Some(salt) = self.alder_salt_needed(i)
-        {
-            list.retain(|want| !matches!(want, Wanted::Item(item) if *item == salt));
-            list.insert(0, Wanted::Item(salt));
-        }
+        let list = self.shopping_list(i);
         let mut bought = vec![];
         let mut missed = vec![];
         let bay_market = self.s.data.rooms[here].key == "bay-market";

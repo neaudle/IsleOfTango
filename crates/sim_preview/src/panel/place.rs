@@ -250,9 +250,6 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
     if let Some(counter) = f.salt_counter.filter(|counter| counter.room == j) {
         let ink = if counter.bags == 0 { GOLD } else { MINT };
         ui.colored_label(ink, salt_status(d, f, counter));
-        if let Some(miss) = f.missed_freight.as_ref().filter(|miss| miss.delivery.is_none()) {
-            ui.label(format!("{} {}", d.people[miss.delay.actor].name, miss.delay.detail));
-        }
     }
     let moored: Vec<_> = f.vessels.iter().filter(|boat| boat.place == sim_core::Place::Room(j) && boat.user.is_none()).collect();
     if !moored.is_empty() {

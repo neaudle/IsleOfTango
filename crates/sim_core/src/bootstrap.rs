@@ -807,7 +807,6 @@ impl Sim {
                 truck_wear: None,
                 road_recovery: None,
                 roadside_outcome: None,
-                missed_freight: None,
                 freighter: Default::default(),
                 school: Default::default(),
                 store_stack: None,

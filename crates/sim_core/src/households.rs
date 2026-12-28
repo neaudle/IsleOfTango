@@ -195,9 +195,7 @@ impl Sim {
             let size = data.people.iter().filter(|p| p.home == home).count();
             for (k, &key) in STAPLES.iter().enumerate() {
                 let n = (draw(seed, home, 700 + k as u64) % 3) as usize + size.min(2) - 1;
-                if key != "coarse-salt" || data.rooms[home].key != "alder-sill-house" {
-                    stacks[larder][id(key)].count = n.min(4);
-                }
+                stacks[larder][id(key)].count = n.min(4);
             }
             for (k, key) in STORES.iter().enumerate() {
                 stacks[cupboard][id(key)].count =
@@ -216,10 +214,7 @@ impl Sim {
                 continue;
             }
             for key in STAPLES {
-                // Alder's pantry sells staples. Curing salt comes from the Bay.
-                if key != "coarse-salt" || data.rooms[room].key != "alder-pantry" {
-                    stacks[shelf][id(key)].count += 3;
-                }
+                stacks[shelf][id(key)].count += 3;
             }
             for key in STORES {
                 stacks[shelf][id(key)].count += 2;

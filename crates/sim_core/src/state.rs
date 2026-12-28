@@ -1189,8 +1189,6 @@ pub struct State {
     pub(super) road_recovery: Option<crate::RoadRecovery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub roadside_outcome: Option<Event>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub missed_freight: Option<crate::MissedFreight>,
     /// The mainland freighter's round (`freighter.rs`).
     #[serde(default)]
     pub freighter: crate::freighter::Freighter,

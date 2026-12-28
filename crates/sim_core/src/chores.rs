@@ -353,10 +353,6 @@ impl Sim {
             _ => {}
         }
         // The goods it uses up come from this household's own stores.
-        let supper_delay = (chore.key == "cook-fish-ball-soup"
-            && matches!(now % 1440 / 60, 13..=19))
-        .then(|| self.sill_supper_delay(i))
-        .flatten();
         if chore.kind != "shop" && chore.kind != "retrieve" {
             for c in &chore.consumes {
                 if self.stores_of(home, c.item_id) < c.count {
@@ -527,30 +523,6 @@ impl Sim {
                 gifts,
             )
         };
-        if let Some(delay) = supper_delay {
-            let text = self
-                .s
-                .events
-                .back()
-                .expect("cooking just began")
-                .detail
-                .clone();
-            self.log(
-                i,
-                "freight",
-                "supper",
-                helper,
-                format!("{text}. The Market's salt shelf was empty after the missed load, so fish ball soup is taking the place of seaweed soup."),
-                Payload::Chore {
-                    chore: k,
-                    stage: ChoreStage::Begun,
-                    minutes,
-                    with: helper,
-                },
-                vec![delay, cause],
-            );
-            self.s.missed_freight.as_mut().unwrap().supper = self.s.events.back().cloned();
-        }
         self.edit(i).task = Some(Task {
             chore: k,
             room: here,
@@ -897,11 +869,7 @@ impl Sim {
             Some(j) => format!("{who} and {} {result}", self.s.data.people[j].name),
             None => format!("{who} {result}"),
         };
-        let supper = self.s.missed_freight.as_ref().and_then(|miss| {
-            let begun = miss.supper.as_ref()?;
-            begun.parents.contains(&task.cause).then_some(begun.id)
-        });
-        let done = self.log_chore(i, k, ChoreStage::Done, task.done, with, told.clone());
+        let done = self.log_chore(i, k, ChoreStage::Done, task.done, with, told);
         if made_meal {
             let items: Vec<Id> = chore.produces.iter().map(|c| c.item_id).collect();
             self.mark_batch(
@@ -918,25 +886,6 @@ impl Sim {
                     favorite_of: task.for_whom,
                 },
             );
-        }
-        if let Some(begun) = supper {
-            self.log(
-                i,
-                "freight",
-                "supper cooked",
-                with,
-                format!(
-                    "{told}. Supper changed because the missed load left the Market without salt."
-                ),
-                Payload::Chore {
-                    chore: k,
-                    stage: ChoreStage::Done,
-                    minutes: task.done,
-                    with,
-                },
-                vec![begun, done],
-            );
-            self.s.missed_freight.as_mut().unwrap().supper = self.s.events.back().cloned();
         }
     }
 

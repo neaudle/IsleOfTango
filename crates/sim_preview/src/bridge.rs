@@ -677,7 +677,6 @@ pub struct Frame {
     pub road_rides: Vec<sim_core::RoadRide>,
     pub freight_routes: Vec<sim_core::FreightRoute>,
     pub salt_counter: Option<sim_core::SaltCounter>,
-    pub missed_freight: Option<sim_core::MissedFreight>,
     /// Lantern Bay's shuttle, works van and care van, parked or on a run.
     pub services: Vec<sim_core::ServiceVehicle>,
     /// Recent missed, cut-short or delayed service trips, oldest first.
@@ -1022,18 +1021,6 @@ impl Frame {
                 shown.insert(id);
                 pending.extend(pinned.parents.iter().copied());
                 events.push(pinned.clone());
-            }
-        }
-        if let Some(miss) = &s.state().missed_freight {
-            for event in std::iter::once(&miss.delay)
-                .chain(&miss.shift)
-                .chain(&miss.pickup)
-                .chain(&miss.delivery)
-                .chain(&miss.serving)
-            {
-                if !events.iter().any(|shown| shown.id == event.id) {
-                    events.push(event.clone());
-                }
             }
         }
         // The feeder outage and every power event after it, for as long as
@@ -1667,7 +1654,6 @@ impl Frame {
             road_rides: s.road_rides().to_vec(),
             freight_routes: s.freight_routes(),
             salt_counter: s.salt_counter(),
-            missed_freight: s.state().missed_freight.clone(),
             services: s.service_vehicles(),
             transport_notes: s.transport_notes().cloned().collect(),
             transport_closure: s.transport_closure().cloned(),

@@ -140,7 +140,7 @@ pub mod storms;
 mod supply;
 pub use supply::{RoverRequest, SaltStop};
 pub use supply::{
-    FreightDrop, FreightRoute, FreightTruck, MissedFreight, RoadRecovery, SaltCounter, StoreStack,
+    FreightDrop, FreightRoute, FreightTruck, RoadRecovery, SaltCounter, StoreStack,
 };
 pub mod exercise;
 pub mod field_game;

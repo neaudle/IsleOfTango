@@ -19,7 +19,7 @@ pub(crate) struct Truck(Vehicle);
 pub(crate) struct StallLamp;
 #[derive(Component)]
 pub(crate) struct Trolley;
-/// The load for a missed market delivery when it comes by hand.
+/// The load carried by hand at the island ferry.
 #[derive(Component)]
 pub(crate) struct SaltHandLoad;
 /// One crate place on a vehicle, in one shop's colour.
@@ -771,19 +771,6 @@ pub(crate) fn show_salt_hand_load(
                 && frame.poses[who].order.is_some()
                 && feed.data.rooms[truck.market].key == "kitt-store")
                 .then_some(who)
-        })
-        .or_else(|| {
-            frame.missed_freight.as_ref().and_then(|miss| {
-                let pickup =
-                    preview_story::incidents::salt_pickup(miss, |who| frame.poses.get(who)?.order)?;
-                let by_vehicle = frame.freight.iter().any(|truck| {
-                    truck.driver == Some(pickup.actor)
-                        && (truck.order == Some(miss.order)
-                            || truck.then.is_some_and(|drop| drop.order == miss.order))
-                });
-                (!by_vehicle && frame.poses[pickup.actor].act == Act::Travel)
-                    .then_some(pickup.actor)
-            })
         });
     for (mut transform, mut visibility) in &mut load {
         if let Some(who) = courier {

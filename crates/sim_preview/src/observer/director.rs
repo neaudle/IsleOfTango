@@ -11,7 +11,6 @@ use crate::{
     scene::center,
 };
 use bevy::prelude::*;
-use preview_story::incidents::salt_pickup;
 use sim_core::{Act, Event, FreightStage, Payload, Place};
 
 /// How long, in island minutes, any story counts as just happened.
@@ -80,21 +79,6 @@ impl Episode {
             serial == actual && opening == event.id && closed.is_none()
         };
         let (priority, live_subject) = match &event.payload {
-            Payload::Supply {
-                stage: sim_core::Supply::Lifted,
-                ..
-            } if frame
-                .missed_freight
-                .as_ref()
-                .and_then(|miss| miss.pickup.as_ref())
-                .is_some_and(|pickup| pickup.id == event.id) =>
-            {
-                let carrier = frame
-                    .missed_freight
-                    .as_ref()
-                    .and_then(|miss| salt_pickup(miss, |who| frame.poses.get(who)?.order));
-                (3, carrier.map(|pickup| Subject::Resident(pickup.actor)))
-            }
             Payload::Freight { .. } if event.system == "parcel" && event.kind == "round" => {
                 let live = frame.minute / 1440 == event.time / 1440
                     && frame
@@ -344,19 +328,9 @@ impl Episode {
 }
 
 pub(super) fn story_candidates(frame: &Frame) -> impl Iterator<Item = &Event> {
-    let salt = frame.missed_freight.as_ref().map(|miss| {
-        miss.serving
-            .as_ref()
-            .or(miss.delivery.as_ref())
-            .or(miss.pickup.as_ref())
-            .or(miss.shift.as_ref())
-            .unwrap_or(&miss.delay)
-    });
-    news::filter_stories(&frame.events, Some(news::Section::Highlights), |event| {
-        preview_story::incidents::salt_owns_event(frame.missed_freight.as_ref(), event)
-    })
-    .map(|(_, event)| event)
-    .chain(salt)
+    news::stories_for(&frame.events, Some(news::Section::Highlights), usize::MAX)
+        .into_iter()
+        .map(|(_, event)| event)
 }
 
 fn accessible(feed: &Feed, subject: Subject) -> bool {

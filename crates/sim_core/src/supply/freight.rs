@@ -30,8 +30,6 @@ const TRUCK_LOAD: usize = 16;
 const CART_LOAD: usize = 8;
 const LOADING_MINUTES: Minute = 8;
 const RETRY_MINUTES: Minute = 8;
-// The next depot pickup is in the afternoon, after the market's morning shift.
-const COLLECTION_MINUTE: Minute = 14 * 60;
 pub(crate) const SALT_COUNTER: &str = "bay-market-stall";
 
 /// A minute of the island clock as a reader says it, such as `17:20`.
@@ -65,22 +63,6 @@ impl Vehicle {
             Vehicle::Cart => "utility cart",
         }
     }
-}
-
-/// The latest missed market load and its consequences, pinned for inspection.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct MissedFreight {
-    pub order: u64,
-    pub retry_at: Minute,
-    pub delay: Event,
-    pub shift: Option<Event>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pickup: Option<Event>,
-    pub delivery: Option<Event>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub serving: Option<Event>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub supper: Option<Event>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -351,109 +333,6 @@ impl Sim {
     pub(crate) fn salt_counter_empty(&self, room: Id) -> bool {
         self.salt_counter()
             .is_some_and(|counter| counter.room == room && counter.bags == 0)
-    }
-
-    pub(crate) fn record_salt_shift(&mut self, i: Id, room: Id, duty: Option<Id>) {
-        let Some(miss) = self.s.missed_freight.as_ref().filter(|miss| {
-            miss.delivery.is_none() && miss.shift.is_none() && self.salt_counter_empty(room)
-        }) else {
-            return;
-        };
-        let order = miss.order;
-        let delay = miss.delay.id;
-        let task = duty.map_or("other work", |k| self.s.data.duties[k].name.as_str());
-        self.log(
-            i,
-            "freight",
-            "shift",
-            None,
-            format!(
-                "closed the empty salt counter and switched to {} for this shift",
-                task.to_lowercase()
-            ),
-            Payload::Freight { order, to: room },
-            vec![delay],
-        );
-        self.s.missed_freight.as_mut().unwrap().shift = self.s.events.back().cloned();
-    }
-
-    pub(crate) fn salt_counter_waiting_to_reopen(&self, room: Id) -> bool {
-        self.s.missed_freight.as_ref().is_some_and(|miss| {
-            miss.serving.is_none()
-                && miss.delivery.as_ref().is_some_and(
-                    |delivery| matches!(delivery.payload, Payload::Supply { to, .. } if to == room),
-                )
-        }) && self
-            .salt_counter()
-            .is_some_and(|counter| counter.room == room && counter.bags > 0)
-    }
-
-    /// The first staffed salt shift after this load actually reached the shelf.
-    pub(crate) fn record_salt_recovery(&mut self, i: Id, room: Id) {
-        if !self.salt_counter_waiting_to_reopen(room) {
-            return;
-        }
-        let miss = self.s.missed_freight.as_ref().unwrap();
-        let order = miss.order;
-        let delivery = miss.delivery.as_ref().unwrap().id;
-        self.log(
-            i,
-            "freight",
-            "serving",
-            None,
-            "started serving at the restocked salt counter".into(),
-            Payload::Freight { order, to: room },
-            vec![delivery],
-        );
-        self.s.missed_freight.as_mut().unwrap().serving = self.s.events.back().cloned();
-    }
-
-    pub(super) fn freight_collection_due(&self, order: u64) -> bool {
-        self.s
-            .missed_freight
-            .as_ref()
-            .is_none_or(|miss| miss.order != order || self.s.clock.now >= miss.retry_at)
-    }
-
-    fn miss_freight_collection(&mut self, i: Id, id: OrderId, line: Order, why: &str) -> bool {
-        let order = id.number();
-        if self
-            .s
-            .missed_freight
-            .as_ref()
-            .is_some_and(|miss| miss.order == order)
-        {
-            // The next collection can go on foot if no vehicle still can run.
-            return false;
-        }
-        let market = &self.s.data.rooms[line.station].name;
-        self.log(
-            i,
-            "freight",
-            "delayed",
-            None,
-            format!("missed the salt delivery to the {market} because {why}. The next collection is tomorrow at 14:00"),
-            Payload::Freight { order, to: line.station },
-            vec![],
-        );
-        self.s.missed_freight = Some(MissedFreight {
-            order,
-            retry_at: (self.s.clock.now / 1440 + 1) * 1440 + COLLECTION_MINUTE,
-            delay: self
-                .s
-                .events
-                .back()
-                .expect("logged the missed load")
-                .clone(),
-            shift: None,
-            pickup: None,
-            delivery: None,
-            serving: None,
-            supper: None,
-        });
-        self.drop_order(i);
-        self.start(i, Wait, line.depot, RETRY_MINUTES);
-        true
     }
 
     /// Each shop the vehicles serve, with the stop its road ends at.
@@ -786,7 +665,6 @@ impl Sim {
         if line.carrier.is_some()
             || line.batch != 0
             || self.freight_aboard(id.0)
-            || !self.freight_collection_due(id.number())
             || !self.freight_road_open(i, &other, stop)
         {
             return None;
@@ -831,14 +709,7 @@ impl Sim {
                 self.start(i, Wait, here, RETRY_MINUTES);
                 return true;
             }
-            let why = if self.s.freight_truck_unavailable {
-                "the depot truck was unavailable"
-            } else {
-                "no vehicle could use the road"
-            };
-            // The market's missed load costs a counter shift; the shed's hand
-            // carries what they can.
-            return market && self.miss_freight_collection(i, id, line, why);
+            return false;
         }
         let free: Vec<Vehicle> = Vehicle::FLEET
             .into_iter()
@@ -1507,21 +1378,8 @@ impl Sim {
                 {
                     self.end_trip(i);
                     self.unload_at_depot(trip.order);
-                    let market = self
-                        .shop_run()
-                        .is_some_and(|run| run.station == order.station && run.part == order.part);
                     if island {
                         self.start(i, Wait, here, RETRY_MINUTES);
-                        return true;
-                    }
-                    if market
-                        && self.miss_freight_collection(
-                            i,
-                            OrderId::at(trip.order),
-                            self.s.orders[trip.order],
-                            "the quay road closed during loading",
-                        )
-                    {
                         return true;
                     }
                 }

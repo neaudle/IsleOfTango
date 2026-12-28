@@ -13,14 +13,6 @@ pub(super) enum Section {
     Local,
 }
 
-pub(super) fn filter_stories(
-    events: &[Event],
-    filter: Option<Section>,
-    hidden: impl Fn(&Event) -> bool,
-) -> impl Iterator<Item = (Section, &Event)> {
-    stories_for(events, filter, hidden, usize::MAX).into_iter()
-}
-
 fn intent(e: &Event) -> &str {
     match &e.payload {
         Payload::Exchange { intent, .. } => intent,
@@ -399,13 +391,12 @@ pub(super) fn lead_in<'a>(events: &'a [Event], e: &Event) -> Option<&'a Event> {
 }
 
 pub(super) fn stories(events: &[Event]) -> Vec<(Section, &Event)> {
-    stories_for(events, None, |_| false, 40)
+    stories_for(events, None, 40)
 }
 
-fn stories_for(
+pub(super) fn stories_for(
     events: &[Event],
     filter: Option<Section>,
-    hidden: impl Fn(&Event) -> bool,
     limit: usize,
 ) -> Vec<(Section, &Event)> {
     use Section::*;
@@ -416,7 +407,7 @@ fn stories_for(
     let mut groups = HashSet::new();
     let mut repaid = HashSet::new();
     for e in events {
-        if hidden(e) || folded.contains(&e.id) {
+        if folded.contains(&e.id) {
             continue;
         }
         // One row tells a whole group: everyone kept ashore by the same sea,
