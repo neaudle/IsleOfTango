@@ -28,7 +28,7 @@ impl Chase {
     pub fn adjust(&mut self, held: bool, motion: Vec2, scroll: f32) {
         self.held = held;
         if held {
-            self.orbit.x = crate::wrap(self.orbit.x + motion.x * 0.005);
+            self.orbit.x = crate::camera::wrap(self.orbit.x + motion.x * 0.005);
             self.orbit.y = (self.orbit.y + motion.y * 0.004).clamp(-0.25, 1.1);
         }
         self.distance = (self.distance * (1.0 - scroll * 0.1)).clamp(1.2, 14.0);

@@ -134,7 +134,11 @@ fn tint(spate: f32) -> Color {
     Color::srgb(1.0 - 0.2 * spate, 1.0 - 0.3 * spate, 1.0 - 0.45 * spate)
 }
 
-pub fn setup(world: Res<crate::Island>, mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
+fn setup(world: Res<crate::Island>, mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let image = images.add(streaks());
     for (b, burn) in world.0.burns.iter().enumerate() {
         let mesh = meshes.add(ribbon(&world.0, b));

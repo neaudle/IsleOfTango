@@ -188,8 +188,12 @@ fn towards(from: u32, to: [f32; 3], k: f32) -> Color {
     Color::srgb(c[0] + (to[0] - c[0]) * k, c[1] + (to[1] - c[1]) * k, c[2] + (to[2] - c[2]) * k)
 }
 
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
 /// Draw the rover as worn as the game says it is.
-pub fn sync(
+fn sync(
     play: Res<crate::Play>,
     look: Res<WearLook>,
     mut commands: Commands,

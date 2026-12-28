@@ -122,7 +122,8 @@ mod tests {
 
     #[test]
     fn window_close_waits_for_a_successful_save() {
-        use crate::{Panel, Play, leave};
+        use crate::play::leave;
+        use crate::{Panel, Play};
         use bevy::prelude::*;
         use bevy::window::WindowCloseRequested;
 

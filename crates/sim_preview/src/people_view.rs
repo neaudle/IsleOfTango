@@ -91,7 +91,11 @@ fn tail_radius(b: &Build, i: usize) -> f32 {
     base * if b.kind == Kind::Canine { 1.0 - 0.45 * f * f } else { 1.0 - 0.8 * f }
 }
 
-pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     for (who, p) in play.game.people.iter().enumerate() {
         let b = p.build;
         let (h, k) = (b.height, b.bulk);

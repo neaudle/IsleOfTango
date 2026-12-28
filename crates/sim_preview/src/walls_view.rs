@@ -42,7 +42,11 @@ fn blend(a: u32, b: u32, t: f32) -> Color {
     Color::srgb(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 }
 
-pub fn sync(
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
+fn sync(
     play: Res<crate::Play>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,

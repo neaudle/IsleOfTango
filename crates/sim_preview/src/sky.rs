@@ -75,7 +75,11 @@ fn heap_mesh(variant: u32) -> Mesh {
         .with_inserted_indices(Indices::U32(indices))
 }
 
-pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Surroundings));
+}
+
+fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let mut paint = || materials.add(StandardMaterial { base_color: Color::WHITE, unlit: true, fog_enabled: false, ..default() });
     let heaps = [paint(), paint(), paint()];
     let shapes: Vec<Handle<Mesh>> = (0..5).map(|v| meshes.add(heap_mesh(v))).collect();

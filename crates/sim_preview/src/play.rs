@@ -1,0 +1,328 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The session at the player's desk: the game, which view and panel are up,
+//! and what the hands are holding. Keys, playtest commands and the interface
+//! all work through this, so they cannot disagree about what a press does.
+
+use crate::{assist, chase, hud, mount, notices, spray, storage};
+use bevy::prelude::*;
+use std::sync::Arc;
+use tango_core::game::{Driver, Game};
+use tango_core::rover::Controls;
+use tango_core::world::World;
+
+#[derive(Resource)]
+pub struct Island(pub Arc<World>);
+
+#[derive(Component)]
+pub struct MainCam;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CamMode {
+    Chase,
+    Mount,
+    Free,
+    /// Tango TV: a director's camera on whatever the islanders are up to.
+    Tv,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Panel {
+    None,
+    Map,
+    Log,
+    Menu,
+}
+
+/// A fixed camera for a capture: eye, target, vertical field of view.
+#[derive(Clone, Copy)]
+pub struct Shot {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub fov: f32,
+}
+
+#[derive(Resource)]
+pub struct Play {
+    pub game: Game,
+    pub paused: bool,
+    pub panel: Panel,
+    pub cam: CamMode,
+    pub mount: mount::Mount,
+    pub chase: chase::Chase,
+    pub dash: hud::Dash,
+    pub traction: hud::Traction,
+    /// What the player's hands (or a harness) are holding.
+    pub held: Controls,
+    /// A stand-in driver working the controls, for playtests.
+    pub driver: Option<Driver>,
+    /// Simulation steps per frame: 1 normally.
+    pub rate: u32,
+    pub banner: Option<(String, f32)>,
+    /// A pin dropped on the map to steer by.
+    pub pin: Option<Vec2>,
+    pub minimap: bool,
+    pub gps: bool,
+    /// Frame time to use instead of the real clock (windowless runs).
+    pub fixed_dt: Option<f32>,
+    pub slot: Option<storage::Slot>,
+    pub storage_error: Option<String>,
+    pub recover_hold: f32,
+    pub quit: bool,
+    pub shot: Option<Shot>,
+    pub hide_hud: bool,
+    /// A playtest is between requests: the island waits for the next one.
+    pub waiting: bool,
+    /// Held still for a picture: paused without saying so.
+    pub still: bool,
+    /// Seconds since the game opened, for the opening hint.
+    pub age: f32,
+    /// A point a stand-in operator is working the claw towards.
+    pub reach: Option<Vec3>,
+    pub assist: Option<assist::Assist>,
+    /// Tango TV's director. It keeps its subject while the set is off.
+    pub tv: Option<tango_core::tv::Director>,
+    /// The spanners are out at a charging post: which setting they are on.
+    pub bench: Option<usize>,
+    /// Whoever or whatever is being looked at closely.
+    pub look: Option<tango_core::inspect::Subject>,
+    /// Where the camera stood and which way it faced on the last frame.
+    pub view: (Vec3, Vec3),
+}
+
+impl Play {
+    /// A new game with no save folder, run on a fixed step.
+    #[cfg(test)]
+    pub fn fresh(seed: u32) -> Self {
+        Self::new(Game::new(seed), None, true)
+    }
+
+    pub fn new(game: Game, slot: Option<storage::Slot>, windowless: bool) -> Self {
+        Self {
+            game,
+            paused: false,
+            panel: Panel::None,
+            cam: CamMode::Chase,
+            mount: Default::default(),
+            chase: Default::default(),
+            dash: Default::default(),
+            traction: Default::default(),
+            held: Controls::default(),
+            driver: None,
+            rate: 1,
+            banner: None,
+            pin: None,
+            minimap: false,
+            gps: false,
+            fixed_dt: windowless.then_some(1.0 / 60.0),
+            slot,
+            storage_error: None,
+            recover_hold: 0.0,
+            quit: false,
+            shot: None,
+            hide_hud: false,
+            waiting: false,
+            still: false,
+            age: 0.0,
+            reach: None,
+            assist: None,
+            tv: None,
+            bench: None,
+            look: None,
+            view: (Vec3::ZERO, Vec3::NEG_Z),
+        }
+    }
+
+    pub fn toggle_pin(&mut self, p: Vec2) {
+        self.pin = if self.pin.is_some_and(|old| old.distance(p) < 60.0) { None } else { Some(p) };
+    }
+
+    pub fn toggle_minimap(&mut self) {
+        self.minimap = !self.minimap;
+        if self.panel == Panel::Map {
+            self.panel = Panel::None;
+        }
+    }
+
+    pub fn cycle_mount(&mut self) {
+        let label = self.mount.cycle();
+        self.banner = Some((label.into(), 1.6));
+    }
+
+    /// Take the spanners off the post, or hang them back.
+    pub fn toggle_bench(&mut self) {
+        if self.bench.take().is_some() {
+            return;
+        }
+        if self.game.at_post() {
+            self.assist = None;
+            self.reach = None;
+            self.driver = None;
+            self.held = Controls::default();
+            self.bench = Some(0);
+        } else {
+            self.say("NO SPANNERS HERE  park beside a charging post");
+        }
+    }
+
+    /// Move the setting the spanners are on by a hole.
+    pub fn bench_turn(&mut self, by: i8) -> bool {
+        let Some(dial) = self.bench.map(|k| tango_core::setup::Dial::ALL[k]) else {
+            return false;
+        };
+        self.game.turn_dial(dial, by)
+    }
+
+    pub fn toggle_assist(&mut self) {
+        self.reach = None;
+        self.held.reach = 0.0;
+        self.assist = self.assist.is_none().then(assist::Assist::default);
+    }
+
+    pub fn claw(&mut self, close: bool) -> Option<usize> {
+        if let Some(a) = &mut self.assist {
+            a.active = false;
+        }
+        if close {
+            self.game.claw_close()
+        } else {
+            self.game.claw_open()
+        }
+    }
+
+    /// How far off something can be looked at closely, m.
+    pub fn look_range(&self) -> f32 {
+        if matches!(self.cam, CamMode::Free | CamMode::Tv) || self.shot.is_some() { 160.0 } else { 45.0 }
+    }
+
+    /// Look closely at whatever is in the middle of the view (or under the
+    /// pointer); again for the next nearest thing, and off after the last.
+    pub fn look_closer(&mut self) {
+        let (eye, forward) = match &self.assist {
+            Some(a) => a.ray(&self.game),
+            None => self.view,
+        };
+        let seen = tango_core::inspect::rank(&self.game, eye, forward, self.look_range());
+        self.look = match self.look.and_then(|now| seen.iter().position(|s| *s == now)) {
+            Some(k) => seen.get(k + 1).copied(),
+            None => seen.first().copied(),
+        };
+    }
+
+    /// Switch Tango TV on or off. The rover stays where it is, hands off.
+    pub fn toggle_tv(&mut self) {
+        if self.cam == CamMode::Tv {
+            self.cam = CamMode::Chase;
+            return;
+        }
+        self.cam = CamMode::Tv;
+        self.assist = None;
+        self.mount.release();
+        self.held = Controls::default();
+        match &mut self.tv {
+            // Somebody the viewer chose is still theirs; otherwise look afresh.
+            Some(tv) if tv.pinned => {}
+            _ => self.tv = Some(tango_core::tv::Director::new(&self.game)),
+        }
+    }
+
+    pub fn say(&mut self, text: impl Into<String>) {
+        self.banner = Some((text.into(), 6.0));
+    }
+
+    pub fn save(&mut self) -> bool {
+        let Some(slot) = &self.slot else {
+            self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
+            return false;
+        };
+        match slot.save(&self.game) {
+            Ok(()) => {
+                self.storage_error = None;
+                self.say("SAVED");
+                true
+            }
+            Err(e) => {
+                self.storage_error = Some(format!("COULD NOT SAVE: {e}"));
+                false
+            }
+        }
+    }
+
+    pub fn load(&mut self, opening: bool) {
+        let Some(slot) = &mut self.slot else { return };
+        match slot.load(&mut self.game) {
+            Ok(true) => {
+                self.storage_error = None;
+                self.say(if opening { "WELCOME BACK" } else { "LOADED" });
+            }
+            Ok(false) if !opening => self.say("NO SAVE YET"),
+            Ok(false) => {}
+            Err(e) => self.storage_error = Some(format!("SAVE PROTECTED · LOAD FAILED: {e}")),
+        }
+    }
+}
+
+pub fn plugin(app: &mut App) {
+    use crate::Stage;
+    app.add_systems(Update, (simulate.in_set(Stage::Simulate), leave.after(crate::harness::capture).in_set(Stage::Report)));
+}
+
+fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
+    let dt = play.fixed_dt.unwrap_or(time.delta_secs());
+    play.age += dt;
+    if let Some((_, left)) = &mut play.banner {
+        *left -= dt;
+        if *left <= 0.0 {
+            play.banner = None;
+        }
+    }
+    if play.paused || play.waiting {
+        return;
+    }
+    // The spanners stay on the post.
+    if play.bench.is_some() && !play.game.at_post() {
+        play.bench = None;
+    }
+    for _ in 0..play.rate {
+        let play = &mut *play;
+        let mut input = match &mut play.driver {
+            Some(driver) => driver.controls(&play.game.rover),
+            None => play.held,
+        };
+        if let Some(a) = &play.assist {
+            input.reach = a.control(&mut play.game);
+        } else if let Some(target) = play.reach {
+            match play.game.arm.steer_to(&play.game.rover, target) {
+                Some(boom) if !play.game.arm.at(&play.game.rover, target, 0.012) => input.reach = boom,
+                _ => play.reach = None,
+            }
+        }
+        if play.driver.as_ref().is_some_and(|d| d.arrived()) {
+            play.driver = None;
+        }
+        play.game.tick_with(&input, dt, |rover| {
+            spray.step(rover);
+            play.traction.sample(rover);
+            play.mount.step(rover.rot);
+        });
+    }
+    for event in std::mem::take(&mut play.game.events) {
+        notices::announce(&mut play, event);
+    }
+}
+
+/// Closing the window saves first, and stays open if that fails.
+pub fn leave(mut play: ResMut<Play>, mut close: MessageReader<bevy::window::WindowCloseRequested>, mut exit: MessageWriter<AppExit>) {
+    if play.quit {
+        exit.write(AppExit::Success);
+    } else if close.read().count() > 0 {
+        if play.save() {
+            exit.write(AppExit::Success);
+        } else {
+            play.paused = true;
+            play.panel = Panel::Menu;
+        }
+    }
+}

@@ -1,0 +1,259 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What a playtester is told about the game besides the picture.
+//!
+//! The rover's own readings sit at the top of the report. Everything else is
+//! a named section with a function of its own: a new feature adds a function
+//! and one line to `SECTIONS`.
+
+use crate::{CamMode, Play};
+use serde_json::{Value, json};
+use tango_core::game::Game;
+
+type Section = fn(&Play) -> Value;
+
+const SECTIONS: &[(&str, Section)] = &[
+    ("arm", arm),
+    ("auklet", auklet),
+    ("cargo", cargo),
+    ("errands", errands),
+    ("face", face),
+    ("ferry", ferry),
+    ("flock", flock),
+    ("holes", holes),
+    ("logged", logged),
+    ("look", look),
+    ("people", people),
+    ("setup", setup),
+    ("signposted", signposted),
+    ("sky", sky),
+    ("tins", tins),
+    ("tv", tv),
+    ("wear", wear),
+];
+
+pub fn state(play: &Play) -> Value {
+    let mut state = rover(play);
+    for (name, section) in SECTIONS {
+        state[*name] = section(play);
+    }
+    state
+}
+
+pub fn summary(play: &Play, did: &str) -> String {
+    let r = &play.game.rover;
+    let under = r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()).unwrap_or("AIR");
+    format!(
+        "{did} {}. Rover at {:.1},{:.1} ({:.0} m up) heading {:.0} deg, {:.1} km/h on {under}, {} wheels down{}{}, battery {:.0}%. {} logged.",
+        crate::hud::clock_text(play),
+        r.pos.x,
+        r.pos.z,
+        r.pos.y,
+        r.heading().to_degrees().rem_euclid(360.0),
+        r.vel.length() * 3.6,
+        r.grounded_wheels(),
+        if r.tipped() { ", OVER" } else { "" },
+        if r.flooded { ", FLOODED" } else { "" },
+        r.charge() * 100.0,
+        play.game.found_count(),
+    )
+}
+
+/// The rover itself and who is at its controls.
+fn rover(play: &Play) -> Value {
+    let r = &play.game.rover;
+    json!({
+        "position": [r.pos.x, r.pos.y, r.pos.z],
+        "heading_deg": r.heading().to_degrees().rem_euclid(360.0),
+        "speed_kmh": r.vel.length() * 3.6,
+        "surface": r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()),
+        "wheels_down": r.grounded_wheels(),
+        "sliding_wheels": r.wheels.iter().filter(|w| w.slip > 0.35).count(),
+        "upright": !r.tipped(),
+        "flooded": r.flooded,
+        "battery": r.charge(),
+        "power_w": r.power_w,
+        "tyre_kpa": r.tyres.pressure(),
+        "target_kpa": r.tyres.target(),
+        "odometer_m": r.odometer,
+        "drive": r.drive,
+        "charging": play.game.charging,
+        "jetty_powered": play.game.jetty_powered(),
+        "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
+        "driver": play.driver.is_some(),
+    })
+}
+
+fn arm(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    json!({
+        "wrist_deg": game.arm.wrist.to_degrees(), "swing_deg": game.arm.swing.to_degrees(), "lift_deg": game.arm.elev.to_degrees(), "boom_m": game.arm.len,
+        "claw": game.arm.grip(r).to_array(), "closed": game.arm.closed,
+        "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
+        "strain": game.arm.strain, "pressing": game.arm.pressing,
+    })
+}
+
+fn cargo(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    game.items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| {
+            json!({
+                "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),
+                "reach": game.arm.solve(r, it.pos).map(|s| s.2),
+            })
+        })
+        .collect()
+}
+
+fn people(play: &Play) -> Value {
+    let r = &play.game.rover;
+    play.game
+        .people
+        .iter()
+        .map(|p| {
+            json!({
+                "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
+                "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
+                "sheltering": p.sheltering,
+                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.point.map(|at| [at.x, at.z]),
+            })
+        })
+        .collect()
+}
+
+fn face(play: &Play) -> Value {
+    let game = &play.game;
+    json!({
+        "sign": format!("{:?}", game.face.sign), "read": game.face.showing().is_some(), "mood": format!("{:?}", game.mood()),
+        "about": game.in_question().map(|i| game.items[i].kind.name()),
+    })
+}
+
+fn errands(play: &Play) -> Value {
+    let game = &play.game;
+    game.errands
+        .iter()
+        .map(|e| json!({"for": game.people[e.who].name, "what": e.what, "found": e.find, "known": e.known, "stage": format!("{:?}", e.stage), "progress": e.progress}))
+        .collect()
+}
+
+fn auklet(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    json!(game.bot.as_ref().map(|b| json!({
+        "leg": format!("{:?}", b.leg), "position": [b.rover.pos.x, b.rover.pos.y, b.rover.pos.z], "speed_kmh": b.rover.vel.length() * 3.6,
+        "upright": !b.rover.tipped(), "flooded": b.rover.flooded, "battery": b.rover.charge(), "metres_away": b.rover.pos.distance(r.pos),
+        "met": b.met, "sign": b.sign.map(|(s, _)| format!("{s:?}")), "mood": format!("{:?}", b.mood(game.clock / tango_core::game::TIME_RATE)),
+        "rack": game.items.iter().filter(|it| b.carries(it)).map(|it| it.kind.name()).collect::<Vec<_>>(),
+    })))
+}
+
+fn tins(play: &Play) -> Value {
+    let game = &play.game;
+    (0..game.tins.len())
+        .map(|t| {
+            json!({
+                "full": game.tins[t].full,
+                "shelf": game.tin_shelved(t).map(|mast| if mast { "relay" } else { "depot" }),
+                "position": game.items[game.tins[t].item].pos.to_array(),
+            })
+        })
+        .collect()
+}
+
+fn flock(play: &Play) -> Value {
+    let r = &play.game.rover;
+    json!(play.game.flock.as_ref().map(|f| json!({
+        "met": f.met, "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
+        "centre": f.centre().to_array(), "metres_away": f.centre().distance(r.pos),
+        "sheep": f.sheep.iter().map(|s| json!({
+            "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
+            "astray": s.astray, "metres_away": s.pos.distance(r.pos),
+        })).collect::<Vec<_>>(),
+    })))
+}
+
+fn sky(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    json!({
+        "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
+        "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
+        "forced": game.weather.forced.is_some(), "lens_beads": r.glass.spots.iter().filter(|s| s.rain).count(),
+    })
+}
+
+fn ferry(play: &Play) -> Value {
+    let game = &play.game;
+    json!({
+        "across": game.ferry.across, "berth": game.ferry.berth.map(|east| if east { "east" } else { "west" }),
+        "eastbound": game.ferry.eastbound, "ramps": game.ferry.ramps, "leaves_in_min": game.ferry.leaves_in,
+        "next_sailing": tango_core::ferry::hhmm(game.ferry.next.1), "warning": game.ferry.warning(), "rover_aboard": game.on_ferry(),
+        "position": game.world.deck.as_ref().map(|d| d.centre().to_array()),
+    })
+}
+
+fn tv(play: &Play) -> Value {
+    json!((play.cam == CamMode::Tv).then(|| play.tv.as_ref()).flatten().map(|tv| json!({
+        "subject": format!("{:?}", tv.subject), "chosen_by_viewer": tv.pinned, "framing": tv.framing().map(|f| format!("{f:?}")),
+        "name": tv.now.as_ref().map(|s| s.name.clone()), "line": tv.now.as_ref().map(|s| s.line.clone()),
+        "scene": tv.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": tv.with_for,
+        "on_offer": tango_core::tv::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
+    })))
+}
+
+fn look(play: &Play) -> Value {
+    json!(play.look.map(|s| {
+        let card = tango_core::inspect::card(&play.game, s);
+        json!({"subject": format!("{s:?}"), "title": card.title, "kind": card.kind, "now": card.now, "about": card.about, "past": card.past, "earlier": card.earlier})
+    }))
+}
+
+fn signposted(play: &Play) -> Value {
+    let game = &play.game;
+    game.heard.iter().enumerate().filter(|(i, h)| **h && game.found[*i].is_none()).map(|(i, _)| game.world.places[i].name).collect()
+}
+
+fn logged(play: &Play) -> Value {
+    let game = &play.game;
+    game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| game.world.places[i].name).collect()
+}
+
+fn setup(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    json!({
+        "holes": game.setup, "line": game.setup.line(), "at_post": game.at_post(), "spanners_out": play.bench.is_some(), "fitting": game.fitting,
+        "strut_m": r.spec.strut, "belly_cm": (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0,
+        "wheelbase_cm": (r.spec.wheels[2].attach.z - r.spec.wheels[0].attach.z) * 100.0,
+    })
+}
+
+/// What the rover's body shows: dirt, scrapes and keepsakes.
+fn wear(play: &Play) -> Value {
+    let game: &Game = &play.game;
+    let wear = &game.wear;
+    json!({
+        "mud": wear.mud,
+        "scuffs": wear.scuffs.iter().map(|s| json!({"on": tango_core::wear::Wear::side(&game.rover.spec, s), "kmh": s.kmh})).collect::<Vec<_>>(),
+        "keepsakes": wear.gifts.iter().map(|g| json!({"from": game.people[g.what.who()].name, "what": g.what.name()})).collect::<Vec<_>>(),
+    })
+}
+
+fn holes(play: &Play) -> Value {
+    let game = &play.game;
+    game.holes
+        .iter()
+        .map(|h| {
+            json!({
+                "in": tango_core::walls::name(game, h.ob), "kmh": h.kmh, "by": if h.by_bot { "auklet" } else { "rover" },
+                "keeper": h.keeper.map(|k| game.people[k].name), "seen_by": h.seen_by.map(|k| game.people[k].name),
+                "known": h.known.is_some(), "looked": h.looked.is_some(), "sore": h.sore(), "brought": h.brought,
+                "state": match h.fix { tango_core::walls::Fix::Open => "open", tango_core::walls::Fix::Boards { .. } => "boards", tango_core::walls::Fix::Mended { .. } => "mended" },
+                "progress": h.progress, "at": h.foot(&game.world).to_array(),
+            })
+        })
+        .collect()
+}

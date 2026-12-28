@@ -405,6 +405,26 @@ has drops out of the story. When adding to the island, give a new thing in
 - **Headless testing.** `tango_core` needs no GPU. The real game also renders
   without a window for captures and scripted play, below.
 
+## Where a change goes in the game window
+
+`sim_preview` is built so a new feature mostly adds files of its own:
+
+- **Something drawn** is a module with a `plugin` function that adds its own
+  systems to a stage of the frame (`Input`, `Simulate`, `Show`, `Camera`,
+  `Surroundings`, `Report`). List the module in `PARTS` in `main.rs`.
+- **A key** goes in `input.rs`, and what it does is a method on `Play` in
+  `play.rs` so the playtest commands can do the same thing.
+- **A panel or instrument** is a file under `hud/`; `hud.rs` only decides
+  which ones are up.
+- **A playtest command** goes in the file for its part of the game under
+  `harness/commands/`, and anything it should report in a function in
+  `harness/report.rs`.
+- **A line across the top of the screen** for something that happened goes in
+  `notices.rs`.
+
+`cargo test -p sim_preview` presses real keys against the session and types
+real playtest commands, without a window.
+
 ## Tools without a window
 
 ```

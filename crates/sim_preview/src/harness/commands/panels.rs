@@ -1,0 +1,55 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The map, the pause and the save.
+
+use super::{Cmd, Reply};
+use crate::{Panel, Play};
+use bevy::prelude::*;
+
+pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
+    Some(match cmd.verb.as_str() {
+        "pin" if play.panel == Panel::Map => pin(play, cmd),
+        "gps" if play.panel == Panel::Map => {
+            play.gps = !play.gps;
+            Ok((format!("GPS: {}", play.gps), 0.5))
+        }
+        "minimap" => {
+            play.toggle_minimap();
+            Ok((format!("Minimap: {}", play.minimap), 0.5))
+        }
+        "close" => {
+            play.panel = Panel::None;
+            Ok(("Panel closed.".into(), 0.3))
+        }
+        "pause" => {
+            play.paused = true;
+            Ok(("Paused.".into(), 0.2))
+        }
+        "resume" => {
+            play.paused = false;
+            Ok(("Resumed.".into(), 0.2))
+        }
+        "save" => save(play),
+        _ => return None,
+    })
+}
+
+fn pin(play: &mut Play, cmd: &Cmd) -> Reply {
+    let (Some(x), Some(z)) = (cmd.number(1), cmd.number(2)) else { return Err("pin X Z".into()) };
+    if !(0.0..=tango_core::world::WORLD_W).contains(&x) || !(0.0..=tango_core::world::WORLD_D).contains(&z) {
+        return Err("Outside the chart".into());
+    }
+    play.toggle_pin(Vec2::new(x, z));
+    Ok((format!("Pin: {:?}", play.pin), 0.5))
+}
+
+fn save(play: &mut Play) -> Reply {
+    let slot = play.slot.as_mut().ok_or("No playtest save folder")?;
+    slot.save(&play.game)?;
+    if !slot.load(&mut play.game)? {
+        return Err("Playtest save disappeared".into());
+    }
+    Ok(("Saved and reloaded in place.".into(), 0.5))
+}

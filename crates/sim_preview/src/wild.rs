@@ -274,7 +274,11 @@ pub struct Cover {
     grown: HashMap<(i32, i32), Entity>,
 }
 
-pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings));
+}
+
+fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let world = &world.0;
     let key = |x: f32, z: f32| ((x / CHUNK) as i32, (z / CHUNK) as i32);
     let (plain, fine) = (ball(false), ball(true));

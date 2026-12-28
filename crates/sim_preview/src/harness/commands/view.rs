@@ -1,0 +1,208 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Cameras, Tango TV, looking closely, and the dashboard.
+
+use super::{Cmd, Reply};
+use crate::{CamMode, Play, Shot};
+use bevy::prelude::*;
+
+pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
+    Some(match cmd.verb.as_str() {
+        "look" => look(play, cmd),
+        "tv" => tv(play, cmd),
+        "glance" | "damping" | "wipe" => glance(play, cmd),
+        "cam" => cam(play, cmd),
+        "watch" => watch(play, cmd),
+        "dash" => {
+            play.dash.cycle();
+            Ok((format!("Dashboard set to {:?}.", play.dash), 0.2))
+        }
+        _ => return None,
+    })
+}
+
+/// `look` is the I key; `look off` puts the card away; `look
+/// rover|auklet|ferry|ewe|NAME|KIND|FIXTURE` looks at that one.
+fn look(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::inspect::Subject;
+    use tango_core::world::Look;
+    let arg = cmd.rest.to_lowercase();
+    let near = play.game.rover.pos;
+    let fixture = |look: Look| {
+        let obs = &play.game.world.obstacles;
+        (0..obs.len()).filter(|&k| obs[k].look == look).min_by(|&a, &b| obs[a].centre.distance(near).total_cmp(&obs[b].centre.distance(near))).map(Subject::Fixture)
+    };
+    let chosen = match arg.as_str() {
+        "" => {
+            play.look_closer();
+            play.look
+        }
+        "off" => None,
+        "rover" => Some(Subject::Rover),
+        "auklet" => Some(Subject::Bot),
+        "ferry" => Some(Subject::Ferry),
+        "ewe" => play.game.flock.as_ref().and_then(|f| f.sheep.iter().position(|s| s.bold)).map(Subject::Sheep),
+        "house" => fixture(Look::House),
+        "depot" => fixture(Look::Depot),
+        "bunker" => fixture(Look::Bunker),
+        "charger" => fixture(Look::Charger),
+        "jetty charger" => fixture(Look::JettyCharger),
+        "skiff" => fixture(Look::Skiff),
+        "relay" => fixture(Look::Relay),
+        "signpost" => fixture(Look::Signpost),
+        "timetable" => fixture(Look::Timetable),
+        "engine" => fixture(Look::Engine),
+        "hut" => fixture(Look::Hut),
+        "mast" => fixture(Look::Mast),
+        "lean-to" | "leanto" => fixture(Look::Leanto),
+        name => {
+            let items = &play.game.items;
+            let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
+            // Or the nearest thing of that kind.
+            let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
+            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, engine, hut, mast")?)
+        }
+    };
+    play.look = chosen;
+    let said = match play.look {
+        Some(s) => format!("Looking closely at {}.", tango_core::inspect::card(&play.game, s).title),
+        None => "Nothing being looked at.".into(),
+    };
+    Ok((said, 0.3))
+}
+
+/// Tango TV: `tv` switches it on, `tv off` goes back to the rover,
+/// `tv next|prev` steps a channel, `tv auto` lets the island choose,
+/// `tv NAME|auklet|flock|ferry|rover` stays with one subject.
+fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::tv::Subject;
+    let arg = cmd.word(1).map(|w| w.to_lowercase());
+    if arg.as_deref() == Some("off") {
+        if play.cam == CamMode::Tv {
+            play.toggle_tv();
+        }
+        return Ok(("Tango TV off: back with the rover.".into(), 0.5));
+    }
+    play.shot = None;
+    if play.cam != CamMode::Tv {
+        play.toggle_tv();
+    }
+    let game = &play.game;
+    let tv = play.tv.as_mut().ok_or("no set")?;
+    match arg.as_deref() {
+        None => {}
+        Some("auto") => tv.release(),
+        Some("next") => tv.step_channel(game, 1),
+        Some("prev") => tv.step_channel(game, -1),
+        Some("flock") => tv.follow(Subject::Flock),
+        Some("ferry") => tv.follow(Subject::Ferry),
+        Some("rover") => tv.follow(Subject::Rover),
+        Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => tv.follow(Subject::Bot),
+        Some(name) => {
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("tv takes off, auto, next, prev, a resident's name, auklet, flock, ferry or rover")?;
+            tv.follow(Subject::Person(i));
+        }
+    }
+    Ok(("Tango TV is on.".into(), 1.5))
+}
+
+fn glance(play: &mut Play, cmd: &Cmd) -> Reply {
+    let chase = play.cam == CamMode::Chase && cmd.verb == "glance";
+    if (!chase && play.cam != CamMode::Mount) || play.assist.is_some() {
+        return Err("use cam mount first".into());
+    }
+    if cmd.verb == "wipe" {
+        play.game.rover.glass.wipe();
+        return Ok(("Wiper started.".into(), 0.2));
+    }
+    if cmd.verb == "damping" {
+        play.cycle_mount();
+    } else if cmd.word(1) == Some("off") {
+        play.mount.release();
+        play.chase.held = false;
+    } else {
+        let motion = Vec2::new(cmd.number(1).ok_or("glance DX DY [WHEEL]")?, cmd.number(2).ok_or("missing DY")?);
+        let scroll = cmd.number(3).unwrap_or_default();
+        if !motion.is_finite() || !scroll.is_finite() {
+            return Err("invalid glance".into());
+        }
+        if chase {
+            play.chase.adjust(true, motion, scroll);
+        } else {
+            play.mount.look(motion, scroll);
+        }
+    }
+    Ok(("Adjusted camera.".into(), 0.5))
+}
+
+fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
+    play.mount.release();
+    play.cam = match cmd.word(1) {
+        Some("chase") => CamMode::Chase,
+        Some("mount") => CamMode::Mount,
+        Some("free") => CamMode::Free,
+        _ => return Err("cam takes chase, mount or free".into()),
+    };
+    play.assist = None;
+    Ok((format!("Camera: {:?}.", play.cam), 0.5))
+}
+
+/// A tool: stand a camera in front of somebody, a little to one side.
+fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).unwrap_or_default();
+    if name == "off" {
+        play.shot = None;
+        return Ok(("Back to the rover's camera.".into(), 0.3));
+    }
+    let (dist, round) = (cmd.number(2).unwrap_or(4.0), cmd.number(3).unwrap_or(35.0).to_radians());
+    if name == "hole" {
+        // The newest hole in a wall, from in front and a little to one side.
+        let hole = *play.game.holes.iter().max_by(|a, b| a.t.total_cmp(&b.t)).ok_or("no wall has a hole in it")?;
+        let ob = &play.game.world.obstacles[hole.ob];
+        let sill = hole.sill(ob);
+        let eye = sill + Quat::from_rotation_y(-round) * hole.facing(ob).0 * dist + Vec3::Y * (0.5 + 0.22 * dist);
+        play.shot = Some(Shot { eye, target: sill + Vec3::Y * 0.5, fov: 0.85 });
+        return Ok(("Watching the hole in the wall.".into(), 0.5));
+    }
+    if name.eq_ignore_ascii_case(tango_core::bot::NAME) {
+        let r = &play.game.bot.as_ref().ok_or("no such machine here")?.rover;
+        let eye = r.pos + Quat::from_rotation_y(-round) * r.forward() * dist + Vec3::Y * (0.25 + 0.3 * dist);
+        play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
+        return Ok(("Watching the depot's cooler from the front.".into(), 0.5));
+    }
+    if name == "ferry" {
+        // From off its beam, high enough to see the deck.
+        let deck = play.game.world.deck.as_ref().ok_or("no ferry here")?;
+        let (c, axis) = (deck.centre(), deck.axis());
+        let out = Quat::from_rotation_y(-round) * Vec3::new(-axis.y, 0.0, axis.x);
+        let dist = cmd.number(2).unwrap_or(22.0);
+        let eye = Vec3::new(c.x, deck.height, c.y) + out * dist + Vec3::Y * (2.0 + 0.3 * dist);
+        play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
+        return Ok(("Watching the ferry from off its beam.".into(), 0.5));
+    }
+    if name == "flock" || name == "ewe" {
+        // The whole flock from a little above, or the dark ewe from close by.
+        let flock = play.game.flock.as_ref().ok_or("no sheep here")?;
+        let (target, dist) = match flock.sheep.iter().find(|s| s.bold).filter(|_| name == "ewe") {
+            Some(s) => (s.pos + Vec3::Y * 0.5, cmd.number(2).unwrap_or(3.5)),
+            None => (flock.centre() + Vec3::Y * 0.5, cmd.number(2).unwrap_or(26.0)),
+        };
+        let out = Quat::from_rotation_y(-round) * Vec3::Z;
+        play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.6 + 0.28 * dist), target, fov: 0.85 });
+        return Ok(("Watching the sheep.".into(), 0.5));
+    }
+    if name == "rover" {
+        // From in front of its nose, as somebody it has driven up to would see it.
+        let r = &play.game.rover;
+        let eye = r.pos + Quat::from_rotation_y(-round) * r.forward() * dist + Vec3::Y * (0.25 + 0.3 * dist);
+        play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
+        return Ok(("Watching the rover from the front.".into(), 0.5));
+    }
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, or off")?;
+    let out = Quat::from_rotation_y(-round) * p.forward();
+    let eye = p.pos + out * dist + Vec3::Y * (p.build.height * 0.7);
+    play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });
+    Ok((format!("Watching {}.", p.name), 0.5))
+}

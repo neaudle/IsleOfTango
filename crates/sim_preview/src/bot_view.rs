@@ -46,7 +46,11 @@ fn glyph(play: &crate::Play) -> Option<Glyph> {
     game.bot.as_ref().map(|bot| bot.glyph(game.clock / tango_core::game::TIME_RATE, &game.rover, &game.people))
 }
 
-pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let Some(bot) = &play.game.bot else {
         return;
     };

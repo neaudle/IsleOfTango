@@ -25,7 +25,15 @@ pub fn srgb(hex: u32) -> Color {
 }
 
 
-pub fn setup(
+pub fn plugin(app: &mut App) {
+    use crate::Stage;
+    app.add_systems(Startup, setup)
+        .add_systems(Update, (cargo, tins, works, engine, lamp).in_set(Stage::Show))
+        // The light takes its colour from the sky the camera has just been shown.
+        .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
+}
+
+fn setup(
     mut commands: Commands,
     world: Res<crate::Island>,
     play: Res<crate::Play>,

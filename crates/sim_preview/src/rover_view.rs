@@ -105,7 +105,11 @@ pub struct ArmWrist;
 #[derive(Component)]
 pub struct ArmFinger(f32);
 
-pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights).in_set(crate::Stage::Show));
+}
+
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
     let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
     let teal_worn = paint(&mut materials, 0x3f9a92, 0.8, 0.0);

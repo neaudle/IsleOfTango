@@ -107,7 +107,11 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
 #[derive(Resource)]
 pub struct Soil(pub Handle<StandardMaterial>);
 
-pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings));
+}
+
+fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let (ask, asked) = channel::<(usize, Vec2)>();
     let (send, done) = channel::<RingData>();
     let shared: Arc<World> = world.0.clone();

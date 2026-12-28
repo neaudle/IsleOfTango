@@ -1,0 +1,69 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What `--help` prints.
+
+pub const HELP: &str = "Isle of Tango: drive a small rover around a living island.
+
+usage: sim_preview [SEED] [FLAGS...]
+
+Driving:
+  W / S or Up / Down     throttle forward / brake and reverse
+  A / D or Left / Right  steer
+  Space                  handbrake
+  H                      switch headlights until dawn or dusk
+  O                      cycle dash: drive / trail / quiet
+  B                      switch tyre pressure (road / soft ground)
+  E / G                  click the dial under the screen on the nose: eyes, hello,
+                         thanks, \"?\" (whose is this thing I am carrying?)
+  I                      look closely at whatever is in the middle of the view (or under
+                         the assist pointer): what it is, how it stands, what has happened
+                         to it. Again for the next nearest thing; Escape puts the card away
+  T (hold)               lever the rover back onto its wheels
+  Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
+  Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)
+
+The arm:
+  Q                      toggle pointer assist / manual crane
+  Mouse                  swing the arm left and right, raise and lower it
+  R / F                  run the boom out / draw it in
+  Z / X                  turn the claw left / right
+  Left click             close the claw on whatever it is around
+  Right click            open the claw
+
+Looking:
+  V                      chase camera / mounted camera
+  J                      mounted damping: soft / steady / rigid
+  K                      wipe the mounted camera
+  C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
+                         hold right mouse to look)
+  N                      Tango TV: a live camera on whatever the islanders are up to
+                         (A / D pick somebody, W let the island choose, Tab faster,
+                         N or V back to the rover, C fly on from there)
+  Alt (hold) + mouse     look around the rover; mouse wheel zooms
+  M                      map (pin, GPS) / Shift+M minimap
+  L                      logbook of places found
+  P                      pause; Escape closes a panel or opens the menu
+  F6 / F9                save / load
+
+Flags:
+  -h, --help                 print this help and exit
+  --new                      start afresh instead of continuing the save
+  --minute M                 start at island minute M (default 5060: day 3, 12:20)
+  --at X Z [HEADING]         start with the rover at X,Z facing HEADING degrees
+  --window-size W H          window or capture size (default 1440 900)
+
+Capture (render one or more PNGs under target/ without a window, then exit):
+  --windowless-capture SHA   required last; SHA is echoed in the report
+  --capture-harbor           the game as it opens, rover in the depot yard (target/harbor.png)
+  --capture-town X Z SPAN    look down at X,Z from the south, SPAN metres across (target/town.png)
+  --capture-pose EX EY EZ at TX TY TZ FOV
+                             camera at E looking at T (target/pose.png)
+  --capture-views JSON       several of the above: [[x,z,span], null, ...] where null is
+                             the harbor view (target/view-N.png)
+
+Playtest (drive the real game from files in a mailbox folder):
+  --isolated-playtester-v1 MAILBOX SHA [--windowless]
+                             see HOWTORUN.md for the request format
+";

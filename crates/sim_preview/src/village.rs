@@ -699,9 +699,13 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     true
 }
 
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, (lights, breeze).in_set(crate::Stage::Surroundings));
+}
+
 /// Lamps come on at dusk. A window is lit while whoever lives there is
 /// indoors, until they go to bed.
-pub fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>, mut windows: Local<Vec<bool>>) {
+fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>, mut windows: Local<Vec<bool>>) {
     let minute = play.game.minute_of_day();
     // Fog and heavy rain bring them on in the daytime too.
     let dark = sun_height(minute) - play.game.sky.gloom() < DUSK;

@@ -73,7 +73,11 @@ pub struct Grit {
     palette: Vec<(Surface, Handle<StandardMaterial>)>,
 }
 
-pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.init_resource::<Spray>().add_systems(Startup, setup).add_systems(Update, draw.in_set(crate::Stage::Show));
+}
+
+fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let colours = [
         (Surface::Mud, 0x493125), (Surface::Grass, 0x788344),
         (Surface::Gravel, 0x867765), (Surface::Dirt, 0x74462d),

@@ -32,7 +32,11 @@ const CREAM: u32 = 0xe9e4d6;
 const OXIDE: u32 = 0x8a3b2e;
 const PLATE: u32 = 0x565b5e;
 
-pub fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn plugin(app: &mut App) {
+    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
+}
+
+fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let Some(deck) = &world.0.deck else {
         return;
     };

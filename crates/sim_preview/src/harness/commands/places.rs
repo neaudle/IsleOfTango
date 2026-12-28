@@ -1,0 +1,30 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A resident's name or a place's sets the rover down there. Asked last.
+
+use super::{Cmd, Reply};
+use crate::Play;
+use bevy::prelude::*;
+
+pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
+    let text = cmd.text.trim();
+    if let Some(p) = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(text)) {
+        if !p.outdoors() {
+            return Some(Err(format!("{} is indoors.", p.name)));
+        }
+        // Three metres off, to the side they are not facing, nose towards them.
+        let off = Vec2::new(-p.forward().z, p.forward().x) * 2.2 - Vec2::new(p.forward().x, p.forward().z) * 2.0;
+        let (at, name) = (p.at() + off, p.name);
+        play.driver = None;
+        play.game.place_rover(at, tango_core::people::heading_to(-off));
+        return Some(Ok((format!("Rover set down near {name}."), 1.0)));
+    }
+    let i = play.game.world.place_named(cmd.text)?;
+    let pos = play.game.world.places[i].pos;
+    let heading = play.game.rover.heading();
+    play.driver = None;
+    play.game.place_rover(pos, heading);
+    Some(Ok((format!("Rover set down at {}.", play.game.world.places[i].name), 1.0)))
+}

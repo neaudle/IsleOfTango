@@ -1,0 +1,349 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The player's hands: which key and which mouse movement does what.
+
+use crate::camera::Rig;
+use crate::{CamMode, Panel, Play, harness};
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::prelude::*;
+use tango_core::rover::Controls;
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, hands.in_set(crate::Stage::Input));
+}
+
+/// The player's hands on the keyboard and mouse.
+pub fn hands(
+    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
+    mut cursor: Option<Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    time: Res<Time>,
+    target: Res<harness::Target>,
+    mut play: ResMut<Play>,
+    mut rig: ResMut<Rig>,
+) {
+    if target.windowless {
+        return;
+    }
+    let dt = time.delta_secs();
+    let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
+    let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
+    if keys.just_pressed(KeyCode::Escape) {
+        if play.bench.is_some() && play.panel == Panel::None {
+            play.bench = None;
+        } else if play.look.is_some() && play.panel == Panel::None {
+            // Put the card away first.
+            play.look = None;
+        } else {
+            play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
+            play.paused = play.panel == Panel::Menu;
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyI) && play.panel == Panel::None {
+        play.look_closer();
+    }
+    if keys.just_pressed(KeyCode::KeyP) {
+        play.paused = !play.paused;
+    }
+    if keys.just_pressed(KeyCode::KeyM) {
+        if down(KeyCode::ShiftLeft, KeyCode::ShiftRight) {
+            play.toggle_minimap();
+        } else {
+            play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
+        }
+    }
+    if keys.just_pressed(KeyCode::KeyL) {
+        play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
+    }
+    if keys.just_pressed(KeyCode::KeyV) {
+        play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+    }
+    if keys.just_pressed(KeyCode::KeyN) {
+        play.toggle_tv();
+    }
+    if play.cam == CamMode::Tv {
+        let working = play.panel == Panel::None && !play.paused;
+        if let Some(cursor) = &mut cursor {
+            let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
+            if cursor.grab_mode != grab {
+                cursor.grab_mode = grab;
+                cursor.visible = !working;
+            }
+        }
+        play.held = Controls::default();
+        play.recover_hold = 0.0;
+        play.rate = 1;
+        if working {
+            // V goes straight back to the rover; C flies on from where the set was looking.
+            if keys.just_pressed(KeyCode::KeyV) {
+                play.cam = CamMode::Chase;
+            } else if keys.just_pressed(KeyCode::KeyC) {
+                play.cam = CamMode::Free;
+            }
+            let play = &mut *play;
+            if let Some(tv) = &mut play.tv {
+                if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
+                    tv.step_channel(&play.game, 1);
+                }
+                if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
+                    tv.step_channel(&play.game, -1);
+                }
+                if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+                    tv.release();
+                }
+            }
+            // Nobody is driving: the island can be let run on.
+            if keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() {
+                play.rate = 10;
+            }
+        }
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyC) {
+        play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { CamMode::Free };
+        if play.cam == CamMode::Free {
+            let back = Quat::from_rotation_y(-rig.yaw) * Vec3::new(0.0, 1.2, 3.5);
+            rig.free_eye = play.game.rover.pos + back;
+            rig.free_yaw = rig.yaw;
+            rig.free_pitch = -0.25;
+        }
+    }
+    if keys.just_pressed(KeyCode::F6) {
+        play.save();
+    }
+    if keys.just_pressed(KeyCode::F9) {
+        play.load(false);
+    }
+    if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
+        play.assist = None;
+    } else if keys.just_pressed(KeyCode::KeyQ) && play.panel == Panel::None && !play.paused {
+        play.toggle_assist();
+    }
+    // The mouse belongs to the arm while driving, and to the pointer
+    // whenever a panel is open.
+    let working = play.panel == Panel::None && !play.paused;
+    if let Some(cursor) = &mut cursor {
+        let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
+        if cursor.grab_mode != grab {
+            cursor.grab_mode = grab;
+            cursor.visible = !working;
+        }
+    }
+    let free = play.cam == CamMode::Free;
+    let looking = if free { mouse.pressed(MouseButton::Right) || working } else { keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) };
+    let mounted = play.cam == CamMode::Mount && play.assist.is_none();
+    if mounted && working && keys.just_pressed(KeyCode::KeyK) {
+        play.game.rover.glass.wipe();
+    }
+    if mounted && working && keys.just_pressed(KeyCode::KeyJ) {
+        play.cycle_mount();
+    }
+    if !mounted || !working || !looking {
+        play.mount.release();
+    }
+    if play.cam == CamMode::Free {
+        if looking {
+            rig.free_yaw += motion.delta.x * 0.004;
+            rig.free_pitch = (rig.free_pitch - motion.delta.y * 0.004).clamp(-1.5, 1.5);
+        }
+        let speed = if keys.pressed(KeyCode::ShiftLeft) { 60.0 } else { 8.0 };
+        let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
+        let step = turn * Vec3::new(axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)), 0.0, -axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)))
+            + Vec3::Y * axis(keys.pressed(KeyCode::Space), keys.pressed(KeyCode::ControlLeft));
+        rig.free_eye += step * speed * dt;
+        play.held = Controls::default();
+        return;
+    }
+    if working && keys.just_pressed(KeyCode::KeyU) {
+        play.toggle_bench();
+    }
+    // Spanners out: the driving keys choose a setting and move it a hole.
+    if let Some(row) = play.bench.filter(|_| working) {
+        let n = tango_core::setup::Dial::ALL.len();
+        if keys.just_pressed(KeyCode::KeyS) || keys.just_pressed(KeyCode::ArrowDown) {
+            play.bench = Some((row + 1) % n);
+        }
+        if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+            play.bench = Some((row + n - 1) % n);
+        }
+        if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
+            play.bench_turn(1);
+        }
+        if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
+            play.bench_turn(-1);
+        }
+        if play.assist.is_none() && !mounted {
+            play.chase.adjust(looking, motion.delta, scroll.delta.y);
+        }
+        play.held = Controls::default();
+        play.rate = 1;
+        play.recover_hold = 0.0;
+        return;
+    }
+    if working && keys.just_pressed(KeyCode::KeyO) {
+        play.dash.cycle();
+    }
+    if working && keys.just_pressed(KeyCode::KeyH) {
+        play.game.toggle_lights();
+    }
+    if working && keys.just_pressed(KeyCode::KeyY) {
+        play.game.rover.drive.cycle();
+    }
+    if working && keys.just_pressed(KeyCode::KeyB) {
+        play.game.rover.tyres.toggle();
+    }
+    // The dial under the screen on the nose: one click each way.
+    if working && keys.just_pressed(KeyCode::KeyE) {
+        play.game.face.turn(1);
+    }
+    if working && keys.just_pressed(KeyCode::KeyG) {
+        play.game.face.turn(-1);
+    }
+    if let Some(a) = &mut play.assist {
+        if !working || looking {
+            a.active = false;
+            if working {
+                a.orbit += motion.delta * Vec2::new(0.005, 0.004);
+                a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
+            }
+        } else if motion.delta != Vec2::ZERO && let Some(window) = window {
+            let size = window.physical_size().as_vec2().max(Vec2::ONE);
+            let bounds = size * 0.48 / size.y;
+            a.cursor = (a.cursor + motion.delta / size.y).clamp(-bounds, bounds);
+            a.active = true;
+        }
+    } else if mounted {
+        if working && looking {
+            play.mount.look(motion.delta, scroll.delta.y);
+        }
+    } else {
+        play.chase.adjust(working && looking, motion.delta, if working { scroll.delta.y } else { 0.0 });
+    }
+    play.held = Controls {
+        throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
+        steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
+        handbrake: keys.pressed(KeyCode::Space),
+        right: keys.pressed(KeyCode::KeyT),
+        wrist: axis(keys.pressed(KeyCode::KeyX), keys.pressed(KeyCode::KeyZ)),
+        reach: if play.assist.is_some() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
+    };
+    if working {
+        if !looking && play.assist.is_none() {
+            play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
+        }
+        if mouse.just_pressed(MouseButton::Left) {
+            play.claw(true);
+        }
+        if mouse.just_pressed(MouseButton::Right) {
+            play.claw(false);
+        }
+    }
+    // Parked with nothing to do but wait: let the island get on with it.
+    play.rate = if working && keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
+    // Recovery is a deliberate, held request.
+    if keys.pressed(KeyCode::Backspace) && !play.paused {
+        play.recover_hold += dt;
+        if play.recover_hold > 1.5 {
+            play.recover_hold = 0.0;
+            play.game.recover();
+        }
+    } else {
+        play.recover_hold = 0.0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The game at a desk with a keyboard and no window.
+    fn desk() -> App {
+        let play = Play::fresh(42);
+        let rig = Rig::behind(&play.game.rover);
+        let mut app = App::new();
+        app.insert_resource(play)
+            .insert_resource(rig)
+            .insert_resource(harness::Target { windowless: false, size: (1440, 900) })
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<AccumulatedMouseScroll>()
+            .init_resource::<Time>()
+            .add_systems(Update, hands);
+        app
+    }
+
+    /// One frame with these keys newly down, then a frame with them let go.
+    fn tap(app: &mut App, keys: &[KeyCode]) {
+        hold(app, keys);
+        let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        board.clear();
+        board.release_all();
+        board.clear();
+    }
+
+    fn hold(app: &mut App, keys: &[KeyCode]) {
+        let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        board.clear();
+        for key in keys {
+            board.press(*key);
+        }
+        app.update();
+    }
+
+    fn play(app: &App) -> &Play {
+        app.world().resource::<Play>()
+    }
+
+    #[test]
+    fn held_keys_are_the_rover_s_controls_until_let_go() {
+        let mut app = desk();
+        hold(&mut app, &[KeyCode::KeyW, KeyCode::KeyD, KeyCode::Space]);
+        let held = play(&app).held;
+        assert_eq!((held.throttle, held.steer, held.handbrake), (1.0, 1.0, true));
+        tap(&mut app, &[]);
+        app.update();
+        let held = play(&app).held;
+        assert_eq!((held.throttle, held.steer, held.handbrake), (0.0, 0.0, false));
+    }
+
+    #[test]
+    fn tango_tv_takes_the_hands_off_the_rover_and_gives_them_back() {
+        let mut app = desk();
+        tap(&mut app, &[KeyCode::KeyN]);
+        assert_eq!(play(&app).cam, CamMode::Tv);
+        // The driving keys choose who to watch instead.
+        hold(&mut app, &[KeyCode::KeyD]);
+        assert_eq!(play(&app).held.steer, 0.0);
+        assert!(play(&app).tv.as_ref().is_some_and(|tv| tv.pinned));
+        tap(&mut app, &[KeyCode::KeyV]);
+        assert_eq!(play(&app).cam, CamMode::Chase);
+        hold(&mut app, &[KeyCode::KeyD]);
+        assert_eq!(play(&app).held.steer, 1.0);
+    }
+
+    #[test]
+    fn escape_puts_things_away_before_it_opens_the_menu() {
+        let mut app = desk();
+        // The game opens beside the depot's charging post; let the rover settle there.
+        for _ in 0..120 {
+            app.world_mut().resource_mut::<Play>().game.tick(&Controls::default(), 1.0 / 60.0);
+        }
+        tap(&mut app, &[KeyCode::KeyU]);
+        assert_eq!(play(&app).bench, Some(0));
+        tap(&mut app, &[KeyCode::KeyS]);
+        assert_eq!(play(&app).bench, Some(1));
+        assert_eq!(play(&app).held.throttle, 0.0);
+        tap(&mut app, &[KeyCode::Escape]);
+        assert_eq!((play(&app).bench, play(&app).panel, play(&app).paused), (None, Panel::None, false));
+        tap(&mut app, &[KeyCode::Escape]);
+        assert_eq!((play(&app).panel, play(&app).paused), (Panel::Menu, true));
+        tap(&mut app, &[KeyCode::Escape]);
+        assert_eq!((play(&app).panel, play(&app).paused), (Panel::None, false));
+    }
+}
