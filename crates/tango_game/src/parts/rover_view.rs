@@ -454,8 +454,8 @@ pub fn sync(
             t.translation.x = finger.0 * (a.gap * 0.5 + 0.006);
         }
     }
-    body.translation = rover.pos;
-    body.rotation = rover.rot;
+    // Drawn where it is this frame, which is seldom where a step left it.
+    (body.translation, body.rotation) = play.game.shown_rover();
     // The running gear is wherever the spanners last left it.
     for (view, mut t) in &mut struts {
         let spec = &rover.spec;

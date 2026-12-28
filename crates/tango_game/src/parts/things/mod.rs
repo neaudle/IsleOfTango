@@ -90,8 +90,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
     for (view, mut t, mut visibility) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
-            t.translation = item.pos;
-            t.rotation = item.rot;
+            // Something held or lying still only moves if the ferry under it does.
+            (t.translation, t.rotation) = if item.carried || item.asleep {
+                (play.game.shown(item.pos, Vec3::ZERO), item.rot)
+            } else {
+                play.game.shown_pose(item.pos, item.rot, item.vel, item.ang)
+            };
             visibility.set_if_neq(if play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }

@@ -444,7 +444,7 @@ pub fn sync(
             continue;
         }
         puppet.clock += dt;
-        root.translation = p.pos;
+        root.translation = play.game.shown(p.pos, Vec3::ZERO);
         root.rotation = Quat::from_rotation_y(-p.heading);
         let to_local = Quat::from_rotation_y(p.heading);
         // The head turns to what they are watching, as far as a neck goes;

@@ -212,8 +212,7 @@ pub fn sync(
     };
     let rover = &bot.rover;
     for mut t in &mut body {
-        t.translation = rover.pos;
-        t.rotation = rover.rot;
+        (t.translation, t.rotation) = game.shown_pose(rover.pos, rover.rot, rover.vel, rover.ang);
     }
     for (view, mut t) in &mut wheels {
         let w = &rover.wheels[view.0];

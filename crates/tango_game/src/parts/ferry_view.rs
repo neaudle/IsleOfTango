@@ -128,7 +128,7 @@ pub fn sync(
         return;
     };
     let ferry = play.game.ferry;
-    let (c, axis) = (deck.centre(), deck.axis());
+    let (c, axis) = (deck.centre() + ferry.velocity(deck) * play.game.lead(), deck.axis());
     // A slow lift and settle under way, small enough that the wheels do not mind.
     let swell = ferry.way * 0.03 * ((play.game.clock / 30.0 * 1.3) as f32).sin();
     for mut t in &mut hull {
