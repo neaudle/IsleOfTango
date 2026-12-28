@@ -325,14 +325,9 @@ impl Sim {
             fetch,
             clinic_nurse: Self::clinic_nurse(&s.data),
             angle_venue: angling::venue(s.seed, &s.data),
-            rod_hand: None,
-            range_hand: None,
-            cup_hand: None,
             cups_venue: s.data.rooms.iter().position(|r| {
                 r.key == cups::VENUE && !r.private && r.rule() == Entry::Public
             }),
-            stove_hand: None,
-            stove_wait: None,
             service_line: transport::Line::new(&s.data),
             field_venue: field_game::venue(&s.data),
             tug_venue: tug::venue(&s.data),

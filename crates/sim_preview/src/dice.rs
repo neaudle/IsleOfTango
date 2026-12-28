@@ -1,27 +1,18 @@
-//! The dice cups as the observer sees and plays them (`sim_core::cups`).
+//! The dice cups as someone watching sees them (`sim_core::cups`).
 //!
 //! [`section`] is the card on a seated resident's panel: the table, the
-//! dice under that resident's own cup, the bids of the round, and, with the
-//! cup in the observer's hand, the choice between a raise and a call.
-//! [`Pick`] is the bid being put together, kept apart from the drawing so it
-//! can be tested without a window. [`caption`] is the line over the table in
-//! the world.
+//! dice under that resident's own cup and the bids of the round.
+//! [`caption`] is the line over the table in the world.
 
-use crate::console::Keys as _;
 use bevy_egui::egui;
 use sim_core::{
     Content,
-    cups::{Bid, CupsGame, CupsLog, DICE, Move, Phase, Read, at_least, bid_words, holds, legal},
+    cups::{CupsGame, CupsLog, DICE, Phase, bid_words},
 };
 
-use crate::{
-    Feed,
-    bridge::{Cmd, CupsCmd},
-};
+use crate::Feed;
 
-const GOOD: egui::Color32 = crate::theme::GLASS;
 const WARN: egui::Color32 = crate::theme::LAMP;
-const BAD: egui::Color32 = crate::theme::TROUBLE;
 const BONE: egui::Color32 = egui::Color32::from_rgb(238, 232, 214);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 32, 38);
 const CUP: egui::Color32 = egui::Color32::from_rgb(92, 62, 44);
@@ -32,69 +23,6 @@ fn first(name: &str) -> &str {
 
 fn clock(at: u64) -> String {
     format!("{:02}:{:02}", at % 1440 / 60, at % 60)
-}
-
-fn capital(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map_or_else(String::new, |f| f.to_uppercase().collect::<String>() + c.as_str())
-}
-
-/// A chance in plain words.
-pub fn odds_words(p: f32) -> &'static str {
-    match p {
-        p if p >= 0.97 => "certain",
-        p if p >= 0.8 => "very likely",
-        p if p >= 0.6 => "likely",
-        p if p >= 0.45 => "about even",
-        p if p >= 0.3 => "about one in three",
-        p if p >= 0.17 => "about one in five",
-        p if p >= 0.05 => "a long shot",
-        p if p > 0. => "next to impossible",
-        _ => "impossible",
-    }
-}
-
-/// The bid the observer is putting together.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pick {
-    /// The turn it was started for: the round and how many bids were in.
-    turn: (usize, u32, usize),
-    pub count: u8,
-    pub face: u8,
-}
-
-impl Pick {
-    /// The smallest raise that leans on the dice in hand: the face they
-    /// hold most of, at the lowest count that is still a raise.
-    pub fn start(who: usize, round: u32, prev: Option<Bid>, bids: usize, mine: &[u8], total: u8) -> Self {
-        let face = (1..=6u8)
-            .max_by_key(|&f| (holds(mine, f), f))
-            .unwrap_or(1);
-        let count = match prev {
-            None => holds(mine, face).max(1),
-            Some(b) if face > b.face => b.count,
-            Some(b) => b.count + 1,
-        };
-        let mut pick = Pick { turn: (who, round, bids), count: count.min(total.max(1)), face };
-        if !legal(prev, pick.count, pick.face, total) {
-            // Only a higher face is left at this count.
-            if let Some(face) = (1..=6u8).find(|&f| legal(prev, pick.count, f, total)) {
-                pick.face = face;
-            }
-        }
-        pick
-    }
-
-    /// One die more or fewer, kept within what is on the table.
-    pub fn step(&mut self, by: i8, total: u8) {
-        self.count = (i16::from(self.count) + i16::from(by)).clamp(1, i16::from(total.max(1))) as u8;
-    }
-
-    /// The chance this bid is really there, by the dice in hand alone.
-    pub fn odds(&self, mine: &[u8], total: u8) -> f32 {
-        let unknown = u32::from(total).saturating_sub(mine.len() as u32);
-        at_least(unknown, i32::from(self.count) - i32::from(holds(mine, self.face))) as f32
-    }
 }
 
 /// One die, or the back of one nobody may see.
@@ -230,111 +158,6 @@ fn reveal_line(data: &Content, g: &CupsGame) -> Option<String> {
     ))
 }
 
-/// What the resident makes of the bid they have to answer.
-fn read_lines(data: &Content, n: &str, read: &Read, bid: Bid) -> Vec<(String, egui::Color32)> {
-    let who = first(data.people[read.bidder].name.as_str());
-    let body = data.bodies[data.people[read.bidder].body].key.as_str();
-    let words = bid_words(bid.count, bid.face);
-    let mut lines = vec![(
-        format!(
-            "{who} says {words}. From the dice under {n}'s cup alone, that is {}.",
-            odds_words(read.odds)
-        ),
-        egui::Color32::from_gray(225),
-    )];
-    match read.tell {
-        Some(true) => lines.push((
-            format!(
-                "{who}'s {}. {n} has seen that before: {who} is not holding a single {}.",
-                sim_core::cups::tell_words(body),
-                bid_words(1, bid.face).trim_start_matches("one ")
-            ),
-            WARN,
-        )),
-        Some(false) => lines.push((
-            format!("{who} looks easy about it. {n} would say {who} is holding at least one."),
-            GOOD,
-        )),
-        None => {}
-    }
-    if read.doubted {
-        lines.push((format!("{who} has been caught lying at this table more often than not."), WARN));
-    }
-    lines
-}
-
-/// The observer's move: a call, or a raise put together die by die.
-fn play(ui: &mut egui::Ui, feed: &Feed, i: usize, g: &CupsGame, mine: &[u8]) {
-    let (d, v) = (&feed.data, &feed.view.cups);
-    let n = first(d.people[i].name.as_str());
-    let total = g.total();
-    let prev = g.bid();
-    let id = egui::Id::new("cups-pick");
-    let kept: Option<Pick> = ui.data(|data| data.get_temp(id));
-    let turn = (i, g.round, g.bids.len());
-    let mut pick = match kept {
-        Some(pick) if pick.turn == turn => pick,
-        _ => Pick::start(i, g.round, prev, g.bids.len(), mine, total),
-    };
-    if let Some(b) = prev {
-        if let Some(read) = &v.read {
-            for (line, colour) in read_lines(d, n, read, b) {
-                ui.colored_label(colour, line);
-            }
-        }
-        let bidder = first(d.people[g.seats[b.by].who].name.as_str());
-        if ui
-            .button(format!("Call {bidder} a liar"))
-            .on_hover_text(
-                "Every cup is lifted. If the bid is not there, they lose a die; if it is, you do",
-            )
-            .clicked()
-        {
-            let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Play(i, Move::Call)));
-        }
-        ui.weak("Or raise: more dice, or as many of a higher face.");
-    } else {
-        ui.label(format!("{n} opens the round. Say how many of one face are under all the cups together."));
-    }
-    ui.horizontal(|ui| {
-        if ui.key("−").clicked() {
-            pick.step(-1, total);
-        }
-        ui.label(egui::RichText::new(pick.count.to_string()).size(18.).strong());
-        if ui.key("+").clicked() {
-            pick.step(1, total);
-        }
-        ui.label("of");
-        ui.spacing_mut().item_spacing.x = 3.;
-        for face in 1..=6u8 {
-            if die(ui, Some(face), 24., pick.face == face).clicked() {
-                pick.face = face;
-            }
-        }
-    });
-    let ok = legal(prev, pick.count, pick.face, total);
-    let words = bid_words(pick.count, pick.face);
-    let held = holds(mine, pick.face);
-    ui.weak(format!(
-        "{n} holds {} of them. With {} dice out of sight, {words} is {}.",
-        match held {
-            0 => "none".to_string(),
-            k => k.to_string(),
-        },
-        total.saturating_sub(mine.len() as u8),
-        odds_words(pick.odds(mine, total))
-    ));
-    if ui.add_enabled(ok, crate::console::Key::new(format!("Bid {words}"))).clicked() {
-        let _ = feed
-            .input
-            .try_send(Cmd::Cups(CupsCmd::Play(i, Move::Bid(pick.count, pick.face))));
-    }
-    if !ok {
-        ui.colored_label(BAD, "That does not raise the last bid.");
-    }
-    ui.data_mut(|data| data.insert_temp(id, pick));
-}
-
 /// The dice cups card on a resident's panel.
 pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
     let (d, f) = (&feed.data, &feed.view);
@@ -355,7 +178,6 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
         return;
     };
     ui.strong("At the dice cups");
-    let held = v.hand == Some(i);
     let mine = &g.seats[seat].dice;
     let name = |k: usize| first(d.people[g.seats[k].who].name.as_str());
     match g.phase {
@@ -406,77 +228,9 @@ pub fn section(ui: &mut egui::Ui, feed: &Feed, i: usize) {
             }
         }
     }
-    let waiting = held && v.waiting && g.seats[g.turn].who == i && g.phase == Phase::Bidding;
-    if waiting {
-        ui.colored_label(WARN, format!("You have {n}'s cup, and it is {n}'s turn."));
-        play(ui, feed, i, g, mine);
-    } else if held {
-        ui.colored_label(WARN, format!("You have {n}'s cup."));
-        if g.phase == Phase::Bidding && !mine.is_empty() {
-            ui.label("The clock stops by itself when the bidding comes round.");
-        }
-        if v.skipping {
-            ui.weak(format!("Running on to {n}'s turn..."));
-        } else if !mine.is_empty() && ui.key(format!("Skip to {n}'s turn")).clicked() {
-            let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Skip));
-        }
-    }
-    if held {
-        if ui.key(format!("Give the cup back to {n}")).clicked() {
-            let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Drop));
-        }
-    } else if !mine.is_empty() || g.phase != Phase::Bidding {
-        if ui.key(format!("Take {n}'s cup")).clicked() {
-            let _ = feed.input.try_send(Cmd::Cups(CupsCmd::Take(i)));
-        }
-        ui.weak(format!(
-            "You bid and call for {n}. You see what {n} sees: their own dice, the odds, and whatever they catch in a face they know. The dice lost and the game won are theirs. Give the cup back whenever you like."
-        ));
-    }
     ui.weak(format!("{n} is {}.", sim_core::cups::nerve_words(v.nerve)));
     if let Some(line) = log_line(n, &v.log) {
         ui.weak(line);
     }
-    if let Some((who, why)) = &v.note
-        && *who == i
-    {
-        ui.colored_label(WARN, capital(why));
-    }
     ui.separator();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The bid offered first is always one that may be made, leans on the
-    /// dice in hand, and the stepper never leaves the table.
-    #[test]
-    fn the_first_pick_is_a_raise() {
-        let hands: [&[u8]; 4] = [&[2, 2, 5], &[6], &[1, 3, 4], &[6, 6, 6]];
-        for mine in hands {
-            for total in [mine.len() as u8 + 1, 6, 12] {
-                let open = Pick::start(0, 1, None, 0, mine, total);
-                assert!(legal(None, open.count, open.face, total), "{open:?}");
-                assert!(holds(mine, open.face) > 0);
-                for count in 1..total {
-                    for face in 1..=6 {
-                        let b = Bid::new(count, face, 1);
-                        let pick = Pick::start(0, 1, Some(b), 1, mine, total);
-                        assert!(legal(Some(b), pick.count, pick.face, total), "{b:?} {pick:?}");
-                    }
-                }
-                let mut pick = open;
-                pick.step(-9, total);
-                assert_eq!(pick.count, 1);
-                pick.step(100, total);
-                assert_eq!(pick.count, total);
-            }
-        }
-        let pick = Pick::start(0, 1, None, 0, &[2, 2, 5], 6);
-        assert_eq!((pick.count, pick.face), (2, 2));
-        assert!((pick.odds(&[2, 2, 5], 6) - 1.).abs() < 1e-6);
-        assert_eq!(odds_words(0.42), "about one in three");
-        assert_eq!(odds_words(0.), "impossible");
-    }
 }

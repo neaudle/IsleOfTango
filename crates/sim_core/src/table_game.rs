@@ -166,22 +166,6 @@ impl Sim {
         self.s.table_games.game
     }
 
-    /// Play immediately for the resident whose turn was shown. A delayed
-    /// click must never land on a later board, even for the same players.
-    pub fn table_play(&mut self, shown: TableGame, who: Id, cell: usize) -> bool {
-        if self.table_game() != Some(shown)
-            || shown.status != TableStatus::Playing
-            || shown.players[shown.turn] != Some(who)
-            || shown.board.get(cell) != Some(&None)
-        {
-            return false;
-        }
-        let mut game = shown;
-        game.place(cell);
-        self.after_table_move(game);
-        true
-    }
-
     fn after_table_move(&mut self, mut game: TableGame) {
         if game.status.live() {
             game.deadline = self.s.clock.now + TURN;

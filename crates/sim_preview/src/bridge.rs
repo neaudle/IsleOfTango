@@ -19,14 +19,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// A fish or a turn waits on the observer's hand.
-fn hand_waiting(sim: &Sim) -> bool {
-    sim.rod_waiting().is_some()
-        || sim.range_waiting().is_some()
-        || sim.stove_waiting().is_some()
-        || sim.cups_waiting().is_some()
-}
-
 /// Keep the resident fixed even if the camera moves.
 /// A completed watch stays on the paused frame until playback resumes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,19 +142,6 @@ pub enum Cmd {
     RunUntil(u64),
     WatchActivity(ActivityWatch),
     Step,
-    /// Something the observer does with a rod (`sim_core::angling`).
-    Rod(RodCmd),
-    RodPosition(Id, u64, Box<sim_core::angling::fight::Reel>),
-    /// Something the observer does at the target range
-    /// (`sim_core::target_range`).
-    Range(RangeCmd),
-    /// Something the observer does at a stove (`sim_core::stove`).
-    Stove(StoveCmd),
-    /// Something the observer does at the dice cups (`sim_core::cups`).
-    Cups(CupsCmd),
-    JoinTable([u64; 2]),
-    Square(sim_core::table_game::TableGame, usize),
-    LeaveTable,
     /// Throw this home's breaker lever, whichever way it stands
     /// (`sim_core::cords`).
     ThrowBreaker(Id),
@@ -176,88 +155,19 @@ pub enum Cmd {
     /// Publish this resident's own days in `Frame::tales`.
     Life(Id),
 }
-/// The observer's dealings with someone's fishing rod.
-#[derive(Clone, Copy, Debug)]
-pub enum RodCmd {
-    /// Take the rod of a resident who is fishing.
-    Take(Id),
-    /// Hand it back.
-    Drop(Id),
-    /// What the observer's hand did at a bite or with a fish on.
-    Play(Id, sim_core::angling::Play),
-    Recast(Id, sim_core::angling::Bait, i8),
-    /// Run the island flat out until the float goes under.
-    Skip,
-}
-
-/// The observer's dealings with a round at the target range.
-#[derive(Clone, Copy, Debug)]
-pub enum RangeCmd {
-    /// Take this player's throws.
-    Take(Id),
-    /// Step back.
-    Drop,
-    /// Where the observer's three throws landed.
-    Play(Id, [sim_core::target_range::Mark; 3]),
-    /// Run the island flat out until it is their turn.
-    Skip,
-}
-
-/// The observer's dealings with a game of dice cups.
-#[derive(Clone, Copy, Debug)]
-pub enum CupsCmd {
-    /// Take this player's cup.
-    Take(Id),
-    /// Step back.
-    Drop,
-    /// The observer's bid or call.
-    Play(Id, sim_core::cups::Move),
-    /// Run the island flat out until it is their turn.
-    Skip,
-}
-
-/// The dice cups as the selected resident and the observer see them.
+/// The dice cups as the selected resident sees them.
 #[derive(Default)]
 pub struct CupsView {
-    /// Whose cup the observer has taken.
-    pub(crate) hand: Option<Id>,
-    /// Their turn waits on the observer.
-    pub(crate) waiting: bool,
     /// The game on the table, if there is one.
     pub(crate) game: Option<sim_core::cups::CupsGame>,
-    /// What the selected resident makes of the bid in front of them.
-    pub(crate) read: Option<sim_core::cups::Read>,
     pub(crate) nerve: u32,
     pub(crate) log: sim_core::cups::CupsLog,
-    /// Why the last command was refused, and for whom.
-    pub(crate) note: Option<(Id, String)>,
-    /// The island is running flat out to their turn.
-    pub(crate) skipping: bool,
-}
-
-/// The observer's dealings with a pot on a stove.
-#[derive(Clone, Copy, Debug)]
-pub enum StoveCmd {
-    /// Take this cook's spoon.
-    Take(Id),
-    /// Step back.
-    Drop,
-    Stretch(Id, u32),
-    /// How the observer's seasoning or minding went, 0 to 3.
-    Play(Id, u8),
-    /// What the observer would have the cook make: another dish off the
-    /// menu, or `None` to stay with the one that is on.
-    Choose(Id, Option<Id>),
-    /// Run the island flat out until the next step comes.
-    Skip,
 }
 
 /// The pot the selected resident is standing over.
 #[derive(Clone, Debug)]
 pub struct StovePot {
-    pub(crate) extra: Option<(usize, String)>,
     pub(crate) stretch: Option<(usize, u8)>,
-    pub(crate) serial: u32,
     pub(crate) dish: String,
     pub(crate) place: String,
     pub(crate) fire: sim_core::stove::Fire,
@@ -266,44 +176,24 @@ pub struct StovePot {
     pub(crate) marks: Vec<u8>,
 }
 
-/// A stove as the selected resident and the observer see it.
+/// A stove as the selected resident sees it.
 #[derive(Default)]
 pub struct StoveView {
-    /// Whose spoon the observer has taken.
-    pub(crate) hand: Option<Id>,
-    /// The step that waits on the observer.
-    pub(crate) waiting: Option<usize>,
     pub(crate) pot: Option<StovePot>,
-    /// What else the cook could make, while that is still open.
-    pub(crate) menu: Vec<sim_core::stove::Choice>,
     /// The selected resident's newest dish and how it came out.
     pub(crate) last: Option<(String, sim_core::stove::Taste)>,
     pub(crate) table: Option<String>,
     pub(crate) skill: u32,
     pub(crate) log: sim_core::stove::CookLog,
-    /// Why the last stove command was refused, and for whom.
-    pub(crate) note: Option<(Id, String)>,
-    /// The island is running flat out to the next step.
-    pub(crate) skipping: bool,
 }
 
-/// The target range as the selected resident and the observer see it.
+/// The target range as the selected resident sees it.
 #[derive(Default)]
 pub struct RangeView {
-    /// Whose throws the observer has taken.
-    pub(crate) hand: Option<Id>,
-    /// Their turn waits on the observer.
-    pub(crate) waiting: bool,
-    /// Who throws next.
-    pub(crate) turn: Option<Id>,
     /// How widely the selected resident's throws scatter today, in cm.
     pub(crate) spread: f32,
     pub(crate) log: sim_core::target_range::RangeLog,
     pub(crate) wind_kmh: u64,
-    /// Why the last range command was refused, and for whom.
-    pub(crate) note: Option<(Id, String)>,
-    /// The island is running flat out to their turn.
-    pub(crate) skipping: bool,
 }
 
 /// The search for someone at a pursuit, while the island runs to find one.
@@ -402,23 +292,17 @@ pub struct TripView {
 /// How long a search runs before it gives up.
 pub const SEEK_DAYS: u64 = 3;
 
-/// Rod fishing as the selected resident and the observer see it.
+/// Rod fishing as the selected resident sees it.
 #[derive(Default)]
 pub struct FishingView {
     /// How long a float usually sits, and why.
     pub(crate) water: sim_core::angling::Water,
-    /// Whose rod the observer holds.
-    pub(crate) hand: Option<Id>,
     /// Why the selected resident could not go fishing now.
     pub(crate) bar: Option<String>,
     pub(crate) log: sim_core::angling::RodLog,
     pub(crate) creel: Vec<sim_core::angling::Fish>,
-    /// Why the last rod command was refused, and for whom.
-    pub(crate) note: Option<(Id, String)>,
     /// Dark enough that the bank fishes by lantern.
     pub(crate) lantern: bool,
-    /// The island is running flat out to the next bite.
-    pub(crate) skipping: bool,
 }
 
 /// The fatigue at which a resident's eyelids grow heavy (bed calls at about
@@ -823,7 +707,6 @@ pub struct Frame {
     pub bike_corners: Vec<sim_core::cycling::Corner>,
     pub armfuls: Vec<(Id, Vec<Id>)>,
     pub range_visit: Option<sim_core::target_range::RangeVisit>,
-    pub table_hand: Option<Id>,
     pub table_game: Option<sim_core::table_game::TableGame>,
     pub clinic: Option<sim_core::ClinicStatus>,
     pub meal_availability: Vec<(Id, sim_core::Availability)>,
@@ -1815,7 +1698,6 @@ impl Frame {
             },
             bike_corners: s.bike_corners().to_vec(),
             armfuls: s.armfuls(),
-            table_hand: None,
             table_game: s.table_game(),
             range_visit: s.range_visit(),
             clinic: s.clinic_status(),
@@ -2050,26 +1932,17 @@ impl Frame {
                     .collect(),
             },
             range: RangeView {
-                hand: s.range_hand(),
-                waiting: s.range_waiting().is_some(),
-                turn: s.range_turn(),
                 spread: s.range_spread(selected),
                 log: s.throwing_log(selected),
                 wind_kmh: s.weather_at(s.state().clock.now).wind_kmh,
-                note: None,
-                skipping: false,
             },
             stove: {
                 let d = &s.state().data;
                 let dish = |p: &sim_core::kitchen::Pot| sim_core::kitchen::dish_name(d, p.dish);
                 StoveView {
-                    hand: s.stove_hand(),
-                    waiting: s.stove_waiting().map(|w| w.1),
                     pot: s.stove_pot(selected).and_then(|p| {
                         Some(StovePot {
-                            extra: s.stove_extra(p.serial),
                             stretch: p.stretch,
-                            serial: p.serial,
                             dish: dish(p),
                             place: d.rooms[d.objects[p.counter].room].name.clone(),
                             fire: p.fire(d)?,
@@ -2078,11 +1951,6 @@ impl Frame {
                             marks: p.marks.clone(),
                         })
                     }),
-                    menu: if s.stove_waiting() == Some((selected, sim_core::stove::DISH)) {
-                        s.stove_menu(selected)
-                    } else {
-                        vec![]
-                    },
                     last: s.last_pot(selected).map(|p| (dish(p), p.taste)),
                     table: s.last_pot(selected).filter(|p| p.marks.len() == 2).map(|p| {
                         let outcome = match p.stretch {
@@ -2098,19 +1966,12 @@ impl Frame {
                     }),
                     skill: s.cook_skill(selected),
                     log: s.cook_log(selected),
-                    note: None,
-                    skipping: false,
                 }
             },
             cups: CupsView {
-                hand: s.cup_hand(),
-                waiting: s.cups_waiting().is_some(),
                 game: s.cups_game().cloned(),
-                read: s.cups_read(selected),
                 nerve: s.cups_nerve(selected),
                 log: s.cups_log(selected),
-                note: None,
-                skipping: false,
             },
             pursuits: sim_core::pursuits::Pursuit::ALL
                 .into_iter()
@@ -2133,13 +1994,10 @@ impl Frame {
                 let a = s.get(selected);
                 FishingView {
                     water: s.fishing_water(),
-                    hand: s.rod_hand(),
                     bar: s.angle_bar(selected),
                     log: a.rod,
                     creel: a.creel.clone(),
-                    note: None,
                     lantern: s.lantern_hour(),
-                    skipping: false,
                 }
             },
             bay_cargo: s
@@ -2378,15 +2236,6 @@ impl Feed {
         let initial_speed = view.resume_speed;
         thread::spawn(move || {
             let mut selected = 0;
-            let mut rod_note: Option<(Id, String)> = None;
-            // The speed to go back to once a fish the observer is playing
-            // is landed or lost, and whether a bite was already waiting.
-            let mut rod_prev: Option<u32> = None;
-            let mut rod_waiting = false;
-            let mut range_note: Option<(Id, String)> = None;
-            let mut stove_note: Option<(Id, String)> = None;
-            let mut table_hand = None;
-            let mut cups_note: Option<(Id, String)> = None;
             let mut seek: Option<Seek> = None;
             let mut filmed_plan = None;
             let mut journey = None;
@@ -2415,9 +2264,7 @@ impl Feed {
                     match rx.try_recv() {
                         Ok(Cmd::Save(request)) => request.finish(&sim),
                         Ok(c) => {
-                            // The player already sees the live rod. Publishing the whole
-                            // village for each movement of the reel would waste a frame.
-                            dirty |= !matches!(c, Cmd::RodPosition(..));
+                            dirty = true;
                             if matches!(c, Cmd::Rate(_) | Cmd::RunUntil(_) | Cmd::WatchActivity(_)) {
                                 sample = Instant::now();
                                 base = sim.state().clock.now as f64 + fraction;
@@ -2433,31 +2280,8 @@ impl Feed {
                             ) {
                                 seek = None;
                             }
-                            // A café turn holds the clock, including the final board.
-                            // Leaving returns both seats to ordinary island time.
-                            if table_hand.is_some() && matches!(c,
-                                Cmd::LeaveTable | Cmd::Promise(_) | Cmd::Seek(_) | Cmd::Rate(1..) | Cmd::Step
-                                | Cmd::WatchActivity(_) | Cmd::RunUntil(_))
-                                || table_hand.is_some_and(|i| matches!(c, Cmd::Select(j) if j != i))
-                            {
-                                table_hand = None;
-                                speed = resume_speed.min(60);
-                            }
                             match c {
                                 Cmd::Save(_) => unreachable!(),
-                                Cmd::LeaveTable => {}
-                                Cmd::Square(shown, cell) => {
-                                    if let Some(i) = table_hand
-                                        && sim.table_play(shown, i, cell)
-                                    {
-                                        tales.absorb(&sim);
-                                        // Advance the whole island through one real reply.
-                                        if let Some(g) = sim.table_game().filter(|g| g.status.live()) {
-                                            sim.advance(g.deadline);
-                                            tales.absorb(&sim);
-                                        }
-                                    }
-                                }
                                 Cmd::WatchActivity(watch) => {
                                     activity_watch = Some(watch);
                                     stop_at = None;
@@ -2480,215 +2304,11 @@ impl Feed {
                                     steps += 1;
                                     fraction = 0.
                                 }
-                                Cmd::RodPosition(i, seed, reel) => {
-                                    sim.rod_position(i, seed, *reel);
-                                    continue;
-                                }
-                                Cmd::Rod(rod) => {
-                                    rod_note = None;
-                                    match rod {
-                                        RodCmd::Take(i) => {
-                                            rod_note = sim.take_rod_at(i, fraction as f32).err().map(|why| (i, why));
-                                        }
-                                        RodCmd::Drop(i) => {
-                                            sim.drop_rod(i);
-                                            if let Some(v) = rod_prev.take() {
-                                                speed = v;
-                                            }
-                                        }
-                                        RodCmd::Play(i, play) => {
-                                            rod_note =
-                                                sim.rod_play(i, play).err().map(|why| (i, why));
-                                            // Keep the result on the bank until the next
-                                            // cast, a manual resume or handing the rod back.
-                                        }
-                                        RodCmd::Recast(..) | RodCmd::Skip => {
-                                            if let RodCmd::Recast(i, bait, aim) = rod {
-                                                rod_note = sim.cast_at(i, bait, aim).err().map(|why| (i, why));
-                                            }
-                                            if rod_note.is_none()
-                                                && sim.rod_hand().is_some()
-                                                && sim.rod_waiting().is_none()
-                                            {
-                                                rod_prev.get_or_insert(if speed == 0 {
-                                                    resume_speed
-                                                } else {
-                                                    speed
-                                                });
-                                                stop_at = None;
-                                                activity_watch = None;
-                                                speed = u32::MAX;
-                                            }
-                                        }
-                                    }
-                                }
-                                Cmd::Range(range) => {
-                                    range_note = None;
-                                    match range {
-                                        RangeCmd::Take(i) => {
-                                            range_note =
-                                                sim.take_throws(i).err().map(|why| (i, why));
-                                        }
-                                        RangeCmd::Drop => {
-                                            sim.drop_throws();
-                                            if let Some(v) = rod_prev.take() {
-                                                speed = v;
-                                            }
-                                        }
-                                        RangeCmd::Play(i, marks) => {
-                                            range_note =
-                                                sim.range_play(i, marks).err().map(|why| (i, why));
-                                            if !hand_waiting(&sim) {
-                                                rod_waiting = false;
-                                                speed = rod_prev
-                                                    .take()
-                                                    .filter(|&v| v != 0 && v != u32::MAX)
-                                                    .unwrap_or(if resume_speed == u32::MAX {
-                                                        1
-                                                    } else {
-                                                        resume_speed
-                                                    });
-                                                sample = Instant::now();
-                                                base = sim.state().clock.now as f64;
-                                                fraction = 0.;
-                                                last = sample;
-                                            }
-                                        }
-                                        RangeCmd::Skip => {
-                                            if sim.range_hand().is_some() {
-                                                rod_prev.get_or_insert(if speed == 0 {
-                                                    resume_speed
-                                                } else {
-                                                    speed
-                                                });
-                                                stop_at = None;
-                                                activity_watch = None;
-                                                seek = None;
-                                                speed = u32::MAX;
-                                            }
-                                        }
-                                    }
-                                }
-                                Cmd::Stove(stove) => {
-                                    stove_note = None;
-                                    match stove {
-                                        StoveCmd::Take(i) => {
-                                            stove_note =
-                                                sim.take_spoon(i).err().map(|why| (i, why));
-                                        }
-                                        StoveCmd::Drop => {
-                                            sim.drop_spoon();
-                                            if let Some(v) = rod_prev.take() {
-                                                speed = v;
-                                            }
-                                        }
-                                        StoveCmd::Stretch(i, serial) => {
-                                            stove_note = sim.stove_stretch(i, serial).err().map(|why| (i, why));
-                                        }
-                                        StoveCmd::Play(i, mark) => {
-                                            stove_note =
-                                                sim.stove_play(i, mark).err().map(|why| (i, why));
-                                            if !hand_waiting(&sim) {
-                                                rod_waiting = false;
-                                                speed = rod_prev
-                                                    .take()
-                                                    .filter(|&v| v != 0 && v != u32::MAX)
-                                                    .unwrap_or(if resume_speed == u32::MAX {
-                                                        1
-                                                    } else {
-                                                        resume_speed
-                                                    });
-                                                sample = Instant::now();
-                                                base = sim.state().clock.now as f64;
-                                                fraction = 0.;
-                                                last = sample;
-                                            }
-                                        }
-                                        StoveCmd::Choose(i, dish) => {
-                                            stove_note =
-                                                sim.stove_choose(i, dish).err().map(|why| (i, why));
-                                            if !hand_waiting(&sim) {
-                                                rod_waiting = false;
-                                                speed = rod_prev
-                                                    .take()
-                                                    .filter(|&v| v != 0 && v != u32::MAX)
-                                                    .unwrap_or(if resume_speed == u32::MAX {
-                                                        1
-                                                    } else {
-                                                        resume_speed
-                                                    });
-                                                sample = Instant::now();
-                                                base = sim.state().clock.now as f64;
-                                                fraction = 0.;
-                                                last = sample;
-                                            }
-                                        }
-                                        StoveCmd::Skip => {
-                                            if sim.stove_hand().is_some() {
-                                                rod_prev.get_or_insert(if speed == 0 {
-                                                    resume_speed
-                                                } else {
-                                                    speed
-                                                });
-                                                stop_at = None;
-                                                activity_watch = None;
-                                                seek = None;
-                                                speed = u32::MAX;
-                                            }
-                                        }
-                                    }
-                                }
                                 Cmd::ThrowBreaker(home) => {
                                     sim.throw_breaker(home);
                                 }
                                 Cmd::RoverSnagCord(reel) => {
                                     sim.rover_pulls_cord(reel);
-                                }
-                                Cmd::Cups(cups) => {
-                                    cups_note = None;
-                                    match cups {
-                                        CupsCmd::Take(i) => {
-                                            cups_note = sim.take_cup(i).err().map(|why| (i, why));
-                                        }
-                                        CupsCmd::Drop => {
-                                            sim.drop_cup();
-                                            if let Some(v) = rod_prev.take() {
-                                                speed = v;
-                                            }
-                                        }
-                                        CupsCmd::Play(i, mv) => {
-                                            cups_note =
-                                                sim.cups_play(i, mv).err().map(|why| (i, why));
-                                            if !hand_waiting(&sim) {
-                                                rod_waiting = false;
-                                                speed = rod_prev
-                                                    .take()
-                                                    .filter(|&v| v != 0 && v != u32::MAX)
-                                                    .unwrap_or(if resume_speed == u32::MAX {
-                                                        1
-                                                    } else {
-                                                        resume_speed
-                                                    });
-                                                sample = Instant::now();
-                                                base = sim.state().clock.now as f64;
-                                                fraction = 0.;
-                                                last = sample;
-                                            }
-                                        }
-                                        CupsCmd::Skip => {
-                                            if sim.cup_hand().is_some() {
-                                                rod_prev.get_or_insert(if speed == 0 {
-                                                    resume_speed
-                                                } else {
-                                                    speed
-                                                });
-                                                stop_at = None;
-                                                activity_watch = None;
-                                                seek = None;
-                                                speed = u32::MAX;
-                                            }
-                                        }
-                                    }
                                 }
                                 Cmd::Rover { station, unload, request } => {
                                     sim.rover_run(station, unload, request);
@@ -2836,7 +2456,7 @@ impl Feed {
                                 Cmd::RoverShiftRead => {
                                     sim.rover_shift_clear();
                                 }
-                                Cmd::JoinTable(_) | Cmd::Promise(_) | Cmd::Seek(_) => {
+                                Cmd::Promise(_) | Cmd::Seek(_) => {
                                     let promise = if let Cmd::Promise(p) = c { Some(p) } else { None };
                                     if let Some(Promise::Outcome(id)) = promise
                                         && !sim.meetups().iter().any(|m| m.serial == id && m.end.is_none())
@@ -2856,27 +2476,10 @@ impl Feed {
                                     let pursuit = match c {
                                         Cmd::Seek(p) => p,
                                         Cmd::Promise(_) => sim_core::pursuits::Pursuit::Conversation,
-                                        Cmd::JoinTable(started) => {
-                                            // A live invitation never authorizes a time skip.
-                                            if !sim.table_game().is_some_and(|g| g.started == started
-                                                && g.status == sim_core::table_game::TableStatus::Playing)
-                                            {
-                                                continue;
-                                            }
-                                            sim_core::pursuits::Pursuit::BoardGame
-                                        }
                                         _ => unreachable!(),
                                     };
                                     let now = sim.state().clock.now;
                                     seek_failed = None;
-                                    sim.drop_spoon();
-                                    sim.drop_cup();
-                                    // One thing at a time: a search lets go
-                                    // of whatever the observer was holding.
-                                    sim.drop_throws();
-                                    if let Some(old) = sim.rod_hand() {
-                                        sim.drop_rod(old);
-                                    }
                                     seek = Some(Seek {
                                         pursuit,
                                         promise,
@@ -2891,48 +2494,13 @@ impl Feed {
                                     });
                                     stop_at = None;
                                     activity_watch = None;
-                                    if pursuit == sim_core::pursuits::Pursuit::BoardGame {
-                                        rod_prev = None;
-                                        speed = 0;
-                                        steps = 0;
-                                    }
                                     if pursuit == sim_core::pursuits::Pursuit::Conversation
                                         || sim.pursuing(pursuit).is_empty()
                                     {
-                                        rod_prev = None;
                                         speed = u32::MAX;
                                     }
                                 }
-                                Cmd::Select(i) => {
-                                    if sim.cup_hand().is_some_and(|h| h != i) {
-                                        sim.drop_cup();
-                                        if let Some(v) = rod_prev.take() {
-                                            speed = v;
-                                        }
-                                    }
-                                    if sim.range_hand().is_some_and(|h| h != i) {
-                                        sim.drop_throws();
-                                        if let Some(v) = rod_prev.take() {
-                                            speed = v;
-                                        }
-                                    }
-                                    if sim.stove_hand().is_some_and(|h| h != i) {
-                                        sim.drop_spoon();
-                                        if let Some(v) = rod_prev.take() {
-                                            speed = v;
-                                        }
-                                    }
-                                    selected = i;
-                                    // Looking at someone else lets go of the
-                                    // rod: its card, and the game on it, are
-                                    // no longer on screen.
-                                    if let Some(held) = sim.rod_hand().filter(|&h| h != i) {
-                                        sim.drop_rod(held);
-                                        if let Some(v) = rod_prev.take() {
-                                            speed = v;
-                                        }
-                                    }
-                                }
+                                Cmd::Select(i) => selected = i,
                                 Cmd::Life(i) => tales.life_of = Some(i),
                             }
                         }
@@ -2953,14 +2521,6 @@ impl Feed {
                             Pursuit::FieldGame | Pursuit::Ring | Pursuit::Conversation => 1,
                             _ => 2,
                         };
-                    } else if sim.rod_hand().is_some()
-                        || sim.range_hand().is_some()
-                        || sim.stove_hand().is_some()
-                        || sim.cup_hand().is_some()
-                    {
-                        // A bite or a turn must not be run past while the
-                        // observer holds the rod or the throws.
-                        steps = u64::from(!hand_waiting(&sim));
                     } else {
                         steps += 60;
                         if let Some(target) = stop_at {
@@ -2994,11 +2554,8 @@ impl Feed {
                     cost = start.elapsed().as_secs_f64() * 1e6 / steps as f64;
                     tales.absorb(&sim);
                 }
-                // A fish on the observer's rod stops the clock once, so the
-                // strike and the reeling are played in the observer's own
-                // time. Running on regardless hands the rod back.
                 // A search ends with the first resident found at it, who is
-                // selected, and whose rod or throws the observer takes.
+                // selected.
                 if let Some(k) = seek {
                     use sim_core::pursuits::Pursuit;
                     let now = sim.state().clock.now;
@@ -3020,38 +2577,12 @@ impl Feed {
                         }
                         seek = None;
                         selected = who;
-                        sim.drop_throws();
-                        sim.drop_spoon();
-                        sim.drop_cup();
-                        if let Some(old) = sim.rod_hand().filter(|&old| old != who) {
-                            sim.drop_rod(old);
-                        }
-                        match k.pursuit {
-                            Pursuit::Fishing => {
-                                let _ = sim.take_rod(who);
-                            }
-                            Pursuit::Range => {
-                                let _ = sim.take_throws(who);
-                            }
-                            Pursuit::Cooking => {
-                                let _ = sim.take_spoon(who);
-                            }
-                            Pursuit::FieldGame | Pursuit::Ring => {
-                                // Football and the rope are watched as they are played.
-                                speed = 1;
-                                resume_speed = speed;
-                                fraction = 0.;
-                                last = Instant::now();
-                            }
-                            Pursuit::BoardGame => {
-                                table_hand = Some(who);
-                                speed = 0;
-                                fraction = 0.;
-                            }
-                            Pursuit::Cups => {
-                                let _ = sim.take_cup(who);
-                            }
-                            _ => {}
+                        if matches!(k.pursuit, Pursuit::FieldGame | Pursuit::Ring) {
+                            // Football and the rope are watched as they are played.
+                            speed = 1;
+                            resume_speed = speed;
+                            fraction = 0.;
+                            last = Instant::now();
                         }
                         found = Some((found.map_or(1, |f| f.0 + 1), k.pursuit, who));
                         if speed == u32::MAX {
@@ -3061,14 +2592,6 @@ impl Feed {
                             fraction = 0.;
                             last = sample;
                         }
-                        if (k.pursuit == Pursuit::Fishing && sim.rod_hand() == Some(who)
-                            && sim.rod_waiting().is_none())
-                            || (k.pursuit == Pursuit::Range && sim.range_hand() == Some(who)
-                                && sim.range_waiting().is_none())
-                        {
-                            rod_prev.get_or_insert(if speed == 0 { resume_speed } else { speed });
-                            speed = u32::MAX;
-                        }
                         dirty = true;
                     } else if now >= k.deadline {
                         seek = None;
@@ -3076,29 +2599,6 @@ impl Feed {
                         speed = 0;
                         dirty = true;
                     }
-                }
-                let waiting = hand_waiting(&sim);
-                if waiting && !rod_waiting {
-                    if speed != 0 {
-                        rod_prev.get_or_insert(speed);
-                    }
-                    speed = 0;
-                    stop_at = None;
-                    activity_watch = None;
-                    dirty = true;
-                }
-                rod_waiting = waiting;
-                // The rod went back to its owner while the island was racing
-                // to a bite: back to the pace it had.
-                if sim.rod_hand().is_none()
-                    && sim.range_hand().is_none()
-                    && sim.stove_hand().is_none()
-                    && sim.cup_hand().is_none()
-                    && let Some(v) = rod_prev.take()
-                    && speed == u32::MAX
-                {
-                    speed = v;
-                    dirty = true;
                 }
                 if speed == u32::MAX
                     && (stop_at.is_some_and(|target| sim.state().clock.now >= target)
@@ -3127,15 +2627,6 @@ impl Feed {
                         }
                         film_told = Some(f.tales.clone());
                     }
-                    f.fishing.note = rod_note.clone();
-                    f.fishing.skipping = rod_prev.is_some() && speed == u32::MAX;
-                    f.range.note = range_note.clone();
-                    f.range.skipping = rod_prev.is_some() && speed == u32::MAX;
-                    f.stove.note = stove_note.clone();
-                    f.cups.note = cups_note.clone();
-                    f.cups.skipping = rod_prev.is_some() && speed == u32::MAX;
-                    f.stove.skipping = rod_prev.is_some() && speed == u32::MAX;
-                    f.table_hand = table_hand;
                     f.seek = seek;
                     f.filmed_plan = filmed_plan.and_then(|(id, found_at)| sim.meetups().iter()
                         .find(|m| m.serial == id && m.end.is_none_or(|(at, _)| at.max(found_at) + 10 >= f.minute))
@@ -3348,168 +2839,6 @@ mod playback_tests {
         assert_eq!(paused.poses[0].act, from);
     }
 
-    /// Taking a rod and skipping to the bite stops the clock at the bite;
-    /// the strike and the landing are answered in the observer's own time,
-    /// the fish goes into the resident's creel, and the island moves on at
-    /// the pace it had.
-    #[test]
-    fn a_bite_on_the_observers_rod_stops_the_clock() {
-        use sim_core::angling::{Phase, Play};
-        let mut sim = Sim::new(42, VILLAGE);
-        let who = loop {
-            sim.advance(sim.state().clock.now + 1);
-            let now = sim.state().clock.now;
-            assert!(now < 8 * 1440, "nobody went fishing");
-            if let Some(&i) = sim.anglers().first()
-                && sim
-                    .get(i)
-                    .angling
-                    .is_some_and(|g| g.phase == Phase::Wait && g.landed == 0 && now + 45 < g.until)
-            {
-                break i;
-            }
-        };
-        let now = sim.state().clock.now;
-        let feed = Feed::from_sim(42, sim, now);
-        feed.input.send(Cmd::Select(who)).unwrap();
-        feed.input.send(Cmd::Rate(10)).unwrap();
-        feed.input.send(Cmd::Rod(RodCmd::Take(who))).unwrap();
-        feed.input.send(Cmd::Rod(RodCmd::Skip)).unwrap();
-        let bite = wait_for(&feed, |f| {
-            f.speed == 0
-                && f.poses[who]
-                    .angling
-                    .is_some_and(|g| g.phase == Phase::Bite && g.held)
-        });
-        assert_eq!(bite.fishing.hand, Some(who));
-        assert!(bite.fishing.creel.is_empty());
-        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Missed(sim_core::angling::Slip::Early)))).unwrap();
-        let missed = wait_for(&feed, |f| f.poses[who].angling.is_some_and(|g| g.phase == Phase::Lost));
-        assert_eq!((missed.speed, missed.minute), (0, bite.minute));
-        feed.input.send(Cmd::Rod(RodCmd::Recast(who, sim_core::angling::Bait::Scrap, 0))).unwrap();
-        let bite = wait_for(&feed, |f| f.speed == 0 && f.poses[who].angling.is_some_and(|g| g.phase == Phase::Bite && g.casts == 2));
-        assert!((3..=7).contains(&(bite.minute - missed.minute)));
-        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Hooked))).unwrap();
-        let on = wait_for(&feed, |f| {
-            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Reel)
-        });
-        assert_eq!((on.speed, on.minute), (0, bite.minute));
-        feed.input.send(Cmd::Rod(RodCmd::Play(who, Play::Landed))).unwrap();
-        let landed = wait_for(&feed, |f| {
-            f.poses[who].angling.is_some_and(|g| g.phase == Phase::Landed) && f.speed == 0
-        });
-        assert_eq!(landed.speed, 0);
-        assert_eq!(landed.fishing.creel.len(), 1);
-        assert_eq!(landed.fishing.note, None);
-        // Handing the rod back leaves the resident fishing on their own.
-        feed.input.send(Cmd::Rod(RodCmd::Drop(who))).unwrap();
-        let free = wait_for(&feed, |f| f.fishing.hand.is_none());
-        assert_eq!(free.speed, 10);
-        assert!(free.poses[who].angling.is_some_and(|g| !g.held));
-    }
-
-    /// Asking for a round at the range finds the player about to throw and
-    /// takes their throws; skipping stops the clock at their turn, and the
-    /// three throws sent are the ones scored.
-    #[test]
-    fn a_search_joins_the_round_and_the_turn_waits() {
-        use sim_core::pursuits::Pursuit;
-        let mut sim = Sim::new(42, VILLAGE);
-        while sim.range_turn().is_none() {
-            sim.advance(sim.state().clock.now + 1);
-            assert!(sim.state().clock.now < 8 * 1440, "nobody played a round");
-        }
-        let who = sim.range_turn().unwrap();
-        let now = sim.state().clock.now;
-        let feed = Feed::from_sim(42, sim, now);
-        feed.input.send(Cmd::Rate(10)).unwrap();
-        feed.input.send(Cmd::Seek(Pursuit::Range)).unwrap();
-        let found = wait_for(&feed, |f| f.found.is_some());
-        assert_eq!(found.found, Some((1, Pursuit::Range, who)));
-        assert_eq!(found.range.hand, Some(who));
-        assert_eq!(found.seek, None);
-        feed.input.send(Cmd::Range(RangeCmd::Skip)).unwrap();
-        let turn = wait_for(&feed, |f| f.range.waiting && f.speed == 0);
-        let game = turn.range_visit.unwrap();
-        let slot = game.players.iter().position(|&p| p == Some(who)).unwrap();
-        feed.input
-            .send(Cmd::Range(RangeCmd::Play(who, [(0, 0), (30, 0), (100, 0)])))
-            .unwrap();
-        let thrown = wait_for(&feed, |f| !f.range.waiting && f.speed != 0);
-        let after = thrown.range_visit.unwrap();
-        assert_eq!(after.scores[slot], game.scores[slot] + 5);
-        assert_eq!(thrown.speed, 10);
-        assert_eq!(thrown.range.note, None);
-        feed.input.send(Cmd::Range(RangeCmd::Drop)).unwrap();
-        wait_for(&feed, |f| f.range.hand.is_none());
-    }
-
-    #[test]
-    fn cafe_search_plays_through_replies_and_hands_back() {
-        use sim_core::{pursuits::Pursuit, table_game::TableStatus};
-        let feed = Feed::at(42, 0);
-        feed.input.send(Cmd::Seek(Pursuit::BoardGame)).unwrap();
-        let mut frame = wait_for(&feed, |f| f.table_hand.is_some() || f.seek_failed.is_some());
-        let mut game = frame.table_game.unwrap();
-        assert_eq!(game.status, TableStatus::Playing);
-        assert!(game.players.iter().all(Option::is_some));
-        let who = frame.table_hand.unwrap();
-        assert_eq!(game.players[game.turn], Some(who));
-        assert_eq!(frame.speed, 0);
-        feed.input.send(Cmd::LeaveTable).unwrap();
-        wait_for(&feed, |f| f.table_hand.is_none() && f.speed != 0);
-        feed.input.send(Cmd::JoinTable(game.started)).unwrap();
-        frame = wait_for(&feed, |f| f.table_hand == Some(who));
-        while game.status == TableStatus::Playing {
-            assert_eq!(frame.speed, 0);
-            assert_eq!(game.players[game.turn], Some(who));
-            let cell = game.board.iter().position(Option::is_none).unwrap();
-            let before = game.board.iter().flatten().count();
-            feed.input.send(Cmd::Square(game, cell)).unwrap();
-            frame = wait_for(&feed, |f| f.table_game != Some(game));
-            let after = frame.table_game.unwrap();
-            assert_eq!(after.board[cell], Some(game.turn));
-            if after.status == TableStatus::Playing {
-                assert_eq!(after.board.iter().flatten().count(), before + 2);
-                assert_ne!(after.last_move, Some(cell));
-            }
-            game = after;
-        }
-        assert!(matches!(game.status, TableStatus::Won { .. } | TableStatus::Draw));
-        assert_eq!(frame.speed, 0);
-        feed.input.send(Cmd::LeaveTable).unwrap();
-        wait_for(&feed, |f| f.table_hand.is_none() && f.speed != 0);
-    }
-
-    /// A search for the dice cups sits the observer at a real game: the
-    /// table waits at that player's turn, and the bid sent is the one made.
-    #[test]
-    fn a_search_takes_a_cup_and_the_table_waits() {
-        use sim_core::cups::Move;
-        use sim_core::pursuits::Pursuit;
-        let feed = Feed::at(42, 0);
-        feed.input.send(Cmd::Seek(Pursuit::Cups)).unwrap();
-        let found = wait_for(&feed, |f| f.found.is_some());
-        let (_, pursuit, who) = found.found.unwrap();
-        assert_eq!(pursuit, Pursuit::Cups);
-        assert_eq!(found.cups.hand, Some(who));
-        feed.input.send(Cmd::Cups(CupsCmd::Skip)).unwrap();
-        let turn = wait_for(&feed, |f| f.cups.waiting && f.speed == 0);
-        let game = turn.cups.game.clone().unwrap();
-        assert_eq!(game.seats[game.turn].who, who);
-        let mine = &game.seats[game.turn].dice;
-        let mv = match game.bid() {
-            Some(b) => Move::Bid(b.count + 1, mine[0]),
-            None => Move::Bid(1, mine[0]),
-        };
-        feed.input.send(Cmd::Cups(CupsCmd::Play(who, mv))).unwrap();
-        let after = wait_for(&feed, |f| !f.cups.waiting && f.speed != 0);
-        assert_eq!(after.cups.note, None);
-        assert!(after.speed != u32::MAX);
-        feed.input.send(Cmd::Cups(CupsCmd::Drop)).unwrap();
-        wait_for(&feed, |f| f.cups.hand.is_none());
-    }
-
     /// A search for something nobody is doing runs the island until someone
     /// starts, then slows to watch them.
     #[test]
@@ -3522,36 +2851,7 @@ mod playback_tests {
         let (_, pursuit, who) = found.found.unwrap();
         assert_eq!(pursuit, Pursuit::Cooking);
         assert!(found.minute > 0 && found.speed != u32::MAX);
-        let mut pace = found.speed;
         assert!(found.pursuits.iter().any(|(p, v)| *p == Pursuit::Cooking && v.contains(&who)));
-        // The cook's spoon is in the observer's hand: the clock stops at the
-        // seasoning and at the heat, and what is sent is how the pot comes out.
-        assert_eq!(found.stove.hand, Some(who));
-        let pot = found.stove.pot.clone().expect("the cook's pot");
-        assert!(pot.marks.is_empty());
-        // Nothing is seasoned yet, so the first thing asked is what to make.
-        if found.stove.waiting == Some(sim_core::stove::DISH) {
-            assert!(found.stove.menu.len() > 1 && found.stove.menu[0].on);
-            let other = found.stove.menu[1].clone();
-            feed.input.send(Cmd::Stove(StoveCmd::Choose(who, Some(other.dish)))).unwrap();
-            assert_eq!(found.speed, 0, "the clock stops for the choice");
-            let chosen = wait_for(&feed, |f| f.stove.waiting.is_none() && f.speed != 0);
-            pace = chosen.speed;
-            assert_eq!(chosen.stove.pot.as_ref().map(|p| p.dish.clone()), Some(other.name));
-        }
-        for step in 0..2 {
-            feed.input.send(Cmd::Stove(StoveCmd::Skip)).unwrap();
-            let wait = wait_for(&feed, |f| f.stove.waiting == Some(step) && f.speed == 0);
-            assert_eq!(wait.minute, pot.on + sim_core::stove::STEPS[step]);
-            feed.input.send(Cmd::Stove(StoveCmd::Play(who, 3))).unwrap();
-            let on = wait_for(&feed, |f| f.stove.waiting.is_none() && f.speed != 0);
-            assert_eq!(on.stove.note, None);
-            assert_eq!(on.speed, pace);
-        }
-        assert!(pace != 0 && pace != u32::MAX);
-        let done = wait_for(&feed, |f| f.stove.hand.is_none());
-        assert_eq!(done.stove.last.as_ref().map(|l| l.1), Some(sim_core::stove::Taste::Fine));
-        assert_eq!(done.stove.log.fine, 1);
         // Any speed command cancels a search.
         feed.input.send(Cmd::Seek(Pursuit::FieldGame)).unwrap();
         wait_for(&feed, |f| f.seek.is_some());

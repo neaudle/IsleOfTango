@@ -110,7 +110,7 @@ fn soccer_from_tv_through_kickoff_and_back() {
         std::thread::sleep(Duration::from_millis(5));
         feed.refresh();
     }
-    join::found(&mut v, &feed, &mut watch);
+    quick_menu::found(&mut v, &feed, &mut watch);
     assert!(watch.cinema && watch.auto && v.quiet_ui);
     assert_eq!(feed.view.speed, 1);
     let close = v.zoom;

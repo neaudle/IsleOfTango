@@ -7,12 +7,6 @@
 //! landed goes into the creel, the creel is walked up to the kitchen the
 //! boats land for, and from there it is cooked and eaten like any other
 //! catch (`kitchen.rs` names whoever brought it in).
-//!
-//! The observer may take the rod ([`Sim::take_rod`]). The resident still
-//! stands where they stand and the fish is the fish the water gave; only the
-//! strike and the reeling are answered by the observer's hand
-//! ([`Sim::rod_play`]), and a fish lost that way is as lost as any other.
-//! Letting go, or not answering, hands the rod back.
 
 pub mod fight;
 use fight::Reel;
@@ -33,8 +27,6 @@ pub const STANDS: usize = 5;
 const EVENING: std::ops::Range<Minute> = 15 * 60..21 * 60;
 /// Fish in the creel at which anyone calls it a day.
 const ENOUGH: usize = 4;
-/// Minutes the resident waits for the observer's hand before using their own.
-const PATIENCE: Minute = 4;
 /// Minutes to tie on a new hook after the line parts.
 const RIG: Minute = 5;
 /// A catch not carried up in this long is taken home instead.
@@ -114,23 +106,15 @@ impl Kind {
 pub struct Fish {
     pub kind: Kind,
     pub grams: u32,
-    /// How hard it fights, 5 to 95. The observer's reel reads it too.
+    /// How hard it fights, 5 to 95.
     pub fight: u8,
     /// Seeds its runs, so the same fish pulls the same way for anyone.
     pub seed: u64,
 }
 
 impl Fish {
-    fn at_cast(seed: u64, aim: i8) -> Fish {
-        // Char feed out in the clear. Cod hunt just along the weed edge.
-        let weights = Kind::ALL.map(|(kind, weight)| {
-            let factor = match (aim, kind) {
-                (-100..=-55, Kind::Char) | (55..=80, Kind::Cod) => 9,
-                (81..=100, Kind::Sculpin | Kind::Flounder) => 5,
-                _ => 1,
-            };
-            (kind, weight * factor)
-        });
+    fn at_cast(seed: u64) -> Fish {
+        let weights = Kind::ALL;
         let total: u64 = weights.iter().map(|k| k.1).sum();
         let mut pick = seed % total;
         let mut kind = Kind::Greenling;
@@ -258,47 +242,6 @@ pub struct Angling {
     pub lost: u8,
     snapped: u8,
     event: u64,
-    /// The observer has the rod.
-    pub held: bool,
-    /// Minutes the resident has stood waiting for the observer's hand.
-    waited: Minute,
-    /// Fish the observer's hand landed this outing.
-    pub by_hand: u8,
-    #[serde(default)]
-    pub bait: Bait,
-    /// Percent of reach away from center, positive toward the weed bed.
-    #[serde(default)]
-    pub aim: i8,
-    #[serde(default)]
-    extra_cast: bool,
-}
-
-/// A small bait gets bitten quickly. A whole bait selects for larger fish.
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Bait {
-    #[default]
-    Mixed,
-    Scrap,
-    Whole,
-}
-
-impl Angling {
-    pub fn recast_block(&self, now: Minute, bait: Bait) -> Option<&'static str> {
-        let rig = if self.slip == Some(Slip::Snapped) { RIG } else { 1 };
-        if !self.held || !matches!(self.phase, Phase::Lost | Phase::Landed) {
-            Some("Finish this cast first.")
-        } else if usize::from(self.landed) >= ENOUGH {
-            Some("The creel is full.")
-        } else if self.snapped >= 2 {
-            Some("No hooks left.")
-        } else if now + rig + 6 >= self.until
-            && (self.extra_cast || self.phase != Phase::Lost || bait != Bait::Scrap)
-        {
-            Some("Time to pack up.")
-        } else {
-            None
-        }
-    }
 }
 
 /// A resident's whole life with a rod.
@@ -320,13 +263,9 @@ impl RodLog {
     }
 }
 
-/// What the observer's hand did with the rod.
+/// How a fight on the line ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Play {
-    /// Struck as the float went under.
-    Hooked,
-    /// Struck wrong: `Early` or `Late`.
-    Missed(Slip),
     /// Brought it to the bank.
     Landed,
     /// Lost it on the way in: `Snapped` or `Slack`.
@@ -526,7 +465,7 @@ impl Sim {
     }
 
     /// Why this resident could not go down with a rod just now whatever
-    /// their mood, in words for the observer. None when they could.
+    /// their mood, in plain words. None when they could.
     pub fn angle_bar(&self, i: Id) -> Option<String> {
         let Some((room, spots)) = self.angle_venue.as_ref() else {
             return Some("There is no shore to fish from.".into());
@@ -663,12 +602,6 @@ impl Sim {
             lost: 0,
             snapped: 0,
             event,
-            held: false,
-            waited: 0,
-            by_hand: 0,
-            bait: Bait::Mixed,
-            aim: 0,
-            extra_cast: false,
         });
     }
 
@@ -693,7 +626,6 @@ impl Sim {
         let now = self.s.clock.now;
         // Called away by something stronger than a float: the rod is left.
         if self.angle_venue.as_ref().map(|v| v.0) != Some(room) || a.act != Wait {
-            self.drop_rod(i);
             self.edit(i).angling = None;
             return false;
         }
@@ -706,11 +638,6 @@ impl Sim {
                 if g.phase == Phase::Rig {
                     g.casts += 1;
                 }
-                let wait = match g.bait {
-                    Bait::Mixed => wait,
-                    Bait::Scrap => (wait / 2).clamp(2, 6),
-                    Bait::Whole => wait + 4,
-                };
                 self.set_phase(i, g, Phase::Wait, wait);
             }
             Phase::Wait => {
@@ -718,27 +645,11 @@ impl Sim {
                 if now >= g.until || weary || (self.sun_altitude() < -4. && !EVENING.contains(&(now % 1440))) {
                     self.set_phase(i, g, Phase::Pack, 2);
                 } else {
-                    let fish = |salt| Fish::at_cast(draw(self.s.seed, i, now + salt), g.aim);
-                    let first = fish(70921);
-                    g.fish = Some(match g.bait {
-                        Bait::Mixed => first,
-                        Bait::Scrap => [first, fish(71001)].into_iter().min_by_key(|f| f.grams).unwrap(),
-                        Bait::Whole => [first, fish(71001), fish(71002)].into_iter().max_by_key(|f| f.grams).unwrap(),
-                    });
-                    g.bait = Bait::Mixed;
-                    g.waited = 0;
+                    g.fish = Some(Fish::at_cast(draw(self.s.seed, i, now + 70921)));
                     self.set_phase(i, g, Phase::Bite, 1);
                 }
             }
             Phase::Bite => {
-                if g.held && g.waited < PATIENCE {
-                    g.waited += 1;
-                    self.set_phase(i, g, Phase::Bite, 1);
-                    return true;
-                }
-                if g.held {
-                    self.rod_back(i, &mut g);
-                }
                 let fish = g.fish.expect("a bite has a fish");
                 let roll = (draw(self.s.seed, i, now + 70927) % 100) as u32;
                 let skill = self.rod_skill(i);
@@ -746,33 +657,23 @@ impl Sim {
                     self.hook(i, g, 1. - roll as f32 / skill as f32);
                 } else {
                     let slip = if roll % 2 == 0 { Slip::Early } else { Slip::Late };
-                    self.lose(i, g, slip, false);
+                    self.lose(i, g, slip);
                 }
             }
             Phase::Reel => {
-                if g.held && g.waited < PATIENCE {
-                    g.waited += 1;
-                    self.set_phase(i, g, Phase::Reel, 1);
-                    return true;
-                }
-                if g.held {
-                    self.rod_back(i, &mut g);
-                }
                 let mut reel = g.reel.unwrap_or_else(|| self.start_reel(i, &g, 0.5));
                 let result = reel.fish_for(1.);
                 g.reel = Some(reel);
                 match result {
-                    Some(Play::Landed) => self.land(i, g, false),
-                    Some(Play::Lost(slip)) => self.lose(i, g, slip, false),
+                    Some(Play::Landed) => self.land(i, g),
+                    Some(Play::Lost(slip)) => self.lose(i, g, slip),
                     None => self.set_phase(i, g, Phase::Reel, 1),
-                    _ => unreachable!("a fight cannot strike"),
                 }
             }
             Phase::Landed | Phase::Lost => {
                 let snapped = g.slip == Some(Slip::Snapped);
                 g.fish = None;
                 g.slip = None;
-                g.aim = 0;
                 let done = usize::from(g.landed) >= ENOUGH || g.snapped >= 2 || now >= g.until;
                 if done {
                     self.set_phase(i, g, Phase::Pack, 2);
@@ -794,26 +695,13 @@ impl Sim {
     fn start_reel(&self, i: Id, g: &Angling, set: f32) -> Reel {
         let kelp = fight::kelp_side(g.stand);
         let mut reel = Reel::new(&g.fish.expect("a fish to hook"), kelp, set);
-        reel.side = kelp * f32::from(g.aim) / 100.;
         reel.resident(self.rod_skill(i));
         reel
     }
 
     fn hook(&mut self, i: Id, mut g: Angling, set: f32) {
-        g.waited = 0;
         g.reel = Some(self.start_reel(i, &g, set));
         self.set_phase(i, g, Phase::Reel, 1);
-    }
-
-    /// Keep a live fight on the island for any way the player leaves.
-    pub fn rod_position(&mut self, i: Id, seed: u64, mut reel: Reel) {
-        if self.rod_hand != Some(i) { return; }
-        reel.resident(self.rod_skill(i));
-        if let Some(g) = &mut self.edit(i).angling
-            && g.phase == Phase::Reel && g.fish.is_some_and(|f| f.seed == seed)
-        {
-            g.reel = Some(reel);
-        }
     }
 
     /// Someone else on the bank or the harbor front, awake and at leisure
@@ -847,7 +735,7 @@ impl Sim {
         lines[((draw(self.s.seed, i, salt) + u64::from(turn)) % lines.len() as u64) as usize]
     }
 
-    fn land(&mut self, i: Id, mut g: Angling, by_hand: bool) {
+    fn land(&mut self, i: Id, mut g: Angling) {
         let fish = g.fish.expect("a fish to land");
         let now = self.s.clock.now;
         let name = self.name(i);
@@ -919,7 +807,6 @@ impl Sim {
             self.remember(i, event, format!("I landed {} off the shore.", fish.words()));
         }
         g.landed += 1;
-        g.by_hand += u8::from(by_hand);
         g.slip = None;
         let a = self.edit(i);
         a.rod.landed += 1;
@@ -933,7 +820,7 @@ impl Sim {
         self.set_phase(i, g, Phase::Landed, 2);
     }
 
-    fn lose(&mut self, i: Id, mut g: Angling, slip: Slip, by_hand: bool) {
+    fn lose(&mut self, i: Id, mut g: Angling, slip: Slip) {
         let fish = g.fish.expect("a fish to lose");
         let now = self.s.clock.now;
         let felt = matches!(slip, Slip::Snapped | Slip::Slack);
@@ -1000,12 +887,10 @@ impl Sim {
                 e.said = vec![Line { who: i, text }];
             }
         }
-        let _ = by_hand;
         self.set_phase(i, g, Phase::Lost, if felt { 2 } else { 1 });
     }
 
     fn pack_up(&mut self, i: Id, g: Angling) {
-        self.drop_rod(i);
         let name = self.name(i);
         let creel = self.get(i).creel.clone();
         let got = usize::from(g.landed).min(creel.len());
@@ -1157,127 +1042,6 @@ impl Sim {
             );
         }
     }
-
-    /// Whose rod the observer holds, if any.
-    pub fn rod_hand(&self) -> Option<Id> {
-        self.rod_hand
-            .filter(|&i| self.get(i).angling.is_some_and(|g| g.held))
-    }
-
-    /// The fish that waits on the observer's hand right now, and whether it
-    /// is the strike (`Bite`) or the reeling (`Reel`) that is wanted.
-    pub fn rod_waiting(&self) -> Option<(Id, Phase, Fish)> {
-        let i = self.rod_hand()?;
-        let g = self.get(i).angling?;
-        matches!(g.phase, Phase::Bite | Phase::Reel)
-            .then_some(())
-            .and(g.fish)
-            .map(|fish| (i, g.phase, fish))
-    }
-
-    /// Why the observer cannot take this resident's rod, if they cannot.
-    pub fn rod_block(&self, i: Id) -> Option<String> {
-        let Some(g) = self.get(i).angling else {
-            return Some("They are not fishing just now.".into());
-        };
-        match g.phase {
-            Phase::Pack => Some("They are winding in for the day.".into()),
-            _ => None,
-        }
-    }
-
-    /// The observer takes the rod of someone who is fishing. One rod at a
-    /// time: taking another lets go of the first.
-    pub fn take_rod(&mut self, i: Id) -> Result<(), String> {
-        self.take_rod_at(i, 0.)
-    }
-
-    pub fn take_rod_at(&mut self, i: Id, fraction: f32) -> Result<(), String> {
-        if let Some(why) = self.rod_block(i) {
-            return Err(why);
-        }
-        if let Some(old) = self.rod_hand.filter(|&old| old != i) {
-            self.drop_rod(old);
-        }
-        self.rod_hand = Some(i);
-        if let Some(g) = &mut self.edit(i).angling {
-            if !g.held && let Some(reel) = &mut g.reel {
-                reel.intercept(fraction);
-            }
-            g.held = true;
-            g.waited = 0;
-        }
-        Ok(())
-    }
-
-    /// The observer lets go: the resident fishes on with their own hands.
-    pub fn drop_rod(&mut self, i: Id) {
-        if self.rod_hand == Some(i) {
-            self.rod_hand = None;
-        }
-        if let Some(g) = &mut self.edit(i).angling {
-            g.held = false;
-            g.waited = 0;
-        }
-    }
-
-    fn rod_back(&mut self, i: Id, g: &mut Angling) {
-        if self.rod_hand == Some(i) {
-            self.rod_hand = None;
-        }
-        g.held = false;
-        g.waited = 0;
-    }
-
-    /// The resident will stay for one last quick cast after a late miss.
-    /// Darkness, fatigue and more urgent errands can still call them away.
-    pub fn recast(&mut self, i: Id, bait: Bait) -> Result<(), String> {
-        self.cast_at(i, bait, 0)
-    }
-
-    pub fn cast_at(&mut self, i: Id, bait: Bait, aim: i8) -> Result<(), String> {
-        let mut g = self.get(i).angling.ok_or("The outing has ended.")?;
-        let now = self.s.clock.now;
-        if let Some(why) = g.recast_block(now, bait) {
-            return Err(why.into());
-        }
-        let snapped = g.slip == Some(Slip::Snapped);
-        let rig = if snapped { RIG } else { 1 };
-        if now + rig + 6 >= g.until {
-            g.extra_cast = true;
-            g.until = now + rig + 7;
-        }
-        g.fish = None;
-        g.slip = None;
-        g.bait = bait;
-        g.aim = aim.clamp(-100, 100);
-        if !snapped {
-            g.casts += 1;
-        }
-        self.set_phase(i, g, if snapped { Phase::Rig } else { Phase::Cast }, rig);
-        Ok(())
-    }
-
-    /// What the observer's hand did. Only a strike answers a bite and only
-    /// a landing or a loss ends the reeling; anything else is refused.
-    pub fn rod_play(&mut self, i: Id, play: Play) -> Result<(), String> {
-        let Some(g) = self.get(i).angling.filter(|g| g.held) else {
-            return Err("The rod is back in their own hands.".into());
-        };
-        match (g.phase, play) {
-            (Phase::Bite, Play::Hooked) => self.hook(i, g, 0.5),
-            (Phase::Bite, Play::Missed(slip @ (Slip::Early | Slip::Late))) => {
-                self.lose(i, g, slip, true)
-            }
-            (Phase::Reel, Play::Landed) => self.land(i, g, true),
-            (Phase::Reel, Play::Lost(slip @ (Slip::Snapped | Slip::Slack))) => {
-                self.lose(i, g, slip, true)
-            }
-            _ => return Err("There is nothing on the line for that.".into()),
-        }
-        Ok(())
-    }
-
 }
 
 fn count(n: usize) -> String {
@@ -1328,24 +1092,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cast_placement_changes_the_mix_without_guaranteeing_a_species() {
-        let count = |aim, kind| {
-            (0..10_000)
-                .filter(|&k| Fish::at_cast(draw(7, 3, k), aim).kind == kind)
-                .count()
-        };
-        for (aim, kind) in [(-55, Kind::Char), (55, Kind::Cod), (80, Kind::Cod), (81, Kind::Flounder)] {
-            let targeted = count(aim, kind);
-            assert!(targeted > 2 * count(0, kind) && targeted < 6000);
-        }
-        assert_eq!(count(54, Kind::Cod), count(0, Kind::Cod));
-    }
-
-    #[test]
     fn fish_are_plausible() {
         let mut kinds = std::collections::BTreeMap::new();
         for k in 0..4000u64 {
-            let f = Fish::at_cast(draw(7, 3, k), 0);
+            let f = Fish::at_cast(draw(7, 3, k));
             let (lo, hi) = f.kind.range();
             assert!((lo..=hi).contains(&f.grams), "{f:?}");
             assert!((5..=95).contains(&f.fight));
@@ -1365,128 +1115,6 @@ mod tests {
             "two rock greenling and a 2.3 kg cod"
         );
         assert_eq!(tally(&[f(Kind::Char, 860)]), "an 860 g sea-run char");
-    }
-
-    #[test]
-    fn a_late_miss_gets_one_more_cast() {
-        let mut sim = Sim::new(42, crate::VILLAGE);
-        let i = loop {
-            let now = sim.s.clock.now;
-            assert!(now < 8 * 1440);
-            sim.advance(now + 1);
-            if let Some(&i) = sim.anglers().first()
-                && sim.get(i).angling.is_some_and(|g| g.phase == Phase::Bite)
-            {
-                break i;
-            }
-        };
-        sim.take_rod(i).unwrap();
-        let now = sim.s.clock.now;
-        sim.edit(i).angling.as_mut().unwrap().until = now + 1;
-        sim.rod_play(i, Play::Hooked).unwrap();
-        sim.rod_play(i, Play::Lost(Slip::Snapped)).unwrap();
-        assert!(sim.recast(i, Bait::Whole).is_err());
-        sim.recast(i, Bait::Scrap).unwrap();
-        assert_eq!(sim.get(i).angling.unwrap().phase, Phase::Rig);
-        assert!(sim.recast(i, Bait::Scrap).is_err());
-        while sim.rod_waiting().is_none() && sim.s.clock.now < now + RIG + 6 {
-            sim.advance(sim.s.clock.now + 1);
-        }
-        assert!(sim.s.clock.now >= now + RIG + 2);
-        sim.rod_play(i, Play::Missed(Slip::Early)).unwrap();
-        assert!(sim.recast(i, Bait::Scrap).is_err());
-        assert!(sim.audit().is_empty());
-    }
-
-    /// The observer's hand: a strike, then a landing, puts the fish the
-    /// water gave into the resident's own creel; not answering hands the
-    /// rod back.
-    #[test]
-    fn share_a_live_fight() {
-        let mut sim = Sim::new(42, crate::VILLAGE);
-        let i = loop {
-            let now = sim.s.clock.now;
-            assert!(now < 8 * 1440);
-            sim.advance(now + 1);
-            if let Some(i) = sim.anglers().into_iter().find(|&i| {
-                sim.get(i).angling.is_some_and(|g| g.reel.is_some_and(|mut r| r.t >= 2. && r.fish_for(0.5).is_none()))
-            }) {
-                break i;
-            }
-        };
-        let current = |sim: &Sim| sim.get(i).angling.unwrap();
-        let fish = current(&sim).fish.unwrap();
-        let mut seen = current(&sim).reel.unwrap();
-        assert_eq!(seen.fish_for(0.5), None);
-        sim.take_rod_at(i, 0.5).unwrap();
-        let mut hand = current(&sim).reel.unwrap();
-        assert_eq!((hand.t, hand.line, hand.tension), (seen.t, seen.line, seen.tension));
-        println!("{} takes over {:?} at {:.2}s, line {:.2}", sim.name(i), fish, hand.t, hand.line);
-        for _ in 0..6 {
-            assert_eq!(hand.step(1. / 30., true, -0.5), None);
-        }
-        sim.rod_position(i, fish.seed, hand);
-        sim.drop_rod(i);
-        assert_eq!(current(&sim).reel.unwrap().line, hand.line);
-        for _ in 0..60 {
-            sim.advance(sim.s.clock.now + 1);
-            let g = current(&sim);
-            println!("{:?} {:?}", g.phase, g.reel.map(|r| (r.t, r.line, r.tension, r.side)));
-            assert_eq!(g.fish, Some(fish));
-            if g.phase != Phase::Reel {
-                assert!(matches!(g.phase, Phase::Landed | Phase::Lost));
-                assert!(g.reel.is_none());
-                assert_eq!(sim.get(i).creel.contains(&fish), g.phase == Phase::Landed);
-                return;
-            }
-        }
-        panic!("resident never finished the fight");
-    }
-
-    #[test]
-    fn hand() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let mut held = None;
-        let mut landed = 0;
-        let mut returned = 0;
-        while sim.s.clock.now < 6 * 1440 && (landed == 0 || returned == 0) {
-            sim.advance(sim.s.clock.now + 1);
-            let Some(&i) = sim.anglers().first() else {
-                held = None;
-                continue;
-            };
-            if sim.rod_hand().is_none() && sim.rod_block(i).is_none() {
-                if held == Some(i) {
-                    returned += 1;
-                }
-                sim.take_rod(i).unwrap();
-                held = Some(i);
-            }
-            // Answer every other fish, and leave the rest unanswered.
-            if let Some((i, phase, fish)) = sim.rod_waiting() {
-                if fish.seed % 2 == 0 {
-                    continue;
-                }
-                let before = sim.get(i).creel.len();
-                match phase {
-                    Phase::Bite => {
-                        assert!(sim.rod_play(i, Play::Landed).is_err());
-                        sim.rod_play(i, Play::Hooked).unwrap();
-                        assert_eq!(sim.get(i).angling.unwrap().phase, Phase::Reel);
-                    }
-                    Phase::Reel => {
-                        sim.rod_play(i, Play::Landed).unwrap();
-                        assert_eq!(sim.get(i).creel.len(), before + 1);
-                        assert_eq!(sim.get(i).creel.last(), Some(&fish));
-                        landed += 1;
-                    }
-                    _ => unreachable!(),
-                }
-            }
-        }
-        assert!(landed > 0, "no fish landed by hand");
-        assert!(returned > 0, "an unanswered rod was never handed back");
-        assert!(sim.audit().is_empty(), "{:?}", sim.audit());
     }
 
     /// Reading aid: every outing of eight days on five seeds.

@@ -486,15 +486,11 @@ pub(crate) fn about(feed: &Feed, tanny: usize, who: usize) -> (usize, Vec<Fact>)
     if let Some(w) = feed.view.wishes.get(who).and_then(Option::as_ref) {
         let words = sim_core::wishes::words(d, who, w);
         let how = sim_core::wishes::progress(w).map_or(String::new(), |p| format!(" {p}."));
-        let help = match w.want.pursuit().filter(|p| p.playable()) {
-            Some(_) => " You could lend a hand next time they're at it. I never said that.",
-            None => "",
-        };
         facts.push(fact(
             who,
             "wish",
             w.since,
-            format!("What {name} wants just now is to {words}.{how}{help}"),
+            format!("What {name} wants just now is to {words}.{how}"),
         ));
     }
 
@@ -669,12 +665,8 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
             break;
         }
     }
-    // Somebody at the very thing they have been wishing for: the best
-    // reason on the island to take a rod or a cup.
+    // Somebody at the very thing they have been wishing for.
     for (pursuit, who) in &v.pursuits {
-        if !pursuit.playable() {
-            continue;
-        }
         let Some((one, w)) = who.iter().find_map(|&i| {
             let w = v.wishes.get(i)?.as_ref()?;
             (w.want.pursuit() == Some(*pursuit)).then_some((i, w))
@@ -920,18 +912,6 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
 
 /// What Tanny makes of something the visitor's bot just did.
 pub(crate) fn deed(feed: &Feed, e: &Event) -> Option<Fact> {
-    // A wish the visitor had a hand in: Tanny saw whose hand it was.
-    if matches!(e.payload, Payload::Wish) {
-        let g = feed.view.granted.iter().rev().find(|g| g.event == e.id && g.helped)?;
-        let name = first(&feed.data, g.who);
-        let text = choose(e.id, &[
-            "That was your hand in it. {n} {did}, and will tell it as all their own doing. Let them.",
-            "{n} {did}. I saw who steadied that. I shan't say a word.",
-        ])
-        .replace("{n}", name)
-        .replace("{did}", &sim_core::wishes::did(&feed.data, g));
-        return Some(island("wish helped", e.id, text, Some(Go::Person(g.who))));
-    }
     if !matches!(e.payload, Payload::Bot) {
         return None;
     }

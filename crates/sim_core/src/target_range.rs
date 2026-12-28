@@ -6,10 +6,6 @@
 //! 1 and anything past the edge nothing. How tightly someone groups their
 //! throws is their own: an aptitude they were born with, practice (every
 //! throw they have ever made counts), and the wind on the day.
-//!
-//! The observer may take one player's throws ([`Sim::take_throws`]). When
-//! that player's turn comes the range waits a couple of minutes for
-//! [`Sim::range_play`]; left unanswered, the resident throws for themselves.
 use super::*;
 use crate::dialogue::Line;
 
@@ -21,8 +17,6 @@ const TURNS: usize = 6;
 const SHOW: u64 = 12;
 const SESSION: u64 = WAIT + TURN * TURNS as u64 + SHOW;
 const CLOSE: u64 = 1320;
-/// Minutes a turn waits for the observer's hand before the resident throws.
-const PATIENCE: u8 = 2;
 /// Throws in one turn.
 pub const THROWS: usize = 3;
 /// Half-widths of the bull, the red square and the board, in centimetres.
@@ -138,11 +132,6 @@ pub struct RangeVisit {
     /// (slot 0 the host, 1 the guest).
     #[serde(default)]
     pub marks: Option<([Mark; THROWS], u8)>,
-    /// The turn that is due waits for the observer's hand.
-    #[serde(default)]
-    pub waiting: bool,
-    #[serde(default)]
-    waited: u8,
     started: [u64; 2],
     spectator_start: u64,
     event: u64,
@@ -263,51 +252,6 @@ impl Sim {
         })
     }
 
-    /// Whose throws the observer has taken.
-    pub fn range_hand(&self) -> Option<Id> {
-        self.range_hand
-    }
-
-    /// The player whose turn waits on the observer right now.
-    pub fn range_waiting(&self) -> Option<Id> {
-        let g = self.range_visit()?;
-        (g.waiting && g.result.is_none())
-            .then_some(self.range_hand)
-            .flatten()
-    }
-
-    /// The observer takes this player's throws for the rest of the round.
-    pub fn take_throws(&mut self, i: Id) -> Result<(), String> {
-        if !self.range_players().contains(&i) {
-            return Err("They are not shooting a round just now.".into());
-        }
-        self.range_hand = Some(i);
-        Ok(())
-    }
-
-    /// The observer steps back: the resident throws for themselves.
-    pub fn drop_throws(&mut self) {
-        self.range_hand = None;
-        if let Some(g) = &mut self.s.target_range.visit {
-            g.waiting = false;
-            g.waited = 0;
-        }
-    }
-
-    /// The observer's three throws for the turn that is waiting.
-    pub fn range_play(&mut self, i: Id, marks: [Mark; THROWS]) -> Result<(), String> {
-        let Some(mut g) = self.range_visit().filter(|g| g.waiting && g.result.is_none()) else {
-            return Err("It is not their turn to shoot.".into());
-        };
-        if self.range_hand != Some(i) || self.range_turn() != Some(i) {
-            return Err("It is not their turn to shoot.".into());
-        }
-        g.waiting = false;
-        g.waited = 0;
-        self.play_turn(g, marks);
-        Ok(())
-    }
-
     fn range_line(&self, i: Id, salt: u64, lines: &[&str]) -> String {
         let turn = u64::from(self.throwing_log(i).throws);
         lines[((draw(self.s.seed, i, salt) + turn) % lines.len() as u64) as usize].to_string()
@@ -414,8 +358,6 @@ impl Sim {
                 deadline: now + WAIT,
                 result: None,
                 marks: None,
-                waiting: false,
-                waited: 0,
                 started: [0; 2],
                 spectator_start: 0,
                 event,
@@ -475,13 +417,9 @@ impl Sim {
 
     pub(super) fn update_range(&mut self) {
         let Some(mut g) = self.range_visit() else {
-            self.range_hand = None;
             return;
         };
         let now = self.s.clock.now;
-        if self.range_hand.is_some_and(|i| !g.players.contains(&Some(i))) {
-            self.range_hand = None;
-        }
         if g.result.is_some() {
             if now >= g.deadline {
                 self.s.target_range.visit = None;
@@ -510,16 +448,6 @@ impl Sim {
             return;
         } else if let Some(guest) = g.players[1] {
             let player = [host, guest][g.turns % 2];
-            if self.range_hand == Some(player) && g.waited < PATIENCE {
-                // The observer has this arm: give them a moment to throw.
-                g.waited += 1;
-                g.waiting = true;
-                g.deadline = now + 1;
-                self.s.target_range.visit = Some(g);
-                return;
-            }
-            g.waiting = false;
-            g.waited = 0;
             let marks = self.own_throws(player, now);
             self.play_turn(g, marks);
             return;
@@ -668,8 +596,6 @@ impl Sim {
     /// for a while and let everyone go.
     fn close_range(&mut self, mut g: RangeVisit, result: RangeResult) {
         let now = self.s.clock.now;
-        self.range_hand = None;
-        g.waiting = false;
         g.result = Some(result);
         g.deadline = now + SHOW;
         for (player, started) in g
@@ -715,56 +641,6 @@ mod tests {
         assert_eq!(ring((0, 75)), 0);
         assert_eq!(ring((-83, 0)), 0);
         assert_eq!(turn_words([(0, 0), (30, 0), (120, 0)]), "bull, red and wide");
-    }
-
-    /// Runs until two are playing and returns whoever throws next.
-    fn round(sim: &mut Sim) -> Id {
-        while sim.range_turn().is_none() {
-            assert!(sim.s.clock.now < 6 * 1440, "no round in six days");
-            sim.advance(sim.s.clock.now + 1);
-        }
-        sim.range_turn().unwrap()
-    }
-
-    /// The observer takes a player's throws: the range waits for them, the
-    /// three throws they send are the ones scored, and a turn left
-    /// unanswered is thrown by the resident.
-    #[test]
-    fn by_hand() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let who = round(&mut sim);
-        assert!(sim.take_throws(usize::MAX - 1).is_err());
-        sim.take_throws(who).unwrap();
-        assert!(sim.range_play(who, [(0, 0); 3]).is_err(), "not due yet");
-        while sim.range_waiting().is_none() {
-            sim.advance(sim.s.clock.now + 1);
-        }
-        let g = sim.range_visit().unwrap();
-        let slot = g.players.iter().position(|&p| p == Some(who)).unwrap();
-        let before = g.scores[slot];
-        let throws = sim.throwing_log(who).throws;
-        sim.range_play(who, [(0, 0), (3, -5), (10, 10)]).unwrap();
-        let g = sim.range_visit().unwrap();
-        assert_eq!(g.scores[slot], before + 9);
-        assert_eq!(g.marks, Some(([(0, 0), (3, -5), (10, 10)], slot as u8)));
-        assert_eq!(sim.throwing_log(who).throws, throws + 3);
-        assert_eq!(sim.throwing_log(who).cleared, 1);
-        assert!(sim.range_waiting().is_none());
-        let e = sim.s.events.iter().rev().find(|e| e.kind == "cleared the board").unwrap();
-        assert_eq!(e.said.len(), 2);
-        // The next turn of theirs is never answered: they throw themselves,
-        // and the round still ends.
-        let turns = g.turns;
-        let mut waited = 0;
-        while sim.range_visit().is_some_and(|g| g.result.is_none()) {
-            sim.advance(sim.s.clock.now + 1);
-            waited += u32::from(sim.range_waiting().is_some());
-        }
-        assert!(waited > 0 && waited <= 2 * u32::from(PATIENCE), "{waited}");
-        let g = sim.range_visit().unwrap();
-        assert_eq!(g.result, Some(RangeResult::Finished), "after turn {turns}");
-        assert_eq!(sim.range_hand(), None);
-        assert!(sim.audit().is_empty());
     }
 
     /// Reading aid: every round of eight days on five seeds.

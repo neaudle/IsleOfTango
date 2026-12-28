@@ -128,13 +128,6 @@ fn travel_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
 
 /// The things to do and read: one click each, never inside a menu.
 fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    if icons::rail_button(
-        ui, Some(Icon::Spirit), None, "Join in",
-        "Play along with residents or watch them",
-        v.join, true, (!v.join).then_some(GOLD),
-    ).clicked() {
-        v.join = !v.join;
-    }
     if icons::rail(ui, Icon::Book, "Chronicle", "Finished stories, diaries and island history", watch.chronicle.open).clicked() {
         watch.chronicle.open = !watch.chronicle.open;
         v.quiet_ui = false;

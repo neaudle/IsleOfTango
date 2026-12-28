@@ -1,8 +1,9 @@
 //! A conversation read whole. The pair the player is with keep their lines
-//! over their heads (see `voices`) a little after they part; each resident's last talk is kept for their own page;
-//! and the talks going on now can be found from Join in.
+//! over their heads (see `voices`) a little after they part; each resident's last talk is kept for their own page.
 use super::*;
-use sim_core::{Line, pursuits::Pursuit};
+use sim_core::Line;
+#[cfg(test)]
+use sim_core::pursuits::Pursuit;
 use std::collections::HashMap;
 
 /// Real seconds a finished exchange stays over the one who had it.
@@ -129,6 +130,7 @@ pub(super) fn last_talk(ui: &mut egui::Ui, v: &mut View, feed: &Feed, i: usize) 
 }
 
 /// The spoken talks going on now, the ones with the most left to hear first.
+#[cfg(test)]
 pub(super) fn live(frame: &bridge::Frame) -> Vec<(usize, usize, u64)> {
     let mut talks: Vec<_> = (0..frame.poses.len())
         .filter_map(|i| {
@@ -139,47 +141,6 @@ pub(super) fn live(frame: &bridge::Frame) -> Vec<(usize, usize, u64)> {
         .collect();
     talks.sort_by_key(|&(_, _, start, end)| (std::cmp::Reverse(start), std::cmp::Reverse(end)));
     talks.into_iter().map(|(i, j, _, end)| (i, j, end.saturating_sub(frame.minute))).collect()
-}
-
-/// Join in's row for listening: go and stand with a pair who are talking,
-/// slow enough to read along.
-pub(super) fn listen_row(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    let (d, f) = (&feed.data, &feed.view);
-    let talks = live(f);
-    ui.horizontal_wrapped(|ui| {
-        let side = ui.text_style_height(&egui::TextStyle::Button);
-        let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
-        let color = if talks.is_empty() { ui.visuals().text_color() } else { MINT };
-        ConversationTopic::Talk.draw(ui.painter(), rect.center(), color);
-        ui.strong("Conversations").on_hover_text("Stand with two residents and read what they say from the first line");
-        if icons::button(ui, Icon::Skip, "Skip to next talk")
-            .on_hover_text("Run ahead to the first line of a new conversation and follow a speaker")
-            .clicked()
-        {
-            let _ = feed.input.try_send(Cmd::Seek(Pursuit::Conversation));
-        }
-    });
-    if talks.is_empty() {
-        ui.weak("Nobody is talking just now.");
-    }
-    ui.horizontal_wrapped(|ui| {
-        for &(i, j, left) in talks.iter().take(4) {
-            let text = format!("Listen to {} and {}", first_name(d, i), first_name(d, j));
-            if icons::button(ui, Icon::Eye, text)
-                .on_hover_text(format!("{} and {} · about {left} min left", d.people[i].name, d.people[j].name))
-                .clicked()
-            {
-                join::watch_activity(v, feed, watch, Pursuit::Conversation, i);
-                if f.speed > 10 {
-                    let _ = feed.input.try_send(Cmd::Rate(10));
-                }
-            }
-        }
-        if talks.len() > 4 {
-            ui.weak(format!("and {} more", talks.len() - 4));
-        }
-    });
-    ui.separator();
 }
 
 #[cfg(test)]
@@ -249,7 +210,7 @@ mod tests {
                 feed.refresh();
             }
             watch.direct(step as f64, &feed, &mut v);
-            join::found(&mut v, &feed, &mut watch);
+            quick_menu::found(&mut v, &feed, &mut watch);
             let j = feed.view.journey.as_ref().unwrap();
             let t = &j.trip;
             println!("{} {}", feed.view.minute, t.steps.last().unwrap().1);
@@ -305,7 +266,7 @@ mod tests {
                 }
                 now += 1.;
                 watch.direct(now, &feed, &mut v);
-                join::found(&mut v, &feed, &mut watch);
+                quick_menu::found(&mut v, &feed, &mut watch);
                 assert!(watch.auto);
                 let plan = feed.view.filmed_plan.as_ref().unwrap();
                 println!("{} #{} {:?} {:?}", feed.view.minute, plan.serial, plan.end, plan.steps);
@@ -390,7 +351,7 @@ mod tests {
         let mut watch = observer::Watch::default();
         watch.auto = true;
         watch.direct(0., &feed, &mut v);
-        join::found(&mut v, &feed, &mut watch);
+        quick_menu::found(&mut v, &feed, &mut watch);
         assert!(watch.auto);
         let (event, at) = watch.subtitle().unwrap();
         let id = event.id;
@@ -436,7 +397,7 @@ mod tests {
             watch.auto = true;
             watch.cinema = true;
             watch.direct(0., &feed, &mut v);
-            join::found(&mut v, &feed, &mut watch);
+            quick_menu::found(&mut v, &feed, &mut watch);
             let (event, _) = watch.subtitle().expect("filmed talk");
             let (id, actor, room) = (event.id, event.actor, event.room);
             watch.cinema = false;
@@ -533,11 +494,11 @@ mod tests {
         let (feed, i, j) = talking();
         let mut watch = observer::Watch::new(false);
         for who in [i, j] {
-            let mut v = View { join: true, conversation_cues: false, atlas: true, ..Default::default() };
-            join::watch_activity(&mut v, &feed, &mut watch, Pursuit::Conversation, who);
+            let mut v = View { conversation_cues: false, atlas: true, ..Default::default() };
+            quick_menu::watch_activity(&mut v, &feed, &mut watch, Pursuit::Conversation, who);
             assert_eq!(v.selected, who);
             assert!(v.follow && v.conversation_cues && v.zoom <= 38.);
-            assert!(!v.join && !v.inspect && !v.atlas);
+            assert!(!v.inspect && !v.atlas);
         }
     }
 

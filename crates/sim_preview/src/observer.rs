@@ -151,7 +151,6 @@ impl Watch {
         navigation::jump(v, self, |v, w| {
             w.stop_tour(v);
             w.chronicle.open = false;
-            v.join = false;
             v.follow = false;
             v.embodiment = None;
             v.room = None;
@@ -186,7 +185,6 @@ impl Watch {
         self.chronicle.open = false;
         view.finder.open = false;
         view.quiet_ui = true;
-        view.join = false;
     }
 
     pub(crate) fn stay(&mut self, view: &mut View, feed: &Feed) -> bool {
@@ -262,7 +260,6 @@ impl Watch {
                 .clicked()
         {
             self.play_stories(view, feed);
-            view.join = false;
             view.conversation_cues = true;
             let _ = feed.input.try_send(Cmd::Promise(Promise::Asked(m.serial)));
             return true;
@@ -378,7 +375,6 @@ impl Watch {
                     .on_hover_text("Run the island forward to a new conversation and watch from the first line")
                     .clicked()
                 {
-                    view.join = false;
                     view.conversation_cues = true;
                     let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::Conversation));
                 }
@@ -433,7 +429,6 @@ impl Watch {
                     chosen = Some(Promise::Trip(None));
                 }
                 if let Some(action) = chosen {
-                    view.join = false;
                     view.conversation_cues = true;
                     let _ = feed.input.try_send(Cmd::Promise(action));
                 }

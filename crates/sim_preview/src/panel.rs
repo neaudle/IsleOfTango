@@ -1,5 +1,5 @@
 mod cold_store;
-pub(crate) mod join;
+pub(crate) mod quick_menu;
 mod ecosystem;
 pub(crate) use ecosystem::visit_town;
 mod map_labels;
@@ -1586,9 +1586,6 @@ fn wish(ui: &mut egui::Ui, d: &sim_core::Content, f: &bridge::Frame, i: usize) {
         if let Some((at, what)) = &w.origin {
             ui.weak(format!("It began on day {}: {}", at / 1440 + 1, what));
         }
-        if w.want.pursuit().is_some_and(|p| p.playable()) {
-            ui.weak("You can help: join them at it.");
-        }
     }
     if let Some(g) = f.granted.iter().rev().find(|g| g.who == i) {
         let name = d.people[i].name.split(' ').next().unwrap_or_default();
@@ -2025,7 +2022,6 @@ fn watch_strip(
                         .on_hover_text("Run the island forward to kickoff and follow the ball at 1×").clicked()
                     {
                         watch.cinema = false;
-                        v.join = false;
                         let _ = feed.input.try_send(Cmd::Seek(sim_core::pursuits::Pursuit::FieldGame));
                     }
                     if watch.auto {
@@ -2047,8 +2043,7 @@ fn watch_strip(
             if watch.cinema {
                 ui.horizontal_wrapped(|ui| {
                     // One lit button: the thing worth doing now.
-                    let offered = watch.habit_offer(ui, v, feed)
-                        || join::offer(ui, v, feed, watch, watch.story_person());
+                    let offered = watch.habit_offer(ui, v, feed);
                     let bot = !feed.view.salt_stops.is_empty();
                     if bot && !offered && ui.add(theme::primary("Drive delivery bot")).clicked() {
                         v.rover.requested = true;
@@ -2080,12 +2075,10 @@ fn watch_strip(
                 ui.colored_label(GOLD, story.care.unwrap_or(story.headline));
             }
             ui.horizontal_wrapped(|ui| {
-                // One lit button: the thing worth doing now, here if these
-                // people have something on, else wherever on the island.
+                // One lit button: the thing worth doing now.
                 let trail = watch.habit_offer(ui, v, feed);
                 if watch.auto
                     && !trail
-                    && !join::offer(ui, v, feed, watch, person)
                     && !feed.view.salt_stops.is_empty()
                     && feed.view.seek.is_none()
                     && ui.add(theme::primary("Drive delivery bot"))
@@ -2094,7 +2087,7 @@ fn watch_strip(
                 {
                     v.rover.requested = true;
                 }
-                if watch.auto && feed.view.seek.is_none() && !v.join && v.reading_width == 0.
+                if watch.auto && feed.view.seek.is_none() && v.reading_width == 0.
                     && v.menu.is_none() && ui.key("Hide controls").clicked()
                 {
                     watch.cinema = true;
@@ -2416,13 +2409,9 @@ pub fn panel(
         // Let a click in the shot inspect the person or place immediately.
         watch.cinema = false;
     }
-    join::found(v, &feed, &mut watch);
+    quick_menu::found(v, &feed, &mut watch);
     let overview_click = reading.show(ctx, v, &mut feed, &mut watch, arrivals.as_deref(), falls.as_deref(), project);
-    if !flight.active() {
-        join::invitation(ctx, v, &feed, &mut watch, project);
-    }
-    crate::rod::bank(ctx, v, &feed, project);
-    join::menu(ctx, v, &feed, &mut flight);
+    quick_menu::menu(ctx, v, &feed, &mut flight);
     replay::show(ctx, &feed, v, project);
     let d = &feed.data;
     let f = &feed.view;
@@ -2989,7 +2978,7 @@ pub fn panel(
         };
         let subject = selected && (v.follow || v.inspect);
         let visible = d.rooms[a.room].outdoor || a.act == Act::Travel;
-        let swim_caption = a.angling.filter(|g| !g.held).map(|g| g.phase.caption());
+        let swim_caption = a.angling.map(|g| g.phase.caption());
         let clinic_caption = a.clinic.map(sim_core::ClinicRole::caption);
         let water_caption = f.wash_house.and_then(|wash| {
             let water = wash.water.filter(|w| w.keeper == Some(i))?;
@@ -3541,11 +3530,10 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
             ui.add(egui::ProgressBar::new((elapsed / (span.end - span.start) as f64) as f32)
                 .text(format!("{remaining} min left")));
         }
-        join::resident(ui, v, feed, watch, i);
         ui.separator();
         talk::last_talk(ui, v, feed, i);
         if f.poses[i].angling.is_none() && f.fishing.bar.is_none() {
-            crate::rod::section(ui, feed, i, v, watch);
+            crate::rod::section(ui, feed, i);
         }
         return;
     }
@@ -3574,17 +3562,10 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
         ui.colored_label(MINT, format!("{} {}", p.name, observer::news::doing(d, f, i)));
         if f.focus.0 == i {
             portrait(ui, v, feed, watch, i);
-            // The angler's own card lets you take the rod without skipping to a bite.
-            if f.poses[i].angling.is_some() {
-                crate::rod::section(ui, feed, i, v, watch);
-            } else if f.pursuits.iter().any(|(p, people)| p.playable() && people.contains(&i)) {
-                join::resident(ui, v, feed, watch, i);
-            } else {
-                crate::rod::section(ui, feed, i, v, watch);
-                crate::throwing::section(ui, feed, i);
-                crate::cooking::section(ui, feed, i);
-                crate::dice::section(ui, feed, i);
-            }
+            crate::rod::section(ui, feed, i);
+            crate::throwing::section(ui, feed, i);
+            crate::cooking::section(ui, feed, i);
+            crate::dice::section(ui, feed, i);
             plans_section(ui, v, feed);
             food_section(ui, v, feed);
         }

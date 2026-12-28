@@ -5,7 +5,6 @@ use super::*;
 enum Tab {
     Fridge,
     Find,
-    Join,
     Chronicle,
     Inspector,
     Overview,
@@ -13,12 +12,11 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Self, &'static str); 6] = [
+    const ALL: [(Self, &'static str); 5] = [
         (Self::Chronicle, "Chronicle"),
         (Self::Inspector, "Looking at"),
         (Self::Overview, "Island map"),
         (Self::Watchlist, "Pinned"),
-        (Self::Join, "Join in"),
         (Self::Find, "Find on the island"),
     ];
 
@@ -26,7 +24,6 @@ impl Tab {
         match self {
             Self::Fridge => unreachable!("cold storage tracks its room directly"),
             Self::Find => &mut v.finder.open,
-            Self::Join => &mut v.join,
             Self::Chronicle => &mut watch.chronicle.open,
             Self::Inspector => &mut v.inspect,
             Self::Overview => &mut v.atlas,
@@ -55,7 +52,7 @@ impl Dock {
             .filter(|((tab, _), open)| {
                 *open
                     && (!v.quiet_ui
-                        || matches!(tab, Tab::Overview | Tab::Join | Tab::Find)
+                        || matches!(tab, Tab::Overview | Tab::Find)
                         || (*tab == Tab::Inspector && (v.peek.is_some() || v.peek_ferry.is_some())))
             })
             .map(|((tab, _), _)| tab)
@@ -75,10 +72,6 @@ impl Dock {
     ) -> bool {
         finder::shortcut(ctx, v);
         let active = self.requested(v, watch);
-        let entering = active != self.active;
-        if entering && self.active == Some(Tab::Join) {
-            join::leave(feed);
-        }
         self.active = active;
         v.reading_width = 0.;
         let Some(tab) = active else { return false };
@@ -87,10 +80,6 @@ impl Dock {
             *item.flag(v, watch) = item == tab;
         }
 
-        // The fishing controls live on the water while the rod is held.
-        if tab == Tab::Join && feed.view.fishing.hand.is_some() {
-            return false;
-        }
         let available = ctx.available_rect().width();
         // The map keeps most of the window: its dock is a short index.
         let width = (available * 0.42).min(if tab == Tab::Overview { MAP_DOCK } else { 480. });
@@ -135,7 +124,6 @@ impl Dock {
                 ui.push_id(tab, |ui| match tab {
                     Tab::Fridge => cold_store::show(ui, v, feed, watch),
                     Tab::Find => finder::show(ui, v, feed, watch, falls),
-                    Tab::Join => join::read(ui, v, feed, watch),
                     Tab::Chronicle => follow = watch.chronicle.read(ui, feed, v),
                     Tab::Inspector => inspect(ui, v, feed, watch),
                     Tab::Watchlist => {
@@ -533,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn one_dock_from_search_to_resident_to_activity() {
+    fn one_dock_from_search_to_resident() {
         let mut feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::VILLAGE), 0);
         let mut dock = Dock::default();
         let mut watch = observer::Watch::default();
@@ -555,9 +543,6 @@ mod tests {
         assert!(now.contains(&"Now".to_string()));
         assert!(!now.contains(&"Find on the island".to_string()));
         click("Life");
-        let join = click("Join in");
-        assert!(join.contains(&"Fishing from the shore".to_string()));
-        assert!(!join.contains(&"Inspector".to_string()));
         click("Close");
         drop(click);
         assert_eq!(dock.active, None);

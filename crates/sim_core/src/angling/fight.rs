@@ -458,21 +458,6 @@ impl Reel {
         self.skill = skill.min(100);
     }
 
-    /// Take over at the visible instant. If the fight has already ended in
-    /// this minute, leave the last playable instant for the player's hand.
-    pub(super) fn intercept(&mut self, fraction: f32) {
-        let end = (fraction.clamp(0., 1.) * 60.).round() as u8;
-        for tick in self.elapsed..end {
-            let mut next = *self;
-            if next.fish_for((tick + 1) as f32 / 60.).is_some() {
-                break;
-            }
-            next.elapsed = tick + 1;
-            *self = next;
-        }
-        self.reaction = 0;
-    }
-
     /// Two seconds of fighting per island minute. The camera can play
     /// any prefix of the same decisions without advancing island time.
     pub fn fish_for(&mut self, fraction: f32) -> Option<Play> {

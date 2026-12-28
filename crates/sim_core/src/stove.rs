@@ -10,24 +10,14 @@
 //! servings the table was counting on and comes late; a heavy hand with the
 //! salt is tasted by everyone who eats it; one that goes exactly right is
 //! remembered by the people who had it and by the cook.
-//!
-//! The observer can take the spoon ([`Sim::take_spoon`]): the island then
-//! waits a few minutes at each of the two moments for the observer's own
-//! seasoning and minding ([`Sim::stove_play`]), and the cook does it alone
-//! if no answer comes.
 
 use super::*;
 use crate::kitchen::{How, Pot, dish_name};
 
 /// Minutes after the pot goes on: the seasoning, then the heat.
 pub const STEPS: [Minute; 2] = [4, 16];
-/// The step before either: what to make, while nothing is seasoned yet.
-/// Only the observer is ever waited on for it.
-pub const DISH: usize = 2;
 /// A pot with less time on the stove than this is not stood over.
 const FULL: Minute = 25;
-/// Minutes the island waits on the observer at each step.
-const PATIENCE: u8 = 4;
 /// A caught pot comes to the table this much later.
 const LATE: Minute = 10;
 
@@ -161,25 +151,6 @@ pub struct CookLog {
     pub fine: u32,
     pub salty: u32,
     pub caught: u32,
-}
-
-/// The step of a pot that waits on the observer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Wait {
-    serial: u32,
-    step: usize,
-    waited: u8,
-}
-
-/// A dish the cook could make instead, and what speaks for it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choice {
-    pub dish: Id,
-    pub name: String,
-    /// The one already on.
-    pub on: bool,
-    /// Plain reasons, the strongest first.
-    pub why: Vec<String>,
 }
 
 fn first(name: &str) -> &str {
@@ -336,158 +307,8 @@ impl Sim {
         v.into_iter().map(|x| x.1).collect()
     }
 
-    /// Whose spoon the observer has taken.
-    pub fn stove_hand(&self) -> Option<Id> {
-        self.stove_hand
-    }
-
-    /// The cook whose pot waits on the observer, and the step it is at.
-    pub fn stove_waiting(&self) -> Option<(Id, usize)> {
-        let wait = self.stove_wait?;
-        Some((self.stove_hand?, wait.step))
-    }
-
-    /// The observer takes the spoon of someone standing over a pot. When
-    /// nothing is seasoned yet there is still time to make something else,
-    /// and the island waits on that choice first.
-    pub fn take_spoon(&mut self, i: Id) -> Result<(), String> {
-        let Some(pot) = self.stove_pot(i) else {
-            return Err("They have nothing on the stove that still wants minding.".into());
-        };
-        let (serial, open) = (
-            pot.serial,
-            pot.marks.is_empty() && self.s.clock.now < pot.on + STEPS[0],
-        );
-        self.stove_hand = Some(i);
-        self.stove_wait = (open && self.stove_menu(i).len() > 1).then_some(Wait {
-            serial,
-            step: DISH,
-            waited: 0,
-        });
-        Ok(())
-    }
-
-    /// What this cook could have on instead, the dish already on first.
-    pub fn stove_menu(&self, i: Id) -> Vec<Choice> {
-        let Some(pot) = self.stove_pot(i).filter(|p| p.marks.is_empty()) else {
-            return vec![];
-        };
-        let d = &self.s.data;
-        let room = d.objects[pot.counter].room;
-        let district = d.district(room);
-        let on_table: Vec<Id> = self
-            .s
-            .kitchen
-            .table(pot.counter)
-            .filter(|p| p.serial != pot.serial)
-            .map(|p| p.dish)
-            .collect();
-        let locals: Vec<Id> = (0..d.people.len())
-            .filter(|&p| {
-                d.people[p].is_active()
-                    && d.people[p].machine.is_none()
-                    && d.district(d.people[p].home) == district
-            })
-            .collect();
-        let favourites: Vec<Option<Id>> = locals.iter().map(|&p| self.favorite_meal(p)).collect();
-        let mut menu: Vec<Choice> = d.objects[pot.counter]
-            .resolved_meals
-            .iter()
-            .copied()
-            .filter(|&m| m == pot.dish || Fire::of(&d.items[m].key).is_some())
-            .map(|m| {
-                let mut why = vec![];
-                if m == pot.dish {
-                    if let Some(origin) = pot.origin(d, self.s.clock.now) {
-                        why.push(format!("Made with {origin}."));
-                    }
-                } else if let Some(fresh) = self.fresh_for(pot.counter, m) {
-                    why.push(format!("There is {fresh} to make it with."));
-                }
-                let fond: Vec<&str> = locals
-                    .iter()
-                    .zip(&favourites)
-                    .filter(|&(&p, &f)| f == Some(m) && p != i)
-                    .map(|(&p, _)| first(&d.people[p].name))
-                    .collect();
-                match fond.as_slice() {
-                    [] => {}
-                    [one] => why.push(format!("It is {one}'s favourite.")),
-                    [one, two] => why.push(format!("It is the favourite of {one} and {two}.")),
-                    [one, two, rest @ ..] => why.push(format!(
-                        "It is the favourite of {one}, {two} and {} more around here.",
-                        rest.len()
-                    )),
-                }
-                if self.favorite_meal(i) == Some(m) {
-                    why.push(format!("It is {}'s own favourite.", first(&d.people[i].name)));
-                }
-                if on_table.contains(&m) {
-                    why.push("There is some on the table already.".into());
-                }
-                Choice {
-                    dish: m,
-                    name: dish_name(d, m),
-                    on: m == pot.dish,
-                    why,
-                }
-            })
-            .collect();
-        menu.sort_by_key(|c| !c.on);
-        menu
-    }
-
-    /// The observer's answer to what should be made: another dish off the
-    /// menu, or `None` to leave on what the cook chose.
-    pub fn stove_choose(&mut self, i: Id, dish: Option<Id>) -> Result<(), String> {
-        let Some(wait) = self
-            .stove_wait
-            .filter(|w| w.step == DISH && self.stove_hand == Some(i))
-        else {
-            return Err("It is too late to make something else.".into());
-        };
-        if let Some(dish) = dish
-            && self.stove_menu(i).iter().any(|c| c.dish == dish && !c.on)
-        {
-            self.swap_dish(wait.serial, dish);
-        }
-        self.stove_wait = None;
-        Ok(())
-    }
-
-    pub fn stove_stretch(&mut self, cook: Id, serial: u32) -> Result<(), String> {
-        if self.stove_hand != Some(cook)
-            || !self.stove_wait.is_some_and(|w| w.serial == serial && w.step == 1)
-        {
-            return Err("The food is already on the heat.".into());
-        }
-        self.stretch_batch(serial).ok_or_else(|| "No more to spare in this kitchen.".into())
-    }
-
-    /// The observer steps back from the stove.
-    pub fn drop_spoon(&mut self) {
-        self.stove_hand = None;
-        self.stove_wait = None;
-    }
-
-    /// What the observer's hand made of the step that is waiting.
-    pub fn stove_play(&mut self, i: Id, mark: u8) -> Result<(), String> {
-        let Some(wait) = self
-            .stove_wait
-            .filter(|w| w.step != DISH && self.stove_hand == Some(i))
-        else {
-            return Err("The stove is not waiting on anyone just now.".into());
-        };
-        self.stove_wait = None;
-        self.mind_step(wait.serial, wait.step, mark.min(3));
-        Ok(())
-    }
-
     pub(super) fn stove_deadline(&self) -> u64 {
         let now = self.s.clock.now;
-        if self.stove_wait.is_some() {
-            return now + 1;
-        }
         let d = &self.s.data;
         self.s
             .kitchen
@@ -501,25 +322,9 @@ impl Sim {
             .unwrap_or(u64::MAX)
     }
 
-    /// Each pot whose step has come is seasoned or minded: by the observer
-    /// when they hold that cook's spoon, else by the cook.
+    /// Each pot whose step has come is seasoned or minded by its cook.
     pub(super) fn update_stove(&mut self) {
         let now = self.s.clock.now;
-        if self.stove_hand.is_some_and(|i| self.stove_pot(i).is_none()) {
-            self.drop_spoon();
-        }
-        // The choice of dish is only waited on until the seasoning is due.
-        if let Some(wait) = self.stove_wait.filter(|w| w.step == DISH) {
-            let open = self
-                .s
-                .kitchen
-                .pot(wait.serial)
-                .is_some_and(|p| p.marks.is_empty() && now < p.on + STEPS[0]);
-            self.stove_wait = (open && wait.waited < PATIENCE).then_some(Wait {
-                waited: wait.waited + 1,
-                ..wait
-            });
-        }
         let d = &self.s.data;
         let due: Vec<(u32, usize, Id)> = self
             .s
@@ -534,26 +339,11 @@ impl Sim {
             })
             .collect();
         for (serial, step, cook) in due {
-            if self.stove_hand == Some(cook) {
-                let waited = self
-                    .stove_wait
-                    .filter(|w| w.serial == serial && w.step == step)
-                    .map_or(0, |w| w.waited);
-                if waited < PATIENCE {
-                    self.stove_wait = Some(Wait {
-                        serial,
-                        step,
-                        waited: waited + 1,
-                    });
-                    continue;
-                }
-                self.stove_wait = None;
-            }
             let Some(pot) = self.s.kitchen.pot(serial).cloned() else {
                 continue;
             };
             let mark = self.own_mark(&pot, step);
-            // A practiced cook tastes before heating, even after a handoff.
+            // A practiced cook tastes before heating.
             if step == 1 && pot.taste == Taste::Salty && self.at_stove(&pot)
                 && self.cook_skill(cook) >= 40
             {
@@ -952,209 +742,6 @@ mod tests {
         assert_eq!(Taste::of(&[1, 2]), Taste::Plain);
         assert_eq!(Fire::of("mussel-congee"), Some(Fire::Pot));
         assert_eq!(Fire::of("kelp-salad"), None);
-    }
-
-    fn first_cook(sim: &mut Sim) -> (Id, u64) {
-        let mut m = 0;
-        loop {
-            m += 1;
-            sim.advance(m);
-            if let Some(&cook) = sim.stove_cooks().first() {
-                return (cook, m);
-            }
-            assert!(m < 3 * 1440, "nobody cooked in three days");
-        }
-    }
-
-    /// The observer's hand: the island waits at each step, takes the
-    /// answer, and a pot seasoned and minded exactly comes out fine.
-    #[test]
-    fn a_hand_at_the_stove() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (cook, mut m) = first_cook(&mut sim);
-        let serial = sim.stove_pot(cook).unwrap().serial;
-        sim.take_spoon(cook).unwrap();
-        assert_eq!(sim.stove_hand(), Some(cook));
-        if sim.stove_waiting() == Some((cook, DISH)) {
-            sim.stove_choose(cook, None).unwrap();
-        }
-        for step in 0..2 {
-            let mut waited = 0;
-            while sim.stove_waiting().is_none() {
-                m += 1;
-                sim.advance(m);
-                waited += 1;
-                assert!(waited < 30, "step {step} never waited");
-                if sim.stove_waiting() == Some((cook, DISH)) {
-                    sim.stove_choose(cook, None).unwrap();
-                }
-            }
-            assert_eq!(sim.stove_waiting(), Some((cook, step)));
-            sim.stove_play(cook, 3).unwrap();
-            assert_eq!(sim.stove_waiting(), None);
-        }
-        let pot = sim.kitchens().pot(serial).unwrap().clone();
-        assert_eq!(pot.marks, vec![3, 3]);
-        assert_eq!(pot.taste, Taste::Fine);
-        assert_eq!(sim.cook_log(cook).fine, 1);
-        sim.advance(m + 1);
-        assert_eq!(sim.stove_hand(), None, "nothing left to mind");
-        assert!(sim.stove_play(cook, 3).is_err());
-        assert!(sim.audit().is_empty());
-    }
-
-    #[test]
-    fn experienced_cook_tastes_after_a_handoff() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (cook, mut m) = first_cook(&mut sim);
-        let serial = sim.stove_pot(cook).unwrap().serial;
-        sim.s.kitchen.cooks.entry(cook).or_default().pots = 20;
-        sim.take_spoon(cook).unwrap();
-        if sim.stove_waiting() == Some((cook, DISH)) {
-            sim.stove_choose(cook, None).unwrap();
-        }
-        while sim.stove_waiting().is_none() {
-            m += 1;
-            assert!(m <= sim.kitchens().pot(serial).unwrap().on + STEPS[0]);
-            sim.advance(m);
-        }
-        sim.stove_play(cook, 0).unwrap();
-        sim.drop_spoon();
-        sim.advance(m + STEPS[1]);
-        let pot = sim.kitchens().pot(serial).unwrap();
-        assert!(matches!(pot.stretch, Some((_, 0))));
-        assert_eq!(pot.marks.len(), 2);
-        assert_ne!(pot.taste, Taste::Salty);
-    }
-
-    #[test]
-    fn rescue_a_salty_batch() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (cook, mut m) = first_cook(&mut sim);
-        let original = sim.stove_pot(cook).unwrap().clone();
-        let serial = original.serial;
-        sim.take_spoon(cook).unwrap();
-        if sim.stove_waiting() == Some((cook, DISH)) {
-            sim.stove_choose(cook, None).unwrap();
-        }
-        for step in 0..2 {
-            while sim.stove_waiting().is_none() {
-                m += 1;
-                assert!(m < original.ready);
-                sim.advance(m);
-            }
-            assert_eq!(sim.stove_waiting(), Some((cook, step)));
-            if step == 0 {
-                assert!(sim.stove_stretch(cook, serial).is_err());
-                sim.stove_play(cook, 0).unwrap();
-            }
-        }
-        let counter = original.counter;
-        let stock = sim.s.stock[counter];
-        let reserved = sim.kitchens().table(counter).map(|p| p.left).sum::<usize>();
-        let proposal = sim.stove_extra(serial);
-        println!("{} making {} at {m}, {} servings, {reserved} reserved of {stock}, extra {proposal:?}",
-            sim.name(cook), dish_name(&sim.s.data, original.dish), original.bowls);
-        sim.s.stock[counter] = reserved;
-        assert!(sim.stove_stretch(cook, serial).is_err());
-        sim.s.stock[counter] = stock;
-        let (extra, _) = proposal.unwrap();
-        sim.stove_stretch(cook, serial).unwrap();
-        assert!(sim.stove_stretch(cook, serial).is_err());
-        sim.stove_play(cook, 3).unwrap();
-        let pot = sim.kitchens().pot(serial).unwrap();
-        assert_eq!(pot.taste, Taste::Good);
-        assert_eq!(pot.left, original.left + extra);
-        assert_eq!(pot.bowls, pot.left);
-        assert_eq!(sim.s.stock[counter], stock);
-        sim.advance(m + 180);
-        let pot = sim.kitchens().pot(serial).unwrap();
-        println!("After three hours: {:?}", pot.story(&sim.s.data, sim.s.clock.now));
-        assert!(sim.audit().is_empty());
-    }
-
-    /// A careless hand: the pot catches, servings are really lost from the
-    /// counter, and it comes late.
-    #[test]
-    fn a_careless_hand_costs_the_table() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (cook, mut m) = first_cook(&mut sim);
-        let before = sim.stove_pot(cook).unwrap().clone();
-        sim.take_spoon(cook).unwrap();
-        for _ in 0..2 {
-            while sim.stove_waiting().is_none_or(|w| w.1 == DISH) {
-                if sim.stove_waiting().is_some() {
-                    sim.stove_choose(cook, None).unwrap();
-                }
-                m += 1;
-                sim.advance(m);
-            }
-            let stock = sim.state().stock[before.counter];
-            sim.stove_play(cook, 0).unwrap();
-            let after = sim.kitchens().pot(before.serial).unwrap();
-            if after.marks.len() == 2 {
-                assert_eq!(after.taste, Taste::Caught);
-                assert!(after.lost > 0 && after.left == before.left - after.lost);
-                assert_eq!(after.ready, before.ready + LATE);
-                assert_eq!(sim.state().stock[before.counter], stock - after.lost);
-            }
-        }
-        assert_eq!(sim.cook_log(cook).caught, 1);
-        assert!(sim.audit().is_empty());
-    }
-
-    /// Taking the spoon before anything is seasoned offers the menu; the
-    /// dish chosen is the one that is made, and the catch drawn for the
-    /// first goes back to the kitchen.
-    #[test]
-    fn the_dish_can_be_changed_before_the_seasoning() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let mut m = 0;
-        let (cook, menu) = loop {
-            m += 1;
-            sim.advance(m);
-            assert!(m < 3 * 1440, "no cook had a choice in three days");
-            let Some(&cook) = sim.stove_cooks().first() else {
-                continue;
-            };
-            let menu = sim.stove_menu(cook);
-            if menu.len() > 1 {
-                break (cook, menu);
-            }
-        };
-        assert!(menu[0].on && menu[1..].iter().all(|c| !c.on));
-        for c in &menu {
-            println!("{}: {:?}", c.name, c.why);
-        }
-        let serial = sim.stove_pot(cook).unwrap().serial;
-        sim.take_spoon(cook).unwrap();
-        assert_eq!(sim.stove_waiting(), Some((cook, DISH)));
-        assert!(sim.stove_play(cook, 3).is_err());
-        let other = menu[1].dish;
-        sim.stove_choose(cook, Some(other)).unwrap();
-        assert_eq!(sim.stove_waiting(), None);
-        let pot = sim.kitchens().pot(serial).unwrap().clone();
-        assert_eq!(pot.dish, other);
-        assert!(sim.kitchens().pot_of(pot.event).is_some());
-        let e = sim.state().events.iter().find(|e| e.id == pot.event).unwrap();
-        println!("{}", e.detail);
-        assert!(e.detail.contains("thought better of"));
-        assert!(sim.stove_choose(cook, None).is_err());
-        sim.advance(m + 40);
-        assert_eq!(sim.kitchens().pot(serial).unwrap().marks.len(), 2);
-        assert!(sim.audit().is_empty());
-    }
-
-    /// A hand that never answers: the cook does it after a few minutes.
-    #[test]
-    fn an_idle_hand_is_not_waited_on_for_long() {
-        let mut sim = Sim::new(42, crate::ISLAND);
-        let (cook, m) = first_cook(&mut sim);
-        let serial = sim.stove_pot(cook).unwrap().serial;
-        sim.take_spoon(cook).unwrap();
-        sim.advance(m + 40);
-        assert_eq!(sim.kitchens().pot(serial).unwrap().marks.len(), 2);
-        assert_eq!(sim.stove_waiting(), None);
     }
 
     #[test]
