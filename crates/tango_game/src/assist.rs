@@ -49,7 +49,9 @@ impl Assist {
     pub fn camera(&self, game: &Game) -> Transform {
         let r = &game.rover;
         let focus = r.pos + r.rot * game.arm.spec.base - Vec3::Y * 0.12;
-        let turn = Quat::from_rotation_y(-r.heading() - self.orbit.x)
+        // Over the lid towards whichever end the crane stands on.
+        let end = game.arm.end.unwrap_or_default().facing();
+        let turn = Quat::from_rotation_y(-r.heading() - self.orbit.x) * end
             * Quat::from_rotation_x(-(1.18 + self.orbit.y).clamp(0.65, 1.54));
         Transform::from_translation(focus + turn * Vec3::Z * 2.25).with_rotation(turn)
     }
@@ -78,9 +80,10 @@ impl Assist {
             return Aim { point: centre + r.up() * 0.13, name: lid, item: None, landing: None };
         };
         let half = game.items[held.item].half;
-        let floor = r.spec.body_half.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
+        let (front, back) = r.spec.rack();
+        let floor = Vec2::new(r.spec.body_half.x, (back - front) * 0.5);
         let inside = if r.spec.rails { floor - Vec2::splat(cargo::RAIL_T) } else { floor };
-        let cursor = local.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
+        let cursor = local.xz() - Vec2::new(0.0, (front + back) * 0.5);
         // A little play at centre makes a balanced load easy to pick.
         let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
         let base = game.arm.spec.base - r.rot.inverse() * (centre - r.pos);
@@ -155,7 +158,8 @@ impl Assist {
         if let Some(t) = hit(body.centre, body.rot, body.half) {
             best = t;
             let local = body.rot.inverse() * (eye + dir * t - body.centre);
-            if local.y >= body.half.y - 0.002 && local.z >= cargo::RACK_FRONT - body.half.z {
+            let (front, back) = r.spec.rack();
+            if local.y >= body.half.y - 0.002 && (front..=back).contains(&local.z) {
                 aim = Some(self.rack(game, local));
             }
         }

@@ -65,7 +65,7 @@ fn show(play: Res<crate::Play>, mut pieces: Query<(&Piece, &mut Transform, &mut 
     };
     // The roller, on the rover as it is drawn this frame.
     let (at, rot) = game.shown_rover();
-    let drum = at + rot * (mount - Vec3::Z * (ItemKind::Winch.build().0.z - 0.008) - Vec3::Y * 0.018);
+    let drum = at + rot * (mount + Vec3::Z * game.kit.layout.winch.sign() * (ItemKind::Winch.build().0.z - 0.008) - Vec3::Y * 0.018);
     let roller = at + rot * tango_core::winch::fairlead(&game.rover.spec);
     let hook = match game.winch.hook {
         Hook::Flying { pos, vel } => pos + vel * game.lead(),

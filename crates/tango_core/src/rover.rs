@@ -52,6 +52,8 @@ pub struct RoverSpec {
     pub blower: bool,
     /// A winch occupies the left front corner of the lid.
     pub winch: bool,
+    /// Which end the crane, the winch and the blower stand on.
+    pub layout: crate::kit::Layout,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
     pub wheel_radius: f32,
@@ -101,6 +103,7 @@ impl RoverSpec {
             rails: true,
             blower: false,
             winch: false,
+            layout: Default::default(),
             headlamps: true,
             wheel_radius: 0.11,
             wheel_inertia: 0.012,
@@ -115,6 +118,17 @@ impl RoverSpec {
             battery_wh: 240.0,
             sealed: 0.22,
         }
+    }
+
+    /// Where the lid rack starts and stops along the rover: it has all of
+    /// the lid but what the crane and the winch stand on.
+    pub fn rack(&self) -> (f32, f32) {
+        use crate::kit::{End, STAND};
+        let reach = |end: End| {
+            let taken = self.layout.crane == Some(end) || (self.winch && self.layout.winch == end);
+            end.sign() * (self.body_half.z - if taken { STAND } else { 0.0 })
+        };
+        (reach(End::Nose), reach(End::Tail))
     }
 
     fn inertia(&self) -> Vec3 {
@@ -779,7 +793,12 @@ impl Rover {
         }
 
         power_w += losses + self.drive.blow(spec.blower && live && self.battery_wh > 0.0, dt);
-        let shed = 0.032 + 0.008 * speed.abs() + crate::kit::blower::COOLING * self.drive.fan;
+        // The drive is in the tail: from the nose the blower's air is half spent.
+        let blown = match spec.layout.blower {
+            crate::kit::End::Tail => crate::kit::blower::COOLING,
+            crate::kit::End::Nose => crate::kit::blower::COOLING * crate::kit::blower::FROM_NOSE,
+        };
+        let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, shed, dt);
         power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.

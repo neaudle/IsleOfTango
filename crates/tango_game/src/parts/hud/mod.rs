@@ -151,15 +151,15 @@ fn draw(
     } else {
         instrument(ctx, &play);
         // Quiet keeps the plate out of sight until something on it is moving.
-        if play.dash != Dash::Quiet || play.switches.busy() {
+        if play.bench.is_none() && (play.dash != Dash::Quiet || play.switches.busy()) {
             switches(ctx, &play);
         }
         let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
         if play.pad.active && driving && (play.dash != Dash::Quiet || play.pad.spread > 0.0) {
             rail::rail(ctx, &play);
         }
-        if let Some(row) = play.bench.filter(|_| play.panel == Panel::None) {
-            bench(ctx, &play.game, row);
+        if play.panel == Panel::None {
+            bench(ctx, &play);
         }
     }
     controls(ctx, &play);

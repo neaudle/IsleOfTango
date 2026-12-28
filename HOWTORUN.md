@@ -28,7 +28,7 @@ Add `--offline` on machines that build from vendored crates.
 | O | cycle the dashboard through Drive, Trail and Quiet |
 | Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
-| U | at a charging post: take the spanners down and change the rover's setup |
+| U | at a charging post: take the spanners down, change the rover's setup and move its parts |
 | Q | cycle pointer assist → manual arm → look |
 | Middle click | toggle a close view of the claw in chase camera |
 | 1 | switch mouse motion between looking and moving the arm |
@@ -249,7 +249,8 @@ to show anybody (E / G do nothing), and H has no lamps to switch. Fit them in
 any order, or drive off without. One pennant flies at a time; set another on
 the lid and the old one drops beside the rover. The rover's card (I) lists what
 is not fitted, and each part's card says what it does. A save from before this
-loads with everything on. Playtests start fully fitted: type `kit bare` to
+loads with everything on. With the spanners down (U, below) the same parts go
+on and off by hand, without the crane. Playtests start fully fitted: type `kit bare` to
 get the new-game yard and `kit full` to put everything back; the report's
 `wear.fitted` lists what is on.
 
@@ -264,13 +265,14 @@ LIMIT inside half a minute can mostly be kept up. It costs up to 16 W while
 it turns, the back strip of the rack floor (a long load on the rails still
 rides over it), and 1.2 kg high on the tail, which takes grip off the front
 wheels where a climb is at its limit. Close the claw on it to lift it off
-again. In a playtest, `kit blower` fits it.
+again. The spanners can bolt it across either end. In a playtest, `kit blower` fits it.
 
 Look by the bench for the orange line winch. Set it on the lid to fit it
 beside the crane. Face uphill and tap 2 to cast, then tap 2 again to wind
 in. The hook digs into turf as it drags. Sand gives way more easily, and
 bare rock offers no grip. Tap 3 to pay out until the hook drops free,
-then 2 to bring it home. In a playtest, `winch` fits it and `winch throw`,
+then 2 to bring it home. The spanners can bolt it to the nose or the tail,
+independently of the crane. In a playtest, `winch` fits it and `winch throw`,
 `winch in`, `winch out` and `winch hold` operate it.
 
 Strips of black embossing tape in the bottom right corner give the keys
@@ -305,6 +307,21 @@ the spanners up again. The wishbones and springs wind to the new hole over a few
 seconds while you watch, and the card reads off what the machine now
 measures: centimetres under the belly, spring rate, axle spacing, pull and
 top speed. Away from a post the setup is what it is until the next one.
+
+Below the settings the card lists the rover's parts, on it or lying within 7 m.
+Click one and it is in your hand, with an outline round each place it goes:
+click an outline to bolt it on, or the ground to lay it down beside the rover.
+With the keys, W and S reach the parts too, A and D move one between off, tail
+and nose, and Enter takes it on to its next place. On a controller, use the
+D-pad to choose and move, A to cycle a part and B to finish. The right stick
+turns the view. The crane, the line winch
+and the blower each go on either end. The rack's rails run up to whatever
+stands on the lid, so a crane on the tail leaves the front clear, and with
+crane and winch off the whole lid carries. The crane comes off like the rest:
+Q has nothing to work until it is back on, and it waits where you left it. The
+bar under the list shows the weight on each axle. Nothing that shares the lid
+moves while a load is on it, nor the winch while its hook is out; the line
+across the top says why.
 
 Three burns run down to the sea: Tarn Burn out of Mirror Tarn, Kelp Burn
 across Point Road at Kelp Ford, and Fold Water across Fold Road at Fold
@@ -822,7 +839,14 @@ mud, each scrape with the panel it is on, and each keepsake with its giver.
 For the setup: `setup` presses U, `setup ride|springs|wheelbase|gearing N`
 takes the spanners down and moves that one N holes (negative for back), and
 the report's `setup` entry gives the holes, whether the rover is at a post,
-whether it is still winding, and the strut, belly and axle measurements.
+whether it is still winding, the strut, belly and axle measurements, the
+`layout` (which end carries what), `rack_m` (how far forward and back the rails
+run) and `parts` (each one within reach and where it is). `bench` opens the setup card,
+`bench crane|rack|winch|blower|screen|lamps ground|on|nose|tail` moves a part
+(`nose` or `tail` for the crane, winch and blower, `on` for the others),
+`bench point X Y` moves the pointer (screen heights from the centre, right and
+down positive) and `bench click` clicks there.
+
 For a controller that is not there: `pad` followed by any of `ls X Y`, `rs X Y`
 (right and down are positive), `lt V`, `rt V`, `hold BUTTON`, `let BUTTON`, one
 `tap BUTTON`, `sony`, `idle` (everything let go) and `off`, as in

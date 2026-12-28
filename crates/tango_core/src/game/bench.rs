@@ -1,0 +1,138 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The spanners off a charging post, used on what bolts to the rover: any
+//! fitting on it or lying near it goes on, comes off or changes ends by
+//! hand, the crane like the rest. Away from a post the claw can still seat
+//! a fitting on the lid (`game/kit.rs`).
+
+use super::{Event, Game};
+use crate::game::events::KitEvent;
+use crate::kit::{Fitting, Spot};
+use crate::world::World;
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+
+/// How far from the rover a loose part can lie and still be fetched, m.
+pub const FETCH: f32 = 7.0;
+
+/// In the order the bench lists them.
+const ORDER: [Fitting; 7] = [Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+
+impl Game {
+    /// The fittings the spanners can work on from here: what is on the
+    /// rover and what lies near it, always in the same order.
+    pub fn bench_parts(&self) -> Vec<usize> {
+        let here = self.rover.pos;
+        let near = |i: usize| {
+            let it = &self.items[i];
+            !it.carried && self.arm.held.is_none_or(|h| h.item != i) && it.pos.xz().distance(here.xz()) < FETCH && (it.pos.y - here.y).abs() < 2.0
+        };
+        let mut parts: Vec<(usize, usize)> = (0..self.items.len())
+            .filter_map(|i| {
+                let fitting = Fitting::of(self.items[i].kind)?;
+                (self.kit.wears(self.items[i].tag) || near(i)).then_some((ORDER.iter().position(|f| *f == fitting)?, i))
+            })
+            .collect();
+        parts.sort_by_key(|&(order, i)| (order, self.items[i].tag));
+        parts.into_iter().map(|(_, i)| i).collect()
+    }
+
+    /// Where a fitting is now.
+    pub fn spot_of(&self, i: usize) -> Spot {
+        let it = &self.items[i];
+        let layout = self.kit.layout;
+        match Fitting::of(it.kind).filter(|_| self.kit.wears(it.tag)) {
+            None => Spot::Ground,
+            Some(Fitting::Crane) => layout.crane.map_or(Spot::Ground, Spot::from),
+            Some(Fitting::Winch) => layout.winch.into(),
+            Some(Fitting::Blower) => layout.blower.into(),
+            Some(_) => Spot::On,
+        }
+    }
+
+    /// Put a fitting somewhere with the spanners. Says what is in the way
+    /// if it will not go.
+    pub fn bench_put(&mut self, i: usize, spot: Spot) -> Result<(), &'static str> {
+        if !self.at_post() {
+            return Err("NO SPANNERS HERE  park beside a charging post");
+        }
+        if !self.bench_parts().contains(&i) {
+            return Err("THAT PART IS TOO FAR OFF");
+        }
+        let Some(fitting) = Fitting::of(self.items[i].kind).filter(|f| f.spots().contains(&spot)) else {
+            return Err("IT DOES NOT GO THERE");
+        };
+        let was = self.spot_of(i);
+        if was == spot {
+            return Ok(());
+        }
+        let held = self.arm.held.map(|h| h.item);
+        if fitting == Fitting::Crane && held.is_some() {
+            return Err("THE CLAW IS FULL  put that down first");
+        }
+        if fitting == Fitting::Winch && !self.winch.stowed() {
+            return Err("THE HOOK IS OUT  wind it home first");
+        }
+        // These change what there is of the lid to stand a load on.
+        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower);
+        if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k)) {
+            return Err("THERE IS A LOAD ON THE LID  take it off first");
+        }
+        self.kit.seating = None;
+        self.kit.layout = self.kit.layout.with(fitting, spot);
+        if spot == Spot::Ground {
+            let tag = self.items[i].tag;
+            self.kit.fitted.retain(|t| t != tag);
+            self.lay_beside(i);
+            self.record(Event::Kit(KitEvent::Unfitted(i)));
+        } else if was == Spot::Ground {
+            let start = self.events.len();
+            self.seat(i);
+            self.note_since(start);
+        }
+        self.keep_kit();
+        if fitting == Fitting::Crane {
+            self.arm.stow();
+        }
+        Ok(())
+    }
+
+    /// Lay a part on the ground by the rover, where there is room for it.
+    fn lay_beside(&mut self, i: usize) {
+        let half = self.items[i].half;
+        let wide = |half: Vec3| half.xz().max_element();
+        let yaw = Quat::from_rotation_y(-self.rover.heading());
+        let out = self.rover.spec.body_half.x + 0.36;
+        let row = [0.0, -0.4, 0.4, -0.8, 0.8];
+        let stand = |x: f32, z: f32| {
+            let at = (self.rover.pos + yaw * Vec3::new(x, 0.0, z)).xz();
+            Vec3::new(at.x, self.world.height(at.x, at.y) + half.y + 0.004, at.y)
+        };
+        let clear = |p: &Vec3| {
+            unbuilt(&self.world, *p, wide(half) + 0.05)
+                && (p.y - self.rover.pos.y).abs() < 0.6
+                && self.items.iter().enumerate().all(|(k, it)| k == i || it.carried || it.pos.xz().distance(p.xz()) > wide(half) + wide(it.half))
+                && self.people.iter().all(|r| r.pos.xz().distance(p.xz()) > 0.45)
+        };
+        // The driver stands on the right to work on it.
+        let at = [out, -out, out + 0.45, -out - 0.45]
+            .into_iter()
+            .flat_map(|x| row.map(|z| stand(x, z)))
+            .find(clear)
+            .unwrap_or_else(|| stand(out, 0.0));
+        let it = &mut self.items[i];
+        it.carried = false;
+        (it.pos, it.rot) = (at, yaw);
+        (it.vel, it.ang) = (Vec3::ZERO, Vec3::ZERO);
+        it.wake();
+    }
+}
+
+/// Nothing stands within `room` of a spot on the ground.
+fn unbuilt(world: &World, p: Vec3, room: f32) -> bool {
+    !world.obstacles_near(p.x, p.z).any(|ob| {
+        let q = ob.to_local(p);
+        q.xz().abs().cmplt(ob.half.xz() + Vec2::splat(room)).all() && q.y.abs() < ob.half.y + 0.3
+    })
+}

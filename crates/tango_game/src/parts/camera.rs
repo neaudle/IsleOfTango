@@ -60,7 +60,7 @@ impl Handoff {
         use tango_core::people::Doing::*;
         let game = &play.game;
         let rover = &game.rover;
-        self.manual = play.chase.close || play.chase.held || (self.manual && !moving);
+        self.manual = play.chase.close || play.bench.is_some() || play.chase.held || (self.manual && !moving);
         self.linger = (self.linger - dt).max(0.0);
         let forward = Vec3::new(heading.sin(), 0.0, -heading.cos());
         let right = forward.cross(Vec3::Y);
@@ -191,7 +191,8 @@ fn place(
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 let dist = distance * (1.0 + 0.16 * rig.handoff.weight + 0.5 * trail);
                 // Keep the work area still while the jaws move between ground and lid.
-                let pivot = rig.focus + (nose * 0.32 - Vec3::Y * 0.16) * close;
+                let work = nose * -play.game.arm.end.unwrap_or_default().sign();
+                let pivot = rig.focus + (work * 0.32 - Vec3::Y * 0.16) * close;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.
                 for p in &play.game.people {
@@ -203,8 +204,10 @@ fn place(
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 focus.0 = at.xz();
                 // Look a little past the rover so the way ahead is in frame.
-                let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
-                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
+                // At the bench the rover itself is the subject.
+                let on_rover = play.chase.on_rover();
+                let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0) * (1.0 - on_rover);
+                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close) - Vec3::Y * 0.2 * on_rover;
                 (eye, road + rig.handoff.pan * room * (1.0 - close))
             }
             CamMode::Mount => {

@@ -18,12 +18,113 @@
 //! the rack floor it sits on (`BLOWER`). The line winch is kept at the same
 //! hut and rides on the front of the lid (`winch.rs`).
 //!
+//! At a charging post the spanners do all of it by hand (`game/bench.rs`),
+//! the crane included: it can stand on the nose or the tail, or stay on the
+//! ground. Either end can take the crane, the winch or both, and the rack
+//! has whatever length of lid they leave (`Layout`, `RoverSpec::rack`).
+//!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
 
-use crate::cargo::{ItemKind, RAIL_T};
+use crate::cargo::{ItemKind, RACK_FRONT, RAIL_H, RAIL_T};
 use crate::rover::RoverSpec;
-use glam::Vec3;
+use glam::{Quat, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// One end of the rover.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum End {
+    #[default]
+    Nose,
+    Tail,
+}
+
+impl End {
+    /// Which way along the rover it lies: the nose is at negative z.
+    pub fn sign(self) -> f32 {
+        match self {
+            End::Nose => -1.0,
+            End::Tail => 1.0,
+        }
+    }
+
+    /// Facing out from this end, in the rover's own frame.
+    pub fn facing(self) -> Quat {
+        match self {
+            End::Nose => Quat::IDENTITY,
+            End::Tail => Quat::from_rotation_y(std::f32::consts::PI),
+        }
+    }
+}
+
+/// Which end each movable fitting stands on. The winch and the blower keep
+/// their place here while they are off; the crane is off when it has none.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Layout {
+    pub crane: Option<End>,
+    pub winch: End,
+    pub blower: End,
+}
+
+impl Default for Layout {
+    /// How the cooler left the depot, and where the claw seats the others.
+    fn default() -> Self {
+        Layout { crane: Some(End::Nose), winch: End::Nose, blower: End::Tail }
+    }
+}
+
+impl Layout {
+    /// The same with one fitting stood somewhere else.
+    pub fn with(mut self, fitting: Fitting, spot: Spot) -> Layout {
+        match (fitting, spot.end()) {
+            (Fitting::Crane, end) => self.crane = end,
+            (Fitting::Winch, Some(end)) => self.winch = end,
+            (Fitting::Blower, Some(end)) => self.blower = end,
+            _ => {}
+        }
+        self
+    }
+}
+
+/// Where the spanners can put a fitting.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Spot {
+    /// Lying beside the rover.
+    Ground,
+    /// In the one place it goes.
+    On,
+    Nose,
+    Tail,
+}
+
+impl Spot {
+    pub fn end(self) -> Option<End> {
+        match self {
+            Spot::Nose => Some(End::Nose),
+            Spot::Tail => Some(End::Tail),
+            Spot::Ground | Spot::On => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Spot::Ground => "GROUND",
+            Spot::On => "ON",
+            Spot::Nose => "NOSE",
+            Spot::Tail => "TAIL",
+        }
+    }
+}
+
+impl From<End> for Spot {
+    fn from(end: End) -> Spot {
+        match end {
+            End::Nose => Spot::Nose,
+            End::Tail => Spot::Tail,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Fitting {
@@ -33,9 +134,10 @@ pub enum Fitting {
     Pennant,
     Blower,
     Winch,
+    Crane,
 }
 
-/// What the cooler left the depot with. A found fitting is not one of these.
+/// What a new driver finds off the cooler. A found fitting is not one of these.
 pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 /// How the cooler left the depot before anybody could take it apart.
@@ -43,6 +145,12 @@ pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-or
 
 /// A thing has to lie still on the lid this long before it seats, s.
 pub const SEAT: f32 = 0.6;
+
+/// How much lid the crane or the winch keeps clear at its end, m.
+pub const STAND: f32 = RACK_FRONT;
+
+/// How far in from the end of the body the crane and the winch stand, m.
+pub const INSET: f32 = 0.06;
 
 impl Fitting {
     pub fn of(kind: ItemKind) -> Option<Fitting> {
@@ -53,6 +161,7 @@ impl Fitting {
             ItemKind::Pennant => Some(Fitting::Pennant),
             ItemKind::Blower => Some(Fitting::Blower),
             ItemKind::Winch => Some(Fitting::Winch),
+            ItemKind::Crane => Some(Fitting::Crane),
             _ => None,
         }
     }
@@ -65,6 +174,7 @@ impl Fitting {
             Fitting::Pennant => "pennant",
             Fitting::Blower => "drive blower",
             Fitting::Winch => "line winch",
+            Fitting::Crane => "crane",
         }
     }
 
@@ -77,6 +187,7 @@ impl Fitting {
             Fitting::Pennant => "Flies from the aerial, so your cooler can be told from the depot's.",
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
             Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
+            Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
         }
     }
 
@@ -89,25 +200,60 @@ impl Fitting {
             Fitting::Pennant => "Nothing flies from the aerial.",
             Fitting::Blower => "Nothing but the wind cools the drive.",
             Fitting::Winch => "Nothing to haul on but its own wheels and the claw.",
+            Fitting::Crane => "No crane: a longer lid and less to carry, but it cannot lift a thing.",
         }
     }
 
     /// Where on the rover the claw can lift it off again: the middle of the
     /// fitting, in the rover's own frame. `None` for what is bolted down.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
+        let (h, o) = (spec.body_half, spec.body_offset);
         match self {
+            // Just inside the rack's rail at its end.
             Fitting::Blower => {
-                let (h, o) = (spec.body_half, spec.body_offset);
                 let half = ItemKind::Blower.build().0;
-                Some(Vec3::new(o.x, o.y + h.y + half.y, h.z - RAIL_T - half.z - 0.004))
+                let (front, back) = spec.rack();
+                let inset = RAIL_T + half.z + 0.004;
+                let z = if spec.layout.blower == End::Tail { back - inset } else { front + inset };
+                Some(Vec3::new(o.x, o.y + h.y + half.y, z))
             }
-            // Beside the crane pedestal, ahead of the rack's front rail.
+            // Beside the crane's pedestal, outside the rack, and on the far
+            // side of the tail from the aerial.
             Fitting::Winch => {
-                let (h, o) = (spec.body_half, spec.body_offset);
                 let half = ItemKind::Winch.build().0;
-                Some(Vec3::new(o.x - 0.14, o.y + h.y + half.y, -h.z + 0.06))
+                let s = spec.layout.winch.sign();
+                Some(Vec3::new(o.x + s * 0.14, o.y + h.y + half.y, s * (h.z - INSET)))
             }
             _ => None,
+        }
+    }
+
+    /// The places the spanners can put it: the ground, then tail to nose.
+    pub fn spots(self) -> &'static [Spot] {
+        match self {
+            Fitting::Crane | Fitting::Winch | Fitting::Blower => &[Spot::Ground, Spot::Tail, Spot::Nose],
+            _ => &[Spot::Ground, Spot::On],
+        }
+    }
+
+    /// The box it fills once it is on, in the rover's own frame: middle and
+    /// half size. For pointing at and outlining, not for contact.
+    pub fn room(self, spec: &RoverSpec) -> (Vec3, Vec3) {
+        let (h, o) = (spec.body_half, spec.body_offset);
+        match self {
+            Fitting::Rack => {
+                let (front, back) = spec.rack();
+                (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
+            }
+            Fitting::Screen => (o - Vec3::Z * (h.z + 0.01), Vec3::new(0.08, 0.08, 0.02)),
+            Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
+            Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
+            Fitting::Crane => {
+                let s = spec.layout.crane.unwrap_or_default().sign();
+                (Vec3::new(o.x, o.y + h.y + 0.08, s * (h.z - INSET)), Vec3::new(0.055, 0.08, 0.055))
+            }
+            Fitting::Blower => (self.mount(spec).unwrap_or(o), ItemKind::Blower.build().0),
+            Fitting::Winch => (self.mount(spec).unwrap_or(o), ItemKind::Winch.build().0),
         }
     }
 }
@@ -121,6 +267,8 @@ pub mod blower {
     pub const DRAW_W: f32 = 16.0;
     /// Added to the drive's own shedding of heat, flat out, 1/s.
     pub const COOLING: f32 = 0.036;
+    /// How much of that reaches the drive, in the tail, from the nose.
+    pub const FROM_NOSE: f32 = 0.55;
 }
 
 /// The colour a pennant is known by, from its tag.
@@ -140,6 +288,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-lamps" => Some(Fitting::Lamps),
         "kit-blower" => Some(Fitting::Blower),
         "kit-winch" => Some(Fitting::Winch),
+        "kit-crane" => Some(Fitting::Crane),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }
@@ -147,8 +296,10 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
 
 #[derive(Clone, Debug)]
 pub struct Kit {
-    /// Tags of the things that are on the rover.
+    /// Tags of the things that are on the rover, all but the crane.
     pub fitted: Vec<String>,
+    /// Which end each movable fitting stands on, and whether the crane is on.
+    pub layout: Layout,
     /// The thing settling on the lid, and for how long.
     pub(crate) seating: Option<(usize, f32)>,
 }
@@ -156,11 +307,15 @@ pub struct Kit {
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), seating: None }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), seating: None }
     }
 
     pub fn wears(&self, tag: &str) -> bool {
-        !tag.is_empty() && self.fitted.iter().any(|t| t == tag)
+        match tag_fitting(tag) {
+            Some(Fitting::Crane) => self.layout.crane.is_some(),
+            Some(_) => self.fitted.iter().any(|t| t == tag),
+            None => false,
+        }
     }
 
     /// The tag of the thing filling this place on the rover.
@@ -169,7 +324,7 @@ impl Kit {
     }
 
     pub fn has(&self, fitting: Fitting) -> bool {
-        self.tag(fitting).is_some()
+        if fitting == Fitting::Crane { self.layout.crane.is_some() } else { self.tag(fitting).is_some() }
     }
 
     /// Which pennant flies, by colour.

@@ -6,7 +6,7 @@
 
 use super::{Event, Game};
 use crate::game::events::WinchEvent;
-use crate::kit::Fitting;
+use crate::kit::{End, Fitting};
 use crate::rover::STEP;
 use crate::winch::{Change, LINE, Lever, SWING};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -21,11 +21,14 @@ impl Game {
         Some(r.pos + r.rot * crate::winch::fairlead(&r.spec))
     }
 
-    /// Throw the hook: straight off the nose, or towards a level direction
-    /// `aim` as far round as the thrower swings.
+    /// Throw the hook: straight off its end of the rover, or towards a level
+    /// direction `aim` as far round as the thrower swings.
     pub fn cast_winch(&mut self, aim: Option<Vec2>) -> bool {
         let Some(from) = self.fairlead() else { return false };
-        let nose = self.rover.forward().xz().normalize_or(Vec2::NEG_Y);
+        let end = self.kit.layout.winch;
+        let nose = (self.rover.forward().xz() * -end.sign()).normalize_or(Vec2::NEG_Y);
+        // From the tail, with the driver looking ahead, it goes straight back.
+        let aim = aim.filter(|aim| end == End::Nose || aim.dot(nose) > 0.0);
         let aim = aim.map_or(nose, |aim| {
             let turn = nose.angle_to(aim.normalize_or(nose)).clamp(-SWING, SWING);
             Vec2::from_angle(turn).rotate(nose)

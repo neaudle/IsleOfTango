@@ -201,3 +201,26 @@ fn walk_the_menu_to_a_button_and_press_it() {
     let first = tango_core::island::JETTY_CRADLE;
     assert!(play(&app).pin.is_some_and(|p| p != first), "and not the first one");
 }
+
+#[test]
+fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
+    let mut app = driving_desk();
+    with(&mut app, 90, |_| {});
+    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
+    press(&mut app, Btn::Up);
+    assert_eq!(play(&app).bench, Some(0));
+    for _ in tango_core::setup::Dial::ALL {
+        press(&mut app, Btn::Down);
+    }
+    app.world_mut().resource_mut::<Play>().hand.pointing = true;
+    press(&mut app, Btn::Left);
+    assert!(!play(&app).hand.pointing);
+    assert_eq!(play(&app).game.arm.end, Some(tango_core::kit::End::Tail));
+    press(&mut app, Btn::Left);
+    assert_eq!(play(&app).game.arm.end, None);
+    press(&mut app, Btn::B);
+    press(&mut app, Btn::Y);
+    assert!(!play(&app).mouse_arm && play(&app).assist.is_none());
+    press(&mut app, Btn::Up);
+    assert_eq!(play(&app).bench, Some(0));
+}

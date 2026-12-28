@@ -333,16 +333,20 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 8] {
     let y = top + (RAIL_H - root) * 0.5;
     // No rack, no rails: a bare lid (`kit.rs`).
     let (t, rh) = if rover.spec.rails { (RAIL_T * 0.5, (RAIL_H + root) * 0.5) } else { (0.0, 0.0) };
-    let front = -h.z + RACK_FRONT;
-    let mid = (front + h.z) * 0.5;
-    let len = (h.z - front) * 0.5;
+    let (front, back) = rover.spec.rack();
+    let mid = (front + back) * 0.5;
+    let len = (back - front) * 0.5;
+    let pedestal = match rover.spec.layout.crane {
+        Some(end) => solid(Vec3::new(o.x, top + 0.03, end.sign() * (h.z - crate::kit::INSET)), Vec3::new(0.05, 0.03, 0.05), None),
+        None => solid(o, Vec3::ZERO, None),
+    };
     [
         solid(o, h, None),
-        solid(Vec3::new(o.x, top + 0.03, -h.z + 0.06), Vec3::new(0.05, 0.03, 0.05), None),
+        pedestal,
         solid(Vec3::new(o.x - h.x + t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x + h.x - t, y, mid), Vec3::new(t, rh, len), Some(0)),
         solid(Vec3::new(o.x, y, front + t), Vec3::new(h.x, rh, t), Some(2)),
-        solid(Vec3::new(o.x, y, h.z - t), Vec3::new(h.x, rh, t), Some(2)),
+        solid(Vec3::new(o.x, y, back - t),Vec3::new(h.x, rh, t), Some(2)),
         fitting(ItemKind::Blower, rover.spec.blower),
         fitting(ItemKind::Winch, rover.spec.winch),
     ]
@@ -351,7 +355,8 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 8] {
 /// Centre of the lid rack's floor, in the world.
 pub fn rack_centre(rover: &Rover) -> Vec3 {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (RACK_FRONT) * 0.5)
+    let (front, back) = rover.spec.rack();
+    rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (front + back) * 0.5)
 }
 
 /// The points of the rover that can knock into a loose thing: body corners,
@@ -361,16 +366,16 @@ pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
     let mut out = [(Vec3::ZERO, 0.0); 30];
     // The top edge of the rack's rails: what a box leans on when it slides.
     let top = o.y + h.y + RAIL_H;
-    let front = -h.z + RACK_FRONT;
+    let (front, back) = rover.spec.rack();
     for k in 0..5 {
-        let z = front + (h.z - front) * (k as f32 + 0.5) / 5.0;
+        let z = front + (back - front) * (k as f32 + 0.5) / 5.0;
         out[14 + k] = (Vec3::new(o.x - h.x + RAIL_T, top, z), 0.0);
         out[19 + k] = (Vec3::new(o.x + h.x - RAIL_T, top, z), 0.0);
     }
     for k in 0..3 {
         let x = o.x + h.x * (k as f32 - 1.0) * 0.6;
         out[24 + k] = (Vec3::new(x, top, front + RAIL_T), 0.0);
-        out[27 + k] = (Vec3::new(x, top, h.z - RAIL_T), 0.0);
+        out[27 + k] = (Vec3::new(x, top, back - RAIL_T), 0.0);
     }
     for (i, slot) in out.iter_mut().take(8).enumerate() {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };

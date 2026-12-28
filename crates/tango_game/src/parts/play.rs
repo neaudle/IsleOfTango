@@ -96,8 +96,10 @@ pub struct Play {
     pub assist: Option<assist::Assist>,
     /// Tango TV's director. It keeps its subject while the set is off.
     pub tv: Option<tango_core::tv::Director>,
-    /// The spanners are out at a charging post: which setting they are on.
+    /// The spanners are out at a charging post: which row of the list they
+    /// are on, the settings first and then the parts (`workbench.rs`).
     pub bench: Option<usize>,
+    pub hand: crate::workbench::Hand,
     /// Whoever or whatever is being looked at closely.
     pub look: Option<tango_core::inspect::Subject>,
     /// Where the camera stood and which way it faced on the last frame.
@@ -149,6 +151,7 @@ impl Play {
             assist: None,
             tv: None,
             bench: None,
+            hand: Default::default(),
             look: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
         }
@@ -170,33 +173,13 @@ impl Play {
         self.banner = Some((label.into(), 1.6));
     }
 
-    /// Take the spanners off the post, or hang them back.
-    pub fn toggle_bench(&mut self) {
-        if self.bench.take().is_some() {
-            return;
-        }
-        if self.game.at_post() {
-            self.assist = None;
-            self.reach = None;
-            self.driver = None;
-            self.held = Controls::default();
-            self.bench = Some(0);
-        } else {
-            self.say("NO SPANNERS HERE  park beside a charging post");
-        }
-    }
-
-    /// Move the setting the spanners are on by a hole.
-    pub fn bench_turn(&mut self, by: i8) -> bool {
-        let Some(dial) = self.bench.map(|k| tango_core::setup::Dial::ALL[k]) else {
-            return false;
-        };
-        self.game.turn_dial(dial, by)
-    }
-
     pub fn toggle_assist(&mut self) {
         self.reach = None;
         self.held.reach = 0.0;
+        if self.assist.is_none() && self.game.arm.end.is_none() {
+            self.say("NO CRANE ON  bolt it back on at a charging post");
+            return;
+        }
         self.assist = self.assist.is_none().then(assist::Assist::default);
     }
 
@@ -305,7 +288,7 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     }
     // The spanners stay on the post.
     if play.bench.is_some() && !play.game.at_post() {
-        play.bench = None;
+        play.hang_up();
     }
     for _ in 0..play.rate {
         let play = &mut *play;

@@ -49,6 +49,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
         }
         "setup" => setup(play, cmd),
+        "bench" => bench(play, cmd),
         "dial" => dial(play, cmd),
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.
@@ -123,6 +124,52 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
     let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
+}
+
+/// The spanners on a part. `bench PART ground|on|nose|tail` puts one there;
+/// `bench point X Y` moves the pointer (screen heights from the centre) and
+/// `bench click` clicks it.
+fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::kit::Spot;
+    if play.bench.is_none() {
+        play.toggle_bench();
+    }
+    if play.bench.is_none() {
+        return Err("the spanners hang on charging posts: park beside one".into());
+    }
+    let named = |play: &Play, i: usize| play.game.items[i].tag.trim_start_matches("kit-").to_owned();
+    match cmd.word(1) {
+        None => Ok(("The spanners are out.".into(), 0.8)),
+        Some("point") => {
+            let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
+            play.hand.cursor = Vec2::new(x, y);
+            play.hand.pointing = true;
+            let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
+            Ok((format!("Pointing at {over}."), 0.2))
+        }
+        Some("click") => {
+            play.bench_click();
+            Ok((play.hand.part.map_or("Nothing in hand.".into(), |i| format!("Holding {}.", named(play, i))), 0.4))
+        }
+        Some(part) => {
+            let parts = play.game.bench_parts();
+            let i = *parts.iter().find(|&&i| named(play, i) == part).ok_or_else(|| {
+                format!("no {part} within reach; there are {}", parts.iter().map(|&i| named(play, i)).collect::<Vec<_>>().join(", "))
+            })?;
+            let spot = match cmd.word(2) {
+                Some("ground") => Spot::Ground,
+                Some("on") => Spot::On,
+                Some("nose") => Spot::Nose,
+                Some("tail") => Spot::Tail,
+                _ => return Err("bench PART needs ground, on, nose or tail".into()),
+            };
+            if play.bench_put(i, spot) {
+                Ok((format!("{part}: {}.", spot.name()), 0.4))
+            } else {
+                Err(format!("the {part} would not go to {}: see the line across the top", spot.name()))
+            }
+        }
+    }
 }
 
 /// The same clicks the E and G keys give.

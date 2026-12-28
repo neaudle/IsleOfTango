@@ -137,7 +137,10 @@ pub fn hands(
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
     if keys.just_pressed(KeyCode::Escape) {
         if play.bench.is_some() && play.panel == Panel::None {
-            play.bench = None;
+            // Put back what is in hand first.
+            if play.hand.part.take().is_none() {
+                play.hang_up();
+            }
         } else if play.look.is_some() && play.panel == Panel::None {
             // Put the card away first.
             play.look = None;
@@ -224,13 +227,13 @@ pub fn hands(
     }
     if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
         play.assist = None;
-    } else if keys.just_pressed(KeyCode::KeyQ) && play.panel == Panel::None && !play.paused {
+    } else if keys.just_pressed(KeyCode::KeyQ) && play.bench.is_none() && play.panel == Panel::None && !play.paused {
         // Q cycles look -> pointer assist -> manual arm -> look.
         if play.mouse_arm {
             play.mouse_arm = false;
         } else {
             play.toggle_assist();
-            play.mouse_arm = play.assist.is_none();
+            play.mouse_arm = play.assist.is_none() && play.game.arm.end.is_some();
         }
     }
     // The mouse belongs to the arm while driving, and to the pointer
@@ -246,7 +249,7 @@ pub fn hands(
     let free = play.cam == CamMode::Free;
     let alt = down(KeyCode::AltLeft, KeyCode::AltRight);
     if working && !free && play.bench.is_none() && play.assist.is_none()
-        && keys.just_pressed(KeyCode::Digit1)
+        && play.game.arm.end.is_some() && keys.just_pressed(KeyCode::Digit1)
     {
         play.mouse_arm = !play.mouse_arm;
     }
@@ -289,15 +292,29 @@ pub fn hands(
     if working && keys.just_pressed(KeyCode::KeyU) {
         play.toggle_bench();
     }
-    // Spanners out: the driving keys choose a setting and move it a hole.
-    if let Some(row) = play.bench.filter(|_| working) {
+    // Spanners out: the driving keys choose a setting or a part and move it,
+    // and the mouse points at the parts themselves.
+    if play.bench.is_some() && working {
         play.cruise = None;
-        let n = tango_core::setup::Dial::ALL.len();
         if keys.just_pressed(KeyCode::KeyS) || keys.just_pressed(KeyCode::ArrowDown) {
-            play.bench = Some((row + 1) % n);
+            play.bench_step(1);
         }
         if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
-            play.bench = Some((row + n - 1) % n);
+            play.bench_step(-1);
+        }
+        if keys.just_pressed(KeyCode::Enter) {
+            play.bench_cycle();
+        }
+        let orbiting = play.pad.look != Vec2::ZERO || alt || mouse.pressed(MouseButton::Middle) || (mouse.pressed(MouseButton::Right) && play.hand.part.is_none());
+        if !orbiting && motion != Vec2::ZERO {
+            let bounds = size * 0.48 / size.y;
+            play.hand.cursor = (play.hand.cursor + motion / size.y).clamp(-bounds, bounds);
+            play.hand.pointing = true;
+        }
+        if mouse.just_pressed(MouseButton::Left) {
+            play.bench_click();
+        } else if mouse.just_pressed(MouseButton::Right) {
+            play.hand.part = None;
         }
         if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
             play.bench_turn(1);
@@ -305,9 +322,7 @@ pub fn hands(
         if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
             play.bench_turn(-1);
         }
-        if play.assist.is_none() && !mounted {
-            play.chase.adjust(looking, motion, scroll);
-        }
+        play.chase.adjust(orbiting, motion, scroll);
         play.held = Controls::default();
         play.rate = 1;
         play.recover_hold = 0.0;
@@ -368,7 +383,7 @@ pub fn hands(
             play.mount.look(motion, scroll);
         }
     } else {
-        if working && mouse.just_pressed(MouseButton::Middle) {
+        if working && play.game.arm.end.is_some() && mouse.just_pressed(MouseButton::Middle) {
             play.chase.close = !play.chase.close;
         }
         play.chase.adjust(working && looking, motion, if working { scroll } else { 0.0 });

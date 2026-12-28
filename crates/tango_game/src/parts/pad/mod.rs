@@ -154,7 +154,7 @@ fn press(play: &mut Play, b: Btn) -> Act {
         if here == Place::Paused {
             return Act::Key(KeyP);
         }
-        play.bench = None;
+        play.hang_up();
         play.look = None;
         return Act::Key(Escape);
     }

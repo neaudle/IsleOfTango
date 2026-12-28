@@ -6,6 +6,7 @@
 //! rover has found. The window feeds it controls and draws it. Tests and
 //! tools feed it the same controls with no window at all.
 
+mod bench;
 mod community;
 mod deliveries;
 pub mod events;

@@ -65,10 +65,10 @@ const EFFICIENCY: f32 = 0.55;
 const STALL_W: f32 = 90.0;
 
 /// Where the cord leaves the rover, in its own frame: down from the drum
-/// and out through an eye on the nose at hub height. Hauled on from up on
-/// the lid, a cooler goes over its own front wheels.
+/// and out through an eye at hub height, on whichever end the winch stands.
+/// Hauled on from up on the lid, a cooler goes over its own wheels.
 pub fn fairlead(spec: &crate::rover::RoverSpec) -> Vec3 {
-    Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, -(spec.body_half.z + 0.04))
+    Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, spec.layout.winch.sign() * (spec.body_half.z + 0.04))
 }
 
 /// What flukes dug into this ground hold, N, after `wet` (0..1) of rain.

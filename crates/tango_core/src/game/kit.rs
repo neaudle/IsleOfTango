@@ -7,7 +7,8 @@
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
-use crate::kit::{Fitting, SEAT};
+use crate::cargo::ItemKind;
+use crate::kit::{End, Fitting, INSET, Layout, SEAT};
 use crate::rover::{GRAVITY, STEP};
 use glam::Vec3;
 
@@ -15,9 +16,13 @@ impl Game {
     /// Take every fitting off and lay it out where the island keeps it:
     /// how a new driver finds the depot's old cooler.
     pub fn strip_kit(&mut self) {
+        // The crane stays on: something has to pick up the rest.
         self.kit.fitted.clear();
+        self.kit.layout = Layout::default();
+        self.arm.stand(&self.rover, self.kit.layout.crane);
+        self.arm.stow();
         self.kit.seating = None;
-        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some()) {
+        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some_and(|f| f != Fitting::Crane)) {
             it.carried = false;
             it.send_home();
         }
@@ -68,8 +73,13 @@ impl Game {
         took
     }
 
-    fn seat(&mut self, i: usize) {
+    pub(super) fn seat(&mut self, i: usize) {
         let Some(fitting) = Fitting::of(self.items[i].kind) else { return };
+        if fitting == Fitting::Crane {
+            self.kit.layout.crane.get_or_insert(End::Nose);
+            self.events.push(Event::Kit(KitEvent::Fitted(i)));
+            return;
+        }
         // One pennant at a time: the old one drops off beside the rover.
         if let Some(old) = self.kit.tag(fitting).map(str::to_string) {
             self.kit.fitted.retain(|t| *t != old);
@@ -108,10 +118,11 @@ impl Game {
                 if let Some(at) = mount {
                     self.rover.shove(at, Vec3::NEG_Y * self.items[i].mass * GRAVITY);
                 }
+                let faces = if self.items[i].kind == ItemKind::Winch { self.kit.layout.winch } else { End::Nose };
                 let it = &mut self.items[i];
                 it.carried = true;
                 it.pos = mount.unwrap_or(self.rover.pos);
-                it.rot = self.rover.rot;
+                it.rot = self.rover.rot * faces.facing();
                 it.vel = Vec3::ZERO;
                 it.ang = Vec3::ZERO;
             } else if resting.is_none()
@@ -131,12 +142,32 @@ impl Game {
             && t >= SEAT
         {
             self.kit.seating = None;
+            // Set down by the claw, a winch goes in beside the crane, where
+            // the rack has already left room.
+            if self.items[i].kind == ItemKind::Winch {
+                self.kit.layout.winch = self.kit.layout.crane.unwrap_or_default();
+            }
             self.seat(i);
             let it = &mut self.items[i];
             it.carried = true;
             it.pos = self.rover.pos;
         }
+        // The machine's own weight counts the crane on the nose. Off it, that
+        // much comes off there and bears down wherever it stands instead.
+        let crane = self.kit.layout.crane;
+        if crane != Some(End::Nose) {
+            let (h, o) = (self.rover.spec.body_half, self.rover.spec.body_offset);
+            let foot = |end: End| self.rover.pos + self.rover.rot * (o + Vec3::new(0.0, h.y, end.sign() * (h.z - INSET)));
+            let weight = Vec3::Y * ItemKind::Crane.build().1 * GRAVITY;
+            let (nose, tail) = (foot(End::Nose), foot(End::Tail));
+            self.rover.shove(nose, weight);
+            if crane.is_some() {
+                self.rover.shove(tail, -weight);
+            }
+        }
+        self.arm.stand(&self.rover, crane);
         let spec = &mut self.rover.spec;
+        spec.layout = self.kit.layout;
         spec.winch = self.kit.has(Fitting::Winch);
         spec.blower = self.kit.has(Fitting::Blower);
         spec.rails = self.kit.has(Fitting::Rack);

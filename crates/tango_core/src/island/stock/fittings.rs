@@ -12,7 +12,10 @@ use super::*;
 pub(super) fn things(world: &World) -> Vec<Item> {
     vec![
         on(world, ItemKind::LidRack, 2598.2, 2374.9, 2.6).tagged("kit-rack"),
-        on(world, ItemKind::NoseScreen, 2598.8, 2374.55, 2.6).tagged("kit-screen"),
+        // Every rover starts with its crane on. This is only where it is
+        // brought back to if it is ever lost off one.
+        on(world, ItemKind::Crane, 2597.6, 2375.4, 2.6).tagged("kit-crane"),
+        on(world, ItemKind::NoseScreen,2598.8, 2374.55, 2.6).tagged("kit-screen"),
         on(world, ItemKind::LampBar, 2599.4, 2374.2, 1.03).tagged("kit-lamps"),
         on(world, ItemKind::Pennant, 2598.7, 2375.8, 2.6).tagged("pennant-orange"),
         on(world, ItemKind::Pennant, 2599.1, 2375.55, 2.6).tagged("pennant-blue"),

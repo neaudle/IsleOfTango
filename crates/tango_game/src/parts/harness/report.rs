@@ -288,6 +288,8 @@ fn setup(play: &Play) -> Value {
     let (game, r) = (&play.game, &play.game.rover);
     json!({
         "holes": game.setup, "line": game.setup.line(), "at_post": game.at_post(), "spanners_out": play.bench.is_some(), "fitting": game.fitting,
+        "layout": game.kit.layout, "rack_m": r.spec.rack(),
+        "parts": game.bench_parts().into_iter().map(|i| json!([game.items[i].tag, game.spot_of(i).name()])).collect::<Vec<_>>(),
         "strut_m": r.spec.strut, "belly_cm": (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0,
         "wheelbase_cm": (r.spec.wheels[2].attach.z - r.spec.wheels[0].attach.z) * 100.0,
     })

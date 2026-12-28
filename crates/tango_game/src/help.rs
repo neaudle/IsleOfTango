@@ -17,6 +17,10 @@ Driving:
   H                      switch headlights until dawn or dusk
   O                      cycle dash: drive / trail / quiet
   B                      switch tyre pressure (road / soft ground)
+  U                      at a charging post: take the spanners down to change the setup and
+                         move the rover's parts (W / S choose, A / D move it a hole or a
+                         place, Enter on to its next place; or click a part, then where
+                         it goes; Alt + mouse looks round; U or Escape when done)
   E / G                  click the dial under the screen on the nose: eyes, hello,
                          thanks, low battery (running flat: somebody may wind a charge
                          into it), \"?\" (whose is this thing I am carrying?)

@@ -24,6 +24,7 @@ mod notices;
 mod rest;
 mod roadside;
 mod storage;
+mod workbench;
 
 use bevy::prelude::*;
 use bevy_egui::EguiPlugin;

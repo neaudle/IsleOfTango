@@ -132,7 +132,42 @@ pub struct ArmWrist;
 pub struct ArmFinger(f32);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights, kit).in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights, kit, layout).in_set(crate::Stage::Show));
+}
+
+/// The lid rack, and the stretch of lid it was built to cover.
+#[derive(Component)]
+struct Rails(f32, f32);
+/// Where the crane is bolted down: its housing and everything it swings.
+#[derive(Component)]
+struct CraneFoot;
+/// What carries the crane on the tail.
+#[derive(Component)]
+struct TailBracket;
+
+/// The crane stands at its end and the rails close up or open out to
+/// whatever lid is left (`RoverSpec::rack`).
+fn layout(
+    play: Res<crate::Play>,
+    mut rails: Query<(&Rails, &mut Transform), Without<CraneFoot>>,
+    mut feet: Query<&mut Transform, With<CraneFoot>>,
+    mut brackets: Query<&mut Visibility, With<TailBracket>>,
+) {
+    let game = &play.game;
+    let (front, back) = game.rover.spec.rack();
+    for (built, mut at) in &mut rails {
+        let stretch = (back - front) / (built.1 - built.0);
+        at.settle(Transform::from_xyz(0.0, 0.0, front - built.0 * stretch).with_scale(Vec3::new(1.0, 1.0, stretch)));
+    }
+    if game.arm.end.is_some() {
+        for mut at in &mut feet {
+            at.settle(Transform::from_translation(game.arm.spec.base));
+        }
+    }
+    let tail = game.arm.end == Some(tango_core::kit::End::Tail);
+    for mut seen in &mut brackets {
+        seen.set_if_neq(if tail { Visibility::Inherited } else { Visibility::Hidden });
+    }
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut images: ResMut<Assets<Image>>) {
@@ -177,7 +212,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
         let bare = root;
-        let root = commands.spawn((Fitted(Fitting::Rack), Transform::IDENTITY, Visibility::Inherited)).id();
+        let root = commands.spawn((Fitted(Fitting::Rack), Rails(-h.z + RACK_FRONT, h.z), Transform::IDENTITY, Visibility::Inherited)).id();
         commands.entity(bare).add_child(root);
         // Under the mat the lid keeps four worn lugs the rails drop onto.
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -204,16 +239,26 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     {
         let arm = &play.game.arm.spec;
         let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
-        let base = arm.base;
+        // On the tail there is no mast to stand it on: a plate over the end
+        // of the lid, held by two straps down to the frame.
+        let strap = commands.spawn((TailBracket, Transform::IDENTITY, Visibility::Hidden)).id();
+        commands.entity(root).add_child(strap);
+        part(&mut commands, &mut meshes, strap, block(0.23, 0.012, 0.126), &steel, at(0.0, h.y + 0.006, h.z - 0.043));
+        part(&mut commands, &mut meshes, strap, block(0.07, 0.014, 0.07), &olive, at(0.0, h.y + 0.019, h.z - tango_core::kit::INSET));
+        for sx in [-1.0, 1.0] {
+            part(&mut commands, &mut meshes, strap, block(0.022, h.y * 2.0 - 0.01, 0.01), &steel, at(sx * 0.1, 0.005, h.z + 0.015));
+        }
+        let foot = commands.spawn((Fitted(Fitting::Crane), CraneFoot, Transform::from_translation(arm.base), Visibility::Inherited)).id();
+        commands.entity(root).add_child(foot);
         // The slew ring's housing, bolted down to the mast's head plate.
-        part(&mut commands, &mut meshes, root, block(0.09, 0.03, 0.09), &olive, Transform::from_xyz(base.x, base.y - 0.05, base.z));
-        let swing = commands.spawn((ArmSwing, Transform::from_translation(base), Visibility::Visible)).id();
-        commands.entity(root).add_child(swing);
+        part(&mut commands, &mut meshes, foot, block(0.09, 0.03, 0.09), &olive, Transform::from_xyz(0.0, -0.05, 0.0));
+        let swing = commands.spawn((ArmSwing, Transform::IDENTITY, Visibility::Inherited)).id();
+        commands.entity(foot).add_child(swing);
         part(&mut commands, &mut meshes, swing, Mesh::from(Cylinder::new(0.045, 0.03)), &steel, Transform::from_xyz(0.0, -0.02, 0.0));
         for sx in [-1.0, 1.0] {
             part(&mut commands, &mut meshes, swing, block(0.008, 0.05, 0.04), &steel, Transform::from_xyz(sx * 0.024, 0.0, 0.0));
         }
-        let boom = commands.spawn((ArmBoom, Transform::IDENTITY, Visibility::Visible)).id();
+        let boom = commands.spawn((ArmBoom, Transform::IDENTITY, Visibility::Inherited)).id();
         commands.entity(swing).add_child(boom);
         part(&mut commands, &mut meshes, boom, block(0.036, 0.036, arm.min_len - 0.02), &yellow, Transform::from_xyz(0.0, 0.0, -(arm.min_len - 0.02) * 0.5));
         part(&mut commands, &mut meshes, boom, block(0.04, 0.04, 0.012), &steel, Transform::from_xyz(0.0, 0.0, -(arm.min_len - 0.02)));
@@ -221,7 +266,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             .spawn((ArmSlide, Mesh3d(meshes.add(block(0.022, 0.022, 1.0))), MeshMaterial3d(tape.clone()), Transform::IDENTITY))
             .id();
         commands.entity(boom).add_child(slide);
-        let wrist = commands.spawn((ArmWrist, Transform::IDENTITY, Visibility::Visible)).id();
+        let wrist = commands.spawn((ArmWrist, Transform::IDENTITY, Visibility::Inherited)).id();
         commands.entity(boom).add_child(wrist);
         let drop = arm.drop;
         part(&mut commands, &mut meshes, wrist, Mesh::from(Sphere::new(0.018)), &steel, Transform::IDENTITY);

@@ -307,6 +307,8 @@ fn sailing(game: &Game) -> String {
     }
 }
 
+const SEATS_ITSELF: &str = "The spanners on a charging post can stand it at either end. Set down on the lid by the claw it seats itself, and the claw lifts it off again.";
+
 /// Everything there is to say about a subject, as things stand.
 pub fn card(game: &Game, s: Subject) -> Card {
     let mut card = Card::default();
@@ -315,7 +317,12 @@ pub fn card(game: &Game, s: Subject) -> Card {
         Subject::Rover => {
             let r = &game.rover;
             card.title = "Your rover".into();
-            card.kind = "A cooler on four wheels with a small arm".into();
+            card.kind = match game.kit.layout.crane {
+                Some(crate::kit::End::Nose) => "A cooler on four wheels with a small arm",
+                Some(crate::kit::End::Tail) => "A cooler on four wheels with a small arm on its tail",
+                None => "A cooler on four wheels, its arm left off",
+            }
+            .into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C.", r.tyres.pressure(), r.drive.temperature()));
             if r.drive.limited() {
@@ -331,7 +338,8 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if r.flooded && r.damp < 1.0 {
                 card.now.push("Water is running out of the vent on the tail: the drive will wake when it has drained.".into());
             } else if r.flooded {
-                card.now.push("Water in the drive. The wheels are dead until it stands clear and drains; the arm still works.".into());
+                let arm = if game.kit.layout.crane.is_some() { "; the arm still works" } else { "" };
+                card.now.push(format!("Water in the drive. The wheels are dead until it stands clear and drains{arm}."));
             } else if r.drying() {
                 card.now.push("The drive is damp and missing beats. It runs clean again once it has dried.".into());
             }
@@ -351,7 +359,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push(format!("It flies the {colour} pennant."));
             }
             if game.kit.has(crate::kit::Fitting::Blower) {
-                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else { format!("A drive blower on the back of the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
+                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
             }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
@@ -495,18 +503,21 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         }
                         if fitting == crate::kit::Fitting::Blower {
                             card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on the back of the lid, takes the rear of the rack and draws up to {:.0} W while it turns.", it.mass, crate::kit::blower::DRAW_W));
-                            card.about.push("Lift it with the claw and set it down on the rover's lid: it seats itself. The claw lifts it off again.".into());
+                            card.about.push(format!("It is {:.1} kg on the lid, takes one end of the rack and draws up to {:.0} W while it turns. The drive is in the tail, so it cools best from there.", it.mass, crate::kit::blower::DRAW_W));
+                            card.about.push(SEATS_ITSELF.into());
                         } else if fitting == crate::kit::Fitting::Winch {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on the front of the lid with {:.0} m of cord. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
-                            card.about.push("Lift it with the claw and set it down on the rover's lid: it seats itself. The claw lifts it off again.".into());
+                            card.about.push(format!("It is {:.1} kg on one end of the lid with {:.0} m of cord. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
+                            card.about.push(SEATS_ITSELF.into());
+                        } else if fitting == crate::kit::Fitting::Crane {
+                            card.about.push(format!("Off your rover. {}", fitting.does()));
+                            card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts to the nose or the tail.".into());
                         } else {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
                                 "Set it down on the lid and it goes up in place of the one flying now.".into()
                             } else {
-                                "Lift it with the claw and set it down on the rover's lid: it seats itself.".into()
+                                "The spanners on a charging post put it on. So does the claw: set it down on the rover's lid and it seats itself.".into()
                             });
                         }
                     }
