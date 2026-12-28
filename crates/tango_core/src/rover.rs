@@ -124,6 +124,15 @@ pub struct Controls {
     pub reach: f32,
 }
 
+/// A sliding contact, in world space.
+#[derive(Clone, Copy, Debug)]
+pub struct Skid {
+    /// Top of the loose layer above the load-bearing contact.
+    pub surface_point: Vec3,
+    pub normal: Vec3,
+    pub velocity: Vec3,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
@@ -136,6 +145,7 @@ pub struct Wheel {
     pub load: f32,
     /// How fast the tyre is sliding over the ground, m/s.
     pub slip: f32,
+    pub skid: Option<Skid>,
     pub grounded: bool,
     pub surface: Surface,
     tread: Vec2,
@@ -150,6 +160,7 @@ impl Default for Wheel {
             steer: 0.0,
             load: 0.0,
             slip: 0.0,
+            skid: None,
             grounded: false,
             surface: Surface::Asphalt,
             tread: Vec2::ZERO,
@@ -373,6 +384,7 @@ impl Rover {
 
             let mut ground_torque = 0.0;
             let resist = brake;
+            w.skid = None;
             if let Some(t) = hit {
                 let squeeze = reach - t;
                 let comp = squeeze.min(spec.travel);
@@ -404,6 +416,7 @@ impl Rover {
                     f *= limit * 0.92 / len.max(1e-6);
                     w.tread = -f / TREAD_K;
                     w.slip = slide.length();
+                    w.skid = Some(Skid { surface_point: Vec3::new(p.x, ground.height, p.z), normal: n, velocity: along * slide.x + across * slide.y });
                 }
                 // Rolling resistance drags on the machine itself: soft ground
                 // has to be pushed aside whether or not the wheel is turning.

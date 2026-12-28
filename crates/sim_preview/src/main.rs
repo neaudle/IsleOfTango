@@ -13,6 +13,7 @@ mod people_view;
 mod rover_view;
 mod scene;
 mod terrain;
+mod spray;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -317,14 +318,15 @@ fn main() {
         // words that need them; unordered, that frame shows blanks instead.
         .configure_sets(PostUpdate, bevy_egui::EguiPostUpdateSet::PostProcessOutput.before(bevy::asset::AssetEventSystems))
         .insert_resource(Island(world))
+        .init_resource::<spray::Spray>()
         .insert_resource(play)
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup, people_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, spray::setup, rover_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, people_view::sync, scene::cargo, scene::works, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -488,7 +490,7 @@ fn hands(
     }
 }
 
-fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
+fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(time.delta_secs());
     play.age += dt;
     if let Some((_, left)) = &mut play.banner {
@@ -517,7 +519,7 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
         if play.driver.as_ref().is_some_and(|d| d.arrived()) {
             play.driver = None;
         }
-        play.game.tick(&input, dt);
+        play.game.tick_with(&input, dt, |rover| spray.step(rover));
     }
     let events: Vec<Event> = play.game.events.drain(..).collect();
     for event in events {

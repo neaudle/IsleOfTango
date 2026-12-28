@@ -203,10 +203,16 @@ impl Game {
 
     /// Advance by `dt` real seconds with the given controls held.
     pub fn tick(&mut self, input: &Controls, dt: f32) {
+        self.tick_with(input, dt, |_| {});
+    }
+
+    /// Sample even brief contacts between displayed frames.
+    pub fn tick_with(&mut self, input: &Controls, dt: f32, mut after_step: impl FnMut(&Rover)) {
         self.carry += dt.min(0.25);
         while self.carry >= STEP {
             self.carry -= STEP;
             self.step(input);
+            after_step(&self.rover);
         }
     }
 
