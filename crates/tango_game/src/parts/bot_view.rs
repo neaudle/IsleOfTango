@@ -16,8 +16,6 @@ use tango_core::face::Glyph;
 #[derive(Component)]
 pub struct BotBody;
 #[derive(Component)]
-pub struct BotWheel(usize);
-#[derive(Component)]
 pub struct BotFace {
     lamps: Handle<Image>,
     last: Glyph,
@@ -164,29 +162,18 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
     // Wheels and struts: white hubs gone grey.
     let r = spec.wheel_radius;
-    let tyre = meshes.add(Cylinder::new(r, 0.07));
+    let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
-    let lug = meshes.add(block(0.074, 0.02, 0.028));
     let hub = paint(&mut materials, 0xbfc1b8, 0.7, 0.1);
     for (i, w) in spec.wheels.iter().enumerate() {
         part(&mut commands, &mut meshes, root, block(0.022, spec.strut, 0.022), &steel, Transform::from_translation(w.attach - Vec3::Y * spec.strut * 0.5));
         let reach = w.attach.x.abs() - h.x * 0.8;
         part(&mut commands, &mut meshes, root, block(reach, 0.02, 0.03), &frame, Transform::from_xyz(w.attach.x.signum() * (h.x * 0.8 + reach * 0.5), w.attach.y, w.attach.z));
-        let wheel = commands.spawn((BotWheel(i), Transform::from_translation(w.attach), Visibility::Visible)).id();
-        commands.entity(root).add_child(wheel);
+        let wheel = tyres.install(&mut commands, root, i, true, &rubber);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![
-            commands.spawn((Mesh3d(tyre.clone()), MeshMaterial3d(rubber.clone()), Transform::from_rotation(side))).id(),
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub.clone()), Transform::from_rotation(side))).id(),
         ];
-        for k in 0..10 {
-            let a = k as f32 / 10.0 * std::f32::consts::TAU;
-            kids.push(
-                commands
-                    .spawn((Mesh3d(lug.clone()), MeshMaterial3d(rubber.clone()), Transform::from_xyz(0.0, a.cos() * r, a.sin() * r).with_rotation(Quat::from_rotation_x(a))))
-                    .id(),
-            );
-        }
         // One orange spoke mark per hub, so the spin reads from a distance.
         kids.push(
             commands
@@ -200,7 +187,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 pub fn sync(
     play: Res<crate::Play>,
     mut body: Query<&mut Transform, With<BotBody>>,
-    mut wheels: Query<(&BotWheel, &mut Transform), Without<BotBody>>,
     mut screens: Query<(&mut BotFace, &MeshMaterial3d<StandardMaterial>)>,
     mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -214,13 +200,6 @@ pub fn sync(
     let rover = &bot.rover;
     for mut t in &mut body {
         let (translation, rotation) = game.shown_pose(rover.pos, rover.rot, rover.vel, rover.ang);
-        let scale = t.scale;
-        t.settle(Transform { translation, rotation, scale });
-    }
-    for (view, mut t) in &mut wheels {
-        let w = &rover.wheels[view.0];
-        let translation = rover.spec.wheels[view.0].attach - Vec3::Y * (rover.spec.strut - w.compression);
-        let rotation = Quat::from_rotation_y(-w.steer) * Quat::from_rotation_x(-w.angle);
         let scale = t.scale;
         t.settle(Transform { translation, rotation, scale });
     }
