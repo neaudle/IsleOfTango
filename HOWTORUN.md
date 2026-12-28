@@ -369,7 +369,13 @@ lean-to, a bundle or the keeper to read what happened, who knows, and who
 mended it; open holes are listed in the logbook.
 
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
-(or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
+(or under `$TANGO_SAVE_DIR`). F6, Save & Quit and closing the window
+write a temporary file beside it, then replace the save once the write succeeds.
+If saving fails, the game stays open. Retry or choose Quit Unsaved in the menu.
+
+If loading fails, the existing file is protected from writes. Check the island
+seed or restore the file from your backup and retry with F9. Starting with
+`--new` skips loading and **will replace the old save** on save or exit.
 
 ## Why Rust and Bevy
 
@@ -445,7 +451,8 @@ towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
 `glance DX DY [WHEEL]` (chase or mounted Alt drag in pixels, optional scroll steps),
-`glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
+`glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`. The last command saves and reloads in
+`MAILBOX/session/`, separate from your regular island.
 `look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
 `look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
 that one (the nearest of its sort); the report's `look` entry carries the card's lines.

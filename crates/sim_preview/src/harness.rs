@@ -644,8 +644,11 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             Ok(("Resumed.".into(), 0.2))
         }
         Some("save") => {
-            let text = play.game.save();
-            play.game.load(&text)?;
+            let slot = play.slot.as_mut().ok_or("No playtest save folder")?;
+            slot.save(&play.game)?;
+            if !slot.load(&mut play.game)? {
+                return Err("Playtest save disappeared".into());
+            }
             Ok(("Saved and reloaded in place.".into(), 0.5))
         }
         Some("at") => {

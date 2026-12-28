@@ -104,7 +104,8 @@ pub fn draw(mut contexts: EguiContexts, mut play: ResMut<Play>, mut map: Local<O
             bench(ctx, &play.game, row);
         }
     }
-    if let Some((text, left)) = &play.banner {
+    if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
+        .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {
         let fade = (left / 0.6).clamp(0.0, 1.0);
         egui::Area::new(egui::Id::new("banner")).anchor(Align2::CENTER_TOP, [0.0, 34.0]).show(ctx, |ui| {
             case().multiply_with_opacity(fade).show(ui, |ui| {
@@ -916,9 +917,12 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                     play.save();
                 }
                 if button(ui, "LOAD") {
-                    play.load();
+                    play.load(false);
                 }
-                if button(ui, "SAVE & QUIT") {
+                if button(ui, "SAVE & QUIT") && play.save() {
+                    play.quit = true;
+                }
+                if play.storage_error.is_some() && button(ui, "QUIT UNSAVED") {
                     play.quit = true;
                 }
             });

@@ -6,6 +6,7 @@
 //! this crate takes the player's hands to the rover's controls, draws the
 //! island, and offers the same game to capture and playtest tools.
 
+mod storage;
 mod assist;
 mod mount;
 mod chase;
@@ -30,7 +31,6 @@ mod walls_view;
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
-use std::path::PathBuf;
 use std::sync::Arc;
 use tango_core::game::{Driver, Event, Game};
 use tango_core::rover::Controls;
@@ -154,7 +154,8 @@ pub struct Play {
     pub gps: bool,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
-    pub save_path: Option<PathBuf>,
+    slot: Option<storage::Slot>,
+    storage_error: Option<String>,
     pub recover_hold: f32,
     pub quit: bool,
     pub shot: Option<Shot>,
@@ -179,6 +180,42 @@ pub struct Play {
 }
 
 impl Play {
+    fn new(game: Game, slot: Option<storage::Slot>, windowless: bool) -> Self {
+        Self {
+            game,
+            paused: false,
+            panel: Panel::None,
+            cam: CamMode::Chase,
+            mount: Default::default(),
+            chase: Default::default(),
+            dash: Default::default(),
+            traction: Default::default(),
+            held: Controls::default(),
+            driver: None,
+            rate: 1,
+            banner: None,
+            pin: None,
+            minimap: false,
+            gps: false,
+            fixed_dt: windowless.then_some(1.0 / 60.0),
+            slot,
+            storage_error: None,
+            recover_hold: 0.0,
+            quit: false,
+            shot: None,
+            hide_hud: false,
+            waiting: false,
+            still: false,
+            age: 0.0,
+            reach: None,
+            assist: None,
+            tv: None,
+            bench: None,
+            look: None,
+            view: (Vec3::ZERO, Vec3::NEG_Z),
+        }
+    }
+
     fn toggle_pin(&mut self, p: Vec2) {
         self.pin = if self.pin.is_some_and(|old| old.distance(p) < 60.0) { None } else { Some(p) };
     }
@@ -276,28 +313,34 @@ impl Play {
         self.banner = Some((text.into(), 6.0));
     }
 
-    pub fn save(&mut self) {
-        let Some(path) = self.save_path.clone() else {
-            return;
+    fn save(&mut self) -> bool {
+        let Some(slot) = &self.slot else {
+            self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
+            return false;
         };
-        let written = path
-            .parent()
-            .map(std::fs::create_dir_all)
-            .unwrap_or(Ok(()))
-            .and_then(|_| std::fs::write(&path, self.game.save()));
-        match written {
-            Ok(()) => self.say("SAVED"),
-            Err(e) => self.say(format!("COULD NOT SAVE: {e}")),
+        match slot.save(&self.game) {
+            Ok(()) => {
+                self.storage_error = None;
+                self.say("SAVED");
+                true
+            }
+            Err(e) => {
+                self.storage_error = Some(format!("COULD NOT SAVE: {e}"));
+                false
+            }
         }
     }
 
-    pub fn load(&mut self) {
-        let Some(path) = self.save_path.clone() else {
-            return;
-        };
-        match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|text| self.game.load(&text)) {
-            Ok(()) => self.say("LOADED"),
-            Err(e) => self.say(format!("NOTHING LOADED: {e}")),
+    fn load(&mut self, opening: bool) {
+        let Some(slot) = &mut self.slot else { return };
+        match slot.load(&mut self.game) {
+            Ok(true) => {
+                self.storage_error = None;
+                self.say(if opening { "WELCOME BACK" } else { "LOADED" });
+            }
+            Ok(false) if !opening => self.say("NO SAVE YET"),
+            Ok(false) => {}
+            Err(e) => self.storage_error = Some(format!("SAVE PROTECTED · LOAD FAILED: {e}")),
         }
     }
 }
@@ -343,38 +386,10 @@ fn main() {
     let world = Arc::new(World::new(seed));
     let mut game = Game::in_world(world.clone(), tango_core::island::START, tango_core::island::START_HEADING);
     let ordinary = matches!(launch, harness::Launch::Play);
-    let save_path = ordinary.then(save_file).flatten();
-    let mut play = Play {
-        game: Game::in_world(world.clone(), tango_core::island::START, tango_core::island::START_HEADING),
-        paused: false,
-        panel: Panel::None,
-        cam: CamMode::Chase,
-        mount: Default::default(),
-        chase: Default::default(),
-        dash: Default::default(),
-        traction: Default::default(),
-        held: Controls::default(),
-        driver: None,
-        rate: 1,
-        banner: None,
-        pin: None,
-        minimap: false,
-        gps: false,
-        fixed_dt: windowless.then_some(1.0 / 60.0),
-        save_path,
-        recover_hold: 0.0,
-        quit: false,
-        shot: None,
-        hide_hud: false,
-        waiting: false,
-        still: false,
-        age: 0.0,
-        reach: None,
-        assist: None,
-        tv: None,
-        bench: None,
-        look: None,
-        view: (Vec3::ZERO, Vec3::NEG_Z),
+    let slot = match &launch {
+        harness::Launch::Play => storage::Slot::player(),
+        harness::Launch::Mailbox { root, .. } => Some(storage::Slot::new(root.join("session"))),
+        harness::Launch::Capture { .. } => None,
     };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -385,7 +400,8 @@ fn main() {
         let heading = rest.get(2).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0).to_radians();
         game.place_rover(Vec2::new(x, z), heading);
     }
-    if matches!(launch, harness::Launch::Capture { .. }) {
+    let still = matches!(launch, harness::Launch::Capture { .. });
+    if still {
         // A still is one paused moment: let the rover settle on its springs,
         // then hold the island at the requested minute for every view.
         let minute = game.clock;
@@ -394,14 +410,14 @@ fn main() {
         }
         game.clock = minute;
         game.events.clear();
-        play.paused = true;
-        play.still = true;
     }
-    play.game = game;
-    play.traction = Default::default();
-    if ordinary && !args.iter().any(|a| a == "--new") && play.save_path.as_ref().is_some_and(|p| p.exists()) {
-        play.load();
-        play.banner = Some(("WELCOME BACK".into(), 4.0));
+    let mut play = Play::new(game, slot, windowless);
+    play.paused = still;
+    play.still = still;
+    if ordinary && play.slot.is_none() {
+        play.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
+    } else if ordinary && !args.iter().any(|a| a == "--new") {
+        play.load(true);
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 
@@ -411,6 +427,7 @@ fn main() {
             resolution: size.into(),
             ..default()
         }),
+        close_when_requested: !ordinary,
         exit_condition: if windowless { bevy::window::ExitCondition::DontExit } else { bevy::window::ExitCondition::OnAllClosed },
         ..default()
     });
@@ -463,13 +480,6 @@ fn main() {
     {
         std::process::exit(i32::from(code.get()));
     }
-}
-
-fn save_file() -> Option<PathBuf> {
-    let dir = std::env::var_os("TANGO_SAVE_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".isle-of-tango").join("tango2")))?;
-    Some(dir.join("save.json"))
 }
 
 fn setup_camera(mut commands: Commands, target: Res<harness::Target>) {
@@ -587,7 +597,7 @@ fn hands(
         play.save();
     }
     if keys.just_pressed(KeyCode::F9) {
-        play.load();
+        play.load(false);
     }
     if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
         play.assist = None;
@@ -1018,9 +1028,15 @@ fn set_lens(projection: &mut Projection, fov: f32, near: f32) {
     }
 }
 
-fn leave(mut play: ResMut<Play>, mut exit: MessageWriter<AppExit>) {
+fn leave(mut play: ResMut<Play>, mut close: MessageReader<bevy::window::WindowCloseRequested>, mut exit: MessageWriter<AppExit>) {
     if play.quit {
-        play.save();
         exit.write(AppExit::Success);
+    } else if close.read().count() > 0 {
+        if play.save() {
+            exit.write(AppExit::Success);
+        } else {
+            play.paused = true;
+            play.panel = Panel::Menu;
+        }
     }
 }
