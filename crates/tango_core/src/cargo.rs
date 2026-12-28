@@ -434,7 +434,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         item.force += force;
         item.torque += torque;
     }
-    // Thing against thing: each one's corners in the other.
+    // Thing against thing: sample both boxes for contact.
     for a in 0..items.len() {
         for b in 0..items.len() {
             if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
@@ -446,13 +446,31 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let (ia, ib) = (items[a].clone(), items[b].clone());
             let other = Solid { centre: ib.pos, rot: ib.rot, half: ib.half, rail: None };
             let m = ia.mass.min(ib.mass);
-            for ci in 0..8 {
-                let p = ia.corner(ci);
+            let mut contact = |p| {
                 if let Some((n, depth)) = other.hit(p, 0.0, ia.pos) {
                     let rel = ia.point_vel(p) - ib.point_vel(p);
                     let f = press(m * 2000.0, m * 34.0, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
                     items[a].shove(p, f);
                     items[b].shove(p, -f);
+                }
+            };
+            for ci in 0..8 {
+                contact(ia.corner(ci));
+            }
+            // Aligned boxes can miss every corner. Sample inside the
+            // edges of each facing surface so the load has support on
+            // both sides of its centre even in a perfectly square stack.
+            let toward = ia.rot.inverse() * (ib.pos - ia.pos);
+            for axis in 0..3 {
+                if toward[axis].abs() < ia.half[axis] { continue; }
+                let u = (axis + 1) % 3;
+                let v = (axis + 2) % 3;
+                for (x, y) in [(-0.7, -0.7), (-0.7, 0.7), (0.7, -0.7), (0.7, 0.7)] {
+                    let mut point = Vec3::ZERO;
+                    point[axis] = toward[axis].signum();
+                    point[u] = x;
+                    point[v] = y;
+                    contact(ia.pos + ia.rot * (point * ia.half));
                 }
             }
         }

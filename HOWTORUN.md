@@ -141,6 +141,13 @@ jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
 again for manual control, including R and F.
 
+With a load in the claw, point at the part of the rack you want to use.
+The outline shows where the load should land. Aim near the middle to
+centre it, or turn a parcel across the rack with Z / X and tuck it at
+one end to leave room for another. Amber warns that the load would sit
+over a rail or stack on other cargo. Give the arm time to settle before
+you release. A stack can topple as soon as you open the claw.
+
 Press I to look closely at something. It works from every view: the
 chase and mounted cameras take whatever is nearest the middle of the
 picture within 45 m, the free camera and Tango TV reach 160 m, and in the

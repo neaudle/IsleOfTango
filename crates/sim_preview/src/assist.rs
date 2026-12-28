@@ -16,10 +16,32 @@ pub struct Assist {
     pub active: bool,
 }
 
+#[derive(Clone, Copy)]
+pub struct Landing {
+    pub corners: [Vec3; 4],
+    pub caution: bool,
+}
+
 pub struct Aim {
+    pub landing: Option<Landing>,
     pub point: Vec3,
     pub name: &'static str,
     pub item: Option<usize>,
+}
+
+/// Test the projected boxes along each edge normal. Two diagonal
+/// parcels can fit beside each other even when their bounds overlap.
+fn overlap(delta: Vec2, a: Quat, ha: Vec3, b: Quat, hb: Vec3) -> bool {
+    for rot in [a, b] {
+        for edge in [Vec3::X, Vec3::Y, Vec3::Z] {
+            let axis = (rot * edge).xz().perp();
+            if axis.length_squared() < 1e-8 { continue; }
+            let n = Vec3::new(axis.x, 0.0, axis.y);
+            let reach = (a.inverse() * n).abs().dot(ha) + (b.inverse() * n).abs().dot(hb);
+            if delta.dot(axis).abs() >= reach { return false; }
+        }
+    }
+    true
 }
 
 impl Assist {
@@ -45,6 +67,60 @@ impl Assist {
         (camera.translation, camera.rotation * Vec3::new(xy.x, -xy.y, -1.0))
     }
 
+    /// Predict the box at the end of the swing. The wrist turns with the
+    /// boom, and the fingers need not have caught the centre of the box.
+    fn rack(&self, game: &Game, local: Vec3) -> Aim {
+        let r = &game.rover;
+        let centre = cargo::rack_centre(r);
+        let Some(held) = game.arm.held else {
+            return Aim { point: centre + r.up() * 0.13, name: "RACK", item: None, landing: None };
+        };
+        let half = game.items[held.item].half;
+        let floor = r.spec.body_half.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
+        let inside = floor - Vec2::splat(cargo::RAIL_T);
+        let cursor = local.xz() - Vec2::new(0.0, cargo::RACK_FRONT * 0.5);
+        // A little play at centre makes a balanced load easy to pick.
+        let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
+        let base = game.arm.spec.base - r.rot.inverse() * (centre - r.pos);
+        let relative = Quat::from_array(held.rel);
+        let anchor = Vec3::from(held.anchor);
+        let pose = |grip: Vec2| {
+            let d = grip - base.xz();
+            let rot = Quat::from_rotation_y(-d.x.atan2(-d.y) - game.arm.wrist) * relative;
+            let span = Mat3::from_quat(rot).abs() * half;
+            (rot, span, rot * anchor)
+        };
+        // Moving in from a rail changes the swing angle too. Relax toward
+        // the nearest fit, centring loads too long to tuck between rails.
+        let mut grip = wanted;
+        for _ in 0..10 {
+            let (_, span, offset) = pose(grip);
+            let room = (inside - span.xz() - Vec2::splat(0.006)).max(Vec2::ZERO);
+            grip = grip.lerp(wanted.clamp(-room, room) + offset.xz(), 0.55);
+        }
+        let (rot, span, offset) = pose(grip);
+        let at = grip - offset.xz();
+        let over = (at.abs() + span.xz()).cmpgt(inside).any();
+        let mut height = if over { cargo::RAIL_H } else { 0.0 };
+        let mut name = if over { "OVER RAIL" } else { "RACK" };
+        for (i, other) in game.items.iter().enumerate() {
+            if i == held.item || !game.aboard(i) { continue; }
+            let p = r.rot.inverse() * (other.pos - centre);
+            let other_rot = r.rot.inverse() * other.rot;
+            let top = p.y + (Mat3::from_quat(other_rot).abs() * other.half).y;
+            if top > height && overlap(p.xz() - at, rot, half, other_rot, other.half) {
+                height = top;
+                name = "STACK";
+            }
+        }
+        let bottom = centre + r.rot * Vec3::new(at.x, height, at.y);
+        let corners = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)].map(|(x, z)| {
+            bottom + r.rot * (Vec3::Y * span.y + rot * (half * Vec3::new(x, -1., z)))
+        });
+        let point = bottom + r.rot * (offset + Vec3::Y * (span.y + 0.035));
+        Aim { point, name, item: None, landing: Some(Landing { corners, caution: over || height > 0.0 }) }
+    }
+
     pub fn pick(&self, game: &Game) -> Option<Aim> {
         let (eye, dir) = self.ray(game);
         let r = &game.rover;
@@ -66,14 +142,17 @@ impl Assist {
             best = t;
             let local = body.rot.inverse() * (eye + dir * t - body.centre);
             if local.y >= body.half.y - 0.002 && local.z >= cargo::RACK_FRONT - body.half.z {
-                aim = Some(Aim { point: cargo::rack_centre(r) + r.up() * 0.13, name: "RACK", item: None });
+                aim = Some(self.rack(game, local));
             }
         }
         for (i, item) in game.items.iter().enumerate() {
-            if held.is_some_and(|h| h.item == i) { continue; }
+            // See through cargo on the lid when aiming a second load.
+            if let Some(h) = held && (h.item == i || (aim.is_some() && game.aboard(i))) {
+                continue;
+            }
             if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
                 best = t;
-                aim = held.is_none().then_some(Aim { point: item.pos, name: item.kind.name(), item: Some(i) });
+                aim = held.is_none().then_some(Aim { landing: None, point: item.pos, name: item.kind.name(), item: Some(i) });
             }
         }
         for ob in game.world.obstacles_near(r.pos.x, r.pos.z) {
@@ -101,7 +180,7 @@ impl Assist {
             point = Vec3::new(c.x, game.world.height(c.x, c.y), c.y);
         }
         point.y += held.map_or(0.04, |h| game.items[h.item].half.y + 0.035);
-        Some(Aim { point, name: if cradle { "CRADLE" } else { "GROUND" }, item: None })
+        Some(Aim { landing: None, point, name: if cradle { "CRADLE" } else { "GROUND" }, item: None })
     }
 }
 
@@ -111,6 +190,62 @@ mod tests {
     use std::sync::Arc;
     use tango_core::{cargo::{Item, ItemKind}, rover::Controls, world::World};
 
+    fn run(game: &mut Game, a: &Assist, seconds: usize) {
+        for _ in 0..60 * seconds {
+            let reach = a.control(game);
+            game.tick(&Controls { reach, ..default() }, 1.0 / 60.0);
+        }
+    }
+
+    #[test]
+    fn diagonal_boxes_can_clear_each_other() {
+        let rot = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
+        let half = ItemKind::Parcel.build().0;
+        let across = (rot * Vec3::X).xz();
+        assert!(!overlap(across * 0.19, rot, half, rot, half));
+        assert!(overlap(across * 0.17, rot, half, rot, half));
+    }
+
+    #[test]
+    fn pack_a_second_parcel_behind_the_first() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
+        let i = game.item_of(ItemKind::Parcel).unwrap();
+        let j = game.items.iter().rposition(|item| item.kind == ItemKind::Parcel).unwrap();
+        let across = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+        let front = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.065, -0.11);
+        game.items[j] = Item::at(ItemKind::Parcel, front, across);
+        game.items[i].rot = Quat::IDENTITY;
+        let idle = Assist::default();
+        run(&mut game, &idle, 1);
+        let mut a = Assist { cursor: Vec2::new(0.19, 0.045), active: true, ..default() };
+        run(&mut game, &a, 3);
+        assert_eq!(game.claw_close(), Some(i));
+        a.cursor = Vec2::new(0.0, 0.085);
+        assert_eq!(a.pick(&game).unwrap().name, "STACK");
+        a.cursor.y = 0.22;
+        assert_eq!(a.pick(&game).unwrap().name, "RACK");
+        run(&mut game, &a, 4);
+        assert!(game.arm.at(&game.rover, a.pick(&game).unwrap().point, 0.025));
+        assert_eq!(game.claw_open(), Some(i));
+        run(&mut game, &idle, 2);
+        let local = |index: usize| game.rover.rot.inverse() * (game.items[index].pos - cargo::rack_centre(&game.rover));
+        assert!(local(j).z < -0.08 && local(i).z > 0.08 && local(i).y < 0.08, "{:?} {:?}", local(j), local(i));
+
+        // Lift the rear parcel again and set it down on the front one.
+        a.cursor.y = 0.18;
+        run(&mut game, &a, 2);
+        assert_eq!(game.claw_close(), Some(i));
+        a.cursor.y = 0.065;
+        run(&mut game, &a, 3);
+        let target = a.pick(&game).unwrap();
+        assert_eq!(target.name, "STACK");
+        assert!(game.arm.at(&game.rover, target.point, 0.025));
+        assert_eq!(game.claw_open(), Some(i));
+        run(&mut game, &idle, 2);
+        let separation = game.rover.rot.inverse() * (game.items[i].pos - game.items[j].pos);
+        assert!((separation.y - 0.12).abs() < 0.015, "{separation:?}");
+    }
+
     #[test]
     fn point_at_the_rack_then_unload_at_the_jetty() {
         let at = island::JETTY_CRADLE - Vec2::new(0.46, 0.34);
@@ -118,12 +253,6 @@ mod tests {
         let pack = game.item_of(ItemKind::Battery).unwrap();
         let on_lid = cargo::rack_centre(&game.rover) + Vec3::Y * 0.09;
         game.items[pack] = Item::at(ItemKind::Battery, on_lid, game.rover.rot);
-        let run = |game: &mut Game, a: &Assist, seconds| {
-            for _ in 0..60 * seconds {
-                let reach = a.control(game);
-                game.tick(&Controls { reach, ..default() }, 1.0 / 60.0);
-            }
-        };
         run(&mut game, &Assist::default(), 1);
         let mut a = Assist { cursor: Vec2::new(0.0, 0.13), active: true, ..default() };
         assert_eq!(a.pick(&game).unwrap().item, Some(pack));
@@ -160,7 +289,7 @@ mod tests {
         run(&mut game, &a, 1.0, 26);
         assert_eq!(game.claw_close(), Some(i));
         a.cursor = Vec2::new(0.0, 0.13);
-        assert_eq!(a.pick(&game).unwrap().name, "RACK");
+        assert_eq!(a.pick(&game).unwrap().name, "OVER RAIL");
         run(&mut game, &a, 0.0, 300);
         let axis = |g: &Game| g.rover.rot.inverse() * (g.items[i].rot * Vec3::Z);
         let before = axis(&game);

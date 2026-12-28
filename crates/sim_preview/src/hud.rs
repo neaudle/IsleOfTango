@@ -139,10 +139,23 @@ fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist
     let rect = ctx.content_rect();
     let pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
     let arm = &game.arm;
+    let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
     let (label, colour) = if !a.active {
         ("Move to aim".to_owned(), PAPER)
     } else if let Some(aim) = a.pick(game) {
         let gap = arm.grip(&game.rover).distance(aim.point);
+        if let Some(landing) = aim.landing && !game.rover.flooded {
+            let camera = a.camera(game);
+            let focal = rect.height() / (2.0 * (crate::assist::FOV * 0.5).tan());
+            let outline = landing.corners.map(|corner| {
+                let v = camera.rotation.inverse() * (corner - camera.translation);
+                rect.center() + V2::new(v.x, -v.y) * (focal / -v.z)
+            });
+            let ink = if landing.caution || arm.solve(&game.rover, aim.point).is_none() { AMBER } else { GLOW };
+            for stroke in [Stroke::new(3.5_f32, CASE), Stroke::new(1.5_f32, ink)] {
+                paint.add(egui::Shape::closed_line(outline.to_vec(), stroke));
+            }
+        }
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {
             Some(e) => format!("{} for {}", aim.name, game.people[e.who].name.to_uppercase()),
@@ -159,14 +172,13 @@ fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist
         } else if aim.item.is_some() {
             (format!("{}   Click to grab", name), GLOW)
         } else if arm.held.is_some() {
-            (format!("{}   Right click to drop", name), GLOW)
+            (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
         } else {
             (name, GLOW)
         }
     } else {
         ("Blocked".to_owned(), AMBER)
     };
-    let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
     paint.circle_stroke(pos, 8.0, Stroke::new(5.0_f32, CASE));
     paint.circle_stroke(pos, 8.0, Stroke::new(2.0_f32, colour));
     paint.circle_filled(pos, 2.0, colour);
