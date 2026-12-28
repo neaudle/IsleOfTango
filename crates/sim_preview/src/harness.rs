@@ -185,6 +185,8 @@ fn state(play: &Play) -> Value {
         "battery": r.charge(),
         "power_w": r.power_w,
         "odometer_m": r.odometer,
+        "jetty_battery": play.game.jetty_battery(),
+        "mass_kg": r.spec.mass,
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
@@ -222,6 +224,12 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.held = Controls::default();
             play.driver = None;
             Ok(("Controls released.".into(), 0.3))
+        }
+        Some("transfer") => {
+            if !play.transfer() {
+                return Err("Park at the battery pickup or drop-off first.".into());
+            }
+            Ok(("Battery transferred.".into(), 0.5))
         }
         Some("throttle") => {
             play.driver = None;

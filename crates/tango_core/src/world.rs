@@ -161,6 +161,7 @@ pub enum Look {
     Bunker,
     Cairn,
     Charger,
+    JettyCharger,
 }
 
 /// A solid box standing on the ground: a house, a shed, a crate.
@@ -458,6 +459,13 @@ impl World {
                 let ds = flat[i].distance(flat[i + 1]);
                 h[i] = h[i].clamp(h[i + 1] - plan.max_grade * ds, h[i + 1] + plan.max_grade * ds);
             }
+        }
+        // A level stone apron at the foot of the ramp gives the rover
+        // room to brake and unload before the end of the jetty.
+        if plan.name == "Jetty" {
+            let start = flat.iter().position(|p| p.distance(flat[n - 1]) <= 24.0).unwrap();
+            let deck = h[start];
+            h[start..].fill(deck);
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         let road = self.roads.len() as u16;

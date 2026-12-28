@@ -20,6 +20,7 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Space | handbrake |
+| E | load the 10 kg battery at Saltgrass Depot or install it at Saltgrass Jetty while parked |
 | R (hold) | lever the rover back onto its wheels |
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
@@ -93,10 +94,10 @@ is being answered. A request is `{"action": ...}` with one of:
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
 `at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `right`,
-`recover`; `cam chase|mount|free`; `pause`, `resume`, `save`.
+`recover`, `transfer` (E); `cam chase|mount|free`; `pause`, `resume`, `save`.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), the rover's arm and
+Sound (no audio library is available to this build yet), the rover's arm and general
 cargo, residents, Tango TV, and anything on the eastern island beyond its
 ground.

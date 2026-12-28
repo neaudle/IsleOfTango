@@ -35,6 +35,9 @@ fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, mesh: 
     child
 }
 
+#[derive(Component)]
+pub struct CargoStrap;
+
 pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let spec: RoverSpec = play.game.rover.spec.clone();
     let teal = paint(&mut materials, 0x2c8a86, 0.55, 0.0);
@@ -58,6 +61,16 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
     part(&mut commands, &mut meshes, root, block(h.x * 2.0, h.y * 2.0 - lid, h.z * 2.0), &teal, at(0.0, -lid * 0.5, 0.0));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.02, lid, h.z * 2.0 + 0.02), &cream, at(0.0, h.y - lid * 0.5, 0.0));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.006, 0.012, h.z * 2.0 + 0.006), &steel, at(0.0, h.y - lid, 0.0));
+    // Cinch the lid shut over a heavy load.
+    let webbing = paint(&mut materials, 0xeb792a, 0.85, 0.0);
+    for z in [-0.17, 0.17] {
+        let strap = commands.spawn((CargoStrap, Visibility::Hidden, at(0.0, 0.0, z), ChildOf(root))).id();
+        part(&mut commands, &mut meshes, strap, block(0.432, 0.012, 0.04), &webbing, Transform::from_xyz(0.0, h.y + 0.006, 0.0));
+        for x in [-0.211, 0.211] {
+            part(&mut commands, &mut meshes, strap, block(0.01, 0.34, 0.04), &webbing, Transform::from_xyz(x, 0.01, 0.0));
+        }
+        part(&mut commands, &mut meshes, strap, block(0.07, 0.022, 0.055), &steel, Transform::from_xyz(0.11, h.y + 0.015, 0.0));
+    }
     // Carry handle folded over the lid.
     part(&mut commands, &mut meshes, root, block(h.x * 1.7, 0.022, 0.03), &steel, at(0.0, h.y + 0.05, 0.02));
     for sx in [-1.0, 1.0] {
@@ -188,11 +201,19 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
 pub fn sync(
     play: Res<crate::Play>,
     time: Res<Time>,
+    mut straps: Query<&mut Visibility, With<CargoStrap>>,
     mut body: Single<&mut Transform, With<RoverBody>>,
     mut wheels: Query<(&WheelView, &mut Transform), Without<RoverBody>>,
     mut whip: Single<(&mut Whip, &mut Transform), (Without<RoverBody>, Without<WheelView>)>,
 ) {
     let rover = &play.game.rover;
+    for mut strap in &mut straps {
+        *strap = if play.game.jetty_battery() == tango_core::game::JettyBattery::OnBoard {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
     body.translation = rover.pos;
     body.rotation = rover.rot;
     for (view, mut t) in &mut wheels {

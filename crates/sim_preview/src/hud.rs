@@ -10,7 +10,9 @@ use crate::{Panel, Play};
 use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
-use tango_core::world::{PlaceKind, Surface, WORLD_D, WORLD_W, World};
+use tango_core::game::{JettyBattery, PACK_KG};
+use tango_core::island::JETTY;
+use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
 const GLOW: Color32 = Color32::from_rgb(200, 255, 90);
 const DIM: Color32 = Color32::from_rgb(86, 120, 44);
@@ -180,8 +182,27 @@ fn instrument(ctx: &egui::Context, play: &Play) {
             if let Some(text) = warning {
                 ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
             }
-            if let Some(pin) = play.pin {
-                let here = Vec2::new(rover.pos.x, rover.pos.z);
+            let loaded = play.game.jetty_battery() == JettyBattery::OnBoard;
+            let jetty = play.game.world.places.iter().find(|p| p.name == JETTY);
+            let here = Vec2::new(rover.pos.x, rover.pos.z);
+            if jetty.is_some_and(|p| p.pos.distance(here) < p.radius) && !loaded {
+                let text = if play.game.jetty_battery() == JettyBattery::Installed {
+                    "JETTY CHARGER ONLINE"
+                } else {
+                    "OFFLINE  Battery at depot"
+                };
+                ui.label(RichText::new(text).font(mono(13.0)).color(if play.game.jetty_battery() == JettyBattery::Installed { GLOW } else { AMBER }));
+            }
+            if play.game.transfer_available() && play.panel == Panel::None && !play.paused {
+                let task = if loaded { "Install battery" } else { "Load jetty battery" };
+                let key = if play.game.parked() { "E" } else { "Stop" };
+                ui.label(RichText::new(format!("{key}  {task}")).font(mono(14.0)).color(AMBER));
+            }
+            if loaded {
+                ui.label(RichText::new(format!("BATTERY  +{PACK_KG} kg")).font(mono(13.0)).color(AMBER));
+            }
+            let delivery = jetty.filter(|_| loaded).map(|p| (p.pos, "JETTY"));
+            for (pin, label) in delivery.into_iter().chain(play.pin.map(|p| (p, "PIN"))) {
                 let to = pin - here;
                 let bearing = to.x.atan2(-to.y) - rover.heading();
                 ui.horizontal(|ui| {
@@ -194,7 +215,7 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                         GLOW,
                         Stroke::NONE,
                     ));
-                    ui.label(RichText::new(format!("PIN {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
+                    ui.label(RichText::new(format!("{label} {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
                 });
             }
         });
@@ -231,12 +252,13 @@ fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::TextureId) {
             }
             // Only places the rover has been to are named.
             for (i, place) in world.places.iter().enumerate() {
-                if play.game.found[i].is_none() || place.kind == PlaceKind::Depot && false {
+                let target = place.name == JETTY && play.game.jetty_battery() == JettyBattery::OnBoard;
+                if play.game.found[i].is_none() && !target {
                     continue;
                 }
                 let at = to_map(place.pos);
                 painter.circle_filled(at, 4.0, INK);
-                painter.circle_filled(at, 2.0, PAPER);
+                painter.circle_filled(at, 2.0, if target { AMBER } else { PAPER });
                 painter.text(at + V2::new(8.0, -2.0), Align2::LEFT_CENTER, place.name, FontId::proportional(14.0), INK);
             }
             if let Some(pin) = play.pin {
@@ -284,6 +306,13 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                     .color(INK.gamma_multiply(0.7)),
             );
             ui.add_space(10.0);
+            let status = match play.game.jetty_battery() {
+                JettyBattery::Depot => format!("Jetty charger offline. Pick up its {PACK_KG} kg battery at Saltgrass Depot."),
+                JettyBattery::OnBoard => format!("{PACK_KG} kg battery aboard. Park by the yellow post at Saltgrass Jetty and press E."),
+                JettyBattery::Installed => "Saltgrass Jetty charger repaired. Park there to top up.".into(),
+            };
+            ui.label(RichText::new(status).color(INK));
+            ui.add_space(8.0);
             let mut entries: Vec<(f64, usize)> = play.game.found.iter().enumerate().filter_map(|(i, t)| t.map(|t| (t, i))).collect();
             entries.sort_by(|a, b| b.0.total_cmp(&a.0));
             if entries.is_empty() {

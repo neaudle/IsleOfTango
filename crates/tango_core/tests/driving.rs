@@ -230,3 +230,65 @@ fn the_saddle_road_carries_a_stock_rover_up_the_mountain_and_costs_battery() {
     let used = full - game.rover.battery_wh;
     assert!(used > 8.0 && used < 60.0, "the climb used {used} Wh");
 }
+
+#[test]
+fn jetty_battery_travels_once_and_powers_the_post_after_reload() {
+    use tango_core::game::{JettyBattery, PACK_KG};
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    let empty = game.rover.spec.mass;
+    let jetty = game.world.places[game.world.place_named(island::JETTY).unwrap()].pos;
+    game.place_rover(jetty, 0.0);
+    game.rover.battery_wh = 100.0;
+    run(&mut game, IDLE, 1.0);
+    assert!(!game.charging && !game.transfer());
+    game.place_rover(island::START, island::START_HEADING);
+    run(&mut game, IDLE, 1.0);
+    assert!(game.transfer());
+    assert!(!game.transfer());
+    let loaded = game.save();
+    game.load(&loaded).unwrap();
+    assert_eq!(game.rover.spec.mass, empty + PACK_KG);
+    game.recover();
+    let mut driver = Driver::to(&game.world, &game.rover, jetty, 4.5);
+    let mut passed_moving = false;
+    for _ in 0..60 * 90 {
+        let input = driver.controls(&game.rover);
+        game.tick(&input, 1.0 / 60.0);
+        if game.transfer_available() && game.rover.speed() > 1.0 {
+            assert!(!game.transfer());
+            passed_moving = true;
+        }
+        if driver.arrived() {
+            break;
+        }
+    }
+    run(&mut game, IDLE, 10.0);
+    assert!(game.parked() && game.transfer_available(), "stopped at {:?}", game.rover.pos);
+    assert!(!game.charging);
+    assert!(passed_moving);
+    assert!(game.transfer());
+    assert_eq!(game.rover.spec.mass, empty);
+    let fixed = game.save();
+    game.load(&loaded).unwrap();
+    game.load(&fixed).unwrap();
+    assert_eq!(game.jetty_battery(), JettyBattery::Installed);
+    assert_eq!(game.rover.spec.mass, empty);
+    let before = game.rover.battery_wh;
+    run(&mut game, IDLE, 2.0);
+    assert!(game.charging && game.rover.battery_wh > before);
+    assert!(!game.transfer());
+}
+
+#[test]
+fn old_jetty_save_resumes_on_the_raised_deck() {
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+    old.as_object_mut().unwrap().remove("jetty_battery");
+    old["version"] = 1.into();
+    old["rover"]["pos"] = serde_json::json!([2643.0, 3.0, 2560.0]);
+    game.load(&old.to_string()).unwrap();
+    run(&mut game, IDLE, 1.0);
+    assert!(game.parked());
+    assert_eq!(game.jetty_battery(), tango_core::game::JettyBattery::Depot);
+    assert!(game.rover.pos.y > game.world.height(2643.0, 2560.0));
+}

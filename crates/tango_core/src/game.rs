@@ -31,7 +31,18 @@ pub enum Event {
     ChargerOff,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum JettyBattery {
+    #[default]
+    Depot,
+    OnBoard,
+    Installed,
+}
+
+pub const PACK_KG: f32 = 10.0;
+
 pub struct Game {
+    jetty_battery: JettyBattery,
     pub world: Arc<World>,
     pub rover: Rover,
     /// Island time in seconds since midnight of day 0.
@@ -49,6 +60,8 @@ pub struct Game {
 
 #[derive(Serialize, Deserialize)]
 struct Save {
+    #[serde(default)]
+    jetty_battery: JettyBattery,
     version: u32,
     seed: u32,
     clock: f64,
@@ -65,6 +78,7 @@ impl Game {
     pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
         let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
         Game {
+            jetty_battery: JettyBattery::Depot,
             found: vec![None; world.places.len()],
             world,
             rover,
@@ -77,6 +91,50 @@ impl Game {
             safe_timer: 0.0,
             knock_quiet: 0.0,
         }
+    }
+
+    pub fn jetty_battery(&self) -> JettyBattery {
+        self.jetty_battery
+    }
+
+    fn set_battery(&mut self, next: JettyBattery) {
+        // The pack rides inside the tub, centred between the axles.
+        if self.jetty_battery == JettyBattery::OnBoard {
+            self.rover.spec.mass -= PACK_KG;
+        }
+        if next == JettyBattery::OnBoard {
+            self.rover.spec.mass += PACK_KG;
+        }
+        self.jetty_battery = next;
+    }
+
+    pub fn parked(&self) -> bool {
+        let r = &self.rover;
+        !r.flooded && r.vel.length() < 0.3 && r.grounded_wheels() >= 3 && r.up().y > 0.85
+    }
+
+    pub fn transfer_available(&self) -> bool {
+        let here = Vec2::new(self.rover.pos.x, self.rover.pos.z);
+        self.world.place_at(here).is_some_and(|i| {
+            let p = &self.world.places[i];
+            match self.jetty_battery {
+                JettyBattery::Depot => p.kind == crate::world::PlaceKind::Depot,
+                JettyBattery::OnBoard => p.name == island::JETTY,
+                JettyBattery::Installed => false,
+            }
+        })
+    }
+
+    pub fn transfer(&mut self) -> bool {
+        if !self.parked() || !self.transfer_available() {
+            return false;
+        }
+        self.set_battery(match self.jetty_battery {
+            JettyBattery::Depot => JettyBattery::OnBoard,
+            JettyBattery::OnBoard => JettyBattery::Installed,
+            JettyBattery::Installed => return false,
+        });
+        true
     }
 
     /// Minutes since midnight today.
@@ -133,9 +191,11 @@ impl Game {
             .world
             .places
             .iter()
-            .any(|p| p.charger && p.pos.distance(here) < p.radius)
-            && r.vel.length() < 0.3
-            && !r.flooded
+            .any(|p| {
+                (p.charger || (p.name == island::JETTY && self.jetty_battery == JettyBattery::Installed))
+                    && p.pos.distance(here) < p.radius
+            })
+            && self.parked()
             && (r.battery_wh < r.spec.battery_wh * 0.985 || self.charging && r.battery_wh < r.spec.battery_wh);
         if at_charger != self.charging {
             self.charging = at_charger;
@@ -174,7 +234,8 @@ impl Game {
 
     pub fn save(&self) -> String {
         let save = Save {
-            version: 1,
+            version: 2,
+            jetty_battery: self.jetty_battery,
             seed: self.world.seed,
             clock: self.clock,
             found: self
@@ -193,7 +254,7 @@ impl Game {
     /// a save of this island.
     pub fn load(&mut self, text: &str) -> Result<(), String> {
         let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if save.version != 1 || save.seed != self.world.seed {
+        if !matches!(save.version, 1 | 2) || save.seed != self.world.seed {
             return Err("this save is from a different island".into());
         }
         if !Vec3::from(save.rover.pos).is_finite() {
@@ -207,7 +268,28 @@ impl Game {
             }
         }
         self.safe = (Vec2::from(save.safe.0), save.safe.1);
+        self.set_battery(save.jetty_battery);
         self.rover.restore(&save.rover);
+        // The old jetty ran downhill to the water. Lift older saves onto
+        // the new deck and move any rover under the new post back to gravel.
+        if save.version == 1 {
+            let r = &mut self.rover;
+            let at = Vec2::new(r.pos.x, r.pos.z);
+            if let Some(jetty) = self.world.places.iter().find(|p| p.name == island::JETTY)
+                && at.distance(jetty.pos) < 40.0
+            {
+                if self.world.obstacles.iter().any(|o| {
+                    o.look == crate::world::Look::JettyCharger
+                        && at.distance(Vec2::new(o.centre.x, o.centre.z)) < 0.85
+                }) {
+                    r.pos.x = jetty.pos.x;
+                    r.pos.z = jetty.pos.y;
+                    self.safe = (jetty.pos, r.heading());
+                }
+                let floor = self.world.height(r.pos.x, r.pos.z);
+                r.pos.y = r.pos.y.max(floor + r.spec.ride_height());
+            }
+        }
         self.charging = false;
         self.events.clear();
         Ok(())

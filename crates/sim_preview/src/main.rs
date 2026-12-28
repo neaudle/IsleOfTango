@@ -29,6 +29,7 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
+  E                      load or install the jetty battery while parked
   R (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
 
@@ -123,6 +124,17 @@ pub struct Play {
 }
 
 impl Play {
+    fn transfer(&mut self) -> bool {
+        if self.paused || self.panel != Panel::None || !self.game.transfer() {
+            return false;
+        }
+        self.say(match self.game.jetty_battery() {
+            tango_core::game::JettyBattery::OnBoard => "Battery stowed  ·  Take the gravel turn off Bay Road",
+            _ => "Saltgrass Jetty  ·  Charger back online",
+        });
+        true
+    }
+
     pub fn say(&mut self, text: impl Into<String>) {
         self.banner = Some((text.into(), 6.0));
     }
@@ -284,7 +296,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, rover_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, rover_view::sync, camera_rig, terrain::follow, scene::light, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, rover_view::sync, camera_rig, terrain::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -347,6 +359,9 @@ fn hands(
     }
     if keys.just_pressed(KeyCode::KeyL) {
         play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
+    }
+    if keys.just_pressed(KeyCode::KeyE) {
+        play.transfer();
     }
     if keys.just_pressed(KeyCode::KeyV) {
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
@@ -435,8 +450,8 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>) {
             }
             Event::Flooded => play.say("WATER IN THE ELECTRICS  \u{00b7}  hold BACKSPACE to call for recovery"),
             Event::Recovered => play.say("CARRIED BACK TO DRY GROUND  \u{00b7}  half an hour gone"),
-            Event::ChargerOn => play.say("CHARGING"),
-            Event::ChargerOff | Event::Knock(_) => {}
+            Event::ChargerOn if play.banner.is_none() => play.say("CHARGING"),
+            Event::ChargerOn | Event::ChargerOff | Event::Knock(_) => {}
         }
     }
 }

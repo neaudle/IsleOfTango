@@ -16,6 +16,7 @@ use glam::{Vec2, Vec3};
 pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
 /// Heading the rover faces at the start, radians clockwise from north.
 pub const START_HEADING: f32 = 2.6;
+pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
@@ -173,7 +174,7 @@ fn places() -> Vec<Place> {
             charger: true,
         },
         place(
-            "Saltgrass Jetty",
+            JETTY,
             PlaceKind::Shore,
             2643.0,
             2560.0,
@@ -301,6 +302,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             }
         }
     }
+    stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
     // Landmarks out of town.
     stand(Look::Mast, 1258.0, 2694.0, Vec3::new(0.35, 5.0, 0.35), 0.0, 0);
     stand(Look::Cairn, 2856.0, 1644.0, Vec3::new(0.5, 0.6, 0.5), 0.4, 0);
