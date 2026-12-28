@@ -231,5 +231,6 @@ fn a_sheep_stops_a_rover_and_a_save_keeps_where_they_stood() {
         v.to_string()
     };
     later.load(&old).unwrap();
+    assert!(!later.flock.as_ref().unwrap().met, "the earlier island inherited a later meeting");
     assert_eq!(later.flock.as_ref().unwrap().penned(), later.flock.as_ref().unwrap().sheep.len());
 }

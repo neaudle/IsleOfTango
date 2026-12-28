@@ -4,25 +4,15 @@
 
 //! Saving, and returning to a saved moment.
 //!
-//! Each part of the game has a file of its own under `save/`: a `Saved`,
-//! how to write one and how to take one back, with whatever older saves
-//! need done to them. This file only puts the parts side by side in one
-//! save and takes them back in an order that works: the machine, then the
-//! things on the island, then the people who handle them, then the walls
-//! and the book that point at all of those.
-//!
-//! To save something new in a part that already saves, add a field with
-//! `#[serde(default)]` to that part's `Saved`: older saves read as if it
-//! had never happened. A part that has never saved anything gets a file of
-//! its own and three lines here. The sections share one flat list of
-//! keys in the file, so a key belongs to one part only and a retired key is
-//! never used again for something else. `tests/saves.rs` reads a save
-//! written by every format the game has ever had.
+//! Restore the island and its named lists first. Independent sections
+//! load once the rover, people, cargo and buildings are in place.
+//! Each section owns one permanent JSON key, also its module name.
+//! Add fields with serde defaults and handle a missing section in load.
+//! The original flat fields remain reserved for saves going back to v1.
 
 mod cargo;
 mod community;
 mod exploration;
-mod history;
 mod machine;
 mod walls;
 
@@ -34,6 +24,43 @@ use crate::island;
 use crate::roster::{self, Map, Remap};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
+
+/// Carry sections from other builds through a session without interpreting
+/// them. Read this map last, after serde has consumed the known flat fields.
+pub(super) type Unrecognized = std::collections::BTreeMap<String, serde_json::Value>;
+
+macro_rules! sections {
+    ($($name:ident),+ $(,)?) => {
+        $(mod $name;)+
+
+        #[derive(Serialize, Deserialize)]
+        struct Sections {
+            $(#[serde(default)] $name: $name::Saved,)+
+            #[serde(flatten)]
+            unrecognized: Unrecognized,
+        }
+
+        impl Sections {
+            fn save(game: &Game) -> Self {
+                Self {
+                    $($name: $name::save(game),)+
+                    unrecognized: game.unrecognized_sections.clone(),
+                }
+            }
+
+            fn load(self, game: &mut Game, now: &Remap) {
+                $( $name::load(game, self.$name, now); )+
+                game.unrecognized_sections = self.unrecognized;
+            }
+        }
+    };
+}
+
+sections! {
+    bot,
+    flock,
+    ledger,
+}
 
 /// 5: everything is named, so the island's lists can change under a save
 /// (see `roster`).
@@ -55,7 +82,7 @@ struct Save {
     #[serde(flatten)]
     walls: walls::Saved,
     #[serde(flatten)]
-    history: history::Saved,
+    sections: Sections,
 }
 
 impl Game {
@@ -69,7 +96,7 @@ impl Game {
             cargo: self.save_cargo(),
             community: self.save_community(),
             walls: self.save_walls(),
-            history: self.save_history(),
+            sections: Sections::save(self),
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -104,7 +131,7 @@ impl Game {
         self.events.clear();
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);
-        self.load_history(save.history, &now);
+        save.sections.load(self, &now);
         self.owe();
         self.take_stock(true);
         self.look_up();

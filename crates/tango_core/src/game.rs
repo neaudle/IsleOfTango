@@ -62,6 +62,7 @@ pub struct Tin {
 }
 
 pub struct Game {
+    unrecognized_sections: save::Unrecognized,
     pub world: Arc<World>,
     pub rover: Rover,
     pub arm: Arm,
@@ -152,6 +153,7 @@ impl Game {
         let tins: Vec<usize> = island::TINS.iter().filter_map(|tag| island::tagged(&items, tag)).collect();
         let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
         let mut game = Game {
+            unrecognized_sections: Default::default(),
             weather: Weather::new(world.seed),
             sky: Sky::FAIR,
             bot_sky: Sky::FAIR,

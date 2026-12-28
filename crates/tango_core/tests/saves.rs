@@ -126,5 +126,22 @@ fn a_save_of_another_island_is_refused_and_changes_nothing() {
     let mut broken = json(V5);
     broken["rover"]["pos"][1] = Value::Null;
     assert!(game.load(&broken.to_string()).is_err());
+    let mut missing_book = json(V5);
+    missing_book["ledger"] = Value::Null;
+    assert!(game.load(&missing_book.to_string()).is_err());
     assert_eq!(game.save(), before);
+}
+
+#[test]
+fn an_absent_feature_keeps_its_section_only_for_the_loaded_island() {
+    let mut game = loaded(&island(), V5);
+    let mut other = json(V5);
+    other["orchard"] = serde_json::json!({"found": ["apple"], "people": [1, 2], "watered": false});
+    game.load(&other.to_string()).unwrap();
+    game.tick(&Controls::default(), 1.0 / 60.0);
+    let saved = json(&game.save());
+    assert_eq!(saved["orchard"], other["orchard"]);
+    assert_eq!(saved["found"], other["found"]);
+    game.load(V5).unwrap();
+    assert!(json(&game.save()).get("orchard").is_none());
 }

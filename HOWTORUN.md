@@ -385,11 +385,19 @@ has drops out of the story. When adding to the island, give a new thing in
 `island::stock` a tag of its own and never reuse a retired name
 (`tango_core/src/roster.rs`).
 
-Each part of the game saves and loads itself from a file of its own in
-`tango_core/src/game/save/`: where the rover has been, the machine, loose
-things, residents, walls and the logbook. To save something new, add a
-field marked `#[serde(default)]` to that part's `Saved`. A part that has
-never saved anything gets a file there and three lines in `game/save.rs`.
+Save code lives in `crates/tango_core/src/game/save/`. The island restores
+the rover, places, cargo, residents and walls in dependency order. For an
+independent feature, follow `flock.rs` or `ledger.rs`. Define `Saved`,
+`save` and `load` in one module and list its name once in `sections!` in
+`game/save.rs`. The name is a permanent top-level JSON key. Choose one
+unused by earlier saves. Sections load after the island has matched up
+its lists, in the order given. Missing sections get `Saved::default()`.
+Restore from that starting point even when loading over a running game.
+
+Keep new fields inside their section and give them serde defaults. This
+build preserves unknown top-level sections when saving again. It cannot
+update references inside them, so use stable names for anything they
+refer to. Unknown fields inside a known section can still be dropped.
 
 `tango_core/tests/saves/` holds a save written by the game under every
 format it has had, each the same drive to Saltgrass Jetty and two hours
