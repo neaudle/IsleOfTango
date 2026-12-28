@@ -54,7 +54,7 @@ impl Assist {
     }
 
     pub fn control(&self, game: &mut Game) -> f32 {
-        if self.active && let Some(aim) = self.pick(game) {
+        if self.active && game.arm.bite.is_none() && let Some(aim) = self.pick(game) {
             return game.arm.steer_to(&game.rover, aim.point).unwrap_or(0.0);
         }
         0.0

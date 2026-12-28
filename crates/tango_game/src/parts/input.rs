@@ -233,7 +233,8 @@ pub fn hands(
         handbrake: keys.pressed(KeyCode::Space),
         right: keys.pressed(KeyCode::KeyT),
         wrist: axis(keys.pressed(KeyCode::KeyX), keys.pressed(KeyCode::KeyZ)),
-        reach: if play.assist.is_some() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
+        // The pointer runs the boom, except against a hold on the island.
+        reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
     if working {
         if !looking && play.assist.is_none() {

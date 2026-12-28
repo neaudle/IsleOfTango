@@ -51,6 +51,14 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 let colour = if arm.strain > 0.9 { AMBER } else { GLOW };
                 ui.label(RichText::new(format!("CLAW  {} {:.0} kg", item.kind.name(), item.mass)).font(mono(13.0)).color(colour));
             }
+            if let Some(bite) = arm.bite {
+                let (text, colour) = match bite.hold {
+                    Some(_) if arm.strain >= 1.0 => ("CLAW  raking through", AMBER),
+                    Some(_) => ("CLAW  dug in", GLOW),
+                    None => ("CLAW  holding fast", GLOW),
+                };
+                ui.label(RichText::new(text).font(mono(13.0)).color(colour));
+            }
             // Whose things are aboard, and which way they are.
             let mut drops: Vec<(Vec2, String)> = Vec::new();
             for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
@@ -67,7 +75,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                     drops.push((hole.foot(&play.game.world).xz(), what.to_uppercase()));
                 }
             }
-            if arm.strain > 0.9 {
+            if arm.strain > 0.9 && arm.bite.is_none() {
                 ui.label(RichText::new("ARM AT ITS LIMIT  draw it in").font(mono(13.0)).color(AMBER));
             }
             let pack = play.game.item_of(ItemKind::Battery);

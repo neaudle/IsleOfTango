@@ -94,6 +94,7 @@ fn arm(play: &Play) -> Value {
         "claw": game.arm.grip(r).to_array(), "closed": game.arm.closed,
         "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
         "strain": game.arm.strain, "pressing": game.arm.pressing,
+        "bite": game.arm.bite.map(|b| json!({ "at": b.at, "holds_n": b.hold })),
     })
 }
 
