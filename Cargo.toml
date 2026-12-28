@@ -19,3 +19,8 @@ opt-level=3
 opt-level=3
 [profile.release]
 opt-level=2
+
+# Keep the simulation and Bevy optimized. Compiling the large preview test
+# harness for speed costs more than it saves running its short scenarios.
+[profile.test.package.sim_preview]
+opt-level=0
