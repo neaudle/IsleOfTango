@@ -191,14 +191,6 @@ impl Episode {
             Payload::Pass { serial } => {
                 (3, crate::passing::story_subject(frame, event, *serial).map(Subject::Resident))
             }
-            // A truck down to its axles with everybody out behind it.
-            Payload::Lift { .. } if event.kind == "bogged" => {
-                (5, crate::lifts::story_subject(frame, event).map(Subject::Resident))
-            }
-            // A truck on the road with somebody just picked up.
-            Payload::Lift { .. } if event.kind == "stopped for" => {
-                (4, crate::lifts::story_subject(frame, event).map(Subject::Resident))
-            }
             // Someone on their way to a stuck bot, or with their hands on it.
             Payload::Bot if event.kind == "pushed the bot free" => {
                 let at_it = frame.town_bots.iter().any(|b| {

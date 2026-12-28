@@ -14,8 +14,6 @@ mod gestures;
 mod board;
 mod braking;
 mod scrub;
-mod shove;
-mod mire;
 mod lead;
 mod body;
 mod calls;
@@ -32,7 +30,6 @@ mod knock;
 mod mend;
 mod pace;
 mod pile;
-mod stray;
 mod plate;
 mod range;
 mod traction;
@@ -134,10 +131,6 @@ pub struct Rover {
     cinema: bool,
     bumps: knock::Bumps,
     #[serde(default)]
-    shove: shove::Shove,
-    #[serde(default)]
-    mire: mire::Mire,
-    #[serde(default)]
     lead: lead::Docking,
     detour: Option<(usize, u64)>,
     #[serde(skip)]
@@ -147,8 +140,6 @@ pub struct Rover {
     alone: alone::Alone,
     direct: direct::Direct,
     pile: pile::Pile,
-    #[serde(default)]
-    stray: stray::Stray,
     #[serde(skip)]
     console: console::Console,
     /// Who gave up waiting for the bot, and for how many more seconds.
@@ -323,7 +314,7 @@ impl Rover {
         let top = top * (1. - 0.04 * self.pile_up(feed) as f32);
         // Gravel rolls easily; open turf drags at the wheels.
         let (grip, drag) = self.purchase(feed, self.pos, load);
-        let top = top * drag * self.mire_drag(feed);
+        let top = top * drag;
         self.grip = grip;
         self.yaw -= f32::from(dents) * 0.02 * self.speed * dt;
         self.stopping = brake || throttle * self.speed < -0.2;
@@ -333,9 +324,6 @@ impl Rover {
             through => through,
         };
         self.motor_target = wanted;
-        if self.mire_holds(feed, throttle, dt) {
-            return;
-        }
         self.steer(old_velocity, wanted, acceleration, dt);
         let step = self.velocity() * dt;
         let next = ground(feed, self.pos + step);
@@ -462,8 +450,7 @@ impl Rover {
     }
 
     fn assisting(&self) -> bool {
-        self.lift.is_some() || self.pile_working() || self.find_heaving() || self.stray_working()
-    }
+        self.lift.is_some() || self.pile_working() || self.find_heaving()    }
 
     fn transfer_points(&self, feed: &Feed, unload: bool) -> (Vec3, Vec3) {
         if unload {
@@ -488,11 +475,8 @@ impl Rover {
         self.halt_step(feed, dt);
         self.handoff_step(feed, dt);
         self.pile_step(feed, dt);
-        self.stray_step(feed, dt);
         self.plate_ride(feed, dt);
         self.air_step(dt);
-        self.shove_step(feed, dt);
-        self.mire_step(feed, dt);
         self.finds_step(feed, keys, dt);
         if keys.just_pressed(KeyM) {
             self.overview = !self.overview;
@@ -505,7 +489,7 @@ impl Rover {
             self.chase_reset();
         }
         let held = |k| u8::from(keys.pressed(k)) as f32;
-        if self.held(feed) || self.pile_working() || self.find_heaving() || self.stray_working() {
+        if self.held(feed) || self.pile_working() || self.find_heaving() {
             self.set_velocity(Vec3::ZERO);
         } else if self.lift.is_some() && (!self.ready(feed) || !self.claw_can_reach(self.pad_bag(feed))) {
             self.lift = None;
@@ -535,8 +519,6 @@ impl Rover {
             if keys.just_pressed(KeyZ) && self.can_mend(feed) {
                 self.set_velocity(Vec3::ZERO);
                 let _ = feed.input.try_send(Cmd::RoverMend);
-            } else if keys.just_pressed(KeyE) && self.stray_key(feed) {
-                // Something off the back of a truck: up, down, or handed over.
             } else if keys.just_pressed(KeyE) && self.find_key(feed) {
                 // A part off the ground, or handed in at the depot.
             } else if keys.just_pressed(KeyE) && self.pile_key(feed) {
@@ -631,7 +613,6 @@ pub fn drive(
         v.rover.air_ground(feed);
         v.rover.let_go(feed);
         v.rover.pile_leave(feed);
-        v.rover.stray_leave();
         *lens = scene::main_projection();
         watch.play_stories(v, feed);
         watch.cinema = v.rover.cinema;

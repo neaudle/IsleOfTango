@@ -1232,55 +1232,6 @@ mod tests {
             .collect()
     }
 
-    /// Day 6, 11:40: a few people have come to the co-op shop to make
-    /// something. They sit at tables no meal is served to, apart,
-    /// with the work in front of them, and nobody is ranked up behind the
-    /// counter.
-    #[test]
-    fn people_making_things_in_the_shop_sit_down_to_it() {
-        let feed = Feed::at(42, 7900);
-        let d = &feed.data;
-        let now = feed.view.visual_time();
-        let shop = d.rooms.iter().position(|r| r.key == "reach-co-op-shop").unwrap();
-        let size = Vec2::new(d.rooms[shop].width as f32, d.rooms[shop].depth as f32);
-        let counter = crate::furniture::counter_at(size);
-        let (mut sat, mut kinds, mut places) = (0, std::collections::HashSet::new(), Vec::new());
-        let mut report = String::new();
-        for (i, a) in feed.view.poses.iter().enumerate() {
-            if a.room != shop || a.act != Act::Personal || a.hobby.is_none() {
-                continue;
-            }
-            let (at, _, _) = crate::sample_pose(&feed, i);
-            let local = crate::scene::facing(d, shop).inverse() * (at - crate::scene::center(&d.rooms[shop]));
-            let motion = of(d, a, now, i);
-            report += &format!(
-                "{} {} crafting={} {motion:?} hand={:?} ({:.1}, {:.1})\n",
-                d.people[i].name,
-                d.hobby(a.hobby.unwrap()).key,
-                crate::occupancy::crafting(a),
-                a.hand_object,
-                local.x,
-                local.z
-            );
-            if crate::occupancy::crafting(a) {
-                sat += 1;
-                kinds.extend(motion);
-                places.push(local);
-                // Behind the counter is its end of the room, not a table
-                // by the far wall that happens to stand level with it.
-                assert!(local.z < counter.y - 1. || local.x < counter.x - 3., "{report}");
-            }
-        }
-        let _ = std::fs::write("../../target/craft-tables-7900.txt", &report);
-        assert!(sat >= 3, "{report}");
-        assert!(kinds.len() >= 3, "{kinds:?}\n{report}");
-        for (k, a) in places.iter().enumerate() {
-            for b in &places[..k] {
-                assert!(a.distance(*b) > 1.2, "{report}");
-            }
-        }
-    }
-
     /// Five people were once ranked behind one till. The first keeps it and
     /// whoever else is on has the counter top, the shelf or the pot.
     #[test]

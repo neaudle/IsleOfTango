@@ -1174,9 +1174,6 @@ pub struct State {
     /// Who passed whom on the lane, and what it has come to (`passing.rs`).
     #[serde(default, skip_serializing_if = "passing::Passings::is_empty")]
     pub(super) passings: passing::Passings,
-    /// The stand's pickups and whom they stopped for (`lifts.rs`).
-    #[serde(default, skip_serializing_if = "lifts::Lifts::is_empty")]
-    pub(super) lifts: lifts::Lifts,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) weather_exchange_planned: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

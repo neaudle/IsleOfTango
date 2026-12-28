@@ -814,7 +814,6 @@ impl Sim {
                 picnics: Default::default(),
                 habits: Default::default(),
                 passings: Default::default(),
-                lifts: Default::default(),
                 weather_exchange_planned: false,
                 returns: Default::default(),
                 visit_pins: Default::default(),

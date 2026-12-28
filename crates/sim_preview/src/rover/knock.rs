@@ -85,7 +85,7 @@ pub(crate) fn cars(feed: &Feed) -> Vec<scene::Footprint> {
         let long = if v.role == sim_core::ServiceRole::Shuttle { 2.72 } else { 2.27 };
         scene::Footprint { centre, yaw: turn(heading), half: Vec2::new(1.01, long) }
     });
-    trucks.chain(vans).chain(crate::lifts::footprints(feed)).collect()
+    trucks.chain(vans).collect()
 }
 
 /// How far a circle at `p` is inside a box, and the way out.

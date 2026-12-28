@@ -67,7 +67,7 @@ impl Rover {
         let mut keys = vec![
             ("W A S D", "Drive".to_string(), false),
             ("Space", "Brake".into(), false),
-            match (self.stray_cap(feed).or(self.find_cap(feed)), self.pile_cap(feed)) {
+            match (self.find_cap(feed), self.pile_cap(feed)) {
                 (Some(does), _) => ("E", does, true),
                 (_, Some(does)) => ("E", does.to_string(), true),
                 _ => ("E", format!("{lift} for me"), reach && self.hand.idle()),

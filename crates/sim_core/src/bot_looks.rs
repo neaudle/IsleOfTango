@@ -72,10 +72,6 @@ pub enum Earned {
     Plates,
     Salt,
     Pushed,
-    /// It pushed their truck out of the mud.
-    Shove,
-    /// It brought in what fell off their truck.
-    Found,
     /// Nobody has said.
     Unsaid,
 }
@@ -266,10 +262,7 @@ impl Sim {
         let reason = match why {
             Earned::Plates => "after the third plate it had brought them",
             Earned::Salt => "after the third bag it had fetched when they asked",
-            Earned::Pushed => "having pushed it out of trouble twice now, “so the next one knows it’s somebody’s”",
-            Earned::Shove => "for the times it put its bumper to their truck",
-            Earned::Found => "for what it has brought in off the road",
-            Earned::Unsaid => "and would not say why",
+            Earned::Pushed => "having pushed it out of trouble twice now, “so the next one knows it’s somebody’s”",            Earned::Unsaid => "and would not say why",
         };
         let name = self.name(by);
         let detail = format!("{name} {did}, {reason}.");
@@ -366,10 +359,7 @@ impl Sim {
         match k.why {
             Earned::Plates => format!("{what} · {who}, after the third plate · day {day}"),
             Earned::Salt => format!("{what} · {who}, after the third bag they asked for · day {day}"),
-            Earned::Pushed => format!("{what} · {who}, who has pushed it free twice · day {day}"),
-            Earned::Shove => format!("{what} · {who}, whose truck it pushed out of the mud · day {day}"),
-            Earned::Found => format!("{what} · {who}, whose load it brought in off the road · day {day}"),
-            Earned::Unsaid => format!("{what} · found on it on day {day} · nobody will say who"),
+            Earned::Pushed => format!("{what} · {who}, who has pushed it free twice · day {day}"),            Earned::Unsaid => format!("{what} · found on it on day {day} · nobody will say who"),
         }
     }
 }

@@ -377,7 +377,6 @@ impl Sim {
         self.active_resident(i).is_some_and(|p| p.machine.is_none() && p.born_at.is_none() && p.age >= 6)
             && self.shared_ride(i).is_none()
             && !self.on_bike(i)
-            && !self.in_truck(i)
     }
 
     /// Before a batch of turns is settled: whose walk ends this minute in

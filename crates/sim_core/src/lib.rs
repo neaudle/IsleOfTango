@@ -93,7 +93,6 @@ pub mod kitchen;
 pub mod stove;
 mod knowledge;
 mod layout;
-pub mod lifts;
 mod lives;
 mod lost_found;
 pub mod custom;
@@ -412,8 +411,7 @@ impl Sim {
                     .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.stove_deadline())
                     .min(self.town_bot_deadline())
-                    .min(self.rover_shift_deadline())
-                    .min(self.lift_deadline()),
+                    .min(self.rover_shift_deadline()),
             );
             self.settle_laundry(previous);
             let dock_load = self.settle_icons(previous);
@@ -431,7 +429,6 @@ impl Sim {
             self.update_rover_sheds();
             self.update_town_bots();
             self.update_rover_shift();
-            self.update_lifts();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {
                 let t = std::time::Instant::now();
@@ -629,7 +626,6 @@ impl Sim {
             self.plan_passes();
             // A truck that has just pulled away will come up behind
             // whoever is walking the same road.
-            self.plan_lifts();
             self.commit_ns += t.elapsed().as_nanos();
         }
         self.s.data.end_room_queries();

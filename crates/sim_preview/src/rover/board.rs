@@ -342,10 +342,7 @@ impl Rover {
                             sim_core::Thanks::Asked => "salt they asked for",
                             sim_core::Thanks::Shelf => "a filled shelf",
                             sim_core::Thanks::Plate => "a hot plate",
-                            sim_core::Thanks::Kept => "a plate to keep",
-                            sim_core::Thanks::Shove => "a shove out of the mud",
-                            sim_core::Thanks::Found => "what fell off the truck",
-                        };
+                            sim_core::Thanks::Kept => "a plate to keep",                        };
                         let name = &feed.data.people[tip.who].name;
                         ui.label(
                             egui::RichText::new(format!("{name} tipped {} for {why}", tip.amount))

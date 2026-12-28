@@ -701,11 +701,6 @@ pub enum Payload {
     Pass {
         serial: u32,
     },
-    /// A drive along one of the long roads and whom the truck stopped
-    /// for (`lifts.rs`).
-    Lift {
-        serial: u32,
-    },
     /// Half a packed serving each while waiting for the same launch.
     FerryLunch { item: Id, relief: i32 },
 }

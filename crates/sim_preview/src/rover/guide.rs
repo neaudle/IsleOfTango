@@ -23,12 +23,6 @@ impl Rover {
         if let Some(text) = self.knock_instruction(feed) {
             return text;
         }
-        if let Some(text) = self.mire_instruction(feed) {
-            return text;
-        }
-        if let Some(text) = self.shove_instruction() {
-            return text;
-        }
         if let Some(text) = self.air_instruction(feed) {
             return text;
         }
@@ -39,9 +33,6 @@ impl Rover {
             return text;
         }
         if let Some(text) = self.hand_instruction(feed) {
-            return text;
-        }
-        if let Some(text) = self.stray_instruction(feed) {
             return text;
         }
         if let Some(text) = self.pile_instruction(feed) {

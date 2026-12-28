@@ -12,7 +12,6 @@
 #   load_ream.glb    paper stock in a wrapper and string
 #   load_crate.glb   a small parts crate with rope handles
 #   load_basket.glb  a lidded gathering basket
-#   load_driftwood.glb  bleached driftwood, lashed twice; origin under its middle
 #   hand_cart.glb    the cart without its wheels; origin on the axle
 #   cart_wheel.glb   one wheel about its hub, axle along X
 #   cart_stone.glb   a heap of cut basalt for the cart's bed
@@ -51,9 +50,6 @@ COLORS = {
     "iron": (0.10, 0.10, 0.11, 1.0),
     "wicker": (0.62, 0.47, 0.26, 1.0),
     "wicker_dark": (0.42, 0.30, 0.16, 1.0),
-    "drift": (0.78, 0.74, 0.66, 1.0),
-    "drift_grey": (0.60, 0.58, 0.54, 1.0),
-    "drift_dark": (0.44, 0.38, 0.31, 1.0),
     "basalt": (0.17, 0.18, 0.20, 1.0),
     "basalt_cut": (0.27, 0.28, 0.31, 1.0),
 }
@@ -281,33 +277,6 @@ BED_Z = 0.12  # the bed's floor above the axle
 BED = (0.72, 1.15)
 
 
-def driftwood():
-    p = Part("driftwood")
-    rnd = random.Random(11)
-    # Crooked sticks the sea has rounded, laid the same way and lashed.
-    # Drawn stout so the bundle reads from across a road.
-    spots = [(-0.11, 0.05), (0.0, 0.055), (0.11, 0.05), (-0.055, 0.145), (0.06, 0.15), (0.0, 0.235)]
-    for k, (x, z) in enumerate(spots):
-        mat = ("drift", "drift_grey", "drift", "drift_dark", "drift", "drift_grey")[k]
-        half = rnd.uniform(0.42, 0.56)
-        r = rnd.uniform(0.042, 0.056)
-        pts = []
-        for j in range(5):
-            t = j / 4
-            pts.append((x + rnd.uniform(-0.03, 0.03), -half + 2 * half * t + rnd.uniform(-0.02, 0.02), z + rnd.uniform(-0.018, 0.018)))
-        for j in range(4):
-            r0 = r * (1.0 - 0.1 * j)
-            p.rod(mat, pts[j], pts[j + 1], r0, 7, r0 * 0.9)
-        if k in (3, 5):
-            # A stub where a branch broke off.
-            a = pts[2]
-            p.rod(mat, a, (a[0] + 0.09 * (1 if k == 3 else -1), a[1] + 0.1, a[2] + 0.09), r * 0.6, 6, r * 0.35)
-    for y in (-0.27, 0.25):
-        p.ring("tar", (0, y, 0.135), (0, 1, 0), 0.185, 0.013, 12, 5, squash=(1.0, 1.0, 0.86))
-        p.rod("tar_light", (0.15, y, 0.24), (0.21, y + 0.03, 0.3), 0.011, 5)
-    return p.objects()
-
-
 def cart():
     p = Part("cart")
     w, l = BED
@@ -399,7 +368,6 @@ def main():
         "load_ream.glb": ream(),
         "load_crate.glb": crate(),
         "load_basket.glb": basket(),
-        "load_driftwood.glb": driftwood(),
         "hand_cart.glb": cart(),
         "cart_wheel.glb": wheel(),
         "cart_stone.glb": stone(),
