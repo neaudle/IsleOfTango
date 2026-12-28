@@ -161,7 +161,9 @@ the drive's temperature, with an amber band from 65°C and a red one from
 Press Y once from Normal to creep at about 2 km/h on level ground, forward
 or backward. Use Crawl to line up the claw. Press Y again for Boost when
 a climb needs more torque, then once more for Normal. Boost can spin the
-tyres and draw more current. Pushing against a wall costs charge even at
+tyres and draw more current. On a long climb the extra power heats the
+drive. Switch back to Normal to cool it while still climbing, or fit the
+blower for longer pulls. Pushing against a wall costs charge even at
 a standstill. The screen warns DRIVE HOT at 65°C. Above 80°C it
 reads LIMIT and the controller gradually cuts torque. Ease off or
 park to cool down. Changing modes keeps the heat.

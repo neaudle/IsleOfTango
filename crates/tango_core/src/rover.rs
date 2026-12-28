@@ -317,20 +317,29 @@ impl Drive {
         DRAW_W * self.fan
     }
 
+    fn cutback(self) -> f32 {
+        ((self.rise - 60.0) / 20.0).clamp(0.0, 1.0)
+    }
+
+    // Fade the boost stage as the controller throttles back. A torque
+    // ceiling alone leaves fast climbs unaffected until nearly 100 C.
+    fn boost(self) -> f32 {
+        if self.mode == DriveMode::Boost { 1.0 - self.cutback() } else { 0.0 }
+    }
+
     fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
         // Crawl regulates wheel speed in either direction. Keep braking
         // available during thermal cutback and when switching at speed.
         let demand = match self.mode {
-            DriveMode::Normal => throttle - relative_speed,
+            DriveMode::Normal | DriveMode::Boost => throttle - relative_speed,
             DriveMode::Crawl => (throttle - 13.0 * relative_speed).clamp(-0.65, 0.65),
-            DriveMode::Boost => 1.55 * (throttle - relative_speed),
         };
-        if demand * relative_speed < 0.0 {
-            return demand.clamp(-1.0, 1.0);
-        }
         let peak = if self.mode == DriveMode::Boost { 1.55 } else { 1.0 };
-        let hot = ((self.rise - 60.0) / 20.0).clamp(0.0, 1.0);
-        let limit = peak + (0.35 - peak) * hot;
+        if demand * relative_speed < 0.0 {
+            return (peak * demand).clamp(-1.0, 1.0);
+        }
+        let limit = peak + (0.35 - peak) * self.cutback();
+        let demand = demand * (1.0 + (peak - 1.0) * self.boost());
         demand.clamp(-limit, limit)
     }
 }
@@ -611,7 +620,18 @@ impl Rover {
             if (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
                 losses += 42.0 * (drive / spec.stall_torque).powi(2);
             }
-            power_w += if drive * w.spin > 0.0 { drive * w.spin / 0.8 } else { drive * w.spin * 0.3 };
+            let shaft_w = drive * w.spin;
+            if shaft_w > 0.0 {
+                let motor_w = shaft_w / 0.8;
+                // More hub speed needs more voltage. Ramp the converter
+                // up to half free speed, losing up to 18 W per 100 W
+                // delivered. Near stall, current losses dominate instead.
+                let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
+                losses += motor_w * 0.18 * duty * self.drive.boost();
+                power_w += motor_w;
+            } else {
+                power_w += shaft_w * 0.3;
+            }
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
             // Hauled on the arm with no throttle, a wheel is a ratchet.
