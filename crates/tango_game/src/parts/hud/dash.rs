@@ -4,6 +4,7 @@
 
 use super::{AMBER, DIM, GLOW, Play, RichText, V2, clock_text, egui, mono, traction, visibility_text};
 use bevy::prelude::{Quat, Vec3};
+use tango_core::rover::Drive;
 
 #[derive(Default, Debug, PartialEq, Clone, Copy)]
 pub enum Dash {
@@ -49,8 +50,12 @@ impl Dash {
         // acting on is spelled out here, where the driver reads speed.
         let temp = rover.drive.temperature();
         if temp >= 65.0 {
-            let status = if rover.drive.limited() { "LIMIT" } else { "HOT" };
-            ui.label(RichText::new(format!("DRIVE {status} {temp:.0}°C  ease off")).font(mono(13.0)).color(AMBER));
+            let status = if rover.drive.limited() {
+                format!("BOOST OFF {temp:.0}°C  reset <{}°C", Drive::RESET)
+            } else {
+                format!("DRIVE HOT {temp:.0}°C  ease off")
+            };
+            ui.label(RichText::new(status).font(mono(13.0)).color(AMBER));
         }
         let tyres = rover.tyres;
         if !tyres.soft && tyres.pressure() < tyres.target() && (rover.flooded || rover.battery_wh <= 0.0) {

@@ -14,7 +14,7 @@
 use super::{EMBOSS, Play, TAPE, mono};
 use bevy_egui::egui::{self, Align2, Color32, Pos2, Rect, Stroke, Vec2 as V2};
 use tango_core::game::Game;
-use tango_core::rover::DriveMode;
+use tango_core::rover::{Drive, DriveMode};
 
 const PLATE: Color32 = Color32::from_rgb(78, 84, 68);
 const PLATE_LIGHT: Color32 = Color32::from_rgb(112, 118, 98);
@@ -192,7 +192,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
 
         // What Boost costs: the drive's temperature, and the cutback lamp.
         let c = o + V2::new(131.0, 42.0);
-        gauge(p, c, 17.0, 20.0, 100.0, s.celsius, &[(65.0, 80.0, AMBER), (80.0, 100.0, RED)], &[20.0, 60.0, 100.0], "°C");
+        gauge(p, c, 17.0, 20.0, 100.0, s.celsius, &[(65.0, Drive::TRIP, AMBER), (Drive::TRIP, 100.0, RED)], &[20.0, 60.0, 100.0], "°C");
         jewel(p, o + V2::new(131.0, 82.0), RED, s.limit_glow);
 
         seam(p, o + V2::new(155.0, 10.0), 78.0);
