@@ -941,6 +941,12 @@ pub fn stock(world: &World) -> Vec<Item> {
         // A parcel for across the water, and what the far island sends back.
         Item::on_ground(ItemKind::Parcel, world, 2592.6, 2374.4, 2.6),
         Item::on_ground(ItemKind::Greens, world, GREENS_AT.x, GREENS_AT.y, 0.2),
+        // Timber for mending, two bundles to a stack: against the depot's
+        // yard wall, and in the wool shed yard across the water.
+        Item::on_ground(ItemKind::Boards, world, 2588.75, 2368.2, 0.13),
+        Item::on_ground(ItemKind::Boards, world, 2589.05, 2368.3, 0.13),
+        Item::on_ground(ItemKind::Boards, world, 5431.0, 2412.0, 0.3),
+        Item::on_ground(ItemKind::Boards, world, 5431.3, 2412.1, 0.3),
     ]
 }
 

@@ -301,6 +301,27 @@ eyes glad. If its tin ends up on the road, the tin is yours to carry: Maro
 points up the hill when asked whose a full one is, and Renn takes it off the
 rack. The logbook keeps a line on where Auklet is once you have met it.
 
+The lean-tos and sheds are boards on a frame, and a cooler is heavy. Bump one
+at a crawl and you get a scrape on the paint as before; go into one at more
+than about 14 km/h and the boards give: the rover stops dead, and the wall
+keeps a hole with the dark inside showing and what came out of it lying on
+the grass. The hole belongs to whoever lives nearest. If they saw it happen
+(or heard it and came round) they know at once; if nobody was about they
+find out the next morning, or sooner if they walk past. They come and stand
+at it, and until it is put right they have an arm out at the hole instead of
+a wave for you, will not answer the screen about anything but their own
+things, and keep their keepsake. Left alone, they walk to the nearest timber
+stack the next morning (bundles of boards lie by the depot wall and in the
+Ramsfold wool yard), carry a bundle back and nail it up. Or carry one
+yourself: a bundle rides on the rack like anything else, the screen says
+whose wall it is for and which way, and the keeper lifts it off as soon as
+you pull up, mends the wall there and then, and has a wave for you again.
+The patch stays: new pale boards across the old paint, going grey over a
+couple of weeks. Auklet can do the same damage if it is shoved, and if
+nobody saw it the rover gets the blame all the same. Look closely (I) at a
+lean-to, a bundle or the keeper to read what happened, who knows, and who
+mended it; open holes are listed in the logbook.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
 
@@ -415,10 +436,18 @@ is, what it is doing, and how many are penned or astray.
 For the rover's wear: `mud 0..1` sets the mud, `keepsakes` puts all six on
 at once (for looking, not earned), and the report's `wear` entry lists the
 mud, each scrape with the panel it is on, and each keepsake with its giver.
+For the board walls: `ram NAME` sets the rover down 14 m out from a clear
+wall of NAME's lean-to, facing it (hold forward to go through), `hole NAME`
+breaks that wall as if at 20 km/h and parks the rover 4 m off, `load boards`
+puts a bundle on the rack, `watch hole [DISTANCE] [DEGREES]` looks at the
+newest hole, `look lean-to` opens its card, and the report's `holes` entry
+lists each one with its keeper, who saw it, whether it is known, looked at,
+open, boarded or mended, and whether the keeper is sore at the rover.
 
 ## What is not here yet
 
 Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen,
 looking back at something Tango TV missed (it is live only),
-a gate on the Ramsfold pen, and anybody but the rover and the skipper taking
-the ferry.
+a gate on the Ramsfold pen, anybody but the rover and the skipper taking
+the ferry, and houses that break (only lean-tos and sheds do, and a hole is
+mended with boards, never argued or paid for).

@@ -100,6 +100,11 @@ impl Kit {
     }
 }
 
+/// The paint on a shed's or a lean-to's upright boards.
+pub fn plank_paint(world: &World, ob: &Obstacle) -> u32 {
+    [BARE, 0x7d5a48, 0x5f6b63, 0x8c3a2d][(world.scatter(ob.centre.x as i32, ob.centre.z as i32, 501) * 4.0) as usize % 4]
+}
+
 fn hash(x: i32, y: i32, salt: u32) -> f32 {
     let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263) ^ salt.wrapping_mul(2_246_822_519);
     n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
@@ -458,7 +463,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
         Look::Shed | Look::Leanto => {
             let lean = ob.look == Look::Leanto;
             let (top, floor) = (h.y, h.y - if lean { 2.0 } else { 2.2 });
-            let walls = kit.skin(materials, images, Skin::Planks, [BARE, 0x7d5a48, 0x5f6b63, 0x8c3a2d][(r(1) * 4.0) as usize % 4], 2);
+            let walls = kit.skin(materials, images, Skin::Planks, plank_paint(world, ob), 2);
             let sheet = kit.skin(materials, images, Skin::Tin, ROOFS[3], 2);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x3a342e);

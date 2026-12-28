@@ -395,6 +395,10 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                     let p = &play.game.people[e.who];
                     ui.label(RichText::new(format!("ABOARD  {} for {}", e.what, p.name.to_uppercase())).font(mono(13.0)).color(GLOW));
                     drops.push((p.at(), p.name.to_uppercase()));
+                } else if let Some(hole) = play.game.wants_boards().map(|h| play.game.holes[h]).filter(|_| play.game.items[i].kind == ItemKind::Boards) {
+                    let what = tango_core::walls::name(&play.game, hole.ob);
+                    ui.label(RichText::new(format!("ABOARD  boards for {}", what.to_uppercase())).font(mono(13.0)).color(GLOW));
+                    drops.push((hole.foot(&play.game.world).xz(), what.to_uppercase()));
                 }
             }
             if arm.strain > 0.9 {
@@ -736,6 +740,27 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                 };
                 ui.label(RichText::new(when).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
                 ui.label(RichText::new(e.notes[e.stage as usize]).font(FontId::proportional(15.0)).color(INK));
+                ui.add_space(8.0);
+            }
+            // Walls gone through, and what became of them.
+            for hole in play.game.holes.iter().rev().take(4) {
+                let what = tango_core::walls::name(&play.game, hole.ob);
+                let mut what = what.trim_start_matches("the ").to_string();
+                what[..1].make_ascii_uppercase();
+                let (head, when) = match hole.fix {
+                    tango_core::walls::Fix::Mended { t } => (format!("{what}, boarded over"), format!("Mended {}", stamp(t))),
+                    _ => (format!("{what}, a hole in the boards"), format!("Since {}", stamp(hole.t))),
+                };
+                ui.label(RichText::new(head).font(FontId::proportional(17.0)).color(INK).strong());
+                ui.label(RichText::new(when).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
+                let mut lines = Vec::new();
+                if hole.open() {
+                    tango_core::walls::keeper_lines(&play.game, hole, &mut lines);
+                } else {
+                    let by = hole.keeper.map_or("Somebody", |k| play.game.people[k].name);
+                    lines.push(if hole.brought { format!("You brought the boards and {by} nailed them up.") } else { format!("{by} fetched the boards and nailed them up.") });
+                }
+                ui.label(RichText::new(lines.join(" ")).font(FontId::proportional(15.0)).color(INK));
                 ui.add_space(8.0);
             }
             if let Some(bot) = play.game.bot.as_ref().filter(|b| b.met) {

@@ -14,7 +14,8 @@ use crate::ferry::{self, Ferry};
 use crate::flock::{Flock, FlockSave};
 use crate::island;
 use crate::ledger::{Deed, Ledger, Whereabouts};
-use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
+use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Spot, Stage};
+use crate::walls::Hole;
 use crate::rover::{Air, Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::wear::{self, Gift, Keepsake, Wear};
 use crate::weather::{self, Sky, Weather};
@@ -100,6 +101,12 @@ pub enum Event {
     Gifted(usize),
     /// A hard knock left a mark in the paint.
     Scuffed,
+    /// A cooler went through a board wall: which hole.
+    Broke(usize),
+    /// The keeper of a wall found out about the hole in it.
+    Noticed(usize),
+    /// A hole has been boarded over.
+    Mended(usize),
 }
 
 /// One of the two dinner tins that go up to the relay and come back.
@@ -147,6 +154,13 @@ pub struct Game {
     pub weather: Weather,
     pub sky: Sky,
     bot_sky: Sky,
+    /// Every board wall that has been gone through, mended or not.
+    pub holes: Vec<Hole>,
+    /// Where a wall has each keeper going right now, and whether it will
+    /// not wait for the weather or the hour.
+    pub tasks: Vec<Option<(Spot, bool)>>,
+    /// Who is sore at the rover over a hole, and where the hole is.
+    pub sore: Vec<Option<Vec3>>,
     /// What has happened, written down as it happened.
     pub ledger: Ledger,
     /// What the rover's body shows of where it has been.
@@ -209,6 +223,8 @@ struct Save {
     ledger: Ledger,
     #[serde(default)]
     wear: Wear,
+    #[serde(default)]
+    holes: Vec<Hole>,
 }
 
 impl Game {
@@ -237,6 +253,9 @@ impl Game {
             sky: Sky::FAIR,
             bot_sky: Sky::FAIR,
             ledger: Ledger::default(),
+            holes: Vec::new(),
+            tasks: Vec::new(),
+            sore: Vec::new(),
             wear: Wear::worn(&rover.spec),
             owed: Vec::new(),
             noted: 0,
@@ -425,7 +444,9 @@ impl Game {
     /// What a question on the screen would be about: the first thing aboard
     /// that somebody is still without.
     pub fn in_question(&self) -> Option<usize> {
-        let unsettled = |i: &usize| self.addressed(*i).is_some() || self.tin_for(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power);
+        let unsettled = |i: &usize| {
+            self.addressed(*i).is_some() || self.tin_for(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
+        };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
 
@@ -609,6 +630,7 @@ impl Game {
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
         let round = self.plan_chores();
+        self.plan_walls();
         match &mut self.bot {
             Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
@@ -642,6 +664,7 @@ impl Game {
             self.rover.knock_at = Some(self.rover.rot.inverse() * (bot.rover.pos - self.rover.pos));
         }
         self.rover.knock = self.rover.knock.max(met);
+        self.strike();
         self.wear.step(&self.rover, self.sky.rain, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
@@ -661,6 +684,10 @@ impl Game {
             });
             // And whose dinner tin it is, and where that person is just now.
             let whose = item.and_then(|i| self.tin_for(i));
+            // And which wall is waiting on boards: the village talks.
+            let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
+            let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
+            let whose = whose.or(hole.and_then(|h| h.keeper));
             let belongs = belongs.or(whose.map(|w| {
                 let p = &self.people[w];
                 let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
@@ -678,6 +705,8 @@ impl Game {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
             bot: self.bot.as_mut().map(|b| &mut b.rover),
             chores: &self.chores,
+            tasks: &self.tasks,
+            sore: &self.sore,
             owed: &self.owed,
             shown,
             world: &self.world,
@@ -688,6 +717,7 @@ impl Game {
             over: self.over,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        self.work_walls(STEP);
         let mut given = false;
         for event in &self.events[heard..] {
             match *event {
@@ -728,7 +758,7 @@ impl Game {
         {
             bot.glad = 2.5;
         }
-        if self.events[heard..].iter().any(|e| matches!(e, Event::Bumped(_))) {
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Bumped(_) | Event::Answered(_, Answer::Blame))) {
             self.face.wince = 1.2;
         }
         let r = &self.rover;
@@ -759,6 +789,7 @@ impl Game {
                 self.events.push(Event::MetBot);
             }
             self.turn_tins();
+            self.mind_walls();
             self.owe();
             self.look_up();
             self.take_stock(false);
@@ -1026,6 +1057,7 @@ impl Game {
             tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
             ledger: self.ledger.clone(),
             wear: self.wear.clone(),
+            holes: self.holes.clone(),
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -1162,8 +1194,10 @@ impl Game {
         self.events.clear();
         self.noted = 0;
         self.was_over = self.rover.tipped();
+        self.holes = save.holes;
+        self.fit_walls();
         self.ledger = save.ledger;
-        self.ledger.fit(self.items.len(), self.people.len(), self.world.places.len(), self.errands.len());
+        self.ledger.fit(self.items.len(), self.people.len(), self.world.places.len(), self.errands.len(), self.holes.len());
         self.wear = save.wear;
         self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
         self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());

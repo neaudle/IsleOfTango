@@ -24,6 +24,7 @@ mod terrain;
 mod village;
 mod spray;
 mod wear_view;
+mod walls_view;
 
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
@@ -418,7 +419,7 @@ fn main() {
         .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup, ferry_view::setup, flock_view::setup, sky::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, (rover_view::sync, wear_view::sync).chain(), rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), (camera_rig, look_fades).chain(), terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, (rover_view::sync, wear_view::sync, walls_view::sync).chain(), rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, flock_view::sync, (ferry_view::sync, scene::cargo, scene::tins, scene::works, scene::engine, scene::lamp).chain(), (camera_rig, look_fades).chain(), terrain::follow, wild::follow, (sky::sync, scene::light).chain(), scene::jetty_power, village::lights, village::breeze, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -794,6 +795,15 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             }
             // A scrape is there to be seen on the paint.
             Event::Scuffed => {}
+            Event::Broke(h) => {
+                let hole = play.game.holes[h];
+                if !hole.by_bot {
+                    let what = tango_core::walls::name(&play.game, hole.ob).to_uppercase();
+                    play.say(format!("THROUGH THE BOARDS  \u{00b7}  {what}"));
+                }
+            }
+            // Who found out and who mended it are there to be seen, and on the wall's card.
+            Event::Noticed(_) | Event::Mended(_) => {}
             Event::ChargerOn | Event::ChargerOff | Event::Knock(_) | Event::Took(_) | Event::Released(_) => {}
         }
     }

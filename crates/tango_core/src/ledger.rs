@@ -64,6 +64,14 @@ pub enum Deed {
     Herded(usize),
     /// Somebody fixed a keepsake to the rover: who.
     Gifted(usize),
+    /// The rover went through a board wall: which hole, km/h.
+    Broke(usize, f32),
+    /// The depot's cooler went through one.
+    BotBroke(usize, f32),
+    /// Its keeper found out about a hole: who, which.
+    Noticed(usize, usize),
+    /// Somebody boarded a hole over: who, which.
+    Mended(usize, usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -119,7 +127,7 @@ impl Ledger {
 
     /// Drop anything that names a person, thing or place this island does
     /// not have (a save from an older build).
-    pub(crate) fn fit(&mut self, items: usize, people: usize, places: usize, errands: usize) {
+    pub(crate) fn fit(&mut self, items: usize, people: usize, places: usize, errands: usize, holes: usize) {
         self.entries.retain(|e| match e.deed {
             Deed::Lifted(i) | Deed::Stowed(i) | Deed::SetDown(i) | Deed::Fell(i, _) | Deed::Slipped(i) | Deed::Fished(i) => i < items,
             Deed::Handed(p, i) | Deed::Loaded(p, i) | Deed::Pointed(p, i) => p < people && i < items,
@@ -127,6 +135,8 @@ impl Ledger {
             Deed::Met(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Gifted(p) => p < people,
             Deed::Directed(p, place) => p < people && place < places,
             Deed::Found(place) => place < places,
+            Deed::Broke(h, _) | Deed::BotBroke(h, _) => h < holes,
+            Deed::Noticed(p, h) | Deed::Mended(p, h) => p < people && h < holes,
             _ => true,
         });
         self.rides.resize(items, 0.0);

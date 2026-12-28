@@ -14,6 +14,7 @@ use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
 use crate::people::{Doing, Extra, Kind, Stage};
+use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -54,7 +55,7 @@ pub fn stamp(t: f64) -> String {
     format!("DAY {} {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
 }
 
-fn cap(text: &str) -> String {
+pub(crate) fn cap(text: &str) -> String {
     let mut out = text.to_string();
     if let Some(first) = out.get_mut(..1) {
         first.make_ascii_uppercase();
@@ -140,6 +141,7 @@ pub fn thing(game: &Game, i: usize) -> String {
         ItemKind::Paddle => "the paddle".into(),
         ItemKind::Tin => "a dinner tin".into(),
         ItemKind::Greens => "the crate of greens".into(),
+        ItemKind::Boards => "a bundle of boards".into(),
     }
 }
 
@@ -152,7 +154,7 @@ pub fn tenant(game: &Game, ob: &Obstacle) -> Option<usize> {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed
     )
 }
 
@@ -222,7 +224,10 @@ fn concerns(game: &Game, e: &Entry, s: Subject) -> bool {
         (Subject::Person(p), Deed::Met(q) | Deed::Bumped(q) | Deed::Righted(q) | Deed::SetUp(q) | Deed::Gifted(q)) => p == q,
         (Subject::Person(p), Deed::Finished(errand)) => game.errands.get(errand).is_some_and(|e| e.who == p),
         (Subject::Rover, Deed::Tipped | Deed::Knock(_) | Deed::Flooded | Deed::Recovered | Deed::Crossed(_) | Deed::Righted(_) | Deed::Bumped(_)) => true,
-        (Subject::Rover, Deed::Gifted(_)) => true,
+        (Subject::Rover, Deed::Gifted(_) | Deed::Broke(..)) => true,
+        (Subject::Bot, Deed::BotBroke(..)) => true,
+        (Subject::Person(p), Deed::Noticed(q, _) | Deed::Mended(q, _)) => p == q,
+        (Subject::Fixture(k), Deed::Broke(h, _) | Deed::BotBroke(h, _) | Deed::Noticed(_, h) | Deed::Mended(_, h)) => game.holes.get(h).is_some_and(|hole| hole.ob == k),
         (Subject::Rover, Deed::Found(_) | Deed::MetBot | Deed::MetFlock | Deed::Followed | Deed::Herded(_) | Deed::Fell(..) | Deed::Slipped(_)) => true,
         (Subject::Bot, Deed::Loaded(..) | Deed::SetUp(_) | Deed::MetBot) => true,
         (Subject::Sheep(i), Deed::Herded(j)) => i == j,
@@ -280,12 +285,32 @@ fn tell(game: &Game, e: &Entry, about: Subject) -> String {
         Deed::MetFlock => "you met Sorrel's flock".into(),
         Deed::Followed => "the dark ewe took to following you".into(),
         Deed::Herded(_) => "you walked a strayed sheep back to the others".into(),
+        Deed::Broke(h, v) => match about {
+            Subject::Fixture(_) => format!("you went through the boards at {v:.0} km/h"),
+            _ => format!("you went through the boards of {} at {v:.0} km/h", hole_name(game, h)),
+        },
+        Deed::BotBroke(h, v) => match about {
+            Subject::Fixture(_) => format!("{} went through the boards at {v:.0} km/h", bot::NAME),
+            _ => format!("{} went through the boards of {} at {v:.0} km/h", bot::NAME, hole_name(game, h)),
+        },
+        Deed::Noticed(p, h) => match about {
+            Subject::Fixture(_) => format!("{} found the hole", name(p)),
+            _ => format!("{} found the hole in {}", name(p), hole_name(game, h)),
+        },
+        Deed::Mended(p, h) => match about {
+            Subject::Fixture(_) => format!("{} boarded the hole over", name(p)),
+            _ => format!("{} boarded over the hole in {}", name(p), hole_name(game, h)),
+        },
         Deed::Gifted(p) => match crate::wear::Keepsake::of(p) {
             Some(k) => format!("{} {}", name(p), k.deed()),
             None => format!("{} fixed something of theirs to you", name(p)),
         },
     };
     format!("{}, {}.", cap(&line), whereabouts(game, Vec2::from(e.at)))
+}
+
+fn hole_name(game: &Game, h: usize) -> String {
+    game.holes.get(h).map_or("a wall".into(), |hole| walls::name(game, hole.ob))
 }
 
 fn past(game: &Game, s: Subject, card: &mut Card) {
@@ -351,7 +376,9 @@ fn doing(game: &Game, i: usize) -> String {
     match p.doing {
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
         Doing::Indoors => "Indoors.".into(),
+        Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
+        Doing::At(_) if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::At(act) => island::work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
         Doing::Fetching | Doing::Lifting(_) => p.after(&game.errands).map_or("Gone to fetch something.".to_string(), |item| format!("Gone to fetch {}.", thing(game, item))),
         Doing::Carrying => carried.map_or("Carrying something.".to_string(), |c| format!("Carrying {c}.")),
@@ -468,6 +495,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
                     errand_lines(game, e, &mut card);
                 }
+                if let Some(h) = game.hole_of(i).map(|h| game.holes[h]) {
+                    walls::keeper_lines(game, &h, &mut card.about);
+                }
                 let home = p.door;
                 if p.station.is_none() && p.at().distance(home) > 25.0 {
                     card.about.push(format!("Home is {} to the {}, {}.", metres(p.at().distance(home)), compass(p.at(), home), whereabouts(game, home)));
@@ -489,6 +519,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 (ItemKind::Paddle, _) => "Paddle".into(),
                 (ItemKind::Tin, _) => "Dinner tin".into(),
                 (ItemKind::Greens, _) => "Crate of greens".into(),
+                (ItemKind::Boards, _) => "Bundle of boards".into(),
             };
             let sort = match it.kind {
                 ItemKind::Battery => "storage pack",
@@ -499,6 +530,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 ItemKind::Paddle => "wood, longer than your rack",
                 ItemKind::Tin => "enamel, with a wire handle",
                 ItemKind::Greens => "slatted crate, damp moss",
+                ItemKind::Boards => "sawn boards tied with twine",
             };
             card.kind = format!("{:.1} kg  \u{00b7}  {sort}", it.mass);
             card.now.push(item_now(game, i));
@@ -515,6 +547,13 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     card.about.push(if game.jetty_powered() { "The charger is live.".into() } else { "The charger is dark without it.".into() });
                 }
                 ItemKind::Tote => card.about.push("It lives at the end of the jetty with Ibuki's gear.".into()),
+                ItemKind::Boards => {
+                    card.about.push("Off the timber stack. Three of them close a hole in a board wall.".into());
+                    match game.wants_boards().map(|h| game.holes[h]) {
+                        Some(h) => card.about.push(format!("{} is short of some for {}.", cap(&who(game, h.keeper.unwrap_or(0))), walls::name(game, h.ob))),
+                        None => card.about.push("Nobody is short of any just now.".into()),
+                    }
+                }
                 ItemKind::Tin => {
                     card.about.push("One of a pair. Renn's dinner goes up to the relay in one each afternoon; yesterday's comes down empty to be filled again.".into());
                     if let Some(whose) = game.tin_for(i) {
@@ -699,6 +738,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 None => card.now.push("You have not been up to it yet.".into()),
             }
         }
+        Look::Leanto | Look::Shed => walls::card(game, k, card),
         Look::Mast => {
             card.title = "The old signal mast".into();
             card.kind = "Timber, long out of use".into();

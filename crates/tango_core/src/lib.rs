@@ -20,6 +20,7 @@ pub mod noise;
 pub mod people;
 pub mod rover;
 pub mod tv;
+pub mod walls;
 pub mod wear;
 pub mod weather;
 pub mod world;

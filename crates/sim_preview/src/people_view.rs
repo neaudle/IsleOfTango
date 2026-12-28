@@ -46,6 +46,7 @@ pub enum Bone {
     Float,
     Block,
     Brush,
+    Hammer,
 }
 
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
@@ -224,6 +225,13 @@ pub fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<
             let brush = b.kind == Kind::Canine && i + 2 >= TAIL;
             m.limb(Bone::Tail(i), tail_radius(&b, i).max(0.012), b.tail * h / segments as f32, if brush { &pale } else { &fur });
         }
+        // Anybody may have a wall to mend one day.
+        {
+            let (ash, iron) = (paint(&mut materials, 0xb89a6a), paint(&mut materials, 0x2a2c2e));
+            let hammer = m.bone(Bone::Hammer);
+            m.shape(hammer, Cuboid::new(0.028, 0.26, 0.028), &ash, at(0.0, 0.07, 0.0));
+            m.shape(hammer, Cuboid::new(0.05, 0.05, 0.12), &iron, at(0.0, 0.2, -0.015));
+        }
         // What they work with. Each shows only while it is in use.
         if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Fish))) {
             let cane = paint(&mut materials, 0xc9a86a);
@@ -375,6 +383,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
                 Some(Act::Tinker) => Vec3::new(sf * 0.06 * h, (0.14 + 0.02 * (t * 4.0 + sf).sin()) * h, -0.24 * h),
                 Some(Act::Fish) => Vec3::new(sf * 0.03 * h, (0.47 + sf * 0.03) * h + 0.01 * h * (t * 0.5).sin(), (-0.135 - sf * 0.035) * h),
                 Some(Act::Listen) if s > 0 => skull + Vec3::new(0.1 * h, 0.0, -0.01 * h),
+                // One hand flat on the board, the other bringing the hammer down on it.
+                Some(Act::Mend) if s > 0 => {
+                    let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
+                    Vec3::new(0.07 * h, (0.2 + 0.2 * swing) * h, (-0.3 + 0.1 * swing) * h)
+                }
+                Some(Act::Mend) => Vec3::new(-0.09 * h, 0.2 * h, -0.34 * h),
                 _ => hang,
             }
         };
@@ -397,6 +411,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, sea: f32
     let in_hand = Transform::from_translation(hands[1] + Vec3::new(0.0, 0.0, -0.04)).with_rotation(Quat::from_rotation_x(-FRAC_PI_2));
     out.push((Bone::Block, if act == Some(Act::Sand) { in_hand } else { gone }));
     out.push((Bone::Brush, if act == Some(Act::Paint) { in_hand } else { gone }));
+    // The hammer lies back along the forearm at the top of the swing and comes down head first.
+    let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
+    let hammer = Transform::from_translation(hands[1]).with_rotation(Quat::from_rotation_x(-FRAC_PI_2 + 1.1 * swing));
+    out.push((Bone::Hammer, if act == Some(Act::Mend) { hammer } else { gone }));
 }
 
 pub fn sync(

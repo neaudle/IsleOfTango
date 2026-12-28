@@ -34,6 +34,8 @@ pub enum Act {
     Tinker,
     /// Head cocked, listening to something working.
     Listen,
+    /// Nailing boards over a hole in a wall.
+    Mend,
 }
 
 impl Act {
@@ -42,6 +44,7 @@ impl Act {
         match self {
             Act::Stand | Act::Fish | Act::Listen => 0.0,
             Act::Sand | Act::Paint => 0.22,
+            Act::Mend => 0.3,
             Act::Sort => 0.6,
             Act::Tinker => 0.9,
         }
@@ -145,6 +148,8 @@ pub enum Answer {
     Directions(usize),
     /// No idea.
     Shrug,
+    /// An arm out at the hole in their wall, and a look back at the rover.
+    Blame,
 }
 
 /// A sign the rover has had up long enough to be read.
@@ -489,7 +494,18 @@ impl Resident {
         0.25 * self.build.bulk
     }
 
-    fn wanted(&self, minute: f32, stage: Option<Stage>) -> Target {
+    /// Where they mean to be: at their day's work, unless a wall of
+    /// theirs has them elsewhere. That keeps to their working hours and
+    /// out of the rain unless it will not wait.
+    fn wanted(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
+        let usual = self.usual(minute, stage);
+        match task {
+            Some((spot, urgent)) if urgent || usual != Target::Home => Target::Spot(spot),
+            _ => usual,
+        }
+    }
+
+    fn usual(&self, minute: f32, stage: Option<Stage>) -> Target {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
             _ if self.sheltering && !self.called_out => Target::Home,
@@ -615,7 +631,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
     for (i, p) in people.iter_mut().enumerate() {
         let stage = errands.iter().find(|e| e.who == i && !e.find).map(|e| e.stage);
-        let want = p.wanted(minute, stage);
+        let want = p.wanted(minute, stage, None);
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
@@ -668,6 +684,11 @@ pub struct Around<'a> {
     pub chores: &'a [Chore],
     /// Who has a keepsake for the rover that it does not wear yet.
     pub owed: &'a [(usize, Keepsake)],
+    /// Where a wall of theirs has each of them going, and whether it will
+    /// not wait for the weather or the hour.
+    pub tasks: &'a [Option<(Spot, bool)>],
+    /// Who is sore at the rover over a hole in their wall, and where it is.
+    pub sore: &'a [Option<Vec3>],
 }
 
 fn riding(item: usize, a: &Around) -> bool {
@@ -763,6 +784,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.path.clear();
             }
         }
+        let task = a.tasks.get(i).copied().flatten();
+        let sore = a.sore.get(i).copied().flatten();
         // The thing they are after, and whether it stands on a shelf.
         let waiting_for = match p.job {
             Some(Job::Errand(e)) if wants(&errands[e]) => Some((errands[e].item, false)),
@@ -778,9 +801,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // Their parcel is coming down the road on the rover.
         let coming = near < 24.0 && same_level && (errands.iter().any(|e| wants(e) && riding(e.item, &a)) || a.chores.iter().any(|c| c.who == i && !c.shelved && riding(c.item, &a)));
         // That, or a job that will not wait, is worth getting wet for.
-        p.called_out = coming || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && in_reach(p, 14.0).is_some());
+        p.called_out = coming || task.is_some_and(|t| t.1) || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && in_reach(p, 14.0).is_some());
         if p.doing == Doing::Indoors {
-            if p.wanted(minute, stage) != Target::Home {
+            if p.wanted(minute, stage, task) != Target::Home {
                 p.pos = Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y);
                 p.doing = Doing::Walking;
                 p.target = None;
@@ -791,10 +814,18 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // A wave for a rover that comes by, once every few hours.
         if near < 8.5 && same_level && p.free() && a.clock - p.greeted > 3.0 * 3600.0 {
             p.greeted = a.clock;
-            p.wave = 2.0;
             if !p.met {
                 p.met = true;
                 events.push(Event::Met(i));
+            }
+            match sore {
+                // No wave for the machine that went through their wall.
+                Some(hole) => {
+                    p.point = Some(hole);
+                    p.doing = Doing::Answering(0.0);
+                    events.push(Event::Answered(i, Answer::Blame));
+                }
+                None => p.wave = 2.0,
             }
         }
         // The screen on its nose is saying something, and they can see the glass.
@@ -803,8 +834,14 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible && p.free()) {
             p.answered = s.serial;
             let about = s.item.and_then(|item| errands.iter().position(|e| e.item == item && e.stage == Stage::Waiting));
+            let theirs = about.is_some_and(|e| errands[e].who == i) || s.whose == Some(i);
             let answer = match (s.sign, about) {
                 (Sign::Eyes, _) => None,
+                // Sore about the wall: whatever it is saying, that comes first.
+                _ if sore.is_some() && !theirs => {
+                    p.point = sore;
+                    Some(Answer::Blame)
+                }
                 (Sign::Hello, _) => Some(Answer::Wave),
                 (Sign::Thanks, _) => Some(Answer::Nod),
                 // Their own: a nod, and they will have it off the rack as soon as it stops.
@@ -841,7 +878,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     Answer::Wave => p.wave = 1.8,
                     Answer::Nod => p.nod = 1.4,
                     Answer::Shrug => p.shrug = 1.9,
-                    Answer::Point | Answer::Directions(_) => {}
+                    Answer::Point | Answer::Directions(_) | Answer::Blame => {}
                 }
                 if !p.met {
                     p.met = true;
@@ -866,7 +903,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
         let standing = a.rover.vel.length() < 0.3 && !a.rover.tipped() && !a.rover.flooded && a.over == 0.0;
         p.put_off = (p.put_off - dt).max(0.0);
-        if gift.is_some() && p.free() && p.job.is_none() && !coming && standing && near < 9.0 && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none() {
+        if gift.is_some() && sore.is_none() && p.free() && p.job.is_none() && !coming && standing && near < 9.0 && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none() {
             p.doing = Doing::ToGift;
             p.on_way = 0.0;
         }
@@ -875,7 +912,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         match p.doing {
             Doing::Indoors => {}
             Doing::Walking => {
-                let want = p.wanted(minute, stage);
+                let want = p.wanted(minute, stage, task);
                 if p.target != Some(want) {
                     p.target = Some(want);
                     let to = match want {
@@ -907,7 +944,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 }
             }
             Doing::At(act) => {
-                let want = p.wanted(minute, stage);
+                let want = p.wanted(minute, stage, task);
                 p.speed = 0.0;
                 crouch = act.crouch();
                 let fetch = in_reach(p, 14.0);

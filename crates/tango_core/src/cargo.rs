@@ -38,6 +38,8 @@ pub enum ItemKind {
     Tin,
     /// A slatted crate of salad greens.
     Greens,
+    /// A bundle of sawn boards tied with twine, for mending a wall.
+    Boards,
 }
 
 impl ItemKind {
@@ -51,6 +53,7 @@ impl ItemKind {
             ItemKind::Paddle => "PADDLE",
             ItemKind::Tin => "TIN",
             ItemKind::Greens => "GREENS",
+            ItemKind::Boards => "BOARDS",
         }
     }
     /// Half size (x across, y up, z along) and mass in kg.
@@ -64,6 +67,7 @@ impl ItemKind {
             ItemKind::Paddle => (Vec3::new(0.055, 0.018, 0.40), 1.1),
             ItemKind::Tin => (Vec3::new(0.075, 0.065, 0.075), 1.3),
             ItemKind::Greens => (Vec3::new(0.11, 0.075, 0.15), 2.4),
+            ItemKind::Boards => (Vec3::new(0.08, 0.04, 0.29), 3.4),
         }
     }
 }

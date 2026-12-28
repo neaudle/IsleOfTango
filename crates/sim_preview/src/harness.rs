@@ -257,6 +257,13 @@ fn state(play: &Play) -> Value {
     });
     state["drive"] = json!(r.drive);
     state["wear"] = wear_report(&play.game);
+    state["holes"] = play.game.holes.iter().map(|h| json!({
+        "in": tango_core::walls::name(&play.game, h.ob), "kmh": h.kmh, "by": if h.by_bot { "auklet" } else { "rover" },
+        "keeper": h.keeper.map(|k| play.game.people[k].name), "seen_by": h.seen_by.map(|k| play.game.people[k].name),
+        "known": h.known.is_some(), "looked": h.looked.is_some(), "sore": h.sore(), "brought": h.brought,
+        "state": match h.fix { tango_core::walls::Fix::Open => "open", tango_core::walls::Fix::Boards { .. } => "boards", tango_core::walls::Fix::Mended { .. } => "mended" },
+        "progress": h.progress, "at": h.foot(&play.game.world).to_array(),
+    })).collect::<Vec<_>>().into();
     state
 }
 
@@ -335,6 +342,7 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 "engine" => fixture(Look::Engine),
                 "hut" => fixture(Look::Hut),
                 "mast" => fixture(Look::Mast),
+                "lean-to" | "leanto" => fixture(Look::Leanto),
                 name => {
                     let items = &play.game.items;
                     let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
@@ -540,6 +548,15 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 return Ok(("Back to the rover's camera.".into(), 0.3));
             }
             let (dist, round) = (number(2).unwrap_or(4.0), number(3).unwrap_or(35.0).to_radians());
+            if name == "hole" {
+                // The newest hole in a wall, from in front and a little to one side.
+                let hole = *play.game.holes.iter().max_by(|a, b| a.t.total_cmp(&b.t)).ok_or("no wall has a hole in it")?;
+                let ob = &play.game.world.obstacles[hole.ob];
+                let sill = hole.sill(ob);
+                let eye = sill + Quat::from_rotation_y(-round) * hole.facing(ob).0 * dist + Vec3::Y * (0.5 + 0.22 * dist);
+                play.shot = Some(Shot { eye, target: sill + Vec3::Y * 0.5, fov: 0.85 });
+                return Ok(("Watching the hole in the wall.".into(), 0.5));
+            }
             if name.eq_ignore_ascii_case(tango_core::bot::NAME) {
                 let r = &play.game.bot.as_ref().ok_or("no such machine here")?.rover;
                 let eye = r.pos + Quat::from_rotation_y(-round) * r.forward() * dist + Vec3::Y * (0.25 + 0.3 * dist);
@@ -602,6 +619,46 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.driver = None;
             play.game.place_rover(Vec2::new(x, z), number(3).unwrap_or(0.0).to_radians());
             Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+        }
+        Some("ram") | Some("hole") => {
+            // Tools: `ram NAME` sets the rover down fourteen metres out from a wall of the
+            // lean-to NAME minds, facing it, with a clear run; `hole NAME` stoves that wall
+            // in as if the rover had and sets it down a few metres off.
+            use tango_core::walls::{self, Fix, Hole};
+            use tango_core::world::Look;
+            let world = play.game.world.clone();
+            let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(&rest)).ok_or("takes the name of somebody with a house")?;
+            let door = play.game.people[who].door;
+            let ob = (0..world.obstacles.len())
+                .filter(|&k| world.obstacles[k].look == Look::Leanto && walls::keeper(&world, &play.game.people, &world.obstacles[k]) == Some(who))
+                .min_by(|&a, &b| world.obstacles[a].centre.xz().distance(door).total_cmp(&world.obstacles[b].centre.xz().distance(door)))
+                .ok_or("they mind no lean-to")?;
+            let o = &world.obstacles[ob];
+            let probe = |face: u8| Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, by_bot: false, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 };
+            let clear = |face: u8| {
+                let h = probe(face);
+                let (sill, out) = (h.sill(o), h.facing(o).0);
+                (2..=30).all(|k| {
+                    let p = sill + out * (k as f32 * 0.5);
+                    (world.height(p.x, p.z) - sill.y).abs() < 1.2 && world.ground(p.x, p.z).water.is_none() && world.obstacles_near(p.x, p.z).all(|b| {
+                        let q = b.to_local(Vec3::new(p.x, b.centre.y, p.z)).abs();
+                        q.x > b.half.x + 0.6 || q.z > b.half.z + 0.6
+                    })
+                }) && (world.height(sill.x + out.x * 0.6, sill.z + out.z * 0.6) - sill.y) > -0.25
+            };
+            let face = [3u8, 2, if o.tint == 1 { 0 } else { 1 }].into_iter().find(|&f| clear(f)).ok_or("no wall of it has a clear run")?;
+            let h = probe(face);
+            let (sill, out) = (h.sill(o), h.facing(o).0);
+            let ram = words[0].eq_ignore_ascii_case("ram");
+            play.driver = None;
+            play.held = Controls::default();
+            play.game.place_rover((sill + out * if ram { 14.0 } else { 4.0 }).xz(), tango_core::people::heading_to(-out.xz()));
+            if ram {
+                Ok((format!("Rover set down 14 m out from {}, facing it.", walls::name(&play.game, ob)), 1.0))
+            } else {
+                play.game.break_wall(ob, face, 0.0, 20.0, false).ok_or("that wall is already holed")?;
+                Ok((format!("A hole in {}.", walls::name(&play.game, ob)), 1.0))
+            }
         }
         Some("keepsakes") => {
             // A tool for looking at them: everything anybody could have given it.

@@ -325,6 +325,9 @@ pub struct Rover {
     /// Where on the body that knock landed, in the rover's own frame, if
     /// it was the body and not a wheel that took it.
     pub knock_at: Option<Vec3>,
+    /// The hardest blow against something built in the last step: where,
+    /// which way the wall faces, and how fast the rover closed on it, m/s.
+    pub struck: Option<(Vec3, Vec3, f32)>,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
     /// Water has reached the electrics.
@@ -380,6 +383,7 @@ impl Rover {
             odometer: 0.0,
             knock: 0.0,
             knock_at: None,
+            struck: None,
             scraping: false,
             flooded: false,
             push: Vec3::ZERO,
@@ -513,6 +517,7 @@ impl Rover {
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
         let mut knock_at = None;
+        let mut struck: Option<(Vec3, Vec3, f32)> = None;
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
 
@@ -739,6 +744,9 @@ impl Rover {
                         knock_at = Some(local - self.rot.inverse() * n * 0.5);
                     }
                     knock = knock.max(-vn);
+                    if axis.y == 0.0 && struck.is_none_or(|s| -vn > s.2) {
+                        struck = Some((p, n, -vn));
+                    }
                 }
                 let vt = v - n * vn;
                 let rub = -vt * (0.5 * load / vt.length().max(0.25));
@@ -800,6 +808,7 @@ impl Rover {
         self.odometer += self.vel.length() * dt;
         self.knock = knock;
         self.knock_at = knock_at;
+        self.struck = struck;
         self.scraping = scraping;
     }
 }

@@ -124,6 +124,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 },
                 None => "out walking".into(),
             };
+            let line = crate::walls::line(game, i).unwrap_or(line);
             (0.5, line)
         }
         Doing::At(act) => {
@@ -135,15 +136,18 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Fish => "fishing",
                 Act::Tinker => "mending something",
                 Act::Listen => "listening to it run",
+                Act::Mend => "nailing boards up",
             });
+            let line = crate::walls::line(game, i).unwrap_or(line.into());
             let pull = match act {
                 Act::Stand => 0.22,
                 Act::Sort | Act::Fish => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
+                Act::Mend => 0.7,
             };
             // Work the rover's delivery made possible is the thing to come back and see.
-            (if working { pull + 0.25 } else { pull }, line.into())
+            (if working { pull + 0.25 } else { pull }, line)
         }
         Doing::Fetching => {
             scene = Scene::Pair;
