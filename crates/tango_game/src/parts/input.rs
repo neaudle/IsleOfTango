@@ -222,6 +222,9 @@ pub fn hands(
             play.mount.look(motion.delta, scroll.delta.y);
         }
     } else {
+        if working && mouse.just_pressed(MouseButton::Middle) {
+            play.chase.close = !play.chase.close;
+        }
         play.chase.adjust(working && looking, motion.delta, if working { scroll.delta.y } else { 0.0 });
     }
     play.held = Controls {
@@ -300,6 +303,31 @@ mod tests {
 
     fn play(app: &App) -> &Play {
         app.world().resource::<Play>()
+    }
+
+    #[test]
+    fn middle_click_frames_the_claw_without_moving_it_and_driving_restores_the_view() {
+        let mut app = desk();
+        let grip = play(&app).game.arm.grip_local();
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Middle);
+        app.update();
+        assert_eq!(play(&app).game.arm.grip_local(), grip);
+        assert!(play(&app).assist.is_none());
+        let mut play = app.world_mut().resource_mut::<Play>();
+        let chase = &mut play.chase;
+        chase.follow(false, 0.5);
+        let (angle, distance, blend) = chase.framing();
+        assert!(angle.y > 0.65 && distance < 2.0 && blend == 1.0);
+        chase.adjust(true, Vec2::splat(60.0), 1.0);
+        chase.adjust(false, Vec2::ZERO, 0.0);
+        let work = chase.framing();
+        chase.follow(true, 0.1);
+        assert!((0.0..1.0).contains(&chase.framing().2));
+        chase.follow(true, 0.5);
+        assert_eq!(chase.framing(), (Vec2::ZERO, 2.5, 0.0));
+        chase.close = true;
+        chase.follow(false, 0.5);
+        assert_eq!(chase.framing(), work);
     }
 
     #[test]

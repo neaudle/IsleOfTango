@@ -20,6 +20,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("O", "dash: drive / trail / quiet"),
                 ("B", "tyres: road / soft ground"),
                 ("mouse", "swing and lift the arm"),
+                ("middle click", "claw view in chase camera"),
                 ("Q", "pointer assist / manual crane"),
                 ("R / F", "boom out / in"),
                 ("Z / X", "turn claw left / right"),
