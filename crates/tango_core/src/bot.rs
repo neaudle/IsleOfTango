@@ -366,6 +366,20 @@ impl Bot {
         }
         true
     }
+
+    /// The other rover said something with its body or its lamps where
+    /// this one could see: a hello for a hello, and gladness for a nod.
+    pub fn hailed(&mut self, other: &Rover, gesture: crate::gesture::Gesture) -> bool {
+        use crate::gesture::Gesture;
+        if !gesture.seen(other, self.rover.pos) || self.rover.tipped() || self.rover.flooded {
+            return false;
+        }
+        match gesture {
+            Gesture::Wiggle | Gesture::Flash => self.sign = Some((Sign::Hello, 2.6)),
+            Gesture::Nod => self.glad = 2.6,
+        }
+        true
+    }
 }
 
 /// The outside of a cooler as another one meets it: the tub and the wheels

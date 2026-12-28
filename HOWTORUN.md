@@ -341,6 +341,16 @@ heard of all their haunts they can still give a bearing, and once you've
 been to them all they shrug. Try following a lead to the end of a road
 and looking around for something the islander might recognise.
 
+The rover also talks with its body, screen or no screen. Parked within a
+dozen metres of somebody, tap A, D, A to swing the front wheels: a hello,
+and they wave. Tap W, S, W to lurch on the spot: a nod, which somebody who
+has met the rover nods back to and a stranger only watches. Tap H twice to
+blink the lamps: anybody within 45 m ahead of the nose looks up and waves.
+Auklet answers a wiggle or a flash with its open hand. Nothing counts
+while the rover is driving off, on its side or without a lamp bar to blink.
+Playtest commands `nod`, `wiggle` and `flash` make the same taps, and the
+report's `face.gesture` says what the body last said.
+
 Outside the village the land is not empty. Boulders and ribs of rock stand
 wherever the ground is steep or a road was cut into the hill, and willow
 thickets fill the hollows out of the wind; both are solid, so a line across

@@ -89,6 +89,8 @@ macro_rules! sections {
             pub events: Vec<Event>,
             /// The screen on the rover's nose.
             pub face: Face,
+            /// What the rover is saying with its body and its lamps.
+            pub body: crate::gesture::Body,
             pub tins: Vec<Tin>,
             /// Where the ferry is on its timetable right now.
             pub ferry: Ferry,
@@ -187,6 +189,7 @@ macro_rules! sections {
                     charging: false,
                     events: Vec::new(),
                     face: Face::default(),
+                    body: Default::default(),
                     jetty_power: false,
                     riding: false,
                     carry: 0.0,
@@ -475,6 +478,7 @@ impl Game {
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
         self.landing = None;
+        self.body.settle(self.rover.lamps(self.light()).0);
         self.look_up();
         self.take_stock(true);
     }

@@ -59,6 +59,8 @@ pub struct Play {
     pub held: Controls,
     /// A stand-in driver working the controls, for playtests.
     pub driver: Option<Driver>,
+    /// A playtest's hands part-way through a gesture, and how many seconds in.
+    pub acting: Option<(tango_core::gesture::Gesture, f32)>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
     pub banner: Option<(String, f32)>,
@@ -113,6 +115,7 @@ impl Play {
             switches: Default::default(),
             held: Controls::default(),
             driver: None,
+            acting: None,
             rate: 1,
             banner: None,
             pin: None,
@@ -295,6 +298,16 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             Some(driver) => driver.controls(&play.game.rover),
             None => play.held,
         };
+        if let Some((gesture, t)) = play.acting {
+            use tango_core::gesture::Gesture;
+            // The lamp switch, flicked and flicked back a quarter of a second on.
+            if gesture == Gesture::Flash && (t == 0.0 || (t < 0.25 && t + dt >= 0.25)) {
+                play.game.toggle_lights();
+            }
+            let hands = gesture.hands(t);
+            input = hands.unwrap_or(input);
+            play.acting = (hands.is_some() || (gesture == Gesture::Flash && t < 0.25)).then_some((gesture, t + dt));
+        }
         if let Some(a) = &play.assist {
             input.reach = a.control(&mut play.game);
         } else if let Some(target) = play.reach {

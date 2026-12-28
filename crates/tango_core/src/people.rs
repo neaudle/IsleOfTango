@@ -16,6 +16,7 @@ use crate::arm::Arm;
 use crate::cargo::{self, Item};
 use crate::face::Sign;
 use crate::game::Event;
+use crate::gesture::Gesture;
 use crate::rover::Rover;
 use crate::wear::Keepsake;
 use crate::world::World;
@@ -251,6 +252,8 @@ pub struct Resident {
     greeted: f64,
     /// The last showing of the rover's screen they answered.
     answered: u32,
+    /// The last gesture of the rover's they answered.
+    gestured: u32,
     beckon: f32,
     /// Seconds spent pushing against something on the way.
     stuck: f32,
@@ -379,6 +382,7 @@ impl Resident {
             shrug: 0.0,
             point: None,
             answered: 0,
+            gestured: 0,
             carrying: None,
             met: false,
             path: Vec::new(),
@@ -471,6 +475,23 @@ impl Resident {
     }
 
     /// Free to change their mind about what to do next.
+    /// Stop what they are doing and answer the rover.
+    fn answer(&mut self, me: usize, answer: Answer, clock: f64, events: &mut Vec<Event>) {
+        match answer {
+            Answer::Wave => self.wave = 1.8,
+            Answer::Nod => self.nod = 1.4,
+            Answer::Shrug => self.shrug = 1.9,
+            Answer::Point | Answer::Directions(_) | Answer::Blame => {}
+        }
+        if !self.met {
+            self.met = true;
+            self.greeted = clock;
+            events.push(Event::People(Met(me)));
+        }
+        self.doing = Doing::Answering(0.0);
+        events.push(Event::People(Answered(me, answer)));
+    }
+
     fn free(&self) -> bool {
         matches!(self.doing, Doing::Walking | Doing::At(_))
     }
@@ -692,6 +713,8 @@ pub struct Around<'a> {
     pub over: f32,
     /// What the rover's screen is saying, if anything.
     pub shown: Option<Shown<'a>>,
+    /// What it is saying with its body or its lamps, and which time this is.
+    pub gesture: Option<(Gesture, u32)>,
     /// The depot's cooler, and how long it has been lying over.
     pub bot: Option<&'a mut Rover>,
     pub bot_over: f32,
@@ -889,19 +912,30 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 (Sign::Ask, _) => Some(Answer::Shrug),
             };
             if let Some(answer) = answer {
-                match answer {
-                    Answer::Wave => p.wave = 1.8,
-                    Answer::Nod => p.nod = 1.4,
-                    Answer::Shrug => p.shrug = 1.9,
-                    Answer::Point | Answer::Directions(_) | Answer::Blame => {}
+                p.answer(i, answer, a.clock, events);
+            }
+        }
+        // Or it is saying something with its body or its lamps, where they can see it.
+        if let Some((gesture, serial)) = a.gesture.filter(|&(g, serial)| serial != p.gestured && p.free() && g.seen(a.rover, p.pos)) {
+            p.gestured = serial;
+            let answer = match gesture {
+                _ if sore.is_some() => {
+                    p.point = sore;
+                    Some(Answer::Blame)
                 }
-                if !p.met {
-                    p.met = true;
-                    p.greeted = a.clock;
-                    events.push(Event::People(Met(i)));
+                Gesture::Wiggle | Gesture::Flash => Some(Answer::Wave),
+                // A nod back is for a machine they know. A stranger only watches it rock.
+                Gesture::Nod => p.met.then_some(Answer::Nod),
+            };
+            match answer {
+                // Lamps blinked from down the road: a wave, and back to work.
+                Some(Answer::Wave) if near > crate::gesture::BODY_RANGE => {
+                    p.wave = 1.8;
+                    p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                    events.push(Event::People(Answered(i, Answer::Wave)));
                 }
-                p.doing = Doing::Answering(0.0);
-                events.push(Event::People(Answered(i, answer)));
+                Some(answer) => p.answer(i, answer, a.clock, events),
+                None => {}
             }
         }
         // Flag it down.

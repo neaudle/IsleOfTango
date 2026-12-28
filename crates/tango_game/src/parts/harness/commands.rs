@@ -13,6 +13,7 @@ mod arm;
 mod bot;
 mod driving;
 mod ferry;
+mod gesture;
 mod herd;
 mod island;
 mod panels;
@@ -36,6 +37,7 @@ const HANDLERS: &[Handler] = &[
     bot::command,
     driving::command,
     ferry::command,
+    gesture::command,
     herd::command,
     island::command,
     panels::command,
@@ -116,6 +118,8 @@ mod tests {
         assert!(command(&mut play, "ewe").is_ok());
         assert!(command(&mut play, "minimap").is_ok());
         assert!(play.minimap);
+        assert!(command(&mut play, "wiggle").is_ok());
+        assert_eq!(play.acting.map(|(g, _)| g), Some(tango_core::gesture::Gesture::Wiggle));
     }
 
     #[test]

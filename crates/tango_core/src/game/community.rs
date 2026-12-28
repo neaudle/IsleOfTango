@@ -49,6 +49,17 @@ impl Game {
         {
             self.events.push(Event::Bot(BotAnswered));
         }
+        // And what it is saying with its body, to anybody placed to see it.
+        let lit = self.rover.lamps(self.light()).0;
+        if let Some(gesture) = self.body.step(&self.rover, lit, STEP) {
+            // Its own eyes crease for a moment: the driver sees it was a gesture.
+            self.face.glad = self.face.glad.max(1.0);
+            if let Some(bot) = &mut self.bot
+                && bot.hailed(&self.rover, gesture)
+            {
+                self.events.push(Event::Bot(BotAnswered));
+            }
+        }
         let around = people::Around {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
             bot: self.bot.as_mut().map(|b| &mut b.rover),
@@ -57,6 +68,7 @@ impl Game {
             sore: &self.sore,
             owed: &self.owed,
             shown,
+            gesture: self.body.showing(),
             world: &self.world,
             rover: &mut self.rover,
             arm: &mut self.arm,

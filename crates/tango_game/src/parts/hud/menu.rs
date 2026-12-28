@@ -25,6 +25,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("Z / X", "turn claw left / right"),
                 ("click / right click", "close / open the claw"),
                 ("E / G", "screen dial: hello, thanks, ?"),
+                ("A D A / W S W / H H", "parked: wiggle hello, nod, flash lamps"),
                 ("T (hold)", "right the rover"),
                 ("BACKSPACE (hold)", "call for recovery"),
                 ("V / C", "mounted / free camera"),

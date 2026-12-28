@@ -212,6 +212,7 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
             clock: game.clock,
             over: 0.0,
             shown: None,
+            gesture: None,
             bot: None,
             bot_over: 0.0,
             chores: &[], owed: &[], tasks: &[], sore: &[],

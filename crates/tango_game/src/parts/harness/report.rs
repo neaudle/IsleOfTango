@@ -132,6 +132,8 @@ fn face(play: &Play) -> Value {
     json!({
         "sign": format!("{:?}", game.face.sign), "read": game.face.showing().is_some(), "mood": format!("{:?}", game.mood()),
         "about": game.in_question().map(|i| game.items[i].kind.name()),
+        // What its body last said (Nod, Wiggle or Flash) and how many seconds ago.
+        "gesture": game.body.last().map(|(g, ago)| json!({"made": format!("{g:?}"), "seconds_ago": ago})),
     })
 }
 
