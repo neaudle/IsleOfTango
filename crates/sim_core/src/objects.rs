@@ -6,7 +6,6 @@
 //! Moving or lending an object updates its one record and records what happened.
 
 use super::*;
-use crate::things::{Handled, Instance};
 
 /// Household and personal objects a resident can hold at once.
 pub const HANDS: usize = 2;
@@ -87,7 +86,7 @@ impl State {
 
 impl Sim {
     pub fn thing(&self, serial: u32) -> Option<ThingRecord> {
-        self.things.record(serial)
+        self.things.record(serial).cloned()
     }
 
     /// Everything at a place, in serial order.
@@ -112,14 +111,11 @@ impl Sim {
     }
 
     pub(super) fn item_of(&self, serial: u32) -> Option<&Item> {
-        let e = *self.things.index.get(&serial)?;
-        let item = self.things.world.get::<Instance>(e)?.0?;
-        self.s.data.items.get(item)
+        self.s.data.items.get(self.thing_item(serial)?)
     }
 
     pub(super) fn thing_item(&self, serial: u32) -> Option<Id> {
-        let e = *self.things.index.get(&serial)?;
-        self.things.world.get::<Instance>(e)?.0
+        self.things.record(serial)?.item
     }
 
     /// Units and things in a container together: its capacity counts both.
@@ -282,7 +278,7 @@ impl Sim {
     }
 
     pub(super) fn handle(&mut self, serial: u32, who: Id) {
-        self.things.set::<Handled>(serial, |h| h.0 = Some(who));
+        self.things.set_handler(serial, Some(who));
     }
 
     pub(super) fn set_place(&mut self, serial: u32, place: Place) {
@@ -300,7 +296,7 @@ impl Sim {
         to: Place,
         handler: Id,
     ) -> bool {
-        let Some(record) = self.thing(serial) else {
+        let Some(record) = self.things.record(serial) else {
             return false;
         };
         if record.place != from
@@ -369,7 +365,7 @@ impl Sim {
     /// Whether the thing is some other resident's own: theirs to use, not
     /// this resident's, even while it is in their hands or on a shelf here.
     pub(super) fn anothers(&self, i: Id, serial: u32) -> bool {
-        self.thing(serial)
+        self.things.record(serial)
             .is_some_and(|r| matches!(r.owner, Owner::Person(o) if o != i))
     }
 
@@ -385,20 +381,21 @@ impl Sim {
     /// its owner settles on whom to ask (`workshop.rs`). Returns the uses left.
     pub(super) fn wear_tool(&mut self, who: Id, serial: u32, uses: i32) -> i32 {
         let r = self.things.record(serial).unwrap();
+        let (owner, place) = (r.owner, r.place);
         let left = (r.left - uses).max(0);
         self.things
-            .set::<crate::things::Durability>(serial, |d| d.0 = left);
+            .set_durability(serial, left);
         self.s.stats.item_used += 1;
         if left == 0 {
             let name = self.describe(serial);
-            let whose = self.owner_name(r.owner);
+            let whose = self.owner_name(owner);
             let ask = self.repair_prospect(serial);
             let note = if ask.is_some() {
                 format!("{name}, {whose}, wore out and is kept to be repaired")
             } else {
                 format!("{name}, {whose}, wore out and was thrown away")
             };
-            self.log_object(who, None, "broke", serial, r.place, ObjectAct::Broke, note);
+            self.log_object(who, None, "broke", serial, place, ObjectAct::Broke, note);
             match ask {
                 Some((owner, repairer)) => self.open_repair_ask(owner, repairer, serial),
                 None => self.things.remove(serial),
@@ -418,7 +415,7 @@ impl Sim {
         let max = item.item.map_or(0, |i| self.s.data.items[i].uses as i32);
         let left = (item.left + uses).min(max);
         self.things
-            .set::<crate::things::Durability>(serial, |d| d.0 = left);
+            .set_durability(serial, left);
         left
     }
 
@@ -478,7 +475,7 @@ impl Sim {
     /// Take something out of a container into the hands. The resident must be
     /// where the container is, allowed in, with a hand free.
     pub fn take_thing(&mut self, i: Id, serial: u32, container: Id) -> bool {
-        let Some(r) = self.things.record(serial) else {
+        let Some(from) = self.things.place(serial) else {
             return false;
         };
         if !self.can_reach_container(i, container)
@@ -493,13 +490,13 @@ impl Sim {
             self.describe(serial),
             self.s.data.containers[container].name
         );
-        self.log_object(i, None, "take", serial, r.place, ObjectAct::Took, note);
+        self.log_object(i, None, "take", serial, from, ObjectAct::Took, note);
         true
     }
 
     /// Put something the resident holds into a container.
     pub fn put_thing(&mut self, i: Id, serial: u32, container: Id) -> bool {
-        let Some(r) = self.things.record(serial) else {
+        let Some(from) = self.things.place(serial) else {
             return false;
         };
         if !self.can_stow_in(i, container)
@@ -514,13 +511,13 @@ impl Sim {
             self.describe(serial),
             self.s.data.containers[container].name
         );
-        self.log_object(i, None, "place", serial, r.place, ObjectAct::Put, note);
+        self.log_object(i, None, "place", serial, from, ObjectAct::Put, note);
         true
     }
 
     /// Set something down in the room the resident is in.
     pub fn set_down(&mut self, i: Id, serial: u32) -> bool {
-        let Some(r) = self.things.record(serial) else {
+        let Some(from) = self.things.place(serial) else {
             return false;
         };
         let Some(agent) = self.agents.get(i) else {
@@ -536,13 +533,13 @@ impl Sim {
             self.describe(serial),
             self.s.data.rooms[room].spoken()
         );
-        self.log_object(i, None, "set", serial, r.place, ObjectAct::Set, note);
+        self.log_object(i, None, "set", serial, from, ObjectAct::Set, note);
         true
     }
 
     /// Pick up something lying in the room the resident stands in.
     pub fn pick_up(&mut self, i: Id, serial: u32) -> bool {
-        let Some(r) = self.things.record(serial) else {
+        let Some(from) = self.things.place(serial) else {
             return false;
         };
         let Some(agent) = self.agents.get(i) else {
@@ -562,7 +559,7 @@ impl Sim {
             self.describe(serial),
             self.s.data.rooms[self.get(i).room].spoken()
         );
-        self.log_object(i, None, "take", serial, r.place, ObjectAct::Took, note);
+        self.log_object(i, None, "take", serial, from, ObjectAct::Took, note);
         true
     }
 
@@ -579,6 +576,7 @@ impl Sim {
         let Some(r) = self.things.record(serial) else {
             return false;
         };
+        let (owner, place) = (r.owner, r.place);
         let (Some(lender), Some(borrower)) = (self.agents.get(from), self.agents.get(to)) else {
             return false;
         };
@@ -595,10 +593,10 @@ impl Sim {
             return false;
         }
         let now = self.s.clock.now;
-        let owner = if r.owner == Owner::Nobody {
+        let owner = if owner == Owner::Nobody {
             Owner::Person(from)
         } else {
-            r.owner
+            owner
         };
         self.set_owner(serial, owner);
         self.set_loan(
@@ -624,7 +622,7 @@ impl Sim {
             Some(if kind == "handover" { from } else { to }),
             kind,
             serial,
-            r.place,
+            place,
             ObjectAct::Lent,
             note,
         );
@@ -771,8 +769,8 @@ impl Sim {
             .into_iter()
             .find(|&c| self.container_room_for(c, r.item) > 0);
         let to = cabinet.map_or(Place::Room(room), Place::Stored);
+        let (was_loan, place) = (r.loan.is_some(), r.place);
         if self.return_thing_to(t, i, to, i) {
-            let was_loan = r.loan.is_some();
             let destination = match cabinet {
                 Some(c) => format!("back in {}", self.s.data.containers[c].name),
                 None => format!("down in {}", self.s.data.rooms[room].spoken()),
@@ -788,7 +786,7 @@ impl Sim {
             } else {
                 ObjectAct::Put
             };
-            self.log_object(i, None, "place", t, r.place, act, note);
+            self.log_object(i, None, "place", t, place, act, note);
             self.s.stats.item_taken += 1;
         }
     }

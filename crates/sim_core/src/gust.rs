@@ -1329,7 +1329,7 @@ impl Sim {
             End::Inverted => {
                 // Ribs do not go back as good as they were.
                 let left = self.thing(g.thing).map_or(0, |t| t.left);
-                self.things.set::<things::Durability>(g.thing, |value| value.0 = (left - 8).max(0));
+                self.things.set_durability(g.thing, (left - 8).max(0));
                 self.stow_umbrella(g.who, g.room);
                 self.remember(g.who, event, format!("The wind turned my umbrella inside out going into {place}."));
             }
@@ -1357,7 +1357,7 @@ impl Sim {
                 self.remember(g.who, event, format!("The wind took my umbrella going into {place} and I had to leave it."));
             }
             End::Sea => {
-                self.things.set::<things::Durability>(g.thing, |value| value.0 = 0);
+                self.things.set_durability(g.thing, 0);
                 self.remember(g.who, event, format!("The wind took my umbrella out to sea off {place}."));
             }
         }

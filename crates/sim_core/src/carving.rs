@@ -1,6 +1,5 @@
 //! A carving progresses during ordinary sessions at the resident's home table.
 use super::*;
-use crate::things::{Called, Instance};
 
 pub const PIECES: [&str; 3] = ["carving-blank", "split-carving", "shallow-carving"];
 
@@ -45,9 +44,7 @@ impl Sim {
         } else if let Some(serial) = piece(blank) {
             if from_earlier_day(serial) {
                 let name = self.s.data.items[split].name.clone();
-                self.things.set::<Called>(serial, |called| called.0 = name);
-                self.things
-                    .set::<Instance>(serial, |item| item.0 = Some(split));
+                self.things.set_item(serial, split, name);
                 self.log_object(
                     who,
                     None,
