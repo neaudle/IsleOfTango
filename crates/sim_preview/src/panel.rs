@@ -570,7 +570,6 @@ pub(crate) fn social_partner(frame: &bridge::Frame, resident: usize) -> Option<(
     let label = match pose.act {
         Act::Talk => "Talking with",
         Act::Assist => "Sharing a favor with",
-        Act::Personal if pose.exercise == Some(sim_core::exercise::Exercise::Run) => "Running with",
         _ => return None,
     };
     let partner = pose.partner.filter(|&other| other != resident)?;

@@ -77,18 +77,17 @@ fn orbit_and_zoom_inside_a_story() {
 }
 
 #[test]
-fn orbit_after_following_a_runner() {
-    use sim_core::exercise::{Exercise, active};
+fn orbit_after_following_a_walker() {
     let mut sim = sim_core::Sim::new(42, sim_core::VILLAGE);
     let (minute, who) = (0..10080).step_by(5).find_map(|minute| {
         sim.advance(minute);
         (0..sim.state().data.people.len())
             .find(|&i| {
                 let agent = sim.get(i);
-                active(agent) == Some(Exercise::Run) && agent.end > minute + 1
+                agent.act == sim_core::Act::Travel && agent.start < minute && agent.end > minute + 1
             })
             .map(|who| (minute, who))
-    }).expect("a ridge run in the first week");
+    }).expect("someone on a walk in the first week");
     let feed = Feed::from_sim(42, sim, minute);
     let mut view = View::default();
     let mut watch = Watch::default();
@@ -122,7 +121,9 @@ fn orbit_after_following_a_runner() {
     assert!(v.follow);
     assert_eq!(v.selected, who);
     assert_ne!(before, v.aim);
-    assert_eq!(v.aim, location(world.resource::<Feed>(), who) + Vec3::Y);
+    // Whoever is followed may be riding or upstairs: the aim keeps its own height.
+    let at = location(world.resource::<Feed>(), who);
+    assert_eq!((v.aim.x, v.aim.z), (at.x, at.z));
     assert!(v.focus.distance(v.aim) < v.span * 0.4);
 }
 

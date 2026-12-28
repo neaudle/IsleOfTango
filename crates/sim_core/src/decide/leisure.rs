@@ -1,5 +1,5 @@
-//! Free time: the hall or the hearth, a pastime, a table or field game, an
-//! exercise break and the feast evening.
+//! Free time: the hall or the hearth, a pastime, a table or field game
+//! and the feast evening.
 
 use super::*;
 
@@ -158,28 +158,6 @@ impl Provider for Creel {
     fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
         if let Some(room) = sim.creel_goal(cx.i) {
             out.add(Need::Purpose, Personal, room, 235, None);
-        }
-    }
-}
-
-pub(super) struct ExerciseBreak;
-impl Provider for ExerciseBreak {
-    fn name(&self) -> &'static str {
-        exercise::OFFER
-    }
-
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if !cx.bedtime && sim.exercise_recovery(cx.i) {
-            out.provider = exercise::RECOVERY;
-            out.add(Need::Ease, Rest, cx.a.room, 175, None);
-        } else if let Some((room, appeal)) = sim.exercise_offer(cx.i) {
-            out.add(
-                Need::Play,
-                Personal,
-                room,
-                45 + cx.noise + cx.a.mood + appeal,
-                None,
-            );
         }
     }
 }

@@ -680,12 +680,6 @@ pub struct Agent {
     /// A recent sighting passed on in conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wildlife_tip: Option<crate::ecology::WildlifeTip>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_exercise_day: Option<u64>,
-    #[serde(default)]
-    pub ridge_runs: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ridge_date: Option<crate::exercise::RidgeDate>,
     pub plan: Option<Plan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crowd_wait: Option<CrowdWait>,

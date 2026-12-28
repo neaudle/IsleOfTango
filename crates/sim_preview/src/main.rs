@@ -1761,34 +1761,6 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
     if let Some(pose) = freight::roadside_pose(feed, i) {
         return pose;
     }
-    if let Some(kind) = a.exercise {
-        use sim_core::exercise::Exercise;
-        let t = progress(f, a);
-        if kind == Exercise::Run
-            && let Some(turn) = sim_core::exercise::ridge_turn(d, a.room)
-        {
-            let (from, to, u) = if t < 0.5 {
-                (a.room, turn, t * 2.)
-            } else {
-                (turn, a.room, t * 2. - 1.)
-            };
-            let (point, h) = d.leg(from, to).sample(u);
-            let side = a
-                .partner
-                .filter(|&j| f.poses[j].exercise == Some(kind))
-                .map_or(0., |j| if i < j { -0.55 } else { 0.55 });
-            let offset = Vec3::new(-h.sin() as f32, 0., h.cos() as f32)
-                * side
-                * (std::f64::consts::PI * u).sin() as f32;
-            return (ground_walker(feed, world(point) + offset), Some(h), true);
-        }
-        let angle = i as f32 * 2.39996;
-        let spot = a.spot.map_or_else(
-            || world(d.anchor(a.room)) + 3. * Vec3::new(angle.cos(), 0., angle.sin()),
-            |(_, at)| at,
-        );
-        return (spot, Some(angle as f64), false);
-    }
     if let Some(point) = a.roadside_position {
         return (ground_walker(feed, world(point)), None, false);
     }
@@ -2226,8 +2198,7 @@ fn animate(
             .as_ref()
             .and_then(|c| c.1.get(i).copied())
             .unwrap_or(0.7);
-        let running = walking && (feed.view.poses[i].exercise == Some(sim_core::exercise::Exercise::Run)
-            || school::playing(&feed.view, i).is_some()
+        let running = walking && (school::playing(&feed.view, i).is_some()
             || field_game::player(&feed.view, i).is_some());
         walk.1.push(cursors[i].observe(Vec2::new(at.x, at.z), walking, hip, drawn, running));
         stops.push(cursors[i].take_stop());
@@ -2417,10 +2388,6 @@ fn animate(
                 (0.30 + (now * 0.9 + i as f32).sin() * 0.07, 0.)
             }
             _ if walking && dragon.is_none() && !relay => (walk.1[i].pitch(), 0.),
-            _ if a.exercise.is_some() => {
-                let bend = activity::squat(now, a.start);
-                (0.3 * bend, -0.22 * bend)
-            }
             _ if relay || walking || settle.is_some() => (0.0, 0.0),
             _ if camped == Some(camp::Posture::Stand) => (0., 0.),
             _ if activity::sunbeam_watch(d, a, i) => (0., 0.),
@@ -2462,7 +2429,6 @@ fn animate(
             && on_feet
             && !walking
             && washing.is_none()
-            && a.exercise.is_none()
             && h == 0.
             && (0.02..0.7).contains(&pitch);
         let target = if bent { pitch } else { 0. };
@@ -2623,7 +2589,6 @@ fn animate(
             && !thrown
             && knocked.is_none()
             && washing.is_none()
-            && a.exercise.is_none()
             && hinge.is_none()
             && !stitching
             && (!ferry || astride.is_some())
@@ -2708,7 +2673,6 @@ fn animate(
             Act::Eat if a.seat.is_some() => -1.32 * dining_settle(&feed, a).unwrap_or(0.),
             // A meal with no chair is eaten standing.
             Act::Eat if standing_meal::on(&feed, l.0) => 0.,
-            _ if a.exercise.is_some() => -0.82 * activity::squat(now, a.start),
             Act::Eat | Act::Rest => -1.32,
             Act::Talk if bedding::on_settle(&feed, l.0) => -1.32,
             Act::Personal => field_game::kick(&feed, l.0)

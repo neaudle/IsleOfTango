@@ -57,7 +57,6 @@ pub(crate) const CHILD_PROVIDERS: &[&str] = &[
     "festival",
     "stormwatch",
     crate::field_game::OFFER,
-    crate::exercise::OFFER,
     crate::snow::PLAY,
     crate::ice::OFFER,
     crate::picnic::OFFER,

@@ -1267,8 +1267,6 @@ pub fn swing(
         } else if a.load.is_some() && a.hand_object.is_none() {
             // Both arms round the coil or drum, walking or set down.
             -0.75
-        } else if a.exercise == Some(sim_core::exercise::Exercise::Workout) {
-            -1.35 * squat(now, a.start)
         } else if cafe_server(d, a) && held(d, a) == Some(Kind::ServingTray) {
             TRAY_ARM_PITCH
         } else if *side < 0. && feed.view.household_hands[*i][1].is_some() {
@@ -1508,10 +1506,6 @@ impl Sitting {
 
 /// The thigh angle of someone sitting.
 pub const SEATED_THIGH: f32 = -1.32;
-
-pub fn squat(now: f32, start: u64) -> f32 {
-    (1. - ((now - start as f32) * std::f32::consts::TAU * 0.65).cos()) * 0.5
-}
 
 pub fn carry(feed: Res<Feed>, mut packs: Query<(&Pack, &mut Transform, &mut Visibility)>) {
     for (Pack(i, kind), mut tr, mut vis) in &mut packs {

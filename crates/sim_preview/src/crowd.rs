@@ -405,7 +405,6 @@ fn staged(feed: &Feed, i: usize, pose: (Vec3, Option<f64>, bool)) -> bool {
         || a.ferry_wait.is_some()
         || a.springs_soak
         || a.angling.is_some()
-        || a.exercise.is_some()
         || a.road_patch.is_some()
         || a.roadside_position.is_some()
         || crate::screening::entering(feed, i).is_some()

@@ -590,6 +590,7 @@ pub enum Payload {
         icon: Id,
         last_word: Minute,
     },
+    /// Retained for events in older saves.
     Exercise,
     /// A departure the access answer refused (`access/journey.rs`): where
     /// they stood, where they meant to go, and the typed reason. The event's

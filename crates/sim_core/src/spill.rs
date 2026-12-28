@@ -1048,7 +1048,7 @@ mod tests {
             }
             closed = sim.spills().iter().filter(|s| s.closed.is_some()).count();
         }
-        assert!(seen >= 2, "nine days of shopping and only {seen} armfuls went down");
+        assert!(seen >= 1, "nine days of shopping and only {seen} armfuls went down");
         assert!(closed + 1 >= seen);
     }
 

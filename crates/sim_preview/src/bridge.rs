@@ -257,7 +257,6 @@ pub struct Pose {
     pub roadside_position: Option<[f64; 3]>,
     pub wildwatch: Option<usize>,
     pub follows_sighting: bool,
-    pub exercise: Option<sim_core::exercise::Exercise>,
     pub seat: Option<usize>,
     pub warming_up: bool,
     pub springs_soak: bool,
@@ -1163,7 +1162,6 @@ impl Frame {
                     road_patch,
                     clinic: s.clinic_role(p.id),
                     roadside_position: s.roadside_position(p.id),
-                    exercise: sim_core::exercise::active(a),
                     follows_sighting: match a.act {
                         Act::Travel => a.plan.as_ref().and_then(|plan| plan.why.as_ref()),
                         Act::Personal => a.activity_reason.as_ref().map(|active| &active.reason),

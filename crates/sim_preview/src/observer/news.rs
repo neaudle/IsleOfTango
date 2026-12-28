@@ -211,13 +211,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
         };
         return format!("{activity} at {}", d.rooms[pose.room].name);
     }
-    if let Some(exercise) = pose.exercise {
-        return match exercise {
-            sim_core::exercise::Exercise::Run => "is running the ridge path",
-            sim_core::exercise::Exercise::Workout => "is doing squats at Hill path",
-        }
-        .into();
-    }
     if let Some(patch) = pose.road_patch {
         if patch.working() {
             return "is patching the worn road with basalt".into();

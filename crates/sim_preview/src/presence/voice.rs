@@ -787,7 +787,6 @@ pub(crate) fn around(feed: &Feed, tanny: usize) -> Vec<Fact> {
         let text = match pursuit {
             Pursuit::Fishing => format!("{} has a line in the water. Patience of a heron.", first(d, one)),
             Pursuit::Cooking => format!("{} is at the stove. I could watch that all day. I have.", first(d, one)),
-            Pursuit::Exercise => format!("{} is out running the ridge. In this.", first(d, one)),
             Pursuit::FieldGame | Pursuit::Ring | Pursuit::Conversation => continue,
         };
         facts.push(island("pursuit", *pursuit as u64 * 1009 + today * 8 + v.minute % 1440 / 180, text, Some(Go::Person(one))));

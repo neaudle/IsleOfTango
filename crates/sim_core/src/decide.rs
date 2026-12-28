@@ -37,7 +37,7 @@ use company::{
 use housework::Chores;
 use leanings::{Memory, Temperament, Urgency};
 use leisure::{
-    Angle, Creel, ExerciseBreak, Festival, FieldFootball, Leisure, Rope,
+    Angle, Creel, Festival, FieldFootball, Leisure, Rope,
     TugOfWar,
 };
 use outings::Errands;
@@ -162,7 +162,6 @@ pub(crate) static PROVIDERS: &[&dyn Provider] = &[
     &FieldFootball,
     &TugOfWar,
     &Rope,
-    &ExerciseBreak,
     &Festival,
     &Company,
     &NeighbourlyCall,

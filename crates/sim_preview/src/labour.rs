@@ -214,7 +214,6 @@ fn script<'a>(
         || a.order.is_some()
         || a.chisel_lesson.is_some()
         || a.road_patch.is_some()
-        || a.exercise.is_some()
         || a.umbrella_open
         || a.partner.is_some()
         || a.work_tool.is_some()

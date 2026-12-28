@@ -220,7 +220,6 @@ pub(crate) fn idle(feed: &Feed, i: usize) -> bool {
         && !a.springs_soak
         && !a.warming_up
         && a.angling.is_none()
-        && a.exercise.is_none()
         && a.road_patch.is_none()
         && a.chisel_lesson.is_none()
         && a.voyage.is_none()

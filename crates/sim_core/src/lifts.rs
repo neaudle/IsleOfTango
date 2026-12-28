@@ -721,7 +721,7 @@ impl Sim {
 
     /// The truck `i` would drive from `here` to `next`, and the minutes
     /// it is expected to take.
-    pub(super) fn choose_truck(&self, i: Id, here: Id, next: Id, plan: &Plan, access: &Access) -> Option<(usize, Minute)> {
+    pub(super) fn choose_truck(&self, i: Id, here: Id, next: Id, access: &Access) -> Option<(usize, Minute)> {
         if self.s.lifts.trucks.iter().all(|t| t.parked != here || t.driver.is_some()) {
             return None;
         }
@@ -735,7 +735,6 @@ impl Sim {
             || matches!(self.clinic_role(i), Some(ClinicRole::Escort))
             || self.driving_freight(i, here, next)
             || self.trek_of(i).is_some()
-            || plan.why.as_ref().is_some_and(|w| w.provider == exercise::OFFER || w.provider == exercise::RECOVERY)
         {
             return None;
         }
@@ -1018,8 +1017,7 @@ impl Sim {
                 let me = &d.people[j];
                 let wants_cab = (me.age >= 62 || me.age < 10) && !cab;
                 let room = wants_cab || (bed + self.places(j) <= BED && seat < 14);
-                let strolling = a.plan.as_ref().and_then(|p| p.why.as_ref()).is_some_and(|w| w.provider == exercise::OFFER || w.provider == exercise::RECOVERY)
-                    || a.session.is_some_and(|h| matches!(d.hobby(h).key.as_str(), "hiking" | "walking" | "running"));
+                let strolling = a.session.is_some_and(|h| matches!(d.hobby(h).key.as_str(), "hiking" | "walking" | "running"));
                 let answer = if self.lift_grudge(driver, j) {
                     Answer::Passed(Why::Grudge)
                 } else if !room {

@@ -417,7 +417,6 @@ impl Sim {
             self.start(i, Rest, here, 8);
             return true;
         }
-        self.football_over_ridge(i);
         if let Some(mut game) = self.field_game() {
             self.start_field_action(i, plan, room);
             if game.phase == FieldPhase::Play {

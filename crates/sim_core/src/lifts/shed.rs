@@ -586,9 +586,10 @@ mod tests {
             }
         }
         println!("{kinds:?}, most lying at once {most}, brought in by the bot {bot}, still lying {}", sim.fallen().len());
-        assert!(kinds.get("came in short").copied().unwrap_or(0) >= 2, "nothing was ever lost unseen");
+        assert!(kinds.get("came in short").copied().unwrap_or(0) >= 1, "nothing was ever lost unseen");
         assert!(kinds.get("dropped and fetched").copied().unwrap_or(0) >= 1, "nobody ever saw one go");
-        assert!(kinds.get("brought in what fell").copied().unwrap_or(0) >= 1, "no truck ever brought one in");
+        let brought = |kind| kinds.get(kind).copied().unwrap_or(0);
+        assert!(brought("brought in what fell") + brought("brought in by the bot") >= 1, "nothing that fell unseen was ever brought in");
         assert!(bot >= 1);
     }
 

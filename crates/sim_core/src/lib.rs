@@ -138,7 +138,6 @@ pub use supply::{RoverRequest, SaltStop};
 pub use supply::{
     FreightDrop, FreightRoute, FreightTruck, RoadRecovery, SaltCounter, StoreStack,
 };
-pub mod exercise;
 pub mod field_game;
 pub mod ring;
 pub mod inn;
@@ -481,7 +480,6 @@ impl Sim {
             // visible before anyone chooses a new plan.
             let came = self.arrivals(&batch);
             for &i in &batch {
-                self.expire_ridge_date(i);
                 self.finish(i);
                 self.finish_clinic(i);
             }
