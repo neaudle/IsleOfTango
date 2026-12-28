@@ -14,22 +14,64 @@ use tango_core::rover::Controls;
 /// A forward speed governor. Only moves the pedal, leaving traction,
 /// motor limits and the actual braking effort to the wheels.
 pub struct Cruise {
-    pub target: f32,
+    target: f32,
+    pub adjusted: bool,
     pedal: f32,
+    crawl: bool,
+    top_speed: f32,
+    repeat: f32,
 }
 
 impl Cruise {
     pub fn available(rover: &tango_core::rover::Rover) -> bool {
-        rover.speed() >= 0.45 && !rover.tipped() && !rover.flooded
+        let threshold = if rover.drive.mode == tango_core::rover::DriveMode::Crawl { 0.32 } else { 0.45 };
+        rover.speed() >= threshold && !rover.tipped() && !rover.flooded
     }
 
     fn engage(rover: &tango_core::rover::Rover) -> Self {
         let target = rover.speed();
-        let mut pedal = target / (rover.spec.free_speed * rover.spec.wheel_radius);
-        if rover.drive.mode == tango_core::rover::DriveMode::Crawl {
-            pedal *= 13.0;
+        let crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
+        let top_speed = rover.spec.free_speed * rover.spec.wheel_radius / if crawl { 13.0 } else { 1.0 };
+        let pedal = (target / top_speed).min(1.0);
+        Self { target, pedal, crawl, top_speed, adjusted: false, repeat: 0.0 }
+    }
+
+    pub fn display(&self) -> String {
+        let digits = usize::from(self.crawl);
+        format!("{:.*}", digits, self.target * 3.6)
+    }
+
+    fn adjust(&mut self, direction: f32, pressed: bool, dt: f32) {
+        if direction == 0.0 {
+            self.repeat = 0.0;
+            return;
         }
-        Self { target, pedal: pedal.min(1.0) }
+        let steps = if pressed {
+            self.repeat = 0.4;
+            1.0
+        } else if self.repeat > 0.0 {
+            self.repeat -= dt;
+            if self.repeat > 0.0 { return; }
+            let count = 1.0 + (-self.repeat / 0.15).floor();
+            self.repeat += count * 0.15;
+            count
+        } else {
+            return;
+        };
+        // Count clicks from the indicated speed, with finer control in low gear.
+        let unit = if self.crawl { 0.1 } else { 1.0 };
+        let current = self.target * 3.6 / unit;
+        let limit = (self.top_speed * 3.6 / unit).round();
+        let minimum = (if self.crawl { 1.2 } else { 2.0 }) / unit;
+        let next = (current.round() + direction * steps).clamp(minimum, limit.max(minimum));
+        // A downhill run may already be faster than the motors can drive.
+        if (next - current) * direction > 0.0 {
+            // Move the pedal with the setpoint, keeping the trim for slope and load.
+            let target = next * unit / 3.6;
+            self.pedal = (self.pedal + (target - self.target) / self.top_speed).clamp(0.0, 1.0);
+            self.target = target;
+            self.adjusted = true;
+        }
     }
 
     fn step(&mut self, speed: f32, dt: f32) -> f32 {
@@ -323,9 +365,11 @@ pub fn hands(
         // The pointer runs the boom, except against a hold on the island.
         reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { axis(keys.pressed(KeyCode::KeyR), keys.pressed(KeyCode::KeyF)) },
     };
-    // Wait for release so Shift+M never toggles cruise, even across frames.
+    let faster = down(KeyCode::Equal, KeyCode::NumpadAdd) || mouse.pressed(MouseButton::Forward);
+    let slower = down(KeyCode::Minus, KeyCode::NumpadSubtract) || mouse.pressed(MouseButton::Back);
+    // Shift+M and typing a shifted plus must never toggle cruise.
     let shift = down(KeyCode::ShiftLeft, KeyCode::ShiftRight);
-    let tap = working && !keys.just_pressed(KeyCode::KeyM)
+    let tap = working && !keys.just_pressed(KeyCode::KeyM) && !keys.pressed(KeyCode::Equal) && !keys.just_pressed(KeyCode::Equal)
         && (pending || keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight));
     *shift_pending = tap && shift;
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
@@ -344,6 +388,9 @@ pub fn hands(
     }
     let speed = play.game.rover.speed();
     if let Some(cruise) = &mut play.cruise {
+        let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
+            || mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
+        cruise.adjust(axis(faster, slower), pressed, dt);
         play.held.throttle = cruise.step(speed, dt);
     }
     if working {
@@ -538,6 +585,56 @@ mod tests {
         tap(&mut app, &[KeyS]);
         assert!(play(&app).cruise.is_none());
         assert_eq!(play(&app).held.throttle, -1.0);
+    }
+
+    #[test]
+    fn adjust_speed_by_mouse_in_crawl() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        tap(&mut app, &[KeyY]);
+        for _ in 0..90 { hold(&mut app, &[KeyW]); }
+        tap(&mut app, &[ShiftLeft]);
+        let target = |app: &App| play(app).cruise.as_ref().unwrap().target * 3.6;
+        let initial = target(&app);
+        let frame = readouts();
+        frame(&app);
+        assert!(frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Back);
+        tap(&mut app, &[]);
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+        assert_eq!(play(&app).cruise.as_ref().unwrap().display(), format!("{:.1}", initial - 0.1));
+        for _ in 0..100 { tap(&mut app, &[]); }
+        let dash = frame(&app);
+        assert!(dash.iter().any(|(s, ..)| s == "HOLD 1.2 km/h"));
+        let actual = format!("{:.1}", play(&app).game.rover.vel.length() * 3.6);
+        assert!(dash.iter().any(|(s, ..)| s == &actual));
+        assert!((play(&app).game.rover.speed() * 3.6 - 1.2).abs() < 0.15);
+    }
+
+    #[test]
+    fn adjust_speed_while_steering() {
+        use KeyCode::*;
+        let mut app = driving_desk();
+        let frame = readouts();
+        frame(&app);
+        for _ in 0..180 {
+            hold(&mut app, &[KeyW]);
+            if play(&app).game.rover.speed() > 2.5 { break; }
+        }
+        tap(&mut app, &[ShiftLeft]);
+        let initial = (play(&app).cruise.as_ref().unwrap().target * 3.6).round() as i32;
+        tap(&mut app, &[Minus, KeyA]);
+        assert!(frame(&app).iter().any(|(s, ..)| s.starts_with(&format!("HOLD {} km/h", initial - 1))));
+        for _ in 0..38 { hold(&mut app, &[Minus, KeyD]); }
+        tap(&mut app, &[]);
+        let low = initial - 4;
+        assert_eq!(play(&app).cruise.as_ref().unwrap().display(), low.to_string());
+        for _ in 0..150 { tap(&mut app, &[]); }
+        assert!((play(&app).game.rover.speed() * 3.6 - low as f32).abs() < 0.5);
+        tap(&mut app, &[ShiftLeft, Equal]);
+        tap(&mut app, &[NumpadAdd]);
+        for _ in 0..150 { tap(&mut app, &[]); }
+        assert!((play(&app).game.rover.speed() * 3.6 - (low + 2) as f32).abs() < 0.5);
     }
 
     #[test]

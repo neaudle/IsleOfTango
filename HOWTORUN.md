@@ -22,6 +22,7 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Tap Shift | hold current forward speed, tap again or press a drive pedal to cancel |
+| − / + or mouse back / forward | decrease / increase held speed, hold to repeat. The = key works without Shift. |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |
 | O | cycle the dashboard through Drive, Trail and Quiet |

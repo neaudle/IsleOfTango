@@ -16,6 +16,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             for (keys, what) in [
                 ("W A S D / arrows", "drive"),
                 ("SHIFT", "hold speed / release"),
+                ("− / + or mouse sides", "adjust held speed"),
                 ("SPACE", "handbrake"),
                 ("Y", "drive / crawl / boost"),
                 ("O", "dash: drive / trail / quiet"),

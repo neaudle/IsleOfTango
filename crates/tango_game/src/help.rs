@@ -10,6 +10,7 @@ usage: tango_game [SEED] [FLAGS...]
 
 Driving:
   Tap Shift              hold forward speed / release, pedals cancel
+  - / + or mouse sides   adjust held speed, hold to repeat
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
