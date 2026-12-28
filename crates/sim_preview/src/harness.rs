@@ -481,7 +481,8 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             Ok(("Called for recovery.".into(), 1.0))
         }
         Some("glance" | "damping" | "wipe") => {
-            if play.cam != CamMode::Mount || play.assist.is_some() { return Err("use cam mount first".into()); }
+            let chase = play.cam == CamMode::Chase && words[0].eq_ignore_ascii_case("glance");
+            if (!chase && play.cam != CamMode::Mount) || play.assist.is_some() { return Err("use cam mount first".into()); }
             if words[0].eq_ignore_ascii_case("wipe") {
                 play.game.rover.glass.wipe();
                 return Ok(("Wiper started.".into(), 0.2));
@@ -490,13 +491,18 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
                 play.cycle_mount();
             } else if words.get(1) == Some(&"off") {
                 play.mount.release();
+                play.chase.held = false;
             } else {
                 let motion = Vec2::new(number(1).ok_or("glance DX DY [WHEEL]")?, number(2).ok_or("missing DY")?);
                 let scroll = number(3).unwrap_or_default();
                 if !motion.is_finite() || !scroll.is_finite() { return Err("invalid glance".into()); }
-                play.mount.look(motion, scroll);
+                if chase {
+                    play.chase.adjust(true, motion, scroll);
+                } else {
+                    play.mount.look(motion, scroll);
+                }
             }
-            Ok(("Adjusted mounted camera.".into(), 0.5))
+            Ok(("Adjusted camera.".into(), 0.5))
         }
         Some("cam") => {
             play.mount.release();

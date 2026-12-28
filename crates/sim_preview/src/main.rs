@@ -8,6 +8,7 @@
 
 mod assist;
 mod mount;
+mod chase;
 mod ferry_view;
 mod flock_view;
 mod harness;
@@ -133,6 +134,7 @@ pub struct Play {
     pub panel: Panel,
     pub cam: CamMode,
     mount: mount::Mount,
+    chase: chase::Chase,
     traction: hud::Traction,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
@@ -259,9 +261,6 @@ impl Play {
 #[derive(Resource)]
 pub struct Rig {
     yaw: f32,
-    pitch: f32,
-    dist: f32,
-    orbit: Vec2,
     /// How far the view has turned to take in an islander at the rover.
     company: f32,
     turn: f32,
@@ -307,6 +306,7 @@ fn main() {
         panel: Panel::None,
         cam: CamMode::Chase,
         mount: Default::default(),
+        chase: Default::default(),
         traction: Default::default(),
         held: Controls::default(),
         driver: None,
@@ -376,9 +376,6 @@ fn main() {
     let focus = Vec2::new(play.game.rover.pos.x, play.game.rover.pos.z);
     let rig = Rig {
         yaw: play.game.rover.heading(),
-        pitch: 0.3,
-        dist: 2.5,
-        orbit: Vec2::ZERO,
         company: 0.0,
         turn: 0.0,
         guest: 0,
@@ -612,11 +609,7 @@ fn hands(
             play.mount.look(motion.delta, scroll.delta.y);
         }
     } else {
-        if looking {
-            rig.orbit.x += motion.delta.x * 0.005;
-            rig.orbit.y = (rig.orbit.y + motion.delta.y * 0.004).clamp(-0.25, 1.1);
-        }
-        rig.dist = (rig.dist * (1.0 - scroll.delta.y * 0.1)).clamp(1.2, 14.0);
+        play.chase.adjust(working && looking, motion.delta, if working { scroll.delta.y } else { 0.0 });
     }
     play.held = Controls {
         throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
@@ -798,9 +791,10 @@ fn camera_rig(
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
     rig.yaw += wrap(rover.heading() - rig.yaw) * ease;
-    if moving && rig.orbit.x.abs() > 0.001 {
-        rig.orbit.x *= 1.0 - (1.0 - (-0.7 * dt).exp());
+    if play.cam != CamMode::Chase || play.assist.is_some() {
+        play.chase.held = false;
     }
+    play.chase.follow(moving, dt);
     let want = rover.pos + Vec3::Y * 0.28;
     let snap = 1.0 - (-14.0 * dt).exp();
     rig.focus = if rig.focus.distance(want) > 5.0 { want } else { rig.focus.lerp(want, snap) };
@@ -828,7 +822,7 @@ fn camera_rig(
                     rig.guest = i;
                     rig.linger = 2.5;
                 }
-                let caller = play.game.people.get(rig.guest).filter(|p| rig.linger > 0.0 && !moving && p.pos.distance(rover.pos) < 9.0);
+                let caller = play.game.people.get(rig.guest).filter(|p| rig.linger > 0.0 && !play.chase.held && !moving && p.pos.distance(rover.pos) < 9.0);
                 let slow = 1.0 - (-2.2 * dt).exp();
                 rig.company += (if caller.is_some() { 1.0 } else { 0.0 } - rig.company) * slow;
                 let mut toward = rig.focus;
@@ -840,11 +834,11 @@ fn camera_rig(
                     toward = rover.pos.lerp(p.pos + Vec3::Y * (p.build.height * 0.55), 0.6);
                 }
                 let k = rig.company;
-                let yaw = rig.yaw + rig.orbit.x * (1.0 - k) + rig.turn * k;
-                let pitch = (rig.pitch + rig.orbit.y).clamp(0.05, 1.45);
+                let yaw = rig.yaw + play.chase.orbit.x * (1.0 - k) + rig.turn * k;
+                let pitch = (0.3 + play.chase.orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let dist = rig.dist * (1.0 + 0.5 * k);
-                let mut eye = rig.focus + back * (dist * pitch.cos()) + Vec3::Y * (dist * pitch.sin());
+                let dist = play.chase.distance * (1.0 + 0.5 * k);
+                let mut eye = play.chase.eye(world, rig.focus, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.
                 for p in &play.game.people {
                     if p.pos.xz().distance(eye.xz()) < 0.9 && !matches!(p.doing, tango_core::people::Doing::Indoors) {
@@ -855,7 +849,9 @@ fn camera_rig(
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 focus.0 = Vec2::new(rover.pos.x, rover.pos.z);
                 // Look a little past the rover so the way ahead is in frame.
-                (eye, (rig.focus - back * 0.9 + Vec3::Y * 0.1).lerp(toward, k))
+                let room = ((eye.xz().distance(rig.focus.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
+                let road = rig.focus + (-back * 0.9 + Vec3::Y * 0.1) * room;
+                (eye, road.lerp(toward, k * room))
             }
             CamMode::Mount => {
                 let (aim, fov) = play.mount.view(rover.rot, dt);

@@ -43,6 +43,11 @@ Add `--offline` on machines that build from vendored crates.
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
 
+In chase view, hold Alt and drag to watch the wheels from the side or
+look behind while reversing. Keep Alt held to stay at that angle. Release
+it while driving to ease back behind the rover. The camera moves in and
+up beside walls and pulls back out when there is room again.
+
 Press V to drive through the lens on the right side of the nose. Hold Alt
 and move the mouse to look to either side or up at a neighbor. Scroll while
 holding Alt to zoom in. Release Alt to return to the road. J cycles from
@@ -348,7 +353,7 @@ parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `relea
 towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
-`glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
+`glance DX DY [WHEEL]` (chase or mounted Alt drag in pixels, optional scroll steps),
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
 `look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
 `look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
