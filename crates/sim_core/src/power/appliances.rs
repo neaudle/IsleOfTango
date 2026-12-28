@@ -93,7 +93,7 @@ impl Sim {
     /// grid cook on their own fire and always can.
     pub fn stove_live(&self, home: Id) -> bool {
         !self.on_home_circuit(home)
-            || (self.s.power.home_service() == Service::Normal && !self.breaker_off(home))
+            || self.s.power.home_service() == Service::Normal
     }
 
     /// Every appliance in the home holding `room`, or `None` for a room that
@@ -105,26 +105,6 @@ impl Sim {
         let d = &self.s.data;
         let hall = d.household_room(room);
         let grid = &self.s.power;
-        if let Some(trip) = self.breaker_trip(hall) {
-            let why = format!(
-                "The house breaker tripped at {:02}:{:02} with {} on it.",
-                trip.at % 1440 / 60,
-                trip.at % 60,
-                trip.words()
-            );
-            return Some(
-                [Appliance::Lights, Appliance::Fridge, Appliance::Heater, Appliance::Stove]
-                    .into_iter()
-                    .map(|appliance| Reading {
-                        appliance,
-                        running: Running::Disconnected,
-                        watts: 0,
-                        why: why.clone(),
-                        user: None,
-                    })
-                    .collect(),
-            );
-        }
         let service = grid.home_service();
         let rooms: Vec<Id> = std::iter::once(hall).chain(d.home_annexes(hall)).collect();
         let awake = rooms.iter().find_map(|&r| {

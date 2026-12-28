@@ -135,11 +135,7 @@ impl Sim {
                     } else {
                         0
                     };
-                    // A warm fridge wants emptying into a pot whether or
-                    // not the larder already holds supper (`cords.rs`).
-                    let wanted = (members * 2)
-                        .saturating_sub(ready)
-                        .max(usize::from(self.using_up(home)));
+                    let wanted = (members * 2).saturating_sub(ready);
                     // Nobody cooks on a Reach stove the feeder cannot
                     // supply; the counter feeds them.
                     if wanted == 0
@@ -161,10 +157,7 @@ impl Sim {
                         (true, 0) => EMPTY_LARDER_BOOST,
                         (true, 1) => EMPTY_LARDER_BOOST / 2,
                         _ => 0,
-                    }
-                    // A fridge that stood warm behind a tripped breaker:
-                    // what will not keep goes in a pot now (`cords.rs`).
-                    + if self.using_up(home) { 260 } else { 0 };
+                    };
                     let preference = if c.key == "toss-a-green-salad" {
                         // Use the fresh cut while it can still make supper.
                         140

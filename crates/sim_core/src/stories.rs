@@ -2522,8 +2522,6 @@ impl Stories {
         rows.extend(sim.snatch_told(&needle));
         // And what was said of a thing with a name (`legends.rs`).
         rows.extend(sim.legend_told(&needle));
-        // And a house breaker that went, with what was on it (`cords.rs`).
-        rows.extend(sim.cord_told(&needle));
         // And each time somebody kept the old custom (`custom.rs`).
         rows.extend(sim.custom_told(&needle));
         // And somebody missed from the place they always are (`habits.rs`).

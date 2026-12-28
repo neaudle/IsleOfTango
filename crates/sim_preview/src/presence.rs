@@ -597,6 +597,8 @@ mod tests {
         let mut e = feed.view.events.last().expect("the village has had a morning").clone();
         e.payload = sim_core::Payload::Bot;
         e.kind = "bot scared the seals".into();
+        // Whatever the borrowed event said, this one is about the visitor's bot.
+        e.detail = "The visiting delivery bot sent the seals into the water.".into();
         let line = voice::deed(&feed, &e).expect("Tanny saw").text;
         assert!(line.contains("seals"), "{line}");
         e.kind = "bot round".into();

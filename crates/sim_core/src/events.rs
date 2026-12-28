@@ -506,8 +506,6 @@ pub enum Payload {
         moved: Vec<(Id, i32)>,
     },
     Failure,
-    /// A long cord run out, a breaker that went, or what came of it (`cords.rs`).
-    Cord,
     /// The delivery bot drove into someone, or what came of it (`bot_knocks.rs`).
     Bot,
     /// A moment of the school day (`school.rs`).

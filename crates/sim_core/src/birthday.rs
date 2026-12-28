@@ -1079,7 +1079,7 @@ fn cancelled_supper_survives_a_save_until_the_friends_meet() {
     let gift = sim.get(celebrant).keepsakes[&item];
     assert_eq!(last.parents, [root, talk, gift]);
     stories.observe(last);
-    // The day has other things of its own to tell (a mug, a house breaker, someone
+    // The day has other things of its own to tell (a mug, someone
     // off a bicycle, an icon sat down beside): only the supper is looked at here.
     let rows: Vec<_> = stories
         .told(&sim, None, 10)

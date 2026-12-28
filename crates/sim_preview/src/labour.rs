@@ -858,7 +858,6 @@ pub fn act(
             || crate::hydroponics::tending(&feed, i).is_some()
             || crate::laundry::washing(&feed.view, i).is_some()
             || crate::snow::arm(&feed, i, 1., now as f32).is_some()
-            || crate::cords::arm(&feed, i, 1., now as f32).is_some()
             || crate::hall_yard::seat(d, a)
         {
             return None;

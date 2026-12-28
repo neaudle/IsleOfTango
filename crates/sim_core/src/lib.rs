@@ -32,8 +32,6 @@ mod clinic;
 pub mod community;
 mod conditions;
 mod content;
-pub mod cords;
-pub use cords::{BREAKER_WATTS, CordScene, HomePower, RunView, Thrown};
 mod decide;
 pub mod dialogue;
 pub use dialogue::Line;
@@ -433,7 +431,6 @@ impl Sim {
                     .min(self.stove_deadline())
                     .min(self.town_bot_deadline())
                     .min(self.rover_shift_deadline())
-                    .min(self.cord_deadline())
                     .min(self.lift_deadline()),
             );
             self.settle_laundry(previous);
@@ -457,7 +454,6 @@ impl Sim {
             self.update_rover_sheds();
             self.update_town_bots();
             self.update_rover_shift();
-            self.update_cords();
             self.update_lifts();
             self.tell_health_news();
             for day in previous_day..self.s.clock.now / 1440 {

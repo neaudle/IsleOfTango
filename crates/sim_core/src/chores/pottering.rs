@@ -21,11 +21,10 @@
 use super::*;
 
 /// Chore kinds that are a pastime at home rather than housework.
-pub(crate) const POTTER_KINDS: [&str; 3] = ["straighten", "keepsake", crate::cords::BENCH_KIND];
+pub(crate) const POTTER_KINDS: [&str; 2] = ["straighten", "keepsake"];
 
 /// Minutes before the same pottering chore is chosen again.
-const AGAIN: [(&str, u64); 3] =
-    [("straighten", 720), ("keepsake", 1440), (crate::cords::BENCH_KIND, 600)];
+const AGAIN: [(&str, u64); 2] = [("straighten", 720), ("keepsake", 1440)];
 
 /// Home dirt at which a tidy body sees the shelves want straightening, well
 /// short of the sweeping a dirty floor (`DIRTY`) calls for.
@@ -112,8 +111,6 @@ impl Sim {
                     };
                     (Some(j), 40 + p.social / 2 + trust / 4 + fresh)
                 }),
-                // A bench body, with a cord in reach when the hour wants one.
-                crate::cords::BENCH_KIND => self.bench_offer(i).map(|score| (None, score)),
                 _ => None,
             };
             let Some((peer, score)) = found else {
@@ -193,7 +190,6 @@ impl Sim {
                     )
                 })
                 .unwrap_or_default(),
-            crate::cords::BENCH_KIND => self.bench_motive(i),
             _ => {
                 let home = data.people[i].home;
                 match self.strays(i).iter().filter(|(_, r)| *r == home).count() {

@@ -358,10 +358,7 @@ pub(crate) fn light_rooms(
     let step = time.as_ref().map_or(1., |time| time.delta_secs().min(0.1) / 0.45);
     for (mut lamp, mut light, mut vis, at) in &mut lamps {
         let j = lamp.room;
-        let service = if f.breaker_dark.get(j).copied().unwrap_or(false) {
-            // The house's own breaker is off (`cords.rs`).
-            sim_core::power::Service::Unavailable
-        } else if f.home_circuit.get(j).copied().unwrap_or(false) {
+        let service = if f.home_circuit.get(j).copied().unwrap_or(false) {
             f.reach_power.home_service()
         } else {
             f.reach_power.room_service(&feed.data.rooms[j].key)
@@ -420,9 +417,7 @@ pub(crate) fn shine(
     for (glow, mut vis, light, inward, full, pane) in &mut panes {
         // A Reach home's lamps share the Workshop feeder with its fridge.
         let service = |j: usize| {
-            if f.breaker_dark.get(j).copied().unwrap_or(false) {
-                sim_core::power::Service::Unavailable
-            } else if f.home_circuit.get(j).copied().unwrap_or(false) {
+            if f.home_circuit.get(j).copied().unwrap_or(false) {
                 f.reach_power.home_service()
             } else {
                 f.reach_power.room_service(&feed.data.rooms[j].key)

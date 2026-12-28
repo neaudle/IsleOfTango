@@ -142,11 +142,6 @@ pub enum Cmd {
     RunUntil(u64),
     WatchActivity(ActivityWatch),
     Step,
-    /// Throw this home's breaker lever, whichever way it stands
-    /// (`sim_core::cords`).
-    ThrowBreaker(Id),
-    /// The bot drove through the cord run out from this home's reel.
-    RoverSnagCord(Id),
     /// Find someone at this pursuit: at once if anyone is at it, otherwise
     /// by running the island flat out until someone starts.
     Seek(sim_core::pursuits::Pursuit),
@@ -660,10 +655,6 @@ pub struct Frame {
     pub(crate) snow: [f32; SNOW_LEVELS],
     /// Doors dug or buried and the figures standing in the snow (`snow.rs`).
     pub snow_scene: sim_core::SnowScene,
-    /// House breakers and the long cords run out from them (`cords.rs`).
-    pub cord_scene: sim_core::CordScene,
-    /// Rooms of a home whose own breaker is off.
-    pub breaker_dark: Vec<bool>,
     pub(crate) air: [sim_core::AirConditions; sim_core::AIR_HEIGHTS.len()],
     pub wildlife: Vec<(sim_core::ecology::Habitat, sim_core::ecology::Visibility)>,
     /// The depot's shared vehicles, parked or out on a shop's road.
@@ -1641,10 +1632,6 @@ impl Frame {
             air: s.air_column(),
             snow: cache.snow(s),
             snow_scene: s.snow_scene(),
-            cord_scene: s.cord_scene(),
-            breaker_dark: (0..s.state().data.rooms.len())
-                .map(|room| s.breaker_off(room))
-                .collect(),
             freight,
             parcels: s.parcels().collect(),
             road_rides: s.road_rides().to_vec(),
@@ -2162,12 +2149,6 @@ impl Feed {
                                     speed = 0;
                                     steps += 1;
                                     fraction = 0.
-                                }
-                                Cmd::ThrowBreaker(home) => {
-                                    sim.throw_breaker(home);
-                                }
-                                Cmd::RoverSnagCord(reel) => {
-                                    sim.rover_pulls_cord(reel);
                                 }
                                 Cmd::Rover { station, unload, request } => {
                                     sim.rover_run(station, unload, request);

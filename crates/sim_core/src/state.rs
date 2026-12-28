@@ -1148,9 +1148,6 @@ pub struct State {
     /// Floors and dishes in each home, by room.
     #[serde(default)]
     pub upkeep: BTreeMap<Id, Upkeep>,
-    /// Long cords run out, and the house breakers they hang on (`cords.rs`).
-    #[serde(default)]
-    pub cords: crate::cords::Cords,
     /// Figures standing in the snow by people's doors (`snow.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snow_figures: Vec<crate::snow::SnowFigure>,

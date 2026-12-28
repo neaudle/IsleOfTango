@@ -795,7 +795,6 @@ impl Sim {
                 rover_shift: None,
                 larder_lots: BTreeMap::new(),
                 snow_figures: vec![],
-                cords: Default::default(),
                 data,
                 stats: Stats::default(),
                 thing_next: things.len() as u32,
