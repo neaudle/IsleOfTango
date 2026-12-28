@@ -102,7 +102,7 @@ The town name must match a town on the map, ignoring case. The jump uses the sam
 
 ```sh
 cargo run --locked -p sim_cli -- --seed 42 --days 1 --report
-cargo run --locked -p sim_cli -- --seed 42 --days 3 --stories
+cargo run --locked -p sim_cli -- --seed 42 --days 1 --search harvest --limit 10
 ```
 
 These are useful for following residents and checking behavior, but are not substitutes for looking at the game. For visual changes, open actual screenshots or play the preview. Put generated captures and scratch files under the ignored `target/` directory.

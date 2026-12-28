@@ -1,12 +1,8 @@
 mod audit;
-mod chronicle;
-mod follow;
-mod logbook;
-mod pastime_shadow;
-mod social;
+mod events;
 mod storage;
 use audit::{Audit, audit_chunk};
-use chronicle::{Chronicle, Request};
+use events::{EventLog, Request};
 use sim_core::*;
 use std::{error::Error, fs, io::IsTerminal, time::Instant};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -20,8 +16,7 @@ struct Output<'a> {
     report: bool,
     audit: bool,
     roads: bool,
-    pastime_shadow: bool,
-    chronicle: Request<'a>,
+    events: Request<'a>,
 }
 
 // Minutes are relative to the start of this run, including when resuming a save.
@@ -50,19 +45,17 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         .build()?;
     let mut io = 0.;
     // Every reader, including the archive, must drain the event ring before it wraps.
-    let reads_events =
-        db.is_some() || output.audit || output.chronicle.wanted() || output.pastime_shadow;
+    let reads_events = db.is_some() || output.audit || output.events.wanted();
     let chunk = if reads_events {
         audit_chunk(n)
     } else {
         1440
     };
     let mut tally = output.audit.then(|| Audit::new(&sim));
-    let mut shadow = output.pastime_shadow.then(pastime_shadow::Report::default);
     let mut log = output
-        .chronicle
+        .events
         .wanted()
-        .then(|| Chronicle::new(output.chronicle.clone()));
+        .then(|| EventLog::new(output.events));
     let progress = !output.quiet && std::io::stderr().is_terminal();
     let t = Instant::now();
     while sim.state().clock.now < end {
@@ -77,9 +70,6 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
         sim.check();
         if let Some(a) = tally.as_mut() {
             a.absorb(&sim, last)?
-        }
-        if let Some(report) = shadow.as_mut() {
-            report.absorb(&sim, last)?;
         }
         if let Some(c) = log.as_mut() {
             c.absorb(&sim, last)?
@@ -100,11 +90,8 @@ fn run(mut sim: Sim, end: u64, workers: usize, output: Output<'_>) -> Result<Sim
     if let Some(a) = &tally {
         a.report(&sim, chunk)
     }
-    if let Some(report) = shadow {
-        report.summary();
-    }
     if let Some(c) = &log {
-        c.report(&sim)
+        c.report()
     }
     if !output.quiet {
         let elapsed = t.elapsed().as_secs_f64().max(1e-9);
@@ -312,7 +299,7 @@ Simulation
   --seed N          Set the world seed (default 42).
   --days N          Run for N days (default 1, or 3 with --bench).
   --until WHEN      Stop at an absolute minute, or at D:HH:MM (day D at HH:MM,
-                    as the chronicle prints it), instead of using --days.
+                    as event search prints it), instead of using --days.
   --workers N       Use N worker threads (default available cores, capped at 8).
   --scenario NAME   Use village for the fixture roster (default is the full island).
   --original        Start with 15 residents instead of the full island roster.
@@ -332,19 +319,11 @@ Reports (off by default)
   --report          Show village statistics and resident details.
   --audit           Audit events during the run and print the results.
   --roads           List regional routes, grades and bridges.
-  --chronicle       Print island history and daily and weekly summaries.
-  --stories         Tell village stories from recorded events.
-  --logbook         Show voyages and harbor news.
-  --social          Show relationships, disputes and gossip.
-  --pastime-shadow  Compare recorded pastime verdicts with the experimental neural scorer.
-  --follow NAME     Narrate a resident's days or filter stories and ledgers.
-                    Part of a name picks the first match and says which.
   --list-residents  Print each resident's index, name and home settlement, then exit.
-                    The index is what sim_doctor --resident and the preview's
-                    --capture-resident take.
+                    Use the index with the preview's --capture-resident.
   --search TEXT     Find matching events.
   --trace ID        Trace an event through its causes.
-  --limit N         Limit results (default 30, or 5 with --logbook).
+  --limit N         Limit search results (default 30).
   --help, -h        Show this help and exit.
 ";
 
@@ -362,7 +341,7 @@ struct Args<'a> {
     output: Output<'a>,
 }
 
-// Read --until as an absolute minute or as D:HH:MM, the chronicle's "day D HH:MM".
+// Read --until as an absolute minute or as D:HH:MM (day D at HH:MM).
 fn parse_until(text: &str) -> std::result::Result<u64, String> {
     if !text.contains(':') {
         return text
@@ -421,7 +400,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
                     .map_err(|_| format!("{flag} needs a number, not {text:?}"))?;
                 numbers.entry(flag).or_insert(n);
             }
-            "--scenario" | "--load" | "--save" | "--history" | "--follow" | "--search" => {
+            "--scenario" | "--load" | "--save" | "--history" | "--search" => {
                 values.entry(flag).or_insert(value()?);
             }
             "--quiet"
@@ -432,12 +411,7 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             | "--report"
             | "--audit"
             | "--roads"
-            | "--chronicle"
-            | "--stories"
-            | "--logbook"
-            | "--social"
-            | "--list-residents"
-            | "--pastime-shadow" => {}
+            | "--list-residents" => {}
             _ => return Err(format!("unknown flag {flag} (try --help)").into()),
         }
     }
@@ -453,7 +427,6 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
         return Err("--workers must be positive".into());
     }
     let bench = has("--bench") || has("--bench-reverse");
-    let logbook = has("--logbook");
     Ok(Some(Args {
         seed: num("--seed").unwrap_or(42),
         days: num("--days").unwrap_or(if bench { 3 } else { 1 }),
@@ -479,17 +452,10 @@ fn parse_args(args: &[String]) -> Result<Option<Args<'_>>> {
             report: has("--report"),
             audit: has("--audit"),
             roads: has("--roads"),
-            pastime_shadow: has("--pastime-shadow"),
-            chronicle: Request {
-                summary: has("--chronicle"),
-                stories: has("--stories"),
-                narrate: false,
-                logbook,
-                social: has("--social"),
-                follow: val("--follow"),
+            events: Request {
                 search: val("--search"),
                 trace: num("--trace"),
-                limit: num("--limit").unwrap_or(if logbook { 5 } else { 30 }) as usize,
+                limit: num("--limit").unwrap_or(30) as usize,
             },
         },
     }))
@@ -514,7 +480,7 @@ fn cli(args: &[String]) -> Result<()> {
         list_residents,
         load,
         save,
-        mut output,
+        output,
     } = match parse_args(args) {
         Ok(Some(options)) => options,
         Ok(None) => {
@@ -568,27 +534,13 @@ fn cli(args: &[String]) -> Result<()> {
         Sim::new(seed, people)
     };
     if list_residents {
-        print!("{}", follow::list(&sim));
-        return Ok(());
-    }
-    let request = &mut output.chronicle;
-    if let Some(name) = request.follow {
-        // Name a part-match or a miss, so the reader knows what is followed.
-        let filter = if request.logbook && !request.stories {
-            "logbook filter"
-        } else {
-            "stories filter"
-        };
-        if let Some(line) = follow::note_for(&sim, name, filter) {
-            eprintln!("sim_cli: {line}");
+        let data = &sim.state().data;
+        let width = data.people.iter().map(|p| p.name.len()).max().unwrap_or(0);
+        for (i, p) in data.people.iter().enumerate() {
+            let town = &data.settlements[data.district(p.home)].name;
+            println!("{i:>3}  {:<width$}  {town}", p.name);
         }
-    }
-    if let Some(name) = request.follow
-        && !request.stories
-        && !request.logbook
-    {
-        request.narrate = !request.social && narrative::resident(&sim, name).is_some();
-        request.stories = !request.narrate;
+        return Ok(());
     }
     let end = until.unwrap_or_else(|| sim.state().clock.now + days * 1440);
     let sim = run(sim, end, workers, output)?;
@@ -625,7 +577,7 @@ mod probe {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/cli_probe_args.txt");
         let text = std::fs::read_to_string(path).unwrap_or_default();
         // An underscore stands for a space inside one argument, so a full
-        // name can be followed: `--follow Cato_Lin`.
+        // name can be searched with `--search Cato_Lin`.
         let args: Vec<String> = text
             .split_whitespace()
             .map(|arg| arg.replace('_', " "))

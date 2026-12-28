@@ -167,9 +167,8 @@ impl Day {
 }
 
 #[derive(Clone)]
-pub struct Follow {
-    needle: String,
-    who: Option<Id>,
+struct Follow {
+    who: Id,
     beats: Vec<Beat>,
     days: BTreeMap<u64, Tally>,
 }
@@ -527,35 +526,8 @@ fn setback(detail: &str) -> String {
 }
 
 impl Follow {
-    /// The followed resident's recent days, told from the kernel's bounded
-    /// event ring: what a live observer can show without keeping a history.
-    pub fn recent(sim: &Sim, who: Id) -> String {
-        let mut f = Self::new("");
-        f.who = Some(who);
-        for e in sim.state().events.iter() {
-            f.observe(sim, e);
-        }
-        f.render(sim) + &lore(sim, who)
-    }
-
-    pub fn new(needle: &str) -> Self {
-        Self {
-            needle: needle.to_string(),
-            who: None,
-            beats: vec![],
-            days: BTreeMap::new(),
-        }
-    }
-
-    /// Follow one resident by id.
-    pub fn of(who: Id) -> Self {
-        let mut f = Self::new("");
-        f.who = Some(who);
-        f
-    }
-
-    pub fn who(&self) -> Option<Id> {
-        self.who
+    fn of(who: Id) -> Self {
+        Self { who, beats: Vec::new(), days: BTreeMap::new() }
     }
 
     /// Forget the stretches and counts of days before `day`.
@@ -1057,11 +1029,8 @@ impl Follow {
         }
     }
 
-    pub fn observe(&mut self, sim: &Sim, e: &Event) {
-        if self.who.is_none() {
-            self.who = resident(sim, &self.needle);
-        }
-        let Some(me) = self.who else { return };
+    fn observe(&mut self, sim: &Sim, e: &Event) {
+        let me = self.who;
         let mine = e.actor == me;
         if let Payload::FamilyBirth { parents } = e.payload
             && (mine || parents.contains(&me))
@@ -1286,117 +1255,10 @@ impl Follow {
         }
         days
     }
-
-    pub fn render(&self, sim: &Sim) -> String {
-        let Some(me) = self.who else {
-            return format!("No resident matches {:?}.\n", self.needle);
-        };
-        let p = &sim.state().data.people[me];
-        let mut out = format!("\n# Following {}\n", p.name);
-        for day in self.account(sim) {
-            out.push_str(&format!("\n## Day {}\n", day.index + 1));
-            if let Some(hours) = day.hours() {
-                out.push_str(&hours);
-                out.push('\n');
-            }
-            if self.days.contains_key(&day.index) {
-                let names: Vec<_> = day.met.iter().map(|&o| Self::name(sim, o)).collect();
-                out.push_str(&day.summary(&names));
-                out.push_str("\n\n");
-            }
-            for b in &day.beats {
-                out.push_str(&b.line());
-                out.push('\n');
-                for n in &b.notes {
-                    out.push_str(&format!("         {}\n", n.line()));
-                }
-            }
-        }
-        // Where the telling leaves them.
-        let a = sim.get(me);
-        let n = sim.needs(me);
-        out.push_str(&format!(
-            "\n## Now ({})\nAt {}. Needs: food {} sleep {} ease {} purpose {} company {} play {}.\n",
-            hm(sim.state().clock.now),
-            capital(&Self::place(sim, me, a.room)),
-            n.food, n.sleep, n.ease, n.purpose, n.company, n.play
-        ));
-        if let Some(g) = a.intention {
-            out.push_str(&format!(
-                "Holding to: {} since {} ({} steps carried on).\n",
-                deed(g.act, &Self::place(sim, me, g.to), None, ""),
-                hm(g.since),
-                g.steps
-            ));
-        }
-        if a.act == Act::Personal
-            && let Some(k) = a.chore_run
-        {
-            let c = &sim.state().data.chores[k];
-            let to = a
-                .task
-                .as_ref()
-                .and_then(|t| t.with)
-                .filter(|_| c.kind == "keepsake")
-                .map(|j| format!(" to {}", Self::name(sim, j)))
-                .unwrap_or_default();
-            out.push_str(&format!(
-                "Doing now: {}{to}, {} min left.\n",
-                c.verb,
-                a.end.saturating_sub(sim.state().clock.now)
-            ));
-        }
-        if !a.agenda.is_empty() {
-            let steps: Vec<_> = a
-                .agenda
-                .iter()
-                .take(4)
-                .map(|st| deed(st.act, &Self::place(sim, me, st.to), None, ""))
-                .collect();
-            out.push_str(&format!("Has in mind next: {}.\n", steps.join("; then ")));
-        }
-        if a.interruptions > 0 {
-            out.push_str(&format!(
-                "Pulled off course {} times so far.\n",
-                a.interruptions
-            ));
-        }
-        // Who they have come to trust, and who not.
-        let mut ties: Vec<_> = a.bonds.iter().filter(|(_, b)| b.trust != 0).collect();
-        ties.sort_by_key(|(_, b)| -b.trust);
-        let tie = |(o, b): &(&Id, &_)| -> String {
-            let b: &Bond = b;
-            format!("{} ({:+})", Self::name(sim, **o), b.trust)
-        };
-        if !ties.is_empty() {
-            let warm: Vec<_> = ties
-                .iter()
-                .filter(|t| t.1.trust > 0)
-                .take(4)
-                .map(tie)
-                .collect();
-            let cold: Vec<_> = ties
-                .iter()
-                .rev()
-                .filter(|t| t.1.trust < 0)
-                .take(3)
-                .map(tie)
-                .collect();
-            if !warm.is_empty() {
-                out.push_str(&format!("Closest to: {}.\n", warm.join(", ")));
-            }
-            if !cold.is_empty() {
-                out.push_str(&format!("At odds with: {}.\n", cold.join(", ")));
-            }
-        }
-        if let Some(w) = sim.why(me) {
-            out.push_str(&format!("Last reason: {w}.\n"));
-        }
-        out
-    }
 }
 
 impl Beat {
+    #[cfg(test)]
     /// The stretch as one line: when, what, how often, why and the walk.
     pub fn line(&self) -> String {
         let mut line = format!("{}  {}.", hm(self.time), self.title());
@@ -1551,22 +1413,6 @@ impl Lives {
             .map(|f| f.account(sim))
             .unwrap_or_default()
     }
-}
-
-/// The moments the island's memory holds about one resident.
-fn lore(sim: &Sim, who: Id) -> String {
-    use std::fmt::Write;
-    let h = sim.history();
-    let mut out = String::new();
-    let moments: Vec<_> = h.of_person(who).collect();
-    if moments.is_empty() {
-        return out;
-    }
-    let _ = writeln!(out, "\n## Remembered");
-    for m in moments {
-        let _ = writeln!(out, "- {}", sim.tell(m));
-    }
-    out
 }
 
 #[cfg(test)]

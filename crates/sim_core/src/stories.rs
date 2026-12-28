@@ -1,7 +1,7 @@
 //! Island stories told from recorded events: favours returned, feuds, storms,
 //! visits and the like. Only what has a cause and an outcome is told; routine
 //! chores, colds and presents stay in the event record. No report feeds back
-//! into planning. The CLI's `--stories` and the Preview's Chronicle read it.
+//! into planning. The Preview's Chronicle reads it.
 use crate::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -193,7 +193,7 @@ impl Told {
         }
     }
 
-    /// The CLI's printed row.
+    #[cfg(test)]
     pub fn line(&self) -> String {
         let ids = self
             .cited
@@ -1512,18 +1512,6 @@ impl Stories {
         }
         let last = last?;
         Some((last, s))
-    }
-
-    /// The stories as the CLI prints them, one row each, oldest first.
-    pub fn render(&self, sim: &Sim, follow: Option<&str>, limit: usize) -> String {
-        let mut out = String::new();
-        for t in self.told(sim, follow, limit) {
-            writeln!(out, "\n{}", t.line()).unwrap();
-        }
-        if out.is_empty() {
-            out.push_str("No matching stories in this interval.\n");
-        }
-        out
     }
 
     /// The stories worth telling, oldest last event first: the fullest of
