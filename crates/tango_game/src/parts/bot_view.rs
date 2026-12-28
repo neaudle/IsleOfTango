@@ -71,23 +71,21 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 
     // The tub: slate, with a white lid and a white band low along each
     // side, hand painted and not quite level.
-    let lid = 0.10;
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x3c4038, 0xe0672a, 0x6f746c);
     crate::chassis_view::install(&mut commands, &mut meshes, root, &bot.rover, true, &gear);
-    crate::chassis_view::hoop(&mut commands, &mut meshes, root, &spec, &gear);
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0, h.y * 2.0 - lid - deck, h.z * 2.0), &slate, at(0.0, (deck - lid) * 0.5, 0.0));
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.02, lid, h.z * 2.0 + 0.02), &white, at(0.0, h.y - lid * 0.5, 0.0));
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.006, 0.012, h.z * 2.0 + 0.006), &steel, at(0.0, h.y - lid, 0.0));
+    crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
+    crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &slate, &white);
+    let (long, mid) = (h.z - crate::chassis_view::tub_front(&spec), crate::chassis_view::BAY * 0.5);
     for sx in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(0.004, 0.05, h.z * 1.7), &white, at(sx * (h.x + 0.001), -h.y + deck + 0.045, 0.0).with_rotation(Quat::from_rotation_x(sx * 0.012)));
+        part(&mut commands, &mut meshes, root, block(0.004, 0.036, long * 0.9), &white, at(sx * (h.x + 0.001), -h.y + deck + 0.034, mid).with_rotation(Quat::from_rotation_x(sx * 0.012)));
         part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &slate_worn, at(sx * (h.x + 0.008), 0.03, 0.0));
     }
     // A stores plate on the back and a patch where the paint has gone.
-    part(&mut commands, &mut meshes, root, block(0.11, 0.07, 0.004), &white, at(-0.06, 0.0, h.z + 0.002));
-    part(&mut commands, &mut meshes, root, block(0.06, 0.012, 0.005), &steel, at(-0.06, 0.012, h.z + 0.003));
-    part(&mut commands, &mut meshes, root, block(0.04, 0.012, 0.005), &steel, at(-0.07, -0.012, h.z + 0.003));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.09, 0.16), &slate_worn, at(h.x + 0.001, 0.0, 0.14));
+    part(&mut commands, &mut meshes, root, block(0.11, 0.07, 0.004), &white, at(-0.06, 0.025, h.z + 0.002));
+    part(&mut commands, &mut meshes, root, block(0.06, 0.012, 0.005), &steel, at(-0.06, 0.037, h.z + 0.003));
+    part(&mut commands, &mut meshes, root, block(0.04, 0.012, 0.005), &steel, at(-0.07, 0.013, h.z + 0.003));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.05, 0.13), &slate_worn, at(h.x + 0.001, 0.06, 0.2));
     // The rack: the same low welded rail, with a rope mat for the tins.
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
@@ -119,7 +117,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let belly = -h.y;
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.035, 0.03), &frame, at(0.0, belly + 0.02, h.z + 0.035));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.05, 0.036), &orange, at(0.0, belly + 0.025, -(h.z + 0.036)));
-    part(&mut commands, &mut meshes, root, block(h.x * 1.1, 0.03, 0.02), &orange, at(0.0, belly + 0.075, -(h.z + 0.012)));
+    part(&mut commands, &mut meshes, root, block(h.x * 1.5, 0.03, 0.02), &orange, at(0.0, belly + 0.075, -(h.z + 0.012)));
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &frame, h, o);
     commands.insert_resource(BotLenses { warm: warm.clone(), rear, beacon: amber });

@@ -2,9 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover you can see: a scuffed picnic cooler strapped into the tray of
-//! an old olive logistics frame, its arm on a hoop off the frame's nose. It
-//! is assembled from the same `RoverSpec` the physics uses, so the
+//! The rover you can see: an old olive logistics frame carrying a scuffed
+//! picnic cooler, its arm on a mast in the open bay at the nose. It is assembled from the same `RoverSpec` the physics uses, so the
 //! wheels sit where the forces act, and each wheel shows its own spin, steer
 //! and suspension travel.
 
@@ -154,23 +153,22 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     let at = |x: f32, y: f32, z: f32| Transform::from_xyz(o.x + x, o.y + y, o.z + z);
 
-    // The cooler: teal tub, cream lid, a dark seam between them. It stands
-    // in the tray on top of the running gear (`chassis_view.rs`).
-    let lid = 0.10;
+    // The cooler: teal tub and cream lid, on the deck over the machinery
+    // and behind the open bay (`chassis_view.rs`).
+    let lid = crate::chassis_view::LID;
+    let mid = crate::chassis_view::BAY * 0.5;
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x4b5340, 0xd9a520, 0xc9622f);
     crate::chassis_view::install(&mut commands, &mut meshes, root, &play.game.rover, false, &gear);
-    crate::chassis_view::hoop(&mut commands, &mut meshes, root, &spec, &gear);
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0, h.y * 2.0 - lid - deck, h.z * 2.0), &teal, at(0.0, (deck - lid) * 0.5, 0.0));
+    crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
+    crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
     // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
-    for z in [-0.17, 0.17] {
-        part(&mut commands, &mut meshes, root, block(0.01, 0.036, 0.05), &steel, at(-(h.x + 0.007), h.y - lid, z));
+    for z in [-0.15, 0.15] {
+        part(&mut commands, &mut meshes, root, block(0.01, 0.036, 0.05), &steel, at(-(h.x + 0.011), h.y - lid, mid + z));
     }
-    part(&mut commands, &mut meshes, root, block(0.012, 0.05, 0.04), &cream, at(h.x + 0.008, h.y - lid - 0.005, 0.0));
-    part(&mut commands, &mut meshes, root, block(0.014, 0.012, 0.05), &steel, at(h.x + 0.01, h.y - lid + 0.012, 0.0));
-    part(&mut commands, &mut meshes, root, Cylinder::new(0.012, 0.012).into(), &cream, at(-0.15, -h.y + deck + 0.03, h.z + 0.005).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.02, lid, h.z * 2.0 + 0.02), &cream, at(0.0, h.y - lid * 0.5, 0.0));
-    part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.006, 0.012, h.z * 2.0 + 0.006), &steel, at(0.0, h.y - lid, 0.0));
+    part(&mut commands, &mut meshes, root, block(0.016, 0.05, 0.04), &cream, at(h.x + 0.01, h.y - lid - 0.005, mid));
+    part(&mut commands, &mut meshes, root, block(0.014, 0.012, 0.05), &steel, at(h.x + 0.014, h.y - lid + 0.012, mid));
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.012, 0.012).into(), &cream, at(-0.11, -h.y + deck + 0.026, h.z + 0.005).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
     // Moulded side grips.
     for sx in [-1.0, 1.0] {
         part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &teal_worn, at(sx * (h.x + 0.008), 0.02, 0.0));
@@ -207,7 +205,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         let arm = &play.game.arm.spec;
         let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
         let base = arm.base;
-        // The slew ring's housing, bolted down to the hoop's head plate.
+        // The slew ring's housing, bolted down to the mast's head plate.
         part(&mut commands, &mut meshes, root, block(0.09, 0.03, 0.09), &olive, Transform::from_xyz(base.x, base.y - 0.05, base.z));
         let swing = commands.spawn((ArmSwing, Transform::from_translation(base), Visibility::Visible)).id();
         commands.entity(root).add_child(swing);
@@ -246,8 +244,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     }
     // Years of use: a taped corner, a faded panel, a sticker somebody chose.
     part(&mut commands, &mut meshes, root, block(0.09, 0.012, 0.12), &tape, at(h.x - 0.05, h.y + 0.004, h.z - 0.07).with_rotation(Quat::from_rotation_y(0.3)));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.14, 0.2), &teal_worn, at(-(h.x + 0.001), -0.005, 0.12));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.06, 0.06), &sticker, at(h.x + 0.002, -0.02, -0.16).with_rotation(Quat::from_rotation_x(0.2)));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.09, 0.15), &teal_worn, at(-(h.x + 0.001), 0.028, 0.2));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.06, 0.06), &sticker, at(h.x + 0.002, 0.03, -0.115).with_rotation(Quat::from_rotation_x(0.2)));
 
     // Bumpers across the ends of the old logistics frame's rails.
     let belly = -h.y;

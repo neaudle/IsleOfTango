@@ -12,13 +12,11 @@
 //! cooler does the same. Nothing here changes how the drive behaves.
 
 use crate::bot_view::BotBody;
+use crate::chassis_view::VENT;
 use crate::rover_view::RoverBody;
 use crate::scene::srgb;
 use bevy::prelude::*;
 use tango_core::rover::{GRAVITY, Rover};
-
-/// Where the water leaves: the vent on the tail, from the middle of the tub, m.
-const VENT: Vec3 = Vec3::new(0.075, -0.06, 0.0);
 
 /// Drops a second off the tail. `clear` is whether the vent stands out of
 /// the water: under it, nothing can run out.

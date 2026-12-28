@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A drive that is working hard shows it on the machine. Every cooler has a
-//! louvred vent low on its tail where the drive electronics breathe. Warm,
+//! A drive that is working hard shows it on the machine. Every cooler
+//! has its drive electronics in a finned case low across the tail, with a
+//! louvred vent on the back of it. Warm,
 //! the air above it wavers; hot, it pours off; and when the machine is wet
 //! from rain or a ford, the same heat comes off it as steam. Parked, the
 //! vapour thins as the drive cools, so the driver can watch it recover.
@@ -13,6 +14,7 @@
 //! and their own weather. Nothing here changes how the drive behaves.
 
 use crate::bot_view::BotBody;
+use crate::chassis_view::VENT;
 use crate::rover_view::RoverBody;
 use crate::scene::srgb;
 use bevy::prelude::*;
@@ -25,8 +27,6 @@ const HAZE: f32 = tango_core::rover::Drive::HAZE;
 const STEAM: f32 = 40.0;
 /// A ford leaves the tail wet for about this long, s.
 const DRIES: f32 = 50.0;
-/// Where the vent sits on the tail, from the middle of the tub, m.
-const VENT: Vec3 = Vec3::new(0.075, -0.045, 0.0);
 
 /// What a drive at this temperature gives off: wisps a second, and how much
 /// of that is steam (0 dry haze .. 1 all steam). `wet` is how wet the
@@ -136,8 +136,8 @@ fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials
     commands.insert_resource(air);
 }
 
-/// The vent itself: a pressed frame, a dark throat and four slats, bolted
-/// to the tail of the tub beside the lamps.
+/// The vent itself: a pressed frame, a dark throat and four slats, on the
+/// back of the drive's case (`chassis_view.rs`).
 fn fit(
     mut commands: Commands,
     play: Res<crate::Play>,

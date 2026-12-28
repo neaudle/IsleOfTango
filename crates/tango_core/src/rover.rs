@@ -574,6 +574,11 @@ impl Rover {
         self.braking && !self.flooded && !self.coughing && self.battery_wh > 0.0
     }
 
+    /// The tyre pump is running: it has air to put in and power to do it with.
+    pub fn pumping(&self) -> bool {
+        !self.flooded && self.battery_wh > 0.0 && self.tyres.kpa < self.tyres.target()
+    }
+
     /// Dusk switch and reverse contact. Opposite throttle first brakes
     /// the rover. Keep the reversing light on while coasting backwards.
     pub fn lamps(&self, sun: f32) -> (bool, bool) {

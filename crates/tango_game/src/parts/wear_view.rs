@@ -7,6 +7,7 @@
 //! things people have fixed to it. All of it is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
+use crate::chassis_view::{BAY, DECK, LID, tub_front};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -17,8 +18,6 @@ use tango_core::noise::{noise, rand01};
 use tango_core::rover::RoverSpec;
 use tango_core::wear::{KEEPSAKES, Keepsake};
 
-/// Height of the cream lid, which the mud does not reach.
-const LID: f32 = 0.10;
 const MUD: [f32; 3] = [0.33, 0.27, 0.2];
 
 /// The sheets of mud over the four sides of the tub.
@@ -100,16 +99,16 @@ pub fn install(
         perceptual_roughness: 0.97,
         ..default()
     });
-    // One sheet a hair off each side of the tub.
-    let deck = crate::chassis_view::DECK;
-    let tall = h.y * 2.0 - LID - deck;
-    let y = o.y + (deck - LID) * 0.5;
+    // One sheet a hair off each side of the tub, below the lid.
+    let tall = h.y * 2.0 - LID - DECK;
+    let y = o.y + (DECK - LID) * 0.5;
+    let front = tub_front(spec);
     let off = 0.0048;
     let sheets = [
-        (h.z * 2.0, Vec3::new(h.x + off, y, 0.0), FRAC_PI_2),
-        (h.z * 2.0, Vec3::new(-h.x - off, y, 0.0), -FRAC_PI_2),
+        (h.z - front, Vec3::new(h.x + off, y, BAY * 0.5), FRAC_PI_2),
+        (h.z - front, Vec3::new(-h.x - off, y, BAY * 0.5), -FRAC_PI_2),
         (h.x * 2.0, Vec3::new(0.0, y, h.z + off), 0.0),
-        (h.x * 2.0, Vec3::new(0.0, y, -h.z - off), PI),
+        (h.x * 2.0, Vec3::new(0.0, y, front - off), PI),
     ];
     for (wide, at, turn) in sheets {
         commands.spawn((
@@ -136,7 +135,7 @@ pub fn install(
             Keepsake::RedStripe => {
                 // One pass of a loaded brush, running out to the right, and two runs.
                 let red = materials.add(StandardMaterial { base_color: srgb(crate::scene::SKIFF_RED), perceptual_roughness: 0.35, ..default() });
-                let t = token(commands, k, root, at + Vec3::Z * 0.006);
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.032, 0.006));
                 piece(commands, t, block(h.x * 1.5, 0.04, 0.003), &red, Transform::from_xyz(-0.02, 0.0, 0.0).with_rotation(Quat::from_rotation_z(0.035)));
                 piece(commands, t, block(h.x * 0.5, 0.026, 0.003), &red, Transform::from_xyz(h.x * 0.72, 0.012, 0.0).with_rotation(Quat::from_rotation_z(0.07)));
                 piece(commands, t, block(0.01, 0.05, 0.003), &red, Transform::from_xyz(-0.09, -0.04, 0.0));
@@ -187,8 +186,8 @@ pub fn install(
             }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);
-                // On the tub, above the tray it stands in.
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.07, 0.0062));
+                // On the tub, above the machinery across the tail.
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.09, 0.0062));
                 let flat = Quat::from_rotation_x(FRAC_PI_2);
                 piece(commands, t, Cylinder::new(0.045, 0.003).into(), &raddle, Transform::from_rotation(flat).with_scale(Vec3::new(1.0, 1.0, 0.8)));
                 piece(commands, t, Cylinder::new(0.02, 0.003).into(), &raddle, Transform::from_xyz(0.04, 0.03, 0.0).with_rotation(flat));
@@ -302,8 +301,17 @@ fn sync(
             let tilt = (r(2) - 0.5) * 0.5;
             let dir = (along * tilt.cos() + across * tilt.sin()).normalize();
             let centre = at + normal * 0.0056 + across * ((k as f32 - 1.0) * 0.014 + (r(3) - 0.5) * 0.006) + along * (r(4) - 0.5) * 0.03;
-            // Keep it on the panel it belongs to.
-            let centre = Vec3::new(centre.x.clamp(o.x - h.x - 0.006, o.x + h.x + 0.006), centre.y.clamp(o.y - h.y + crate::chassis_view::DECK + 0.008, o.y + h.y + 0.006), centre.z.clamp(o.z - h.z - 0.006, o.z + h.z + 0.006));
+            // Keep it on the panel it belongs to. There is no tub at the
+            // nose: what gets hit there is the bumper across the rails.
+            let centre = if normal.z < 0.0 {
+                Vec3::new(centre.x.clamp(o.x - h.x, o.x + h.x), o.y - h.y + 0.02 + (k as f32 - 1.0) * 0.01, o.z - h.z - 0.051)
+            } else {
+                Vec3::new(
+                    centre.x.clamp(o.x - h.x - 0.006, o.x + h.x + 0.006),
+                    centre.y.clamp(o.y - h.y + DECK + 0.008, o.y + h.y + 0.006),
+                    centre.z.clamp(o.z + tub_front(spec) + 0.03, o.z + h.z + 0.006),
+                )
+            };
             let turn = Quat::from_mat3(&Mat3::from_cols(dir, normal.cross(dir), normal));
             commands.spawn((
                 ChildOf(root),
