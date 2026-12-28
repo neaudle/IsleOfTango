@@ -1,0 +1,94 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::{Event, Game};
+use crate::cargo::ItemKind;
+use crate::island;
+use crate::rover::STEP;
+use crate::setup::{self, Dial};
+use glam::{Vec2, Vec3Swizzles};
+
+/// Yard charger power, W.
+const CHARGER_W: f32 = 3600.0;
+
+impl Game {
+    /// Parked at a live charging post, where the spanners hang.
+    pub fn at_post(&self) -> bool {
+        !self.rover.tipped() && self.parked_at_charger()
+    }
+
+    fn parked_at_charger(&self) -> bool {
+        let here = self.rover.pos.xz();
+        self.parked() && self.world.places.iter().any(|p| (p.charger || (p.name == island::JETTY && self.jetty_power)) && p.pos.distance(here) < p.radius)
+    }
+
+    /// Put a spanner on one of the rover's settings and move it a hole.
+    /// Only at a post, and only as far as the holes go.
+    pub fn turn_dial(&mut self, dial: Dial, by: i8) -> bool {
+        if !self.at_post() {
+            return false;
+        }
+        let before = self.setup;
+        if !self.setup.turn(dial, by) {
+            return false;
+        }
+        self.bench_from.get_or_insert(before);
+        self.fitting = true;
+        self.events.push(Event::Tuned(dial));
+        true
+    }
+
+    /// The jetty charger works while a battery lies in its cradle.
+    pub fn jetty_powered(&self) -> bool {
+        self.jetty_power
+    }
+
+    pub(super) fn battery_in_cradle(&self) -> bool {
+        let cradle = island::JETTY_CRADLE;
+        let floor = self.world.height(cradle.x, cradle.y);
+        self.items.iter().enumerate().any(|(i, it)| {
+            it.kind == ItemKind::Battery
+                && Vec2::new(it.pos.x, it.pos.z).distance(cradle) < island::CRADLE_REACH
+                && (it.pos.y - floor).abs() < 0.3
+                && it.vel.length() < 0.25
+                && self.arm.held.is_none_or(|h| h.item != i)
+        })
+    }
+
+    pub(super) fn check_jetty_power(&mut self) {
+        let powered = self.battery_in_cradle();
+        if powered != self.jetty_power {
+            self.jetty_power = powered;
+            self.events.push(Event::JettyPower(powered));
+        }
+    }
+
+    pub(super) fn service_rover(&mut self) {
+        let r = &self.rover;
+        let at_charger = self.parked_at_charger()
+            && (r.battery_wh < r.spec.battery_wh * 0.985 || self.charging && r.battery_wh < r.spec.battery_wh);
+        if at_charger != self.charging {
+            self.charging = at_charger;
+            self.events.push(if at_charger { Event::ChargerOn } else { Event::ChargerOff });
+        }
+        if self.charging {
+            let cap = self.rover.spec.battery_wh;
+            self.rover.battery_wh = (self.rover.battery_wh + CHARGER_W * STEP / 3600.0).min(cap);
+        }
+        // Struts and axles creep to where the spanner left them.
+        if self.fitting {
+            self.fitting = setup::ease(&mut self.rover.spec, &self.setup.spec(), STEP);
+        }
+        // Driving off is what makes a setup one to live with: write it down then.
+        if let Some(from) = self.bench_from
+            && !self.parked()
+            && self.rover.speed().abs() > 0.5
+        {
+            self.bench_from = None;
+            if from != self.setup {
+                self.events.push(Event::Refitted);
+            }
+        }
+    }
+}

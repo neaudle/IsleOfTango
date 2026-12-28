@@ -1,0 +1,175 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::{Event, Game, sun_height};
+use crate::arm::ClawEvent;
+use crate::bot::{self, Bot, Load};
+use crate::cargo;
+use crate::ferry::{self, Ferry};
+use crate::ledger::Deed;
+use crate::rover::{Air, Controls, STEP};
+use crate::weather::Sky;
+use glam::{Vec2, Vec3, Vec3Swizzles};
+
+impl Game {
+    /// Is the rover standing on the ferry's deck?
+    pub fn on_ferry(&self) -> bool {
+        self.world.deck.as_ref().is_some_and(|d| ferry::aboard(d, self.rover.pos))
+    }
+
+    /// Move the ferry to where the timetable has it, and with it everything
+    /// that is standing on its deck.
+    pub fn sail(&mut self) {
+        let start = self.events.len();
+        self.move_ferry();
+        self.note_since(start);
+    }
+
+    pub(super) fn move_ferry(&mut self) {
+        let world = self.world.clone();
+        let Some(deck) = &world.deck else {
+            return;
+        };
+        let riding = |p: Vec3| ferry::aboard(deck, p);
+        let rover = riding(self.rover.pos);
+        let bot = self.bot.as_ref().is_some_and(|b| riding(b.rover.pos));
+        let items: Vec<bool> = self.items.iter().map(|it| !it.carried && riding(it.pos)).collect();
+        let people: Vec<bool> = self.people.iter().map(|p| p.outdoors() && riding(p.pos)).collect();
+        let before = self.ferry;
+        self.ferry = Ferry::at(self.minute_of_day());
+        // What the pilot would want to know, if the rover is aboard.
+        if rover && !self.riding {
+            self.events.push(Event::Boarded);
+        }
+        self.riding = rover;
+        if rover && before.berth.is_some() && self.ferry.berth.is_none() {
+            self.events.push(Event::Sailed(self.ferry.eastbound));
+        }
+        if let (true, Some(east)) = (rover, self.ferry.berth)
+            && before.ramps[east as usize] > 0.0
+            && self.ferry.ramps[east as usize] == 0.0
+        {
+            self.events.push(Event::Landed(east));
+        }
+        let facing = if self.ferry.eastbound { 0.0 } else { std::f32::consts::PI };
+        for p in &mut self.people {
+            if let Some((_, face)) = &mut p.station {
+                *face = facing;
+            }
+        }
+        let by = self.ferry.moor(deck);
+        if by == Vec2::ZERO {
+            return;
+        }
+        let by = Vec3::new(by.x, 0.0, by.y);
+        if rover {
+            self.rover.pos += by;
+        }
+        if let Some(b) = self.bot.as_mut().filter(|_| bot) {
+            b.rover.pos += by;
+        }
+        for (it, on) in self.items.iter_mut().zip(items) {
+            if on {
+                it.pos += by;
+            }
+        }
+        for (p, on) in self.people.iter_mut().zip(people) {
+            if on {
+                p.pos += by;
+            }
+            p.man_station(&world);
+        }
+    }
+
+    pub(super) fn drive_arm(&mut self, input: &Controls) {
+        let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
+        self.arm.drive(&self.world, &self.rover, input, load, STEP);
+    }
+
+    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load) {
+        match &mut self.bot {
+            Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
+            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
+        }
+        match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
+            Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
+            Some(ClawEvent::Took(_)) | None => {}
+        }
+        let sun = sun_height(self.minute_of_day());
+        let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
+        let (air, bot_air) = (air(&self.sky), air(&self.bot_sky));
+        let (minute, day) = (self.minute_of_day(), self.day());
+        // The other cooler: solid to this one, and getting on with its day.
+        let mut met = 0.0;
+        if let Some(bot) = &mut self.bot {
+            met = bot::collide(&mut self.rover, &mut bot.rover);
+            if met > 1.2 {
+                bot.wince = 1.0;
+            }
+            let controls = bot.think(&self.world, minute, day, round, &self.rover, STEP);
+            bot.rover.step(&self.world, &controls, STEP, bot_air);
+            if !bot.rover.pos.is_finite() || !bot.rover.vel.is_finite() {
+                *bot = Bot::parked(&self.world);
+            }
+        }
+        self.rover.step(&self.world, input, STEP, air);
+        if met > self.rover.knock
+            && let Some(bot) = &self.bot
+        {
+            // The other cooler's corner, wherever it came in from.
+            self.rover.knock_at = Some(self.rover.rot.inverse() * (bot.rover.pos - self.rover.pos));
+        }
+        self.rover.knock = self.rover.knock.max(met);
+        self.strike();
+        self.wear.step(&self.rover, self.sky.rain, self.sky.wet, STEP);
+        cargo::integrate(&mut self.items, STEP);
+    }
+
+    pub(super) fn track_tip(&mut self) {
+        self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+        let over = self.over > 1.0;
+        if over && !self.was_over {
+            self.ledger.write(self.clock, self.rover.pos.xz(), Deed::Tipped);
+        }
+        self.was_over = over;
+    }
+
+    pub(super) fn recover_lost_items(&mut self) {
+        for i in 0..self.items.len() {
+            let it = &mut self.items[i];
+            if it.carried {
+                continue;
+            }
+            let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
+            let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
+            it.sunk = if deep { it.sunk + STEP } else { 0.0 };
+            // Somebody with a boat hook brings it back, eventually.
+            if lost || it.sunk > 8.0 {
+                it.send_home();
+                if self.arm.held.is_some_and(|h| h.item == i) {
+                    self.arm.open();
+                }
+                self.events.push(Event::FishedOut(i));
+            }
+        }
+    }
+
+    pub(super) fn record_damage(&mut self, was_flooded: bool) {
+        let r = &self.rover;
+        self.knock_quiet -= STEP;
+        if r.knock > 1.8 && self.knock_quiet <= 0.0 {
+            self.events.push(Event::Knock(r.knock));
+            self.knock_quiet = 0.4;
+            self.face.wince = 0.8;
+            if let Some(at) = r.knock_at
+                && self.wear.knock(&r.spec, at, r.knock, self.clock, r.pos.xz())
+            {
+                self.events.push(Event::Scuffed);
+            }
+        }
+        if r.flooded && !was_flooded {
+            self.events.push(Event::Flooded);
+        }
+    }
+}

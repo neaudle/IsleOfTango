@@ -173,3 +173,14 @@ fn every_subject_has_something_to_say() {
         }
     }
 }
+
+#[test]
+fn dismissing_a_notification_does_not_hide_the_next_recovery_from_history() {
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    game.recover();
+    game.events.clear();
+    game.recover();
+    let save = game.save();
+    game.load(&save).unwrap();
+    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Recovered)), 2);
+}

@@ -1,0 +1,135 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::{Event, Game};
+use crate::cargo::ItemKind;
+use crate::island;
+use crate::people::{self, Answer, Shown};
+use crate::rover::STEP;
+use crate::wear::{self, Gift};
+use glam::Vec3;
+
+impl Game {
+    pub(super) fn step_community(&mut self, minute: f32) {
+        let encounters = self.events.len();
+        self.step_residents();
+        self.receive_replies(encounters);
+        self.step_flock(minute);
+        self.react(encounters);
+    }
+
+    fn step_residents(&mut self) {
+        self.face.step(STEP);
+        let shown = if let Some(sign) = self.face.showing() {
+            let item = self.in_question();
+            // Everybody knows where the jetty's battery goes.
+            let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
+                let c = island::JETTY_CRADLE;
+                Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
+            });
+            // And whose dinner tin it is, and where that person is just now.
+            let whose = item.and_then(|i| self.tin_for(i));
+            // And which wall is waiting on boards: the village talks.
+            let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
+            let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
+            let whose = whose.or(hole.and_then(|h| h.keeper));
+            let belongs = belongs.or(whose.map(|w| {
+                let p = &self.people[w];
+                let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
+                at + Vec3::Y * p.build.height * 0.6
+            }));
+            Some(Shown { found: &self.found, heard: &self.heard, sign, serial: self.face.serial, item, belongs, whose })
+        } else { None };
+        if let (Some(s), Some(bot)) = (shown, &mut self.bot)
+            && bot.read(&self.rover, s.sign, s.serial)
+        {
+            self.events.push(Event::BotAnswered);
+        }
+        let around = people::Around {
+            bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
+            bot: self.bot.as_mut().map(|b| &mut b.rover),
+            chores: &self.chores,
+            tasks: &self.tasks,
+            sore: &self.sore,
+            owed: &self.owed,
+            shown,
+            world: &self.world,
+            rover: &mut self.rover,
+            arm: &mut self.arm,
+            items: &mut self.items,
+            clock: self.clock,
+            over: self.over,
+        };
+        people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
+        self.work_walls(STEP);
+    }
+
+    fn receive_replies(&mut self, start: usize) {
+        let mut given = false;
+        for event in &self.events[start..] {
+            match *event {
+                Event::Answered(_, Answer::Directions(j)) => self.heard[j] = true,
+                Event::Gifted(who) => {
+                    if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
+                        self.wear.gifts.push(Gift { what, t: self.clock });
+                    }
+                    given = true;
+                }
+                _ => {}
+            }
+        }
+        if given {
+            self.owe();
+        }
+    }
+
+    fn step_flock(&mut self, minute: f32) {
+        let start = self.events.len();
+        if let Some(flock) = &mut self.flock {
+            let hit = match &mut self.bot {
+                Some(bot) => flock.step(&self.world, &mut [&mut self.rover, &mut bot.rover], &self.people, minute, STEP, &mut self.events),
+                None => flock.step(&self.world, &mut [&mut self.rover], &self.people, minute, STEP, &mut self.events),
+            };
+            if hit {
+                self.face.wince = 1.2;
+            }
+            // Sorrel sees one of hers brought back.
+            if self.events[start..].iter().any(|e| matches!(e, Event::Herded(_)))
+                && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
+            {
+                p.wave = 2.5;
+            }
+        }
+    }
+
+    fn react(&mut self, start: usize) {
+        // Its eyes show what just happened to it.
+        if self.events[start..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered | Event::Herded(_) | Event::Followed | Event::Gifted(_))) {
+            self.face.glad = 2.5;
+        }
+        if let Some(bot) = &mut self.bot
+            && self.events[start..].iter().any(|e| matches!(e, Event::Loaded(..) | Event::SetUp(_)))
+        {
+            bot.glad = 2.5;
+        }
+        if self.events[start..].iter().any(|e| matches!(e, Event::Bumped(_) | Event::Answered(_, Answer::Blame))) {
+            self.face.wince = 1.2;
+        }
+    }
+
+    pub(super) fn check_chores(&mut self) {
+        if let Some(bot) = self.bot.as_mut().filter(|b| !b.met && b.rover.pos.distance(self.rover.pos) < 9.0) {
+            bot.met = true;
+            self.events.push(Event::MetBot);
+        }
+        self.turn_tins();
+        self.mind_walls();
+        self.owe();
+    }
+
+    /// Work out who has a keepsake for the rover that it does not wear yet.
+    pub(super) fn owe(&mut self) {
+        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && self.wear.owed(k.who(), &self.errands, &self.ledger).is_some()).map(|k| (k.who(), k)).collect();
+    }
+}
