@@ -32,6 +32,7 @@ Add `--offline` on machines that build from vendored crates.
 | Backspace (hold) | call for recovery to the last safe ground (costs half an island hour) |
 | V | chase camera / mounted camera |
 | J | cycle mounted camera damping |
+| K | wipe the mounted camera |
 | C | free camera |
 | Alt (hold) + mouse, wheel | look around the rover, zoom |
 | M | map; click to drop or lift a pin |
@@ -44,6 +45,10 @@ and move the mouse to look to either side or up at a neighbor. Scroll while
 holding Alt to zoom in. Release Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
+
+Spinning the front tyres in mud or snow throws spray onto the nose camera,
+even while driving in chase view. Press K in mounted view for one sweep
+out and back. The wiper needs battery power. The chase view stays clear.
 
 Headlights and red tail lamps come on at dusk and draw 12 W. Press H to
 override them until the next dawn or dusk. White reversing lights draw
@@ -260,7 +265,7 @@ towards that spot; `assist` toggles the close view and `point X Y` moves
 its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
 `glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
-`glance off` releases Alt and `damping` cycles the mount setting; `pause`, `resume`, `save`.
+`glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
 The report lists `signposted` places (named by a signpost, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island

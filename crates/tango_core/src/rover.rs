@@ -232,6 +232,7 @@ impl Tyres {
 pub struct Rover {
     braking: bool,
     pub tyres: Tyres,
+    pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
     pub spec: RoverSpec,
     /// Centre of mass.
@@ -266,6 +267,8 @@ pub struct Rover {
 pub struct RoverSave {
     #[serde(default)]
     pub tyres: Tyres,
+    #[serde(default)]
+    pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
     pub pos: [f32; 3],
     pub rot: [f32; 4],
@@ -284,6 +287,7 @@ impl Rover {
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
             tyres: Tyres::default(),
+            glass: Default::default(),
             head_override: None,
             battery_wh: spec.battery_wh,
             spec,
@@ -354,6 +358,7 @@ impl Rover {
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
             tyres: self.tyres,
+            glass: self.glass.clone(),
             head_override: self.head_override,
             battery_wh: self.battery_wh,
             odometer: self.odometer,
@@ -368,6 +373,7 @@ impl Rover {
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
         self.tyres = s.tyres;
+        self.glass = s.glass.clone();
         self.head_override = s.head_override;
         self.tyres.kpa = self.tyres.kpa.clamp(Tyres::SOFT, Tyres::ROAD);
         self.battery_wh = s.battery_wh;
@@ -541,6 +547,7 @@ impl Rover {
             self.wheels[i] = w;
         }
 
+        power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt);
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.
         let retardation = -hub_torque * speed.signum() / (spec.wheel_radius * spec.mass);

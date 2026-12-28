@@ -344,3 +344,32 @@ fn brake_lights_distinguish_braking_from_parking() {
     run(&mut game, stop, 4.0);
     assert!(!game.rover.brake_lights());
 }
+
+#[test]
+fn wheelspin_marks_the_camera_until_the_blade_passes() {
+    for surface in [Surface::Asphalt, Surface::Mud, Surface::Snow] {
+        let mut g = bench(surface, 0.0, 0.0);
+        run(&mut g, IDLE, 1.0);
+        assert!(g.rover.glass.spots.is_empty());
+        run(&mut g, GO, 4.0);
+        run(&mut g, IDLE, 5.0);
+        let count = g.rover.glass.spots.len();
+        if surface == Surface::Asphalt {
+            assert_eq!(count, 0);
+            continue;
+        }
+        assert!(count > 2, "{surface:?}: {count}");
+        g.rover.glass.wipe();
+        run(&mut g, IDLE, 0.20);
+        let left = g.rover.glass.spots.len();
+        assert!(left > 0 && left < count);
+        let save = g.save();
+        run(&mut g, IDLE, 1.0);
+        assert!(g.rover.glass.spots.is_empty());
+        g.load(&save).unwrap();
+        assert_eq!(g.rover.glass.spots.len(), left);
+        run(&mut g, IDLE, 0.7);
+        assert!(g.rover.glass.angle().is_none());
+        assert!(g.rover.glass.spots.is_empty());
+    }
+}

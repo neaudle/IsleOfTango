@@ -12,6 +12,7 @@ pub mod face;
 pub mod ferry;
 pub mod flock;
 pub mod game;
+pub mod glass;
 pub mod island;
 pub mod noise;
 pub mod people;

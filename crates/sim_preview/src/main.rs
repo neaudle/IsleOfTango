@@ -58,6 +58,7 @@ The arm:
 Looking:
   V                      chase camera / mounted camera
   J                      mounted damping: soft / steady / rigid
+  K                      wipe the mounted camera
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
   Alt (hold) + mouse     look around the rover; mouse wheel zooms
@@ -452,6 +453,9 @@ fn hands(
     let free = play.cam == CamMode::Free;
     let looking = if free { mouse.pressed(MouseButton::Right) || working } else { keys.pressed(KeyCode::AltLeft) || keys.pressed(KeyCode::AltRight) };
     let mounted = play.cam == CamMode::Mount && play.assist.is_none();
+    if mounted && working && keys.just_pressed(KeyCode::KeyK) {
+        play.game.rover.glass.wipe();
+    }
     if mounted && working && keys.just_pressed(KeyCode::KeyJ) {
         play.cycle_mount();
     }

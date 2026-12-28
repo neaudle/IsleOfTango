@@ -375,8 +375,12 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.recover();
             Ok(("Called for recovery.".into(), 1.0))
         }
-        Some("glance" | "damping") => {
+        Some("glance" | "damping" | "wipe") => {
             if play.cam != CamMode::Mount || play.assist.is_some() { return Err("use cam mount first".into()); }
+            if words[0].eq_ignore_ascii_case("wipe") {
+                play.game.rover.glass.wipe();
+                return Ok(("Wiper started.".into(), 0.2));
+            }
             if words[0].eq_ignore_ascii_case("damping") {
                 play.cycle_mount();
             } else if words.get(1) == Some(&"off") {

@@ -726,9 +726,11 @@ impl Game {
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         let tyres = self.rover.tyres;
+        let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.tyres = tyres;
+        self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = if battery.is_finite() { battery } else { 0.0 };
         self.rover.odometer = odometer;
@@ -741,9 +743,11 @@ impl Game {
         self.arm.open();
         let battery = self.rover.battery_wh;
         let tyres = self.rover.tyres;
+        let glass = std::mem::take(&mut self.rover.glass);
         let head_override = self.rover.head_override;
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
         self.rover.tyres = tyres;
+        self.rover.glass = glass;
         self.rover.head_override = head_override;
         self.rover.battery_wh = battery;
         self.safe = (at, heading);
