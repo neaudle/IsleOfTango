@@ -617,7 +617,7 @@ impl Stories {
                 (Scene::Courting, false, true)
             }
             ("fishing", "landed a big one")
-            | ("kitchen", "praised the pot" | "gave up a bowl" | "offered a bowl")
+            | ("kitchen", "praised the pot")
             | ("welcome", "supper") => {
                 self.scenes.insert(e.id, vec![e.clone()]);
                 return;
@@ -914,20 +914,6 @@ impl Stories {
                 9,
                 format!("{a} could not say enough about {b}'s cooking"),
                 tell(2),
-            ),
-            ("kitchen", "gave up a bowl") => (
-                "The last helping",
-                2,
-                1,
-                format!("{a} let {b} have the last helping"),
-                tell(3),
-            ),
-            ("kitchen", "offered a bowl") => (
-                "The last helping",
-                1,
-                2,
-                format!("{b} would not take the last helping from {a}"),
-                tell(3),
             ),
             ("kitchen", _) => {
                 let remark = chain.last()?;

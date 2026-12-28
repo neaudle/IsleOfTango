@@ -103,10 +103,6 @@ pub struct Pot {
     /// Bowls carried away from the table to someone: who took it, and for whom.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<(Id, Id)>,
-    /// The last bowl offered across the table (`last_bowl.rs`): who offered
-    /// it, to whom, and what they said to it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub given: Vec<(Id, Id, crate::last_bowl::Answer)>,
     /// How the minding went (`stove.rs`): the seasoning, then the simmer,
     /// 0 to 3 each. Empty for a pot nobody stood over.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -167,11 +163,6 @@ pub struct Kitchens {
     pub runs: VecDeque<crate::carried::Run>,
     #[serde(default)]
     pub(crate) next_run: u32,
-    /// Last bowls offered to someone else at the table, oldest first.
-    #[serde(default)]
-    pub offers: VecDeque<crate::last_bowl::Offer>,
-    #[serde(default)]
-    pub(crate) next_offer: u32,
     /// What each cook has made of the pots they stood over (`stove.rs`).
     #[serde(default)]
     pub(crate) cooks: BTreeMap<Id, crate::stove::CookLog>,
@@ -431,20 +422,6 @@ impl Pot {
         lines.extend(self.table_report(d, now));
         if now < self.ready {
             return lines;
-        }
-        for &(giver, to, answer) in self.given.iter().take(2) {
-            let (giver, to) = (&d.people[giver].name, &d.people[to].name);
-            lines.push(match answer {
-                crate::last_bowl::Answer::Took => {
-                    format!("{giver} gave up a {unit} of it so that {to} could have one.")
-                }
-                crate::last_bowl::Answer::Declined => {
-                    format!("{giver} offered {to} their {unit}. {} would not take it.", first(to))
-                }
-                crate::last_bowl::Answer::Halved => {
-                    format!("{giver} and {to} split a {unit} between them.")
-                }
-            });
         }
         for &(carrier, to) in self.carried.iter().take(3) {
             lines.push(format!(
@@ -775,7 +752,6 @@ impl Sim {
             cleared: 0,
             how,
             carried: vec![],
-            given: vec![],
             marks: vec![],
             stretch: None,
             taste: crate::stove::Taste::Plain,
@@ -833,12 +809,8 @@ impl Sim {
     /// A favourite is taken when it is on the table; otherwise the oldest pot.
     pub(super) fn ladle(&mut self, i: Id, counter: Id) -> Option<(Id, Option<u64>)> {
         let now = self.s.clock.now;
-        // A bowl someone gave up for this diner comes first.
-        if let Some(served) = self.claim_last_bowl(i, counter) {
-            return Some(served);
-        }
         let favorite = self.favorite_meal(i);
-        let ready = |p: &&Pot| p.ready <= now && self.bowl_free_for(p, i);
+        let ready = |p: &&Pot| p.ready <= now && p.left > 0;
         let serial = self
             .s
             .kitchen
@@ -853,10 +825,6 @@ impl Sim {
             self.s.kitchen.tally_mut(counter).shelf[0] += 1;
             return Some((dish, None));
         };
-        // The diner may look at who is still waiting and give this one up.
-        if let Some(instead) = self.offer_last_bowl(i, counter, serial) {
-            return Some(instead);
-        }
         self.s.kitchen.tally_mut(counter).bowls[0] += 1;
         let pot = self.take_bowl(i, serial)?;
         self.edit(i).bowl = Some(Bowl {
@@ -1135,10 +1103,6 @@ impl Sim {
         let d = &self.s.data;
         let recent = |at: Minute| now.saturating_sub(at) < 1440;
         let mut lines = vec![];
-        // A bowl given up across the table, or one given up for them.
-        for (text, other, _) in self.last_bowl_lines(who) {
-            lines.push((text, Some(other)));
-        }
         // A bowl on its way to someone, or one that was brought.
         if let Some(c) = self.get(who).carrying {
             let to = &d.people[c.to].name;

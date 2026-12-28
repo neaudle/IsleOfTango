@@ -451,9 +451,6 @@ pub(super) fn place_kitchen(ui: &mut egui::Ui, feed: &Feed, room: usize) {
     }
     ui.strong("On the table");
     for (_, table) in tables {
-        if let Some(shortage) = &table.shortage {
-            ui.colored_label(GOLD, shortage);
-        }
         for pot in &table.pots {
             let dish = sim_core::kitchen::dish_name(d, pot.dish);
             let status = if pot.done.is_some() {

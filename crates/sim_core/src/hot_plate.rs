@@ -106,7 +106,7 @@ impl Sim {
             .filter(|p| {
                 p.done.is_none()
                     && p.ready <= now
-                    && self.bowl_free_for(p, Id::MAX)
+                    && p.left > 0
                     && self.s.stock[p.counter] > 0
             })
             .map(|p| OpenPot {
@@ -164,7 +164,7 @@ impl Sim {
             .s
             .kitchen
             .pot(pot)
-            .is_some_and(|p| p.done.is_none() && p.ready <= self.s.clock.now && self.bowl_free_for(p, Id::MAX));
+            .is_some_and(|p| p.done.is_none() && p.ready <= self.s.clock.now && p.left > 0);
         if !free {
             return false;
         }
