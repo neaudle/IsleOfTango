@@ -222,7 +222,6 @@ impl Rover {
     }
 
     /// The place whose shoe the nose is on.
-    #[cfg(test)]
     pub(super) fn lead_on(&self) -> Option<usize> {
         self.lead.on
     }
@@ -470,6 +469,9 @@ fn the_shoe_takes_a_gentle_square_nose_and_throws_off_a_hard_one() {
     assert!(bot.velocity().length() < 0.01);
     let nose = bot.pos + bot.heading() * NOSE;
     assert!((nose - s.shoe()).with_y(0.).length() < 0.05, "it stops at the shoe, not in the post");
+
+    let text = plate::shown(&bot, &feed);
+    assert!(text.contains("Full") && text.contains("Back off") && !text.contains("Salt for"), "{text}");
 
     // Backing off lets go.
     bot.set_velocity(s.out * 1.);

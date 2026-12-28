@@ -660,8 +660,11 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
     let frame = egui::Frame::new()
         .fill(crate::theme::NIGHT.gamma_multiply(0.9))
         .inner_margin(egui::Margin::symmetric(12, 7));
+    let charging = r.charge_view(feed);
     egui::TopBottomPanel::bottom("rover").frame(frame).show_separator_line(false).show(ctx, |ui| {
-        r.pace_row(ui, feed);
+        if !charging {
+            r.pace_row(ui, feed);
+        }
         r.gear_rows(ui, feed);
         r.plate_rows(ui, feed);
         r.knock_rows(ui, feed);
@@ -669,10 +672,24 @@ pub fn hud(ctx: &egui::Context, feed: &Feed, r: &Rover, project: impl Fn(Vec3) -
             r.calls.reminder(ui, feed, r.stop);
             r.signal_hint(ui, feed);
         }
-        r.strip(ui, feed);
+        if charging {
+            r.charge_strip(ui, feed);
+        } else {
+            r.strip(ui, feed);
+        }
     });
     r.thanks_float(ctx, feed, &project);
-    r.guide(ctx, feed, project);
+    if charging {
+        let area = ctx.available_rect().shrink(10.);
+        if r.overview {
+            r.chart(&ctx.layer_painter(egui::LayerId::background()), feed, area);
+        }
+        if r.gear.shop {
+            r.board(ctx, feed, egui::pos2(area.right() - 278., area.top()), area.height());
+        }
+    } else {
+        r.guide(ctx, feed, project);
+    }
     r.report(ctx, feed);
 }
 

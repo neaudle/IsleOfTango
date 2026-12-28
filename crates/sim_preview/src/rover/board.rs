@@ -248,7 +248,9 @@ impl Rover {
                 let _ = feed.input.try_send(Cmd::RoverWash);
             }
             Pick::Plug => {
-                let _ = feed.input.try_send(Cmd::RoverPlug(!f.rover_kit.plugged));
+                if feed.input.try_send(Cmd::RoverPlug(!f.rover_kit.plugged)).is_ok() && !f.rover_kit.plugged {
+                    self.gear.shop = false;
+                }
             }
             Pick::Shop(open) => self.gear.shop = open && self.at_bay(),
             _ => {}
@@ -353,7 +355,13 @@ impl Rover {
                     }
                 }
                 if bay {
-                    let text = if self.gear.shop { "P  Back to the jobs" } else { "P  Parts and charging" };
+                    let text = if !self.gear.shop {
+                        "P  Parts and charging"
+                    } else if self.charge_view(feed) {
+                        "P  Close parts"
+                    } else {
+                        "P  Back to the jobs"
+                    };
                     let button = egui::Button::new(egui::RichText::new(text).size(14.).color(LAMP)).fill(PANEL);
                     if ui.add(button).clicked() {
                         clicked = Some(Pick::Shop(!self.gear.shop));
@@ -467,7 +475,26 @@ fn board() {
     assert!(rover.gear_status(&feed).contains("Cell 85%"), "{}", rover.gear_status(&feed));
     press(&mut rover, &feed, Some(KeyC));
     wait(&mut feed, &|f| f.view.rover_kit.plugged);
-    assert!(plate::shown(&rover, &feed).contains("On the depot lead"));
+    let text = plate::shown(&rover, &feed);
+    assert!(text.contains("Depot") && text.contains("85%") && text.contains("Unplug"), "{text}");
+    for hidden in ["Salt for", "Rewound motor", "Brake", "Time is passing", "M  All stops"] {
+        assert!(!text.contains(hidden), "{text}");
+    }
+    press(&mut rover, &feed, Some([Digit1, Digit2][other]));
+    assert_eq!(rover.stop, 1 - other, "hidden jobs must not redirect the rover");
+    press(&mut rover, &feed, Some(KeyM));
+    let map = plate::shown(&rover, &feed);
+    assert!(map.contains("M  Close") && map.contains("Unplug"), "{map}");
+    press(&mut rover, &feed, Some(KeyM));
+    press(&mut rover, &feed, Some(KeyH));
+    assert!(plate::shown(&rover, &feed).contains("Salt for"));
+    press(&mut rover, &feed, Some(KeyH));
+    press(&mut rover, &feed, Some(KeyP));
+    assert!(plate::shown(&rover, &feed).contains("Rewound motor"));
+    press(&mut rover, &feed, Some(KeyC));
+    wait(&mut feed, &|f| !f.view.rover_kit.plugged);
+    let text = plate::shown(&rover, &feed);
+    assert!(text.contains("M  All stops") && !text.contains("Unplug"), "{text}");
     // Driving off leaves the board for the jobs again.
     rover.pos += Vec3::X * 30.;
     press(&mut rover, &feed, None);

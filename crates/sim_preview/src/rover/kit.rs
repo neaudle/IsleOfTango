@@ -120,7 +120,11 @@ impl Rover {
         if bay && keys.just_pressed(KeyCode::KeyC) {
             pick = Some(board::Pick::Plug);
         }
-        let rows = self.rows(feed);
+        let rows = if self.charge_view(feed) && !self.gear.shop {
+            Vec::new()
+        } else {
+            self.rows(feed)
+        };
         for (i, key) in DIGITS.into_iter().enumerate() {
             if keys.just_pressed(key)
                 && let Some(row) = rows.get(i).filter(|r| r.enabled)

@@ -115,6 +115,54 @@ impl Rover {
         keys
     }
 
+    pub(super) fn charge_view(&self, feed: &Feed) -> bool {
+        let kit = &feed.view.rover_kit;
+        !self.console.help
+            && self.velocity().length() < 0.5
+            && (kit.plugged || (self.lead_on().is_some() && kit.charge >= kit.cell()))
+    }
+
+    pub(super) fn charge_strip(&self, ui: &mut egui::Ui, feed: &Feed) {
+        let kit = &feed.view.rover_kit;
+        let post = self.lead_on().or(kit.lead);
+        let source = match post {
+            None => "Depot",
+            Some(place) if feed.view.rover_leads.iter().any(|l| l.place == place && l.open) => "Big socket",
+            Some(_) => "Kettle socket · slow",
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(source).color(BRIGHT));
+            let fraction = kit.charge as f32 / kit.cell() as f32;
+            let (dial, response) = ui.allocate_exact_size(vec2(42., 42.), Sense::hover());
+            crate::console::gauge(ui, egui::Id::new("rover cell"), dial, fraction, Some((0., 0.2)), 0., 5, "cell");
+            response.on_hover_text(self.gear_status(feed));
+            let state = if kit.charge >= kit.cell() {
+                "Full".to_owned()
+            } else {
+                format!("Charging {}%", kit.charge * 100 / kit.cell())
+            };
+            ui.label(egui::RichText::new(format!("{state} · {} m", kit.range())).size(16.).color(LAMP));
+            if feed.view.speed == 0 {
+                ui.colored_label(TROUBLE, "Paused");
+            } else if self.passing(feed) {
+                ui.colored_label(FADED, format!("{}×", feed.view.speed));
+            }
+            ui.add_space(8.);
+            if post.is_some() {
+                cap(ui, "S", "Back off", true);
+            } else if self.at_bay() {
+                if ui.button("C  Unplug").clicked()
+                    && let Ok(mut slot) = self.gear.picked.lock()
+                {
+                    *slot = Some(board::Pick::Plug);
+                }
+                cap(ui, "P", if self.gear.shop { "Close" } else { "Parts" }, false);
+            }
+            cap(ui, "M", "Map", false);
+            cap(ui, "H", "Jobs & keys", false);
+        });
+    }
+
     /// The strip: gauges, then the keys that would do something now. H
     /// turns it over to every key there is.
     pub(super) fn strip(&self, ui: &mut egui::Ui, feed: &Feed) {
