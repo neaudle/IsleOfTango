@@ -3,15 +3,9 @@
 //! A kind is authored (`content/things/kinds/`): how long it lasts, what it is
 //! (traits), what it can do (abilities) and how it goes wrong (faults). A thing
 //! is one example of a kind, with its own name, wear, defects and whereabouts,
-//! placed by `content/things/placed/`. Each is an entity in an ECS world owned
-//! by the `Sim`; its parts are components, so a new part (an owner, a load, a
-//! name given by a crew) is a new component and nothing else changes.
-//!
-//! Boats are the first things. Everything the world knows of one comes from
-//! these components and the kind: the speed it makes with a leaking seam, the
-//! wind it will go out in, who is aboard.
+//! placed by `content/things/placed/`. Live records use the same fields
+//! as saves. Serial order breaks ties when several things could be used.
 use super::*;
-use bevy_ecs::prelude::*;
 
 /// A way a kind of thing goes wrong.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -129,7 +123,7 @@ pub struct FieldTrip {
     pub cut: u32,
 }
 
-/// The save form of a thing: its components, plainly.
+/// One individually tracked object, in play and in saves.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThingRecord {
     pub serial: u32,
@@ -157,45 +151,19 @@ pub struct ThingRecord {
     pub garment_mended: bool,
 }
 
-#[derive(Component, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Serial(pub(super) u32);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Of(pub(super) Id);
-#[derive(Component, Clone)]
-pub(super) struct Called(pub(super) String);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Durability(pub(super) i32);
-#[derive(Component)]
-pub(super) struct GarmentMended;
-#[derive(Component, Clone)]
-pub(super) struct Defects(pub(super) Vec<(usize, Minute)>);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Whereabouts(pub(super) Place);
-#[derive(Component, Clone, Copy)]
-pub(super) struct User(pub(super) Option<Id>);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Instance(pub(super) Option<Id>);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Owned(pub(super) Owner);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Lent(pub(super) Option<Loan>);
-#[derive(Component, Clone, Copy)]
-pub(super) struct Handled(pub(super) Option<Id>);
-
-/// The ECS world of things and the index that orders it.
+/// Keep all writes here so location, ownership and save tracking stay in sync.
 #[derive(Default)]
 pub(super) struct Things {
-    pub(super) world: World,
-    pub(super) index: BTreeMap<u32, Entity>,
-    // Derived from Whereabouts. Keep serial order for deterministic choices.
+    index: BTreeMap<u32, ThingRecord>,
+    // Derived from place. Keep serial order for deterministic choices.
     by_place: BTreeMap<Place, BTreeSet<u32>>,
-    // Derived from Lent: the few things signed out for a trip to a far site.
+    // Derived from loan: the few things signed out for a trip to a far site.
     trips: BTreeSet<u32>,
     // What the saved records have not caught up with: the things changed
     // since they were last written out, and whether any came or went.
     changed: BTreeSet<u32>,
     reshaped: bool,
-    // Derived from Owned: what each workplace owns.
+    // Derived from owner: what each workplace owns.
     workplace: BTreeMap<Id, BTreeSet<u32>>,
     /// The next serial to hand out. Serials are never reused.
     pub(super) next: u32,
@@ -211,26 +179,7 @@ impl Things {
         t
     }
     pub(super) fn insert(&mut self, r: &ThingRecord) {
-        let e = self
-            .world
-            .spawn((
-                Serial(r.serial),
-                Of(r.kind),
-                Called(r.name.clone()),
-                Durability(r.left),
-                Defects(r.defects.clone()),
-                Whereabouts(r.place),
-                User(r.user),
-                Instance(r.item),
-                Owned(r.owner),
-                Lent(r.loan),
-                Handled(r.handler),
-            ))
-            .id();
-        if r.garment_mended {
-            self.world.entity_mut(e).insert(GarmentMended);
-        }
-        self.index.insert(r.serial, e);
+        self.index.insert(r.serial, r.clone());
         self.reshaped = true;
         self.by_place.entry(r.place).or_default().insert(r.serial);
         if r.loan.is_some_and(|l| l.trip.is_some()) {
@@ -248,17 +197,15 @@ impl Things {
         r.serial
     }
     pub(super) fn remove(&mut self, serial: u32) {
-        if let Some(e) = self.index.remove(&serial) {
+        if let Some(record) = self.index.remove(&serial) {
             self.reshaped = true;
-            let place = self.world.get::<Whereabouts>(e).unwrap().0;
-            self.remove_from_place(serial, place);
+            self.remove_from_place(serial, record.place);
             self.trips.remove(&serial);
-            if let Some(Owner::Workplace(room)) = self.world.get::<Owned>(e).map(|o| o.0)
+            if let Owner::Workplace(room) = record.owner
                 && let Some(owned) = self.workplace.get_mut(&room)
             {
                 owned.remove(&serial);
             }
-            self.world.despawn(e);
         }
     }
     fn remove_from_place(&mut self, serial: u32, place: Place) {
@@ -275,7 +222,7 @@ impl Things {
         } else {
             self.trips.remove(&serial);
         }
-        self.set::<Lent>(serial, |l| l.0 = loan);
+        self.edit(serial).loan = loan;
     }
     fn disown(&mut self, serial: u32) {
         if let Some(Owner::Workplace(room)) = self.owner(serial)
@@ -289,7 +236,7 @@ impl Things {
         if let Owner::Workplace(room) = owner {
             self.workplace.entry(room).or_default().insert(serial);
         }
-        self.set::<Owned>(serial, |o| o.0 = owner);
+        self.edit(serial).owner = owner;
     }
     /// What a workplace owns, wherever it is, in serial order.
     pub(super) fn owned_by_workplace(&self, room: Id) -> impl Iterator<Item = u32> + '_ {
@@ -314,16 +261,16 @@ impl Things {
     }
     /// Where a thing is and whose it is, without copying its whole record.
     pub(super) fn place(&self, serial: u32) -> Option<Place> {
-        Some(self.world.get::<Whereabouts>(*self.index.get(&serial)?)?.0)
+        Some(self.record(serial)?.place)
     }
     pub(super) fn owner(&self, serial: u32) -> Option<Owner> {
-        Some(self.world.get::<Owned>(*self.index.get(&serial)?)?.0)
+        Some(self.record(serial)?.owner)
     }
     pub(super) fn handler(&self, serial: u32) -> Option<Id> {
-        self.world.get::<Handled>(*self.index.get(&serial)?)?.0
+        self.record(serial)?.handler
     }
     pub(super) fn loan(&self, serial: u32) -> Option<Loan> {
-        self.world.get::<Lent>(*self.index.get(&serial)?)?.0
+        self.record(serial)?.loan
     }
 
     pub(super) fn at(&self, place: Place) -> impl Iterator<Item = u32> + '_ {
@@ -331,60 +278,49 @@ impl Things {
     }
 
     pub(super) fn move_to(&mut self, serial: u32, place: Place) {
-        let old = self
-            .world
-            .get::<Whereabouts>(self.index[&serial])
-            .unwrap()
-            .0;
+        let old = self.index[&serial].place;
         if old != place {
             self.remove_from_place(serial, old);
             self.by_place.entry(place).or_default().insert(serial);
-            self.set::<Whereabouts>(serial, |w| w.0 = place);
+            self.edit(serial).place = place;
         }
     }
 
     pub(super) fn records(&self) -> Vec<ThingRecord> {
-        self.index.keys().filter_map(|&s| self.record(s)).collect()
+        self.index.values().cloned().collect()
     }
-    pub(super) fn record(&self, serial: u32) -> Option<ThingRecord> {
-        let e = *self.index.get(&serial)?;
-        let w = &self.world;
-        Some(ThingRecord {
-            serial,
-            kind: w.get::<Of>(e)?.0,
-            name: w.get::<Called>(e)?.0.clone(),
-            left: w.get::<Durability>(e)?.0,
-            defects: w.get::<Defects>(e)?.0.clone(),
-            place: w.get::<Whereabouts>(e)?.0,
-            user: w.get::<User>(e)?.0,
-            item: w.get::<Instance>(e)?.0,
-            owner: w.get::<Owned>(e)?.0,
-            loan: w.get::<Lent>(e)?.0,
-            handler: w.get::<Handled>(e)?.0,
-            garment_mended: w.get::<GarmentMended>(e).is_some(),
-        })
+    pub(super) fn record(&self, serial: u32) -> Option<&ThingRecord> {
+        self.index.get(&serial)
+    }
+    fn edit(&mut self, serial: u32) -> &mut ThingRecord {
+        self.changed.insert(serial);
+        self.index.get_mut(&serial).expect("live thing")
     }
     pub(super) fn mark_garment_mended(&mut self, serial: u32) {
-        self.changed.insert(serial);
-        self.world
-            .entity_mut(self.index[&serial])
-            .insert(GarmentMended);
+        self.edit(serial).garment_mended = true;
     }
-
+    pub(super) fn set_handler(&mut self, serial: u32, handler: Option<Id>) {
+        self.edit(serial).handler = handler;
+    }
+    pub(super) fn set_item(&mut self, serial: u32, item: Id, name: String) {
+        let record = self.edit(serial);
+        record.item = Some(item);
+        record.name = name;
+    }
+    pub(super) fn set_durability(&mut self, serial: u32, left: i32) {
+        self.edit(serial).left = left;
+    }
+    pub(super) fn defects_mut(&mut self, serial: u32) -> &mut Vec<(usize, Minute)> {
+        &mut self.edit(serial).defects
+    }
     pub(super) fn name(&self, serial: u32) -> String {
-        self.record(serial).map_or_else(String::new, |r| r.name)
+        self.record(serial).map_or_else(String::new, |r| r.name.clone())
+    }
+    pub(super) fn keys(&self) -> impl Iterator<Item = u32> + '_ {
+        self.index.keys().copied()
     }
     pub(super) fn serials(&self) -> Vec<u32> {
-        self.index.keys().copied().collect()
-    }
-    pub(super) fn set<C: Component<Mutability = bevy_ecs::component::Mutable>>(
-        &mut self,
-        serial: u32,
-        f: impl FnOnce(&mut C),
-    ) {
-        let e = self.index[&serial];
-        self.changed.insert(serial);
-        f(&mut *self.world.get_mut::<C>(e).expect("component"));
+        self.keys().collect()
     }
 
     /// Bring saved records up to date: only the changed ones where nothing
@@ -400,7 +336,7 @@ impl Things {
                 else {
                     return false;
                 };
-                saved[k] = r;
+                saved[k].clone_from(r);
                 true
             })
         {
@@ -422,8 +358,7 @@ impl Sim {
         self.s.thing_next = self.things.next;
     }
     pub(crate) fn kind_of(&self, serial: u32) -> &ThingKind {
-        let e = self.things.index[&serial];
-        &self.s.data.thing_kinds[self.things.world.get::<Of>(e).unwrap().0]
+        &self.s.data.thing_kinds[self.things.index[&serial].kind]
     }
     /// What the thing can do now: the kind's ability, bent by its faults and
     /// wear. A spent thing can do nothing.
@@ -465,13 +400,7 @@ impl Sim {
         self.things.at(Place::Room(room)).filter(|&serial| {
             self.kind_of(serial).class == "vessel"
                 && self.kind_of(serial).key != ferry_parts::KIND
-                && self
-                    .things
-                    .world
-                    .get::<User>(self.things.index[&serial])
-                    .unwrap()
-                    .0
-                    .is_none()
+                && self.things.index[&serial].user.is_none()
                 && self.usable(serial)
         })
     }
@@ -504,7 +433,7 @@ impl Sim {
     /// Take a boat at the mooring for this resident, if one is ready.
     pub(super) fn board(&mut self, i: Id, harbor: Id, leisure: bool) -> Option<u32> {
         let boat = self.ready_boat_for(harbor, leisure)?;
-        self.things.set::<User>(boat, |u| u.0 = Some(i));
+        self.things.edit(boat).user = Some(i);
         self.edit(i).boat = Some(boat);
         Some(boat)
     }
@@ -524,7 +453,7 @@ impl Sim {
         let wind = self.weather().wind_kmh as i32;
         let kind = self.kind_of(boat).clone();
         let wear = (minutes as i32 * WEAR_PER_MIN * (100 + wind * 4)) / 100;
-        self.things.set::<Durability>(boat, |d| d.0 -= wear);
+        self.things.edit(boat).left -= wear;
         let left = self.things.record(boat).unwrap().left;
         let worn =
             1 + 3 * (kind.durability - left).clamp(0, kind.durability) / kind.durability.max(1);
@@ -547,7 +476,7 @@ impl Sim {
             self.record_boat_fault(i, to, boat, k);
         }
         if docked {
-            self.things.set::<User>(boat, |u| u.0 = None);
+            self.things.edit(boat).user = None;
             // Whose basket comes up out of which boat (`landing.rs`).
             self.s.baskets.docked = Some((i, boat));
             self.edit(i).boat = None;
@@ -559,7 +488,7 @@ impl Sim {
         let fault = kind.faults[k].clone();
         let working = kind.traits.iter().any(|t| t == "working");
         let docked = !matches!(self.s.data.rooms[to].portal, Portal::Sea);
-        self.things.set::<Defects>(boat, |d| d.0.push((k, now)));
+        self.things.defects_mut(boat).push((k, now));
         self.s.stats.faults += 1;
         let record = self.things.record(boat).unwrap();
         let incident = self.log(
@@ -651,7 +580,7 @@ impl Sim {
     }
     pub(super) fn mend_boat_fault(&mut self, boat: u32, fault: usize, at: Minute) {
         self.things
-            .set::<Defects>(boat, |d| d.0.retain(|&f| f != (fault, at)));
+            .defects_mut(boat).retain(|&f| f != (fault, at));
         self.s.stats.mended += 1;
     }
     /// Give witnesses time to tell friends before the regular crew repairs
@@ -683,19 +612,15 @@ impl Sim {
             return false;
         };
         let kind = self.kind_of(boat).clone();
-        let defects = self.things.record(boat).unwrap().defects;
-        let name = self.things.record(boat).unwrap().name;
-        let fault = defects.first().map(|&(k, _)| k);
+        let record = self.things.edit(boat);
+        let name = record.name.clone();
+        let fault = record.defects.first().map(|&(k, _)| k);
         if fault.is_some() {
-            self.things.set::<Defects>(boat, |d| {
-                d.0.remove(0);
-            });
+            record.defects.remove(0);
         } else {
-            self.things.set::<Durability>(boat, |d| {
-                d.0 = (d.0 + kind.durability / 4).min(kind.durability)
-            });
+            record.left = (record.left + kind.durability / 4).min(kind.durability);
         }
-        let left = self.things.record(boat).unwrap().left;
+        let left = record.left;
         self.s.stats.mended += 1;
         let what = fault.map_or("hull gone over".to_string(), |k| {
             format!("{} put right", kind.faults[k].name)

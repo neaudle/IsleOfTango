@@ -267,7 +267,7 @@ impl Sim {
         let serial = self.s.ferry_launch.serial.unwrap();
         let now = self.s.clock.now;
         self.things
-            .set::<things::Defects>(serial, |defects| defects.0.push((k, now)));
+            .defects_mut(serial).push((k, now));
         self.s.stats.faults += 1;
         let event = self.ferry_news(i, "out of service", None,
             "The Lantern Bay ferry tied up at its home berth. Departures are suspended while the crew checks the launch.".into());
@@ -380,7 +380,7 @@ impl Sim {
                 }
                 self.things.remove(spare);
                 self.things
-                    .set::<things::Defects>(serial, |defects| defects.0.retain(|d| d.0 != k));
+                    .defects_mut(serial).retain(|d| d.0 != k);
                 let launch = &mut self.s.ferry_launch;
                 launch.wear[k] = 0;
                 launch.fault = None;

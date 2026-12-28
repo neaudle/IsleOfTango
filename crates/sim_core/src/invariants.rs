@@ -10,7 +10,7 @@
 //! * `Reference`: every id held anywhere (room, resident, item, container,
 //!   thing serial, chore, errand, order) names something that exists.
 //! * `Placement`: every made thing has one serial, one record and one place;
-//!   the ECS registry and its save form agree; nothing that exists one by one
+//!   the live registry and its save form agree; nothing that exists one by one
 //!   is also counted in a stack; containers and hands hold no more than fits.
 //! * `Occupancy`: every resident is in exactly one room they may enter, the
 //!   derived occupancy, reservation and seat tables match the residents, and
@@ -190,16 +190,10 @@ impl Sim {
         let n = self.agents.len();
         let records = self.things.records();
         a.need(
-            records.len() == self.things.index.len(),
+            self.things.keys().eq(records.iter().map(|r| r.serial)),
             Placement,
             "thing registry",
-            || {
-                format!(
-                    "{} serials index {} readable records",
-                    self.things.index.len(),
-                    records.len(),
-                )
-            },
+            || "serial keys disagree with live records".into(),
         );
         a.need(
             self.s.things == records && self.s.thing_next == self.things.next,
@@ -499,7 +493,7 @@ impl Sim {
                     "the chore, room or partner of the task begun",
                 );
                 for &tool in &task.tools {
-                    a.need(self.things.index.contains_key(&tool), Claim, &who, || {
+                    a.need(self.things.record(tool).is_some(), Claim, &who, || {
                         format!("has thing {tool} taken up for a chore, which no longer exists")
                     });
                 }
@@ -882,7 +876,7 @@ impl Sim {
                 format!("is filled but still holds {} units", o.batch)
             });
             if let Some(thing) = o.reserved {
-                a.need(self.things.index.contains_key(&thing), Claim, &who, || {
+                a.need(self.things.record(thing).is_some(), Claim, &who, || {
                     format!("has thing {thing} set aside, which no longer exists")
                 });
                 a.need(spoken.insert(thing), Placement, &who, || {

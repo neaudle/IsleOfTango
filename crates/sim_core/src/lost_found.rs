@@ -25,7 +25,6 @@
 //! the person who lost it, and the residents who saw them pick it up are
 //! recorded.
 use super::*;
-use crate::things::Handled;
 
 /// Chance in a hundred that an owner sitting down at a busy table sets their
 /// own thing down beside them.
@@ -502,7 +501,7 @@ impl Sim {
             self.log_lost(j, Some(i), FindMoment::Reminded, note, custody);
             return self.close_lost(FindEnd::Reminded);
         }
-        self.things.set::<Handled>(f.thing, |h| h.0 = None);
+        self.things.set_handler(f.thing, None);
         let open = self.s.lost.open.as_mut().unwrap();
         open.stage = FindStage::Lost;
         open.left_at = self.s.clock.now;

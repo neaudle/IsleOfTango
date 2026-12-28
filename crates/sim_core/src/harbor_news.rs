@@ -10,7 +10,7 @@ const STORY_WALK_MINUTES: Minute = 30;
 
 impl Sim {
     fn grounded_skiff(&self, account: HarborAccount) -> Option<ThingRecord> {
-        self.things.record(account.boat).filter(|boat| {
+        self.thing(account.boat).filter(|boat| {
             boat.place == Place::Room(account.harbor)
                 && boat.user.is_none()
                 && boat.defects.contains(&(account.fault, account.at))

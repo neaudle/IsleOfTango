@@ -360,7 +360,7 @@ impl Sim {
                 let full = self.kind_of(b).durability;
                 let loss = full * sp.severity / if secured { 40 } else { 10 };
                 self.things
-                    .set::<things::Durability>(b, |d| d.0 = (d.0 - loss).max(0));
+                    .set_durability(b, (self.things.record(b).unwrap().left - loss).max(0));
                 battered += 1;
             }
             if battered > 0 {

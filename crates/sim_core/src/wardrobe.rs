@@ -367,7 +367,7 @@ impl Sim {
         let uses = self.item_of(serial).unwrap().uses;
         let left = coat.left.saturating_sub(wear).max(0);
         self.things
-            .set::<things::Durability>(serial, |value| value.0 = left);
+            .set_durability(serial, left);
         if coat.left > 0 && left == 0 {
             self.log_object(
                 i,

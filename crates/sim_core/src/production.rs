@@ -295,7 +295,7 @@ impl Sim {
             // parked beside a full cabinet.
             if item.key == "hand-cart"
                 && let Some(room) = item.work_room
-                && self.things.index.keys().any(|&t| {
+                && self.things.keys().any(|t| {
                     self.thing_item(t) == Some(output)
                         && self
                             .thing(t)
