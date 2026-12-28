@@ -1388,6 +1388,7 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("Right click", "Choose between overlapping people and places outside flight"),
     ("R", "Reset the camera"),
     ("F5", "Save or load the island, including while driving"),
+    ("F6 / F9", "Quick save / quick load (F9 again to confirm)"),
     ("F12", "Save a screenshot to target/"),
     (
         "C",
@@ -2237,6 +2238,7 @@ pub fn panel(
         crate::saves::show(ctx, v, &feed);
         return Ok(());
     }
+    crate::saves::receipt(ctx, v);
     if let Some(told) = v.screen.take() {
         let now = ctx.input(|i| i.time);
         if screening.start(told, &mut feed, v, &mut watch, now) && flight.active() {
