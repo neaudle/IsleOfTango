@@ -306,6 +306,59 @@ mod tests {
     }
 
     #[test]
+    fn dashboard_stays_put_when_readings_change() {
+        use bevy_egui::egui;
+        use KeyCode::*;
+        let mut app = desk();
+        app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
+        crate::play::plugin(&mut app);
+        app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
+        let ctx = egui::Context::default();
+        let frame = |app: &App| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280., 720.))),
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| crate::hud::driving_readouts(ctx, play(app)));
+            output.shapes.into_iter().filter_map(|s| {
+                let egui::Shape::Text(t) = s.shape else { return None };
+                Some((t.galley.text().to_owned(), t.pos, s.clip_rect))
+            }).collect::<Vec<_>>()
+        };
+        // egui measures new areas on their first pass.
+        tap(&mut app, &[]);
+        frame(&app);
+        let mut baseline = None;
+        for keys in [&[][..], &[KeyO], &[KeyO], &[KeyO], &[Backspace], &[]] {
+            tap(&mut app, keys);
+            let labels = frame(&app);
+            let positions = ["km/h", "BATT"].map(|word| {
+                let (_, pos, clip) = labels.iter().find(|(s, ..)| s == word).unwrap();
+                assert!(clip.contains(*pos));
+                *pos
+            });
+            assert_eq!(positions, *baseline.get_or_insert(positions));
+            assert_eq!(labels.iter().any(|(s, ..)| s.starts_with("TOW  ")), keys.contains(&Backspace));
+        }
+
+        // Accelerate until the sign reminder peels away above the drive keys.
+        let mut drive_y = None;
+        let mut saw_sign = false;
+        for _ in 0..90 {
+            hold(&mut app, &[KeyW]);
+            let labels = frame(&app);
+            let sign = labels.iter().any(|(s, ..)| s == "SHOW A SIGN");
+            let (_, pos, _) = labels.iter().find(|(s, ..)| s == "ALL KEYS").unwrap();
+            assert_eq!(pos.y, *drive_y.get_or_insert(pos.y));
+            if saw_sign && !sign {
+                return;
+            }
+            saw_sign |= sign;
+        }
+        panic!("sign reminder did not come and go");
+    }
+
+    #[test]
     fn middle_click_frames_the_claw_without_moving_it_and_driving_restores_the_view() {
         let mut app = desk();
         let grip = play(&app).game.arm.grip_local();

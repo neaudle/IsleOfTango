@@ -190,7 +190,8 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
         return;
     }
     egui::Area::new(egui::Id::new("tape")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).interactable(false).show(ctx, |ui| {
-        let rows = STRIPS.iter().enumerate().filter(|(k, _)| t.stuck[*k] > 0.0).count() as f32;
+        // Keep the anchor stationary even as strips peel off or overlap.
+        let rows = ROOM as f32;
         let (rect, _) = ui.allocate_exact_size(V2::new(430.0, rows * (HEIGHT + GAP) - GAP), egui::Sense::hover());
         let p = ui.painter();
         let mut bottom = rect.bottom();

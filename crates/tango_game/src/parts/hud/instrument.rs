@@ -8,7 +8,14 @@ use super::*;
 
 pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let rover = &play.game.rover;
-    egui::Area::new(egui::Id::new("instrument")).anchor(Align2::LEFT_BOTTOM, [18.0, -18.0]).show(ctx, |ui| {
+    // A bottom-anchored Area positions itself using last frame's height.
+    // Lay out from the top so new rows are never clipped, then slide the
+    // finished, display-only layer down to the lip in the same frame.
+    let area = egui::Area::new(egui::Id::new("instrument"))
+        .interactable(false)
+        .anchor(Align2::LEFT_TOP, [18.0, 0.0]);
+    let layer = area.layer();
+    let panel = area.show(ctx, |ui| {
         case().show(ui, |ui| {
             ui.set_width(214.0);
             ui.spacing_mut().item_spacing.y = 5.0;
@@ -152,6 +159,8 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             });
         });
     });
+    let dy = (ctx.content_rect().bottom() - 18.0 - panel.response.rect.bottom()).max(0.0);
+    ctx.transform_layer_shapes(layer, egui::emath::TSTransform::from_translation(V2::new(0.0, dy)));
     screen_mirror(ctx, play);
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {

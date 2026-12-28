@@ -94,6 +94,14 @@ pub fn tape_visible(play: &Play) -> bool {
         && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused && play.assist.is_none()
 }
 
+#[cfg(test)]
+pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
+    instrument(ctx, play);
+    if tape_visible(play) {
+        tape(ctx, play);
+    }
+}
+
 fn draw(
     mut placement: Local<banner::Placement>,
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
