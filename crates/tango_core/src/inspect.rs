@@ -314,9 +314,14 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             let belly = (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0;
             card.now.push(format!("Set up {}: {belly:.0} cm under the belly.", game.setup.line()));
-            if r.flooded {
-                card.now.push("Water in the electrics.".into());
-            } else if r.tipped() {
+            if r.flooded && r.damp < 1.0 {
+                card.now.push("Water is running out of the vent on the tail: the drive will wake when it has drained.".into());
+            } else if r.flooded {
+                card.now.push("Water in the drive. The wheels are dead until it stands clear and drains; the arm still works.".into());
+            } else if r.drying() {
+                card.now.push("The drive is damp and missing beats. It runs clean again once it has dried.".into());
+            }
+            if r.tipped() {
                 card.now.push("On its side.".into());
             }
             let load: Vec<String> = (0..game.items.len()).filter(|&i| game.aboard(i)).map(|i| format!("{} ({:.1} kg)", thing(game, i), game.items[i].mass)).collect();

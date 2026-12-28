@@ -23,14 +23,18 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
             let warning = if calling {
                 Some("TOW  30 min  ·  rover only")
+            } else if rover.flooded && rover.damp < 1.0 {
+                Some("DRIVE DRAINING")
             } else if rover.flooded {
-                Some("FLOODED  hold BACKSPACE")
+                Some("DRIVE DROWNED  claw out\nor hold BACKSPACE for a tow")
             } else if rover.tipped() {
                 Some("OVER  hold T to right")
             } else if rover.battery_wh <= 0.0 {
                 Some("BATTERY FLAT  limping")
             } else if play.game.charging {
                 Some("CHARGING")
+            } else if rover.drying() {
+                Some("DRIVE DAMP  running rough")
             } else {
                 None
             };

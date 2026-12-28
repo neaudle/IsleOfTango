@@ -25,7 +25,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         ("Move to aim".to_owned(), PAPER)
     } else if let Some(aim) = a.pick(game) {
         let gap = arm.grip(&game.rover).distance(aim.point);
-        if let Some(landing) = aim.landing && !game.rover.flooded {
+        if let Some(landing) = aim.landing {
             let camera = a.camera(game);
             let focal = rect.height() / (2.0 * (crate::assist::FOV * 0.5).tan());
             let outline = landing.corners.map(|corner| {
@@ -43,9 +43,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             None if aim.name == "GROUND" => game.world.ground(aim.point.x, aim.point.z).surface.name().to_owned(),
             None => aim.name.to_owned(),
         };
-        if game.rover.flooded {
-            ("Arm offline".to_owned(), AMBER)
-        } else if arm.solve(&game.rover, aim.point).is_none() {
+        if arm.solve(&game.rover, aim.point).is_none() {
             (format!("{}   Out of reach", name), AMBER)
         } else if gap > 0.025 {
             (format!("{}   {:.0} cm", name, gap * 100.0), PAPER)

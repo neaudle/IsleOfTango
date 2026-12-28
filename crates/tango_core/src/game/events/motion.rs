@@ -12,6 +12,10 @@ pub enum MotionEvent {
     Knock(f32),
     Flooded,
     Recovered,
+    /// Clear of the water, the drive has drained enough to run, badly.
+    Woke,
+    /// The last of the damp has left the drive.
+    Dried,
     /// A hard knock left a mark in the paint.
     Scuffed,
 }
@@ -30,7 +34,8 @@ impl MotionEvent {
             }
             Self::Flooded => (Deed::Flooded, here),
             Self::Recovered => (Deed::Recovered, here),
-            Self::Knock(_) | Self::Scuffed => return None,
+            Self::Woke => (Deed::DrainedOut, here),
+            Self::Knock(_) | Self::Scuffed | Self::Dried => return None,
         })
     }
 }

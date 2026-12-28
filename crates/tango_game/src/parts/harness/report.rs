@@ -73,6 +73,7 @@ fn rover(play: &Play) -> Value {
         "sliding_wheels": r.wheels.iter().filter(|w| w.slip > 0.35).count(),
         "upright": !r.tipped(),
         "flooded": r.flooded,
+        "drive_damp": r.damp,
         "battery": r.charge(),
         "power_w": r.power_w,
         "tyre_kpa": r.tyres.pressure(),

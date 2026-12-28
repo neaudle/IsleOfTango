@@ -380,8 +380,18 @@ pub struct Rover {
     /// The arm is hauling on a hold, forwards (1) or backwards (-1): the
     /// motors let the wheels roll that way and hold them against the other.
     pub hauling: Option<f32>,
-    /// Water has reached the electrics.
+    /// Water has reached the drive: nothing turns the wheels until it has
+    /// drained (`damp`). The arm's own box is potted and goes on working.
     pub flooded: bool,
+    /// How much water is still in the drive box, 0 dry .. 1 full. It only
+    /// runs out with the tub mostly clear of the water. Above `Rover::WAKES`
+    /// the drive is dead; below it the drive runs, weak and missing beats,
+    /// until the last of the damp is gone.
+    pub damp: f32,
+    /// The damp drive has dropped out this instant: no torque, no lamps.
+    pub coughing: bool,
+    /// Where the damp drive is in its stumbling, s.
+    cough: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the centre of mass, N, and a torque about it, N m.
     pub push: Vec3,
@@ -405,9 +415,26 @@ pub struct RoverSave {
     pub battery_wh: f32,
     pub odometer: f32,
     pub flooded: bool,
+    #[serde(default)]
+    pub damp: f32,
 }
 
 impl Rover {
+    /// With this much water or less left in it the drive runs again, badly.
+    pub const WAKES: f32 = 0.5;
+    /// The drive box drains while less than this much of the tub is under.
+    pub const DRAINS: f32 = 0.55;
+    /// Seconds standing clear of the water before a drowned drive wakes.
+    pub const DRAIN_S: f32 = 24.0;
+    /// Seconds for a parked, woken drive to lose a whole boxful of damp:
+    /// it has half of one left when it wakes.
+    pub const DRY_S: f32 = 90.0;
+
+    /// The drive has had water in it and is not whole yet.
+    pub fn drying(&self) -> bool {
+        !self.flooded && self.damp > 0.0
+    }
+
     /// Parked on its wheels at a spot, facing `heading` (clockwise from north).
     pub fn parked(spec: RoverSpec, world: &World, at: Vec2, heading: f32) -> Rover {
         let n = world.normal(at.x, at.y);
@@ -437,6 +464,9 @@ impl Rover {
             scraping: false,
             hauling: None,
             flooded: false,
+            damp: 0.0,
+            coughing: false,
+            cough: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
         }
@@ -496,6 +526,7 @@ impl Rover {
             battery_wh: self.battery_wh,
             odometer: self.odometer,
             flooded: self.flooded,
+            damp: self.damp,
         }
     }
 
@@ -514,17 +545,19 @@ impl Rover {
         self.energy_error_wh = 0.0;
         self.odometer = s.odometer;
         self.flooded = s.flooded;
+        // A save from before the drive could dry out was simply drowned.
+        self.damp = if s.flooded { s.damp.max(Rover::WAKES + 0.01) } else { s.damp.clamp(0.0, Rover::WAKES) };
         self.wheels = [Wheel::default(); 4];
     }
 
     pub fn brake_lights(&self) -> bool {
-        self.braking && !self.flooded && self.battery_wh > 0.0
+        self.braking && !self.flooded && !self.coughing && self.battery_wh > 0.0
     }
 
     /// Dusk switch and reverse contact. Opposite throttle first brakes
     /// the rover. Keep the reversing light on while coasting backwards.
     pub fn lamps(&self, sun: f32) -> (bool, bool) {
-        let live = !self.flooded && self.battery_wh > 0.0;
+        let live = !self.flooded && !self.coughing && self.battery_wh > 0.0;
         let speed = self.speed();
         let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
         (live && self.spec.headlamps && self.head_override.unwrap_or(sun < DUSK), live && reverse)
@@ -547,13 +580,19 @@ impl Rover {
         self.steer += (want - self.steer).clamp(-3.0 * dt, 3.0 * dt);
 
         let live = !self.flooded;
+        // A drive that has had water in it comes back weak and misses
+        // beats, fewer and shorter as the last of the damp leaves it.
+        let wetness = (self.damp / Rover::WAKES).min(1.0);
+        self.cough = if self.damp > 0.0 { self.cough + dt } else { 0.0 };
+        let beat = (self.cough * 7.3).sin() * (self.cough * 2.9).sin() + 0.35 * (self.cough * 17.0).sin();
+        self.coughing = live && self.damp > 0.0 && beat > 1.05 - 0.8 * wetness;
         // A flat battery still crawls home.
-        let power = if !live {
+        let power = if !live || self.coughing {
             0.0
         } else if self.battery_wh <= 0.0 {
             0.12
         } else {
-            1.0
+            1.0 - 0.4 * wetness
         };
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
@@ -829,9 +868,19 @@ impl Rover {
                 scraping = true;
             }
         }
-        // Water over the lid gets into the electrics.
+        // Water over the lid gets into the drive.
         if wet > 0.92 {
             self.flooded = true;
+            self.damp = 1.0;
+        } else if self.damp > 0.0 && wet < Rover::DRAINS {
+            // It runs out of the drain holes once the tub stands mostly
+            // clear, and the rest dries: slower in rain, quicker with air
+            // moving through the vent or the blower turning.
+            let pace = if self.flooded { 1.0 / Rover::DRAIN_S } else { (1.0 + 0.25 * speed.abs().min(4.0) + self.drive.fan) / Rover::DRY_S };
+            self.damp = (self.damp - dt * pace * (1.0 - 0.5 * air.rain)).max(0.0);
+            if self.damp <= Rover::WAKES {
+                self.flooded = false;
+            }
         }
 
         // Levering back onto the wheels.

@@ -7,7 +7,10 @@ use tango_core::game::events::MotionEvent;
 
 pub(super) fn announce(play: &mut Play, event: MotionEvent) {
     match event {
-        MotionEvent::Flooded => play.say("WATER IN THE ELECTRICS  \u{00b7}  hold BACKSPACE to call for recovery"),
+        MotionEvent::Flooded => play.say("WATER IN THE DRIVE  \u{00b7}  the arm still works: claw out, or hold BACKSPACE for a tow"),
+        MotionEvent::Woke => play.say("DRIVE RUNNING AGAIN  \u{00b7}  rough until it dries"),
+        // The lamps stop flickering and the vent stops steaming.
+        MotionEvent::Dried => {}
         MotionEvent::Recovered => play.say("CARRIED BACK TO DRY GROUND  \u{00b7}  half an hour gone"),
         // A scrape is there to be seen on the paint.
         MotionEvent::Scuffed => {}

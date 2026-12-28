@@ -141,6 +141,19 @@ strip on the lid lights up under braking, including strong motor braking when
 you lift off the throttle. They draw an extra 4 W and return to their
 usual state at a stop. A flat battery or flooded electrics cut the lights.
 
+Water over the lid drowns the drive: the wheels and lamps are dead, but the
+arm has its own potted box and goes on working. Set the claw into the bed
+ahead (left click) and draw the boom in (F) to haul the rover up the shore,
+bite after bite; a bed under water holds the claw much better than dry
+sand. Once about half the tub stands clear, water pours from the vent on
+the tail and thins as the box empties (about 12 s), then the drive wakes.
+It runs weak and misses beats for a while, the lamps dropping out with each
+one and the vent spitting, and dries faster on the move or with the blower
+turning and slower in rain. Going under again drowns it again. Holding
+Backspace for a tow still works at any point. In a playtest, `at X Z` sets
+the rover down in the sea and the report's `drive_damp` (1 full .. 0 dry)
+and `flooded` say how it is getting on.
+
 The four tyres beside the speedometer steer with the rover. More green bars
 mean more weight on that wheel. Amber bars show a skid, an empty amber
 outline means the wheel is off the ground. Watch for GRIP as you ease off.

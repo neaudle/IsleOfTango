@@ -56,12 +56,12 @@ impl Breath {
     /// Advance by `dt` and say how many wisps leave the vent, and how much
     /// of them is steam.
     fn step(&mut self, rover: &Rover, sky: &tango_core::weather::Sky, dt: f32) -> (usize, f32) {
-        if rover.flooded || rover.wheels.iter().any(|w| w.grounded && w.surface == Surface::Water) {
+        if rover.damp > 0.0 || rover.flooded || rover.wheels.iter().any(|w| w.grounded && w.surface == Surface::Water) {
             self.soaked = 1.0;
         } else {
             self.soaked = (self.soaked - dt / DRIES).max(0.0);
         }
-        // Under water there is no air to waver.
+        // A drowned drive makes no heat, and under water there is no air to waver.
         if rover.flooded {
             self.carry = 0.0;
             return (0, 0.0);

@@ -85,7 +85,10 @@ pub fn purchase(surface: Surface) -> Option<Option<f32>> {
         Surface::Gravel => Some(Some(75.0)),
         Surface::Mud => Some(Some(65.0)),
         Surface::Snow => Some(Some(55.0)),
-        Surface::Sand | Surface::Water => Some(Some(45.0)),
+        Surface::Sand => Some(Some(45.0)),
+        // A bed under water is packed hard and stony: a drowned rover's
+        // one way out is to claw along it.
+        Surface::Water => Some(Some(120.0)),
     }
 }
 
@@ -265,9 +268,6 @@ impl Arm {
     /// Turn the joints towards where the driver is aiming. A joint that
     /// would drive the claw into something solid stalls instead.
     pub fn drive(&mut self, world: &World, rover: &Rover, input: &Controls, load_kg: f32, dt: f32) {
-        if rover.flooded {
-            return;
-        }
         let solids = rover_solids(rover);
         let limit = 0.03;
         let now = self.jam(world, rover, &solids, self.grip_local()).max(limit);
@@ -332,7 +332,7 @@ impl Arm {
     /// Close the claw. It takes hold of the first loose thing it is around.
     pub fn close(&mut self, items: &mut [Item], rover: &Rover) -> Option<usize> {
         self.closed = true;
-        if self.held.is_some() || rover.flooded {
+        if self.held.is_some() {
             return None;
         }
         // The joints pause as the fingers close.
@@ -362,7 +362,7 @@ impl Arm {
     /// under its fingers, or something standing that is narrow enough to
     /// close on. Returns whether it found a hold.
     pub fn bite(&mut self, world: &World, rover: &Rover) -> bool {
-        if self.held.is_some() || self.bite.is_some() || rover.flooded {
+        if self.held.is_some() || self.bite.is_some() {
             return false;
         }
         self.bite = self.contact(world, rover);
@@ -410,9 +410,6 @@ impl Arm {
         let out = g_local - self.spec.base;
         let strength = (self.spec.torque / out.x.hypot(out.z).max(0.05)).min(self.spec.strength);
         let mut event = None;
-        if rover.flooded {
-            return self.open().map(ClawEvent::Slipped);
-        }
         // The claw on the ground: the rover levers itself against it.
         let tip = g - rover.up() * 0.03;
         let ground = world.ground(tip.x, tip.z);

@@ -4,7 +4,7 @@
 
 use crate::game::events::CargoEvent::{FishedOut, Slipped};
 use crate::game::events::FerryEvent::{Boarded, Landed, Sailed};
-use crate::game::events::MotionEvent::{Flooded, Knock, Scuffed};
+use crate::game::events::MotionEvent::{Dried, Flooded, Knock, Scuffed, Woke};
 use super::{Event, Game, sun_height};
 use crate::arm::ClawEvent;
 use crate::bot::{self, Bot, Load};
@@ -197,7 +197,7 @@ impl Game {
         }
     }
 
-    pub(super) fn record_damage(&mut self, was_flooded: bool) {
+    pub(super) fn record_damage(&mut self, was_flooded: bool, was_damp: bool) {
         let r = &self.rover;
         self.knock_quiet -= STEP;
         if r.knock > 1.8 && self.knock_quiet <= 0.0 {
@@ -212,6 +212,10 @@ impl Game {
         }
         if r.flooded && !was_flooded {
             self.events.push(Event::Motion(Flooded));
+        } else if was_flooded && !r.flooded && r.damp > 0.0 {
+            self.events.push(Event::Motion(Woke));
+        } else if was_damp && !was_flooded && r.damp == 0.0 {
+            self.events.push(Event::Motion(Dried));
         }
     }
 }

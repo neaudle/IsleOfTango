@@ -394,7 +394,7 @@ impl Game {
     // Fixed-step order is shared by driving, watching and fast-forward.
     fn step(&mut self, input: &Controls) {
         let minute = self.minute_of_day();
-        let was_flooded = self.rover.flooded;
+        let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
         self.move_ferry();
         self.drive_arm(input);
@@ -426,7 +426,7 @@ impl Game {
             self.look_up();
             self.take_stock(false);
         }
-        self.record_damage(was_flooded);
+        self.record_damage(was_flooded, was_damp);
         if survey {
             self.check_jetty_power();
             self.survey();
