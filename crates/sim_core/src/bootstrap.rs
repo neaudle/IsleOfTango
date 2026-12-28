@@ -1,12 +1,14 @@
 //! Build the seeded population, personal inventories and initial clock.
 
 use super::*;
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// Built before outposts and homes are placed. Those additions are excluded
 /// by town_drains and Ground::survey when rebuilding from a saved world.
+#[derive(Clone)]
 pub(super) struct Survey {
-    pub drainage: geography::Drainage,
-    pub network: geography::network::RoadNetwork,
+    pub drainage: Arc<geography::Drainage>,
+    pub network: Arc<geography::network::RoadNetwork>,
 }
 
 impl Survey {
@@ -18,7 +20,92 @@ impl Survey {
             &drainage,
             &geography::ground::Ground::survey(seed, data),
         );
-        Self { drainage, network }
+        Self {
+            drainage: Arc::new(drainage),
+            network: Arc::new(network),
+        }
+    }
+}
+
+/// Shared geography and the three possible starting layouts for one seed.
+/// Only fresh starts use this template. Restores can have edited terrain inputs.
+struct Island {
+    seed: u64,
+    base: Content,
+    village: OnceLock<Content>,
+    expanded: OnceLock<Content>,
+    school: OnceLock<Content>,
+    survey: Survey,
+    ground: geography::ground::Ground,
+}
+
+impl Island {
+    fn build(seed: u64) -> Self {
+        let mut data = Content::parse(layout::village_toml()).unwrap();
+        let (survey, ground) = rayon::join(
+            || Survey::new(seed, &data),
+            || geography::ground::Ground::new(seed, &data),
+        );
+        data.add_outposts(&survey.network, &ground);
+        data.add_sea_rooms(&ground);
+        Self {
+            seed,
+            base: data,
+            village: OnceLock::new(),
+            expanded: OnceLock::new(),
+            school: OnceLock::new(),
+            survey,
+            ground,
+        }
+    }
+
+    fn layout(&self, n: usize) -> &Content {
+        assert!(n >= 15);
+        // Crossings depend on walls and commutes. Survey the complete roster
+        // before truncation so names, friends and paths stay stable in scenarios.
+        let slot = if n == EVERYONE {
+            &self.school
+        } else if n > VILLAGE {
+            &self.expanded
+        } else {
+            &self.village
+        };
+        slot.get_or_init(|| {
+            let mut data = self.base.clone();
+            data.add_households();
+            if n > VILLAGE {
+                data.add_civilian_households(self.seed, &self.ground, &self.survey.drainage);
+                if n == EVERYONE {
+                    data.add_pupils(self.seed);
+                }
+                data.add_households();
+            }
+            data.survey_crossings(&self.survey.drainage, &self.ground);
+            data.resolve().unwrap();
+            data
+        })
+    }
+
+    fn for_seed(seed: u64) -> Arc<Self> {
+        // Parallel scenarios often start the same island together. Keep only
+        // the last two seeds and release the lock before surveying either.
+        type Entry = Arc<OnceLock<Arc<Island>>>;
+        static RECENT: Mutex<Vec<(u64, Entry)>> = Mutex::new(Vec::new());
+        let entry = {
+            let mut recent = RECENT.lock().unwrap();
+            let entry = match recent.iter().position(|(key, _)| *key == seed) {
+                Some(i) => recent.remove(i).1,
+                None => Entry::default(),
+            };
+            recent.insert(0, (seed, entry.clone()));
+            recent.truncate(2);
+            entry
+        };
+        // A worker can be helping the very survey it would wait for.
+        if rayon::current_thread_index().is_some() && entry.get().is_none() {
+            return Arc::new(Self::build(seed));
+        }
+        entry.get_or_init(|| Arc::new(Self::build(seed))).clone()
     }
 }
 
@@ -232,27 +319,9 @@ impl Sim {
     }
 
     fn build_island(seed: u64, n: usize) -> (State, Vec<Agent>, Survey) {
-        let mut data = Content::parse(layout::village_toml()).unwrap();
-        let (survey, ground) = rayon::join(
-            || Survey::new(seed, &data),
-            || geography::ground::Ground::new(seed, &data),
-        );
-        data.add_outposts(&survey.network, &ground);
-        data.add_sea_rooms(&ground);
-        data.add_households();
-        assert!(n >= 15);
-        if n > VILLAGE {
-            data.add_civilian_households(seed, &ground, &survey.drainage);
-            if n == EVERYONE {
-                data.add_pupils(seed);
-            }
-            // Resolve the complete playable roster before truncating test
-            // scenarios; names and friend IDs stay stable across roster sizes.
-            data.add_households();
-        }
-        // Every room and wall is in place: lay the lines across open ground.
-        data.survey_crossings(&survey.drainage, &ground);
-        data.resolve().unwrap();
+        let island = Island::for_seed(seed);
+        let mut data = island.layout(n).clone();
+        let survey = island.survey.clone();
         data.people.truncate(n);
         let container_count = data.containers.len();
         // Reduced rosters must omit bags whose owners were left out.
@@ -749,6 +818,27 @@ impl Sim {
             survey,
         )
     }
+}
+
+#[test]
+fn fresh_starts_keep_households_and_history_separate() {
+    let mut full = Sim::new(42, EVERYONE);
+    let name = full.s.data.people[0].name.clone();
+    full.advance(5);
+    full.s.data.people[0].name.clear();
+    full.s.rover_dents = 1;
+
+    let village = Sim::new(42, VILLAGE);
+    assert_eq!(village.s.data.people.len(), VILLAGE);
+    assert_eq!(village.s.data.people[0].name, name);
+    assert_eq!(village.s.clock.now, 0);
+    assert_eq!(village.s.rover_dents, 0);
+    assert!(village.s.data.rooms.len() < full.s.data.rooms.len());
+    assert_eq!(full.s.clock.now, 5);
+    let again = Sim::new(42, EVERYONE);
+    assert_eq!(again.s.data.people[0].name, name);
+    assert_eq!(again.s.data.rooms.len(), full.s.data.rooms.len());
+    assert_eq!(again.s.rover_dents, 0);
 }
 
 #[test]

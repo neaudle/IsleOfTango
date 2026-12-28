@@ -314,8 +314,8 @@ impl Sim {
         let things = Sim::things_from(&s);
         let mut sim = Self {
             thermal: thermal::Zones::new(&s.data, s.power.home_service()),
-            drainage: std::sync::Arc::new(drainage),
-            network: std::sync::Arc::new(network),
+            drainage,
+            network,
             wildlife_habitats: Default::default(),
             bike_ground: Default::default(),
             bike_courses: Default::default(),
