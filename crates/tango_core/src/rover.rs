@@ -72,6 +72,13 @@ pub struct RoverSpec {
 }
 
 impl RoverSpec {
+    /// Optical centre of the wide-angle lens on the right cheek, in the
+    /// rover's own frame.
+    pub fn lens(&self) -> Vec3 {
+        let h = self.body_half;
+        self.body_offset + Vec3::new(h.x - 0.038, h.y - 0.105, -h.z - 0.063)
+    }
+
     /// The stock machine: a picnic cooler on an old four-wheel logistics frame.
     pub fn cooler() -> RoverSpec {
         let wheel = |x: f32, z: f32, steers: bool| WheelSpec {

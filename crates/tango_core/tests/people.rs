@@ -472,7 +472,8 @@ fn asking_for_an_outing_gives_a_bearing_and_a_map_lead_until_visited() {
     game.face.set(Sign::Ask);
     let seen = run(&mut game, Controls::default(), 2.2);
     let point = game.world.place_named("Lantern Point").unwrap();
-    assert_eq!(answers(&seen), vec![(maro, people::Answer::Directions(point))]);
+    let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
+    assert_eq!(his, vec![(maro, people::Answer::Directions(point))]);
     let p = &game.people[maro];
     let bearing = (game.world.places[point].pos - p.at()).normalize();
     assert!(p.arm_out() > 0.9 && p.forward().xz().dot(bearing) > 0.95);
@@ -485,7 +486,9 @@ fn asking_for_an_outing_gives_a_bearing_and_a_map_lead_until_visited() {
         run(&mut game, Controls::default(), 7.0);
         game.face.set(Sign::Ask);
         let seen = run(&mut game, Controls::default(), 2.2);
-        assert_eq!(answers(&seen), vec![(maro, people::Answer::Directions(j))]);
+        // A child in the yard may have her own idea of where to go: this is about his.
+        let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
+        assert_eq!(his, vec![(maro, people::Answer::Directions(j))]);
         // Leave just the point unvisited.
         game.found[hut] = Some(game.clock);
         game.found[game.world.place_named(island::WEST_SLIP).unwrap()] = Some(game.clock);
@@ -494,7 +497,8 @@ fn asking_for_an_outing_gives_a_bearing_and_a_map_lead_until_visited() {
     run(&mut game, Controls::default(), 7.0);
     game.face.set(Sign::Ask);
     let seen = run(&mut game, Controls::default(), 1.5);
-    assert_eq!(answers(&seen), vec![(maro, people::Answer::Shrug)]);
+    let his: Vec<_> = answers(&seen).into_iter().filter(|a| a.0 == maro).collect();
+    assert_eq!(his, vec![(maro, people::Answer::Shrug)]);
 }
 
 #[test]

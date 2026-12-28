@@ -228,6 +228,25 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = Some(game.rover.pos);
             (0.96, "pushing the rover out".into())
         }
+        Doing::ToPeer => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.86, "running over to a parked rover".into())
+        }
+        Doing::Peering(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.94, "pulling faces at the rover's camera".into())
+        }
+        Doing::Scattering(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.95, "getting clear of the rover".into())
+        }
+        Doing::Racing(_) => {
+            scene = Scene::Travel;
+            (0.9, "racing the rover".into())
+        }
     };
     // A wave is for somebody: keep them both in the picture.
     let (pull, line, scene, with) = if p.wave > 0.0 && scene == Scene::Still {

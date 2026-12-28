@@ -290,6 +290,10 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Charging(_) => "Winding a crank pack down into your battery.".into(),
         Doing::ToPush => "Coming round to give your rover a push.".into(),
         Doing::Pushing(_) => "Both hands on your rover, pushing.".into(),
+        Doing::ToPeer => "Running over to see what your rover is looking at.".into(),
+        Doing::Peering(_) => "Down in front of your lens, pulling faces at it.".into(),
+        Doing::Scattering(_) => "Getting out of the way, fast.".into(),
+        Doing::Racing(_) => "Racing your rover.".into(),
     }
 }
 
