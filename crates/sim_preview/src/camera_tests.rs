@@ -3,7 +3,7 @@
 use super::*;
 use observer::Watch;
 
-fn camera(feed: Feed, view: View, watch: Watch) -> World {
+pub(super) fn camera(feed: Feed, view: View, watch: Watch) -> World {
     let mut world = World::new();
     world.spawn((scene::MainCam, Transform::default(), scene::main_projection()));
     world.insert_resource(view);
@@ -16,7 +16,7 @@ fn camera(feed: Feed, view: View, watch: Watch) -> World {
     world
 }
 
-fn step(world: &mut World, key: KeyCode, wheel: f32) {
+pub(super) fn step(world: &mut World, key: KeyCode, wheel: f32) {
     use bevy::ecs::system::RunSystemOnce;
     let mut keys = ButtonInput::default();
     keys.press(key);

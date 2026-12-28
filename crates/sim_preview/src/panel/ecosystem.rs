@@ -312,14 +312,7 @@ pub(super) fn window(
             let room = d.crossings()[c].a;
             match wear {
                 crossings::Wear::Unworn => {
-                    for pair in points.windows(2) {
-                        let (a, b) = (pair[0], pair[1]);
-                        let dashes = (a.distance(b) / 6.).ceil().max(1.) as usize;
-                        for k in (0..dashes).step_by(2) {
-                            let t = |k: usize| (k as f32 / dashes as f32).min(1.);
-                            p.line_segment([a.lerp(b, t(k)), a.lerp(b, t(k + 1))], (1., UNWORN));
-                        }
-                    }
+                    dashed_plain(&p, &points, 6., 6., (1., UNWORN));
                     // Still clickable: an invisible stroke registers the hit.
                     route(room, points.clone(), egui::Stroke::NONE);
                 }
@@ -594,37 +587,62 @@ fn furniture(p: &egui::Painter, frame: egui::Rect, v: &View, project: &impl Fn(V
 
 /// A broken line with no casing, for the thin dotted and dashed lines of
 /// trails and ferry routes.
-fn dashed_plain(p: &egui::Painter, points: &[Pos2], on: f32, off: f32, stroke: impl Into<egui::Stroke>) {
+fn dashed_plain(p: &egui::Painter, points: &[Pos2], on: f64, off: f64, stroke: impl Into<egui::Stroke>) {
     let stroke = stroke.into();
-    for [a, b] in dashes(points, on, off) {
+    for [a, b] in dashes(points, on, off, p.clip_rect().expand(stroke.width)) {
         p.line_segment([a, b], stroke);
     }
 }
 
 /// The drawn stretches of a broken line along `points`: `on` points drawn,
 /// `off` points skipped, carried round the corners so the rhythm stays even.
-fn dashes(points: &[Pos2], on: f32, off: f32) -> Vec<[Pos2; 2]> {
+fn dashes(points: &[Pos2], on: f64, off: f64, clip: egui::Rect) -> Vec<[Pos2; 2]> {
     let mut out = Vec::new();
-    // Distance into the current on-off period.
+    let period = on + off;
     let mut phase = 0.;
     for pair in points.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        let len = a.distance(b);
-        if len <= f32::EPSILON {
+        // Near the camera a ferry lane can project millions of pixels
+        // beyond the screen. Walk only the visible interval, in pixels
+        // from the original start so panning doesn't move the pattern.
+        let a = pair[0];
+        let dx = pair[1].x as f64 - a.x as f64;
+        let dy = pair[1].y as f64 - a.y as f64;
+        let len = dx.hypot(dy);
+        if !len.is_finite() || len == 0. {
             continue;
         }
-        let mut t = 0.;
-        while len - t > 1e-4 {
-            let step = if phase < on { on - phase } else { on + off - phase }.min(len - t);
-            if phase < on {
-                out.push([a.lerp(b, t / len), a.lerp(b, (t + step) / len)]);
-            }
-            t += step;
-            phase += step;
-            if phase >= on + off - 1e-4 {
-                phase = 0.;
+        let mut start = 0_f64;
+        let mut end = len;
+        for (origin, dir, lo, hi) in [
+            (a.x, dx / len, clip.left(), clip.right()),
+            (a.y, dy / len, clip.top(), clip.bottom()),
+        ] {
+            if dir == 0. {
+                if origin < lo || origin > hi {
+                    end = 0.;
+                }
+            } else {
+                let t0 = (lo as f64 - origin as f64) / dir;
+                let t1 = (hi as f64 - origin as f64) / dir;
+                start = start.max(t0.min(t1));
+                end = end.min(t0.max(t1));
             }
         }
+        if start < end {
+            let at = |t: f64| pos2(
+                (a.x as f64 + dx * (t / len)) as f32,
+                (a.y as f64 + dy * (t / len)) as f32,
+            );
+            let first = start - (start + phase).rem_euclid(period);
+            let count = ((end - first) / period).ceil() as usize;
+            for i in 0..count {
+                let t = first + i as f64 * period;
+                if t + on > start {
+                    out.push([at(t.max(start)), at((t + on).min(end))]);
+                }
+            }
+        }
+        phase = (phase + len) % period;
     }
     out
 }
@@ -935,18 +953,30 @@ mod tests {
     }
 
     #[test]
+    fn zoomed_routes_skip_offscreen_miles_without_restarting_the_pattern() {
+        let clip = egui::Rect::from_min_max(pos2(1., 0.), pos2(30., 10.));
+        let line = [pos2(-100_000_000., 5.), pos2(100_000_000., 5.)];
+        assert_eq!(dashes(&line, 10., 10., clip), [
+            [pos2(1., 5.), pos2(10., 5.)],
+            [pos2(20., 5.), pos2(30., 5.)],
+        ]);
+        let line = [pos2(40., -15.), pos2(40., 5.), pos2(0., 5.)];
+        assert_eq!(dashes(&line, 10., 10., clip), [[pos2(20., 5.), pos2(10., 5.)]]);
+    }
+
+    #[test]
     fn dashes_keep_their_rhythm_round_a_corner() {
         // 10 on, 10 off along an L of 15 + 15: the gap that starts on the
         // first leg ends on the second.
         let line = [pos2(0., 0.), pos2(15., 0.), pos2(15., 15.)];
-        let d = dashes(&line, 10., 10.);
+        let d = dashes(&line, 10., 10., egui::Rect::EVERYTHING);
         let near = |dash: &[Pos2; 2], a: Pos2, b: Pos2| dash[0].distance(a) < 1e-3 && dash[1].distance(b) < 1e-3;
         assert_eq!(d.len(), 2);
         assert!(near(&d[0], pos2(0., 0.), pos2(10., 0.)), "{d:?}");
         assert!(near(&d[1], pos2(15., 5.), pos2(15., 15.)), "{d:?}");
         let drawn: f32 = d.iter().map(|[a, b]| a.distance(*b)).sum();
         assert!((drawn - 20.).abs() < 1e-3, "{drawn}");
-        assert!(dashes(&[pos2(0., 0.)], 4., 4.).is_empty());
+        assert!(dashes(&[pos2(0., 0.)], 4., 4., egui::Rect::EVERYTHING).is_empty());
     }
 }
 

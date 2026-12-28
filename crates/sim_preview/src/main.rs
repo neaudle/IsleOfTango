@@ -690,6 +690,11 @@ fn main() {
         .add_plugins(render_guard::RenderGuardPlugin)
         .add_plugins(kenney::KenneyPlugin)
         .add_plugins(EguiPlugin::default())
+        // Project the chart and pointer rays with this frame's lens.
+        .configure_sets(
+            PostUpdate,
+            bevy_egui::EguiPostUpdateSet::EndPass.after(bevy::camera::CameraUpdateSystems),
+        )
         // New letters are drawn into the font sheet in the same frame as the
         // words that need them. Unordered, the sheet's change could be
         // announced a frame late, and that frame drew the words without

@@ -2212,12 +2212,77 @@ fn story_opening_strip() {
     assert_eq!(watch.on_air(&feed).unwrap(), shot);
 }
 
+#[test]
+fn map_roads_track_the_rendered_camera_through_pan_and_zoom() {
+    use crate::camera_tests::{camera, step};
+    let ctx = egui::Context::default();
+    let mut dock = reading::Dock::default();
+    let feed = Feed::at(42, 0);
+    let road = world(feed.network.routes[0].points[0]);
+    let mut game = camera(feed, View::default(), observer::Watch::default());
+    step(&mut game, KeyCode::KeyM, 0.);
+    let mut cam = Camera::default();
+    cam.computed.target_info = Some(bevy::camera::RenderTargetInfo {
+        physical_size: UVec2::new(1440, 900),
+        ..default()
+    });
+    let mut previous = None;
+    let mut travel = 0.;
+    for key in [KeyCode::KeyD, KeyCode::KeyD, KeyCode::KeyS, KeyCode::KeyA] {
+        step(&mut game, key, 1.);
+        assert!(game.resource::<View>().atlas);
+        let (pose, lens) = game.query::<(&Transform, &Projection)>().single(&game).unwrap();
+        let mut lens = lens.clone();
+        lens.update(1440., 900.);
+        cam.computed.clip_from_view = lens.get_clip_from_view();
+        let project = projection(&cam, pose);
+        let rendered = cam.world_to_viewport(&GlobalTransform::from(*pose), road).unwrap();
+        let mut view = game.remove_resource::<View>().unwrap();
+        let mut watch = game.remove_resource::<observer::Watch>().unwrap();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(1440., 900.))),
+            ..default()
+        };
+        let output = ctx.run(input, |ctx| {
+            dock.show(ctx, &mut view, &mut game.resource_mut::<Feed>(), &mut watch, None, None, project);
+        });
+        game.insert_resource(view);
+        game.insert_resource(watch);
+        assert!(output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Path(path)
+                if path.points.first().is_some_and(|p| Vec2::new(p.x, p.y).distance(rendered) < 0.01))
+        }), "missing road at {rendered:?}");
+        if let Some(last) = previous {
+            travel += rendered.distance(last);
+        }
+        previous = Some(rendered);
+    }
+    assert!(travel > 20.);
+}
+
+/// Match Camera::world_to_viewport, sharing one inverse and viewport
+/// across every road vertex, pin and hit test in this frame.
+fn projection(cam: &Camera, pose: &Transform) -> impl Fn(Vec3) -> Option<Pos2> + Copy + use<> {
+    let viewport = cam.logical_viewport_rect();
+    let view = pose.compute_affine().inverse();
+    let clip = cam.clip_from_view();
+    move |world| {
+        let rect = viewport?;
+        let ndc = clip.project_point3(view.transform_point3(world));
+        if !ndc.is_finite() || !(0. ..=1.).contains(&ndc.z) {
+            return None;
+        }
+        let point = rect.min + Vec2::new(1. + ndc.x, 1. - ndc.y) * 0.5 * rect.size();
+        Some(pos2(point.x, point.y))
+    }
+}
+
 pub fn panel(
     mut contexts: EguiContexts,
     mut feed: ResMut<Feed>,
     mut view: ResMut<View>,
     mut watch: ResMut<observer::Watch>,
-    camera: Single<(&Camera, &GlobalTransform), With<crate::scene::MainCam>>,
+    camera: Single<(&Camera, &Transform), (With<crate::scene::MainCam>, Without<ChildOf>)>,
     arrivals: Option<Res<crate::landmark::Arrivals>>,
     falls: Option<Res<crate::falls::Sites>>,
     figures: Query<(&crate::scene::Figure, &GlobalTransform, &Visibility)>,
@@ -2245,12 +2310,11 @@ pub fn panel(
             flight.request = Some(false);
         }
     }
-    let (cam, transform) = *camera;
-    let project = |x: Vec3| {
-        cam.world_to_viewport(transform, x)
-            .ok()
-            .map(|p| pos2(p.x, p.y))
-    };
+    // MainCam is a root. Its propagated transform can still be a frame
+    // behind control() when egui projects the roads during a pan.
+    let (cam, pose) = *camera;
+    let transform = &GlobalTransform::from(*pose);
+    let project = projection(cam, pose);
     let head = |who: usize| {
         let (_, transform, _) = figures.iter().find(|(f, _, shown)| {
             f.0 == who && **shown != Visibility::Hidden
