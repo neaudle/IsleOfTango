@@ -2251,7 +2251,7 @@ pub struct Feed {
     pub data: Arc<Content>,
     pub network: Arc<sim_core::geography::network::RoadNetwork>,
     /// The one ground every thing in the scene stands on.
-    pub ground: crate::terrain::Surface,
+    pub ground: Arc<crate::terrain::Surface>,
     pub view: Arc<Frame>,
     pub fleet: crate::ferry::Fleet,
     pub service_arrivals: std::collections::HashMap<Id, crate::services::Arrival>,
@@ -2336,16 +2336,24 @@ impl Feed {
             }
             tales.absorb(&sim);
         }
-        Self::from_ready(seed, sim, tales, takes.into_inner().unwrap_or_default())
+        Self::from_ready(seed, sim, tales, takes.into_inner().unwrap_or_default(), None)
+    }
+
+    /// A verified return to this island keeps the same physical scene,
+    /// but no passengers, commands or recorded stories from the future.
+    pub(crate) fn rewind(&mut self, sim: Sim) {
+        let tales = crate::chronicle::stories::TaleCache::new(&sim);
+        *self = Self::from_ready(self.seed, sim, tales, Takes::default(), Some(self));
     }
 
     /// Starts Preview on a world already advanced to its opening minute, with a
     /// story cache that read every step of the way there.
-    pub(crate) fn from_ready(
+    fn from_ready(
         seed: u64,
         mut sim: Sim,
         mut tales: crate::chronicle::stories::TaleCache,
         mut kept: Takes,
+        previous: Option<&mut Self>,
     ) -> Self {
         let data = Arc::new(sim.state().data.clone());
         crate::terrain::detail_ports(&data);
@@ -3180,15 +3188,21 @@ impl Feed {
                 }
             }
         });
-        let mut ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
-        if let Some((site, _)) = view
-            .wildlife
-            .iter()
-            .find(|(site, _)| site.fauna == sim_core::ecology::Fauna::Seals)
-        {
-            ground.detail_haul_out([site.center[0], site.center[1]]);
-        }
-        let mut fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
+        let (ground, roads, mut fleet) = if let Some(old) = previous {
+            let fleet = crate::ferry::Fleet::new(std::mem::take(&mut old.fleet.piers));
+            (old.ground.clone(), old.roads.clone(), fleet)
+        } else {
+            let mut ground = crate::terrain::Surface::new(seed, &data, &view.drainage);
+            if let Some((site, _)) = view
+                .wildlife
+                .iter()
+                .find(|(site, _)| site.fauna == sim_core::ecology::Fauna::Seals)
+            {
+                ground.detail_haul_out([site.center[0], site.center[1]]);
+            }
+            let fleet = crate::ferry::Fleet::new(crate::ports::Piers::new(&data, &ground.kernel));
+            (Arc::new(ground), Default::default(), fleet)
+        };
         fleet.refresh(&data, &view);
         Self {
             fleet,
@@ -3208,7 +3222,7 @@ impl Feed {
             tumbles: Default::default(),
             dropped: Default::default(),
             bots: Default::default(),
-            roads: Default::default(),
+            roads,
         }
     }
 }

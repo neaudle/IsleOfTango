@@ -1279,7 +1279,13 @@ fn control(
     mut flight: ResMut<free_camera::Flight>,
 ) {
     feed.refresh();
-    if saves::controls(&mut v, &feed, &keys) {
+    let handled = saves::controls(&mut v, &feed, &keys);
+    if saves::install_quick(&mut v, &mut feed) {
+        *watch = observer::Watch::new(true);
+        *flight = default();
+        return;
+    }
+    if handled {
         return;
     }
     let filtered;

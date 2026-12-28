@@ -80,7 +80,11 @@ fn checksum(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf29ce484222325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3))
 }
 
-pub fn read(mut file: impl Read) -> Outcome<(Sim, Place)> {
+pub fn read(file: impl Read) -> Outcome<(Sim, Place)> {
+    checked(file).map(|(_, island)| island)
+}
+
+fn checked(mut file: impl Read) -> Outcome<(u64, (Sim, Place))> {
     let (seed, minute, expected) = header(&mut file)?;
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes).map_err(err)?;
@@ -92,7 +96,7 @@ pub fn read(mut file: impl Read) -> Outcome<(Sim, Place)> {
     }
     let sim = Sim::restore(state, agents)?;
     place.rover.validate_save(&sim)?;
-    Ok((sim, place))
+    Ok((expected, (sim, place)))
 }
 
 type Snapshot = (sim_core::State, Vec<sim_core::Agent>);
@@ -105,7 +109,7 @@ impl WriteIsland {
     }
 }
 
-fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcome<()> {
+fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcome<u64> {
     let seed = snapshot.0.seed;
     let minute = snapshot.0.clock.now;
     let mut bytes = vec![b'['];
@@ -116,9 +120,10 @@ fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcom
     bytes.push(b']');
     let temp = path.with_extension(format!("{}.tmp", rand::random::<u64>()));
     let mut out = File::create_new(&temp).map_err(err)?;
+    let digest = checksum(&bytes);
     let result = (|| {
         out.write_all(MAGIC).map_err(err)?;
-        for n in [seed, minute, checksum(&bytes)] {
+        for n in [seed, minute, digest] {
             out.write_all(&n.to_le_bytes()).map_err(err)?;
         }
         out.write_all(&bytes).map_err(err)?;
@@ -133,7 +138,7 @@ fn write(snapshot: Snapshot, path: &Path, place: &[u8], replace: bool) -> Outcom
         }
     })();
     let _ = fs::remove_file(temp);
-    result
+    result.map(|()| digest)
 }
 
 pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outcome<()> {
@@ -142,13 +147,19 @@ pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outco
 
 // A normal quit must finish an outstanding F6, even if no more frames run.
 #[derive(Default)]
-pub(crate) struct Pending(Option<std::thread::JoinHandle<Outcome<()>>>);
+pub(crate) struct Pending {
+    job: Option<std::thread::JoinHandle<Outcome<u64>>>,
+    published: Option<u64>,
+}
 
 impl Pending {
     fn wait(&mut self) -> Outcome<()> {
-        match self.0.take() {
+        match self.job.take() {
             None => Ok(()),
-            Some(job) => job.join().map_err(|_| "Save worker stopped".to_string())?,
+            Some(job) => {
+                self.published = Some(job.join().map_err(|_| "Save worker stopped".to_string())??);
+                Ok(())
+            }
         }
     }
 }
@@ -178,7 +189,7 @@ pub(crate) fn start_save(feed: &Feed, v: &View, path: PathBuf, replace: bool) ->
     let job = std::thread::Builder::new().name("island-save".into()).spawn(move || {
         write(rx.recv().map_err(err)?, &path, &place, replace)
     }).map_err(err)?;
-    Ok(Pending(Some(job)))
+    Ok(Pending { job: Some(job), published: None })
 }
 
 // A different seed owns different terrain, meshes, resident entities and
@@ -192,7 +203,10 @@ fn verified(mut file: File) -> Outcome<File> {
 }
 
 fn reopen(file: File) -> Outcome<()> {
-    let file = verified(file)?;
+    launch(verified(file)?)
+}
+
+fn launch(file: File) -> Outcome<()> {
     let mut cmd = std::process::Command::new(std::env::current_exe().map_err(err)?);
     cmd.arg("--resume-island").stdin(file);
     #[cfg(unix)]
@@ -213,6 +227,7 @@ pub struct Desk {
     pub open: bool,
     quick_load: Option<File>,
     pending: Pending,
+    ready: Option<Box<(Sim, Place)>>,
     saved: Option<std::time::Instant>,
     confirm: Option<(usize, bool)>,
     message: String,
@@ -225,7 +240,7 @@ pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool 
     use KeyCode::*;
     // Resolve before another save or load so F9 never offers a stale slot.
     if feed.screened.is_none()
-        && let Some(job) = &v.saves.pending.0
+        && let Some(job) = &v.saves.pending.job
         && (job.is_finished() || keys.any_just_pressed([F5, F6, F9]))
     {
         match v.saves.pending.wait() {
@@ -237,6 +252,7 @@ pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool 
             }
         }
     }
+    if v.saves.ready.is_some() { return true; }
     if v.saves.open {
         if keys.just_pressed(Escape) || keys.just_pressed(F5) {
             close(v, feed);
@@ -297,17 +313,50 @@ fn describe(file: &mut File) -> Outcome<String> {
     Ok(format!("{}  ·  seed {seed}", crate::panel::calendar(t)))
 }
 
+// Only a snapshot published by this running world can reuse its scene.
+// Seed alone doesn't identify the roster, terrain or content revision.
 fn load_quick(v: &mut View) {
-    if let Some(file) = v.saves.quick_load.take() {
-        match reopen(file) {
-            Ok(()) => v.quit = true,
-            Err(e) => v.saves.message = format!("Could not load. {e}"),
+    if let Some(mut file) = v.saves.quick_load.take() {
+        let load = || {
+            file.rewind().map_err(err)?;
+            let (digest, island) = checked(&mut file)?;
+            if Some(digest) == v.saves.pending.published {
+                v.saves.ready = Some(Box::new(island));
+            } else {
+                drop(island);
+                file.rewind().map_err(err)?;
+                launch(file)?;
+                v.quit = true;
+            }
+            Ok::<_, String>(())
+        };
+        if let Err(e) = load() {
+            v.saves.message = format!("Could not load. {e}");
         }
     }
 }
 
+// Commit at the same point in control for both keyboard and pointer
+// confirmation. Dropping the previous Feed disconnects its command queue.
+pub fn install_quick(v: &mut View, feed: &mut Feed) -> bool {
+    let Some(ready) = v.saves.ready.take() else { return false };
+    let (sim, place) = *ready;
+    feed.rewind(sim);
+    let pending = std::mem::take(&mut v.saves.pending);
+    *v = View {
+        saves: Desk { enabled: true, pending, ..Default::default() },
+        quiet_ui: v.quiet_ui,
+        #[cfg(target_os = "macos")]
+        ambience: v.ambience,
+        #[cfg(target_os = "macos")]
+        ambience_gain: v.ambience_gain,
+        ..View::default()
+    };
+    place.install(v, feed);
+    true
+}
 pub fn receipt(ctx: &egui::Context, v: &View) {
-    let saving = v.saves.pending.0.is_some();
+    let saving = v.saves.pending.job.is_some();
     if saving || v.saves.saved.is_some_and(|at| at.elapsed().as_secs() < 2) {
         egui::Area::new("quick save receipt".into())
             .anchor(egui::Align2::RIGHT_TOP, [-14., 14.])
@@ -327,6 +376,7 @@ pub fn open(v: &mut View, feed: &Feed) {
     let mut desk = Desk {
         enabled: true,
         open: true,
+        pending: std::mem::take(&mut v.saves.pending),
         resume: feed.view.speed,
         until: feed.view.stop_at,
         ..Default::default()
@@ -517,7 +567,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     let start = std::time::Instant::now();
     press(&mut v, F6);
     let returned = start.elapsed();
-    assert!(!v.saves.open && v.saves.saved.is_none() && v.saves.pending.0.is_some());
+    assert!(!v.saves.open && v.saves.saved.is_none() && v.saves.pending.job.is_some());
     while v.saves.saved.is_none() {
         assert!(start.elapsed().as_secs() < 30);
         assert!(!controls(&mut v, &feed, &ButtonInput::default()));
@@ -561,6 +611,55 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     assert!(v.saves.open && !v.quit && v.saves.message.contains("Could not load"));
     assert_eq!(first, fs::read(slot(&root, 0)).unwrap());
     assert_eq!(read(File::open(slot(&root, BEFORE)).unwrap()).unwrap().0.state().clock.now, 740);
+    press(&mut v, Escape);
+    fs::write(&quick, previous).unwrap();
+    // Exercise the actual control system, including multiple returns to
+    // the same snapshot and time passing on the replacement sim thread.
+    use bevy::{prelude::*, input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll}};
+    let mut app = App::new();
+    app.insert_resource(feed)
+        .insert_resource(v)
+        .init_resource::<crate::observer::Watch>()
+        .init_resource::<crate::free_camera::Flight>()
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<AccumulatedMouseScroll>()
+        .init_resource::<Time<Real>>()
+        .add_systems(Update, crate::control);
+    app.world_mut().spawn((crate::scene::MainCam, Transform::default(), crate::scene::main_projection()));
+    let tap = |app: &mut App, key| {
+        let mut keys = ButtonInput::default();
+        keys.press(key);
+        app.insert_resource(keys);
+        app.update();
+    };
+    app.world_mut().resource_mut::<View>().yaw = 0.75;
+    tap(&mut app, F6);
+    let roads = app.world().resource::<Feed>().roads.clone();
+    let ground = app.world().resource::<Feed>().ground.clone();
+    for _ in 0..2 {
+        app.world_mut().resource_mut::<View>().yaw = 0.;
+        app.world().resource::<Feed>().input.send(Cmd::RunUntil(743)).unwrap();
+        let start = std::time::Instant::now();
+        while app.world().resource::<Feed>().view.minute < 743 {
+            assert!(start.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            app.world_mut().resource_mut::<Feed>().refresh();
+        }
+        tap(&mut app, F9);
+        assert!(app.world().resource::<View>().saves.pending.published.is_some());
+        let start = std::time::Instant::now();
+        tap(&mut app, F9);
+        eprintln!("F9 confirmation to installed world {:?}", start.elapsed());
+        let v = app.world().resource::<View>();
+        assert!(!v.quit && !v.saves.open && v.saves.enabled);
+        assert_eq!(v.yaw, 0.75);
+        let feed = app.world().resource::<Feed>();
+        assert_eq!(feed.view.minute, 740);
+        assert!(std::sync::Arc::ptr_eq(&roads, &feed.roads));
+        assert!(std::sync::Arc::ptr_eq(&ground, &feed.ground));
+    }
     fs::remove_file(quick).unwrap();
     fs::remove_file(slot(&root, 0)).unwrap();
     fs::remove_file(slot(&root, BEFORE)).unwrap();
