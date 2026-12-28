@@ -2,14 +2,12 @@
 //! have light of their own.
 //!
 //! In winter most of what people do together out of doors falls after
-//! sunset: football at Hill path, the tug of war
-//! on the green, an hour on the strand. Each of those places has a real
+//! sunset: football at Hill path, an hour on the strand. Each of those places has a real
 //! fixture you can see by day and that lights when the place is in use
-//! after dusk: four floodlight masts along the touchlines, a string of
-//! bulbs beside the green, and a storm lantern stood up
+//! after dusk: four floodlight masts along the touchlines, and a storm lantern stood up
 //! the sand beside whatever its owner set down.
 //!
-//! The masts and the strings are on the Reach home feeder. On a reduced
+//! The masts are on the Reach home feeder. On a reduced
 //! supply only two masts strike; with the feeder out nothing does, and the
 //! evening is played by hand lantern as it used to be. Lamps strike one
 //! after another and take a moment to come up, and go out the same way.
@@ -18,7 +16,7 @@
 //! `Lit` says where, and `lights::carry_lamps` asks it.
 //!
 //! Presentation only: it decides nothing.
-use crate::{Feed, field_game, tug};
+use crate::{Feed, field_game};
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::power::Service;
 
@@ -35,17 +33,15 @@ const SHADOW_SIGHT: f32 = 170.;
 
 const MAST: f32 = 9.5;
 const FLOOD_LUMENS: f32 = 9_000_000.;
-const STRING_LUMENS: f32 = 600_000.;
 const LANTERN_LUMENS: f32 = 90_000.;
 const WARM_WHITE: u32 = 0xfff0d2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Place {
     Pitch,
-    Green,
 }
 
-const PLACES: [Place; 2] = [Place::Pitch, Place::Green];
+const PLACES: [Place; 1] = [Place::Pitch];
 
 /// One lamp of a place: where it comes in the striking order, and how far
 /// up it is (0 dark, 1 full).
@@ -154,11 +150,11 @@ impl Lit {
 }
 
 #[derive(Resource, Default)]
-pub(crate) struct Switches([Switch; 2]);
+pub(crate) struct Switches([Switch; 1]);
 
 /// Where each place is and how far its light reaches.
 #[derive(Resource, Default)]
-pub(crate) struct Grounds([Option<(Vec3, f32)>; 2]);
+pub(crate) struct Grounds([Option<(Vec3, f32)>; 1]);
 
 fn steel(materials: &mut Assets<StandardMaterial>, rgb: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial {
@@ -206,7 +202,6 @@ pub fn build(
     let ground = |p: Vec3| p.with_y(crate::roadbed::ground(&feed, f64::from(p.x), f64::from(p.z)));
     let galvanised = steel(&mut materials, 0x6f787a, 0.55, 0.7);
     let dark = steel(&mut materials, 0x2b2f35, 0.7, 0.3);
-    let timber = steel(&mut materials, 0x4a3c2e, 0.95, 0.);
     let wire = steel(&mut materials, 0x1d1f22, 0.9, 0.);
     let unit = meshes.add(Cylinder::new(1., 1.));
     let cube = meshes.add(Cuboid::default());
@@ -337,73 +332,6 @@ pub fn build(
         }
     }
 
-    // A string of bulbs between timber posts: the posts, the wire, a bulb
-    // every so often and a light under each span.
-    let mut string = |commands: &mut Commands,
-                      materials: &mut Assets<StandardMaterial>,
-                      place: Place,
-                      first: u8,
-                      feet: [Vec3; 2],
-                      bulbs: usize,
-                      under: usize| {
-        const POST: f32 = 3.5;
-        let tops = feet.map(|foot| foot + Vec3::Y * POST);
-        for foot in feet {
-            commands.spawn((
-                Mesh3d(unit.clone()),
-                MeshMaterial3d(timber.clone()),
-                Transform::from_translation(foot + Vec3::Y * POST / 2.).with_scale(Vec3::new(0.065, POST, 0.065)),
-            ));
-        }
-        let sag = (tops[1] - tops[0]).length() * 0.06;
-        let run = hung(tops[0] - Vec3::Y * 0.08, tops[1] - Vec3::Y * 0.08, sag, bulbs + 1);
-        for pair in run.windows(2) {
-            commands.spawn((
-                Mesh3d(unit.clone()),
-                MeshMaterial3d(wire.clone()),
-                beam(pair[0], pair[1]).with_scale(Vec3::new(0.014, (pair[1] - pair[0]).length(), 0.014)),
-                NotShadowCaster,
-            ));
-        }
-        let lens = glass(materials);
-        let ball = meshes.add(Sphere::new(0.095));
-        for point in &run[1..run.len() - 1] {
-            commands.spawn((
-                Glass { place, order: first, shown: -1. },
-                Mesh3d(ball.clone()),
-                MeshMaterial3d(lens.clone()),
-                Transform::from_translation(*point - Vec3::Y * 0.11).with_scale(Vec3::new(1., 1.3, 1.)),
-                NotShadowCaster,
-            ));
-        }
-        // Off to one side of whoever is under the string, so it lights
-        // their faces and not only the tops of their heads.
-        let middle = run[under];
-        commands.spawn((
-            Lamp { place, order: first, level: 0. },
-            Full(STRING_LUMENS),
-            PointLight {
-                color: crate::style::raw(crate::style::LAMP),
-                intensity: 0.,
-                range: 15.,
-                radius: 0.3,
-                shadows_enabled: false,
-                ..default()
-            },
-            Transform::from_translation(middle - Vec3::Y * 0.2),
-            Visibility::Hidden,
-        ));
-    };
-
-    // The green: one long string down the side the watchers stand on, in
-    // two spans.
-    if let Some(site) = tug::site(&feed) {
-        grounds.0[1] = Some((site.at, 13.));
-        let along = Quat::from_rotation_y(-site.turn);
-        let post = |x: f32| ground(site.at + along * Vec3::new(x, 0., -3.4));
-        string(&mut commands, &mut materials, Place::Green, 0, [post(-9.), post(0.)], 6, 4);
-        string(&mut commands, &mut materials, Place::Green, 1, [post(0.), post(9.)], 6, 3);
-    }
     commands.insert_resource(grounds);
 }
 
@@ -446,7 +374,6 @@ pub fn show(
     let dt = time.delta_secs().min(0.1);
     let wanted = [
         (f.field_game.is_some(), carried(service, 4)),
-        (f.tug.is_some(), carried(service, 2)),
     ];
     for (switch, (used, lamps)) in switches.0.iter_mut().zip(wanted) {
         switch.set(dusk && used && lamps > 0, lamps, dt);
@@ -456,8 +383,8 @@ pub fn show(
     }
     let at = |place: Place| PLACES.iter().position(|&p| p == place).unwrap();
     let eye = eye.iter().next().map(GlobalTransform::translation);
-    let mut up = [0f32; 2];
-    let mut levels = [[0f32; 4]; 2];
+    let mut up = [0f32; 1];
+    let mut levels = [[0f32; 4]; 1];
     for (mut lamp, full, pose, mut seen, spot, point) in &mut lamps {
         let k = at(lamp.place);
         let reached = switches.0[k].reached(lamp.order);

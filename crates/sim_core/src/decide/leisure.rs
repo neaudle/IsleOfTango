@@ -162,26 +162,6 @@ impl Provider for Creel {
     }
 }
 
-pub(super) struct TugOfWar;
-impl Provider for TugOfWar {
-    fn name(&self) -> &'static str {
-        tug::OFFER
-    }
-
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if let Some((room, appeal, travel)) = sim.tug_offer(cx.i) {
-            out.add_walked(
-                Need::Play,
-                Personal,
-                room,
-                50 + cx.noise + cx.a.mood + appeal,
-                None,
-                travel as i32,
-            );
-        }
-    }
-}
-
 pub(super) struct FieldFootball;
 impl Provider for FieldFootball {
     fn name(&self) -> &'static str {

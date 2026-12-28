@@ -1246,8 +1246,6 @@ pub fn swing(
             angle
         } else if let Some(angle) = crate::school::arms(&feed, *i, *side) {
             angle
-        } else if let Some(angle) = crate::tug::arms(&feed, *i, *side) {
-            angle
         } else if let Some(angle) = crate::field_game::arms(&feed, *i, *side) {
             angle
         } else if !w && let Some(angle) = crate::snow::arm(&feed, *i, *side, now) {

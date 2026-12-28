@@ -416,7 +416,6 @@ fn staged(feed: &Feed, i: usize, pose: (Vec3, Option<f64>, bool)) -> bool {
         || crate::passing::pose(feed, i).is_some()
         || crate::camp::pose(feed, i).is_some()
         || crate::field_game::pose(feed, i).is_some()
-        || crate::tug::pose(feed, i).is_some()
         || crate::school::chase_pose(feed, i).is_some()
         || crate::haul::body(feed, i).is_some()
         || crate::fold::body(feed, i).is_some()

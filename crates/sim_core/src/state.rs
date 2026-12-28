@@ -983,8 +983,6 @@ pub struct State {
     pub ferry_launch: ferry_parts::Launch,
     #[serde(default)]
     pub(super) field_games: field_game::FieldGames,
-    #[serde(default)]
-    pub(super) tugs: tug::Tugs,
     #[serde(default, skip_serializing_if = "clinic::Clinic::is_empty")]
     pub(super) clinic: clinic::Clinic,
     #[serde(default, skip_serializing_if = "transport::Transport::is_empty")]
