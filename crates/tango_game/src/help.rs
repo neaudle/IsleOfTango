@@ -55,7 +55,7 @@ Looking:
   N                      Tango TV: a live camera on whatever the islanders are up to
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
-  Alt (hold) + mouse     hold viewing angle; wheel zooms
+  Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom
   M                      map (pin, GPS) / Shift+M minimap
   L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu

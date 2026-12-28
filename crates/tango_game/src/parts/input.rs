@@ -6,7 +6,8 @@
 
 use crate::camera::Rig;
 use crate::{CamMode, Panel, Play, harness};
-use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::input::gestures::PinchGesture;
+use bevy::input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
 
@@ -50,7 +51,8 @@ pub fn hands(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
-    scroll: Res<AccumulatedMouseScroll>,
+    mut wheel: MessageReader<MouseWheel>,
+    mut pinch: MessageReader<PinchGesture>,
     time: Res<Time>,
     target: Res<harness::Target>,
     mut play: ResMut<Play>,
@@ -61,6 +63,13 @@ pub fn hands(
     if target.windowless {
         return;
     }
+    // Count wheel steps, even if different devices report in the same frame.
+    // Consume gestures while menus are open too, so closing one can't move the lens.
+    let scale = window.as_ref().map_or(1.0, |w| w.scale_factor());
+    let scroll = wheel.read().map(|event| match event.unit {
+        MouseScrollUnit::Line => event.y,
+        MouseScrollUnit::Pixel => event.y / (40.0 * scale),
+    }).sum::<f32>() + pinch.read().map(|gesture| gesture.0 * 10.0).sum::<f32>();
     // Only a Shift tap in the driving context counts. Early returns
     // (free camera, TV, workbench) discard a pending tap.
     let pending = std::mem::take(&mut *shift_pending);
@@ -187,7 +196,7 @@ pub fn hands(
     let camera_mouse = !play.mouse_arm && play.assist.is_none();
     if !working || free || !camera_mouse || alt || keys.just_pressed(KeyCode::KeyV) {
         *glance = 0.0;
-    } else if motion.delta != Vec2::ZERO || scroll.delta.y != 0.0 {
+    } else if motion.delta != Vec2::ZERO || scroll != 0.0 {
         *glance = 1.6;
     } else if play.game.rover.vel.length() > 0.8 {
         *glance = (*glance - dt).max(0.0);
@@ -237,7 +246,7 @@ pub fn hands(
             play.bench_turn(-1);
         }
         if play.assist.is_none() && !mounted {
-            play.chase.adjust(looking, motion.delta, scroll.delta.y);
+            play.chase.adjust(looking, motion.delta, scroll);
         }
         play.held = Controls::default();
         play.rate = 1;
@@ -297,13 +306,13 @@ pub fn hands(
         }
     } else if mounted {
         if working && looking {
-            play.mount.look(motion.delta, scroll.delta.y);
+            play.mount.look(motion.delta, scroll);
         }
     } else {
         if working && mouse.just_pressed(MouseButton::Middle) {
             play.chase.close = !play.chase.close;
         }
-        play.chase.adjust(working && looking, motion.delta, if working { scroll.delta.y } else { 0.0 });
+        play.chase.adjust(working && looking, motion.delta, if working { scroll } else { 0.0 });
     }
     play.held = Controls {
         throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
@@ -379,7 +388,8 @@ mod tests {
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<ButtonInput<MouseButton>>()
             .init_resource::<AccumulatedMouseMotion>()
-            .init_resource::<AccumulatedMouseScroll>()
+            .add_message::<MouseWheel>()
+            .add_message::<PinchGesture>()
             .init_resource::<Time>()
             .add_systems(Update, hands.before(crate::Stage::Simulate));
         app
@@ -416,6 +426,47 @@ mod tests {
         crate::play::plugin(&mut app);
         app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
         app
+    }
+
+    #[test]
+    fn trackpad_zoom_is_fine_reversible_and_stays_out_of_menus() {
+        let mut app = driving_desk();
+        app.init_resource::<crate::terrain::Focus>()
+            .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+        crate::camera::plugin(&mut app);
+        app.update();
+        let start = play(&app).chase.distance;
+        let eye = play(&app).view.0;
+        let pixels = |y| MouseWheel {
+            unit: MouseScrollUnit::Pixel, x: 0.0, y, window: Entity::PLACEHOLDER,
+        };
+        app.world_mut().write_message(pixels(10.0));
+        app.update();
+        let closer = play(&app).chase.distance;
+        assert!((0.04..0.09).contains(&eye.distance(play(&app).view.0)));
+        assert!(closer < start && closer > start * 0.96);
+        for _ in 0..5 {
+            app.world_mut().write_message(pixels(-2.0));
+            app.update();
+        }
+        assert!((play(&app).chase.distance - start).abs() < 1e-5);
+        tap(&mut app, &[KeyCode::Escape]);
+        app.world_mut().write_message(PinchGesture(0.4));
+        app.update();
+        tap(&mut app, &[KeyCode::Escape]);
+        assert!((play(&app).chase.distance - start).abs() < 1e-5);
+
+        app.world_mut().write_message(PinchGesture(0.2));
+        app.update();
+        let near = play(&app).chase.distance;
+        assert!((start * 0.8..start * 0.85).contains(&near));
+        tap(&mut app, &[KeyCode::KeyV]);
+        app.world_mut().write_message(PinchGesture(0.2));
+        app.update();
+        assert_eq!(play(&app).chase.distance, near);
+        let world = app.world_mut();
+        let lens = world.query::<&Projection>().single(world).unwrap();
+        assert!(matches!(lens, Projection::Perspective(p) if (1.0..1.15).contains(&p.fov)));
     }
 
     fn readouts() -> impl Fn(&App) -> Vec<(String, bevy_egui::egui::Pos2, bevy_egui::egui::Rect)> {

@@ -44,7 +44,7 @@ impl Chase {
             orbit.x = crate::camera::wrap(orbit.x + motion.x * 0.005);
             orbit.y = (orbit.y + motion.y * 0.004).clamp(-0.25, 1.1);
         }
-        *distance = (*distance * (1.0 - scroll * 0.1)).clamp(1.2, 14.0);
+        *distance = (*distance * (-scroll * 0.1).exp()).clamp(1.2, 14.0);
     }
 
     pub fn follow(&mut self, moving: bool, dt: f32) {

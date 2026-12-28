@@ -47,7 +47,8 @@ Add `--offline` on machines that build from vendored crates.
 | K | wipe the mounted camera |
 | C | free camera |
 | N | Tango TV: watch the island live |
-| Alt (hold) + mouse, wheel | look around the rover, zoom |
+| Alt (hold) + mouse | hold a viewing angle around the rover |
+| Wheel, trackpad scroll or pinch (Mac) | zoom in chase, claw close-up or mounted view |
 | M | planning map, pins and GPS |
 | Shift + M | show or hide the minimap |
 | L | scroll through the logbook and pin a destination on the map |
@@ -96,7 +97,7 @@ rover's own weight: steer round it, shove it slowly, or take it in the
 claw and drag it off. Rain only shifts stones still on their original ledges. Press I on one to read how it got there.
 
 Press V to drive through the lens on the right side of the nose. Move
-the mouse to look to either side or up at a neighbor. Scroll
+the mouse to look to either side or up at a neighbor. Scroll or spread two fingers on a Mac trackpad
 to zoom in. Tap Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
