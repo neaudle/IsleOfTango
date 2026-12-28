@@ -286,6 +286,22 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
     let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
     match words.first().map(|w| w.to_lowercase()).as_deref() {
+        Some("pin") if play.panel == Panel::Map => {
+            let (Some(x), Some(z)) = (number(1), number(2)) else { return Err("pin X Z".into()) };
+            if !(0.0..=tango_core::world::WORLD_W).contains(&x) || !(0.0..=tango_core::world::WORLD_D).contains(&z) {
+                return Err("Outside the chart".into());
+            }
+            play.toggle_pin(Vec2::new(x, z));
+            Ok((format!("Pin: {:?}", play.pin), 0.5))
+        }
+        Some("minimap") => {
+            play.toggle_minimap();
+            Ok((format!("Minimap: {}", play.minimap), 0.5))
+        }
+        Some("gps") if play.panel == Panel::Map => {
+            play.gps = !play.gps;
+            Ok((format!("GPS: {}", play.gps), 0.5))
+        }
         Some("look") => {
             // `look` is the I key; `look off` puts the card away; `look
             // rover|auklet|ferry|ewe|NAME|KIND|FIXTURE` looks at that one.
@@ -1005,7 +1021,7 @@ pub fn capture(
                             "seed": play.game.world.seed, "minute": (play.game.clock / 60.0).floor(),
                             "clock": crate::hud::clock_text(&play), "speed": play.rate,
                             "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
-                            "panels": {"chart": play.panel == Panel::Map, "chronicle": play.panel == Panel::Log},
+                            "panels": {"chart": play.panel == Panel::Map, "minimap": play.minimap, "gps": play.gps, "chronicle": play.panel == Panel::Log},
                         },
                         "rover": state(&play),
                     });

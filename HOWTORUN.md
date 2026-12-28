@@ -38,10 +38,18 @@ Add `--offline` on machines that build from vendored crates.
 | C | free camera |
 | N | Tango TV: watch the island live |
 | Alt (hold) + mouse, wheel | look around the rover, zoom |
-| M | map; click to drop or lift a pin |
+| M | planning map, pins and GPS |
+| Shift + M | show or hide the minimap |
 | L | logbook of places found |
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
+
+Press M to plan a trip. Click to drop a pin or click near it to lift it.
+Shift + M puts a north-up map in the corner while you drive. It shows
+800 m across, centred on your pin or the last place you discovered.
+Tick GPS on the planning map to see your rover on both maps and have
+the minimap follow it. GPS and the minimap start off each session.
+The minimap steps aside while you inspect something or aim in assist.
 
 In chase view, hold Alt and drag to watch the wheels from the side or
 look behind while reversing. Keep Alt held to stay at that angle. Release
@@ -354,6 +362,9 @@ is being answered. A request is `{"action": ...}` with one of:
 | `map`, `chronicle` with `open` | open the map; open or close the logbook |
 | `visit-town` with `town` | a typed command, below |
 | `close` | quit |
+
+Use the typed command `minimap` to press Shift + M. With the planning map
+open, `gps` toggles tracking and `pin X Z` clicks the chart at world coordinates.
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;

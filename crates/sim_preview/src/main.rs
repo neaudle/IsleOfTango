@@ -71,7 +71,7 @@ Looking:
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     look around the rover; mouse wheel zooms
-  M                      map (click to drop or lift a pin)
+  M                      map (pin, GPS) / Shift+M minimap
   L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu
   F6 / F9                save / load
@@ -146,6 +146,8 @@ pub struct Play {
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
+    pub minimap: bool,
+    pub gps: bool,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
     pub save_path: Option<PathBuf>,
@@ -171,6 +173,17 @@ pub struct Play {
 }
 
 impl Play {
+    fn toggle_pin(&mut self, p: Vec2) {
+        self.pin = if self.pin.is_some_and(|old| old.distance(p) < 60.0) { None } else { Some(p) };
+    }
+
+    fn toggle_minimap(&mut self) {
+        self.minimap = !self.minimap;
+        if self.panel == Panel::Map {
+            self.panel = Panel::None;
+        }
+    }
+
     fn cycle_mount(&mut self) {
         let label = self.mount.cycle();
         self.banner = Some((label.into(), 1.6));
@@ -314,6 +327,8 @@ fn main() {
         rate: 1,
         banner: None,
         pin: None,
+        minimap: false,
+        gps: false,
         fixed_dt: windowless.then_some(1.0 / 60.0),
         save_path,
         recover_hold: 0.0,
@@ -472,7 +487,11 @@ fn hands(
         play.paused = !play.paused;
     }
     if keys.just_pressed(KeyCode::KeyM) {
-        play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
+        if down(KeyCode::ShiftLeft, KeyCode::ShiftRight) {
+            play.toggle_minimap();
+        } else {
+            play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
+        }
     }
     if keys.just_pressed(KeyCode::KeyL) {
         play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
