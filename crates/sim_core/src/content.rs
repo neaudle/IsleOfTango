@@ -697,8 +697,6 @@ pub struct Resource {
     pub destination: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage_capacity: Option<usize>,
-    #[serde(default)]
-    pub daily_use: usize,
     #[serde(skip)]
     pub destination_room: Option<Id>,
     /// Harvest is done at the landmark itself: the worker walks out to its

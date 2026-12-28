@@ -542,9 +542,7 @@ pub fn show(
             }
             Sign::SaltDisplay(room) => serving_salt == Some(room),
             Sign::ForgeSteel { room, resource } => {
-                is_open(room)
-                    && feed.view.resources[resource].stored
-                        > feed.data.resources[resource].daily_use
+                is_open(room) && feed.view.resources[resource].stored > 0
             }
         };
         vis.set_if_neq(shown(on));

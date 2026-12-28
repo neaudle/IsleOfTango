@@ -789,7 +789,6 @@ impl Content {
                 || resource.initial_kg > resource.limit
                 || resource.renew > resource.limit
                 || resource.take == 0
-                || (resource.edible && resource.daily_use != 0)
                 || resource.storage_capacity == Some(0)
                 || (resource.edible && resource.storage_capacity.is_some())
                 || (resource.destination.is_some()

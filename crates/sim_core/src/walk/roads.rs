@@ -533,14 +533,14 @@ impl Sim {
     }
 
     /// The material this workplace mends roads with, if a patch's worth can be
-    /// spared: from the store above its daily use, else from the pile of the
+    /// spared: from the store, else from the pile of the
     /// last shifts' harvest still waiting to be hauled. `true` means the store.
     pub(crate) fn repair_material(&self, work: Id) -> Option<(Id, bool)> {
-        let (j, r) = self.s.data.resources.iter().enumerate().find(|(_, r)| {
+        let j = self.s.data.resources.iter().position(|r| {
             r.work == work && matches!(r.key.as_str(), "basalt" | "reclaimed-steel")
         })?;
         let stock = &self.s.resources[j];
-        if stock.stored.saturating_sub(r.daily_use) >= REPAIR_KG {
+        if stock.stored >= REPAIR_KG {
             Some((j, true))
         } else if self.unreserved_harvest(j) >= REPAIR_KG {
             Some((j, false))
@@ -678,20 +678,18 @@ impl Sim {
     /// Whether spending a patch's worth of `resource` from the store would
     /// leave a tool this resident could make at their bench right now short.
     /// When a smith has just carried steel back for the tongs, that steel is
-    /// meant for the tongs: patching first would leave the store short again,
-    /// and the day's use at midnight would undo the trip. With an ordinary
-    /// store (hundreds of kilograms) this never holds, so road repairs keep
+    /// meant for the tongs: patching first would leave the store short again.
+    /// With an ordinary store (hundreds of kilograms) this never holds, so road repairs keep
     /// their usual pace.
     fn patch_would_starve_bench(&self, i: Id, work: Id, resource: Id) -> bool {
         let stored = self.s.resources[resource].stored;
-        let keep = self.s.data.resources[resource].daily_use;
         self.s.data.recipes.iter().any(|recipe| {
             recipe.work_room == work
                 && self.may_make(i, recipe)
                 && self.recipe_ready(recipe)
                 && recipe.inputs.iter().any(|input| {
                     input.resource_id == resource
-                        && stored < input.kg.saturating_add(keep).saturating_add(REPAIR_KG)
+                        && stored < input.kg.saturating_add(REPAIR_KG)
                 })
         })
     }

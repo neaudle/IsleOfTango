@@ -187,7 +187,7 @@ fn offerings(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer:
             "bay-forge" => {
                 ui.label("Sharpens worn kelp knives while the forge is staffed.");
                 if let Some(resource) = d.resources.iter().position(|r| r.key == "reclaimed-steel") {
-                    let available = f.resources[resource].stored.saturating_sub(d.resources[resource].daily_use);
+                    let available = f.resources[resource].stored;
                     ui.label(format!("{available} kg of steel available for repairs"));
                 }
             }
