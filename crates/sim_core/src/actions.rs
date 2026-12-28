@@ -279,11 +279,6 @@ impl Sim {
             {
                 self.arrive_by_boat(i, to, d as u64);
             }
-            // A load carried for a deferred job is put down in the room that
-            // asked for it, whoever arrives with it.
-            if self.get(i).carried.is_some_and(|asked| asked.to == to) {
-                self.deliver(i);
-            }
             // A part carried for a station's order is put on that station's own
             // shelf, once, whoever walks it over - and by one hand only: when
             // the walk was the order's own plan, that plan is what fills it.
@@ -457,6 +452,10 @@ impl Sim {
                 a.mood = (a.mood * 9 + a.emotion * 3) / 10;
                 a.emotion /= 2;
             }
+        }
+        // Delivery events take their location from the carrier's current room.
+        if act == Travel && self.get(i).carried.is_some_and(|load| load.to == to) {
+            self.deliver(i);
         }
         if exposed && matches!(act, Travel | Work) {
             self.weather_outerwear(i, start, rain, act == Work);

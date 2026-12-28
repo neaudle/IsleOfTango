@@ -20,13 +20,8 @@ pub struct WalkedHaul {
     pub cart: Option<Id>,
 }
 
-/// Kilograms lying at a workplace beyond which a shift clears them at once
-/// rather than leave them for the walks.
-const WALK_BACKLOG: usize = 4 * HAND_KG;
 /// Carts that one body pushes or pulls along a lane.
 pub const WHEELED: [&str; 3] = ["hand-cart", "water-cart", "wheel-barrow"];
-/// Minutes of a shift a haul has to spend on the road.
-const HAUL_SHIFT: u64 = 100;
 /// A shift is spent hauling once this many shifts' harvest lies at the source.
 const HAUL_AT: usize = 4;
 const KITT_SMOKE_RECIPE: &str = "smoked-fish-kitt";
@@ -84,16 +79,13 @@ impl Sim {
             self.unpack_field_tool(i, work);
             return self.harvest(i, job);
         }
-        if self.basalt_cart_ready(i, work) && self.haul(i, work) {
-            return;
-        }
         // Steel repairs still use the bench shift. Basalt leaves with the road crew at dispatch.
         if !self.finish_forge_repair(i, work)
             && !self.finish_net_repair(i, work)
             && !self.maintain(i, work)
             && !self.craft_at(i, work)
             && !self.tend_boats(i, work)
-            && !self.haul(i, work)
+            && !self.store_on_site(i, work)
         {
             self.harvest(i, work);
         }
@@ -857,10 +849,6 @@ impl Sim {
     /// the lane, where it can be met, helped and got in the way of. One walk
     /// carries what one body or one cart carries; the store fills a load at
     /// a time and the hauler comes back for the next.
-    ///
-    /// Only a haul with a lane to walk is walked: a store in the same room,
-    /// across the water, or reached by boat or sled stays the shift's ledger
-    /// haul (`haul`).
     pub(super) fn start_walked_haul(&mut self, i: Id, work: Id) -> bool {
         let job = self.s.data.people[i].job;
         if self.get(i).carried.is_some()
@@ -868,7 +856,7 @@ impl Sim {
             || self.s.data.field_workplace(work, job)
             || (self.sea_work_mooring(job) == Some(work) && work != job)
             || self.tool_lesson_at_bench(i, work)
-            // A loaded cart goes before the bench, as it does at a shift's end.
+            // A ready basalt cart takes priority over crafting.
             || (self.craft_ready(Some(i), work) && !self.basalt_cart_ready(i, work))
         {
             return false;
@@ -904,7 +892,6 @@ impl Sim {
         if let Some(t) = vehicle {
             self.wear_tool(i, t, 1);
         }
-        self.traffic(work, to);
         self.edit(i).carried = Some(Carried {
             resource,
             kg,
@@ -950,7 +937,8 @@ impl Sim {
 
     /// The room a workplace's material is walked to and the cart it goes in,
     /// when there is a lane between the two for this resident to walk.
-    fn haul_lane(&self, i: Id, work: Id, resource: Id) -> Option<(Id, Option<u32>)> {        let to = self.s.data.resources[resource]
+    fn haul_lane(&self, i: Id, work: Id, resource: Id) -> Option<(Id, Option<u32>)> {
+        let to = self.s.data.resources[resource]
             .destination_room
             .filter(|&to| to != work)?;
         if self.s.data.district(work) != self.s.data.district(to)
@@ -968,8 +956,7 @@ impl Sim {
             self.item_of(t)
                 .is_some_and(|item| WHEELED.contains(&item.key.as_str()))
         });
-        // A skiff or a sled is not walked up the lane.
-        (tool.is_none() || vehicle.is_some()).then_some((to, vehicle))
+        Some((to, vehicle))
     }
 
     pub(super) fn cancel_cable_haul(&mut self, i: Id) {
@@ -983,92 +970,19 @@ impl Sim {
         }
     }
 
-    /// A shift spent carrying what the last shifts gathered to the room that
-    /// needs it. A body carries `HAND_KG` a trip; a vehicle carries its own
-    /// load and goes at its own pace, so what a shift moves is the trips the
-    /// hundred minutes allow: the further the room, the fewer.
-    fn haul(&mut self, i: Id, work: Id) -> bool {
-        let Some(j) = self
-            .s
-            .data
-            .resources
-            .iter()
-            .position(|r| r.work == work && r.service.is_none() && r.key != CABLE)
-        else {
+    // No trip is needed when the workplace is also the store.
+    fn store_on_site(&mut self, i: Id, work: Id) -> bool {
+        let Some(j) = self.s.data.resources.iter().position(|r| {
+            r.work == work && r.destination_room == Some(work) && r.service.is_none()
+        }) else {
             return false;
         };
-        let available = self.shift_haul_available(i, work, j);
-        if available == 0 {
-            return false;
-        }
-        // What can be walked waits for the next pair of legs
-        // (`start_walked_haul`), unless more has piled up than a few walks
-        // will shift.
-        if available <= WALK_BACKLOG
-            && self.haul_lane(i, work, j).is_some_and(|(_, cart)| cart.is_none())
-        {
-            return false;
-        }
-        let r = &self.s.data.resources[j];
-        let destination = r.destination_room.unwrap_or(work);
-        let name = r.name.clone();
-        let vehicle = self.best_tool(i, work, ItemAbilityKind::Carry);
-        let (load, pace) = vehicle.map_or((HAND_KG, 100), |t| {
-            let v = self.item_of(t).expect("vehicle is an item");
-            (
-                self.tool_ability(t, ItemAbilityKind::Carry),
-                if v.pace == 0 { 100 } else { v.pace },
-            )
-        });
-        let body = self.s.data.bodies[self.s.data.people[i].body].pace.max(25);
-        let one_way = if self.s.data.district(work) != self.s.data.district(destination) {
-            36
-        } else {
-            self.walk_minutes(work, destination).unwrap_or(5)
-        };
-        let round = (2 * one_way * 100 * 100 / (pace as u64 * body as u64)).max(2);
-        let trips = ((HAUL_SHIFT / round).max(1) as usize).min(available.div_ceil(load));
-        let kg = available.min(trips * load);
-        if kg == 0 {
-            return false;
-        }
-        let trips = kg.div_ceil(load);
+        let kg = self.shift_haul_available(i, work, j);
         self.s.resources[j].gathered -= kg;
         self.s.resources[j].stored += kg;
-        for _ in 0..trips {
-            if self.s.data.district(work) == self.s.data.district(destination) {
-                self.traffic(work, destination);
-            }
-        }
-        let vehicle_item = vehicle.and_then(|t| self.thing_item(t));
-        let how = if let Some(t) = vehicle {
-            let name = self.things.name(t);
-            let uses = self.wear_tool(i, t, 1);
-            format!("by {name} ({uses} uses remaining)")
-        } else {
-            "by hand".to_string()
-        };
-        self.s.stats.hauled += kg as u64;
-        self.log(
-            i,
-            "resources",
-            "haul",
-            None,
-            format!(
-                "{name}: {kg} kg in {trips} trip(s) {how} to {}, {} kg still at the source",
-                self.s.data.rooms[destination].key, self.s.resources[j].gathered
-            ),
-            Payload::Haul {
-                resource: j,
-                kg,
-                trips,
-                destination,
-                vehicle: vehicle_item,
-            },
-            vec![],
-        );
-        true
+        kg > 0
     }
+
     /// Whether the sea over this offshore room is too high to put out into.
     /// A boat has its own limit; the sea's own closing wind holds for all.
     pub(super) fn rough_water(&self, room: Id, boat: Option<u32>) -> bool {
@@ -1668,6 +1582,12 @@ mod tests {
         let (mut walked, mut carted, mut on_the_lane) = (0, 0, 0);
         for minute in 0..4 * 1440 {
             sim.advance(minute);
+            for event in sim.s.events.iter().rev().take_while(|e| e.time == minute) {
+                if let Payload::Haul { destination, trips, .. } = event.payload {
+                    assert_eq!(event.room, destination, "{}", event.detail);
+                    assert_eq!(trips, 1);
+                }
+            }
             let hauling: BTreeMap<Id, WalkedHaul> =
                 (0..sim.agents.len()).filter_map(|i| Some((i, sim.walked_haul(i)?))).collect();
             for (&i, h) in &hauling {
