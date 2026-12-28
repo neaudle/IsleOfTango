@@ -17,6 +17,10 @@ fn main() {
     list("src/game/events", "rs", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
     // The variants of the saved enum must expand together. Pass the
     // declarations through verbatim, leaving Rust to parse the fields.
+    // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
+    list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
+    // `island/errands.rs`: each file is one errand, `paint.rs` being `PAINT_ERRAND`.
+    list("src/island/errands", "rs", "errands", |name, _, file| format!("{name} {}_ERRAND {file:?}", name.to_uppercase()));
     list("src/ledger", "deeds", "deeds", |_, _, file| fs::read_to_string(file).unwrap().trim_end().to_owned());
 }
 

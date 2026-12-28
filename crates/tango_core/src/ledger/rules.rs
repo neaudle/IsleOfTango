@@ -35,7 +35,9 @@ macro_rules! deeds {
         }
 
         impl Deed {
-            pub(super) fn moved(self, now: &Remap) -> Option<Self> {
+            /// The same deed as an island that counts its lists differently
+            /// would write it, if everything it is about is still there.
+            pub fn moved(self, now: &Remap) -> Option<Self> {
                 Some(match self {
                     $($( Self::$kind $( ( $($field),+ ) )? =>
                         Self::$kind $( ( $(moved!(now, $field $(=> $table)?)),+ ) )?, )+)*

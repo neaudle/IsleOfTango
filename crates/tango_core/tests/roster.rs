@@ -160,9 +160,43 @@ fn a_save_from_before_things_had_names_still_loads() {
     for item in save["items"].as_array_mut().unwrap() {
         item.as_object_mut().unwrap().remove("tag");
     }
+    // That island counted its people and errands in the order they were
+    // first written down, which is not the order they stand in today.
+    let people = &was.game.people;
+    let person = |now: usize| roster::v4::PEOPLE.iter().position(|name| *name == people[now].name).unwrap();
+    let job = |now: usize| roster::v4::ERRANDS.iter().position(|tag| *tag == was.game.items[was.game.errands[now].item].tag).unwrap();
+    let as_then = |list: &mut Value, order: &[&str], name: &str| {
+        let was: Vec<Value> = list.as_array().unwrap().clone();
+        *list = order.iter().map(|n| was.iter().find(|v| v[name] == *n).unwrap().clone()).collect();
+    };
+    as_then(&mut save["people"], &roster::v4::PEOPLE, "name");
+    as_then(&mut save["errands"], &roster::v4::ERRANDS, "key");
     for errand in save["errands"].as_array_mut().unwrap() {
         errand.as_object_mut().unwrap().remove("key");
     }
+    for hole in save["holes"].as_array_mut().unwrap() {
+        for who in ["keeper", "seen_by"] {
+            if let Some(k) = hole[who].as_u64() {
+                hole[who] = json!(person(k as usize));
+            }
+        }
+    }
+    let entries: Vec<Entry> = serde_json::from_value(save["ledger"]["entries"].clone()).unwrap();
+    let then: Vec<Entry> = entries
+        .iter()
+        .map(|e| Entry {
+            deed: match e.deed {
+                Deed::Handed(p, i) => Deed::Handed(person(p), i),
+                Deed::Finished(x) => Deed::Finished(job(x)),
+                Deed::Met(p) => Deed::Met(person(p)),
+                Deed::Noticed(p, h) => Deed::Noticed(person(p), h),
+                other => other,
+            },
+            ..*e
+        })
+        .collect();
+    assert_ne!(then, entries, "today's order is that island's order: this proves nothing");
+    save["ledger"]["entries"] = serde_json::to_value(&then).unwrap();
     same_story(&was, &save.to_string());
 }
 

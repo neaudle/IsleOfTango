@@ -32,7 +32,12 @@ pub(super) fn log_panel(ctx: &egui::Context, play: &Play) {
                 let minute = (t.rem_euclid(86_400.0) / 60.0) as u32;
                 format!("Day {}, {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
             };
-            for e in play.game.errands.iter().filter(|e| e.known) {
+            // Nearest the depot first, as the yard would pile them: the list
+            // must read the same whatever order the island counts them in.
+            let mut known: Vec<_> = play.game.errands.iter().filter(|e| e.known).collect();
+            let out = |e: &tango_core::people::Errand| Vec2::new(e.bench.x, e.bench.z).distance(tango_core::island::START);
+            known.sort_by(|a, b| out(a).total_cmp(&out(b)));
+            for e in known {
                 let p = &play.game.people[e.who];
                 let mut what = e.what.trim_start_matches("an ").trim_start_matches("a ").to_string();
                 what[..1].make_ascii_uppercase();

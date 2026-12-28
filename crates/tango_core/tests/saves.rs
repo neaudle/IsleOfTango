@@ -16,6 +16,8 @@ use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::Vec3Swizzles;
 use tango_core::island;
+use tango_core::ledger::Entry;
+use tango_core::roster::{Map, Remap};
 use tango_core::rover::Controls;
 use tango_core::world::World;
 
@@ -63,10 +65,33 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
     }
 }
 
+/// What `now` says, with its people and errands back in the order `was`
+/// counted them. The island's lists are free to change their order under a
+/// save; the story is the same one whoever is counted first.
+fn as_counted_by(was: &Value, now: &Value) -> Value {
+    let named = |save: &Value, list: &str, name: &str| -> Vec<String> { save[list].as_array().unwrap().iter().map(|v| v[name].as_str().unwrap().to_string()).collect() };
+    let mut out = now.clone();
+    let mut order = |list: &str, name: &str| {
+        let (then, today) = (named(was, list, name), named(now, list, name));
+        out[list] = then.iter().map(|n| now[list][today.iter().position(|t| t == n).unwrap()].clone()).collect();
+        Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
+    };
+    let (people, errands) = (order("people", "name"), order("errands", "key"));
+    let still = |list: &str| Map::same(now[list].as_array().map_or(0, Vec::len));
+    let back = Remap { people, errands, items: still("items"), places: still("places"), holes: still("holes") };
+    let entries: Vec<Entry> = serde_json::from_value(now["ledger"]["entries"].clone()).unwrap();
+    let entries: Vec<Entry> = entries.iter().map(|e| Entry { deed: e.deed.moved(&back).unwrap(), ..*e }).collect();
+    // By way of text, as a save is written: the numbers come out the same.
+    out["ledger"]["entries"] = json(&serde_json::to_string(&entries).unwrap());
+    out
+}
+
 #[test]
 fn todays_save_comes_back_exactly_as_it_was_written() {
     let mut changed = Vec::new();
-    lost(&json(V5), &json(&loaded(&island(), V5).save()), "", &mut changed);
+    let was = json(V5);
+    let again = loaded(&island(), V5).save();
+    lost(&was, &as_counted_by(&was, &json(&again)), "", &mut changed);
     assert!(changed.is_empty(), "loading and saving again changed the story:\n{}", changed.join("\n"));
 }
 
@@ -157,7 +182,7 @@ fn retired_deeds_leave_the_rest_of_the_story_intact() {
         entries.insert(1, line);
     }
     let mut game = loaded(&island(), &save.to_string());
-    assert_eq!(json(&game.save())["ledger"]["entries"], Value::Array(original));
+    assert_eq!(as_counted_by(&save, &json(&game.save()))["ledger"]["entries"], Value::Array(original));
 
     save["ledger"]["entries"][1]["deed"] = serde_json::json!({"Knock": "broken"});
     let before = game.save();

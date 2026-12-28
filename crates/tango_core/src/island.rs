@@ -10,8 +10,13 @@
 //! with the hamlet of Ramsfold above its landing and grow rooms in the old
 //! bunker on the hill. A ferry runs between the two slips.
 
+mod errands;
+mod residents;
+pub use errands::*;
+pub use residents::*;
+
 use crate::cargo::{Item, ItemKind};
-use crate::people::{Act, Build, Errand, Extra, Kind, Plan, Resident, Spot, Stage, heading_to};
+use crate::people::{Build, Errand, Extra, Kind, Resident, heading_to};
 use crate::noise::{fbm, smoothstep};
 use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -29,13 +34,6 @@ pub const CRADLE_REACH: f32 = 0.26;
 pub const SKIFF: Vec2 = Vec2::new(2641.0, 2452.0);
 /// The radio relay at the top of the Saddle Road.
 pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
-/// Which of [`people`]'s errands is which.
-pub const PAINT_ERRAND: usize = 0;
-pub const RELAY_ERRAND: usize = 1;
-/// The lost things, in the order [`people`] lists them after the parcels.
-pub const FLOAT_ERRAND: usize = 2;
-pub const LAMP_ERRAND: usize = 3;
-pub const PADDLE_ERRAND: usize = 4;
 /// Where each lost thing lies until somebody brings it in.
 pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
 pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
@@ -49,13 +47,6 @@ pub const SLIP_EAST: Vec2 = Vec2::new(5150.0, 2480.0);
 pub const WEST_SLIP: &str = "Narrows Slip";
 pub const EAST_SLIP: &str = "Ramsfold Landing";
 pub const LAMP_ROOMS: &str = "Lamp Rooms";
-/// The belt for the carding engine, and the crate of greens for the depot.
-pub const BELT_ERRAND: usize = 5;
-pub const GREENS_ERRAND: usize = 6;
-pub const HALLA: usize = 4;
-pub const SORREL: usize = 5;
-pub const BRAM: usize = 6;
-pub const KAEDE: usize = 7;
 /// Along the Fold Road through Ramsfold, and square across it to the south.
 pub const FOLD_ALONG: Vec2 = Vec2::new(0.943, -0.333);
 pub const FOLD_SOUTH: Vec2 = Vec2::new(0.333, 0.943);
@@ -73,62 +64,10 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
     if east { SLIP_EAST + axis * back + south * side } else { SLIP_WEST - axis * back + south * side }
 }
 pub const HUT: &str = "Halfway Hut";
-/// Who is who in [`people`], for the things only they do.
-pub const MARO: usize = 0;
-pub const TOVE: usize = 1;
-pub const IBUKI: usize = 2;
-pub const RENN: usize = 3;
-
-/// Favourite outings, in order. The old mast, boat skids and fishing
-/// grounds have personal connections, even before anything turns up there.
-pub fn outings(who: usize) -> &'static [&'static str] {
-    match who {
-        MARO => &["Lantern Point", HUT, WEST_SLIP],
-        TOVE => &["Mirror Tarn", JETTY],
-        IBUKI => &["Cinder Strand", WEST_SLIP],
-        RENN => &["The Kettle", "Cinder Strand", HUT],
-        HALLA => &[EAST_SLIP, WEST_SLIP, "Ramsfold"],
-        SORREL => &[LAMP_ROOMS, EAST_SLIP],
-        BRAM => &[LAMP_ROOMS, EAST_SLIP],
-        KAEDE => &["Ramsfold", EAST_SLIP],
-        _ => &[],
-    }
-}
 /// The two dinner tins in [`stock`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
 pub const TINS: [&str; 2] = ["dinner-tin", "spare-tin"];
 
-/// What a neighbour would say somebody is doing at their work, for a
-/// viewer who has not met them. `under_way` is whether the ferry is.
-pub fn work_line(who: usize, act: crate::people::Act, at: Vec2, under_way: bool) -> Option<&'static str> {
-    use crate::people::Act::*;
-    let near = |p: Vec2, r: f32| at.distance(p) < r;
-    Some(match (who, act) {
-        (MARO, Stand) if near(SKIFF, 8.0) => "seeing how Tove's skiff is coming on",
-        (MARO, Stand) => "keeping an eye on the depot yard",
-        (MARO, Sort) => "going through the sorting crate",
-        (TOVE, Sand) => "rubbing down her skiff",
-        (TOVE, Paint) => "painting her skiff",
-        (IBUKI, Fish) => "fishing off the end of the jetty",
-        (IBUKI, Sort) => "seeing to his gear",
-        (RENN, Tinker) => "at work on the relay",
-        (RENN, Listen) => "listening to the relay run",
-        (RENN, Stand) => "looking out over the bay",
-        (HALLA, _) if under_way => "at the wheel",
-        (HALLA, _) => "waiting on sailing time",
-        (SORREL, Stand) if near(SLIP_EAST, 60.0) => "waiting for the boat to come in",
-        (SORREL, Stand) if near(crate::flock::WALK, 30.0) => "standing among her sheep",
-        (SORREL, Stand) => "minding the pen gate",
-        (SORREL, Sort) => "seeing to the pen",
-        (BRAM, Tinker) => "at the carding engine",
-        (BRAM, Listen) => "listening to the carding engine run",
-        (BRAM, Sort) => "sorting fleece",
-        (KAEDE, Sort) => "picking over the salad trays",
-        (KAEDE, Tinker) => "seeing to the lamps",
-        (KAEDE, Stand) => "taking the air outside the Lamp Rooms",
-        _ => return None,
-    })
-}
 /// The crates the tins stand on between journeys: Maro's sorting crate in
 /// the depot yard and a box by the relay.
 const DEPOT_SHELF: Vec2 = Vec2::new(2589.2, 2376.2);
@@ -1031,289 +970,8 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 }
 
 /// Who lives here, what their days look like, and what each is waiting for.
-/// Each errand names the thing in [`stock`] it is about by its tag.
+/// People are a file each under `island/residents/` and errands a file each
+/// under `island/errands/`.
 pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
-    use std::f32::consts::{FRAC_PI_2, PI};
-    let spot = |x: f32, z: f32, face: f32, act| Spot { at: Vec2::new(x, z), face, act };
-    let round = |spots: Vec<Spot>, dwell: f32| Plan::Round { spots, dwell };
-    let hm = |h: f32, m: f32| h * 60.0 + m;
-
-    // The skiff's road side, bow to stern, facing the hull.
-    let skiff = world.obstacles.iter().find(|o| o.look == Look::Skiff).copied();
-    let beside = |across: f32, along: f32| skiff.map_or(SKIFF, |o| o.centre.xz() + o.dir_to_world(Vec3::new(across, 0.0, along)).xz());
-    let hull = skiff.map_or(FRAC_PI_2, |o| heading_to(o.dir_to_world(Vec3::X).xz()));
-    let at_hull = |along: f32| Spot { at: beside(-1.28, along), face: hull, act: Act::Sand };
-    let paint_box = crate_top(world, Vec2::new(2639.4, 2455.4));
-    let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
-
-    let yard = vec![
-        spot(2589.3, 2377.4, 0.0, Act::Sort),
-        spot(2584.6, 2374.3, -0.2, Act::Stand),
-        spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand),
-    ];
-    let jetty = vec![
-        spot(2643.6, 2571.0, PI, Act::Fish),
-        spot(2643.6, 2571.0, PI, Act::Fish),
-        spot(2642.3, 2562.6, -FRAC_PI_2, Act::Sort),
-    ];
-    let mast = Vec2::new(2845.1, 1654.9);
-    let saddle = vec![
-        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
-        spot(2845.6, 1660.2, PI, Act::Stand),
-        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
-    ];
-    // Ramsfold: the pen gate and the far corner of the pen for Sorrel, the
-    // engine, the fleece crate and the yard for Bram.
-    let shed_door = RAMSFOLD + FOLD_ALONG * 11.5 + FOLD_SOUTH * 14.0;
-    let engine_at = shed_door + FOLD_SOUTH * 3.3 - FOLD_ALONG * 0.6;
-    let fleece_box = crate_top(world, shed_door - FOLD_SOUTH * 3.1 - FOLD_ALONG * 0.5);
-    let pen_side = vec![
-        // Beside the gate, not in it: the flock comes through there.
-        Spot { at: PEN + FOLD_SOUTH * (PEN_HALF.y + 1.0) + FOLD_ALONG * 2.1, face: heading_to(-FOLD_SOUTH), act: Act::Stand },
-        Spot { at: PEN - FOLD_ALONG * (PEN_HALF.x + 0.9) - FOLD_SOUTH * 1.5, face: heading_to(FOLD_ALONG), act: Act::Sort },
-        Spot { at: PEN + FOLD_SOUTH * (PEN_HALF.y + 0.9) + FOLD_ALONG * 3.0, face: heading_to(-FOLD_SOUTH), act: Act::Stand },
-    ];
-    // The near edge of the walk, where she stands among them.
-    let on_walk = Spot { at: crate::flock::WALK + FOLD_SOUTH * 8.0, face: heading_to(-FOLD_SOUTH), act: Act::Stand };
-    let wool = vec![
-        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
-        Spot { at: fleece_box.xz() - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Sort },
-        Spot { at: engine_at - FOLD_ALONG * 0.95, face: heading_to(FOLD_ALONG), act: Act::Tinker },
-    ];
-    let lamp_rooms = vec![
-        spot(6365.8, 1659.6, -FRAC_PI_2, Act::Sort),
-        spot(6363.3, 1664.0, -FRAC_PI_2, Act::Tinker),
-        spot(6365.7, 1668.6, -FRAC_PI_2, Act::Sort),
-        spot(6379.5, 1664.6, FRAC_PI_2, Act::Stand),
-    ];
-    let people = vec![
-        Resident::new(
-            "Maro",
-            "keeps the depot yard",
-            build(Kind::Canine, 2.05, 1.12, 0.4, 0.25, [0xb7793f, 0xf0e2c4, 0x4a3020, 0x5a3a22, 0x2f5d73, 0x3a3d40], Extra::Cap(0xe0a81c)),
-            door(world, Vec2::new(2613.6, 2391.6), Look::House),
-            vec![
-                (hm(6.0, 30.0), round(yard.clone(), 25.0)),
-                // Mid-afternoon he wanders down to see how the skiff is coming on.
-                (hm(15.0, 0.0), round(vec![Spot { at: beside(-2.3, -0.6), face: hull, act: Act::Stand }], 60.0)),
-                (hm(15.0, 40.0), round(yard, 25.0)),
-                (hm(18.0, 30.0), Plan::Home),
-            ],
-        ),
-        Resident::new(
-            "Tove",
-            "is doing up her skiff on the green",
-            build(Kind::Dragon, 2.2, 0.95, 0.62, 0.6, [0x8fa7b5, 0xe9e4d6, 0x3c4650, 0x2f3e5c, 0xc9a23a, 0x8fa7b5], Extra::Apron(0xd8cfb8)),
-            door(world, Vec2::new(2649.8, 2427.0), Look::House),
-            vec![(hm(7.0, 0.0), round(vec![at_hull(-1.25), at_hull(0.0), at_hull(1.25)], 20.0)), (hm(19.0, 0.0), Plan::Home)],
-        ),
-        Resident::new(
-            "Ibuki",
-            "fishes off the end of Saltgrass Jetty",
-            build(Kind::Bear, 1.95, 1.36, 0.06, 0.45, [0x5b4a3f, 0xcbb89a, 0x2e2622, 0x5b4a3f, 0x8a2f3b, 0x4b5340], Extra::Beanie(0x1f7a78)),
-            door(world, Vec2::new(2690.2, 2420.4), Look::House),
-            vec![
-                (hm(6.0, 0.0), round(jetty.clone(), 30.0)),
-                (hm(10.0, 0.0), Plan::Home),
-                (hm(11.0, 30.0), round(jetty, 30.0)),
-                (hm(19.0, 30.0), Plan::Home),
-            ],
-        )
-        // Fish bite in the rain.
-        .hardy(),
-        Resident::new(
-            "Renn",
-            "keeps the relay going up at Windy Saddle",
-            build(Kind::Hare, 2.3, 0.86, 0.5, 0.1, [0xd9d2c0, 0xf6f3ea, 0x6b6258, 0xa8322d, 0x3f7f4f, 0x2b2d30], Extra::Scarf(0xeb792a)),
-            door(world, Vec2::new(2840.5, 1650.0), Look::Bunker),
-            vec![(hm(8.0, 0.0), round(saddle, 30.0)), (hm(21.0, 0.0), Plan::Home)],
-        ),
-        // Halla runs the ferry. Her place is on its deck, wherever that is.
-        Resident::new(
-            "Halla",
-            "runs the ferry across the Narrows",
-            build(Kind::Dragon, 2.0, 1.1, 0.5, 0.35, [0x4d6b5a, 0xd9d6b8, 0x2c3a33, 0x23312b, 0x1f3550, 0x2b2d30], Extra::Cap(0xe9e4d6)),
-            door(world, Vec2::new(3527.3, 2511.5), Look::House),
-            vec![(hm(4.0, 50.0), round(vec![spot(SLIP_WEST.x, SLIP_WEST.y, 0.0, Act::Stand)], 60.0)), (hm(21.0, 20.0), Plan::Home)],
-        )
-        .stationed(Vec2::new(-1.65, 0.4)),
-        // Sorrel keeps the sheep, and goes down to see the afternoon boat in.
-        Resident::new(
-            "Sorrel",
-            "keeps the sheep at Ramsfold",
-            build(Kind::Canine, 1.9, 0.98, 0.45, 0.2, [0x2f2c2a, 0xe8e2d2, 0x1d1b1a, 0x2f2c2a, 0x9a3b2e, 0x5a5346], Extra::Scarf(0xd9c36a)),
-            door(world, RAMSFOLD - FOLD_SOUTH * 12.0 + FOLD_ALONG * 14.0, Look::House),
-            vec![
-                // To the gate for them, up the hill with them behind her, and back to the pen's odd jobs.
-                (hm(6.0, 35.0), round(vec![pen_side[0]], 60.0)),
-                (hm(7.0, 0.0), round(vec![on_walk], 60.0)),
-                (hm(7.0, 50.0), round(pen_side.clone(), 35.0)),
-                // It is a long walk down: she sets out well before the boat is due.
-                (hm(13.0, 15.0), round(vec![Spot { at: on_slip(true, 24.0, 1.9), face: heading_to(SLIP_WEST - SLIP_EAST), act: Act::Stand }], 60.0)),
-                // Straight up to the walk from the boat, to stand among them until it is time, and down to see them in.
-                (hm(16.0, 10.0), round(vec![on_walk], 60.0)),
-                (hm(18.0, 40.0), round(vec![pen_side[0]], 60.0)),
-                (hm(19.0, 45.0), Plan::Home),
-            ],
-        ),
-        // Bram cards and bales the wool, when the engine runs.
-        Resident::new(
-            "Bram",
-            "works the wool shed at Ramsfold",
-            build(Kind::Bear, 2.1, 1.3, 0.05, 0.5, [0xa98a63, 0xe6d8bd, 0x4a3a28, 0xa98a63, 0x55663a, 0x3a3d40], Extra::Apron(0x6e5a44)),
-            door(world, RAMSFOLD + FOLD_SOUTH * 30.0 - FOLD_ALONG * 20.0, Look::House),
-            vec![(hm(7.0, 30.0), round(wool, 30.0)), (hm(18.0, 0.0), Plan::Home)],
-        ),
-        // Kaede grows salad under lamps in the old bunker on the Table.
-        Resident::new(
-            "Kaede",
-            "grows greens in the Lamp Rooms",
-            build(Kind::Hare, 2.15, 0.9, 0.4, 0.3, [0x8a6f5c, 0xf0e6d6, 0x4c3b30, 0x3b2a22, 0x7a4f8a, 0x4b5340], Extra::Beanie(0xc7d36a)),
-            door(world, Vec2::new(6359.6, 1664.0), Look::Bunker),
-            vec![(hm(7.0, 0.0), round(lamp_rooms, 40.0)), (hm(20.0, 0.0), Plan::Home)],
-        ),
-    ];
-    let stock = stock(world);
-    let thing = |tag: &str| tagged(&stock, tag).expect("an errand is about a thing in stock");
-    let errand = |who, item, what, place, notes, bench: Vec3, stand: Vec2, work| Errand {
-        who,
-        item,
-        what,
-        place,
-        notes,
-        bench,
-        bench_yaw: 0.0,
-        stand,
-        work,
-        find: false,
-        known: true,
-        sender: None,
-        stage: Stage::Waiting,
-        progress: 0.0,
-        delivered: None,
-        finished: None,
-        told: None,
-    };
-    // A lost thing: nobody is waiting on it, but its owner knows it on sight.
-    let find = |who, item, what, place, notes, bench: Vec3, bench_yaw: f32, stand: Vec2| Errand {
-        bench_yaw,
-        find: true,
-        known: false,
-        ..errand(who, item, what, place, notes, bench, stand, 0.0)
-    };
-    // The float goes with Ibuki's gear on the jetty, the lamp on Maro's
-    // crate in the yard, the paddle along the skiff's keel on the green.
-    let float_rest = laid(world, ItemKind::Float, Vec2::new(2641.25, 2563.35));
-    let lamp_rest = crate_top(world, Vec2::new(2589.5, 2374.5)) + Vec3::Y * (ItemKind::Lamp.build().0.y - ItemKind::Parcel.build().0.y);
-    let paddle_rest = laid(world, ItemKind::Paddle, beside(-0.95, 0.2));
-    let keel = skiff.map_or(0.0, |o| heading_to(o.dir_to_world(Vec3::Z).xz()));
-    let greens_rest = laid(world, ItemKind::Greens, Vec2::new(2587.9, 2378.3));
-    let errands = vec![
-        errand(
-            TOVE,
-            thing("hull-paint"),
-            "hull paint",
-            "on the green beside the jetty road",
-            [
-                "Her skiff is rubbed down to bare wood and waiting on paint. The tin came in on the last boat.",
-                "Painting the skiff, bow to stern, now the paint has reached her.",
-                "The skiff on the green is red from bow to stern.",
-            ],
-            paint_box,
-            paint_box.xz() + Vec2::new(-0.85, 0.0),
-            150.0,
-        ),
-        errand(
-            RENN,
-            thing("relay-part"),
-            "a relay part",
-            "at the top of the Saddle Road",
-            [
-                "The Windy Saddle relay has gone dark for want of one part. It is a long climb with a parcel on the rack.",
-                "Fitting the new part to the relay.",
-                "The relay on the saddle is running again: its lamp is blinking.",
-            ],
-            relay_box,
-            relay_box.xz() + Vec2::new(0.0, -0.85),
-            70.0,
-        ),
-        find(
-            IBUKI,
-            thing("net-float"),
-            "a glass net float",
-            "Cinder Strand",
-            [
-                "Green glass in a rope sling, thrown up on the black sand. It came off somebody's gear. Anyone who fishes this water would know whose.",
-                "",
-                "Ibuki's. It went out with a net two winters back and he had stopped looking. It sits with his gear at the end of Saltgrass Jetty.",
-            ],
-            float_rest,
-            0.6,
-            float_rest.xz() + Vec2::new(0.85, 0.0),
-        ),
-        find(
-            MARO,
-            thing("signal-lamp"),
-            "an old signal lamp",
-            "Lantern Point",
-            [
-                "Brass, with the glass still whole, lying at the foot of the old signal mast. It is depot issue: there is a stores number stamped under the handle.",
-                "",
-                "Maro had it down in the stores book as lost with the mast. It stands on his crate in the depot yard, and he lights it when the day goes.",
-            ],
-            lamp_rest,
-            0.5,
-            lamp_rest.xz() + Vec2::new(0.0, 1.05),
-        ),
-        find(
-            TOVE,
-            thing("tarn-paddle"),
-            "a paddle",
-            "Mirror Tarn",
-            [
-                "A wooden paddle on the shore of the tarn, the blade worn pale. There is a streak of old red paint on the shaft. Somebody had a boat up here once.",
-                "",
-                "Tove's. It lies along the keel of her skiff on the green: the last time that boat was in the water was up at the tarn.",
-            ],
-            paddle_rest,
-            keel,
-            paddle_rest.xz() + skiff.map_or(Vec2::new(-0.8, 0.0), |o| o.dir_to_world(Vec3::NEG_X).xz() * 0.8),
-        ),
-        errand(
-            BRAM,
-            thing("drive-belt"),
-            "a drive belt",
-            "at the wool shed in Ramsfold, across the Narrows",
-            [
-                "The carding engine in the Ramsfold wool shed has stood idle since its belt went, and the clip is piling up. The belt is in the yard. The ferry goes from the slip at the end of the Narrows Road.",
-                "Fitting the new belt to the carding engine.",
-                "The carding engine at Ramsfold is turning again. You can hear it from the road.",
-            ],
-            fleece_box,
-            fleece_box.xz() - FOLD_ALONG * 0.9,
-            80.0,
-        ),
-        // Nobody at the depot asked for it; it is simply what the Lamp Rooms
-        // send over when somebody is going that way.
-        Errand {
-            known: false,
-            sender: Some(KAEDE),
-            bench_yaw: 0.4,
-            ..errand(
-                MARO,
-                thing("lamp-room-greens"),
-                "a crate of greens",
-                "Saltgrass Depot",
-                [
-                    "Lettuce and pea shoots from the Lamp Rooms, packed in damp moss. DEPOT is chalked on the slats. They will not thank you for a rough crossing.",
-                    "",
-                    "The greens from the Lamp Rooms reached the depot. Maro shares them out along the Bay Road.",
-                ],
-                greens_rest,
-                greens_rest.xz() + Vec2::new(0.0, 0.95),
-                0.0,
-            )
-        },
-    ];
-    (people, errands)
+    (residents::residents(world), errands::errands(world))
 }

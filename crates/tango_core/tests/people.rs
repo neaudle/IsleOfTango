@@ -47,7 +47,7 @@ fn who(game: &Game, name: &str) -> usize {
 fn pull_up_with_parcel(name: &str, offset: Vec2) -> (Game, usize, usize) {
     let mut game = game_at(island::START, 0.0);
     let i = who(&game, name);
-    let errand = game.errands.iter().position(|e| e.who == i).unwrap();
+    let errand = game.errands.iter().position(|e| e.who == i && !e.find).unwrap();
     let at = game.people[i].at() + offset;
     game.place_rover(at, 0.0);
     let item = game.errands[errand].item;

@@ -385,6 +385,16 @@ has drops out of the story. When adding to the island, give a new thing in
 `island::stock` a tag of its own and never reuse a retired name
 (`tango_core/src/roster.rs`).
 
+Each islander is a file in `tango_core/src/island/residents/`: who they
+are, where they live, how their day goes, where they like to walk and what
+a neighbour would say they are doing. Each errand or lost thing is a file
+in `island/errands/`. The build finds every file, so a new neighbour is a
+new file and nobody else's is touched. The file name in capitals (`MARO`,
+`PAINT_ERRAND`) is their place in the game's lists. People and errands
+stand in name order, so that place moves when somebody arrives: write
+`island::MARO`, never a number, and never let what the player sees depend
+on the order of a list.
+
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
 the rover, places, cargo, residents and walls in dependency order. For an
 independent feature, add a file to `save/sections/` beside `flock.rs` and
