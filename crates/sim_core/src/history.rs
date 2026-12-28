@@ -85,7 +85,7 @@ impl Mark {
             ("romance", "mutual interest" | "first evening") => Mark::First,
             ("fishing", "landed a big one") => Mark::First,
             ("kitchen", "gave up a bowl" | "praised the pot") => Mark::Kindness,
-            ("kitchen", "remarked on the pot") | ("dice cups", "caught bluffing") => Mark::Mishap,
+            ("kitchen", "remarked on the pot") => Mark::Mishap,
             (_, "shelter" | "mutual_aid") => Mark::Kindness,
             ("inn", _) => Mark::First,
             (crate::trek::SYSTEM, "came home") => Mark::First,

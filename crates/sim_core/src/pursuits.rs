@@ -7,8 +7,6 @@ pub enum Pursuit {
     Fishing,
     Range,
     Cooking,
-    Cups,
-    BoardGame,
     FieldGame,
     Ring,
     Exercise,
@@ -16,12 +14,10 @@ pub enum Pursuit {
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 9] = [
+    pub const ALL: [Pursuit; 7] = [
         Pursuit::Fishing,
         Pursuit::Range,
         Pursuit::Cooking,
-        Pursuit::Cups,
-        Pursuit::BoardGame,
         Pursuit::FieldGame,
         Pursuit::Ring,
         Pursuit::Exercise,
@@ -33,8 +29,6 @@ impl Pursuit {
             Pursuit::Fishing => "Fishing from the shore",
             Pursuit::Range => "A round at the target range",
             Pursuit::Cooking => "Cooking for the table",
-            Pursuit::Cups => "Dice cups at the Beer Hall",
-            Pursuit::BoardGame => "Tic-tac-toe at the café",
             Pursuit::FieldGame => "Soccer at Hill path",
             Pursuit::Ring => "The rope by the Hall yard",
             Pursuit::Exercise => "A run or a workout",
@@ -62,14 +56,6 @@ impl Sim {
                 v
             }
             Pursuit::Cooking => self.stove_cooks(),
-            Pursuit::Cups => self.cups_players(),
-            Pursuit::BoardGame => self
-                .table_game()
-                .filter(|g| g.status == table_game::TableStatus::Playing)
-                .map_or(vec![], |g| {
-                    [g.players[g.turn], g.players[1 - g.turn]]
-                        .into_iter().flatten().collect()
-                }),
             Pursuit::FieldGame => self
                 .field_game()
                 .filter(|g| g.match_clock().is_some())

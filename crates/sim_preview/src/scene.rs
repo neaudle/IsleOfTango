@@ -190,10 +190,7 @@ pub fn sway(
             // when the turn is a spin on one heel (`sweep`).
             let whip = stances.get(s.id).map_or(0., |body| body.whip()) + crate::sweep::lash(&feed, s.id)
                 + crate::field_game::lash(&feed, s.id);
-            let seated = crate::table_game::seated(&feed, s.id)
-                .or_else(|| crate::dice::seated(&feed, s.id))
-                .map(|_| 1.)
-                .or_else(|| crate::dining_settle(&feed, pose))
+            let seated = crate::dining_settle(&feed, pose)
                 .unwrap_or_else(|| {
                     let resting = matches!(pose.act, Act::Rest | Act::Eat)
                         && !crate::standing_meal::on(&feed, s.id);

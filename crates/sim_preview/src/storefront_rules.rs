@@ -89,7 +89,7 @@ pub fn fronts(
                     _ => Open,
                 };
             }
-            sim_core::table_game::VENUE => {
+            sim_core::power::CAFE => {
                 open[room] = if matches!(
                     status,
                     Availability::Available | Availability::Unavailable(ServiceReason::NoSeats)

@@ -1045,10 +1045,6 @@ pub struct State {
     #[serde(default)]
     pub ferry_launch: ferry_parts::Launch,
     #[serde(default)]
-    pub(super) table_games: table_game::TableGames,
-    #[serde(default)]
-    pub(super) cups: cups::Cups,
-    #[serde(default)]
     pub(super) field_games: field_game::FieldGames,
     #[serde(default)]
     pub(super) tugs: tug::Tugs,

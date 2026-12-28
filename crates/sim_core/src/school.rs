@@ -664,7 +664,7 @@ mod tests {
         let (school, yard) = sim.school_rooms().unwrap();
         let (mut in_class, mut in_yard) = (0, 0);
         let mut kinds: BTreeSet<String> = BTreeSet::new();
-        let grown_up = ["romance", "family", "tool checkout", "range", "cups", "economy"];
+        let grown_up = ["romance", "family", "tool checkout", "range", "economy"];
         for minute in (0..3 * 1440).step_by(5) {
             sim.advance(minute);
             for e in sim.s.events.iter().rev().take(400) {

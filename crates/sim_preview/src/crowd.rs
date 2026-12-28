@@ -458,8 +458,6 @@ fn role(feed: &Feed, i: usize, walking: bool) -> Option<Role> {
         || a.counter_joined.is_some()
         || crate::occupancy::crafting(a)
         || crate::hall_yard::seat(d, a)
-        || crate::table_game::seat(feed, i).is_some()
-        || crate::dice::seat(feed, i).is_some()
         || crate::activity::seat(feed, i).is_some()
         || crate::bedding::perch(feed, i).is_some()
         || crate::school::seated(feed, i);
@@ -807,9 +805,9 @@ mod tests {
         };
         let (mut before, mut after) = (0, 0);
         // Not yet covered: two at their own business in a home too furnished
-        // to have a second clear spot (Quill House from 1440 + 735 for an hour)
+        // to have a second clear spot (Quill House around 1440 + 760, the Marsh home from 1440 + 790)
         // stay merged, and so do two setting off from one spot in the same minute.
-        for minute in [1440 + 495_u64, 1440 + 800, 1440 + 1050] {
+        for minute in [1440 + 495_u64, 1440 + 780, 1440 + 1050] {
             let feed = Feed::from_sim(42, sim_core::Sim::new(42, sim_core::EVERYONE), minute);
             *STATE.lock().unwrap() = None;
             before += inside(&feed).len();

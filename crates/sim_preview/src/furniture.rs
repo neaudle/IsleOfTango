@@ -19,7 +19,6 @@ pub enum Kind<'a> {
     Annex(&'a [[f64; 2]]),
     Cafe {
         tables: &'a [[f64; 2]],
-        game_table: bool,
         beer_hall: bool,
         island_hall: bool,
         capacity: usize,
@@ -70,7 +69,6 @@ pub fn kind(d: &Content, j: usize) -> Kind<'_> {
         }
         Kind::Cafe {
             tables: &service.tables,
-            game_table: r.key == sim_core::table_game::VENUE,
             beer_hall: r.key == sim_core::BEER_HALL,
             island_hall: r.key == sim_core::ISLAND_HALL,
             capacity: r.capacity,
@@ -191,8 +189,6 @@ enum Item {
     /// can reach its top board. Shops and bedrooms keep the tall `Shelf`.
     HomeShelf,
     Table(f32),
-    GameTable,
-    DiceTable,
     Chair,
     /// A home's seat: backless, as the island sits, so a tail has
     /// somewhere to go.
@@ -368,16 +364,6 @@ pub fn home_fixtures(size: Vec2, door_x: f32) -> [HomeFixture; 3] {
 // `counter_at` is also the origin for goods::build, activity::station and
 // occupancy's counter line.
 pub const CHAIR_CUSHION: f32 = 0.575;
-
-pub const GAME_TABLE: Vec2 = Vec2::new(12.4, 8.);
-// Half the table's 1.05 m top plus the chair's 0.41 m reach to its backrest,
-// so the two seats sit close without overlapping the table.
-pub const GAME_SEAT_OFFSET: f32 = 0.95;
-
-/// The Beer Hall's dice table: a square top with a chair on each side, in
-/// the corner left of the door, clear of the supper tables.
-pub const DICE_TABLE: Vec2 = Vec2::new(-10., 5.2);
-pub const DICE_SEAT_OFFSET: f32 = 0.98;
 
 pub const COUNTER_TOP: f32 = 1.25;
 pub const DINING_TOP: f32 = 0.95;
@@ -1220,7 +1206,6 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
         Kind::Cafe {
             tables,
             capacity,
-            game_table,
             beer_hall,
             island_hall,
             cold,
@@ -1228,22 +1213,6 @@ pub fn layout(kind: Kind, size: Vec2) -> Vec<Piece> {
             entry,
         } => {
             let mut fit = Fit::new(size, entry);
-            if game_table {
-                fit.put(GameTable, GAME_TABLE, Vec2::Y);
-                for sign in [-1., 1.] {
-                    fit.put(
-                        Chair,
-                        GAME_TABLE + Vec2::X * sign * GAME_SEAT_OFFSET,
-                        Vec2::X * sign,
-                    );
-                }
-            }
-            if beer_hall {
-                fit.put(DiceTable, DICE_TABLE, Vec2::Y);
-                for side in [Vec2::NEG_X, Vec2::X, Vec2::Y, Vec2::NEG_Y] {
-                    fit.put(Chair, DICE_TABLE + side * DICE_SEAT_OFFSET, side);
-                }
-            }
             let counter = counter_at(size);
             fit.put(Counter, counter, Vec2::Y);
             if !beer_hall {
@@ -1729,32 +1698,6 @@ impl Piece {
                     }
                 }
             }
-            DiceTable => {
-                for x in [-0.4, 0.4] {
-                    for z in [-0.4, 0.4] {
-                        block(oak, x, 0.41, z, 0.09, 0.82, 0.09);
-                    }
-                }
-                block(WOOD, 0., 0.88, 0., 1.05, 0.14, 1.05);
-                block(0x2f5a4c, 0., 0.96, 0., 0.8, 0.02, 0.8);
-                // A leather cup at each place.
-                for (x, z) in [(-0.3, 0.), (0.3, 0.), (0., 0.3), (0., -0.3)] {
-                    block(0x5c3e2c, x, 1.03, z, 0.1, 0.12, 0.1);
-                }
-            }
-            GameTable => {
-                for x in [-0.42, 0.42] {
-                    for z in [-0.28, 0.28] {
-                        block(oak, x, 0.41, z, 0.09, 0.82, 0.09);
-                    }
-                }
-                block(WOOD, 0., 0.88, 0., 1.05, 0.14, 0.8);
-                block(0x37434a, 0., 0.96, 0., 0.65, 0.02, 0.65);
-                for offset in [-0.1, 0.1] {
-                    block(0xc4aa83, offset, 0.979, 0., 0.012, 0.008, 0.62);
-                    block(0xc4aa83, 0., 0.979, offset, 0.62, 0.008, 0.012);
-                }
-            }
             Table(w) => {
                 for sx in [-1., 1.] {
                     for sz in [-1., 1.] {
@@ -2189,47 +2132,6 @@ mod cottage_tests {
     }
 }
 
-#[cfg(test)]
-mod dice_table_tests {
-    use super::*;
-
-    /// The Beer Hall's dice table and its four chairs stand inside the
-    /// walls, off the doorway, and touch nothing else in the room.
-    #[test]
-    fn the_dice_table_stands_clear() {
-        let sim = sim_core::Sim::new(42, sim_core::VILLAGE);
-        let d = &sim.state().data;
-        let room = d.rooms.iter().position(|r| r.key == sim_core::BEER_HALL).unwrap();
-        let r = &d.rooms[room];
-        let size = Vec2::new(r.width as f32, r.depth as f32);
-        let pieces = layout(kind(d, room), size);
-        let table = pieces.iter().position(|p| p.item == Item::DiceTable).expect("a dice table");
-        let set: Vec<usize> = (table..table + 5).collect();
-        assert!(set[1..].iter().all(|&k| pieces[k].item == Item::Chair));
-        let inside = Rect::from_center_size(Vec2::ZERO, size - Vec2::splat(0.54));
-        let entry = entry_clearance(d, room);
-        for &k in &set {
-            let rect = pieces[k].footprint();
-            assert!(inside.contains(rect.min) && inside.contains(rect.max), "{rect:?}");
-            assert!(rect.intersect(entry).is_empty(), "{rect:?} in the doorway {entry:?}");
-            for (j, other) in pieces.iter().enumerate() {
-                if !set.contains(&j) {
-                    let o = other.footprint();
-                    assert!(rect.intersect(o).is_empty(), "{:?} at {:?} meets {:?} at {:?}", pieces[k].item, rect, other.item, o);
-                }
-            }
-        }
-        // The supper tables' chairs, where the simulation seats diners.
-        let service = d.objects.iter().find(|o| o.room == room).unwrap();
-        for &table in &service.tables {
-            for slot in 0..6 {
-                let ([x, z], _) = sim_core::Object::chair_at(table, slot);
-                let seat = Vec2::new(x as f32, z as f32);
-                assert!(seat.distance(DICE_TABLE) > 2.5, "{seat:?}");
-            }
-        }
-    }
-}
 
 /// How far in from its chair's middle someone sits to work at a table: on
 /// the front of the cushion, so the hands are over the boards.
@@ -2254,7 +2156,7 @@ pub fn spare_seats(d: &Content, room: usize) -> std::sync::Arc<Vec<(Vec2, Vec2)>
     let r = &d.rooms[room];
     let size = Vec2::new(r.width as f32, r.depth as f32);
     let mut tables: Vec<Vec<(Vec2, Vec2)>> = Vec::new();
-    if let Kind::Cafe { tables: served, island_hall: false, game_table, beer_hall, .. } = kind(d, room) {
+    if let Kind::Cafe { tables: served, island_hall: false, .. } = kind(d, room) {
         let served: Vec<Vec2> = served
             .iter()
             .flat_map(|&table| (0..6).map(move |slot| Object::chair_at(table, slot).0))
@@ -2264,9 +2166,7 @@ pub fn spare_seats(d: &Content, room: usize) -> std::sync::Arc<Vec<(Vec2, Vec2)>
             match piece.item {
                 Item::Table(_) => tables.push(Vec::new()),
                 Item::Chair
-                    if served.iter().all(|at| at.distance(piece.at) > 0.3)
-                        && !(game_table && piece.at.distance(GAME_TABLE) < 2.5)
-                        && !(beer_hall && piece.at.distance(DICE_TABLE) < 2.5) =>
+                    if served.iter().all(|at| at.distance(piece.at) > 0.3) =>
                 {
                     if let Some(table) = tables.last_mut() {
                         table.push((piece.at - piece.front * DRAWN_IN, -piece.front));

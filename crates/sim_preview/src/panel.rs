@@ -805,11 +805,11 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
     }) {
         return Some((event, event.time, event.time + THOUGHT_MINUTES));
     }
-    // A call at the dice cups, and what is said over a turn at the range:
+    // What is said over a turn at the range:
     // the newest one, until the next round is under way.
     if let Some(event) = frame.events.iter().rev().find(|e| {
         e.actor == i
-            && (e.system == sim_core::cups::OFFER || e.system == sim_core::target_range::OFFER)
+            && e.system == sim_core::target_range::OFFER
             && !e.said.is_empty()
             && frame.minute < e.time + GAME_WORDS_MINUTES
             && frame.minute >= e.time
@@ -2606,28 +2606,6 @@ pub fn panel(
         {
             label(&painter, at + egui::vec2(0., 27.), &last, theme::BRIGHT);
         }
-    }
-    if let Some(game) = f.cups.as_ref()
-        && v.span < 90.
-        && cutaway_room == Some(game.room)
-        && let Some(at) = project(
-            center(&d.rooms[game.room])
-                + crate::scene::facing(d, game.room)
-                    * Vec3::new(crate::furniture::DICE_TABLE.x, 3.1, crate::furniture::DICE_TABLE.y),
-        )
-    {
-        let (summary, detail) = crate::dice::caption(d, game);
-        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
-    }
-    if let Some(game) = f.table_game
-        && v.span < 90.
-        && cutaway_room == Some(game.room)
-        && let Some(at) = project(crate::table_game::point(d, game.room, Vec3::Y * 3.1))
-    {
-        let (summary, detail) = crate::table_game::caption(d, game);
-        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
     }
     let home_cutaway = cutaway_room
         .filter(|_| v.span < 90.)

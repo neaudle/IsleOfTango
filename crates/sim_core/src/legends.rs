@@ -188,7 +188,6 @@ fn sign(e: &Event) -> Option<(bool, Id)> {
     Some(match (e.system.as_str(), e.kind.as_str()) {
         ("kitchen", "pot caught" | "pot salty" | "bot spilled a bowl") => (true, a),
         ("fishing", "lost a fish") => (true, a),
-        ("dice cups", "caught bluffing" | "called wrong") => (true, a),
         ("field football", "knock") => (true, e.peer.unwrap_or(a)),
         ("power", "outage") => (true, a),
         ("household", "trip") => (true, a),
@@ -199,7 +198,6 @@ fn sign(e: &Event) -> Option<(bool, Id)> {
         ("items", "scorched meal") => (true, a),
         ("romance", "declined") => (true, a),
         ("fishing", "landed a big one") => (false, a),
-        ("dice cups" | "noughts and crosses", "won") => (false, a),
         ("kitchen", "pot fine") => (false, a),
         ("kitchen", "praised the pot") => (false, e.peer.unwrap_or(a)),
         ("social", "amends" | "friends") => (false, a),

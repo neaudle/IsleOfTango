@@ -159,8 +159,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
         use sim_core::pursuits::Pursuit;
         let activity = match pursuit {
-            Pursuit::BoardGame => Some("is playing tic-tac-toe"),
-            Pursuit::Cups => Some("is playing dice cups"),
             Pursuit::Range => Some("is practising at the target range"),
             Pursuit::Cooking => Some("is cooking"),
             _ => None,
@@ -499,9 +497,6 @@ pub(super) fn stories_for(
             | ("roads", "repair") => continue,
             // Told once by the crews who could not launch.
             ("social", "stranded") => continue,
-            // A win is news. A drawn board and the quiet hour after are not.
-            (sim_core::table_game::OFFER, "draw") => Local,
-            (sim_core::table_game::OFFER, "changed plans") => continue,
             (
                 "housing" | "freight" | "power",
                 _,
@@ -509,12 +504,6 @@ pub(super) fn stories_for(
             | ("nature", "observed" | "missed sighting") => Highlights,
             (sim_core::target_range::OFFER, "finished" | "cleared the board") => Highlights,
             (sim_core::target_range::OFFER, "missed the board") => Local,
-            (sim_core::cups::OFFER, "won") => Highlights,
-            // A bid with nothing behind it, seen through, is worth a line.
-            (sim_core::cups::OFFER, "caught bluffing" | "level") => Local,
-            // The other calls of a game, chairs pulled up and cups put away
-            // are for whoever is watching the table.
-            (sim_core::cups::OFFER, _) => continue,
             (sim_core::tug::OFFER, "won" | "level") => Highlights,
             (sim_core::tug::OFFER, "strain" | "pull" | "heap" | "held") => Local,
             // A rope laid out, a latecomer and a rope nobody took.
@@ -533,8 +522,7 @@ pub(super) fn stories_for(
             (sim_core::field_game::OFFER, kind) if kind.starts_with("rite") => Local,
             // Each goal is for whoever is watching the pitch.
             (sim_core::field_game::OFFER, _) => continue,
-            ("supply", "drive")
-            | (sim_core::table_game::OFFER, "won" | "unfinished") => {
+            ("supply", "drive") => {
                 Highlights
             }
             (sim_core::freighter::SYSTEM, _) => Highlights,
@@ -778,9 +766,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::tug::OFFER, "won")
-        | (sim_core::ring::OFFER, "closed")
-        | (sim_core::cups::OFFER, "won")
-        | (sim_core::table_game::OFFER, "won") => true,
+        | (sim_core::ring::OFFER, "closed") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
         (sim_core::freighter::SYSTEM, _) => true,
         _ => false,
@@ -1001,9 +987,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         | ("weather", "ferry outlook", _)
         | ("wash house", _, _)
         | (
-            sim_core::table_game::OFFER
-            | sim_core::cups::OFFER
-            | sim_core::field_game::OFFER
+            sim_core::field_game::OFFER
             | sim_core::tug::OFFER
             | sim_core::ring::OFFER
             | sim_core::target_range::OFFER,

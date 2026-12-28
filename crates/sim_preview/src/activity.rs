@@ -218,7 +218,7 @@ impl CounterJob {
 /// a store with aisles and a stockroom of its own.
 fn shop_counter(d: &Content, room: usize) -> bool {
     let r = &d.rooms[room];
-    r.key != sim_core::table_game::VENUE
+    r.key != sim_core::power::CAFE
         && r.key != sim_core::BEER_HALL
         && !crate::furniture::is_retail_store(&r.key)
         && d.objects.iter().any(|o| o.room == room)
@@ -533,7 +533,7 @@ pub fn station(feed: &Feed, i: usize) -> Option<(Vec3, f64, bool)> {
     let r = &d.rooms[a.room];
     let (w, l) = (r.width as f32, r.depth as f32);
     let counter = d.objects.iter().any(|o| o.room == a.room);
-    let cafe = r.key == sim_core::table_game::VENUE;
+    let cafe = r.key == sim_core::power::CAFE;
     let row = (rank / BENCHES) as f32;
     let phase =
         (feed.view.visual_time() as f32 / 14. + rank as f32 * 0.31 + i as f32 * 0.07).fract();
@@ -892,7 +892,7 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
             _ => idle_arm(phase, side),
         },
         Act::Eat
-            if a.seat.is_some() && d.rooms[a.room].key == sim_core::table_game::VENUE && right =>
+            if a.seat.is_some() && d.rooms[a.room].key == sim_core::power::CAFE && right =>
         {
             -1.02 - 1.12 * (phase * 1.45).sin().max(0.).powi(2)
         }
@@ -900,7 +900,7 @@ pub fn arm(d: &Content, a: &Pose, i: usize, side: f32, walking: bool, now: f32) 
         Act::Rest if a.hall_chair.is_some() => -0.35,
         Act::Eat | Act::Rest if at_table(d, a) && right => -1.05 + 0.45 * (phase * 1.7).sin(),
         Act::Eat if at_table(d, a) => -0.5,
-        Act::Talk if d.rooms[a.room].key == sim_core::table_game::VENUE => {
+        Act::Talk if d.rooms[a.room].key == sim_core::power::CAFE => {
             let Some(peer) = a.partner else {
                 return 0.;
             };
@@ -1256,20 +1256,6 @@ pub fn swing(
             angle
         } else if let Some(angle) = crate::ring::arms(&feed, *i, *side) {
             angle
-        } else if let Some(slot) = crate::table_game::seated(&feed, *i) {
-            let game = feed.view.table_game.unwrap();
-            let remaining = game.deadline as f64 - feed.view.visual_time();
-            match game.status {
-                sim_core::table_game::TableStatus::Playing
-                    if slot == game.turn && *side > 0. && (0. ..=2.).contains(&remaining) =>
-                {
-                    -0.45 - 0.8 * (remaining as f32 * std::f32::consts::FRAC_PI_2).sin()
-                }
-                sim_core::table_game::TableStatus::Won { side: winner, .. } if slot == winner => {
-                    -0.4 - 0.9 * (now * 2.5).sin().max(0.)
-                }
-                _ => -0.38,
-            }
         } else if !w && let Some(angle) = crate::snow::arm(&feed, *i, *side, now) {
             angle
         } else if !w && let Some(angle) = crate::cords::arm(&feed, *i, *side, now) {
@@ -1304,7 +1290,7 @@ pub fn swing(
                     || a.act == Act::Wait && stage.cue(*i).is_some() && held(d, a).is_none()
                     // Stopped in the road for somebody (`passing`).
                     || crate::passing::stood(&feed, *i) && held(d, a).is_none())
-                && d.rooms[a.room].key != sim_core::table_game::VENUE
+                && d.rooms[a.room].key != sim_core::power::CAFE
                 && !crate::cast::is_sunbeam(&d.people[*i])
                 && !(*side > 0. && (a.umbrella_open || grip_pose(d, a, w).is_some()));
             let cue = ctx
