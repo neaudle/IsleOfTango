@@ -17,7 +17,7 @@ pub use errands::*;
 pub use residents::*;
 
 use crate::cargo::{Item, ItemKind};
-use crate::people::{Build, Errand, Extra, Kind, Resident, heading_to};
+use crate::people::{Build, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
 use crate::noise::{fbm, smoothstep};
 use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -947,7 +947,7 @@ fn laid(world: &World, kind: ItemKind, at: Vec2) -> Vec3 {
 
 fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32; 6], extra: Extra) -> Build {
     let [fur, pale, paws, hair, top, legs] = colours;
-    Build { kind, height, bulk, tail, lids, fur, pale, paws, hair, top, legs, extra }
+    Build { kind, height, bulk, tail, lids, fur, pale, paws, hair, top, legs, extra, face: Features { iris: 0x8a5a2c, marking: Marking::Plain, mark: hair, hair: Hair::Bare, rest: 0.1, wry: 0.0, fang: false } }
 }
 
 /// Who lives here, what their days look like, and what each is waiting for.

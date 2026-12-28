@@ -80,6 +80,8 @@ pub struct Play {
     pub recover_hold: f32,
     pub quit: bool,
     pub shot: Option<Shot>,
+    /// A tool: everybody wears this whatever they feel (see `lineup`).
+    pub posed: Option<crate::faces::Mood>,
     pub hide_hud: bool,
     /// A playtest is between requests: the island waits for the next one.
     pub waiting: bool,
@@ -135,6 +137,7 @@ impl Play {
             recover_hold: 0.0,
             quit: false,
             shot: None,
+            posed: None,
             hide_hud: false,
             waiting: false,
             still: false,

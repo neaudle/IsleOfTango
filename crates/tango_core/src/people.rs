@@ -93,6 +93,51 @@ pub enum Extra {
     Scarf(u32),
 }
 
+/// How somebody's face is marked, over a pale jaw and throat.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Marking {
+    Plain,
+    /// Darker round the eyes and down the bridge of the nose.
+    Mask,
+    /// Bars across the brow and the backs of the cheeks.
+    Stripes,
+    /// One broad streak from the crown to the nose.
+    Blaze,
+    /// Freckles over the bridge and the brow.
+    Spots,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hair {
+    /// None to speak of: fur, and a tuft or two.
+    Bare,
+    /// Long and swept over one eye.
+    Sweep,
+    /// Short, choppy and never combed.
+    Shag,
+    /// Parted, with a lock down each side of the face and more behind.
+    Long,
+    /// Standing up in a ridge and running down the back of the neck.
+    Crest,
+}
+
+/// What makes a face theirs.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Features {
+    pub iris: u32,
+    pub marking: Marking,
+    /// The colour of the marking.
+    pub mark: u32,
+    pub hair: Hair,
+    /// How the corners of the mouth sit when nothing is happening:
+    /// -1 turned right down .. 1 a grin.
+    pub rest: f32,
+    /// One brow higher than the other, 0 level .. 1 openly unconvinced.
+    pub wry: f32,
+    /// A tooth that shows with the mouth shut.
+    pub fang: bool,
+}
+
 /// Somebody's body and clothes. The game uses the size; the window draws
 /// the rest, so both agree on who is standing there.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -113,6 +158,13 @@ pub struct Build {
     pub top: u32,
     pub legs: u32,
     pub extra: Extra,
+    pub face: Features,
+}
+
+impl Build {
+    pub fn with_face(self, face: Features) -> Build {
+        Build { face, ..self }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -203,6 +255,8 @@ pub const READ_RANGE: f32 = 9.0;
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
 const POINT: f32 = 3.6;
+/// How long it stays on their face when a rover has been through their wall, s.
+const CROSS: f32 = 9.0;
 /// A rover with less than this in its battery is plainly running flat.
 pub const LOW: f32 = 0.3;
 /// What one winding of a crank pack puts back, Wh, and the seconds at the
@@ -282,6 +336,8 @@ pub struct Resident {
     pub gaze: Option<Vec3>,
     /// Seconds of waving left.
     pub wave: f32,
+    /// Seconds of being cross with the rover left.
+    pub cross: f32,
     /// Seconds of nodding and of shrugging left.
     pub nod: f32,
     pub shrug: f32,
@@ -442,6 +498,7 @@ impl Resident {
             reach: None,
             gaze: None,
             wave: 0.0,
+            cross: 0.0,
             nod: 0.0,
             shrug: 0.0,
             point: None,
@@ -580,7 +637,8 @@ impl Resident {
             Answer::Wave => self.wave = 1.8,
             Answer::Nod | Answer::Charge => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
-            Answer::Point | Answer::Directions(_) | Answer::Blame | Answer::Post(_) => {}
+            Answer::Blame => self.cross = CROSS,
+            Answer::Point | Answer::Directions(_) | Answer::Post(_) => {}
         }
         if !self.met {
             self.met = true;
@@ -994,6 +1052,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             _ => None,
         };
         p.wave = (p.wave - dt).max(0.0);
+        p.cross = (p.cross - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
         let to_rover = rover_at - p.at();
@@ -1027,6 +1086,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 // No wave for the machine that went through their wall.
                 Some(hole) => {
                     p.point = Some(hole);
+                    p.cross = CROSS;
                     p.doing = Doing::Answering(0.0);
                     events.push(Event::People(Answered(i, Answer::Blame)));
                 }

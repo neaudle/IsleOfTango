@@ -22,7 +22,8 @@ pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Sorrel",
         "keeps the sheep at Ramsfold",
-        build(Kind::Canine, 1.9, 0.98, 0.45, 0.2, [0x2f2c2a, 0xe8e2d2, 0x1d1b1a, 0x2f2c2a, 0x9a3b2e, 0x5a5346], Extra::Scarf(0xd9c36a)),
+        build(Kind::Canine, 1.9, 0.98, 0.45, 0.2, [0x2f2c2a, 0xe8e2d2, 0x1d1b1a, 0x2f2c2a, 0x9a3b2e, 0x5a5346], Extra::Scarf(0xd9c36a))
+            .with_face(Features { iris: 0x9ccf4e, marking: Marking::Blaze, mark: 0xe8e2d2, hair: Hair::Long, rest: 0.1, wry: 0.5, fang: false }),
         door(world, RAMSFOLD - FOLD_SOUTH * 12.0 + FOLD_ALONG * 14.0, Look::House),
         vec![
             // To the gate for them, up the hill with them behind her, and back to the pen's odd jobs.
