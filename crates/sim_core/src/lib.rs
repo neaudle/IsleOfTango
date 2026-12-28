@@ -140,7 +140,6 @@ pub use supply::{
 };
 pub mod exercise;
 pub mod field_game;
-pub mod ring;
 pub mod inn;
 pub mod cycling;
 pub mod tug;
@@ -277,7 +276,6 @@ pub struct Sim {
     service_line: Option<transport::Line>,
     field_venue: Option<Id>,
     tug_venue: Option<Id>,
-    ring_venue: Option<Id>,
     wildlife_habitats: std::sync::OnceLock<Vec<ecology::Habitat>>,
     /// The ground bicycles are ridden over (`cycling.rs`); derived, never saved.
     bike_ground: std::sync::OnceLock<geography::ground::Ground>,
@@ -416,7 +414,6 @@ impl Sim {
                 deadline
                     .min(self.field_deadline())
                     .min(self.tug_deadline())
-                    .min(self.ring_deadline())
                     .min(self.s.school.tag.as_ref().map_or(u64::MAX, |g| g.minute + 1))
                     .min(self.stove_deadline())
                     .min(self.town_bot_deadline())
@@ -431,7 +428,6 @@ impl Sim {
             }
             self.update_field_game();
             self.update_tug();
-            self.update_ring();
             self.update_school();
             self.update_stove();
             self.expire_lost_thanks();

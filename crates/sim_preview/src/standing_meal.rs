@@ -62,7 +62,6 @@ pub fn on(feed: &Feed, i: usize) -> bool {
         && a.voyage.is_none()
         && a.hall_chair.is_none()
         && !a.stove_rest
-        && !a.roped
         && !crate::activity::at_table(d, a)
         && crate::camp::posture(feed, i).is_none()
         && !crate::school::seated(feed, i)

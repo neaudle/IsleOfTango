@@ -580,7 +580,7 @@ pub enum Payload {
     },
     TableGame,
     FieldGame,
-    /// A bout, or an hour of them, in the rope by the Hall yard (`ring.rs`).
+    /// Retained for events in older saves.
     Ring,
     /// Retained for events in older saves.
     Wish,

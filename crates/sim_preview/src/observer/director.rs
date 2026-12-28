@@ -199,15 +199,6 @@ impl Episode {
             Payload::Lift { .. } if event.kind == "stopped for" => {
                 (4, crate::lifts::story_subject(frame, event).map(Subject::Resident))
             }
-            // The rope, for as long as anyone is being put out of it:
-            // whoever is in it now, or stayed in last.
-            Payload::Ring if event.kind == "taken up" => {
-                let live = frame
-                    .ring
-                    .filter(|ring| ring.phase == sim_core::ring::RingPhase::Bouts && ring.opened <= event.time)
-                    .and_then(|ring| crate::ring::subject(&ring));
-                (4, live.map(Subject::Resident))
-            }
             // Someone on their way to a stuck bot, or with their hands on it.
             Payload::Bot if event.kind == "pushed the bot free" => {
                 let at_it = frame.town_bots.iter().any(|b| {
@@ -1039,10 +1030,7 @@ impl Director {
     /// them, and the angle and distance stay in the player's hands.
     fn film(&mut self, feed: &Feed, view: &mut View, who: usize, now: f64) {
         let (at, _, walking) = crate::sample_pose(feed, who);
-        // The rope is filmed as a place: the lens does not chase feet round it.
-        let rope = crate::ring::at_rope(&feed.view, who).map(|(ring, _)| crate::ring::middle(&feed.data, ring.room));
-        let at = rope.unwrap_or(at);
-        let moving = rope.is_none() && (walking || feed.view.poses[who].act == Act::Travel);
+        let moving = walking || feed.view.poses[who].act == Act::Travel;
         let same = self.film.is_some_and(|(subject, ..)| subject == who) && self.aim.is_some();
         if !same {
             self.beat = (0, now);

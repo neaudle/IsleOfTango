@@ -2555,15 +2555,6 @@ pub fn panel(
         label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
     }
     if !v.quiet_ui
-        && let Some(ring) = f.ring
-        && v.span < 125.
-        && let Some(at) = project(crate::ring::middle(d, ring.room) + Vec3::new(0., 3.6, 0.))
-    {
-        let (summary, detail) = crate::ring::caption(&feed, ring);
-        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
-    }
-    if !v.quiet_ui
         && v.span < 125.
         && let Some(game) = f.tug
         && let Some(site) = crate::tug::site(&feed)
@@ -3429,10 +3420,6 @@ fn resident(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::
             let (title, detail) = crate::field_game::caption(feed, game);
             ui.label(format!("{title} · {detail}"));
             game.match_clock()
-        } else if let Some((ring, _)) = crate::ring::at_rope(f, i) {
-            let (title, detail) = crate::ring::caption(feed, ring);
-            ui.label(format!("{title} · {detail}"));
-            None
         } else {
             Some(a.start..a.end)
         };

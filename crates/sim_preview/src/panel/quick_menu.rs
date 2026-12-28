@@ -47,10 +47,6 @@ pub(super) fn watch_activity(v: &mut View, feed: &Feed, watch: &mut observer::Wa
         v.inspect = false;
         v.conversation_cues = true;
     }
-    if pursuit == Pursuit::Ring && let Some(ring) = feed.view.ring {
-        focus(v, crate::ring::middle(&feed.data, ring.room), 13.);
-        v.inspect = false;
-    }
 }
 
 /// A search ends on whoever it found.

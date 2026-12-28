@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn chronicle_plays_the_chosen_film_and_returns_to_its_cast_filter() {
-        let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 4320);
+        let mut feed = Feed::from_sim_filmed(42, sim_core::Sim::new(42, sim_core::VILLAGE), 5760);
         let films = crate::screening::films(&feed.view.tales, &feed, None);
         // The cast list shows its first few names without scrolling: take a
         // film whose channel is one of them, whatever else the day told.

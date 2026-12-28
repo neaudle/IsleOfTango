@@ -2,11 +2,11 @@
 //! have light of their own.
 //!
 //! In winter most of what people do together out of doors falls after
-//! sunset: football at Hill path, the rope by the Hall yard, the tug of war
+//! sunset: football at Hill path, the tug of war
 //! on the green, an hour on the strand. Each of those places has a real
 //! fixture you can see by day and that lights when the place is in use
-//! after dusk: four floodlight masts along the touchlines, strings of
-//! bulbs over the rope and beside the green, and a storm lantern stood up
+//! after dusk: four floodlight masts along the touchlines, a string of
+//! bulbs beside the green, and a storm lantern stood up
 //! the sand beside whatever its owner set down.
 //!
 //! The masts and the strings are on the Reach home feeder. On a reduced
@@ -18,7 +18,7 @@
 //! `Lit` says where, and `lights::carry_lamps` asks it.
 //!
 //! Presentation only: it decides nothing.
-use crate::{Feed, field_game, ring, tug};
+use crate::{Feed, field_game, tug};
 use bevy::{light::NotShadowCaster, prelude::*};
 use sim_core::power::Service;
 
@@ -42,11 +42,10 @@ const WARM_WHITE: u32 = 0xfff0d2;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Place {
     Pitch,
-    Rope,
     Green,
 }
 
-const PLACES: [Place; 3] = [Place::Pitch, Place::Rope, Place::Green];
+const PLACES: [Place; 2] = [Place::Pitch, Place::Green];
 
 /// One lamp of a place: where it comes in the striking order, and how far
 /// up it is (0 dark, 1 full).
@@ -155,11 +154,11 @@ impl Lit {
 }
 
 #[derive(Resource, Default)]
-pub(crate) struct Switches([Switch; 3]);
+pub(crate) struct Switches([Switch; 2]);
 
 /// Where each place is and how far its light reaches.
 #[derive(Resource, Default)]
-pub(crate) struct Grounds([Option<(Vec3, f32)>; 3]);
+pub(crate) struct Grounds([Option<(Vec3, f32)>; 2]);
 
 fn steel(materials: &mut Assets<StandardMaterial>, rgb: u32, rough: f32, metal: f32) -> Handle<StandardMaterial> {
     materials.add(StandardMaterial {
@@ -396,21 +395,10 @@ pub fn build(
         ));
     };
 
-    // The rope: two strings crossed over the sand.
-    if let Some(room) = d.rooms.iter().position(|r| r.key == sim_core::ring::VENUE) {
-        let at = ring::top(&feed, room);
-        grounds.0[1] = Some((at, 9.));
-        let out = sim_core::ring::bout::RADIUS + 2.6;
-        for (k, a) in [0.6f32, 0.6 + std::f32::consts::FRAC_PI_2].into_iter().enumerate() {
-            let way = Vec3::new(a.cos(), 0., a.sin()) * out;
-            string(&mut commands, &mut materials, Place::Rope, k as u8, [ground(at + way), ground(at - way)], 6, 2);
-        }
-    }
-
     // The green: one long string down the side the watchers stand on, in
     // two spans.
     if let Some(site) = tug::site(&feed) {
-        grounds.0[2] = Some((site.at, 13.));
+        grounds.0[1] = Some((site.at, 13.));
         let along = Quat::from_rotation_y(-site.turn);
         let post = |x: f32| ground(site.at + along * Vec3::new(x, 0., -3.4));
         string(&mut commands, &mut materials, Place::Green, 0, [post(-9.), post(0.)], 6, 4);
@@ -458,7 +446,6 @@ pub fn show(
     let dt = time.delta_secs().min(0.1);
     let wanted = [
         (f.field_game.is_some(), carried(service, 4)),
-        (f.ring.is_some(), carried(service, 2)),
         (f.tug.is_some(), carried(service, 2)),
     ];
     for (switch, (used, lamps)) in switches.0.iter_mut().zip(wanted) {
@@ -469,8 +456,8 @@ pub fn show(
     }
     let at = |place: Place| PLACES.iter().position(|&p| p == place).unwrap();
     let eye = eye.iter().next().map(GlobalTransform::translation);
-    let mut up = [0f32; 3];
-    let mut levels = [[0f32; 4]; 3];
+    let mut up = [0f32; 2];
+    let mut levels = [[0f32; 4]; 2];
     for (mut lamp, full, pose, mut seen, spot, point) in &mut lamps {
         let k = at(lamp.place);
         let reached = switches.0[k].reached(lamp.order);

@@ -270,8 +270,6 @@ pub struct Pose {
     pub ferry_wait: Option<(Id, u64)>,
     /// Where Preview draws this standing resident. Actual seats and room
     /// capacity still belong to the simulation.
-    /// At the rope beside the Hall yard, so on no bench.
-    pub roped: bool,
     pub spot: Option<(usize, bevy::prelude::Vec3)>,
     pub activity_spot: Option<crate::occupancy::ActivitySpot>,
     /// Who this resident is taking a bowl to (`sim_core::carried`), and
@@ -562,7 +560,6 @@ pub struct Frame {
     pub last_match: Option<Arc<sim_core::field_game::tape::Tape>>,
     pub field_game: Option<sim_core::field_game::FieldGame>,
     pub tug: Option<sim_core::tug::TugOfWar>,
-    pub ring: Option<sim_core::ring::Ring>,
     /// Camps of trips out on the island, and the cold rings of old ones.
     pub camps: Vec<sim_core::trek::Camp>,
     /// Who was not where they always are, and who noticed
@@ -1216,7 +1213,6 @@ impl Frame {
                     ferry_wait: a.crowd_wait.filter(|_| a.act == Act::Wait).and_then(|wait| {
                         Some((wait.next, s.ferry_sailing_at(a.room, wait.next)?))
                     }),
-                    roped: s.at_ring(p.id),
                     spot: None,
                     activity_spot: None,
                     carrying_for: a.carrying.map(|c| (c.to, c.took.is_some())),
@@ -1540,7 +1536,6 @@ impl Frame {
             last_match: s.last_match(),
             field_game: s.field_game(),
             tug: s.tug(),
-            ring: s.ring(),
             camps: s.camps(),
             missed: s.missed().cloned().collect(),
             tidelines: s.tidelines().to_vec(),
@@ -2332,7 +2327,7 @@ impl Feed {
                         // Land on the first pass, even for an odd-minute kickoff.
                         use sim_core::pursuits::Pursuit;
                         steps = match search.pursuit {
-                            Pursuit::FieldGame | Pursuit::Ring | Pursuit::Conversation => 1,
+                            Pursuit::FieldGame | Pursuit::Conversation => 1,
                             _ => 2,
                         };
                     } else {
@@ -2391,8 +2386,8 @@ impl Feed {
                         }
                         seek = None;
                         selected = who;
-                        if matches!(k.pursuit, Pursuit::FieldGame | Pursuit::Ring) {
-                            // Football and the rope are watched as they are played.
+                        if k.pursuit == Pursuit::FieldGame {
+                            // Football is watched as it is played.
                             speed = 1;
                             resume_speed = speed;
                             fraction = 0.;

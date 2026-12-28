@@ -104,20 +104,6 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
     if let Some(out) = crate::tug::doing(frame, who) {
         return out;
     }
-    if let Some((ring, _)) = crate::ring::at_rope(frame, who) {
-        use sim_core::ring::RingPhase;
-        let other = ring.pair().and_then(|[a, b]| match who {
-            w if w == a => Some(b),
-            w if w == b => Some(a),
-            _ => None,
-        });
-        return match (ring.phase, other) {
-            (RingPhase::Waiting, _) => "is standing in the rope by the Hall yard, waiting for somebody".into(),
-            (RingPhase::Bouts, Some(j)) => format!("is in the rope against {}", d.people[j].name),
-            (RingPhase::Bouts, None) => "is watching the rope, waiting for a turn".into(),
-            (RingPhase::Closed, _) => "is coming away from the rope".into(),
-        };
-    }
     if let Some(game) = &frame.field_game
         && pose.room == game.room && pose.act == Act::Personal
     {
@@ -500,9 +486,6 @@ pub(super) fn stories_for(
             (sim_core::tug::OFFER, "strain" | "pull" | "heap" | "held") => Local,
             // A rope laid out, a latecomer and a rope nobody took.
             (sim_core::tug::OFFER, _) => continue,
-            (sim_core::ring::OFFER, "closed" | "taken up") => Highlights,
-            (sim_core::ring::OFFER, "gathering" | "bout") => Local,
-            (sim_core::ring::OFFER, _) => continue,
             (sim_core::field_game::OFFER, "won" | "draw" | "canceled" | "practice") => Highlights,
             (sim_core::field_game::OFFER, "kickoff" | "level" | "knock") => Local,
             (sim_core::field_game::OFFER, "trip" | "tail" | "dummy" | "foul" | "dive" | "unpunished") => Local,
@@ -756,8 +739,7 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
         | (sim_core::field_game::OFFER, "won" | "draw")
-        | (sim_core::tug::OFFER, "won")
-        | (sim_core::ring::OFFER, "closed") => true,
+        | (sim_core::tug::OFFER, "won") => true,
         ("weather", "forecast" | "damage" | "aftermath") => true,
         (sim_core::freighter::SYSTEM, _) => true,
         _ => false,
@@ -979,8 +961,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         | ("wash house", _, _)
         | (
             sim_core::field_game::OFFER
-            | sim_core::tug::OFFER
-            | sim_core::ring::OFFER,
+            | sim_core::tug::OFFER,
             _,
             _,
         ) => e.detail.clone(),

@@ -23,7 +23,6 @@ mod field_game;
 mod evening;
 mod tug;
 mod tideline;
-mod ring;
 mod figure;
 mod finder;
 mod free_camera;
@@ -737,7 +736,7 @@ fn main() {
                 workbenches::build,
                 hydroponics::build,
                 power::build,
-                (field_game::build, tug::build, ring::build),
+                (field_game::build, tug::build),
             ),
         )
         .add_systems(
@@ -877,7 +876,7 @@ fn main() {
             Update,
             (
                 scene::overhead_shadows.after(control),
-                (field_game::show, tug::show, ring::show).after(control),
+                (field_game::show, tug::show).after(control),
             ),
         )
         .add_systems(Update, camp::show.after(control))
@@ -1898,8 +1897,7 @@ fn sample_resident_pose(feed: &Feed, i: usize) -> (Vec3, Option<f64>, bool) {
         return (at, None, false);
     }
     if let Some((at, heading, walking)) =
-        ring::pose(feed, i)
-            .or_else(|| field_game::pose(feed, i))
+        field_game::pose(feed, i)
             .or_else(|| tug::pose(feed, i))
             .or_else(|| school::chase_pose(feed, i))
     {
@@ -2283,8 +2281,7 @@ fn animate(
             // A walker leans from the hip, and the legs keep the ground.
             walk.1[i].lean = lean.dot(ahead);
         }
-        // In the rope the lean is the push: weight out past the feet.
-        leans.push(lean + ring::lean(&feed, i).unwrap_or_default());
+        leans.push(lean);
     }
     // A rehearsed moment holds still once it is reached.
     let held = acting.rehearsal.as_deref().is_some_and(rehearse::held);
@@ -2318,9 +2315,7 @@ fn animate(
         let on_bedroll = camped == Some(camp::Posture::Lie);
         let lying = bedding::lying(&feed, i, walking) || on_bedroll;
         let perch = !walking && bedding::perch(&feed, i).is_some();
-        let roped = ring::at_rope(&feed.view, i).is_some();
         let bench = !walking
-            && !roped
             && !snatch::up(i)
             && (hall_yard::seat(d, a)
                 || icon_places::seated(&feed, i)
@@ -2372,8 +2367,7 @@ fn animate(
             .or_else(|| (!walking && school::seated(&feed, i)).then_some(1.))
             .or_else(|| (!walking && occupancy::crafting(a)).then_some(1.))
             .or_else(|| bench.then_some(1.))
-            .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.))
-            .filter(|_| !roped);
+            .or_else(|| matches!(camped, Some(camp::Posture::Sit(_))).then_some(1.));
         let riding = road_rides::rider(&feed, i)
             .map(|(_, _, seated, _)| seated)
             .or_else(|| cycling::rider(&feed, i).map(|(_, _, seated, _)| seated).filter(|seated| *seated > 0.))
@@ -2399,7 +2393,6 @@ fn animate(
             _ if let Some(lean) = tug::lean(&feed, i) => lean,
             // Shoulder to a truck that is down to its axles.
             Act::Travel if let Some(lean) = lifts::lean(&feed, i, now, cast.as_ref().map_or(0.7, |c| c.1[i]) * tr.scale.y) => lean,
-            _ if let Some(set) = ring::stance(&feed, i) => set,
             _ if let Some(row) = washing => {
                 let hip = cast.as_ref().map_or(0.7, |c| c.1[i]);
                 (row.trunk_pitch.to_radians(), -row.hip_drop * hip)
@@ -2487,8 +2480,6 @@ fn animate(
             0.
         } else if camped.is_some() {
             0.02
-        } else if ring::at_rope(&feed.view, i).is_some() {
-            0.
         } else if field_game::player(&feed.view, i).is_some() {
             field_game::TURF
         } else if stitching {
@@ -2631,8 +2622,7 @@ fn animate(
             && !bench
             && school::playing(&feed.view, i).is_none()
             && tug::puller(&feed.view, i).is_none()
-            && field_game::player(&feed.view, i).is_none()
-            && ring::at_rope(&feed.view, i).is_none();
+            && field_game::player(&feed.view, i).is_none();
         let want = standing.then(|| {
             cast::stance::target(acting.stage.cue(i), i, cast::acting::hand(i), acting.stances.clock)
         });
