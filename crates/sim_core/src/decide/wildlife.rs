@@ -64,21 +64,12 @@ impl Provider for Wildwatch {
                 room,
                 67 + cx.noise + 18 * i32::from(recent),
                 None,
-                WALK,
                 walk,
             );
-            if let Some(lead) = lead {
-                let boost = 26;
-                option.score += boost;
+            if lead.is_some() {
+                option.score += 26;
                 if let Some(reason) = &mut option.why {
-                    reason.factors.push((
-                        format!(
-                            "{}{}",
-                            ecology::SIGHTING_TIP,
-                            data.people[lead.witness].name
-                        ),
-                        boost,
-                    ));
+                    reason.follows_sighting = true;
                 }
             }
         }
@@ -100,9 +91,6 @@ fn scarcity_lack(sim: &Sim, species: usize) -> i32 {
 }
 
 impl Bias for Restraint {
-    fn name(&self) -> &'static str {
-        "scarcity"
-    }
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         if cx.p.machine.is_some() {
             return 0;

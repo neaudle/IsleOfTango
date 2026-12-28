@@ -3599,11 +3599,6 @@ fn life_folds(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer
             }
         });
     }
-    ui.collapsing("Needs", |ui| {
-        for (name, value) in f.needs {
-            ui.add(egui::ProgressBar::new(value as f32 / 100.).text(format!("{name} {value}")));
-        }
-    });
     let mut things = f
         .storied_objects
         .iter()

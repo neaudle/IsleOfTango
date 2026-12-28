@@ -10,20 +10,18 @@ use super::*;
 /// lonely seek company, the low seek play, and a dirty house get swept.
 pub(super) struct Urgency;
 impl Bias for Urgency {
-    fn name(&self) -> &'static str {
-        "urgency"
-    }
     fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         if cx.p.machine.is_some() {
             return 0;
         }
-        match need_of(o) {
-            n @ (Need::Company | Need::Play | Need::Order | Need::Ease) => {
-                let u = cx.needs.of(n);
-                u * u / 700
-            }
-            _ => 0,
-        }
+        let u = match need_of(o) {
+            Need::Company => cx.needs.company,
+            Need::Play => cx.needs.play,
+            Need::Order => cx.needs.order,
+            Need::Ease => cx.needs.ease,
+            _ => return 0,
+        };
+        u * u / 700
     }
 }
 
@@ -31,9 +29,6 @@ impl Bias for Urgency {
 /// and the home. Small, so it tips close calls and never overrules the body.
 pub(super) struct Temperament;
 impl Bias for Temperament {
-    fn name(&self) -> &'static str {
-        "temperament"
-    }
     fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         if cx.p.machine.is_some() {
             return 0;
@@ -52,9 +47,6 @@ impl Bias for Temperament {
 /// day, they are slow to set out across the water again.
 pub(super) struct Memory;
 impl Bias for Memory {
-    fn name(&self) -> &'static str {
-        "memory"
-    }
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         let Some((_, when)) = cx.a.turned_back else {
             return 0;
@@ -73,9 +65,6 @@ impl Bias for Memory {
 /// The small plan: the next step of the agenda is worth more than a fresh idea.
 pub(super) struct Agenda;
 impl Bias for Agenda {
-    fn name(&self) -> &'static str {
-        "plan"
-    }
     fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         match cx.a.agenda.first() {
             Some(s) if cx.now < cx.a.agenda_since + AGENDA_MINUTES && is_step(s, o) => 15,
@@ -93,9 +82,6 @@ pub(super) fn is_step(s: &Step, o: &Plan) -> bool {
 /// than starting something else, so a close rival does not pull them off it.
 pub(super) struct Commitment;
 impl Bias for Commitment {
-    fn name(&self) -> &'static str {
-        "commitment"
-    }
     fn nudge(&self, _: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         match cx.a.intention {
             Some(g) if carries_on(&g, o, cx.now) => g.commitment,

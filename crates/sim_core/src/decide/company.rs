@@ -18,7 +18,7 @@ impl Provider for Company {
             && let Some((peer, room, walk)) = sim.birthday_call(i)
         {
             out.add_walked(Need::Company, Talk, room, 120 + p.community / 2 + p.duty / 4,
-                Some(peer), "a belated birthday", (walk / 4) as i32);
+                Some(peer), (walk / 4) as i32);
         }
         if !cx.bedtime && (7..21).contains(&cx.hour) && a.hunger < 260 && a.fatigue < 900
             && now >= a.last_chat + 60 && a.storm_call.is_some()
@@ -27,7 +27,7 @@ impl Provider for Company {
             let room = sim.get(call.peer).room;
             if let Some(walk) = sim.walk_estimate(i, a.room, room) {
                 out.add_walked(Need::Company, Talk, room, 205 + p.community / 3,
-                    Some(call.peer), "lend a hand after the weather", (walk / 4) as i32);
+                    Some(call.peer), (walk / 4) as i32);
             }
         }
         // Return close to when the favor happened, using only the debtor's own
@@ -64,11 +64,7 @@ impl Provider for Company {
             );
             // A remembered favor has a short window to act on it. Give it
             // weight against general company while the place and time match.
-            let obligation = 24;
-            offer.score += obligation;
-            if let Some(why) = &mut offer.why {
-                why.factors.push(("returning a favor".into(), obligation));
-            }
+            offer.score += 24;
         }
         // If the old meeting place didn't work, try the helper's posted
         // shift once over the next three days. They may have stepped out.
@@ -83,7 +79,7 @@ impl Provider for Company {
                 if let Some((job, walk)) = sim.walk_to_shift(i, j) {
                     let offer = out.add_walked(
                         Need::Company, Personal, job, 82 + p.community / 2 + p.duty / 4,
-                        Some(j), "walk to their shift", (walk / 4) as i32,
+                        Some(j), (walk / 4) as i32,
                     );
                     if let Some(why) = &mut offer.why {
                         why.room_choice = Some("looking for them at work to return a favor".into());
@@ -105,7 +101,7 @@ impl Provider for Company {
             && cx.needs.company >= 70
             && a.hunger < 230
             && a.fatigue < 850
-            && let Some((j, door, trust)) = a
+            && let Some((_, door, trust)) = a
                 .bonds
                 .iter()
                 .filter(|(_, b)| b.friends.is_some() && b.rift.is_none())
@@ -122,20 +118,9 @@ impl Provider for Company {
             let o = out.add(Need::Company, Personal, door, 50 + cx.noise + a.mood, None);
             let warmth = (trust / 4).clamp(0, 20);
             o.score += warmth;
-            if let Some(w) = &mut o.why {
-                w.factors
-                    .push((format!("calling on {}", sim.s.data.people[j].name), warmth));
-            }
         }
         for (j, score) in talk_partners(sim, cx).into_iter().take(OFFERS) {
-            let offer = out.add(Need::Company, Talk, a.room, score, Some(j));
-            if sim.can_offer_stacking(i, j)
-                && let Some(why) = &mut offer.why
-            {
-                why.base -= 30;
-                why.factors
-                    .push(("split the remaining freight lifts".into(), 30));
-            }
+            out.add(Need::Company, Talk, a.room, score, Some(j));
         }
     }
 }
@@ -164,7 +149,6 @@ impl Provider for NeighbourlyCall {
             intro.doorstep,
             100 + cx.p.community / 3,
             Some(intro.member),
-            "walk to their door",
             (walk / 4) as i32,
         );
     }
@@ -198,7 +182,6 @@ impl Provider for SittingWith {
             dock,
             score,
             Some(icon),
-            "walk over to sit with them",
             (walk / 4) as i32,
         );
     }
@@ -232,20 +215,12 @@ impl Provider for Welcoming {
         let Some(o) = sim.welcome_option(cx.i, self.0, cx.hour, cx.bedtime) else {
             return;
         };
-        let walk = if o.to == cx.a.room {
-            "stay"
-        } else if self.0 == crate::welcome::INVITE || self.0 == crate::welcome::CHECK_IN {
-            "walk to their door"
-        } else {
-            "walk over"
-        };
         out.add_walked(
             Need::Company,
             Personal,
             o.to,
             o.score,
             Some(o.peer),
-            walk,
             (o.walk / 4) as i32,
         );
     }
@@ -273,11 +248,6 @@ impl Provider for RomanceCompany {
                 room,
                 if mutual { 115 } else { 97 } + cx.p.social / 2 + cx.a.mood,
                 Some(peer),
-                if room == cx.p.home {
-                    "walk to the common room"
-                } else {
-                    "walk over to meet them"
-                },
                 walk as i32,
             );
         }
@@ -316,7 +286,6 @@ impl Provider for VisitToMakeAmends {
                 job,
                 55 + cx.p.community / 2,
                 Some(peer),
-                "walk to make amends",
                 (walk / 4) as i32,
             );
         }
@@ -348,7 +317,6 @@ impl Provider for Asking {
             room,
             130 + cx.p.community / 2 + fond,
             Some(peer),
-            "walk to find them",
             (walk / 3) as i32,
         );
     }
@@ -375,11 +343,6 @@ impl Provider for Carrying {
             room,
             260,
             Some(c.to),
-            if c.took.is_some() {
-                "walk over with the bowl"
-            } else {
-                "walk to the table for a bowl"
-            },
             (walk / 4) as i32,
         );
     }
@@ -409,7 +372,6 @@ impl Provider for Keeping {
             room,
             if m.arrived.is_some() { 300 } else { 215 + cx.p.duty / 5 },
             Some(m.with),
-            if walk == 0 { "wait for them" } else { "walk to meet them" },
             (walk / 4) as i32,
         );
     }
@@ -436,7 +398,6 @@ impl Provider for Owning {
             room,
             120 + cx.p.community / 2 + cx.p.duty / 4,
             Some(peer),
-            "walk to say sorry",
             (walk / 4) as i32,
         );
     }
@@ -517,9 +478,6 @@ pub(super) fn talk_partners(sim: &Sim, cx: &Ctx) -> Vec<(Id, i32)> {
 /// Whom the option is with: a friend is worth going to, an open quarrel is not.
 pub(super) struct Bonds;
 impl Bias for Bonds {
-    fn name(&self) -> &'static str {
-        "bond"
-    }
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         let Some((j, b)) = o.peer.and_then(|j| Some((j, cx.a.bonds.get(&j)?))) else {
             return 0;
@@ -553,9 +511,6 @@ impl Bias for Bonds {
 /// company, and a feud keeps them from the other and from any room they are in.
 pub(super) struct Standing;
 impl Bias for Standing {
-    fn name(&self) -> &'static str {
-        "standing"
-    }
     fn nudge(&self, sim: &Sim, cx: &Ctx, o: &Plan) -> i32 {
         let mut d = 0;
         if let Some(b) = o.peer.and_then(|j| cx.a.bonds.get(&j)) {

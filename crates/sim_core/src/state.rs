@@ -262,8 +262,7 @@ pub struct Plan {
     /// The chore this plan is the next stage of.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chore: Option<Id>,
-    /// Why this option was on the table and what moved its worth: the
-    /// structured account an observer reads back from the decision event.
+    /// Why this activity was offered and what affected the choice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<Reason>,
 }
@@ -296,33 +295,6 @@ pub enum Need {
     Upkeep,
 }
 
-/// How pressing each need is, 0 (met) to 100 (cannot wait), read off the body
-/// and the day. Derived, never stored: the body is the truth.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Needs {
-    pub food: i32,
-    pub sleep: i32,
-    pub ease: i32,
-    pub purpose: i32,
-    pub company: i32,
-    pub play: i32,
-    pub order: i32,
-}
-
-impl Needs {
-    pub fn of(&self, need: Need) -> i32 {
-        match need {
-            Need::Food => self.food,
-            Need::Sleep => self.sleep,
-            Need::Ease | Need::Upkeep => self.ease,
-            Need::Purpose => self.purpose,
-            Need::Company => self.company,
-            Need::Play => self.play,
-            Need::Order => self.order,
-        }
-    }
-}
-
 /// Why the meal offer went to a different counter, as known at decision time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CounterFallback {
@@ -333,16 +305,15 @@ pub enum CounterFallback {
     Shut(Id),
 }
 
-/// The structured reason behind one option: who offered it, the need it
-/// serves and how pressing that was, the provider's own worth for it, and
-/// every named nudge (temperament, bonds, memory, commitment, illness, the
-/// bulletin) that moved the worth after.
+/// Facts about a choice that follow the resident into the activity.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reason {
     pub provider: String,
     pub need: Need,
-    pub urgency: i32,
-    pub base: i32,
+    #[serde(default)]
+    pub follows_sighting: bool,
+    #[serde(default)]
+    pub changed_by_bulletin: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counter_fallback: Option<CounterFallback>,
     /// The first higher-ranked destination passed over for lack of access.
@@ -353,8 +324,6 @@ pub struct Reason {
     /// The hiking venue this choice gives up because Needle Peak is capped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capped_outing: Option<Id>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub factors: Vec<(String, i32)>,
     /// Which room at home they chose and why, in plain words, when the
     /// choice is worth telling (`home_rooms.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -365,169 +334,6 @@ pub struct Reason {
     /// The intention dropped for this, if the resident held another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interrupted: Option<Need>,
-}
-
-impl Reason {
-    /// One line a reader can take in: "food (urgency 80) via meals: base 310, walk -6, commitment +12".
-    pub fn explain(&self) -> String {
-        let mut s = format!(
-            "{:?} (urgency {}) via {}: base {}",
-            self.need, self.urgency, self.provider, self.base
-        )
-        .to_lowercase();
-        for (name, d) in &self.factors {
-            s.push_str(&format!(", {name} {d:+}"));
-        }
-        if let Some(room) = &self.room_choice {
-            s.push_str(&format!(", {room}"));
-        }
-        if self.committed {
-            s.push_str(", carrying on");
-        }
-        if let Some(n) = self.interrupted {
-            s.push_str(&format!(", dropping {n:?}").to_lowercase());
-        }
-        s
-    }
-
-    /// The same reason in a story's words, without the scores: the need and
-    /// how pressing it was, what most drew them to this option, what most
-    /// counted against it and what they set aside. "They were hungry and liked
-    /// the sound of it, though the cost of eating out counted against it."
-    pub fn tell(&self) -> String {
-        /// Nudges smaller than this are not worth a reader's attention.
-        const NOTABLE: i32 = 5;
-        let (strong, plain, mild) = match self.need {
-            Need::Food => (
-                "They were very hungry",
-                "They were hungry",
-                "They were a little peckish",
-            ),
-            Need::Sleep => (
-                "They were exhausted",
-                "They were tired",
-                "They were a little tired",
-            ),
-            Need::Ease => (
-                "They were worn out",
-                "They needed a rest",
-                "They could do with a rest",
-            ),
-            Need::Purpose => (
-                "They badly wanted to get some work done",
-                "They wanted to get some work done",
-                "They had work in mind",
-            ),
-            Need::Company => (
-                "They badly wanted company",
-                "They wanted company",
-                "They felt like some company",
-            ),
-            Need::Play => (
-                "They badly needed some fun",
-                "They wanted some fun",
-                "They felt like something to enjoy",
-            ),
-            Need::Order => (
-                "They could not bear the mess any longer",
-                "They wanted things put in order",
-                "They felt like tidying up",
-            ),
-            Need::Upkeep => (
-                "It was overdue for servicing",
-                "It was due for servicing",
-                "It could do with servicing",
-            ),
-        };
-        let mut s = match self.urgency {
-            u if u >= 80 => strong,
-            u if u >= 40 => plain,
-            _ => mild,
-        }
-        .to_string();
-        let mut notable: Vec<&(String, i32)> = self
-            .factors
-            .iter()
-            .filter(|(name, d)| name != "urgency" && d.abs() >= NOTABLE)
-            .collect();
-        notable.sort_by_key(|(_, d)| -d.abs());
-        let pulls: Vec<String> = notable
-            .iter()
-            .filter(|(_, d)| *d > 0)
-            .take(2)
-            .map(|(name, _)| drew(name))
-            .collect();
-        let against = notable
-            .iter()
-            .find(|(_, d)| *d < 0)
-            .map(|(name, _)| deterred(name));
-        match pulls.as_slice() {
-            [] => {}
-            [one] => s.push_str(&format!(", and {one}")),
-            [one, two, ..] => s.push_str(&format!(", {one} and {two}")),
-        }
-        if self.committed {
-            s.push_str(", and they meant to see it through");
-        }
-        if let Some(against) = against {
-            s.push_str(&format!(", though {against} counted against it"));
-        }
-        if let Some(dropped) = self.interrupted.filter(|&n| n != self.need) {
-            let what = match dropped {
-                Need::Food => "a meal",
-                Need::Sleep => "sleep",
-                Need::Ease => "their rest",
-                Need::Purpose => "work",
-                Need::Company => "company",
-                Need::Play => "their own pastime",
-                Need::Order => "the chores",
-                Need::Upkeep => "servicing",
-            };
-            s.push_str(&format!(". It meant setting aside {what}"));
-        }
-        s.push('.');
-        s
-    }
-}
-
-/// What a named nudge in favour of an option says in a story.
-fn drew(name: &str) -> String {
-    let tip = crate::ecology::SIGHTING_TIP;
-    match name {
-        "returning a favor" => "they owed a favor".into(),
-        "appetite" => "they had an appetite for it".into(),
-        "family table" => "the household was sitting down together".into(),
-        "snow falling outside" => "snow was falling outside".into(),
-        "temperament" => "it suited their temperament".into(),
-        "bond" => "they were fond of the company".into(),
-        "standing" => "they thought well of the company".into(),
-        "commitment" => "they had already set their mind on it".into(),
-        "plan" => "it was in their plans".into(),
-        "bulletin" => "the forecast favoured it".into(),
-        "weather" => "the weather suited it".into(),
-        "scarcity" => "there was little of it about".into(),
-        n if n.starts_with(tip) => format!("{} had passed on word of a sighting", &n[tip.len()..]),
-        n if n.starts_with("won at ") => format!("they had won at {} before", &n[7..]),
-        n => format!("{n} drew them"),
-    }
-}
-
-/// What a named nudge against an option says in a story.
-fn deterred(name: &str) -> String {
-    match name {
-        "walk" => "the walk".into(),
-        "eating out" => "the cost of eating out".into(),
-        "temperament" => "their temperament".into(),
-        "memory" => "being turned back at the ferry the day before".into(),
-        "bond" => "bad blood with the other".into(),
-        "standing" => "a grudge".into(),
-        "bulletin" => "the forecast".into(),
-        "weather" => "the weather".into(),
-        "illness" => "feeling ill".into(),
-        "run down" => "feeling run down".into(),
-        n if n.starts_with("lost at ") => format!("losing at {} last time", &n[8..]),
-        n => n.into(),
-    }
 }
 
 /// The plan's reason bound to the particular activity it started.
@@ -976,18 +782,9 @@ pub struct Agent {
     pub harbor_account: Option<HarborAccount>,
     pub memories: VecDeque<(u64, String)>,
     pub observations: VecDeque<u64>,
-    pub scores: String,
-    /// The options weighed at the last decision, best first after the
-    /// bulletin and illness have had their say; the first is the one taken.
-    /// Only the few that came closest are kept, for an observer to read.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub weighed: Vec<Plan>,
-    /// The minute of the last decision `weighed` records.
+    /// The minute of the last decision.
     #[serde(default)]
     pub decided: u64,
-    /// What the bulletin put off at that decision, if it changed the pick.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gave_way: Option<GaveWay>,
     pub cause: u64,
     pub last_chat: u64,
     /// The issue minute of the newest weather bulletin this resident has heard.
@@ -1511,54 +1308,4 @@ fn is_zero_u64(x: &u64) -> bool {
 }
 fn is_zero(x: &i32) -> bool {
     *x == 0
-}
-
-#[cfg(test)]
-mod reason_tests {
-    use super::*;
-
-    fn reason(need: Need, urgency: i32, factors: &[(&str, i32)]) -> Reason {
-        Reason {
-            provider: "company".into(),
-            need,
-            urgency,
-            base: 100,
-            factors: factors.iter().map(|(n, d)| (n.to_string(), *d)).collect(),
-            ..Reason::default()
-        }
-    }
-
-    #[test]
-    fn a_story_tells_the_reason_without_its_scores() {
-        let mut r = reason(
-            Need::Company,
-            45,
-            &[
-                ("walk", -6),
-                ("returning a favor", 24),
-                ("urgency", 2),
-                ("temperament", 1),
-                ("weather", -14),
-            ],
-        );
-        r.interrupted = Some(Need::Play);
-        assert_eq!(
-            r.tell(),
-            "They wanted company, and they owed a favor, though the weather counted against it. \
-             It meant setting aside their own pastime."
-        );
-        let r = reason(
-            Need::Play,
-            90,
-            &[("eating out", -12), ("appetite", 8), ("bond", 6)],
-        );
-        assert_eq!(
-            r.tell(),
-            "They badly needed some fun, they had an appetite for it and they were fond of \
-             the company, though the cost of eating out counted against it."
-        );
-        let told = reason(Need::Order, 20, &[("walk", -2)]).tell();
-        assert_eq!(told, "They felt like tidying up.");
-        assert!(!told.chars().any(|c| c.is_ascii_digit()));
-    }
 }
