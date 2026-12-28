@@ -2,6 +2,7 @@
 //! all of the driver's preceding commands. The driver stays frozen until
 //! the file is checked and published.
 use crate::{Feed, View, bridge::Cmd, rover::Rover};
+use bevy::prelude::{ButtonInput, KeyCode};
 use bevy_egui::egui;
 use sim_core::Sim;
 use std::{
@@ -14,7 +15,8 @@ use std::{
 type Outcome<T> = Result<T, String>;
 const MAGIC: &[u8; 8] = b"TANGO001";
 const BEFORE: usize = 3;
-const LABELS: [&str; 4] = ["Island 1", "Island 2", "Island 3", "Before skip"];
+const QUICK: usize = 4;
+const LABELS: [&str; 5] = ["Island 1", "Island 2", "Island 3", "Before skip", "Quick save"];
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Place<R = Rover> {
@@ -154,10 +156,15 @@ pub(crate) fn save(feed: &Feed, v: &View, path: PathBuf, replace: bool) -> Outco
 // A different seed owns different terrain, meshes, resident entities and
 // renderer caches. Reopen with the same verified file handle, even if the
 // slot gets replaced while the new renderer is starting.
-fn reopen(path: &Path) -> Outcome<()> {
-    let mut file = File::open(path).map_err(err)?;
+fn verified(mut file: File) -> Outcome<File> {
+    file.rewind().map_err(err)?;
     read(&mut file)?;
     file.rewind().map_err(err)?;
+    Ok(file)
+}
+
+fn reopen(file: File) -> Outcome<()> {
+    let file = verified(file)?;
     let mut cmd = std::process::Command::new(std::env::current_exe().map_err(err)?);
     cmd.arg("--resume-island").stdin(file);
     #[cfg(unix)]
@@ -176,11 +183,94 @@ fn reopen(path: &Path) -> Outcome<()> {
 pub struct Desk {
     pub enabled: bool,
     pub open: bool,
+    quick_load: Option<File>,
+    saved: Option<std::time::Instant>,
     confirm: Option<(usize, bool)>,
     message: String,
     resume: u32,
     until: Option<u64>,
     labels: Vec<Option<String>>,
+}
+
+pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool {
+    use KeyCode::*;
+    if v.saves.open {
+        if keys.just_pressed(Escape) || keys.just_pressed(F5) {
+            close(v, feed);
+        } else if keys.just_pressed(F9) && v.saves.quick_load.is_some() {
+            load_quick(v);
+        }
+        return true;
+    }
+    if !v.saves.enabled || feed.screened.is_some() {
+        return false;
+    }
+    if keys.just_pressed(F5) {
+        open(v, feed);
+    } else if keys.just_pressed(F9) {
+        open(v, feed);
+        // Keep the exact file whose date the player confirms.
+        let selected = folder().and_then(|root| {
+            let mut file = File::open(slot(&root, QUICK)).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    "No quick save yet. Press F6 during play to make one.".into()
+                } else {
+                    err(e)
+                }
+            })?;
+            let label = describe(&mut file)?;
+            Ok((file, label))
+        });
+        match selected {
+            Ok((file, label)) => {
+                v.saves.quick_load = Some(file);
+                v.saves.message = label;
+            }
+            Err(e) => v.saves.message = e,
+        }
+    } else if keys.just_pressed(F6) {
+        match store(feed, v, QUICK, true) {
+            Ok(()) => v.saves.saved = Some(std::time::Instant::now()),
+            Err(e) => {
+                open(v, feed);
+                v.saves.message = format!("Quick save failed. {e}");
+            }
+        }
+    } else {
+        return false;
+    }
+    true
+}
+
+fn describe(file: &mut File) -> Outcome<String> {
+    let (seed, t, _) = header(file)?;
+    if t / 1440 >= 3650000 {
+        return Err("Invalid save date".into());
+    }
+    Ok(format!("{}  ·  seed {seed}", crate::panel::calendar(t)))
+}
+
+fn load_quick(v: &mut View) {
+    if let Some(file) = v.saves.quick_load.take() {
+        match reopen(file) {
+            Ok(()) => v.quit = true,
+            Err(e) => v.saves.message = format!("Could not load. {e}"),
+        }
+    }
+}
+
+pub fn receipt(ctx: &egui::Context, v: &View) {
+    if v.saves.saved.is_some_and(|at| at.elapsed().as_secs() < 2) {
+        egui::Area::new("quick save receipt".into())
+            .anchor(egui::Align2::RIGHT_TOP, [-14., 14.])
+            .interactable(false)
+            .order(egui::Order::Tooltip)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.colored_label(crate::theme::GLASS, "Quick saved   ·   F9 to load");
+                });
+            });
+    }
 }
 
 pub fn open(v: &mut View, feed: &Feed) {
@@ -195,10 +285,7 @@ pub fn open(v: &mut View, feed: &Feed) {
     if let Ok(root) = folder() {
         for n in 0..LABELS.len() {
             let label = match File::open(slot(&root,n)) {
-                Ok(mut f) => Some(match header(&mut f) {
-                    Ok((seed, t, _)) if t / 1440 < 3650000 => format!("{}  ·  seed {seed}", crate::panel::calendar(t)),
-                    _ => "Unreadable save".into(),
-                }),
+                Ok(mut f) => Some(describe(&mut f).unwrap_or_else(|_| "Unreadable save".into())),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
                 Err(e) => Some(err(e)),
             };
@@ -213,6 +300,7 @@ pub fn open(v: &mut View, feed: &Feed) {
 
 pub fn close(v: &mut View, feed: &Feed) {
     v.saves.open = false;
+    v.saves.quick_load = None;
     if v.saves.resume != 0 {
         let command = match v.saves.until {
             Some(target) if target > feed.view.minute => Cmd::RunUntil(target),
@@ -243,6 +331,21 @@ fn store(feed: &Feed, v: &View, n: usize, replace: bool) -> Outcome<()> {
 }
 
 pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
+    if v.saves.quick_load.is_some() {
+        egui::Window::new("Quick load")
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .order(egui::Order::Foreground).collapsible(false).resizable(false).title_bar(false)
+            .show(ctx, |ui| {
+                ui.heading(egui::RichText::new("LOAD QUICK SAVE?").color(crate::theme::GLASS));
+                ui.label(&v.saves.message);
+                ui.colored_label(crate::theme::LAMP, "Unsaved changes will be lost.");
+                ui.horizontal(|ui| {
+                    if ui.button("Load island   (F9)").clicked() { load_quick(v); }
+                    if ui.button("Cancel   (Esc)").clicked() { close(v, feed); }
+                });
+            });
+        return;
+    }
     egui::Window::new("Island saves")
         .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         .order(egui::Order::Foreground).collapsible(false).resizable(false).title_bar(false)
@@ -255,11 +358,12 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 let filled = v.saves.labels[n].is_some();
                 ui.horizontal(|ui| {
                     ui.strong(*name);
+                    if n == QUICK { ui.weak("F6 save   ·   F9 load"); }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add_enabled(filled, egui::Button::new("Load")).clicked() {
                             v.saves.confirm = Some((n,false));
                         }
-                        if n != BEFORE && ui.button("Save").clicked() {
+                        if n < BEFORE && ui.button("Save").clicked() {
                             v.saves.confirm = Some((n,true));
                         }
                     });
@@ -277,7 +381,7 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 ui.horizontal(|ui| {
                     if writing && !filled || ui.button(if writing {"Replace"} else {"Load island"}).clicked() {
                         v.saves.confirm = None;
-                        let result = if writing {store(feed,v,n,filled)} else {folder().and_then(|root| reopen(&slot(&root,n)))};
+                        let result = if writing {store(feed,v,n,filled)} else {folder().and_then(|root| File::open(slot(&root,n)).map_err(err).and_then(reopen))};
                         match result {
                             Ok(()) if writing => {
                                 let (resume, until) = (v.saves.resume, v.saves.until);
@@ -348,6 +452,44 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     assert!(before_skip(&feed, &mut v));
     assert_eq!(first, fs::read(slot(&root, 0)).unwrap());
     assert_eq!(read(File::open(slot(&root, BEFORE)).unwrap()).unwrap().0.state().clock.now, 740);
+
+    let press = |v: &mut View, key| {
+        let mut keys = ButtonInput::default();
+        keys.press(key);
+        assert!(controls(v, &feed, &keys));
+    };
+    use KeyCode::{Escape, F6, F9};
+    press(&mut v, F9);
+    assert!(v.saves.message.contains("No quick save"));
+    press(&mut v, Escape);
+    press(&mut v, F6);
+    assert!(!v.saves.open && v.saves.saved.is_some());
+    press(&mut v, F9);
+    draw(&mut v, vec![]);
+    assert!(draw(&mut v, vec![]).iter().any(|(s, _)| s.contains("seed 42")));
+    press(&mut v, Escape);
+    assert!(!v.saves.open && v.saves.quick_load.is_none());
+
+    v.yaw = 1.25;
+    press(&mut v, F6);
+    v.yaw = 0.;
+    press(&mut v, F9);
+    let pending = v.saves.quick_load.take().unwrap();
+    let quick = slot(&root, QUICK);
+    fs::remove_file(&quick).unwrap();
+    fs::write(&quick, &first[..32]).unwrap();
+    let (island, place) = read(verified(pending).unwrap()).unwrap();
+    assert_eq!(island.state().clock.now, 740);
+    place.install(&mut v, &feed);
+    assert_eq!(v.yaw, 1.25);
+    press(&mut v, Escape);
+
+    press(&mut v, F9);
+    press(&mut v, F9);
+    assert!(v.saves.open && !v.quit && v.saves.message.contains("Could not load"));
+    assert_eq!(first, fs::read(slot(&root, 0)).unwrap());
+    assert_eq!(read(File::open(slot(&root, BEFORE)).unwrap()).unwrap().0.state().clock.now, 740);
+    fs::remove_file(quick).unwrap();
     fs::remove_file(slot(&root, 0)).unwrap();
     fs::remove_file(slot(&root, BEFORE)).unwrap();
     fs::remove_dir(root).unwrap();

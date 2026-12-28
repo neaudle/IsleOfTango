@@ -1274,14 +1274,7 @@ fn control(
     mut flight: ResMut<free_camera::Flight>,
 ) {
     feed.refresh();
-    if v.saves.open {
-        if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::F5) {
-            saves::close(&mut v, &feed);
-        }
-        return;
-    }
-    if keys.just_pressed(KeyCode::F5) && v.saves.enabled && feed.screened.is_none() {
-        saves::open(&mut v, &feed);
+    if saves::controls(&mut v, &feed, &keys) {
         return;
     }
     let filtered;
