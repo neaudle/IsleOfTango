@@ -242,6 +242,12 @@ fn state(play: &Play) -> Value {
         "charging": play.game.charging,
         "held": {"throttle": play.held.throttle, "steer": play.held.steer, "handbrake": play.held.handbrake, "right": play.held.right},
         "driver": play.driver.is_some(),
+        "tv": (play.cam == CamMode::Tv).then(|| play.tv.as_ref()).flatten().map(|tv| json!({
+            "subject": format!("{:?}", tv.subject), "chosen_by_viewer": tv.pinned, "framing": tv.framing().map(|f| format!("{f:?}")),
+            "name": tv.now.as_ref().map(|s| s.name.clone()), "line": tv.now.as_ref().map(|s| s.line.clone()),
+            "scene": tv.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": tv.with_for,
+            "on_offer": tango_core::tv::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
+        })),
         "signposted": play.game.heard.iter().enumerate().filter(|(i, h)| **h && play.game.found[*i].is_none()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
         "logged": play.game.found.iter().enumerate().filter(|(_, t)| t.is_some()).map(|(i, _)| play.game.world.places[i].name).collect::<Vec<_>>(),
     })
@@ -273,8 +279,42 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
     let number = |i: usize| words.get(i).and_then(|w| w.parse::<f32>().ok());
     let rest = words.get(1..).map(|w| w.join(" ")).unwrap_or_default();
     match words.first().map(|w| w.to_lowercase()).as_deref() {
+        Some("tv") => {
+            // Tango TV: `tv` switches it on, `tv off` goes back to the rover,
+            // `tv next|prev` steps a channel, `tv auto` lets the island choose,
+            // `tv NAME|auklet|flock|ferry|rover` stays with one subject.
+            use tango_core::tv::Subject;
+            let arg = words.get(1).map(|w| w.to_lowercase());
+            if arg.as_deref() == Some("off") {
+                if play.cam == CamMode::Tv {
+                    play.toggle_tv();
+                }
+                return Ok(("Tango TV off: back with the rover.".into(), 0.5));
+            }
+            play.shot = None;
+            if play.cam != CamMode::Tv {
+                play.toggle_tv();
+            }
+            let game = &play.game;
+            let tv = play.tv.as_mut().ok_or("no set")?;
+            match arg.as_deref() {
+                None => {}
+                Some("auto") => tv.release(),
+                Some("next") => tv.step_channel(game, 1),
+                Some("prev") => tv.step_channel(game, -1),
+                Some("flock") => tv.follow(Subject::Flock),
+                Some("ferry") => tv.follow(Subject::Ferry),
+                Some("rover") => tv.follow(Subject::Rover),
+                Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => tv.follow(Subject::Bot),
+                Some(name) => {
+                    let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("tv takes off, auto, next, prev, a resident's name, auklet, flock, ferry or rover")?;
+                    tv.follow(Subject::Person(i));
+                }
+            }
+            Ok(("Tango TV is on.".into(), 1.5))
+        }
         Some("assist") => {
-            if play.cam == CamMode::Free { return Err("return to the rover first".into()); }
+            if matches!(play.cam, CamMode::Free | CamMode::Tv) { return Err("return to the rover first".into()); }
             play.toggle_assist();
             Ok(("Toggled pointer assist.".into(), 0.1))
         }
@@ -704,7 +744,7 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             Ok(("Logbook toggled.".into(), 0.5))
         }
         Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
-        Some("watch-now") => Err("Tango TV has nothing to show yet.".into()),
+        Some("watch-now") => command(play, "tv"),
         _ => Err("Unsupported action.".into()),
     }
 }

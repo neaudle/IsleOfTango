@@ -97,6 +97,38 @@ pub fn outings(who: usize) -> &'static [&'static str] {
 /// The two dinner tins in [`stock`]: one goes up the hill full each
 /// afternoon, the other comes down empty.
 pub const TINS: [usize; 2] = [7, 8];
+
+/// What a neighbour would say somebody is doing at their work, for a
+/// viewer who has not met them. `under_way` is whether the ferry is.
+pub fn work_line(who: usize, act: crate::people::Act, at: Vec2, under_way: bool) -> Option<&'static str> {
+    use crate::people::Act::*;
+    let near = |p: Vec2, r: f32| at.distance(p) < r;
+    Some(match (who, act) {
+        (MARO, Stand) if near(SKIFF, 8.0) => "seeing how Tove's skiff is coming on",
+        (MARO, Stand) => "keeping an eye on the depot yard",
+        (MARO, Sort) => "going through the sorting crate",
+        (TOVE, Sand) => "rubbing down her skiff",
+        (TOVE, Paint) => "painting her skiff",
+        (IBUKI, Fish) => "fishing off the end of the jetty",
+        (IBUKI, Sort) => "seeing to his gear",
+        (RENN, Tinker) => "at work on the relay",
+        (RENN, Listen) => "listening to the relay run",
+        (RENN, Stand) => "looking out over the bay",
+        (HALLA, _) if under_way => "at the wheel",
+        (HALLA, _) => "waiting on sailing time",
+        (SORREL, Stand) if near(SLIP_EAST, 60.0) => "waiting for the boat to come in",
+        (SORREL, Stand) if near(crate::flock::WALK, 30.0) => "standing among her sheep",
+        (SORREL, Stand) => "minding the pen gate",
+        (SORREL, Sort) => "seeing to the pen",
+        (BRAM, Tinker) => "at the carding engine",
+        (BRAM, Listen) => "listening to the carding engine run",
+        (BRAM, Sort) => "sorting fleece",
+        (KAEDE, Sort) => "picking over the salad trays",
+        (KAEDE, Tinker) => "seeing to the lamps",
+        (KAEDE, Stand) => "taking the air outside the Lamp Rooms",
+        _ => return None,
+    })
+}
 /// The crates the tins stand on between journeys: Maro's sorting crate in
 /// the depot yard and a box by the relay.
 const DEPOT_SHELF: Vec2 = Vec2::new(2589.2, 2376.2);

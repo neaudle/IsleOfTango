@@ -34,6 +34,7 @@ Add `--offline` on machines that build from vendored crates.
 | J | cycle mounted camera damping |
 | K | wipe the mounted camera |
 | C | free camera |
+| N | Tango TV: watch the island live |
 | Alt (hold) + mouse, wheel | look around the rover, zoom |
 | M | map; click to drop or lift a pin |
 | L | logbook of places found |
@@ -45,6 +46,22 @@ and move the mouse to look to either side or up at a neighbor. Scroll while
 holding Alt to zoom in. Release Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
+
+Press N for Tango TV. The rover stays parked where it is and a camera goes
+to whoever is doing the most watchable thing on either island right now:
+Maro carrying Renn's dinner out to Auklet, Auklet on the Saddle Road, the
+ferry crossing, the flock coming home, Tove at her skiff. The strip at the
+bottom names who is on and what they are doing. Each subject gets a wide
+shot to say where they are, then closer ones; somebody on the move is met
+from ahead with room to walk into, and a thing changing hands is shown side
+on with both parties in frame. Left alone, the set moves on when something
+better starts or a quiet subject has had its turn, and at night it falls
+back on the landscape. A and D step through everybody by hand and stay
+with whoever you pick, across whatever they do next, until you press W to
+let the island choose again. Hold Tab to run the island faster while you
+watch. N or V goes back to the rover, and C leaves you flying free from
+where the set was looking. It is always live: nothing is staged for the
+camera and watching changes nothing.
 
 Spinning the front tyres in mud or snow throws spray onto the nose camera,
 even while driving in chase view. Press K in mounted view for one sweep
@@ -300,6 +317,10 @@ its pointer in screen heights from centre (right and down are positive,
 `point 0 0.13` aims at the rack in the default view); `cam chase|mount|free`,
 `glance DX DY [WHEEL]` (mounted Alt drag in pixels, optional scroll steps),
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`.
+The `watch-now` action, or the typed command `tv`, switches Tango TV on; `tv NAME`, `tv auklet`, `tv flock`,
+`tv ferry` and `tv rover` stay with one subject, `tv next` and `tv prev` step a channel, `tv auto` lets
+the island choose and `tv off` goes back to the rover. While it is on, the report's `tv` entry says who
+is on, the line under their name, how the shot is framed and what else is on offer.
 The report lists `signposted` places (named by a signpost or a local, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
 them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
@@ -330,6 +351,7 @@ is, what it is doing, and how many are penned or astray.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen, Tango TV,
+Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen,
+looking back at something Tango TV missed (it is live only),
 a gate on the Ramsfold pen, and anybody but the rover and the skipper taking
 the ferry.

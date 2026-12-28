@@ -413,6 +413,25 @@ impl Resident {
         Vec3::new(d.x, 0.0, d.y)
     }
 
+    /// The thing they have gone to fetch or have in their hands, for
+    /// anybody watching: which item, and whether it is going onto the rack
+    /// of the depot's cooler.
+    pub fn busy_with(&self, errands: &[Errand]) -> Option<(usize, bool)> {
+        match self.job? {
+            Job::Errand(e) => Some((errands.get(e)?.item, false)),
+            Job::Chore(c) => Some((c.item, c.to == Put::Rack)),
+        }
+    }
+
+    /// Where their feet are taking them, and what they mean to do there.
+    /// Nothing to do means home.
+    pub fn bound_for(&self) -> Option<(Vec2, Option<Act>)> {
+        match self.target? {
+            Target::Home => Some((self.door, None)),
+            Target::Spot(s) => Some((s.at, Some(s.act))),
+        }
+    }
+
     pub fn outdoors(&self) -> bool {
         self.doing != Doing::Indoors
     }

@@ -17,6 +17,7 @@ pub mod island;
 pub mod noise;
 pub mod people;
 pub mod rover;
+pub mod tv;
 pub mod weather;
 pub mod world;
 

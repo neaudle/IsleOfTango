@@ -62,6 +62,9 @@ Looking:
   K                      wipe the mounted camera
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
+  N                      Tango TV: a live camera on whatever the islanders are up to
+                         (A / D pick somebody, W let the island choose, Tab faster,
+                         N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     look around the rover; mouse wheel zooms
   M                      map (click to drop or lift a pin)
   L                      logbook of places found
@@ -100,6 +103,8 @@ pub enum CamMode {
     Chase,
     Mount,
     Free,
+    /// Tango TV: a director's camera on whatever the islanders are up to.
+    Tv,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,6 +156,8 @@ pub struct Play {
     /// A point a stand-in operator is working the claw towards.
     pub reach: Option<Vec3>,
     assist: Option<assist::Assist>,
+    /// Tango TV's director. It keeps its subject while the set is off.
+    pub tv: Option<tango_core::tv::Director>,
 }
 
 impl Play {
@@ -173,6 +180,23 @@ impl Play {
             self.game.claw_close()
         } else {
             self.game.claw_open()
+        }
+    }
+
+    /// Switch Tango TV on or off. The rover stays where it is, hands off.
+    pub fn toggle_tv(&mut self) {
+        if self.cam == CamMode::Tv {
+            self.cam = CamMode::Chase;
+            return;
+        }
+        self.cam = CamMode::Tv;
+        self.assist = None;
+        self.mount.release();
+        self.held = Controls::default();
+        match &mut self.tv {
+            // Somebody the viewer chose is still theirs; otherwise look afresh.
+            Some(tv) if tv.pinned => {}
+            _ => self.tv = Some(tango_core::tv::Director::new(&self.game)),
         }
     }
 
@@ -274,6 +298,7 @@ fn main() {
         age: 0.0,
         reach: None,
         assist: None,
+        tv: None,
     };
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
         game.clock = m * 60.0;
@@ -420,6 +445,47 @@ fn hands(
     }
     if keys.just_pressed(KeyCode::KeyV) {
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+    }
+    if keys.just_pressed(KeyCode::KeyN) {
+        play.toggle_tv();
+    }
+    if play.cam == CamMode::Tv {
+        let working = play.panel == Panel::None && !play.paused;
+        if let Some(cursor) = &mut cursor {
+            let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
+            if cursor.grab_mode != grab {
+                cursor.grab_mode = grab;
+                cursor.visible = !working;
+            }
+        }
+        play.held = Controls::default();
+        play.recover_hold = 0.0;
+        play.rate = 1;
+        if working {
+            // V goes straight back to the rover; C flies on from where the set was looking.
+            if keys.just_pressed(KeyCode::KeyV) {
+                play.cam = CamMode::Chase;
+            } else if keys.just_pressed(KeyCode::KeyC) {
+                play.cam = CamMode::Free;
+            }
+            let play = &mut *play;
+            if let Some(tv) = &mut play.tv {
+                if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
+                    tv.step_channel(&play.game, 1);
+                }
+                if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
+                    tv.step_channel(&play.game, -1);
+                }
+                if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+                    tv.release();
+                }
+            }
+            // Nobody is driving: the island can be let run on.
+            if keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() {
+                play.rate = 10;
+            }
+        }
+        return;
     }
     if keys.just_pressed(KeyCode::KeyC) {
         play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { CamMode::Free };
@@ -760,6 +826,20 @@ fn camera_rig(
                 cam.0.rotation = aim;
                 set_lens(&mut cam.1, fov, 0.009);
                 return;
+            }
+            CamMode::Tv => {
+                // The director's clock stops with the island's.
+                let held = play.paused || play.waiting || play.still;
+                let tv = play.tv.get_or_insert_with(|| tango_core::tv::Director::new(&play.game));
+                let view = tv.step(&play.game, if held { 0.0 } else { dt });
+                fov = view.fov;
+                focus.0 = view.look.xz();
+                // Leaving the set, free flight starts from where it was looking.
+                rig.free_eye = view.eye;
+                let to = view.look - view.eye;
+                rig.free_yaw = to.x.atan2(-to.z);
+                rig.free_pitch = to.y.atan2(to.xz().length());
+                (view.eye, view.look)
             }
             CamMode::Free => {
                 let mut eye = rig.free_eye;
