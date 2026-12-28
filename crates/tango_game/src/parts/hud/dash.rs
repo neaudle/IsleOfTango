@@ -33,7 +33,8 @@ impl Dash {
                 Self::Trail => "TRAIL",
                 Self::Quiet => "QUIET",
             };
-            ui.label(RichText::new(format!("[O] {page}")).font(mono(13.0)).color(DIM));
+            let page = play.pad.say(&format!("[O] {page}"), page);
+            ui.label(RichText::new(page).font(mono(13.0)).color(DIM));
             if soaked {
                 ui.label(RichText::new("WET").font(mono(13.0)).color(AMBER));
             }

@@ -62,6 +62,14 @@ Looking:
   P                      pause; Escape closes a panel or opens the menu
   F6 / F9                save / load
 
+Controller (alone, or along with the keys and mouse):
+  RT / LT, left stick    go / brake and reverse, steer
+  Right stick            look, or aim the arm; click it for the claw view
+  RB                     hold speed, then LB slower / RB faster
+  A / B / X / Y          claw / handbrake / look closely / arm mode
+  D-pad                  left and right choose a switch, up and down throw it
+  View / Menu            map / pause, which lists every button
+
 Flags:
   -h, --help                 print this help and exit
   --new                      start afresh instead of continuing the save

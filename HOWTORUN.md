@@ -56,6 +56,41 @@ Add `--offline` on machines that build from vendored crates.
 | P, Escape | pause; close a panel or open the menu |
 | F6 / F9 | save / load |
 
+## Controller
+
+Plug in an Xbox, PlayStation or similar controller at any time and use it
+alone or along with the keyboard and mouse. The hints on screen name the
+buttons of whichever you used last. PlayStation players: A B X Y are
+× ○ □ △, View is Create and Menu is Options. The pause menu lists them all.
+
+| | |
+|---|---|
+| RT / LT | go / brake and reverse, as hard as you squeeze |
+| Left stick | steer |
+| Right stick | look around, or aim the arm |
+| RB | hold current speed, then LB slower and RB faster. LT or a fresh squeeze of RT lets go |
+| A | close the claw / let go |
+| B | handbrake; puts the card away while parked |
+| X | look closely |
+| Y | cycle pointer assist → manual arm → look |
+| LB / RB with the arm out | turn the claw under the pointer, run the boom in manual, haul in or push off once the claw has bitten |
+| Click left / right stick | chase or mounted camera / claw view. While aiming, hold the right one to look around |
+| D-pad left / right | choose one of the rover's switches. In manual arm mode these turn the claw |
+| D-pad up / down | throw that switch |
+| View / Menu | map / pause |
+
+The D-pad row over the switch box holds everything else: drive mode, tyres,
+lamps, the screen, zoom, dashboard, logbook and more. It lists only what the
+rover can use now, so the winch appears once it is fitted. On its side or
+flooded, the rover puts the switch that helps in your hand.
+
+On the map the left stick moves a crosshair and A drops or lifts a pin. In
+the logbook and menu the D-pad moves a ring from button to button and A
+presses it. On Tango TV, LB and RB change channel and A lets the island choose.
+
+Windows reads Xbox-type controllers. A PlayStation pad there needs Steam
+Input or a similar layer. Linux needs read access to `/dev/input/js*`.
+
 Press M to plan a trip. Click to drop a pin or click near it to lift it.
 Shift + M puts a north-up map in the corner while you drive. It shows
 800 m across, centred on your pin or the last place you discovered.
@@ -661,7 +696,10 @@ those files as they are. When the format changes, write the next one with
   named after the kind (above). It can add systems of its own, as the lamp
   and the dinner tin do.
 - **A key** goes in `parts/input.rs`, and what it does is a method on `Play`
-  in `parts/play.rs` so the playtest commands can do the same thing.
+  in `parts/play.rs` so the playtest commands can do the same thing. For a
+  controller, give that key a button in `press` in `parts/pad/mod.rs` or a
+  place on the D-pad row in `parts/pad/rail.rs`, and word its hint with
+  `play.pad.say`. A button on a panel goes through `mark` in `parts/hud/rail.rs`.
 - **A panel or instrument** is a file under `parts/hud/`; `hud/mod.rs` only
   decides which ones are up.
 - **A playtest command** goes in the file for its part of the game under
@@ -785,6 +823,11 @@ For the setup: `setup` presses U, `setup ride|springs|wheelbase|gearing N`
 takes the spanners down and moves that one N holes (negative for back), and
 the report's `setup` entry gives the holes, whether the rover is at a post,
 whether it is still winding, and the strut, belly and axle measurements.
+For a controller that is not there: `pad` followed by any of `ls X Y`, `rs X Y`
+(right and down are positive), `lt V`, `rt V`, `hold BUTTON`, `let BUTTON`, one
+`tap BUTTON`, `sony`, `idle` (everything let go) and `off`, as in
+`pad rt 0.7 ls 0.3 0`. Sticks and held buttons stay put until told otherwise.
+The report's `pad` entry gives the D-pad row, the switch in hand and the crosshair.
 For the board walls: `ram NAME` sets the rover down 14 m out from a clear
 wall of NAME's lean-to, facing it (hold forward to go through), `hole NAME`
 breaks that wall as if at 20 km/h and parks the rover 4 m off, `load boards`

@@ -59,6 +59,8 @@ pub struct Play {
     pub switches: hud::Switches,
     /// The key labels taped along the bottom of the view.
     pub tape: hud::Tape,
+    /// The controller, if the player has one in their hands.
+    pub pad: crate::pad::Pad,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     pub cruise: Option<crate::input::Cruise>,
@@ -122,6 +124,7 @@ impl Play {
             traction: Default::default(),
             switches: Default::default(),
             tape: Default::default(),
+            pad: Default::default(),
             held: Controls::default(),
             cruise: None,
             driver: None,

@@ -40,16 +40,21 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             } else {
                 None
             };
+            // The D-pad takes hold of the right switch by itself for these two.
+            let warning = warning.map(|text| {
+                let pad = text.replace("BACKSPACE", "D-PAD UP").replace("hold T ", "hold D-PAD UP ");
+                play.pad.say(text, &pad)
+            });
             if let Some(text) = warning {
                 ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
             }
             if calling {
                 ui.add(egui::ProgressBar::new(play.recover_hold).fill(AMBER).desired_height(5.0));
             } else if play.game.uphill_recovery() && !rover.flooded {
-                ui.label(RichText::new("TOW UP  hold BACKSPACE").font(mono(13.0)).color(AMBER));
+                ui.label(RichText::new(play.pad.say("TOW UP  hold BACKSPACE", "TOW UP  D-PAD: TOW")).font(mono(13.0)).color(AMBER));
             }
             if play.bench.is_none() && play.game.at_post() {
-                ui.label(RichText::new("[U] spanners on the post").font(mono(13.0)).color(DIM));
+                ui.label(RichText::new(play.pad.say("[U] spanners on the post", "D-PAD: SPANNERS on the post")).font(mono(13.0)).color(DIM));
             }
             // The arm: what the claw has, and when the shoulder is at its limit.
             let arm = &play.game.arm;
@@ -119,7 +124,12 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             if let Some(text) = line {
                 ui.label(RichText::new(text).font(mono(13.0)).color(if ferry.warning() { AMBER } else { GLOW }));
                 if play.game.parked() {
-                    ui.label(RichText::new(if play.rate > 1 { "[TAB] time passing..." } else { "[TAB] hold to pass the time" }).font(mono(13.0)).color(DIM));
+                    let text = if play.rate > 1 {
+                        play.pad.say("[TAB] time passing...", "time passing...")
+                    } else {
+                        play.pad.say("[TAB] hold to pass the time", "D-PAD: WAIT to pass the time")
+                    };
+                    ui.label(RichText::new(text).font(mono(13.0)).color(DIM));
                 }
             }
             let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY".to_owned()));
@@ -140,15 +150,19 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 });
             }
             if !calling && let Some(line) = charge_help(&play.game).or_else(|| push_help(&play.game)) {
+                let line = play.pad.say(&line, &line.replace("[E]", "SIGN \u{25b2}").replace("[G]", "SIGN \u{25bc}"));
                 ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
             }
             // Grow upward so speed and grip stay in place when a reading appears.
             if let Some(cruise) = &play.cruise {
-                let hint = if cruise.adjusted { "" } else { " -/+ SHIFT off" };
+                let hint = if cruise.adjusted { String::new() } else { play.pad.say(" -/+ SHIFT off", " {LB}/{RB} {LT} off") };
                 let text = format!("HOLD {} km/h{hint}", cruise.display());
                 ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
-            } else if crate::input::Cruise::available(rover) && play.held.throttle >= 0.0 && !play.held.handbrake {
-                ui.label(RichText::new("[SHIFT] hold speed").font(mono(13.0)).color(DIM));
+            } else if crate::input::Cruise::available(rover) && play.held.throttle >= 0.0 && !play.held.handbrake
+                // The shoulder is busy with the arm.
+                && !(play.pad.active && (play.assist.is_some() || play.mouse_arm))
+            {
+                ui.label(RichText::new(play.pad.say("[SHIFT] hold speed", "[{RB}] hold speed")).font(mono(13.0)).color(DIM));
             }
             play.dash.draw(ui, play);
             let kmh = rover.vel.length() * 3.6;
@@ -238,7 +252,8 @@ fn screen_mirror(ctx: &egui::Context, play: &Play) {
             let notch = Rect::from_center_size(Pos2::new(x, c.y + 51.0), V2::new(9.0, 5.0));
             painter.rect_filled(notch, 1.0, if k == at { GLOW } else { Color32::from_rgb(52, 58, 50) });
         }
-        if face.sign != Sign::Eyes || play.age < 20.0 {
+        // The switch row says so when there is a pad.
+        if !play.pad.active && (face.sign != Sign::Eyes || play.age < 20.0) {
             let keys = Rect::from_center_size(Pos2::new(c.x, c.y + 67.0), V2::new(74.0, 17.0));
             painter.rect_filled(keys, 3.0, CASE);
             painter.text(keys.center(), Align2::CENTER_CENTER, "G <  > E", mono(13.0), GLOW);

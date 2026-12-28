@@ -8,7 +8,7 @@ use super::*;
 
 /// The card for whatever is being looked at closely, and four corner
 /// ticks round the thing itself so there is no doubt which it is.
-pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject: tango_core::inspect::Subject, mark: Option<(Vec2, f32)>) {
+pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject: tango_core::inspect::Subject, mark: Option<(Vec2, f32)>, pad: &crate::pad::Pad) {
     let card = tango_core::inspect::card(game, subject);
     if let Some((at, size)) = mark {
         let painter = ctx.layer_painter(egui::LayerId::background());
@@ -52,7 +52,7 @@ pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject
                 ui.label(RichText::new(format!("and {} earlier", card.earlier)).font(mono(10.5)).color(DIM));
             }
             ui.add_space(5.0);
-            ui.label(RichText::new("[I] next   [ESC] put away").font(mono(11.0)).color(DIM));
+            ui.label(RichText::new(pad.say("[I] next   [ESC] put away", "[{X}] next   [{B}] put away")).font(mono(11.0)).color(DIM));
         });
     });
 }

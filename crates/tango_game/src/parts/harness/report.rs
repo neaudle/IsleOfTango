@@ -25,6 +25,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("holes", holes),
     ("logged", logged),
     ("look", look),
+    ("pad", pad),
     ("people", people),
     ("setup", setup),
     ("signposted", signposted),
@@ -35,6 +36,20 @@ const SECTIONS: &[(&str, Section)] = &[
     ("wear", wear),
     ("winch", winch),
 ];
+
+/// The controller: which switch the D-pad has hold of and what is on the row.
+fn pad(play: &Play) -> Value {
+    let row = crate::pad::row(play);
+    json!({
+        "in_hand": play.pad.active,
+        "switch": play.pad.switch.name(),
+        "row": row.iter().map(|s| s.name()).collect::<Vec<_>>(),
+        "chart": play.pad.chart.map(|p| p.to_array()),
+        "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
+        "manual_arm": play.mouse_arm,
+        "holding_kmh": play.cruise.as_ref().map(|c| c.display()),
+    })
+}
 
 pub fn state(play: &Play) -> Value {
     let mut state = rover(play);

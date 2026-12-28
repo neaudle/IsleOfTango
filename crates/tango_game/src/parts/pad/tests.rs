@@ -1,0 +1,203 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+use super::*;
+use crate::input::tests::{driving_desk, hold, play, readouts, tap};
+use bevy_egui::egui;
+
+/// The controller put into this state, and a number of frames.
+fn with(app: &mut App, frames: usize, change: impl Fn(&mut Raw)) {
+    let mut session = app.world_mut().resource_mut::<Play>();
+    change(session.pad.script.get_or_insert_default());
+    for _ in 0..frames {
+        app.update();
+    }
+}
+
+fn press(app: &mut App, b: Btn) {
+    with(app, 2, |raw| raw.set(b, true));
+    with(app, 2, |raw| raw.set(b, false));
+}
+
+#[test]
+fn drive_look_and_work_the_claw_all_at_once() {
+    let mut app = driving_desk();
+    with(&mut app, 60, |raw| {
+        raw.rt = 0.5;
+        raw.left.x = 0.6;
+        raw.right.x = 1.0;
+    });
+    let p = play(&app);
+    assert!((0.3..0.7).contains(&p.held.throttle) && (0.2..0.7).contains(&p.held.steer), "{:?}", p.held);
+    assert!(p.game.rover.speed() > 0.5 && p.chase.held && p.chase.orbit.x > 1.0);
+    assert!(!p.game.arm.closed);
+    press(&mut app, Btn::A);
+    assert!(play(&app).game.arm.closed && play(&app).held.throttle > 0.3);
+    press(&mut app, Btn::A);
+    assert!(!play(&app).game.arm.closed);
+    // One hand on each: the keys steer while the trigger drives.
+    with(&mut app, 1, |raw| raw.left.x = 0.0);
+    hold(&mut app, &[KeyCode::KeyA]);
+    let held = play(&app).held;
+    assert!(held.steer == -1.0 && held.throttle > 0.3);
+    // Sticks never rest quite at the middle.
+    tap(&mut app, &[]);
+    with(&mut app, 1, |raw| *raw = Raw { left: Vec2::new(0.09, -0.05), rt: 0.03, ..Raw::default() });
+    assert_eq!((play(&app).held.steer, play(&app).held.throttle), (0.0, 0.0));
+}
+
+#[test]
+fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
+    let mut app = driving_desk();
+    with(&mut app, 90, |raw| raw.rt = 1.0);
+    press(&mut app, Btn::Rb);
+    with(&mut app, 30, |raw| raw.rt = 0.0);
+    let target = |app: &App| play(app).cruise.as_ref().unwrap().display().parse::<i32>().unwrap();
+    let set = target(&app);
+    press(&mut app, Btn::Lb);
+    press(&mut app, Btn::Lb);
+    assert!((set - 2..set).contains(&target(&app)), "{} from {set}", target(&app));
+    press(&mut app, Btn::Rb);
+    assert!(play(&app).cruise.is_some());
+    with(&mut app, 1, |raw| raw.lt = 0.4);
+    assert!(play(&app).cruise.is_none() && play(&app).held.throttle < 0.0);
+}
+
+#[test]
+fn the_switch_row_throws_what_the_rover_has() {
+    let mut app = driving_desk();
+    press(&mut app, Btn::Up);
+    assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
+    press(&mut app, Btn::Up);
+    assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost, "it is already as far as it goes");
+    press(&mut app, Btn::Right);
+    assert_eq!(play(&app).pad.switch, Switch::Tyres);
+    press(&mut app, Btn::Down);
+    assert!(play(&app).game.rover.tyres.soft);
+    press(&mut app, Btn::Down);
+    assert!(play(&app).game.rover.tyres.soft);
+    // Something new on the rover is on the row, and works from it.
+    assert!(!row(play(&app)).contains(&Switch::Winch));
+    app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Winch);
+    for _ in 0..3 {
+        press(&mut app, Btn::Right);
+    }
+    assert_eq!(play(&app).pad.switch, Switch::Winch);
+    press(&mut app, Btn::Up);
+    assert!(!play(&app).game.winch.stowed());
+    // On its side there is one thing to do, and the D-pad is already on it.
+    let mut session = app.world_mut().resource_mut::<Play>();
+    let rover = &mut session.game.rover;
+    rover.rot = Quat::from_rotation_z(1.5) * rover.rot;
+    app.update();
+    assert_eq!(play(&app).pad.switch, Switch::Right);
+    with(&mut app, 2, |raw| raw.set(Btn::Up, true));
+    assert!(play(&app).held.right);
+}
+
+#[test]
+fn time_passes_without_a_button_held_until_a_hand_goes_back_on() {
+    let mut app = driving_desk();
+    for _ in 0..90 {
+        app.update();
+    }
+    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Time;
+    press(&mut app, Btn::Up);
+    with(&mut app, 30, |_| {});
+    assert_eq!(play(&app).rate, 10);
+    with(&mut app, 2, |raw| raw.rt = 0.6);
+    assert_eq!(play(&app).rate, 1);
+}
+
+#[test]
+fn a_held_button_means_what_it_meant_when_it_went_down() {
+    let mut app = driving_desk();
+    with(&mut app, 2, |raw| raw.set(Btn::B, true));
+    assert!(play(&app).held.handbrake);
+    press(&mut app, Btn::View);
+    assert!(play(&app).panel == Panel::Map, "the brake did not turn into closing the map");
+    with(&mut app, 2, |raw| raw.set(Btn::B, false));
+    assert!(!play(&app).held.handbrake && play(&app).panel == Panel::Map);
+    // The stick has the crosshair now and the rover stays where it is.
+    let from = play(&app).pad.chart.unwrap();
+    with(&mut app, 30, |raw| raw.left.x = 1.0);
+    assert!(play(&app).pad.chart.unwrap().x > from.x + 200.0);
+    assert_eq!(play(&app).held.steer, 0.0);
+    with(&mut app, 1, |raw| raw.left.x = 0.0);
+    press(&mut app, Btn::A);
+    assert!(play(&app).pin.is_some());
+    press(&mut app, Btn::B);
+    assert!(play(&app).panel == Panel::None);
+}
+
+#[test]
+fn hints_name_what_is_in_the_players_hands() {
+    let mut app = driving_desk();
+    let frame = readouts();
+    tap(&mut app, &[]);
+    frame(&app);
+    let words = |app: &App| frame(app).into_iter().map(|(s, ..)| s).collect::<Vec<_>>();
+    assert!(words(&app).contains(&"MOUSE".to_string()));
+    with(&mut app, 2, |raw| raw.rt = 0.3);
+    let pad = words(&app);
+    assert!(pad.contains(&"RT".to_string()) && !pad.contains(&"MOUSE".to_string()), "{pad:?}");
+    with(&mut app, 2, |raw| raw.family = Family::Sony);
+    assert!(words(&app).contains(&"R2".to_string()));
+    with(&mut app, 1, |raw| raw.rt = 0.0);
+    tap(&mut app, &[KeyCode::KeyA]);
+    assert!(!words(&app).contains(&"R2".to_string()));
+}
+
+#[test]
+fn walk_the_menu_to_a_button_and_press_it() {
+    let mut app = driving_desk();
+    let ctx = egui::Context::default();
+    let shown = |app: &mut App| {
+        app.update();
+        let mut session = app.world_mut().resource_mut::<Play>();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280., 800.))),
+            // As a playtest has it.
+            focused: false,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| crate::hud::panels(ctx, &mut session));
+    };
+    let push = |app: &mut App, b: Btn| {
+        app.world_mut().resource_mut::<Play>().pad.script.get_or_insert_default().set(b, true);
+        shown(app);
+        app.world_mut().resource_mut::<Play>().pad.script.as_mut().unwrap().set(b, false);
+        shown(app);
+    };
+    push(&mut app, Btn::Menu);
+    assert!(play(&app).panel == Panel::Menu && play(&app).paused);
+    shown(&mut app);
+    // RESUME is where the hand rests to begin with.
+    push(&mut app, Btn::A);
+    assert!(play(&app).panel == Panel::None && !play(&app).paused);
+    // SAVE is next along, and says there is nowhere to save to at this desk.
+    push(&mut app, Btn::Menu);
+    shown(&mut app);
+    push(&mut app, Btn::Right);
+    push(&mut app, Btn::A);
+    assert!(play(&app).storage_error.is_some() && play(&app).panel == Panel::Menu);
+
+    // The logbook goes from pin to pin, past the bottom of what is in view.
+    app.world_mut().resource_mut::<Play>().game.found.fill(Some(1.0));
+    app.world_mut().resource_mut::<Play>().paused = false;
+    app.world_mut().resource_mut::<Play>().panel = Panel::Log;
+    for _ in 0..3 {
+        shown(&mut app);
+    }
+    for _ in 0..8 {
+        push(&mut app, Btn::Down);
+        for _ in 0..20 {
+            shown(&mut app);
+        }
+    }
+    push(&mut app, Btn::A);
+    assert!(play(&app).panel == Panel::Map, "a pin was pressed");
+    let first = tango_core::island::JETTY_CRADLE;
+    assert!(play(&app).pin.is_some_and(|p| p != first), "and not the first one");
+}

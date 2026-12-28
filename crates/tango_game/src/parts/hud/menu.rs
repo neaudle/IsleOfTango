@@ -13,7 +13,25 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             ui.label(RichText::new("ISLE OF TANGO").font(mono(24.0)).color(GLOW));
             ui.label(RichText::new("paused").font(mono(13.0)).color(DIM));
             ui.add_space(10.0);
-            for (keys, what) in [
+            let pad = [
+                ("{RT} / {LT}", "go / brake and reverse"),
+                ("LEFT STICK", "steer"),
+                ("RIGHT STICK", "look, or aim the arm"),
+                ("{RB}", "hold speed, then {LB} slower {RB} faster"),
+                ("{A}", "claw: close / let go"),
+                ("{B}", "handbrake, put away"),
+                ("{X}", "look closer"),
+                ("{Y}", "arm: pointer / by hand / away"),
+                ("{LB} / {RB} with arm", "turn the claw, or run the boom"),
+                ("{LB} / {RB} with a hold", "haul in / push off"),
+                ("CLICK LEFT STICK", "chase / nose camera"),
+                ("CLICK RIGHT STICK", "claw view, or orbit while aiming"),
+                ("D-PAD LEFT / RIGHT", "choose one of the rover's switches"),
+                ("D-PAD UP / DOWN", "throw it"),
+                ("{VIEW}", "map"),
+                ("{MENU}", "pause"),
+            ];
+            let keys = [
                 ("W A S D / arrows", "drive"),
                 ("SHIFT", "hold speed / release"),
                 ("− / + or mouse sides", "adjust held speed"),
@@ -41,14 +59,20 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("M / L", "map / logbook    Shift+M mini map"),
                 ("P", "pause"),
                 ("F6 / F9", "save / load"),
-            ] {
+            ];
+            // Whichever the player has in their hands.
+            for (keys, what) in if play.pad.active { &pad[..] } else { &keys[..] } {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{keys:<20}")).font(mono(14.0)).color(GLOW));
-                    ui.label(RichText::new(what).font(mono(14.0)).color(DIM));
+                    ui.label(RichText::new(format!("{:<20}", play.pad.print(keys))).font(mono(14.0)).color(GLOW));
+                    ui.label(RichText::new(play.pad.print(what)).font(mono(14.0)).color(DIM));
                 });
             }
             ui.add_space(12.0);
-            let button = |ui: &mut egui::Ui, text: &str| ui.add(egui::Button::new(RichText::new(text).font(mono(15.0)).color(CASE)).fill(GLOW)).clicked();
+            let button = |ui: &mut egui::Ui, text: &str| {
+                let button = ui.add(egui::Button::new(RichText::new(text).font(mono(15.0)).color(CASE)).fill(GLOW));
+                rail::mark(ui, &button);
+                button.clicked()
+            };
             ui.horizontal(|ui| {
                 if button(ui, "RESUME") {
                     play.panel = Panel::None;

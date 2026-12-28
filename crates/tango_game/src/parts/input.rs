@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The player's hands: which key and which mouse movement does what.
+//! The player's hands: which key and which mouse movement does what. A
+//! controller's buttons arrive here as keys (`pad`), so both work at once.
 
 use crate::camera::Rig;
 use crate::{CamMode, Panel, Play, harness};
@@ -102,7 +103,8 @@ pub fn hands(
     mut glance: Local<f32>,
     mut shift_pending: Local<bool>,
 ) {
-    if target.windowless {
+    // A playtest works the controls itself, unless it has picked up a pad.
+    if target.windowless && (play.waiting || play.pad.script.is_none()) {
         return;
     }
     // Count wheel steps, even if different devices report in the same frame.
@@ -115,7 +117,22 @@ pub fn hands(
     // Only a Shift tap in the driving context counts. Early returns
     // (free camera, TV, workbench) discard a pending tap.
     let pending = std::mem::take(&mut *shift_pending);
-    let dt = time.delta_secs();
+    let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(time.delta_secs());
+    if keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 || motion.delta.length() > 8.0 {
+        play.pad.active = false;
+    }
+    crate::pad::step(&mut play, window.as_ref().is_none_or(|w| w.focused), dt);
+    // From here on the keyboard, the mouse and the controller are one pair of hands.
+    let (keys, mouse) = (play.pad.with_keys(&keys), play.pad.with_mouse(&mouse));
+    let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
+    let motion = motion.delta + play.pad.look * dt * match (play.cam, &play.assist) {
+        (CamMode::Free, _) => 520.0,
+        // The pointer crosses the view in the same time on any screen.
+        (_, Some(_)) if !keys.pressed(KeyCode::AltLeft) => 0.75 * size.y,
+        _ if play.mouse_arm => 260.0,
+        _ => 460.0,
+    };
+    let scroll = scroll + play.pad.zoom * dt * 9.0;
     let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
     if keys.just_pressed(KeyCode::Escape) {
@@ -238,7 +255,7 @@ pub fn hands(
     let camera_mouse = !play.mouse_arm && play.assist.is_none();
     if !working || free || !camera_mouse || alt || keys.just_pressed(KeyCode::KeyV) {
         *glance = 0.0;
-    } else if motion.delta != Vec2::ZERO || scroll != 0.0 {
+    } else if motion != Vec2::ZERO || scroll != 0.0 {
         *glance = 1.6;
     } else if play.game.rover.vel.length() > 0.8 {
         *glance = (*glance - dt).max(0.0);
@@ -257,12 +274,13 @@ pub fn hands(
     if play.cam == CamMode::Free {
         play.cruise = None;
         if looking {
-            rig.free_yaw += motion.delta.x * 0.004;
-            rig.free_pitch = (rig.free_pitch - motion.delta.y * 0.004).clamp(-1.5, 1.5);
+            rig.free_yaw += motion.x * 0.004;
+            rig.free_pitch = (rig.free_pitch - motion.y * 0.004).clamp(-1.5, 1.5);
         }
         let speed = if keys.pressed(KeyCode::ShiftLeft) { 60.0 } else { 8.0 };
         let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
         let step = turn * Vec3::new(axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)), 0.0, -axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)))
+            + turn * Vec3::new(play.pad.walk.x, 0.0, play.pad.walk.y)
             + Vec3::Y * axis(keys.pressed(KeyCode::Space), keys.pressed(KeyCode::ControlLeft));
         rig.free_eye += step * speed * dt;
         play.held = Controls::default();
@@ -288,7 +306,7 @@ pub fn hands(
             play.bench_turn(-1);
         }
         if play.assist.is_none() && !mounted {
-            play.chase.adjust(looking, motion.delta, scroll);
+            play.chase.adjust(looking, motion, scroll);
         }
         play.held = Controls::default();
         play.rate = 1;
@@ -337,28 +355,29 @@ pub fn hands(
         if !working || looking {
             a.active = false;
             if working {
-                a.orbit += motion.delta * Vec2::new(0.005, 0.004);
+                a.orbit += motion * Vec2::new(0.005, 0.004);
                 a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
             }
-        } else if motion.delta != Vec2::ZERO && let Some(window) = &window {
-            let size = window.physical_size().as_vec2().max(Vec2::ONE);
+        } else if motion != Vec2::ZERO {
             let bounds = size * 0.48 / size.y;
-            a.cursor = (a.cursor + motion.delta / size.y).clamp(-bounds, bounds);
+            a.cursor = (a.cursor + motion / size.y).clamp(-bounds, bounds);
             a.active = true;
         }
     } else if mounted {
         if working && looking {
-            play.mount.look(motion.delta, scroll);
+            play.mount.look(motion, scroll);
         }
     } else {
         if working && mouse.just_pressed(MouseButton::Middle) {
             play.chase.close = !play.chase.close;
         }
-        play.chase.adjust(working && looking, motion.delta, if working { scroll } else { 0.0 });
+        play.chase.adjust(working && looking, motion, if working { scroll } else { 0.0 });
     }
+    // In a panel the sticks are busy with the panel.
+    let (steer, gas, brake) = if working { (play.pad.steer, play.pad.gas, play.pad.brake) } else { (0.0, 0.0, 0.0) };
     play.held = Controls {
-        throttle: axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)),
-        steer: axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)),
+        throttle: (axis(down(KeyCode::KeyW, KeyCode::ArrowUp), down(KeyCode::KeyS, KeyCode::ArrowDown)) + gas - brake).clamp(-1.0, 1.0),
+        steer: (axis(down(KeyCode::KeyD, KeyCode::ArrowRight), down(KeyCode::KeyA, KeyCode::ArrowLeft)) + steer).clamp(-1.0, 1.0),
         handbrake: keys.pressed(KeyCode::Space),
         right: keys.pressed(KeyCode::KeyT),
         wrist: axis(keys.pressed(KeyCode::KeyX), keys.pressed(KeyCode::KeyZ)),
@@ -376,14 +395,14 @@ pub fn hands(
     let rover = &play.game.rover;
     if !working || window.as_ref().is_some_and(|w| !w.focused)
         || keys.just_pressed(KeyCode::F9) || keys.just_pressed(KeyCode::KeyY)
-        || down(KeyCode::KeyS, KeyCode::ArrowDown) || play.held.handbrake
+        || down(KeyCode::KeyS, KeyCode::ArrowDown) || brake > 0.1 || play.held.handbrake
         || play.held.right || keys.pressed(KeyCode::Backspace)
         || rover.speed() < 0.2 || rover.tipped() || rover.flooded
     {
         play.cruise = None;
     } else if toggle {
         play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::engage(rover));
-    } else if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
+    } else if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) || play.pad.stamped {
         play.cruise = None;
     }
     let speed = play.game.rover.speed();
@@ -395,7 +414,7 @@ pub fn hands(
     }
     if working {
         if play.mouse_arm && !looking && play.assist.is_none() {
-            play.game.arm.nudge(motion.delta.x * 0.004, -motion.delta.y * 0.004);
+            play.game.arm.nudge(motion.x * 0.004, -motion.y * 0.004);
         }
         if mouse.just_pressed(MouseButton::Left) {
             play.claw(true);
@@ -421,7 +440,7 @@ pub fn hands(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The game at a desk with a keyboard and no window.
@@ -443,7 +462,7 @@ mod tests {
     }
 
     /// One frame with these keys newly down, then a frame with them let go.
-    fn tap(app: &mut App, keys: &[KeyCode]) {
+    pub(crate) fn tap(app: &mut App, keys: &[KeyCode]) {
         hold(app, keys);
         let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         board.clear();
@@ -454,7 +473,7 @@ mod tests {
         app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
     }
 
-    fn hold(app: &mut App, keys: &[KeyCode]) {
+    pub(crate) fn hold(app: &mut App, keys: &[KeyCode]) {
         let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         board.clear();
         for key in keys {
@@ -463,11 +482,11 @@ mod tests {
         app.update();
     }
 
-    fn play(app: &App) -> &Play {
+    pub(crate) fn play(app: &App) -> &Play {
         app.world().resource::<Play>()
     }
 
-    fn driving_desk() -> App {
+    pub(crate) fn driving_desk() -> App {
         let mut app = desk();
         app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
         crate::play::plugin(&mut app);
@@ -516,7 +535,7 @@ mod tests {
         assert!(matches!(lens, Projection::Perspective(p) if (1.0..1.15).contains(&p.fov)));
     }
 
-    fn readouts() -> impl Fn(&App) -> Vec<(String, bevy_egui::egui::Pos2, bevy_egui::egui::Rect)> {
+    pub(crate) fn readouts() -> impl Fn(&App) -> Vec<(String, bevy_egui::egui::Pos2, bevy_egui::egui::Rect)> {
         use bevy_egui::egui;
         let ctx = egui::Context::default();
         move |app: &App| {

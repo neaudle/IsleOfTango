@@ -1,0 +1,169 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The D-pad is a hand on the rover's switches: left and right move along
+//! them, up and down throw the one it rests on. The row holds what this
+//! rover has on it right now, so a winch brings its lever along and a
+//! button never has to be learned for it.
+//!
+//! To put something new on the row: name it here, say when it is there
+//! (`fitted`), what its two ways are called (`ways`) and what each does
+//! (`throw`).
+
+use super::Act;
+use crate::{CamMode, Play};
+use bevy::prelude::*;
+use tango_core::rover::DriveMode;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Switch {
+    /// Lever the rover back onto its wheels.
+    Right,
+    #[default]
+    Drive,
+    Tyres,
+    Lamps,
+    Sign,
+    Winch,
+    Sled,
+    Spanners,
+    Time,
+    Wiper,
+    Zoom,
+    Dash,
+    Log,
+    Chart,
+    Tv,
+    Fly,
+    Tow,
+}
+
+/// In the order they stand along the row. It goes round at the ends.
+const ROW: [Switch; 17] = [
+    Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps, Switch::Sign, Switch::Winch,
+    Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom, Switch::Dash,
+    Switch::Log, Switch::Chart, Switch::Tv, Switch::Fly, Switch::Tow,
+];
+
+impl Switch {
+    pub fn name(self) -> &'static str {
+        match self {
+            Switch::Right => "GET UP",
+            Switch::Drive => "DRIVE",
+            Switch::Tyres => "TYRES",
+            Switch::Lamps => "LAMPS",
+            Switch::Sign => "SIGN",
+            Switch::Winch => "WINCH",
+            Switch::Sled => "SLED",
+            Switch::Spanners => "SPANNERS",
+            Switch::Time => "WAIT",
+            Switch::Wiper => "LENS",
+            Switch::Zoom => "ZOOM",
+            Switch::Dash => "DASH",
+            Switch::Log => "LOGBOOK",
+            Switch::Chart => "MINI MAP",
+            Switch::Tv => "TANGO TV",
+            Switch::Fly => "FREE CAM",
+            Switch::Tow => "TOW",
+        }
+    }
+
+    /// What up and down do. Empty where that way does nothing.
+    pub fn ways(self, play: &Play) -> (&'static str, &'static str) {
+        match self {
+            Switch::Right => ("hold", ""),
+            Switch::Drive => match play.game.rover.drive.mode {
+                DriveMode::Crawl => ("normal", ""),
+                DriveMode::Normal => ("boost", "crawl"),
+                DriveMode::Boost => ("", "normal"),
+            },
+            Switch::Tyres => ("road", "soft"),
+            Switch::Lamps => ("on", "off"),
+            Switch::Sign => ("next", "back"),
+            Switch::Winch if play.game.winch.stowed() => ("throw", ""),
+            Switch::Winch => ("in", "out"),
+            Switch::Sled => ("", "let go"),
+            Switch::Spanners => ("take down", ""),
+            Switch::Time => ("pass time", "stop"),
+            Switch::Wiper => ("wipe", "damping"),
+            Switch::Zoom => ("in", "out"),
+            Switch::Dash => ("next", ""),
+            Switch::Log | Switch::Tv | Switch::Fly => ("open", ""),
+            Switch::Chart => ("show", "hide"),
+            Switch::Tow => ("hold to call", ""),
+        }
+    }
+
+    fn fitted(self, play: &Play) -> bool {
+        let game = &play.game;
+        match self {
+            Switch::Right => game.rover.tipped(),
+            Switch::Sign => game.kit.has(tango_core::kit::Fitting::Screen),
+            Switch::Winch => game.kit.has(tango_core::kit::Fitting::Winch),
+            Switch::Sled => game.towing().is_some(),
+            Switch::Spanners => game.at_post(),
+            Switch::Time => game.parked(),
+            Switch::Wiper => play.cam == CamMode::Mount && play.assist.is_none(),
+            Switch::Zoom => play.assist.is_none(),
+            _ => true,
+        }
+    }
+
+    /// Throw it. The drive, the valve and the lamps have a place for each
+    /// way, so throwing one where it already stands does nothing.
+    pub(super) fn throw(self, play: &mut Play, up: bool) -> Act {
+        let key = |on: bool, code: KeyCode| if on { Act::Key(code) } else { Act::None };
+        match self {
+            Switch::Right => key(up, KeyCode::KeyT),
+            Switch::Drive => {
+                let mode = play.game.rover.drive.mode;
+                let to = match (mode, up) {
+                    (DriveMode::Crawl, true) | (DriveMode::Boost, false) => DriveMode::Normal,
+                    (_, true) => DriveMode::Boost,
+                    (_, false) => DriveMode::Crawl,
+                };
+                if to != mode {
+                    play.cruise = None;
+                    play.game.rover.drive.mode = to;
+                }
+                Act::None
+            }
+            Switch::Tyres => key(play.game.rover.tyres.soft == up, KeyCode::KeyB),
+            Switch::Lamps => key(play.game.lights_asked() != up, KeyCode::KeyH),
+            Switch::Sign => Act::Key(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
+            Switch::Winch => Act::Key(if up { KeyCode::Digit2 } else { KeyCode::Digit3 }),
+            Switch::Sled => key(!up, KeyCode::Enter),
+            Switch::Spanners => key(up, KeyCode::KeyU),
+            Switch::Time => {
+                play.pad.passing = up;
+                Act::None
+            }
+            Switch::Wiper => Act::Key(if up { KeyCode::KeyK } else { KeyCode::KeyJ }),
+            Switch::Zoom => Act::Zoom(if up { 1.0 } else { -1.0 }),
+            Switch::Dash => key(up, KeyCode::KeyO),
+            Switch::Log => key(up, KeyCode::KeyL),
+            Switch::Chart => {
+                if play.minimap != up {
+                    play.toggle_minimap();
+                }
+                Act::None
+            }
+            Switch::Tv => key(up, KeyCode::KeyN),
+            Switch::Fly => key(up, KeyCode::KeyC),
+            Switch::Tow => key(up, KeyCode::Backspace),
+        }
+    }
+}
+
+/// The switches there are to reach right now, in order.
+pub fn row(play: &Play) -> Vec<Switch> {
+    ROW.into_iter().filter(|s| s.fitted(play)).collect()
+}
+
+/// Move the hand along by one, round the end if need be.
+pub(super) fn slide(play: &mut Play, by: i32) {
+    let row = row(play);
+    let at = row.iter().position(|s| *s == play.pad.switch).unwrap_or(0) as i32;
+    play.pad.switch = row[(at + by).rem_euclid(row.len() as i32) as usize];
+}

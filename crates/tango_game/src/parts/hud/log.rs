@@ -22,7 +22,11 @@ pub(super) fn log_panel(ctx: &egui::Context, play: &mut Play) {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .max_height((screen.height() - 140.0).clamp(64.0, 700.0))
-                .show(ui, |ui| entries(ui, play, &mut pin));
+                .show(ui, |ui| {
+                    // The right stick reads on between the buttons.
+                    ui.scroll_with_delta(V2::new(0.0, -play.pad.look.y * 900.0 * ui.input(|i| i.stable_dt).min(0.05)));
+                    entries(ui, play, &mut pin);
+                });
         });
     });
     if let Some(at) = pin {
@@ -35,7 +39,9 @@ pub(super) fn log_panel(ctx: &egui::Context, play: &mut Play) {
 fn heading(ui: &mut egui::Ui, title: &str, at: Option<Vec2>, pin: &mut Option<Vec2>) {
     ui.horizontal(|ui| {
         if let Some(at) = at {
-            if ui.button(RichText::new("Pin on map").color(PAPER)).clicked() {
+            let button = ui.button(RichText::new("Pin on map").color(PAPER));
+            rail::mark(ui, &button);
+            if button.clicked() {
                 *pin = Some(at);
             }
         }

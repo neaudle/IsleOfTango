@@ -65,6 +65,26 @@ impl Strip {
             Strip::Map => &[Key("M"), Word("MAP")],
         }
     }
+
+    /// The same for somebody with a controller in their hands.
+    fn pad_bits(self, arm: bool) -> &'static [Bit] {
+        match self {
+            // The right stick has the arm, which the strip below says.
+            Strip::Drive if arm => &[Key("{LT}"), Key("{RT}"), Word("DRIVE"), Key("LS"), Word("STEER"), Key("{MENU}"), Word("ALL BUTTONS")],
+            Strip::Drive => &[Key("{LT}"), Key("{RT}"), Word("DRIVE"), Key("LS"), Word("STEER"), Key("RS"), Word("LOOK"), Key("{MENU}"), Word("ALL BUTTONS")],
+            Strip::Bite if arm => &[Word("STUCK?"), Key("{Y}"), Key("{Y}"), Word("AIM AT GROUND OR POST"), Key("{A}"), Word("BITE")],
+            Strip::Bite => &[Word("STUCK?"), Key("{Y}"), Word("AIM AT GROUND OR POST"), Key("{A}"), Word("BITE")],
+            Strip::Haul => &[Key("{LB}"), Word("HAUL IN"), Key("{RB}"), Word("PUSH OFF"), Key("{A}"), Word("LET GO")],
+            Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
+            Strip::Carry if arm => &[Key("{A}"), Word("LET GO")],
+            Strip::Carry => &[Key("{Y}"), Word("AIM"), Key("{A}"), Word("LET GO")],
+            Strip::Grab if arm => &[Key("{A}"), Word("GRAB")],
+            Strip::Grab => &[Key("{Y}"), Word("POINT AT IT"), Key("{A}"), Word("GRAB")],
+            Strip::Sign => &[Key("D-PAD"), Word("SHOW A SIGN")],
+            Strip::Look => &[Key("{X}"), Word("LOOK CLOSER")],
+            Strip::Map => &[Key("{VIEW}"), Word("MAP")],
+        }
+    }
 }
 
 /// What the driver is doing with the game besides driving it.
@@ -221,8 +241,12 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
         let p = ui.painter();
         let mut bottom = rect.bottom();
         if play.mouse_arm {
-            draw(p, Pos2::new(rect.right(), bottom - HEIGHT * 0.5),
-                &[Key("MOUSE"), Word("ARM"), Key("Q"), Word("LOOK")], 1.0, ROOM);
+            let bits: &[Bit] = if play.pad.active {
+                &[Key("RS"), Word("ARM"), Key("{LB}"), Key("{RB}"), Word("BOOM"), Key("D-PAD"), Word("TURN"), Key("{Y}"), Word("LOOK")]
+            } else {
+                &[Key("MOUSE"), Word("ARM"), Key("Q"), Word("LOOK")]
+            };
+            draw(p, Pos2::new(rect.right(), bottom - HEIGHT * 0.5), bits, &play.pad, 1.0, ROOM);
             bottom -= HEIGHT + GAP;
         }
         for (k, strip) in STRIPS.into_iter().enumerate() {
@@ -232,18 +256,19 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
             }
             // Smoothed, so a strip slides in from the edge and settles.
             let ease = stuck * stuck * (3.0 - 2.0 * stuck);
-            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), strip.bits(play.cam == crate::CamMode::Chase, play.mouse_arm), ease, k);
+            let bits = if play.pad.active { strip.pad_bits(play.mouse_arm) } else { strip.bits(play.cam == crate::CamMode::Chase, play.mouse_arm) };
+            draw(p, Pos2::new(rect.right() + (1.0 - ease) * 46.0, bottom - HEIGHT * 0.5), bits, &play.pad, ease, k);
             bottom -= (HEIGHT + GAP) * ease;
         }
     });
 }
 
 /// One strip, its right-hand end at `end`.
-fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], opacity: f32, k: usize) {
+fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], pad: &crate::pad::Pad, opacity: f32, k: usize) {
     let font = mono(13.0);
     let wide = |text: &str| p.layout_no_wrap(text.to_string(), font.clone(), EMBOSS).size().x;
     let widths: Vec<f32> = bits.iter().map(|b| match b {
-        Key(text) => wide(text) + 10.0,
+        Key(text) => wide(&pad.print(text)) + 10.0,
         Word(text) => wide(text),
     }).collect();
     let spaces: Vec<f32> = bits.windows(2).map(|w| match w {
@@ -270,8 +295,10 @@ fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], opacity: f32, k: usize) {
         match bit {
             Key(text) => {
                 let cap = Rect::from_min_size(Pos2::new(x, end.y - 8.5), V2::new(widths[n], 17.0));
-                p.rect_filled(cap, 2.0, raised);
-                p.text(cap.center(), Align2::CENTER_CENTER, text, font.clone(), tape);
+                // Keys are square and the pad's four buttons are round.
+                let round = matches!(*text, "{A}" | "{B}" | "{X}" | "{Y}");
+                p.rect_filled(cap, if round { 8.5 } else { 2.0 }, raised);
+                p.text(cap.center(), Align2::CENTER_CENTER, pad.print(text), font.clone(), tape);
             }
             Word(text) => {
                 p.text(Pos2::new(x, end.y), Align2::LEFT_CENTER, text, font.clone(), raised);

@@ -19,6 +19,7 @@ mod log;
 mod map;
 mod menu;
 mod pointer;
+mod rail;
 mod switches;
 mod tape;
 mod traction;
@@ -34,6 +35,7 @@ use card::closer;
 use glass::glass;
 use instrument::instrument;
 use log::log_panel;
+pub(crate) use map::chart_focus;
 use map::{chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
@@ -105,9 +107,15 @@ pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     controls(ctx, play);
 }
 
+/// The panels made of buttons. The map needs its printed chart.
+pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
+    rail::walk(ctx, play);
+    if play.panel == Panel::Log { log_panel(ctx, play) } else { menu_panel(ctx, play) }
+}
+
 fn controls(ctx: &egui::Context, play: &Play) {
     if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
-        pointer(ctx, &play.game, a);
+        pointer(ctx, &play.game, a, &play.pad);
     } else if tape_visible(play) {
         tape(ctx, play);
     }
@@ -132,10 +140,10 @@ fn draw(
             let edge = camera.world_to_viewport(pose, at + pose.up() * size).ok()?;
             Some((middle, middle.distance(edge)))
         });
-        closer(ctx, &play.game, subject, mark);
+        closer(ctx, &play.game, subject, mark, &play.pad);
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
-        glass(ctx, &play.game.rover);
+        glass(ctx, &play.game.rover, &play.pad);
     }
     let tv = play.cam == crate::CamMode::Tv && play.shot.is_none();
     if tv {
@@ -145,6 +153,10 @@ fn draw(
         // Quiet keeps the plate out of sight until something on it is moving.
         if play.dash != Dash::Quiet || play.switches.busy() {
             switches(ctx, &play);
+        }
+        let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
+        if play.pad.active && driving && (play.dash != Dash::Quiet || play.pad.spread > 0.0) {
+            rail::rail(ctx, &play);
         }
         if let Some(row) = play.bench.filter(|_| play.panel == Panel::None) {
             bench(ctx, &play.game, row);
@@ -174,8 +186,7 @@ fn draw(
     map.print(&play.game.world);
     map.printed(ctx, false);
     match play.panel {
-        Panel::Log => log_panel(ctx, &mut play),
-        Panel::Menu => menu_panel(ctx, &mut play),
+        Panel::Log | Panel::Menu => panels(ctx, &mut play),
         Panel::None if !mini => {}
         Panel::Map | Panel::None => {
             let id = map.printed(ctx, true).expect("the chart is printed when asked for");

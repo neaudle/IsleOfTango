@@ -16,6 +16,7 @@ mod ferry;
 mod gesture;
 mod herd;
 mod island;
+mod pad;
 mod panels;
 mod places;
 mod tow;
@@ -42,6 +43,7 @@ const HANDLERS: &[Handler] = &[
     gesture::command,
     herd::command,
     island::command,
+    pad::command,
     panels::command,
     tow::command,
     view::command,

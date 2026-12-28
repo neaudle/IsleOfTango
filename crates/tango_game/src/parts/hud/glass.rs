@@ -6,7 +6,7 @@
 
 use super::*;
 
-pub(super) fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover) {
+pub(super) fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover, pad: &crate::pad::Pad) {
     let glass = &rover.glass;
     let rect = ctx.content_rect();
     let pivot = rect.center_bottom();
@@ -57,7 +57,7 @@ pub(super) fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover) {
         paint.circle_filled(pivot + axis * 0.31, scale * 0.019, CASE);
     } else if !glass.spots.is_empty() && rover.battery_wh > 0.0 && !rover.flooded {
         let at = rect.center_top() + V2::new(0., 15.);
-        paint.rect_filled(Rect::from_center_size(at, V2::new(92., 24.)), 4., CASE);
-        paint.text(at, Align2::CENTER_CENTER, "K  WIPE", mono(15.), GLOW);
+        paint.rect_filled(Rect::from_center_size(at, V2::new(if pad.active { 160. } else { 92. }, 24.)), 4., CASE);
+        paint.text(at, Align2::CENTER_CENTER, pad.say("K  WIPE", "D-PAD: LENS"), mono(15.), GLOW);
     }
 }

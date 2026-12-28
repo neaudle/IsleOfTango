@@ -35,7 +35,7 @@ pub(super) fn chart(world: &World) -> egui::ColorImage {
 
 // A north-up clipping of the same chart. Without GPS the paper stays
 // still until a pin moves or another landmark enters the book.
-fn chart_focus(play: &Play) -> Vec2 {
+pub(crate) fn chart_focus(play: &Play) -> Vec2 {
     if play.gps {
         let r = play.game.rover.pos;
         return Vec2::new(r.x, r.z);
@@ -84,17 +84,30 @@ pub(super) fn map_panel(ctx: &egui::Context, play: &mut Play, texture: egui::Tex
                 let p = Vec2::new((pos.x - rect.min.x) / scale, (pos.y - rect.min.y) / scale);
                 play.toggle_pin(p);
             }
+            // The left stick's crosshair.
+            if let Some(at) = play.pad.chart.filter(|_| play.pad.active) {
+                let c = rect.min + V2::new(at.x, at.y) * scale;
+                for stroke in [Stroke::new(5.0_f32, PAPER), Stroke::new(2.0_f32, INK)] {
+                    painter.circle_stroke(c, 10.0, stroke);
+                    for way in [V2::X, V2::Y, -V2::X, -V2::Y] {
+                        painter.line_segment([c + way * 6.0, c + way * 17.0], stroke);
+                    }
+                }
+            }
             ui.set_max_width(width);
             ui.horizontal_wrapped(|ui| {
                 ui.visuals_mut().override_text_color = Some(INK);
                 ui.label(RichText::new(clock_text(play)).font(mono(13.0)));
                 ui.separator();
-                ui.label("Click to drop or lift a pin");
+                ui.label(play.pad.say("Click to drop or lift a pin", "LS move   {A} drop or lift a pin   {RB} logbook   {B} close"));
                 ui.separator();
                 let gps = play.gps;
-                ui.checkbox(&mut play.gps, if gps { "GPS on" } else { "GPS off" });
+                let word = if gps { "GPS on" } else { "GPS off" };
+                let word = play.pad.say(word, &format!("{{X}} {word}"));
+                ui.checkbox(&mut play.gps, word);
                 let button = if play.minimap { "Hide mini map" } else { "Show mini map" };
-                if ui.button(RichText::new(format!("{button}   Shift+M")).color(PAPER)).clicked() {
+                let key = play.pad.say("Shift+M", "{Y}");
+                if ui.button(RichText::new(format!("{button}   {key}")).color(PAPER)).clicked() {
                     play.toggle_minimap();
                 }
                 ui.label(if play.gps { "Follows rover" } else if play.pin.is_some() { "Centred on pin" } else { "Centred on latest discovery" });

@@ -7,18 +7,18 @@
 use super::*;
 use tango_core::kit::{Fitting, pennant_colour};
 
-fn part_label(part: Fitting, tag: &str) -> String {
+fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
     match part {
         Fitting::Rack => "LID RACK   Keeps cargo aboard".into(),
-        Fitting::Screen => "NOSE SCREEN   E / G show signs".into(),
-        Fitting::Lamps => "LAMP BAR   H lights the road".into(),
+        Fitting::Screen => pad.say("NOSE SCREEN   E / G show signs", "NOSE SCREEN   Shows signs"),
+        Fitting::Lamps => pad.say("LAMP BAR   H lights the road", "LAMP BAR   Lights the road"),
         Fitting::Pennant => format!("{} PENNANT   Flies on the aerial", pennant_colour(tag).to_uppercase()),
         Fitting::Blower => "BLOWER   Cools a hot drive".into(),
-        Fitting::Winch => "LINE WINCH   2 throws its hook".into(),
+        Fitting::Winch => pad.say("LINE WINCH   2 throws its hook", "LINE WINCH   Throws a hook"),
     }
 }
 
-pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist::Assist) {
+pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &crate::assist::Assist, pad: &crate::pad::Pad) {
     let rect = ctx.content_rect();
     let mut pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
     let arm = &game.arm;
@@ -34,7 +34,8 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         pos = rect.shrink(12.0).clamp(rect.center() + V2::new(v.x, -v.y) * (focal / (-v.z).max(0.05)));
         let dragging = bite.hold.is_some() && arm.strain >= 1.0;
         let state = if dragging { "SLIPPING" } else { "HOLDING" };
-        (format!("{state}   F haul   R push   RMB release"), if dragging { AMBER } else { GLOW })
+        let keys = pad.say("F haul   R push   RMB release", "{LB} haul   {RB} push   {A} release");
+        (format!("{state}   {keys}"), if dragging { AMBER } else { GLOW })
     } else if !a.active {
         ("Move to aim".to_owned(), PAPER)
     } else if let Some(aim) = a.pick(game) {
@@ -59,7 +60,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         });
         let fit = aim.landing.and_then(|l| l.fitting);
         if let Some((f, tag)) = part {
-            detail = Some(part_label(f, tag));
+            detail = Some(part_label(f, tag, pad));
         } else if let Some(f) = fit {
             detail = Some(f.name().to_uppercase());
         }
@@ -75,15 +76,15 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         } else if gap > 0.025 {
             (format!("{}   {:.0} cm", name, gap * 100.0), PAPER)
         } else if let Some(i) = aim.item && arm.grasp_width(&game.items[i], &game.rover).is_none() {
-            (format!("{}   Too wide   Z / X to turn", name), AMBER)
+            (format!("{name}   Too wide   {} to turn", pad.say("Z / X", "{LB} / {RB}")), AMBER)
         } else if aim.item.is_some() {
-            (format!("{}   Click to grab", name), GLOW)
+            (format!("{name}   {} to grab", pad.say("Click", "{A}")), GLOW)
         } else if fit.is_some() {
-            (format!("{name}   Right click to fit"), GLOW)
+            (format!("{name}   {} to fit", pad.say("Right click", "{A}")), GLOW)
         } else if arm.held.is_some() {
-            (format!("{}   Right click to drop", name), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
+            (format!("{name}   {} to drop", pad.say("Right click", "{A}")), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
         } else if arm.contact(&game.world, &game.rover).is_some() {
-            (format!("{name}   Click to bite"), GLOW)
+            (format!("{name}   {} to bite", pad.say("Click", "{A}")), GLOW)
         } else if aim.name == "GROUND" {
             (format!("{name}   No hold"), AMBER)
         } else {
@@ -113,7 +114,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     paint.galley(bubble.min, text, colour);
     egui::Area::new(egui::Id::new("assist")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
-            ui.label(RichText::new("ALT orbit    Q manual arm").font(mono(14.0)).color(GLOW));
+            ui.label(RichText::new(pad.say("ALT orbit    Q manual arm", "HOLD RS orbit    {Y} by hand")).font(mono(14.0)).color(GLOW));
         });
     });
 }

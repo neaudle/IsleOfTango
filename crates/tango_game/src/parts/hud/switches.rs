@@ -163,6 +163,13 @@ impl Switches {
 pub(super) fn switches(ctx: &egui::Context, play: &Play) {
     let s = &play.switches;
     let Some(now) = s.last else { return };
+    // With a controller there is no key to name: the strip of the switch the
+    // D-pad has hold of is printed the other way round.
+    let key = |letter: &'static str, switch: crate::pad::Switch| match play.pad.active {
+        false => Cap::Key(letter),
+        true if play.pad.switch == switch => Cap::InHand,
+        true => Cap::Bare,
+    };
     let area = egui::Area::new(egui::Id::new("switches")).anchor(Align2::LEFT_BOTTOM, [366.0, -18.0]).show(ctx, |ui| {
         let (rect, _) = ui.allocate_exact_size(V2::new(302.0, 98.0), egui::Sense::hover());
         let p = ui.painter();
@@ -188,7 +195,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         let dir = spoke(s.knob.at * 58.0);
         p.line_segment([c + dir * 4.0, c + dir * 15.5], Stroke::new(3.0_f32, DIAL));
         p.circle_filled(c, 3.0, Color32::from_rgb(58, 58, 54));
-        label(p, o + V2::new(60.0, 82.0), "Y", "DRIVE");
+        label(p, o + V2::new(60.0, 82.0), key("Y", crate::pad::Switch::Drive), "DRIVE");
 
         // What Boost costs: the drive's temperature, and the cutback lamp.
         let c = o + V2::new(131.0, 42.0);
@@ -199,7 +206,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
 
         // Tyre valve: lever up for the road, down for soft ground.
         toggle(p, o + V2::new(178.0, 38.0), s.valve.at, "ROAD", "SOFT");
-        label(p, o + V2::new(192.0, 82.0), "B", "TYRES");
+        label(p, o + V2::new(192.0, 82.0), key("B", crate::pad::Switch::Tyres), "TYRES");
         let tremble = if now.pumping { (s.time * 46.0).sin() * 0.7 } else { 0.0 };
         let c = o + V2::new(220.0, 40.0);
         gauge(p, c, 19.0, 10.0, 110.0, s.kpa + tremble, &[(25.0, 35.0, GREEN), (85.0, 95.0, DIAL)], &[30.0, 60.0, 90.0], "kPa");
@@ -213,7 +220,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         // Headlamps: the lever is what was asked, the lamp is what is lit.
         toggle(p, o + V2::new(274.0, 38.0), s.lamps.at, "ON", "OFF");
         jewel(p, o + V2::new(290.0, 26.0), GREEN, s.lamp_glow);
-        label(p, o + V2::new(274.0, 82.0), "H", "LAMPS");
+        label(p, o + V2::new(274.0, 82.0), key("H", crate::pad::Switch::Lamps), "LAMPS");
         corner
     });
     // Drawn at bench size and stood a little larger, about its bottom corner.
@@ -259,10 +266,23 @@ fn seam(p: &egui::Painter, top: Pos2, height: f32) {
     p.vline(top.x + 1.0, top.y..=top.y + height, Stroke::new(1.0_f32, PLATE_LIGHT.gamma_multiply(0.6)));
 }
 
+/// What a label says about working its switch.
+enum Cap {
+    Key(&'static str),
+    InHand,
+    Bare,
+}
+
 /// A strip of embossing tape: the key on its own square, then the name.
-fn label(p: &egui::Painter, centre: Pos2, key: &str, name: &str) {
+fn label(p: &egui::Painter, centre: Pos2, cap: Cap, name: &str) {
     let width = 20.0 + name.len() as f32 * 6.3;
     let strip = Rect::from_center_size(centre, V2::new(width, 13.0));
+    let Cap::Key(key) = cap else {
+        let (paper, ink) = if matches!(cap, Cap::InHand) { (EMBOSS, TAPE) } else { (TAPE, EMBOSS) };
+        p.rect_filled(strip, 1.0, paper);
+        p.text(centre, Align2::CENTER_CENTER, name, mono(10.0), ink);
+        return;
+    };
     p.rect_filled(strip, 1.0, TAPE);
     let cap = Rect::from_min_size(strip.min, V2::new(13.0, 13.0));
     p.rect_filled(cap.shrink(1.5), 1.5, EMBOSS);
