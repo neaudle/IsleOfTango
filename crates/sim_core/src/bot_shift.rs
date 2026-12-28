@@ -3,8 +3,7 @@
 //! Leaving the wheel is a choice: park it, or leave it working. Left
 //! working it is an island machine like the kitchens' bots, on the same
 //! streets and with the same troubles, but everything it does is what the
-//! driver would have done by hand: a real bag off the depot shelf onto a
-//! real shop shelf, a real serving off a pot to someone who missed a meal,
+//! driver can do by hand: take a serving from a pot to someone who missed a meal,
 //! tips from real pockets, metres off the cell and the tyres.
 //!
 //! As it comes it is not good at this. It follows its route to the letter,
@@ -27,8 +26,8 @@ const FOUND: Minute = 90;
 const STALE: Minute = 200;
 /// Notes kept for the driver.
 const NOTES: usize = 14;
-/// A shelf that is not short is topped up no more often than this.
-const TOP_UP: Minute = 60;
+/// Wait before retrying a route that was blocked or out of range.
+const ROUTE_RETRY: Minute = 60;
 /// The salt for the hash that picks who notices it.
 const SELF: usize = 97;
 
@@ -153,10 +152,6 @@ impl Sim {
         self.s.rover_shift.as_ref()
     }
 
-    fn shift_depot(&self) -> Option<Id> {
-        self.salt_stops().first().map(|s| s.depot)
-    }
-
     /// Metres a minute with nobody at the wheel: a brisk walk as it comes.
     fn shift_speed(&self) -> f64 {
         let h = self.s.rover_kit.handling();
@@ -194,7 +189,7 @@ impl Sim {
         if self.s.rover_grounded.is_some() || self.s.rover_bench.is_some() || self.s.rover_kit.fitting.is_some() {
             return false;
         }
-        let Some(depot) = self.shift_depot() else { return false };
+        let Some(depot) = self.rover_depot() else { return false };
         let d = &self.s.data;
         // The nearest door or yard it can find its way home from.
         let mut rooms: Vec<(f64, Id)> = (0..d.rooms.len())
@@ -404,7 +399,7 @@ impl Sim {
             let place = self.s.data.rooms[to].spoken();
             self.shift_note(format!("Could not find a way to {place}"), true);
             if let Some(s) = &mut self.s.rover_shift {
-                s.rested = now + TOP_UP;
+                s.rested = now + ROUTE_RETRY;
             }
             return false;
         };
@@ -413,7 +408,7 @@ impl Sim {
         // With the lamp it will not start what it could not get home from.
         if self.s.rover_kit.has(Fit::Homing)
             && errand != BotErrand::Home
-            && let Some(depot) = self.shift_depot()
+            && let Some(depot) = self.rover_depot()
         {
             let out: f64 = hops.iter().map(|h| hop_metres(d, h)).sum();
             let back: f64 = self
@@ -431,7 +426,7 @@ impl Sim {
                 } else {
                     let place = d.rooms[to].spoken();
                     self.shift_note(format!("{place} is further than a full cell would get it there and back"), true);
-                    self.s.rover_shift.as_mut().unwrap().rested = now + TOP_UP;
+                    self.s.rover_shift.as_mut().unwrap().rested = now + ROUTE_RETRY;
                 }
                 return false;
             }
@@ -472,7 +467,7 @@ impl Sim {
 
     fn shift_grounded(&mut self) {
         let now = self.s.clock.now;
-        let Some(depot) = self.shift_depot() else { return };
+        let Some(depot) = self.rover_depot() else { return };
         let by = self.s.rover_grounded.map(|g| self.name(g.by));
         if let Some(by) = by {
             self.shift_note(
@@ -490,7 +485,7 @@ impl Sim {
     /// Someone finds it dead in the road and wheels it home.
     fn shift_fetched(&mut self) {
         let now = self.s.clock.now;
-        let Some(depot) = self.shift_depot() else { return };
+        let Some(depot) = self.rover_depot() else { return };
         let Some(s) = &self.s.rover_shift else { return };
         let at = shift_pose(&self.s.data, s, now as f64).xyz;
         let lain = s.ended.map_or(0, |(t, _)| now - t);
@@ -651,7 +646,7 @@ impl Sim {
             self.rover_rolled(part);
             metres -= part;
         }
-        if self.s.rover_kit.flat() && !(self.shift_depot() == Some(trip.to) && trip.errand == BotErrand::Home) {
+        if self.s.rover_kit.flat() && !(self.rover_depot() == Some(trip.to) && trip.errand == BotErrand::Home) {
             self.shift_flat(end);
             return;
         }
@@ -669,28 +664,8 @@ impl Sim {
             }
         };
         match trip.errand {
-            BotErrand::Load { station } => {
-                if self.rover_transfer(station, false) {
-                    self.shift_go(BotErrand::Stock { station }, station);
-                } else {
-                    self.shift_note("Went to the depot for salt and found the shelf bare".to_string(), true);
-                    self.s.rover_shift.as_mut().unwrap().rested = now + TOP_UP;
-                }
-            }
-            BotErrand::Stock { station } => {
-                if self.rover_transfer(station, true) {
-                    let tip = tipped(self);
-                    self.shift_note(format!("Put a bag of salt on the shelf at {place}{tip}"), false);
-                    let short = self.salt_stops().iter().any(|s| s.station == station && s.bags < s.low);
-                    let s = self.s.rover_shift.as_mut().unwrap();
-                    s.bags += 1;
-                    if !short {
-                        s.rested = now + TOP_UP;
-                    }
-                } else {
-                    self.shift_note(format!("Took salt to {place} and found the shelf full"), true);
-                }
-            }
+            // Finish travel from older saves without moving inventory.
+            BotErrand::Load { .. } | BotErrand::Stock { .. } => {}
             BotErrand::Fetch { pot } => {
                 if !self.rover_meal_take(pot) {
                     self.shift_note(format!("Went to {place} for a plate and the pot was empty"), true);
@@ -784,7 +759,7 @@ impl Sim {
         if hold || kit.plugged {
             return false;
         }
-        let Some(depot) = self.shift_depot() else { return false };
+        let Some(depot) = self.rover_depot() else { return false };
         if kit.flat() {
             let at = shift_pose(&self.s.data, s, now as f64);
             self.shift_flat(at);
@@ -832,13 +807,7 @@ impl Sim {
                 .find(|c| self.shift_way(room, c.room, now).is_some());
             return call.is_some_and(|c| self.shift_go(BotErrand::Deliver { to: c.who }, c.room));
         }
-        let stops = self.salt_stops();
-        if self.s.rover_loaded {
-            let stop = stops.iter().filter(|s| s.space).min_by_key(|s| (s.bags, s.station));
-            return stop.is_some_and(|s| self.shift_go(BotErrand::Stock { station: s.station }, s.station));
-        }
-        // A plate for someone kept at their work comes before a shelf.
-        if kit.has(Fit::HotBox) {
+        if !self.s.rover_loaded && kit.has(Fit::HotBox) {
             let d = &self.s.data;
             let pots = self.open_pots();
             let job = self.meal_calls().into_iter().find_map(|c| {
@@ -854,16 +823,7 @@ impl Sim {
                 return self.shift_go(BotErrand::Fetch { pot: pot.serial }, pot.room);
             }
         }
-        let wanted = |s: &&SaltStop| s.space && s.available > 0;
-        let stop = stops
-            .iter()
-            .filter(wanted)
-            .filter(|s| s.bags < s.low)
-            .min_by_key(|s| (s.bags, s.station))
-            .or_else(|| stops.iter().filter(wanted).min_by_key(|s| (s.bags, s.station)));
-        let Some(stop) = stop else { return false };
-        let (station, from) = (stop.station, stop.depot);
-        self.shift_go(BotErrand::Load { station }, from)
+        false
     }
 
     /// Nobody wanted the plate and it has gone cold.
@@ -919,22 +879,22 @@ mod tests {
         (sim, last)
     }
 
-    /// As it comes, a bot left to itself does real work and comes to grief.
     #[test]
-    fn a_stock_bot_left_working_stocks_shelves_and_runs_itself_flat() {
-        let (sim, s) = week(42, &[], 3);
-        for n in &s.notes {
-            println!("{} {}", n.minute, n.text);
-        }
-        println!("{:?} bags {} plates {} snags {} knocks {}", s.ended, s.bags, s.plates, s.snags, s.knocks);
-        assert!(s.bags >= 1, "never stocked a shelf");
-        assert_eq!(s.plates, 0, "a stock bot carries no plates");
-        assert_eq!(sim.s.rover_deliveries, u64::from(s.bags));
-        assert!(sim.s.rover_kit.odometer > s.odometer + 100);
-        // Nothing sends it home to charge: sooner or later it stops dead,
-        // and somebody wheels it back.
-        assert!(matches!(s.ended, Some((_, ShiftEnd::Fetched | ShiftEnd::Flat | ShiftEnd::Grounded))), "{:?}", s.ended);
-        assert!(s.notes.iter().any(|n| n.bad));
+    fn unattended_rover_leaves_salt_for_the_driver() {
+        let mut sim = Sim::new(42, crate::EVERYONE);
+        let station = sim.salt_stops()[0].station;
+        left_at_the_depot(&mut sim);
+        let start = sim.s.clock.now;
+        sim.advance(start + 30);
+        assert!(!sim.s.rover_loaded);
+        assert!(sim.rover_shift().unwrap().trip.is_none());
+        sim.rover_shift_end();
+        assert!(sim.rover_transfer(station, false));
+        left_at_the_depot(&mut sim);
+        sim.advance(start + 120);
+        assert!(sim.s.rover_loaded);
+        assert_eq!(sim.s.rover_deliveries, 0);
+        assert_eq!(sim.s.rover_kit.odometer, sim.rover_shift().unwrap().odometer);
     }
 
     /// With all three parts it keeps itself going and feeds people too.
@@ -944,10 +904,9 @@ mod tests {
         for n in &s.notes {
             println!("{} {}", n.minute, n.text);
         }
-        println!("{:?} bags {} plates {} snags {} knocks {}", s.ended, s.bags, s.plates, s.snags, s.knocks);
+        println!("{:?} plates {} snags {} knocks {}", s.ended, s.plates, s.snags, s.knocks);
         assert!(s.working(), "{:?}", s.ended);
         assert_eq!(s.knocks, 0);
-        assert!(s.bags + s.plates >= 3);
         assert!(s.plates >= 1, "never carried a plate");
         assert!(sim.s.rover_kit.earned >= s.earned);
         assert!(s.notes.iter().any(|n| n.text.contains("lead")), "never went home to charge");
@@ -967,11 +926,8 @@ mod tests {
         let s = sim.rover_shift().unwrap().clone();
         assert_eq!(s.room, stop.station, "{:?}", s.notes);
         assert!(s.hold && s.trip.is_none() && s.sent.is_none());
-        assert_eq!(s.bags, 0, "it waits where it was sent");
         assert!(sim.rover_shift_send(None));
-        sim.advance(now + 400);
-        let moved = sim.rover_shift().unwrap().clone();
-        assert!(moved.trip.is_some() || moved.bags > 0 || !moved.working(), "{:?}", moved.notes);
+        assert!(!sim.rover_shift().unwrap().hold);
         let loaded = (sim.s.rover_loaded, sim.s.rover_meal);
         sim.rover_shift_end();
         let s = sim.rover_shift().unwrap();

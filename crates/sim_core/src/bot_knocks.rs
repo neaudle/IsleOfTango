@@ -56,8 +56,8 @@ fn first(name: &str) -> &str {
 }
 
 impl Sim {
-    fn rover_depot(&self) -> Option<Id> {
-        self.salt_stops().first().map(|s| s.depot)
+    pub(super) fn rover_depot(&self) -> Option<Id> {
+        self.s.data.rooms.iter().position(|room| room.key == crate::supply::DEPOT)
     }
 
     /// Someone working at the depot who could take a mallet to the bot.

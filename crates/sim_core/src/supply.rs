@@ -54,7 +54,7 @@ pub use stack::StoreStack;
 /// is the on-island depot and the only one asked: nothing here is ordered from
 /// across the water.
 pub(super) const ISLAND_STORE: &str = "kitt-store";
-const DEPOT: &str = "bay-ferry";
+pub(super) const DEPOT: &str = "bay-ferry";
 /// The working station this slice keeps supplied.
 const STATION: &str = "light";
 /// The room at the station the part is asked for, and the shelf spare gear is

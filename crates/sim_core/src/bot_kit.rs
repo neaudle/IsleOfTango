@@ -39,7 +39,7 @@ pub enum Fit {
     /// A lamp that knows the depot: left alone it goes home to the lead
     /// before the cell is flat. The lamp never goes out.
     Homing,
-    /// A lidded hot box: left alone it carries plates as well as salt.
+    /// A lidded hot box: left alone it carries plates.
     /// It sits high.
     HotBox,
     /// Found, never sold (`bot_finds.rs`): the air bottle off an aircraft
@@ -107,7 +107,7 @@ impl Fit {
                 "The lamp never goes out: a fifth less range",
             ),
             Fit::HotBox => (
-                "Left working alone, it carries hot plates as well as salt",
+                "Left working alone, it carries hot plates",
                 "It sits high: worse on a slope",
             ),
             Fit::Bottle => (

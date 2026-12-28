@@ -52,7 +52,7 @@ pub fn status(feed: &Feed) -> Option<(String, bool)> {
     let Some(trip) = &s.trip else {
         return Some(if kit.plugged {
             (format!("Charging itself · {}%", kit.charge * 100 / kit.cell()), false)
-        } else if s.hold {
+        } else if s.hold || feed.view.rover_loaded || (!kit.has(Fit::HotBox) && feed.view.rover_meal.is_none()) {
             (format!("Waiting at {}", place(s.room)), false)
         } else {
             ("Working alone · looking for a job".into(), false)
@@ -75,12 +75,10 @@ pub fn status(feed: &Feed) -> Option<(String, bool)> {
         return Some((format!("{how} · {tail}"), true));
     }
     let text = match trip.errand {
-        BotErrand::Load { station } => format!("Fetching salt for {}", place(station)),
-        BotErrand::Stock { station } => format!("Taking salt to {}", place(station)),
         BotErrand::Fetch { .. } => format!("Fetching a plate from {}", place(trip.to)),
         BotErrand::Deliver { to } => format!("Taking a plate to {}", name(to)),
         BotErrand::Home => "Going home to charge".into(),
-        BotErrand::Go => format!("Going to {}", place(trip.to)),
+        BotErrand::Load { .. } | BotErrand::Stock { .. } | BotErrand::Go => format!("Going to {}", place(trip.to)),
     };
     Some((text, false))
 }
@@ -255,7 +253,6 @@ impl Rover {
                     let tips = kit.earned.saturating_sub(s.earned);
                     let metres = kit.odometer.saturating_sub(s.odometer);
                     let mut sum = vec![
-                        format!("{} {}", s.bags, if s.bags == 1 { "bag" } else { "bags" }),
                         format!("{} {}", s.plates, if s.plates == 1 { "plate" } else { "plates" }),
                         format!("{tips} in tips"),
                         format!("{metres} m"),
@@ -396,11 +393,10 @@ pub fn menu(ui: &mut egui::Ui, v: &mut crate::View, feed: &Feed, watch: &mut cra
             ui.label(egui::RichText::new("Click a building first to send it there.").size(12.).color(FADED));
         });
     } else if !v.rover.active && !f.salt_stops.is_empty() {
-        let fits = |fit: Fit| kit.has(fit);
-        let hint = if fits(Fit::Feelers) && fits(Fit::Homing) {
-            "It will keep itself going"
+        let hint = if kit.has(Fit::HotBox) {
+            "Deliver meals when the tray is free"
         } else {
-            "It works by itself, badly: it sticks, bumps people and runs flat. Parts at the depot cure that"
+            "Wait for directions. Fit a hot box to deliver meals"
         };
         if ui.key("Leave it working").on_hover_text(hint).clicked() {
             if !v.rover.exists() {
@@ -466,10 +462,11 @@ fn left_working_the_bot_is_drawn_where_the_island_has_it_and_comes_back_to_hand(
     r.alone_step(&feed, 0.05);
     assert!(r.pos.distance(home) < 0.5, "it starts where it was left");
     assert!(r.alone_label(&feed).is_some_and(|(_, text, _)| text.starts_with("Your bot")));
-    // Let the island run until it has gone somewhere.
+    let station = feed.view.salt_stops[0].station;
+    feed.input.send(Cmd::RoverSend(Some(station))).unwrap();
     feed.input.send(Cmd::Rate(60)).unwrap();
     wait(&mut feed, &|f| {
-        f.view.rover_shift.as_ref().is_some_and(|s| s.bags > 0 || !s.working() || s.snags > 0)
+        f.view.rover_shift.as_ref().is_some_and(|s| s.room == station && s.trip.is_none())
     });
     feed.input.send(Cmd::Rate(0)).unwrap();
     let mut far: f32 = 0.;

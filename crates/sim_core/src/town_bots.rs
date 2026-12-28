@@ -110,9 +110,7 @@ pub enum BotErrand {
     Fetch { pot: u32 },
     Deliver { to: Id },
     Home,
-    /// The driver's own bot, working alone (`bot_shift.rs`): to the depot
-    /// for a bag meant for a shop, to the shop with it, or wherever it was
-    /// sent.
+    /// Legacy salt trips can still be in flight in a saved world.
     Load { station: Id },
     Stock { station: Id },
     Go,
