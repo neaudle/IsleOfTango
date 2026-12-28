@@ -257,7 +257,7 @@ pub fn controls(v: &mut View, feed: &Feed, keys: &ButtonInput<KeyCode>) -> bool 
         if keys.just_pressed(Escape) || keys.just_pressed(F5) {
             close(v, feed);
         } else if keys.just_pressed(F9) && v.saves.quick_load.is_some() {
-            load_quick(v);
+            load_quick(v, feed);
         }
         return true;
     }
@@ -313,12 +313,22 @@ fn describe(file: &mut File) -> Outcome<String> {
     Ok(format!("{}  ·  seed {seed}", crate::panel::calendar(t)))
 }
 
-// Only a snapshot published by this running world can reuse its scene.
-// Seed alone doesn't identify the roster, terrain or content revision.
-fn load(v: &mut View, n: usize, mut file: File) -> Outcome<()> {
+// Across launches we have no publication record. Compare the full scene
+// inputs, including the roster and surveyed sites. A seed alone cannot tell
+// us if the island was built from the same content. Derived indexes are
+// rebuilt on restore and are deliberately absent from both serializations.
+fn same_scene(feed: &Feed, sim: &Sim) -> Outcome<bool> {
+    let state = sim.state();
+    Ok(feed.seed == state.seed
+        && serde_json::to_vec(&*feed.data).map_err(err)?
+            == serde_json::to_vec(&state.data).map_err(err)?)
+}
+
+fn load(v: &mut View, feed: &Feed, n: usize, mut file: File) -> Outcome<()> {
     file.rewind().map_err(err)?;
     let (digest, island) = checked(&mut file)?;
-    if Some(digest) == v.saves.published[n] {
+    if Some(digest) == v.saves.published[n] || same_scene(feed, &island.0)? {
+        v.saves.published[n] = Some(digest);
         v.saves.ready = Some(Box::new(island));
     } else {
         drop(island);
@@ -329,9 +339,9 @@ fn load(v: &mut View, n: usize, mut file: File) -> Outcome<()> {
     Ok(())
 }
 
-fn load_quick(v: &mut View) {
+fn load_quick(v: &mut View, feed: &Feed) {
     if let Some(file) = v.saves.quick_load.take()
-        && let Err(e) = load(v, QUICK, file)
+        && let Err(e) = load(v, feed, QUICK, file)
     {
         v.saves.message = format!("Could not load. {e}");
     }
@@ -443,7 +453,7 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                 ui.label(&v.saves.message);
                 ui.colored_label(crate::theme::LAMP, "Unsaved changes will be lost.");
                 ui.horizontal(|ui| {
-                    if ui.button("Load island   (F9)").clicked() { load_quick(v); }
+                    if ui.button("Load island   (F9)").clicked() { load_quick(v, feed); }
                     if ui.button("Cancel   (Esc)").clicked() { close(v, feed); }
                 });
             });
@@ -488,7 +498,7 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
                             store(feed, v, n, filled)
                         } else {
                             folder().and_then(|root| File::open(slot(&root, n)).map_err(err))
-                                .and_then(|file| load(v, n, file))
+                                .and_then(|file| load(v, feed, n, file))
                         };
                         match result {
                             Ok(()) if writing => {
@@ -515,7 +525,8 @@ pub fn show(ctx: &egui::Context, v: &mut View, feed: &Feed) {
 #[test]
 fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     use egui::{Event, PointerButton, Shape};
-    let feed = Feed::at(42, 740);
+    let launch = |minute| Feed::from_sim(42, Sim::new(42, sim_core::EVERYONE), minute);
+    let feed = launch(740);
     let mut v = View::default();
     v.saves.enabled = true;
     open(&mut v, &feed);
@@ -563,11 +574,19 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     assert_eq!(first, fs::read(slot(&root, 0)).unwrap());
     assert_eq!(read(File::open(slot(&root, BEFORE)).unwrap()).unwrap().0.state().clock.now, 740);
 
-    // A save from another session must still take the full rebuild path.
+    // An independent launch can reuse the scene unless content differs.
     let mut other = View::default();
-    assert_eq!(load(&mut other, 0, File::open(slot(&root, 0)).unwrap()).unwrap_err(), "Would reopen game");
+    let mut reopened = launch(741);
+    let original = reopened.data.clone();
+    std::sync::Arc::make_mut(&mut reopened.data).people[0].name.clear();
+    let load_first = |v: &mut View, feed: &Feed| load(v, feed, 0, File::open(slot(&root, 0)).unwrap());
+    assert_eq!(load_first(&mut other, &reopened).unwrap_err(), "Would reopen game");
     assert!(other.saves.ready.is_none());
-    drop(other);
+    reopened.data = original;
+    load_first(&mut other, &reopened).unwrap();
+    assert!(install_quick(&mut other, &mut reopened));
+    assert_eq!(reopened.view.minute, 740);
+    assert_eq!(other.yaw, 0.35);
 
     open(&mut v, &feed);
     click(&mut v, "Load");
@@ -577,7 +596,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     assert!(install_quick(&mut v, &mut feed));
     assert!(!v.saves.open);
     assert_eq!(v.yaw, 0.35);
-    load(&mut v, BEFORE, File::open(slot(&root, BEFORE)).unwrap()).unwrap();
+    load(&mut v, &feed, BEFORE, File::open(slot(&root, BEFORE)).unwrap()).unwrap();
     assert!(install_quick(&mut v, &mut feed));
     assert_eq!(feed.view.minute, 740);
     assert_eq!(v.yaw, 0.85);
@@ -629,7 +648,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     let quick = slot(&root, QUICK);
     fs::remove_file(&quick).unwrap();
     fs::write(&quick, &first[..32]).unwrap();
-    load(&mut v, QUICK, pending).unwrap();
+    load(&mut v, &feed, QUICK, pending).unwrap();
     let (island, place) = *v.saves.ready.take().unwrap();
     assert_eq!(island.state().clock.now, 740);
     place.install(&mut v, &feed);
@@ -666,9 +685,12 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
     };
     app.world_mut().resource_mut::<View>().yaw = 0.75;
     tap(&mut app, F6);
+    // Leaving play finishes the write. Return through the other session,
+    // which has never seen this quick save.
+    app.insert_resource(other).insert_resource(reopened);
     let roads = app.world().resource::<Feed>().roads.clone();
     let ground = app.world().resource::<Feed>().ground.clone();
-    for _ in 0..2 {
+    for attempt in 0..2 {
         app.world_mut().resource_mut::<View>().yaw = 0.;
         app.world().resource::<Feed>().input.send(Cmd::RunUntil(743)).unwrap();
         let start = std::time::Instant::now();
@@ -678,7 +700,7 @@ fn slots_accept_clicks_and_keep_manual_saves_separate_from_skips() {
             app.world_mut().resource_mut::<Feed>().refresh();
         }
         tap(&mut app, F9);
-        assert!(app.world().resource::<View>().saves.published[QUICK].is_some());
+        assert_eq!(app.world().resource::<View>().saves.published[QUICK].is_some(), attempt > 0);
         let start = std::time::Instant::now();
         tap(&mut app, F9);
         eprintln!("F9 confirmation to installed world {:?}", start.elapsed());
