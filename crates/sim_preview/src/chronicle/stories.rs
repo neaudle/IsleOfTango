@@ -1,13 +1,5 @@
-//! The Chronicle's Stories and a resident's own days, read on the simulation
-//! thread from recorded events.
-//!
-//! [`TaleCache`] reads every new event once, as the island runs, so a story
-//! or a day survives the kernel's event ring moving on. It publishes a shared
-//! [`Tales`] at most once per simulated hour while the island runs (always
-//! when paused, or when the observer asks for another resident's days), so a
-//! rendered frame never re-tells anything.
+//! The Chronicle's stories and social history, read on the simulation thread.
 use super::social;
-use sim_core::narrative::{Day, Lives};
 use sim_core::stories::{Stories, Told};
 use sim_core::{Id, Minute, Sim};
 use std::sync::Arc;
@@ -16,27 +8,12 @@ use std::sync::Arc;
 pub const ISLAND_LIMIT: usize = 80;
 pub const EVERY_LIMIT: usize = 600;
 
-/// One resident's kept days, oldest first.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Life {
-    pub who: Id,
-    pub days: Vec<Day>,
-}
-impl Life {
-    pub fn day(&self, index: u64) -> Option<&Day> {
-        self.days.iter().find(|d| d.index == index)
-    }
-}
-
-/// The Chronicle’s Stories, resident days and People snapshot.
 #[derive(Clone, Debug, Default)]
 pub struct Tales {
     /// The fullest story of each kind in each week, oldest first.
     pub island: Vec<Told>,
     /// Every story told, oldest first, so a resident's own can be found.
     pub every: Vec<Told>,
-    /// The resident whose days were asked for.
-    pub life: Option<Life>,
     /// The minute reading began: nothing earlier was told.
     pub began: Option<Minute>,
     /// Events the kernel wrote and dropped before they could be read.
@@ -89,16 +66,13 @@ impl Tales {
     }
 }
 
-/// Folds every event into the stories and residents' days, and rebuilds the
-/// published [`Tales`] only when something can have changed.
 pub(crate) struct TaleCache {
     stories: Stories,
     social: Arc<social::Record>,
     seen: u64,
-    lives: Lives,
-    /// Whose days to publish.
-    pub(crate) life_of: Option<Id>,
-    key: Option<(u64, u64, Option<Id>)>,
+    began: Option<Minute>,
+    missed: u64,
+    key: Option<(u64, u64)>,
     at: Option<std::time::Instant>,
     tales: Arc<Tales>,
 }
@@ -111,31 +85,27 @@ impl TaleCache {
             stories: Stories::default(),
             social: Arc::default(),
             seen: sim.state().stats.events - sim.state().events.len() as u64,
-            lives: Lives::new(sim),
-            life_of: None,
+            began: None,
+            missed: 0,
             key: None,
             at: None,
             tales: Arc::default(),
         };
-        c.absorb_stories(sim);
+        c.absorb(sim);
         c
     }
 
-    fn absorb_stories(&mut self, sim: &Sim) {
+    pub(crate) fn absorb(&mut self, sim: &Sim) {
         let st = sim.state();
         let fresh = st.stats.events.saturating_sub(self.seen);
         let held = (st.events.len() as u64).min(fresh) as usize;
+        self.missed += fresh - held as u64;
         self.seen = st.stats.events;
         for e in st.events.iter().skip(st.events.len() - held) {
+            self.began.get_or_insert(e.time);
             self.stories.observe(e);
             social::Record::observe(&mut self.social, e);
         }
-    }
-
-    /// Read every event written since the last call. Call after each advance.
-    pub(crate) fn absorb(&mut self, sim: &Sim) {
-        self.absorb_stories(sim);
-        self.lives.absorb(sim);
     }
 
     pub(crate) fn get(&mut self, sim: &Sim, running: bool) -> Arc<Tales> {
@@ -143,10 +113,8 @@ impl TaleCache {
         let key = (
             sim.state().clock.now / 60,
             if running { 0 } else { sim.state().stats.events },
-            self.life_of,
         );
-        let asked = self.key.map(|k| k.2) != Some(self.life_of);
-        let due = !running || asked || self.at.is_none_or(|t| t.elapsed() >= Self::PACE);
+        let due = !running || self.at.is_none_or(|t| t.elapsed() >= Self::PACE);
         if self.key != Some(key) && due {
             self.tales = Arc::new(self.read(sim));
             self.key = Some(key);
@@ -159,12 +127,8 @@ impl TaleCache {
         Tales {
             island: self.stories.told(sim, None, ISLAND_LIMIT),
             every: self.stories.told(sim, Some(""), EVERY_LIMIT),
-            life: self.life_of.map(|who| Life {
-                who,
-                days: self.lives.account(sim, who),
-            }),
-            began: self.lives.began,
-            missed: self.lives.missed,
+            began: self.began,
+            missed: self.missed,
             social: self.social.clone(),
             people: social::People::read(sim),
         }

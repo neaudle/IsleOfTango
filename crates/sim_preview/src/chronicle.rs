@@ -166,8 +166,7 @@ pub enum Page {
         category: &'static str,
         opening: u64,
     },
-    /// One resident's own days, stretch by stretch: a chosen day, or the
-    /// latest kept.
+    /// Stories and moments involving one resident on a chosen day or the latest kept.
     Life {
         who: Id,
         day: Option<u64>,

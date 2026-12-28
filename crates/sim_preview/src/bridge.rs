@@ -152,8 +152,6 @@ pub enum Cmd {
     Seek(sim_core::pursuits::Pursuit),
     Promise(Promise),
     Select(Id),
-    /// Publish this resident's own days in `Frame::tales`.
-    Life(Id),
 }
 /// The search for someone at a pursuit, while the island runs to find one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -741,7 +739,7 @@ pub struct Frame {
     /// The island chronicle, grouped by season, week and day. Shared, and
     /// rebuilt on the sim thread only when the history moves (see `BookCache`).
     pub chronicle: Arc<crate::chronicle::Book>,
-    /// The island's stories and the asked-for resident's days, folded from
+    /// The island's stories, folded from
     /// every event as it is written (see `TaleCache`).
     pub tales: Arc<crate::chronicle::stories::Tales>,
     pub stock: Vec<usize>,
@@ -2395,7 +2393,6 @@ impl Feed {
                                     }
                                 }
                                 Cmd::Select(i) => selected = i,
-                                Cmd::Life(i) => tales.life_of = Some(i),
                             }
                         }
                         Err(mpsc::TryRecvError::Disconnected) => return,

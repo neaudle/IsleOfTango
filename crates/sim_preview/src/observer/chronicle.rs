@@ -1,5 +1,5 @@
 //! The Chronicle: the island's finished stories first, then its days, a
-//! resident's diary and single moments. It reads the shared [`Book`] from the
+//! resident's history and single moments. It reads the shared [`Book`] from the
 //! frame and formats only the page on screen.
 mod people;
 
@@ -8,12 +8,8 @@ use super::browse::{Pages, Trail};
 use crate::chronicle::search::{self as find, Found, Query, Record};
 use crate::chronicle::stories::Tales;
 use crate::chronicle::{self as book, Book, Entry, Page};
-use crate::{
-    View,
-    bridge::{Cmd, Feed},
-};
+use crate::{View, bridge::Feed};
 use bevy_egui::egui::{self, Color32, RichText};
-use sim_core::narrative::{Beat, hm};
 use sim_core::stories::Told;
 use sim_core::{Content, Id};
 
@@ -38,8 +34,6 @@ pub(crate) struct Chronicle {
     pub(super) search: Finder,
     /// The page drawn last frame, to notice a return to the search.
     shown: Option<Page>,
-    /// The resident whose days were last asked of the simulation.
-    asked: Option<Id>,
     programme: Programme,
     highlights: bool,
     resident: Option<Id>,
@@ -72,12 +66,12 @@ enum Go {
     Screen(Box<Told>),
 }
 
-/// Keep the diary tied to the day on the page, even as the live scene changes.
+/// Keep the history tied to the day on the page, even as the live scene changes.
 fn resident_row(
     ui: &mut egui::Ui,
     feed: &Feed,
     who: Id,
-    diary_day: Option<u64>,
+    history_day: Option<u64>,
     go: &mut Option<Go>,
 ) {
     use crate::icons::{self, Icon};
@@ -96,9 +90,9 @@ fn resident_row(
                 *go = Some(Go::Resident(who));
             }
         }
-        if let Some(day) = diary_day {
+        if let Some(day) = history_day {
             if ui.link(&p.name)
-                .on_hover_text(format!("{}’s diary · Day {}", p.name, book::day_number(day)))
+                .on_hover_text(format!("{}’s history · Day {}", p.name, book::day_number(day)))
                 .clicked()
             {
                 *go = Some(Go::Page(Page::Life { who, day: Some(day) }));
@@ -179,15 +173,6 @@ impl Chronicle {
         self.programme.refresh(feed);
         let available = !v.rover.active && v.embodiment.is_none();
         let empty = Filmed::new();
-        // A resident's days are folded on the simulation thread; ask for
-        // the one on screen once.
-        if let Page::Life { who, .. } = self.trail.current()
-            && f.tales.life.as_ref().map(|l| l.who) != Some(who)
-            && self.asked != Some(who)
-            && feed.input.try_send(Cmd::Life(who)).is_ok()
-        {
-            self.asked = Some(who);
-        }
         if self.trail.can_go_back() {
             self.trail.bar(ui, title);
         }
@@ -1041,95 +1026,7 @@ fn stories(ui: &mut egui::Ui, d: &Content, t: &Tales, who: Option<Id>, filmed: &
     go
 }
 
-/// One stretch of a day: when, what was chosen (and how many times running),
-/// the recorded reason, the walk and what happened during it.
-fn stretch(ui: &mut egui::Ui, d: &Content, b: &Beat, me: Id, day: u64, go: &mut Option<Go>) {
-    ui.horizontal_wrapped(|ui| {
-        ui.weak(hm(b.time));
-        let text = RichText::new(b.title()).color(if b.troubled() {
-            TROUBLE
-        } else {
-            crate::theme::PARCHMENT
-        });
-        match b.event {
-            Some(id) => {
-                if ui
-                    .link(text)
-                    .on_hover_text("The choice as recorded: what led to it and what came of it")
-                    .clicked()
-                {
-                    *go = Some(Go::Page(Page::Event(id)));
-                }
-            }
-            None => {
-                ui.label(text);
-            }
-        }
-        if let Some(room) = b.place.filter(|r| *r < d.rooms.len())
-            && ui
-                .small_button("Go there")
-                .on_hover_text(format!("Visit {} now", room_name(d, room)))
-                .clicked()
-        {
-            *go = Some(Go::Place(room));
-        }
-        if let Some(o) = b.peer.filter(|o| *o != me)
-            && let Some(p) = d.people.get(o)
-            && ui
-                .small_button(&p.name)
-                .on_hover_text("Their side of the day")
-                .clicked()
-        {
-            *go = Some(Go::Page(Page::Life {
-                who: o,
-                day: Some(day),
-            }));
-        }
-    });
-    ui.indent(("stretch", b.time), |ui| {
-        if !b.why.is_empty() {
-            ui.label(
-                RichText::new(&b.why)
-                    .italics()
-                    .color(crate::theme::FADED),
-            );
-        }
-        if let Some(walk) = b.walk() {
-            ui.weak(format!("{walk}, there by {}", hm(b.arrived)));
-        }
-        for n in &b.notes {
-            ui.horizontal_wrapped(|ui| {
-                let text = RichText::new(n.line()).color(if n.bad {
-                    TROUBLE
-                } else {
-                    crate::theme::FADED
-                });
-                if ui
-                    .link(text)
-                    .on_hover_text("This event: what led to it and what came of it")
-                    .clicked()
-                {
-                    *go = Some(Go::Page(Page::Event(n.event)));
-                }
-                if let Some(o) = n.other.filter(|o| *o != me)
-                    && let Some(p) = d.people.get(o)
-                    && ui
-                        .small_button(&p.name)
-                        .on_hover_text("Their side of the day")
-                        .clicked()
-                {
-                    *go = Some(Go::Page(Page::Life {
-                        who: o,
-                        day: Some(day),
-                    }));
-                }
-            });
-        }
-    });
-}
-
-/// One resident's own days: a chooser of the days kept, the shape and counts
-/// of the chosen day, its stretches, and the stories and moments of that day.
+/// Keep the day links on stories and events tied to their original date.
 fn life(
     ui: &mut egui::Ui,
     d: &Content,
@@ -1145,9 +1042,10 @@ fn life(
         return None;
     };
     let t: &Tales = &feed.view.tales;
+    let stories = t.of_person(who);
     resident_row(ui, feed, who, None, &mut go);
     ui.horizontal_wrapped(|ui| {
-        let n = t.of_person(who).len();
+        let n = stories.len();
         if ui
             .add_enabled(n > 0, crate::console::Key::new(format!("Stories ({n})")))
             .on_hover_text("The longer stories they are part of")
@@ -1156,89 +1054,49 @@ fn life(
             go = Some(Go::Page(Page::Stories(Some(who))));
         }
     });
-    let Some(life) = t.life.as_ref().filter(|l| l.who == who) else {
-        ui.weak(format!("Reading {}'s days…", p.name));
+    let moments = b.of_person(who);
+    let days: std::collections::BTreeSet<_> = stories.iter()
+        .map(|x| x.day)
+        .chain(moments.iter().map(|e| e.time / book::DAY))
+        .collect();
+    let Some(&latest) = days.last() else {
+        ui.weak(format!("No stories or moments kept for {} yet.", p.name));
         return go;
     };
-    let Some(latest) = life.days.last() else {
-        ui.label(format!(
-            "Nothing {} did has been recorded since the island began to be read.",
-            p.name
-        ));
-        if let Some(t0) = t.began {
-            ui.weak(format!("Reading began {}.", book::clock(t0)));
-        }
-        return go;
-    };
-    let shown = day.and_then(|n| life.day(n)).unwrap_or(latest);
+    let shown = day.filter(|n| days.contains(n)).unwrap_or(latest);
     let today = feed.view.minute / book::DAY;
     ui.horizontal_wrapped(|ui| {
         ui.weak("Days kept:");
-        for x in &life.days {
-            let label = if x.index == today {
-                format!("Today, day {}", book::day_number(x.index))
+        for x in days {
+            let label = if x == today {
+                format!("Today, day {}", book::day_number(x))
             } else {
-                format!("Day {}", book::day_number(x.index))
+                format!("Day {}", book::day_number(x))
             };
-            if ui.latch(x.index == shown.index, label).clicked() {
+            if ui.latch(x == shown, label).clicked() {
                 go = Some(Go::Page(Page::Life {
                     who,
-                    day: Some(x.index),
+                    day: Some(x),
                 }));
             }
         }
     });
-    if day.is_some_and(|n| n != shown.index) {
+    if day.is_some_and(|n| n != shown) {
         ui.weak("That day is not among the days kept; showing the latest.");
     }
-    if let Some(note) = t.coverage(shown.index) {
+    if let Some(note) = t.coverage(shown) {
         ui.label(RichText::new(note).italics().color(crate::theme::FADED));
     }
-    if let Some(hours) = shown.hours() {
-        ui.label(hours);
-    }
-    ui.label(shown.summary(&[]));
-    ui.horizontal_wrapped(|ui| {
-        ui.weak("Met:");
-        if shown.met.is_empty() {
-            ui.weak("nobody");
-        }
-        for &o in &shown.met {
-            if let Some(q) = d.people.get(o)
-                && ui
-                    .link(&q.name)
-                    .on_hover_text("Their side of the day")
-                    .clicked()
-            {
-                go = Some(Go::Page(Page::Life {
-                    who: o,
-                    day: Some(shown.index),
-                }));
-            }
-        }
-    });
-    ui.separator();
-    for beat in &shown.beats {
-        stretch(ui, d, beat, who, shown.index, &mut go);
-    }
-    let came: Vec<&Told> = t
-        .of_person(who)
-        .into_iter()
-        .filter(|x| x.day == shown.index)
-        .collect();
-    if !came.is_empty() {
+    let mut came = stories.into_iter().filter(|x| x.day == shown).peekable();
+    if came.peek().is_some() {
         ui.add_space(6.);
         ui.strong("Stories that came to a head this day");
         for x in came {
             story_link(ui, x, filmed, &mut go);
         }
     }
-    let moments: Vec<&Entry> = b
-        .of_person(who)
-        .into_iter()
-        .filter(|e| e.time / book::DAY == shown.index)
-        .collect();
-    if !moments.is_empty() {
+    let mut moments = moments.into_iter().filter(|e| e.time / book::DAY == shown).peekable();
+    if moments.peek().is_some() {
         ui.add_space(6.);
         ui.strong("Remembered from this day");
         for e in moments {

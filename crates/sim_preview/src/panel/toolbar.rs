@@ -128,7 +128,7 @@ fn travel_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut obs
 
 /// The things to do and read: one click each, never inside a menu.
 fn story_controls(ui: &mut egui::Ui, v: &mut View, feed: &Feed, watch: &mut observer::Watch) {
-    if icons::rail(ui, Icon::Book, "Chronicle", "Finished stories, diaries and island history", watch.chronicle.open).clicked() {
+    if icons::rail(ui, Icon::Book, "Chronicle", "Finished stories and island history", watch.chronicle.open).clicked() {
         watch.chronicle.open = !watch.chronicle.open;
         v.quiet_ui = false;
     }

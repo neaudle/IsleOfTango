@@ -466,7 +466,7 @@ pub(crate) fn films<'a>(
 }
 
 /// Also return the playable event IDs, including those from alternate
-/// accounts of the same footage in a resident's diary.
+/// accounts of the same footage in a resident's history.
 pub(crate) fn programme<'a>(
     tales: &'a crate::chronicle::stories::Tales, feed: &Feed, who: Option<usize>,
 ) -> (Vec<&'a Told>, std::collections::BTreeSet<u64>) {
