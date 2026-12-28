@@ -125,20 +125,46 @@ pub(crate) fn crosses(
     ((0. ..=1.).contains(&t) && (0. ..=1.).contains(&u)).then(|| (a.0 + r.0 * t, a.1 + r.1 * t))
 }
 
-/// Where the way `a` to `b` meets the water running from `p` to `q` along its
+const STEPS: usize = 24;
+type Point = (f64, f64);
+type Course = [Point; STEPS + 1];
+
+fn course(d: &geography::Drainage, p: Point, q: Point) -> Course {
+    std::array::from_fn(|k| d.course(p, q, k as f64 / STEPS as f64))
+}
+
+// Bound the same polyline we intersect. A bend can leave the rectangle
+// between its drainage nodes, and touching a segment endpoint counts.
+struct Bounds {
+    min: Point,
+    max: Point,
+}
+
+impl Bounds {
+    fn around(points: &[Point]) -> Self {
+        let mut min = points[0];
+        let mut max = min;
+        for &(x, y) in &points[1..] {
+            min = (min.0.min(x), min.1.min(y));
+            max = (max.0.max(x), max.1.max(y));
+        }
+        Self { min, max }
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
+        self.min.0 <= other.max.0
+            && self.max.0 >= other.min.0
+            && self.min.1 <= other.max.1
+            && self.max.1 >= other.min.1
+    }
+}
+
+/// Where the way `a` to `b` meets the water along its
 /// winding course, the direction the water runs there and how far down the
 /// channel that is, from 0 to 1.
-fn meets(
-    d: &geography::Drainage,
-    a: (f64, f64),
-    b: (f64, f64),
-    p: (f64, f64),
-    q: (f64, f64),
-) -> Option<((f64, f64), (f64, f64), f64)> {
-    const STEPS: usize = 24;
-    let at = |k: usize| d.course(p, q, k as f64 / STEPS as f64);
+fn meets(a: Point, b: Point, stream: &Course) -> Option<(Point, Point, f64)> {
     (0..STEPS).find_map(|k| {
-        let (u, v) = (at(k), at(k + 1));
+        let (u, v) = (stream[k], stream[k + 1]);
         let down = (k as f64 + 0.5) / STEPS as f64;
         crosses(a, b, u, v).map(|hit| (hit, unit(v.0 - u.0, v.1 - u.1), down))
     })
@@ -151,6 +177,10 @@ fn survey(sim: &Sim) -> Vec<StreamSite> {
         .drainage
         .channels()
         .filter(|&(_, _, n)| n >= STREAM_CELLS)
+        .map(|(p, q, n)| {
+            let path = course(&sim.drainage, p, q);
+            (Bounds::around(&path), n, path)
+        })
         .collect();
     // Only a section some room's approach uses is a crossing anyone walks.
     let mut used = vec![false; d.streets().len()];
@@ -171,9 +201,11 @@ fn survey(sim: &Sim) -> Vec<StreamSite> {
             continue;
         }
         let (a, b) = ((street.a[0], street.a[1]), (street.b[0], street.b[1]));
+        let section = Bounds::around(&[a, b]);
         let best = streams
             .iter()
-            .filter_map(|&(p, q, n)| meets(&sim.drainage, a, b, p, q).map(|(at, ..)| (n, at)))
+            .filter(|(bounds, ..)| section.overlaps(bounds))
+            .filter_map(|(_, n, path)| meets(a, b, path).map(|(at, ..)| (*n, at)))
             .max_by_key(|&(n, _)| n);
         if let Some((cells, at)) = best {
             sites.push(StreamSite {
@@ -211,7 +243,7 @@ fn plan(sim: &Sim) -> Vec<BuiltCrossing> {
             .channels()
             .filter(|&(_, _, n)| n == site.cells)
             .find_map(|(p, q, _)| {
-                meets(&sim.drainage, a, b, p, q)
+                meets(a, b, &course(&sim.drainage, p, q))
                     .filter(|(at, ..)| (at.0 - site.at.0).hypot(at.1 - site.at.1) < 0.5)
                     .map(|(_, flow, down)| (p, q, flow, down))
             })
@@ -293,6 +325,19 @@ impl Sim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_road_ending_at_the_tip_of_a_bend_still_meets_the_stream() {
+        let path = std::array::from_fn(|k| {
+            let x = k as f64 - 12.;
+            (x, 12. - x.abs())
+        });
+        let road = [(0., 18.), (0., 12.)];
+        let stream = Bounds::around(&path);
+        assert!(stream.overlaps(&Bounds::around(&road)));
+        assert_eq!(meets(road[0], road[1], &path).unwrap().0, road[1]);
+        assert!(!stream.overlaps(&Bounds::around(&[(0., 18.), (0., 12.1)])));
+    }
 
     #[test]
     fn every_crossing_is_built_where_the_winding_water_meets_the_way() {
