@@ -189,3 +189,16 @@ fn retired_deeds_leave_the_rest_of_the_story_intact() {
     assert!(game.load(&save.to_string()).is_err());
     assert_eq!(game.save(), before);
 }
+
+#[test]
+fn returning_to_the_jetty_rebuilds_sections_even_if_they_were_absent() {
+    let mut game = loaded(&island(), V5);
+    let evening = game.save();
+    assert!(game.bot.is_some() && game.flock.is_some());
+
+    game.bot = None;
+    game.flock = None;
+    game.ledger.entries.clear();
+    game.load(V5).unwrap();
+    assert_eq!(game.save(), evening);
+}

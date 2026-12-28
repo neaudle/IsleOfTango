@@ -35,7 +35,7 @@ macro_rules! sections {
     ($($name:ident $file:literal,)*) => {
         $(
             #[path = $file]
-            mod $name;
+            pub(super) mod $name;
         )*
 
         #[derive(Serialize, Deserialize)]
@@ -48,13 +48,13 @@ macro_rules! sections {
         impl Sections {
             fn save(game: &Game) -> Self {
                 Self {
-                    $($name: $name::save(game),)*
+                    $($name: $name::save(&game.$name),)*
                     unrecognized: game.unrecognized_sections.clone(),
                 }
             }
 
             fn load(self, game: &mut Game, now: &Remap) {
-                $( $name::load(game, self.$name, now); )*
+                $(game.$name = $name::load(&game.world, game.clock, self.$name, now);)*
                 game.unrecognized_sections = self.unrecognized;
             }
         }

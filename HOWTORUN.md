@@ -396,14 +396,20 @@ stand in name order, so that place moves when somebody arrives: write
 on the order of a list.
 
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
-the rover, places, cargo, residents and walls in dependency order. For an
-independent feature, add a file to `save/sections/` beside `flock.rs` and
-`ledger.rs` that defines `Saved`, `save` and `load`. That is all: the build
-finds every file in the folder, so there is no list to add it to. The file
-name is a permanent top-level JSON key. Choose one unused by earlier saves.
-Sections load after the island has matched up its lists, in name order, and
-must not depend on one another. Missing sections get `Saved::default()`.
-Restore from that starting point even when loading over a running game.
+the rover, places, cargo, residents and walls in dependency order. For an independent
+feature, add a file to `save/sections/` beside `flock.rs` and `ledger.rs`.
+The build uses its name for both a public field on `Game` and a permanent
+top-level JSON key. Choose a name unused by other fields or earlier saves.
+
+- `State` is the live field type. `new(world, clock)` builds it for a fresh
+  game. The clock is in island seconds. Empty proving grounds have no places.
+- `Saved` is the on-disk type. `save(&state)` returns it.
+- `load(world, clock, saved, remap)` returns a fresh State at the restored
+  time. Missing sections get `Saved::default()`. Account for older saves
+  here even when starting a new game would use different defaults.
+
+Sections load after the island has matched up its lists. Each receives
+only its own data and the shared world, time and index mapping.
 
 Things that happen work the same way. A file in `game/events/` is one
 feature's events: `wall.rs` holds `WallEvent`, the game raises it as

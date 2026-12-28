@@ -19,13 +19,10 @@ mod service;
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
 use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
-use crate::bot::Bot;
 use crate::cargo::{Item, ItemKind};
 use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::ferry::Ferry;
-use crate::flock::Flock;
 use crate::island;
-use crate::ledger::Ledger;
 use crate::people::{self, Chore, Errand, Resident, Spot, Stage};
 use crate::walls::Hole;
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
@@ -61,148 +58,152 @@ pub struct Tin {
     turns: Option<f64>,
 }
 
-pub struct Game {
-    unrecognized_sections: save::Unrecognized,
-    pub world: Arc<World>,
-    pub rover: Rover,
-    pub arm: Arm,
-    /// Every loose thing on the island.
-    pub items: Vec<Item>,
-    /// Everybody who lives here, and what each is waiting on.
-    pub people: Vec<Resident>,
-    pub errands: Vec<Errand>,
-    /// Island time in seconds since midnight of day 0.
-    pub clock: f64,
-    /// For each place, the island time it was first reached.
-    pub found: Vec<Option<f64>>,
-    /// Places a signpost or resident has named, whether or not the rover has been.
-    pub heard: Vec<bool>,
-    /// Where the rover last stood safely on its wheels: position, heading.
-    pub safe: (Vec2, f32),
-    pub charging: bool,
-    pub events: Vec<Event>,
-    /// The screen on the rover's nose.
-    pub face: Face,
-    /// The depot's own cooler, out on its round or standing in its bay.
-    pub bot: Option<Bot>,
-    pub tins: Vec<Tin>,
-    /// Where the ferry is on its timetable right now.
-    pub ferry: Ferry,
-    /// The sheep at Ramsfold.
-    pub flock: Option<Flock>,
-    /// What there is for anybody to carry about right now.
-    pub chores: Vec<Chore>,
-    /// The weather over the whole map, and the sky over the rover as of
-    /// the last second.
-    pub weather: Weather,
-    pub sky: Sky,
-    bot_sky: Sky,
-    /// Every board wall that has been gone through, mended or not.
-    pub holes: Vec<Hole>,
-    /// Where a wall has each keeper going right now, and whether it will
-    /// not wait for the weather or the hour.
-    pub tasks: Vec<Option<(Spot, bool)>>,
-    /// Who is sore at the rover over a hole, and where the hole is.
-    pub sore: Vec<Option<Vec3>>,
-    /// What has happened, written down as it happened.
-    pub ledger: Ledger,
-    /// What the rover's body shows of where it has been.
-    pub wear: Wear,
-    /// How the driver has the rover set up.
-    pub setup: Setup,
-    /// A strut or an axle is still creeping to where the spanner put it.
-    pub fitting: bool,
-    /// How it was set up when the spanners last came off the post.
-    bench_from: Option<Setup>,
-    /// Who has a keepsake to give the rover and has not given it yet.
-    owed: Vec<(usize, Keepsake)>,
-    was_over: bool,
-    /// Where each tin stands on each shelf, and where to stand to reach it:
-    /// depot then relay, by tin.
-    shelves: [Vec<(Vec3, Vec2)>; 2],
-    jetty_power: bool,
-    /// The rover was on the ferry's deck at the last step.
-    riding: bool,
-    carry: f32,
-    survey_timer: f32,
-    knock_quiet: f32,
-    /// Seconds the rover has been lying over.
-    over: f32,
+// Use the same file list for live fields and their saved counterparts.
+// Build each field before moving the world into Game. No section can
+// depend on another having already started.
+macro_rules! sections {
+    ($($name:ident $file:literal,)*) => {
+        pub struct Game {
+            $(pub $name: save::$name::State,)*
+            unrecognized_sections: save::Unrecognized,
+            pub world: Arc<World>,
+            pub rover: Rover,
+            pub arm: Arm,
+            /// Every loose thing on the island.
+            pub items: Vec<Item>,
+            /// Everybody who lives here, and what each is waiting on.
+            pub people: Vec<Resident>,
+            pub errands: Vec<Errand>,
+            /// Island time in seconds since midnight of day 0.
+            pub clock: f64,
+            /// For each place, the island time it was first reached.
+            pub found: Vec<Option<f64>>,
+            /// Places a signpost or resident has named, whether or not the rover has been.
+            pub heard: Vec<bool>,
+            /// Where the rover last stood safely on its wheels: position, heading.
+            pub safe: (Vec2, f32),
+            pub charging: bool,
+            pub events: Vec<Event>,
+            /// The screen on the rover's nose.
+            pub face: Face,
+            pub tins: Vec<Tin>,
+            /// Where the ferry is on its timetable right now.
+            pub ferry: Ferry,
+            /// What there is for anybody to carry about right now.
+            pub chores: Vec<Chore>,
+            /// The weather over the whole map, and the sky over the rover as of
+            /// the last second.
+            pub weather: Weather,
+            pub sky: Sky,
+            bot_sky: Sky,
+            /// Every board wall that has been gone through, mended or not.
+            pub holes: Vec<Hole>,
+            /// Where a wall has each keeper going right now, and whether it will
+            /// not wait for the weather or the hour.
+            pub tasks: Vec<Option<(Spot, bool)>>,
+            /// Who is sore at the rover over a hole, and where the hole is.
+            pub sore: Vec<Option<Vec3>>,
+            /// What the rover's body shows of where it has been.
+            pub wear: Wear,
+            /// How the driver has the rover set up.
+            pub setup: Setup,
+            /// A strut or an axle is still creeping to where the spanner put it.
+            pub fitting: bool,
+            /// How it was set up when the spanners last came off the post.
+            bench_from: Option<Setup>,
+            /// Who has a keepsake to give the rover and has not given it yet.
+            owed: Vec<(usize, Keepsake)>,
+            was_over: bool,
+            /// Where each tin stands on each shelf, and where to stand to reach it:
+            /// depot then relay, by tin.
+            shelves: [Vec<(Vec3, Vec2)>; 2],
+            jetty_power: bool,
+            /// The rover was on the ferry's deck at the last step.
+            riding: bool,
+            carry: f32,
+            survey_timer: f32,
+            knock_quiet: f32,
+            /// Seconds the rover has been lying over.
+            over: f32,
+        }
+
+        impl Game {
+            pub fn new(seed: u32) -> Game {
+                Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
+            }
+
+            pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
+                let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
+                // Day 3, 12:20.
+                let clock: f64 = 5060.0 * 60.0;
+                let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
+                let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
+                if let Some(deck) = &world.deck {
+                    ferry.moor(deck);
+                }
+                for p in &mut people {
+                    p.man_station(&world);
+                }
+                people::settle(&mut people, &errands, &world, clock);
+                let lived_in = !world.places.is_empty();
+                let items = if lived_in { island::stock(&world) } else { Vec::new() };
+                let tins: Vec<usize> = island::TINS.iter().filter_map(|tag| island::tagged(&items, tag)).collect();
+                let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
+                let mut game = Game {
+                    $($name: save::$name::new(&world, clock),)*
+                    unrecognized_sections: Default::default(),
+                    weather: Weather::new(world.seed),
+                    sky: Sky::FAIR,
+                    bot_sky: Sky::FAIR,
+                    holes: Vec::new(),
+                    tasks: Vec::new(),
+                    sore: Vec::new(),
+                    wear: Wear::worn(&rover.spec),
+                    setup: Setup::default(),
+                    fitting: false,
+                    bench_from: None,
+                    owed: Vec::new(),
+                    was_over: false,
+                    ferry,
+                    shelves: [shelf(false), shelf(true)],
+                    // The first is on the depot's crate with dinner in it, the second empty at the relay.
+                    tins: tins.iter().enumerate().map(|(t, &item)| Tin { item, full: t == 0, turns: None }).collect(),
+                    chores: Vec::new(),
+                    people,
+                    errands,
+                    over: 0.0,
+                    found: vec![None; world.places.len()],
+                    heard: vec![false; world.places.len()],
+                    items,
+                    arm: Arm::stock(&rover),
+                    world,
+                    rover,
+                    clock,
+                    safe: (at, heading),
+                    charging: false,
+                    events: Vec::new(),
+                    face: Face::default(),
+                    jetty_power: false,
+                    riding: false,
+                    carry: 0.0,
+                    survey_timer: 0.0,
+                    knock_quiet: 0.0,
+                };
+                // A bare proving ground keeps its dry day: weather belongs to the island.
+                if !lived_in {
+                    game.weather.forced = Some(Sky::FAIR);
+                }
+                game.look_up();
+                game.take_stock(true);
+                game
+            }
+        }
+    };
 }
 
+include!(concat!(env!("OUT_DIR"), "/sections.rs"));
+
 impl Game {
-    pub fn new(seed: u32) -> Game {
-        Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
-    }
-
-    pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
-        let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
-        // Day 3, 12:20.
-        let clock: f64 = 5060.0 * 60.0;
-        let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
-        let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
-        if let Some(deck) = &world.deck {
-            ferry.moor(deck);
-        }
-        for p in &mut people {
-            p.man_station(&world);
-        }
-        people::settle(&mut people, &errands, &world, clock);
-        let lived_in = !world.places.is_empty();
-        let items = if lived_in { island::stock(&world) } else { Vec::new() };
-        let tins: Vec<usize> = island::TINS.iter().filter_map(|tag| island::tagged(&items, tag)).collect();
-        let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
-        let mut game = Game {
-            unrecognized_sections: Default::default(),
-            weather: Weather::new(world.seed),
-            sky: Sky::FAIR,
-            bot_sky: Sky::FAIR,
-            ledger: Ledger::default(),
-            holes: Vec::new(),
-            tasks: Vec::new(),
-            sore: Vec::new(),
-            wear: Wear::worn(&rover.spec),
-            setup: Setup::default(),
-            fitting: false,
-            bench_from: None,
-            owed: Vec::new(),
-            was_over: false,
-            ferry,
-            flock: lived_in.then(|| Flock::new(&world, (clock.rem_euclid(DAY) / 60.0) as f32)),
-            bot: lived_in.then(|| Bot::parked(&world)),
-            shelves: [shelf(false), shelf(true)],
-            // The first is on the depot's crate with dinner in it, the second empty at the relay.
-            tins: tins.iter().enumerate().map(|(t, &item)| Tin { item, full: t == 0, turns: None }).collect(),
-            chores: Vec::new(),
-            people,
-            errands,
-            over: 0.0,
-            found: vec![None; world.places.len()],
-            heard: vec![false; world.places.len()],
-            items,
-            arm: Arm::stock(&rover),
-            world,
-            rover,
-            clock,
-            safe: (at, heading),
-            charging: false,
-            events: Vec::new(),
-            face: Face::default(),
-            jetty_power: false,
-            riding: false,
-            carry: 0.0,
-            survey_timer: 0.0,
-            knock_quiet: 0.0,
-        };
-        // A bare proving ground keeps its dry day: weather belongs to the island.
-        if !lived_in {
-            game.weather.forced = Some(Sky::FAIR);
-        }
-        game.look_up();
-        game.take_stock(true);
-        game
-    }
-
     /// The first item of a kind, if the island has one.
     pub fn item_of(&self, kind: ItemKind) -> Option<usize> {
         self.items.iter().position(|it| it.kind == kind)
