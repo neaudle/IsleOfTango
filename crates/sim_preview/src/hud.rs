@@ -6,6 +6,8 @@
 //! corner, and the map, logbook and menu on demand. The view of the world
 //! stays clear; warnings appear on the instrument only when they matter.
 
+mod dash;
+pub use dash::Dash;
 mod traction;
 pub use traction::Traction;
 
@@ -369,71 +371,6 @@ fn instrument(ctx: &egui::Context, play: &Play) {
         case().show(ui, |ui| {
             ui.set_width(214.0);
             ui.spacing_mut().item_spacing.y = 5.0;
-            let kmh = rover.vel.length() * 3.6;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{kmh:>3.0}")).font(mono(40.0)).color(GLOW));
-                ui.vertical(|ui| {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("km/h").font(mono(13.0)).color(DIM));
-                    let gear = if rover.throttle < -0.05 && rover.speed() < 0.3 { "REV" } else { "" };
-                    ui.label(RichText::new(gear).font(mono(13.0)).color(AMBER));
-                });
-                play.traction.draw(ui, rover);
-            });
-            // Charge as a row of segments.
-            let charge = rover.charge();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("BATT").font(mono(13.0)).color(DIM));
-                let (rect, _) = ui.allocate_exact_size(V2::new(112.0, 14.0), egui::Sense::hover());
-                let painter = ui.painter();
-                for k in 0..12 {
-                    let lit = (k as f32 + 0.5) / 12.0 <= charge;
-                    let colour = if !lit {
-                        Color32::from_rgb(24, 30, 24)
-                    } else if charge < 0.2 {
-                        AMBER
-                    } else {
-                        GLOW
-                    };
-                    painter.rect_filled(Rect::from_min_size(rect.min + V2::new(k as f32 * 9.4, 1.0), V2::new(7.4, 12.0)), 1.0, colour);
-                }
-                ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
-            });
-            let under = traction::footing(rover);
-            let sky = play.game.sky;
-            // Wet ground grips differently: say so where the surface is named.
-            let soaked = sky.wet > 0.35 && rover.wheels.iter().any(|w| w.grounded && w.surface.wet().0 != 0.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{:>4.0} W", rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
-                if soaked {
-                    ui.label(RichText::new("WET").font(mono(13.0)).color(AMBER));
-                }
-                ui.label(RichText::new(under).font(mono(13.0)).color(GLOW));
-            });
-            if let Some(word) = sky.word() {
-                ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(sky.visibility()))).font(mono(13.0)).color(DIM));
-            }
-            let drive = rover.drive;
-            let temp = drive.temperature();
-            let mode = format!("{:?}", drive.mode).to_uppercase();
-            let status = if drive.limited() { "LIMIT" } else { "DRIVE" };
-            ui.label(RichText::new(format!("[Y] {mode:<6} {status} {temp:>2.0}°C"))
-                .font(mono(13.0)).color(if temp >= 65.0 { AMBER } else { GLOW }));
-            let tyres = rover.tyres;
-            let mode = if tyres.soft { "TYRES SOFT" } else { "TYRES ROAD" };
-            let changing = tyres.pressure() != tyres.target();
-            let status = if changing {
-                if tyres.soft {
-                    "VENT > SOFT"
-                } else if rover.flooded || rover.battery_wh <= 0.0 {
-                    "PUMP OFF"
-                } else {
-                    "PUMP > ROAD"
-                }
-            } else { mode };
-            ui.label(RichText::new(format!("[B] {:>2.0} kPa  {status}", tyres.pressure()))
-                .font(mono(13.0)).color(if changing { AMBER } else { GLOW }));
-            ui.label(RichText::new(clock_text(play)).font(mono(13.0)).color(DIM));
             // Warnings only when there is something to act on.
             let warning = if rover.flooded {
                 Some("FLOODED  hold BACKSPACE")
@@ -534,6 +471,38 @@ fn instrument(ctx: &egui::Context, play: &Play) {
                     ui.label(RichText::new(format!("{label} {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
                 });
             }
+            // Grow upward so speed and grip stay in place when a reading appears.
+            play.dash.draw(ui, play);
+            let kmh = rover.vel.length() * 3.6;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{kmh:>3.0}")).font(mono(40.0)).color(GLOW));
+                ui.vertical(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("km/h").font(mono(13.0)).color(DIM));
+                    let gear = if rover.throttle < -0.05 && rover.speed() < 0.3 { "REV" } else { "" };
+                    ui.label(RichText::new(gear).font(mono(13.0)).color(AMBER));
+                });
+                play.traction.draw(ui, rover);
+            });
+            // Charge as a row of segments.
+            let charge = rover.charge();
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("BATT").font(mono(13.0)).color(DIM));
+                let (rect, _) = ui.allocate_exact_size(V2::new(112.0, 14.0), egui::Sense::hover());
+                let painter = ui.painter();
+                for k in 0..12 {
+                    let lit = (k as f32 + 0.5) / 12.0 <= charge;
+                    let colour = if !lit {
+                        Color32::from_rgb(24, 30, 24)
+                    } else if charge < 0.2 {
+                        AMBER
+                    } else {
+                        GLOW
+                    };
+                    painter.rect_filled(Rect::from_min_size(rect.min + V2::new(k as f32 * 9.4, 1.0), V2::new(7.4, 12.0)), 1.0, colour);
+                }
+                ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
+            });
         });
     });
     screen_mirror(ctx, play);
@@ -912,6 +881,7 @@ fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("W A S D / arrows", "drive"),
                 ("SPACE", "handbrake"),
                 ("Y", "drive / crawl / boost"),
+                ("O", "dash: drive / trail / quiet"),
                 ("B", "tyres: road / soft ground"),
                 ("mouse", "swing and lift the arm"),
                 ("Q", "pointer assist / manual crane"),

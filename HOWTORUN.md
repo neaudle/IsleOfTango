@@ -21,6 +21,7 @@ Add `--offline` on machines that build from vendored crates.
 | A / D, Left / Right | steer |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |
+| O | cycle the dashboard through Drive, Trail and Quiet |
 | Y | cycle Normal, Crawl and Boost |
 | B | switch tyre pressure between road and soft ground |
 | U | at a charging post: take the spanners down and change the rover's setup |
@@ -56,6 +57,15 @@ In chase view, hold Alt and drag to watch the wheels from the side or
 look behind while reversing. Keep Alt held to stay at that angle. Release
 it while driving to ease back behind the rover. The camera moves in and
 up beside walls and pulls back out when there is room again.
+
+Press O in chase or mounted view to change the dashboard. Drive shows
+power, temperature, tyre pressure and island time. Trail gives you a
+compass and two levels. NOSE tells you how far the nose points up or
+down. LEAN tells you which side is low. Both follow the rover even when
+the camera stays level. Each tick is 15 degrees. Quiet hides routine
+readings but still shows a change of tyre pressure or a hot drive.
+All three keep the grip display, battery, warnings and directions.
+Each session starts in Drive.
 
 Press V to drive through the lens on the right side of the nose. Hold Alt
 and move the mouse to look to either side or up at a neighbor. Scroll while
@@ -417,7 +427,7 @@ open, `gps` toggles tracking and `pin X Z` clicks the chart at world coordinates
 
 Typed commands: a place name sets the rover down there; `drive PLACE` or
 `drive X Z` hands the wheel to a stand-in driver that keeps to roads;
-`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
+`at X Z [HEADING]`; `throttle V`, `steer V`, `brake`, `stop`, `lights`, `dash` (cycle dashboard), `gear` (cycle drive mode), `tyres`, `dial N` (N clicks of the
 screen dial, negative for back), `right`,
 `recover`; `creep X Z` (a slow straight line that stops within 0.1 m, for
 parking beside something); `arm SWING LIFT`, `boom V`, `wrist V`, `grip`, `release`, and

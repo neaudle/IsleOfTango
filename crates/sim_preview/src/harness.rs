@@ -479,6 +479,10 @@ fn command(play: &mut Play, text: &str) -> Result<(String, f32), String> {
             play.game.toggle_lights();
             Ok(("Headlights switched.".into(), 0.2))
         }
+        Some("dash") => {
+            play.dash.cycle();
+            Ok((format!("Dashboard set to {:?}.", play.dash), 0.2))
+        }
         Some("gear") => {
             let drive = &mut play.game.rover.drive;
             drive.cycle();

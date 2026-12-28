@@ -44,6 +44,7 @@ Driving:
   A / D or Left / Right  steer
   Space                  handbrake
   H                      switch headlights until dawn or dusk
+  O                      cycle dash: drive / trail / quiet
   B                      switch tyre pressure (road / soft ground)
   E / G                  click the dial under the screen on the nose: eyes, hello,
                          thanks, \"?\" (whose is this thing I am carrying?)
@@ -137,6 +138,7 @@ pub struct Play {
     pub cam: CamMode,
     mount: mount::Mount,
     chase: chase::Chase,
+    dash: hud::Dash,
     traction: hud::Traction,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
@@ -348,6 +350,7 @@ fn main() {
         cam: CamMode::Chase,
         mount: Default::default(),
         chase: Default::default(),
+        dash: Default::default(),
         traction: Default::default(),
         held: Controls::default(),
         driver: None,
@@ -650,6 +653,9 @@ fn hands(
         play.rate = 1;
         play.recover_hold = 0.0;
         return;
+    }
+    if working && keys.just_pressed(KeyCode::KeyO) {
+        play.dash.cycle();
     }
     if working && keys.just_pressed(KeyCode::KeyH) {
         play.game.toggle_lights();
