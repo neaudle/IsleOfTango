@@ -465,6 +465,11 @@ impl Resident {
         }
     }
 
+    /// Is this rescue for the depot rover?
+    pub fn helping_bot(&self) -> bool {
+        self.helps_bot
+    }
+
     /// Free to change their mind about what to do next.
     fn free(&self) -> bool {
         matches!(self.doing, Doing::Walking | Doing::At(_))
