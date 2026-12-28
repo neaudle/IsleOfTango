@@ -93,7 +93,6 @@ impl Sim {
         s.field_games.validate(&s.data, &agents, s.clock.now)?;
         s.tugs.validate(&s.data, &agents, s.clock.now)?;
         s.rings.validate(&s.data, &agents, s.clock.now)?;
-        s.target_range.validate(&s.data, &agents, s.clock.now)?;
         s.clinic.validate(agents.len(), s.road_rides.len())?;
         if !s.wash_house.valid(agents.len()) {
             return Err("invalid wash house".into());
@@ -320,9 +319,6 @@ impl Sim {
             field_venue: field_game::venue(&s.data),
             tug_venue: tug::venue(&s.data),
             ring_venue: ring::venue(&s.data),
-            range_venue: s.data.rooms.iter().position(|r| {
-                r.key == target_range::VENUE && r.outdoor && !r.private && r.rule() == Entry::Public
-            }),
             s,
             agents,
             present,

@@ -156,16 +156,10 @@ pub(crate) fn doing(d: &Content, frame: &crate::bridge::Frame, who: usize) -> St
             },
         };
     }
-    if let Some((pursuit, _)) = frame.pursuits.iter().find(|(_, people)| people.contains(&who)) {
-        use sim_core::pursuits::Pursuit;
-        let activity = match pursuit {
-            Pursuit::Range => Some("is practising at the target range"),
-            Pursuit::Cooking => Some("is cooking"),
-            _ => None,
-        };
-        if let Some(activity) = activity {
-            return format!("{activity} at {}", d.rooms[pose.room].name);
-        }
+    if frame.pursuits.iter().any(|(pursuit, people)| {
+        *pursuit == sim_core::pursuits::Pursuit::Cooking && people.contains(&who)
+    }) {
+        return format!("is cooking at {}", d.rooms[pose.room].name);
     }
     if let Some(activity) = frame.reach_power.repair_activity(who) {
         return format!("is {activity}");
@@ -502,8 +496,6 @@ pub(super) fn stories_for(
                 _,
             )
             | ("nature", "observed" | "missed sighting") => Highlights,
-            (sim_core::target_range::OFFER, "finished" | "cleared the board") => Highlights,
-            (sim_core::target_range::OFFER, "missed the board") => Local,
             (sim_core::tug::OFFER, "won" | "level") => Highlights,
             (sim_core::tug::OFFER, "strain" | "pull" | "heap" | "held") => Local,
             // A rope laid out, a latecomer and a rope nobody took.
@@ -763,7 +755,6 @@ pub(crate) fn lasting(e: &Event) -> bool {
         | ("welcome", "checked in")
         | ("nature", "observed")
         | ("clinic", "seen" | "rider call")
-        | (sim_core::target_range::OFFER, "finished" | "cleared the board")
         | (sim_core::field_game::OFFER, "won" | "draw")
         | (sim_core::tug::OFFER, "won")
         | (sim_core::ring::OFFER, "closed") => true,
@@ -989,8 +980,7 @@ fn told(d: &Content, e: &Event, vessels: &[sim_core::ThingRecord]) -> String {
         | (
             sim_core::field_game::OFFER
             | sim_core::tug::OFFER
-            | sim_core::ring::OFFER
-            | sim_core::target_range::OFFER,
+            | sim_core::ring::OFFER,
             _,
             _,
         ) => e.detail.clone(),

@@ -184,26 +184,6 @@ impl Provider for ExerciseBreak {
     }
 }
 
-pub(super) struct TargetRange;
-impl Provider for TargetRange {
-    fn name(&self) -> &'static str {
-        target_range::OFFER
-    }
-
-    fn offer(&self, sim: &Sim, cx: &Ctx, out: &mut Offers) {
-        if let Some((room, appeal, travel)) = sim.range_offer(cx.i) {
-            out.add_walked(
-                Need::Play,
-                Personal,
-                room,
-                45 + cx.noise + cx.a.mood + appeal,
-                None,
-                travel as i32,
-            );
-        }
-    }
-}
-
 pub(super) struct TugOfWar;
 impl Provider for TugOfWar {
     fn name(&self) -> &'static str {

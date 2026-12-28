@@ -805,17 +805,6 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
     }) {
         return Some((event, event.time, event.time + THOUGHT_MINUTES));
     }
-    // What is said over a turn at the range:
-    // the newest one, until the next round is under way.
-    if let Some(event) = frame.events.iter().rev().find(|e| {
-        e.actor == i
-            && e.system == sim_core::target_range::OFFER
-            && !e.said.is_empty()
-            && frame.minute < e.time + GAME_WORDS_MINUTES
-            && frame.minute >= e.time
-    }) {
-        return Some((event, event.time, event.time + GAME_WORDS_MINUTES));
-    }
     if pose.act != Act::Wait || frame.minute >= pose.end {
         return None;
     }
@@ -831,9 +820,6 @@ pub(crate) fn live_words(frame: &bridge::Frame, i: usize) -> Option<(&sim_core::
 
 /// How long words said over a bowl or a catch stay over the two.
 const THOUGHT_MINUTES: u64 = 6;
-
-/// How long the words over a game's turn stay up.
-const GAME_WORDS_MINUTES: u64 = 3;
 
 /// Seconds a spoken line stays up when the island runs slowly enough to
 /// read along, and the quiet before the exchange is shown again.
@@ -2588,23 +2574,6 @@ pub fn panel(
         let (summary, detail) = crate::tug::caption(&feed, game);
         label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
         label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
-    }
-    if !v.quiet_ui
-        && v.span < 125.
-        && let Some(game) = f.range_visit
-        && let Some(at) = project(crate::target_range::point(d, game.room) + Vec3::Y * 3.4)
-    {
-        let (summary, detail) = crate::target_range::caption(d, game);
-        label(&painter, at - egui::vec2(0., 9.), &summary, GOLD);
-        label(&painter, at + egui::vec2(0., 9.), &detail, theme::BRIGHT);
-        if let (Some(host), Some(guest)) = (game.players[0], game.players[1])
-            && let Some(last) = crate::throwing::last_turn(
-                [d.people[host].name.as_str(), d.people[guest].name.as_str()],
-                &game,
-            )
-        {
-            label(&painter, at + egui::vec2(0., 27.), &last, theme::BRIGHT);
-        }
     }
     let home_cutaway = cutaway_room
         .filter(|_| v.span < 90.)

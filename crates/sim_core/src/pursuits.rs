@@ -5,7 +5,6 @@ use super::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Pursuit {
     Fishing,
-    Range,
     Cooking,
     FieldGame,
     Ring,
@@ -14,9 +13,8 @@ pub enum Pursuit {
 }
 
 impl Pursuit {
-    pub const ALL: [Pursuit; 7] = [
+    pub const ALL: [Pursuit; 6] = [
         Pursuit::Fishing,
-        Pursuit::Range,
         Pursuit::Cooking,
         Pursuit::FieldGame,
         Pursuit::Ring,
@@ -27,7 +25,6 @@ impl Pursuit {
     pub fn name(self) -> &'static str {
         match self {
             Pursuit::Fishing => "Fishing from the shore",
-            Pursuit::Range => "A round at the target range",
             Pursuit::Cooking => "Cooking for the table",
             Pursuit::FieldGame => "Soccer at Hill path",
             Pursuit::Ring => "The rope by the Hall yard",
@@ -46,13 +43,6 @@ impl Sim {
                 let mut v = self.anglers();
                 // Someone winding in is no longer worth watching.
                 v.retain(|&i| self.get(i).angling.is_some_and(|g| g.phase != crate::angling::Phase::Pack));
-                v
-            }
-            Pursuit::Range => {
-                // One archer waiting for company is not a round yet.
-                let Some(next) = self.range_turn() else { return vec![] };
-                let mut v = self.range_players();
-                v.sort_by_key(|&i| i != next);
                 v
             }
             Pursuit::Cooking => self.stove_cooks(),

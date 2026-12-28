@@ -741,7 +741,6 @@ impl Sim {
                 kitchen: Default::default(),
                 meetups: Default::default(),
                 ferry_launch,
-                target_range: Default::default(),
                 field_games: Default::default(),
                 tugs: Default::default(),
                 rings: Default::default(),

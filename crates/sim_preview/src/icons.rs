@@ -29,11 +29,6 @@ pub(crate) enum Icon {
     Pinned,
     Clock,
     Spiral,
-    Fish,
-    Target,
-    Pot,
-    Ball,
-    Runner,
 }
 
 /// Leading room for the icon inside an ordinary egui button label.
@@ -251,31 +246,6 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
         Shape::line(points, pen)
     };
     match icon {
-        Icon::Fish => vec![
-            line(&[(0.25, 0.5), (0.45, 0.27), (0.71, 0.28), (0.96, 0.5),
-                    (0.71, 0.72), (0.45, 0.73), (0.25, 0.5)]),
-            fill(&[(0.06, 0.22), (0.33, 0.5), (0.06, 0.78)]),
-            dot(0.7, 0.46, 0.07),
-        ],
-        Icon::Target => vec![ring(0.5, 0.5, 0.44), ring(0.5, 0.5, 0.24), dot(0.5, 0.5, 0.07)],
-        Icon::Pot => vec![
-            line(&[(0.15, 0.46), (0.22, 0.88), (0.78, 0.88), (0.85, 0.46)]),
-            line(&[(0.03, 0.44), (0.97, 0.44)]),
-            line(&[(0.33, 0.27), (0.4, 0.07)]), line(&[(0.59, 0.27), (0.66, 0.07)]),
-        ],
-        Icon::Ball => vec![
-            ring(0.5, 0.5, 0.44),
-            fill(&[(0.5, 0.28), (0.72, 0.44), (0.64, 0.68), (0.36, 0.68), (0.28, 0.44)]),
-            line(&[(0.5, 0.06), (0.5, 0.32)]), line(&[(0.1, 0.34), (0.32, 0.45)]),
-            line(&[(0.9, 0.34), (0.68, 0.45)]), line(&[(0.24, 0.85), (0.38, 0.64)]),
-            line(&[(0.76, 0.85), (0.62, 0.64)]),
-        ],
-        Icon::Runner => vec![
-            dot(0.67, 0.14, 0.12),
-            line(&[(0.15, 0.43), (0.36, 0.28), (0.56, 0.35), (0.72, 0.51), (0.93, 0.36)]),
-            line(&[(0.56, 0.35), (0.4, 0.61), (0.68, 0.72), (0.72, 0.96)]),
-            line(&[(0.4, 0.61), (0.23, 0.82), (0.04, 0.72)]),
-        ],
         Icon::Pause => vec![
             fill(&[(0.2, 0.14), (0.41, 0.14), (0.41, 0.86), (0.2, 0.86)]),
             fill(&[(0.59, 0.14), (0.8, 0.14), (0.8, 0.86), (0.59, 0.86)]),
@@ -392,12 +362,12 @@ pub(crate) fn shapes(icon: Icon, rect: Rect, color: Color32) -> Vec<Shape> {
 mod tests {
     use super::*;
 
-    const ALL: [Icon; 25] = [
+    const ALL: [Icon; 20] = [
         Icon::Bot,
         Icon::Pause, Icon::Play, Icon::Skip, Icon::Back, Icon::Forward, Icon::Find,
         Icon::Map, Icon::Lamp, Icon::Book, Icon::Camera, Icon::Roof,
         Icon::Cutaway, Icon::Stairs, Icon::Eye, Icon::Follow, Icon::Pin, Icon::Pinned, Icon::Clock,
-        Icon::Spiral, Icon::Fish, Icon::Target, Icon::Pot, Icon::Ball, Icon::Runner,
+        Icon::Spiral,
     ];
 
     /// An icon that strays outside its square would run into the label.

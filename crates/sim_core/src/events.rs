@@ -602,6 +602,7 @@ pub enum Payload {
         next: Id,
         retry: Minute,
     },
+    /// Historical event retained for saved Chronicles.
     TargetRange,
     Romance,
     InnStay,
