@@ -713,7 +713,15 @@ impl Rover {
                     let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
                     if under > 0.0 && local != points[8].0 && local != points[9].0 {
                         wet += under / 8.0;
-                        let lift = Vec3::Y * (WATER_DENSITY * GRAVITY * volume * spec.sealed / 8.0 * under) - v * (22.0 * under);
+                        // Running water carries the tub with it: it pushes
+                        // on as much of the side as is under, and harder
+                        // by the square of how fast it is going past.
+                        let current = Vec3::new(ground.flow.x, 0.0, ground.flow.y);
+                        let past = current - Vec3::new(v.x, 0.0, v.z);
+                        let side = h.y * h.z;
+                        let shove = if current == Vec3::ZERO { Vec3::ZERO } else { past * (0.5 * WATER_DENSITY * 1.05 * side * under * past.length()) };
+                        let v = v - current;
+                        let lift = Vec3::Y * (WATER_DENSITY * GRAVITY * volume * spec.sealed / 8.0 * under) - v * (22.0 * under) + shove;
                         force += lift;
                         torque += r.cross(lift);
                     }

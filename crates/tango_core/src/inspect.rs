@@ -154,7 +154,7 @@ pub fn tenant(game: &Game, ob: &Obstacle) -> Option<usize> {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge
     )
 }
 
@@ -743,6 +743,23 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             }
         }
         Look::Leanto | Look::Shed => walls::card(game, k, card),
+        Look::Gauge => {
+            let burn = &game.world.burns[ob.tint as usize];
+            let ford = (0..burn.fords.len()).min_by(|&a, &b| burn.fords[a].0.distance(at).total_cmp(&burn.fords[b].0.distance(at))).unwrap_or(0);
+            card.title = format!("{} depth staff", burn.name);
+            card.kind = "A painted staff in the water below the ford, a band to every ten centimetres".into();
+            // What the hill was shedding twenty minutes ago says which way it is going.
+            let was = game.weather.runoff(game.clock - 1200.0, burn.source());
+            let trend = match burn.spate() - was {
+                d if d > 0.02 => "and rising",
+                d if d < -0.02 => "and falling",
+                _ => "and steady",
+            };
+            card.now.push(format!("{:.0} cm at the ford {trend}", burn.ford_depth(ford) * 100.0));
+            let belly = game.rover.spec.ride_height() - game.rover.spec.body_half.y + game.rover.spec.body_offset.y;
+            card.now.push(format!("Your cooler's belly rides {:.0} cm off the ground", belly * 100.0));
+            card.about.push("Water under the belly only wets the wheels. Water over it pushes on the tub, and pushes harder the faster it runs.".into());
+        }
         Look::Mast => {
             card.title = "The old signal mast".into();
             card.kind = "Timber, long out of use".into();

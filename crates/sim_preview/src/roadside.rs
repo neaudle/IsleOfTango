@@ -185,6 +185,17 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 }
             }
         }
+        Look::Gauge => {
+            // A white staff banded black every ten centimetres from the
+            // bed up, with a red top you can find from the far bank.
+            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xe8e4d8, 0.6), Transform::IDENTITY);
+            let black = paint(materials, 0x1d1f22, 0.6);
+            let bands = (h.y * 2.0 / 0.1).round() as usize;
+            for k in (1..bands - 1).step_by(2) {
+                part(commands, meshes, root, block(h.x * 2.0 + 0.006, 0.1, h.z * 2.0 + 0.006), black.clone(), Transform::from_xyz(0.0, -h.y + 0.05 + 0.1 * k as f32, 0.0));
+            }
+            part(commands, meshes, root, block(h.x * 2.0 + 0.03, 0.1, h.z * 2.0 + 0.03), paint(materials, 0xd43a2a, 0.5), Transform::from_xyz(0.0, h.y - 0.05, 0.0));
+        }
         Look::Post => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd8d2c4, 0.7), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 2.0 + 0.012, 0.16, h.z * 2.0 + 0.012), paint(materials, if ob.tint == 0 { 0xeb792a } else { 0x23262b }, 0.5), Transform::from_xyz(0.0, h.y - 0.14, 0.0));

@@ -153,6 +153,14 @@ the spanners up again. The struts and axles wind to the new hole over a few
 seconds while you watch, and the card reads off what the machine now
 measures: centimetres under the belly, spring rate, axle spacing, pull and
 top speed. Away from a post the setup is what it is until the next one.
+
+Three burns run down to the sea: Tarn Burn out of Mirror Tarn, Kelp Burn
+across Point Road at Kelp Ford, and Fold Water across Fold Road at Fold
+Wath. In dry weather a ford is a splash. After rain the water comes up over
+an hour or so, runs faster and browner, and takes hours to drop; it pushes
+on whatever of the rover is under it. A banded depth staff stands at the
+downstream edge of each ford: press I near it to read the depth, whether it
+is rising or falling, and how high the cooler's belly rides.
 Nothing tells you which is better, because none is. Jacked right up it wades
 deeper water and clears more, and goes over in a hard swerve on dry asphalt
 that the stock cooler only slides through. Slammed, it drags its belly
@@ -391,6 +399,7 @@ cargo run -p tango_core --example map -- depot.png 2400 2200 400
 cargo run -p tango_core --example journey -- "Windy Saddle"    # a stand-in drives there by road
 cargo run -p tango_core --example round -- 8                   # Auklet's day, hours to run
 cargo run -p tango_core --example forecast -- 3                # the weather to come, days to print
+cargo run -p tango_core --example burns                        # each burn's fall to the sea and its fords
 ```
 
 Captures render the real game to PNGs under `target/` and print a one-line

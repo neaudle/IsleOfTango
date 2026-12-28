@@ -560,6 +560,10 @@ impl Game {
     /// over everybody who has to decide whether to stay out in it.
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
+        // The rain that fell on the hill is in the burns by now.
+        for burn in &self.world.burns {
+            burn.set_spate(self.weather.runoff(self.clock, burn.source()));
+        }
         if let Some(at) = self.bot.as_ref().map(|b| b.rover.pos.xz()) {
             self.bot_sky = self.sky_at(at);
         }

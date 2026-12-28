@@ -29,7 +29,8 @@ fn roads_have_no_steps_and_stay_above_the_tide() {
                     worst = (step, p);
                 }
                 let g = world.ground(p.x, p.y);
-                assert!(g.water.is_none(), "{} is under water at {p}", road.name);
+                // Standing water never; a burn running through a ford is allowed.
+                assert!(g.water.is_none() || g.flow != Vec2::ZERO, "{} is under water at {p}", road.name);
                 // At a junction the better road's surface wins, but it is always a road.
                 assert!(
                     matches!(g.surface, Surface::Asphalt | Surface::Gravel | Surface::Dirt),

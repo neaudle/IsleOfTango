@@ -13,7 +13,7 @@
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Act, Build, Errand, Extra, Kind, Plan, Resident, Spot, Stage, heading_to};
 use crate::noise::{fbm, smoothstep};
-use crate::world::{Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
+use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// Where the rover lives: the depot yard in the harbour village.
@@ -180,7 +180,7 @@ pub fn layout() -> Layout {
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
     ];
-    Layout { bumps, lakes, roads: roads(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)] }
+    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)] }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -347,6 +347,40 @@ fn roads() -> Vec<RoadPlan> {
             half_width: 9.0,
             max_grade: 0.03,
             through: vec![(6372.0, 1676.0), (6372.5, 1667.0), (6373.0, 1658.0)],
+        },
+    ]
+}
+
+/// Running water. Where a burn goes through a road there is a ford:
+/// shallow enough to roll through in a dry spell, and another matter
+/// after rain. Lay one where the road is on the ground, not on a bank.
+fn burns() -> Vec<BurnPlan> {
+    vec![
+        // Out of the tarn by a notch in its rim, and down beside the track
+        // to the lagoon behind the Bay Road. No road goes through it.
+        BurnPlan {
+            name: "Tarn Burn",
+            through: vec![(2170.0, 2268.0), (2178.0, 2286.0), (2181.0, 2306.0), (2184.0, 2338.0), (2191.0, 2370.0), (2196.0, 2400.0), (2210.0, 2430.0), (2225.0, 2455.0), (2240.0, 2480.0), (2254.0, 2505.0), (2262.0, 2530.0), (2266.0, 2548.0)],
+            ford: None,
+        },
+        // Off the west ridge by its own little valley, through the Point
+        // Road and into the bay.
+        BurnPlan {
+            name: "Kelp Burn",
+            through: vec![(2000.0, 2300.0), (2018.0, 2344.0), (2045.0, 2384.0), (2049.0, 2429.0), (2048.0, 2475.0), (2057.0, 2520.0), (2074.0, 2562.0), (2090.0, 2580.0), (2110.0, 2594.0), (2146.0, 2626.0), (2170.0, 2648.0)],
+            ford: Some((
+                "Kelp Ford",
+                "The burn off the west ridge goes through the Point Road here on its last run down to the bay. In a dry spell it is a splash. After a day of rain it is the whole reason people ask before setting out for the Point. The staff in the stream shows the depth; a cooler riding low takes the current on its side.",
+            )),
+        },
+        // Round the foot of the Table and away south to the long bay.
+        BurnPlan {
+            name: "Fold Water",
+            through: vec![(6062.0, 1878.0), (6042.0, 1955.0), (6030.0, 2024.0), (6052.0, 2095.0), (6125.0, 2150.0), (6150.0, 2215.0), (6128.0, 2290.0), (6148.0, 2350.0), (6150.0, 2450.0), (6152.0, 2520.0), (6158.0, 2600.0)],
+            ford: Some((
+                "Fold Wath",
+                "The slow water round the foot of the Table lies across the Fold Road on its way to the grow rooms. Sheep will not cross it. The staff in the stream shows whether a cooler should.",
+            )),
         },
     ]
 }

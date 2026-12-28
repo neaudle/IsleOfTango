@@ -8,7 +8,7 @@
 //! player sees and what the wheels feel cannot drift apart.
 
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
-use glam::{Vec2, Vec3};
+use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::sync::atomic::{AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
@@ -130,6 +130,9 @@ pub struct Ground {
     /// shows through here (0 at the ragged edge, 1 on the carriageway).
     pub beside: Surface,
     pub paved: f32,
+    /// Which way the water here is going and how fast, m/s. Still water
+    /// and dry ground have none.
+    pub flow: Vec2,
 }
 
 /// The ferry's deck: a level steel floor that is somewhere along a straight
@@ -228,6 +231,110 @@ pub struct RoadPlan {
     pub through: Vec<(f32, f32)>,
 }
 
+/// A stream's course before it is cut into the ground, source first.
+pub struct BurnPlan {
+    pub name: &'static str,
+    pub through: Vec<(f32, f32)>,
+    /// What the place where a road goes through it is called, and what the
+    /// logbook says about it.
+    pub ford: Option<(&'static str, &'static str)>,
+}
+
+/// How deep a burn runs at its mouth in a dry spell, and how much a
+/// cloudburst adds, m.
+pub const BURN_LOW: f32 = 0.06;
+pub const BURN_RISE: f32 = 0.30;
+/// How far above its bed a burn's banks stand: more than it ever rises.
+const BURN_RIM: f32 = 0.5;
+const FORD_RIM: f32 = 0.40;
+/// How tall a ford's depth staff stands above the bed, m.
+pub const GAUGE: f32 = 0.8;
+/// The farthest from its middle a burn still shapes the ground.
+const BURN_REACH: f32 = 18.0;
+
+/// Running water: a stony channel cut downhill to the sea. It is ground
+/// like the rest, with water in it that rises after rain and pushes on
+/// whatever stands in it.
+pub struct Burn {
+    pub name: &'static str,
+    /// Down the middle of the bed, about 3 m apart: x, bed height, z.
+    pub pts: Vec<Vec3>,
+    /// How much of a road crossing each point is, 0..1: a ford is wide,
+    /// shallow-banked and kept clear of stones.
+    ford: Vec<f32>,
+    /// The middle of each ford, and the road that goes through it.
+    pub fords: Vec<(Vec2, usize)>,
+    /// How high the bed lies at each ford.
+    ford_beds: Vec<f32>,
+    /// How full it is running, 0 a dry spell .. 1 a cloudburst.
+    spate: AtomicU32,
+}
+
+impl Burn {
+    pub fn spate(&self) -> f32 {
+        f32::from_bits(self.spate.load(Ordering::Relaxed))
+    }
+    /// Whoever keeps the weather says how full the burn is.
+    pub fn set_spate(&self, spate: f32) {
+        self.spate.store(spate.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
+    }
+    /// Where its water comes from: the rain that matters falls here.
+    pub fn source(&self) -> Vec2 {
+        Vec2::new(self.pts[0].x, self.pts[0].z)
+    }
+    /// Depth of water over the middle of the bed, `along` 0 at the source
+    /// .. 1 at the mouth. A burn gathers as it goes: half as deep at the top.
+    pub fn depth(&self, along: f32) -> f32 {
+        (BURN_LOW + BURN_RISE * self.spate()) * mix(0.5, 1.0, along)
+    }
+    /// How far the rain has it above its dry-spell level at its mouth, m.
+    pub fn risen(&self) -> f32 {
+        BURN_RISE * self.spate()
+    }
+    /// Depth of water in the middle of a ford.
+    pub fn ford_depth(&self, ford: usize) -> f32 {
+        let at = self.fords[ford].0;
+        let i = (0..self.pts.len()).min_by(|&a, &b| at.distance_squared(self.pts[a].xz()).total_cmp(&at.distance_squared(self.pts[b].xz()))).unwrap();
+        self.depth(i as f32 / (self.pts.len() - 1) as f32)
+    }
+}
+
+/// The nearest stretch of a burn to a point.
+#[derive(Clone, Copy)]
+struct BurnHit {
+    burn: usize,
+    /// Distance from the middle of the bed.
+    d: f32,
+    bed: f32,
+    ford: f32,
+    /// 0 at the source .. 1 at the mouth.
+    along: f32,
+    /// Unit vector downstream.
+    dir: Vec2,
+}
+
+impl BurnHit {
+    /// Half the width of the flat of the bed, and how far its banks run out.
+    fn shape(&self) -> (f32, f32) {
+        (mix(0.7, 2.2, self.ford), mix(1.4, 3.6, self.ford))
+    }
+    /// How much of the bed this is: 1 in the stones, 0 at the top of the bank.
+    fn stony(&self) -> f32 {
+        let (flat, bank) = self.shape();
+        1.0 - smoothstep(flat, flat + bank * 0.8, self.d)
+    }
+}
+
+/// What the ground is before fine detail.
+struct Core {
+    h: f32,
+    /// How strongly a road shapes this point, 0..1.
+    blend: f32,
+    /// The road under it, if any: (road index, lateral offset).
+    road: Option<(usize, f32)>,
+    burn: Option<BurnHit>,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PlaceKind {
     Depot,
@@ -309,6 +416,9 @@ pub enum Look {
     Pile,
     /// A boat lying to a mooring off the jetty.
     Boat,
+    /// A staff standing in a burn just below a ford, banded every ten
+    /// centimetres from the bed up, to read the depth off.
+    Gauge,
 }
 
 /// One board on a signpost.
@@ -390,6 +500,7 @@ pub struct Layout {
     pub bumps: Vec<Bump>,
     pub lakes: Vec<Lake>,
     pub roads: Vec<RoadPlan>,
+    pub burns: Vec<BurnPlan>,
     pub places: Vec<Place>,
     /// Flat pads to level under settlements: centre, radius.
     pub pads: Vec<(Vec2, f32)>,
@@ -410,6 +521,8 @@ pub struct World {
     slope: Vec<f32>,
     pub roads: Vec<Road>,
     road_hash: Vec<Vec<(u16, u16)>>,
+    pub burns: Vec<Burn>,
+    burn_hash: Vec<Vec<(u16, u16)>>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
     obstacle_hash: Vec<Vec<u16>>,
@@ -514,6 +627,8 @@ impl World {
             base,
             roads: Vec::new(),
             road_hash: vec![Vec::new(); HW * HD],
+            burns: Vec::new(),
+            burn_hash: vec![Vec::new(); HW * HD],
             places: layout.places,
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
@@ -534,6 +649,35 @@ impl World {
         // at the height it was actually built.
         for plan in layout.roads {
             world.lay_road(plan);
+        }
+        // Water finds its way down after the roads are in, and goes
+        // straight through any that lie across it.
+        for plan in layout.burns {
+            world.lay_burn(plan);
+        }
+        // A depth staff in the water at the downstream edge of each ford.
+        let staffs: Vec<Obstacle> = world
+            .burns
+            .iter()
+            .enumerate()
+            .flat_map(|(b, burn)| (0..burn.fords.len()).map(move |k| (b, k)))
+            .map(|(b, k)| {
+                let (at, road) = world.burns[b].fords[k];
+                let down = world.land(at.x, at.y).flow.normalize_or_zero();
+                // Square off the road, not down the burn: a road that
+                // crosses on the slant would otherwise have it in the ruts.
+                let pts = &world.roads[road].pts;
+                let near = (0..pts.len()).min_by(|&i, &j| pts[i].xz().distance_squared(at).total_cmp(&pts[j].xz().distance_squared(at))).unwrap_or(0);
+                let along = (pts[(near + 1).min(pts.len() - 1)] - pts[near.saturating_sub(1)]).xz().normalize_or_zero();
+                let off = Vec2::new(-along.y, along.x);
+                let off = if off.dot(down) < 0.0 { -off } else { off };
+                let p = at + off * (world.roads[road].half_width + 1.3);
+                let bed = world.burns[b].ford_beds[k];
+                Obstacle { look: Look::Gauge, centre: Vec3::new(p.x, bed + GAUGE * 0.5, p.y), half: Vec3::new(0.035, GAUGE * 0.5, 0.035), yaw: down.x.atan2(-down.y), tint: b as u8 }
+            })
+            .collect();
+        for o in staffs {
+            world.add_obstacle(o);
         }
         // The ferry runs between the ends of the two slips, if both were built.
         let slip_end = |name: &str| world.roads.iter().find(|r| r.name == name).and_then(|r| r.pts.last()).map(|p| Vec2::new(p.x, p.z));
@@ -565,6 +709,8 @@ impl World {
             slope: Vec::new(),
             roads: Vec::new(),
             road_hash: vec![Vec::new(); HW * HD],
+            burns: Vec::new(),
+            burn_hash: vec![Vec::new(); HW * HD],
             places: Vec::new(),
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
@@ -602,15 +748,15 @@ impl World {
 
     /// How strongly a road, its shoulder or its banks shape this spot (0..1).
     pub fn road_shaped(&self, x: f32, z: f32) -> f32 {
-        if self.bench.is_some() { 0.0 } else { self.core(x, z).1 }
+        if self.bench.is_some() { 0.0 } else { self.core(x, z).blend }
     }
 
     /// Whether a spot and everything within `margin` of it is clear of every carriageway.
     pub fn off_road(&self, x: f32, z: f32, margin: f32) -> bool {
         (0..8).all(|k| {
             let a = k as f32 * std::f32::consts::FRAC_PI_4;
-            self.core(x + a.cos() * margin, z + a.sin() * margin).2.is_none()
-        }) && self.core(x, z).2.is_none()
+            self.core(x + a.cos() * margin, z + a.sin() * margin).road.is_none()
+        }) && self.core(x, z).road.is_none()
     }
 
     /// Kept, drained ground around a settlement.
@@ -632,46 +778,12 @@ impl World {
     }
 
     fn lay_road(&mut self, plan: RoadPlan) {
-        // Catmull-Rom through the plan's points, then resample every 4 m.
-        let c = &plan.through;
-        let mut dense: Vec<Vec2> = Vec::new();
-        for i in 0..c.len() - 1 {
-            let p0 = Vec2::from(c[i.saturating_sub(1)]);
-            let p1 = Vec2::from(c[i]);
-            let p2 = Vec2::from(c[i + 1]);
-            let p3 = Vec2::from(c[(i + 2).min(c.len() - 1)]);
-            let steps = (p1.distance(p2) / 2.0).ceil().max(1.0) as usize;
-            for s in 0..steps {
-                let t = s as f32 / steps as f32;
-                let (t2, t3) = (t * t, t * t * t);
-                dense.push(
-                    0.5 * ((2.0 * p1)
-                        + (-p0 + p2) * t
-                        + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
-                        + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3),
-                );
-            }
-        }
-        dense.push(Vec2::from(c[c.len() - 1]));
-        let mut flat = vec![dense[0]];
-        let mut carry = 0.0;
-        for w in dense.windows(2) {
-            let len = w[0].distance(w[1]);
-            let mut at = 4.0 - carry;
-            while at <= len {
-                flat.push(w[0].lerp(w[1], at / len));
-                at += 4.0;
-            }
-            carry = (carry + len) % 4.0;
-        }
-        if flat.last().unwrap().distance(*dense.last().unwrap()) > 1.0 {
-            flat.push(*dense.last().unwrap());
-        }
+        let flat = course(&plan.through, 4.0);
         // Follow the ground, never below the tide, then ease the grades.
-        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).0.max(1.2)).collect();
+        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(1.2)).collect();
         // Where this road crosses or joins one already built, it takes that
         // road's height exactly, so the crossing is flush.
-        let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).2.is_some()).collect();
+        let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).road.is_some()).collect();
         let mut h = ground.clone();
         let n = h.len();
         pinned[0] = true;
@@ -794,13 +906,15 @@ impl World {
         }
     }
 
-    /// Height before fine detail, how strongly a road shapes this point
-    /// (0..1), and the road under it if any: (road index, lateral offset).
-    fn core(&self, x: f32, z: f32) -> (f32, f32, Option<(usize, f32)>) {
+    /// The ground before fine detail: its height, the road over it and the
+    /// burn through it.
+    fn core(&self, x: f32, z: f32) -> Core {
         let b = self.base_at(x, z);
         let mut hits = [None, None, None];
         self.road_hits(x, z, &mut hits);
         let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
+        // How much of a carriageway or its verge this is.
+        let mut kept = 0.0f32;
         let mut on: Option<(usize, f32, f32)> = None;
         for hit in hits.iter().flatten() {
             let hw = self.roads[hit.road].half_width;
@@ -811,15 +925,167 @@ impl World {
             wsum += w;
             hsum += hit.h * w;
             blend = blend.max(t);
+            kept = kept.max(1.0 - smoothstep(hw, hw + 4.0, hit.d));
             // The better-surfaced road wins where two overlap.
             if hit.d <= hw && on.is_none_or(|(r, _, _)| self.roads[hit.road].kind.grip() > self.roads[r].kind.grip()) {
                 on = Some((hit.road, hit.lateral, hit.d));
             }
         }
-        if wsum == 0.0 {
-            return (b, 0.0, None);
+        let mut h = if wsum == 0.0 { b } else { mix(b, hsum / wsum, blend) };
+        let mut burn = self.burn_hit(x, z);
+        if let Some(hit) = &mut burn {
+            // On a road by a ford, the ford is all there is: one level bed
+            // right across the carriageway, whatever the burn is doing in
+            // the rocks just above and below.
+            let b = &self.burns[hit.burn];
+            let here = Vec2::new(x, z);
+            // (How much of this spot is road at a ford, and how high the
+            // road comes through there.)
+            let mut at_ford = (0.0, h);
+            if let (true, Some(k)) = (kept > 0.0, (0..b.fords.len()).min_by(|&i, &j| b.fords[i].0.distance_squared(here).total_cmp(&b.fords[j].0.distance_squared(here)))) {
+                let out = b.fords[k].0.distance(here);
+                let near = kept * (1.0 - smoothstep(18.0, 30.0, out));
+                let level = b.ford_beds[k];
+                // The road comes down to the water and climbs away again
+                // at a grade a loaded cooler can manage.
+                // (It is back on its own line before the burn's reach ends.)
+                let run = ((h - level).abs() * 7.0).clamp(3.0, BURN_REACH - 4.0);
+                at_ford = (near, mix(level, h, smoothstep(3.0, 3.0 + run, out)));
+                hit.bed = mix(hit.bed, level, near);
+                hit.ford = mix(hit.ford, 1.0, near);
+            }
+            // The bed, a bank either side that always stands above the
+            // water, and beyond it a slope out to the land as it was.
+            let (flat, bank) = hit.shape();
+            let rim = hit.bed + mix(BURN_RIM, FORD_RIM, hit.ford);
+            let top = flat + bank;
+            let cut = if hit.d <= top {
+                mix(hit.bed, rim, smoothstep(flat, top, hit.d))
+            } else {
+                // A road is eased down to its ford; wild banks can be steep.
+                let run = ((h - rim).abs() * mix(1.6, 5.0, hit.ford)).clamp(mix(1.0, 2.5, hit.ford), BURN_REACH - top);
+                mix(rim, h, smoothstep(top, top + run, hit.d))
+            };
+            // The water keeps its channel through the road: never higher
+            // than the bed and its banks where the burn itself runs.
+            let (near, ramp) = at_ford;
+            let through = ramp.min(mix(hit.bed, rim, smoothstep(flat, top, hit.d)) + (hit.d - top).max(0.0) * 0.5);
+            // Away from its ford a road keeps its own grade, however close
+            // the water runs beside it.
+            h = (1.0 - kept) * cut + near * through + (kept - near) * h;
         }
-        (mix(b, hsum / wsum, blend), blend, on.map(|(r, l, _)| (r, l)))
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on.map(|(r, l, _)| (r, l)), burn }
+    }
+
+    /// Where the water stands at one point down a burn's bed, and how far
+    /// to either side its banks hold it: what there is to draw.
+    pub fn burn_water(&self, burn: usize, i: usize) -> (f32, f32) {
+        let p = self.burns[burn].pts[i];
+        match self.core(p.x, p.z).burn {
+            Some(hit) => {
+                let (flat, bank) = hit.shape();
+                (hit.bed + self.burns[hit.burn].depth(hit.along), flat + bank)
+            }
+            None => (p.y, 0.0),
+        }
+    }
+
+    /// The nearest stretch of running water, if one shapes this point.
+    fn burn_hit(&self, x: f32, z: f32) -> Option<BurnHit> {
+        if self.burns.is_empty() || !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
+            return None;
+        }
+        let cell = &self.burn_hash[(z / HASH_CELL) as usize * HW + (x / HASH_CELL) as usize];
+        let p = Vec2::new(x, z);
+        let mut best: Option<BurnHit> = None;
+        for &(b, s) in cell {
+            let burn = &self.burns[b as usize];
+            let (a3, b3) = (burn.pts[s as usize], burn.pts[s as usize + 1]);
+            let (a2, b2) = (a3.xz(), b3.xz());
+            let ab = b2 - a2;
+            let t = ((p - a2).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+            let d = p.distance(a2 + ab * t);
+            if d > BURN_REACH || best.is_some_and(|o| o.d <= d) {
+                continue;
+            }
+            best = Some(BurnHit {
+                burn: b as usize,
+                d,
+                bed: mix(a3.y, b3.y, t),
+                ford: mix(burn.ford[s as usize], burn.ford[s as usize + 1], t),
+                along: (s as f32 + t) / (burn.pts.len() - 1) as f32,
+                dir: ab.normalize(),
+            });
+        }
+        best
+    }
+
+    /// Cut a burn into the ground along its course. Its bed only ever
+    /// falls, so where the land rises in its way it has worn a gully.
+    fn lay_burn(&mut self, plan: BurnPlan) {
+        let flat = course(&plan.through, 3.0);
+        let n = flat.len();
+        let cores: Vec<Core> = flat.iter().map(|p| self.core(p.x, p.y)).collect();
+        // A road across it makes a ford, eased in over a few metres each way.
+        let crossed: Vec<usize> = (0..n).filter(|&i| cores[i].road.is_some()).collect();
+        let ford: Vec<f32> = (0..n)
+            .map(|i| {
+                let away = crossed.iter().map(|&j| flat[i].distance(flat[j])).fold(f32::MAX, f32::min);
+                1.0 - smoothstep(4.0, 12.0, away)
+            })
+            .collect();
+        // It lies below the lower of its two banks, so it is cut into a
+        // side slope and never carried along one on a levee; and a road
+        // comes down to its ford without a hump on the low side.
+        let mut bed: Vec<f32> = (0..n)
+            .map(|i| {
+                let hit = BurnHit { burn: 0, d: 0.0, bed: 0.0, ford: ford[i], along: 0.0, dir: Vec2::X };
+                let (half, bank) = hit.shape();
+                let around = (0..8).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4) * (half + bank) + flat[i]);
+                let low = around.map(|p| self.core(p.x, p.y).h).fold(cores[i].h, f32::min);
+                low - mix(BURN_RIM, FORD_RIM, ford[i])
+            })
+            .collect();
+        // It leaves a lake by a notch in the rim, just under the surface.
+        if let Some(lake) = self.lakes.iter().find(|l| l.centre.distance(flat[0]) < l.radius + 6.0) {
+            bed[0] = bed[0].min(lake.level - 0.1);
+        }
+        for i in 1..n {
+            bed[i] = bed[i].min(bed[i - 1] - 0.004 * flat[i].distance(flat[i - 1]));
+        }
+        let mut fords = Vec::new();
+        let mut ford_beds = Vec::new();
+        let mut i = 0;
+        while i < n {
+            if let Some((road, _)) = cores[i].road {
+                let start = i;
+                while i + 1 < n && cores[i + 1].road.is_some_and(|(r, _)| r == road) {
+                    i += 1;
+                }
+                fords.push((flat[(start + i) / 2], road));
+                ford_beds.push(bed[(start + i) / 2]);
+            }
+            i += 1;
+        }
+        for (at, _) in &fords {
+            if let Some((name, note)) = plan.ford
+                && !self.places.iter().any(|p| p.name == name)
+            {
+                self.places.push(Place { name, kind: PlaceKind::Water, pos: *at, radius: 7.0, note, charger: false });
+            }
+        }
+        let pts: Vec<Vec3> = flat.iter().zip(&bed).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
+        let burn = self.burns.len() as u16;
+        for (i, w) in pts.windows(2).enumerate() {
+            let (x0, x1) = ((w[0].x.min(w[1].x) - BURN_REACH).max(0.0), w[0].x.max(w[1].x) + BURN_REACH);
+            let (z0, z1) = ((w[0].z.min(w[1].z) - BURN_REACH).max(0.0), w[0].z.max(w[1].z) + BURN_REACH);
+            for cz in (z0 / HASH_CELL) as usize..=((z1 / HASH_CELL) as usize).min(HD - 1) {
+                for cx in (x0 / HASH_CELL) as usize..=((x1 / HASH_CELL) as usize).min(HW - 1) {
+                    self.burn_hash[cz * HW + cx].push((burn, i as u16));
+                }
+            }
+        }
+        self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: AtomicU32::new(0) });
     }
 
     pub fn water_level(&self, x: f32, z: f32) -> f32 {
@@ -832,9 +1098,14 @@ impl World {
         0.0
     }
 
-    fn classify(&self, x: f32, z: f32, h: f32, blend: f32, road: Option<(usize, f32)>) -> Surface {
-        if let Some((r, _)) = road {
+    fn classify(&self, x: f32, z: f32, core: &Core, on_road: bool) -> Surface {
+        let (h, blend) = (core.h, core.blend);
+        if let (true, Some((r, _))) = (on_road, core.road) {
             return self.roads[r].kind;
+        }
+        // The stones of a burn's bed, and the bars beside it.
+        if core.burn.is_some_and(|b| b.stony() > 0.3) && h > 0.3 {
+            return Surface::Gravel;
         }
         let level = self.water_level(x, z);
         if h < level - 0.12 {
@@ -859,9 +1130,15 @@ impl World {
     }
 
     /// Small-scale relief: tussocks, stones, potholes and ruts.
-    fn detail(&self, x: f32, z: f32, blend: f32, road: Option<(usize, f32)>) -> f32 {
+    fn detail(&self, x: f32, z: f32, core: &Core) -> f32 {
         let s = self.seed;
+        let (blend, road) = (core.blend, core.road);
         let mut d = 0.0;
+        if let (Some(burn), None) = (&core.burn, road) {
+            // Cobbles the size of a fist, and the odd one the size of a head.
+            let big = smoothstep(0.35, 0.8, noise(x / 0.8, z / 0.8, s ^ 71)) * 0.07;
+            d += burn.stony() * (noise(x / 0.3, z / 0.3, s ^ 72) * 0.025 + big);
+        }
         if blend < 1.0 {
             let slope = self.slope_at(x, z);
             let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
@@ -898,7 +1175,7 @@ impl World {
     /// deck if that is over it just now.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
         if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
-            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0 };
+            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO };
         }
         self.land(x, z)
     }
@@ -907,29 +1184,35 @@ impl World {
     pub fn land(&self, x: f32, z: f32) -> Ground {
         if let Some((surface, gx, gz)) = self.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
-            return Ground { height, hard: height - surface.sink(), surface, water: None, beside: surface, paved: 1.0 };
+            return Ground { height, hard: height - surface.sink(), surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO };
         }
-        let (h, blend, road) = self.core(x, z);
-        let surface = self.classify(x, z, h, blend, road);
-        let height = h + self.detail(x, z, blend, road);
+        let core = self.core(x, z);
+        let surface = self.classify(x, z, &core, true);
+        let height = core.h + self.detail(x, z, &core);
         let level = self.water_level(x, z);
-        let (beside, paved) = match road {
+        let (beside, paved) = match core.road {
             Some((r, lateral)) => {
                 let hw = self.roads[r].half_width;
                 // The edge frays: grass and grit creep in over the last half metre.
                 let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
-                (self.classify(x, z, h, blend, None), smoothstep(hw + fray, hw - 0.55 + fray, lateral.abs()))
+                (self.classify(x, z, &core, false), smoothstep(hw + fray, hw - 0.55 + fray, lateral.abs()))
             }
             None => (surface, 1.0),
         };
-        Ground {
-            height,
-            hard: height - surface.sink(),
-            surface,
-            water: (height < level).then_some(level),
-            beside,
-            paved,
+        let mut water = (height < level).then_some(level);
+        let mut flow = Vec2::ZERO;
+        if let Some(hit) = &core.burn {
+            // Running water stands level across its bed and never over its banks.
+            let (flat, bank) = hit.shape();
+            let deep = self.burns[hit.burn].depth(hit.along);
+            let top = hit.bed + deep;
+            if hit.d < flat + bank && height < top && water.is_none_or(|still| top > still) {
+                water = Some(top);
+                // Quickest in the middle, and quicker the fuller it runs.
+                flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
+            }
         }
+        Ground { height, hard: height - surface.sink(), surface, water, beside, paved, flow }
     }
 
     pub fn height(&self, x: f32, z: f32) -> f32 {
@@ -947,8 +1230,8 @@ impl World {
         if self.bench.is_some() {
             return self.land(x, z).height;
         }
-        let (h, blend, road) = self.core(x, z);
-        h + self.detail(x, z, blend, road)
+        let core = self.core(x, z);
+        core.h + self.detail(x, z, &core)
     }
 
     /// Upward normal of the ground at a point.
@@ -1137,6 +1420,45 @@ impl World {
     pub fn scatter(&self, ix: i32, iz: i32, salt: u32) -> f32 {
         rand01(ix, iz, self.seed ^ salt)
     }
+}
+
+/// A smooth line through a plan's points, resampled at an even spacing.
+fn course(c: &[(f32, f32)], every: f32) -> Vec<Vec2> {
+    // Catmull-Rom through the points.
+    let mut dense: Vec<Vec2> = Vec::new();
+    for i in 0..c.len() - 1 {
+        let p0 = Vec2::from(c[i.saturating_sub(1)]);
+        let p1 = Vec2::from(c[i]);
+        let p2 = Vec2::from(c[i + 1]);
+        let p3 = Vec2::from(c[(i + 2).min(c.len() - 1)]);
+        let steps = (p1.distance(p2) / 2.0).ceil().max(1.0) as usize;
+        for s in 0..steps {
+            let t = s as f32 / steps as f32;
+            let (t2, t3) = (t * t, t * t * t);
+            dense.push(
+                0.5 * ((2.0 * p1)
+                    + (-p0 + p2) * t
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3),
+            );
+        }
+    }
+    dense.push(Vec2::from(c[c.len() - 1]));
+    let mut flat = vec![dense[0]];
+    let mut carry = 0.0;
+    for w in dense.windows(2) {
+        let len = w[0].distance(w[1]);
+        let mut at = every - carry;
+        while at <= len {
+            flat.push(w[0].lerp(w[1], at / len));
+            at += every;
+        }
+        carry = (carry + len) % every;
+    }
+    if flat.last().unwrap().distance(*dense.last().unwrap()) > 1.0 {
+        flat.push(*dense.last().unwrap());
+    }
+    flat
 }
 
 /// Catmull-Rom sample of a height grid: smooth enough to drive on.
