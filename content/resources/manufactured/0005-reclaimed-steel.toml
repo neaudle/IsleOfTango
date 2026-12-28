@@ -10,4 +10,3 @@ take = 3
 edible = false
 destination = "bay-market"
 storage_capacity = 900
-daily_use = 2

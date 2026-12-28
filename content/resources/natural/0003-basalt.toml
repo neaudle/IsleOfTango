@@ -11,4 +11,3 @@ edible = false
 expedition = true
 destination = "reach-cooperative"
 storage_capacity = 1200
-daily_use = 5

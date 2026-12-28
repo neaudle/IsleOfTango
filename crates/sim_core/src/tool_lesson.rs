@@ -86,9 +86,7 @@ impl Sim {
         if lesson.practiced.is_some()
             || self.s.data.people[pupil].machine.is_some()
             || self.has_specialty(pupil, specialty)
-            || (!lesson.blank
-                && self.s.resources[resource].stored
-                    < SAMPLE_KG + self.s.data.resources[resource].daily_use)
+            || (!lesson.blank && self.s.resources[resource].stored < SAMPLE_KG)
             || self.present[room]
                 .iter()
                 .any(|&other| self.get(other).tool_lesson.active.is_some())
@@ -357,15 +355,14 @@ fn the_apprentice_keeps_only_the_minutes_shared_with_the_mentor() {
         sim.present[room].insert(i);
         sim.edit(i).room = room;
     }
-    let reserve = sim.s.data.resources[basalt].daily_use;
-    sim.s.resources[basalt].stored = reserve + 2;
+    sim.s.resources[basalt].stored = 2;
     sim.start(mentor, Act::Work, room, 120);
     for end in [45, 90] {
         sim.start(pupil, Act::Work, room, 100);
         sim.s.clock.now = end;
         assert!(sim.finish_tool_lesson(pupil));
     }
-    assert_eq!(sim.s.resources[basalt].stored, reserve);
+    assert_eq!(sim.s.resources[basalt].stored, 0);
     assert_eq!(sim.get(pupil).lessons[&skill], 45);
 
     sim.start(pupil, Act::Work, room, 100);

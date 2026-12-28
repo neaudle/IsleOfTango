@@ -235,9 +235,6 @@ impl Sim {
                 .source
                 .saturating_add(supply)
                 .min(r.limit);
-            if !r.edible {
-                self.s.resources[j].stored = self.s.resources[j].stored.saturating_sub(r.daily_use);
-            }
         }
     }
     /// Whether the shelf has room for another batch of this output. A tool is
@@ -370,8 +367,7 @@ impl Sim {
                 // above the reserve the counters live on.
                 self.s.resources[input.resource_id].source >= input.kg + resource.limit / 4
             } else {
-                self.s.resources[input.resource_id].stored
-                    >= input.kg.saturating_add(resource.daily_use)
+                self.s.resources[input.resource_id].stored >= input.kg
             }
         })
     }
@@ -1033,10 +1029,9 @@ impl Sim {
             .min_by_key(|(_, recipe)| recipe.key != power::PART)?;
         for input in &recipe.inputs {
             let j = input.resource_id;
-            let need = input.kg.saturating_add(self.s.data.resources[j].daily_use);
             let have = self.s.resources[j].stored;
-            if have < need {
-                return Some((id, j, need - have));
+            if have < input.kg {
+                return Some((id, j, input.kg - have));
             }
         }
         None

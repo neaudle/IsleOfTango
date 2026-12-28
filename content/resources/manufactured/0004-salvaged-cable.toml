@@ -10,4 +10,3 @@ take = 2
 edible = false
 destination = "reach-cooperative"
 storage_capacity = 900
-daily_use = 2

@@ -585,7 +585,7 @@ impl Sim {
             .iter()
             .enumerate()
             .find_map(|(id, r)| {
-                (r.key == "reclaimed-steel" && self.s.resources[id].stored > r.daily_use)
+                (r.key == "reclaimed-steel" && self.s.resources[id].stored > 0)
                     .then_some(id)
             })
     }
@@ -891,13 +891,10 @@ impl Sim {
                         .resources
                         .iter()
                         .position(|r| r.key == "salvaged-cable")
-                        .filter(|&k| {
-                            self.s.resources[k].stored
-                                > self.s.data.resources[k].daily_use
-                        });
+                        .filter(|&k| self.s.resources[k].stored > 0);
                     let Some(k) = cable else {
                         let detail = format!(
-                            "{name} needs 1 kg of salvaged cable above the daily reserve to patch the torn netting on {tool}"
+                            "{name} needs 1 kg of salvaged cable to patch the torn netting on {tool}"
                         );
                         self.edit(i).workshop_task = None;
                         self.log(
