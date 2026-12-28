@@ -1,7 +1,7 @@
 //! Regional relief in metres. Local building and landing surveys take precedence.
 use crate::{Landmark, draw};
 pub mod coastal_profiles;
-mod drainage;
+pub(crate) mod drainage;
 pub mod ground;
 pub mod kittiwake;
 pub mod landmark_forms;
