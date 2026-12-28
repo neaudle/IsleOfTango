@@ -31,12 +31,14 @@ pub const CROSSWIND_BERTH_OFFSETS: [f64; 6] = [37., 45., 53., 61., 69., 77.];
 pub const CROSSWIND_BERTH_X: f64 = -5.;
 pub const CROSSWIND_CHANNEL_X: f64 = -13.;
 
+#[derive(PartialEq)]
 struct Foundation {
     a: [f64; 2],
     b: [f64; 2],
     r: f64,
 }
 
+#[derive(PartialEq)]
 pub struct Ground {
     seed: u64,
     grid: BTreeMap<(i64, i64), Vec<Foundation>>,
@@ -54,7 +56,7 @@ const STRAND_FOOT: f64 = 4.4;
 /// its people come down to it, out under the lowest tide. The landward half
 /// is the levelled ground it always was; from the middle outward it shelves,
 /// so the tide has somewhere to come and go.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Strand {
     /// Room index of the strand.
     pub room: usize,

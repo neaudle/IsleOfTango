@@ -11,14 +11,51 @@ pub(super) struct Survey {
     pub network: Arc<geography::network::RoadNetwork>,
 }
 
+/// Compare the actual inputs to both builders. A saved island can have
+/// different foundations or roads even when it has the same seed.
+#[derive(PartialEq)]
+struct SurveyInputs {
+    seed: u64,
+    drains: std::collections::BTreeSet<(i32, i32)>,
+    sites: Vec<(String, geography::network::Kind, [f64; 2])>,
+    ground: geography::ground::Ground,
+}
+
+impl SurveyInputs {
+    fn new(seed: u64, data: &Content) -> Self {
+        Self {
+            seed,
+            drains: geography::drainage::town_drains(data),
+            sites: data.road_sites(),
+            ground: geography::ground::Ground::survey(seed, data),
+        }
+    }
+}
+
 impl Survey {
     pub fn new(seed: u64, data: &Content) -> Self {
-        let drainage = geography::Drainage::new(seed, data);
+        // Save verification and subsequent loads usually revisit the live
+        // island. Never hold the lock while surveying a different one.
+        static LAST: Mutex<Option<(SurveyInputs, Survey)>> = Mutex::new(None);
+        let inputs = SurveyInputs::new(seed, data);
+        if let Some((previous, survey)) = LAST.lock().unwrap().as_ref()
+            && previous == &inputs
+        {
+            return survey.clone();
+        }
+        let survey = Self::build(&inputs);
+        *LAST.lock().unwrap() = Some((inputs, survey.clone()));
+        survey
+    }
+
+    fn build(inputs: &SurveyInputs) -> Self {
+        let seed = inputs.seed;
+        let drainage = geography::Drainage::survey(seed, &inputs.drains);
         let network = geography::network::RoadNetwork::new(
             seed,
-            &data.road_sites(),
+            &inputs.sites,
             &drainage,
-            &geography::ground::Ground::survey(seed, data),
+            &inputs.ground,
         );
         Self {
             drainage: Arc::new(drainage),
@@ -845,7 +882,11 @@ fn fresh_starts_keep_households_and_history_separate() {
 fn fresh_survey_matches_reopened_island() {
     let fresh = Sim::new(42, EVERYONE);
     let (state, agents) = fresh.snapshot();
-    let reopened = Sim::restore(state, agents).unwrap();
+    // Build independently so this still tests the original survey against
+    // one made after the extra houses and outposts have been placed.
+    let inputs = SurveyInputs::new(state.seed, &state.data);
+    let survey = Survey::build(&inputs);
+    let reopened = Sim::restore_with_survey(state, agents, Some(survey)).unwrap();
     let a = fresh.roads();
     let b = reopened.roads();
     assert_eq!(a.routes.len(), b.routes.len());
@@ -859,4 +900,23 @@ fn fresh_survey_matches_reopened_island() {
         .pools()
         .flat_map(|p| p.wet_vertices())
         .eq(reopened.drainage().pools().flat_map(|p| p.wet_vertices())));
+}
+
+#[test]
+fn survey_inputs_track_the_ground_and_sites_but_ignore_resident_history() {
+    let (mut state, _) = Sim::initial_state(42, VILLAGE);
+    let data = &mut state.data;
+    let original = SurveyInputs::new(42, data);
+    data.people[0].name.clear();
+    assert!(original == SurveyInputs::new(42, data));
+    assert!(original != SurveyInputs::new(7, data));
+
+    let centre = data.center(0);
+    data.rooms[centre].width += 2.;
+    assert!(original.ground != SurveyInputs::new(42, data).ground);
+    data.rooms[centre].x += 500.;
+    data.resolve().unwrap();
+    let moved = SurveyInputs::new(42, data);
+    assert_ne!(original.sites, moved.sites);
+    assert_ne!(original.drains, moved.drains);
 }

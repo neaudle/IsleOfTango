@@ -155,7 +155,7 @@ fn depressions(
 // A town cuts into the natural relief. Its levelled streets drain at
 // foundation height, even where the old basin rim was far higher. Reserve
 // a whole triangle beyond the pad: a single wet corner can flood its face.
-fn town_drains(data: &crate::Content) -> BTreeSet<(i32, i32)> {
+pub(crate) fn town_drains(data: &crate::Content) -> BTreeSet<(i32, i32)> {
     let step = Pool::STEP;
     let mut drains = BTreeSet::new();
     for r in &data.rooms {
@@ -511,7 +511,12 @@ pub struct Drainage {
 }
 
 impl Drainage {
+    #[cfg(test)]
     pub(crate) fn new(seed: u64, data: &crate::Content) -> Self {
+        Self::survey(seed, &town_drains(data))
+    }
+
+    pub(crate) fn survey(seed: u64, drains: &BTreeSet<(i32, i32)>) -> Self {
         let points: Vec<_> = (0..W * H).map(node).collect();
         let ground: Vec<_> = points.iter().map(|&p| elevation(seed, p)).collect();
         let mut saddles = vec![[i32::MIN; 4]; W * H];
@@ -562,11 +567,10 @@ impl Drainage {
             }
             area[flood.downstream[i]] += area[i];
         }
-        let drains = town_drains(data);
         let mut pools: Vec<_> = depressions(&flood, &ground, adjacent)
             .into_iter()
             .filter(|wet| wet.iter().any(|&i| flood.level[i] - ground[i] >= 150))
-            .flat_map(|wet| resolve_pools(seed, &wet, &drains))
+            .flat_map(|wet| resolve_pools(seed, &wet, drains))
             .collect();
         pools.sort_by(|a, b| {
             a.centre
