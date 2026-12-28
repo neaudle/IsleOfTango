@@ -113,6 +113,21 @@ paddle is longer than the rack: lay it corner to corner on the rails or take
 the bends gently. The Saddle Road now runs on past its old end, down across
 the bluff to the sand itself.
 
+The rover is not the only cooler on the island. Auklet works out of the depot:
+slate grey with an orange nose bar, an amber beacon where the arm would be,
+and amber lamps on its screen. It keeps a round of its own. Every day a little after
+noon Maro carries Renn's dinner, an enamel tin under a red cloth, from the
+sorting crate to its rack; at half past twelve it sets off up the Saddle Road
+at a walking pace, and at the relay Renn lifts the tin off and sets
+yesterday's empty in its place for the trip home. It is the same machine on
+the same physics as the rover: the tin rides loose on its rack, it is solid
+to drive into, and it can be knocked over (whoever is near sets it up again).
+It stops for a rover parked in its way, waits a few seconds, backs off and
+goes round. Show it the open hand and it shows one back; a heart makes its
+eyes glad. If its tin ends up on the road, the tin is yours to carry: Maro
+points up the hill when asked whose a full one is, and Renn takes it off the
+rack. The logbook keeps a line on where Auklet is once you have met it.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). It is written when you leave and on F6.
 
@@ -142,6 +157,7 @@ The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 cargo run -p tango_core --example map -- island.png            # the whole chart
 cargo run -p tango_core --example map -- depot.png 2400 2200 400
 cargo run -p tango_core --example journey -- "Windy Saddle"    # a stand-in drives there by road
+cargo run -p tango_core --example round -- 8                   # Auklet's day, hours to run
 ```
 
 Captures render the real game to PNGs under `target/` and print a one-line
@@ -191,7 +207,12 @@ nearest loose thing of that kind on the rack, `tip` rolls the rover onto its
 side, and `watch NAME [DISTANCE] [DEGREES]` / `watch off` points the camera at
 somebody (`watch rover` looks back at the rover's nose). The report's `face`
 says what the screen shows, and each islander's entry says whether they are
-waving, nodding, shrugging or pointing.
+waving, nodding, shrugging or pointing. For Auklet: `auklet` sets the rover down
+beside it, `auklet ahead N` in its way and facing it, `auklet behind N` on
+its tail, `auklet tip` rolls it over, `auklet relay [METRES]` puts it that
+far short of the mast with its load, and `watch auklet` and `drive auklet`
+work as they do for a person. The report's `auklet` and `tins` entries say
+where it is on its round, what is on its rack, and where each tin stands.
 
 ## What is not here yet
 

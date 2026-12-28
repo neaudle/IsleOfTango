@@ -497,6 +497,25 @@ fn log_panel(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(e.notes[e.stage as usize]).font(FontId::proportional(15.0)).color(INK));
                 ui.add_space(8.0);
             }
+            if let Some(bot) = play.game.bot.as_ref().filter(|b| b.met) {
+                use tango_core::bot::Leg;
+                ui.label(RichText::new(format!("{}, on the depot round", tango_core::bot::NAME)).font(FontId::proportional(17.0)).color(INK).strong());
+                let now = match bot.leg {
+                    _ if bot.rover.flooded => "It is in the water somewhere, waiting to be fetched.",
+                    _ if bot.rover.tipped() => "It is lying on its side, waiting for somebody to set it up.",
+                    Leg::Depot => "In its bay in the depot yard.",
+                    Leg::Up => "On its way up the Saddle Road.",
+                    Leg::Mast => "Stopped at the relay on Windy Saddle.",
+                    Leg::Down => "On its way home down the Saddle Road.",
+                };
+                ui.label(RichText::new(now).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
+                ui.label(
+                    RichText::new("It keeps a round of its own. Every day after noon Maro sets Renn's dinner on its rack and it takes the tin up to the relay by road, then brings yesterday's empty home. A tin under a red cloth has dinner in it.")
+                        .font(FontId::proportional(15.0))
+                        .color(INK),
+                );
+                ui.add_space(8.0);
+            }
             let met: Vec<String> = play.game.people.iter().filter(|p| p.met).map(|p| format!("{}, who {}", p.name, p.role)).collect();
             if !met.is_empty() {
                 ui.label(RichText::new(format!("Met so far: {}.", met.join("; "))).font(FontId::proportional(14.0)).color(INK.gamma_multiply(0.8)));

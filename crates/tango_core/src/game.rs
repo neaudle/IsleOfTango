@@ -7,10 +7,11 @@
 //! tools feed it the same controls with no window at all.
 
 use crate::arm::{Arm, ArmSave, ClawEvent};
+use crate::bot::{self, Bot, BotSave, Load};
 use crate::cargo::{self, Item, ItemKind, ItemSave};
 use crate::face::{self, Face, Glyph, Mood, Sign};
 use crate::island;
-use crate::people::{self, Answer, Errand, ErrandSave, PersonSave, Resident, Shown, Stage};
+use crate::people::{self, Answer, Chore, Errand, ErrandSave, PersonSave, Put, Resident, Shown, Stage};
 use crate::rover::{Controls, Rover, RoverSave, RoverSpec, STEP};
 use crate::world::World;
 use glam::{Vec2, Vec3};
@@ -70,6 +71,24 @@ pub enum Event {
     PickedUp(usize),
     /// A resident read the rover's screen and answered it: who, how.
     Answered(usize, Answer),
+    /// A resident set a thing on the rack of the depot's cooler: who, what.
+    Loaded(usize, usize),
+    /// A resident tipped the depot's cooler back onto its wheels.
+    SetUp(usize),
+    /// The depot's cooler read the rover's screen and answered in kind.
+    BotAnswered,
+    /// The rover came close to the depot's cooler for the first time.
+    MetBot,
+}
+
+/// One of the two dinner tins that go up to the relay and come back.
+#[derive(Clone, Copy, Debug)]
+pub struct Tin {
+    pub item: usize,
+    /// Dinner is in it.
+    pub full: bool,
+    /// When it next changes: eaten at the relay, or filled at the depot.
+    turns: Option<f64>,
 }
 
 pub struct Game {
@@ -93,6 +112,14 @@ pub struct Game {
     pub events: Vec<Event>,
     /// The screen on the rover's nose.
     pub face: Face,
+    /// The depot's own cooler, out on its round or standing in its bay.
+    pub bot: Option<Bot>,
+    pub tins: Vec<Tin>,
+    /// What there is for anybody to carry about right now.
+    pub chores: Vec<Chore>,
+    /// Where each tin stands on each shelf, and where to stand to reach it:
+    /// depot then relay, by tin.
+    shelves: [Vec<(Vec3, Vec2)>; 2],
     jetty_power: bool,
     carry: f32,
     safe_timer: f32,
@@ -130,6 +157,11 @@ struct Save {
     people: Vec<PersonSave>,
     #[serde(default)]
     errands: Vec<ErrandSave>,
+    #[serde(default)]
+    bot: Option<BotSave>,
+    /// For each tin: is dinner in it, and when that next changes.
+    #[serde(default)]
+    tins: Vec<(bool, Option<f64>)>,
 }
 
 impl Game {
@@ -143,7 +175,15 @@ impl Game {
         let clock = 5060.0 * 60.0;
         let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
         people::settle(&mut people, &errands, &world, clock);
+        let lived_in = !world.places.is_empty();
+        let tins = if lived_in { island::TINS.to_vec() } else { Vec::new() };
+        let shelf = |mast: bool| (0..tins.len()).map(|t| island::tin_shelf(&world, mast, t)).collect::<Vec<_>>();
         Game {
+            bot: lived_in.then(|| Bot::parked(&world)),
+            shelves: [shelf(false), shelf(true)],
+            // The first is on the depot's crate with dinner in it, the second empty at the relay.
+            tins: tins.iter().enumerate().map(|(t, &item)| Tin { item, full: t == 0, turns: None }).collect(),
+            chores: Vec::new(),
             people,
             errands,
             over: 0.0,
@@ -219,10 +259,99 @@ impl Game {
         dropped
     }
 
+    /// The shelf a tin is standing on: `false` the depot's, `true` the relay's.
+    pub fn tin_shelved(&self, t: usize) -> Option<bool> {
+        let it = &self.items[self.tins[t].item];
+        [false, true].into_iter().find(|&mast| it.carried && it.pos.distance(self.shelves[mast as usize][t].0) < 0.05)
+    }
+
+    /// Whose a dinner tin is to deal with: Renn's while his dinner is in
+    /// it, the depot's once it is empty.
+    pub fn tin_for(&self, item: usize) -> Option<usize> {
+        self.tins.iter().find(|t| t.item == item).map(|t| if t.full { island::RENN } else { island::MARO })
+    }
+
+    /// Work out who would move which tin where, and what the depot's
+    /// cooler has on its rack. Nobody is sent anywhere: each of them takes
+    /// a tin up when it is within their own reach.
+    fn plan_chores(&mut self) -> Load {
+        self.chores.clear();
+        let Some(bot) = &self.bot else {
+            return Load::default();
+        };
+        let loading = bot.loading(self.minute_of_day(), self.day());
+        let home = bot.leg == bot::Leg::Depot && bot.standing_at(bot::BAY);
+        let at_mast = bot.at_mast();
+        let mut load = Load::default();
+        for (t, tin) in self.tins.iter().enumerate() {
+            let it = &self.items[tin.item];
+            let shelf = self.tin_shelved(t);
+            let on_bot = bot.carries(it);
+            let holder = self.people.iter().position(|p| p.carrying == Some(tin.item));
+            load.full |= on_bot && tin.full;
+            load.empty |= on_bot && !tin.full;
+            load.empty_waiting |= shelf == Some(true) && !tin.full;
+            let put = |mast: bool| {
+                let (at, stand) = self.shelves[mast as usize][t];
+                Put::Shelf { at, stand }
+            };
+            // The depot sends dinner up and takes the empty in. The relay
+            // keeps dinner and sends the empty down.
+            let maro = (island::MARO, if tin.full && loading { Put::Rack } else { put(false) }, shelf == Some(false), home && !loading);
+            let renn = (island::RENN, if !tin.full && at_mast { Put::Rack } else { put(true) }, shelf == Some(true), at_mast);
+            // On the player's rack it is on its way to somebody: only the
+            // one it is for takes it off.
+            let passing = self.aboard(tin.item).then(|| if tin.full { island::RENN } else { island::MARO });
+            for (who, to, there, unloading) in [maro, renn] {
+                let done = if to == Put::Rack { on_bot } else { there };
+                // What is on the cooler's rack stays there until it has stopped for them.
+                if done || holder.is_some_and(|h| h != who) || (on_bot && !unloading) || passing.is_some_and(|p| p != who) {
+                    continue;
+                }
+                self.chores.push(Chore { who, item: tin.item, to, shelved: shelf.is_some() });
+            }
+        }
+        load
+    }
+
+    /// Dinner gets eaten and tins get filled, in their own time.
+    fn turn_tins(&mut self) {
+        for t in 0..self.tins.len() {
+            let shelf = self.tin_shelved(t);
+            let held = self.people.iter().any(|p| p.carrying == Some(self.tins[t].item));
+            let clock = self.clock;
+            let tin = &mut self.tins[t];
+            // Left in mid-air by somebody who was called away: it drops.
+            if shelf.is_none() && !held && self.items[tin.item].carried {
+                self.items[tin.item].carried = false;
+                self.items[tin.item].wake();
+            }
+            let due = match (shelf, tin.full) {
+                // Eaten a couple of hours after it reaches the relay.
+                (Some(true), true) => Some(clock + 2.0 * 3600.0),
+                // Filled for the next run at half past eleven.
+                (Some(false), false) => {
+                    let at = (clock / DAY).floor() * DAY + 11.5 * 3600.0;
+                    Some(if at > clock { at } else { at + DAY })
+                }
+                _ => None,
+            };
+            match (due, tin.turns) {
+                (None, _) => tin.turns = None,
+                (Some(at), None) => tin.turns = Some(at),
+                (Some(_), Some(at)) if clock >= at => {
+                    tin.full = !tin.full;
+                    tin.turns = None;
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// What a question on the screen would be about: the first thing aboard
     /// that somebody is still without.
     pub fn in_question(&self) -> Option<usize> {
-        let unsettled = |i: &usize| self.addressed(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power);
+        let unsettled = |i: &usize| self.addressed(*i).is_some() || self.tin_for(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power);
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
 
@@ -234,7 +363,14 @@ impl Game {
             let c = island::JETTY_CRADLE;
             Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
         });
-        Some(Shown { sign, serial: self.face.serial, item, belongs })
+        // And whose dinner tin it is, and where that person is just now.
+        let whose = item.and_then(|i| self.tin_for(i));
+        let belongs = belongs.or(whose.map(|w| {
+            let p = &self.people[w];
+            let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
+            at + Vec3::Y * p.build.height * 0.6
+        }));
+        Some(Shown { sign, serial: self.face.serial, item, belongs, whose })
     }
 
     /// How the machine is getting on, for its eyes.
@@ -314,19 +450,47 @@ impl Game {
         let was_flooded = self.rover.flooded;
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
-        cargo::forces(&mut self.items, &self.world, &mut self.rover, STEP);
+        let round = self.plan_chores();
+        match &mut self.bot {
+            Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
+            None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
+        }
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Slipped(i)),
             Some(ClawEvent::Took(_)) | None => {}
         }
-        self.rover.step(&self.world, input, STEP, sun_height(self.minute_of_day()));
+        let sun = sun_height(self.minute_of_day());
+        let (minute, day) = (self.minute_of_day(), self.day());
+        // The other cooler: solid to this one, and getting on with its day.
+        let mut met = 0.0;
+        if let Some(bot) = &mut self.bot {
+            met = bot::collide(&mut self.rover, &mut bot.rover);
+            if met > 1.2 {
+                bot.wince = 1.0;
+            }
+            let controls = bot.think(&self.world, minute, day, round, &self.rover, STEP);
+            bot.rover.step(&self.world, &controls, STEP, sun);
+            if !bot.rover.pos.is_finite() || !bot.rover.vel.is_finite() {
+                *bot = Bot::parked(&self.world);
+            }
+        }
+        self.rover.step(&self.world, input, STEP, sun);
+        self.rover.knock = self.rover.knock.max(met);
         cargo::integrate(&mut self.items, STEP);
         self.clock += STEP as f64 * TIME_RATE;
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
         self.face.step(STEP);
         let shown = self.shown();
         let heard = self.events.len();
+        if let (Some(s), Some(bot)) = (shown, &mut self.bot)
+            && bot.read(&self.rover, s.sign, s.serial)
+        {
+            self.events.push(Event::BotAnswered);
+        }
         let around = people::Around {
+            bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
+            bot: self.bot.as_mut().map(|b| &mut b.rover),
+            chores: &self.chores,
             shown,
             world: &self.world,
             rover: &mut self.rover,
@@ -337,8 +501,13 @@ impl Game {
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
         // Its eyes show what just happened to it.
-        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_))) {
+        if self.events[heard..].iter().any(|e| matches!(e, Event::Handed(..) | Event::Righted(_) | Event::Answered(_, Answer::Wave | Answer::Nod) | Event::Met(_) | Event::BotAnswered)) {
             self.face.glad = 2.5;
+        }
+        if let Some(bot) = &mut self.bot
+            && self.events[heard..].iter().any(|e| matches!(e, Event::Loaded(..) | Event::SetUp(_)))
+        {
+            bot.glad = 2.5;
         }
         if self.events[heard..].iter().any(|e| matches!(e, Event::Bumped(_))) {
             self.face.wince = 1.2;
@@ -364,6 +533,13 @@ impl Game {
                 }
                 self.events.push(Event::FishedOut(i));
             }
+        }
+        if self.safe_timer + STEP > 1.0 {
+            if let Some(bot) = self.bot.as_mut().filter(|b| !b.met && b.rover.pos.distance(self.rover.pos) < 9.0) {
+                bot.met = true;
+                self.events.push(Event::MetBot);
+            }
+            self.turn_tins();
         }
         let r = &self.rover;
         self.knock_quiet -= STEP;
@@ -501,6 +677,8 @@ impl Game {
             heard: self.heard.iter().enumerate().filter(|(_, h)| **h).map(|(i, _)| self.world.places[i].name.to_string()).collect(),
             safe: (self.safe.0.to_array(), self.safe.1),
             rover: self.rover.save(),
+            bot: self.bot.as_ref().map(Bot::save),
+            tins: self.tins.iter().map(|t| (t.full, t.turns)).collect(),
         };
         serde_json::to_string_pretty(&save).unwrap()
     }
@@ -559,6 +737,22 @@ impl Game {
             }
         }
         self.jetty_power = self.battery_in_cradle();
+        // The depot's cooler and its tins, wherever the round had got to.
+        // In a save from before it existed, today's run has already gone.
+        if let Some(bot) = &mut self.bot {
+            *bot = Bot::parked(&self.world);
+            match &save.bot {
+                Some(saved) => bot.restore(&self.world, saved),
+                None => bot.run_day = Some((save.clock / DAY) as u32),
+            }
+        }
+        for t in 0..self.tins.len() {
+            let (full, turns) = save.tins.get(t).copied().unwrap_or((t == 0, None));
+            self.tins[t].full = full;
+            self.tins[t].turns = turns;
+            let it = &mut self.items[self.tins[t].item];
+            it.carried = self.shelves.iter().any(|shelf| shelf[t].0.distance(it.pos) < 0.05);
+        }
         // Everybody goes back to their day, and to whatever they had got on with.
         (self.people, self.errands) = island::people(&self.world);
         for (errand, saved) in self.errands.iter_mut().zip(&save.errands) {

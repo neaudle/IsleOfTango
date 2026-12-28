@@ -20,8 +20,12 @@ fn island() -> Arc<World> {
     WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
 }
 
+/// The island without the depot's own cooler on its round, so that nobody
+/// here is called away to load it: that round has its own tests.
 fn game_at(at: Vec2, heading: f32) -> Game {
-    Game::in_world(island(), at, heading)
+    let mut game = Game::in_world(island(), at, heading);
+    game.bot = None;
+    game
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
@@ -64,7 +68,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let dt = 1.0 / 20.0;
     while game.clock < 29.0 * 3600.0 {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, bot: None, bot_over: 0.0, chores: &[] };
         people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
         for (i, p) in game.people.iter().enumerate() {
             if let Doing::At(act) = p.doing

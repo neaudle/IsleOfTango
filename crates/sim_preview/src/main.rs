@@ -12,6 +12,7 @@ mod hud;
 mod people_view;
 mod roadside;
 mod wild;
+mod bot_view;
 mod rover_view;
 mod scene;
 mod terrain;
@@ -330,10 +331,10 @@ fn main() {
         .insert_resource(rig)
         .insert_resource(terrain::Focus(focus))
         .insert_resource(harness::Target { windowless, size })
-        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, people_view::setup))
+        .add_systems(Startup, (setup_camera, terrain::setup, scene::setup, wild::setup, spray::setup, rover_view::setup, bot_view::setup, people_view::setup))
         .add_systems(
             Update,
-            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, people_view::sync, scene::cargo, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
+            (hands, harness::drive, simulate, spray::draw, rover_view::sync, rover_view::face, rover_view::lights, bot_view::sync, people_view::sync, scene::cargo, scene::tins, scene::works, scene::lamp, camera_rig, terrain::follow, wild::follow, scene::light, scene::jetty_power, harness::capture, leave).chain(),
         )
         .add_systems(EguiPrimaryContextPass, hud::draw);
     if windowless {
@@ -574,7 +575,9 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             Event::Handed(who, item) => {
                 let name = play.game.people[who].name.to_uppercase();
                 let what = play.game.errands.iter().find(|e| e.item == item).map_or("it", |e| e.what);
-                if play.game.errands.iter().any(|e| e.item == item && e.find) {
+                if let Some(full) = play.game.tins.iter().find(|t| t.item == item).map(|t| t.full) {
+                    play.say(if full { format!("{name} HAS THE DINNER TIN") } else { format!("{name} HAS THE EMPTY TIN") });
+                } else if play.game.errands.iter().any(|e| e.item == item && e.find) {
                     play.say(format!("{name} KNOWS IT  \u{00b7}  {what}"));
                 } else {
                     play.say(format!("{name} HAS THE PARCEL  \u{00b7}  {what}"));
@@ -592,6 +595,9 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
                 let what = play.game.errands[e].what.to_uppercase();
                 play.say(format!("FOUND  \u{00b7}  {what}"));
             }
+            Event::MetBot => play.say(format!("{}  \u{00b7}  a cooler with a round of its own", tango_core::bot::NAME.to_uppercase())),
+            // What the islanders and the other cooler do with each other is there to be seen.
+            Event::Loaded(..) | Event::SetUp(_) | Event::BotAnswered => {}
             // Finished work is something to come back and find.
             Event::Finished(_) => {}
             // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.

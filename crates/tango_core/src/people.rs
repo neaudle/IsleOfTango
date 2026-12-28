@@ -11,7 +11,7 @@
 //! and takes it when it comes within reach, however it got there.
 
 use crate::arm::Arm;
-use crate::cargo::Item;
+use crate::cargo::{self, Item};
 use crate::face::Sign;
 use crate::game::Event;
 use crate::rover::Rover;
@@ -150,6 +150,8 @@ pub struct Shown {
     pub item: Option<usize>,
     /// Where that thing goes, if it is the sort of thing everybody knows.
     pub belongs: Option<Vec3>,
+    /// And whose it is to deal with, if everybody knows that too.
+    pub whose: Option<usize>,
 }
 
 /// How near somebody has to be to read the screen, m.
@@ -157,6 +159,33 @@ pub const READ_RANGE: f32 = 9.0;
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
 const POINT: f32 = 3.6;
+
+/// Where a chore puts a thing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Put {
+    /// Set down on a shelf, standing at `stand` to do it.
+    Shelf { at: Vec3, stand: Vec2 },
+    /// On the rack of the depot's cooler, wherever that is standing.
+    Rack,
+}
+
+/// A thing somebody moves as part of their own day whenever it is within
+/// their reach: off a rack and onto a shelf, or the other way.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Chore {
+    pub who: usize,
+    pub item: usize,
+    pub to: Put,
+    /// It is standing on a shelf rather than lying loose.
+    pub shelved: bool,
+}
+
+/// What somebody has gone to fetch or has in their hands.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Job {
+    Errand(usize),
+    Chore(Chore),
+}
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Target {
@@ -206,8 +235,10 @@ pub struct Resident {
     beckon: f32,
     /// Seconds spent pushing against something on the way.
     stuck: f32,
-    /// Which errand's thing they have gone to fetch or have in their hands.
-    job: Option<usize>,
+    /// The thing they have gone to fetch or have in their hands, and why.
+    job: Option<Job>,
+    /// The rover they have gone to set upright is the depot's, not the player's.
+    helps_bot: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -321,6 +352,7 @@ impl Resident {
             beckon: 0.0,
             stuck: 0.0,
             job: None,
+            helps_bot: false,
         }
     }
 
@@ -523,6 +555,11 @@ pub struct Around<'a> {
     pub over: f32,
     /// What the rover's screen is saying, if anything.
     pub shown: Option<Shown>,
+    /// The depot's cooler, and how long it has been lying over.
+    pub bot: Option<&'a mut Rover>,
+    pub bot_over: f32,
+    /// What there is to carry about today, beyond the errands.
+    pub chores: &'a [Chore],
 }
 
 fn riding(item: usize, a: &Around) -> bool {
@@ -530,9 +567,9 @@ fn riding(item: usize, a: &Around) -> bool {
 }
 
 /// Would they go and pick this up right now?
-fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
+fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool) -> bool {
     let it = &a.items[item];
-    !it.carried
+    (shelved || !it.carried)
         && it.vel.length() < 0.35
         && it.pos.xz().distance(p.at()) < range
         && (it.pos.y - p.pos.y).abs() < 2.5
@@ -540,21 +577,59 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
         && (!riding(item, a) || a.rover.vel.length() < 0.35)
 }
 
-pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32, events: &mut Vec<Event>) {
+/// Step out of the way of a rover coming straight at them, and stop it if
+/// it arrives anyway. True if it hit them hard enough to matter.
+fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) -> bool {
+    let rover_at = rover.pos.xz();
+    let v = rover.vel.xz();
+    if v.length() > 0.8 && p.free() {
+        let rel = p.at() - rover_at;
+        let t = (rel.dot(v) / v.length_squared()).clamp(0.0, 1.2);
+        let miss = rel - v * t;
+        if rel.dot(v) > 0.0 && miss.length() < 0.5 + p.radius() {
+            let side = if miss.length() > 0.02 { miss.normalize() } else { Vec2::new(-v.y, v.x).normalize() };
+            p.shift(world, side * 1.5 * dt);
+        }
+    }
+    // And the two of them are solid: a big islander stops a cooler.
+    let h = rover.spec.body_half + Vec3::new(0.08, 0.0, 0.03);
+    let local = rover.rot.inverse() * (Vec3::new(p.pos.x, rover.pos.y, p.pos.z) - rover.pos);
+    let q = Vec3::new(local.x.clamp(-h.x, h.x), 0.0, local.z.clamp(-h.z, h.z));
+    let gap = Vec3::new(local.x - q.x, 0.0, local.z - q.z);
+    let depth = p.radius() - gap.length();
+    if depth > 0.0 && rover.pos.y - p.pos.y < p.build.height {
+        let n = rover.rot * if gap.length() > 1e-4 { gap.normalize() } else { Vec3::NEG_Z };
+        let n = Vec3::new(n.x, 0.0, n.z).normalize_or_zero();
+        let contact = rover.pos + rover.rot * q;
+        let closing = rover.point_vel(contact).dot(n);
+        rover.shove(contact, -n * (12_000.0 * depth + 300.0 * closing.max(0.0)).min(5000.0));
+        p.shift(world, Vec2::new(n.x, n.z) * depth.min(0.8 * dt));
+        return closing > 2.2 && p.free();
+    }
+    false
+}
+
+pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: f32, events: &mut Vec<Event>) {
     let minute = (a.clock.rem_euclid(86_400.0) / 60.0) as f32;
     let rover_at = a.rover.pos.xz();
     // One neighbour goes to a rover lying on its side.
     let helping = people.iter().any(|p| matches!(p.doing, Doing::ToRover | Doing::Righting(_)));
-    if !helping && a.over > 1.5 && !a.rover.flooded {
-        let near = |p: &Resident| p.at().distance(rover_at);
+    let downed = if a.over > 1.5 && !a.rover.flooded {
+        Some((a.rover.pos, false))
+    } else {
+        a.bot.as_deref().filter(|b| a.bot_over > 2.5 && !b.flooded).map(|b| (b.pos, true))
+    };
+    if let Some((at, bot)) = downed.filter(|_| !helping) {
+        let near = |p: &Resident| p.at().distance(at.xz());
         let helper = people
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.free() && near(p) < 30.0 && (p.pos.y - a.rover.pos.y).abs() < 6.0)
+            .filter(|(_, p)| p.free() && near(p) < 30.0 && (p.pos.y - at.y).abs() < 6.0)
             .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
             .map(|(i, _)| i);
         if let Some(i) = helper {
             people[i].doing = Doing::ToRover;
+            people[i].helps_bot = bot;
         }
     }
     // Where each of them is to be found right now, for anybody pointing the way.
@@ -568,8 +643,24 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
         let stage = errand.map(|e| errands[e].stage);
         // Everything of theirs that is still out in the world somewhere.
         let wants = |e: &Errand| e.who == i && e.stage == Stage::Waiting;
-        let in_reach = |p: &Resident, range: f32| errands.iter().position(|e| wants(e) && within_reach(p, e.item, &a, range));
-        let waiting_for = p.job.filter(|&e| wants(&errands[e])).map(|e| errands[e].item);
+        let chore = |item: usize| a.chores.iter().copied().find(|c| c.who == i && c.item == item);
+        let in_reach = |p: &Resident, range: f32| {
+            let errand = errands.iter().position(|e| wants(e) && within_reach(p, e.item, &a, range, false)).map(Job::Errand);
+            errand.or_else(|| a.chores.iter().copied().find(|c| c.who == i && within_reach(p, c.item, &a, range, c.shelved)).map(Job::Chore))
+        };
+        // A chore follows the thing: where it goes can change under them.
+        if let Some(Job::Chore(old)) = p.job {
+            p.job = chore(old.item).map(Job::Chore);
+            if p.job.is_some_and(|j| matches!(j, Job::Chore(new) if new.to != old.to)) {
+                p.path.clear();
+            }
+        }
+        // The thing they are after, and whether it stands on a shelf.
+        let waiting_for = match p.job {
+            Some(Job::Errand(e)) if wants(&errands[e]) => Some((errands[e].item, false)),
+            Some(Job::Chore(c)) => Some((c.item, c.shelved)),
+            _ => None,
+        };
         p.wave = (p.wave - dt).max(0.0);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
@@ -611,6 +702,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                     told.push((e, i, whereabouts[errands[e].who].xz()));
                     Some(Answer::Point)
                 }
+                (Sign::Ask, None) if s.whose == Some(i) => Some(Answer::Nod),
                 (Sign::Ask, None) if s.belongs.is_some() => {
                     p.point = s.belongs;
                     Some(Answer::Point)
@@ -634,7 +726,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
             }
         }
         // Their parcel is coming down the road on the rover: flag it down.
-        let coming = near < 24.0 && same_level && errands.iter().any(|e| wants(e) && riding(e.item, &a));
+        let coming = near < 24.0 && same_level && (errands.iter().any(|e| wants(e) && riding(e.item, &a)) || a.chores.iter().any(|c| c.who == i && !c.shelved && riding(c.item, &a)));
         if coming && p.free() {
             p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
             p.beckon -= dt;
@@ -657,8 +749,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                     };
                     p.path = path(a.world, p.at(), to);
                 }
-                if let Some(e) = in_reach(p, 14.0) {
-                    p.job = Some(e);
+                if let Some(job) = in_reach(p, 14.0) {
+                    p.job = Some(job);
                     p.doing = Doing::Fetching;
                 } else if let Some(&next) = p.path.first() {
                     let last = p.path.len() == 1;
@@ -706,9 +798,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 }
             }
             Doing::Fetching => match waiting_for {
-                Some(item) if within_reach(p, item, &a, 18.0) => {
+                Some((item, shelved)) if within_reach(p, item, &a, 18.0, shelved) => {
                     let at = a.items[item].pos.xz();
-                    if p.walk(a.world, at, 0.8, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
+                    if p.walk(a.world, at, if shelved { 1.0 } else { 0.8 }, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
                         p.doing = Doing::Lifting(0.0);
                     }
                 }
@@ -716,7 +808,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 _ => p.doing = Doing::Pause(0.0),
             },
             Doing::Lifting(t) => match waiting_for {
-                Some(item) if !a.items[item].carried && a.items[item].pos.xz().distance(p.at()) < 1.05 => {
+                Some((item, shelved)) if (shelved || !a.items[item].carried) && a.items[item].pos.xz().distance(p.at()) < if shelved { 1.3 } else { 1.05 } => {
+                    // Off the player's rack, or their own errand: worth telling.
+                    let told = matches!(p.job, Some(Job::Errand(_))) || riding(item, &a);
                     let it = &mut a.items[item];
                     p.speed = 0.0;
                     p.turn(heading_to(it.pos.xz() - p.at()), dt);
@@ -734,58 +828,95 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                         p.carrying = Some(item);
                         p.doing = Doing::Carrying;
                         p.path.clear();
-                        events.push(Event::Handed(i, item));
+                        if told {
+                            events.push(Event::Handed(i, item));
+                        }
                     }
                 }
                 _ => p.doing = Doing::Pause(0.0),
             },
             Doing::Carrying => {
-                let Some(e) = p.job else {
-                    p.doing = Doing::Walking;
-                    continue;
+                // Where to stand, and what to face, to set it down.
+                let (stand, towards) = match (p.job, a.bot.as_deref()) {
+                    (Some(Job::Errand(e)), _) => (errands[e].stand, errands[e].bench.xz()),
+                    (Some(Job::Chore(Chore { to: Put::Shelf { at, stand }, .. })), _) => (stand, at.xz()),
+                    (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) => {
+                        // Beside the cooler, whichever side they are already on.
+                        let rack = cargo::rack_centre(bot).xz();
+                        let right = (bot.rot * Vec3::X).xz().normalize_or_zero();
+                        let side = if (p.at() - rack).dot(right) < 0.0 { -1.0 } else { 1.0 };
+                        (rack + right * side * 0.8, rack)
+                    }
+                    _ => {
+                        p.doing = Doing::Walking;
+                        continue;
+                    }
                 };
-                if p.path.is_empty() {
-                    p.path = path(a.world, p.at(), errands[e].stand);
+                if p.path.last().is_none_or(|end| end.distance(stand) > 0.3) {
+                    p.path = path(a.world, p.at(), stand);
                 }
                 let next = p.path[0];
                 let last = p.path.len() == 1;
                 if p.walk(a.world, next, if last { 0.12 } else { 0.7 }, dt) {
                     if !last {
                         p.path.remove(0);
-                    } else if p.turn(heading_to(errands[e].bench.xz() - p.at()), dt).abs() < 0.15 {
+                    } else if p.turn(heading_to(towards - p.at()), dt).abs() < 0.15 {
                         p.doing = Doing::Setting(0.0);
                     }
                 }
             }
             Doing::Setting(t) => {
-                let Some(e) = p.job else {
+                let Some(item) = p.carrying else {
                     p.doing = Doing::Walking;
                     continue;
                 };
-                let bench = errands[e].bench;
+                // Where it ends up and which way it lies there.
+                let (bench, lie) = match (p.job, a.bot.as_deref()) {
+                    (Some(Job::Errand(e)), _) => (errands[e].bench, Quat::from_rotation_y(-errands[e].bench_yaw)),
+                    (Some(Job::Chore(Chore { to: Put::Shelf { at, .. }, .. })), _) => (at, Quat::IDENTITY),
+                    (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) if bot.vel.length() < 0.5 && cargo::rack_centre(bot).xz().distance(p.at()) < 1.3 => {
+                        (cargo::rack_centre(bot) + bot.up() * (a.items[item].half.y + 0.012), bot.rot)
+                    }
+                    // It drove off from under their hands.
+                    _ => {
+                        p.doing = Doing::Carrying;
+                        p.path.clear();
+                        continue;
+                    }
+                };
                 crouch = ((0.6 * p.build.height - (bench.y - p.pos.y)) / (0.42 * p.build.height)).clamp(0.0, 1.0);
                 p.doing = Doing::Setting(t + dt);
-                if let Some(item) = p.carrying {
-                    let it = &mut a.items[item];
-                    it.pos = p.hands().lerp(bench, (t / 0.8).clamp(0.0, 1.0));
-                    let lie = Quat::from_rotation_y(-errands[e].bench_yaw);
-                    it.rot = Quat::from_rotation_y(-p.heading).slerp(lie, (t / 0.8).clamp(0.0, 1.0));
-                    if t > 1.0 {
-                        it.pos = bench;
-                        it.rot = lie;
-                        p.carrying = None;
-                        p.job = None;
-                        errands[e].delivered = Some(a.clock);
-                        errands[e].known = true;
-                        if errands[e].work > 0.0 {
-                            errands[e].stage = Stage::Working;
-                        } else {
-                            // It only had to come home.
-                            errands[e].stage = Stage::Done;
-                            errands[e].finished = Some(a.clock);
-                            events.push(Event::Finished(e));
+                let it = &mut a.items[item];
+                it.pos = p.hands().lerp(bench, (t / 0.8).clamp(0.0, 1.0));
+                it.rot = Quat::from_rotation_y(-p.heading).slerp(lie, (t / 0.8).clamp(0.0, 1.0));
+                if t > 1.0 {
+                    it.pos = bench;
+                    it.rot = lie;
+                    p.carrying = None;
+                    match p.job.take() {
+                        Some(Job::Errand(e)) => {
+                            errands[e].delivered = Some(a.clock);
+                            errands[e].known = true;
+                            if errands[e].work > 0.0 {
+                                errands[e].stage = Stage::Working;
+                            } else {
+                                // It only had to come home.
+                                errands[e].stage = Stage::Done;
+                                errands[e].finished = Some(a.clock);
+                                events.push(Event::Finished(e));
+                            }
+                            p.doing = Doing::Thanking(0.0);
                         }
-                        p.doing = Doing::Thanking(0.0);
+                        Some(Job::Chore(Chore { to: Put::Rack, .. })) => {
+                            // Let go: from here it rides like anything else.
+                            it.carried = false;
+                            it.vel = Vec3::ZERO;
+                            it.ang = Vec3::ZERO;
+                            it.wake();
+                            events.push(Event::Loaded(i, item));
+                            p.doing = Doing::Pause(0.6);
+                        }
+                        _ => p.doing = Doing::Pause(0.9),
                     }
                 }
             }
@@ -799,31 +930,39 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
                 p.target = None;
             }
             Doing::ToRover => {
-                p.gaze = Some(a.rover.pos);
-                if !a.rover.tipped() || near > 45.0 || a.rover.flooded {
+                let r: &Rover = match (p.helps_bot, a.bot.as_deref()) {
+                    (true, Some(bot)) => bot,
+                    _ => a.rover,
+                };
+                p.gaze = Some(r.pos);
+                if !r.tipped() || r.pos.xz().distance(p.at()) > 45.0 || r.flooded {
                     p.doing = Doing::Pause(0.0);
-                } else if p.walk(a.world, rover_at, 0.75, dt) {
+                } else if p.walk(a.world, r.pos.xz(), 0.75, dt) {
                     p.doing = Doing::Righting(0.0);
                 }
             }
             Doing::Righting(t) => {
+                let r: &mut Rover = match (p.helps_bot, a.bot.as_deref_mut()) {
+                    (true, Some(bot)) => bot,
+                    _ => a.rover,
+                };
                 p.speed = 0.0;
-                p.gaze = Some(a.rover.pos);
-                p.turn(heading_to(to_rover), dt);
+                p.gaze = Some(r.pos);
+                p.turn(heading_to(r.pos.xz() - p.at()), dt);
                 crouch = 0.85;
-                p.reach = Some(a.rover.pos);
+                p.reach = Some(r.pos);
                 p.doing = Doing::Righting(t + dt);
-                let up = a.rover.up();
+                let up = r.up();
                 if up.y > 0.9 {
-                    events.push(Event::Righted(i));
+                    events.push(if p.helps_bot { Event::SetUp(i) } else { Event::Righted(i) });
                     p.doing = Doing::Pause(-1.0);
-                } else if t > 7.0 || near > 1.6 {
+                } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {
                     p.doing = Doing::Pause(0.0);
                 } else if t > 0.6 {
                     // Both hands under the low side, and up it comes.
                     let axis = up.cross(Vec3::Y).normalize_or_zero();
-                    a.rover.twist += axis * 95.0 - a.rover.ang * 9.0;
-                    a.rover.push += Vec3::Y * 80.0;
+                    r.twist += axis * 95.0 - r.ang * 9.0;
+                    r.push += Vec3::Y * 80.0;
                 }
             }
             Doing::Pause(t) => {
@@ -869,37 +1008,18 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], a: Around, dt: f32,
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover) || !same_level {
+        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover) {
             continue;
         }
-        // Out of the way of a rover that is coming straight at them.
-        let v = a.rover.vel.xz();
-        if v.length() > 0.8 && p.free() {
-            let rel = p.at() - rover_at;
-            let t = (rel.dot(v) / v.length_squared()).clamp(0.0, 1.2);
-            let miss = rel - v * t;
-            if rel.dot(v) > 0.0 && miss.length() < 0.5 + p.radius() {
-                let side = if miss.length() > 0.02 { miss.normalize() } else { Vec2::new(-v.y, v.x).normalize() };
-                p.shift(a.world, side * 1.5 * dt);
-            }
+        if same_level && meet(p, a.world, a.rover, dt) {
+            p.doing = Doing::Startled(0.0);
+            events.push(Event::Bumped(i));
         }
-        // And the two of them are solid: a big islander stops a cooler.
-        let h = a.rover.spec.body_half + Vec3::new(0.08, 0.0, 0.03);
-        let local = a.rover.rot.inverse() * (Vec3::new(p.pos.x, a.rover.pos.y, p.pos.z) - a.rover.pos);
-        let q = Vec3::new(local.x.clamp(-h.x, h.x), 0.0, local.z.clamp(-h.z, h.z));
-        let gap = Vec3::new(local.x - q.x, 0.0, local.z - q.z);
-        let depth = p.radius() - gap.length();
-        if depth > 0.0 && a.rover.pos.y - p.pos.y < p.build.height {
-            let n = a.rover.rot * if gap.length() > 1e-4 { gap.normalize() } else { Vec3::NEG_Z };
-            let n = Vec3::new(n.x, 0.0, n.z).normalize_or_zero();
-            let contact = a.rover.pos + a.rover.rot * q;
-            let closing = a.rover.point_vel(contact).dot(n);
-            a.rover.shove(contact, -n * (12_000.0 * depth + 300.0 * closing.max(0.0)).min(5000.0));
-            p.shift(a.world, Vec2::new(n.x, n.z) * depth.min(0.8 * dt));
-            if closing > 2.2 && p.free() {
-                p.doing = Doing::Startled(0.0);
-                events.push(Event::Bumped(i));
-            }
+        if let Some(bot) = a.bot.as_deref_mut()
+            && (bot.pos.y - p.pos.y).abs() < 4.0
+            && meet(p, a.world, bot, dt)
+        {
+            p.doing = Doing::Startled(0.0);
         }
     }
     for (e, by, at) in told {

@@ -6,6 +6,7 @@
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
 pub mod arm;
+pub mod bot;
 pub mod cargo;
 pub mod face;
 pub mod game;

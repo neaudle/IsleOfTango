@@ -34,6 +34,8 @@ pub enum ItemKind {
     Lamp,
     /// A wooden paddle, longer than the rack it rides on.
     Paddle,
+    /// A round lidded dinner tin with a wire handle.
+    Tin,
 }
 
 impl ItemKind {
@@ -45,6 +47,7 @@ impl ItemKind {
             ItemKind::Float => "FLOAT",
             ItemKind::Lamp => "LAMP",
             ItemKind::Paddle => "PADDLE",
+            ItemKind::Tin => "TIN",
         }
     }
     /// Half size (x across, y up, z along) and mass in kg.
@@ -56,6 +59,7 @@ impl ItemKind {
             ItemKind::Float => (Vec3::new(0.095, 0.095, 0.095), 0.9),
             ItemKind::Lamp => (Vec3::new(0.07, 0.11, 0.07), 2.6),
             ItemKind::Paddle => (Vec3::new(0.055, 0.018, 0.40), 1.1),
+            ItemKind::Tin => (Vec3::new(0.075, 0.065, 0.075), 1.3),
         }
     }
 }
@@ -257,7 +261,7 @@ pub fn rack_centre(rover: &Rover) -> Vec3 {
 
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, and the wheels.
-fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
+pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let mut out = [(Vec3::ZERO, 0.0); 30];
     // The top edge of the rack's rails: what a box leans on when it slides.
@@ -291,7 +295,7 @@ fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
 
 /// One contact: push `load` along `n`, and rub against the sliding.
 /// Returns the force on the thing at the point.
-fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap: f32, stick: Option<(&mut Vec3, f32, f32)>) -> Vec3 {
+pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap: f32, stick: Option<(&mut Vec3, f32, f32)>) -> Vec3 {
     let vn = rel.dot(n);
     let load = (k * depth - c * vn).clamp(0.0, cap);
     let vt = rel - n * vn;
@@ -315,17 +319,15 @@ fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap: f32, stic
 }
 
 /// Work out every force between the loose things, the ground, what stands
-/// on it and the rover. Forces on the rover are handed to the rover.
-pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
-    let solids = rover_solids(rover);
-    let points = rover_points(rover);
-    let reach = rover.spec.body_half.length() + 0.35;
+/// on it and every rover. Forces on a rover are handed to that rover.
+pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: f32) {
+    let bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.body_half.length() + 0.35)).collect();
     for i in 0..items.len() {
-        let near_rover = items[i].pos.distance(rover.pos) < reach + items[i].half.length();
         if items[i].carried {
             continue;
         }
-        if near_rover {
+        let near = |rover: &Rover, reach: f32| items[i].pos.distance(rover.pos) < reach + items[i].half.length();
+        if rovers.iter().zip(&bodies).any(|(r, b)| near(r, b.2)) {
             items[i].wake();
         }
         if items[i].asleep {
@@ -367,9 +369,12 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
                     add(press(k * 2.0, c * 1.4, 0.5, depth, n, v, cap, None));
                 }
             }
-            // The rover: its lid, its sides, the rails of its rack.
-            if near_rover {
-                for solid in &solids {
+            // A rover: its lid, its sides, the rails of its rack.
+            for (rover, (solids, _, reach)) in rovers.iter_mut().zip(&bodies) {
+                if !(it.pos.distance(rover.pos) < reach + it.half.length()) {
+                    continue;
+                }
+                for solid in solids {
                     if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
                         let rel = v - rover.point_vel(p);
                         let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0, dt)) };
@@ -384,8 +389,11 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
                 *anchor = Vec3::ZERO;
             }
         }
-        // The rover's corners and wheels against this thing.
-        if near_rover {
+        // A rover's corners and wheels against this thing.
+        for (rover, (solids, points, reach)) in rovers.iter_mut().zip(&bodies) {
+            if !(it.pos.distance(rover.pos) < reach + it.half.length()) {
+                continue;
+            }
             // Both ends of a long load can overhang the body. Support the
             // middle of its long edges even when all eight corners miss.
             if it.half.z > rover.spec.body_half.z {
@@ -401,7 +409,7 @@ pub fn forces(items: &mut [Item], world: &World, rover: &mut Rover, dt: f32) {
                 }
             }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
-            for (local, radius) in points {
+            for &(local, radius) in points {
                 let p = rover.pos + rover.rot * local;
                 if let Some((n, depth)) = me.hit(p, radius, rover.pos) {
                     // `n` points out of the item: the rover is pushed that way.

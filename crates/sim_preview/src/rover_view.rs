@@ -36,7 +36,7 @@ pub struct Face {
 /// Dots of this many pixels, with a dark pixel between neighbours.
 const DOT: usize = 4;
 
-fn lamp_image(glyph: &Glyph) -> Image {
+pub fn lamp_image(glyph: &Glyph) -> Image {
     let side = GRID * DOT;
     let mut data = vec![0u8; side * side * 4];
     for (y, row) in glyph.iter().enumerate() {
