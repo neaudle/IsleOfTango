@@ -78,6 +78,11 @@ impl Cruise {
         } else {
             return;
         };
+        self.turn(direction * steps);
+    }
+
+    fn turn(&mut self, clicks: f32) {
+        if clicks == 0.0 { return; }
         // Count clicks from the indicated speed, with finer control in low gear.
         let unit = if self.crawl { 0.1 } else { 1.0 };
         let current = self.target * 3.6 / unit;
@@ -85,8 +90,8 @@ impl Cruise {
         let minimum = (if self.crawl { 1.2 } else { 2.0 }) / unit;
         // On a descent or downshift the setting may be outside this
         // gear's range. One click still moves just one division.
-        let next = (current.round() + direction * steps).clamp(minimum.min(current), limit.max(current));
-        if (next - current) * direction > 0.0 {
+        let next = (current.round() + clicks).clamp(minimum.min(current), limit.max(current));
+        if (next - current) * clicks > 0.0 {
             // Move the pedal with the setpoint, keeping the trim for slope and load.
             let target = next * unit / 3.6;
             self.pedal = (self.pedal + (target - self.target) / self.top_speed).clamp(-1.0, 1.0);
@@ -341,13 +346,14 @@ pub fn hands(
     {
         play.mouse_arm = !play.mouse_arm;
     }
+    let mut dial = crate::switchbox::SpeedInput::default();
     let mut buttons = (*mouse).clone();
     if working && !free && !play.hide_hud && play.bench.is_none() && play.aim.is_none()
         && down(KeyCode::ControlLeft, KeyCode::ControlRight) && !keys.just_pressed(KeyCode::KeyU)
     {
         let mut hand = dashboard.unwrap_or_default();
         let zoom = crate::hud::console_scale(size.x / scale, size.y / scale);
-        hand.work(&mut play.game, mouse_delta / (scale * zoom), &mouse);
+        dial = hand.work(&mut play.game, mouse_delta / (scale * zoom), &mouse);
         buttons.reset(MouseButton::Left);
         buttons.reset(MouseButton::Right);
         play.dashboard = Some(hand);
@@ -515,10 +521,10 @@ pub fn hands(
         || rover.speed() < 0.2 || rover.tipped() || rover.flooded
     {
         play.cruise = None;
-    } else if toggle {
+    } else if toggle || dial.toggle {
         play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover, rover.speed()));
         if play.cruise.is_some() {
-            play.game.hints.held_speed[usize::from(!keyboard_toggle)] = true;
+            play.game.hints.held_speed[usize::from(!keyboard_toggle && !dial.toggle)] = true;
         }
     } else if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) || play.pad.stamped {
         play.cruise = None;
@@ -530,11 +536,12 @@ pub fn hands(
         let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
             || mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
         let previous = cruise.target;
+        cruise.turn(dial.clicks);
         cruise.adjust(axis(faster, slower), pressed, dt);
         let changed = cruise.target != previous;
         play.held.throttle = cruise.step(speed, dt);
         if changed {
-            play.game.hints.adjusted_speed[usize::from(!keyboard_adjust)] = true;
+            play.game.hints.adjusted_speed[usize::from(!keyboard_adjust && dial.clicks == 0.0)] = true;
         }
     }
     if working {

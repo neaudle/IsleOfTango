@@ -165,7 +165,16 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             let hints = &play.game.hints;
             // The shoulders belong to the arm even if cruise is already engaged.
             let busy = play.pad.active && (play.assist.is_some() || play.mouse_arm || arm.bite.is_some());
-            if !busy && play.dash != Dash::Quiet {
+            if play.dashboard.as_ref().is_some_and(|hand| hand.on_speedometer()) {
+                let hint = if play.cruise.is_some() {
+                    "DRAG ↑ ↓ SPEED   ·   CLICK OFF"
+                } else if crate::input::Cruise::available(rover) && !play.held.handbrake {
+                    "CLICK TO HOLD SPEED"
+                } else {
+                    "DRIVE TO HOLD SPEED"
+                };
+                ui.label(RichText::new(hint).font(mono(13.0)).color(AMBER));
+            } else if !busy && play.dash != Dash::Quiet {
                 if play.cruise.is_some() {
                     if !hints.adjusted_speed[device] {
                         let text = play.pad.say("-/+ speed   SHIFT off", "{LB}/{RB} speed   {LT} off");

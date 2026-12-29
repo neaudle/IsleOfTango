@@ -69,7 +69,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("SHIFT", "hold speed / release"),
                 ("− / + or mouse sides", "adjust held speed"),
                 ("SPACE", "handbrake"),
-                ("hold CTRL + mouse", "click or drag dash switches"),
+                ("hold CTRL + mouse", "speed dial and switches"),
                 ("Y", "drive / crawl / boost"),
                 ("O", "dash: drive / trail / quiet"),
                 ("B", "tyres: road / soft ground"),
