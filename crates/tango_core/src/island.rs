@@ -11,6 +11,7 @@
 //! bunker on the hill. A ferry runs between the two slips.
 
 mod errands;
+mod growth;
 mod households;
 mod lots;
 mod residents;
@@ -18,6 +19,7 @@ mod runs;
 mod sights;
 mod stock;
 pub use errands::*;
+pub use growth::{cover_in, wild};
 pub use residents::*;
 pub use runs::*;
 pub use sights::sights;
@@ -26,9 +28,8 @@ use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
-use crate::noise::{fbm, smoothstep};
 use crate::world::trials::Yard;
-use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
+use crate::world::{BurnPlan, Bump, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
 
@@ -913,109 +914,6 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         signs.push(Sign { pos, fingers });
     }
     (signs, posts)
-}
-
-/// How likely a rock is at a spot: ribs of bedrock come in bands and show
-/// most where the land is steep or high.
-fn rockiness(world: &World, x: f32, z: f32, slope: f32, h: f32) -> f32 {
-    let rib = fbm(x / 95.0, z / 95.0, 3, world.seed ^ 81);
-    (0.012 + 0.11 * smoothstep(0.35, 0.85, slope) + 0.17 * smoothstep(0.2, 0.5, rib) * smoothstep(0.08, 0.3, slope) + 0.05 * smoothstep(140.0, 300.0, h)).min(0.3)
-}
-
-/// What stands on the island that nobody built: boulders and ribs of rock
-/// wherever the ground is steep or broken, and willow thickets in the
-/// hollows out of the wind. All of it is solid.
-pub fn wild(world: &World) -> Vec<Obstacle> {
-    const STEP: f32 = 9.0;
-    let mut out = Vec::new();
-    for iz in 0..(WORLD_D / STEP) as i32 {
-        for ix in 0..(WORLD_W / STEP) as i32 {
-            let r = |salt: u32| world.scatter(ix, iz, salt);
-            let (x, z) = ((ix as f32 + r(83)) * STEP, (iz as f32 + r(84)) * STEP);
-            let h = world.landform(x, z);
-            if h < 0.8 {
-                continue;
-            }
-            let at = Vec2::new(x, z);
-            let slope = world.slope_at(x, z);
-            // Where a road was cut into the hill, the bank shows the bedrock.
-            let shaped = world.road_shaped(x, z);
-            let cutting = if shaped > 0.0 { smoothstep(0.6, 3.0, h - world.height(x, z)) * smoothstep(0.0, 0.25, shaped) } else { 0.0 };
-            let rock = r(85) < rockiness(world, x, z, slope, h) + 0.3 * cutting;
-            // Willows want shelter, soil and not too much height.
-            let willow = !rock
-                && h > 4.0
-                && h < 190.0
-                && slope < 0.55
-                && r(87) < 0.75 * smoothstep(-0.15, 0.2, fbm(x / 60.0, z / 60.0, 2, world.seed ^ 86))
-                && r(87) < 0.75 * smoothstep(2.2, 6.0, world.shelter(x, z));
-            if !rock && !willow {
-                continue;
-            }
-            if !world.off_road(x, z, 3.2) || world.settled(at) || world.places.iter().any(|p| p.kind != PlaceKind::Summit && p.pos.distance(at) < p.radius + 6.0) {
-                continue;
-            }
-            let g = world.ground(x, z);
-            if g.water.is_some() || g.surface == Surface::Water || !clear_of_things(world, at, 4.0) {
-                continue;
-            }
-            if rock {
-                // Mostly stones a wheel can find; now and then a real boulder.
-                let big = r(88);
-                let s = (0.16 + 1.5 * big.powi(4)) * (1.0 + 0.5 * smoothstep(0.5, 0.9, slope));
-                let half = Vec3::new(s * (0.8 + 0.5 * r(89)), s * (0.5 + 0.4 * r(90)), s * (0.8 + 0.5 * r(91)));
-                out.push(Obstacle { look: Look::Rock, centre: Vec3::new(x, g.height + half.y * 0.45, z), half, yaw: r(92) * std::f32::consts::TAU, tint: (r(93) * 255.0) as u8 });
-            } else if g.surface == Surface::Grass || g.surface == Surface::Mud {
-                let half = Vec3::new(0.8 + 0.7 * r(89), 0.55 + 0.45 * r(90), 0.8 + 0.7 * r(91));
-                out.push(Obstacle { look: Look::Willow, centre: Vec3::new(x, g.height + half.y * 0.8, z), half, yaw: r(92) * std::f32::consts::TAU, tint: (r(93) * 255.0) as u8 });
-            }
-        }
-    }
-    out
-}
-
-/// The low growth that gives the turf its texture, for one patch of the
-/// island: tawny tussocks, heath where it is steep or high, lupine where it
-/// is damp and sheltered. A wheel goes straight over all of it. Asking for
-/// neighbouring patches gives growth that meets without a seam.
-pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
-    const STEP: f32 = 2.8;
-    let mut out = Vec::new();
-    for iz in (min.y / STEP).floor() as i32 - 1..=(max.y / STEP).ceil() as i32 {
-        for ix in (min.x / STEP).floor() as i32 - 1..=(max.x / STEP).ceil() as i32 {
-            let r = |salt: u32| world.scatter(ix, iz, salt);
-            let (x, z) = ((ix as f32 + r(94)) * STEP, (iz as f32 + r(95)) * STEP);
-            if x < min.x || x >= max.x || z < min.y || z >= max.y {
-                continue;
-            }
-            let h = world.landform(x, z);
-            if !(2.5..380.0).contains(&h) {
-                continue;
-            }
-            // Thick in places and thin in others, never quite bare.
-            let patch = fbm(x / 48.0, z / 48.0, 3, world.seed ^ 96);
-            if r(97) > 0.12 + 0.7 * smoothstep(-0.2, 0.3, patch) {
-                continue;
-            }
-            if !world.off_road(x, z, 0.7) || world.settled(Vec2::new(x, z)) && r(101) < 0.8 {
-                continue;
-            }
-            let g = world.ground(x, z);
-            if g.surface != Surface::Grass || g.water.is_some() || world.under_house(x, z, 0.3) {
-                continue;
-            }
-            let slope = world.slope_at(x, z);
-            let kind = if h < 120.0 && r(98) < 0.45 * smoothstep(1.5, 5.0, world.shelter(x, z)) * smoothstep(0.0, 0.3, fbm(x / 21.0, z / 21.0, 2, world.seed ^ 102)) {
-                Growth::Lupine
-            } else if r(99) < 0.15 + 0.6 * smoothstep(0.3, 0.6, slope).max(smoothstep(110.0, 220.0, h)) {
-                Growth::Heath
-            } else {
-                Growth::Tussock
-            };
-            out.push(Tuft { kind, pos: Vec3::new(x, g.height, z), size: 0.7 + 0.6 * r(100) });
-        }
-    }
-    out
 }
 
 /// The loose things the island starts with, each where somebody left it:

@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use tango_core::island;
 use tango_core::world::{Growth, Look, Obstacle, Tuft, World};
 
-const CHUNK: f32 = 256.0;
+pub const CHUNK: f32 = 256.0;
 
 #[derive(Default)]
 struct Batch {
@@ -25,15 +25,15 @@ struct Batch {
     colours: Vec<[f32; 4]>,
 }
 
-fn lin(c: [f32; 3]) -> [f32; 4] {
+pub fn lin(c: [f32; 3]) -> [f32; 4] {
     [c[0].max(0.0).powf(2.2), c[1].max(0.0).powf(2.2), c[2].max(0.0).powf(2.2), 1.0]
 }
 
-fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
+pub fn blend(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
-fn hex(c: u32) -> [f32; 3] {
+pub fn hex(c: u32) -> [f32; 3] {
     [(c >> 16 & 255) as f32 / 255.0, (c >> 8 & 255) as f32 / 255.0, (c & 255) as f32 / 255.0]
 }
 
@@ -65,12 +65,12 @@ impl Batch {
 }
 
 /// A twenty-sided ball, and the same with every face split in four.
-struct Ball {
-    points: Vec<Vec3>,
-    faces: Vec<[usize; 3]>,
+pub struct Ball {
+    pub points: Vec<Vec3>,
+    pub faces: Vec<[usize; 3]>,
 }
 
-fn ball(split: bool) -> Ball {
+pub fn ball(split: bool) -> Ball {
     let t = (1.0 + 5f32.sqrt()) / 2.0;
     let mut points: Vec<Vec3> = [
         (-1.0, t, 0.0),
@@ -263,6 +263,61 @@ fn tuft(batch: &mut Batch, world: &World, id: i32, t: &Tuft, shape: &Ball) {
                 let w = 0.055 * s;
                 batch.tri(foot - side * w, foot + side * w, tip, flower, 0.6);
                 batch.tri(foot - out * w, foot + out * w, tip, flower.map(|v| v * 0.85), 0.6);
+            }
+        }
+        Growth::Fern => {
+            // A shuttlecock of fronds, each arching over to its tip.
+            for k in 0..9 {
+                let a = (k as f32 + r(k, 250)) / 9.0 * std::f32::consts::TAU;
+                let (out, side) = (Vec3::new(a.cos(), 0.0, a.sin()), Vec3::new(-a.sin(), 0.0, a.cos()));
+                let long = (0.34 + 0.2 * r(k, 251)) * s;
+                let arch = |u: f32| t.pos + out * long * u + Vec3::Y * long * (1.35 * u - 1.15 * u * u);
+                let (low, mid, tip) = (arch(0.25), arch(0.6), arch(1.05));
+                let leaf = blend(hex(0x40602a), hex(0x7a8f3f), r(k, 252));
+                for (sign, light) in [(-1.0, 1.0), (1.0, 0.82)] {
+                    // Folded along the rib, so one half is always in shade.
+                    let edge = |p: Vec3, wide: f32| p + side * sign * wide * s - Vec3::Y * wide * 0.45 * s;
+                    let colour = leaf.map(|v| v * light);
+                    batch.tri(t.pos, edge(low, 0.055), low, colour.map(|v| v * 0.7), 0.6);
+                    batch.tri(low, edge(low, 0.055), edge(mid, 0.085), colour.map(|v| v * 0.85), 0.6);
+                    batch.tri(low, edge(mid, 0.085), mid, colour.map(|v| v * 0.85), 0.6);
+                    batch.tri(mid, edge(mid, 0.085), tip, colour, 0.6);
+                }
+            }
+        }
+        Growth::Putchki => {
+            // Broad crumpled leaves, and over them stout stems that branch
+            // into flat plates of small white flowers.
+            for k in 0..5 {
+                let a = (k as f32 + r(k, 253)) / 5.0 * std::f32::consts::TAU;
+                let (out, side) = (Vec3::new(a.cos(), 0.0, a.sin()), Vec3::new(-a.sin(), 0.0, a.cos()));
+                let high = (0.2 + 0.18 * r(k, 254)) * s;
+                let (near, far) = (t.pos + out * 0.1 * s + Vec3::Y * high, t.pos + out * 0.46 * s + Vec3::Y * high * 0.8);
+                let leaf = blend(hex(0x4c6a2c), hex(0x71893c), r(k, 255));
+                for (sign, light) in [(-1.0, 1.0), (1.0, 0.85)] {
+                    let lobe = t.pos + out * 0.27 * s + side * sign * 0.19 * s + Vec3::Y * high * 0.95;
+                    batch.tri(near, lobe, far, leaf.map(|v| v * light), 0.65);
+                }
+                batch.tri(t.pos - side * 0.012, t.pos + side * 0.012, near, leaf.map(|v| v * 0.7), 0.65);
+            }
+            for k in 0..3 {
+                let a = r(k, 256) * std::f32::consts::TAU;
+                let top = t.pos + Vec3::new(a.cos() * 0.16, 0.62 + 0.42 * r(k, 257), a.sin() * 0.16) * s;
+                for turn in [0.0, 1.57] {
+                    let side = Vec3::new((a + turn).cos(), 0.0, (a + turn).sin()) * 0.013 * s;
+                    batch.tri(t.pos - side, t.pos + side, top + side * 0.6, hex(0x74813f), 0.6);
+                    batch.tri(t.pos - side, top + side * 0.6, top - side * 0.6, hex(0x74813f), 0.6);
+                }
+                let wide = (0.09 + 0.06 * r(k, 258)) * s;
+                for j in 0..7 {
+                    let at = |j: i32| {
+                        let b = a + j as f32 / 7.0 * std::f32::consts::TAU;
+                        top + Vec3::new(b.cos() * wide, 0.035 * s, b.sin() * wide)
+                    };
+                    let bloom = blend(hex(0xf1eedd), hex(0xcfd0a8), r(k * 7 + j, 259) * 0.6);
+                    batch.tri(top, at(j), at(j + 1), hex(0x8f9a58), 0.5);
+                    batch.tri(top + Vec3::Y * 0.055 * s, at(j), at(j + 1), bloom, 0.75);
+                }
             }
         }
     }

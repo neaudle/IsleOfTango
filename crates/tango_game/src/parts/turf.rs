@@ -219,7 +219,7 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
             let (x, z) = (from.x + (k % TAPS) as f32 * step, from.y + (k / TAPS) as f32 * step);
             let g = world.land(x, z);
             let (turf, bog) = takes(&g);
-            (world.untrodden(x, z), turf, bog, world.colour(x, z, &g))
+            (world.untrodden(x, z), turf, bog, world.colour(x, z, &g), world.habitat(x, z))
         })
         .collect();
     if taps.iter().all(|t| t.1 + t.2 < 0.3) {
@@ -235,7 +235,7 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
         let (ix, iz) = ((gx as usize).min(TAPS - 2), (gz as usize).min(TAPS - 2));
         let (fx, fz) = (gx - ix as f32, gz - iz as f32);
         let tap = |dx: usize, dz: usize| &taps[(iz + dz) * TAPS + ix + dx];
-        let (_, mut turf, mut bog, ground) = *tap(fx.round() as usize, fz.round() as usize);
+        let (_, mut turf, mut bog, ground, here) = *tap(fx.round() as usize, fz.round() as usize);
         // On a verge the nearest tap is not near enough.
         if [tap(0, 0), tap(1, 0), tap(0, 1), tap(1, 1)].iter().any(|t| (t.1 + t.2 - turf - bog).abs() > 0.05) {
             (turf, bog) = takes(&world.land(from.x + gx * step, from.y + gz * step));
@@ -252,17 +252,19 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
         if world.under_house(wx, wz, 0.03) {
             continue;
         }
-        // Bare on the high scree, thin on the tops, deep in the hollows.
+        // Bare on the high scree, thin on the tops, deep where water seeps.
         let high = smoothstep(140.0, 330.0, y);
-        if r(3) < high * 0.85 {
+        // Little comes up through needles, in the shade.
+        if r(3) < (high * 0.85).max(here.wood * 0.8) {
             continue;
         }
-        let lush = 0.5 + 0.5 * fbm(wx / 9.0, wz / 9.0, 2, world.seed ^ 8001);
+        let lush = 0.4 + 0.35 * fbm(wx / 9.0, wz / 9.0, 2, world.seed ^ 8001) + 0.45 * here.meadow - 0.3 * here.heath;
         let root = Root { at: Vec3::new(x, y - 0.004, z), normal, own: r(4) };
         let turn = r(5) * std::f32::consts::TAU;
         let tall = if kept { 0.055 } else { mix(0.065, 0.17, smoothstep(0.25, 0.75, lush)) } * (0.7 + 0.6 * r(6)) * (1.0 - 0.4 * high);
 
-        // Flowers keep company: each sort has its own patches.
+        // Flowers keep company: each sort has its own patches, in the
+        // country that suits it.
         let patch = |salt: u32, size: f32| noise(wx / size, wz / size, world.seed ^ salt);
         let green = blend(ground, hex(0x5c7a35), 0.5);
         if bog > 0.5 {
@@ -271,16 +273,16 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
                 bed.flower(&root, 0.13 + 0.06 * r(8), 0.022, 5, hex(0xf6f3ea), hex(0xe6dfcc), green, turn);
                 continue;
             }
-        } else if r(7) < 0.12 * smoothstep(0.0, 0.4, patch(8011, 11.0)) * (1.0 - high) {
+        } else if r(7) < 0.15 * here.meadow * smoothstep(0.0, 0.4, patch(8011, 11.0)) {
             bed.flower(&root, tall + 0.03, 0.02, 5, hex(0xf2c22e), hex(0xd98a1c), green, turn);
             continue;
-        } else if r(8) < 0.11 * smoothstep(0.02, 0.4, patch(8012, 14.0)) {
+        } else if r(8) < 0.11 * (1.0 - here.heath) * (1.0 - here.fell) * smoothstep(0.02, 0.4, patch(8012, 14.0)) {
             bed.flower(&root, tall + 0.025, 0.024, 6, hex(0xf7f4ea), hex(0xe3c64a), green, turn);
             continue;
-        } else if r(9) < 0.09 * smoothstep(0.08, 0.45, patch(8013, 17.0)) {
+        } else if r(9) < 0.11 * here.heath.max(here.fell) * smoothstep(0.0, 0.4, patch(8013, 17.0)) {
             bed.flower(&root, tall + 0.04, 0.022, 5, blend(hex(0xc64f8f), hex(0xe58bb8), r(10)), hex(0x7d2e63), green, turn);
             continue;
-        } else if !kept && r(11) < 0.05 * smoothstep(0.25, 0.5, patch(8014, 23.0)) * (1.0 - high) {
+        } else if !kept && r(11) < 0.07 * smoothstep(0.35, 0.55, here.wet) * smoothstep(0.05, 0.4, patch(8014, 23.0)) * (1.0 - high) {
             // Wild iris in the damp.
             bed.flower(&root, tall + 0.06, 0.034, 3, blend(hex(0x4a45b8), hex(0x7a62cf), r(10)), hex(0xe9d36a), green, turn);
             continue;

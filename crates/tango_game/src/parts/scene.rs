@@ -76,7 +76,7 @@ fn setup(
 
     let mut kit = crate::village::Kit::default();
     // Rock and willow are drawn by the hillside, in `wild`.
-    for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow)) {
+    for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow | Look::Spruce | Look::Alder)) {
         build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
     commands.insert_resource(kit);
@@ -269,7 +269,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
+        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
         // Drawn by `runs_view.rs`, which keeps them up to date.
         Look::JobBoard | Look::Store => {}
         // Drawn by `trials_view.rs`, with what they stand beside.

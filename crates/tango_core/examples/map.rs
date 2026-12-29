@@ -6,7 +6,7 @@
 //! `cargo run --example map -- OUT.png [X0 Z0 SPAN]`.
 //! Handy for shaping terrain and roads.
 
-use tango_core::world::{WORLD_D, WORLD_W, World};
+use tango_core::world::{Look, WORLD_D, WORLD_W, World};
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -17,12 +17,14 @@ fn main() {
     let t = std::time::Instant::now();
     let world = World::new(42);
     eprintln!("world built in {:?}", t.elapsed());
+    let count = |look: Look| world.obstacles.iter().filter(|o| o.look == look).count();
+    eprintln!("{} rocks, {} willows, {} spruce, {} alder", count(Look::Rock), count(Look::Willow), count(Look::Spruce), count(Look::Alder));
     let m = span / w as f32;
     if let Some(i) = args.iter().position(|a| a == "probe") {
         for pair in args[i + 1..].chunks(2) {
             let (x, z): (f32, f32) = (pair[0].parse().unwrap(), pair[1].parse().unwrap());
             let g = world.land(x, z);
-            println!("{x} {z}: h {:.1} {:?} slope {:.2} water {:?}", g.height, g.surface, world.slope_at(x, z), g.water);
+            println!("{x} {z}: h {:.1} {:?} slope {:.2} water {:?} {:.2?}", g.height, g.surface, world.slope_at(x, z), g.water, world.habitat(x, z));
         }
         return;
     }
@@ -49,6 +51,24 @@ fn main() {
                 }
             }
             img.put_pixel(px, py, image::Rgb(c.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8)));
+        }
+    }
+    // Trees and thickets, as wide as they are.
+    for o in &world.obstacles {
+        let (wide, ink) = match o.look {
+            Look::Spruce => (o.half.y * 0.4, [34, 52, 34]),
+            Look::Alder => (o.half.y * 0.8, [70, 92, 40]),
+            Look::Willow => (o.half.x, [92, 112, 62]),
+            _ => continue,
+        };
+        let (cx, cy, r) = ((o.centre.x - x0) / m, (o.centre.z - z0) / m, (wide / m).max(0.6));
+        for py in (cy - r).ceil() as i32..=(cy + r) as i32 {
+            for px in (cx - r).ceil() as i32..=(cx + r) as i32 {
+                let inside = (0..w as i32).contains(&px) && (0..h as i32).contains(&py);
+                if inside && (px as f32 - cx).hypot(py as f32 - cy) <= r {
+                    img.put_pixel(px as u32, py as u32, image::Rgb(ink));
+                }
+            }
         }
     }
     for p in &world.places {

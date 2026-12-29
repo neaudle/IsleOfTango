@@ -140,7 +140,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   and `hud/console.rs`. Regenerate the art when moving a dial. The chart
   uses `hud/map/drawing.rs`, lettering in `hand.rs` and ledger marks in
   `notes.rs`.
-- Ground color comes from `World::surface_colour`. See `grain.rs` for
+- What grows where comes from `World::habitat` in `world/cover.rs`: water
+  running downhill, shelter from the west wind, height and slope. Read it
+  for anything that depends on bog, meadow, heath, fell or wood; do not
+  add another noise. `island/growth.rs` sets out stones, trees and low
+  plants from it, and `world/tint.rs` colors the ground.
+- `groves.rs` draws the trees. See `grain.rs` for
   textures and shared air conditions, `soil.wgsl` for ground shading,
   `turf.rs` and `turf.wgsl` for grass, `wild.rs` for shrubs and rocks,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.

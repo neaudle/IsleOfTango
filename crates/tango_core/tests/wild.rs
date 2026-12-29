@@ -11,9 +11,10 @@ use std::sync::{Arc, OnceLock};
 use tango_core::game::{Event, Game, SIGN_READ};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
+use tango_core::island::cover_in;
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
-use tango_core::world::{Growth, Look, World};
+use tango_core::world::{Growth, Look, Surface, World};
 
 fn world() -> Arc<World> {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
@@ -68,22 +69,21 @@ fn rock_and_willow_keep_clear_of_roads_and_yards() {
         assert!(world.off_road(at.x, at.y, 2.5), "{:?} on the road at {at}", o.look);
         assert!(!world.settled(at), "{:?} in the village at {at}", o.look);
         if o.look == Look::Willow {
-            // A thicket only takes where the land around stands above it.
-            assert!(world.shelter(at.x, at.y) > 2.0, "a willow out in the wind at {at}");
+            assert!(world.habitat(at.x, at.y).lee > 0.35, "a willow out in the wind at {at}");
         }
     }
     // Low growth is everywhere there is turf, and never on a made road.
     let (min, max) = (Vec2::new(2500.0, 1900.0), Vec2::new(3000.0, 2400.0));
-    let cover = island::cover_in(&world, min, max);
+    let cover = cover_in(&world, min, max);
     assert!(cover.len() > 5_000);
     // Two halves of a patch hold exactly what the whole does.
     let mid = Vec2::new(2750.0, max.y);
-    assert_eq!(island::cover_in(&world, min, mid).len() + island::cover_in(&world, Vec2::new(mid.x, min.y), max).len(), cover.len());
+    assert_eq!(cover_in(&world, min, mid).len() + cover_in(&world, Vec2::new(mid.x, min.y), max).len(), cover.len());
     assert!(cover.iter().any(|t| t.kind == Growth::Lupine) && cover.iter().any(|t| t.kind == Growth::Heath));
     // Nor does any of it come up through a floor.
     for o in world.obstacles.iter().filter(|o| o.look == Look::House) {
         let at = o.centre.xz();
-        for t in island::cover_in(&world, at - 8.0, at + 8.0) {
+        for t in cover_in(&world, at - 8.0, at + 8.0) {
             let p = o.to_local(t.pos).abs();
             assert!(p.x > o.half.x || p.z > o.half.z, "{:?} growing indoors at {}", t.kind, t.pos);
         }
@@ -91,6 +91,71 @@ fn rock_and_willow_keep_clear_of_roads_and_yards() {
     for t in cover.iter().step_by(7) {
         assert!(world.off_road(t.pos.x, t.pos.z, 0.0), "{:?} growing on a road at {}", t.kind, t.pos);
     }
+}
+
+#[test]
+fn water_and_wind_say_what_grows_where() {
+    let world = world();
+    // Bog lies in the low places, and nowhere anybody lives.
+    let (mut bogs, mut above) = (0, 0.0);
+    for iz in 0..200 {
+        for ix in 0..400 {
+            let p = Vec2::new(ix as f32 + 0.5, iz as f32 + 0.5) * 20.0;
+            if world.ground(p.x, p.y).surface == Surface::Mud {
+                bogs += 1;
+                above += (0..8).map(|k| p + Vec2::from_angle(k as f32 * 0.785) * 60.0).map(|q| world.landform(q.x, q.y)).sum::<f32>() / 8.0 - world.landform(p.x, p.y);
+                assert!(!world.settled(p), "a bog in the village at {p}");
+            }
+        }
+    }
+    assert!(bogs > 150, "only {bogs} spots of bog");
+    assert!(above / bogs as f32 > 1.0, "the bogs lie {} m below what is round them", above / bogs as f32);
+    // Trees stand in company, in the lee, clear of the road and the yards.
+    let trees: Vec<_> = world.obstacles.iter().filter(|o| matches!(o.look, Look::Spruce | Look::Alder)).collect();
+    assert!((3000..9000).contains(&trees.len()), "{} trees", trees.len());
+    let mut alone = 0;
+    for o in &trees {
+        let at = o.centre.xz();
+        assert!(world.off_road(at.x, at.y, 3.0) && !world.settled(at), "a tree in the way at {at}");
+        assert!(world.habitat(at.x, at.y).lee > 0.2, "a tree out in the wind at {at}");
+        alone += (world.obstacles_near(at.x, at.y).filter(|k| matches!(k.look, Look::Spruce | Look::Alder)).count() < 3) as usize;
+    }
+    assert!(alone * 5 < trees.len(), "{alone} of {} trees stand alone", trees.len());
+}
+
+#[test]
+fn a_tree_is_as_solid_as_it_looks_and_no_wider() {
+    let world = world();
+    // One with a clear run to its south that does not steer you off it.
+    let clear = |at: Vec2| {
+        (world.landform(at.x + 1.0, at.y) - world.landform(at.x - 1.0, at.y)).abs() < 0.06
+            && world.slope_at(at.x, at.y) < 0.2
+            && world.obstacles_near(at.x, at.y).filter(|o| o.centre.xz().distance(at) < 1.5).count() == 0
+    };
+    let tree = world
+        .obstacles
+        .iter()
+        .find(|o| o.look == Look::Spruce && o.half.y > 3.0 && (3..14).all(|k| clear(o.centre.xz() + Vec2::new(0.0, k as f32 * 0.5))))
+        .expect("a big spruce on easy ground");
+    let at = tree.centre.xz();
+    let drive = |side: f32| {
+        let mut game = Game::in_world(world.clone(), at + Vec2::new(side, 2.2), 0.0);
+        run(&mut game, IDLE, 1.0);
+        // The hardest it was stopped in any tenth of a second.
+        let mut jolt = 0.0f32;
+        for _ in 0..25 {
+            let before = game.rover.vel.length();
+            run(&mut game, GO, 0.1);
+            jolt = jolt.max(before - game.rover.vel.length());
+        }
+        (jolt, game.rover.pos.z - at.y)
+    };
+    // The nose stops at the bark. A slim thing between the corners of the
+    // tub used to be let in as far as the middle of the belly.
+    let (jolt, past) = drive(0.0);
+    assert!(jolt > 1.0 && past > 0.3 + tree.half.z, "a trunk in the bonnet: {jolt} {past}");
+    let (jolt, past) = drive(1.0);
+    assert!(jolt < 1.0 && past < -0.5, "the boughs stopped the rover: {jolt} {past}");
 }
 
 #[test]

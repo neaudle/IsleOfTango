@@ -283,6 +283,7 @@ impl Assist {
                     let normal = Quat::from_rotation_y(ob.yaw) * (axis * q.signum());
                     let name = match ob.look {
                         Look::Rock => "ROCK",
+                        Look::Spruce | Look::Alder => "TREE",
                         Look::Post | Look::Signpost | Look::TrialPost => "POST",
                         Look::Fence => "FENCE",
                         _ => "HOLD",
