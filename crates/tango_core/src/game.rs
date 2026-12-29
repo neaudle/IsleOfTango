@@ -245,7 +245,7 @@ impl Game {
 
     /// Close the claw on whatever it is around.
     pub fn claw_close(&mut self) -> Option<usize> {
-        let took = self.claw_takes();
+        let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
             self.record(Event::Cargo(Took(i)));
             // A thing nobody sent for goes in the logbook the first time it is picked up.

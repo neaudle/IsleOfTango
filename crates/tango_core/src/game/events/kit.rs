@@ -8,11 +8,11 @@ use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum KitEvent {
-    /// A fitting seated on the rover: which thing.
+    /// A fitting went on the rover: which thing.
     Fitted(usize),
     /// A pennant came off the aerial to make way for another: which thing.
     Shed(usize),
-    /// The claw lifted a fitting off the rover: which thing.
+    /// A fitting came off the rover: which thing.
     Unfitted(usize),
 }
 

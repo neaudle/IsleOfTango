@@ -6,8 +6,8 @@
 //! the screen on the nose, the lamp bar and a pennant for the aerial.
 //!
 //! Each fitting is a real loose thing (`cargo/kinds/`). Off the rover it
-//! lies wherever it was left and can be carried like anything else. Set
-//! down on the lid, it seats on its lugs and becomes part of the machine:
+//! lies wherever it was left and can be carried like anything else.
+//! Bolted on, it becomes part of the machine:
 //! from then on the rover has what that fitting does, and not before. A
 //! rover with no rack has a bare lid a load slides off; with no screen it
 //! has no face to show anybody; with no lamp bar the road ahead stays dark.
@@ -29,12 +29,11 @@
 //! for a load (`RoverSpec::rack`). `Fitting::clash` says what is in the way.
 //!
 //! At a charging post the spanners do all of it by hand (`game/bench.rs`).
-//! Out on the road the claw can set a fitting down, and it seats over the
-//! nearest holes that will have it (`game/kit.rs`).
+//! Anywhere else a loose fitting is only cargo.
 //!
 //! The trailing axle (`axle`) is the biggest of them: a third pair of
 //! driven wheels behind the tail with a deck over it, so the lid is longer
-//! and there is more to turn. Only the spanners can put it on.
+//! and there is more to turn.
 //!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
@@ -92,12 +91,6 @@ impl Turn {
     /// So many quarter turns clockwise.
     pub fn by(self, quarters: i32) -> Turn {
         Turn::ALL[(self as i32 + quarters).rem_euclid(4) as usize]
-    }
-
-    /// The side something lying on the lid most nearly faces.
-    pub fn nearest(rot: Quat) -> Turn {
-        let facing = rot * Vec3::NEG_Z;
-        Turn::ALL.into_iter().max_by(|a, b| a.out().dot(facing).total_cmp(&b.out().dot(facing))).unwrap_or_default()
     }
 
     /// Half the size of a box once it is turned to face this side.
@@ -243,9 +236,6 @@ pub const MOVABLE: [Fitting; 4] = [Fitting::Crane, Fitting::Winch, Fitting::Blow
 /// How the cooler left the depot before anybody could take it apart.
 pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
 
-/// A thing has to lie still on the lid this long before it seats, s.
-pub const SEAT: f32 = 0.6;
-
 /// A crane or a winch with less lid than this between it and the end has the
 /// whole end: the rack's rail goes across behind it, `BEHIND` off, m.
 const CROWDED: f32 = 0.06;
@@ -325,8 +315,8 @@ impl Fitting {
         MOVABLE.contains(&self)
     }
 
-    /// Where on the rover the claw can lift it off again: the middle of the
-    /// fitting, in the rover's own frame. `None` for what is bolted down.
+    /// The middle of one that stays a thing in sight once it is on, in the
+    /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
         matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack).then(|| self.room(spec).0)
     }
@@ -612,14 +602,12 @@ pub struct Kit {
     /// What is in the second pack while it is off the rover, Wh. Bolted on,
     /// the two are one battery and this is nothing.
     pub pack_wh: f32,
-    /// The thing settling on the lid, and for how long.
-    pub(crate) seating: Option<(usize, f32)>,
 }
 
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, seating: None }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH }
     }
 
     pub fn wears(&self, tag: &str) -> bool {

@@ -295,11 +295,6 @@ impl Play {
         self.banner = Some((self.settings.keys.print(text.as_ref()), 6.0));
     }
 
-    pub fn start_kit(&mut self) {
-        self.game.strip_kit();
-        self.say("YOUR COOLER  ·  its rack, screen, lamps and a pennant lie on the tarp just ahead: set each on the lid");
-    }
-
     /// Put up `game` in place of this one, in the same hands.
     fn replace(&mut self, game: Game, slot: Option<storage::Slot>) {
         let mut next = Self::new(game, slot, self.fixed_dt.is_some());
@@ -389,7 +384,7 @@ impl Play {
             self.tape.resume(&self.game);
             self.say(format!("GAME {n}  ·  WELCOME BACK"));
         } else {
-            self.start_kit();
+            self.game.strip_kit();
         }
     }
 

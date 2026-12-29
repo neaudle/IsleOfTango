@@ -22,7 +22,6 @@ pub struct Assist {
 pub struct Landing {
     pub corners: [Vec3; 4],
     pub caution: bool,
-    pub fitting: Option<Fitting>,
 }
 
 pub struct Aim {
@@ -179,31 +178,17 @@ impl Assist {
         }
         let bottom = centre + frame * Vec3::new(at.x, height, at.y);
         const ROUND: [(f32, f32); 4] = [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)];
-        let mut corners = ROUND.map(|(x, z)| bottom + frame * (Vec3::Y * span.y + rot * (half * Vec3::new(x, -1., z))));
+        let corners = ROUND.map(|(x, z)| bottom + frame * (Vec3::Y * span.y + rot * (half * Vec3::new(x, -1., z))));
         let point = bottom + frame * (offset + Vec3::Y * (span.y + 0.035));
-        // A bundle can overhang the bare edge and still seat when its
+        // A bundle can overhang the bare edge and still lie flat when its
         // centre is supported. A rail or a stack lifts it off the lid.
         let supported = height == 0.0 && at.abs().cmplt(floor).all();
-        let fitting = if sled.is_none() && supported { Fitting::of(game.items[held.item].kind) } else { None };
-        if let Some(f) = fitting.filter(|f| f.mount(&r.spec).is_some()) {
-            // It slides over to the nearest holes. Show it standing there.
-            let lies = r.rot.inverse() * (bottom + frame * (Vec3::Y * span.y) - r.pos);
-            let Some(to) = game.seat_for(held.item, lies, r.rot.inverse() * frame * rot) else {
-                let landing = Landing { corners, caution: true, fitting: None };
-                return Aim { point, name: "MOUNT BLOCKED", item: None, landing: Some(landing) };
-            };
-            let (c, size) = f.room(&f.tried(to, &r.spec));
-            corners = ROUND.map(|(x, z)| r.pos + r.rot * (c + size * Vec3::new(x, -1., z)));
-        }
-        if fitting.is_some() {
-            name = lid;
-        }
         // A parcel with only a couple of millimetres to spare can catch
         // on the rail as it drops. Turning the wrist can free up room.
-        let tight = supported && !over && fitting.is_none() && (span.xz() + margin).cmpgt(available).any();
+        let tight = supported && !over && (span.xz() + margin).cmpgt(available).any();
         if tight { name = "TIGHT FIT"; }
-        let caution = tight || !supported || (over && fitting.is_none());
-        Aim { point, name, item: None, landing: Some(Landing { corners, caution, fitting }) }
+        let caution = tight || !supported || over;
+        Aim { point, name, item: None, landing: Some(Landing { corners, caution }) }
     }
 
     pub fn pick(&self, game: &Game) -> Option<Aim> {
@@ -264,14 +249,9 @@ impl Assist {
         };
         let mut aim = deck.map(|d| self.place(game, d, eye + dir * best, &load));
         for (i, item) in game.items.iter().enumerate() {
-            // Bolted parts have no loose box to grab. The winch and blower can
-            // be lifted, but while loading they are part of the deck above.
+            // What is bolted on stays on: only a loose part can be taken hold of.
             if item.carried && game.kit.wears(item.tag) {
-                if Fitting::of(item.kind).and_then(|f| f.mount(&r.spec)).is_none()
-                    || (held.is_some() && sled.is_none() && aim.is_some())
-                {
-                    continue;
-                }
+                continue;
             }
             if let Some(h) = held && (h.item == i || sled == Some(i) || load.contains(&i)) {
                 continue;
@@ -361,68 +341,6 @@ mod tests {
     }
 
     #[test]
-    fn pointer_lifts_fittings_beside_either_crane_mount_after_a_reload() {
-        use tango_core::kit::{End, Spot};
-        let mut game = Game::new(42);
-        let idle = Assist::default();
-        run(&mut game, &idle, 1);
-        game.fit(Fitting::Winch);
-        game.fit(Fitting::Blower);
-        let crane = island::tagged(&game.items, "kit-crane").unwrap();
-        let drum = island::tagged(&game.items, "kit-winch").unwrap();
-        let fan = island::tagged(&game.items, "kit-blower").unwrap();
-        for end in [End::Nose, End::Tail] {
-            run(&mut game, &idle, 1);
-            for i in [crane, drum, fan] {
-                game.bench_put(i, Spot::Ground).unwrap();
-            }
-            for (i, f) in [(crane, Fitting::Crane), (drum, Fitting::Winch), (fan, Fitting::Blower)] {
-                game.bench_put(i, Spot::At(f.at_end(end, &game.rover.spec))).unwrap();
-            }
-            run(&mut game, &idle, 1);
-            let save = game.save();
-            for i in [drum, fan] {
-                game.load(&save).unwrap();
-                let view = idle.camera(&game);
-                let v = view.rotation.inverse() * (game.items[i].pos - view.translation);
-                let cursor = Vec2::new(v.x, -v.y) / (-v.z * 2.0 * (FOV * 0.5).tan());
-                let a = Assist { cursor, active: true, ..default() };
-                let aim = a.pick(&game).unwrap();
-                assert_eq!(aim.item, Some(i));
-                run(&mut game, &a, 4);
-                assert_eq!(game.claw_close(), Some(i), "{end:?} {}", aim.name);
-                assert!(!game.kit.wears(game.items[i].tag));
-            }
-            game.load(&save).unwrap();
-        }
-    }
-
-    #[test]
-    fn a_winch_let_go_over_the_lid_bolts_where_the_outline_shows() {
-        let mut game = Game::new(42);
-        let idle = Assist::default();
-        run(&mut game, &idle, 1);
-        let drum = game.item_of(ItemKind::Winch).unwrap();
-        game.items[drum].pos = game.arm.grip(&game.rover);
-        // Across the rover, facing right.
-        game.items[drum].rot = game.rover.rot * tango_core::kit::Turn::Right.rot();
-        assert_eq!(game.claw_close(), Some(drum));
-        let a = Assist { cursor: Vec2::new(0.0, 0.15), active: true, ..default() };
-        run(&mut game, &a, 5);
-        let landing = a.pick(&game).unwrap().landing.unwrap();
-        assert!(landing.fitting == Some(Fitting::Winch) && !landing.caution);
-        let shown = landing.corners.into_iter().sum::<Vec3>() * 0.25;
-        assert_eq!(game.claw_open(), Some(drum));
-        run(&mut game, &idle, 3);
-        assert!(game.kit.has(Fitting::Winch));
-        assert!(game.items[drum].pos.xz().distance(shown.xz()) < 0.03, "{shown} {}", game.items[drum].pos);
-        // Well inside the rack, where there was only ever room for a load.
-        let (front, back) = game.rover.spec.rack();
-        let z = game.kit.layout.winch.at(&game.rover.spec).z;
-        assert!(z > front + 0.05 && z < back - 0.05);
-    }
-
-    #[test]
     fn unload_beside_a_parcel_on_a_crosswise_sled() {
         let world = Arc::new(World::bench(tango_core::world::Surface::Asphalt, 0.0, 0.0));
         let mut game = Game::in_world(world, Vec2::splat(1000.0), 0.0);
@@ -451,7 +369,7 @@ mod tests {
         let aim = a.pick(&game).unwrap();
         assert_eq!(aim.name, "SLED");
         let landing = aim.landing.unwrap();
-        assert!(!landing.caution && landing.fitting.is_none());
+        assert!(!landing.caution);
         run(&mut game, &a, 5);
         let goal = a.pick(&game).unwrap().point;
         assert!(game.arm.at(&game.rover, goal, 0.025), "{goal:?} {:?}", game.arm.grip(&game.rover));
@@ -488,7 +406,6 @@ mod tests {
         let bare = a.pick(&game).unwrap();
         assert_eq!(bare.name, "OVER EDGE");
         assert!(bare.landing.unwrap().caution);
-        assert!(bare.landing.unwrap().fitting.is_none());
         game.fit(tango_core::kit::Fitting::Rack);
         let rails = a.pick(&game).unwrap();
         assert_eq!(rails.name, "OVER RAIL");
@@ -549,39 +466,6 @@ mod tests {
             assert!((local.y - game.items[i].half.y).abs() < 0.005, "{local:?}");
             assert!(game.bench_put(winch, Spot::At(Fitting::Winch.at_end(arm, &game.rover.spec))).is_err());
         }
-    }
-
-    #[test]
-    fn crosswise_rails_can_seat_even_with_a_corner_past_the_edge() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2598.2, 2375.7), 0.0);
-        game.strip_kit();
-        let idle = Assist::default();
-        run(&mut game, &idle, 1);
-        let mut a = Assist { cursor: Vec2::new(0.0, -0.135), active: true, ..default() };
-        run(&mut game, &a, 2);
-        assert_eq!(game.claw_close(), game.item_of(ItemKind::LidRack));
-        a.cursor = Vec2::new(0.0, 0.13);
-        run(&mut game, &a, 3);
-        let over_edge = |game: &Game| {
-            let r = &game.rover;
-            a.pick(game).unwrap().landing.unwrap().corners.iter().any(|&p| {
-                (r.rot.inverse() * (p - cargo::rack_centre(r))).x.abs() > r.spec.body_half.x + 0.003
-            })
-        };
-        for _ in 0..240 {
-            if over_edge(&game) { break; }
-            let reach = a.control(&mut game);
-            game.tick(&Controls { reach, wrist: 1.0, ..default() }, 1.0 / 60.0);
-        }
-        assert!(over_edge(&game));
-        let aim = a.pick(&game).unwrap();
-        let landing = aim.landing.unwrap();
-        assert_eq!(aim.name, "LID");
-        assert_eq!(landing.fitting, Some(Fitting::Rack));
-        assert!(!landing.caution);
-        game.claw_open();
-        run(&mut game, &idle, 2);
-        assert!(game.rover.spec.rails);
     }
 
     #[test]
