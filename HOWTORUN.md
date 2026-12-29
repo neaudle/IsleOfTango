@@ -511,6 +511,18 @@ the others, which Sorrel notices if she is near. The dark ewe with the bell
 is not afraid of anything on wheels and will trail after a rover going at a
 walk. The logbook keeps a line on the flock once you have met it.
 
+Somebody the rover has done right by may have a place to show it. Bring Tove
+her hull paint, stay parked near her by day, and she walks over, waves, points
+the way and sets off on foot. Follow her: she looks round to see that you are
+coming, waits and waves if you fall behind, and stands the rover up if it goes
+over. Drive off instead and she shrugs and asks again another time. She goes
+to Raft Cove, east of the harbour along the beach, where sea otters lie in the
+kelp. They are wild. They sleep, roll, dive and crack urchins on their chests.
+Come at them fast, wade in or flash the lamps and they all go under and come
+up further out. Stand still on the sand for ten seconds and a young one swims
+in to look at you; wiggle or nod at it and see. They are there whether or not
+anybody has shown you.
+
 The rover has no voice. It has a small round screen on its nose, a grid of
 green lamps behind dark glass, and a repeater of it beside the instrument
 panel because the driver sits behind it. Left alone the screen shows a pair of
@@ -673,6 +685,11 @@ new file and nobody else's is touched. The file name in capitals (`MARO`,
 stand in name order, so that place moves when somebody arrives: write
 `island::MARO`, never a number, and never let what the player sees depend
 on the order of a list.
+
+A place somebody takes the rover to see is a file in `island/sights/`: the
+place itself, and a `sight` giving who shows it, the errand that has to be
+delivered first, where they stand and what they point at. The walk there is
+`people/lead.rs` and is the same for everybody.
 
 A load that goes round again and again is a file in `island/runs/`: who packs
 it, who uses it up and in how many days, where it is set down at either end,
@@ -882,6 +899,12 @@ sets the rover down that far south of the middle of the flock, `ewe [METRES]`
 in front of the dark ewe and facing away from her, and `watch flock` /
 `watch ewe` look at them. The report's `flock` entry says where each sheep
 is, what it is doing, and how many are penned or astray.
+For being shown somewhere: `favour NAME` settles the errand that earns it and
+parks the rover near them, `follow` has the stand-in driver go along behind
+whoever is leading (say it once they have set off), `otters [METRES]` sets the
+rover on the sand that far from the water at Raft Cove, and `watch otters
+[DISTANCE]` and `tv otters` look at them. The report's `otters` entry says
+what each is doing.
 For regular work: `board` and `board east` park in front of a job board,
 `run fish|fuel|feed|wool aboard` sets that load on the rack, `run fish there`
 parks where it is wanted, `run fish 0.4` says how much of the last load they

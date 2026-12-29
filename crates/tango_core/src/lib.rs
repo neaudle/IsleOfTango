@@ -20,6 +20,7 @@ pub mod kit;
 pub mod ledger;
 pub mod marks;
 pub mod noise;
+pub mod otters;
 pub mod people;
 pub mod roster;
 pub mod rover;

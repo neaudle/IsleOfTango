@@ -78,7 +78,18 @@ fn as_counted_by(was: &Value, now: &Value) -> Value {
     };
     let (people, errands, items) = (order("people", "name"), order("errands", "key"), order("items", "tag"));
     let still = |list: &str| Map::same(now[list].as_array().map_or(0, Vec::len));
-    let back = Remap { people, errands, items, places: still("places"), holes: still("holes") };
+    // A place found since the save was written is one it has nothing to say about.
+    let names = |save: &Value| -> Vec<String> { save["places"].as_array().map_or(Vec::new(), |all| all.iter().map(|v| v.as_str().unwrap().to_string()).collect()) };
+    let (then, today) = (names(was), names(now));
+    let places = if then.is_empty() {
+        still("places")
+    } else {
+        for list in ["places"] {
+            out[list] = then.iter().map(|n| now[list][today.iter().position(|t| t == n).unwrap()].clone()).collect();
+        }
+        Map::named(&today, then.len(), |n| then.iter().position(|t| t == n))
+    };
+    let back = Remap { people, errands, items, places, holes: still("holes") };
     // What the ledger keeps for each thing goes with the thing.
     let (then, today) = (named(was, "items", "tag"), named(now, "items", "tag"));
     for kept in ["rides", "last"] {

@@ -52,6 +52,10 @@
     Launched(p: usize => people)
         => about == Subject::Person(p) || game.errands.get(crate::island::PADDLE_ERRAND).is_some_and(|e| about == Subject::Item(e.item)) || matches!(about, Subject::Fixture(k) if game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff)),
         format!("{} took the skiff off the green and put it back in the water", name(p));
+    /// Somebody walked the rover to a place of theirs: who, where.
+    Showed(p: usize => people, place: usize => places)
+        => about == Subject::Rover || about == Subject::Person(p),
+        format!("{} walked you down to {} to show you", name(p), game.world.places[place].name);
     /// A child got down in front of the rover's lens and pulled faces at it: who.
     Peered(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),

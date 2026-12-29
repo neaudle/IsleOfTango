@@ -22,6 +22,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("face", face),
     ("ferry", ferry),
     ("flock", flock),
+    ("otters", otters),
     ("holes", holes),
     ("logged", logged),
     ("look", look),
@@ -252,6 +253,14 @@ fn flock(play: &Play) -> Value {
             "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
             "astray": s.astray, "metres_away": s.pos.distance(r.pos),
         })).collect::<Vec<_>>(),
+    })))
+}
+
+fn otters(play: &Play) -> Value {
+    let r = &play.game.rover;
+    json!(play.game.otters.as_ref().map(|o| json!({
+        "met": o.met, "came": o.came, "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
+        "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing), "bold": a.bold})).collect::<Vec<_>>(),
     })))
 }
 
