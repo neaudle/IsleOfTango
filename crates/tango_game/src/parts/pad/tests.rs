@@ -555,3 +555,24 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     press(&mut app, Btn::Up);
     assert_eq!(play(&app).bench, Some(0));
 }
+
+#[test]
+fn fit_flotation_tyres_and_drive_out_of_the_depot() {
+    use tango_core::setup::Dial;
+    let mut app = driving_desk();
+    with(&mut app, 90, |_| {});
+    let start = play(&app).game.rover.pos;
+    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
+    press(&mut app, Btn::Up);
+    for _ in Dial::ALL.into_iter().take_while(|d| *d != Dial::Width) {
+        press(&mut app, Btn::Down);
+    }
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::B);
+    with(&mut app, 120, |raw| raw.rt = 0.7);
+    let game = &play(&app).game;
+    assert!(game.rover.pos.distance(start) > 1.0);
+    assert!(game.rover.spec.wheels.iter().all(|w| w.attach.x.abs() > 0.28));
+    assert!(game.rover.spec.tyre_half() > 0.08);
+}

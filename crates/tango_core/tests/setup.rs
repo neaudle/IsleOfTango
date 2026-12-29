@@ -38,7 +38,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0 };
+const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0 };
 
 #[test]
 fn the_spanners_only_come_out_at_a_post_and_the_rover_rises_on_its_struts() {
@@ -203,10 +203,29 @@ fn soft_springs_sit_lower_and_every_setting_still_parks_level() {
     for ride in [-2, 2] {
         for springs in [-2, 2] {
             for wheelbase in [-2, 2] {
-                sag(Setup { ride, springs, wheelbase, gearing: 0 });
+                sag(Setup { ride, springs, wheelbase, gearing: 0, width: 0 });
             }
         }
     }
     assert_eq!(STOCK.line(), "as it left the depot");
     assert_eq!(Setup { ride: 2, gearing: -1, ..STOCK }.line(), "riding very tall, geared for pull");
+}
+
+#[test]
+fn flotation_tyres_trade_road_range_for_a_muddy_climb() {
+    let drive = |width, surface, grade: f32| {
+        let mut game = bench(surface, 0.0, -grade, Setup { width, ..STOCK });
+        run(&mut game, IDLE, 1.0);
+        let start = game.rover.pos;
+        let charge = game.rover.battery_wh;
+        run(&mut game, GO, 6.0);
+        let distance = start.z - game.rover.pos.z;
+        (distance, (charge - game.rover.battery_wh) / distance)
+    };
+    let road = [-2, 0, 2].map(|width| drive(width, Surface::Asphalt, 0.0));
+    let mud = [-2, 0, 2].map(|width| drive(width, Surface::Mud, 0.22));
+    let snow = [-2, 0, 2].map(|width| drive(width, Surface::Snow, 0.22));
+    assert!(snow[2].0 > snow[0].0 + 1.0, "{snow:?}");
+    assert!(road[0].1 < road[1].1 && road[1].1 < road[2].1, "{road:?}");
+    assert!(mud[0].0 < 1.0 && mud[2].0 > 3.0, "{mud:?}");
 }

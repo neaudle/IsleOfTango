@@ -466,7 +466,7 @@ pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid
         return None;
     }
     let axle = solid.rot.inverse() * (rover.rot * (Quat::from_rotation_y(-wheel.steer) * Vec3::X));
-    let tyre = crate::touch::Tread { radius, half: crate::rover::TYRE_HALF, axle };
+    let tyre = crate::touch::Tread { radius, half: rover.spec.tyre_half(), axle };
     let mut depth = f32::INFINITY;
     let mut normal = Vec3::ZERO;
     for axis in Vec3::AXES {

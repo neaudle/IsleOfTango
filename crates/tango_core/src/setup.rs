@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! How the driver has the rover set up: four things a spanner can change at
+//! How the driver has the rover set up: things a spanner can change at
 //! a charging post, five holes each. Nothing here says what a setting is
 //! good for. It only moves numbers in the [`RoverSpec`] the physics already
 //! runs on, so a tall rover fords deeper and leans further because it is
@@ -25,10 +25,11 @@ pub enum Dial {
     Wheelbase,
     /// Hub reduction: pull against speed.
     Gearing,
+    Width,
 }
 
 impl Dial {
-    pub const ALL: [Dial; 4] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Gearing];
+    pub const ALL: [Dial; 5] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Gearing, Dial::Width];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -36,6 +37,7 @@ impl Dial {
             Dial::Springs => "SPRINGS",
             Dial::Wheelbase => "WHEELBASE",
             Dial::Gearing => "GEARING",
+            Dial::Width => "TYRE WIDTH",
         }
     }
 
@@ -46,6 +48,7 @@ impl Dial {
             Dial::Springs => ("SOFT", "FIRM"),
             Dial::Wheelbase => ("SHORT", "LONG"),
             Dial::Gearing => ("PULL", "SPEED"),
+            Dial::Width => ("NARROW", "WIDE"),
         }
     }
 }
@@ -57,6 +60,8 @@ pub struct Setup {
     pub springs: i8,
     pub wheelbase: i8,
     pub gearing: i8,
+    #[serde(default)]
+    pub width: i8,
 }
 
 impl Setup {
@@ -66,6 +71,7 @@ impl Setup {
             Dial::Springs => self.springs,
             Dial::Wheelbase => self.wheelbase,
             Dial::Gearing => self.gearing,
+            Dial::Width => self.width,
         }
     }
 
@@ -76,6 +82,7 @@ impl Setup {
             Dial::Springs => &mut self.springs,
             Dial::Wheelbase => &mut self.wheelbase,
             Dial::Gearing => &mut self.gearing,
+            Dial::Width => &mut self.width,
         };
         let to = slot.saturating_add(by).clamp(-REACH, REACH);
         let moved = to != *slot;
@@ -86,7 +93,7 @@ impl Setup {
     /// Kept inside the holes there are, for a save somebody has edited.
     pub fn fitted(self) -> Setup {
         let c = |v: i8| v.clamp(-REACH, REACH);
-        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing) }
+        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width) }
     }
 
     /// The stock cooler with these settings on it.
@@ -103,6 +110,15 @@ impl Setup {
         for w in &mut s.wheels {
             w.attach.z += w.attach.z.signum() * 0.025 * self.wheelbase as f32;
         }
+        // Road casings share the same rim diameter as the flotation sets.
+        let scale = match self.width {
+            -2 => 0.72,
+            -1 => 0.85,
+            1 => 1.45,
+            2 => 1.95,
+            _ => 1.0,
+        };
+        s.fit_tyres(scale);
         // A hub reduction trades one for the other and makes nothing.
         let ratio = 1.18f32.powi(-self.gearing as i32);
         s.stall_torque *= ratio;
@@ -138,6 +154,7 @@ impl Setup {
                 Dial::Springs => format!("{} springs", self.word(d)),
                 Dial::Wheelbase => format!("{} wheelbase", self.word(d)),
                 Dial::Gearing => self.word(d),
+                Dial::Width => format!("{} tyres", self.word(d)),
             })
             .collect();
         if parts.is_empty() { "as it left the depot".into() } else { parts.join(", ") }
@@ -158,6 +175,7 @@ pub fn ease(spec: &mut RoverSpec, to: &RoverSpec, dt: f32) -> bool {
     for (w, t) in spec.wheels.iter_mut().zip(&to.wheels) {
         moving |= creep(&mut w.attach.z, t.attach.z, 0.02);
     }
+    spec.fit_tyres(to.tyre_scale);
     spec.spring = to.spring;
     spec.damper = to.damper;
     spec.stall_torque = to.stall_torque;

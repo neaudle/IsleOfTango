@@ -31,6 +31,7 @@ mod gossip;
 mod inspect;
 mod island;
 mod kit;
+mod mounts;
 mod neighbours;
 mod notice;
 mod pacing;

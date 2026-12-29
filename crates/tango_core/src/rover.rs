@@ -29,8 +29,7 @@ const RELAX: f32 = 0.08;
 const BODY_K: f32 = 30_000.0;
 const BODY_D: f32 = 260.0;
 const WATER_DENSITY: f32 = 1000.0;
-/// Half the width of a tyre, m.
-pub(crate) const TYRE_HALF: f32 = 0.05;
+
 /// The steepest edge a wheel will be lifted over: how much of the way it
 /// pushes has to be up along the strut.
 const CLIMBABLE: f32 = 0.15;
@@ -74,6 +73,8 @@ pub struct RoverSpec {
     pub layout: crate::kit::Layout,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
+    /// Casing width relative to stock.
+    pub tyre_scale: f32,
     pub wheel_radius: f32,
     pub wheel_inertia: f32,
     /// Strut length at full droop, from its top to the hub.
@@ -135,6 +136,7 @@ impl RoverSpec {
             winch: false,
             layout: Default::default(),
             headlamps: true,
+            tyre_scale: 1.0,
             wheel_radius: 0.11,
             wheel_inertia: 0.012,
             strut: 0.10,
@@ -179,6 +181,21 @@ impl RoverSpec {
         (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
     }
 
+    /// Allow for the bulge of the loaded sidewall.
+    pub fn tyre_half(&self) -> f32 {
+        0.041 * self.tyre_scale + 0.009
+    }
+
+    pub(crate) fn fit_tyres(&mut self, scale: f32) {
+        self.tyre_scale = scale;
+        // Only the casing and outer rim change, the motor stays put.
+        self.wheel_inertia = 0.012 * (1.0 + 0.45 * (scale - 1.0));
+        let track = self.body_half.x + self.tyre_half();
+        for w in &mut self.wheels {
+            w.attach.x = track.copysign(w.attach.x);
+        }
+    }
+
     /// Rebuild from the weighed stock machine, so repeated swaps cannot
     /// accumulate errors. Approximate each fitting by a mass at its mount
     /// and keep the same diagonal inertia model as the chassis.
@@ -198,6 +215,7 @@ impl RoverSpec {
         self.wheels.truncate(4);
         if self.axle {
             self.wheels.extend(crate::kit::axle::wheels(self.layout.rear_steer));
+            self.fit_tyres(self.tyre_scale);
         }
         if old == flags(self) { return; }
 
@@ -348,18 +366,21 @@ impl Tyres {
 
     // A wider footprint floats on loose soil. On hard ground the extra
     // sidewall flex just costs energy. Water drag is independent of flotation.
-    fn contact(self, surface: Surface, wet: f32, worn: f32) -> (f32, f32, f32) {
+    fn contact(self, width: f32, surface: Surface, wet: f32, worn: f32) -> (f32, f32, f32) {
         let low = (Self::ROAD - self.kpa) / (Self::ROAD - Self::SOFT);
+        // Width spreads the load even at road pressure. Once aired down
+        // there is less sink left to recover with a broader tread.
+        let footprint = low + (width - 1.0) * (0.95 - 0.35 * low);
         let loose = match surface {
-            Surface::Mud | Surface::Sand | Surface::Snow => low,
-            Surface::Grass | Surface::Dirt | Surface::Gravel => low * 0.45,
+            Surface::Mud | Surface::Sand | Surface::Snow => footprint,
+            Surface::Grass | Surface::Dirt | Surface::Gravel => footprint * 0.45,
             _ => 0.0,
         };
         let (slick, heavy) = surface.wet();
         let (firmer, heavier) = surface.worn(worn, wet);
         let lift = surface.sink() * 0.55 * loose;
         let grip = firmer * surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
-        let rolling = heavier * surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low;
+        let rolling = heavier * surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low + 0.016 * (width - 1.0);
         (lift, grip, rolling)
     }
 }
@@ -828,7 +849,9 @@ impl Rover {
         self.push = Vec3::ZERO;
         self.twist = Vec3::ZERO;
         let mut losses = 0.0;
-        let mut power_w = 9.0 * power + self.tyres.step(dt, live && self.battery_wh > 0.0);
+        // Fixed air flow through one valve and pump for the whole set.
+        let volume = spec.tyre_scale * spec.wheels.len() as f32 / 4.0;
+        let mut power_w = 9.0 * power + self.tyres.step(dt / volume, live && self.battery_wh > 0.0);
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
         let mut knock_at = None;
@@ -841,7 +864,7 @@ impl Rover {
             .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
             .collect();
         let rot = self.rot;
-        let tread = |steer: f32| Tread { radius: spec.wheel_radius, half: TYRE_HALF, axle: rot * (Quat::from_rotation_y(-steer) * Vec3::X) };
+        let tread = |steer: f32| Tread { radius: spec.wheel_radius, half: spec.tyre_half(), axle: rot * (Quat::from_rotation_y(-steer) * Vec3::X) };
 
         // Aim both racks around the fixed middle pair. A shorter wheelbase
         // asks more of the tail rack. Ease it back towards centre at speed.
@@ -860,7 +883,7 @@ impl Rover {
             let gap = |t: f32| {
                 let p = top - up * t;
                 let (firm, surface, worn) = world.footing(p.x, p.z);
-                let (lift, _, _) = self.tyres.contact(surface, air.wet, worn);
+                let (lift, _, _) = self.tyres.contact(spec.tyre_scale, surface, air.wet, worn);
                 (p.y - firm - lift, p)
             };
             let (g0, _) = gap(0.0);
@@ -948,7 +971,7 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let (_, grip, rolling) = self.tyres.contact(surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
+                let (_, grip, rolling) = self.tyres.contact(spec.tyre_scale, surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
                 let (firm, heavy) = if on.is_some() { (1.0, 1.0) } else { ground.footing() };
                 let (grip, rolling) = (grip * firm, rolling * heavy);
                 let limit = grip * load;

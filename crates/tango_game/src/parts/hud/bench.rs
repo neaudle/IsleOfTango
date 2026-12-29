@@ -75,6 +75,7 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Ride => format!("{:>3.0} cm belly", (spec.ride_height() + spec.body_offset.y - spec.body_half.y) * 100.0),
         Dial::Springs => format!("{:>3.1} N/mm", spec.spring / 1000.0),
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
+        Dial::Width => format!("{:>3.0} mm tread", 74.0 * spec.tyre_scale),
         Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", spec.stall_torque * spec.wheels.len() as f32 / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
     };
     ui.horizontal(|ui| {

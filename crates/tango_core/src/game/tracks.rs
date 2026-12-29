@@ -12,8 +12,6 @@ use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
 
-/// Half the width of a cooler's tyre on the ground at road pressure, m.
-const TREAD: f32 = 0.05;
 /// How far a wheel or a runner goes between strokes, m.
 const EVERY: f32 = 0.07;
 /// How far behind the middle of a wheel its mark is finished, m.
@@ -89,8 +87,8 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         };
         // Soft tyres spread the weight: wider and shallower.
         let soft = 1.0 - (rover.tyres.pressure() / 90.0).clamp(0.0, 1.0);
-        let half = TREAD * (1.0 + 0.45 * soft);
-        let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft);
+        let half = rover.spec.tyre_half() * (1.0 + 0.45 * soft);
+        let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft) / rover.spec.tyre_scale;
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {
             *digging += w.slip.min(5.0) * 0.16 * weight * STEP;

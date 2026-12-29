@@ -22,7 +22,7 @@ fn squash(load: f32, kpa: f32) -> usize {
 
 /// How far this tyre is squashed at the road, in metres.
 pub fn sag(rover: &tango_core::rover::Rover, index: usize) -> f32 {
-    squash(rover.wheels[index].load, rover.tyres.pressure()) as f32 * 0.001
+    squash(rover.wheels[index].load / rover.spec.tyre_scale, rover.tyres.pressure()) as f32 * 0.001
 }
 
 #[derive(Component)]
@@ -126,14 +126,14 @@ fn sync(
         };
         let spec = &rover.spec;
         let Some(w) = rover.wheels.get(wheel.index) else { continue };
-        let step = squash(w.load, rover.tyres.pressure());
+        let step = squash(w.load / spec.tyre_scale, rover.tyres.pressure());
         let sag = step as f32 * 0.001;
         if mesh.0 != wheel.shapes[step] {
             mesh.0 = wheel.shapes[step].clone();
         }
         // Compression measures from the contact point at nominal radius.
         let hub = crate::chassis_view::hub(rover, wheel.index);
-        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)));
+        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)).with_scale(Vec3::new(spec.tyre_scale, 1.0, 1.0)));
         let mut parts = rolling.iter_many_mut(children);
         while let Some((part, mut t)) = parts.fetch_next() {
             t.settle(match part {

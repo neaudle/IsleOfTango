@@ -9,7 +9,7 @@
 //! steep enough. It bounces off whatever it meets, a rover included.
 
 use super::{BOARD_H, Item, Solid, deck_boards, rover_solids};
-use crate::rover::{GRAVITY, Rover, TYRE_HALF};
+use crate::rover::{GRAVITY, Rover};
 use crate::world::{Surface, World};
 use glam::Vec3;
 
@@ -45,11 +45,11 @@ impl Solid {
 }
 
 /// Where a ball meets a wheel, which is round one way and flat the other.
-fn tread(hub: Vec3, axle: Vec3, wheel: f32, centre: Vec3, radius: f32) -> Option<Touch> {
+fn tread(hub: Vec3, axle: Vec3, wheel: f32, half: f32, centre: Vec3, radius: f32) -> Option<Touch> {
     let d = centre - hub;
     let side = d.dot(axle);
     let out = d - axle * side;
-    let near = hub + axle * side.clamp(-TYRE_HALF, TYRE_HALF) + out.clamp_length_max(wheel);
+    let near = hub + axle * side.clamp(-half, half) + out.clamp_length_max(wheel);
     let off = centre - near;
     let far = off.length();
     let n = if far > 1e-5 { off / far } else { out.normalize_or(Vec3::Y) };
@@ -108,7 +108,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             let (fit, wheel) = (&rover.spec.wheels[i], &rover.wheels[i]);
             let hub = rover.pos + rover.rot * (fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression));
             let axle = rover.rot * (glam::Quat::from_rotation_y(-wheel.steer) * Vec3::X);
-            tread(hub, axle, rover.spec.wheel_radius, c, radius)
+            tread(hub, axle, rover.spec.wheel_radius, rover.spec.tyre_half(), c, radius)
         });
         for touch in solids.chain(wheels).collect::<Vec<_>>() {
             let rel = it.point_vel(touch.0) - rover.point_vel(touch.0);

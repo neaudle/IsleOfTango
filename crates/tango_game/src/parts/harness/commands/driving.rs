@@ -110,7 +110,7 @@ fn steer(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("Steering held at {}.", play.held.steer), 0.2))
 }
 
-/// `setup` is the U key. `setup ride|springs|wheelbase|gearing N` turns one N holes.
+/// `setup` is the U key. `setup ride|springs|wheelbase|gearing|width N` turns one N holes.
 fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::setup::Dial;
     let dial = match cmd.word(1) {
@@ -122,6 +122,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("springs") => Dial::Springs,
         Some("wheelbase") => Dial::Wheelbase,
         Some("gearing") => Dial::Gearing,
+        Some("width") => Dial::Width,
         Some(other) => return Err(format!("no setting called {other}")),
     };
     if play.bench.is_none() {

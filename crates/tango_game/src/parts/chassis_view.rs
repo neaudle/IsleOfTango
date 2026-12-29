@@ -146,7 +146,7 @@ fn floor(spec: &RoverSpec) -> f32 {
 /// Where the tip of a wheel's steering arm is.
 fn steer_tip(rover: &Rover, i: usize) -> Vec3 {
     let sx = rover.spec.wheels[i].attach.x.signum();
-    hub(rover, i) + Quat::from_rotation_y(-rover.wheels[i].steer) * Vec3::new(-sx * CARRIER, 0.0, STEER_ARM)
+    hub(rover, i) + Quat::from_rotation_y(-rover.wheels[i].steer) * Vec3::new(-sx * CARRIER * rover.spec.tyre_scale, 0.0, STEER_ARM)
 }
 
 /// How far the servo has pushed the rack to one side.
@@ -155,7 +155,7 @@ fn rack_shift(rover: &Rover, z: f32) -> f32 {
     let (mut sum, mut n) = (0.0, 0.0);
     for i in pair {
         let sx = rover.spec.wheels[i].attach.x.signum();
-        sum += steer_tip(rover, i).x - (rover.spec.wheels[i].attach.x - sx * CARRIER);
+        sum += steer_tip(rover, i).x - (rover.spec.wheels[i].attach.x - sx * CARRIER * rover.spec.tyre_scale);
         n += 1.0;
     }
     if n > 0.0 { sum / n } else { 0.0 }
@@ -174,7 +174,7 @@ fn ends(rover: &Rover, link: &Link) -> (Vec3, Vec3) {
     let e = w.z.signum();
     let b = floor(spec);
     let hub = hub(rover, link.wheel);
-    let carrier = Vec3::new(hub.x - sx * CARRIER, hub.y, hub.z);
+    let carrier = Vec3::new(hub.x - sx * CARRIER * rover.spec.tyre_scale, hub.y, hub.z);
     let lower = |leg: f32| (Vec3::new(sx * PIVOT_X, b + 0.016, w.z + leg * 0.034), carrier + Vec3::new(0.0, -0.022, leg * 0.012));
     match link.piece {
         Piece::Lower(leg) => lower(leg),

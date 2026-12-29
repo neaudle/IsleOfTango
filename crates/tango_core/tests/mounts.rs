@@ -19,7 +19,7 @@ fn run(game: &mut Game, seconds: f32) {
 
 /// Settled in the depot yard, which has a post.
 fn yard() -> Game {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     run(&mut game, 1.5);
     assert!(game.at_post());
     game
@@ -151,7 +151,7 @@ fn a_save_from_when_the_lid_had_two_ends_opens_with_everything_in_its_place() {
         let layout = &mut save["kit"]["layout"];
         assert!(layout.is_object(), "the save has a layout to put back");
         *layout = serde_json::json!({ "crane": crane.1, "winch": winch.1, "blower": blower.1, "rear_steer": false });
-        let mut old = Game::new(42);
+        let mut old = crate::new_game();
         old.load(&save.to_string()).unwrap();
         run(&mut old, 0.1);
         all_clear(&old);
