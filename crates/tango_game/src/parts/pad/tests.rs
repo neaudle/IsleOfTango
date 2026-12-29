@@ -293,7 +293,12 @@ fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {
             focused: false,
             ..Default::default()
         };
-        let _ = ctx.run(input, |ctx| crate::hud::panels(ctx, &mut session));
+        let _ = ctx.run(input, |ctx| {
+            // Closed menus must lose focus between visits, as they do in play.
+            if matches!(session.panel, Panel::Menu | Panel::Log) {
+                crate::hud::panels(ctx, &mut session);
+            }
+        });
     };
     let render = shown.clone();
     let push = move |app: &mut App, b: Btn| {
@@ -352,6 +357,53 @@ fn start_another_game_and_return_by_controller() {
     assert!(play(&app).game.rover.pos.distance(at) < 0.5);
     assert!(!dir.join("game-2").exists());
     assert_eq!(std::fs::read(dir.join("save.json")).unwrap(), old);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn keep_an_earlier_drive_and_continue_in_a_new_slot() {
+    use crate::storage::Slot;
+    use Btn::*;
+    let dir = std::env::temp_dir().join(format!("tango-fork-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().slot = Some(Slot::new(dir.clone()));
+    let (shown, push) = menu_controls();
+    let pause = |app: &mut App| {
+        push(app, Menu);
+        for _ in 0..3 { shown(app); }
+        push(app, Down); // Save
+    };
+    pause(&mut app);
+    push(&mut app, A);
+    let old = std::fs::read(dir.join("save.json")).unwrap();
+    push(&mut app, B);
+    for _ in 0..90 { hold(&mut app, &[KeyCode::KeyW]); }
+    pause(&mut app);
+    let rover = &play(&app).game.rover;
+    let motion = (rover.pos, rover.vel, rover.ang);
+    assert!(rover.vel.length() > 0.5);
+    push(&mut app, Right);
+    push(&mut app, A);
+    let session = play(&app);
+    assert_eq!(session.slot.as_ref().unwrap().number, 2);
+    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 2);
+    let rover = &session.game.rover;
+    assert_eq!((rover.pos, rover.vel, rover.ang), motion);
+    let copy = dir.join("game-2/save.json");
+    let before = std::fs::read(&copy).unwrap();
+    assert!(before != old);
+    push(&mut app, B);
+    assert!(!play(&app).paused);
+    for _ in 0..30 { hold(&mut app, &[KeyCode::KeyW]); }
+    tap(&mut app, &[KeyCode::F6]);
+    let quick = std::fs::read(&copy).unwrap();
+    assert!(quick != before);
+    for _ in 0..3 { shown(&mut app); }
+    pause(&mut app);
+    push(&mut app, A);
+    assert!(std::fs::read(copy).unwrap() != quick);
+    assert!(std::fs::read(dir.join("save.json")).unwrap() == old);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -389,6 +389,28 @@ impl Play {
         }
     }
 
+    /// Continue driving the same island, directing subsequent saves to a fresh slot.
+    pub fn save_as_new(&mut self) {
+        let Some(current) = &self.slot else { return };
+        let next = match current.another() {
+            Ok(next) => next,
+            Err(e) => {
+                self.storage_error = Some(format!("COULD NOT CREATE A NEW GAME SLOT: {e}"));
+                return;
+            }
+        };
+        let n = next.number;
+        let previous = self.slot.replace(next);
+        if self.save() {
+            self.say(format!("SAVED  ·  NOW PLAYING GAME {n}"));
+        } else {
+            if let Some(failed) = self.slot.take() {
+                failed.release();
+            }
+            self.slot = previous;
+        }
+    }
+
     pub fn list_games(&mut self) {
         let Some(slot) = &self.slot else { return };
         match slot.games() {

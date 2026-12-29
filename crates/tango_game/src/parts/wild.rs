@@ -363,6 +363,8 @@ pub fn tufts(world: &World, at: (i32, i32)) -> Option<Mesh> {
             Growth::Tussock => 0.45,
             Growth::Lupine => 0.35,
             Growth::Heath => 0.12,
+            Growth::Fern => 0.38,
+            Growth::Putchki => 0.24,
         };
         // Big enough to be missed, so none of it goes until a fair way off.
         batch.root = Some(Root { at: t.pos, own: 0.35 + 0.65 * world.scatter(0, id, 249), limp });

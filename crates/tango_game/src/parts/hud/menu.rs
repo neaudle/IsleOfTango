@@ -154,9 +154,14 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
         if strip(ui, "RESUME") {
             *act = Some(Box::new(Play::back));
         }
-        if strip(ui, "SAVE") {
-            *act = Some(Box::new(|play| { play.save(); }));
-        }
+        ui.horizontal(|ui| {
+            if strip(ui, "SAVE") {
+                *act = Some(Box::new(|play| { play.save(); }));
+            }
+            if play.saved.is_some() && play.slot.is_some() && strip(ui, "SAVE AS NEW") {
+                *act = Some(Box::new(Play::save_as_new));
+            }
+        });
     }
     if play.slot.is_some() && strip(ui, "LOAD") {
         *act = Some(Box::new(Play::list_games));

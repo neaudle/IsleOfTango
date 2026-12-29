@@ -33,7 +33,10 @@ For controllers, Windows uses XInput and Linux needs read access to `/dev/input/
 The game opens on a title screen. **Continue** goes on with the last game
 saved or opened. **Load**, there and in the pause menu, lists every saved game
 to open or delete. `cargo run -p tango_game -- --new` goes straight into a new
-game. A new game is kept only once it is saved. Leaving a game with unsaved
+game. A new game is kept only once it is saved. Once you’ve saved,
+**Save As New** in the pause menu keeps the previous save intact and
+continues in a new slot. Subsequent saves, including autosaves, go there.
+Leaving a game with unsaved
 progress asks first, unless Autosave is on in **Settings**. For an isolated session, set `TANGO_SAVE_DIR` to a separate directory before
 launching. The default is `.isle-of-tango/tango2` under your home directory.
 The first slot uses `save.json`, later slots use folders such as `game-2/`,
