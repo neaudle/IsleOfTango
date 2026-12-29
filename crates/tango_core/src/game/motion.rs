@@ -135,7 +135,7 @@ impl Game {
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }
 
-    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load) {
+    pub(super) fn move_rovers_and_cargo(&mut self, input: &Controls, round: Load, terrain: Option<&mut crate::world::Terrain>) {
         match &mut self.bot {
             Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
@@ -178,7 +178,10 @@ impl Game {
         if self.rover.hauling.is_none() {
             self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
         }
-        self.rover.step(&self.world, input, STEP, air);
+        match terrain {
+            Some(t) => self.rover.step_on(t, input, STEP, air),
+            None => self.rover.step(&self.world, input, STEP, air),
+        }
         // The drum's motor runs off the same battery and shows on the same meter.
         self.rover.also_draw(self.winch.draw_w);
         if met > self.rover.knock
