@@ -102,6 +102,10 @@ pub struct Play {
     pub hand: crate::workbench::Hand,
     /// Whoever or whatever is being looked at closely.
     pub look: Option<tango_core::inspect::Subject>,
+    /// While Inspect is held, offset from centre in viewport heights
+    /// and the subject marked in the last displayed frame.
+    pub aim: Option<Vec2>,
+    pub preview: Option<tango_core::inspect::Subject>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
 }
@@ -153,6 +157,8 @@ impl Play {
             bench: None,
             hand: Default::default(),
             look: None,
+            aim: None,
+            preview: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
         }
     }
@@ -199,18 +205,19 @@ impl Play {
         if matches!(self.cam, CamMode::Free | CamMode::Tv) || self.shot.is_some() { 160.0 } else { 45.0 }
     }
 
-    /// Look closely at whatever is in the middle of the view (or under the
-    /// pointer); again for the next nearest thing, and off after the last.
+    pub fn pick(&self, eye: Vec3, ray: Vec3) -> Option<tango_core::inspect::Subject> {
+        tango_core::inspect::rank(&self.game, eye, ray, self.look_range()).into_iter()
+            .find(|s| self.cam != CamMode::Mount || self.assist.is_some() || *s != tango_core::inspect::Subject::Rover)
+    }
+
+    /// A tap opens the card under the sight or puts the current card away.
     pub fn look_closer(&mut self) {
-        let (eye, forward) = match &self.assist {
-            Some(a) => a.ray(&self.game),
-            None => self.view,
-        };
-        let seen = tango_core::inspect::rank(&self.game, eye, forward, self.look_range());
-        self.look = match self.look.and_then(|now| seen.iter().position(|s| *s == now)) {
-            Some(k) => seen.get(k + 1).copied(),
-            None => seen.first().copied(),
-        };
+        let (eye, forward) = self.assist.as_ref().map_or(self.view, |a| a.ray(&self.game));
+        if self.look.is_none() {
+            self.look = self.pick(eye, forward);
+        } else {
+            self.look = None;
+        }
     }
 
     /// Switch Tango TV on or off. The rover stays where it is, hands off.

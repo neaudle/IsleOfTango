@@ -135,14 +135,20 @@ fn draw(
     if play.hide_hud {
         return Ok(());
     }
-    if let Some(subject) = play.look.filter(|_| play.panel == Panel::None) {
+    let inspecting = play.aim.is_some();
+    if let Some(cursor) = play.aim {
+        card::sight(ctx, cursor, play.preview.is_some());
+    }
+    let subject = if inspecting { play.preview } else { play.look };
+    if let Some(subject) = subject.filter(|_| play.panel == Panel::None) {
         let mark = tango_core::inspect::place_of(&play.game, subject).and_then(|(at, size)| {
             let (camera, pose) = *cam;
             let middle = camera.world_to_viewport(pose, at).ok()?;
             let edge = camera.world_to_viewport(pose, at + pose.up() * size).ok()?;
-            Some((middle, middle.distance(edge)))
+            let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
+            Some((middle * scale, middle.distance(edge) * scale))
         });
-        closer(ctx, &play.game, subject, mark, &play.pad);
+        closer(ctx, &play.game, subject, mark, &play.pad, inspecting);
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover, &play.pad);
@@ -162,8 +168,8 @@ fn draw(
             bench(ctx, &play);
         }
     }
-    controls(ctx, &play);
-    let mini = play.minimap && play.look.is_none() && play.assist.is_none()
+    if !inspecting { controls(ctx, &play); }
+    let mini = !inspecting && play.minimap && play.look.is_none() && play.assist.is_none()
         && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
     if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
         .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {

@@ -29,7 +29,7 @@ Driving:
                          lamps at whoever is up the road
   I                      look closely at whatever is in the middle of the view (or under
                          the assist pointer): what it is, how it stands, what has happened
-                         to it. Again for the next nearest thing; Escape puts the card away
+                         to it. Hold and point with the mouse to choose. Tap again to close
   T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
   2                      line winch (kept at the Halfway Hut): throw the hook the way
@@ -70,7 +70,7 @@ Controller (alone, or along with the keys and mouse):
   RT / LT, left stick    go / brake and reverse, steer
   Right stick            look, or aim the arm; click it for the claw view
   RB                     hold speed, then LB slower / RB faster
-  A / B / X / Y          claw / handbrake / look closely / arm mode
+  A / B / X / Y          claw / handbrake / inspect (hold + right stick to point) / arm mode
   D-pad                  left and right choose a switch, up and down throw it
   View / Menu            map / pause, which lists every button
 

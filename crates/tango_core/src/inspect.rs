@@ -159,8 +159,8 @@ fn worth_a_look(look: Look) -> bool {
 /// Where a subject is and roughly how big, if it is out where it can be seen.
 pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
     match s {
-        Subject::Rover => Some((game.rover.pos + Vec3::Y * 0.2, 0.45)),
-        Subject::Bot => game.bot.as_ref().map(|b| (b.rover.pos + Vec3::Y * 0.2, 0.45)),
+        Subject::Rover => Some((game.rover.pos + game.rover.rot * game.rover.spec.body_offset, 0.45)),
+        Subject::Bot => game.bot.as_ref().map(|b| (b.rover.pos + b.rover.rot * b.rover.spec.body_offset, 0.45)),
         Subject::Person(i) => game.people.get(i).filter(|p| p.outdoors()).map(|p| (p.pos + Vec3::Y * p.build.height * 0.55, p.build.height * 0.5)),
         Subject::Item(i) => game.items.get(i).map(|it| (it.pos, it.half.max_element() + 0.1)),
         Subject::Sheep(i) => game.flock.as_ref().and_then(|f| f.sheep.get(i)).map(|s| (s.pos + Vec3::Y * 0.4 * s.size, 0.55 * s.size)),
@@ -180,6 +180,26 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
             Some((Vec3::new(at.x, game.world.height(at.x, at.y), at.y), 0.4))
         }
     }
+}
+
+/// Distance to the first face in the subject's local frame. Ignore a hull
+/// around the lens itself (especially the mounted rover camera).
+fn entry(origin: Vec3, dir: Vec3, half: Vec3) -> Option<f32> {
+    let mut near = 0.0_f32;
+    let mut far = f32::INFINITY;
+    for axis in 0..3 {
+        if dir[axis].abs() < 1e-6 {
+            if origin[axis].abs() > half[axis] {
+                return None;
+            }
+            continue;
+        }
+        let a = (-half[axis] - origin[axis]) / dir[axis];
+        let b = (half[axis] - origin[axis]) / dir[axis];
+        near = near.max(a.min(b));
+        far = far.min(a.max(b));
+    }
+    (near > 0.01 && near <= far).then_some(near)
 }
 
 /// Everything worth looking closely at from where the eye is, the thing
@@ -202,30 +222,63 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
             if far - radius > range {
                 return None;
             }
-            let off = if far <= radius { 0.0 } else { (forward.dot(to / far).clamp(-1.0, 1.0).acos() - (radius / far).min(1.0).asin()).max(0.0) };
-            if off > 0.42 {
+            // Broad phase only. A house's bounding sphere includes a lot
+            // of sky, and a person's includes the parcel beside them.
+            if to.dot(forward) <= 0.0 || to.cross(forward).length() > radius + far * 0.025 {
                 return None;
             }
+            let (origin, dir, half) = match s {
+                Subject::Rover | Subject::Bot => {
+                    let rover = if s == Subject::Rover { &game.rover } else { &game.bot.as_ref()?.rover };
+                    let local = rover.rot.inverse();
+                    // Include wheels and bumpers, leave the rack contents free.
+                    (local * -to, local * forward, rover.spec.body_half + Vec3::new(0.07, 0.0, 0.04))
+                }
+                Subject::Fixture(k) => {
+                    let ob = &game.world.obstacles[k];
+                    let local = glam::Quat::from_rotation_y(-ob.yaw);
+                    (local * -to, local * forward, ob.half)
+                }
+                Subject::Item(i) => {
+                    let it = &game.items[i];
+                    let local = it.rot.inverse();
+                    (local * -to, local * forward, it.half)
+                }
+                Subject::Person(_) => (-to, forward, Vec3::new(0.38, 1.0, 0.38) * radius),
+                Subject::Ferry => {
+                    let deck = game.world.deck.as_ref()?;
+                    let a = deck.local(eye.xz());
+                    let b = deck.local((eye + forward).xz()) - a;
+                    (Vec3::new(a.x, eye.y - deck.height, a.y), Vec3::new(b.x, forward.y, b.y),
+                        Vec3::new(deck.half.x, 0.55, deck.half.y))
+                }
+                _ => (-to, forward, Vec3::splat(radius * 0.8)),
+            };
+            // Allow a little pointing error, but a direct hit wins over
+            // anything just beside the ray, even in the foreground.
+            let (depth, miss) = match entry(origin, dir, half) {
+                Some(depth) => (depth, false),
+                None => (entry(origin, dir, half + Vec3::splat(far * 0.017))?, true),
+            };
             // Not through a hillside.
             let hidden = (1..8).any(|k| {
-                let p = eye + to * (k as f32 / 9.0);
+                let p = eye + forward * depth * (k as f32 / 9.0);
                 p.y < game.world.height(p.x, p.z) - 0.4
             });
             if hidden {
                 return None;
             }
-            // Somebody in front of a wall is who was meant, not the wall.
-            let backdrop = if matches!(s, Subject::Fixture(_) | Subject::Ferry) { 0.07 } else { 0.0 };
-            Some((off + backdrop + far * 0.0008, s))
+            Some((depth + if miss { range + 10.0 } else { 0.0 }, s))
         })
         .collect();
     // Whatever is on the ground being looked at. Anything standing in the
     // very middle of the view comes before it.
     let seen = (1..=120).map(|k| eye + forward * (range.min(40.0) * k as f32 / 120.0)).find(|p| p.y < game.world.height(p.x, p.z));
-    if let Some((at, press)) = seen.and_then(|p| game.world.marks.near(p.xz(), 0.7))
+    if let Some(p) = seen
+        && let Some((at, press)) = game.world.marks.near(p.xz(), 0.7)
         && press > 0.06
     {
-        scored.push((0.1, Subject::Track((at.x / marks::CELL) as i32, (at.y / marks::CELL) as i32)));
+        scored.push((eye.distance(p), Subject::Track((at.x / marks::CELL) as i32, (at.y / marks::CELL) as i32)));
     }
     scored.sort_by(|a, b| a.0.total_cmp(&b.0));
     scored.into_iter().take(6).map(|(_, s)| s).collect()

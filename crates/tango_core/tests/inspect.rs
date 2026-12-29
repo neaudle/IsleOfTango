@@ -135,6 +135,20 @@ fn a_dead_charger_says_where_its_battery_is() {
 }
 
 #[test]
+fn pointing_down_at_a_parcel_on_the_lid_picks_the_parcel_first() {
+    let mut game = game_at(island::START, island::START_HEADING);
+    let rack = cargo::rack_centre(&game.rover);
+    let up = game.rover.rot * Vec3::Y;
+    let i = game.items.iter().position(|it| it.kind == ItemKind::Parcel).unwrap();
+    let parcel = &mut game.items[i];
+    parcel.pos = rack + up * parcel.half.y;
+    parcel.rot = game.rover.rot;
+    let seen = inspect::rank(&game, rack + up * 2.0, -up, 45.0);
+    assert_eq!(seen.first(), Some(&Subject::Item(i)), "{seen:?}");
+    assert!(seen.contains(&Subject::Rover));
+}
+
+#[test]
 fn looking_picks_whatever_is_in_the_middle_of_the_view() {
     let game = game_at(island::START, island::START_HEADING);
     let maro = &game.people[island::MARO];

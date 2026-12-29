@@ -37,7 +37,7 @@ Add `--offline` on machines that build from vendored crates.
 | Z / X | turn the claw left / right in either arm mode |
 | Left click / right click | close the claw on what it touches / let go |
 | E / G | click the dial under the screen on the rover's nose, forward / back |
-| I | look closely at whatever is in the middle of the view; again for the next thing |
+| I | tap to inspect or close, hold and move the mouse to point |
 | T (hold) | lever the rover back onto its wheels |
 | 2 | with the line winch fitted: throw its hook the way you are looking; once it is out, wind in / stop |
 | 3 | line winch: pay out / stop. A metre of slack lets a set hook drop free |
@@ -71,7 +71,7 @@ buttons of whichever you used last. PlayStation players: A B X Y are
 | RB | hold current speed, then LB slower and RB faster. LT or a fresh squeeze of RT lets go |
 | A | close the claw / let go |
 | B | handbrake; puts the card away while parked |
-| X | look closely |
+| X | tap to inspect or close, hold and use the right stick to point |
 | Y | cycle pointer assist → manual arm → look |
 | LB / RB with the arm out | turn the claw under the pointer, run the boom in manual, haul in or push off once the claw has bitten |
 | Click left / right stick | chase or mounted camera / claw view. While aiming, hold the right one to look around |
@@ -409,12 +409,13 @@ not give; drag the rover off one and the fingers come away. Right-click
 lets go. The first time the wheels spin and get nowhere, a strip of tape
 suggests it.
 
-Press I to look closely at something. It works from every view: the
-chase and mounted cameras take whatever is nearest the middle of the
-picture within 45 m, the free camera and Tango TV reach 160 m, and in the
-assist view it is whatever is under the pointer. Four green corners mark the
-thing and a card opens in the top right. Press I again for the next nearest
-thing, and Escape (or driving well away) puts the card away. People, parcels
+Tap I (X on a controller) to inspect the centre of the picture or the
+crane pointer. To pick something else in the shot, hold the button and
+point with the mouse or right stick. Four green corners mark the subject.
+Release to open its card. Tap again to close, or hold and point elsewhere
+to switch subjects. Escape cancels pointing or closes the card.
+Chase and mounted views reach 45 m, free camera and Tango TV 160 m.
+Driving well away also puts the card away. People, parcels
 and loose things, sheep, Auklet, the ferry, your own rover, houses, the
 depots, chargers, the skiff, the relay, the carding engine, the old mast,
 signposts and the timetable can all be looked at.
