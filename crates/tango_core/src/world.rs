@@ -8,9 +8,10 @@
 //! player sees and what the wheels feel cannot drift apart.
 
 use crate::marks::{DUG, Marks};
+use crate::net::Net;
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
@@ -569,6 +570,8 @@ pub struct World {
     base: Arc<Vec<f32>>,
     slope: Arc<Vec<f32>>,
     pub roads: Vec<Road>,
+    /// How they join, once anybody has asked the way.
+    net: OnceLock<Arc<Net>>,
     road_hash: Vec<Vec<(u16, u16)>>,
     pub burns: Vec<Burn>,
     burn_hash: Vec<Vec<(u16, u16)>>,
@@ -688,6 +691,7 @@ impl World {
             slope: Arc::new(slope),
             base: Arc::new(base),
             roads: Vec::new(),
+            net: OnceLock::new(),
             road_hash: vec![Vec::new(); HW * HD],
             burns: Vec::new(),
             burn_hash: vec![Vec::new(); HW * HD],
@@ -765,6 +769,7 @@ impl World {
             base: Arc::default(),
             slope: Arc::default(),
             roads: Vec::new(),
+            net: OnceLock::new(),
             road_hash: vec![Vec::new(); HW * HD],
             burns: Vec::new(),
             burn_hash: vec![Vec::new(); HW * HD],
@@ -906,6 +911,7 @@ impl World {
                 }
             }
         }
+        self.net = OnceLock::new();
         self.roads.push(Road {
             name: plan.name,
             kind: plan.kind,
@@ -1443,81 +1449,7 @@ impl World {
     /// A route along the roads from the road point nearest `from` to the one
     /// nearest `to`, as a list of points to drive through.
     pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        // Every road point is a node; roads join where their points come close.
-        let mut nodes: Vec<Vec2> = Vec::new();
-        let mut first = Vec::new();
-        // A sensible driver keeps to made roads: a rutted track counts as
-        // much longer than it measures.
-        let mut effort: Vec<f32> = Vec::new();
-        for r in &self.roads {
-            first.push(nodes.len());
-            nodes.extend(r.pts.iter().map(|p| Vec2::new(p.x, p.z)));
-            let cost = match r.kind {
-                Surface::Asphalt => 1.0,
-                Surface::Gravel => 1.15,
-                _ => 3.0,
-            };
-            effort.extend(std::iter::repeat_n(cost, r.pts.len()));
-        }
-        if nodes.is_empty() {
-            return vec![to];
-        }
-        let nearest = |p: Vec2| {
-            (0..nodes.len())
-                .min_by(|&a, &b| nodes[a].distance_squared(p).total_cmp(&nodes[b].distance_squared(p)))
-                .unwrap()
-        };
-        let (start, goal) = (nearest(from), nearest(to));
-        let mut links: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
-        for (ri, r) in self.roads.iter().enumerate() {
-            for i in 0..r.pts.len() - 1 {
-                links[first[ri] + i].push(first[ri] + i + 1);
-                links[first[ri] + i + 1].push(first[ri] + i);
-            }
-            // Join each end, and anything else that runs close, to other roads.
-            for i in 0..r.pts.len() {
-                let a = first[ri] + i;
-                for (rj, other) in self.roads.iter().enumerate().skip(ri + 1) {
-                    let reach = (r.half_width + other.half_width).max(5.0);
-                    for j in 0..other.pts.len() {
-                        let b = first[rj] + j;
-                        if nodes[a].distance(nodes[b]) < reach {
-                            links[a].push(b);
-                            links[b].push(a);
-                        }
-                    }
-                }
-            }
-        }
-        let mut dist = vec![f32::INFINITY; nodes.len()];
-        let mut prev = vec![usize::MAX; nodes.len()];
-        let mut heap = std::collections::BinaryHeap::new();
-        dist[start] = 0.0;
-        heap.push((std::cmp::Reverse(0u32), start));
-        while let Some((std::cmp::Reverse(d), at)) = heap.pop() {
-            if at == goal {
-                break;
-            }
-            if d as f32 / 16.0 > dist[at] + 0.1 {
-                continue;
-            }
-            for &next in &links[at] {
-                let nd = dist[at] + nodes[at].distance(nodes[next]) * effort[at].max(effort[next]);
-                if nd < dist[next] {
-                    dist[next] = nd;
-                    prev[next] = at;
-                    heap.push((std::cmp::Reverse((nd * 16.0) as u32), next));
-                }
-            }
-        }
-        let mut path = vec![to];
-        let mut at = goal;
-        while at != usize::MAX {
-            path.push(nodes[at]);
-            at = prev[at];
-        }
-        path.reverse();
-        path
+        self.net.get_or_init(|| Net::of(&self.roads).into()).route(from, to)
     }
 
     /// A stable 0..1 number for a spot, for scattering things.

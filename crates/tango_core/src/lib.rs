@@ -19,6 +19,7 @@ pub mod island;
 pub mod kit;
 pub mod ledger;
 pub mod marks;
+mod net;
 pub mod noise;
 pub mod otters;
 pub mod people;

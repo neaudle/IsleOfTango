@@ -17,7 +17,7 @@ const MARGIN: f32 = 14.0;
 /// No leg longer than this is worth looking round: the roads do those.
 const FAR: f32 = 140.0;
 /// How much ground it will look over before giving a way up as not there.
-const PATIENCE: u32 = 20_000;
+const PATIENCE: u32 = 6_000;
 /// What somebody likes to leave between themselves and a wall, over and
 /// above what they cannot do without, m.
 const ROOM: f32 = 0.18;
@@ -28,16 +28,16 @@ fn close(girth: f32) -> f32 {
     girth.min(0.32) + 0.02
 }
 
+/// Nothing standing here that they would have to go round.
+fn free(world: &World, p: Vec2, room: f32) -> bool {
+    world.obstacles_near(p.x, p.y).all(|ob| {
+        let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
+        q.x > ob.half.x + room || q.z > ob.half.z + room || ob.centre.y + ob.half.y < world.height(p.x, p.y) + 0.2
+    })
+}
+
 fn fits(world: &World, p: Vec2, room: f32) -> bool {
-    let g = world.ground(p.x, p.y);
-    g.water.is_none()
-        && world.obstacles_near(p.x, p.y).all(|ob| {
-            if ob.centre.y + ob.half.y < g.height + 0.2 {
-                return true;
-            }
-            let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
-            q.x > ob.half.x + room || q.z > ob.half.z + room
-        })
+    free(world, p, room) && world.ground(p.x, p.y).water.is_none()
 }
 
 /// Whether somebody this far round can walk straight from one spot to the other.
@@ -47,7 +47,9 @@ pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
         let p = from.lerp(to, k as f32 / steps as f32);
         // They are stood at one end already, and mean to be at the other.
         let end = p.distance(from).min(p.distance(to));
-        end < 0.12 || fits(world, p, if end < 0.9 { close(girth) } else { girth + 0.1 })
+        // A post is narrower than any water: the ground itself is slower to
+        // ask about, and needs asking less often.
+        end < 0.12 || (free(world, p, if end < 0.9 { close(girth) } else { girth + 0.1 }) && (k % 4 != 0 || world.ground(p.x, p.y).water.is_none()))
     })
 }
 
@@ -77,6 +79,9 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
     let key = |c: f32| (c * 1000.0) as u64;
     cost[start as usize] = 0.0;
     heap.push(Reverse((key(from.distance(to)), start)));
+    // Leaning towards where they are going: a way that may be a step or two
+    // over the shortest, for a fraction of the looking about.
+    let left = |p: Vec2| p.distance(to) * 1.5;
     let mut looked = 0;
     while let Some(Reverse((_, i))) = heap.pop() {
         if i == goal {
@@ -119,7 +124,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
             if on < cost[j as usize] {
                 cost[j as usize] = on;
                 came[j as usize] = i;
-                heap.push(Reverse((key(on + at(j).distance(to)), j)));
+                heap.push(Reverse((key(on + left(at(j))), j)));
             }
         }
     }
@@ -127,13 +132,24 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
 }
 
 /// Cut every corner that can be cut, leaving out where they already are.
+/// Each leg is tried twice as far on for as long as it stays clear, and
+/// then brought back to the furthest that is.
 fn taut(world: &World, corners: &[Vec2], girth: f32) -> Vec<Vec2> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 1 < corners.len() {
-        let next = (i + 2..corners.len()).take_while(|&k| clear(world, corners[i], corners[k], girth)).last().unwrap_or(i + 1);
-        out.push(corners[next]);
-        i = next;
+        let (mut good, mut leap) = (i + 1, 1);
+        while leap > 0 {
+            let k = good + leap;
+            if k < corners.len() && clear(world, corners[i], corners[k], girth) {
+                good = k;
+                leap *= 2;
+            } else {
+                leap /= 2;
+            }
+        }
+        out.push(corners[good]);
+        i = good;
     }
     out
 }

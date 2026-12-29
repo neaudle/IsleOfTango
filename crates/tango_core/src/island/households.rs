@@ -13,6 +13,8 @@
 //! line, woodpile or upturned boat that really stands in that yard and
 //! somewhere clear beside it to work from. The rest are places where people
 //! run into each other: the fire, a neighbour's step, the jetty.
+//! [`Home::hand`] is the far side of a thing somebody else is working at,
+//! and [`Home::call`] is in front of somebody's step, facing whoever is on it.
 //!
 //! Give two people the same place at the same hour and they will talk
 //! without being told to (see `people::company`).
@@ -88,8 +90,29 @@ impl<'a> Home<'a> {
         (Spot { at: self.door + along * side * 0.95 + out * 0.5, face: heading_to(out - along * side * 0.5), act: Act::Stand }, line)
     }
 
+    /// Come to see somebody: out in front of their step, to one side or the
+    /// other, facing it.
+    fn call(&self, side: f32, line: &'static str) -> Job {
+        let out = self.house.dir_to_world(Vec3::Z).xz();
+        let along = self.house.dir_to_world(Vec3::X).xz();
+        (Spot { at: self.door + along * side * 0.7 + out * 2.1, face: heading_to(-out - along * side * 0.3), act: Act::Stand }, line)
+    }
+
     /// Beside one of the things in this yard, facing it, if it has one.
     fn chore(&self, look: Look) -> Option<Job> {
+        self.places(look).into_iter().next()
+    }
+
+    /// Across it from whoever is doing that, if there is room.
+    fn hand(&self, look: Look) -> Option<Job> {
+        let all = self.places(look);
+        let (first, _) = all.first()?;
+        all.iter().find(|(s, _)| dir_of(s).dot(dir_of(first)) < -0.9).copied()
+    }
+
+    /// Everywhere there is to stand and work at one of the things in this
+    /// yard, the best first.
+    fn places(&self, look: Look) -> Vec<Job> {
         let (act, line) = match look {
             Look::Line => (Act::Hang, "hanging the washing out"),
             Look::DryRack => (Act::Hang, "turning the split fish on the rack"),
@@ -98,10 +121,13 @@ impl<'a> Home<'a> {
             Look::Dinghy => (Act::Sand, "scraping down the dinghy"),
             Look::Tank => (Act::Tinker, "seeing to the oil tank"),
             Look::Barrel => (Act::Stand, "looking into the rain barrel"),
-            _ => return None,
+            _ => return Vec::new(),
         };
         let from = self.house.centre.xz();
-        let thing = self.world.obstacles.iter().filter(|o| o.look == look && o.centre.xz().distance(from) < 8.5).min_by(|a, b| a.centre.xz().distance(from).total_cmp(&b.centre.xz().distance(from)))?;
+        let Some(thing) = self.world.obstacles.iter().filter(|o| o.look == look && o.centre.xz().distance(from) < 8.5).min_by(|a, b| a.centre.xz().distance(from).total_cmp(&b.centre.xz().distance(from)))
+        else {
+            return Vec::new();
+        };
         // Whichever side of it there is room to stand, the long sides first,
         // and out in the open sooner than squeezed in against the house.
         let mut sides = [(Vec3::X, thing.half.x), (Vec3::NEG_X, thing.half.x), (Vec3::Z, thing.half.z), (Vec3::NEG_Z, thing.half.z)];
@@ -113,7 +139,13 @@ impl<'a> Home<'a> {
             let room = clear_of_things(self.world, at, 0.42) && (!open || clear_of_things(self.world, at + way * 0.5, 0.85));
             (dry && room).then_some((Spot { at, face: heading_to(-way), act }, line))
         };
-        [true, false].into_iter().find_map(|open| sides.into_iter().find_map(|side| stood(side, open)))
+        let mut all: Vec<Job> = Vec::new();
+        for job in [true, false].into_iter().flat_map(|open| sides.into_iter().filter_map(move |side| Some((side, open)))).filter_map(|(side, open)| stood(side, open)) {
+            if all.iter().all(|(s, _)| s.at != job.0.at) {
+                all.push(job);
+            }
+        }
+        all
     }
 
     /// Whichever of these there are, to go round in turn. A yard with none
@@ -140,6 +172,17 @@ impl<'a> Home<'a> {
         p.outings = if self.door.x > 4500.0 { &[LAMP_ROOMS, EAST_SLIP, "Ramsfold"] } else { &["Lantern Point", JETTY, "Mirror Tarn"] };
         p
     }
+}
+
+fn dir_of(s: &Spot) -> Vec2 {
+    Vec2::new(s.face.sin(), -s.face.cos())
+}
+
+/// One of a knot of up to five people round a spot, all facing in.
+fn knot(x: f32, z: f32, place: usize, line: &'static str) -> Job {
+    let a = place as f32 * std::f32::consts::TAU / 5.0;
+    let out = Vec2::new(a.cos(), a.sin());
+    (Spot { at: Vec2::new(x, z) + out * 0.85, face: heading_to(-out), act: Act::Stand }, line)
 }
 
 /// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side

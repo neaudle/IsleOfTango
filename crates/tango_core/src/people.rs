@@ -27,9 +27,11 @@ pub mod balance;
 mod company;
 mod way;
 mod lead;
+mod pace;
 mod young;
 pub use company::Talk;
 pub use lead::{LOOK, Sight};
+pub use pace::Bearing;
 pub use young::{BLOCK, lens};
 
 /// What somebody does with their hands at a place.
@@ -442,6 +444,11 @@ pub struct Resident {
     keen: f32,
     /// Seconds a rover has stood parked where they can see it.
     parked: f32,
+    /// Which of them they are, of those round the same rover: 0 is square in
+    /// front of it, -1 and 1 to either side.
+    lane: i8,
+    /// Close behind somebody going the same way: the pace that lets them get ahead, m/s.
+    behind: Option<f32>,
     /// Metres run beside it this time.
     raced: f32,
     /// What they are taking the rover to see.
@@ -460,6 +467,8 @@ pub struct Resident {
     pub lines: Vec<(Vec2, &'static str)>,
     /// Places they like to walk out to, favourite first.
     pub outings: &'static [&'static str],
+    /// When they next get to do anything (see `pace`).
+    turn: pace::Turn,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -598,6 +607,8 @@ impl Resident {
             keen: 0.0,
             parked: 0.0,
             raced: 0.0,
+            lane: 0,
+            behind: None,
             lead: None,
             body: None,
             after: None,
@@ -606,6 +617,7 @@ impl Resident {
             seat: 0.0,
             lines: Vec::new(),
             outings: &[],
+            turn: Default::default(),
         }
     }
 
@@ -834,6 +846,7 @@ impl Resident {
         let off = self.turn(heading_to(gap), dt);
         // Slow for a sharp turn and for the last step.
         let want = self.pace() * (1.0 - 0.85 * (off.abs() / 1.1).min(1.0)) * (d / 0.6 + 0.2).min(1.0);
+        let want = self.behind.map_or(want, |pace| want.min(pace.max(0.3)));
         self.speed += (want - self.speed).clamp(-5.0 * dt, 2.5 * self.hurry * dt);
         let against = self.shift(world, dir(self.heading) * self.speed * dt);
         // Something solid is in the way: work round it by the nearer end, and
@@ -1148,9 +1161,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             p.on_way = 0.0;
         }
     }
+    pace::share(people, &a, dt);
     // Where each of them is to be found right now, for anybody pointing the way.
     let whereabouts: Vec<Vec3> = people
         .iter()
+        .filter(|_| a.shown.is_some())
         .map(|p| if p.outdoors() { p.pos } else { Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y) } + Vec3::Y * p.build.height * 0.6)
         .collect();
     let mut told: Vec<(usize, usize, Vec2)> = Vec::new();
@@ -1159,9 +1174,20 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
-    company::step(people, a.world, a.clock, dt);
-    let faces: Vec<Vec3> = people.iter().map(company::face).collect();
-    for (i, p) in people.iter_mut().enumerate() {
+    company::step(people, a.world, a.clock);
+    // Where the children already round the rover have put themselves.
+    let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
+    // Somebody has worked out a way to somewhere this step. It is the one
+    // slow thing anybody does, so the next of them waits a step to do it.
+    let mut planned = false;
+    for i in 0..people.len() {
+        let dt = people[i].turn.lives;
+        if dt == 0.0 {
+            continue;
+        }
+        // Whoever they are having a word with.
+        let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
+        let p = &mut people[i];
         let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
         // Everything of theirs that is still out in the world somewhere.
@@ -1224,7 +1250,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.turn(heading_to(spill.xz() - p.at()), dt * 1.2);
             }
         }
-        company::attend(p, &faces, (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15));
+        company::attend(p, other, (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15));
         // On or off a bench: nobody drops onto one, or is off it at once.
         let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
         p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
@@ -1373,7 +1399,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         if p.young {
-            young::notice(p, &a, sore.is_some() || coming || gift.is_some(), dt);
+            young::notice(p, &a, sore.is_some() || coming || gift.is_some(), &mut taken, dt);
         }
         match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => {}
@@ -1385,7 +1411,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             Doing::Walking => {
                 let want = p.wanted(minute, stage, task);
-                if p.target != Some(want) {
+                let unsure = p.target != Some(want) && planned;
+                if p.target != Some(want) && !unsure {
+                    planned = p.station.is_none();
                     p.target = Some(want);
                     let to = match want {
                         Target::Home => p.door,
@@ -1398,7 +1426,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 if let Some(job) = in_reach(p, 14.0) {
                     p.job = Some(job);
                     p.doing = Doing::Fetching;
-                } else if p.seat > 0.1 || company::hold(p, &faces, dt) {
+                } else if unsure || p.seat > 0.1 || company::hold(p, other, dt) {
                     // Getting up, or stopped for a word.
                 } else if let Some(&next) = p.path.first() {
                     let last = p.path.len() == 1;
@@ -1441,7 +1469,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                             // Shoved or stepped off their spot: go back to it.
                             p.path = vec![s.at];
                             p.doing = Doing::Walking;
-                        } else if s.act != Act::Sit && company::hold(p, &faces, dt) {
+                        } else if s.act != Act::Sit && company::hold(p, other, dt) {
                             // Up from the work, and turned to them.
                             crouch = 0.0;
                         } else if (coming || s.act == Act::Stand) && near < 8.0 && same_level {
@@ -1854,6 +1882,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         balance::pelted(p, a.world, a.items);
     }
+    pace::note(people);
     for (e, by, at) in told {
         errands[e].told = Some((by, at));
     }

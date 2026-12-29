@@ -11,6 +11,7 @@ use crate::bot::{self, Bot, Load};
 use crate::cargo;
 use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
+use crate::people::{Bearing, Resident};
 use crate::rover::{Air, Controls, STEP};
 use crate::weather::Sky;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -32,6 +33,12 @@ impl Game {
     /// its own velocity and, if it is riding the ferry, by the deck's.
     pub fn shown(&self, pos: Vec3, vel: Vec3) -> Vec3 {
         pos + (vel + self.deck_velocity(pos)) * self.carry
+    }
+
+    /// Somebody as drawn this frame, wherever in their turn it falls.
+    pub fn shown_person(&self, p: &Resident) -> Bearing {
+        let now = p.now(self.carry);
+        Bearing { pos: self.shown(now.pos, Vec3::ZERO), ..now }
     }
 
     /// The same for something that turns as well.

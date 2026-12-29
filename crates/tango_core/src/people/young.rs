@@ -30,14 +30,22 @@ pub(super) fn afoot(p: &Resident) -> bool {
     matches!(p.doing, Doing::ToPeer | Doing::Racing(_))
 }
 
+/// Taken up with a rover, wherever they have got to with it.
+pub(super) fn after_rover(p: &Resident) -> bool {
+    matches!(p.doing, Doing::ToPeer | Doing::Peering(_) | Doing::Racing(_))
+}
+
 /// The lens of a rover's camera, out in the world.
 pub fn lens(rover: &Rover) -> Vec3 {
     rover.pos + rover.rot * rover.spec.lens()
 }
 
-/// Where a child plants their feet to look into it.
-fn before(rover: &Rover) -> Vec2 {
-    lens(rover).xz() + rover.forward().xz().normalize_or_zero() * OFF
+/// Where a child plants their feet to look into it. There is room in front
+/// of it for three, if two of them squeeze in from the sides.
+fn before(rover: &Rover, lane: i8) -> Vec2 {
+    let fwd = rover.forward().xz().normalize_or_zero();
+    let turn = lane as f32 * 0.85;
+    lens(rover).xz() + (fwd * turn.cos() + fwd.perp() * turn.sin()) * OFF
 }
 
 /// Dry ground all the way: nobody wades out to a rover in a ford.
@@ -55,7 +63,8 @@ fn passing(pace: f32) -> bool {
 
 /// Is a rover worth dropping everything for? `busy` is anything that
 /// comes first: a parcel of theirs on its rack, something to give it.
-pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, dt: f32) {
+/// `taken` is where others already are round it.
+pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i8>, dt: f32) {
     p.keen = (p.keen - dt).max(0.0);
     let r = &*a.rover;
     let near = r.pos.xz().distance(p.at());
@@ -67,10 +76,17 @@ pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, dt: f32) {
     if busy || !p.free() || p.job.is_some() || p.sheltering || p.keen > 0.0 || !fit || !level {
         return;
     }
-    if p.parked > SETTLED && near > 1.0 && dry(a.world, p.at(), before(r)) {
+    let Some(lane) = [0, 1, -1].into_iter().find(|l| !taken.contains(l)) else {
+        return;
+    };
+    if p.parked > SETTLED && near > 1.0 && dry(a.world, p.at(), before(r, lane)) {
+        p.lane = lane;
+        taken.push(lane);
         p.doing = Doing::ToPeer;
         p.on_way = 0.0;
     } else if passing(pace) && near < 9.0 {
+        p.lane = lane;
+        taken.push(lane);
         p.doing = Doing::Racing(0.0);
         p.raced = 0.0;
     }
@@ -92,7 +108,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             p.on_way += dt;
             p.hurry = 3.0;
             let fwd = r.forward().xz().normalize_or_zero();
-            let stand = before(r);
+            let stand = before(r, p.lane);
             if !fit || near > SEE + 8.0 {
                 p.doing = Doing::Pause(0.0);
             } else if pace > 0.6 {
@@ -174,8 +190,9 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             let fwd = r.forward().xz().normalize_or_zero() * r.speed().signum();
             let across = Vec2::new(-fwd.y, fwd.x);
             let side = if (p.at() - rover_at).dot(across) < 0.0 { -1.0 } else { 1.0 };
-            // Level with its nose and well clear of its wheels.
-            let beside = rover_at + across * side * 1.5 + fwd * 1.3;
+            // Level with its nose and well clear of its wheels, or strung out
+            // after whoever is.
+            let beside = rover_at + across * side * 1.5 + fwd * (1.3 - 1.1 * p.lane.rem_euclid(3) as f32);
             let from = p.stride;
             if pace < 0.4 {
                 // It stopped. So do they, to see why.

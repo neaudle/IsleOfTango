@@ -274,7 +274,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         (pull, line, scene, with)
     };
     let h = p.build.height;
-    let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch)) };
+    let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch)) };
     Story {
         subject: Subject::Person(i),
         pull,

@@ -218,10 +218,10 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
 fn nobody_about_means_nobody_knows_and_the_rover_gets_the_blame() {
     let mut game = Game::in_world(island(), island::START, 0.0);
     game.force_sky(Some(Sky::FAIR));
-    // Two in the morning, at the far end of the village.
+    // Two in the morning, at the far end of the village, out of earshot of every bed.
     game.clock = 4.0 * DAY + 2.0 * 3600.0;
     tango_core::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
-    let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 60.0) && o.centre.x < 4500.0).unwrap();
+    let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 30.0) && o.centre.x < 4500.0).unwrap();
     let h = game.break_wall(far, 0, 0.0, 22.0, true).unwrap();
     let hole = game.holes[h];
     assert_eq!((hole.seen_by, hole.known), (None, None));

@@ -100,7 +100,7 @@ impl Cast {
         };
         Cast {
             // A short muzzle has less to grow into.
-            long: if young { f32::max(long * 0.66, 0.6) } else { long },
+            long: if young { f32::max(long * 0.66, 0.64) } else { long },
             base,
             end,
             eye: Vec3::new(if b.kind == Kind::Bear { 0.47 } else { 0.52 }, if young { 0.1 } else { 0.17 }, -0.7),

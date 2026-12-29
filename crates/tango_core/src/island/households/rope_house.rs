@@ -1,0 +1,44 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Aud splices rope for half the boats in the bay. Joss came to learn it
+//! and has not gone home.
+
+use super::*;
+
+pub(super) fn household(world: &World) -> Vec<Resident> {
+    let home = Home::at(world, 2674.0, 2402.5);
+    let drying = Home::at(world, 2713.1, 2412.7);
+    let dinghy = Home::at(world, 2747.5, 2435.5);
+    vec![
+        home.person(
+            "Aud",
+            "splices rope for the boats",
+            build(Kind::Bear, 1.94, 1.3, 0.06, 0.55, [0x8a8f7a, 0xd9d8c4, 0x55584a, 0x6a6e5c, 0x7a4a34, 0x3c4248], Extra::Cap(0x5a6a7a))
+                .with_face(face(0xb0c060, Marking::Plain, 0x70755f, Hair::Bare, 0.15, 0.4, false))
+                .wearing(Cut::Vest, 0xc8b48a),
+            vec![
+                (hm(7.0, 50.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
+                (hm(10.0, 30.0), 60.0, vec![home.step(1.0, "splicing an eye into a mooring line")]),
+                (hm(14.0, 20.0), 60.0, vec![home.step(1.0, "splicing an eye into a mooring line")]),
+                (hm(17.0, 40.0), 70.0, vec![drying.call(-1.0, "leaning on Osk's wall")]),
+                indoors(hm(20.0, 40.0)),
+            ],
+        ),
+        home.person(
+            "Joss",
+            "is learning to splice rope",
+            build(Kind::Canine, 2.16, 0.84, 0.7, 0.1, [0xb86a4a, 0xf6e2cc, 0x6a3222, 0x3a2018, 0x3f6a86, 0x2f3338], Extra::Scarf(0xe0c48a))
+                .with_face(face(0x60a0d0, Marking::Mask, 0x8a4a34, Hair::Crest, 0.2, 0.1, true))
+                .wearing(Cut::Jumper, 0xe0c48a),
+            vec![
+                (hm(8.0, 30.0), 45.0, vec![home.step(-1.0, "unpicking yesterday's splice")]),
+                (hm(11.0, 0.0), 50.0, vec![(jetty(2640.8, 2546.0), "trying a knot on a bollard")]),
+                (hm(14.0, 20.0), 60.0, vec![home.step(-1.0, "unpicking the same splice again")]),
+                (hm(18.0, 30.0), 60.0, vec![dinghy.call(1.0, "hearing how the boat is coming on")]),
+                indoors(hm(21.0, 10.0)),
+            ],
+        ),
+    ]
+}

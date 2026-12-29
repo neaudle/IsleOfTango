@@ -389,11 +389,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let (h, k) = (b.height, b.bulk);
     let rest = Rest::new(b);
     let cycle = 0.78 * h;
-    let ph = p.stride / cycle * TAU;
+    let now = p.now(0.0);
+    let ph = now.stride / cycle * TAU;
     let walk = (p.speed / 0.5).clamp(0.0, 1.0);
     // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
     let rowing = p.doing == Doing::Rowing;
-    let (c, sit) = if rowing { (0.0, p.crouch) } else { (p.crouch, 0.0) };
+    let (c, sit) = if rowing { (0.0, now.crouch) } else { (now.crouch, 0.0) };
     // Stopped for a word, the work waits.
     let busy = p.talk.is_none_or(|t| t.passing);
     let act = if let Doing::At(act) = p.doing { Some(act).filter(|_| busy) } else { None };
@@ -405,8 +406,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let fleeing = matches!(p.doing, Doing::Scattering(_));
     // Running, the whole body goes into it.
     let run = ((p.speed / (0.66 * h) - 1.6) / 1.2).clamp(0.0, 1.0);
-    let to_local = Quat::from_rotation_y(p.heading);
-    let local = |world: Vec3| to_local * (world - p.pos);
+    let to_local = Quat::from_rotation_y(now.heading);
+    let local = |world: Vec3| to_local * (world - now.pos);
     let sway = (t * 0.9).sin() * (1.0 - walk);
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing);
@@ -416,8 +417,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
     // On a bench: back over the seat and down onto it, leaning out over
     // the feet on the way, as anybody has to who is not to fall.
-    let seat = p.seat * p.seat * (3.0 - 2.0 * p.seat);
-    let halfway = (p.seat * PI).sin();
+    let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
+    let halfway = (now.seat * PI).sin();
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
@@ -658,17 +659,19 @@ pub fn sync(
         if puppet.near != near {
             puppet.near = near;
         }
-        let to = Transform { translation: play.game.shown(p.pos, Vec3::ZERO), rotation: Quat::from_rotation_y(-p.heading), scale };
+        // They may not have had their turn for a few steps: carry them on.
+        let now = play.game.shown_person(p);
+        let to = Transform { translation: now.pos, rotation: Quat::from_rotation_y(-now.heading), scale };
         root.settle_within(to, if near { 0.0 } else { unseen(cam.0, cam.1, p.pos) });
         // Too far off for a nod or a stride to show: they keep their place
         // on the island and hold the pose they were last seen in.
         if !near {
             continue;
         }
-        let to_local = Quat::from_rotation_y(p.heading);
+        let to_local = Quat::from_rotation_y(now.heading);
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
-        let rest = Vec2::new(0.0, -0.45 * p.crouch - if matches!(p.doing, Doing::At(Act::Sand | Act::Paint | Act::Sort | Act::Warm)) { 0.25 } else { 0.0 });
+        let rest = Vec2::new(0.0, -0.45 * now.crouch - if matches!(p.doing, Doing::At(Act::Sand | Act::Paint | Act::Sort | Act::Warm)) { 0.25 } else { 0.0 });
         let want = match p.gaze {
             // Nose to the glass: the head is already down where the lens is.
             Some(_) if p.peering().is_some() => Vec2::new(0.0, -0.32),
@@ -678,7 +681,7 @@ pub fn sync(
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.1, 1.1), d.y.atan2(d.xz().length()).clamp(-0.8, 0.5))
             }
             Some(at) => {
-                let d = to_local * (at - (p.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * p.crouch - 0.26 * p.seat)));
+                let d = to_local * (at - (now.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * now.crouch - 0.26 * now.seat)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
             }
             None => rest,
@@ -686,7 +689,7 @@ pub fn sync(
         let ease = if frozen { 1.0 } else { 1.0 - (-6.0 * dt).exp() };
         puppet.want = want;
         puppet.head = puppet.head.lerp(want, ease);
-        let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - p.pos), it.half.x));
+        let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - now.pos), it.half.x));
         scratch.clear();
         let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { None };
         pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);

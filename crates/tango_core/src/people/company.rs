@@ -84,9 +84,15 @@ pub(super) fn face(p: &Resident) -> Vec3 {
     p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch - 0.26 * p.seat)
 }
 
-/// Carry every conversation on a step, and let new ones start.
-pub(super) fn step(people: &mut [Resident], world: &World, clock: f64, dt: f32) {
+/// Carry on the conversations of everybody whose turn it is, and let new
+/// ones start.
+pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
     for i in 0..people.len() {
+        let dt = people[i].turn.lives;
+        if dt == 0.0 {
+            continue;
+        }
+        people[i].behind = None;
         let Some(mut talk) = people[i].talk else { continue };
         let k = talk.with;
         let both = people.get(k).is_some_and(|q| q.talk.is_some_and(|t| t.with == i));
@@ -113,8 +119,16 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64, dt: f32) 
         }
         people[i].talk = Some(talk);
     }
-    for i in 0..people.len() {
-        for k in i + 1..people.len() {
+    for due in 0..people.len() {
+        if people[due].turn.lives == 0.0 || !people[due].outdoors() {
+            continue;
+        }
+        for near in 0..people.len() {
+            // Two who both have their turn now are only looked at once.
+            if near == due || (near < due && people[near].turn.lives > 0.0) {
+                continue;
+            }
+            let (i, k) = (due.min(near), due.max(near));
             let (a, b) = (&people[i], &people[k]);
             let apart = a.pos.distance(b.pos);
             if apart > EARSHOT || !a.outdoors() || !b.outdoors() {
@@ -124,9 +138,20 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64, dt: f32) 
             if apart > 1e-3 && a.body.is_none() && b.body.is_none() {
                 let room = ELBOWS * 0.5 * (a.build.bulk + b.build.bulk);
                 let way = (a.at() - b.at()).normalize_or(Vec2::X);
-                let nudge = (room - apart).clamp(0.0, 0.7 * dt);
-                if nudge > 0.0 {
-                    for (who, by) in [(i, way * nudge), (k, -way * nudge)] {
+                // Two bound the same way fall into file: whoever is a step
+                // behind eases off, or they would shoulder one another along
+                // the whole road.
+                let on = dir(a.heading);
+                let file = apart < room && a.doing == Doing::Walking && b.doing == Doing::Walking && on.dot(dir(b.heading)) > 0.7;
+                if file {
+                    let (back, ahead) = if way.dot(on) < 0.0 { (i, k) } else { (k, i) };
+                    let pace = people[ahead].speed * 0.7;
+                    people[back].behind = Some(people[back].behind.map_or(pace, |p| p.min(pace)));
+                }
+                for (who, way) in [(i, way), (k, -way)] {
+                    let nudge = (room - apart).clamp(0.0, if file { 0.15 } else { 0.7 } * people[who].turn.lives);
+                    if nudge > 0.0 {
+                        let by = way * nudge;
                         if people[who].doing == Doing::Walking {
                             // Aside, never back the way they came: a knot of
                             // people is something to get through, not a wall.
@@ -166,20 +191,20 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64, dt: f32) 
 
 /// Look at whoever they are talking to, with a glance now and then at a
 /// rover that has stopped by. `rover` is where it is, if it is near.
-pub(super) fn attend(p: &mut Resident, faces: &[Vec3], rover: Option<Vec3>) {
+pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>) {
     let Some(talk) = p.talk else { return };
     if p.wave > 0.0 && rover.is_some() {
         return;
     }
     p.gaze = match rover {
         Some(at) if talk.idle() => Some(at),
-        _ => faces.get(talk.with).copied(),
+        _ => other,
     };
 }
 
 /// Stopped for a word: come to a stand and turn to them.
-pub(super) fn hold(p: &mut Resident, faces: &[Vec3], dt: f32) -> bool {
-    let Some(at) = p.talk.filter(|t| !t.passing).and_then(|t| faces.get(t.with)) else {
+pub(super) fn hold(p: &mut Resident, other: Option<Vec3>, dt: f32) -> bool {
+    let Some(at) = p.talk.filter(|t| !t.passing).and(other) else {
         return false;
     };
     p.speed = (p.speed - 5.0 * dt).max(0.0);

@@ -467,8 +467,10 @@ away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
 Most of the houses in Saltgrass and Ramsfold have somebody living in them,
-nineteen more neighbours with crab pots, firewood, washing and fish racks to
-see to. They know each other. Two who pass on the road nod or stop for a
+forty-seven more neighbours with crab pots, firewood, washing and fish racks
+to see to. The boarded-up ones stay empty. Some streets keep their own company
+of an evening, and the children of the east street go about in a gang: park
+near them and all three get down in front of the lens, until it moves. They know each other. Two who pass on the road nod or stop for a
 word; two with work side by side talk over it, take turns, nod along and
 sometimes laugh. Each settlement has a fire barrel with two benches, by the
 depot yard and by the shed at Ramsfold: a few people eat there at midday, and
@@ -742,6 +744,14 @@ who lives there and what they do with their hours, in terms of the things
 already standing in their yard (`home.chores`) and a place at the fire
 (`fire`, 0 to 6, one person to a place at a time). `tests/neighbours.rs`
 walks everybody through a day and says who gets stuck or shares a spot.
+`home.call` is a place at somebody else's step and `knot` one in a huddle.
+
+How often a person gets a turn is `people/pace.rs`: every physics step with a
+rover beside them or something in their hands, every eighth otherwise, a few
+people on each step. So anything per second in `people` goes by the `dt` it is
+given, never by `STEP`, and anything drawn asks `Game::shown_person` where they
+are. `--example crowd` says what a minute costs with a hundred or three
+hundred of them.
 
 A place somebody takes the rover to see is a file in `island/sights/`: the
 place itself, and a `sight` giving who shows it, the errand that has to be
@@ -871,6 +881,7 @@ cargo run -p tango_core --example journey -- "Windy Saddle"    # a stand-in driv
 cargo run -p tango_core --example round -- 8                   # Auklet's day, hours to run
 cargo run -p tango_core --example houses                       # every house and who lives in it
 cargo run -p tango_core --example day -- Pell                  # a day among the neighbours, following one of them
+cargo run -p tango_core --example crowd -- 18                  # what 56, 100 and 300 people cost, at this hour
 cargo run -p tango_core --example forecast -- 3                # the weather to come, days to print
 cargo run -p tango_core --example burns                        # each burn's fall to the sea and its fords
 ```

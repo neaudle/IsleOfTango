@@ -150,6 +150,45 @@ fn on_saltgrass_she_finds_the_rover_in_the_yard_and_leaves_it_a_googly_eye() {
     assert_eq!(game.ledger.count(|d| matches!(d, Deed::Gifted(p) if *p == yrsa)), 1);
 }
 
+/// The children of the east street are out together. A rover parked by them
+/// gets all of their faces at once, and none of them once it moves.
+#[test]
+fn a_street_full_of_children_crowds_round_the_lens_and_scatters() {
+    let mut game = Game::new(42);
+    game.bot = None;
+    game.clock = 5.0 * 86_400.0 + 17.7 * 3600.0;
+    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    let gang = ["Pim", "Tuva", "Lalla"].map(|n| game.people.iter().position(|p| p.name == n).unwrap());
+    let mid = gang.iter().map(|&i| game.people[i].at()).sum::<Vec2>() / 3.0;
+    assert!(gang.iter().all(|&i| game.people[i].young && game.people[i].at().distance(mid) < 3.0), "they are not together");
+    game.place_rover(mid - Vec2::X * 7.0, 0.0);
+    let mut seen = Vec::new();
+    let mut all = false;
+    for _ in 0..30 * 60 {
+        game.tick(&IDLE, 1.0 / 60.0);
+        seen.append(&mut game.events);
+        all = gang.iter().all(|&i| matches!(game.people[i].doing, Doing::Peering(t) if t > 1.0));
+        if all {
+            break;
+        }
+    }
+    assert!(all, "not all at once: {:?}", gang.map(|i| game.people[i].doing));
+    for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+        let apart = game.people[gang[a]].at().distance(game.people[gang[b]].at());
+        assert!(apart > 0.4, "one on top of another: {apart} m");
+    }
+    let mut ran = [false; 3];
+    for i in 0..4 * 60 {
+        game.tick(if i < 80 { &GO } else { &IDLE }, 1.0 / 60.0);
+        seen.append(&mut game.events);
+        for (ran, &k) in ran.iter_mut().zip(&gang) {
+            *ran |= matches!(game.people[k].doing, Doing::Scattering(_));
+        }
+    }
+    assert_eq!(ran, [true; 3], "somebody stayed in front of it");
+    assert!(gang.iter().all(|&i| !seen.contains(&Event::People(Bumped(i)))), "it ran into one of them");
+}
+
 #[test]
 fn where_she_stands_about_is_dry_open_ground() {
     let world = World::new(42);
