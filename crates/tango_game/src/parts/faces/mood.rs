@@ -95,12 +95,19 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Showing(_) => return Mood::Warm,
         // Up to the neck in it.
         Doing::Soaking(_) if p.shrug <= 0.0 => return Mood::Warm,
-        Doing::Righting(_) | Doing::Pushing(_) | Doing::Bracing(_) | Doing::Hoisting(_) => return Mood::Straining,
+        // That is better.
+        Doing::SeeingOff(t) if t > 1.6 => return Mood::Warm,
+        Doing::Righting(_) | Doing::Pushing(_) | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Dumping(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
     }
     if p.cross > 0.0 {
         return Mood::Cross;
+    }
+    // Up telling the whole pub something, or laughing at it: or at what has
+    // just become of a rover.
+    if p.merry() {
+        return Mood::Delighted;
     }
     // Not cross any more, and not friends either.
     if p.shrug > 0.0 || p.sour() && p.gaze.is_some() && p.talk.is_none() {
@@ -113,10 +120,6 @@ pub fn mood(p: &Resident) -> Mood {
             (_, true) if (talk.t * 6.3).sin() + (talk.t * 3.7).sin() > 0.0 => Mood::Telling,
             _ => Mood::Warm,
         };
-    }
-    // Up telling the whole pub something, or laughing at it.
-    if p.merry() {
-        return Mood::Delighted;
     }
     if let Some(tale) = p.tale().filter(|_| p.telling()) {
         return if (tale.t * 6.3).sin() + (tale.t * 3.7).sin() > 0.0 { Mood::Telling } else { Mood::Warm };

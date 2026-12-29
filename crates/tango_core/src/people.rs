@@ -42,6 +42,7 @@ pub mod rooms;
 pub mod shopping;
 pub mod sledge;
 mod soak;
+pub mod toss;
 pub mod taproom;
 mod way;
 mod young;
@@ -253,6 +254,8 @@ pub enum Doing {
     Hauling(f32),
     /// Getting rid of it, in their own way: seconds since they stopped.
     Dumping(f32),
+    /// It has left their hands: watching it go, seconds since (see `toss`).
+    SeeingOff(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -299,6 +302,10 @@ pub struct Resident {
     pub grudge: f32,
     /// How much of that they have lately let go for nothing but a word.
     pub excused: f32,
+    /// How many times lately they have had to get rid of it (see `toss`).
+    pub strikes: f32,
+    /// Seconds more of seeing the funny side of somebody else doing so.
+    amused: f32,
     /// Seconds more of looking anywhere but at the rover.
     pub snub: f32,
     /// Seconds until they would take a nod or a wiggle for an apology.
@@ -496,6 +503,8 @@ pub struct PersonSave {
     pub grudge: f32,
     #[serde(default)]
     pub excused: f32,
+    #[serde(default)]
+    pub strikes: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -557,6 +566,8 @@ impl Resident {
             temper: 0.0,
             grudge: 0.0,
             excused: 0.0,
+            strikes: 0.0,
+            amused: 0.0,
             snub: 0.0,
             stung: 0.0,
             hold: Default::default(),
@@ -870,6 +881,7 @@ impl Resident {
             temper: self.temper,
             grudge: self.grudge,
             excused: self.excused,
+            strikes: self.strikes,
         }
     }
 }
@@ -925,7 +937,7 @@ impl Resident {
         self.met = s.met;
         self.cranked = s.cranked;
         let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
-        (self.temper, self.grudge, self.excused) = (sane(s.temper), sane(s.grudge), sane(s.excused));
+        (self.temper, self.grudge, self.excused, self.strikes) = (sane(s.temper), sane(s.grudge), sane(s.excused), sane(s.strikes));
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
@@ -1029,6 +1041,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     company::step(people, a.world, a.clock);
     enough::witness(people);
     let mut handled = people.iter().any(enough::roused);
+    // Nobody throws a rover at a neighbour.
+    let crowd: Vec<Vec2> = if handled { people.iter().filter(|p| p.outdoors()).map(Resident::at).collect() } else { Vec::new() };
+    // One going over is not to be missed.
+    let flown = people.iter().any(|p| matches!(p.doing, Doing::SeeingOff(t) if t < 2.4)).then_some(a.rover.pos);
+    let start = events.len();
     // Where the children already round the rover have put themselves.
     let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
     // Somebody has worked out a way to somewhere this step. It is the one
@@ -1117,7 +1134,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
         let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
-        for at in [p.hail, ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        let flown = flown.filter(|at| at.distance(p.pos) < 45.0);
+        for at in [p.hail, ball, spill, runaway, flown].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -1191,7 +1209,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 kickabout::step(p, &mut a, stays, dt);
                 0.0
             }
-            Doing::Confronting | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, dt, events),
+            Doing::Confronting | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, &crowd, dt, events),
+            Doing::SeeingOff(t) => {
+                toss::see_off(p, a.rover, t, dt);
+                0.0
+            }
             Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => lead::step(p, i, &mut a, dt, events),
             Doing::Fetching | Doing::Lifting(_) | Doing::Carrying | Doing::Setting(_) => carry::step(p, i, errands, &mut a, dt, events),
             Doing::ToRover | Doing::Righting(_) | Doing::ToGift | Doing::Gifting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
@@ -1252,7 +1274,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if p.ride().is_some() || p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
+        if p.ride().is_some() || p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 1.0) {
             continue;
         }
         if level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
@@ -1265,6 +1287,13 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             notice::mind(p, a.world, bot, notice::senses(p, a.world, bot), dt);
         }
         balance::pelted(p, a.world, a.items);
+    }
+    let thrower = events[start..].iter().find_map(|e| match e {
+        Event::People(crate::game::events::PeopleEvent::PutOut(who, enough::Manner::Throw)) => Some(*who),
+        _ => None,
+    });
+    if let Some(who) = thrower {
+        toss::applaud(people, who);
     }
     sledge::weigh(people, a.items);
     pace::note(people);

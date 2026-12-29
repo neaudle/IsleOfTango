@@ -40,6 +40,13 @@ impl Game {
         true
     }
 
+    /// With the spanners out at a post, bent wheels are trued one at a time.
+    pub fn true_wheels(&mut self, dt: f32) {
+        if self.at_post() {
+            self.rover.true_wheel(0.07 * dt);
+        }
+    }
+
     /// The jetty charger works while a battery lies in its cradle.
     pub fn jetty_powered(&self) -> bool {
         self.jetty_power

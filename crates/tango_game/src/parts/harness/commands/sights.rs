@@ -178,13 +178,19 @@ fn before(play: &Play, who: usize) -> Option<(Vec2, f32)> {
 /// They have had all they are going to take from the rover, which is set
 /// down a few metres in front of them. What they do about it is up to them.
 fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
-    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(&cmd.rest)).ok_or("provoke NAME")?;
+    let name = cmd.word(1).ok_or("provoke NAME [TIMES]")?;
+    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("provoke NAME [TIMES]")?;
+    // How often they have already had to get rid of it today.
+    let strikes = cmd.number(2).unwrap_or(0.0).clamp(0.0, 4.0);
     if !play.game.people[who].outdoors() {
         return Err("they are indoors at this hour".into());
     }
+    if play.game.people[who].young {
+        return Err("no child ever lays hands on it".into());
+    }
     // In front of them, or as near to that as there is open ground.
     let world = &play.game.world;
-    let clear = |at: Vec2| {
+    let clear =|at: Vec2| {
         world.obstacles_near(at.x, at.y).all(|ob| {
             let q = ob.to_local(Vec3::new(at.x, ob.centre.y, at.y)).abs();
             q.x > ob.half.x + 0.9 || q.z > ob.half.z + 0.9
@@ -197,6 +203,7 @@ fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
     let p = &mut play.game.people[who];
     p.temper = tango_core::people::enough::nature(p.name).patience + 1.0;
     p.grudge = p.temper;
+    p.strikes = strikes;
     let name = p.name;
     hands_off(play);
     play.game.place_rover(at, heading);
