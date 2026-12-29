@@ -229,7 +229,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
     let hailing = quay.is_some() && people.iter().any(Resident::riding) && people.iter().any(ashore);
     for i in 0..people.len() {
         let p = &people[i];
-        if p.turn.lives == 0.0 || p.station.is_some() || p.doing == Doing::Rowing {
+        if p.turn.lives == 0.0 || p.station.is_some() || matches!(p.doing, Doing::Rowing | Doing::Sledding(_)) {
             continue;
         }
         let at = if p.outdoors() { p.at() } else { p.threshold() };

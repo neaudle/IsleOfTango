@@ -116,6 +116,36 @@ fn the_rope_only_pulls_so_a_braking_rover_is_run_into_and_backing_up_shoves() {
     assert_eq!(game.towing(), Some(sled), "and it is still on the hook");
 }
 
+/// Its deck is lower than the rover's belly. Backed into at a run it used
+/// to go in under the tail, wedge between the wheels and be carried off.
+#[test]
+fn a_sled_backed_into_at_a_run_does_not_go_in_under_the_tail() {
+    let mut game = Game::in_world(island(), Vec2::ZERO, 0.0);
+    let sled = game.items.iter().position(|it| tow::towable(it.kind)).unwrap();
+    let nose = game.items[sled].rot * Vec3::NEG_Z;
+    let at = tow::ring(&game.items[sled]) + nose * 1.2;
+    game.place_rover(Vec2::new(at.x, at.z), nose.x.atan2(-nose.z));
+    for _ in 0..240 {
+        game.tick(&drive(-1.0), 1.0 / 60.0);
+        if game.towing().is_some() {
+            break;
+        }
+    }
+    assert!(game.rover.speed() < -1.5 && game.cast_off(), "hitched on the run, and let go");
+    run(&mut game, Controls::default(), 1.0);
+    let ring = game.rover.rot.inverse() * (tow::ring(&game.items[sled]) - game.rover.pos);
+    let tail = game.rover.spec.body_offset.z + game.rover.spec.body_half.z;
+    assert!(ring.z > tail - 0.04, "the nose is {:.2} m in under the tail", tail - ring.z);
+    let left = game.items[sled].pos;
+    // Not so far as to run into the things standing about the yard.
+    run(&mut game, drive(1.0), 0.75);
+    assert!(game.items[sled].pos.distance(left) < 0.3, "the rover leaves without it");
+    // Far enough off now to be going too fast for the hook when it gets
+    // there. The tail shoves the sled along, and then the ring takes.
+    let seen = run(&mut game, drive(-1.0), 4.0);
+    assert!(seen.contains(&Event::Tow(TowEvent::Hitched(sled))), "backed into again, it hitches");
+}
+
 #[test]
 fn cast_off_leaves_it_where_it_stands_until_backed_up_to_again() {
     let mut game = bench(Surface::Asphalt, 0.0);

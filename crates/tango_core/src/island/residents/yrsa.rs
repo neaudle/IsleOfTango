@@ -7,7 +7,7 @@
 
 use super::*;
 
-pub(super) const OUTINGS: &[&str] = &["Cinder Strand", "Lantern Point"];
+pub(super) const OUTINGS: &[&str] = &["Cinder Strand", "Lantern Point", JETTY];
 
 /// Wherever somebody is doing something worth watching, and a bit of
 /// ground worth poking at on the way: the green where the skiff stands,

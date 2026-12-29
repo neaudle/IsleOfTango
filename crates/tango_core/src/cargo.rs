@@ -457,6 +457,10 @@ pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap
     n * load + rub
 }
 
+/// How hard a runner drags along its length, as a share of the ground's
+/// grip. They are shod with strip steel, and worn smooth.
+const GLIDE: f32 = 0.28;
+
 /// Footing holds like a spring until friction lets go.
 fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec3 {
     let mut f = -(*anchor * kt + slip * (kt * 0.012));
@@ -475,7 +479,7 @@ fn runner(anchor: &mut Vec3, v: Vec3, n: Vec3, side: Vec3, heel: bool, kt: f32, 
     *anchor += v * dt;
     let mut glide = along * anchor.dot(along);
     let mut edge = side * anchor.dot(side);
-    let drag = footing(&mut glide, along * v.dot(along), kt, limit * 0.48);
+    let drag = footing(&mut glide, along * v.dot(along), kt, limit * GLIDE);
     let bite = footing(&mut edge, side * v.dot(side), kt, limit * if heel { 1.3 } else { 0.4 });
     *anchor = glide + edge;
     drag + bite
@@ -627,10 +631,20 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
+            // The deck of a sled is low enough to go in under the rover's
+            // tail and wedge between the wheels. Its boards are not: they
+            // meet the bumper.
+            let boarded = if it.kind == ItemKind::Sled {
+                let rise = BOARD_H * 0.5;
+                Solid { centre: it.pos + it.rot * (Vec3::Y * rise), half: it.half + Vec3::Y * rise, ..me }
+            } else {
+                me
+            };
             let count = if rover.spec.rails { points.len() } else { 14 };
             for (at, &point) in points[..count].iter().enumerate() {
                 let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
-                if let Some((p, n, depth)) = rover_contact(rover, at, point, &me) {
+                let met = if at < 10 { &boarded } else { &me };
+                if let Some((p, n, depth)) = rover_contact(rover, at, point, met) {
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
                     let f = press(k * 2.0 * give, c * give, 0.5, depth, n, rel, cap, None);

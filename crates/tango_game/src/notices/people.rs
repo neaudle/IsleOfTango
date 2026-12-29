@@ -36,10 +36,12 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
         PeopleEvent::Finished(_) | PeopleEvent::Launched(_) => {}
         // A face in the lens is plain enough.
         PeopleEvent::Peered(_) => {}
+        // Nor does a child in the sled need pointing out, or one in the grass behind it.
+        PeopleEvent::Sledged(_) | PeopleEvent::Lifted(..) | PeopleEvent::Spilled(_) => {}
         // An arm out at it says the rest.
         PeopleEvent::Showed(..) => {}
         // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.
-        PeopleEvent::Answered(i, tango_core::people::Answer::Directions(j)) => {
+        PeopleEvent::Answered(i, tango_core::people::Answer::Directions(j)) | PeopleEvent::Urged(i, j) => {
             let who = play.game.people[i].name;
             let place = play.game.world.places[j].name;
             play.say(format!("{who}  ·  {place}  ·  <M> for map"));

@@ -62,6 +62,9 @@ pub fn mood(p: &Resident) -> Mood {
         // The landing knocks the breath out of them; then they think about it.
         Doing::Sprawled(t) if t < 1.1 => return Mood::Shocked,
         Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
+        // About to go, and knows it; or going, and going fast.
+        Doing::Sledding(_) if p.ride().is_some_and(|r| r.slip > 0.35) => return Mood::Shocked,
+        Doing::Sledding(_) => return if p.ride().is_some_and(|r| r.pace > 1.6) { Mood::Wild } else { Mood::Delighted },
         Doing::Thanking(_) | Doing::Inviting(_) => return Mood::Delighted,
         Doing::Showing(_) => return Mood::Warm,
         Doing::Righting(_) | Doing::Pushing(_) | Doing::Bracing(_) | Doing::Hoisting(_) => return Mood::Straining,

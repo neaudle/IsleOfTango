@@ -49,7 +49,7 @@ fn before(rover: &Rover, lane: i8) -> Vec2 {
 }
 
 /// Dry ground all the way: nobody wades out to a rover in a ford.
-fn dry(world: &World, from: Vec2, to: Vec2) -> bool {
+pub(super) fn dry(world: &World, from: Vec2, to: Vec2) -> bool {
     let steps = (from.distance(to) / 1.5).ceil().max(1.0) as usize;
     (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps as f32);

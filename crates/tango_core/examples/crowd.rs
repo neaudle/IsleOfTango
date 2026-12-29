@@ -62,7 +62,7 @@ fn main() {
         for k in 0..(60.0 / STEP) as u32 {
             game.clock += STEP as f64 * TIME_RATE;
             game.sail();
-            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+            let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], towing: None, found: &[] };
             let start = Instant::now();
             people::step(&mut game.people, &mut game.errands, around, STEP, &mut events);
             took.push(start.elapsed().as_secs_f64() * 1000.0);

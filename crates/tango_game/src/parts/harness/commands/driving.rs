@@ -75,8 +75,16 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "heat" => heat(play, cmd),
         "creep" => creep(play, cmd),
         "drive" => drive(play, cmd),
+        "pace" => pace(play, cmd),
         _ => return None,
     })
+}
+
+/// `pace KMH`: how fast the stand-in driver goes from here on.
+fn pace(play: &mut Play, cmd: &Cmd) -> Reply {
+    let kmh = cmd.number(1).ok_or("pace needs a speed in km/h")?.clamp(1.0, 40.0);
+    play.driver.as_mut().ok_or("nobody is driving: drive PLACE first")?.cruise = kmh / 3.6;
+    Ok((format!("The stand-in driver is keeping to {kmh:.0} km/h."), 0.3))
 }
 
 /// A tool: the drive as hot as a hard climb would leave it. `heat C [auklet]`.

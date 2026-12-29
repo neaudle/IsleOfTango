@@ -155,7 +155,10 @@ impl Tow {
         }
         let it = &items[i];
         // Backed up to it, or stood there while it was pushed up: not driven past.
-        let steady = rover.up().y > 0.7 && (it.rot * Vec3::Y).y > 0.7 && rover.speed() < 0.3 && rover.vel.length() < 3.0 && !rover.flooded;
+        // Met too fast the ring jumps past, but shoved along by the tail it
+        // is as good as still, however fast the two of them are going.
+        let passing = (rover.point_vel(at) - it.point_vel(ring(it))).length();
+        let steady = rover.up().y > 0.7 && (it.rot * Vec3::Y).y > 0.7 && rover.speed() < 0.3 && passing < 3.0 && !rover.flooded;
         if away < CATCH && steady {
             self.tag = Some(it.tag.to_string());
             self.item = Some(i);

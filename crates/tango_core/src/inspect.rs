@@ -389,6 +389,11 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Peering(_) => "Down in front of your lens, pulling faces at it.".into(),
         Doing::Scattering(_) => "Getting out of the way, fast.".into(),
         Doing::Racing(_) => "Racing your rover.".into(),
+        Doing::ToSled => "Running for the sled on your hook.".into(),
+        Doing::Sledding(_) => match p.ride().and_then(|r| r.fare) {
+            Some((place, _)) => format!("Sat in your sled. Would like to go to {}.", game.world.places[place].name),
+            None => "Sat in your sled. Anywhere will do.".into(),
+        },
         Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),

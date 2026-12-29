@@ -123,8 +123,8 @@ testing whether a player can actually reach or perform it.
 
 - `PLACE`, `NAME`, `at X Z [HEADING]` place the rover directly. A resident's
   name puts it nearby or outside a front window when they are home.
-  `drive PLACE`, `drive NAME`, `drive auklet`, `drive X Z` use the road driver.
-  `creep X Z` approaches slowly in a straight line.
+  `drive PLACE`, `drive NAME`, `drive auklet`, `drive X Z` use the road driver;
+  `pace KMH` slows it down or hurries it. `creep X Z` approaches slowly in a straight line.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver. `right` holds
   the righting control. `recover` requests recovery.
