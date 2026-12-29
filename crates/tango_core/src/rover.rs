@@ -66,11 +66,11 @@ pub struct RoverSpec {
     pub rails: bool,
     /// Ribbed matting covers the lid (`wear.rs`): loads slide less.
     pub matting: bool,
-    /// A drive blower is on the back of the lid (`kit.rs`).
+    /// A drive blower is on the lid (`kit.rs`).
     pub blower: bool,
-    /// A winch occupies the left front corner of the lid.
+    /// A line winch is on the lid.
     pub winch: bool,
-    /// Which end the crane, the winch and the blower stand on.
+    /// Where on the lid the crane, the winch and the blower stand.
     pub layout: crate::kit::Layout,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
@@ -150,12 +150,6 @@ impl RoverSpec {
         }
     }
 
-    /// Centre of the mounting pad on the lid, shared by the arm,
-    /// the pedestal collider and the workbench.
-    pub fn crane_foot(&self, end: crate::kit::End) -> Vec3 {
-        self.body_offset + Vec3::new(0.0, self.body_half.y, self.end(end) - end.sign() * crate::kit::INSET)
-    }
-
     /// How far along the rover it ends, from the middle of the body: the
     /// nose is at negative z, and the trailing axle carries the tail back.
     pub fn end(&self, end: crate::kit::End) -> f32 {
@@ -183,17 +177,6 @@ impl RoverSpec {
     pub fn over_lid(&self, p: Vec3) -> bool {
         let (o, h) = self.hull();
         (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
-    }
-
-    /// Where the lid rack starts and stops along the rover: it has all of
-    /// the lid but what the crane and the winch stand on.
-    pub fn rack(&self) -> (f32, f32) {
-        use crate::kit::{End, STAND};
-        let reach = |end: End| {
-            let taken = self.layout.crane == Some(end) || (self.winch && self.layout.winch == end);
-            self.end(end) - if taken { end.sign() * STAND } else { 0.0 }
-        };
-        (reach(End::Nose), reach(End::Tail))
     }
 
     /// Rebuild from the weighed stock machine, so repeated swaps cannot
@@ -1035,11 +1018,7 @@ impl Rover {
         }
 
         power_w += losses + self.drive.blow(spec.blower && live && self.battery_wh > 0.0, dt);
-        // The drive is in the tail: from the nose the blower's air is half spent.
-        let blown = match spec.layout.blower {
-            crate::kit::End::Tail => crate::kit::blower::COOLING,
-            crate::kit::End::Nose => crate::kit::blower::COOLING * crate::kit::blower::FROM_NOSE,
-        };
+        let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, shed, dt);
         power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));

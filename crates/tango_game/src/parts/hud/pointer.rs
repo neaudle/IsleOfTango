@@ -79,7 +79,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         } else if let Some(f) = fit {
             detail = Some(f.name().to_uppercase());
         } else if aim.name == "MOUNT BLOCKED" {
-            detail = Some(format!("Clear the {} end of the rack", tango_core::kit::Spot::from(game.kit.layout.blower).name().to_lowercase()));
+            detail = Some("No room to bolt it on here".to_owned());
         }
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {

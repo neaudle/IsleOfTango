@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover's arm: a small crane on the nose of the lid, or on its tail,
-//! or left at home (`kit.rs`). It swings, lifts and telescopes, and ends in
+//! The rover's arm: a small crane bolted anywhere on the lid, or left at
+//! home (`kit.rs`). It swings, lifts and telescopes, and ends in
 //! a claw that hangs straight down.
 //!
 //! The arm is part of the machine. Whatever the claw carries hangs from the
@@ -19,7 +19,7 @@
 //! fingers rake through it; a post does not give at all.
 
 use crate::cargo::{Item, Solid, rover_solids};
-use crate::kit::End;
+use crate::kit::{CRANE_HOME, Mount};
 use crate::rover::{Controls, Rover};
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec3};
@@ -45,7 +45,7 @@ pub struct ArmSpec {
 impl ArmSpec {
     pub fn stock(rover: &Rover) -> ArmSpec {
         ArmSpec {
-            base: Self::shoulder(rover, End::Nose),
+            base: Self::shoulder(rover, CRANE_HOME),
             min_len: 0.19,
             max_len: 0.80,
             drop: 0.10,
@@ -55,8 +55,8 @@ impl ArmSpec {
         }
     }
 
-    fn shoulder(rover: &Rover, end: End) -> Vec3 {
-        rover.spec.crane_foot(end) + Vec3::Y * 0.09
+    fn shoulder(rover: &Rover, foot: Mount) -> Vec3 {
+        foot.at(&rover.spec) + Vec3::Y * 0.09
     }
 }
 
@@ -108,8 +108,8 @@ const BITE_TEAR: f32 = 0.14;
 #[derive(Clone, Debug)]
 pub struct Arm {
     pub spec: ArmSpec,
-    /// The end of the rover it stands on. `None`: it is off, and does nothing.
-    pub end: Option<End>,
+    /// Where on the lid it stands. `None`: it is off, and does nothing.
+    pub foot: Option<Mount>,
     /// Clockwise from straight ahead, radians.
     pub swing: f32,
     /// Clockwise rotation of the jaws relative to the boom.
@@ -187,7 +187,7 @@ impl Arm {
             grasp: 0.0,
             rates: [0.0; 2],
             last_grip: Vec3::ZERO,
-            end: Some(End::Nose),
+            foot: Some(CRANE_HOME),
             spec,
         };
         arm.last_grip = arm.grip_local();
@@ -195,13 +195,12 @@ impl Arm {
     }
 
     /// Keep it standing where the kit has it.
-    pub fn stand(&mut self, rover: &Rover, end: Option<End>) {
-        // The tail is further back with the trailing axle on.
-        let base = end.map(|end| ArmSpec::shoulder(rover, end));
-        if self.end == end && base.is_none_or(|base| base == self.spec.base) {
+    pub fn stand(&mut self, rover: &Rover, foot: Option<Mount>) {
+        let base = foot.map(|foot| ArmSpec::shoulder(rover, foot));
+        if self.foot == foot && base.is_none_or(|base| base == self.spec.base) {
             return;
         }
-        self.end = end;
+        self.foot = foot;
         match base {
             Some(base) => self.spec.base = base,
             None => {
@@ -211,10 +210,10 @@ impl Arm {
         self.last_grip = self.grip_local();
     }
 
-    /// Fold it up over the end it stands on, clear of the rack.
+    /// Fold it up towards the side it faces.
     pub fn stow(&mut self) {
         self.open();
-        self.swing = if self.end == Some(End::Tail) { std::f32::consts::PI } else { STOW.0 };
+        self.swing = STOW.0 + self.foot.unwrap_or_default().turn.angle();
         (self.elev, self.len, self.wrist) = (STOW.1, self.spec.min_len, 0.0);
         (self.want_swing, self.want_elev, self.rates) = (self.swing, self.elev, [0.0; 2]);
         self.last_grip = self.grip_local();
@@ -244,7 +243,7 @@ impl Arm {
     /// Joint settings that would put the claw's grip on a point in the
     /// world: swing, elevation, boom length. `None` if it is out of reach.
     pub fn solve(&self, rover: &Rover, target: Vec3) -> Option<(f32, f32, f32)> {
-        self.end?;
+        self.foot?;
         let d = rover.rot.inverse() * (target - rover.pos) - self.spec.base + Vec3::Y * self.spec.drop;
         let flat = d.x.hypot(d.z);
         let (elev, len) = (d.y.atan2(flat), d.length());
@@ -308,7 +307,7 @@ impl Arm {
     /// Turn the joints towards where the driver is aiming. A joint that
     /// would drive the claw into something solid stalls instead.
     pub fn drive(&mut self, world: &World, rover: &Rover, input: &Controls, load_kg: f32, dt: f32) {
-        if self.end.is_none() {
+        if self.foot.is_none() {
             return;
         }
         let solids = rover_solids(rover);
@@ -374,7 +373,7 @@ impl Arm {
 
     /// Close the claw. It takes hold of the first loose thing it is around.
     pub fn close(&mut self, items: &mut [Item], rover: &Rover) -> Option<usize> {
-        self.end?;
+        self.foot?;
         self.closed = true;
         if self.held.is_some() {
             return None;
@@ -419,7 +418,7 @@ impl Arm {
 
     /// Where empty fingers would catch at their current position.
     pub fn contact(&self, world: &World, rover: &Rover) -> Option<Bite> {
-        self.end?;
+        self.foot?;
         let g = self.grip(rover);
         for ob in world.obstacles_near(g.x, g.z) {
             if self.can_hook(ob) && ob.to_local(g).abs().cmple(ob.half + 0.06).all() {
@@ -445,7 +444,7 @@ impl Arm {
 
     /// Carry what the claw holds, and lean on what the claw touches.
     pub fn hold(&mut self, world: &World, rover: &mut Rover, items: &mut [Item], dt: f32) -> Option<ClawEvent> {
-        if self.end.is_none() {
+        if self.foot.is_none() {
             (self.strain, self.pressing) = (0.0, false);
             return None;
         }

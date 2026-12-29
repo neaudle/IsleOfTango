@@ -8,7 +8,7 @@ use glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::cargo;
 use tango_core::game::Game;
 use tango_core::island;
-use tango_core::kit::{End, Fitting, Spot};
+use tango_core::kit::{End, Fitting, Mount, Spot, Turn};
 use tango_core::rover::Controls;
 
 fn run(game: &mut Game, seconds: f32) {
@@ -27,6 +27,10 @@ fn yard() -> Game {
 
 fn tagged(game: &Game, tag: &str) -> usize {
     island::tagged(&game.items, tag).unwrap()
+}
+
+fn end(game: &Game, fitting: Fitting, end: End) -> Spot {
+    Spot::At(fitting.at_end(end, &game.rover.spec))
 }
 
 /// How much of the weight on the wheels the front pair carry.
@@ -59,9 +63,9 @@ fn the_crane_changes_ends_and_works_from_there() {
     let crane = tagged(&game, "kit-crane");
     let before = on_the_nose(&game);
     let rack = cargo::rack_centre(&game.rover);
-    game.bench_put(crane, Spot::Tail).unwrap();
+    game.bench_put(crane, end(&game, Fitting::Crane, End::Tail)).unwrap();
     run(&mut game, 2.0);
-    assert_eq!(game.arm.end, Some(End::Tail));
+    assert_eq!(game.arm.foot, Some(Mount::new(0, 13, Turn::Tail)));
     assert!(on_the_nose(&game) < before - 0.05, "its weight went with it: {before} -> {}", on_the_nose(&game));
     // The rack has moved up to where the crane was.
     assert!((cargo::rack_centre(&game.rover) - rack).dot(game.rover.forward()) > 0.1);
@@ -111,7 +115,7 @@ fn a_rover_with_its_crane_off_is_lighter_and_cannot_lift() {
     let away = it.pos.xz().distance(game.rover.pos.xz());
     assert!(!it.carried && (0.4..1.8).contains(&away) && !game.aboard(crane));
     assert!(it.pos.y - game.world.height(it.pos.x, it.pos.z) < 0.1);
-    game.bench_put(crane, Spot::Nose).unwrap();
+    game.bench_put(crane, end(&game, Fitting::Crane, End::Nose)).unwrap();
     assert!(game.arm.solve(&game.rover, game.rover.pos + game.rover.forward() * 0.7).is_some());
 }
 
@@ -120,7 +124,7 @@ fn a_winch_on_the_tail_throws_backwards() {
     let mut game = yard();
     game.fit(Fitting::Winch);
     let winch = tagged(&game, "kit-winch");
-    game.bench_put(winch, Spot::Tail).unwrap();
+    game.bench_put(winch, end(&game, Fitting::Winch, End::Tail)).unwrap();
     let mount = Fitting::Winch.mount(&game.rover.spec).unwrap();
     let at = game.rover.pos + game.rover.rot * mount;
     assert_eq!(game.items[winch].pos, at);
@@ -131,7 +135,7 @@ fn a_winch_on_the_tail_throws_backwards() {
     assert!(back - front < 0.4);
     let ahead = game.rover.forward().xz();
     assert!(game.cast_winch(Some(ahead)));
-    assert_eq!(game.bench_put(winch, Spot::Nose).unwrap_err().split("  ").next(), Some("THE HOOK IS OUT"));
+    assert_eq!(game.bench_put(winch, end(&game, Fitting::Winch, End::Nose)).unwrap_err().split("  ").next(), Some("THE HOOK IS OUT"));
     run(&mut game, 1.5);
     let hook = game.winch.hook_at().unwrap() - game.rover.pos;
     assert!(hook.xz().dot(ahead) < -2.0, "the hook lies behind: {hook}");
@@ -147,7 +151,7 @@ fn a_load_on_the_lid_or_no_post_stops_the_work() {
     game.items[tote].wake();
     run(&mut game, 1.0);
     assert!(game.bench_put(rack, Spot::Ground).is_err());
-    assert!(game.bench_put(tagged(&game, "kit-crane"), Spot::Tail).is_err());
+    assert!(game.bench_put(tagged(&game, "kit-crane"), end(&game, Fitting::Crane, End::Tail)).is_err());
     assert!(game.bench_put(tagged(&game, "kit-lamps"), Spot::Ground).is_ok(), "the lamps are not in its way");
     game.place_rover(Vec2::new(2400.0, 2200.0), 0.0);
     run(&mut game, 1.0);
@@ -159,8 +163,8 @@ fn a_load_on_the_lid_or_no_post_stops_the_work() {
 fn the_layout_is_kept_in_the_save() {
     let mut game = yard();
     game.fit(Fitting::Blower);
-    game.bench_put(tagged(&game, "kit-crane"), Spot::Tail).unwrap();
-    game.bench_put(tagged(&game, "kit-blower"), Spot::Nose).unwrap();
+    game.bench_put(tagged(&game, "kit-blower"), end(&game, Fitting::Blower, End::Nose)).unwrap();
+    game.bench_put(tagged(&game, "kit-crane"), end(&game, Fitting::Crane, End::Tail)).unwrap();
     game.arm.nudge(0.5, 0.0);
     run(&mut game, 1.5);
     let swing = game.arm.swing;
@@ -170,11 +174,11 @@ fn the_layout_is_kept_in_the_save() {
     assert_eq!(again.kit.layout, game.kit.layout);
     assert_eq!(again.rover.spec.balance, game.rover.spec.balance);
     assert_eq!(again.rover.spec.mass, game.rover.spec.mass);
-    assert_eq!(again.arm.end, Some(End::Tail));
+    assert_eq!(again.arm.foot, game.arm.foot);
     assert!((again.arm.swing - swing).abs() < 0.01 && again.arm.spec.base.z > 0.0);
     game.bench_put(tagged(&game, "kit-crane"), Spot::Ground).unwrap();
     again.load(&game.save()).unwrap();
-    assert!(!again.kit.has(Fitting::Crane) && again.arm.end.is_none());
+    assert!(!again.kit.has(Fitting::Crane) && again.arm.foot.is_none());
 }
 
 #[test]
@@ -200,8 +204,8 @@ fn leaving_the_crane_at_the_depot_changes_the_getaway() {
         assert!(game.rover.speed().abs() < 0.05);
         (speed, front)
     };
-    let nose = drive(Spot::Nose);
-    let tail = drive(Spot::Tail);
+    let nose = drive(Spot::At(Mount::new(0, -13, Turn::Nose)));
+    let tail = drive(Spot::At(Mount::new(0, 13, Turn::Tail)));
     let bare = drive(Spot::Ground);
     assert!(bare.0 > nose.0 * 1.04, "{bare:?} vs {nose:?}");
     assert!(tail.1 < bare.1 && bare.1 < nose.1);

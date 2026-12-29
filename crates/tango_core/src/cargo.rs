@@ -20,7 +20,7 @@ mod round;
 /// Rail around the rover's lid rack: height and thickness, m.
 pub const RAIL_H: f32 = 0.06;
 pub const RAIL_T: f32 = 0.016;
-/// The rack starts this far behind the nose, leaving room for the arm.
+/// The stock rack starts this far behind the nose, leaving room for the arm.
 pub const RACK_FRONT: f32 = 0.13;
 /// Friction of a load on ribbed matting; on the bare lid it is 0.6.
 const MATTED: f32 = 1.0;
@@ -351,8 +351,8 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 9] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
     let fitting = |kind: ItemKind, fitted: bool| {
-        match crate::kit::Fitting::of(kind).filter(|_| fitted).and_then(|f| f.mount(&rover.spec)) {
-            Some(at) => solid(at, kind.build().0, None),
+        match crate::kit::Fitting::of(kind).filter(|_| fitted).map(|f| f.room(&rover.spec)) {
+            Some((at, half)) => solid(at, half, None),
             None => solid(o, Vec3::ZERO, None),
         }
     };
@@ -367,7 +367,7 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 9] {
     let mid = (front + back) * 0.5;
     let len = (back - front) * 0.5;
     let pedestal = match rover.spec.layout.crane {
-        Some(end) => solid(rover.spec.crane_foot(end) + Vec3::Y * 0.03, Vec3::new(0.05, 0.03, 0.05), None),
+        Some(foot) => solid(foot.at(&rover.spec) + Vec3::Y * 0.03, Vec3::new(0.05, 0.03, 0.05), None),
         None => solid(o, Vec3::ZERO, None),
     };
     [
@@ -395,10 +395,11 @@ const DECK_THICK: f32 = 0.02;
 /// The parts of `rover_solids` with a floor to stand a load on.
 pub const FLOORS: [usize; 2] = [0, 8];
 
-/// Centre of the lid rack's floor, in the world.
+/// Where to set a load down on the lid, in the world: the middle of the
+/// longest stretch of rack floor with no equipment standing on it.
 pub fn rack_centre(rover: &Rover) -> Vec3 {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let (front, back) = rover.spec.rack();
+    let (front, back) = rover.spec.floor();
     rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (front + back) * 0.5)
 }
 

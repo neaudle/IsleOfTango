@@ -536,11 +536,19 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
         press(&mut app, Btn::Down);
     }
     app.world_mut().resource_mut::<Play>().hand.pointing = true;
+    // Picked up, turned to face right and bolted down a hole further over.
+    let home = play(&app).game.arm.foot.unwrap();
+    press(&mut app, Btn::A);
+    assert!(!play(&app).hand.pointing && play(&app).hand.part.is_some());
+    press(&mut app, Btn::Rb);
     press(&mut app, Btn::Left);
-    assert!(!play(&app).hand.pointing);
-    assert_eq!(play(&app).game.arm.end, Some(tango_core::kit::End::Tail));
+    press(&mut app, Btn::A);
+    let foot = play(&app).game.arm.foot.unwrap();
+    assert!(play(&app).hand.part.is_none());
+    assert_eq!(foot.turn, tango_core::kit::Turn::Right);
+    assert_eq!((foot.x - home.x).abs() + (foot.z - home.z).abs(), 1);
     press(&mut app, Btn::Left);
-    assert_eq!(play(&app).game.arm.end, None);
+    assert_eq!(play(&app).game.arm.foot, None);
     press(&mut app, Btn::B);
     press(&mut app, Btn::Y);
     assert!(!play(&app).mouse_arm && play(&app).assist.is_none());

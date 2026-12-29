@@ -136,11 +136,12 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
 }
 
-/// The spanners on a part. `bench PART ground|on|steer|nose|tail` puts one there;
+/// The spanners on a part. `bench PART ground|on|steer|nose|tail` puts one there,
+/// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid;
 /// `bench point X Y` moves the pointer (screen heights from the centre) and
 /// `bench click` clicks it.
 fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::kit::Spot;
+    use tango_core::kit::{End, Fitting, Mount, Spot, Turn};
     if play.bench.is_none() {
         play.toggle_bench();
     }
@@ -152,8 +153,7 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         None => Ok(("The spanners are out.".into(), 0.8)),
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
-            play.hand.cursor = Vec2::new(x, y);
-            play.hand.pointing = true;
+            play.bench_point(Vec2::new(x, y));
             let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
             Ok((format!("Pointing at {over}."), 0.2))
         }
@@ -166,13 +166,20 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
             let i = *parts.iter().find(|&&i| named(play, i) == part).ok_or_else(|| {
                 format!("no {part} within reach; there are {}", parts.iter().map(|&i| named(play, i)).collect::<Vec<_>>().join(", "))
             })?;
+            let movable = Fitting::of(play.game.items[i].kind).filter(|f| f.movable());
+            let end = |end| movable.map(|f| Spot::At(f.at_end(end, &play.game.rover.spec))).ok_or(format!("the {part} goes in only one place"));
             let spot = match cmd.word(2) {
                 Some("ground") => Spot::Ground,
                 Some("on" | "fixed") => Spot::On,
                 Some("steer") => Spot::Steer,
-                Some("nose") => Spot::Nose,
-                Some("tail") => Spot::Tail,
-                _ => return Err("bench PART needs ground, on, steer, nose or tail".into()),
+                Some("nose") => end(End::Nose)?,
+                Some("tail") => end(End::Tail)?,
+                Some("at") => {
+                    let (x, z) = cmd.number(3).zip(cmd.number(4)).ok_or("bench PART at needs X Z, in holes right and back from the middle")?;
+                    let turn = Turn::ALL.into_iter().find(|t| Some(t.name()) == cmd.word(5)).unwrap_or_default();
+                    Spot::At(Mount::new(x as i8, z as i8, turn))
+                }
+                _ => return Err("bench PART needs ground, on, steer, nose, tail or at X Z [ahead|right|astern|left]".into()),
             };
             if play.bench_put(i, spot) {
                 Ok((format!("{part}: {}.", spot.name()), 0.4))

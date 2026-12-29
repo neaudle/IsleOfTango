@@ -156,8 +156,10 @@ testing whether a player can actually reach or perform it.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase` or `gearing` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
-  `winch`, `blower`, `screen` or `lamps`. Use `ground` to remove, `nose` or `tail`
-  for the crane, winch or blower and `on` for the others. `bench point X Y`
+  `winch`, `blower`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  The crane, winch and blower instead take `nose`, `tail` or
+  `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
+  middle of the lid (`bench winch at 4 3 right`). `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`

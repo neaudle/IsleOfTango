@@ -10,7 +10,7 @@ use tango_core::cargo::{rack_centre, Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::kit::{End, Fitting, Spot};
+use tango_core::kit::{Fitting, Mount, Spot, Turn};
 use tango_core::rover::{Controls, GRAVITY};
 use tango_core::world::{Surface, World};
 
@@ -136,9 +136,9 @@ fn only_the_spanners_put_it_on() {
     assert_eq!((game.rover.wheels.len(), game.rover.grounded_wheels()), (6, 6));
     // The crane can stand right out at the end of it.
     let crane = game.item_of(ItemKind::Crane).unwrap();
-    game.bench_put(crane, Spot::Tail).unwrap();
+    game.bench_put(crane, Spot::At(Mount::new(0, 28, Turn::Tail))).unwrap();
     run(&mut game, IDLE, 1.0);
-    assert!(game.arm.spec.base.z > 0.5 && game.kit.layout.crane == Some(End::Tail));
+    assert!(game.arm.spec.base.z > 0.5);
     game.bench_put(i, Spot::Ground).unwrap();
     run(&mut game, IDLE, 1.0);
     assert!(!game.items[i].carried && game.rover.wheels.len() == 4 && game.arm.spec.base.z < 0.3);

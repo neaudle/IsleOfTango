@@ -3,18 +3,28 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Working on the rover by hand while the spanners are out: point at a part
-//! on it or lying near it, pick it up, and put it down in any place it
-//! fits, or on the ground. The list beside it does the same with keys.
+//! on it or lying near it, pick it up, and put it down where it goes, or on
+//! the ground. A part that can stand anywhere on the lid is held over the
+//! holes, a quarter turn at a time, until it is bolted down. The keys do all
+//! of the same from the list beside it.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
 use crate::{CamMode, Play};
 use bevy::prelude::*;
-use tango_core::kit::{Fitting, Spot};
+use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
 
 /// The chase camera's lens, which the bench is always seen through.
 const FOV: f32 = 1.05;
+/// How far past the edge of the lid the pointer still means the lid, m.
+const EDGE: f32 = 0.06;
+/// How many holes a part follows the pointer over to a place that is free.
+const SNAP: i32 = 2;
+/// How long a key is held before the part keeps going, and then between
+/// one hole and the next, s.
+const HOLD: f32 = 0.3;
+const REPEAT: f32 = 0.07;
 
 #[derive(Default)]
 pub struct Hand {
@@ -24,6 +34,12 @@ pub struct Hand {
     pub pointing: bool,
     /// The part that has been picked up.
     pub part: Option<usize>,
+    /// Which hole it is held over, if it is one that goes anywhere.
+    pub over: Mount,
+    /// It is held away from the rover: put down, it lies on the ground.
+    pub off: bool,
+    /// How long until a held key moves it again, s.
+    wait: f32,
 }
 
 /// A part where it is, or a place the part in hand could go.
@@ -45,14 +61,35 @@ impl Mark {
     }
 }
 
+/// Right and up in the picture, for a view along `forward`.
+fn across((_, forward): (Vec3, Vec3)) -> (Vec3, Vec3) {
+    let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+    (right, right.cross(forward))
+}
+
 /// Where a point in the world is on the screen, in screen heights from its
 /// centre, and how far off it is.
-pub fn project((eye, forward): (Vec3, Vec3), p: Vec3) -> Option<(Vec2, f32)> {
-    let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
-    let up = right.cross(forward);
-    let d = p - eye;
-    let depth = d.dot(forward);
+pub fn project(view: (Vec3, Vec3), p: Vec3) -> Option<(Vec2, f32)> {
+    let (right, up) = across(view);
+    let d = p - view.0;
+    let depth = d.dot(view.1);
     (depth > 0.05).then(|| (Vec2::new(d.dot(right), -d.dot(up)) / (depth * 2.0 * (FOV * 0.5).tan()), depth))
+}
+
+/// The line of sight through a point on the screen.
+fn sight(view: (Vec3, Vec3), cursor: Vec2) -> Vec3 {
+    let (right, up) = across(view);
+    let q = cursor * 2.0 * (FOV * 0.5).tan();
+    view.1 + right * q.x - up * q.y
+}
+
+/// The same hole, or the nearest that keeps the whole part over the lid.
+fn on_lid(f: Fitting, at: Mount, spec: &RoverSpec) -> Mount {
+    let half = f.room(&f.tried(at, spec)).1;
+    let holes = |v: f32| (v / HOLE + 0.01).floor() as i8;
+    let x = holes(spec.body_half.x - half.x).max(0);
+    let (first, last) = (-holes(-spec.end(End::Nose) - half.z), holes(spec.end(End::Tail) - half.z));
+    Mount { x: at.x.clamp(-x, x), z: at.z.clamp(first, last), ..at }
 }
 
 impl Play {
@@ -64,6 +101,12 @@ impl Play {
     /// The part the list is on, if it is on one.
     pub fn bench_part(&self) -> Option<usize> {
         self.game.bench_parts().get(self.bench?.checked_sub(Dial::ALL.len())?).copied()
+    }
+
+    /// The part in hand that can be bolted anywhere on the lid.
+    pub fn bench_held(&self) -> Option<(usize, Fitting)> {
+        let i = self.hand.part?;
+        Fitting::of(self.game.items[i].kind).filter(|f| f.movable()).map(|f| (i, f))
     }
 
     /// Move down the list, or up it.
@@ -103,8 +146,8 @@ impl Play {
         }
     }
 
-    /// Turn the setting the list is on by a hole, or move its part along to
-    /// the next place it goes. Says whether anything moved.
+    /// Turn the setting the list is on by a hole, or take its part off or
+    /// put it back on. Says whether anything moved.
     pub fn bench_turn(&mut self, by: i8) -> bool {
         self.hand.pointing = false;
         let Some(row) = self.bench else { return false };
@@ -113,19 +156,118 @@ impl Play {
         }
         let Some(i) = self.bench_part() else { return false };
         self.hand.part = None;
-        let spots = spots(&self.game, i);
+        let spots = self.spots(i);
         let at = spots.iter().position(|s| *s == self.game.spot_of(i)).unwrap_or(0) as i32;
         let to = (at + by as i32).clamp(0, spots.len() as i32 - 1);
         to != at && self.bench_put(i, spots[to as usize])
     }
 
-    /// On to the next place its part goes, and round to the ground again.
+    /// Where the list can put a part: on the ground, then on the rover.
+    fn spots(&self, i: usize) -> Vec<Spot> {
+        match Fitting::of(self.game.items[i].kind) {
+            Some(f) if f.movable() => vec![Spot::Ground, Spot::At(self.last_mount(f))],
+            Some(f) => f.spots().to_vec(),
+            None => Vec::new(),
+        }
+    }
+
+    /// Where a part stands, or the nearest free place to where it last did.
+    fn last_mount(&self, f: Fitting) -> Mount {
+        let spec = &self.game.rover.spec;
+        let last = self.game.kit.layout.mount(f).unwrap_or_default();
+        f.nearest(last, spec).unwrap_or(last)
+    }
+
+    /// The part the list is on: picked up, or put down, if it goes anywhere
+    /// on the lid; on to its next place if not.
     pub fn bench_cycle(&mut self) {
         self.hand.pointing = false;
-        if let Some(i) = self.bench_part() {
-            let spots = spots(&self.game, i);
+        if self.bench_held().is_some() {
+            return self.bench_down();
+        }
+        let Some(i) = self.bench_part() else { return };
+        self.bench_take(i);
+        if self.bench_held().is_none() {
+            let spots = self.spots(i);
             let at = spots.iter().position(|s| *s == self.game.spot_of(i)).unwrap_or(0);
             self.bench_put(i, spots[(at + 1) % spots.len()]);
+        }
+    }
+
+    /// Pick a part up. Nothing comes off the rover until it is put down.
+    pub fn bench_take(&mut self, i: usize) {
+        self.hand.part = Some(i);
+        if let Some((_, f)) = self.bench_held() {
+            self.hand.over = self.last_mount(f);
+            // Pointed at on the ground, it stays there until the pointer moves.
+            self.hand.off = self.hand.pointing && self.game.spot_of(i) == Spot::Ground;
+        }
+    }
+
+    /// Put down the part held over the lid. It stays in hand if it will not go.
+    fn bench_down(&mut self) {
+        if let Some((i, _)) = self.bench_held() {
+            let spot = if self.hand.off { Spot::Ground } else { Spot::At(self.hand.over) };
+            if !self.bench_put(i, spot) {
+                self.hand.part = Some(i);
+            }
+        }
+    }
+
+    /// What stops the part in hand being bolted where it is held.
+    pub fn bench_clash(&self) -> Option<&'static str> {
+        let (_, f) = self.bench_held().filter(|_| !self.hand.off)?;
+        f.clash(self.hand.over, &self.game.rover.spec)
+    }
+
+    /// Point somewhere on the screen. A part in hand follows over the holes.
+    pub fn bench_point(&mut self, cursor: Vec2) {
+        (self.hand.cursor, self.hand.pointing) = (cursor, true);
+        let Some((_, f)) = self.bench_held() else { return };
+        let spec = &self.game.rover.spec;
+        let (at, rot) = self.game.shown_rover();
+        let inv = rot.inverse();
+        let (eye, ray) = (inv * (self.view.0 - at) - spec.body_offset, inv * sight(self.view, cursor));
+        // It is held by its middle.
+        let height = spec.body_half.y + f.room(spec).1.y;
+        let t = (height - eye.y) / ray.y;
+        let p = eye + ray * t;
+        self.hand.off = !t.is_finite() || t <= 0.0 || p.x.abs() > spec.body_half.x + EDGE || p.z < spec.end(End::Nose) - EDGE || p.z > spec.end(End::Tail) + EDGE;
+        if self.hand.off {
+            return;
+        }
+        let want = on_lid(f, Mount::near(p, self.hand.over.turn), spec);
+        let far = |m: &Mount| (m.x as i32 - want.x as i32).pow(2) + (m.z as i32 - want.z as i32).pow(2);
+        self.hand.over = f.nearest(want, spec).filter(|m| far(m) <= SNAP * SNAP).unwrap_or(want);
+    }
+
+    /// The keys on a part in hand: over by a hole, the way the player sees
+    /// it, and again while they are held.
+    pub fn bench_slide(&mut self, push: Vec2, tapped: bool, dt: f32) {
+        self.hand.wait -= dt;
+        let Some((_, f)) = self.bench_held().filter(|_| push != Vec2::ZERO) else { return };
+        if !tapped && self.hand.wait > 0.0 {
+            return;
+        }
+        self.hand.wait = if tapped { HOLD } else { REPEAT };
+        self.hand.pointing = false;
+        let spec = &self.game.rover.spec;
+        // The first push brings one off the ground over to the rover.
+        if !std::mem::take(&mut self.hand.off) {
+            let ahead = self.game.shown_rover().1.inverse() * self.view.1;
+            let side = Turn::ALL.into_iter().max_by(|a, b| a.out().dot(ahead).total_cmp(&b.out().dot(ahead))).unwrap_or_default();
+            let by = side.out() * push.y + side.by(1).out() * push.x;
+            let over = &mut self.hand.over;
+            (over.x, over.z) = (over.x + by.x as i8, over.z + by.z as i8);
+        }
+        self.hand.over = on_lid(f, self.hand.over, spec);
+    }
+
+    /// A part in hand, a quarter turn round, clockwise from above.
+    pub fn bench_twist(&mut self, quarters: i32) {
+        if let Some((_, f)) = self.bench_held() {
+            let over = Mount { turn: self.hand.over.turn.by(quarters), ..self.hand.over };
+            self.hand.over = on_lid(f, over, &self.game.rover.spec);
         }
     }
 
@@ -142,7 +284,8 @@ impl Play {
     }
 
     /// What there is to point at: every part where it is, or with one in
-    /// hand, everywhere on the rover that one goes.
+    /// hand, everywhere on the rover that one goes. One that goes anywhere
+    /// on the lid is shown where it is held.
     pub fn bench_marks(&self) -> Vec<Mark> {
         let game = &self.game;
         let (at, rot) = game.shown_rover();
@@ -151,6 +294,10 @@ impl Play {
             Mark { item, spot, centre: at + rot * centre, rot, half }
         };
         let fitting = |i: usize| Fitting::of(game.items[i].kind);
+        if let Some((i, f)) = self.bench_held() {
+            let over = self.hand.over;
+            return if self.hand.off { Vec::new() } else { vec![on_rover(i, f, Spot::At(over), &f.tried(over, &game.rover.spec))] };
+        }
         if let Some(i) = self.hand.part {
             let Some(f) = fitting(i) else { return Vec::new() };
             return f
@@ -159,8 +306,6 @@ impl Play {
                 .filter(|s| **s != Spot::Ground)
                 .map(|&spot| {
                     let mut spec = game.rover.spec.clone();
-                    spec.layout = spec.layout.with(f, spot);
-                    spec.winch |= f == Fitting::Winch;
                     spec.axle |= f == Fitting::Axle;
                     let mut mark = on_rover(i, f, spot, &spec);
                     // Offer one target over each hub for the two rack settings.
@@ -185,7 +330,12 @@ impl Play {
     }
 
     /// The mark under the pointer: the one it is most nearly in the middle of.
+    /// The rack goes round what stands on the lid, so it comes last.
     pub fn bench_over(&self) -> Option<Mark> {
+        if self.bench_held().is_some() {
+            return self.bench_marks().pop();
+        }
+        let round = |m: &Mark| Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Rack);
         self.bench_marks()
             .into_iter()
             .filter_map(|m| {
@@ -194,7 +344,7 @@ impl Play {
                 Some((p.distance(self.hand.cursor) / size, m))
             })
             .filter(|(off, _)| *off < 1.0)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .min_by(|a, b| round(&a.1).cmp(&round(&b.1)).then(a.0.total_cmp(&b.0)))
             .map(|(_, m)| m)
     }
 
@@ -202,24 +352,23 @@ impl Play {
     /// the place pointed at, or on the ground.
     pub fn bench_click(&mut self) {
         self.hand.pointing = true;
+        if self.bench_held().is_some() {
+            return self.bench_down();
+        }
         let over = self.bench_over();
         if let Some(i) = self.hand.part.take() {
             self.bench_put(i, over.map_or(Spot::Ground, |m| m.spot));
         } else if let Some(m) = over {
-            self.hand.part = Some(m.item);
+            self.bench_take(m.item);
             self.bench = self.game.bench_parts().iter().position(|i| *i == m.item).map(|k| Dial::ALL.len() + k).or(self.bench);
         }
     }
 }
 
-fn spots(game: &tango_core::game::Game, i: usize) -> &'static [Spot] {
-    Fitting::of(game.items[i].kind).map_or(&[], Fitting::spots)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tango_core::kit::End;
+    use tango_core::kit::CRANE_HOME;
     use tango_core::rover::Controls;
 
     /// Spanners out in the depot yard, seen from above and to one side.
@@ -238,24 +387,77 @@ mod tests {
 
     fn point_at(play: &mut Play, tag: &str, spot: Spot) {
         let mark = play.bench_marks().into_iter().find(|m| play.game.items[m.item].tag == tag && m.spot == spot).expect("it is there to point at");
-        play.hand.cursor = project(play.view, mark.centre).unwrap().0;
+        play.bench_point(project(play.view, mark.centre).unwrap().0);
+    }
+
+    /// Point where a part in hand would have its middle over this hole.
+    fn hold_over(play: &mut Play, m: Mount) {
+        let (_, f) = play.bench_held().unwrap();
+        let (at, rot) = play.game.shown_rover();
+        let p = at + rot * f.room(&f.tried(m, &play.game.rover.spec)).0;
+        play.bench_point(project(play.view, p).unwrap().0);
     }
 
     #[test]
-    fn a_part_is_picked_up_and_put_down_with_the_pointer() {
+    fn a_part_is_picked_up_and_bolted_down_anywhere_with_the_pointer() {
         let mut play = bench();
-        point_at(&mut play, "kit-crane", Spot::Nose);
+        point_at(&mut play, "kit-crane", Spot::At(CRANE_HOME));
         play.bench_click();
         assert!(play.hand.part.is_some());
-        point_at(&mut play, "kit-crane", Spot::Tail);
+        let to = Mount::new(4, 3, Turn::Right);
+        play.bench_twist(1);
+        hold_over(&mut play, to);
+        assert_eq!((play.hand.over, play.bench_clash()), (to, None));
         play.bench_click();
-        assert_eq!((play.game.kit.layout.crane, play.hand.part), (Some(End::Tail), None));
-        // Picked up again and put down on nothing: it goes on the ground.
-        point_at(&mut play, "kit-crane", Spot::Tail);
+        assert_eq!((play.game.kit.layout.crane, play.hand.part), (Some(to), None));
+        // Picked up again from inside the rack, and put down on nothing: it
+        // goes on the ground.
+        point_at(&mut play, "kit-crane", Spot::At(to));
         play.bench_click();
-        play.hand.cursor = Vec2::new(0.7, 0.45);
+        play.bench_point(Vec2::new(0.7, 0.45));
+        assert!(play.hand.off);
         play.bench_click();
         assert_eq!(play.game.kit.layout.crane, None);
+    }
+
+    #[test]
+    fn a_part_that_will_not_go_there_stays_in_hand() {
+        let mut play = bench();
+        play.game.fit(Fitting::Winch);
+        let winch = play.game.kit.layout.winch;
+        point_at(&mut play, "kit-winch", Spot::At(winch));
+        play.bench_click();
+        // Straight over the crane, by the keys: they do not slide past it.
+        play.hand.over = CRANE_HOME;
+        assert_eq!(play.bench_clash(), Some("THE CRANE IS THERE"));
+        play.bench_cycle();
+        assert!(play.hand.part.is_some());
+        assert_eq!(play.game.kit.layout.winch, winch);
+    }
+
+    #[test]
+    fn the_keys_move_a_part_hole_by_hole_as_it_is_seen() {
+        let mut play = bench();
+        for _ in 0..Dial::ALL.len() {
+            play.bench_step(1);
+        }
+        play.bench_cycle();
+        assert_eq!(play.hand.over, CRANE_HOME);
+        // Seen from the right, the nose is to the right and away is left.
+        play.bench_slide(Vec2::NEG_X, true, 0.0);
+        assert_eq!(play.hand.over, Mount { z: CRANE_HOME.z + 1, ..CRANE_HOME });
+        play.bench_slide(Vec2::Y, true, 0.0);
+        assert_eq!(play.hand.over.x, -1);
+        // Held down, it waits and then runs on, and stops at the edge.
+        play.bench_slide(Vec2::NEG_X, false, 0.1);
+        assert_eq!(play.hand.over.z, CRANE_HOME.z + 1);
+        for _ in 0..80 {
+            play.bench_slide(Vec2::NEG_X, false, 0.1);
+        }
+        assert_eq!(play.hand.over.z, 13);
+        play.bench_twist(-1);
+        play.bench_cycle();
+        assert_eq!(play.game.kit.layout.crane, Some(Mount::new(-1, 13, Turn::Left)));
     }
 
     #[test]
@@ -289,11 +491,9 @@ mod tests {
         }
         let crane = play.bench_part().unwrap();
         assert_eq!(play.game.items[crane].tag, "kit-crane");
-        assert!(!play.bench_turn(1), "it stops at the last place");
-        assert!(play.bench_turn(-1) && play.game.spot_of(crane) == Spot::Tail);
-        assert!(play.bench_turn(1) && play.game.spot_of(crane) == Spot::Nose);
-        play.bench_cycle();
-        assert_eq!(play.game.spot_of(crane), Spot::Ground);
+        assert!(!play.bench_turn(1), "it is on already");
+        assert!(play.bench_turn(-1) && play.game.spot_of(crane) == Spot::Ground);
+        assert!(play.bench_turn(1) && play.game.spot_of(crane) == Spot::At(CRANE_HOME));
         // Up from the top is the bottom of the list.
         play.bench = Some(0);
         play.bench_step(-1);

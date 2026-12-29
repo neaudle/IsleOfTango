@@ -197,7 +197,7 @@ fn place(
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 let dist = distance * (1.0 + 0.16 * rig.handoff.weight + 0.5 * trail);
                 // Keep the work area still while the jaws move between ground and lid.
-                let work = nose * -play.game.arm.end.unwrap_or_default().sign();
+                let work = facing * play.game.arm.foot.unwrap_or_default().turn.out();
                 let pivot = rig.focus + (work * 0.32 - Vec3::Y * 0.16) * close;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.

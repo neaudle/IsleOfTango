@@ -24,9 +24,9 @@ pub struct Chase {
     bench: f32,
 }
 
-/// Off to one side and a little above, both ends of the rover in the picture
-/// and whatever lies ahead of it.
-const BENCH: (Vec2, f32) = (Vec2::new(-0.8, 0.26), 2.7);
+/// Off to one side and above, both ends of the rover in the picture and
+/// near enough to tell the bolt holes in its lid apart.
+const BENCH: (Vec2, f32) = (Vec2::new(-0.8, 0.4), 1.9);
 
 impl Default for Chase {
     fn default() -> Self {

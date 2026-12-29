@@ -13,15 +13,20 @@
 //! has no face to show anybody; with no lamp bar the road ahead stays dark.
 //!
 //! Some fittings are not the depot's. The drive blower is found out on the
-//! island (`island/stock/blower.rs`), rides on the back of the lid where the
-//! claw can lift it off again, and costs what it weighs, what it draws and
-//! the rack floor it sits on (`BLOWER`). The line winch is kept at the same
-//! hut and rides on the front of the lid (`winch.rs`).
+//! island (`island/stock/blower.rs`), and costs what it weighs, what it
+//! draws and the rack floor it sits on. The line winch is kept at the same
+//! hut (`winch.rs`).
 //!
-//! At a charging post the spanners do all of it by hand (`game/bench.rs`),
-//! the crane included: it can stand on the nose or the tail, or stay on the
-//! ground. Either end can take the crane, the winch or both, and the rack
-//! has whatever length of lid they leave (`Layout`, `RoverSpec::rack`).
+//! The crane, the winch and the blower stand anywhere on the lid. It is
+//! drilled every two centimetres, and a `Mount` is the hole one is bolted
+//! over and which way it faces. Everything else follows from that: what it
+//! does to the balance, what the arm can reach, which side the line runs
+//! out, how much of the fan reaches the drive and how much floor is left
+//! for a load (`RoverSpec::rack`). `Fitting::clash` says what is in the way.
+//!
+//! At a charging post the spanners do all of it by hand (`game/bench.rs`).
+//! Out on the road the claw can set a fitting down, and it seats over the
+//! nearest holes that will have it (`game/kit.rs`).
 //!
 //! The trailing axle (`axle`) is the biggest of them: a third pair of
 //! driven wheels behind the tail with a deck over it, so the lid is longer
@@ -30,9 +35,9 @@
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
 
-use crate::cargo::{ItemKind, RACK_FRONT, RAIL_H, RAIL_T};
+use crate::cargo::{ItemKind, RAIL_H, RAIL_T};
 use crate::rover::RoverSpec;
-use glam::{Quat, Vec3};
+use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 /// One end of the rover.
@@ -51,45 +56,137 @@ impl End {
             End::Tail => 1.0,
         }
     }
+}
 
-    /// Facing out from this end, in the rover's own frame.
-    pub fn facing(self) -> Quat {
+/// Which side of the rover a fitting faces.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub enum Turn {
+    #[default]
+    Nose,
+    Right,
+    Tail,
+    Left,
+}
+
+impl Turn {
+    pub const ALL: [Turn; 4] = [Turn::Nose, Turn::Right, Turn::Tail, Turn::Left];
+
+    /// Clockwise from the nose, radians.
+    pub fn angle(self) -> f32 {
+        self as usize as f32 * std::f32::consts::FRAC_PI_2
+    }
+
+    pub fn rot(self) -> Quat {
+        Quat::from_rotation_y(-self.angle())
+    }
+
+    /// Out from that side, in the rover's own frame. Exact, for comparing.
+    pub fn out(self) -> Vec3 {
+        [Vec3::NEG_Z, Vec3::X, Vec3::Z, Vec3::NEG_X][self as usize]
+    }
+
+    /// So many quarter turns clockwise.
+    pub fn by(self, quarters: i32) -> Turn {
+        Turn::ALL[(self as i32 + quarters).rem_euclid(4) as usize]
+    }
+
+    /// The side something lying on the lid most nearly faces.
+    pub fn nearest(rot: Quat) -> Turn {
+        let facing = rot * Vec3::NEG_Z;
+        Turn::ALL.into_iter().max_by(|a, b| a.out().dot(facing).total_cmp(&b.out().dot(facing))).unwrap_or_default()
+    }
+
+    /// Half the size of a box once it is turned to face this side.
+    pub fn span(self, half: Vec3) -> Vec3 {
+        if matches!(self, Turn::Right | Turn::Left) { Vec3::new(half.z, half.y, half.x) } else { half }
+    }
+
+    pub fn name(self) -> &'static str {
         match self {
-            End::Nose => Quat::IDENTITY,
-            End::Tail => Quat::from_rotation_y(std::f32::consts::PI),
+            Turn::Nose => "ahead",
+            Turn::Right => "right",
+            Turn::Tail => "astern",
+            Turn::Left => "left",
         }
     }
 }
 
-/// Which end each movable fitting stands on. The winch and the blower keep
-/// their place here while they are off; the crane is off when it has none.
+/// How far apart the bolt holes in the lid are, m.
+pub const HOLE: f32 = 0.02;
+
+/// Where on the lid a fitting is bolted: which hole its middle is over,
+/// counted right and back from the middle of the body, and which way it faces.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Mount {
+    pub x: i8,
+    pub z: i8,
+    #[serde(default)]
+    pub turn: Turn,
+}
+
+impl Mount {
+    pub const fn new(x: i8, z: i8, turn: Turn) -> Mount {
+        Mount { x, z, turn }
+    }
+
+    /// Over the hole nearest to a point measured from the middle of the body.
+    pub fn near(p: Vec3, turn: Turn) -> Mount {
+        let hole = |v: f32| (v / HOLE).round().clamp(-100.0, 100.0) as i8;
+        Mount { x: hole(p.x), z: hole(p.z), turn }
+    }
+
+    /// The hole, on top of the lid, in the rover's own frame.
+    pub fn at(self, spec: &RoverSpec) -> Vec3 {
+        spec.body_offset + Vec3::new(self.x as f32 * HOLE, spec.body_half.y, self.z as f32 * HOLE)
+    }
+}
+
+/// Where the fittings that can go anywhere on the lid stand. The winch and
+/// the blower keep their place here while they are off; the crane is off
+/// when it has none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
-    pub crane: Option<End>,
-    pub winch: End,
-    pub blower: End,
+    pub crane: Option<Mount>,
+    pub winch: Mount,
+    pub blower: Mount,
     pub rear_steer: bool,
 }
 
+/// Where the crane stood when the cooler left the depot.
+pub const CRANE_HOME: Mount = Mount::new(0, -13, Turn::Nose);
+
 impl Default for Layout {
-    /// How the cooler left the depot, and where the claw seats the others.
+    /// The crane as the cooler left the depot, the winch beside it, and the
+    /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(End::Nose), winch: End::Nose, blower: End::Tail, rear_steer: false }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), rear_steer: false }
     }
 }
 
 impl Layout {
     /// The same with one fitting stood somewhere else.
     pub fn with(mut self, fitting: Fitting, spot: Spot) -> Layout {
-        match (fitting, spot.end()) {
+        match (fitting, spot) {
             (Fitting::Axle, _) => self.rear_steer = spot == Spot::Steer,
-            (Fitting::Crane, end) => self.crane = end,
-            (Fitting::Winch, Some(end)) => self.winch = end,
-            (Fitting::Blower, Some(end)) => self.blower = end,
+            (Fitting::Crane, Spot::At(m)) => self.crane = Some(m),
+            (Fitting::Crane, _) => self.crane = None,
+            (Fitting::Winch, Spot::At(m)) => self.winch = m,
+            (Fitting::Blower, Spot::At(m)) => self.blower = m,
             _ => {}
         }
         self
+    }
+
+    /// Where a fitting stands, or would go back to. `None` for one that
+    /// has only the one place.
+    pub fn mount(&self, fitting: Fitting) -> Option<Mount> {
+        match fitting {
+            Fitting::Crane => Some(self.crane.unwrap_or(CRANE_HOME)),
+            Fitting::Winch => Some(self.winch),
+            Fitting::Blower => Some(self.blower),
+            _ => None,
+        }
     }
 }
 
@@ -102,35 +199,17 @@ pub enum Spot {
     On,
     /// Trailing axle with the steering rack unlocked.
     Steer,
-    Nose,
-    Tail,
+    /// Bolted to the lid here.
+    At(Mount),
 }
 
 impl Spot {
-    pub fn end(self) -> Option<End> {
+    pub fn name(self) -> String {
         match self {
-            Spot::Nose => Some(End::Nose),
-            Spot::Tail => Some(End::Tail),
-            Spot::Ground | Spot::On | Spot::Steer => None,
-        }
-    }
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Spot::Ground => "GROUND",
-            Spot::On => "ON",
-            Spot::Steer => "STEER",
-            Spot::Nose => "NOSE",
-            Spot::Tail => "TAIL",
-        }
-    }
-}
-
-impl From<End> for Spot {
-    fn from(end: End) -> Spot {
-        match end {
-            End::Nose => Spot::Nose,
-            End::Tail => Spot::Tail,
+            Spot::Ground => "GROUND".into(),
+            Spot::On => "ON".into(),
+            Spot::Steer => "STEER".into(),
+            Spot::At(m) => format!("HOLE {} {} FACING {}", m.x, m.z, m.turn.name().to_uppercase()),
         }
     }
 }
@@ -150,20 +229,28 @@ pub enum Fitting {
 /// What a new driver finds off the cooler. A found fitting is not one of these.
 pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
+/// The fittings that can stand anywhere on the lid.
+pub const MOVABLE: [Fitting; 3] = [Fitting::Crane, Fitting::Winch, Fitting::Blower];
+
 /// How the cooler left the depot before anybody could take it apart.
 pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
 
 /// A thing has to lie still on the lid this long before it seats, s.
 pub const SEAT: f32 = 0.6;
 
-/// How much lid the crane or the winch keeps clear at its end, m.
-pub const STAND: f32 = RACK_FRONT;
+/// A crane or a winch with less lid than this between it and the end has the
+/// whole end: the rack's rail goes across behind it, `BEHIND` off, m.
+const CROWDED: f32 = 0.06;
+const BEHIND: f32 = 0.015;
+/// How far over the side a fitting can hang where there is no rail, m.
+const OVERHANG: f32 = 0.025;
+/// Half the width of the run a winch's cord needs to the edge of the lid, m.
+const CORD: f32 = 0.03;
+/// The foot of the aerial, from the middle of the body, and half its width, m.
+const AERIAL: (Vec2, f32) = (Vec2::new(-0.17, 0.28), 0.008);
 
 /// How far the middle of the nose screen is above the middle of the body, m.
 pub const SCREEN_Y: f32 = 0.022;
-
-/// How far in from the end of the body the crane and the winch stand, m.
-pub const INSET: f32 = 0.06;
 
 impl Fitting {
     pub fn of(kind: ItemKind) -> Option<Fitting> {
@@ -221,44 +308,45 @@ impl Fitting {
         }
     }
 
+    /// Whether it can stand anywhere on the lid (`Mount`).
+    pub fn movable(self) -> bool {
+        MOVABLE.contains(&self)
+    }
+
     /// Where on the rover the claw can lift it off again: the middle of the
     /// fitting, in the rover's own frame. `None` for what is bolted down.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        let (h, o) = (spec.body_half, spec.body_offset);
-        match self {
-            // Just inside the rack's rail at its end.
-            Fitting::Blower => {
-                let half = ItemKind::Blower.build().0;
-                let (front, back) = spec.rack();
-                let inset = RAIL_T + half.z + 0.004;
-                let z = if spec.layout.blower == End::Tail { back - inset } else { front + inset };
-                Some(Vec3::new(o.x, o.y + h.y + half.y, z))
-            }
-            // Beside the crane's pedestal, outside the rack, and on the far
-            // side of the tail from the aerial.
-            Fitting::Winch => {
-                let half = ItemKind::Winch.build().0;
-                let end = spec.layout.winch;
-                Some(Vec3::new(o.x + end.sign() * 0.14, o.y + h.y + half.y, spec.end(end) - end.sign() * INSET))
-            }
-            _ => None,
-        }
+        matches!(self, Fitting::Blower | Fitting::Winch).then(|| self.room(spec).0)
     }
 
-    /// The places the spanners can put it: the ground, then tail to nose.
+    /// The places the spanners can put one that is not `movable`.
     pub fn spots(self) -> &'static [Spot] {
         match self {
             Fitting::Axle => &[Spot::Ground, Spot::On, Spot::Steer],
-            Fitting::Crane | Fitting::Winch | Fitting::Blower => &[Spot::Ground, Spot::Tail, Spot::Nose],
             _ => &[Spot::Ground, Spot::On],
         }
     }
 
+    /// Half the size of one that stands on the lid, before it is turned.
+    fn body(self) -> Vec3 {
+        match self {
+            Fitting::Winch => ItemKind::Winch.build().0,
+            Fitting::Blower => ItemKind::Blower.build().0,
+            _ => Vec3::new(0.055, 0.08, 0.055),
+        }
+    }
+
     /// The box it fills once it is on, in the rover's own frame: middle and
-    /// half size. For pointing at and outlining, not for contact.
+    /// half size.
     pub fn room(self, spec: &RoverSpec) -> (Vec3, Vec3) {
         let (h, o) = (spec.body_half, spec.body_offset);
+        let standing = |m: Option<Mount>| {
+            let m = m.unwrap_or_default();
+            let half = m.turn.span(self.body());
+            (m.at(spec) + Vec3::Y * half.y, half)
+        };
         match self {
+            Fitting::Crane | Fitting::Winch | Fitting::Blower => standing(spec.layout.mount(self)),
             Fitting::Rack => {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
@@ -266,14 +354,173 @@ impl Fitting {
             Fitting::Screen => (o + Vec3::new(0.0, SCREEN_Y, -h.z - 0.01), Vec3::new(0.08, 0.08, 0.02)),
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
-            Fitting::Crane => {
-                let foot = spec.crane_foot(spec.layout.crane.unwrap_or_default());
-                (foot + Vec3::Y * 0.08, Vec3::new(0.055, 0.08, 0.055))
-            }
-            Fitting::Blower => (self.mount(spec).unwrap_or(o), ItemKind::Blower.build().0),
-            Fitting::Winch => (self.mount(spec).unwrap_or(o), ItemKind::Winch.build().0),
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, axle::Z), Vec3::new(0.30, 0.13, 0.13)),
         }
+    }
+
+    /// This rover as it would be with the fitting bolted on there.
+    pub fn tried(self, at: Mount, spec: &RoverSpec) -> RoverSpec {
+        let mut spec = spec.clone();
+        spec.layout = spec.layout.with(self, Spot::At(at));
+        spec.winch |= self == Fitting::Winch;
+        spec.blower |= self == Fitting::Blower;
+        spec
+    }
+
+    /// What stops it being bolted to the lid there, if anything does.
+    pub fn clash(self, at: Mount, spec: &RoverSpec) -> Option<&'static str> {
+        self.stopped(&self.tried(at, spec))
+    }
+
+    /// Every hole it could be bolted over, facing that way.
+    pub fn holes(self, turn: Turn, spec: &RoverSpec) -> Vec<Mount> {
+        let mut tried = self.tried(Mount::default(), spec);
+        let across = (spec.body_half.x / HOLE) as i8;
+        let (first, last) = ((spec.end(End::Nose) / HOLE) as i8, (spec.end(End::Tail) / HOLE) as i8);
+        let mut open = Vec::new();
+        for z in first..=last {
+            for x in -across..=across {
+                let m = Mount::new(x, z, turn);
+                tried.layout = tried.layout.with(self, Spot::At(m));
+                if self.stopped(&tried).is_none() {
+                    open.push(m);
+                }
+            }
+        }
+        open
+    }
+
+    /// The nearest place to this one that will have it, facing the same way.
+    pub fn nearest(self, want: Mount, spec: &RoverSpec) -> Option<Mount> {
+        if self.clash(want, spec).is_none() {
+            return Some(want);
+        }
+        let off = |m: &Mount| (m.x as i32 - want.x as i32).pow(2) + (m.z as i32 - want.z as i32).pow(2);
+        self.holes(want.turn, spec).into_iter().min_by_key(off)
+    }
+
+    /// Right at one end of the lid and facing out, clear of whatever else
+    /// the depot would have put there.
+    pub fn at_end(self, end: End, spec: &RoverSpec) -> Mount {
+        let s = end.sign();
+        let turn = if end == End::Nose { Turn::Nose } else { Turn::Tail };
+        let edge = spec.end(end) - s * 0.06;
+        match self {
+            // Beside the crane, and on the tail the far side from the aerial.
+            Fitting::Winch => Mount::near(Vec3::new(s * 0.14, 0.0, edge), turn),
+            // Just inside the rack's rail.
+            Fitting::Blower => {
+                let (front, back) = spec.rack();
+                let rail = if end == End::Nose { front } else { back };
+                let holes = (rail * s - RAIL_T - self.body().z) / HOLE + 0.05;
+                Mount::new(0, (holes.floor() * s) as i8, Turn::Nose)
+            }
+            _ => Mount::near(Vec3::new(0.0, 0.0, edge), turn),
+        }
+    }
+
+    /// What is in the way of this fitting on a lid laid out like that.
+    fn stopped(self, spec: &RoverSpec) -> Option<&'static str> {
+        const TOUCH: f32 = 0.0005;
+        // Seen from above, from the middle of the body.
+        let plan = |f: Fitting| {
+            let (c, half) = f.room(spec);
+            ((c - spec.body_offset).xz(), half.xz())
+        };
+        let over = |(a, ha): (Vec2, Vec2), (b, hb): (Vec2, Vec2)| (a - b).abs().cmplt(ha + hb - TOUCH).all();
+        let me = plan(self);
+        let wide = spec.body_half.x;
+        if me.0.x.abs() + me.1.x > wide + OVERHANG || me.0.y - me.1.y < spec.end(End::Nose) - TOUCH || me.0.y + me.1.y > spec.end(End::Tail) + TOUCH {
+            return Some("IT WOULD HANG OFF THE LID");
+        }
+        let on = || MOVABLE.into_iter().filter(|f| spec.stands(*f));
+        for other in on().filter(|f| *f != self) {
+            if over(me, plan(other)) {
+                return Some(match other {
+                    Fitting::Crane => "THE CRANE IS THERE",
+                    Fitting::Winch => "THE WINCH IS THERE",
+                    _ => "THE BLOWER IS THERE",
+                });
+            }
+        }
+        if over(me, (AERIAL.0, Vec2::splat(AERIAL.1))) {
+            return Some("THE AERIAL IS THERE");
+        }
+        // The rails keep their place whether or not the rack is on, so it
+        // can always go back. Moving this may have moved them onto another.
+        let (front, back) = spec.rack();
+        for f in on() {
+            let (at, half) = plan(f);
+            let across = |z: f32| over((at, half), (Vec2::new(0.0, z), Vec2::new(wide, RAIL_T * 0.5)));
+            let between = at.y + half.y > front + TOUCH && at.y - half.y < back - TOUCH;
+            if across(front + RAIL_T * 0.5) || across(back - RAIL_T * 0.5) || (between && at.x.abs() + half.x > wide - RAIL_T + TOUCH) {
+                return Some("THE RACK'S RAIL IS IN THE WAY");
+            }
+        }
+        // The cord runs straight out over the side the winch faces.
+        if spec.stands(Fitting::Winch) {
+            let out = spec.layout.winch.turn.out().xz();
+            let (at, half) = plan(Fitting::Winch);
+            let run = (at + out * (half + 0.5), (out.abs() * 0.5).max(Vec2::splat(CORD)));
+            if on().any(|f| f != Fitting::Winch && over(run, plan(f))) {
+                return Some("NO CLEAR RUN FOR THE WINCH LINE");
+            }
+        }
+        None
+    }
+}
+
+/// How the lid is shared out between equipment and load.
+impl RoverSpec {
+    /// Whether one of the fittings that stand on the lid is on.
+    pub fn stands(&self, fitting: Fitting) -> bool {
+        match fitting {
+            Fitting::Crane => self.layout.crane.is_some(),
+            Fitting::Winch => self.winch,
+            Fitting::Blower => self.blower,
+            _ => false,
+        }
+    }
+
+    /// How much of the length of the rover a fitting on the lid takes up,
+    /// from the middle of the body.
+    fn along(&self, fitting: Fitting) -> (f32, f32) {
+        let (at, half) = fitting.room(self);
+        (at.z - self.body_offset.z - half.z, at.z - self.body_offset.z + half.z)
+    }
+
+    /// Where the lid rack starts and stops along the rover: all of the lid
+    /// but an end the crane or the winch is crowded into. One standing
+    /// further in stands inside the rails.
+    pub fn rack(&self) -> (f32, f32) {
+        let (nose, tail) = (self.end(End::Nose), self.end(End::Tail));
+        let (mut front, mut back) = (nose, tail);
+        for f in [Fitting::Crane, Fitting::Winch].into_iter().filter(|f| self.stands(*f)) {
+            let (near, far) = self.along(f);
+            if near - nose < CROWDED {
+                front = front.max(far + BEHIND);
+            } else if tail - far < CROWDED {
+                back = back.min(near - BEHIND);
+            }
+        }
+        (front, back)
+    }
+
+    /// The longest stretch of rack floor with no equipment standing on it,
+    /// along the rover: where to put a load.
+    pub fn floor(&self) -> (f32, f32) {
+        let (front, back) = self.rack();
+        let mut taken: Vec<_> = MOVABLE.into_iter().filter(|f| self.stands(*f)).map(|f| self.along(f)).filter(|(a, b)| *b > front && *a < back).collect();
+        taken.sort_by(|a, b| a.0.total_cmp(&b.0));
+        taken.push((back, back));
+        let (mut best, mut from) = ((front, front), front);
+        for (a, b) in taken {
+            if a - from > best.1 - best.0 {
+                best = (from, a);
+            }
+            from = from.max(b);
+        }
+        best
     }
 }
 
@@ -303,8 +550,16 @@ pub mod blower {
     pub const DRAW_W: f32 = 16.0;
     /// Added to the drive's own shedding of heat, flat out, 1/s.
     pub const COOLING: f32 = 0.036;
-    /// How much of that reaches the drive, in the tail, from the nose.
-    pub const FROM_NOSE: f32 = 0.55;
+    /// Where along the rover its air does most good, from the middle of the
+    /// body, m: over the drive, in the tail.
+    const DRIVE: f32 = 0.24;
+    /// What share is lost for each metre it stands away from there.
+    const LOST: f32 = 0.92;
+
+    /// How much of its air reaches the drive from here, 0..1.
+    pub fn reaches(z: f32) -> f32 {
+        (1.0 - LOST * (z - DRIVE).abs()).max(0.2)
+    }
 }
 
 /// The colour a pennant is known by, from its tag.
@@ -335,7 +590,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
 pub struct Kit {
     /// Tags of the things that are on the rover, all but the crane.
     pub fitted: Vec<String>,
-    /// Which end each movable fitting stands on, and whether the crane is on.
+    /// Where each movable fitting stands, and whether the crane is on.
     pub layout: Layout,
     /// The thing settling on the lid, and for how long.
     pub(crate) seating: Option<(usize, f32)>,
@@ -371,5 +626,36 @@ impl Kit {
 
     pub fn complete(&self) -> bool {
         FITTINGS.iter().all(|f| self.has(*f))
+    }
+}
+
+/// Where things stood in a save from when the lid had one place for them at
+/// each end.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ends {
+    crane: Option<End>,
+    winch: End,
+    blower: End,
+    rear_steer: bool,
+}
+
+impl Default for Ends {
+    fn default() -> Self {
+        Ends { crane: Some(End::Nose), winch: End::Nose, blower: End::Tail, rear_steer: false }
+    }
+}
+
+impl Ends {
+    pub fn holes(&self, fitted: &[String]) -> Layout {
+        let on = |f: Fitting| fitted.iter().any(|t| tag_fitting(t) == Some(f));
+        let mut spec = RoverSpec::cooler();
+        spec.axle = on(Fitting::Axle);
+        spec.winch = on(Fitting::Winch);
+        spec.layout.crane = self.crane.map(|end| Fitting::Crane.at_end(end, &spec));
+        spec.layout.winch = Fitting::Winch.at_end(self.winch, &spec);
+        // The blower went in against whichever rail those two left it.
+        spec.layout.blower = Fitting::Blower.at_end(self.blower, &spec);
+        Layout { rear_steer: self.rear_steer, ..spec.layout }
     }
 }

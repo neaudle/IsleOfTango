@@ -6,7 +6,7 @@
 
 use super::{Event, Game};
 use crate::game::events::WinchEvent;
-use crate::kit::{End, Fitting};
+use crate::kit::{Fitting, Turn};
 use crate::rover::STEP;
 use crate::winch::{Change, LINE, Lever, SWING};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -21,17 +21,18 @@ impl Game {
         Some(r.pos + r.rot * crate::winch::fairlead(&r.spec))
     }
 
-    /// Throw the hook: straight off its end of the rover, or towards a level
-    /// direction `aim` as far round as the thrower swings.
+    /// Throw the hook: straight out of the side the winch faces, or towards
+    /// a level direction `aim` as far round as the thrower swings.
     pub fn cast_winch(&mut self, aim: Option<Vec2>) -> bool {
         let Some(from) = self.fairlead() else { return false };
-        let end = self.kit.layout.winch;
-        let nose = (self.rover.forward().xz() * -end.sign()).normalize_or(Vec2::NEG_Y);
-        // From the tail, with the driver looking ahead, it goes straight back.
-        let aim = aim.filter(|aim| end == End::Nose || aim.dot(nose) > 0.0);
-        let aim = aim.map_or(nose, |aim| {
-            let turn = nose.angle_to(aim.normalize_or(nose)).clamp(-SWING, SWING);
-            Vec2::from_angle(turn).rotate(nose)
+        let faces = self.kit.layout.winch.turn;
+        let out = (self.rover.rot * faces.out()).xz().normalize_or(Vec2::NEG_Y);
+        // Off any side but the nose, with the driver looking the other way,
+        // it goes straight out.
+        let aim = aim.filter(|aim| faces == Turn::Nose || aim.dot(out) > 0.0);
+        let aim = aim.map_or(out, |aim| {
+            let turn = out.angle_to(aim.normalize_or(out)).clamp(-SWING, SWING);
+            Vec2::from_angle(turn).rotate(out)
         });
         let thrown = self.winch.cast(from, aim, self.rover.point_vel(from));
         if thrown {
@@ -51,7 +52,12 @@ impl Game {
     pub(super) fn winch_haul(&self) -> Option<f32> {
         let (hook, fairlead) = (self.winch.hook_at()?, self.fairlead()?);
         self.winch.set()?;
-        let ahead = (hook - fairlead).dot(self.rover.forward()).signum();
+        let ahead = (hook - fairlead).normalize_or_zero().dot(self.rover.forward());
+        // Wheels do not roll sideways: pulled square across, they hold.
+        if ahead.abs() < 0.25 {
+            return None;
+        }
+        let ahead = ahead.signum();
         match self.winch.lever {
             Lever::In => Some(ahead),
             Lever::Out => Some(-ahead),

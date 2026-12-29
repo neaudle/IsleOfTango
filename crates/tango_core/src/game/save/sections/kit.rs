@@ -3,11 +3,12 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use super::Remap;
+use crate::kit::{Ends, Layout};
 use crate::world::World;
 
 pub use crate::kit::Kit as State;
-/// What is on the rover and at which end. A save from before fittings came
-/// off has none of this, and its rover has everything on.
+/// What is on the rover and where. A save from before fittings came off has
+/// none of this, and its rover has everything on.
 pub(super) type Saved = Option<Bolted>;
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -16,10 +17,24 @@ pub enum Bolted {
     Laid {
         fitted: Vec<String>,
         #[serde(default)]
-        layout: crate::kit::Layout,
+        layout: Laid,
     },
-    /// From before the crane came off or anything changed ends.
+    /// From before the crane came off or anything could be moved.
     Tags(Vec<String>),
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+pub enum Laid {
+    Holes(Layout),
+    /// From when there was one place at the nose and one at the tail.
+    Ends(Ends),
+}
+
+impl Default for Laid {
+    fn default() -> Self {
+        Laid::Holes(Layout::default())
+    }
 }
 
 pub(in crate::game) fn new(_: &World, _: f64) -> State {
@@ -27,7 +42,7 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: kit.layout })
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout) })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
@@ -35,7 +50,10 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
     if let Some(saved) = saved {
         let fitted = match saved {
             Bolted::Laid { fitted, layout } => {
-                kit.layout = layout;
+                kit.layout = match layout {
+                    Laid::Holes(layout) => layout,
+                    Laid::Ends(ends) => ends.holes(&fitted),
+                };
                 fitted
             }
             Bolted::Tags(fitted) => fitted,

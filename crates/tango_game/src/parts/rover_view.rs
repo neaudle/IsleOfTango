@@ -145,18 +145,13 @@ struct Rails(f32, f32);
 /// Where the crane is bolted down: its housing and everything it swings.
 #[derive(Component)]
 struct CraneFoot;
-/// What carries the crane at one end: there only while the crane is, so the
-/// rack and its load can have the place.
-#[derive(Component)]
-struct Bracket(tango_core::kit::End);
 
-/// The crane stands at its end and the rails close up or open out to
-/// whatever lid is left (`RoverSpec::rack`).
+/// The crane stands where it is bolted, and the rails close up or open out
+/// to whatever lid is left (`RoverSpec::rack`).
 fn layout(
     play: Res<crate::Play>,
     mut rails: Query<(&Rails, &mut Transform), Without<CraneFoot>>,
     mut feet: Query<&mut Transform, With<CraneFoot>>,
-    mut brackets: Query<(&Bracket, &mut Visibility, &mut Transform), (Without<Rails>, Without<CraneFoot>)>,
 ) {
     let game = &play.game;
     let spec = &game.rover.spec;
@@ -165,17 +160,10 @@ fn layout(
         let stretch = (back - front) / (built.1 - built.0);
         at.settle(Transform::from_xyz(0.0, 0.0, front - built.0 * stretch).with_scale(Vec3::new(1.0, 1.0, stretch)));
     }
-    if game.arm.end.is_some() {
+    if game.arm.foot.is_some() {
         for mut at in &mut feet {
             at.settle(Transform::from_translation(game.arm.spec.base));
         }
-    }
-    for (bracket, mut seen, mut at) in &mut brackets {
-        // Built for the tail of the tub: it goes back with the tail.
-        if bracket.0 == tango_core::kit::End::Tail {
-            at.settle(Transform::from_xyz(0.0, 0.0, spec.end(bracket.0) - spec.body_half.z));
-        }
-        seen.set_if_neq(if game.arm.end == Some(bracket.0) { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 
@@ -248,25 +236,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     {
         let arm = &play.game.arm.spec;
         let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
-        // On the nose a foot through the cowl, with a plate on it.
-        use tango_core::kit::End;
-        let pad = |end, height| Transform::from_translation(spec.crane_foot(end) + Vec3::Y * height);
-        let foot = commands.spawn((Bracket(End::Nose), Transform::IDENTITY, Visibility::Hidden)).id();
-        commands.entity(root).add_child(foot);
-        part(&mut commands, &mut meshes, foot, block(0.05, 0.03, 0.05), &olive, pad(End::Nose, 0.004));
-        part(&mut commands, &mut meshes, foot, block(0.11, 0.012, 0.1), &steel, pad(End::Nose, 0.02));
-        // On the tail a plate over the end of the lid, held by two straps
-        // down to the frame.
-        let strap = commands.spawn((Bracket(End::Tail), Transform::IDENTITY, Visibility::Hidden)).id();
-        commands.entity(root).add_child(strap);
-        part(&mut commands, &mut meshes, strap, block(0.23, 0.012, 0.126), &steel, at(0.0, h.y + 0.006, h.z - 0.043));
-        part(&mut commands, &mut meshes, strap, block(0.07, 0.014, 0.07), &olive, pad(End::Tail, 0.019));
-        for sx in [-1.0, 1.0] {
-            part(&mut commands, &mut meshes, strap, block(0.022, h.y * 2.0 - 0.01, 0.01), &steel, at(sx * 0.1, 0.005, h.z + 0.015));
-        }
         let foot = commands.spawn((Fitted(Fitting::Crane), CraneFoot, Transform::from_translation(arm.base), Visibility::Inherited)).id();
         commands.entity(root).add_child(foot);
-        // The slew ring's housing, bolted down to the plate.
+        // A post through the lid with a plate on it, wherever it stands, and
+        // the slew ring's housing bolted down to that.
+        part(&mut commands, &mut meshes, foot, block(0.07, 0.03, 0.07), &olive, Transform::from_xyz(0.0, -0.086, 0.0));
+        part(&mut commands, &mut meshes, foot, block(0.11, 0.012, 0.11), &steel, Transform::from_xyz(0.0, -0.07, 0.0));
         part(&mut commands, &mut meshes, foot, block(0.09, 0.03, 0.09), &olive, Transform::from_xyz(0.0, -0.05, 0.0));
         let swing = commands.spawn((ArmSwing, Transform::IDENTITY, Visibility::Inherited)).id();
         commands.entity(foot).add_child(swing);

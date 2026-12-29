@@ -32,7 +32,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             } else if rover.flooded && rover.draining {
                 Some("DRIVE DRAINING")
             } else if rover.flooded {
-                Some(if play.game.arm.end.is_none() || play.assist.is_some() || play.mouse_arm || play.game.arm.bite.is_some() {
+                Some(if play.game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || play.game.arm.bite.is_some() {
                     "DRIVE DROWNED  hold <BACKSPACE> for a tow"
                 } else {
                     "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"

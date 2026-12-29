@@ -65,10 +65,10 @@ fn choose_arm(play: &mut Play, desk: &Desk, working: bool) {
             play.mouse_arm = false;
         } else {
             play.toggle_assist();
-            play.mouse_arm = play.assist.is_none() && play.game.arm.end.is_some();
+            play.mouse_arm = play.assist.is_none() && play.game.arm.foot.is_some();
         }
     }
-    if working && play.bench.is_none() && play.assist.is_none() && play.game.arm.end.is_some() && desk.tapped(KeyCode::Digit1) {
+    if working && play.bench.is_none() && play.assist.is_none() && play.game.arm.foot.is_some() && desk.tapped(KeyCode::Digit1) {
         play.mouse_arm = !play.mouse_arm;
     }
 }
@@ -108,7 +108,15 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 /// and the mouse points at the parts themselves.
 fn spanners(play: &mut Play, desk: &Desk) {
     play.cruise = None;
-    if desk.step_down() != 0 {
+    // With a part held over the lid the same keys move and turn that.
+    let holding = play.bench_held().is_some();
+    if holding {
+        let (x, y) = (desk.step_across() as f32, -desk.step_down() as f32);
+        let tapped = x != 0.0 || y != 0.0;
+        let push = if tapped { Vec2::new(x, y) } else { Vec2::new(desk.across(), desk.ahead()) };
+        play.bench_slide(push, tapped, desk.dt);
+        play.bench_twist(i32::from(desk.tapped(KeyCode::KeyX)) - i32::from(desk.tapped(KeyCode::KeyZ)));
+    } else if desk.step_down() != 0 {
         play.bench_step(desk.step_down());
     }
     if desk.tapped(KeyCode::Enter) {
@@ -118,15 +126,14 @@ fn spanners(play: &mut Play, desk: &Desk) {
         || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none());
     if !orbiting && desk.motion != Vec2::ZERO {
         let bounds = desk.size * 0.48 / desk.size.y;
-        play.hand.cursor = (play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds);
-        play.hand.pointing = true;
+        play.bench_point((play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds));
     }
     if desk.mouse.just_pressed(MouseButton::Left) {
         play.bench_click();
     } else if desk.mouse.just_pressed(MouseButton::Right) {
         play.hand.part = None;
     }
-    if desk.step_across() != 0 {
+    if !holding && desk.step_across() != 0 {
         play.bench_turn(desk.step_across() as i8);
     }
     let turn = play.settings.look(desk.motion);
@@ -193,7 +200,7 @@ fn look(play: &mut Play, desk: &Desk, working: bool, looking: bool, mounted: boo
             play.mount.look(turn, desk.scroll);
         }
     } else {
-        if working && play.game.arm.end.is_some() && desk.mouse.just_pressed(MouseButton::Middle) {
+        if working && play.game.arm.foot.is_some() && desk.mouse.just_pressed(MouseButton::Middle) {
             play.chase.close = !play.chase.close;
         }
         play.chase.adjust(working && looking, turn, if working { desk.scroll } else { 0.0 });

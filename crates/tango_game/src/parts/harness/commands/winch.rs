@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The line winch: `winch` fits it as if fetched from the hut, `winch
-//! throw` throws the hook off the nose (`winch throw 215` towards that
+//! throw` throws the hook out of the side it faces (`winch throw 215` towards that
 //! compass bearing, as far round as the thrower swings), `winch in`, `winch out` and `winch
 //! hold` move the drum's lever.
 
@@ -36,11 +36,11 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.rest.as_str() {
         "" => {
             play.game.fit(Fitting::Winch);
-            if play.game.kit.has(Fitting::Winch) { Ok(("The line winch is on the front of the lid.".into(), 0.3)) } else { Err("The island has no winch.".into()) }
+            if play.game.kit.has(Fitting::Winch) { Ok(("The line winch is on the lid.".into(), 0.3)) } else { Err("The island has no winch.".into()) }
         }
         "throw" => {
             if play.game.cast_winch(None) {
-                Ok(("Threw the hook off the nose.".into(), 2.5))
+                Ok(("Threw the hook.".into(), 2.5))
             } else {
                 Err("No winch fitted, or its hook is already out.".into())
             }

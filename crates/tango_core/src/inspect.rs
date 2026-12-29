@@ -473,7 +473,7 @@ fn sailing(game: &Game) -> String {
     }
 }
 
-const SEATS_ITSELF: &str = "The spanners on a charging post can stand it at either end. Set down on the lid by the claw it seats itself, and the claw lifts it off again.";
+const SEATS_ITSELF: &str = "The spanners on a charging post can bolt it anywhere on the lid, facing any side. Set down there by the claw it seats itself, and the claw lifts it off again.";
 
 /// Everything there is to say about a subject, as things stand.
 pub fn card(game: &Game, s: Subject) -> Card {
@@ -483,9 +483,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
         Subject::Rover => {
             let r = &game.rover;
             card.title = "Your rover".into();
-            card.kind = match game.kit.layout.crane {
-                Some(crate::kit::End::Nose) => "A cooler on four wheels with a small arm",
-                Some(crate::kit::End::Tail) => "A cooler on four wheels with a small arm on its tail",
+            card.kind = match game.kit.layout.crane.map(|m| m.z) {
+                Some(..=-8) => "A cooler on four wheels with a small arm",
+                Some(..=7) => "A cooler on four wheels with a small arm in the middle of its back",
+                Some(_) => "A cooler on four wheels with a small arm on its tail",
                 None => "A cooler on four wheels, its arm left off",
             }
             .replace("four", if r.spec.axle { "six" } else { "four" });
@@ -720,18 +721,18 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         }
                         if fitting == crate::kit::Fitting::Blower {
                             card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on the lid, takes one end of the rack and draws up to {:.0} W while it turns. The drive is in the tail, so it cools best from there.", it.mass, crate::kit::blower::DRAW_W));
+                            card.about.push(format!("It is {:.1} kg on the lid, takes up rack floor and draws up to {:.0} W while it turns. The drive is in the tail: the nearer it stands to that, the better it cools.", it.mass, crate::kit::blower::DRAW_W));
                             card.about.push(SEATS_ITSELF.into());
                         } else if fitting == crate::kit::Fitting::Winch {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on one end of the lid with {:.0} m of cord. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
+                            card.about.push(format!("It is {:.1} kg on the lid with {:.0} m of cord, which runs out over the side it faces. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
                             card.about.push(SEATS_ITSELF.into());
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Too big to seat itself: get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
                         } else if fitting == crate::kit::Fitting::Crane {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
-                            card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts to the nose or the tail.".into());
+                            card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts down anywhere on the lid.".into());
                         } else {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {

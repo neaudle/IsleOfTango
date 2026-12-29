@@ -23,9 +23,10 @@ Driving:
   O                      cycle dash: drive / trail / quiet / remote
   B                      switch tyre pressure (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
-                         move the rover's parts (W / S choose, A / D move it a hole or a
-                         place, Enter on to its next place; or click a part, then where
-                         it goes; Alt + mouse looks round; U or Escape when done)
+                         move the rover's parts (W / S choose, A / D change it, Enter picks
+                         up a crane, winch or blower: then W A S D slide it over the lid,
+                         Z / X turn it, Enter bolts it down, Escape puts it back; or do it
+                         by pointing and clicking; Alt + mouse looks round; U when done)
   E / G                  click the dial under the screen on the nose: eyes, hello,
                          thanks, low battery (running flat: somebody may wind a charge
                          into it), \"?\" (whose is this thing I am carrying?)

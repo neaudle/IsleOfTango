@@ -229,7 +229,7 @@ impl Play {
     pub fn toggle_assist(&mut self) {
         self.reach = None;
         self.held.reach = 0.0;
-        if self.assist.is_none() && self.game.arm.end.is_none() {
+        if self.assist.is_none() && self.game.arm.foot.is_none() {
             self.say("NO CRANE ON  bolt it back on at a charging post");
             return;
         }

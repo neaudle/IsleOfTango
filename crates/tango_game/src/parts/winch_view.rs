@@ -9,7 +9,7 @@
 
 use crate::scene::{paint, part, srgb};
 use bevy::prelude::*;
-use tango_core::cargo::ItemKind;
+use tango_core::cargo::{ItemKind, RAIL_H};
 use tango_core::kit::Fitting;
 use tango_core::winch::Hook;
 
@@ -65,8 +65,17 @@ fn show(play: Res<crate::Play>, mut pieces: Query<(&Piece, &mut Transform, &mut 
     };
     // The roller, on the rover as it is drawn this frame.
     let (at, rot) = game.shown_rover();
-    let drum = at + rot * (mount + Vec3::Z * game.kit.layout.winch.sign() * (ItemKind::Winch.build().0.z - 0.008) - Vec3::Y * 0.018);
-    let roller = at + rot * tango_core::winch::fairlead(&game.rover.spec);
+    let spec = &game.rover.spec;
+    let out = spec.layout.winch.turn.out();
+    let drum = at + rot * (mount + out * (ItemKind::Winch.build().0.z - 0.008) - Vec3::Y * 0.018);
+    let eye = tango_core::winch::fairlead(spec);
+    let roller = at + rot * eye;
+    // Where it goes over the edge of the lid, and over the rail there.
+    let (front, back) = spec.rack();
+    let railed = spec.rails && (front..back).contains(&(mount.z - spec.body_offset.z));
+    let lid = spec.body_offset.y + spec.body_half.y + if railed { RAIL_H + 0.008 } else { 0.012 };
+    let along = out.abs();
+    let edge = at + rot * ((mount * (Vec3::ONE - along) + eye * along - out * 0.03).with_y(lid));
     let hook = match game.winch.hook {
         Hook::Flying { pos, vel } => pos + vel * game.lead(),
         _ => hook,
@@ -76,14 +85,15 @@ fn show(play: Res<crate::Play>, mut pieces: Query<(&Piece, &mut Transform, &mut 
     // lies on the ground where the ground is in its way.
     let slack = (game.winch.out - span).max(0.0);
     let sag = (0.375 * span * slack).sqrt();
-    // The first piece is the run down the nose from the drum to the eye.
+    // The first two pieces are the run from the drum over the edge of the
+    // lid, and down to the eye.
     let point = |i: usize| {
-        if i == 0 {
-            return drum;
+        if i < 2 {
+            return if i == 0 { drum } else { edge };
         }
-        let t = (i - 1) as f32 / (PIECES - 1) as f32;
+        let t = (i - 2) as f32 / (PIECES - 2) as f32;
         let mut p = roller.lerp(hook, t) - Vec3::Y * sag * 4.0 * t * (1.0 - t);
-        if i > 1 && i < PIECES {
+        if i > 2 && i < PIECES {
             p.y = p.y.max(game.world.height(p.x, p.z) + 0.012);
         }
         p

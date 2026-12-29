@@ -266,7 +266,9 @@ fn the_winch_seats_clear_of_the_arm_and_can_be_lifted_by_its_outside_edge() {
     assert_eq!(drum.half, game.items[i].half);
     assert!(drum.centre.distance(game.items[i].pos) < 0.01);
     let offset = game.rover.rot.inverse() * (drum.centre - solids[1].centre);
-    assert!(offset.x.abs() > drum.half.x + solids[1].half.x);
+    assert!(offset.x.abs() > drum.half.x + solids[1].half.x || offset.z.abs() > drum.half.z + solids[1].half.z);
+    // Its cord passes the crane on the way to the nose.
+    assert!(offset.x.abs() > solids[1].half.x + 0.03);
     for _ in 0..600 {
         let edge = game.items[i].pos + game.rover.rot * Vec3::new(-0.055, 0.02, 0.0);
         if game.arm.at(&game.rover, edge, 0.02) {

@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The spanners off a charging post, used on what bolts to the rover: any
-//! fitting on it or lying near it goes on, comes off or changes ends by
-//! hand, the crane like the rest. Away from a post the claw can still seat
+//! fitting on it or lying near it goes on, comes off or moves about the lid
+//! by hand, the crane like the rest. Away from a post the claw can still seat
 //! a fitting on the lid (`game/kit.rs`).
 
 use super::{Event, Game};
@@ -44,11 +44,8 @@ impl Game {
         let layout = self.kit.layout;
         match Fitting::of(it.kind).filter(|_| self.kit.wears(it.tag)) {
             None => Spot::Ground,
-            Some(Fitting::Crane) => layout.crane.map_or(Spot::Ground, Spot::from),
-            Some(Fitting::Winch) => layout.winch.into(),
-            Some(Fitting::Blower) => layout.blower.into(),
             Some(Fitting::Axle) if layout.rear_steer => Spot::Steer,
-            Some(_) => Spot::On,
+            Some(f) => layout.mount(f).map_or(Spot::On, Spot::At),
         }
     }
 
@@ -61,7 +58,12 @@ impl Game {
         if !self.bench_parts().contains(&i) {
             return Err("THAT PART IS TOO FAR OFF");
         }
-        let Some(fitting) = Fitting::of(self.items[i].kind).filter(|f| f.spots().contains(&spot)) else {
+        let goes = |f: &Fitting| match spot {
+            Spot::Ground => true,
+            Spot::At(_) => f.movable(),
+            _ => !f.movable() && f.spots().contains(&spot),
+        };
+        let Some(fitting) = Fitting::of(self.items[i].kind).filter(goes) else {
             return Err("IT DOES NOT GO THERE");
         };
         let was = self.spot_of(i);
@@ -82,7 +84,7 @@ impl Game {
             return Err("THE HOOK IS OUT  wind it home first");
         }
         if fitting == Fitting::Axle {
-            // The tail hook moves with it, and so does a crane on the tail.
+            // The tail hook moves with it, and so may what is on its deck.
             if self.towing().is_some() {
                 return Err("THE SLED IS ON THE HOOK  let it go first");
             }
@@ -95,11 +97,21 @@ impl Game {
         if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }
+        if let Spot::At(m) = spot
+            && let Some(why) = fitting.clash(m, &self.rover.spec)
+        {
+            return Err(why);
+        }
         self.kit.seating = None;
+        let before = self.kit.clone();
         self.kit.layout = self.kit.layout.with(fitting, spot);
         if spot == Spot::Ground {
             let tag = self.items[i].tag;
             self.kit.fitted.retain(|t| t != tag);
+            if fitting == Fitting::Axle && !self.shuffle() {
+                self.kit = before;
+                return Err("NO ROOM FOR WHAT IS ON ITS DECK  take something off first");
+            }
             self.lay_beside(i);
             self.record(Event::Kit(KitEvent::Unfitted(i)));
         } else if was == Spot::Ground {

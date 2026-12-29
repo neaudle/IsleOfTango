@@ -107,23 +107,29 @@ fn it_seats_on_the_lid_and_the_claw_lifts_it_off_again() {
 }
 
 #[test]
-fn a_parcel_in_the_mount_keeps_the_blower_loose_until_unloaded() {
+fn it_seats_beside_a_parcel_but_not_on_one() {
     let mut game = island_game();
     run(&mut game, IDLE, 1.0);
     let fan = game.item_of(ItemKind::Blower).unwrap();
     let parcel = game.item_of(ItemKind::Parcel).unwrap();
-    for (i, z) in [(parcel, 0.15), (fan, -0.065)] {
-        let it = &mut game.items[i];
-        it.rot = game.rover.rot;
-        it.pos = game.rover.pos + it.rot * Vec3::new(0.0, game.rover.spec.body_half.y + it.half.y + 0.005, z);
-        it.wake();
-    }
-    run(&mut game, IDLE, 2.0);
-    assert!(game.aboard(parcel) && game.aboard(fan));
-    assert!(!game.rover.spec.blower);
-    game.items[parcel].send_home();
-    run(&mut game, IDLE, 1.0);
-    assert!(game.rover.spec.blower);
+    let start = game.save();
+    let mut set_down = |on_top: bool| {
+        game.load(&start).unwrap();
+        let lid = game.rover.spec.body_half.y + 0.005;
+        let over = if on_top { 2.0 * game.items[parcel].half.y } else { 0.0 };
+        for (i, up, z) in [(parcel, 0.0, 0.15), (fan, over, if on_top { 0.15 } else { -0.065 })] {
+            let it = &mut game.items[i];
+            it.rot = game.rover.rot;
+            it.pos = game.rover.pos + it.rot * Vec3::new(0.0, lid + up + it.half.y, z);
+            it.wake();
+        }
+        run(&mut game, IDLE, 2.0);
+        assert!(game.aboard(parcel));
+        (game.rover.spec.blower, game.kit.layout.blower)
+    };
+    // It is bolted down where it was put, facing the way it lay.
+    assert_eq!(set_down(false), (true, tango_core::kit::Mount { x: 0, z: -3, turn: Default::default() }));
+    assert!(!set_down(true).0, "it seated through the parcel under it");
 }
 
 #[test]

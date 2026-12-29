@@ -4,9 +4,10 @@
 
 //! A small drum winch with a grapnel on a cord, somebody's rescue gear.
 //!
-//! Fitted on the front of the lid (`kit.rs`), its cord runs down the nose
-//! to an eye at hub height, and it throws its hook ahead on a spring. The hook is a real thing on a real line: it flies, lands and
-//! lies where it fell until the line drags it. Dragged, it catches on
+//! It stands anywhere on the lid (`kit.rs`). Its cord runs over the side it
+//! faces and down to an eye at hub height, and it throws its hook out that
+//! way on a spring. The hook is a real thing on a real line: it flies, lands
+//! and lies where it fell until the line drags it. Dragged, it catches on
 //! whatever stands in its way, a rock, a post, a fence, and that holds
 //! anything the cooler can pull. In open ground it digs in, and how well
 //! depends on the ground: turf holds about a cooler's weight, loose gravel
@@ -37,7 +38,7 @@ pub const PULL: f32 = 340.0;
 /// How hard the spring throws the hook, m/s, and how steeply, rad.
 pub const THROW: f32 = 11.0;
 pub const LOFT: f32 = 0.62;
-/// The farthest either side of the nose the thrower can be swung, rad.
+/// The farthest either side of straight out the thrower can be swung, rad.
 pub const SWING: f32 = 1.2;
 /// What a hook caught round something solid holds, N.
 pub const FAST: f32 = 1500.0;
@@ -66,10 +67,14 @@ const EFFICIENCY: f32 = 0.55;
 const STALL_W: f32 = 90.0;
 
 /// Where the cord leaves the rover, in its own frame: down from the drum
-/// and out through an eye at hub height, on whichever end the winch stands.
+/// and out through an eye at hub height, in the middle of the side it faces.
 /// Hauled on from up on the lid, a cooler goes over its own wheels.
 pub fn fairlead(spec: &crate::rover::RoverSpec) -> Vec3 {
-    Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, spec.end(spec.layout.winch) + spec.layout.winch.sign() * 0.04)
+    let out = spec.layout.winch.turn.out();
+    let (middle, half) = spec.hull();
+    // On a flank the eye is between the wheels.
+    let along = if out.x == 0.0 { middle.z } else { 0.0 };
+    Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, along) + out * (half.dot(out.abs()) + 0.04)
 }
 
 /// What flukes dug into this ground hold, N, after `wet` (0..1) of rain.

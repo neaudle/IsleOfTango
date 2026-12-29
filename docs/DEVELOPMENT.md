@@ -14,6 +14,12 @@ The rover has four wheels, or six with the trailing axle on, so go by
 `wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
 take in the deck behind it, `body_half` is only the tub.
 
+The crane, winch and blower bolt over any hole in the lid, facing any side: a
+[`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
+what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
+an end. `Fitting::clash` says what is in the way. For another part that goes
+anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
+
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
 of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)
