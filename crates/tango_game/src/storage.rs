@@ -20,7 +20,23 @@ impl Drop for Reservation {
     }
 }
 
+// Join even on shutdown, before giving up the slot reservation.
+#[derive(Default)]
+struct Pending {
+    clock: f64,
+    worker: Option<std::thread::JoinHandle<Result<(), String>>>,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 pub struct Slot {
+    pending: Pending,
     reservation: Option<Reservation>,
     path: PathBuf,
     pub number: u32,
@@ -29,7 +45,7 @@ pub struct Slot {
 
 impl Slot {
     pub fn new(dir: PathBuf) -> Self {
-        Self { path: dir.join("save.json"), number: 1, protected: false, reservation: None }
+        Self { path: dir.join("save.json"), number: 1, protected: false, reservation: None, pending: Pending::default() }
     }
 
     pub fn player() -> Option<Self> {
@@ -157,14 +173,50 @@ impl Slot {
         Ok(true)
     }
 
-    pub fn save(&mut self, game: &Game) -> Result<(), String> {
+    fn writable(&self) -> Result<(), String> {
         if self.protected {
             return Err("Existing save protected. Retry Load or start a new game.".into());
         }
-        replace(&self.path, |file| file.write_all(game.save().as_bytes()))
-            .map_err(|e| e.to_string())?;
-        self.reservation = None;
+        if self.pending.worker.is_some() {
+            return Err("Save in progress".into());
+        }
+        Ok(())
+    }
+
+    fn write(&self, text: String) -> Result<(), String> {
+        replace(&self.path, |file| file.write_all(text.as_bytes())).map_err(|e| e.to_string())?;
         self.select().map_err(|e| e.to_string())
+    }
+
+    pub fn save(&mut self, game: &Game) -> Result<(), String> {
+        self.writable()?;
+        self.write(game.save())?;
+        self.reservation = None;
+        Ok(())
+    }
+
+    pub fn quicksave(&mut self, game: &Game) -> Result<(), String> {
+        self.writable()?;
+        let target = self.numbered(self.number);
+        let encode = game.deferred_save();
+        let worker = std::thread::Builder::new().name("quicksave".into())
+            .spawn(move || target.write(encode())).map_err(|e| e.to_string())?;
+        self.pending = Pending { clock: game.clock, worker: Some(worker) };
+        Ok(())
+    }
+
+    /// Poll while driving. Join before another operation can read or
+    /// replace this save, or change which game is selected.
+    pub fn finish(&mut self, wait: bool) -> Option<(f64, Result<(), String>)> {
+        if !wait && !self.pending.worker.as_ref()?.is_finished() {
+            return None;
+        }
+        let worker = self.pending.worker.take()?;
+        let result = worker.join().unwrap_or_else(|_| Err("Save worker stopped".into()));
+        if result.is_ok() {
+            self.reservation = None;
+        }
+        Some((self.pending.clock, result))
     }
 }
 
@@ -269,6 +321,7 @@ mod tests {
             assert!(slot.load(&mut game).is_err());
             assert_eq!(game.clock, clock + 60.0);
             assert!(slot.save(&game).is_err());
+            assert!(slot.quicksave(&game).is_err());
             assert_eq!(fs::read(&slot.path).unwrap(), bad);
         }
         fs::write(&slot.path, saved).unwrap();
@@ -364,6 +417,44 @@ mod tests {
         first.delete(1).unwrap();
         assert!(first.games().unwrap().is_empty());
         assert_eq!(first.another().unwrap().number, 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn leaving_during_quicksave_preserves_only_the_requested_moment() {
+        use crate::play::Exit;
+        use crate::{Page, Play};
+        let dir = scratch("quick-close");
+        let slot = Slot::new(dir.clone()).another().unwrap();
+        let mut play = Play::new(Game::new(42), Some(slot), false);
+        let before = play.game.save();
+        let clock = play.game.clock;
+        play.quicksave();
+        assert_eq!(play.saved, None);
+        play.game.clock += 1.0;
+        play.depart(Exit::Quit);
+        assert_eq!(play.saved, Some(clock));
+        assert!(matches!(play.page, Page::Leaving(Exit::Quit)));
+        assert_eq!(fs::read_to_string(dir.join("save.json")).unwrap(), before);
+        assert!(!dir.join("game-1").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_quicksave_keeps_the_game_unsaved_and_can_be_retried() {
+        use crate::Play;
+        let dir = scratch("quick-retry");
+        let path = dir.join("save.json");
+        fs::create_dir(&path).unwrap();
+        let mut play = Play::new(Game::new(42), Some(Slot::new(dir.clone())), false);
+        play.quicksave();
+        play.finish_save(true);
+        assert!(play.unsaved() && play.storage_error.is_some());
+        fs::remove_dir(&path).unwrap();
+        play.quicksave();
+        play.load();
+        assert!(!play.unsaved() && play.storage_error.is_none());
+        assert!(path.is_file());
         fs::remove_dir_all(dir).unwrap();
     }
 

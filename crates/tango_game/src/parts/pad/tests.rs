@@ -326,7 +326,16 @@ fn keep_an_earlier_drive_and_continue_in_a_new_slot() {
     push(&mut app, B);
     assert!(!play(&app).paused);
     for _ in 0..30 { hold(&mut app, &[KeyCode::KeyW]); }
+    let requested = play(&app).game.clock;
     tap(&mut app, &[KeyCode::F6]);
+    // Keep driving until the game acknowledges this particular snapshot.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while play(&app).saved != Some(requested) {
+        assert!(play(&app).storage_error.is_none());
+        assert!(std::time::Instant::now() < deadline, "quicksave never acknowledged");
+        hold(&mut app, &[KeyCode::KeyW]);
+    }
+    assert!(play(&app).unsaved(), "driving since the snapshot still counts");
     let quick = std::fs::read(&copy).unwrap();
     assert!(quick != before);
     for _ in 0..3 { shown(&mut app); }

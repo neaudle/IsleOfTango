@@ -284,10 +284,11 @@ impl Play {
         }
     }
 
-    // A synchronous save or load can block for many physics steps. Don't drive
+    // Snapshot capture or synchronous storage can cost several physics steps. Don't drive
     // through them unseen with the next frame's input. With pipelined rendering
     // the delay can enter the clock on either of the next two frames.
     pub fn start_frame(&mut self, dt: f32) {
+        self.finish_save(false);
         if self.storage_frames > 0 {
             self.storage_frames -= 1;
             self.frame_dt = dt.min(self.frame_dt.clamp(1.0 / 240.0, 1.0 / 30.0));
@@ -314,6 +315,7 @@ impl Play {
 
     /// The title screen, over the island as the current save has it.
     pub fn open_title(&mut self) {
+        self.finish_save(true);
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let (mut error, mut saved) = (None, None);
         let slot = self.slot.take().and_then(|old| {
@@ -348,6 +350,7 @@ impl Play {
 
     /// Leave the game that is up, asking first if that would lose anything.
     pub fn depart(&mut self, to: Exit) {
+        self.finish_save(true);
         if !self.unsaved() || (self.settings.autosave && !self.reverting(to) && self.save()) {
             return self.go(to);
         }
@@ -396,6 +399,7 @@ impl Play {
 
     /// Continue driving the same island, directing subsequent saves to a fresh slot.
     pub fn save_as_new(&mut self) {
+        self.finish_save(true);
         let Some(current) = &self.slot else { return };
         let next = match current.another() {
             Ok(next) => next,
@@ -414,6 +418,7 @@ impl Play {
     }
 
     pub fn list_games(&mut self) {
+        self.finish_save(true);
         let Some(slot) = &self.slot else { return };
         match slot.games() {
             Ok(games) => self.page = Page::Games(games),
@@ -422,6 +427,7 @@ impl Play {
     }
 
     pub fn delete_game(&mut self, number: u32) {
+        self.finish_save(true);
         let Some(slot) = &self.slot else { return };
         let behind = self.title && slot.number == number;
         if let Err(e) = slot.delete(number) {
@@ -459,15 +465,40 @@ impl Play {
     }
 
     pub fn save(&mut self) -> bool {
+        self.finish_save(true);
         let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
             return false;
         };
         self.storage_frames = 2;
-        match slot.save(&self.game) {
+        let result = slot.save(&self.game);
+        self.saved_at(self.game.clock, result)
+    }
+
+    pub fn quicksave(&mut self) {
+        self.finish_save(true);
+        let Some(slot) = &mut self.slot else {
+            self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
+            return;
+        };
+        self.storage_frames = 2;
+        if let Err(e) = slot.quicksave(&self.game) {
+            self.storage_error = Some(format!("COULD NOT SAVE: {e}"));
+        }
+    }
+
+    pub fn finish_save(&mut self, wait: bool) {
+        if let Some((clock, result)) = self.slot.as_mut().and_then(|slot| slot.finish(wait)) {
+            if wait { self.storage_frames = 2; }
+            self.saved_at(clock, result);
+        }
+    }
+
+    fn saved_at(&mut self, clock: f64, result: Result<(), String>) -> bool {
+        match result {
             Ok(()) => {
                 self.storage_error = None;
-                self.saved = Some(self.game.clock);
+                self.saved = Some(clock);
                 self.say("SAVED");
                 true
             }
@@ -479,6 +510,7 @@ impl Play {
     }
 
     pub fn load(&mut self) {
+        self.finish_save(true);
         let Some(slot) = &mut self.slot else { return };
         self.storage_frames = 2;
         match slot.load(&mut self.game) {

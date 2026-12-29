@@ -93,6 +93,13 @@ struct Save {
 
 impl Game {
     pub fn save(&self) -> String {
+        let encode = self.deferred_save();
+        encode()
+    }
+
+    /// Capture one simulation instant. The returned encoder owns its data,
+    /// so formatting a large island can run alongside the next frame.
+    pub fn deferred_save(&self) -> impl FnOnce() -> String + Send + use<> {
         let save = Save {
             version: VERSION,
             seed: self.world.seed,
@@ -106,7 +113,7 @@ impl Game {
             walls: self.save_walls(),
             sections: Sections::save(self),
         };
-        serde_json::to_string_pretty(&save).unwrap()
+        move || serde_json::to_string_pretty(&save).unwrap()
     }
 
     /// Returns to a saved moment. Fails, changing nothing, if the text is not

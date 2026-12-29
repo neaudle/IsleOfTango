@@ -95,6 +95,7 @@ fn pin(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 fn save(play: &mut Play) -> Reply {
+    play.finish_save(true);
     let slot = play.slot.as_mut().ok_or("No playtest save folder")?;
     slot.save(&play.game)?;
     if !slot.load(&mut play.game)? {

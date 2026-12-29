@@ -220,7 +220,7 @@ pub fn hands(
         }
     }
     if desk.tapped(KeyCode::F6) {
-        play.save();
+        play.quicksave();
     }
     if desk.tapped(KeyCode::F9) {
         play.load();
