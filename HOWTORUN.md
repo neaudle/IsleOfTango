@@ -374,13 +374,14 @@ changed.
 From look, press Q for a close view. Move the pointer over an item and wait for the
 green grab prompt. If the jaws are too narrow, hold Z or X to turn them
 across the short side. You can also turn a load above the rack before
-releasing it. Left-click to take it, move over the rack, ground or
+releasing it. Left-click to take it, move over the rack, sled, ground or
 jetty cradle, then right-click to let go. Clicking acts immediately, even
 mid-swing. Hold Alt and move the mouse to see around the rover. Press Q
 again for manual arm control and once more to look around. Outside
 pointer assist, 1 switches directly between manual arm and look.
 
-With a load in the claw, point at the part of the rack you want to use.
+With a load in the claw, point at a spot on the rack or sled deck.
+Try parking with the crane beside the sled so you can reach both ends.
 The outline shows where the load should land. Aim near the middle to
 centre it, or turn a parcel across the rack with Z / X and tuck it at
 one end to leave room for another. Amber warns that the load would sit
