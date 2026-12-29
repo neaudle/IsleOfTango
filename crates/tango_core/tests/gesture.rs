@@ -6,7 +6,7 @@
 //! driver makes them (jabs at the throttle, the wheel and the lamp switch)
 //! and answered by whoever was placed to see.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
 use tango_core::game::events::BotEvent::BotAnswered;
 use tango_core::game::events::PeopleEvent::{Answered, Met};
 use tango_core::game::{Event, Game};
@@ -15,12 +15,6 @@ use tango_core::glam::Vec2;
 use tango_core::island;
 use tango_core::people::{self, Answer};
 use tango_core::rover::Controls;
-use tango_core::world::World;
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
     let mut seen = Vec::new();

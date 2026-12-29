@@ -6,7 +6,7 @@
 //! right now and what really happened to them, and none of it is lost in
 //! a save.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Quat, Vec2, Vec3};
@@ -14,12 +14,7 @@ use tango_core::inspect::{self, Subject};
 use tango_core::island;
 use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
-use tango_core::world::{Look, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::Look;
 
 fn game_at(at: Vec2, heading: f32) -> Game {
     let mut game = Game::in_world(island(), at, heading);

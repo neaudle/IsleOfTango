@@ -9,13 +9,16 @@
 
 use crate::marks::{DUG, Marks};
 use crate::net::Net;
+use near::Lines;
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::cell::OnceCell;
 use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod cover;
+mod near;
 pub mod paving;
 pub mod plots;
 pub mod spring;
@@ -419,6 +422,8 @@ struct Core {
     burn: Option<BurnHit>,
     /// How much of it is stone a hot spring has laid down, 0..1.
     sinter: f32,
+    /// How much bare rock shows, once anybody has worked it out (`stone`).
+    stone: OnceCell<f32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -664,9 +669,9 @@ pub struct World {
     pub roads: Vec<Road>,
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
-    road_hash: Vec<Vec<(u16, u16)>>,
+    road_hash: Arc<Lines>,
     pub burns: Vec<Burn>,
-    burn_hash: Vec<Vec<(u16, u16)>>,
+    burn_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
     obstacle_hash: Vec<Vec<u32>>,
@@ -731,11 +736,18 @@ impl World {
 
     pub fn build(seed: u32, layout: Layout) -> World {
         let mut base = vec![0.0f32; GW * GD];
-        for iz in 0..GD {
-            for ix in 0..GW {
-                base[iz * GW + ix] = raw_height(&layout, seed, ix as f32 * CELL, iz as f32 * CELL);
+        // Each row stands by itself, so they are shared out.
+        let hands = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+        std::thread::scope(|all| {
+            for (part, rows) in base.chunks_mut(GD.div_ceil(hands) * GW).enumerate() {
+                let (layout, first) = (&layout, part * GD.div_ceil(hands));
+                all.spawn(move || {
+                    for (k, h) in rows.iter_mut().enumerate() {
+                        *h = raw_height(layout, seed, (k % GW) as f32 * CELL, (first + k / GW) as f32 * CELL);
+                    }
+                });
             }
-        }
+        });
         // Level a pad under each settlement so buildings have somewhere to stand.
         for &(c, r) in &layout.pads {
             let centre_h = sample_grid(&base, c.x, c.y).max(2.5);
@@ -792,9 +804,9 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
-            road_hash: vec![Vec::new(); HW * HD],
+            road_hash: Arc::default(),
             burns: Vec::new(),
-            burn_hash: vec![Vec::new(); HW * HD],
+            burn_hash: Arc::default(),
             places: layout.places,
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
@@ -885,9 +897,9 @@ impl World {
             cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
-            road_hash: vec![Vec::new(); HW * HD],
+            road_hash: Arc::default(),
             burns: Vec::new(),
-            burn_hash: vec![Vec::new(); HW * HD],
+            burn_hash: Arc::default(),
             places: Vec::new(),
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
@@ -905,9 +917,19 @@ impl World {
         }
     }
 
-    /// The same island with nobody's marks on it, and a sea of its own.
-    pub fn trackless(&self) -> World {
-        World { marks: Arc::default(), tide: Arc::default(), spring: self.spring.as_ref().map(|s| Arc::new(s.apart())), ..self.clone() }
+    /// The same land as an island apart: nobody's marks on it, and a sea, a
+    /// ferry and burns of its own. Nothing that happens on one is seen from
+    /// the other, so any number of games can share the making of it.
+    pub fn apart(&self) -> World {
+        World {
+            marks: Arc::default(),
+            tide: Arc::default(),
+            skiff_away: Arc::default(),
+            deck: self.deck.as_ref().map(|d| Arc::new(Deck::new(d.west, d.east, d.height))),
+            burns: self.burns.iter().map(|b| Burn { spate: Arc::default(), ..b.clone() }).collect(),
+            spring: self.spring.as_ref().map(|s| Arc::new(s.apart())),
+            ..self.clone()
+        }
     }
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
@@ -1007,16 +1029,7 @@ impl World {
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         let road = self.roads.len() as u16;
-        let reach = plan.half_width + BANK;
-        for (i, w) in pts.windows(2).enumerate() {
-            let (x0, x1) = (w[0].x.min(w[1].x) - reach, w[0].x.max(w[1].x) + reach);
-            let (z0, z1) = (w[0].z.min(w[1].z) - reach, w[0].z.max(w[1].z) + reach);
-            for cz in (z0 / HASH_CELL) as usize..=((z1 / HASH_CELL) as usize).min(HD - 1) {
-                for cx in (x0 / HASH_CELL) as usize..=((x1 / HASH_CELL) as usize).min(HW - 1) {
-                    self.road_hash[cz * HW + cx].push((road, i as u16));
-                }
-            }
-        }
+        Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK);
         self.net = OnceLock::new();
         self.roads.push(Road {
             name: plan.name,
@@ -1072,9 +1085,8 @@ impl World {
         if !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
             return;
         }
-        let cell = &self.road_hash[(z / HASH_CELL) as usize * HW + (x / HASH_CELL) as usize];
         let p = Vec2::new(x, z);
-        for &(r, s) in cell {
+        for &(r, s) in self.road_hash.at(p) {
             let road = &self.roads[r as usize];
             let (a, b) = (road.pts[s as usize], road.pts[s as usize + 1]);
             let (a2, b2) = (Vec2::new(a.x, a.z), Vec2::new(b.x, b.z));
@@ -1187,7 +1199,7 @@ impl World {
         if let Some(spring) = &self.spring {
             (h, sinter) = spring.dug(Vec2::new(x, z), h);
         }
-        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn, sinter }
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn, sinter, stone: OnceCell::new() }
     }
 
     /// Where the water stands at one point down a burn's bed, and how far
@@ -1208,10 +1220,9 @@ impl World {
         if self.burns.is_empty() || !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
             return None;
         }
-        let cell = &self.burn_hash[(z / HASH_CELL) as usize * HW + (x / HASH_CELL) as usize];
         let p = Vec2::new(x, z);
         let mut best: Option<BurnHit> = None;
-        for &(b, s) in cell {
+        for &(b, s) in self.burn_hash.at(p) {
             let burn = &self.burns[b as usize];
             let (a3, b3) = (burn.pts[s as usize], burn.pts[s as usize + 1]);
             let (a2, b2) = (a3.xz(), b3.xz());
@@ -1289,15 +1300,7 @@ impl World {
         }
         let pts: Vec<Vec3> = flat.iter().zip(&bed).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         let burn = self.burns.len() as u16;
-        for (i, w) in pts.windows(2).enumerate() {
-            let (x0, x1) = ((w[0].x.min(w[1].x) - BURN_REACH).max(0.0), w[0].x.max(w[1].x) + BURN_REACH);
-            let (z0, z1) = ((w[0].z.min(w[1].z) - BURN_REACH).max(0.0), w[0].z.max(w[1].z) + BURN_REACH);
-            for cz in (z0 / HASH_CELL) as usize..=((z1 / HASH_CELL) as usize).min(HD - 1) {
-                for cx in (x0 / HASH_CELL) as usize..=((x1 / HASH_CELL) as usize).min(HW - 1) {
-                    self.burn_hash[cz * HW + cx].push((burn, i as u16));
-                }
-            }
-        }
+        Arc::make_mut(&mut self.burn_hash).lay(burn, &pts, BURN_REACH);
         self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: Arc::default() });
     }
 
@@ -1372,7 +1375,7 @@ impl World {
             return Surface::Snow;
         }
         // Road shoulders are drained; the bogs start beyond them.
-        if blend == 0.0 && slope < 0.14 && h > 2.4 && h < 185.0 && !self.settled(Vec2::new(x, z)) && self.habitat_of(x, z, h, slope).bog > 0.5 {
+        if blend == 0.0 && slope < 0.14 && h > 2.4 && h < 185.0 && !self.settled(Vec2::new(x, z)) && self.bog_of(x, z, h, slope) > 0.5 {
             return Surface::Mud;
         }
         if on_road && let Some(trodden) = self.path_here(x, z) {
@@ -1385,6 +1388,10 @@ impl World {
     /// ribs and slabs where a hillside is too steep or too high for the
     /// soil to stay on.
     fn stone(&self, x: f32, z: f32, core: &Core) -> f32 {
+        *core.stone.get_or_init(|| self.stone_of(x, z, core))
+    }
+
+    fn stone_of(&self, x: f32, z: f32, core: &Core) -> f32 {
         let slope = self.slope_at(x, z);
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
         let cliff = smoothstep(-0.05, 0.05, slope - 0.78 - n * 0.14);
@@ -1529,6 +1536,20 @@ impl World {
             (water, flow) = (Some(top), runs);
         }
         Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn, stone, tread }
+    }
+
+    /// What a wheel feels for on its way down: where the ground is firm, what
+    /// it is and how worn. The same as `ground` says, for less work.
+    pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
+        let p = Vec2::new(x, z);
+        if self.bench.is_none() && self.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.raised(x, z).is_none() && self.doorstep(x, z).is_none() {
+            let core = self.core(x, z);
+            let surface = self.classify(x, z, &core, true);
+            let (_, dug, worn) = self.pressed(x, z, || surface);
+            return (core.h + self.detail(x, z, &core) - dug - surface.sink(), surface, worn);
+        }
+        let g = self.ground(x, z);
+        (g.hard, g.surface, g.worn)
     }
 
     pub fn height(&self, x: f32, z: f32) -> f32 {

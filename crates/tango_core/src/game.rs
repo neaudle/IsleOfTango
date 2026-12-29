@@ -147,10 +147,10 @@ macro_rules! sections {
                 Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
             }
 
-            /// A game on this island. The ground it marks is its own, so two
-            /// games on one island do not drive in each other's ruts.
+            /// A game on this island. What moves on it is its own, so two games
+            /// on one island do not drive in each other's ruts.
             pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
-                let world = Arc::new(world.trackless());
+                let world = Arc::new(world.apart());
                 let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;

@@ -4,7 +4,6 @@
 
 //! Regular work: loads that are packed, carried, used up and packed again.
 
-use std::sync::{Arc, OnceLock};
 use tango_core::board::{self, Job, Pinned};
 use tango_core::cargo::rack_centre;
 use tango_core::game::events::{PeopleEvent, RunsEvent};
@@ -14,7 +13,7 @@ use tango_core::island::{self, FEED_RUN, FISH_RUN, FUEL_RUN, WOOL_RUN};
 use tango_core::people::Stage;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-use tango_core::world::{Look, World};
+use tango_core::world::Look;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 
@@ -24,8 +23,7 @@ fn card_up(game: &Game, east: bool, k: usize) -> bool {
 }
 
 fn game() -> Game {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    let mut game = Game::in_world(WORLD.get_or_init(|| Arc::new(World::new(42))).clone(), island::START, island::START_HEADING);
+    let mut game = Game::in_world(crate::shared_island(), island::START, island::START_HEADING);
     game.force_sky(Some(Sky::FAIR));
     game
 }

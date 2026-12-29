@@ -22,7 +22,7 @@ fn rain(wind: f32) -> Sky {
 }
 
 fn day(hour: f64, sky: Sky) -> Game {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.bot = None;
     game.force_sky(Some(sky));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
@@ -243,7 +243,7 @@ fn they_are_left_outside_the_pub() {
 fn a_save_knows_whose_is_where() {
     let (mut game, p, c) = out_with_one(rain(7.0));
     let same = |game: &Game| {
-        let mut back = Game::new(42);
+        let mut back = crate::new_game();
         back.load(&game.save()).unwrap();
         back.bot = None;
         back.force_sky(Some(rain(7.0)));

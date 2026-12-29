@@ -5,7 +5,6 @@
 //! Neighbours taking the ferry: down to the slip, over on the deck, a visit
 //! and home again. The deck belongs to its world, so each test has its own.
 
-use std::sync::Arc;
 use tango_core::ferry;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
@@ -13,13 +12,12 @@ use tango_core::island;
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-use tango_core::world::World;
 
 const DT: f32 = 1.0 / 20.0;
 
 /// An island at this hour of day 5, dry, with everybody where they would be.
 fn at(hour: f64) -> Game {
-    let mut game = Game::in_world(Arc::new(World::new(42)), island::START, 0.0);
+    let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.bot = None;
     game.force_sky(Some(Sky::FAIR));

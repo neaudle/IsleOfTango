@@ -3,6 +3,11 @@ name="tango_core"
 version="0.1.0"
 edition="2024"
 license="MPL-2.0"
+autotests=false
+
+# One program for all of them, see the top of tests/all.rs.
+[[test]]
+name="all"
 
 [dependencies]
 glam={version="0.30",features=["serde"]}

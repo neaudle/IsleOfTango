@@ -22,6 +22,7 @@ cargo run -p tango_core --example burns
 cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
+cargo run -p tango_core --example cost
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
@@ -30,7 +31,9 @@ a resident's day, crowd timing at an island hour, a forecast in days,
 high and low water with the hours Holm Strand lies bare, streams and fords, a guided walk by sight index, a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
-counts the activities that came up, so check that yours is among them.
+counts the activities that came up, so check that yours is among them. `cost`
+times making the island, asking about the ground and a minute of play in
+several places. Run it before and after adding anything to the simulation.
 
 ## Captures
 

@@ -5,9 +5,10 @@
 //! What the rover's body shows of where it has been: dirt off the road,
 //! scrapes off walls, and what people fix to it in thanks.
 
+use crate::shared_island as island;
 use tango_core::game::events::MotionEvent::{Knock, Scuffed};
 use tango_core::game::events::PeopleEvent::{Finished, Gifted, Handed};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -19,11 +20,6 @@ use tango_core::rover::Controls;
 use tango_core::wear::Keepsake;
 use tango_core::weather::Sky;
 use tango_core::world::{Look, Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn game_at(at: Vec2, heading: f32) -> Game {
     let mut game = Game::in_world(island(), at, heading);

@@ -6,18 +6,14 @@
 //! the player has. Bench worlds isolate one surface and slope; the island
 //! tests make real journeys.
 
+use crate::shared_island as island;
 use tango_core::game::events::ExplorationEvent::Found;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tango_core::game::{Driver, Event, Game};
 use tango_core::glam::Vec2;
 use tango_core::island;
 use tango_core::rover::{Controls, RoverSpec};
 use tango_core::world::{Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> Game {
     // Heading 0 faces north: a negative `grade_z` rises ahead of the nose.

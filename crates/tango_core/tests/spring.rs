@@ -5,20 +5,14 @@
 //! Kettle Spring: a rover gets the slab out of the runnel, the water comes
 //! down, the pool warms and people get into it; and all of that backwards.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as world;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::ledger::Deed;
 use tango_core::people::{self, heading_to};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-use tango_core::world::World;
 use tango_core::{island, spring};
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 /// A game on a dry day with the rover below the gap, looking up through it.
 fn below_the_gap() -> Game {

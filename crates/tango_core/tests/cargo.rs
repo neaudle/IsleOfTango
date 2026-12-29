@@ -4,20 +4,16 @@
 
 //! Loose cargo and the arm, worked through the controls a player has.
 
+use crate::shared_island as island;
 use tango_core::game::events::CargoEvent::{FishedOut, Released, Took};
 use tango_core::game::events::ServiceEvent::JettyPower;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Driver, Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> Game {
     Game::in_world(Arc::new(World::bench(surface, grade_x, grade_z)), Vec2::new(1000.0, 1000.0), 0.0)

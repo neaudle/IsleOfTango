@@ -6,21 +6,13 @@
 //! across the roads at fords. What a ford does to a rover is not written
 //! down anywhere; it is measured here on the physics the player drives.
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use crate::shared_island as island;
+use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::setup::Setup;
 use tango_core::weather::{Sky, Weather};
 use tango_core::world::{BURN_LOW, BURN_RISE, Surface, World};
-
-/// The burns' water level belongs to the world, so tests that set the
-/// weather over it take turns.
-fn island() -> (Arc<World>, MutexGuard<'static, ()>) {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    static TURN: Mutex<()> = Mutex::new(());
-    let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    (WORLD.get_or_init(|| Arc::new(World::new(42))).clone(), turn)
-}
 
 const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0 };
 const TALL: Setup = Setup { ride: 2, ..STOCK };
@@ -62,7 +54,7 @@ fn cross_from(world: &Arc<World>, name: &str, setup: Setup, sky: Sky, back: bool
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);
         carried = carried.max((game.rover.pos.xz() - at).dot(side));
-        let g = world.ground(game.rover.pos.x, game.rover.pos.z);
+        let g = game.world.ground(game.rover.pos.x, game.rover.pos.z);
         if let Some(w) = g.water {
             deepest = deepest.max(w - g.height);
             fastest = fastest.max(g.flow.length());
@@ -88,7 +80,7 @@ fn cross_from(world: &Arc<World>, name: &str, setup: Setup, sky: Sky, back: bool
 
 #[test]
 fn every_burn_falls_all_the_way_to_the_sea_and_keeps_to_its_bed() {
-    let (world, _turn) = island();
+    let world = island().apart();
     assert_eq!(world.burns.len(), 3);
     for burn in &world.burns {
         burn.set_spate(1.0);
@@ -179,7 +171,7 @@ fn a_burn_comes_up_with_the_rain_and_takes_hours_to_run_off() {
 
 #[test]
 fn a_cooler_left_standing_in_a_spate_goes_with_it_and_one_in_low_water_stays() {
-    let (world, _turn) = island();
+    let world = island();
     let (_, at, along, down) = ford(&world, "Kelp Burn");
     let parked = |sky: Sky| {
         let mut game = Game::in_world(world.clone(), at, along.x.atan2(-along.y));
@@ -198,7 +190,7 @@ fn a_cooler_left_standing_in_a_spate_goes_with_it_and_one_in_low_water_stays() {
 
 #[test]
 fn a_dry_spell_ford_is_a_splash_for_the_stock_cooler() {
-    let (world, _turn) = island();
+    let world = island();
     for name in ["Kelp Burn", "Fold Water"] {
         for back in [false, true] {
             let (over, carried) = cross_from(&world, name, STOCK, Sky::FAIR, back);
@@ -209,7 +201,7 @@ fn a_dry_spell_ford_is_a_splash_for_the_stock_cooler() {
 
 #[test]
 fn a_spate_carries_a_stock_cooler_off_the_ford_and_a_tall_one_gets_through_the_lesser_water() {
-    let (world, _turn) = island();
+    let world = island();
     // The big one, full: it takes anybody's cooler off the road and down
     // towards the bay, whichever way it was going.
     for (setup, back) in [(STOCK, false), (STOCK, true), (TALL, true)] {

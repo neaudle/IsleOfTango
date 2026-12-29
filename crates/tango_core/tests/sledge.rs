@@ -47,7 +47,7 @@ fn hitch(game: &mut Game) -> usize {
 pub fn road(surface: Surface) -> (Game, usize) {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, 0.0)), START, 0.0);
     let sled = hitch(&mut game);
-    let mut p = island::people(&World::new(42)).0.into_iter().find(|p| p.name == "Yrsa").unwrap();
+    let mut p = island::people(&crate::shared_island()).0.into_iter().find(|p| p.name == "Yrsa").unwrap();
     let at = START + Vec2::new(5.0, -3.0);
     p.door = at + Vec2::new(60.0, 0.0);
     p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at, face: 0.0, act: Act::Stand }], dwell: 600.0 })];
@@ -168,7 +168,7 @@ fn a_loaded_sled_is_left_alone() {
 /// On the island, through its own roads: she says where, and gets there.
 #[test]
 fn on_saltgrass_she_points_the_way_and_is_taken_there() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.bot = None;
     let yrsa = island::YRSA;
     let depot = game.items.iter().position(|it| it.tag == "depot-sled").unwrap();

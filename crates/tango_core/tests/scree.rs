@@ -5,7 +5,8 @@
 //! Stones on the hill roads: where they sit, when they come down and what
 //! a cooler makes of meeting one.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
+use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::events::ScreeEvent;
 use tango_core::game::{Event, Game};
@@ -16,11 +17,6 @@ use tango_core::rover::Controls;
 use tango_core::scree;
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
     let mut seen = Vec::new();
@@ -52,7 +48,7 @@ fn stones_sit_on_steep_banks_over_unsealed_roads_and_some_are_already_down() {
     let down = lies.iter().filter(|l| l.down).count();
     assert!(down >= 4 && down * 2 < lies.len(), "a few lie in the road on the first day, most are still up: {down}");
     // Every one is a thing in the game with a name of its own.
-    let game = Game::new(42);
+    let game = crate::new_game();
     for lie in &lies {
         let i = island::tagged(&game.items, lie.tag).expect("a stone for every lie");
         let at = if lie.down { lie.fall } else { lie.perch };
@@ -63,7 +59,7 @@ fn stones_sit_on_steep_banks_over_unsealed_roads_and_some_are_already_down() {
 
 #[test]
 fn a_dry_day_moves_nothing_and_a_downpour_brings_stones_down_out_of_sight() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     let all = stones(&game);
     let perched = |game: &Game| all.iter().filter(|&&i| game.perched(i)).count();
     let before = perched(&game);
@@ -90,7 +86,7 @@ fn a_dry_day_moves_nothing_and_a_downpour_brings_stones_down_out_of_sight() {
 
 #[test]
 fn a_stone_beside_the_rover_stays_on_its_bank_whatever_the_weather() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     let lies = scree::lies(&game.world);
     let lie = lies.iter().find(|l| !l.down).unwrap();
     let i = island::tagged(&game.items, lie.tag).unwrap();
@@ -102,7 +98,7 @@ fn a_stone_beside_the_rover_stays_on_its_bank_whatever_the_weather() {
 
 #[test]
 fn getting_a_stone_off_the_road_is_written_on_its_card() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.force_sky(Some(Sky::FAIR));
     let lies = scree::lies(&game.world);
     let lie = lies.iter().find(|l| l.down && l.kind == ItemKind::Rock).unwrap();

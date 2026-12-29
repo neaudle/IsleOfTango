@@ -11,7 +11,6 @@
 use tango_core::game::events::ExplorationEvent::Found;
 use tango_core::game::events::PeopleEvent::{Finished, Handed};
 use std::f32::consts::FRAC_PI_2;
-use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
 use tango_core::game::{Event, Game};
@@ -21,10 +20,10 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, HALLA, SORREL};
 use tango_core::people::Doing;
 use tango_core::rover::Controls;
-use tango_core::world::{Surface, World};
+use tango_core::world::Surface;
 
 fn game() -> Game {
-    let mut game = Game::in_world(Arc::new(World::new(42)), island::START, 0.0);
+    let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
     game.bot = None;
     game
 }

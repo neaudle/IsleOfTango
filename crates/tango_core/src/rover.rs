@@ -859,9 +859,9 @@ impl Rover {
             // Find where the strut's line meets firm ground.
             let gap = |t: f32| {
                 let p = top - up * t;
-                let ground = world.ground(p.x, p.z);
-                let (lift, _, _) = self.tyres.contact(ground.surface, air.wet, ground.worn);
-                (p.y - ground.hard - lift, p)
+                let (firm, surface, worn) = world.footing(p.x, p.z);
+                let (lift, _, _) = self.tyres.contact(surface, air.wet, worn);
+                (p.y - firm - lift, p)
             };
             let (g0, _) = gap(0.0);
             let (g1, _) = gap(reach);

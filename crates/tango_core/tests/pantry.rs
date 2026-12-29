@@ -5,7 +5,6 @@
 //! Somebody comes down for a slice of somebody else's pie in the night, a
 //! rover sees them at it, and in the morning it gets asked.
 
-use std::sync::{Arc, OnceLock};
 use tango_core::game::events::PantryEvent::{Caught, Kept, Settled, Told};
 use tango_core::game::{DAY, Event, Game};
 use tango_core::gesture::Gesture;
@@ -14,11 +13,10 @@ use tango_core::island;
 use tango_core::people::pantry::{self, Kind, Raid, Secret};
 use tango_core::people::{self, Act, Doing};
 use tango_core::rover::Controls;
-use tango_core::world::{Look, World};
+use tango_core::world::Look;
 
 fn island() -> Game {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    let world = WORLD.get_or_init(|| Arc::new(World::new(42))).clone();
+    let world = crate::shared_island();
     let mut game = Game::in_world(world, island::START, 0.0);
     game.bot = None;
     game.force_sky(Some(tango_core::weather::Sky::FAIR));

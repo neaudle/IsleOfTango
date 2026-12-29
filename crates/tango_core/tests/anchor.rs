@@ -4,16 +4,12 @@
 
 //! The claw set into the island: hauling, pushing off, and what gives.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
+use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::rover::Controls;
 use tango_core::world::{Look, Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 /// A bench of one surface. `grade` is the climb ahead of the nose.
 fn bench(surface: Surface, grade: f32) -> Game {

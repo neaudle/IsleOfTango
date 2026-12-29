@@ -6,21 +6,16 @@
 //! happens when a parcel reaches the person waiting for it, and what
 //! happens when the rover gets in their way or ends up on its side.
 
+use crate::shared_island as island;
 use tango_core::game::events::CargoEvent::PickedUp;
 use tango_core::game::events::PeopleEvent::{Answered, Bumped, Finished, Handed, Met, Righted};
-use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{self, Act, Doing, Stage};
 use tango_core::rover::Controls;
-use tango_core::world::{Look, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::Look;
 
 /// The island without the depot's own cooler on its round, so that nobody
 /// here is called away to load it: that round has its own tests.
@@ -65,7 +60,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     // and outside every wall.
     // A world of its own: the ferry's deck is part of the ground, and the
     // other tests here sail it about at hours of their own.
-    let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2500.0), 0.0);
+    let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.bot = None;
     game.clock = 4.5 * 3600.0;
     // The ferry lies at the west slip all through this day: nothing here sails it.

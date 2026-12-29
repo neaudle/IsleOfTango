@@ -130,7 +130,7 @@ fn a_single_pass_is_gone_in_days_and_a_worn_path_stays_for_weeks() {
 
 #[test]
 fn tracks_are_there_after_a_save_and_say_who_made_them() {
-    let world = Arc::new(World::new(42));
+    let world = crate::shared_island();
     // On the turf beside the depot yard.
     let at = (0..400)
         .map(|k| island::START + Vec2::from_angle(k as f32 * 2.4) * (10.0 + k as f32 * 0.2))
@@ -144,7 +144,7 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
     assert!(world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
     let saved = game.save();
 
-    let mut later = Game::in_world(Arc::new(World::new(42)), island::START, 0.0);
+    let mut later = Game::in_world(crate::shared_island(), island::START, 0.0);
     assert!(later.world.marks.near(track, 0.1).is_none());
     later.load(&saved).unwrap();
     assert!((later.world.marks.at(track.x, track.y) - world.marks.at(track.x, track.y)).abs() < 0.04);
@@ -175,7 +175,7 @@ fn looking_at_a_track_says_who_went_which_way() {
 
 #[test]
 fn an_ordinary_day_on_the_island_writes_itself_on_the_ground() {
-    let mut game = Game::in_world(Arc::new(World::new(42)), island::START, island::START_HEADING);
+    let mut game = Game::in_world(crate::shared_island(), island::START, island::START_HEADING);
     // Two island hours: people about, the flock grazing.
     for _ in 0..240 * 30 {
         game.tick(&Controls::default(), 1.0 / 30.0);

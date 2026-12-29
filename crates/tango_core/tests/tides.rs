@@ -6,7 +6,7 @@
 //! some of the day: over the sands in the dry, oil for the light, and
 //! what becomes of anybody who stays out there too long.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as world;
 use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
@@ -17,11 +17,6 @@ use tango_core::weather::Sky;
 use tango_core::world::{Look, STRAND, STRAND_CROWN, World};
 
 const LOW: f64 = 3.0 * DAY + (15.0 * 60.0 + 20.0) * 60.0;
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn game_at(clock: f64) -> Game {
     let mut game = Game::in_world(world(), island::START, island::START_HEADING);
@@ -60,7 +55,7 @@ fn drive(game: &mut Game, way: &[Vec2], seconds: f32) -> bool {
 
 #[test]
 fn the_road_to_the_holm_is_bare_at_low_water_and_gone_at_high() {
-    let world = world().trackless();
+    let world = world().apart();
     let way = strand(&world);
     let under = |level: f32| {
         world.set_tide(level);

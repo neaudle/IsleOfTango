@@ -11,7 +11,8 @@
 //! Landings and steps are floor like the ferry's deck is, for feet and for
 //! wheels; `Look::Porch` boxes under them are what a wheel meets from the side.
 
-use super::{HASH_CELL, HD, HW, Look, Obstacle, Surface, World};
+use super::near::Near;
+use super::{Look, Obstacle, Surface, World};
 use crate::noise::smoothstep;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -191,56 +192,15 @@ impl Plot {
     }
 }
 
-/// Lists of what is near a spot. Most of the world has none, and says so
-/// after one look; the rest is kept in 8 m squares.
-#[derive(Clone, Default)]
-struct Near {
-    block: Vec<u16>,
-    blocks: Vec<[Vec<u16>; 16]>,
-}
-
-impl Near {
-    const FINE: f32 = HASH_CELL / 4.0;
-
-    fn add(&mut self, lo: Vec2, hi: Vec2, id: u16) {
-        self.block.resize(HW * HD, 0);
-        let (a, b) = ((lo / Self::FINE).floor().max(Vec2::ZERO), (hi / Self::FINE).floor());
-        for z in a.y as usize..=(b.y as usize).min(HD * 4 - 1) {
-            for x in a.x as usize..=(b.x as usize).min(HW * 4 - 1) {
-                let of = &mut self.block[z / 4 * HW + x / 4];
-                if *of == 0 {
-                    self.blocks.push(Default::default());
-                    *of = self.blocks.len() as u16;
-                }
-                self.blocks[*of as usize - 1][z % 4 * 4 + x % 4].push(id);
-            }
-        }
-    }
-
-    fn at(&self, p: Vec2) -> &[u16] {
-        if p.x < 0.0 || p.y < 0.0 {
-            return &[];
-        }
-        let (x, z) = ((p.x / Self::FINE) as usize, (p.y / Self::FINE) as usize);
-        if x >= HW * 4 || z >= HD * 4 {
-            return &[];
-        }
-        match self.block.get(z / 4 * HW + x / 4) {
-            None | Some(0) => &[],
-            Some(&k) => &self.blocks[k as usize - 1][z % 4 * 4 + x % 4],
-        }
-    }
-}
-
 /// Every house's ground, and the paths between them and the roads.
 #[derive(Clone, Default)]
 pub struct Plots {
     pub all: Vec<Plot>,
-    near: Near,
+    near: Near<u16, 4>,
     /// Each a line of points from a house's steps to where it comes out.
     pub paths: Vec<Vec<Vec2>>,
     legs: Vec<(Vec2, Vec2)>,
-    trodden: Near,
+    trodden: Near<u16, 4>,
 }
 
 impl Plots {
