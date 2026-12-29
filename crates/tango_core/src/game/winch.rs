@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The line winch on the lid and the hook on the end of its cord (`winch.rs`).
+//! The rover's line winch and the hook on the end of its cord (`winch.rs`).
 
 use super::{Event, Game};
 use crate::game::events::WinchEvent;
@@ -21,10 +21,15 @@ impl Game {
         Some(r.pos + r.rot * crate::winch::fairlead(&r.spec))
     }
 
+    /// A wagon is on the tail hook, right where the winch would throw.
+    pub fn winch_blocked(&self) -> bool {
+        self.winch.stowed() && self.towing().is_some() && self.kit.has(Fitting::Winch) && self.kit.layout.winch.turn == Turn::Tail
+    }
+
     /// Throw the hook: straight out of the side the winch faces, or towards
     /// a level direction `aim` as far round as the thrower swings.
     pub fn cast_winch(&mut self, aim: Option<Vec2>) -> bool {
-        let Some(from) = self.fairlead() else { return false };
+        let Some(from) = self.fairlead().filter(|_| !self.winch_blocked()) else { return false };
         let faces = self.kit.layout.winch.turn;
         let out = (self.rover.rot * faces.out()).xz().normalize_or(Vec2::NEG_Y);
         // Off any side but the nose, with the driver looking the other way,
@@ -67,7 +72,7 @@ impl Game {
 
     pub(super) fn pull_winch(&mut self) {
         let Some(fairlead) = self.fairlead() else {
-            // Lifted off the lid, the winch takes its line with it.
+            // Taken off the rover, the winch takes its line with it.
             if !self.winch.stowed() {
                 self.winch.stow();
             }

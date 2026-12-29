@@ -756,7 +756,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Winch {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg on the lid with {:.0} m of cord, which runs out over the side it faces. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
+                            card.about.push(format!("It is {:.1} kg with {:.0} m of cord, which runs out the way it faces from a bumper or the lid. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, and a steady pull beds it deeper. It holds less in gravel, little in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
                             card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Pack {
                             card.now.push(if game.kit.has(fitting) { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });

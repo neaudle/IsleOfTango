@@ -11,7 +11,7 @@ use tango_core::game::events::WinchEvent;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::kit::Fitting;
+use tango_core::kit::{End, Fitting, Mount};
 use tango_core::rover::Controls;
 use tango_core::winch::{self, Hook, Lever};
 use tango_core::world::{Look, Surface, World};
@@ -260,12 +260,106 @@ fn tension_the_line_before_releasing_the_brake() {
         let grip = winch::hold(surface, game.sky.wet);
         assert!(!saw(&game, WinchEvent::Tore), "{surface:?}");
         assert_eq!(game.winch.set(), Some(false));
-        assert!(game.winch.tension > grip * 0.7 && game.winch.tension <= grip);
+        // Held taut all that time, the hook has bedded in deeper.
+        let Hook::Set { hold, .. } = game.winch.hook else { unreachable!() };
+        assert!(hold > grip * 1.2 && hold < grip * 1.51, "{surface:?}: {hold} N from {grip}");
+        assert!(game.winch.tension > hold * 0.7 && game.winch.tension <= hold);
         let start = game.rover.pos;
         run(&mut game, IDLE, 6.0);
         assert!(start.z - game.rover.pos.z > 0.15, "{surface:?}: {} m", start.z - game.rover.pos.z);
         assert!(!saw(&game, WinchEvent::Tore));
     }
+}
+
+fn on(game: &mut Game, end: End) {
+    game.kit.layout.winch = Mount::bumper(end);
+    run(game, BRAKED, 0.2);
+}
+
+#[test]
+fn on_the_back_bumper_it_hauls_the_rover_up_a_bank_tail_first() {
+    // Nose down the bank, so the hook goes out behind and uphill.
+    let mut game = slope(Surface::Grass, -0.5);
+    on(&mut game, End::Tail);
+    let start = game.rover.pos;
+    let eye = game.rover.rot.inverse() * (game.fairlead().unwrap() - start);
+    assert!(eye.z > 0.4 && eye.y < 0.0, "{eye}");
+    assert!(game.cast_winch(None));
+    game.winch_lever(Lever::In);
+    run(&mut game, Controls { throttle: -1.0, ..IDLE }, 20.0);
+    let hauled = game.rover.pos.y - start.y;
+    assert!(hauled > 1.5, "it went {hauled} m up: {:?}, {:.0} N, {:.1} m out", game.winch.hook, game.winch.tension, game.winch.out);
+    assert!(game.rover.up().y > 0.6 && !saw(&game, WinchEvent::Tore));
+}
+
+#[test]
+fn an_empty_hook_is_home_in_a_few_seconds_from_either_bumper() {
+    for end in [End::Nose, End::Tail] {
+        let mut game = slope(Surface::Asphalt, 0.0);
+        on(&mut game, end);
+        assert!(game.cast_winch(None));
+        run(&mut game, BRAKED, 2.0);
+        let out = game.winch.out;
+        assert!(out > 7.0);
+        game.winch_lever(Lever::In);
+        let mut took = 0.0;
+        while !game.winch.stowed() {
+            run(&mut game, BRAKED, 0.1);
+            took += 0.1;
+            assert!(took < 12.0, "{end:?}: {:.1} of {out:.1} m still out", game.winch.out);
+        }
+        assert!(took > 4.0, "{end:?}: {out:.1} m of cord in {took:.1} s is no small motor");
+    }
+}
+
+#[test]
+fn a_line_paid_out_to_a_rover_on_the_move_never_drops_the_hook() {
+    const EASY: Controls = Controls { throttle: -0.15, ..IDLE };
+    let mut game = slope(Surface::Grass, 0.0);
+    assert!(game.cast_winch(None));
+    game.winch_lever(Lever::In);
+    run(&mut game, IDLE, 9.0);
+    assert_eq!(game.winch.set(), Some(false), "{:?}", game.winch.hook);
+    game.winch_lever(Lever::Out);
+    let from = game.rover.pos;
+    run(&mut game, EASY, 5.0);
+    assert!(game.rover.pos.distance(from) > 0.6, "it backed off {} m", game.rover.pos.distance(from));
+    assert_eq!(game.winch.set(), Some(false), "it was dropped: {:.1} m out", game.winch.out);
+    run(&mut game, BRAKED, 3.0);
+    assert!(saw(&game, WinchEvent::Freed));
+}
+
+#[test]
+fn a_winch_on_the_front_bumper_meets_a_steep_bank_before_the_wheels_do() {
+    let nose = |game: &Game| {
+        let spec = &game.rover.spec;
+        let (at, half) = Fitting::Winch.room(spec);
+        (at.z - half.z, spec.wheels[0].attach.z - spec.wheel_radius, spec.rack(), spec.floor())
+    };
+    let mut game = slope(Surface::Grass, 0.0);
+    let (front, tyre, rack, floor) = nose(&game);
+    assert!(front < tyre - 0.1);
+    game.kit.layout.winch = Fitting::Winch.at_end(End::Nose, &game.rover.spec);
+    run(&mut game, BRAKED, 0.2);
+    let lid = nose(&game);
+    assert!(rack.1 - rack.0 >= lid.2.1 - lid.2.0 && floor.1 - floor.0 >= lid.3.1 - lid.3.0, "on the bumper it takes nothing off the lid");
+}
+
+#[test]
+fn a_wagon_on_the_tail_hook_keeps_the_back_winch_from_throwing() {
+    let mut game = slope(Surface::Grass, 0.0);
+    on(&mut game, End::Tail);
+    let hook = tango_core::wagon::hook(&game.rover);
+    let (_, half) = Fitting::Winch.room(&game.rover.spec);
+    let tail = game.rover.spec.end(End::Tail);
+    assert!((hook - game.rover.pos).length() > tail + half.z * 2.0, "the hook is clear of the winch");
+    let behind = hook.xz() + Vec2::Y * (tango_core::wagon::BAR + 0.36);
+    game.items.push(tango_core::wagon::standing(&game.world, behind, 0.0).tagged("depot-wagon"));
+    run(&mut game, BRAKED, 1.0);
+    assert!(game.towing().is_some());
+    assert!(!game.cast_winch(None) && game.winch.stowed());
+    game.work_hitch();
+    assert!(game.cast_winch(None));
 }
 
 #[test]

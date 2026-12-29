@@ -2,14 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The line winch: `winch` fits it as if fetched from the hut, `winch
+//! The line winch: `winch` fits it as if fetched from the hut, `winch front`,
+//! `winch rear` and `winch lid` put it on that bumper or the lid, `winch
 //! throw` throws the hook out of the side it faces (`winch throw 215` towards that
 //! compass bearing, as far round as the thrower swings), `winch in`, `winch out` and `winch
 //! hold` move the drum's lever.
 
 use super::{Cmd, Reply};
 use crate::Play;
-use tango_core::kit::Fitting;
+use tango_core::kit::{End, Fitting, Mount};
 use tango_core::winch::Lever;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
@@ -36,7 +37,18 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.rest.as_str() {
         "" => {
             play.game.fit(Fitting::Winch);
-            if play.game.kit.has(Fitting::Winch) { Ok(("The line winch is on the lid.".into(), 0.3)) } else { Err("The island has no winch.".into()) }
+            if play.game.kit.has(Fitting::Winch) { Ok((format!("The line winch is on: {}.", play.game.kit.layout.winch.name()), 0.3)) } else { Err("The island has no winch.".into()) }
+        }
+        "front" | "rear" | "lid" => {
+            play.game.fit(Fitting::Winch);
+            play.game.winch.stow();
+            let to = match cmd.rest.as_str() {
+                "front" => Mount::bumper(End::Nose),
+                "rear" => Mount::bumper(End::Tail),
+                _ => Fitting::Winch.at_end(End::Nose, &play.game.rover.spec),
+            };
+            play.game.kit.layout.winch = to;
+            Ok((format!("The line winch is on: {}.", to.name()), 0.3))
         }
         "throw" => {
             if play.game.cast_winch(None) {
@@ -48,6 +60,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "in" => lever(play, Lever::In),
         "out" => lever(play, Lever::Out),
         "hold" => lever(play, Lever::Hold),
-        _ => Err("winch, winch throw, winch in, winch out or winch hold".into()),
+        _ => Err("winch, winch front, winch rear, winch lid, winch throw, winch in, winch out or winch hold".into()),
     })
 }

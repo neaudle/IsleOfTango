@@ -5,7 +5,7 @@
 //! The line winch: a cord drum between two steel cheeks on a rescue-orange
 //! plate, its motor in a can at one side, a roller where the cord leaves
 //! and a lever with a pale knob that stands where the driver put it. Fitted,
-//! it is this same thing on the front of the lid. The hook hangs under the
+//! it is this same thing on a bumper or the lid. The hook hangs under the
 //! roller while it is home; off the drum it is out in the world on its cord
 //! (`winch_view.rs`).
 

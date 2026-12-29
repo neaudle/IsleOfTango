@@ -74,7 +74,7 @@ pub struct RoverSpec {
     pub matting: bool,
     /// A drive blower is on the lid (`kit.rs`).
     pub blower: bool,
-    /// A line winch is on the lid.
+    /// A line winch is on, on a bumper or the lid.
     pub winch: bool,
     /// The second battery is on the lid (`power.rs`).
     pub pack: bool,
@@ -205,7 +205,8 @@ impl RoverSpec {
     /// Nothing of it reaches further than this from the chassis origin, but
     /// for the wheels.
     pub fn reach(&self) -> f32 {
-        self.body_half.length() + self.end(crate::kit::End::Tail) - self.body_half.z
+        let winch = if self.bumper_winch().is_some() { 0.18 } else { 0.0 };
+        self.body_half.length() + self.end(crate::kit::End::Tail) - self.body_half.z + winch
     }
 
     /// Whether a point in the rover's own frame is on the lid or in the
@@ -1344,7 +1345,7 @@ impl Rover {
         let volume = h.x * h.y * h.z * 8.0;
         // The top of the tail is the end of the deck, when there is one.
         let tail = spec.end(crate::kit::End::Tail);
-        let mut points = [(Vec3::ZERO, 0.0f32); 16];
+        let mut points = [(Vec3::ZERO, 0.0f32); 20];
         let mut k = 0;
         for sx in [-1.0, 1.0] {
             for sy in [-1.0, 1.0] {
@@ -1363,11 +1364,20 @@ impl Rover {
                 spec.wheel_radius,
             );
         }
+        let mut count = 10 + spec.wheels.len();
+        // A winch on a bumper is the first thing into a bank or a wall.
+        if let Some(end) = spec.bumper_winch() {
+            let (c, half) = crate::kit::Fitting::Winch.room(&spec);
+            for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                points[count] = (c + half * Vec3::new(sx, sy, end.sign()), 0.0);
+                count += 1;
+            }
+        }
         let mut wet = 0.0;
         // Where it meets what stands there: the point on the rover, how deep
         // in that is and the way out.
         let mut met: Vec<(Vec3, f32, Vec3)> = Vec::new();
-        for (k, (local, radius)) in points.into_iter().take(10 + spec.wheels.len()).enumerate() {
+        for (k, (local, radius)) in points.into_iter().take(count).enumerate() {
             let r = self.rot * local;
             let p = self.pos + r;
             let v = self.vel + self.ang.cross(r);
@@ -1412,7 +1422,7 @@ impl Rover {
                 {
                     // Eight corners share the body's buoyancy.
                     let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
-                    if under > 0.0 && local != points[8].0 && local != points[9].0 {
+                    if under > 0.0 && k < 8 {
                         wet += under / 8.0;
                         // Running water carries the tub with it: it pushes
                         // on as much of the side as is under, and harder

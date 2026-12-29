@@ -140,7 +140,8 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 /// The spanners on a part. `bench PART ground|on|steer|front|back|nose|tail` puts one there,
-/// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid;
+/// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid,
+/// `bench winch bumper front|rear` on that bumper;
 /// `bench point X Y` moves the pointer (screen heights from the centre) and
 /// `bench click` clicks it.
 fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -189,12 +190,17 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
                 Some("back") => Spot::Back,
                 Some("nose") => end(End::Nose)?,
                 Some("tail") => end(End::Tail)?,
+                Some("bumper") => Spot::At(Mount::bumper(match cmd.word(3) {
+                    Some("front") => End::Nose,
+                    Some("rear") => End::Tail,
+                    _ => return Err("bench winch bumper needs front or rear".into()),
+                })),
                 Some("at") => {
                     let (x, z) = cmd.number(3).zip(cmd.number(4)).ok_or("bench PART at needs X Z, in holes right and back from the middle")?;
                     let turn = Turn::ALL.into_iter().find(|t| Some(t.name()) == cmd.word(5)).unwrap_or_default();
                     Spot::At(Mount::new(x as i8, z as i8, turn))
                 }
-                _ => return Err("bench PART needs ground, on, steer, front, back, nose, tail or at X Z [ahead|right|astern|left]".into()),
+                _ => return Err("bench PART needs ground, on, steer, front, back, nose, tail, bumper front, bumper rear or at X Z [ahead|right|astern|left]".into()),
             };
             if play.bench_put(i, spot) {
                 Ok((format!("{part}: {}.", spot.name()), 0.4))

@@ -8,7 +8,7 @@
 use super::*;
 use crate::workbench::{Mark, project};
 use tango_core::game::Game;
-use tango_core::kit::{End, Fitting, Spot, pennant_colour};
+use tango_core::kit::{End, Fitting, Mount, Spot, pennant_colour};
 use tango_core::setup::{Dial, REACH};
 
 const DARK: Color32 = Color32::from_rgb(34, 34, 32);
@@ -169,7 +169,9 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
         let movable = fitting.filter(|f| f.movable());
         if let Some(f) = movable.filter(|_| on) {
             let ((c, half), wide) = (f.room(spec), spec.body_half.x);
-            let at = Pos2::new(body.left() + along(c.z) * third, body.center().y + c.x / wide * body.height() * 0.5);
+            // One on a bumper sticks out past the end.
+            let x = (body.left() + along(c.z) * third).clamp(body.left() - 1.0, body.right() + 1.0);
+            let at = Pos2::new(x,body.center().y + c.x / wide * body.height() * 0.5);
             let size = V2::new(half.z * 2.0 / (long + short) * body.width(), half.x / wide * body.height());
             p.rect_filled(Rect::from_center_size(at, size), 1.0, colour);
         }
@@ -205,7 +207,7 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
             Spot::Front => "front",
             Spot::Back => "back",
             Spot::On => "on",
-            Spot::At(m) => m.turn.name(),
+            Spot::At(m) => m.on_bumper().map_or(m.turn.name(), |end| if end == End::Nose { "front" } else { "rear" }),
         };
         ui.label(RichText::new(format!("{place:<6}{:>4.1} kg", game.items[i].mass)).font(mono(13.0)).color(colour));
     });
@@ -309,7 +311,8 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
     let (game, hand) = (&play.game, &play.hand);
     let spec = &game.rover.spec;
     let (at, rot) = game.shown_rover();
-    for hole in f.holes(hand.over.turn, spec) {
+    let bumpers = [End::Nose, End::Tail].map(Mount::bumper).into_iter().filter(|_| f == Fitting::Winch);
+    for hole in f.holes(hand.over.turn, spec).into_iter().chain(bumpers) {
         if let Some(p) = on_screen(play, rect, at + rot * hole.at(spec)) {
             paint.circle_filled(p, 2.2, CASE.gamma_multiply(0.7));
             paint.circle_filled(p, 1.3, GLOW.gamma_multiply(0.8));
@@ -332,6 +335,7 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
         Some(why) => why.to_lowercase(),
         None if hand.off => "put it on the ground".to_owned(),
         None if game.spot_of(i) == Spot::At(hand.over) => "leave it where it is".to_owned(),
+        None if hand.over.low => format!("bolt it to the {}", hand.over.name()),
         None => format!("bolt it on here, facing {}", hand.over.turn.name()),
     };
     let at = if hand.pointing {

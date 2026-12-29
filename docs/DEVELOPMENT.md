@@ -33,7 +33,8 @@ Add a new load's watts to the rover's draw, and scale what it does by
 The crane, winch, blower and second pack bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
-an end. `Fitting::clash` says what is in the way. For another part that goes
+an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
+lid. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
 Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
 

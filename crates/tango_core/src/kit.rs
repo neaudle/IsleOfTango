@@ -15,7 +15,8 @@
 //! Some fittings are not the depot's. The drive blower is found out on the
 //! island (`island/stock/blower.rs`), and costs what it weighs, what it
 //! draws and the rack floor it sits on. The line winch is kept at the same
-//! hut (`winch.rs`).
+//! hut (`winch.rs`). It goes on the front or the back bumper, clear of the
+//! load but first into every bank and wall, or on the lid like the rest.
 //!
 //! The second pack came out of the jetty's charger. It holds more, and lets
 //! the rover work harder before its electrics sag (`power.rs`), for a good
@@ -138,21 +139,52 @@ pub struct Mount {
     pub z: i8,
     #[serde(default)]
     pub turn: Turn,
+    /// Not on the lid at all, but on the bumper it faces out from. Only the
+    /// winch goes there (`Mount::bumper`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub low: bool,
 }
+
+/// How far out from the end of the body the middle of a winch on the bumper
+/// is, and how far its foot is below the middle of the body, m.
+const BUMPER: Vec2 = Vec2::new(0.12, 0.115);
 
 impl Mount {
     pub const fn new(x: i8, z: i8, turn: Turn) -> Mount {
-        Mount { x, z, turn }
+        Mount { x, z, turn, low: false }
+    }
+
+    /// On the middle of the bumper at that end, facing out.
+    pub fn bumper(end: End) -> Mount {
+        Mount { low: true, ..Mount::new(0, 0, if end == End::Nose { Turn::Nose } else { Turn::Tail }) }
+    }
+
+    /// Which bumper it is on, if it is on one.
+    pub fn on_bumper(self) -> Option<End> {
+        self.low.then_some(if self.turn == Turn::Tail { End::Tail } else { End::Nose })
+    }
+
+    /// Which way it faces, or which bumper it is on.
+    pub fn name(self) -> &'static str {
+        match self.on_bumper() {
+            Some(End::Nose) => "front bumper",
+            Some(End::Tail) => "rear bumper",
+            None => self.turn.name(),
+        }
     }
 
     /// Over the hole nearest to a point measured from the middle of the body.
     pub fn near(p: Vec3, turn: Turn) -> Mount {
         let hole = |v: f32| (v / HOLE).round().clamp(-100.0, 100.0) as i8;
-        Mount { x: hole(p.x), z: hole(p.z), turn }
+        Mount::new(hole(p.x), hole(p.z), turn)
     }
 
-    /// The hole, on top of the lid, in the rover's own frame.
+    /// The hole, on top of the lid, in the rover's own frame, or the foot of
+    /// what is on the bumper.
     pub fn at(self, spec: &RoverSpec) -> Vec3 {
+        if let Some(end) = self.on_bumper() {
+            return spec.body_offset + Vec3::new(0.0, -BUMPER.y, spec.end(end) + end.sign() * BUMPER.x);
+        }
         spec.body_offset + Vec3::new(self.x as f32 * HOLE, spec.body_half.y, self.z as f32 * HOLE)
     }
 }
@@ -176,10 +208,10 @@ pub struct Layout {
 pub const CRANE_HOME: Mount = Mount::new(0, -13, Turn::Nose);
 
 impl Default for Layout {
-    /// The crane as the cooler left the depot, the winch beside it, and the
+    /// The crane as the cooler left the depot, the winch on the front bumper, and the
     /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false, drive: End::Nose }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::bumper(End::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false, drive: End::Nose }
     }
 }
 
@@ -237,6 +269,7 @@ impl Spot {
             Spot::Steer => "STEER".into(),
             Spot::Front => "FRONT".into(),
             Spot::Back => "BACK".into(),
+            Spot::At(m) if m.low => m.name().to_uppercase(),
             Spot::At(m) => format!("HOLE {} {} FACING {}", m.x, m.z, m.turn.name().to_uppercase()),
         }
     }
@@ -271,7 +304,8 @@ pub const RUNNING: [&str; 4] = ["kit-front", "kit-back", "kit-drive", "kit-batte
 /// What a new driver finds off the cooler. A found fitting is not one of these.
 pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
-/// The fittings that can stand anywhere on the lid.
+/// The fittings that can stand anywhere on the lid. The winch goes on either
+/// bumper as well.
 pub const MOVABLE: [Fitting; 4] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack];
 
 /// How the cooler left the depot before anybody could take it apart.
@@ -345,7 +379,7 @@ impl Fitting {
             Fitting::Lamps => "Driving lamps that come on at dusk and in fog.",
             Fitting::Pennant => "Flies from the aerial, so your cooler can be told from the depot's.",
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
-            Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
+            Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog. On a bumper it leaves the lid clear, but it is the first thing into a steep bank.",
             Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
             Fitting::Axle => "Two more driven wheels and a longer lid. FIXED tracks straight. STEER turns tighter but swings the tail out.",
             Fitting::Pack => "A second battery: further on a charge, and the voltage holds up under boost, a winch or six wheels.",
@@ -523,10 +557,14 @@ impl Fitting {
         let over = |(a, ha): (Vec2, Vec2), (b, hb): (Vec2, Vec2)| (a - b).abs().cmplt(ha + hb - TOUCH).all();
         let me = plan(self);
         let wide = spec.body_half.x;
+        // Nothing on the lid reaches the bumpers.
+        if spec.low(self) {
+            return (self != Fitting::Winch).then_some("IT DOES NOT GO THERE");
+        }
         if me.0.x.abs() + me.1.x > wide + OVERHANG || me.0.y - me.1.y < spec.end(End::Nose) - TOUCH || me.0.y + me.1.y > spec.end(End::Tail) + TOUCH {
             return Some("IT WOULD HANG OFF THE LID");
         }
-        let on = || MOVABLE.into_iter().filter(|f| spec.stands(*f));
+        let on = || MOVABLE.into_iter().filter(|f| spec.stands(*f) && !spec.low(*f));
         for other in on().filter(|f| *f != self) {
             if over(me, plan(other)) {
                 return Some(match other {
@@ -552,7 +590,7 @@ impl Fitting {
             }
         }
         // The cord runs straight out over the side the winch faces.
-        if spec.stands(Fitting::Winch) {
+        if spec.stands(Fitting::Winch) && !spec.low(Fitting::Winch) {
             let out = spec.layout.winch.turn.out().xz();
             let (at, half) = plan(Fitting::Winch);
             let run = (at + out * (half + 0.5), (out.abs() * 0.5).max(Vec2::splat(CORD)));
@@ -577,6 +615,16 @@ impl RoverSpec {
         }
     }
 
+    /// Whether its place is on a bumper and not on the lid.
+    fn low(&self, fitting: Fitting) -> bool {
+        self.layout.mount(fitting).is_some_and(|m| m.low)
+    }
+
+    /// Which bumper the winch is on, if it is on one.
+    pub fn bumper_winch(&self) -> Option<End> {
+        self.layout.winch.on_bumper().filter(|_| self.winch)
+    }
+
     /// How much of the length of the rover a fitting on the lid takes up,
     /// from the middle of the body.
     fn along(&self, fitting: Fitting) -> (f32, f32) {
@@ -590,7 +638,7 @@ impl RoverSpec {
     pub fn rack(&self) -> (f32, f32) {
         let (nose, tail) = (self.end(End::Nose), self.end(End::Tail));
         let (mut front, mut back) = (nose, tail);
-        for f in [Fitting::Crane, Fitting::Winch].into_iter().filter(|f| self.stands(*f)) {
+        for f in [Fitting::Crane, Fitting::Winch].into_iter().filter(|f| self.stands(*f) && !self.low(*f)) {
             let (near, far) = self.along(f);
             if near - nose < CROWDED {
                 front = front.max(far + BEHIND);

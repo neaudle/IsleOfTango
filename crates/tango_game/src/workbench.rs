@@ -5,8 +5,9 @@
 //! Working on the rover by hand while the spanners are out: point at a part
 //! on it or lying near it, pick it up, and put it down where it goes, or on
 //! the ground. A part that can stand anywhere on the lid is held over the
-//! holes, a quarter turn at a time, until it is bolted down. The keys do all
-//! of the same from the list beside it.
+//! holes, a quarter turn at a time, until it is bolted down. Out past either
+//! end the winch goes to the bumper there. The keys do all of the same from
+//! the list beside it.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
 mod wiring;
@@ -23,6 +24,8 @@ pub use wiring::{CARD, PLATE, Tip};
 pub const FOV: f32 = 1.05;
 /// How far past the edge of the lid the pointer still means the lid, m.
 const EDGE: f32 = 0.06;
+/// How far round a winch on a bumper the pointer still means the bumper, m.
+const ROUND: f32 = 0.07;
 /// How many holes a part follows the pointer over to a place that is free.
 const SNAP: i32 = 2;
 /// How long a key is held before the part keeps going, and then between
@@ -143,6 +146,9 @@ fn sight(view: (Vec3, Vec3), cursor: Vec2) -> Vec3 {
 
 /// The same hole, or the nearest that keeps the whole part over the lid.
 fn on_lid(f: Fitting, at: Mount, spec: &RoverSpec) -> Mount {
+    if at.low {
+        return at;
+    }
     let half = f.room(&f.tried(at, spec)).1;
     let holes = |v: f32| (v / HOLE + 0.01).floor() as i8;
     let x = holes(spec.body_half.x - half.x).max(0);
@@ -238,6 +244,12 @@ impl Play {
     /// Where the list can put a part: on the ground, then on the rover.
     fn spots(&self, i: usize) -> Vec<Spot> {
         match Fitting::of(self.game.items[i].kind) {
+            Some(f @ Fitting::Winch) => {
+                let (spec, last) = (&self.game.rover.spec, self.last_mount(f));
+                let lid = if last.low { f.nearest(f.at_end(End::Nose, spec), spec) } else { Some(last) };
+                let bumpers = [End::Nose, End::Tail].map(|end| Spot::At(Mount::bumper(end)));
+                [Spot::Ground].into_iter().chain(bumpers).chain(lid.map(Spot::At)).collect()
+            }
             Some(f) if f.movable() => vec![Spot::Ground, Spot::At(self.last_mount(f))],
             Some(f) => f.spots().to_vec(),
             None => Vec::new(),
@@ -305,6 +317,20 @@ impl Play {
         let height = spec.body_half.y + f.room(spec).1.y;
         let t = (height - eye.y) / ray.y;
         let p = eye + ray * t;
+        let over_lid = t > 0.0 && p.x.abs() <= spec.body_half.x && p.z >= spec.end(End::Nose) && p.z <= spec.end(End::Tail);
+        if f == Fitting::Winch && !over_lid {
+            let bumper = [End::Nose, End::Tail].map(Mount::bumper).into_iter().find(|m| {
+                let (c, half) = f.room(&f.tried(*m, spec));
+                let c = c - spec.body_offset;
+                let t = (c.y - eye.y) / ray.y;
+                let off = (eye + ray * t - c).abs();
+                t > 0.0 && off.x < half.x + ROUND && off.z < half.z + ROUND
+            });
+            if let Some(m) = bumper {
+                (self.hand.over, self.hand.off) = (m, false);
+                return;
+            }
+        }
         self.hand.off = !t.is_finite() || t <= 0.0 || p.x.abs() > spec.body_half.x + EDGE || p.z < spec.end(End::Nose) - EDGE || p.z > spec.end(End::Tail) + EDGE;
         if self.hand.off {
             return;
@@ -332,6 +358,19 @@ impl Play {
             let side = Turn::ALL.into_iter().max_by(|a, b| a.out().dot(ahead).total_cmp(&b.out().dot(ahead))).unwrap_or_default();
             let by = side.out() * push.y + side.by(1).out() * push.x;
             let over = &mut self.hand.over;
+            if let Some(end) = over.on_bumper() {
+                // Pushed in off the bumper, it is over that end of the lid.
+                if by.z * end.sign() < 0.0 {
+                    *over = on_lid(f, Mount::new(0, (100.0 * end.sign()) as i8, over.turn), spec);
+                }
+                return;
+            }
+            let on = Mount { z: over.z + by.z as i8, ..*over };
+            if f == Fitting::Winch && by.z != 0.0 && on_lid(f, on, spec).z == over.z {
+                // And pushed on past the edge, on the bumper.
+                *over = Mount::bumper(if by.z < 0.0 { End::Nose } else { End::Tail });
+                return;
+            }
             (over.x, over.z) = (over.x + by.x as i8, over.z + by.z as i8);
         }
         self.hand.over = on_lid(f, self.hand.over, spec);
@@ -340,6 +379,11 @@ impl Play {
     /// A part in hand, a quarter turn round, clockwise from above.
     pub fn bench_twist(&mut self, quarters: i32) {
         if let Some((_, f)) = self.bench_held() {
+            // On a bumper it can only face out: round is over to the other.
+            if let Some(end) = self.hand.over.on_bumper() {
+                self.hand.over = Mount::bumper(if end == End::Nose { End::Tail } else { End::Nose });
+                return;
+            }
             let over = Mount { turn: self.hand.over.turn.by(quarters), ..self.hand.over };
             self.hand.over = on_lid(f, over, &self.game.rover.spec);
         }
@@ -653,6 +697,37 @@ mod tests {
         play.bench_twist(-1);
         play.bench_cycle();
         assert_eq!(play.game.kit.layout.crane, Some(Mount::new(-1, 13, Turn::Left)));
+    }
+
+    #[test]
+    fn the_winch_goes_to_either_bumper_with_the_pointer_the_keys_and_the_list() {
+        let mut play = bench();
+        play.game.fit(Fitting::Winch);
+        let [front, rear] = [End::Nose, End::Tail].map(Mount::bumper);
+        // By the pointer, from one end to the other.
+        point_at(&mut play, "kit-winch", Spot::At(front));
+        play.bench_click();
+        hold_over(&mut play, rear);
+        assert_eq!((play.hand.over, play.hand.off, play.bench_clash()), (rear, false, None));
+        play.bench_click();
+        assert_eq!(play.game.kit.layout.winch, rear);
+        // By the keys, up onto the lid from there and off it again. Seen from
+        // the right, the nose is to the right.
+        let winch = play.game.bench_parts().into_iter().position(|i| play.game.items[i].tag == "kit-winch").unwrap();
+        play.bench = Some(Dial::ALL.len() + winch);
+        play.bench_cycle();
+        play.bench_slide(Vec2::X, true, 0.0);
+        assert!(!play.hand.over.low && play.hand.over.z > 0);
+        play.bench_slide(Vec2::NEG_X, true, 0.0);
+        assert_eq!(play.hand.over, rear);
+        play.bench_twist(1);
+        assert_eq!(play.hand.over, front);
+        play.bench_cycle();
+        assert_eq!(play.game.kit.layout.winch, front);
+        // And by the list: off, front, rear, then the lid.
+        assert!(play.bench_turn(1) && play.game.kit.layout.winch == rear);
+        assert!(play.bench_turn(1) && !play.game.kit.layout.winch.low);
+        assert!(play.bench_turn(-1) && play.game.kit.layout.winch == rear);
     }
 
     #[test]

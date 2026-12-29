@@ -66,7 +66,7 @@ impl Game {
         }
         let goes = |f: &Fitting| match spot {
             Spot::Ground => true,
-            Spot::At(_) => f.movable(),
+            Spot::At(m) => f.movable() && (!m.low || *f == Fitting::Winch),
             _ => !f.movable() && f.spots().contains(&spot),
         };
         let Some(fitting) = Fitting::of(self.items[i].kind).filter(goes) else {
@@ -90,6 +90,11 @@ impl Game {
         if fitting == Fitting::Winch && !self.winch.stowed() {
             return Err("THE HOOK IS OUT  wind it home first");
         }
+        // The tow hook is on the front of a winch at the back.
+        let astern = |s: Spot| matches!(s, Spot::At(m) if m.on_bumper() == Some(End::Tail));
+        if fitting == Fitting::Winch && astern(was) != astern(spot) && self.towing().is_some() {
+            return Err("THE WAGON IS ON THE HOOK  let it go first");
+        }
         if fitting == Fitting::Axle {
             // The hook moves with the tail.
             if self.towing().is_some() {
@@ -103,7 +108,10 @@ impl Game {
             return Err("THE WAGON IS ON THE HOOK  let it go first");
         }
         // These change what there is of the lid to stand a load on.
-        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Axle);
+        let lid = match fitting {
+            Fitting::Winch => [was, spot].iter().any(|s| matches!(s, Spot::At(m) if !m.low)),
+            f => matches!(f, Fitting::Crane | Fitting::Rack | Fitting::Blower | Fitting::Pack | Fitting::Axle),
+        };
         if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k) && !self.in_tow(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }

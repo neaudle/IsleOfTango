@@ -75,7 +75,7 @@ fn show(play: Res<crate::Play>, mut pieces: Query<(&Piece, &mut Transform, &mut 
     let railed = spec.rails && (front..back).contains(&(mount.z - spec.body_offset.z));
     let lid = spec.body_offset.y + spec.body_half.y + if railed { RAIL_H + 0.008 } else { 0.012 };
     let along = out.abs();
-    let edge = at + rot * ((mount * (Vec3::ONE - along) + eye * along - out * 0.03).with_y(lid));
+    let edge = if spec.layout.winch.low { roller } else { at + rot * ((mount * (Vec3::ONE - along) + eye * along - out * 0.03).with_y(lid)) };
     let hook = match game.winch.hook {
         Hook::Flying { pos, vel } => pos + vel * game.lead(),
         _ => hook,

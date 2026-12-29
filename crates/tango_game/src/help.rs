@@ -22,6 +22,7 @@ Driving:
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S choose, A / D change it, Enter picks
                          up a crane, winch, blower or pack: W A S D slide it over the lid,
+                         or push the winch off either end onto the bumper,
                          Z / X turn it, Enter bolts it down, Escape puts it back; or do it
                          by pointing and clicking; V cycles lid, wheels, wiring
                          and overview, Alt + mouse looks round, wheel zooms; U when done)
@@ -42,7 +43,7 @@ Driving:
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
-  3                      line winch: pay out / stop. A metre of slack drops the hook
+  3                      line winch: pay out / stop. Standing still, that drops the hook
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Esc > Wait Until       while parked, choose a time. Take the controls to stop early.

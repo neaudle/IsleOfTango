@@ -4,24 +4,30 @@
 
 //! A small drum winch with a grapnel on a cord, somebody's rescue gear.
 //!
-//! It stands anywhere on the lid (`kit.rs`). Its cord runs over the side it
-//! faces and down to an eye at hub height, and it throws its hook out that
-//! way on a spring. The hook is a real thing on a real line: it flies, lands
+//! It goes on either bumper, where the cord runs straight out over its
+//! roller, or anywhere on the lid (`kit.rs`), where the cord runs over the
+//! side it faces and down to an eye at hub height. It throws its hook out
+//! that way on a spring. The hook is a real thing on a real line: it flies, lands
 //! and lies where it fell until the line drags it. Dragged, it catches on
 //! whatever stands in its way, a rock, a post, a fence, and that holds
 //! anything the cooler can pull. In open ground it digs in, and how well
 //! depends on the ground: turf holds about a cooler's weight, loose gravel
 //! half of that, sand and bog very little, bare rock and tar nothing at
-//! all. The drum eases off before it pulls a dug hook loose, but a rover
-//! sliding back can still tear it out. Then the hook has to be dragged
-//! a way before it bites again.
+//! all. A steady pull beds it deeper, until it holds half as much again. The
+//! drum eases off before it pulls a dug hook loose, but a rover sliding back
+//! can still tear it out. Then the hook has to be dragged a way before it
+//! bites again.
 //!
 //! The drum has a lever with three places. In winds the line on, and with
 //! the hook set that hauls the rover towards it, up a bank its wheels
 //! cannot climb or out of a bog. Out pays line off, so the rover can back
-//! down a slope hanging on it. Given a metre of slack on the way out, a
-//! set hook falls free. Wound right up to a set hook the drum stops and
-//! holds, in case the rover is hanging on it; in again takes the hook home.
+//! down a slope hanging on it: the drum keeps pace with it. Once the rover
+//! stands still the line goes slack, and at a metre of that a set hook falls
+//! free. Wound right up to a set hook the drum stops and holds, in case the
+//! rover is hanging on it; in again takes the hook home.
+//!
+//! With nothing to pull the drum spins, so slack and an empty hook come in
+//! at a brisk walk. With a load on the line it crawls.
 
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{Surface, World};
@@ -29,9 +35,14 @@ use glam::{Vec2, Vec3, Vec3Swizzles};
 
 /// How much cord is on the drum, m.
 pub const LINE: f32 = 14.0;
-/// How fast the drum winds in and pays out, m/s.
-pub const REEL: f32 = 0.32;
+/// How fast the drum winds in and pays out with a load on the line, m/s.
+pub const REEL: f32 = 0.4;
 pub const PAY: f32 = 0.6;
+/// And how fast it does either with none, m/s.
+pub const SPIN: f32 = 1.7;
+/// How much pull it takes to bring it from the one down to the other, N: more
+/// than an empty hook dragging over the ground.
+const LIGHT: f32 = 45.0;
 /// The most the motor can pull before it stalls, N: a little more than
 /// the cooler weighs.
 pub const PULL: f32 = 340.0;
@@ -49,9 +60,17 @@ const HOME: f32 = 0.3;
 const DIG: f32 = 0.3;
 const REDIG: f32 = 0.9;
 /// How long the line can ask for more than the hook holds before it goes, s.
-const GIVE: f32 = 0.2;
+const GIVE: f32 = 0.35;
+/// How many times its first hold a dug hook has once a steady pull has bedded
+/// it, and how long that takes, s.
+const BEDDED: f32 = 1.5;
+const BEDDING: f32 = 6.0;
 /// Slack on a line being paid out that lets a set hook fall free, m.
 const SLACK: f32 = 1.0;
+/// The most slack a rover on the move is given, m, and how slowly it has to
+/// be going to count as standing, m/s.
+const EASY: f32 = 0.35;
+const STILL: f32 = 0.06;
 /// The cord's stretch: N for each metre it is stretched per metre of its
 /// length, so a long line is springier than a short one. And what damps
 /// it, N s/m.
@@ -66,15 +85,25 @@ const EFFICIENCY: f32 = 0.55;
 /// What it draws stalled, all of it going to heat, W.
 const STALL_W: f32 = 90.0;
 
-/// Where the cord leaves the rover, in its own frame: down from the drum
-/// and out through an eye at hub height, in the middle of the side it faces.
-/// Hauled on from up on the lid, a cooler goes over its own wheels.
+/// Where the cord leaves the rover, in its own frame: over the roller of a
+/// winch on a bumper. From one on the lid it goes down and out through an eye
+/// at hub height, in the middle of the side it faces. Hauled on from up on
+/// the lid, a cooler goes over its own wheels.
 pub fn fairlead(spec: &crate::rover::RoverSpec) -> Vec3 {
+    if let Some(end) = spec.layout.winch.on_bumper() {
+        let (at, half) = crate::kit::Fitting::Winch.room(spec);
+        return at + Vec3::new(0.0, 0.022 - half.y, end.sign() * half.z);
+    }
     let out = spec.layout.winch.turn.out();
     let (middle, half) = spec.hull();
     // On a flank the eye is between the wheels.
     let along = if out.x == 0.0 { middle.z } else { 0.0 };
     Vec3::new(0.0, spec.wheels[0].attach.y - 0.02, along) + out * (half.dot(out.abs()) + 0.04)
+}
+
+/// How freely the drum turns against this pull: 1 with nothing on the line.
+fn free(pulled: f32) -> f32 {
+    (1.0 - pulled / LIGHT).clamp(0.0, 1.0)
 }
 
 /// What flukes dug into this ground hold, N, after `wet` (0..1) of rain.
@@ -282,15 +311,23 @@ impl Winch {
                     _ => 1.0,
                 };
                 // On sagging batteries it weakens like the wheels.
-                let speed = REEL * (1.0 - load).min(feed) * crate::power::vigour(rover.volts);
+                let speed = (REEL * (1.0 - load).min(feed) + (SPIN - REEL) * free(pulled)) * crate::power::vigour(rover.volts);
                 self.out = (self.out - speed * dt).max(0.0);
                 self.turning = -speed;
                 self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;
                 rover.battery_wh = (rover.battery_wh - self.draw_w * dt / 3600.0).max(0.0);
             }
             Lever::Out => {
-                self.out += PAY * dt;
-                self.turning = PAY;
+                // It keeps pace with a rover backing away from a set hook,
+                // and does not drop the hook on it.
+                let slack = match self.hook {
+                    Hook::Set { pos, .. } => self.out - pos.distance(fairlead),
+                    _ => 0.0,
+                };
+                let ahead = slack > EASY && rover.vel.length() > STILL;
+                let speed = if ahead { 0.0 } else { PAY + (SPIN - PAY) * free(pulled) };
+                self.out += speed * dt;
+                self.turning = speed;
                 if self.out >= LINE {
                     self.out = LINE;
                     self.lever = Lever::Hold;
@@ -358,6 +395,11 @@ impl Winch {
                     self.tension = asked.min(hold * 1.15);
                     rover.shove(fairlead, dir * self.tension);
                     self.strain = if asked > hold { self.strain + dt } else { 0.0 };
+                    if !fast && asked > hold * 0.4 && self.strain == 0.0 {
+                        let fresh = self::hold(world.ground(pos.x, pos.z).surface, wet);
+                        let bedded = (hold + fresh * (BEDDED - 1.0) / BEDDING * dt).min(fresh * BEDDED);
+                        self.hook = Hook::Set { pos, hold: hold.max(bedded), fast };
+                    }
                     if self.strain > GIVE {
                         self.strain = 0.0;
                         self.tension = 0.0;

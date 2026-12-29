@@ -162,7 +162,9 @@ fn switches(play: &mut Play, desk: &Desk) {
     // then stands the lever at in; 3 stands it at out. The lever stays
     // where it is put, so nothing has to be held.
     if desk.tapped(KeyCode::Digit2) {
-        if play.game.winch.stowed() {
+        if play.game.winch_blocked() {
+            play.say("THE WAGON IS IN THE WAY  let it go first");
+        } else if play.game.winch.stowed() {
             let aim = play.view.1.xz();
             play.game.cast_winch((aim.length() > 0.2).then_some(aim));
         } else {

@@ -157,7 +157,8 @@ testing whether a player can actually reach or perform it.
   reach. `grip` closes the claw and `release` opens it.
 - `assist` toggles pointer assist. `point X Y` uses screen heights from the
   center, right and down positive. Try `point 0 0.13` for the rack.
-- `winch` fits the device. `winch throw [BEARING]` casts the hook (degrees
+- `winch` fits the device; `winch front`, `winch rear` and `winch lid` say
+  where. `winch throw [BEARING]` casts the hook (degrees
   clockwise from north). Use `winch in`, `winch out` or `winch hold`.
 - `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
   `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
@@ -181,7 +182,8 @@ testing whether a player can actually reach or perform it.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower and pack instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
-  middle of the lid (`bench winch at 4 3 right`). `bench point X Y`
+  middle of the lid (`bench winch at 4 3 right`), and the winch `bumper front` or
+  `bumper rear`. `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
   lid, wheels, wiring and overview.
