@@ -13,6 +13,14 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wait" => wait(play, cmd),
         "clock" => clock(play, cmd),
         "skiff" => skiff(play),
+        "workshop" => {
+            play.go(crate::play::Exit::Game(None));
+            if let Some(error) = &play.storage_error {
+                return Some(Err(error.clone()));
+            }
+            crate::workbench::test_yard(play);
+            Ok(("Fresh workshop at Tern Holm.".into(), 0.6))
+        }
         _ => return None,
     })
 }

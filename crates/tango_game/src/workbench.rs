@@ -407,11 +407,66 @@ impl Play {
     }
 }
 
+/// Fresh playtest only. Use the open ground by Tern Holm's live post,
+/// facing down the road, with a clear lane between two rows of parts.
+pub fn test_yard(play: &mut Play) {
+    use tango_core::cargo::Item;
+
+    let game = &mut play.game;
+    let centre = Vec2::new(3136.0, 3202.0);
+    game.place_rover(centre, 0.0);
+    for (n, it) in game.items.iter_mut().filter(|it| {
+        Fitting::of(it.kind).is_some() && !game.kit.wears(it.tag)
+    }).enumerate() {
+        let side = if n % 2 == 0 { -1.0 } else { 1.0 };
+        let offset = Vec2::new(side * 0.9, (n / 2) as f32 * 0.48 - 0.96);
+        let p = centre + offset;
+        *it = Item::on_ground(it.kind, &game.world, p.x, p.y, 0.0).tagged(it.tag);
+    }
+    // The post checks actual wheel contact. Settle before taking the spanners.
+    let clock = game.clock;
+    for _ in 0..60 {
+        game.tick(&Default::default(), 1.0 / 60.0);
+    }
+    game.clock = clock;
+    game.events.clear();
+    play.toggle_bench();
+    play.hand.camera.orbit = Vec2::new(0.0, 1.19);
+    play.hand.camera.distance = 2.6;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tango_core::kit::CRANE_HOME;
     use tango_core::rover::Controls;
+
+    #[test]
+    fn workshop_opens_with_every_part_and_a_clear_drive_out() {
+        let mut play = Play::fresh(42);
+        play.game.strip_kit();
+        test_yard(&mut play);
+        assert!(play.bench.is_some());
+        let parts = play.game.bench_parts();
+        assert_eq!(parts.len(), play.game.items.iter().filter(|it| Fitting::of(it.kind).is_some()).count());
+        for _ in 0..Dial::ALL.len() {
+            play.bench_step(1);
+        }
+        assert!(play.bench_turn(1));
+        assert_eq!(play.game.rover.wheels.len(), 6);
+        play.toggle_bench();
+        let start = play.game.rover.pos;
+        for _ in 0..120 {
+            play.game.tick(&Controls { throttle: 1.0, ..Default::default() }, 1.0 / 60.0);
+        }
+        assert!(play.game.rover.pos.z < start.z - 2.0);
+        for i in parts {
+            let it = &play.game.items[i];
+            if !play.game.kit.wears(it.tag) {
+                assert!(it.pos.distance(it.home.0) < 0.2, "{}", it.tag);
+            }
+        }
+    }
 
     /// Spanners out in the depot yard, seen from above and to one side.
     fn bench() -> Play {
