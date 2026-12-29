@@ -11,8 +11,8 @@
 //! is for good, and it goes back and forth full and empty. What happens to
 //! it on the way is in `crate::runs`.
 
-use super::residents::{BRAM, IBUKI, MARO, RENN, SORREL, bram};
-use super::{BELT_ERRAND, FOLD_ALONG, FOLD_SOUTH, PEN, PEN_HALF, laid};
+use super::residents::{BRAM, IBUKI, MARO, MILLA, RENN, SORREL, TORGNY, bram};
+use super::{BELT_ERRAND, FOLD_ALONG, FOLD_SOUTH, PEN, PEN_HALF, laid, stavewick};
 use crate::cargo::{Item, ItemKind};
 use crate::runs::{Icon, Route, Spot};
 use crate::world::World;

@@ -45,7 +45,7 @@ fn tagged(game: &Game, tag: &str) -> usize {
 #[test]
 fn a_harder_job_pays_more_and_every_job_pays() {
     let game = crate::new_game();
-    let jobs: Vec<Job> = game.nails(false).into_iter().chain(game.nails(true)).collect();
+    let jobs: Vec<Job> = island::Town::ALL.into_iter().flat_map(|t| game.nails(t)).collect();
     for &job in &jobs {
         println!("{job:?} {:?} {}", game.trip(job), game.pay(job));
         assert!((1..=15).contains(&game.pay(job)));

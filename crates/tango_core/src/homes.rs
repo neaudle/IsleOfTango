@@ -6,14 +6,17 @@
 //! view builds it from this, the cameras keep out of the same roof, and the
 //! map and the inspection card say the same thing.
 //!
-//! The two settlements build differently. Saltgrass has steep painted board
+//! The settlements build differently. Saltgrass has steep painted board
 //! houses and the round tin huts the garrison left behind. Ramsfold keeps
 //! its roofs low out of the wind, and its walls are limewash, tar and bare wood.
+//! Stavewick has all the timber it wants and no wind: tall narrow gables to the
+//! road, boarded upright and painted so as to be seen through spruce.
 
+use crate::island::Town;
 use crate::noise::mix;
 use crate::people::taproom;
 use crate::world::{Obstacle, World};
-use glam::Vec2;
+use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Roof {
@@ -64,6 +67,9 @@ const HARBOUR_TIN: [u32; 5] = [0x2c2e31, 0x8c3a2d, 0x3e5d4c, 0x8f989b, 0x33414f]
 /// Limewash, tar, bare board and the one red everybody has some of.
 const FOLD: [u32; 6] = [0xe4dfd0, 0x3a3733, 0x8f897c, 0xd9d0b8, 0x7a3a30, 0x9a8f7d];
 const FOLD_TIN: [u32; 3] = [0x9c3b2e, 0x8f989b, 0x7d4a38];
+/// Whatever shows up against dark trees.
+const STAVE: [u32; 7] = [0xb8322a, 0xe0a92e, 0x2a78a8, 0xd4642a, 0x3f9a8c, 0xc9ccc0, 0x8a3f5c];
+const STAVE_TIN: [u32; 2] = [0x26292c, 0x34383a];
 const PALE: u32 = 0xe9e4d6;
 
 /// How far the eaves come out past the walls, across the front and front to back.
@@ -77,8 +83,10 @@ impl Home {
         }
         let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
         let pick = |salt: u32, from: &[u32]| from[(r(salt) * from.len() as f32) as usize % from.len()];
-        let fold = ob.centre.x > 5000.0;
+        let town = Town::at(ob.centre.xz());
+        let (fold, stave) = (town == Town::Ramsfold, town == Town::Stavewick);
         let roof = match (fold, r(110)) {
+            _ if stave => Roof::Gable,
             (false, n) if n < 0.36 => Roof::Gable,
             (false, n) if n < 0.6 => Roof::Long,
             (false, n) if n < 0.8 => Roof::Saltbox,
@@ -89,18 +97,19 @@ impl Home {
         };
         let (hx, hz) = (ob.half.x, ob.half.z);
         let rise = match roof {
-            Roof::Gable => hx * mix(0.78, 1.05, r(6)) * if fold { 0.62 } else { 1.0 },
+            Roof::Gable => hx * mix(0.78, 1.05, r(6)) * if fold { 0.62 } else if stave { 1.3 } else { 1.0 },
             Roof::Long => hz * mix(0.7, 0.95, r(6)) * if fold { 0.72 } else { 1.0 },
             Roof::Saltbox => hz * mix(0.8, 1.0, r(6)),
             Roof::Hipped => hz * mix(0.55, 0.7, r(6)),
             Roof::Round => hx * mix(0.62, 0.74, r(6)),
         };
-        let walls = if r(111) < if fold { 0.7 } else { 0.4 } { Walls::Upright } else { Walls::Boards };
-        let paint = if fold { pick(112, &FOLD) } else { HARBOUR[(ob.tint as usize * 4 + (r(1) * 2.0) as usize) % HARBOUR.len()] };
+        let walls = if r(111) < if stave { 1.0 } else if fold { 0.7 } else { 0.4 } { Walls::Upright } else { Walls::Boards };
+        let paint = if stave { STAVE[(ob.tint as usize * 5 + (r(1) * 2.0) as usize) % STAVE.len()] } else if fold { pick(112, &FOLD) } else { HARBOUR[(ob.tint as usize * 4 + (r(1) * 2.0) as usize) % HARBOUR.len()] };
         let skirt = if r(113) < if fold { 0.8 } else { 0.3 } { Skirt::Stone } else { Skirt::Boarded };
         let skirting = [PALE, 0x4a4f50, 0x8f897c, 0x4d7f94][(r(114) * 4.0) as usize % 4];
         let tin = match roof {
             Roof::Round => [0x8f989b, 0x7f8a80, 0x6f7f86][(r(3) * 3.0) as usize % 3],
+            _ if stave => pick(3, &STAVE_TIN),
             _ if fold => pick(3, &FOLD_TIN),
             _ => pick(3, &HARBOUR_TIN),
         };

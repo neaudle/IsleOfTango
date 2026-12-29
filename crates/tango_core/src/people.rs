@@ -77,6 +77,8 @@ pub enum Act {
     Mend,
     /// Sat on a bench, whose seat is behind them.
     Sit,
+    /// At one end of a two-handed saw. It only goes with somebody at the other.
+    Saw,
     /// Hands out to a fire.
     Warm,
     /// Both arms up, pegging something out on a line or a rack.
@@ -118,7 +120,7 @@ impl Act {
     pub fn crouch(self) -> f32 {
         match self {
             Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Nibble | Act::Soak | Act::Football | Act::Shop => 0.0,
-            Act::Sand | Act::Paint => 0.22,
+            Act::Sand | Act::Paint | Act::Saw => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
             Act::Tinker => 0.9,

@@ -505,6 +505,10 @@ pub enum Look {
     Fence,
     /// A small stationary engine with a flywheel.
     Engine,
+    /// A log along two trestles with a two-handed saw across it.
+    Sawhorse,
+    /// Logs stacked between stakes.
+    Logs,
     /// The solid part of a landing or its steps at a front door (`plots`).
     Porch,
     /// A lean-to built onto the side of a house.
@@ -646,6 +650,8 @@ pub struct Layout {
     pub places: Vec<Place>,
     /// Flat pads to level under settlements: centre, radius.
     pub pads: Vec<(Vec2, f32)>,
+    /// Kept and drained like those, but left on the slope it is on.
+    pub kept: Vec<(Vec2, f32)>,
     /// Where the hot spring comes out, if there is one.
     pub spring: Option<spring::Plan>,
 }
@@ -772,7 +778,7 @@ impl World {
             obstacle_hash: vec![Vec::new(); HW * HD],
             signs: Vec::new(),
             lakes,
-            dry: layout.pads.clone(),
+            dry: layout.pads.iter().chain(&layout.kept).copied().collect(),
             bench: None,
             deck: None,
             skiff_away: Arc::default(),

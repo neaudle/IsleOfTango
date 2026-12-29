@@ -2,11 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The people of the two settlements among themselves, with no rover about.
+//! The people of the settlements among themselves, with no rover about.
 
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::inspect::at_fire;
+use tango_core::island::Town;
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::world::Look;
@@ -39,9 +40,9 @@ fn step(game: &mut Game) {
 fn a_day_among_the_neighbours_goes_smoothly() {
     let mut game = island(5.0);
     let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
-    assert_eq!(fires.len(), 2);
+    assert_eq!(fires.len(), Town::ALL.len());
     let mut still = vec![(Vec2::ZERO, 0.0f32); game.people.len()];
-    let (mut company, mut talks, mut n) = (vec![0; 2], 0, 0u32);
+    let (mut company, mut talks, mut n) = (vec![0; Town::ALL.len()], 0, 0u32);
     while game.clock < 24.0 * 3600.0 {
         step(&mut game);
         let hour = game.clock / 3600.0;

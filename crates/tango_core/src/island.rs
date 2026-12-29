@@ -6,7 +6,7 @@
 //! what stands in the settlements. Everything else grows from this plan.
 //!
 //! West is the high volcanic island with the harbour village in its southern
-//! bay. East, across the Narrows, is the low green island: sheep country,
+//! bay, and a sawyers' village over the pass at the head of the Long Sound. East, across the Narrows, is the low green island: sheep country,
 //! with the hamlet of Ramsfold above its landing and grow rooms in the old
 //! bunker on the hill. A ferry runs between the two slips.
 
@@ -17,12 +17,16 @@ mod lots;
 mod residents;
 mod runs;
 mod sights;
+mod stavewick;
 mod stock;
+mod towns;
 pub use errands::*;
 pub use growth::{cover_in, wild};
 pub use residents::*;
 pub use runs::*;
 pub use sights::sights;
+pub use stavewick::{SAW_REACH, STAVEWICK_MILL};
+pub use towns::{STAVEWICK, Town};
 
 use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets, wool_shed};
@@ -137,12 +141,7 @@ fn shelter_front(east: bool) -> Vec2 {
     let o = on_slip(east, back, side);
     ((on_slip(east, back, side + 1.0) - o) * 0.8 + (on_slip(east, back - 1.0, side) - o) * 0.6).normalize()
 }
-/// The job boards: at the edge of the depot yard, and across the yard from
-/// the wool shed in Ramsfold.
-pub const JOB_BOARDS: [Vec2; 2] = [Vec2::new(2605.2, 2379.4), Vec2::new(5417.4, 2413.6)];
-/// Whereabouts each settlement has its evening fire, and how far from the
-/// barrel the benches stand, m.
-const HEARTHS: [Vec2; 2] = [Vec2::new(2612.0, 2372.0), Vec2::new(5432.0, 2432.0)];
+/// How far from an evening fire's barrel the benches stand, m.
 const HEARTH: f32 = 1.8;
 /// The cottage across the road from the skipper's, above the west slip.
 const SLIP_HOUSE: Vec2 = Vec2::new(3537.0, 2491.5);
@@ -283,7 +282,7 @@ pub fn layout() -> Layout {
         cliff(6480.0, 1300.0, 430.0, 46.0),
         cliff(6920.0, 3320.0, 300.0, 38.0),
     ];
-    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], spring: Some(SPRING) }
+    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads().into_iter().chain(stavewick::roads()).collect(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], kept: vec![(STAVEWICK + Vec2::new(20.0, 25.0), 105.0)], spring: Some(SPRING) }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -685,7 +684,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Shore,
             pos: SOUND_HEAD,
             radius: 14.0,
-            note: "The head of the Long Sound. Ice came down off the volcano, cut this as deep as the mountain is high, and let the sea in when it left. It is always quieter here than on the other side of the pass. Whoever put up the charging post runs it off the stream. A dirt track goes on round the shore to Gannet Neck, and it is too steep for front wheels alone.",
+            note: "The head of the Long Sound. Ice came down off the volcano, cut this as deep as the mountain is high, and let the sea in when it left. It is always quieter here than on the other side of the pass. Whoever put up the charging post runs it off the stream, and there are roofs up the valley side behind it. A dirt track goes on round the shore to Gannet Neck, and it is too steep for front wheels alone.",
             charger: true,
         },
         place(
@@ -769,6 +768,7 @@ fn places() -> Vec<Place> {
             "An old gun bunker dug into the Table, turned into grow rooms: salad under pink lamps the whole year round. The yard has its back to the hill and looks east over nothing but open sea; the bench is there for that.",
         ),
     ];
+    all.push(stavewick::place());
     all.extend(sights::places());
     all
 }
@@ -857,12 +857,12 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     }
     // A fire barrel for each settlement, on the nearest level bit of green
     // to where people work, and two benches round it open to the street.
-    for near in HEARTHS {
+    for near in Town::ALL.into_iter().filter(|t| t.on(world)).map(Town::hearth) {
         let level = (0..60 * 16).map(|k| near + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
             clear_of_roads(c, 2.6)
                 && world.slope_at(c.x, c.y) < 0.14
                 && world.ground(c.x, c.y).water.is_none()
-                && JOB_BOARDS.iter().all(|b| b.distance(c) > 5.0)
+                && Town::ALL.iter().all(|t| t.board().0.distance(c) > 5.0)
                 && plots.iter().all(|(p, r)| p.distance(c) > r + 3.1)
         });
         let Some(c) = level else { continue };
@@ -920,7 +920,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         }
     }
     // Lamps on poles down the village streets, one side then the other.
-    for (street, middle, within) in streets(world) {
+    for (_, street, middle, within) in streets(world) {
         let (mut since, mut n) = (20.0, 0);
         for pair in street.pts.windows(2) {
             let (a, b) = (pair[0].xz(), pair[1].xz());
@@ -1121,16 +1121,23 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             }
         }
     }
-    // The job boards, one a side, and what the regular loads fill: a drying
+    // The job boards, one to a settlement, and what the regular loads fill: a drying
     // rack and a wool bin along the edge of the depot yard, and a trough
     // outside the pen. Each board looks at whoever drives into its yard.
     let facing = |d: Vec2| d.x.atan2(d.y);
-    let board = |east| Vec3::new(crate::board::half_width(east), 1.18, 0.08);
-    stand(Look::JobBoard, JOB_BOARDS[0].x, JOB_BOARDS[0].y, board(false), facing(START - JOB_BOARDS[0]), 0);
+    for (n, town) in Town::ALL.into_iter().enumerate().filter(|(_, t)| t.on(world)) {
+        let (at, out) = town.board();
+        stand(Look::JobBoard, at.x, at.y, Vec3::new(crate::board::half_width(town), 1.18, 0.08), facing(out), n as u8);
+    }
     stand(Look::Store, 2605.4, 2383.4, Vec3::new(0.3, 0.8, 1.0), 0.1, FISH_RUN as u8);
-    stand(Look::Store, 2605.4, 2386.9, Vec3::new(0.4, 0.36, 0.7), 0.1, WOOL_RUN as u8);
+    stand(Look::Store, 2605.4, 2386.1, Vec3::new(0.4, 0.36, 0.7), 0.1, WOOL_RUN as u8);
+    if Town::Stavewick.on(world) {
+        stand(Look::Store, 2605.6, 2388.6, Vec3::new(0.4, 0.4, 0.95), 0.1, PLANKS_RUN as u8);
+        for (look, at, half, yaw, tint) in stavewick::things() {
+            stand(look, at.x, at.y, half, yaw, tint);
+        }
+    }
     if world.deck.is_some() {
-        stand(Look::JobBoard, JOB_BOARDS[1].x, JOB_BOARDS[1].y, board(true), facing(FOLD_ALONG), 1);
         let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
         stand(Look::Store, trough.x, trough.y, Vec3::new(0.9, 0.2, 0.2), -FOLD_ALONG.y.atan2(FOLD_ALONG.x), FEED_RUN as u8);
     }
@@ -1195,8 +1202,8 @@ pub fn pitches(world: &World) -> Vec<Pitch> {
 
 /// One of up to six places round the middle of a pitch, to stand until there
 /// are enough for a game (`people::kickabout`).
-fn kick_off(world: &World, east: bool, place: usize) -> Option<Spot> {
-    let pitch = pitches(world).into_iter().find(|p| (p.centre.x > 4500.0) == east)?;
+fn kick_off(world: &World, town: Town, place: usize) -> Option<Spot> {
+    let pitch = pitches(world).into_iter().find(|p| Town::at(p.centre) == town)?;
     let at = pitch.at(Vec2::from_angle((place as f32 + 0.5) * PI / 3.0) * 2.4);
     Some(Spot { at, face: heading_to(pitch.centre - at), act: Act::Football })
 }
@@ -1213,7 +1220,7 @@ fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 15] = [
+    let wanted: [(f32, f32, &[&str]); 16] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
@@ -1227,7 +1234,8 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
         // The far ends.
-        (1955.0, 2592.0, &[SOUND, "Lantern Point", "Saltgrass Depot"]),
+        (1955.0, 2592.0, &["Stavewick", SOUND, "Lantern Point", "Saltgrass Depot"]),
+        (1764.0, 1906.0, &["Stavewick", SOUND, "Saltgrass Depot"]),
         (1696.0, 1852.0, &[GANNET_NECK, "Saltgrass Depot"]),
         (1270.0, 2690.0, &[GANNET_NECK, "Saltgrass Depot"]),
         (5506.0, 2380.0, &[LONG_BAR, "Ramsfold", LAMP_ROOMS]),

@@ -4,20 +4,23 @@
 
 //! Regular work: `run fish aboard` sets a load on the rack, `run fish 0.4`
 //! says how much they have left, `run fish there` parks where it is wanted,
-//! `board` and `board east` park in front of a job board.
+//! `board`, `board east` and `board stavewick` park in front of a job board.
 
 use super::{Cmd, Reply, hands_off};
 use crate::Play;
 use bevy::prelude::*;
-use tango_core::{island, people::heading_to};
+use tango_core::{island::Town, people::heading_to};
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     match cmd.verb.as_str() {
         "run" => Some(run(play, cmd)),
         "board" => {
-            let east = cmd.rest == "east";
-            let at = island::JOB_BOARDS[east as usize];
-            let ob = play.game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::JobBoard && (o.tint == 1) == east)?;
+            let town = match cmd.rest.as_str() {
+                "east" => Town::Ramsfold,
+                name => Town::ALL.into_iter().find(|t| t.name().eq_ignore_ascii_case(name)).unwrap_or(Town::Saltgrass),
+            };
+            let at = town.board().0;
+            let ob = play.game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::JobBoard && Town::numbered(o.tint) == town)?;
             let out = ob.dir_to_world(Vec3::Z);
             hands_off(play);
             play.game.place_rover(at + Vec2::new(out.x, out.z) * 2.6, heading_to(-Vec2::new(out.x, out.z)));
@@ -28,7 +31,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 }
 
 fn run(play: &mut Play, cmd: &Cmd) -> Reply {
-    const HOW: &str = "run needs fish, fuel, feed, oil or wool, then aboard, there or an amount from 0 to 1";
+    const HOW: &str = "run needs fish, fuel, feed, flour, oil, planks or wool, then aboard, there or an amount from 0 to 1";
     let name = cmd.word(1).ok_or(HOW)?;
     let k = play.game.runs.all.iter().position(|r| r.route.tag.split('-').next() == Some(name)).ok_or(HOW)?;
     if let Some(left) = cmd.number(2) {
@@ -59,7 +62,7 @@ fn run(play: &mut Play, cmd: &Cmd) -> Reply {
 /// Set a thing down on the rover's rack.
 fn load(play: &mut Play, item: usize) {
     let r = &play.game.rover;
-    let (at, rot, vel) = (tango_core::cargo::rack_centre(r) + r.up() * (play.game.items[item].half.y + 0.01), r.rot, r.vel);
+    let (at, rot, vel) = (tango_core::cargo::on_rack(r, play.game.items[item].half), r.rot, r.vel);
     let it = &mut play.game.items[item];
     (it.pos, it.rot, it.vel, it.ang, it.carried) = (at, rot, vel, Vec3::ZERO, false);
     it.wake();

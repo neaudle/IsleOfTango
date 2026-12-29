@@ -63,11 +63,21 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool
         && (!riding(item, a) || a.rover.vel.length() < 0.35)
 }
 
+/// How far somebody goes for a thing of theirs that is lying about, and for
+/// one they can see has just been driven up to them, m.
+const RANGE: f32 = 14.0;
+const BROUGHT: f32 = 24.0;
+/// Once they have set out they go this much further before they give it up.
+const FOLLOW: f32 = 4.0;
+
+fn range(item: usize, a: &Around) -> f32 {
+    if riding(item, a) { BROUGHT } else { RANGE }
+}
+
 /// Something of theirs near enough to go and get.
 pub(super) fn in_reach(p: &Resident, me: usize, errands: &[Errand], a: &Around) -> Option<Job> {
-    const RANGE: f32 = 14.0;
-    let errand = errands.iter().position(|e| e.wanted_by(me) && within_reach(p, e.item, a, RANGE, false)).map(Job::Errand);
-    errand.or_else(|| a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, RANGE, c.shelved)).map(Job::Chore))
+    let errand = errands.iter().position(|e| e.wanted_by(me) && within_reach(p, e.item, a, range(e.item, a), false)).map(Job::Errand);
+    errand.or_else(|| a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a), c.shelved)).map(Job::Chore))
 }
 
 /// Something of theirs is on the rover, or in its claw.
@@ -112,7 +122,7 @@ fn waiting_for(p: &Resident, me: usize, errands: &[Errand]) -> Option<(usize, bo
 
 fn fetch(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, dt: f32) {
     match waiting_for(p, me, errands) {
-        Some((item, shelved)) if within_reach(p, item, a, 18.0, shelved) => {
+        Some((item, shelved)) if within_reach(p, item, a, range(item, a) + FOLLOW, shelved) => {
             let at = a.items[item].pos.xz();
             // There may be a wall between them and it, with a door in it.
             if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) {

@@ -165,7 +165,7 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
             | Look::Light | Look::TideClock | Look::Stall | Look::Whale
     )
 }
@@ -240,7 +240,7 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
             Subject::Fixture(k) if game.world.obstacles[k].look == Look::JobBoard => Some(k),
             _ => None,
         })
-        .flat_map(|k| (0..board::room(game.world.obstacles[k].tint == 1)).map(move |n| Subject::Notice(k, n)))
+        .flat_map(|k| (0..board::room(island::Town::numbered(game.world.obstacles[k].tint))).map(move |n| Subject::Notice(k, n)))
         .collect();
     all.extend(cards);
     let forward = forward.normalize_or_zero();
@@ -1036,6 +1036,28 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 }
             }
         }
+        Look::Depot if ob.tint == island::STAVEWICK_MILL => {
+            card.title = "Stavewick mill".into();
+            card.kind = "Where the logs out of the valley are sawn and stacked to dry".into();
+            let left = &game.runs.all[island::PLANKS_RUN];
+            card.now.push(if left.packed { "A load of planks is tied up and waiting to go over the pass.".into() } else { "The next load is still drying.".into() });
+        }
+        Look::Sawhorse => {
+            card.title = "The long saw".into();
+            card.kind = "A log on trestles, and a saw with a handle at each end".into();
+            let sawing = game.people.iter().filter(|p| p.doing == Doing::At(Act::Saw)).count();
+            card.now.push(match sawing {
+                0 => "Nobody is at it.".into(),
+                1 => "It wants two, and there is one.".into(),
+                _ => "Two of them have it going.".into(),
+            });
+            card.about.push("Each of them only ever pulls. Push, and it buckles, and you hear about it.".into());
+        }
+        Look::Logs => {
+            card.title = "The log deck".into();
+            card.kind = "Spruce off the valley sides, barked and stacked".into();
+            card.about.push("Whatever comes down in the winter storms is dragged here before anybody fells a tree.".into());
+        }
         Look::Depot if east => {
             card.title = "Ramsfold wool shed".into();
             card.kind = "Where the clip is carded and baled".into();
@@ -1176,9 +1198,10 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.about.push("Nobody minds it. You take one, put something in the tin and carry it home down the hill as best you can. It is filled again in the night.".into());
         }
         Look::JobBoard => {
-            card.title = if east { "Ramsfold job board".into() } else { "Depot job board".into() };
+            let town = island::Town::numbered(ob.tint);
+            card.title = format!("{} job board", town.name());
             card.kind = "A card for everything that wants carrying".into();
-            card.now = game.board_lines(east);
+            card.now = game.board_lines(town);
             if card.now.is_empty() {
                 card.now.push("Nothing pinned up. Nobody is short of anything today.".into());
             }
@@ -1192,6 +1215,8 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             let (title, kind) = match r.route.icons[1] {
                 crate::runs::Icon::Fish => ("Drying rack", "Three rails in the wind, for split fish"),
                 crate::runs::Icon::Wool => ("Wool bin", "A slatted bin for carded wool"),
+                crate::runs::Icon::Timber => ("Timber rack", "Planks laid flat on bearers, for whoever is mending something"),
+                crate::runs::Icon::Loaf => ("Flour bin", "A lidded chest by the bakehouse door"),
                 _ => ("Feed trough", "Tarred planks along the pen fence"),
             };
             card.title = title.into();

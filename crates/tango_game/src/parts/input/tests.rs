@@ -374,7 +374,8 @@ fn hold_speed_from_the_dash_then_steer_and_brake() {
     tap(&mut app, &[ShiftLeft]);
     for i in 0..240 {
         tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
-        assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
+        let rover = &play(&app).game.rover;
+        assert!((rover.speed() - target).abs() < 0.3, "{:.2} m/s for {target:.2} after {i} frames, at {}", rover.speed(), rover.pos);
     }
     assert!(frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
     tap(&mut app, &[KeyV]);

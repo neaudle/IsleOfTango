@@ -559,8 +559,9 @@ pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
     });
     match hole.fix {
         Fix::Open => {
-            let east = game.world.obstacles[hole.ob].centre.x > 4500.0;
-            let stack = game.items.iter().find(|it| it.kind == ItemKind::Boards && (it.home.0.x > 4500.0) == east).map(|it| inspect::whereabouts(game, it.home.0.xz()));
+            let at = game.world.obstacles[hole.ob].centre.xz();
+            let far = |it: &crate::cargo::Item| it.home.0.xz().distance(at);
+            let stack = game.items.iter().filter(|it| it.kind == ItemKind::Boards && (it.home.0.x > 4500.0) == (at.x > 4500.0)).min_by(|a, b| far(a).total_cmp(&far(b))).map(|it| inspect::whereabouts(game, it.home.0.xz()));
             let stack = stack.map_or(String::new(), |at| format!(" off the timber stack {at}"));
             match hole.fetch_at() {
                 Some(t) if game.clock < t => out.push(format!("It wants a bundle of boards{stack}. {keeper} means to walk for one on the morning of day {} unless one turns up first.", (t / DAY) as u32)),

@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn everything_lettered_on_a_card_fits_on_it() {
         let game = Game::new(42);
-        for job in game.nails(false).into_iter().chain(game.nails(true)) {
+        for job in tango_core::island::Town::ALL.into_iter().flat_map(|t| game.nails(t)) {
             let (what, sign, who) = match job {
                 Job::Run(k) => (game.runs.all[k].route.load, game.runs.all[k].route.sign, game.runs.all[k].route.to),
                 Job::Errand(k) => (bare(game.errands[k].what), game.errands[k].sign.unwrap(), game.errands[k].who),

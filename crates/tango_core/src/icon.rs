@@ -40,4 +40,7 @@ pub enum Icon {
     Mug,
     /// With a slice out of it.
     Pie,
+    /// The end of a sawn log over a plank.
+    Timber,
+    Loaf,
 }

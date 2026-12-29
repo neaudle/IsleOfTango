@@ -35,7 +35,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(9.0, 40.0), 60.0, vec![home.step(-1.0, "humming something")]),
                 (hm(13.0, 40.0), 60.0, vec![home.step(-1.0, "humming the same thing")]),
-                (hm(17.0, 50.0), 60.0, vec![fire(world, true, 4)]),
+                (hm(17.0, 50.0), 60.0, vec![fire(world, Town::Ramsfold, 4)]),
                 indoors(hm(21.0, 20.0)),
             ],
         ),

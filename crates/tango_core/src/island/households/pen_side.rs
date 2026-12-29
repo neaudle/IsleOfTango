@@ -17,9 +17,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xd8a850),
             vec![
                 (hm(7.0, 20.0), 35.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(12.0, 0.0), 50.0, vec![board(true, 0.5)]),
+                (hm(12.0, 0.0), 50.0, vec![board(Town::Ramsfold, 0.5)]),
                 (hm(13.0, 50.0), 35.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(17.0, 10.0), 60.0, vec![fire(world, true, 5)]),
+                (hm(17.0, 10.0), 60.0, vec![fire(world, Town::Ramsfold, 5)]),
                 indoors(hm(19.0, 30.0)),
             ],
         ),
@@ -30,9 +30,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x6ab04a, Marking::Mask, 0x6f4a2e, Hair::Shag, 0.6, 0.0, false))
                 .wearing(Cut::Baggy, 0xf4e4b0),
             vec![
-                (hm(11.0, 40.0), 40.0, vec![home.step(1.0, "guarding the step"), fire(world, true, 6)]),
-                (hm(13.0, 10.0), 150.0, vec![football(world, true, 0)]),
-                (hm(15.0, 30.0), 40.0, vec![fire(world, true, 6), home.step(1.0, "guarding the step")]),
+                (hm(11.0, 40.0), 40.0, vec![home.step(1.0, "guarding the step"), fire(world, Town::Ramsfold, 6)]),
+                (hm(13.0, 10.0), 150.0, vec![football(world, Town::Ramsfold, 0)]),
+                (hm(15.0, 30.0), 40.0, vec![fire(world, Town::Ramsfold, 6), home.step(1.0, "guarding the step")]),
                 indoors(hm(18.0, 50.0)),
             ],
         )

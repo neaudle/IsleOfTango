@@ -160,7 +160,7 @@ fn both_parts_are_there_to_be_had() {
     // One is paid for out of what the board brings in.
     let rear = find(&game, "kit-rear");
     let price = game.owing(rear).expect("the depot sells it");
-    let board: u32 = game.nails(false).into_iter().chain(game.nails(true)).map(|j| game.pay(j)).sum();
+    let board: u32 = [island::Town::Saltgrass, island::Town::Ramsfold].into_iter().flat_map(|t| game.nails(t)).map(|j| game.pay(j)).sum();
     assert!(price > 0 && price < board, "{price} of the {board} there is to be earned");
     // The other lies at Ramsfold, for the taking.
     let locks = find(&game, "kit-locks");

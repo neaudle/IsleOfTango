@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, VILLAGE};
+use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, stavewick};
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -16,11 +16,16 @@ pub(super) fn clear_of_roads(world: &World, c: Vec2, reach: f32) -> bool {
     world.roads.iter().all(|r| r.pts.iter().all(|p| p.xz().distance(c) > reach + r.half_width + 1.0))
 }
 
-/// The streets people live on: the road, the middle of the settlement and
-/// how far from it the houses go.
-pub(super) fn streets(world: &World) -> Vec<(&Road, Vec2, f32)> {
-    let fold = world.roads.iter().find(|r| r.name == "Fold Road");
-    [(world.roads.first(), VILLAGE, 175.0), (fold, RAMSFOLD, 96.0)].into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))).collect()
+/// The streets people live on: whose, the road, the middle of the settlement
+/// and how far from it the houses go.
+pub(super) fn streets(world: &World) -> Vec<(Town, &Road, Vec2, f32)> {
+    Town::ALL
+        .into_iter()
+        .flat_map(|town| {
+            let (_, middle, within) = town.streets();
+            town.roads(world).map(move |road| (town, road, middle, within))
+        })
+        .collect()
 }
 
 /// Where the middle of the wool shed is.
@@ -86,17 +91,20 @@ pub fn lots(world: &World) -> Lots {
     // What already has its ground: the depot, and in Ramsfold the wool
     // shed, its yard and the sheep pen.
     let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (wool_shed(), 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
+    taken.extend(stavewick::ground());
     let (mut houses, mut sheds) = (Vec::new(), Vec::new());
     // The pub has the best place on the road, and had it first.
-    let inn = streets(world).first().and_then(|(street, ..)| pub_lot(street));
+    let inn = streets(world).first().and_then(|(_, street, ..)| pub_lot(street));
     taken.extend(inn.map(|h| (h.centre, h.half.length())));
     let mut tint = 0u8;
-    for (street, middle, within) in streets(world) {
+    for (town, street, middle, within) in streets(world) {
+        // Stavewick has less level ground, and builds closer and steeper on it.
+        let (apart, steepest) = if town == Town::Stavewick { (13.0, 0.62) } else { (17.0, 0.4) };
         let mut since = 0.0;
         for pair in street.pts.windows(2) {
             let (a, b) = (pair[0].xz(), pair[1].xz());
             since += a.distance(b);
-            if a.distance(middle) > within || since < 17.0 {
+            if a.distance(middle) > within || since < apart {
                 continue;
             }
             since = 0.0;
@@ -112,7 +120,7 @@ pub fn lots(world: &World) -> Lots {
                 let out = uphill * side;
                 let centre = a + out * (street.half_width + 3.2 + half.y + back);
                 let reach = half.length();
-                if world.ground(centre.x, centre.y).height < 3.0 || world.slope_at(centre.x, centre.y) > 0.4 || !clear_of_roads(world, centre, reach) {
+                if world.ground(centre.x, centre.y).height < 3.0 || world.slope_at(centre.x, centre.y) > steepest || !clear_of_roads(world, centre, reach) {
                     continue;
                 }
                 if taken.iter().any(|(c, r)| c.distance(centre) < r + reach + 1.5) {
@@ -121,7 +129,7 @@ pub fn lots(world: &World) -> Lots {
                 taken.push((centre, reach));
                 // The door is on the local +z wall: turn it to face the street.
                 let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
-                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: middle == VILLAGE, yard: true });
+                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: town == Town::Saltgrass, yard: true });
                 // Some yards have a shed out the back.
                 if back == 0.0 && pick(75) > 0.62 {
                     let spot = centre + out * (half.y + 3.4) + along * (half.x * 0.5);
@@ -144,6 +152,10 @@ pub fn lots(world: &World) -> Lots {
     if world.spring.is_some() {
         // The bathhouse at the hot spring, its door to the pool.
         houses.push(House { centre: SPRING_HOUSE, half: Vec2::new(3.3, 2.7), yaw: 1.62, tint: 5, harbour: false, yard: false });
+    }
+    if Town::Stavewick.on(world) {
+        let (centre, half, yaw) = stavewick::bakehouse();
+        houses.push(House { centre, half, yaw, tint: 3, harbour: false, yard: false });
     }
     houses.extend(inn);
     Lots { houses, sheds, taken }

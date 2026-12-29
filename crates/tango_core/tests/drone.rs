@@ -142,7 +142,7 @@ fn it_takes_a_new_player_little_to_own_one() {
     assert_eq!(game.owing(i), Some(4));
     assert!(game.bench_parts().contains(&i), "the spanners reach the counter");
     assert!(game.bench_put(i, Spot::On).is_err(), "it has to be paid for");
-    let best = game.nails(false).into_iter().map(|job| game.pay(job)).max().unwrap();
+    let best = game.nails(tango_core::island::Town::Saltgrass).into_iter().map(|job| game.pay(job)).max().unwrap();
     assert!(best >= 4, "one job off the depot's board covers it, not {best}");
     game.stores.credit = best;
     game.bench_put(i, Spot::On).unwrap();

@@ -21,7 +21,7 @@
 //! Give two people the same place at the same hour and they will talk
 //! without being told to (see `people::company`).
 
-use super::{at_shelter, EAST_SLIP, JETTY, JOB_BOARDS, LAMP_ROOMS, build, clear_of_things, on_slip};
+use super::{at_shelter, EAST_SLIP, JETTY, LAMP_ROOMS, SOUND, Town, build, clear_of_things, on_slip};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Plan, Resident, Spot, heading_to};
 use crate::world::plots::{LANDING, Plot};
 use crate::world::{Look, Obstacle, World};
@@ -186,7 +186,11 @@ impl<'a> Home<'a> {
             .collect();
         let mut p = Resident::new(name, role, build, self.door, day);
         p.lines = lines;
-        p.outings = if self.door.x > 4500.0 { &[LAMP_ROOMS, EAST_SLIP, "Ramsfold"] } else { &["Lantern Point", JETTY, "Mirror Tarn"] };
+        p.outings = match Town::at(self.door) {
+            Town::Ramsfold => &[LAMP_ROOMS, EAST_SLIP, "Ramsfold"],
+            Town::Saltgrass => &["Lantern Point", JETTY, "Mirror Tarn"],
+            Town::Stavewick => &[SOUND],
+        };
         p
     }
 }
@@ -203,9 +207,9 @@ fn knot(x: f32, z: f32, place: usize, line: &'static str) -> Job {
 }
 
 /// Out on a green for a game of football, `place` being 0 to 5.
-fn football(world: &World, east: bool, place: usize) -> Job {
+fn football(world: &World, town: Town, place: usize) -> Job {
     // An island with nowhere to play still has a board to stand at.
-    super::kick_off(world, east, place).map_or_else(|| board(east, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
+    super::kick_off(world, town, place).map_or_else(|| board(town, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
 }
 
 /// Up to the vegetable stall for a cabbage, from this time. They go home with
@@ -217,10 +221,10 @@ fn stall(world: &World, name: &str, at: f32) -> Stretch {
 
 /// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
-fn fire(world: &World, east: bool, place: usize) -> Job {
-    let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier && (o.centre.x > 4500.0) == east).copied();
+fn fire(world: &World, town: Town, place: usize) -> Job {
+    let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier && Town::at(o.centre.xz()) == town).copied();
     // An island with nowhere to put one still has a board to stand at.
-    let Some(barrel) = barrel else { return board(east, place as f32 * 0.5 - 1.5) };
+    let Some(barrel) = barrel else { return board(town, place as f32 * 0.5 - 1.5) };
     let near = super::HEARTH - PERCH;
     let (local, act, line) = match place {
         0 => (Vec2::new(-0.52, -near), Act::Sit, "sat by the fire"),
@@ -272,10 +276,9 @@ fn day_out(along: f32, act: Act, line: &'static str) -> Job {
 
 /// Reading a settlement's job board. Whoever it is stands off one end or the
 /// other, `side` metres further along, so as not to be in everybody's way.
-fn board(east: bool, side: f32) -> Job {
-    let at = JOB_BOARDS[east as usize];
-    let out = if east { super::FOLD_ALONG } else { (super::START - at).normalize() };
-    let along = (crate::board::half_width(east) - 0.3 + side.abs()).copysign(side);
+fn board(town: Town, side: f32) -> Job {
+    let (at, out) = town.board();
+    let along = (crate::board::half_width(town) - 0.3 + side.abs()).copysign(side);
     let stand = at + out * 1.25 + Vec2::new(-out.y, out.x) * along;
     (Spot { at: stand, face: heading_to(at - stand), act: Act::Stand }, "reading the job board")
 }

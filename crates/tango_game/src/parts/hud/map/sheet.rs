@@ -187,7 +187,11 @@ fn corners(o: &Obstacle) -> [Vec2; 4] {
 fn paint(world: &World, o: &Obstacle) -> Option<Color32> {
     let hex = match o.look {
         Look::House => Home::of(world, o).paint,
-        Look::Depot => if o.tint == 1 { 0x8c3a2d } else { 0x4a5a63 },
+        Look::Depot => match o.tint {
+            1 => 0x8c3a2d,
+            tango_core::island::STAVEWICK_MILL => 0xa98a5e,
+            _ => 0x4a5a63,
+        },
         Look::Bunker => 0x77756f,
         Look::Hut => 0xd26a2c,
         Look::Light => 0xe9e4d6,

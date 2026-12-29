@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(9.0, 20.0), 60.0, vec![home.hand(Look::DryRack).unwrap_or(home.step(-1.0, "smelling fish"))]),
                 (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, "thinking of a colour")]),
-                (hm(15.0, 10.0), 60.0, vec![board(false, 0.0)]),
+                (hm(15.0, 10.0), 60.0, vec![board(Town::Saltgrass, 0.0)]),
                 (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, "letting Osk talk")]),
                 indoors(hm(20.0, 50.0)),
             ],

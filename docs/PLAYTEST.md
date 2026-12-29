@@ -330,9 +330,9 @@ testing whether a player can actually reach or perform it.
   on them. `pie ask` goes on to the morning after, with the baker about to ask
   the rover who it was: answer with `nod` or `wiggle`. To see them close up, use
   `watch NAME` or `cinema NAME`.
-- `board` and `board east` visit job boards. `look card N` reads a single card on
-  the nearest one, counted from 1 along the rows. For `fish`, `fuel`, `feed`,
-  `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the
+- `board`, `board east` and `board stavewick` visit job boards. `look card N`
+  reads a single card on the nearest one, counted from 1 along the rows. For
+  `fish`, `fuel`, `feed`, `wool`, `oil`, `planks` or `flour`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
   water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`

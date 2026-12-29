@@ -16,7 +16,7 @@ pub(super) fn route(world: &World) -> Route {
         from: BRAM,
         to: MARO,
         out: spot(world, kind, at, at - FOLD_ALONG * 0.9),
-        into: spot(world, kind, Vec2::new(2604.3, 2387.0), Vec2::new(2603.4, 2386.9)),
+        into: spot(world, kind, Vec2::new(2604.3, 2386.2), Vec2::new(2603.4, 2386.1)),
         days: 2.0,
         store: 0.0,
         needs: Some(BELT_ERRAND),

@@ -393,6 +393,14 @@ pub fn rack_centre(rover: &Rover) -> Vec3 {
     rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (front + back) * 0.5)
 }
 
+/// Where the middle of a load of this half size goes when it is set down
+/// there: on the lid, or over the rails if it is longer than the rack.
+pub fn on_rack(rover: &Rover, half: Vec3) -> Vec3 {
+    let (front, back) = rover.spec.rack();
+    let over = if rover.spec.rails && half.z > (back - front) * 0.5 - RAIL_T { RAIL_H } else { 0.0 };
+    rack_centre(rover) + rover.up() * (half.y + over + 0.01)
+}
+
 /// Where the points along the two cross rails start in `rover_points`. There
 /// are seven to a rail, and between them they are as stiff as three.
 const CROSS_RAILS: usize = RAILS + 10;

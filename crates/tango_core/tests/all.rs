@@ -63,6 +63,7 @@ mod slack_tide;
 mod spring;
 mod stores;
 mod tides;
+mod towns;
 mod tracks;
 mod truck;
 mod turns;

@@ -132,6 +132,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak | Act::Nibble => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
+                Act::Saw => 0.6,
                 Act::Paint => 0.4,
                 Act::Mend => 0.7,
             };

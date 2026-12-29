@@ -226,7 +226,7 @@ fn soft(layout: &Layout) -> Vec<f32> {
             keep(p, 30.0, 110.0);
         }
     }
-    for &(at, r) in &layout.pads {
+    for &(at, r) in layout.pads.iter().chain(&layout.kept) {
         keep(at, r, r + 160.0);
     }
     soft

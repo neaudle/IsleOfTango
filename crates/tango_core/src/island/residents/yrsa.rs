@@ -26,7 +26,7 @@ pub(in crate::island) fn haunts(world: &World) -> Vec<Spot> {
 /// the middle of the afternoon.
 fn day(world: &World) -> Vec<(f32, Plan)> {
     let mut day = vec![(hm(11.0, 35.0), round(haunts(world), 45.0))];
-    if let Some(spot) = super::super::kick_off(world, false, 5) {
+    if let Some(spot) = super::super::kick_off(world, super::super::Town::Saltgrass, 5) {
         day.extend([(hm(15.0, 0.0), round(vec![spot], 130.0)), (hm(17.0, 0.0), round(haunts(world), 45.0))]);
     }
     day.push((hm(19.0, 0.0), Plan::Home));

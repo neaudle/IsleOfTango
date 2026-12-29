@@ -9,7 +9,7 @@
 //! keeps count of what the rover has brought.
 //!
 //! What was brought is there to be seen going down: fish off the rack,
-//! wool out of the bin, feed out of the trough, and smoke from the bunker
+//! wool out of the bin, feed out of the trough, planks off the rack, and smoke from the bunker
 //! on the saddle for as long as there is fuel for the stove.
 
 use crate::notice_view;
@@ -20,7 +20,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use tango_core::board::{self, Job, Pinned};
-use tango_core::island::FUEL_RUN;
+use tango_core::island::{FUEL_RUN, Town};
 use tango_core::runs::{Icon, Run};
 use tango_core::world::{Look, Obstacle};
 
@@ -126,7 +126,7 @@ fn setup(
 
 #[allow(clippy::too_many_arguments)]
 fn board(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, play: &crate::Play, root: Entity, ob: &Obstacle) {
-    let (floor, half, east) = (play.game.world.height(ob.centre.x, ob.centre.z) - ob.centre.y, ob.half, ob.tint == 1);
+    let (floor, half, town) = (play.game.world.height(ob.centre.x, ob.centre.z) - ob.centre.y, ob.half, Town::numbered(ob.tint));
     let post = paint(materials, 0x5b5046, 0.95);
     let planks = [paint(materials, 0x9a8a70, 0.95), paint(materials, 0x8d7d65, 0.95), paint(materials, 0xa3937a, 0.95)];
     let tin = paint(materials, 0x7c3a2c, 0.8);
@@ -141,7 +141,7 @@ fn board(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     let nail = paint(materials, 0xb23a2c, 0.4);
     let game = &play.game;
     let size = board::CARD;
-    for (slot, job) in game.nails(east).into_iter().enumerate().take(board::room(east)) {
+    for (slot, job) in game.nails(town).into_iter().enumerate().take(board::room(town)) {
         // Pinned by hand, so none hangs quite straight.
         let at = board::hangs(&game.world, ob, slot);
         let lean = Quat::from_rotation_z([0.014, -0.02, -0.01, 0.018, -0.016][slot % 5]);
@@ -236,6 +236,40 @@ fn store(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
                 let (x, y, z) = ((n % 2) as f32 - 0.5, (n / 6) as f32, ((n / 2) % 3) as f32 - 1.0);
                 let ball = Transform::from_xyz(x * h.x, floor + 0.2 + y * 0.22, z * h.z * 0.6).with_scale(Vec3::new(1.0, 0.8, 1.15));
                 commands.spawn((Stock(k, n as f32 / 18.0), Mesh3d(meshes.add(Sphere::new(0.185))), MeshMaterial3d(fleece[n * 5 % 3].clone()), ball, Visibility::Hidden, ChildOf(root)));
+            }
+        }
+        Icon::Timber => {
+            // Three bearers, and planks laid on them a row at a time.
+            const ACROSS: usize = 4;
+            for z in [-0.7, 0.0, 0.7] {
+                part(commands, meshes, root, block(h.x * 2.0, 0.12, 0.1), wood.clone(), Transform::from_xyz(0.0, floor + 0.06, z * h.z));
+            }
+            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+                part(commands, meshes, root, block(0.06, h.y * 2.0, 0.06), wood.clone(), Transform::from_xyz(sx * (h.x + 0.01), floor + h.y, sz * h.z * 0.7));
+            }
+            let sawn = [0xe0bd80, 0xd4ae6e, 0xe6c78e].map(|hex| paint(materials, hex, 0.9));
+            for n in 0..ACROSS * 6 {
+                let (row, col) = (n / ACROSS, n % ACROSS);
+                let wide = (h.x * 2.0 - 0.08) / ACROSS as f32;
+                let at = Transform::from_xyz((col as f32 - 1.5) * wide, floor + 0.145 + row as f32 * 0.07, ((n * 7 % 5) as f32 - 2.0) * 0.012);
+                commands.spawn((Stock(k, n as f32 / (ACROSS * 6) as f32), Mesh3d(meshes.add(block(wide - 0.012, 0.05, h.z * 2.0 - 0.06))), MeshMaterial3d(sawn[n * 5 % 3].clone()), at, Visibility::Hidden, ChildOf(root)));
+            }
+        }
+        Icon::Loaf => {
+            // A chest with its lid propped up, so anybody can see how it stands.
+            let blue = paint(materials, 0x5b7f96, 0.9);
+            let tall = h.y * 2.0;
+            for s in [-1.0, 1.0] {
+                part(commands, meshes, root, block(0.03, tall, h.z * 2.0), blue.clone(), Transform::from_xyz(s * (h.x - 0.015), floor + tall * 0.5, 0.0));
+                part(commands, meshes, root, block(h.x * 2.0, tall, 0.03), blue.clone(), Transform::from_xyz(0.0, floor + tall * 0.5, s * (h.z - 0.015)));
+            }
+            part(commands, meshes, root, block(h.x * 2.0, 0.03, h.z * 2.0), wood.clone(), Transform::from_xyz(0.0, floor + 0.06, 0.0));
+            part(commands, meshes, root, block(0.03, h.x * 2.0, h.z * 2.0 + 0.04), blue, Transform::from_xyz(-h.x - 0.12, floor + tall + h.x * 0.92, 0.0).with_rotation(Quat::from_rotation_z(0.3)));
+            let white = paint(materials, 0xf3efe2, 1.0);
+            const DEEP: usize = 8;
+            for n in 0..DEEP {
+                let y = floor + 0.1 + (tall - 0.18) * n as f32 / DEEP as f32;
+                commands.spawn((Stock(k, n as f32 / DEEP as f32), Mesh3d(meshes.add(block(h.x * 2.0 - 0.06, (tall - 0.18) / DEEP as f32, h.z * 2.0 - 0.06))), MeshMaterial3d(white.clone()), Transform::from_xyz(0.0, y, 0.0), Visibility::Hidden, ChildOf(root)));
             }
         }
         _ => {

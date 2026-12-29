@@ -11,7 +11,7 @@
 
 use crate::game::Game;
 use crate::inspect::{Card, cap, item_now, metres};
-use crate::island::{SLIP_EAST, SLIP_WEST};
+use crate::island::{SLIP_EAST, SLIP_WEST, Town};
 use crate::people::Stage;
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -86,33 +86,29 @@ impl Trip {
     }
 }
 
-/// How many cards go side by side on a board.
-pub fn columns(east: bool) -> usize {
-    if east { 2 } else { 4 }
-}
-
 /// Room on a board for this many cards.
-pub fn room(east: bool) -> usize {
-    columns(east) * ROWS
+pub fn room(town: Town) -> usize {
+    town.columns() * ROWS
 }
 
 /// Half the width of a board, m.
-pub fn half_width(east: bool) -> f32 {
-    (columns(east) as f32 * (CARD.x + GAP.x) + GAP.x + SLATE) * 0.5
+pub fn half_width(town: Town) -> f32 {
+    (town.columns() as f32 * (CARD.x + GAP.x) + GAP.x + SLATE) * 0.5
 }
 
 /// Where a nail's card hangs in the board's own frame, x along it, z out.
 pub fn hangs(world: &World, ob: &Obstacle, nail: usize) -> Vec3 {
     let floor = world.height(ob.centre.x, ob.centre.z) - ob.centre.y;
-    let across = columns(ob.tint == 1);
+    let across = Town::numbered(ob.tint).columns();
     let (col, row) = ((nail % across) as f32, (nail / across) as f32);
     Vec3::new(-ob.half.x + GAP.x + CARD.x * 0.5 + col * (CARD.x + GAP.x), floor + TOP - row * (CARD.y + GAP.y), 0.035)
 }
 
 impl Game {
-    /// What every nail on a board is for, whether or not anything is on it.
-    pub fn nails(&self, side: bool) -> Vec<Job> {
-        let touches = |a: Vec3, b: Vec3| east(a.xz()) == side || east(b.xz()) == side;
+    /// What every nail on a settlement's board is for, whether or not anything
+    /// is on it: all that comes from round there or is wanted there.
+    pub fn nails(&self, town: Town) -> Vec<Job> {
+        let touches = |a: Vec3, b: Vec3| Town::at(a.xz()) == town || Town::at(b.xz()) == town;
         let runs = self.runs.all.iter().enumerate().filter(|(_, r)| touches(r.route.out.at, r.route.into.at)).map(|(k, _)| Job::Run(k));
         let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.bench)).map(|(k, _)| Job::Errand(k));
         runs.chain(errands).collect()
@@ -152,8 +148,8 @@ impl Game {
     }
 
     /// How a board reads from end to end, a line to a card.
-    pub fn board_lines(&self, east: bool) -> Vec<String> {
-        self.nails(east)
+    pub fn board_lines(&self, town: Town) -> Vec<String> {
+        self.nails(town)
             .into_iter()
             .filter(|&job| self.pinned(job) == Some(Pinned::Wanted))
             .map(|job| {
@@ -176,7 +172,7 @@ pub fn bare(what: &str) -> &str {
 /// The job a nail on this board is for.
 pub fn job(game: &Game, board: usize, nail: usize) -> Option<Job> {
     let ob = game.world.obstacles.get(board).filter(|o| o.look == Look::JobBoard)?;
-    game.nails(ob.tint == 1).get(nail).copied()
+    game.nails(Town::numbered(ob.tint)).get(nail).copied()
 }
 
 /// The middle of a card that is up, for whoever is looking at it.

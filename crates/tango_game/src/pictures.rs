@@ -448,6 +448,36 @@ pub fn picture(icon: Icon) -> [&'static str; TALL] {
             "..###########..",
             "...#########...",
         ],
+        Icon::Timber => [
+            "...............",
+            ".....#####.....",
+            "...##.....##...",
+            "..#...###...#..",
+            "..#..#...#..#..",
+            "..#..#.#.#..#..",
+            "..#..#...#..#..",
+            "..#...###...#..",
+            "...##.....##...",
+            ".....#####.....",
+            "...............",
+            "###############",
+            "###############",
+        ],
+        Icon::Loaf => [
+            "...............",
+            "...............",
+            "....#######....",
+            "..###########..",
+            ".####.###.####.",
+            ".###.###.#####.",
+            "####.##.###.###",
+            "#######.##.####",
+            "###############",
+            "###############",
+            ".#############.",
+            "...............",
+            "...............",
+        ],
     }
 }
 
@@ -457,6 +487,8 @@ pub fn ground(icon: Icon) -> u32 {
         Icon::Fish => 0x2f6fa8,
         Icon::Flame => 0xc8402f,
         Icon::Grain => 0xdba628,
+        Icon::Timber => 0x8a5a34,
+        Icon::Loaf => 0x7a3f5a,
         _ => 0x2f7f5c,
     }
 }
@@ -469,7 +501,7 @@ mod tests {
     fn every_picture_is_the_same_size_and_no_two_are_alike() {
         use Icon::*;
         let all = [
-            Jetty, Depot, Mast, Sheep, Fish, Flame, Grain, Wool, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Light, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Pie,
+            Jetty, Depot, Mast, Sheep, Fish, Flame, Grain, Wool, Rover, Over, Bang, Water, Hole, Rock, Parcel, Boat, Lamp, Light, Bolt, Hut, Peak, Rain, Sun, Heart, Laugh, Exclaim, Question, Mug, Pie, Timber, Loaf,
         ]
         .map(picture);
         for (n, rows) in all.iter().enumerate() {

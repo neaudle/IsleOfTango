@@ -130,7 +130,7 @@ before editing generated registrations.
   map. Check with `cargo test -p tango_core slack_tide::`.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. Put
-  `football(world, east, place)` in a schedule and whoever turns up picks sides.
+  `football(world, town, place)` in a schedule and whoever turns up picks sides.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
@@ -150,6 +150,17 @@ before editing generated registrations.
   a counter of an evening always means a raid. A rover that sees a lone raider
   has a `Secret`, kept in the save, and whoever baked asks about it by day.
   Check with `cargo test -p tango_core pantry::`.
+- `island/towns.rs` is what makes a settlement: `Town` holds the streets, board
+  and evening fire of each. Anything there is one of per settlement takes a
+  `Town`, never a side of the water, which is only the ferry's business. To add
+  a settlement, add a `Town`, lay its streets in `island::roads`, stand its
+  work in `island::furnish`, give its houses a style in `homes.rs` and people
+  in `households/`. `island/stavewick.rs` shows how, with its own yard
+  coordinates. Ground that houses must keep off goes in `Layout::kept`.
+  Check with `cargo test -p tango_core towns::`.
+- Stavewick's long saw takes two people. Each stands at `stavewick::sawing(0)` or
+  `sawing(1)` with `Act::Saw`, and it stops when either has something else on.
+  `tango_game/src/parts/mill_view.rs` moves the blade, and their hands follow it.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.
@@ -187,7 +198,7 @@ before editing generated registrations.
   and presentation in `tango_game/src/parts/runs_view.rs`.
 - `board.rs` decides what is pinned on the job boards. A run always has a
   card. An errand gets one from its `sign` (from, to), and a thank-you once it
-  is done. The west board holds 8 cards, the east 4: widen `columns` for more.
+  is done. `Town::columns` is how wide each board is, with two cards to a column.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
   worth from how far, how high and how awkward it is, and the card shows the

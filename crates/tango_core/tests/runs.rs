@@ -5,11 +5,11 @@
 //! Regular work: loads that are packed, carried, used up and packed again.
 
 use tango_core::board::{self, Job, Pinned};
-use tango_core::cargo::rack_centre;
+use tango_core::cargo::on_rack;
 use tango_core::game::events::{PeopleEvent, RunsEvent};
 use tango_core::game::{DAY, Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::island::{self, FEED_RUN, FISH_RUN, FUEL_RUN, WOOL_RUN};
+use tango_core::island::{self, FEED_RUN, FISH_RUN, FLOUR_RUN, FUEL_RUN, PLANKS_RUN, Town, WOOL_RUN};
 use tango_core::people::Stage;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -17,9 +17,9 @@ use tango_core::world::Look;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
-/// Whether a load's card is up on the board that side of the water.
-fn card_up(game: &Game, east: bool, k: usize) -> bool {
-    game.nails(east).contains(&Job::Run(k)) && game.pinned(Job::Run(k)).is_some()
+/// Whether a load's card is up on that settlement's board.
+fn card_up(game: &Game, town: Town, k: usize) -> bool {
+    game.nails(town).contains(&Job::Run(k)) && game.pinned(Job::Run(k)).is_some()
 }
 
 fn game() -> Game {
@@ -46,9 +46,8 @@ fn at(game: &mut Game, day: f64, hour: f64) -> Vec<Event> {
 }
 
 fn put_aboard(game: &mut Game, item: usize) {
-    let up = game.rover.rot * Vec3::Y;
     let it = &mut game.items[item];
-    it.pos = rack_centre(&game.rover) + up * (it.half.y + 0.01);
+    it.pos = on_rack(&game.rover, it.half);
     it.rot = game.rover.rot;
     it.vel = Vec3::ZERO;
     it.ang = Vec3::ZERO;
@@ -99,7 +98,7 @@ fn everything_stands_clear_and_lies_still() {
         }
     }
     let own: Vec<_> = game.world.obstacles.iter().filter(|o| matches!(o.look, Look::JobBoard | Look::Store)).collect();
-    assert_eq!(own.len(), 5);
+    assert_eq!(own.len(), 8);
     for a in own {
         for b in game.world.obstacles.iter().filter(|b| b.centre != a.centre) {
             let reach = a.half.x.max(a.half.z) + b.half.x.max(b.half.z);
@@ -113,7 +112,7 @@ fn everything_stands_clear_and_lies_still() {
 #[test]
 fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     let mut game = game();
-    assert!(card_up(&game, false, FISH_RUN));
+    assert!(card_up(&game, Town::Saltgrass, FISH_RUN));
     let seen = deliver(&mut game, FISH_RUN);
     let item = game.runs.all[FISH_RUN].item;
     assert!(seen.contains(&Event::People(PeopleEvent::Handed(island::MARO, item))), "Maro takes it off the rack: {:?}", game.people[island::MARO].doing);
@@ -121,7 +120,7 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     let r = &game.runs.all[FISH_RUN];
     assert!(!r.packed && r.store > 0.99 && r.trips == 1);
     assert!(game.items[item].mass < 1.0 && !game.items[item].carried, "an empty box, loose for anybody");
-    assert!(!card_up(&game, false, FISH_RUN), "its card is down");
+    assert!(!card_up(&game, Town::Saltgrass, FISH_RUN), "its card is down");
     // It goes home in the night while nobody is looking, and is packed once
     // there is little enough left.
     game.place_rover(Vec2::new(2800.0, 2280.0), 0.0);
@@ -131,12 +130,12 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     assert!(!game.runs.all[FISH_RUN].packed, "there is plenty left");
     at(&mut game, 5.0, 9.0);
     assert!(game.runs.all[FISH_RUN].packed);
-    assert!(card_up(&game, false, FISH_RUN));
+    assert!(card_up(&game, Town::Saltgrass, FISH_RUN));
 }
 
 #[test]
 fn every_load_can_be_handed_over_to_whoever_wants_it() {
-    for k in [FUEL_RUN, FEED_RUN] {
+    for k in [FUEL_RUN, FEED_RUN, PLANKS_RUN, FLOUR_RUN] {
         let mut game = game();
         let seen = deliver(&mut game, k);
         assert!(seen.contains(&Event::Runs(RunsEvent::Supplied(k))), "{}: {:?} at {} with the rover at {}", game.runs.all[k].route.tag, game.people[game.runs.all[k].route.to].doing, game.people[game.runs.all[k].route.to].at(), game.rover.pos);
@@ -187,7 +186,7 @@ fn there_is_wool_once_the_engine_runs() {
     game.errands[island::BELT_ERRAND].finished = Some(game.clock);
     run(&mut game, 2.5);
     assert!(game.runs.all[WOOL_RUN].packed);
-    assert!(card_up(&game, true, WOOL_RUN) && card_up(&game, false, WOOL_RUN));
+    assert!(card_up(&game, Town::Ramsfold, WOOL_RUN) && card_up(&game, Town::Saltgrass, WOOL_RUN));
 }
 
 #[test]
@@ -245,13 +244,13 @@ fn matting_comes_after_a_few_loads_and_holds_the_next_one() {
 #[test]
 fn a_board_has_room_for_every_card_and_says_what_the_trip_is() {
     let mut game = game();
-    for east in [false, true] {
-        let nails = game.nails(east);
-        assert!(!nails.is_empty() && nails.len() <= board::room(east), "{} cards", nails.len());
+    for town in Town::ALL {
+        let nails = game.nails(town);
+        assert!(!nails.is_empty() && nails.len() <= board::room(town), "{} cards", nails.len());
         for job in nails {
             let trip = game.trip(job);
             assert!(trip.metres > 100.0 && trip.metres < 20_000.0, "{job:?} {trip:?}");
-            assert_eq!(trip.ferry, game.nails(!east).contains(&job), "{job:?} {trip:?}");
+            assert_eq!(trip.ferry, game.nails(Town::Ramsfold).contains(&job), "{job:?} {trip:?}");
             assert_eq!(trip.tide, job == Job::Run(island::OIL_RUN), "only the holm lies over the sands: {job:?} {trip:?}");
         }
     }
@@ -272,7 +271,7 @@ fn a_card_is_looked_at_by_itself_and_remembered_until_the_load_arrives() {
     let (k, ob) = game.world.obstacles.iter().enumerate().find(|(_, o)| o.look == Look::JobBoard && o.tint == 0).unwrap();
     let eye = ob.centre + ob.dir_to_world(Vec3::Z) * 4.0;
     let mut seen = 0;
-    for (nail, job) in game.nails(false).into_iter().enumerate() {
+    for (nail, job) in game.nails(Town::Saltgrass).into_iter().enumerate() {
         let card_there = Subject::Notice(k, nail);
         let Some((at, _)) = place_of(&game, card_there) else {
             assert_eq!(game.pinned(job), None);

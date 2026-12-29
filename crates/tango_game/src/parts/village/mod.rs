@@ -190,8 +190,9 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
         }
         Look::Depot => {
             let (top, floor) = (h.y, h.y - 4.0);
-            let walls = kit.skin(materials, images, Skin::Planks, 0x4b4038, 0);
-            let sheet = kit.skin(materials, images, Skin::Tin, 0x8c3a2d, 1);
+            let mill = ob.tint == tango_core::island::STAVEWICK_MILL;
+            let walls = kit.skin(materials, images, Skin::Planks, if mill { 0xa98a5e } else { 0x4b4038 }, if mill { 2 } else { 0 });
+            let sheet = kit.skin(materials, images, Skin::Tin, if mill { 0x3b4a44 } else { 0x8c3a2d }, 1);
             let trim = kit.flat(materials, TRIM);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x23262b);
@@ -210,7 +211,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                     window(&mut bag, &trim, &glass, None, Wall::Side(sx * h.x), k * h.z, floor + 3.0, 0.9, 0.6);
                 }
             }
-            let text = "RAMSFOLD WOOL";
+            let text = if mill { "STAVEWICK TIMBER" } else { "RAMSFOLD WOOL" };
             let (wide, tall) = (board_width(text) as f32 * 0.034, 13.0 * 0.034);
             let board = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(text, 0xe9e4d6, 0x243b53))), perceptual_roughness: 0.85, ..default() });
             commands.spawn((Mesh3d(meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(0.0, floor + 3.55, h.z + 0.04), ChildOf(root)));

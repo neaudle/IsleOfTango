@@ -18,10 +18,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0x6a4a30),
             vec![
                 (hm(8.0, 0.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank, Look::Barrel])),
-                (hm(11.0, 10.0), 60.0, vec![fire(world, true, 4)]),
+                (hm(11.0, 10.0), 60.0, vec![fire(world, Town::Ramsfold, 4)]),
                 (hm(13.0, 0.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 stall(world, "Sten",hm(14.0, 20.0)),
-                (hm(17.0, 40.0), 60.0, vec![fire(world, true, 1)]),
+                (hm(17.0, 40.0), 60.0, vec![fire(world, Town::Ramsfold, 1)]),
                 indoors(hm(21.0, 0.0)),
             ],
         ),
@@ -32,10 +32,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x4a8a4a, Marking::Spots, 0xc4a884, Hair::Long, 0.5, 0.0, false))
                 .wearing(Cut::Jumper, 0xf0d070),
             vec![
-                (hm(7.0, 40.0), 60.0, vec![fire(world, true, 0)]),
+                (hm(7.0, 40.0), 60.0, vec![fire(world, Town::Ramsfold, 0)]),
                 // Over on the 12.00 with her tape, and back on the 14.00.
                 (hm(9.0, 10.0), 270.0, vec![slip(false, 1, "measuring Odde for a jumper")]),
-                (hm(13.0, 38.0), 60.0, vec![fire(world, true, 0)]),
+                (hm(13.0, 38.0), 60.0, vec![fire(world, Town::Ramsfold, 0)]),
                 indoors(hm(20.0, 20.0)),
             ],
         ),
