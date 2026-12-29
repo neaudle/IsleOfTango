@@ -106,6 +106,9 @@ pub struct Play {
     pub gps: bool,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
+    /// Frame duration shared by the controls, simulation and camera.
+    pub frame_dt: f32,
+    storage_frames: u8,
     pub slot: Option<storage::Slot>,
     pub page: Page,
     /// The title screen: the island goes about its day behind the menu. What
@@ -178,6 +181,8 @@ impl Play {
             pin: None,
             minimap: false,
             gps: false,
+            frame_dt: 1.0 / 60.0,
+            storage_frames: 0,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             slot,
             page: Page::Top,
@@ -279,6 +284,18 @@ impl Play {
         }
     }
 
+    // A synchronous save or load can block for many physics steps. Don't drive
+    // through them unseen with the next frame's input. With pipelined rendering
+    // the delay can enter the clock on either of the next two frames.
+    pub fn start_frame(&mut self, dt: f32) {
+        if self.storage_frames > 0 {
+            self.storage_frames -= 1;
+            self.frame_dt = dt.min(self.frame_dt.clamp(1.0 / 240.0, 1.0 / 30.0));
+        } else {
+            self.frame_dt = dt;
+        }
+    }
+
     /// Put up a notice. A `<Q>` in it is printed as the key that control is on.
     pub fn say(&mut self, text: impl AsRef<str>) {
         self.banner = Some((self.settings.keys.print(text.as_ref()), 6.0));
@@ -293,6 +310,8 @@ impl Play {
     fn replace(&mut self, game: Game, slot: Option<storage::Slot>) {
         let mut next = Self::new(game, slot, self.fixed_dt.is_some());
         next.game.connect_terrain(&self.game);
+        next.frame_dt = self.frame_dt;
+        next.storage_frames = 2;
         next.pad = std::mem::take(&mut self.pad);
         next.settings = self.settings;
         *self = next;
@@ -461,6 +480,7 @@ impl Play {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
             return false;
         };
+        self.storage_frames = 2;
         match slot.save(&self.game) {
             Ok(()) => {
                 self.storage_error = None;
@@ -477,6 +497,7 @@ impl Play {
 
     pub fn load(&mut self) {
         let Some(slot) = &mut self.slot else { return };
+        self.storage_frames = 2;
         match slot.load(&mut self.game) {
             Ok(true) => {
                 self.saved = Some(self.game.clock);
@@ -495,8 +516,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Update, (simulate.in_set(Stage::Simulate), fill_the_screen.in_set(Stage::Show), leave.after(crate::harness::capture).in_set(Stage::Report)));
 }
 
-fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
-    let dt = play.fixed_dt.unwrap_or(time.delta_secs());
+fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
+    let dt = play.fixed_dt.unwrap_or(play.frame_dt);
     play.age += dt;
     if play.panel != Panel::Menu { play.page = Page::Top; }
     if let Some((_, left)) = &mut play.banner {

@@ -145,14 +145,13 @@ pub fn wrap(a: f32) -> f32 {
 /// Places the camera for whichever way the player is looking at the world.
 /// One that goes further than it could travel waits for `Focus` to say so.
 fn place(
-    time: Res<Time>,
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
     let play = &mut *play;
-    let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
+    let dt = play.fixed_dt.unwrap_or(play.frame_dt).min(0.1);
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
