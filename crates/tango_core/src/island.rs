@@ -56,6 +56,31 @@ pub const HOLM: &str = "Tern Holm";
 pub const LIGHT: Vec2 = Vec2::new(3136.0, 3214.5);
 const HOLM_BENCH: Vec2 = Vec2::new(3129.5, 3207.5);
 const HOLM_HOUSE: Vec2 = Vec2::new(3150.0, 3208.0);
+/// The hot spring on the shelf above the village: where the water comes up,
+/// the gap it goes through, the pool and where that runs off to.
+pub const SPRING: crate::world::spring::Plan = crate::world::spring::Plan {
+    vent: Vec2::new(2381.0, 2272.0),
+    gap: Vec2::new(2386.4, 2282.6),
+    pool: Vec2::new(2392.0, 2296.0),
+    sink: Vec2::new(2395.0, 2313.0),
+};
+pub const KETTLE_SPRING: &str = "Kettle Spring";
+pub const SPRING_TRACK: &str = "Spring Track";
+const SPRING_HOUSE: Vec2 = Vec2::new(2376.2, 2298.6);
+/// The rail the towels hang on.
+const TOWELS: Vec2 = Vec2::new(2387.0, 2304.4);
+/// Where round the pool people get in, radians from east towards south.
+const BATHS: [f32; 6] = [2.62, 3.2, 3.75, 0.35, -0.2, -0.75];
+/// Which of those is Sanna's.
+pub const SANNA_SEAT: usize = 1;
+
+/// At the edge of the pool, about to get in.
+pub fn bathing(world: &World, place: usize) -> Option<Spot> {
+    let pool = world.spring.as_ref()?.plan.pool;
+    let a = BATHS[place % BATHS.len()];
+    let out = Vec2::from_angle(a);
+    Some(Spot { at: pool + out * (crate::world::spring::edge(a) + 0.8), face: heading_to(-out), act: Act::Soak })
+}
 /// The clock at the end of the Bay Road that tells the tide.
 pub const TIDE_CLOCK: Vec2 = Vec2::new(3095.4, 2950.0);
 /// The radio relay at the top of the Saddle Road.
@@ -184,7 +209,7 @@ pub fn layout() -> Layout {
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
     ];
-    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)], yard: Some(TRY_YARD) }
+    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], spring: Some(SPRING), yard: Some(TRY_YARD) }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -379,6 +404,30 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.03,
             through: vec![(2596.4, 2358.0), TRY_YARD.from.into(), TRY_YARD.at(0.0, 9.0).into(), TRY_YARD.at(0.0, 17.0).into()],
         },
+        // Between the last two houses of the village and up the slope behind
+        // them to the hot spring, in three easy legs.
+        RoadPlan {
+            name: SPRING_TRACK,
+            kind: Surface::Dirt,
+            half_width: 1.6,
+            max_grade: 0.26,
+            through: vec![
+                (2465.0, 2443.0),
+                (2467.5, 2425.0),
+                (2473.0, 2398.0),
+                (2478.0, 2355.0),
+                (2487.0, 2322.0),
+                (2489.0, 2306.0),
+                (2483.0, 2294.0),
+                (2471.0, 2293.0),
+                (2462.0, 2305.0),
+                (2448.0, 2329.0),
+                (2424.0, 2355.0),
+                (2412.0, 2354.0),
+                (2407.0, 2338.0),
+                (2404.0, 2303.0),
+            ],
+        },
     ]
 }
 
@@ -501,6 +550,14 @@ fn places() -> Vec<Place> {
             2266.0,
             16.0,
             "A cold lake in a bowl the ice left behind. The track stops at the water. The slope above keeps going, to the snow and the crater.",
+        ),
+        place(
+            KETTLE_SPRING,
+            PlaceKind::Water,
+            2394.0,
+            2299.0,
+            14.0,
+            "The old volcano still has some heat to spare. It comes out of the rocks here, runs down through a gap between two boulders and fills a pool. On a still day the steam shows from the village.",
         ),
         place(
             "The Kettle",
@@ -797,6 +854,19 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let tail = yard.along(crate::drift::LONG);
         stand(Look::Whale, tail.x, tail.y, Vec3::new(0.3, 0.2, 0.09), turn, 1);
     }
+    // Kettle Spring: the two boulders the runnel goes between, a rail for the
+    // towels, somewhere to get your boots off and a lamp to do it by.
+    if let Some(spring) = &world.spring {
+        let (gap, down, pool) = (spring.plan.gap, spring.down(), spring.plan.pool);
+        for (side, half) in [(-1.0, Vec3::new(0.95, 0.6, 1.3)), (1.0, Vec3::new(1.15, 0.8, 1.45))] {
+            let at = gap + down.perp() * side * (crate::world::spring::GAP.x + half.x);
+            stand(Look::Rock, at.x, at.y, half, down.x.atan2(down.y), (120.0 + 60.0 * side) as u8);
+        }
+        stand(Look::Line, TOWELS.x, TOWELS.y, Vec3::new(1.6, 0.95, 0.06), 0.25, 60);
+        let (seat, lamp) = (pool + Vec2::new(6.4, -4.2), pool + Vec2::new(3.9, -6.9));
+        stand(Look::Bench, seat.x, seat.y, Vec3::new(0.95, 0.5 * crate::people::SEAT, 0.21), (pool - seat).x.atan2((pool - seat).y), 1);
+        stand(Look::StreetLamp, lamp.x, lamp.y, Vec3::new(0.08, 2.3, 0.08), (pool - lamp).x.atan2((pool - lamp).y), 0);
+    }
     // Tern Holm: the light, its keepers' charging post and the bench that
     // looks back at the village, and at the end of the Bay Road the clock
     // that says when to go over.
@@ -942,13 +1012,14 @@ fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 10] = [
+    let wanted: [(f32, f32, &[&str]); 11] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
         (2853.0, 1663.0, &["Cinder Strand", HUT, "Saltgrass Depot"]),
         (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
         (2104.0, 2552.0, &["Mirror Tarn", "Lantern Point", "Saltgrass Depot"]),
+        (2470.5, 2436.0, &[KETTLE_SPRING, "Lantern Point", "Saltgrass Depot"]),
         // The way to the ferry, and the posts of the low island.
         (3090.0, 2790.0, &[WEST_SLIP, HOLM, "Saltgrass Depot"]),
         (5240.0, 2470.0, &["Ramsfold", LAMP_ROOMS]),

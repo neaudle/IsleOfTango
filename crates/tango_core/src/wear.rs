@@ -47,9 +47,11 @@ pub enum Keepsake {
     /// Ribbed rubber off the ferry's old deck, cut by Maro to fit the lid.
     /// The one keepsake that does a job: a load on it slides less.
     DeckMat,
+    /// A wooden token good for one bath at Kettle Spring, on a red cord.
+    BathToken,
 }
 
-pub const KEEPSAKES: [Keepsake; 8] = [Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye, Keepsake::DeckMat];
+pub const KEEPSAKES: [Keepsake; 9] = [Keepsake::BathToken, Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye, Keepsake::DeckMat];
 
 impl Keepsake {
     /// Whose it is to give.
@@ -62,6 +64,7 @@ impl Keepsake {
             Keepsake::WoolTuft => island::BRAM,
             Keepsake::Raddle => island::SORREL,
             Keepsake::GooglyEye => island::YRSA,
+            Keepsake::BathToken => island::SANNA,
         }
     }
 
@@ -76,6 +79,7 @@ impl Keepsake {
             Keepsake::Raddle => "a dab of red flock mark on the rump",
             Keepsake::GooglyEye => "a googly eye stuck on the nose beside the lens",
             Keepsake::DeckMat => "ribbed matting on the lid, where a load slides less",
+            Keepsake::BathToken => "a wooden bath token on a red cord, hung from the rack",
         }
     }
 
@@ -90,6 +94,7 @@ impl Keepsake {
             Keepsake::Raddle => "dabbed her red flock mark on your rump",
             Keepsake::GooglyEye => "stuck a googly eye on your nose, beside the lens",
             Keepsake::DeckMat => "laid ribbed matting on your lid, so loads slide less",
+            Keepsake::BathToken => "hung a wooden bath token from your rack, on a red cord",
         }
     }
 
@@ -104,6 +109,7 @@ impl Keepsake {
             Keepsake::Raddle => "the same mark her ewes carry",
             Keepsake::GooglyEye => "so the lens has another eye to go with it",
             Keepsake::DeckMat => "cut from the ferry's old deck for a rover that keeps turning up with what people are short of",
+            Keepsake::BathToken => "good for one bath, at the spring you set running",
         }
     }
 
@@ -121,6 +127,7 @@ impl Keepsake {
                 Keepsake::Raddle => Vec3::new(h.x * 0.68, h.y - 0.0225, h.z + 0.01),
                 Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.045, -h.z),
                 Keepsake::DeckMat => Vec3::new(-h.x, h.y + 0.02, 0.07),
+                Keepsake::BathToken => Vec3::new(h.x, h.y + 0.03, -0.05),
             }
     }
 
@@ -136,6 +143,7 @@ impl Keepsake {
             Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,
             // Once they have had a proper look at it, it plainly needs one.
             Keepsake::GooglyEye => ledger.count(|d| matches!(d, Deed::Peered(_))) > 0,
+            Keepsake::BathToken => ledger.count(|d| matches!(d, Deed::SpringFreed)) > 0,
             Keepsake::DeckMat => ledger.count(|d| matches!(d, Deed::Supplied(..))) >= crate::runs::REGULAR,
         }
     }

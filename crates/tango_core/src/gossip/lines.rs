@@ -120,6 +120,8 @@ impl Game {
             Deed::Herded(_) => vec![Icon::Rover, Icon::Sheep],
             Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
+            Deed::SpringFreed => vec![Icon::Rover, Icon::Water, Icon::Heart],
+            Deed::SpringStopped => vec![Icon::Water, Icon::Exclaim],
             Deed::TriedOut(_) => vec![Icon::Rover, Icon::Peak],
             Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
             Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
@@ -269,6 +271,8 @@ impl Game {
             Deed::Herded(_) => format!("{ROVER} walked a stray sheep home."),
             Deed::StoneFell(_) => "There's a rock down on the road.".into(),
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
+            Deed::SpringFreed => format!("{ROVER} got the hot water running up at Kettle Spring."),
+            Deed::SpringStopped => "The hot water's stopped, up at Kettle Spring.".into(),
             Deed::TriedOut(n) => format!("{ROVER} got over {}.", crate::tries::numbered(n)),
             Deed::ToldOn(p, q) => {
                 let whose = if q == i { "my".into() } else if q == k { "your".into() } else { format!("{}'s", name(q)) };
@@ -306,6 +310,7 @@ fn about_place(name: &str) -> String {
         crate::drift::SANDS => "There's most of a whale on Wrack Sands. It's all driftwood.",
         "Lantern Point" => "The old signal mast still stands at Lantern Point.",
         "Mirror Tarn" => "Mirror Tarn's like glass when the wind drops.",
+        island::KETTLE_SPRING => "Sanna has a towel for everybody, up at Kettle Spring.",
         "The Kettle" => "No road ever went up the Kettle.",
         "Ramsfold" => "You smell Ramsfold before you see it.",
         island::LAMP_ROOMS => "Kaede has salad under pink lamps, up at the Lamp Rooms.",

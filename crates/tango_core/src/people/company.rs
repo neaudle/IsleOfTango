@@ -112,12 +112,12 @@ pub(super) fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.at_ease_indoors() && p.heed.is_none() && p.tale.is_none() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.station.is_none() && p.body.is_none() && p.cross == 0.0 && !p.boarding()
+    p.at_ease_indoors() && p.heed.is_none() && p.tale.is_none() || (p.free() || p.soaking()) && p.job.is_none() && !p.sheltering && !p.called_out && p.station.is_none() && p.body.is_none() && p.cross == 0.0 && !p.boarding()
 }
 
 /// Somewhere to be for a while, rather than on the way there.
 fn staying(p: &Resident) -> bool {
-    matches!(p.doing, Doing::At(_)) || p.at_ease_indoors()
+    matches!(p.doing, Doing::At(_)) || p.soaking() || p.at_ease_indoors()
 }
 
 /// The same four walls round both of them, or none round either.

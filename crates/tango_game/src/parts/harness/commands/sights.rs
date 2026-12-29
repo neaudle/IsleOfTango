@@ -20,6 +20,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "cabbage" => cabbage(play, cmd),
         "whale" => whale(play, cmd),
         "pie" => pie(play, cmd),
+        "spring" => spring(play, cmd),
         _ => return None,
     })
 }
@@ -39,6 +40,27 @@ fn whale(play: &mut Play, cmd: &Cmd) -> Reply {
     play.game.build_whale(cmd.number(1).unwrap_or(0.0) as usize);
     play.game.place_rover(yard.along(-6.0) - Vec2::Y * 2.0, std::f32::consts::FRAC_PI_2 + 0.2);
     Ok(("Rover set down in front of the whale.".into(), 1.0))
+}
+
+/// `spring` sets the rover down below the slab in Kettle Spring's runnel.
+/// `spring free` has the slab out already and the pool still cold, and
+/// `spring warm` has the pool as hot as it gets, with whoever would be in it
+/// at this hour.
+fn spring(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::people::heading_to;
+    let (gap, down, pool) = play.game.world.spring.as_ref().map(|s| (s.plan.gap, s.down(), s.plan.pool)).ok_or("no spring here")?;
+    hands_off(play);
+    if cmd.rest.is_empty() {
+        play.game.place_rover(gap + down * 3.4, heading_to(-down));
+        return Ok(("Rover set down below the slab.".into(), 1.0));
+    }
+    if !matches!(cmd.rest.as_str(), "free" | "warm") {
+        return Err("spring [free | warm]".into());
+    }
+    play.game.free_spring(cmd.rest == "warm").ok_or("the slab is not here")?;
+    let from = pool + Vec2::new(9.5, 5.5);
+    play.game.place_rover(from, heading_to(pool - from));
+    Ok(("The slab is out of the runnel.".into(), 1.0))
 }
 
 /// `pie` goes on to the next night somebody comes down for some where a

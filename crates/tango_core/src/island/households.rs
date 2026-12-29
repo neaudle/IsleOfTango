@@ -241,6 +241,12 @@ fn fire(world: &World, east: bool, place: usize) -> Job {
     (Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }, line)
 }
 
+/// Up at Kettle Spring from this time, while there is a warm bath to be had.
+/// Until there is, they stay with the stretch before.
+fn bath(world: &World, at: f32, place: usize) -> Stretch {
+    (at, 600.0, super::bathing(world, place).map(|spot| (spot, "up at Kettle Spring for a bath")).into_iter().collect())
+}
+
 /// At one of the slips: 0 and 1 are two people face to face on its verge,
 /// near enough to the ramp to come over, have a word and catch the same
 /// boat back. 2 is beside the shelter, on its landward side.

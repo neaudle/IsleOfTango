@@ -61,7 +61,9 @@ fn a_boulder_stops_the_rover() {
 #[test]
 fn rock_and_willow_keep_clear_of_roads_and_yards() {
     let world = world();
-    let wild: Vec<_> = world.obstacles.iter().filter(|o| matches!(o.look, Look::Rock | Look::Willow)).collect();
+    // (The two boulders the hot water runs between were there first.)
+    let gap = |o: &tango_core::world::Obstacle| o.centre.xz().distance(island::SPRING.gap) < 3.0;
+    let wild: Vec<_> = world.obstacles.iter().filter(|o| matches!(o.look, Look::Rock | Look::Willow) && !gap(o)).collect();
     assert!(wild.iter().filter(|o| o.look == Look::Rock).count() > 1500, "the island has lost its rock");
     assert!(wild.iter().filter(|o| o.look == Look::Willow).count() > 300, "the island has lost its willows");
     for o in &wild {

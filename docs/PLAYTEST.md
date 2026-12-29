@@ -225,6 +225,11 @@ testing whether a player can actually reach or perform it.
   `look whale`, `look driftwood`, `look buoy` and `look bottle` read the cards.
   For a ram, use `at 2910.2 2551.5 180` and `throttle 1`: a rib should come
   out, and Edda should put it back. The `drift` report lists where each piece is.
+- `spring` sets the rover below the slab that chokes Kettle Spring's runnel:
+  `throttle 1` should shove it out. `spring free` has it out already and the
+  pool still cold. `spring warm` has the pool hot, with whoever would be in it
+  at that hour, so set the time first: `clock 18.6` has the most company, and
+  Sanna is in it by herself around `clock 20.6`.
 - `football` and `football east` set the rover at the end of a pitch.
   Children play at Saltgrass from 11:30 to 13:20 and 14:50 to 17:00, at
   Ramsfold from 13:10 to 15:30. `football ball` puts the ball off the nose

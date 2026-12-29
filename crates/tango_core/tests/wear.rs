@@ -194,6 +194,9 @@ fn everybody_with_a_keepsake_can_get_round_the_rover_to_put_it_on() {
             if k == Keepsake::Raddle {
                 game.ledger.write(game.clock, Vec2::ZERO, Deed::Herded(0));
             }
+            if k == Keepsake::BathToken {
+                game.ledger.write(game.clock, Vec2::ZERO, Deed::SpringFreed);
+            }
             if k == Keepsake::DeckMat {
                 // Maro's other one is on already.
                 game.wear.gifts.push(tango_core::wear::Gift { what: Keepsake::StoresTag, t: 0.0 });

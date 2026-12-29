@@ -67,6 +67,22 @@ impl World {
     }
 
     fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
+        let sinter = self.spring.as_ref().map_or(0.0, |s| s.dug(Vec2::new(x, z), g.height).1);
+        if sinter <= 0.0 {
+            return self.plain_colour(x, z, g, surface);
+        }
+        // Stone laid down by hot water: chalk white, with rust and yellow
+        // where it is always wet, thinning out into the turf.
+        let s = self.seed;
+        let rust = smoothstep(-0.1, 0.45, noise(x / 0.9, z / 0.9, s ^ 58)) * smoothstep(0.7, 0.98, sinter);
+        let v = 0.04 * noise(x / 0.55, z / 0.55, s ^ 54) + 0.03 * noise(x / 0.23, z / 0.23, s ^ 55);
+        let chalk = [mix(0.74, 0.66, rust) + v, mix(0.71, 0.46, rust) + v, mix(0.62, 0.22, rust) + v];
+        let turf = self.plain_colour(x, z, g, if surface == Surface::Gravel { Surface::Grass } else { surface });
+        let share = smoothstep(0.12, 0.8, sinter + 0.12 * noise(x / 1.1, z / 1.1, s ^ 59));
+        std::array::from_fn(|i| mix(turf[i], chalk[i], share))
+    }
+
+    fn plain_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
         let s = self.seed;
         let n1 = noise(x / 37.0, z / 37.0, s ^ 51);
         let n2 = noise(x / 5.3, z / 5.3, s ^ 52);

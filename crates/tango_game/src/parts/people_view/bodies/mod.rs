@@ -18,7 +18,7 @@ use bevy::camera::primitives::Aabb;
 use bevy::mesh::VertexAttributeValues;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
-use tango_core::people::{Build, Kind};
+use tango_core::people::{Build, Cut, Extra, Kind};
 
 /// From the wrist to the middle of the palm, as a share of height.
 pub const PALM: f32 = 0.035;
@@ -138,24 +138,53 @@ pub fn sculpt(b: &Build, young: bool) -> Body {
     Body { skin, follows }
 }
 
-/// Hang a sculpted body on a figure, making the bones as it goes.
-pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, b: &Build, body: Body) {
+/// What they go into the water in: the bath house's own, the same for all.
+pub fn for_the_bath(b: &Build) -> Build {
+    Build { cut: Cut::Vest, top: 0x2f4a7c, legs: 0x27406d, trim: 0xf2ead8, extra: Extra::None, ..*b }
+}
+
+/// Somebody's body in one set of clothes: what they have on every day, or
+/// what they wear in the bath.
+#[derive(Component)]
+pub struct Outfit {
+    pub who: usize,
+    pub bath: bool,
+}
+
+pub fn change(play: Res<crate::Play>, mut outfits: Query<(&Outfit, &mut Visibility)>) {
+    for (outfit, mut seen) in &mut outfits {
+        let on = play.game.people.get(outfit.who).is_some_and(|p| p.bathing()) == outfit.bath;
+        seen.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
+/// Hang a sculpted body on a figure, making the bones as it goes. Whoever
+/// takes baths has a second one dressed for it, moved by the same bones.
+#[allow(clippy::too_many_arguments)]
+pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, who: usize, b: &Build, body: Body, bath: Option<Body>) {
     let (rest, unit) = (Rest::new(b), b.height * 0.1);
     let bones = joints();
     let binding: Vec<Mat4> = bones.iter().map(|bone| Mat4::from_translation(-rest.pivot(*bone) * unit)).collect();
     let joints: Vec<Entity> = bones.iter().map(|bone| commands.spawn((*bone, Transform::from_translation(rest.pivot(*bone) * unit), Visibility::Inherited)).id()).collect();
     commands.entity(root).add_children(&joints);
-    let (index, weight): (Vec<_>, Vec<_>) = body.follows.into_iter().unzip();
-    let mesh = body
-        .skin
-        .mesh(unit)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(index))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weight);
     // Room for whatever they get up to: arms in the air, tail out behind.
     let (middle, half) = (Vec3::new(0.0, 0.55, 0.1) * b.height, Vec3::new(0.7, 0.75, 0.9) * b.height);
     let skinned = SkinnedMesh { inverse_bindposes: binds.add(SkinnedMeshInverseBindposes::from(binding)), joints };
-    let id = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(plain.clone()), skinned, Aabb { center: middle.into(), half_extents: half.into() }, Transform::IDENTITY)).id();
-    commands.entity(root).add_child(id);
+    let changes = bath.is_some();
+    for (body, bath) in [(Some(body), false), (bath, true)] {
+        let Some(body) = body else { continue };
+        let (index, weight): (Vec<_>, Vec<_>) = body.follows.into_iter().unzip();
+        let mesh = body
+            .skin
+            .mesh(unit)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(index))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weight);
+        let id = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(plain.clone()), skinned.clone(), Aabb { center: middle.into(), half_extents: half.into() }, Transform::IDENTITY)).id();
+        if changes {
+            commands.entity(id).insert(Outfit { who, bath });
+        }
+        commands.entity(root).add_child(id);
+    }
 }
 
 #[cfg(test)]

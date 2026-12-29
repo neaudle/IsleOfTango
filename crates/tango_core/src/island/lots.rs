@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, VILLAGE};
+use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, VILLAGE};
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -140,6 +140,10 @@ pub fn lots(world: &World) -> Lots {
         houses.push(House { centre: SLIP_HOUSE, half: Vec2::new(3.2, 2.7), yaw: 0.12, tint: 4, harbour: true, yard: false });
         // The keepers' house on the holm, its door to the light.
         houses.push(House { centre: HOLM_HOUSE, half: Vec2::new(3.2, 2.6), yaw: -1.6, tint: 0, harbour: true, yard: false });
+    }
+    if world.spring.is_some() {
+        // The bathhouse at the hot spring, its door to the pool.
+        houses.push(House { centre: SPRING_HOUSE, half: Vec2::new(3.3, 2.7), yaw: 1.62, tint: 5, harbour: false, yard: false });
     }
     houses.extend(inn);
     Lots { houses, sheds, taken }

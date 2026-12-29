@@ -86,6 +86,8 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
         Doing::Showing(_) => return Mood::Warm,
+        // Up to the neck in it.
+        Doing::Soaking(_) if p.shrug <= 0.0 => return Mood::Warm,
         Doing::Righting(_) | Doing::Pushing(_) | Doing::Bracing(_) | Doing::Hoisting(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}

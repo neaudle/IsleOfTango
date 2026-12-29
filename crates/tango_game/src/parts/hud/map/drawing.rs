@@ -438,6 +438,14 @@ pub fn draw(world: &World, s: &Survey, f: Frame) -> egui::ColorImage {
             pen.stroke(pair[0], pair[1], (0.7 + 0.8 * along) * f.scale.sqrt(), 0.9);
         }
     }
+    if let Some(spring) = &world.spring {
+        for pair in spring.runnel.windows(2).chain(spring.runoff.windows(2)) {
+            let [a, b] = [pair[0], pair[1]].map(|p| f.px(Vec2::new(p.x, p.z)));
+            pen.stroke(a, b, 0.6 * f.scale.sqrt(), 0.9);
+        }
+        let pool = f.px(spring.plan.pool);
+        pen.stroke(pool, pool + Vec2::X * 0.1, (3.6 * f.scale).max(1.8), 0.9);
+    }
     pen.blot(&mut sheet, BLUE);
     roads(&f, world, &mut pen, &mut sheet);
     roofs(&f, world, &mut pen, &mut sheet);

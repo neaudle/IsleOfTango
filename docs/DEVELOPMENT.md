@@ -92,6 +92,11 @@ before editing generated registrations.
   builds hers into the whale, each in its own place. A built piece is a
   `planted` item: it doesn't move, and `strain` holds the force on it, so a hard
   enough hit can take it out. Check with `cargo test -p tango_core --test drift`.
+- `spring.rs` is Kettle Spring: whether the slab is out of the runnel, and how
+  full and hot the pool is. `world/spring.rs` digs the bed and answers for the
+  water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
+  somebody up only while the pool is warm; otherwise they do as they usually
+  would. Check with `cargo test -p tango_core --test spring`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their

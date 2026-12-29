@@ -109,8 +109,8 @@ fn take(deed: &Deed) -> Option<Take> {
         Deed::BroughtWrack(..) | Deed::WhaleWhole(_) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
-        Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) => Take::Bad,
-        Deed::Righted(_) | Deed::SetUp(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) | Deed::TriedOut(_) => Take::Good,
+        Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
+        Deed::SpringFreed | Deed::Righted(_) | Deed::SetUp(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) | Deed::TriedOut(_) => Take::Good,
         _ => return None,
     })
 }
@@ -126,7 +126,7 @@ fn party(game: &Game, deed: &Deed) -> Option<usize> {
 
 /// Whether it was the rover's doing, and does it credit.
 fn credit(deed: &Deed) -> bool {
-    matches!(deed, Deed::Supplied(..) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true))
+    matches!(deed, Deed::Supplied(..) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::SpringFreed | Deed::Cradle(true))
 }
 
 /// Whether the rover is what it is about, so that one standing by gets a look.

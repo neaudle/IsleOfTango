@@ -35,6 +35,7 @@ pub mod runs;
 pub mod scree;
 pub mod setup;
 pub mod skiff;
+pub mod spring;
 pub mod tide;
 pub mod touch;
 pub mod tow;

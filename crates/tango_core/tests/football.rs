@@ -167,12 +167,24 @@ fn it_counts_off_the_rover() {
     let (mut game, ball) = green(15.4);
     run(&mut game, 8.0);
     let pitch = game.kickabouts.all[0].pitch;
+    // Back on the spot until any goal of their own has been got over.
+    for _ in 0..360 {
+        let spot = pitch.at(Vec2::ZERO);
+        game.items[ball].pos = Vec3::new(spot.x, game.world.height(spot.x, spot.y) + 0.12, spot.y);
+        game.items[ball].kick(Vec3::ZERO);
+        game.tick(&IDLE, 1.0 / 60.0);
+    }
     // On the line and moving, with the rover's nose behind it.
     let at = pitch.at(Vec2::new(8.0, 0.0));
     let ground = game.world.height(at.x, at.y);
     game.place_rover(pitch.at(Vec2::new(6.9, 0.0)), people::heading_to(pitch.along));
     game.items[ball].pos = Vec3::new(at.x, ground + 0.12, at.y);
     game.items[ball].kick(Vec3::ZERO);
+    // Everybody else is caught up the other end.
+    for (k, p) in game.people.iter_mut().filter(|p| p.game.is_some()).enumerate() {
+        let far = pitch.at(Vec2::new(-9.0, k as f32 - 1.5));
+        p.pos = Vec3::new(far.x, game.world.height(far.x, far.y), far.y);
+    }
     let mut seen = Vec::new();
     for _ in 0..180 {
         game.tick(&Controls { throttle: 1.0, ..IDLE }, 1.0 / 60.0);
