@@ -139,7 +139,6 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
                 sore: &[],
                 bogged: 0.0,
                 sights: &[],
-                towing: None,
                 found: &[],
             };
             people::step(&mut game.people, &mut game.errands, around, dt, &mut Vec::new());

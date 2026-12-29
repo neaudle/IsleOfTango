@@ -40,7 +40,6 @@ pub mod pantry;
 mod passage;
 pub mod rooms;
 pub mod shopping;
-pub mod sledge;
 mod soak;
 pub mod toss;
 pub mod taproom;
@@ -208,10 +207,6 @@ pub enum Doing {
     Scattering(f32),
     /// Running along beside a rover that is going somewhere: seconds at it.
     Racing(f32),
-    /// A child running for the empty sled on a rover's hook (see `sledge`).
-    ToSled,
-    /// Sat in it: seconds since they stepped over the side.
-    Sledding(f32),
     /// Going over to a rover that has done right by them (see `lead`).
     ToInvite,
     /// Waving it along, then an arm out the way they mean: seconds at it.
@@ -364,11 +359,6 @@ pub struct Resident {
     lane: i8,
     /// Close behind somebody going the same way: the pace that lets them get ahead, m/s.
     behind: Option<f32>,
-    /// The sled they are on or running for, seconds until they want another
-    /// go, and seconds since they last pointed out the way.
-    ride: Option<sledge::Ride>,
-    sated: f32,
-    pointed: f32,
     /// Metres run beside it this time.
     raced: f32,
     /// What they are taking the rover to see.
@@ -597,9 +587,6 @@ impl Resident {
             hurry: 1.0,
             keen: 0.0,
             parked: 0.0,
-            ride: None,
-            sated: 0.0,
-            pointed: 0.0,
             raced: 0.0,
             lane: 0,
             behind: None,
@@ -780,8 +767,7 @@ impl Resident {
     pub fn arm_out(&self) -> f32 {
         let answering = if let Doing::Answering(t) = self.doing { Some(t) } else { None };
         let telling = self.talk.filter(|t| t.speaking() && t.look.is_some()).map(|t| t.into_turn());
-        let sat = self.ride().map(|_| self.pointed);
-        let since = lead::pointing(self.doing).or(pantry::pointing(self)).or(answering).or(telling).or(sat);
+        let since = lead::pointing(self.doing).or(pantry::pointing(self)).or(answering).or(telling);
         match (since, self.pointing_at()) {
             (Some(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
             _ => 0.0,
@@ -907,7 +893,6 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.job = None;
         p.body = None;
         p.after = None;
-        p.ride = None;
         // The truck seats whoever ought to be on it.
         if p.lift.is_some_and(|l| l.seat.is_some()) {
             p.doing = Doing::Walking;
@@ -1000,8 +985,7 @@ pub struct Around<'a> {
     pub sights: &'a [Sight],
     /// Who has something to say to it about a pie.
     pub words: &'a [(usize, pantry::Word)],
-    /// The thing on the rover's hook, and when it first came to each place.
-    pub towing: Option<usize>,
+    /// When the rover first came to each place.
     pub found: &'a [Option<f64>],
 }
 
@@ -1051,7 +1035,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.
     let mut planned = false;
-    let mut sledder = people.iter().any(|p| matches!(p.doing, Doing::ToSled | Doing::Sledding(_)));
     let chill = !a.world.spring.as_ref().is_some_and(|s| s.warm());
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -1188,17 +1171,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         p.hurry = if p.young { 1.4 } else { 1.0 };
         if p.young {
             let busy = sore.is_some() || p.sour() || coming || gift.is_some();
-            sledder |= !busy && sledge::notice(p, &a, sledder, dt);
             young::notice(p, &a, busy, &mut taken, dt);
         }
         let crouch = match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
-            Doing::ToSled | Doing::Sledding(_) => {
-                let due = p.wanted(minute, stage, task) == Target::Home;
-                sledge::step(p, i, &mut a, due, dt, events)
-            }
             Doing::Soaking(t) => {
                 let stays = matches!(p.wanted(minute, stage, task), Target::Spot(s) if s.act == Act::Soak && s.at.distance(p.dip) < 1.0);
                 soak::step(p, a.world, stays, t, dt);
@@ -1274,7 +1252,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if p.ride().is_some() || p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 1.0) {
+        if p.bathing() || p.holding_rover() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 1.0) {
             continue;
         }
         if level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
@@ -1295,7 +1273,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     if let Some(who) = thrower {
         toss::applaud(people, who);
     }
-    sledge::weigh(people, a.items);
     pace::note(people);
     asked.note(errands);
     // The work gets done only while somebody is actually doing it.

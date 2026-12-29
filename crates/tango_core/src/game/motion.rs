@@ -140,7 +140,6 @@ impl Game {
             Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
         }
-        self.pull_tow();
         self.pull_winch();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),

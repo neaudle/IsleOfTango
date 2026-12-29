@@ -44,7 +44,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("sky", sky),
     ("stores", stores),
     ("tins", tins),
-    ("tow", tow),
     ("truck", truck),
     ("cinema", cinema),
     ("wear", wear),
@@ -189,21 +188,6 @@ fn winch(play: &Play) -> Value {
         "lever": format!("{:?}", w.lever),
         "tension_n": w.tension,
         "draw_w": w.draw_w,
-    })
-}
-
-fn tow(play: &Play) -> Value {
-    let game = &play.game;
-    let Some(sled) = game.items.iter().position(|it| tango_core::tow::towable(it.kind)) else { return Value::Null };
-    let it = &game.items[sled];
-    json!({
-        "hitched": game.towing().is_some(),
-        "tension_n": game.tow.tension,
-        "towed_kg": game.towed_kg(),
-        "sled": [it.pos.x, it.pos.y, it.pos.z],
-        "sled_level": (it.rot * bevy::math::Vec3::Y).y,
-        "ring_to_hook_m": tango_core::tow::ring(it).distance(tango_core::tow::hook(&game.rover)),
-        "riding": game.sled_load(sled).iter().map(|&i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
 }
 

@@ -52,7 +52,6 @@ struct Deck {
     floor: Vec2,
     rim: Vec2, // thickness, height
     name: &'static str,
-    sled: Option<usize>,
 }
 
 impl Assist {
@@ -84,7 +83,7 @@ impl Assist {
     /// boom, and the fingers need not have caught the centre of the box.
     fn place(&self, game: &Game, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
         let r = &game.rover;
-        let Deck { centre, rot: frame, floor, rim, name: lid, sled } = deck;
+        let Deck { centre, rot: frame, floor, rim, name: lid } = deck;
         let Some(held) = game.arm.held else {
             return Aim { point: centre + r.up() * 0.13, name: lid, item: None, landing: None };
         };
@@ -95,7 +94,7 @@ impl Assist {
         // land against.
         let parts: Vec<_> = MOVABLE
             .into_iter()
-            .filter(|f| sled.is_none() && r.spec.stands(*f))
+            .filter(|f| r.spec.stands(*f))
             .map(|f| {
                 let (mount, size) = f.room(&r.spec);
                 (f, mount - r.rot.inverse() * (centre - r.pos), size)
@@ -222,31 +221,13 @@ impl Assist {
                     centre: body.centre + r.rot * middle, rot: r.rot,
                     floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
                     rim: if r.spec.rails { Vec2::new(cargo::RAIL_T, cargo::RAIL_H) } else { Vec2::ZERO },
-                    name: if r.spec.rails { "RACK" } else { "LID" }, sled: None,
+                    name: if r.spec.rails { "RACK" } else { "LID" },
                 });
             }
         }
-        // Find the supporting surface first, so an existing load can be
-        // aimed through regardless of which parcel spawned first.
-        if let Some(h) = held {
-            for (i, s) in game.items.iter().enumerate() {
-                if s.kind != cargo::ItemKind::Sled || h.item == i || s.carried { continue; }
-                if let Some(t) = hit(s.pos, s.rot, s.half) && t < best {
-                    let local = s.rot.inverse() * (eye + dir * t - s.pos);
-                    if local.y < s.half.y - 0.002 { continue; }
-                    best = t;
-                    deck = Some(Deck {
-                        centre: s.pos + s.rot * Vec3::Y * s.half.y, rot: s.rot,
-                        floor: s.half.xz(), rim: Vec2::new(cargo::BOARD_T, cargo::BOARD_H),
-                        name: "SLED", sled: Some(i),
-                    });
-                }
-            }
-        }
-        let sled = deck.as_ref().and_then(|d| d.sled);
-        let load = match (held, sled) {
-            (_, Some(i)) => game.sled_load(i),
-            (Some(h), None) if deck.is_some() => (0..game.items.len()).filter(|&i| i != h.item && game.aboard(i)).collect(),
+        // An existing load can be aimed through to the deck it stands on.
+        let load: Vec<usize> = match held {
+            Some(h) if deck.is_some() => (0..game.items.len()).filter(|&i| i != h.item && game.aboard(i)).collect(),
             _ => Vec::new(),
         };
         let mut aim = deck.map(|d| self.place(game, d, eye + dir * best, &load));
@@ -255,7 +236,7 @@ impl Assist {
             if item.carried && game.kit.wears(item.tag) {
                 continue;
             }
-            if let Some(h) = held && (h.item == i || sled == Some(i) || load.contains(&i)) {
+            if let Some(h) = held && (h.item == i || load.contains(&i)) {
                 continue;
             }
             if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
@@ -340,50 +321,6 @@ mod tests {
             let reach = a.control(game);
             game.tick(&Controls { reach, ..default() }, 1.0 / 60.0);
         }
-    }
-
-    #[test]
-    fn unload_beside_a_parcel_on_a_crosswise_sled() {
-        let world = Arc::new(World::bench(tango_core::world::Surface::Asphalt, 0.0, 0.0));
-        let mut game = Game::in_world(world, Vec2::splat(1000.0), 0.0);
-        let sled = game.items.len();
-        game.items.push(Item::on_ground(ItemKind::Sled, &game.world, 1000.0, 999.32, std::f32::consts::FRAC_PI_2));
-        let centre = game.items[sled].pos + Vec3::Y * 0.05;
-        let first = game.items.len();
-        game.items.push(Item::at(ItemKind::Parcel, centre + Vec3::new(-0.16, 0.065, 0.0), Quat::IDENTITY));
-        let second = game.items.len();
-        game.items.push(Item::at(ItemKind::Parcel, cargo::rack_centre(&game.rover) + Vec3::Y * 0.065, Quat::IDENTITY));
-        let idle = Assist::default();
-        run(&mut game, &idle, 1);
-        let mut a = Assist { cursor: Vec2::new(0.0, 0.13), active: true, ..default() };
-        run(&mut game, &a, 3);
-        assert_eq!(game.claw_close(), Some(second));
-        let point_at = |p: Vec3| {
-            let view = idle.camera(&game);
-            let v = view.rotation.inverse() * (p - view.translation);
-            Vec2::new(v.x, -v.y) / (-v.z * 2.0 * (FOV * 0.5).tan())
-        };
-        a.cursor = point_at(centre - Vec3::X * 0.16);
-        let stack = a.pick(&game).unwrap();
-        assert_eq!(stack.name, "STACK");
-        assert!(stack.landing.unwrap().caution);
-        a.cursor = point_at(centre + Vec3::X * 0.18);
-        let aim = a.pick(&game).unwrap();
-        assert_eq!(aim.name, "SLED");
-        let landing = aim.landing.unwrap();
-        assert!(!landing.caution);
-        run(&mut game, &a, 5);
-        let goal = a.pick(&game).unwrap().point;
-        assert!(game.arm.at(&game.rover, goal, 0.025), "{goal:?} {:?}", game.arm.grip(&game.rover));
-        assert_eq!(game.claw_open(), Some(second));
-        run(&mut game, &idle, 2);
-        assert_eq!(game.sled_load(sled), vec![first, second]);
-        let predicted = landing.corners.into_iter().sum::<Vec3>() * 0.25;
-        assert!(game.items[second].pos.xz().distance(predicted.xz()) < 0.04);
-        // With empty jaws the same pointer selects the parcel again.
-        assert_eq!(a.pick(&game).unwrap().item, Some(second));
-        run(&mut game, &a, 2);
-        assert_eq!(game.claw_close(), Some(second));
     }
 
     #[test]

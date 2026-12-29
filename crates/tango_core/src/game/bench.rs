@@ -84,10 +84,6 @@ impl Game {
             return Err("THE HOOK IS OUT  wind it home first");
         }
         if fitting == Fitting::Axle {
-            // The tail hook moves with it, and so may what is on its deck.
-            if self.towing().is_some() {
-                return Err("THE SLED IS ON THE HOOK  let it go first");
-            }
             if held.is_some() {
                 return Err("THE CLAW IS FULL  put that down first");
             }

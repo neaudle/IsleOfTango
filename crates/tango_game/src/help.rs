@@ -43,8 +43,6 @@ Driving:
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
   3                      line winch: pay out / stop. A metre of slack drops the hook
-  Enter                  let go of the sled on the tail hook (back the tail up to the
-                         ring on a sled's nose and the hook takes it)
   Esc > Wait Until       while parked, choose a time. Take the controls to stop early.
   Tab (hold)             let time pass while parked or riding the ferry
 

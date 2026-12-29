@@ -60,8 +60,8 @@ before editing generated registrations.
   gets a turn with somebody. Each thing they can be doing has a file in
   `people/`: `carry.rs` errands and chores, `help.rs` hands on the rover,
   `answers.rs` signs and gestures, `notice.rs` what they know about and get
-  out of the way of, `balance.rs` staying upright, `sledge.rs` children
-  riding the hitched sled, `feet.rs` and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
+  out of the way of, `balance.rs` staying upright, `feet.rs`
+  and `way.rs` walking. For a new activity add `Doing` variants, a file with a `step`
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in

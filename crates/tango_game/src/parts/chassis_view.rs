@@ -295,7 +295,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity,
     fit.block([0.27, 0.012, BAY - 0.01], &look.frame, at(0.0, DECK - 0.0075, front - BAY * 0.5 + 0.005));
     // Across the tail, under the tray: the drive's finned case on the
     // right, its vent facing out (`heat_view.rs`), and the tyre pump on the
-    // left. The tow post stands between them.
+    // left.
     let y = h.y + VENT.y;
     fit.block([0.106, 0.07, 0.1], &look.case, at(VENT.x, y, back - 0.05));
     for k in 0..6 {
@@ -305,7 +305,6 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity,
     fit.put(Cylinder::new(0.028, 0.075), &look.case, Transform::from_translation(pump - Vec3::Z * 0.052).with_rotation(lie));
     fit.block([0.024, 0.03, 0.03], &look.alloy, pump + Vec3::new(0.0, 0.028, -0.045));
     fit.block([0.05, 0.012, 0.07], &look.frame, pump + Vec3::new(0.0, -0.032, -0.05));
-    fit.block([0.016, 0.06, 0.012], &look.steel, at(0.0, 0.04, back + 0.035));
     // The steering servo, hung off the front bearer with its label still on.
     let axle = front_axle(spec) - o.z;
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, axle + STEER_ARM + 0.032));
@@ -388,9 +387,8 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
             fit.block([0.009, 0.002, 0.009], &look.steel, Vec3::new(mid.x, o.y + h.y + 0.0005, o.z + z));
         }
     }
-    // The bumper and the tow post, out at the new tail.
+    // The bumper, out at the new tail.
     fit.block([h.x * 2.0 + 0.1, 0.035, 0.03], &look.frame, at(0.0, 0.02, tail + 0.035));
-    fit.block([0.016, 0.06, 0.012], &look.steel, at(0.0, 0.04, tail + 0.055));
     // The second servo and rack stay in place even when pinned straight.
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, Z + STEER_ARM + 0.032));
     fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, Z + STEER_ARM + 0.053));

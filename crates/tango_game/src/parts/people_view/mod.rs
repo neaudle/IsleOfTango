@@ -21,7 +21,7 @@ use tango_core::people::Tale;
 use tango_core::people::pantry::LINE;
 use tango_core::people::rooms::Place;
 use tango_core::people::taproom::COUNTER;
-use tango_core::people::{sledge::{self, SEATED}, Act, Doing, PERCH, Resident, SEAT};
+use tango_core::people::{Act, Doing, PERCH, Resident, SEAT};
 
 const THIGH: f32 = 0.22;
 const SHIN: f32 = 0.21;
@@ -455,13 +455,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let up = hop.max(0.0) * 0.13 * h;
     // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
     let rowing = p.doing == Doing::Rowing;
-    // Nor is sat flat on the deck of a sled, legs out in front.
-    let sled = p.ride().map(|r| (r, if let Doing::Sledding(at) = p.doing { (at / SEATED).min(1.0) } else { 0.0 }));
-    let flat = sled.map_or(0.0, |(_, on)| on * on * (3.0 - 2.0 * on));
-    let (c, sit) = if rowing { (0.0, now.crouch) } else if sled.is_some() { (0.0, flat) } else { (now.crouch, 0.0) };
-    // Hands to the boards when it swings, and up in the air when it flies.
-    let whee = sled.map_or(0.0, |(r, _)| ((r.pace - 1.6) / 0.8).clamp(0.0, 1.0) * (1.0 - r.slip * 4.0).clamp(0.0, 1.0));
-    let thrown = sled.map_or(Vec2::ZERO, |(r, _)| r.sway.clamp_length_max(0.8));
+    let (c, sit) = if rowing { (0.0, now.crouch) } else { (now.crouch, 0.0) };
     // Stopped for a word, the work waits.
     let busy = p.talk.is_none_or(|t| t.passing);
     let act = p.act().filter(|_| busy);
@@ -483,7 +477,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let telling = tale.is_some() || chat.is_some_and(|t| t.speaking()) || matches!(p.doing, Doing::Asking(at) if at > 0.0 && at < LINE);
     let laughing = p.merry() || chat.is_some_and(|t| t.laughing());
 
-    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * flat - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 } + up + 0.05 * h * hop.min(0.0), 0.05 * h * c);
+    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 } + up + 0.05 * h * hop.min(0.0), 0.05 * h * c);
     // On a bench: back over the seat and down onto it, leaning out over
     // the feet on the way, as anybody has to who is not to fall.
     let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
@@ -496,8 +490,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
     let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Hauling(_) | Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     let twist = 0.1 * walk * ph.sin() + boot.map_or(0.0, |b| 0.3 * b.out);
-    // Sat in a sled they are flung about from the hips up.
-    let torso = Quat::from_rotation_z(-0.9 * thrown.x) * Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean + 0.25 * flat + 0.6 * thrown.y);
+    let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
     let chest = spine + torso * Vec3::Y * 0.29 * h;
     out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(Quat::from_rotation_x(-lean * 0.35))));
@@ -515,7 +508,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         };
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
         let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Bracing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
-        let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit - 0.14 * flat) * h + along * walk + brace);
+        let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
         let boot = boot.filter(|_| s > 0);
         let toe = toe + Vec3::Y * up + boot.map_or(Vec3::ZERO, |b| Vec3::new(-0.03 * b.on, b.lift, -0.3 * b.out) * h);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
@@ -665,13 +658,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         } else if let Some(at) = p.reach {
             grip.curl = 0.35;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
-        } else if sled.is_some() && !(s > 0 && (p.wave > 0.0 || pointing > 0.0)) {
-            // Holding on by the side boards, or not holding on at all.
-            let board = Vec3::new(sf * 0.2, 0.1, -0.16);
-            let up = shoulder + torso * Vec3::new(sf * 0.12 * h, (0.27 + 0.03 * (t * 13.0 + sf * 1.3).sin()) * h, -0.04 * h);
-            pole = Vec3::new(sf, -0.3, 0.4);
-            grip = Grip::new(Vec3::new(inwards.x, 0.0, -whee), 1.2 * (1.0 - whee));
-            hang.lerp(board, flat).lerp(up, whee)
         } else if p.wave > 0.0 && s > 0 {
             pole = Vec3::new(1.0, -0.3, 0.2);
             grip = Grip::new(Vec3::NEG_Z, -0.1);
@@ -869,15 +855,6 @@ pub fn sync(
         // They may not have had their turn for a few steps: carry them on.
         let now = play.game.shown_person(p);
         let mut to = Transform { translation: now.pos, rotation: Quat::from_rotation_y(-now.heading), scale };
-        // Sat in a sled they tip and turn with it, as it is drawn.
-        if let (Some(ride), Doing::Sledding(at)) = (p.ride(), p.doing)
-            && let Some(sled) = play.game.items.get(ride.sled)
-        {
-            let (pos, rot) = play.game.shown_pose(sled.pos, sled.rot, sled.vel, sled.ang);
-            let on = (at / SEATED).min(1.0).powi(3);
-            to.translation = to.translation.lerp(pos + rot * sledge::seat(sled), on);
-            to.rotation = to.rotation.slerp(rot, on);
-        }
         // Sat in the truck, wherever the truck is drawn.
         if let (Some(truck), Doing::Aboard, Some(&(at, face))) = (&play.game.truck, p.doing, p.lift.and_then(|l| tango_core::truck::SEATS.get(l.seat?))) {
             let (pos, rot) = play.game.shown_pose(truck.pos, truck.rot, truck.vel, truck.ang);

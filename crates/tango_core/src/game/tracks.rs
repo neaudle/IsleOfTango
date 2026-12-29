@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! both rovers' wheels, a sled's runners, everybody's feet and the flock's.
+//! both rovers' wheels, everybody's feet and the flock's.
 
 use super::Game;
 use crate::marks::{Maker, Marks, Pass};
@@ -12,7 +12,7 @@ use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::sync::Arc;
 
-/// How far a wheel or a runner goes between strokes, m.
+/// How far a wheel goes between strokes, m.
 const EVERY: f32 = 0.07;
 /// How far behind the middle of a wheel its mark is finished, m.
 const BEHIND: f32 = 0.09;
@@ -24,9 +24,8 @@ const EMPTY: f32 = 64.0;
 /// Where each thing that marks the ground last did.
 pub struct Tracks {
     pub(super) marks: Arc<Marks>,
-    /// Six wheels of the player's rover, six of the depot's, two runners.
-    /// Those a rover has not got stay empty.
-    rolling: [Option<Vec2>; 14],
+    /// Six wheels of the player's rover, six of the depot's. Those a rover has not got stay empty.
+    rolling: [Option<Vec2>; 12],
     /// How much digging each wheel has done that does not show yet.
     digging: [f32; 12],
     /// Last print, and whether it was the right foot.
@@ -36,7 +35,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 14], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 12], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
     }
 }
 
@@ -162,37 +161,11 @@ impl Game {
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
         let (wet, bot_wet) = (self.sky.wet, self.bot_sky.wet);
         let tracks = &mut self.tracks;
-        let (mine, rest) = tracks.rolling.split_at_mut(6);
-        let (bots, runners) = rest.split_at_mut(6);
+        let (mine, bots) = tracks.rolling.split_at_mut(6);
         let (my_digging, bots_digging) = tracks.digging.split_at_mut(6);
         wheels(marks, &self.rover, mine, my_digging, wet, pass(Maker::Rover));
         if let Some(bot) = &self.bot {
             wheels(marks, &bot.rover, bots, bots_digging, bot_wet, pass(Maker::Bot));
-        }
-        if let Some(sled) = self.tow.item() {
-            let it = &self.items[sled];
-            for (side, last) in [-1.0, 1.0].into_iter().zip(runners) {
-                // The heel of the runner is the last of it to leave.
-                let p = it.pos + it.rot * Vec3::new(side * (it.half.x - 0.035), -it.half.y, it.half.z * 0.8);
-                let at = p.xz();
-                match *last {
-                    Some(from) if from.distance(at) < EVERY => {}
-                    Some(from) if from.distance(at) < CARRIED => {
-                        let ground = world.ground(at.x, at.y);
-                        if ground.water.is_none()
-                            && p.y < ground.height + 0.05
-                            && let Some((gain, most)) = rolled(ground.surface, wet)
-                        {
-                            marks.stroke(from, at, 0.035, gain * 1.2, most * 0.8);
-                            marks.sign(at, Pass { way: heading(at - from), ..pass(Maker::Sled) });
-                        }
-                        *last = Some(at);
-                    }
-                    _ => *last = Some(at),
-                }
-            }
-        } else {
-            runners.fill(None);
         }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {

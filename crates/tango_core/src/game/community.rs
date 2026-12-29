@@ -4,7 +4,7 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Lifted, Met, Peered, PutOut, Righted, Showed, Sledged, Spilled, Urged};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Met, Peered, PutOut, Righted, Showed};
 use crate::game::events::FootballEvent::{Returned, Scored};
 use crate::game::events::OttersEvent::Came;
 use crate::game::events::ShoppingEvent::Saved;
@@ -110,7 +110,6 @@ impl Game {
             over: self.over,
             bogged: self.bogged,
             sights: &self.open_sights,
-            towing: self.tow.item(),
             found: &self.found,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
@@ -134,7 +133,7 @@ impl Game {
         for event in &self.events[start..] {
             match *event {
                 Event::Pantry(event) => self.pantry.note(event, &self.people, self.clock),
-                Event::People(Answered(_, Answer::Directions(j) | Answer::Post(j)) | Urged(_, j)) => self.heard[j] = true,
+                Event::People(Answered(_, Answer::Directions(j) | Answer::Post(j))) => self.heard[j] = true,
                 Event::People(Gifted(who)) => {
                     if let Some(what) = self.owed.iter().find(|(w, _)| *w == who).map(|(_, k)| *k).filter(|&k| !self.wear.has(k)) {
                         self.wear.gifts.push(Gift { what, t: self.clock });
@@ -171,7 +170,7 @@ impl Game {
     fn react(&mut self, start: usize) {
         for event in &self.events[start..] {
             match event {
-                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Sledged(_) | Lifted(..) | Showed(..) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
+                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Showed(..) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
                 | Event::Bot(BotAnswered)
                 | Event::Otters(Came)
                 | Event::Football(Returned(_) | Scored(_, true, _))
@@ -183,7 +182,7 @@ impl Game {
                         bot.glad = 2.5;
                     }
                 }
-                Event::People(Bumped(_) | Floored(_) | Spilled(_) | PutOut(..) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
+                Event::People(Bumped(_) | Floored(_) | PutOut(..) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
                 _ => {}
             }
         }

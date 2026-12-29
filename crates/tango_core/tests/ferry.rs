@@ -215,7 +215,7 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
             gesture: None,
             bot: None,
             bot_over: 0.0,
-            chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], towing: None, found: &[],
+            chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], found: &[],
         };
         tango_core::people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
         let minute = game.minute_of_day();

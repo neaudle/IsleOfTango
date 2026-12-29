@@ -448,11 +448,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Peering(_) => "Down in front of your lens, pulling faces at it.".into(),
         Doing::Scattering(_) => "Getting out of the way, fast.".into(),
         Doing::Racing(_) => "Racing your rover.".into(),
-        Doing::ToSled => "Running for the sled on your hook.".into(),
-        Doing::Sledding(_) => match p.ride().and_then(|r| r.fare) {
-            Some((place, _)) => format!("Sat in your sled. Would like to go to {}.", game.world.places[place].name),
-            None => "Sat in your sled. Anywhere will do.".into(),
-        },
         Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
         Doing::Football | Doing::Kicking(_) => "Playing football.".into(),
@@ -728,21 +723,6 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         card.about.push(format!("Just now it is {}'s to deal with.", who(game, whose)));
                     }
                 }
-                ItemKind::Sled => {
-                    card.about.push("The depot's own, for a load the rack will not take. Whatever is set down between its boards rides with it, as long as the boards can hold it.".into());
-                    let load = game.sled_load(i);
-                    let kg: f32 = load.iter().map(|&k| game.items[k].mass).sum();
-                    let carrying = match load.len() {
-                        0 => "It is empty.".to_string(),
-                        1 => format!("It has {} on it.", thing(game, load[0])),
-                        n => format!("It has {n} things on it, {kg:.1} kg."),
-                    };
-                    card.about.push(if game.towing() == Some(i) {
-                        format!("Its ring is on your tail hook. {carrying} A rope only pulls: it runs up behind you when you brake and has to be shoved when you back up.")
-                    } else {
-                        format!("{carrying} Back your tail up to the ring on its nose and the hook takes it.")
-                    });
-                }
                 kind => {
                     if let Some(fitting) = crate::kit::Fitting::of(kind) {
                         if kind == ItemKind::Pennant {
@@ -763,7 +743,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
+                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid, and take the spanners down.", it.mass));
                         } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
@@ -897,7 +877,6 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
     let passes = world.marks.passes(cx, cz);
     let sort = |who: Maker| match who {
         Maker::Rover | Maker::Bot => "Wheel tracks",
-        Maker::Sled => "Runner tracks",
         Maker::Person(_) => "Footprints",
         Maker::Sheep => "Hoofprints",
     };
@@ -944,7 +923,6 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
                 Maker::Rover => "you".into(),
                 Maker::Bot if game.bot.as_ref().is_some_and(|b| b.met) => bot::NAME.into(),
                 Maker::Bot => "another cooler".into(),
-                Maker::Sled => "the sled".into(),
                 Maker::Person(i) if i < game.people.len() => who(game, i),
                 Maker::Person(_) => "somebody".into(),
                 Maker::Sheep => "a sheep".into(),

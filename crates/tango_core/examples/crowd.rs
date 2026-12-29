@@ -63,7 +63,7 @@ fn main() {
             game.clock += STEP as f64 * TIME_RATE;
             game.sail();
             game.step_truck(&Default::default(), STEP);
-            let around = people::Around { words: &[], world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], towing: None, found: &[] };
+            let around = people::Around { words: &[], world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], found: &[] };
             let start = Instant::now();
             people::step(&mut game.people, &mut game.errands, around, STEP, &mut events);
             took.push(start.elapsed().as_secs_f64() * 1000.0);

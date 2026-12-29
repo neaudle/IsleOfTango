@@ -167,7 +167,7 @@ pub fn loose(p: &Resident) -> bool {
 
 /// Anybody on their own two feet, who could be knocked off them.
 fn standing(p: &Resident) -> bool {
-    !loose(p) && !p.in_truck() && !matches!(p.doing, Doing::Indoors | Doing::Rowing | Doing::Sledding(_))
+    !loose(p) && !p.in_truck() && !matches!(p.doing, Doing::Indoors | Doing::Rowing)
 }
 
 fn flat(v: Vec2) -> Vec3 {
@@ -210,26 +210,6 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
     p.wave = 0.0;
     p.nod = 0.0;
     p.shrug = 0.0;
-}
-
-/// Off the seat they were sat on, at this speed, and onto the ground.
-pub(super) fn tumble(p: &mut Resident, world: &World, vel: Vec3, by: Culprit) {
-    let from = p.pos;
-    unbalance(p, world, Vec2::ZERO, vel.xz(), by);
-    let (h, k) = (p.build.height, p.build.bulk);
-    if let Some(b) = &mut p.body {
-        let right = flat(b.front.xz().perp());
-        let hips = from + Vec3::Y * 0.12 * h;
-        let chest = hips + Vec3::Y * SPINE * h;
-        let feet = hips + b.front * 0.4 * h;
-        let aside = right * h * k;
-        b.at = [hips, chest, chest + Vec3::Y * NECK * h, chest - aside * 0.25, chest + aside * 0.25, feet - aside * 0.1, feet + aside * 0.1];
-        // The top of them goes first.
-        b.vel = [vel; 7];
-        b.vel[CHEST] += flat(vel.xz()) * 0.15;
-        b.vel[HEAD] += flat(vel.xz()) * 0.25;
-    }
-    p.doing = Doing::Sprawled(0.0);
 }
 
 /// Step off to one side, by as much as one stride allows, and go on with
@@ -311,7 +291,7 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
     true
 }
 
-/// A sled on its rope, a swung crate, something dropped: anything loose and
+/// A swung crate, something dropped: anything loose and
 /// quick enough to move a body this size.
 pub(super) fn pelted(p: &mut Resident, world: &World, items: &mut [Item]) {
     if !standing(p) {

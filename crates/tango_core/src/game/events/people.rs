@@ -38,14 +38,6 @@ pub enum PeopleEvent {
     Launched(usize),
     /// A child got down in front of the rover's lens for a good look: who.
     Peered(usize),
-    /// A child sat in the sled pointed out where they would like to go: who, where.
-    Urged(usize, usize),
-    /// A child had a ride in the sled and got down off it: who.
-    Sledged(usize),
-    /// And got down where they wanted to go: who, where.
-    Lifted(usize, usize),
-    /// A child came off the sled on the way: who.
-    Spilled(usize),
     /// A resident walked the rover to a place of theirs and is showing it: who, where.
     Showed(usize, usize),
 }
@@ -76,10 +68,6 @@ impl PeopleEvent {
             Self::Launched(p) => (Deed::Launched(p), person_at(p)),
             Self::Showed(p, place) => (Deed::Showed(p, place), here),
             Self::Peered(p) => (Deed::Peered(p), here),
-            Self::Urged(p, place) => (Deed::Directed(p, place), person_at(p)),
-            Self::Sledged(p) => (Deed::Sledged(p), here),
-            Self::Lifted(p, place) => (Deed::Jaunted(p, place), here),
-            Self::Spilled(p) => (Deed::Spilled(p), person_at(p)),
             Self::Answered(p, Answer::Post(place)) => (Deed::Directed(p, place), person_at(p)),
             Self::Handed(..) | Self::Answered(..) => return None,
         })

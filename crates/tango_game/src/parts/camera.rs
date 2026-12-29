@@ -43,9 +43,9 @@ struct Handoff {
     turn: f32,
     weight: f32,
     pan: Vec3,
-    /// How far the view has drawn back to keep a towed sled in frame, or
-    /// whoever has picked the rover up, 0..1.
-    towing: f32,
+    /// How far the view has drawn back to keep whoever has picked the
+    /// rover up in frame, 0..1.
+    lifted: f32,
 }
 
 impl Handoff {
@@ -108,17 +108,9 @@ impl Handoff {
         self.turn += (turn - self.turn) * ease;
         self.pan = self.pan.lerp(pan, ease);
         self.weight += (weight - self.weight) * ease;
-        // The same when backing up to one: the ring is behind the tail,
-        // where a driver looking ahead cannot see it.
-        let hook = tango_core::tow::hook(rover);
-        let backing_up_to = rover.speed() < -0.05
-            && game.items.iter().any(|it| {
-                let to = tango_core::tow::ring(it) - hook;
-                tango_core::tow::towable(it.kind) && !it.carried && to.length() < 2.5 && to.dot(rover.forward()) < 0.0
-            });
         let carried = game.people.iter().any(|p| p.holding_rover() || matches!(p.doing, SeeingOff(_)));
-        let towing = if game.towing().is_some() || backing_up_to || carried { 1.0 } else { 0.0 };
-        self.towing += (towing - self.towing) * (1.0 - (-1.6 * dt).exp());
+        let lifted = if carried { 1.0 } else { 0.0 };
+        self.lifted += (lifted - self.lifted) * (1.0 - (-1.6 * dt).exp());
     }
 }
 
@@ -217,9 +209,8 @@ fn place(
                 let heading = rig.yaw + orbit.x;
                 rig.handoff.update(play, heading, moving, dt);
                 let yaw = heading + rig.handoff.turn;
-                // With a sled on the hook, stand back and a little higher: the
-                // load behind is part of what is being driven.
-                let trail = rig.handoff.towing * (1.0 - close);
+                // In somebody's hands, stand back and a little higher to see whose.
+                let trail = rig.handoff.lifted * (1.0 - close);
                 let pitch = (0.3 + 0.1 * trail + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
                 let dist = distance * (1.0 + 0.16 * rig.handoff.weight + 0.5 * trail);

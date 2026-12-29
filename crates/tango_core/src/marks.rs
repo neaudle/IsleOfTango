@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What has gone over the ground and left its mark: tyre tracks, footprints,
-//! hoofprints, the grooves of a sled. One number to every 6 cm of soft
+//! hoofprints. One number to every 6 cm of soft
 //! ground says how hard it has been pressed, from untouched to dug out.
 //!
 //! The marks belong to the `World`, so the wheels, the renderer and anybody
@@ -37,7 +37,6 @@ const REMEMBERS: usize = 5;
 pub enum Maker {
     Rover,
     Bot,
-    Sled,
     Person(usize),
     Sheep,
 }
@@ -96,8 +95,20 @@ pub struct ChunkSave {
     pub at: [u16; 2],
     pub press: String,
     pub tended: u32,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_passes")]
     pub passes: Vec<Pass>,
+}
+
+/// Leaves out the marks of things the island no longer has.
+fn read_passes<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Pass>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        Known(Pass),
+        Retired(serde::de::IgnoredAny),
+    }
+    let passes = Vec::<Saved>::deserialize(input)?;
+    Ok(passes.into_iter().filter_map(|p| if let Saved::Known(p) = p { Some(p) } else { None }).collect())
 }
 
 impl Default for Marks {

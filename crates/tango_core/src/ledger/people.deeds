@@ -80,16 +80,4 @@
     Peered(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),
         format!("{} got down in front of your lens and pulled faces at it", name(p));
-    /// A child had a ride in the sled: who.
-    Sledged(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p),
-        format!("{} had a ride in the sled behind you", name(p));
-    /// A child was pulled to where they wanted to go: who, where.
-    Jaunted(p: usize => people, place: usize => places)
-        => about == Subject::Rover || about == Subject::Person(p) || near(),
-        format!("you pulled {} all the way to {} in the sled", name(p), game.world.places[place].name);
-    /// A child came off the sled: who.
-    Spilled(p: usize => people)
-        => about == Subject::Rover || about == Subject::Person(p) || near(),
-        format!("{} came off the sled behind you", name(p));
 }

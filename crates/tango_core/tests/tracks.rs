@@ -144,9 +144,28 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
     assert!(world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
     let saved = game.save();
 
+    // The depot once had a sled to tow, which left marks and history of its own.
+    let mut saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+    for chunk in saved["tracks"].as_array_mut().unwrap() {
+        let passes = chunk["passes"].as_array_mut().unwrap();
+        passes.insert(0, serde_json::json!({"who": "Sled", "t": 1.0, "way": 0.5}));
+    }
+    saved["tow"] = serde_json::json!("depot-sled");
+    let mut sled = saved["items"][0].clone();
+    (sled["tag"], sled["kind"]) = ("depot-sled".into(), "Sled".into());
+    let items = saved["items"].as_array_mut().unwrap();
+    items.push(sled);
+    let last = items.len() - 1;
+    let (t, here) = (saved["clock"].clone(), serde_json::json!([at.x, at.y]));
+    for deed in [serde_json::json!({"Hitched": last}), serde_json::json!({"Jaunted": [0, 0]})] {
+        saved["ledger"]["entries"].as_array_mut().unwrap().push(serde_json::json!({"t": t, "at": here, "deed": deed}));
+    }
+
     let mut later = Game::in_world(crate::shared_island(), island::START, 0.0);
     assert!(later.world.marks.near(track, 0.1).is_none());
-    later.load(&saved).unwrap();
+    later.load(&saved.to_string()).unwrap();
+    assert_eq!(later.items.len(), game.items.len());
+    assert_eq!(later.ledger.entries, game.ledger.entries);
     assert!((later.world.marks.at(track.x, track.y) - world.marks.at(track.x, track.y)).abs() < 0.04);
     assert!(later.world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
     // A new game on the same island starts on ground nobody has touched.

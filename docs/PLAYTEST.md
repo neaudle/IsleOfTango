@@ -151,8 +151,6 @@ testing whether a player can actually reach or perform it.
   center, right and down positive. Try `point 0 0.13` for the rack.
 - `winch` fits the device. `winch throw [BEARING]` casts the hook (degrees
   clockwise from north). Use `winch in`, `winch out` or `winch hold`.
-- `sled` lines up the rover to reverse onto the hitch. `sled KIND` sets a
-  loose item on the sled. `cast off` unhitches. The `tow` report includes the load.
 - `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
   `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
   Right and down are positive. Try `pad rt 0.7 ls 0.3 0`. Inputs persist

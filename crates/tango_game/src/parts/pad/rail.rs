@@ -27,7 +27,6 @@ pub enum Switch {
     Lamps,
     Sign,
     Winch,
-    Sled,
     Spanners,
     Time,
     Wiper,
@@ -42,10 +41,10 @@ pub enum Switch {
 }
 
 /// In the order they stand along the row. It goes round at the ends.
-const ROW: [Switch; 20] = [
+const ROW: [Switch; 19] = [
     Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps,
     Switch::Panel(0), Switch::Panel(1), Switch::Panel(2), Switch::Panel(3), Switch::Sign, Switch::Winch,
-    Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
+    Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
     Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
 ];
 
@@ -67,7 +66,6 @@ impl Switch {
             Switch::Lamps => "LAMPS",
             Switch::Sign => "SIGN",
             Switch::Winch => "WINCH",
-            Switch::Sled => "SLED",
             Switch::Spanners => "SPANNERS",
             Switch::Time => "WAIT",
             Switch::Wiper => "LENS",
@@ -94,7 +92,6 @@ impl Switch {
             Switch::Sign => ("next", "back"),
             Switch::Winch if play.game.winch.stowed() => ("throw", ""),
             Switch::Winch => ("in", "out"),
-            Switch::Sled => ("", "let go"),
             Switch::Spanners => ("take down", ""),
             Switch::Time => ("pass time", "stop"),
             Switch::Wiper => ("wipe", "damping"),
@@ -111,7 +108,6 @@ impl Switch {
             Switch::Right => game.rover.tipped(),
             Switch::Sign => game.kit.has(tango_core::kit::Fitting::Screen),
             Switch::Winch => game.kit.has(tango_core::kit::Fitting::Winch),
-            Switch::Sled => game.towing().is_some(),
             Switch::Spanners => game.at_post(),
             Switch::Time => game.parked(),
             Switch::Wiper => play.cam == CamMode::Mount && play.assist.is_none(),
@@ -143,7 +139,6 @@ impl Switch {
             }
             Switch::Sign => Act::Key(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
             Switch::Winch => Act::Key(if up { KeyCode::Digit2 } else { KeyCode::Digit3 }),
-            Switch::Sled => key(!up, KeyCode::Enter),
             Switch::Spanners => key(up, KeyCode::KeyU),
             Switch::Time => {
                 play.pad.passing = up;

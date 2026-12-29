@@ -80,7 +80,7 @@ fn hands_on(p: &Resident) -> bool {
         || enough::roused(p)
         || matches!(p.doing, Doing::SeeingOff(_))
         || p.carrying.is_some()
-        || matches!(p.doing, Doing::ToSled | Doing::Kicking(_) | Doing::Sledding(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_))
+        || matches!(p.doing, Doing::Kicking(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_))
 }
 
 fn touching(p: &Resident, rover: &Rover) -> bool {

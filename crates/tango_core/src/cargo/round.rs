@@ -8,7 +8,7 @@
 //! a long way on tar, not far on turf, and downhill on either if it is
 //! steep enough. It bounces off whatever it meets, a rover included.
 
-use super::{BOARD_H, Bearing, Item, Solid, deck_boards, rover_solids};
+use super::{Bearing, Item, Solid, rover_solids};
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{Surface, World};
 use glam::Vec3;
@@ -125,8 +125,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
     }
 }
 
-/// A ball against another loose thing: a crate, a sled and its boards, or
-/// another ball.
+/// A ball against another loose thing: a crate or another ball.
 pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
     let m = ball.mass.min(other.mass);
     let collide = |ball: &mut Item, other: &mut Item, touch: Touch| {
@@ -148,16 +147,12 @@ pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
         }
         return;
     }
-    let reach = other.half + Vec3::Y * if deck_boards(other).is_some() { BOARD_H } else { 0.0 };
-    if distance > radius + reach.length() {
+    if distance > radius + other.half.length() {
         return;
     }
     let body = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
-    let boards = deck_boards(other).into_iter().flatten();
-    for solid in boards.chain([body]) {
-        if let Some(touch) = solid.meets(ball.pos, radius) {
-            collide(ball, other, touch);
-        }
+    if let Some(touch) = body.meets(ball.pos, radius) {
+        collide(ball, other, touch);
     }
 }
 

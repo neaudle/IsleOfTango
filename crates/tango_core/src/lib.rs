@@ -40,7 +40,6 @@ pub mod skiff;
 pub mod spring;
 pub mod tide;
 pub mod touch;
-pub mod tow;
 pub mod truck;
 pub mod cinema;
 pub mod walls;

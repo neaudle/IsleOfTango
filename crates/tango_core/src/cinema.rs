@@ -318,15 +318,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             (0.9, "racing the rover".into())
         }
-        Doing::ToSled => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.9, "running for the rover's sled".into())
-        }
-        Doing::Sledding(_) => {
-            scene = Scene::Travel;
-            (0.96, if p.ride().is_some_and(|r| r.pace > 0.4) { "riding a sled behind the rover".into() } else { "sat in the rover's sled, waiting to go".into() })
-        }
         Doing::ToInvite | Doing::Inviting(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
