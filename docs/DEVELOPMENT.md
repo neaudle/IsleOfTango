@@ -204,9 +204,8 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the rover's
-  readings, a stopgap until instruments are parts of the rover. The chart
-  uses `hud/map/drawing.rs`, lettering in `hand.rs` and ledger marks in
-  `notes.rs`.
+  readings, a stopgap until instruments are parts of the rover. `hud/map.rs` is
+  a bare plan, a stopgap until there is a topographic map.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not
