@@ -507,7 +507,7 @@ impl Game {
     }
 }
 
-/// What a building is called on a card or in a line of the logbook.
+/// What a building is called on a card.
 pub fn name(game: &Game, ob: usize) -> String {
     let o = &game.world.obstacles[ob];
     let sort = if o.look == Look::Leanto { "lean-to" } else { "shed" };

@@ -122,7 +122,7 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
     let here = game.rover.pos;
     assert!(here.x > island::SLIP_EAST.x + 6.0 && !game.on_ferry() && !game.rover.flooded, "ashore on the east island at {here:?}");
     let landing = game.world.place_named(island::EAST_SLIP).unwrap();
-    assert!(seen.contains(&Event::Exploration(Found(landing))), "the landing goes in the logbook");
+    assert!(seen.contains(&Event::Exploration(Found(landing))), "the landing counts as found");
     assert!(game.safe.0.x > island::SLIP_EAST.x, "the far shore is safe ground to be fetched back to");
 }
 

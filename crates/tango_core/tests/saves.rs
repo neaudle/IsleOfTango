@@ -114,7 +114,7 @@ fn todays_save_comes_back_exactly_as_it_was_written() {
 /// The same story as today's save, written before saves named anything.
 /// Nothing between the two builds changed how that evening plays out, so
 /// both must come back as the very same moment: every resident, parcel,
-/// sheep and line of the logbook.
+/// sheep and place found.
 #[test]
 fn a_save_from_before_things_had_names_is_the_same_evening() {
     assert_eq!(json(V4)["version"], 4);
@@ -135,7 +135,7 @@ fn the_oldest_saves_still_put_the_rover_back_on_the_jetty() {
         let mut game = loaded(&world, text);
         assert_eq!(game.clock, was["clock"].as_f64().unwrap(), "v{version}: the hour");
         for name in ["Saltgrass Depot", island::JETTY] {
-            assert!(game.found[game.world.place_named(name).unwrap()].is_some(), "v{version}: {name} is still in the logbook");
+            assert!(game.found[game.world.place_named(name).unwrap()].is_some(), "v{version}: {name} is still found");
         }
         assert_eq!(game.found_count(), 2);
         assert_eq!(game.rover.odometer, was["rover"]["odometer"].as_f64().unwrap() as f32, "v{version}: the distance driven");

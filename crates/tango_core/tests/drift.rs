@@ -19,7 +19,7 @@ use tango_core::rover::Controls;
 use tango_core::tide;
 use tango_core::weather::Sky;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: true, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: true, reach: 0.0, wrist: 0.0 };
 /// Well away from the sands.
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 

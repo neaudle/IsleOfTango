@@ -467,8 +467,6 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// Push against the ground to roll back onto the wheels.
-    pub right: bool,
     /// Arm boom: 1 extends, -1 retracts.
     pub reach: f32,
     /// Wrist turn viewed from above, positive clockwise.
@@ -1696,14 +1694,6 @@ impl Rover {
             if self.damp <= Rover::WAKES {
                 self.flooded = false;
             }
-        }
-
-        // Levering back onto the wheels.
-        if input.right && live && up.y < 0.8 && (scraping || self.grounded_wheels() > 0) {
-            let axis = up.cross(Vec3::Y).normalize_or_zero();
-            torque += axis * 85.0 - self.ang * 9.0;
-            force += Vec3::Y * 70.0;
-            power_w += 60.0;
         }
 
         force -= self.vel * self.vel.length() * 0.12;

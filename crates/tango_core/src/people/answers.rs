@@ -86,7 +86,7 @@ impl Asked {
         }
     }
 
-    /// Whoever was asked about a lost thing, the logbook has it from them.
+    /// Whoever was asked about a lost thing, the errand has it from them.
     pub(super) fn note(self, errands: &mut [Errand]) {
         for (e, by, at) in self.told {
             errands[e].told = Some((by, at));

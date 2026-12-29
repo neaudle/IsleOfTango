@@ -43,7 +43,6 @@ Driving:
   I                      look closely at whatever is in the middle of the view (or under
                          the assist pointer): what it is, how it stands, what has happened
                          to it. Hold and point with the mouse to choose. Tap again to close
-  T (hold)               lever the rover back onto its wheels
   Backspace (hold)       call for recovery to the last safe ground (costs half an hour)
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
@@ -77,7 +76,6 @@ Looking:
   Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom
   M                      map / Shift+M minimap. On the map: drag or W A S D to move,
                          scroll, pinch or - / + to zoom, click to pin
-  L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu
   F6 / F9                save / load
 

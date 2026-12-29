@@ -37,8 +37,8 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0, frame: Frame::STOCK };
 
 #[test]

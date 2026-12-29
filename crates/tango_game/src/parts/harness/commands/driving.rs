@@ -26,10 +26,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             play.held.throttle = 0.0;
             Ok(("Handbrake on.".into(), 0.2))
         }
-        "right" => {
-            play.held.right = true;
-            Ok(("Righting held.".into(), 0.2))
-        }
         "recover" => {
             play.game.recover();
             Ok(("Called for recovery.".into(), 1.0))

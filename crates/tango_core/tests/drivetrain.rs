@@ -16,7 +16,7 @@ use tango_core::rover::{Controls, DriveMode};
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
 
 fn bench(surface: Surface, grade: f32, parts: &[Fitting]) -> Game {

@@ -71,8 +71,6 @@ pub struct Run {
     pub store: f32,
     /// Loads the rover has brought.
     pub trips: u32,
-    /// The driver has read its card, or had it aboard, since it was packed.
-    pub read: bool,
     /// The way it goes, once somebody has asked.
     pub trip: OnceLock<Trip>,
 }
@@ -97,8 +95,6 @@ pub struct RunSave {
     pub store: f32,
     #[serde(default)]
     pub trips: u32,
-    #[serde(default)]
-    pub read: bool,
 }
 
 /// Less than this left and they want more.
@@ -133,7 +129,6 @@ impl Runs {
                 rode: false,
                 store: route.store,
                 trips: 0,
-                read: false,
                 trip: OnceLock::new(),
                 route,
             })
@@ -144,14 +139,14 @@ impl Runs {
     pub fn save(&self) -> Vec<RunSave> {
         self.all
             .iter()
-            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, store: r.store, trips: r.trips, read: r.read })
+            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, store: r.store, trips: r.trips })
             .collect()
     }
 
     pub fn restore(&mut self, saved: &[RunSave]) {
         for s in saved {
             if let Some(r) = self.all.iter_mut().find(|r| r.route.tag == s.key) {
-                (r.packed, r.since, r.rode, r.trips, r.read) = (s.packed, s.since, s.rode, s.trips, s.read);
+                (r.packed, r.since, r.rode, r.trips) = (s.packed, s.since, s.rode, s.trips);
                 r.store = if s.store.is_finite() { s.store.clamp(0.0, 1.0) } else { 0.0 };
             }
         }
@@ -211,7 +206,6 @@ impl Game {
             let it = &mut self.items[i];
             r.store = (r.store - gone / r.route.days).max(0.0);
             r.rode |= r.packed && aboard;
-            r.read = r.packed && (r.read || r.rode);
             let (out, into) = (r.route.out.at.xz(), r.route.into.at.xz());
             if it.carried && !held {
                 // Set down where it was wanted, or left in mid-air by somebody

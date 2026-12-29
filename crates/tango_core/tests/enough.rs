@@ -17,7 +17,7 @@ use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 const HERE: Vec2 = Vec2::new(2600.0, 2400.0);
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const IDLE: Controls = Controls { throttle: 0.0, ..GO };
 
 fn join(game: &mut Game, name: &str, at: Vec2) {

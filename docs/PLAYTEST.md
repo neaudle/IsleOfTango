@@ -114,7 +114,6 @@ object. For example, send these as three separate requests.
 | `still` | Take a look with controls still held. |
 | `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
 | `map` | Open the planning map. |
-| `chronicle` | Set `open` to true for the logbook or false to dismiss it. |
 | `watch-now` | Enter Cinema Tango. |
 | `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
 
@@ -149,8 +148,8 @@ testing whether a player can actually reach or perform it.
   `climb ROAD` (e.g. `climb Spring Track`) sets the rover just below that
   road's steepest stretch, nose uphill.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
-  handbrake. `stop` releases controls and cancels the driver. `right` holds
-  the righting control. `recover` requests recovery.
+  handbrake. `stop` releases controls and cancels the driver.
+  `recover` requests recovery.
 - `lights`, `gear`, `tyres` switch equipment. Fit the pump with
   `bench pump on` for `tyres`, and `bench gauge on` for live kPa. `dial N`
   moves the nose dial by signed clicks. `nod`, `wiggle`, `flash` perform

@@ -255,7 +255,7 @@ impl Game {
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
             self.record(Event::Cargo(Took(i)));
-            // A thing nobody sent for goes in the logbook the first time it is picked up.
+            // A thing nobody sent for is known the first time it is picked up.
             if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
                 self.errands[e].known = true;
                 self.events.push(Event::Cargo(PickedUp(e)));

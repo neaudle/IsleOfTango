@@ -39,7 +39,7 @@ pub struct Kind {
     /// Half size (x across, y up, z along), m.
     pub half: Vec3,
     pub kg: f32,
-    /// In a sentence in the logbook: "the fish tote".
+    /// In a sentence: "the fish tote".
     pub called: &'static str,
     /// At the head of its card: "Fish tote".
     pub title: &'static str,

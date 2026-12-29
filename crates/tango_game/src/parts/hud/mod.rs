@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What the rover tells its driver: a few plain readings in the corner, and
-//! the map, logbook and menu on demand. The view of the world stays clear.
+//! the map and menu on demand. The view of the world stays clear.
 //!
 //! This file holds the look they share and decides which of them are up.
 //! Each one draws itself from a file of its own.
@@ -13,7 +13,6 @@ mod bench;
 mod card;
 mod glass;
 mod instrument;
-mod log;
 mod loom;
 mod map;
 mod menu;
@@ -33,7 +32,6 @@ use bench::bench;
 use card::closer;
 use glass::glass;
 use instrument::{instrument, paused};
-use log::log_panel;
 pub use map::Chart;
 pub(crate) use map::{chart_focus, pin_at};
 use map::{Sheets, map_panel, mini_map};
@@ -48,7 +46,6 @@ use bevy_egui::{EguiContexts, egui};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2 as V2};
 use tango_core::cargo::ItemKind;
 use tango_core::island::JETTY;
-use tango_core::people::Stage;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
 const GLOW: Color32 = Color32::from_rgb(236, 238, 230);
@@ -110,7 +107,7 @@ pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
 /// The panels made of buttons.
 pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
     rail::walk(ctx, play);
-    if play.panel == Panel::Log { log_panel(ctx, play) } else { menu_panel(ctx, play) }
+    menu_panel(ctx, play)
 }
 
 fn controls(ctx: &egui::Context, play: &Play) {
@@ -148,12 +145,6 @@ fn draw(
             Some((middle * scale, middle.distance(edge) * scale))
         });
         closer(ctx, &play.game, subject, mark, &play.pad, inspecting);
-        if let tango_core::inspect::Subject::Notice(board, nail) = subject
-            && !inspecting
-            && let Some(job) = tango_core::board::job(&play.game, board, nail)
-        {
-            play.game.read_card(job);
-        }
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         let rover = &play.game.rover;
@@ -217,7 +208,7 @@ fn draw(
     }
     sheets.start(&play.game.world);
     match play.panel {
-        Panel::Log | Panel::Menu => panels(ctx, &mut play),
+        Panel::Menu => panels(ctx, &mut play),
         Panel::Map => map_panel(ctx, &mut play, &mut sheets),
         Panel::None if mini => mini_map(ctx, &play, &mut sheets),
         Panel::None => {}

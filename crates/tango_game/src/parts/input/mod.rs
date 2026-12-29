@@ -291,7 +291,7 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
             match play.panel {
                 Panel::None => (play.panel, play.paused) = (Panel::Menu, true),
                 Panel::Menu => play.back(),
-                Panel::Map | Panel::Log => (play.panel, play.paused) = (Panel::None, false),
+                Panel::Map => (play.panel, play.paused) = (Panel::None, false),
             }
         }
     }
@@ -304,9 +304,6 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
         } else {
             play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
         }
-    }
-    if desk.tapped(KeyCode::KeyL) {
-        play.panel = if play.panel == Panel::Log { Panel::None } else { Panel::Log };
     }
     // Nobody changes cameras behind an open map.
     if play.panel == Panel::None {

@@ -26,7 +26,11 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
         })
     } else if rover.tipped() {
-        Some("OVER  hold <T> to right")
+        Some(if game.arm.foot.is_some() {
+            "OVER  [<Q>] push up with the crane\nor hold <BACKSPACE> for a tow"
+        } else {
+            "OVER  hold <BACKSPACE> for a tow"
+        })
     } else if rover.battery_wh <= 0.0 && (rover.spec.own_pack || rover.spec.pack) {
         Some("BATTERY FLAT  limping")
     } else if game.charging {
@@ -37,8 +41,8 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         None
     };
     if let Some(text) = warning {
-        // The D-pad takes hold of the right switch by itself for these two.
-        let other = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP").replace("<T>", "D-PAD UP");
+        // The D-pad takes hold of the tow switch by itself for these two.
+        let other = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP");
         lines.push((pad.say(text, &other), AMBER));
     }
     if !calling && !rover.flooded && game.uphill_recovery() {

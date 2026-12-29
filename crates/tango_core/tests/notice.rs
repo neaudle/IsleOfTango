@@ -93,7 +93,7 @@ fn watch(game: &mut Game, input: Controls, seconds: f32) -> Tale {
     tale
 }
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 #[test]
 fn they_step_out_of_the_way_of_one_they_can_see_coming_with_their_feet_on_the_ground() {

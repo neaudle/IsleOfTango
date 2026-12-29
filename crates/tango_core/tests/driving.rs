@@ -26,8 +26,8 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 #[test]
 fn parked_rover_sits_still_on_its_wheels() {
@@ -124,14 +124,23 @@ fn turning_hard_at_speed_slides_before_it_rolls_but_a_top_heavy_build_goes_over(
 }
 
 #[test]
-fn a_rover_on_its_side_can_lever_itself_upright() {
+fn the_crane_pushes_a_fallen_rover_back_onto_its_wheels() {
     let mut game = bench(Surface::Grass, 0.0, 0.0);
     run(&mut game, IDLE, 1.0);
     game.rover.rot = tango_core::glam::Quat::from_rotation_z(1.6) * game.rover.rot;
     game.rover.pos.y += 0.2;
     run(&mut game, IDLE, 3.0);
     assert!(game.rover.tipped(), "it should lie where it fell");
-    run(&mut game, Controls { right: true, ..IDLE }, 4.0);
+    // Boom up and run out, then swung against the ground.
+    for swing in [0.0, -0.05] {
+        for _ in 0..180 {
+            if game.rover.grounded_wheels() < 4 {
+                let lift = (1.0 - game.arm.elev).clamp(-0.03, 0.03);
+                game.arm.nudge(swing, lift);
+            }
+            game.tick(&Controls { reach: 1.0, ..IDLE }, 1.0 / 60.0);
+        }
+    }
     run(&mut game, IDLE, 2.0);
     assert!(game.rover.up().y > 0.9, "still down: up.y {}", game.rover.up().y);
     assert_eq!(game.rover.grounded_wheels(), 4);
@@ -159,7 +168,7 @@ fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
         game.rover.wheels.iter().map(|w| (w.grounded, w.surface, w.spin)).collect::<Vec<_>>(),
         driver.path.get(driver.next)
     );
-    assert!(game.found[jetty].is_some(), "the jetty should be in the logbook");
+    assert!(game.found[jetty].is_some(), "the jetty should count as found");
     assert!(game.events.contains(&Event::Exploration(Found(jetty))));
     assert!(!game.rover.tipped());
 
@@ -470,14 +479,18 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     assert!(game.uphill_recovery(), "{:?}", game.safe);
     let save = game.save();
     let bottom = game.rover.pos;
-    // Carry on down the slope, then lever the rover upright on the next shelf.
+    // Carry on down the slope, and be set upright on the next shelf.
     for _ in 0..20 {
         if game.rover.pos.distance(bottom) > 36.0 {
             break;
         }
         run(&mut game, GO, 1.0);
     }
-    run(&mut game, Controls { right: true, ..IDLE }, 22.0);
+    run(&mut game, IDLE, 6.0);
+    if game.rover.tipped() {
+        game.rover.rot = tango_core::glam::Quat::from_rotation_y(-game.rover.heading());
+        game.rover.pos.y += 0.2;
+    }
     run(&mut game, IDLE, 4.0);
     assert!(game.rover.pos.distance(bottom) > 30.0);
     assert!(!game.uphill_recovery());

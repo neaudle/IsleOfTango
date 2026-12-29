@@ -292,10 +292,6 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             play.panel = Panel::Map;
             Ok(("Map opened.".into(), 0.8))
         }
-        Some("chronicle") => {
-            play.panel = if request["open"] == true { Panel::Log } else { Panel::None };
-            Ok(("Logbook toggled.".into(), 0.5))
-        }
         Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
         Some("watch-now") => command(play, "cinema"),
         _ => Err("Unsupported action.".into()),
@@ -482,7 +478,7 @@ pub fn capture(
                             "clock": crate::hud::clock_text(&play), "speed": play.rate,
                             "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
                             "pacing": session.pace.report(),
-                            "panels": {"chart": play.panel == Panel::Map, "minimap": play.minimap, "gps": play.gps, "chronicle": play.panel == Panel::Log},
+                            "panels": {"chart": play.panel == Panel::Map, "minimap": play.minimap, "gps": play.gps},
                         },
                         "rover": state(&play),
                     });

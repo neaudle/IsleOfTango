@@ -13,7 +13,7 @@ use tango_core::kit::{Fitting, Spot};
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const GO: Controls = Controls { throttle: 1.0, ..IDLE };
 
 /// On a slope with all four wheels pulling, so grip is not what is measured.
