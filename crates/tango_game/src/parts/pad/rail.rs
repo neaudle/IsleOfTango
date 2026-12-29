@@ -123,10 +123,7 @@ impl Switch {
                     (_, true) => DriveMode::Boost,
                     (_, false) => DriveMode::Crawl,
                 };
-                if to != mode {
-                    play.cruise = None;
-                    play.game.rover.drive.mode = to;
-                }
+                play.game.rover.drive.mode = to;
                 Act::None
             }
             Switch::Tyres => key(play.game.rover.tyres.soft == up, KeyCode::KeyB),

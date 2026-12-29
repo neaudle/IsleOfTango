@@ -19,6 +19,7 @@ pub struct Cruise {
     target: f32,
     pedal: f32,
     crawl: bool,
+    downshifting: bool,
     top_speed: f32,
     repeat: f32,
 }
@@ -29,12 +30,26 @@ impl Cruise {
         rover.speed() >= threshold && !rover.tipped() && !rover.flooded
     }
 
-    fn engage(rover: &tango_core::rover::Rover) -> Self {
-        let target = rover.speed();
+    fn at_speed(rover: &tango_core::rover::Rover, target: f32) -> Self {
         let crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
         let top_speed = rover.spec.free_speed * rover.spec.wheel_radius / if crawl { 13.0 } else { 1.0 };
         let pedal = (target / top_speed).min(1.0);
-        Self { target, pedal, crawl, top_speed, repeat: 0.0 }
+        Self { target, pedal, crawl, downshifting: false, top_speed, repeat: 0.0 }
+    }
+
+    fn follow_gear(&mut self, rover: &tango_core::rover::Rover) {
+        // Follow the rover down into Crawl. Passing through it on the way
+        // to Boost costs only the speed actually lost during the shift.
+        // Once slowed, never accelerate back to a forgotten road setting.
+        if self.downshifting {
+            self.target = self.target.min(rover.speed().max(self.top_speed));
+            self.downshifting = self.target > self.top_speed;
+        }
+        let crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
+        if self.crawl != crawl {
+            *self = Self::at_speed(rover, self.target);
+            self.downshifting = crawl && self.target > self.top_speed;
+        }
     }
 
     pub fn kmh(&self) -> f32 {
@@ -68,8 +83,9 @@ impl Cruise {
         let current = self.target * 3.6 / unit;
         let limit = (self.top_speed * 3.6 / unit).round();
         let minimum = (if self.crawl { 1.2 } else { 2.0 }) / unit;
-        let next = (current.round() + direction * steps).clamp(minimum, limit.max(minimum));
-        // A downhill run may already be faster than the motors can drive.
+        // On a descent or downshift the setting may be outside this
+        // gear's range. One click still moves just one division.
+        let next = (current.round() + direction * steps).clamp(minimum.min(current), limit.max(current));
         if (next - current) * direction > 0.0 {
             // Move the pedal with the setpoint, keeping the trim for slope and load.
             let target = next * unit / 3.6;
@@ -479,14 +495,14 @@ pub fn hands(
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
     if !working
-        || keys.just_pressed(KeyCode::F9) || keys.just_pressed(KeyCode::KeyY)
+        || keys.just_pressed(KeyCode::F9)
         || down(KeyCode::KeyS, KeyCode::ArrowDown) || brake > 0.1 || play.held.handbrake
         || play.held.right || keys.pressed(KeyCode::Backspace)
         || rover.speed() < 0.2 || rover.tipped() || rover.flooded
     {
         play.cruise = None;
     } else if toggle {
-        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::engage(rover));
+        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover, rover.speed()));
         if play.cruise.is_some() {
             play.game.hints.held_speed[usize::from(!keyboard_toggle)] = true;
         }
@@ -494,7 +510,9 @@ pub fn hands(
         play.cruise = None;
     }
     let speed = play.game.rover.speed();
+    let play = &mut *play;
     if let Some(cruise) = &mut play.cruise {
+        cruise.follow_gear(&play.game.rover);
         let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
             || mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
         let previous = cruise.target;
@@ -799,6 +817,48 @@ pub(crate) mod tests {
             assert!((rover.speed() * 3.6 - target).abs() < 0.2);
             assert!(rover.brake_lights());
         }
+    }
+
+    #[test]
+    fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
+        use KeyCode::*;
+        use tango_core::{game::Game, world::{Surface, World}};
+
+        let mut app = driving_desk();
+        app.world_mut().resource_mut::<Play>().game = Game::in_world(
+            std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, -0.12)),
+            tango_core::glam::Vec2::splat(1000.0), 0.0,
+        );
+        for _ in 0..180 {
+            hold(&mut app, &[KeyW]);
+            if play(&app).game.rover.speed() > 2.5 { break; }
+        }
+        tap(&mut app, &[ShiftLeft]);
+        let road = play(&app).cruise.as_ref().unwrap().kmh();
+        assert!(road > 7.0);
+        // Pass through low gear on the way to Boost.
+        tap(&mut app, &[KeyY]);
+        for _ in 0..9 { tap(&mut app, &[]); }
+        tap(&mut app, &[KeyY]);
+        let boost = play(&app).cruise.as_ref().unwrap().kmh();
+        assert!(boost > road * 0.6, "{boost} from {road}");
+        for _ in 0..150 { tap(&mut app, &[]); }
+        let speed = |app: &App| play(app).game.rover.speed() * 3.6;
+        assert!((speed(&app) - boost).abs() < 0.25, "{} from {boost}", speed(&app));
+        tap(&mut app, &[KeyY]);
+        tap(&mut app, &[KeyY, Minus]);
+        let setting = play(&app).cruise.as_ref().unwrap().kmh();
+        assert!((boost - setting - 0.1).abs() < 0.051);
+        for _ in 0..150 { tap(&mut app, &[]); }
+        assert!((1.2..2.2).contains(&speed(&app)), "{}", speed(&app));
+        tap(&mut app, &[Minus]);
+        let slow = play(&app).cruise.as_ref().unwrap().kmh();
+        assert!((slow - 2.0).abs() < 0.01);
+        tap(&mut app, &[KeyY]);
+        for _ in 0..150 { tap(&mut app, &[]); }
+        assert!((speed(&app) - slow).abs() < 0.25, "{}", speed(&app));
+        tap(&mut app, &[Space]);
+        assert!(play(&app).cruise.is_none());
     }
 
     #[test]

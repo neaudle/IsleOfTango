@@ -258,6 +258,11 @@ while the headlamps really are. The gauge beside the drive knob is the
 drive's temperature, with an amber band from 65°C and a red one from
 80°C, and the red lamp under it means Boost is unavailable.
 
+Changing drive mode keeps cruise engaged. Normal and Boost share a speed
+setting. As Crawl slows you down, the green clip follows you down to
+crawling speed. Shift back up and it stays there. To get to Boost from
+Normal with less speed loss, tap Y twice in quick succession.
+
 Press Y once from Normal to creep at about 2 km/h on level ground, forward
 or backward. Use Crawl to line up the claw. Press Y again for Boost when
 a climb needs more torque, then once more for Normal. Boost can spin the

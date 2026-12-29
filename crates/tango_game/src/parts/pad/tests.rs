@@ -88,6 +88,9 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     let target = |app: &App| play(app).cruise.as_ref().unwrap().display().parse::<i32>().unwrap();
     let set = target(&app);
     assert_eq!(play(&app).game.hints.held_speed, [false, true]);
+    press(&mut app, Btn::Up);
+    assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
+    assert_eq!(target(&app), set);
     press(&mut app, Btn::Lb);
     press(&mut app, Btn::Lb);
     assert_eq!(play(&app).game.hints.adjusted_speed, [false, true]);
