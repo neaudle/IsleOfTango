@@ -277,6 +277,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `turf.rs` and `turf.wgsl` for everything that stands in the wind,
   `wild.rs` for the shapes of low growth, thickets and rocks,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
+- `sea.rs` and `sea.wgsl` draw the sea and the tarns. The mesh is flat: the
+  waves, surf and the ferry's wake are all shading, worked out from the
+  wind, a chart of the depths and where the ferry is.
+- Animals are carved, not put together from balls: see `carve`, `join` and
+  `tuft` in `faces/sculpt.rs`, and `flock_view.rs` for a small example.
 - Scenery made round the camera follows `Focus` in
   [focus.rs](../crates/tango_game/src/focus.rs). The camera asks
   `Focus::show` before it moves. A jump of over 20 m is a cut, and holds
