@@ -89,9 +89,13 @@ pub(super) struct Stand {
     pub scale: f32,
 }
 
+pub(crate) fn console_scale(width: f32, height: f32) -> f32 {
+    (height / 900.0).min(width / 1440.0).clamp(0.8, 1.6)
+}
+
 pub(super) fn stand(ctx: &egui::Context) -> Stand {
     let view = ctx.content_rect();
-    let scale = (view.height() / 900.0).min(view.width() / 1440.0).clamp(0.8, 1.6);
+    let scale = console_scale(view.width(), view.height());
     let whole = |p: Pos2| (p * ctx.pixels_per_point()).round() / ctx.pixels_per_point();
     let foot = view.bottom() - 6.0;
     Stand {
@@ -483,6 +487,21 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         bat(b, (302.0, 54.0), s.levers()[2]);
         b.jewel((323.0, 32.0), GREEN, s.glows()[2]);
         key(b, play, (302.0, 109.0), "H", Switch::Lamps);
+        if let Some(hand) = &play.dashboard {
+            use crate::switchbox::Control;
+            let hint = match hand.over() {
+                Some(Control::Drive) => "CRAWL   ·   ROAD   ·   BOOST",
+                Some(Control::Tyres) => "TYRES   ↑ ROAD   ↓ SOFT",
+                Some(Control::Lamps) if !play.game.rover.spec.headlamps => "LAMPS   NOT FITTED",
+                Some(Control::Lamps) => "LAMPS   ↑ ON   ↓ OFF",
+                None => "CLICK OR DRAG",
+            };
+            b.p.rect_filled(b.rect(42.0, -25.0, 294.0, -3.0), 3.0, INK);
+            b.word((168.0, -14.0), Align2::CENTER_CENTER, hint, 13.0, CREAM);
+            let at = b.at(hand.at.x, hand.at.y);
+            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(4.0 * b.s, INK));
+            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(2.0 * b.s, AMBER));
+        }
     });
 }
 

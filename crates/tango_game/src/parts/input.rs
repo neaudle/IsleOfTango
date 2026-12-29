@@ -174,6 +174,7 @@ pub fn hands(
         play.pad.active = false;
     }
     crate::pad::step(&mut play, focused, dt);
+    let dashboard = play.dashboard.take();
     if !focused {
         // Drain releases without turning a lost key-up into a tap or
         // letting desktop mouse motion steer the camera or crane.
@@ -197,7 +198,8 @@ pub fn hands(
     let keyboard_adjust = keys.any_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
         || mouse.pressed(MouseButton::Forward) || mouse.pressed(MouseButton::Back);
     // From here on the keyboard, the mouse and the controller are one pair of hands.
-    let (keys, mouse) = (play.pad.with_keys(&keys), play.pad.with_mouse(&mouse));
+    let mouse_delta = motion.delta;
+    let keys = play.pad.with_keys(&keys);
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
     let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyI);
     let mut motion = motion.delta + play.pad.look * dt * match (play.cam, &play.assist) {
@@ -339,6 +341,19 @@ pub fn hands(
     {
         play.mouse_arm = !play.mouse_arm;
     }
+    let mut buttons = (*mouse).clone();
+    if working && !free && !play.hide_hud && play.bench.is_none() && play.aim.is_none()
+        && down(KeyCode::ControlLeft, KeyCode::ControlRight) && !keys.just_pressed(KeyCode::KeyU)
+    {
+        let mut hand = dashboard.unwrap_or_default();
+        let zoom = crate::hud::console_scale(size.x / scale, size.y / scale);
+        hand.work(&mut play.game, mouse_delta / (scale * zoom), &mouse);
+        buttons.reset(MouseButton::Left);
+        buttons.reset(MouseButton::Right);
+        play.dashboard = Some(hand);
+        motion -= mouse_delta;
+    }
+    let mouse = play.pad.with_mouse(&buttons);
     // Let a glance linger between mouse strokes. An idle mouse must leave
     // the camera free to frame a visitor and follow the road again.
     let camera_mouse = !play.mouse_arm && play.assist.is_none();
@@ -417,14 +432,13 @@ pub fn hands(
     if working && keys.just_pressed(KeyCode::KeyO) {
         play.dash.cycle();
     }
-    if working && keys.just_pressed(KeyCode::KeyH) {
-        play.game.toggle_lights();
-    }
-    if working && keys.just_pressed(KeyCode::KeyY) {
-        play.game.rover.drive.cycle();
-    }
-    if working && keys.just_pressed(KeyCode::KeyB) {
-        play.game.rover.tyres.toggle();
+    if working {
+        use crate::switchbox::Control;
+        for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
+            if keys.just_pressed(key) {
+                control.click(&mut play.game);
+            }
+        }
     }
     // The dial under the screen on the nose: one click each way.
     if working && keys.just_pressed(KeyCode::KeyE) {

@@ -12,7 +12,7 @@
 //! warming after a spell in Boost, the lamps staying dark on a flat pack.
 
 use tango_core::game::Game;
-use tango_core::rover::DriveMode;
+use crate::switchbox::Control;
 
 /// How long the box stays up on the Quiet dashboard after a switch is thrown.
 const LINGER: f32 = 4.0;
@@ -88,15 +88,10 @@ impl Reading {
         let rover = &game.rover;
         let live = !rover.flooded && rover.battery_wh > 0.0;
         let low = !rover.tyres.soft && rover.tyres.pressure() < rover.tyres.target();
-        let asked = game.lights_asked();
         Reading {
-            knob: match rover.drive.mode {
-                DriveMode::Crawl => -1.0,
-                DriveMode::Normal => 0.0,
-                DriveMode::Boost => 1.0,
-            },
-            valve: if rover.tyres.soft { -1.0 } else { 1.0 },
-            lamps: if asked { 1.0 } else { -1.0 },
+            knob: Control::Drive.position(game) as f32,
+            valve: Control::Tyres.position(game) as f32,
+            lamps: Control::Lamps.position(game) as f32,
             kpa: rover.tyres.pressure(),
             celsius: rover.drive.temperature(),
             pumping: low && live,

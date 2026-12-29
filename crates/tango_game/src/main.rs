@@ -24,6 +24,7 @@ mod notices;
 mod rest;
 mod roadside;
 mod storage;
+mod switchbox;
 mod workbench;
 
 use bevy::prelude::*;

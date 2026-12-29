@@ -57,6 +57,7 @@ pub struct Play {
     pub dash: hud::Dash,
     pub traction: hud::Traction,
     pub switches: hud::Switches,
+    pub dashboard: Option<crate::switchbox::Hand>,
     /// The key labels taped along the bottom of the view.
     pub tape: hud::Tape,
     /// The controller, if the player has one in their hands.
@@ -121,6 +122,7 @@ impl Play {
     pub fn new(game: Game, slot: Option<storage::Slot>, windowless: bool) -> Self {
         Self {
             switches: hud::Switches::found(&game),
+            dashboard: None,
             game,
             paused: false,
             panel: Panel::None,
@@ -373,7 +375,7 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
         let play = &mut *play;
         play.switches.step(&play.game, dt);
         // Quiet keeps the box out of sight until something on it is moving.
-        let up = play.bench.is_none() && (play.dash != hud::Dash::Quiet || play.switches.busy());
+        let up = play.bench.is_none() && (play.dash != hud::Dash::Quiet || play.dashboard.is_some() || play.switches.busy());
         play.switches.raise(up, dt);
         let hands = hud::Hands {
             hidden: !hud::tape_visible(play),

@@ -27,6 +27,7 @@ mod traction;
 mod cinema;
 
 pub use dash::Dash;
+pub(crate) use console::console_scale;
 pub use switches::Switches;
 pub use tape::{Hands, Tape};
 pub use traction::Traction;

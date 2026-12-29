@@ -102,6 +102,50 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
 }
 
 #[test]
+fn work_the_dashboard_while_driving() {
+    use bevy::input::mouse::AccumulatedMouseMotion;
+    use tango_core::rover::DriveMode;
+
+    let mut app = driving_desk();
+    let frame = readouts();
+    let mouse = |app: &mut App, dx, dy, down| {
+        let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        buttons.clear();
+        if down { buttons.press(MouseButton::Left); } else { buttons.release(MouseButton::Left); }
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::new(dx, dy);
+        hold(app, &[KeyCode::ControlLeft, KeyCode::KeyW]);
+    };
+    mouse(&mut app, 0., 0., true);
+    assert!(frame(&app).iter().any(|(s, ..)| s.contains("BOOST")));
+    mouse(&mut app, 37., 0., true);
+    assert_eq!(play(&app).game.rover.drive.mode, DriveMode::Boost);
+    mouse(&mut app, 0., 0., false);
+    mouse(&mut app, 101., 0., true);
+    mouse(&mut app, 0., 32., true);
+    mouse(&mut app, 0., 0., false);
+    assert!(play(&app).game.rover.tyres.soft);
+    let lit = play(&app).game.lights_asked();
+    mouse(&mut app, 106., -34., true);
+    mouse(&mut app, 0., 0., false);
+    assert_ne!(play(&app).game.lights_asked(), lit);
+    let p = play(&app);
+    assert!(!p.game.arm.closed && p.held.throttle > 0.9);
+    assert_eq!(p.chase.orbit, Vec2::ZERO);
+    // The other hand can still use the controller while the mouse rests on the lamps.
+    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+    press(&mut app, Btn::A);
+    assert!(play(&app).game.arm.closed);
+    assert_ne!(play(&app).game.lights_asked(), lit);
+    tap(&mut app, &[]);
+    tap(&mut app, &[KeyCode::KeyH, KeyCode::KeyB]);
+    assert_eq!(play(&app).game.lights_asked(), lit);
+    assert!(!play(&app).game.rover.tyres.soft);
+    press(&mut app, Btn::Down);
+    assert_eq!(play(&app).game.rover.drive.mode, DriveMode::Normal);
+    assert!(play(&app).dashboard.is_none());
+}
+
+#[test]
 fn the_switch_row_throws_what_the_rover_has() {
     let mut app = driving_desk();
     press(&mut app, Btn::Up);

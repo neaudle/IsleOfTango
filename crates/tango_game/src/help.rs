@@ -14,6 +14,8 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
+  Hold Ctrl + mouse      click or drag the drive knob, tyre valve and lamp switch
+  Y                      cycle drive / crawl / boost
   H                      switch headlights until dawn or dusk
   O                      cycle dash: drive / trail / quiet
   B                      switch tyre pressure (road / soft ground)

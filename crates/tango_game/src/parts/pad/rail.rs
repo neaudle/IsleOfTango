@@ -116,18 +116,16 @@ impl Switch {
         let key = |on: bool, code: KeyCode| if on { Act::Key(code) } else { Act::None };
         match self {
             Switch::Right => key(up, KeyCode::KeyT),
-            Switch::Drive => {
-                let mode = play.game.rover.drive.mode;
-                let to = match (mode, up) {
-                    (DriveMode::Crawl, true) | (DriveMode::Boost, false) => DriveMode::Normal,
-                    (_, true) => DriveMode::Boost,
-                    (_, false) => DriveMode::Crawl,
+            Switch::Drive | Switch::Tyres | Switch::Lamps => {
+                use crate::switchbox::Control;
+                let control = match self {
+                    Switch::Drive => Control::Drive,
+                    Switch::Tyres => Control::Tyres,
+                    _ => Control::Lamps,
                 };
-                play.game.rover.drive.mode = to;
+                control.step(&mut play.game, up);
                 Act::None
             }
-            Switch::Tyres => key(play.game.rover.tyres.soft == up, KeyCode::KeyB),
-            Switch::Lamps => key(play.game.lights_asked() != up, KeyCode::KeyH),
             Switch::Sign => Act::Key(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
             Switch::Winch => Act::Key(if up { KeyCode::Digit2 } else { KeyCode::Digit3 }),
             Switch::Sled => key(!up, KeyCode::Enter),

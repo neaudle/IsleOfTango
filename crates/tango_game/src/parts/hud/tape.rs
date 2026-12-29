@@ -50,7 +50,7 @@ impl Strip {
     fn bits(self, chase: bool, arm: bool) -> &'static [Bit] {
         match self {
             Strip::Drive if arm => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
-            Strip::Drive => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Drive => &[Key("WASD"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("CTRL"), Word("DASH"), Key("ESC"), Word("ALL KEYS")],
             Strip::Bite if arm => &[Word("STUCK?"), Key("Q"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Bite => &[Word("STUCK?"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Haul => &[Key("F"), Word("HAUL IN"), Key("R"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
