@@ -6,12 +6,14 @@
 //! cheap camera board does it. A stopgap: real instruments that are fitted,
 //! wired and upgraded with the rest of the rover should replace it.
 
+mod traction;
+
 use super::*;
 use tango_core::face::Sign;
 use tango_core::rover::{Drive, DriveMode, Rover};
 
 /// How far the readings reach from the corner, before scaling.
-const SIZE: V2 = V2::new(400.0, 84.0);
+const SIZE: V2 = V2::new(460.0, 84.0);
 
 /// A bigger window gets bigger lettering.
 pub(super) fn scale(ctx:&egui::Context) -> f32 {
@@ -49,6 +51,8 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     let rover = &play.game.rover;
     let (at, s) = (space(ctx).min, scale(ctx));
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("osd")));
+    let slipping = traction::draw(&p, at, s, rover);
+    let at = at + V2::X * 60.0 * s;
     // Lettered at `x`, giving back where the word ends.
     let word = |x: f32, y: f32, size: f32, text: &str, warn: bool| {
         x + letter(&p, at + V2::new(x, y) * s, size, s, text, if warn { AMBER } else { GLOW }) / s
@@ -77,7 +81,6 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         DriveMode::Normal => "DRIVE",
         DriveMode::Boost => "BOOST",
     };
-    let slipping = rover.wheels.iter().any(|w| w.load > 0.0 && w.slip > 0.35);
     let (kpa, target) = (rover.tyres.pressure(), rover.tyres.target());
     let air = if (kpa - target).abs() < 0.5 { format!("{kpa:.0}kPa") } else { format!("{kpa:.0}>{target:.0}kPa") };
     let mut drive = vec![(mode.to_owned(), limited), (air, kpa + 0.5 < target), (footing(rover), slipping)];
