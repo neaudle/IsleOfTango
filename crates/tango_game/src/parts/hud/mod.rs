@@ -155,6 +155,12 @@ fn draw(
             Some((middle * scale, middle.distance(edge) * scale))
         });
         closer(ctx, &play.game, subject, mark, &play.pad, inspecting);
+        if let tango_core::inspect::Subject::Notice(board, nail) = subject
+            && !inspecting
+            && let Some(job) = tango_core::board::job(&play.game, board, nail)
+        {
+            play.game.read_card(job);
+        }
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover, &play.pad);

@@ -43,13 +43,15 @@ fn inspect_depot_board_from_the_driving_seat() {
         raw.right = offset.normalize();
     });
     let p = play(&app);
-    assert_eq!(p.preview, Some(Subject::Fixture(k)), "{offset:?} in {frames} frames, aimed at {:?}", p.aim);
+    // The middle of the board is a card, and it is the card that is read.
+    let card = p.preview;
+    assert!(matches!(card, Some(Subject::Notice(on, _)) if on == k), "{card:?}: {offset:?} in {frames} frames, aimed at {:?}", p.aim);
     assert_eq!(p.chase.orbit, Vec2::ZERO);
     with(&mut app, 1, |raw| {
         raw.set(Btn::X, false);
         raw.right = Vec2::ZERO;
     });
-    assert_eq!(play(&app).look, Some(Subject::Fixture(k)));
+    assert_eq!(play(&app).look, card);
     press(&mut app, Btn::X);
     assert_eq!(play(&app).look, None);
 }

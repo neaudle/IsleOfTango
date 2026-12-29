@@ -15,18 +15,21 @@ pub(super) fn thing(world: &World) -> Item {
 
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
-    parcel(
-        RENN,
-        thing,
-        "a relay part",
-        "at the top of the Saddle Road",
-        [
-            "The Windy Saddle relay has gone dark for want of one part. It is a long climb with a parcel on the rack.",
-            "Fitting the new part to the relay.",
-            "The relay on the saddle is running again: its lamp is blinking.",
-        ],
-        relay_box,
-        relay_box.xz() + Vec2::new(0.0, -0.85),
-        70.0,
-    )
+    Errand {
+        sign: Some(["DEPOT", "SADDLE"]),
+        ..parcel(
+            RENN,
+            thing,
+            "a relay part",
+            "at the top of the Saddle Road",
+            [
+                "The Windy Saddle relay has gone dark for want of one part. It is a long climb with a parcel on the rack.",
+                "Fitting the new part to the relay.",
+                "The relay on the saddle is running again: its lamp is blinking.",
+            ],
+            relay_box,
+            relay_box.xz() + Vec2::new(0.0, -0.85),
+            70.0,
+        )
+    }
 }

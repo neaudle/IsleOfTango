@@ -811,12 +811,12 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // rack and a wool bin along the edge of the depot yard, and a trough
     // outside the pen. Each board looks at whoever drives into its yard.
     let facing = |d: Vec2| d.x.atan2(d.y);
-    let board = Vec3::new(0.95, 1.02, 0.08);
-    stand(Look::JobBoard, JOB_BOARDS[0].x, JOB_BOARDS[0].y, board, facing(START - JOB_BOARDS[0]), 0);
+    let board = |east| Vec3::new(crate::board::half_width(east), 1.18, 0.08);
+    stand(Look::JobBoard, JOB_BOARDS[0].x, JOB_BOARDS[0].y, board(false), facing(START - JOB_BOARDS[0]), 0);
     stand(Look::Store, 2605.4, 2383.4, Vec3::new(0.3, 0.8, 1.0), 0.1, FISH_RUN as u8);
     stand(Look::Store, 2605.4, 2386.9, Vec3::new(0.4, 0.36, 0.7), 0.1, WOOL_RUN as u8);
     if world.deck.is_some() {
-        stand(Look::JobBoard, JOB_BOARDS[1].x, JOB_BOARDS[1].y, board, facing(FOLD_ALONG), 1);
+        stand(Look::JobBoard, JOB_BOARDS[1].x, JOB_BOARDS[1].y, board(true), facing(FOLD_ALONG), 1);
         let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
         stand(Look::Store, trough.x, trough.y, Vec3::new(0.9, 0.2, 0.2), -FOLD_ALONG.y.atan2(FOLD_ALONG.x), FEED_RUN as u8);
     }

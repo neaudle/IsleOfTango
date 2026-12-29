@@ -249,11 +249,14 @@ fn slip(east: bool, place: usize, line: &'static str) -> Job {
     (Spot { at, face: heading_to(to - at), act: Act::Stand }, line)
 }
 
-/// In front of a settlement's job board, `side` metres along it.
+/// Reading a settlement's job board. Whoever it is stands off one end or the
+/// other, `side` metres further along, so as not to be in everybody's way.
 fn board(east: bool, side: f32) -> Job {
     let at = JOB_BOARDS[east as usize];
     let out = if east { super::FOLD_ALONG } else { (super::START - at).normalize() };
-    (Spot { at: at + out * 1.25 + Vec2::new(-out.y, out.x) * side, face: heading_to(-out), act: Act::Stand }, "reading the job board")
+    let along = (crate::board::half_width(east) - 0.3 + side.abs()).copysign(side);
+    let stand = at + out * 1.25 + Vec2::new(-out.y, out.x) * along;
+    (Spot { at: stand, face: heading_to(at - stand), act: Act::Stand }, "reading the job board")
 }
 
 /// A spot along the jetty or its road, looking out over the bay.

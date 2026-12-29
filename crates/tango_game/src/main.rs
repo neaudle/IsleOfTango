@@ -21,6 +21,7 @@ mod chase;
 mod focus;
 mod help;
 mod mount;
+mod notice_view;
 mod notices;
 mod pictures;
 mod rest;

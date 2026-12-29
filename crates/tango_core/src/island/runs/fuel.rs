@@ -24,6 +24,7 @@ pub(super) fn route(world: &World) -> Route {
         pick: "set out by the depot wall",
         drop: "at the top of the Saddle Road",
         icons: [Icon::Depot, Icon::Flame, Icon::Mast],
+        sign: ["DEPOT", "SADDLE"],
         use_line: "The stove in the bunker on Windy Saddle burns it. No smoke up there means it is out.",
     }
 }

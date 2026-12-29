@@ -51,6 +51,20 @@ fn heading(ui: &mut egui::Ui, title: &str, at: Option<Vec2>, pin: &mut Option<Ve
 
 fn entries(ui: &mut egui::Ui, play: &Play, pin: &mut Option<Vec2>) {
     ui.add_space(10.0);
+    // Regular loads whose card has been read, for as long as they are out.
+    for (k, run) in play.game.runs.all.iter().enumerate().filter(|(_, r)| r.read && r.packed) {
+        let route = &run.route;
+        let mut what = route.load.to_string();
+        what[..1].make_ascii_uppercase();
+        let aboard = play.game.aboard(run.item);
+        // On the chart it is wherever there is to go next.
+        let next = if aboard { route.into.at } else { play.game.items[run.item].pos };
+        heading(ui, &format!("{what} for {}, {}", play.game.people[route.to].name, route.drop), Some(Vec2::new(next.x, next.z)), pin);
+        let now = if aboard { "Aboard.".to_string() } else if play.game.run_taken(run) { "Set down on the way.".to_string() } else { format!("Waiting, {}.", route.pick) };
+        ui.label(RichText::new(now).font(FontId::proportional(12.0)).color(INK.gamma_multiply(0.65)));
+        ui.label(RichText::new(tango_core::board::trip_lines(&play.game, tango_core::board::Job::Run(k)).join(" ")).font(FontId::proportional(15.0)).color(INK));
+        ui.add_space(8.0);
+    }
     heading(ui, JETTY, Some(tango_core::island::JETTY_CRADLE), pin);
     let pack = play.game.item_of(ItemKind::Battery);
     let status = if play.game.jetty_powered() {

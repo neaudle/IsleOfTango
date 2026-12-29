@@ -395,6 +395,11 @@ pub struct Errand {
     pub work: f32,
     /// A thing somebody lost, lying wherever it ended up. Nobody sent for it.
     pub find: bool,
+    /// Where from and where to, as lettered on a card for the job boards.
+    /// Without it nobody thought to pin one up.
+    pub sign: Option<[&'static str; 2]>,
+    /// The way it goes, once somebody has asked.
+    pub trip: std::sync::OnceLock<crate::board::Trip>,
     /// Who sent it, if somebody did: they know where it is going.
     pub sender: Option<usize>,
     /// The rover has had it aboard, so it is in the logbook.

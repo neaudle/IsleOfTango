@@ -224,7 +224,8 @@ testing whether a player can actually reach or perform it.
   Ramsfold from 13:10 to 15:30. `football ball` puts the ball off the nose
   and `football kick 0.16` holds a kick and a cheer still that many seconds
   in, until `resume` and `watch off`.
-- `board` and `board east` visit job boards. For `fish`, `fuel`, `feed`,
+- `board` and `board east` visit job boards. `look card N` reads a single card on
+  the nearest one, counted from 1 along the rows. For `fish`, `fuel`, `feed`,
   `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low

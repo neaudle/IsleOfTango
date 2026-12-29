@@ -27,6 +27,7 @@ pub(super) fn route(world: &World) -> Route {
         pick: "set out by the depot wall",
         drop: "on Tern Holm, over the sands at low water",
         icons: [Icon::Depot, Icon::Lamp, Icon::Light],
+        sign: ["DEPOT", "TERN HOLM"],
         use_line: "The light on the holm burns it. A dark tower at night means it is out.",
     }
 }

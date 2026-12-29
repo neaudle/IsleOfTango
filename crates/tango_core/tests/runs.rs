@@ -5,6 +5,7 @@
 //! Regular work: loads that are packed, carried, used up and packed again.
 
 use std::sync::{Arc, OnceLock};
+use tango_core::board::{self, Job, Pinned};
 use tango_core::cargo::rack_centre;
 use tango_core::game::events::{PeopleEvent, RunsEvent};
 use tango_core::game::{DAY, Event, Game};
@@ -16,6 +17,11 @@ use tango_core::weather::Sky;
 use tango_core::world::{Look, World};
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+
+/// Whether a load's card is up on the board that side of the water.
+fn card_up(game: &Game, east: bool, k: usize) -> bool {
+    game.nails(east).contains(&Job::Run(k)) && game.pinned(Job::Run(k)).is_some()
+}
 
 fn game() -> Game {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
@@ -109,7 +115,7 @@ fn everything_stands_clear_and_lies_still() {
 #[test]
 fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     let mut game = game();
-    assert!(game.runs.pinned(false).any(|r| r.route.tag == "fish-box"));
+    assert!(card_up(&game, false, FISH_RUN));
     let seen = deliver(&mut game, FISH_RUN);
     let item = game.runs.all[FISH_RUN].item;
     assert!(seen.contains(&Event::People(PeopleEvent::Handed(island::MARO, item))), "Maro takes it off the rack: {:?}", game.people[island::MARO].doing);
@@ -117,7 +123,7 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     let r = &game.runs.all[FISH_RUN];
     assert!(!r.packed && r.store > 0.99 && r.trips == 1);
     assert!(game.items[item].mass < 1.0 && !game.items[item].carried, "an empty box, loose for anybody");
-    assert!(!game.runs.pinned(false).any(|r| r.route.tag == "fish-box"), "its card is down");
+    assert!(!card_up(&game, false, FISH_RUN), "its card is down");
     // It goes home in the night while nobody is looking, and is packed once
     // there is little enough left.
     game.place_rover(Vec2::new(2800.0, 2280.0), 0.0);
@@ -127,7 +133,7 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
     assert!(!game.runs.all[FISH_RUN].packed, "there is plenty left");
     at(&mut game, 5.0, 9.0);
     assert!(game.runs.all[FISH_RUN].packed);
-    assert!(game.runs.pinned(false).any(|r| r.route.tag == "fish-box"));
+    assert!(card_up(&game, false, FISH_RUN));
 }
 
 #[test]
@@ -183,7 +189,7 @@ fn there_is_wool_once_the_engine_runs() {
     game.errands[island::BELT_ERRAND].finished = Some(game.clock);
     run(&mut game, 2.5);
     assert!(game.runs.all[WOOL_RUN].packed);
-    assert!(game.runs.pinned(true).any(|r| r.route.tag == "wool-sack") && game.runs.pinned(false).any(|r| r.route.tag == "wool-sack"));
+    assert!(card_up(&game, true, WOOL_RUN) && card_up(&game, false, WOOL_RUN));
 }
 
 #[test]
@@ -236,4 +242,54 @@ fn matting_comes_after_a_few_loads_and_holds_the_next_one() {
         *slid = place(&game).distance(before);
     }
     assert!(slid[1] < slid[0], "matted {:.4} m, bare {:.4} m", slid[1], slid[0]);
+}
+
+#[test]
+fn a_board_has_room_for_every_card_and_says_what_the_trip_is() {
+    let mut game = game();
+    for east in [false, true] {
+        let nails = game.nails(east);
+        assert!(!nails.is_empty() && nails.len() <= board::room(east), "{} cards", nails.len());
+        for job in nails {
+            let trip = game.trip(job);
+            assert!(trip.metres > 100.0 && trip.metres < 20_000.0, "{job:?} {trip:?}");
+            assert_eq!(trip.ferry, game.nails(!east).contains(&job), "{job:?} {trip:?}");
+            assert_eq!(trip.tide, job == Job::Run(island::OIL_RUN), "only the holm lies over the sands: {job:?} {trip:?}");
+        }
+    }
+    assert!(game.trip(Job::Run(FUEL_RUN)).climb > board::STEEP && game.trip(Job::Run(FISH_RUN)).climb < board::STEEP);
+    // Wanted, being fitted, and then a word of thanks on the same nail.
+    let belt = Job::Errand(island::BELT_ERRAND);
+    assert_eq!(game.pinned(belt), Some(Pinned::Wanted));
+    game.errands[island::BELT_ERRAND].stage = Stage::Working;
+    assert_eq!(game.pinned(belt), None);
+    game.errands[island::BELT_ERRAND].stage = Stage::Done;
+    assert_eq!(game.pinned(belt), Some(Pinned::Thanks));
+}
+
+#[test]
+fn a_card_is_looked_at_by_itself_and_remembered_until_the_load_arrives() {
+    use tango_core::inspect::{Subject, card, place_of, rank};
+    let mut game = game();
+    let (k, ob) = game.world.obstacles.iter().enumerate().find(|(_, o)| o.look == Look::JobBoard && o.tint == 0).unwrap();
+    let eye = ob.centre + ob.dir_to_world(Vec3::Z) * 4.0;
+    let mut seen = 0;
+    for (nail, job) in game.nails(false).into_iter().enumerate() {
+        let card_there = Subject::Notice(k, nail);
+        let Some((at, _)) = place_of(&game, card_there) else {
+            assert_eq!(game.pinned(job), None);
+            continue;
+        };
+        assert_eq!(rank(&game, eye, at - eye, 45.0).first(), Some(&card_there), "{job:?}");
+        assert!(card(&game, card_there).now.len() >= 2);
+        seen += 1;
+    }
+    assert!(seen >= 6);
+    game.read_card(Job::Run(FISH_RUN));
+    let mut back = self::game();
+    back.load(&game.save()).unwrap();
+    assert!(back.runs.all[FISH_RUN].read);
+    deliver(&mut back, FISH_RUN);
+    run(&mut back, 2.0);
+    assert!(!back.runs.all[FISH_RUN].read);
 }

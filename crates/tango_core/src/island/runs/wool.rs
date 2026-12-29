@@ -24,6 +24,7 @@ pub(super) fn route(world: &World) -> Route {
         pick: "by the wool shed door in Ramsfold, across the Narrows",
         drop: "in the depot yard",
         icons: [Icon::Sheep, Icon::Wool, Icon::Depot],
+        sign: ["RAMSFOLD", "DEPOT"],
         use_line: "It fills the bin in the yard, and people take what they mean to knit.",
     }
 }

@@ -7,20 +7,21 @@
 //! own time and wanted again, for as long as people live here.
 //!
 //! What there is to do is what is really out: a card is pinned on the job
-//! boards while a packed load has not reached whoever it is for. Nobody
+//! boards (`board.rs`) while a packed load has not reached whoever it is for. Nobody
 //! has to take it. After a couple of nights a neighbour sees to it, and
 //! the card comes down without the rover having had anything to do with it.
 
+use crate::board::Trip;
 use crate::cargo::ItemKind;
 use crate::game::events::RunsEvent::{Covered, Supplied};
 use crate::game::{DAY, Event, Game};
-use crate::inspect::{cap, whereabouts, who};
 use crate::island;
 pub use crate::icon::Icon;
 use crate::people::{Chore, Put, Stage};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
+use std::sync::OnceLock;
 
 /// Where a thing is set down, and where somebody stands to do it.
 #[derive(Clone, Copy, Debug)]
@@ -51,6 +52,8 @@ pub struct Route {
     pub drop: &'static str,
     /// Where from, what, where to.
     pub icons: [Icon; 3],
+    /// The same two ends as they are lettered on its card.
+    pub sign: [&'static str; 2],
     pub use_line: &'static str,
 }
 
@@ -68,6 +71,10 @@ pub struct Run {
     pub store: f32,
     /// Loads the rover has brought.
     pub trips: u32,
+    /// The driver has read its card, or had it aboard, since it was packed.
+    pub read: bool,
+    /// The way it goes, once somebody has asked.
+    pub trip: OnceLock<Trip>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -90,6 +97,8 @@ pub struct RunSave {
     pub store: f32,
     #[serde(default)]
     pub trips: u32,
+    #[serde(default)]
+    pub read: bool,
 }
 
 /// Less than this left and they want more.
@@ -124,6 +133,8 @@ impl Runs {
                 rode: false,
                 store: route.store,
                 trips: 0,
+                read: false,
+                trip: OnceLock::new(),
                 route,
             })
             .collect();
@@ -133,14 +144,14 @@ impl Runs {
     pub fn save(&self) -> Vec<RunSave> {
         self.all
             .iter()
-            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, store: r.store, trips: r.trips })
+            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, store: r.store, trips: r.trips, read: r.read })
             .collect()
     }
 
     pub fn restore(&mut self, saved: &[RunSave]) {
         for s in saved {
             if let Some(r) = self.all.iter_mut().find(|r| r.route.tag == s.key) {
-                (r.packed, r.since, r.rode, r.trips) = (s.packed, s.since, s.rode, s.trips);
+                (r.packed, r.since, r.rode, r.trips, r.read) = (s.packed, s.since, s.rode, s.trips, s.read);
                 r.store = if s.store.is_finite() { s.store.clamp(0.0, 1.0) } else { 0.0 };
             }
         }
@@ -153,13 +164,6 @@ impl Runs {
     /// Loads the rover has brought, all told.
     pub fn trips(&self) -> u32 {
         self.all.iter().map(|r| r.trips).sum()
-    }
-
-    /// The cards on a board: every load that is out and starts or ends on
-    /// its side of the water.
-    pub fn pinned(&self, east: bool) -> impl Iterator<Item = &Run> {
-        let side = move |p: Vec3| (p.x > 4500.0) == east;
-        self.all.iter().filter(move |r| r.packed && (side(r.route.out.at) || side(r.route.into.at)))
     }
 }
 
@@ -206,6 +210,7 @@ impl Game {
             let it = &mut self.items[i];
             r.store = (r.store - gone / r.route.days).max(0.0);
             r.rode |= r.packed && aboard;
+            r.read = r.packed && (r.read || r.rode);
             let (out, into) = (r.route.out.at.xz(), r.route.into.at.xz());
             if it.carried && !held {
                 // Set down where it was wanted, or left in mid-air by somebody
@@ -247,23 +252,6 @@ impl Game {
             }
             it.mass = if r.packed { r.route.kind.build().1 } else { r.route.empty_kg };
         }
-    }
-
-    /// The cards, for somebody reading a board: what, for whom, where it is.
-    pub fn board_lines(&self, east: bool) -> Vec<String> {
-        self.runs
-            .pinned(east)
-            .map(|r| {
-                let wanted = format!("{} for {}, {}.", cap(r.route.load), who(self, r.route.to), r.route.drop);
-                if self.aboard(r.item) {
-                    format!("{wanted} You have it aboard.")
-                } else if self.run_taken(r) {
-                    format!("{wanted} Last seen {}.", whereabouts(self, self.items[r.item].pos.xz()))
-                } else {
-                    format!("{wanted} It is {}.", r.route.pick)
-                }
-            })
-            .collect()
     }
 
     /// How much is left in the store a load fills, in a word or two.

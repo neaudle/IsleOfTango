@@ -15,18 +15,21 @@ pub(super) fn thing(world: &World) -> Item {
 
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let paint_box = crate_top(world, Vec2::new(2639.4, 2455.4));
-    parcel(
-        TOVE,
-        thing,
-        "hull paint",
-        "on the green beside the jetty road",
-        [
-            "Her skiff is rubbed down to bare wood and waiting on paint. The tin came in on the last boat.",
-            "Painting the skiff, bow to stern, now the paint has reached her.",
-            "The skiff on the green is red from bow to stern.",
-        ],
-        paint_box,
-        paint_box.xz() + Vec2::new(-0.85, 0.0),
-        150.0,
-    )
+    Errand {
+        sign: Some(["DEPOT", "THE GREEN"]),
+        ..parcel(
+            TOVE,
+            thing,
+            "hull paint",
+            "on the green beside the jetty road",
+            [
+                "Her skiff is rubbed down to bare wood and waiting on paint. The tin came in on the last boat.",
+                "Painting the skiff, bow to stern, now the paint has reached her.",
+                "The skiff on the green is red from bow to stern.",
+            ],
+            paint_box,
+            paint_box.xz() + Vec2::new(-0.85, 0.0),
+            150.0,
+        )
+    }
 }

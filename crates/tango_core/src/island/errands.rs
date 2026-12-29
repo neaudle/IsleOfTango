@@ -66,6 +66,8 @@ fn parcel(who: usize, item: usize, what: &'static str, place: &'static str, note
         stand,
         work,
         find: false,
+        sign: None,
+        trip: Default::default(),
         known: true,
         sender: None,
         stage: Stage::Waiting,

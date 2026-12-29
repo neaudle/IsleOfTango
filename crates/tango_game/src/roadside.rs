@@ -16,7 +16,7 @@ use tango_core::world::{Look, Obstacle, Surface, World};
 
 /// Five by seven stencil letters, a row per byte, the way a road gang
 /// would cut them.
-fn glyph(c: char) -> [u8; 7] {
+pub(crate) fn glyph(c: char) -> [u8; 7] {
     match c {
         'A' => [0x0e, 0x11, 0x11, 0x1f, 0x11, 0x11, 0x11],
         'B' => [0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e],

@@ -65,6 +65,10 @@ before editing generated registrations.
   Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
   `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
   and presentation in `tango_game/src/parts/runs_view.rs`.
+- `board.rs` decides what is pinned on the job boards. A run always has a
+  card. An errand gets one from its `sign` (from, to), and a thank-you once it
+  is done. The west board holds 8 cards, the east 4: widen `columns` for more.
+  `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
   which never change. High water is 0. Boats and other floating things follow

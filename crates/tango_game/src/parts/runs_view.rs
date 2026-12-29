@@ -2,81 +2,27 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Regular work, as it looks in the world: the job boards with a painted
-//! card up for every load that wants carrying, and what each load fills.
-//! A card is three pictures, read left to right: where it waits, what it
-//! is, where it is wanted, over a stripe of the colour whoever wants it
-//! wears. Each has its own nail, so a bare one means they have plenty. A
-//! little cooler hangs on a card while the rover has that load aboard, and
-//! the slate keeps count of what it has brought.
+//! Regular work, as it looks in the world: the job boards (`notice_view.rs`
+//! paints the cards) and what each load fills. A bare nail means they have
+//! plenty. A little cooler hangs on a card while the rover has that load
+//! aboard, a red tag under one means there is none of it left, and the slate
+//! keeps count of what the rover has brought.
 //!
 //! What was brought is there to be seen going down: fish off the rack,
 //! wool out of the bin, feed out of the trough, and smoke from the bunker
 //! on the saddle for as long as there is fuel for the stove.
 
-use crate::pictures::{TALL, WIDE, ground, picture};
-use crate::roadside::face;
+use crate::notice_view;
+use crate::roadside::{board_image, board_width, face};
 use crate::scene::{paint, part, srgb};
 use bevy::asset::RenderAssetUsages;
-use bevy::image::ImageSampler;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use tango_core::board::{self, Job, Pinned};
 use tango_core::island::FUEL_RUN;
 use tango_core::runs::{Icon, Run};
-use tango_core::world::Look;
-
-const CREAM: u32 = 0xeee8d5;
-const INK: u32 = 0x23262b;
-/// Dots round each picture, the width of the arrows and the stripe's depth.
-const EDGE: usize = 2;
-const ARROW: usize = 4;
-const STRIPE: usize = 4;
-const TILE: usize = WIDE + EDGE * 2;
-const CARD: (usize, usize) = (TILE * 3 + ARROW * 2 + 2, TALL + EDGE * 2 + STRIPE + 2);
-/// Metres of card per dot.
-const DOT: f32 = 0.0112;
-
-fn card(icons: [Icon; 3], stripe: u32) -> Image {
-    let (w, h) = CARD;
-    let mut dots = vec![CREAM; w * h];
-    let mut put = |x: usize, y: usize, c: u32| dots[y * w + x] = c;
-    for (k, icon) in icons.into_iter().enumerate() {
-        let x0 = 1 + k * (TILE + ARROW);
-        // The load itself stands on its own colour, corners rounded off.
-        let (back, ink) = if k == 1 { (ground(icon), CREAM) } else { (CREAM, INK) };
-        for y in 0..TALL + EDGE * 2 {
-            for x in 0..TILE {
-                let corner = (x == 0 || x == TILE - 1) && (y == 0 || y == TALL + EDGE * 2 - 1);
-                if !corner {
-                    put(x0 + x, 1 + y, back);
-                }
-            }
-        }
-        for (y, row) in picture(icon).iter().enumerate() {
-            for (x, _) in row.bytes().enumerate().filter(|(_, c)| *c == b'#') {
-                put(x0 + EDGE + x, 1 + EDGE + y, ink);
-            }
-        }
-        if k < 2 {
-            // An arrowhead on to the next.
-            for x in 0..3 {
-                for y in 0..5 - 2 * x {
-                    put(x0 + TILE + x, 1 + EDGE + TALL / 2 - 2 + x + y, INK);
-                }
-            }
-        }
-    }
-    for y in h - STRIPE..h {
-        for x in 0..w {
-            put(x, y, stripe);
-        }
-    }
-    let data = dots.into_iter().flat_map(|c| [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]).collect();
-    let mut image = Image::new(Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
-    image.sampler = ImageSampler::nearest();
-    image
-}
+use tango_core::world::{Look, Obstacle};
 
 /// A puff of smoke: thick in the middle and gone before the edge.
 fn wisp() -> Image {
@@ -91,12 +37,15 @@ fn wisp() -> Image {
     Image::new(Extent3d { width: ACROSS as u32, height: ACROSS as u32, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default())
 }
 
-/// One run's card on one board.
+/// A card on one board, and when it is the one that is up.
 #[derive(Component)]
-struct Card(usize);
+struct Card(Job, Pinned);
 /// The little cooler hung on it.
 #[derive(Component)]
-struct Token(usize);
+struct Token(Job);
+/// The red tag under a regular load they have run right out of.
+#[derive(Component)]
+struct Out(usize);
 /// One of a board's chalk marks: there from this many loads on.
 #[derive(Component)]
 struct Chalk(u32);
@@ -151,7 +100,7 @@ fn setup(
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
         let floor = game.world.height(ob.centre.x, ob.centre.z) - ob.centre.y;
         if ob.look == Look::JobBoard {
-            board(&mut commands, &mut meshes, &mut materials, &mut images, &play, root, floor, ob.half, ob.tint == 1);
+            board(&mut commands, &mut meshes, &mut materials, &mut images, &play, root, ob);
         } else if let Some(run) = game.runs.all.get(ob.tint as usize) {
             store(&mut commands, &mut meshes, &mut materials, root, floor, ob.half, ob.tint as usize, run);
         }
@@ -176,44 +125,56 @@ fn setup(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn board(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, play: &crate::Play, root: Entity, floor: f32, half: Vec3, east: bool) {
+fn board(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, play: &crate::Play, root: Entity, ob: &Obstacle) {
+    let (floor, half, east) = (play.game.world.height(ob.centre.x, ob.centre.z) - ob.centre.y, ob.half, ob.tint == 1);
     let post = paint(materials, 0x5b5046, 0.95);
     let planks = [paint(materials, 0x9a8a70, 0.95), paint(materials, 0x8d7d65, 0.95), paint(materials, 0xa3937a, 0.95)];
     let tin = paint(materials, 0x7c3a2c, 0.8);
-    // Two posts, five planks, and a tin lid to keep the rain off the cards.
+    // Two posts, eight planks, and a tin lid to keep the rain off the cards.
     for sx in [-1.0, 1.0] {
-        part(commands, meshes, root, block(0.1, 2.0, 0.1), post.clone(), Transform::from_xyz(sx * (half.x - 0.05), floor + 1.0, -0.05));
+        part(commands, meshes, root, block(0.1, 2.32, 0.1), post.clone(), Transform::from_xyz(sx * (half.x - 0.05), floor + 1.16, -0.05));
     }
-    for k in 0..5 {
-        part(commands, meshes, root, block(half.x * 2.0 - 0.02, 0.198, 0.03), planks[k % 3].clone(), Transform::from_xyz(0.004 * (k % 2) as f32, floor + 0.85 + k as f32 * 0.2, 0.015));
+    for k in 0..8 {
+        part(commands, meshes, root, block(half.x * 2.0 - 0.02, 0.203, 0.03), planks[k % 3].clone(), Transform::from_xyz(0.004 * (k % 2) as f32, floor + 0.68 + k as f32 * 0.205, 0.015));
     }
-    part(commands, meshes, root, block(half.x * 2.0 + 0.24, 0.025, 0.44), tin, Transform::from_xyz(0.0, floor + 2.02, 0.08).with_rotation(Quat::from_rotation_x(0.22)));
+    part(commands, meshes, root, block(half.x * 2.0 + 0.24, 0.025, 0.5), tin, Transform::from_xyz(0.0, floor + 2.33, 0.08).with_rotation(Quat::from_rotation_x(0.22)));
     let nail = paint(materials, 0xb23a2c, 0.4);
-    let (wide, tall) = (CARD.0 as f32 * DOT, CARD.1 as f32 * DOT);
-    let side = |x: f32| (x > 4500.0) == east;
-    let runs = play.game.runs.all.iter().enumerate().filter(|(_, r)| side(r.route.out.at.x) || side(r.route.into.at.x));
-    for (slot, (k, run)) in runs.enumerate() {
+    let game = &play.game;
+    let size = board::CARD;
+    for (slot, job) in game.nails(east).into_iter().enumerate().take(board::room(east)) {
         // Pinned by hand, so none hangs quite straight.
-        let (col, row) = ((slot % 2) as f32, (slot / 2) as f32);
-        let at = Vec3::new(-half.x + 0.06 + wide * 0.5 + col * (wide + 0.035), floor + 1.52 - row * (tall + 0.09), 0.033);
-        let lean = Quat::from_rotation_z([0.02, -0.025, -0.015, 0.03][slot % 4]);
-        let stripe = play.game.people.get(run.route.to).map_or(INK, |p| p.build.top);
-        part(commands, meshes, root, Mesh::from(Sphere::new(0.013)), nail.clone(), Transform::from_translation(at + Vec3::new(0.0, tall * 0.5 - 0.012, 0.008)));
-        let hung = commands.spawn((Card(k), Transform::from_translation(at).with_rotation(lean), Visibility::Hidden, ChildOf(root))).id();
-        let painted = materials.add(StandardMaterial { base_color_texture: Some(images.add(card(run.route.icons, stripe))), perceptual_roughness: 0.9, ..default() });
-        part(commands, meshes, hung, face(-wide * 0.5, wide * 0.5, tall, 0.004, false), painted, Transform::IDENTITY);
-        part(commands, meshes, hung, block(wide, tall, 0.004), paint(materials, 0xcfc6ae, 0.9), Transform::from_xyz(0.0, 0.0, 0.001));
-        // The rover in tin, hung over the corner of a card it has taken.
-        let token = commands.spawn((Token(k), Transform::from_xyz(wide * 0.5 - 0.075, -tall * 0.5 - 0.005, 0.02), Visibility::Hidden, ChildOf(hung))).id();
-        let (tub, lid, tyre) = (paint(materials, 0xe6dcc3, 0.6), paint(materials, 0xd2562c, 0.6), paint(materials, 0x1b1b1d, 0.8));
-        part(commands, meshes, token, block(0.13, 0.065, 0.012), tub, Transform::IDENTITY);
-        part(commands, meshes, token, block(0.14, 0.022, 0.014), lid, Transform::from_xyz(0.0, 0.043, 0.0));
-        for sx in [-1.0, 1.0] {
-            part(commands, meshes, token, Mesh::from(Cylinder::new(0.024, 0.014)), tyre.clone(), Transform::from_xyz(sx * 0.042, -0.036, 0.002).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+        let at = board::hangs(&game.world, ob, slot);
+        let lean = Quat::from_rotation_z([0.014, -0.02, -0.01, 0.018, -0.016][slot % 5]);
+        part(commands, meshes, root, Mesh::from(Sphere::new(0.014)), nail.clone(), Transform::from_translation(at + Vec3::new(0.0, size.y * 0.5 - 0.014, 0.008)));
+        for state in [Pinned::Wanted, Pinned::Thanks] {
+            let Some(image) = notice_view::card(game, job, state) else { continue };
+            let hung = commands.spawn((Card(job, state), Transform::from_translation(at).with_rotation(lean), Visibility::Hidden, ChildOf(root))).id();
+            let painted = materials.add(StandardMaterial { base_color_texture: Some(images.add(image)), perceptual_roughness: 0.9, ..default() });
+            part(commands, meshes, hung, face(-size.x * 0.5, size.x * 0.5, size.y, 0.004, false), painted, Transform::IDENTITY);
+            part(commands, meshes, hung, block(size.x, size.y, 0.004), paint(materials, 0xcfc6ae, 0.9), Transform::from_xyz(0.0, 0.0, 0.001));
+            if state == Pinned::Thanks {
+                continue;
+            }
+            // The rover in tin, hung over the corner of a card it has taken.
+            let token = commands.spawn((Token(job), Transform::from_xyz(size.x * 0.5 - 0.13, -size.y * 0.5 + 0.02, 0.02).with_scale(Vec3::splat(1.7)), Visibility::Hidden, ChildOf(hung))).id();
+            let (tub, lid, tyre) = (paint(materials, 0xe6dcc3, 0.6), paint(materials, 0xd2562c, 0.6), paint(materials, 0x1b1b1d, 0.8));
+            part(commands, meshes, token, block(0.13, 0.065, 0.012), tub, Transform::IDENTITY);
+            part(commands, meshes, token, block(0.14, 0.022, 0.014), lid, Transform::from_xyz(0.0, 0.043, 0.0));
+            for sx in [-1.0, 1.0] {
+                part(commands, meshes, token, Mesh::from(Cylinder::new(0.024, 0.014)), tyre.clone(), Transform::from_xyz(sx * 0.042, -0.036, 0.002).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+            }
+            if let Job::Run(k) = job {
+                const WORDS: &str = "NONE LEFT";
+                const TAG: f32 = 0.0088;
+                let (wide, tall) = (board_width(WORDS) as f32 * TAG, 13.0 * TAG);
+                let red = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(WORDS, 0xb8372b, 0xf4ecd8))), perceptual_roughness: 0.85, ..default() });
+                let tag = commands.spawn((Out(k), Transform::from_xyz(-size.x * 0.5 + wide * 0.5 + 0.05, -(size.y + tall) * 0.5 + 0.004, 0.003).with_rotation(Quat::from_rotation_z(-0.02)), Visibility::Hidden, ChildOf(hung))).id();
+                part(commands, meshes, tag, face(-wide * 0.5, wide * 0.5, tall, 0.003, false), red, Transform::IDENTITY);
+            }
         }
     }
     // The slate, and the marks on it: gates of five, two abreast.
-    let slate = Vec3::new(half.x - 0.14, floor + 1.35, 0.036);
+    let slate = Vec3::new(half.x - 0.14, floor + 1.45, 0.036);
     part(commands, meshes, root, block(0.21, 0.72, 0.012), paint(materials, 0x2f3336, 0.9), Transform::from_translation(slate));
     let chalk = paint(materials, 0xe9e7df, 1.0);
     for n in 0..GATES * 5 {
@@ -303,13 +264,23 @@ fn shown(yes: bool) -> Visibility {
     if yes { Visibility::Inherited } else { Visibility::Hidden }
 }
 
-fn boards(play: Res<crate::Play>, mut cards: Query<(&Card, &mut Visibility), (Without<Token>, Without<Chalk>)>, mut tokens: Query<(&Token, &mut Visibility), Without<Chalk>>, mut marks: Query<(&Chalk, &mut Visibility)>) {
+#[allow(clippy::type_complexity)]
+fn boards(
+    play: Res<crate::Play>,
+    mut cards: Query<(&Card, &mut Visibility), (Without<Token>, Without<Out>, Without<Chalk>)>,
+    mut tokens: Query<(&Token, &mut Visibility), (Without<Out>, Without<Chalk>)>,
+    mut outs: Query<(&Out, &mut Visibility), Without<Chalk>>,
+    mut marks: Query<(&Chalk, &mut Visibility)>,
+) {
     let game = &play.game;
     for (card, mut seen) in &mut cards {
-        seen.set_if_neq(shown(game.runs.all.get(card.0).is_some_and(|r| r.packed)));
+        seen.set_if_neq(shown(game.pinned(card.0) == Some(card.1)));
     }
     for (token, mut seen) in &mut tokens {
-        seen.set_if_neq(shown(game.runs.all.get(token.0).is_some_and(|r| r.packed && game.aboard(r.item))));
+        seen.set_if_neq(shown(game.pinned(token.0) == Some(Pinned::Wanted) && game.aboard(game.job_item(token.0))));
+    }
+    for (out, mut seen) in &mut outs {
+        seen.set_if_neq(shown(game.runs.all.get(out.0).is_some_and(|r| r.store <= 0.05)));
     }
     // A full slate is wiped and begun again.
     let trips = match game.runs.trips() {

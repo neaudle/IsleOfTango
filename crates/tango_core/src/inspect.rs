@@ -6,6 +6,7 @@
 //! right now, and what has happened to it. Every line is read off the
 //! game as it is and the ledger of what took place; nothing is kept here.
 
+use crate::board;
 use crate::bot::{self, Leg};
 use crate::cargo::ItemKind;
 use crate::ferry;
@@ -33,6 +34,8 @@ pub enum Subject {
     Ferry,
     /// Something standing on the ground: an index into the world's obstacles.
     Fixture(usize),
+    /// One card on a job board: the board's index as a fixture, and which nail.
+    Notice(usize, usize),
     /// Marks on the ground: the cell they are in (`marks.rs`).
     Track(i32, i32),
 }
@@ -76,7 +79,7 @@ fn uncap(text: &str) -> String {
     out
 }
 
-fn metres(d: f32) -> String {
+pub(crate) fn metres(d: f32) -> String {
     if d < 950.0 { format!("{:.0} m", (d / 10.0).round().max(1.0) * 10.0) } else { format!("{:.1} km", d / 1000.0) }
 }
 
@@ -180,6 +183,7 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
         // The skiff is wherever it floats, once it has left the green.
         Subject::Fixture(k) if game.skiff.afloat() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff) => game.skiff_at().map(|at| (at, 2.4)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
+        Subject::Notice(board, nail) => board::at(game, board, nail).map(|at| (at, board::CARD.y * 0.55)),
         Subject::Track(x, z) => {
             let at = track_at(x, z);
             // Gone once they have mended.
@@ -219,6 +223,16 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
     all.extend((0..game.otters.as_ref().map_or(0, |o| o.all.len())).map(Subject::Otter));
     all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && if o.look == Look::Skiff { game.skiff_at().unwrap_or(o.centre) } else { o.centre }.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
+    // The cards on a board as well as the board they hang on.
+    let cards: Vec<Subject> = all
+        .iter()
+        .filter_map(|s| match *s {
+            Subject::Fixture(k) if game.world.obstacles[k].look == Look::JobBoard => Some(k),
+            _ => None,
+        })
+        .flat_map(|k| (0..board::room(game.world.obstacles[k].tint == 1)).map(move |n| Subject::Notice(k, n)))
+        .collect();
+    all.extend(cards);
     let forward = forward.normalize_or_zero();
     let mut scored: Vec<(f32, Subject)> = all
         .into_iter()
@@ -245,6 +259,10 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                     let ob = &game.world.obstacles[k];
                     let local = glam::Quat::from_rotation_y(-ob.yaw);
                     (local * -to, local * forward, ob.half)
+                }
+                Subject::Notice(k, _) => {
+                    let local = glam::Quat::from_rotation_y(-game.world.obstacles[k].yaw);
+                    (local * -to, local * forward, Vec3::new(board::CARD.x * 0.5, board::CARD.y * 0.5, 0.06))
                 }
                 Subject::Item(i) => {
                     let it = &game.items[i];
@@ -298,7 +316,7 @@ fn past(game: &Game, s: Subject, card: &mut Card) {
 }
 
 /// Where a loose thing is right now, in a sentence.
-fn item_now(game: &Game, i: usize) -> String {
+pub(crate) fn item_now(game: &Game, i: usize) -> String {
     let it = &game.items[i];
     let at = it.pos.xz();
     let errand = game.errands.iter().find(|e| e.item == i);
@@ -738,11 +756,17 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.push("Leaves the west side at 06:00, 10:00, 14:00 and 18:00, comes back two hours later each time, and lies at the west slip overnight.".into());
         }
         Subject::Fixture(k) => fixture(game, k, &mut card),
+        Subject::Notice(k, nail) => board::card(game, k, nail, &mut card),
         Subject::Track(x, z) => {
             track(game, track_at(x, z), &mut card);
             return card;
         }
     }
+    // A card is about the load it asks for, so it has that load's past.
+    let s = match s {
+        Subject::Notice(k, nail) => board::job(game, k, nail).map_or(s, |job| Subject::Item(game.job_item(job))),
+        s => s,
+    };
     past(game, s, &mut card);
     card
 }
@@ -1009,12 +1033,12 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         }
         Look::JobBoard => {
             card.title = if east { "Ramsfold job board".into() } else { "Depot job board".into() };
-            card.kind = "A card for every load that wants carrying".into();
+            card.kind = "A card for everything that wants carrying".into();
             card.now = game.board_lines(east);
             if card.now.is_empty() {
                 card.now.push("Nothing pinned up. Nobody is short of anything today.".into());
             }
-            card.about.push("A card shows where a load waits, what it is and where it is wanted. It is for whoever is going that way. If nobody takes one, a neighbour sees to it after a couple of nights.".into());
+            card.about.push("For whoever is going that way. Point at a card to read it, and it goes in the logbook. If nobody takes a regular load, a neighbour sees to it after a couple of nights.".into());
             if game.runs.trips() > 0 {
                 card.about.push(format!("The chalk marks count the loads you have brought: {}.", game.runs.trips()));
             }

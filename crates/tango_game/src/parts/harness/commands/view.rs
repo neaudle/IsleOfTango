@@ -76,6 +76,14 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "light" => fixture(Look::Light),
         "tide clock" => fixture(Look::TideClock),
         "lean-to" | "leanto" => fixture(Look::Leanto),
+        name if name.strip_prefix("card ").is_some_and(|n| n.parse::<usize>().is_ok()) => {
+            // A card on the nearest job board, counted from 1 along the rows.
+            let nail = name[5..].parse::<usize>().unwrap_or(1).max(1) - 1;
+            match fixture(Look::JobBoard) {
+                Some(Subject::Fixture(k)) if tango_core::board::job(&play.game, k, nail).is_some() => Some(Subject::Notice(k, nail)),
+                _ => return Err("There is no such nail on that board.".into()),
+            }
+        }
         name => {
             let items = &play.game.items;
             let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);

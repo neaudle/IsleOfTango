@@ -23,6 +23,7 @@ pub(super) fn route(world: &World) -> Route {
         pick: "packed at the end of Saltgrass Jetty",
         drop: "in the depot yard",
         icons: [Icon::Jetty, Icon::Fish, Icon::Depot],
+        sign: ["JETTY", "DEPOT"],
         use_line: "It is hung on the rack in the yard, and the whole Bay Road helps itself.",
     }
 }
