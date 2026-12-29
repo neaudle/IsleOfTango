@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cameras, Tango TV, looking closely, and the dashboard.
+//! Cameras, Cinema Tango, looking closely, and the dashboard.
 
 use super::{Cmd, Reply};
 use crate::{CamMode, Play, Shot};
@@ -86,7 +86,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((said, 0.3))
 }
 
-/// Tango TV: `tv` switches it on, `tv off` goes back to the rover,
+/// Cinema Tango: `tv` switches it on, `tv off` goes back to the rover,
 /// `tv next|prev` steps a channel, `tv auto` lets the island choose,
 /// `tv NAME|auklet|flock|otters|ferry|rover` stays with one subject.
 fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -96,7 +96,7 @@ fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
         if play.cam == CamMode::Tv {
             play.toggle_tv();
         }
-        return Ok(("Tango TV off: back with the rover.".into(), 0.5));
+        return Ok(("Cinema Tango off: back with the rover.".into(), 0.5));
     }
     play.shot = None;
     if play.cam != CamMode::Tv {
@@ -119,7 +119,7 @@ fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
             tv.follow(Subject::Person(i));
         }
     }
-    Ok(("Tango TV is on.".into(), 1.5))
+    Ok(("Cinema Tango is on.".into(), 1.5))
 }
 
 fn glance(play: &mut Play, cmd: &Cmd) -> Reply {

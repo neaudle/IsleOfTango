@@ -2,11 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Tango TV: the station mark and the lower third.
+//! Cinema Tango: the station mark and the lower third.
 
 use super::*;
 
-/// Tango TV's dressing: a station mark, and a lower third that says who is
+/// Cinema Tango's dressing: a station mark, and a lower third that says who is
 /// on and what they are doing. The picture itself is left alone.
 pub(super) fn television(ctx: &egui::Context, play: &Play) {
     let Some(tv) = &play.tv else {
@@ -19,7 +19,7 @@ pub(super) fn television(ctx: &egui::Context, play: &Play) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             plate(Color32::from_rgb(196, 58, 44)).show(ui, |ui| {
-                ui.label(RichText::new("TANGO TV").font(mono(15.0)).color(white).strong());
+                ui.label(RichText::new("CINEMA TANGO").font(mono(15.0)).color(white).strong());
             });
             plate(shade).show(ui, |ui| {
                 let state = if play.paused { "PAUSED" } else if play.rate > 1 { "LIVE  \u{00bb}" } else { "LIVE" };
