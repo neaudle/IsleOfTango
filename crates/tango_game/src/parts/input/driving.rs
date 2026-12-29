@@ -243,20 +243,16 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     }
     let braking = (play.cruise.is_none() && desk.ahead() < 0.0)
         || (working && play.pad.brake > 0.1) || play.held.handbrake;
-    if braking || desk.tapped(KeyCode::F9) || play.held.right || keys.pressed(KeyCode::Backspace)
-        || rover.speed() < 0.2 || rover.tipped() || rover.flooded
-    {
+    if braking || desk.tapped(KeyCode::F9) || rover.tipped() || rover.flooded {
         play.cruise = None;
     } else if toggle {
-        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover, rover.speed()));
+        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover.speed()));
         if play.cruise.is_some() {
             play.game.hints.held_speed[usize::from(!desk.toggled)] = true;
         }
-    } else if working && play.pad.stamped {
-        play.cruise = None;
     }
     let Some(cruise) = &mut play.cruise else { return };
-    cruise.follow_gear(&play.game.rover);
+    cruise.crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
     let previous = cruise.target;
     if working && !toggle {
         let pressed = axis(
@@ -285,6 +281,8 @@ fn call_for_recovery(play: &mut Play, desk: &Desk) {
         // Latch at full travel until release. One call costs half an hour.
         play.recover_hold = (play.recover_hold + desk.dt / 1.5).min(1.0);
         if play.recover_hold == 1.0 {
+            play.cruise = None;
+            play.held = Controls::default();
             play.game.recover();
         }
     }

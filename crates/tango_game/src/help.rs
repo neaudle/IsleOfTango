@@ -11,7 +11,7 @@ usage: tango_game [SEED] [FLAGS...]
 Keys are given as they are to begin with. Controls, in the menu, moves them.
 
 Driving:
-  Tap Shift              hold forward speed / release, pedals cancel
+  Tap Shift              hold forward speed / release, braking cancels
   - / + or mouse sides   adjust held speed, hold to repeat
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer

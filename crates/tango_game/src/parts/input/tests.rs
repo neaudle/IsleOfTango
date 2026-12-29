@@ -383,7 +383,7 @@ fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
 }
 
 #[test]
-fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
+fn hold_speed_setting_through_a_climb_in_crawl() {
     use KeyCode::*;
     use tango_core::{game::Game, world::{Surface, World}};
 
@@ -402,7 +402,7 @@ fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
     // One up from the road gear is Boost.
     tap(&mut app, &[KeyY]);
     let boost = play(&app).cruise.as_ref().unwrap().kmh();
-    assert!(boost > road * 0.6, "{boost} from {road}");
+    assert_eq!(boost, road);
     for _ in 0..150 { tap(&mut app, &[]); }
     let speed = |app: &App| play(app).game.rover.speed() * 3.6;
     assert!((speed(&app) - boost).abs() < 0.25, "{} from {boost}", speed(&app));
@@ -412,12 +412,11 @@ fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
     assert!((boost - setting - 0.1).abs() < 0.051);
     for _ in 0..150 { tap(&mut app, &[]); }
     assert!((1.2..2.2).contains(&speed(&app)), "{}", speed(&app));
-    tap(&mut app, &[Minus]);
-    let slow = play(&app).cruise.as_ref().unwrap().kmh();
-    assert!((slow - 2.0).abs() < 0.01);
+    assert_eq!(play(&app).cruise.as_ref().unwrap().kmh(), setting);
+    tap(&mut app, &[Equal]);
     tap(&mut app, &[KeyY]);
     for _ in 0..150 { tap(&mut app, &[]); }
-    assert!((speed(&app) - slow).abs() < 0.25, "{}", speed(&app));
+    assert!((speed(&app) - road).abs() < 0.25, "{}", speed(&app));
     tap(&mut app, &[Space]);
     assert!(play(&app).cruise.is_none());
 }
@@ -504,6 +503,15 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
         assert_eq!(setting(&app), start);
         assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
     }
+    let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
+    app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+    for _ in 0..600 { tap(&mut app, &[]); }
+    assert_eq!(play(&app).held.throttle, 0.0);
+    assert!(play(&app).game.rover.speed().abs() < 0.2);
+    app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+    for _ in 0..120 { tap(&mut app, &[]); }
+    assert_eq!(setting(&app), start);
+    assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
     tap(&mut app, &[KeyS]);
     assert_eq!(setting(&app).round(), start.round() - 1.0);
     assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);

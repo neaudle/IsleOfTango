@@ -79,8 +79,6 @@ pub struct Pad {
     pub steer: f32,
     pub gas: f32,
     pub brake: f32,
-    /// The accelerator has just been pressed.
-    pub stamped: bool,
     /// The left stick as a direction to go, the right as one to look.
     pub walk: Vec2,
     pub look: Vec2,
@@ -293,14 +291,12 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     pad.zoom = 0.0;
     pad.family = now.family;
     pad.spread = (pad.spread - dt).max(0.0);
-    let gas = pulled(now.rt);
-    pad.stamped = gas > 0.1 && pad.gas <= 0.1;
-    pad.gas = gas;
+    pad.gas = pulled(now.rt);
     pad.brake = pulled(now.lt);
     pad.steer = shaped(Vec2::new(now.left.x, 0.0), 1.4).x;
     pad.walk = shaped(now.left, 1.3);
     pad.look = shaped(now.right, 1.7);
-    if gas > 0.1 || pad.brake > 0.1 || pad.walk.length() > 0.2 || pad.look.length() > 0.1 {
+    if pad.gas > 0.1 || pad.brake > 0.1 || pad.walk.length() > 0.2 || pad.look.length() > 0.1 {
         pad.active = true;
     }
     // Upside down or under water there is one switch anybody wants.
@@ -360,7 +356,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
         if play.bench.is_some() {
             pad.zoom = pad.gas - pad.brake;
         }
-        (pad.gas, pad.brake, pad.stamped) = (0.0, 0.0, false);
+        (pad.gas, pad.brake) = (0.0, 0.0);
     }
     if play.panel == Panel::Map {
         play.pad.map_triggers |= play.pad.gas == 0.0 && play.pad.brake == 0.0;

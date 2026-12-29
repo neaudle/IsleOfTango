@@ -98,6 +98,8 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     assert!(play(&app).panel == Panel::Map);
     press(&mut app, Btn::B);
     assert!(play(&app).panel == Panel::None);
+    with(&mut app, 1, |raw| raw.rt = 0.4);
+    with(&mut app, 1, |raw| raw.rt = 0.0);
     assert_eq!(target(&app), set);
     assert_eq!(play(&app).game.hints.held_speed, [false, true]);
     press(&mut app, Btn::Up);

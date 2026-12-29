@@ -247,7 +247,9 @@ fn let_go(play: &mut Play) {
         assist.active = false;
     }
     play.held = Controls::default();
-    play.cruise = None;
+    if let Some(cruise) = &mut play.cruise {
+        cruise.stop_repeating();
+    }
     play.recover_hold = 0.0;
     play.rate = 1;
 }
