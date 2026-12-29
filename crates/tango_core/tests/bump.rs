@@ -154,3 +154,44 @@ fn back_away_from_a_pinned_load() {
     let (away, left) = drive(-0.5, 90);
     assert!(away < stopped - 0.5 && (left - load).abs() < 0.05, "{away} {left}");
 }
+
+#[test]
+fn a_trapped_umbrella_can_pop_free_without_being_fired_skyward() {
+    let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
+    let mut wall = slab(0.6, Vec2::new(1.5, 0.2), 0.0).unwrap();
+    let ahead = 12.0;
+    wall.centre.z -= ahead + 0.45 - AHEAD;
+    world.add_obstacle(wall);
+    let world = Arc::new(world);
+    for side in [0.0, 0.14] {
+        let mut game = Game::in_world(world.clone(), START, 0.0);
+        game.items = vec![Item::on_ground(ItemKind::Umbrella, &world, START.x + side, START.y - ahead, 0.0)];
+        let lay = game.items[0].pos.y;
+        for frame in 0..260 {
+            let throttle = if frame < 40 { 0.0 } else { 1.0 };
+            game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
+            let rise = game.items[0].pos.y - lay;
+            assert!(rise < 1.0, "the canopy rose {rise} m at offset {side}");
+        }
+        assert!(START.y - game.rover.pos.z > 11.0);
+    }
+}
+
+#[test]
+fn driving_one_ball_into_another_sends_both_straight_ahead() {
+    let world = Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0));
+    for reverse in [false, true] {
+        let mut game = Game::in_world(world.clone(), START, 0.0);
+        game.items = vec![
+            Item::on_ground(ItemKind::Ball, &world, START.x, START.y - 12.0, 0.0),
+            Item::on_ground(ItemKind::Ball, &world, START.x, START.y - 12.6, 0.45),
+        ];
+        if reverse { game.items.reverse(); }
+        for _ in 0..220 {
+            game.tick(&Controls { throttle: 1.0, ..Default::default() }, 1.0 / 60.0);
+        }
+        for ball in &game.items {
+            assert!(START.y - ball.pos.z > 14.0 && (ball.pos.x - START.x).abs() < 0.05, "{:?}", ball.pos);
+        }
+    }
+}
