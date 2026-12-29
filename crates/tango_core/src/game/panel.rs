@@ -29,6 +29,7 @@ impl Game {
             Lead::Soft => self.rover.spec.pump,
             Lead::Air => self.rover.spec.gauge,
             Lead::Line => self.kit.has(Fitting::Winch),
+            Lead::Generator | Lead::Fuel => self.kit.has(Fitting::Generator),
             _ => true,
         }
     }
@@ -129,6 +130,7 @@ impl Game {
             Lead::Lamps => self.lights_asked(),
             Lead::Blower => self.panel.blower,
             Lead::Lock => self.panel.lock,
+            Lead::Generator => self.rover.engine.on,
             Lead::Soft => self.rover.tyres.soft,
             Lead::Boost => self.rover.drive.mode == DriveMode::Boost,
             Lead::Crawl => self.rover.drive.mode == DriveMode::Crawl,
@@ -162,6 +164,7 @@ impl Game {
             Lead::Lamps => self.toggle_lights(),
             Lead::Blower => self.panel.blower = on,
             Lead::Lock => self.panel.lock = on,
+            Lead::Generator => self.rover.engine.on = on,
             Lead::Soft => self.rover.tyres.toggle(),
             Lead::Boost if on => self.rover.drive.mode = DriveMode::Boost,
             Lead::Crawl if on => self.rover.drive.mode = DriveMode::Crawl,
@@ -186,6 +189,7 @@ impl Game {
             Lead::Watts => (r.power_w, Some((r.budget(), f32::MAX))),
             Lead::Heat => (r.drive.temperature(), Some((Drive::TRIP - 10.0, f32::MAX))),
             Lead::Air => (r.tyres.pressure(), None),
+            Lead::Fuel => (r.engine.fuel() * 100.0, Some((0.0, 10.0))),
             Lead::Speed => (r.speed().abs() * 3.6, None),
             Lead::Slip => (r.scrub() * 3.6, None),
             Lead::Tilt => (r.forward().y.clamp(-1.0, 1.0).asin().to_degrees(), None),

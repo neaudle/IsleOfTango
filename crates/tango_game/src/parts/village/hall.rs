@@ -238,6 +238,32 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
         let y = 0.3 + k as f32 * 0.3;
         bag.block(&wood, v(0.35, 0.04, 0.05), v(1.425, y, inner + 0.22 + (1.35 - y) * 0.09));
     }
+    // Petrol for a generator: a drum on brackets, and the hose off it on a hook.
+    let red = kit.flat(materials, 0xa8412f);
+    let (x, y, z) = (2.45, 2.05, inner + 0.33);
+    let lying = Quat::from_rotation_z(FRAC_PI_2);
+    bag.round(&red, 0.26, 0.84, Transform::from_xyz(x, y, z).with_rotation(lying));
+    for dx in [-0.4, -0.14, 0.14, 0.4] {
+        bag.round(&iron, 0.268, 0.025, Transform::from_xyz(x + dx, y, z).with_rotation(lying));
+    }
+    for dx in [-0.27, 0.27] {
+        bag.block(&steel, v(0.05, 0.05, 0.58), v(x + dx, y - 0.27, inner + 0.29));
+        bag.turned(&steel, v(0.04, 0.62, 0.04), Transform::from_xyz(x + dx, y - 0.48, inner + 0.23).with_rotation(Quat::from_rotation_x(0.8)));
+    }
+    bag.round(&ochre, 0.035, 0.09, Transform::from_xyz(x - 0.46, y - 0.16, z).with_rotation(lying));
+    // Down from the tap, round the bottom and up to where it hangs.
+    let hose: Vec<Vec3> = (0..=14).map(|k| k as f32 / 14.0).map(|t| v(x - 0.5 + 0.34 * t, y - 0.18 - 0.62 * t - 0.85 * (t * PI).sin(), z - 0.22 * t)).collect();
+    for w in hose.windows(2) {
+        let d = w[1] - w[0];
+        bag.round(&rubber, 0.017, d.length() + 0.012, Transform::from_translation((w[0] + w[1]) * 0.5).with_rotation(Quat::from_rotation_arc(Vec3::Y, d.normalize())));
+    }
+    let nozzle = hose[14];
+    bag.block(&iron, v(0.05, 0.04, 0.14), v(nozzle.x, nozzle.y + 0.02, inner + 0.07));
+    bag.turned(&ochre, v(0.04, 0.17, 0.05), Transform::from_translation(nozzle + v(0.0, 0.05, 0.0)).with_rotation(Quat::from_rotation_z(-0.35)));
+    let tall = 13.0 * 0.018;
+    let wide = board_width("PETROL") as f32 * 0.018;
+    let board = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image("PETROL", 0xe9e4d6, 0xa8412f))), perceptual_roughness: 0.85, ..default() });
+    commands.spawn((Mesh3d(meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(x + 0.25, y - 0.72, inner + 0.03), ChildOf(root)));
     bag.spawn(commands, meshes, root);
 }
 

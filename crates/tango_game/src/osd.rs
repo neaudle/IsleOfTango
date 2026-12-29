@@ -20,6 +20,7 @@ use crate::pad::{Act, Btn};
 use crate::switchbox::Control;
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::{ButtonInput, KeyCode, MouseButton};
+use tango_core::engine::Lever as Notch;
 use tango_core::kit::Fitting;
 use tango_core::loom::Wire;
 use tango_core::panel::Lead;
@@ -38,6 +39,7 @@ pub enum Tool {
     Tyres,
     Blower,
     Locks,
+    Generator,
     /// Several things the driver has wired to one switch of the panel.
     Panel(u8),
     /// One of the relays in the relay box.
@@ -60,8 +62,8 @@ pub enum Tool {
 }
 
 /// In the order they stand down the list. It goes round at the ends.
-pub const ALL: [Tool; 30] = [
-    Tool::Drive, Tool::Speed, Tool::Gears, Tool::Lamps, Tool::Crane, Tool::Winch, Tool::Tyres, Tool::Blower, Tool::Locks,
+pub const ALL: [Tool; 31] = [
+    Tool::Drive, Tool::Speed, Tool::Gears, Tool::Lamps, Tool::Crane, Tool::Winch, Tool::Tyres, Tool::Blower, Tool::Locks, Tool::Generator,
     Tool::Panel(0), Tool::Panel(1), Tool::Panel(2), Tool::Panel(3), Tool::Relay(0), Tool::Relay(1), Tool::Sign, Tool::Hitch,
     Tool::View, Tool::ClawView, Tool::Lens, Tool::Zoom, Tool::Inspect, Tool::Map, Tool::MiniMap,
     Tool::Spanners, Tool::Time, Tool::Cinema, Tool::Fly, Tool::Drone, Tool::Tow,
@@ -194,6 +196,7 @@ impl Tool {
             Tool::Tyres => "tyres",
             Tool::Blower => "blower",
             Tool::Locks => "locks",
+            Tool::Generator => "generator",
             Tool::Panel(0) => "panel1",
             Tool::Panel(1) => "panel2",
             Tool::Panel(2) => "panel3",
@@ -241,6 +244,7 @@ impl Tool {
             Tool::Tyres => "TYRES",
             Tool::Blower => "BLOWER",
             Tool::Locks => "DIFF LOCKS",
+            Tool::Generator => "GENERATOR",
             Tool::Panel(_) => "PANEL",
             Tool::Relay(_) => "RELAY",
             Tool::Sign => "NOSE SIGN",
@@ -272,6 +276,7 @@ impl Tool {
             Tool::Tyres => "Soft floats on mud and sand. Hard rolls easily on the road.",
             Tool::Blower => Lead::Blower.does(),
             Tool::Locks => Lead::Lock.does(),
+            Tool::Generator => "Burns petrol to charge the battery, standing or driving. Low is quiet. Full gives more than twice as much, and half a village hears it.",
             Tool::Panel(_) => "Everything wired to this switch goes on and off together.",
             Tool::Relay(_) => "Works by itself when its reading passes the mark. Left and right move the mark. Working it takes the relay out of use, or puts it back.",
             Tool::Sign => "What the screen on the nose shows whoever is in front.",
@@ -326,6 +331,7 @@ impl Tool {
             Tool::Tyres => game.rover.spec.pump,
             Tool::Blower => game.kit.has(Fitting::Blower),
             Tool::Locks => game.kit.has(Fitting::Locks),
+            Tool::Generator => game.kit.has(Fitting::Generator),
             // One that only repeats another line is left out.
             Tool::Panel(hole) => {
                 let wired = game.panel.holes.get(hole as usize).map_or(&[][..], Vec::as_slice);
@@ -381,6 +387,15 @@ impl Tool {
                     Some(_) => on(asked),
                 }
             }
+            Tool::Generator => {
+                let engine = &rover.engine;
+                match engine.fault() {
+                    Some(fault) if engine.on => return (fault.name().into(), true),
+                    _ if engine.on && !engine.running() => "STARTING",
+                    _ if game.filling() => "FILLING UP",
+                    _ => engine.lever().name(),
+                }.into()
+            }
             Tool::Panel(hole) => on(game.switch_on(hole as usize) == Some(true)),
             Tool::Relay(k) => {
                 let Some(r) = game.panel.relays.get(k as usize) else { return Default::default() };
@@ -422,7 +437,7 @@ impl Tool {
             Tool::Speed => play.cruise.is_some(),
             Tool::Winch => !play.game.winch.stowed(),
             Tool::Blower | Tool::Locks => self.hole(play).is_some(),
-            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Panel(_) | Tool::Relay(_) | Tool::Sign | Tool::Zoom | Tool::MiniMap | Tool::Time),
+            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Generator | Tool::Panel(_) | Tool::Relay(_) | Tool::Sign | Tool::Zoom | Tool::MiniMap | Tool::Time),
         }
     }
 
@@ -475,6 +490,16 @@ impl Tool {
                 }
                 lines.extend(game.relay_trouble(k as usize).map(|why| (why, true)));
             }
+            (Tool::Generator, _) => {
+                let (engine, tank) = (&game.rover.engine, game.kit.fuel_ml / tango_core::engine::TANK_ML);
+                lines.push((format!("Tank {:.0}% full", tank * 100.0), tank < 0.1));
+                if engine.running() {
+                    let far = tango_core::hearing::drones(&game.world, &game.rover);
+                    let to = game.kit.loom.feed(Wire::Generator).map_or("nothing", |f| f.key());
+                    lines.push((format!("Giving {:.0} W to the {to}. Heard {far:.0} m off.", engine.gives_w), false));
+                }
+                lines.extend(game.wire_trouble(Wire::Generator).map(|why| (why, true)));
+            }
             (Tool::Drive, _) => lines.push((format!("Drive {:.0}\u{b0}C, drawing {:.0} W", game.rover.drive.temperature(), game.rover.power_w), game.rover.drive.limited())),
             (Tool::Winch, _) if !game.winch.stowed() => lines.push((format!("{:.0} m out, pulling {:.0} N", game.winch.out, game.winch.tension), false)),
             (Tool::Tyres, _) if game.rover.spec.gauge => lines.push((format!("{:.0} kPa, set to {:.0}", game.rover.tyres.pressure(), game.rover.tyres.target()), false)),
@@ -510,6 +535,11 @@ impl Tool {
                 Some(hole) => _ = play.game.flip_switch(hole),
                 None => play.say(format!("{}  no switch is wired to it", self.name())),
             },
+            // Round from one to the next, and off again after the last.
+            Tool::Generator => {
+                let engine = &mut play.game.rover.engine;
+                engine.set(if engine.lever() == Notch::Full { Notch::Off } else { engine.lever().notch(1) });
+            }
             Tool::Relay(k) => {
                 if let Some(r) = play.game.panel.relays.get_mut(k as usize) {
                     r.off = !r.off;
@@ -559,6 +589,10 @@ impl Tool {
                 if let Some(r) = play.game.panel.relays.get_mut(k as usize) {
                     r.turn(way);
                 }
+            }
+            Tool::Generator => {
+                let engine = &mut play.game.rover.engine;
+                engine.set(engine.lever().notch(way));
             }
             Tool::Sign => play.pad.tap(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
             Tool::Zoom => play.osd.scroll += way as f32,

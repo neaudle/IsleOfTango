@@ -68,11 +68,22 @@ the battery's own volts. `Game::wire_trouble` puts a fault into words. The works
 diagram, the cables on the rover (`parts/loom_view.rs`) and saves go by `Wire::ALL`.
 The drive motors are bolted straight to the battery and have no wire yet.
 
+The generator ([`engine.rs`](../crates/tango_core/src/engine.rs)) is the one part whose
+wire carries current the other way: `rover.rs` takes what it gives off the load of the
+battery it is wired to. `Kit::fuel_ml` is its tank and outlives the rover body.
+
+How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing.rs), and
+everything with ears asks there: `rolls` for its own motor and tyres, `outside` and
+`within` for an engine, past walls and hills. Add another loud thing to `drones`. What
+it does to people in bed is in `people/racket.rs`. The game has no sound yet, so a noise
+has to be seen: heads turn, lamps go on, sheep move off.
+Check with `cargo test -p tango_core generator::`.
+
 The helper drones, the rover's own and Auklet's, are flown in `tango_core/src/drone.rs`.
 `game/drone.rs` says when they go up and which parts the rover's can clip on
 (`drone_place`). A new light fitting is added to its list there.
 
-The crane, winch, blower and second pack bolt over any hole in the lid, facing any side: a
+The crane, winch, blower, second pack and generator bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the

@@ -182,7 +182,7 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors`, `kit meters` and `kit relays`
+  for six wheels, `kit pack` for the second battery, `kit generator`, `kit rear`, `kit motors`, `kit meters` and `kit relays`
   for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
   manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
@@ -195,10 +195,10 @@ testing whether a player can actually reach or perform it.
   The depot takes up to 3 notches, the works any size.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   In a workshop a removed part goes on the rack: inspect `stores.shelved`. `bench pick PART` selects a part and looks at it.
   The drive takes `front` or `back` for the axle it turns.
-  The crane, winch, blower and pack instead take `nose`, `tail` or
+  The crane, winch, blower, pack and generator instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`), and the winch `bumper front` or
   `bumper rear`. `bench point X Y`
@@ -206,11 +206,15 @@ testing whether a player can actually reach or perform it.
   layout, rack bounds and reachable parts. `bench view` cycles through the
   lid, wheels, power wiring, panel wiring and overview.
 - `feed PART SUPPLY` wires a part to its supply anywhere, without spanners: `camera`, `lamps`,
-  `blower`, `pump`, `winch`, `converter` or `pack` to `battery`, `converter`, `pack` or
+  `blower`, `pump`, `winch`, `generator`, `converter` or `pack` to `battery`, `converter`, `pack` or
   `off`. `feed depot` puts the wiring back. Inspect `loom` for how well each part is
   fed, the breaker and any trouble. For a breaker that drops, try `clock 22.6`,
   `climb Goat Track`, `winch front`, `feed winch converter`, `winch throw`, `winch in`.
   For noise in the picture, `feed camera battery`, `cam mount` and `throttle 1`.
+- `engine off|low|full` sets the generator's lever anywhere and `fuel PERCENT` its tank.
+  Inspect `engine` for its watts, any fault, how far off it is heard and `kept_up`, whom
+  it has got out of bed. To wake somebody: `clock 2`, `kit generator`,
+  `at 5425.8 2426.6 262`, `engine full`, then observe 8 s at MAX. `at` stops the engine.
 - `wire LEAD HOLE` or `wire LEAD off` wires the panel at a charging post,
   holes counted from 1. An unknown lead lists them all. `flip HOLE` throws
   a switch anywhere. Inspect `panel`. In either wiring view, `bench point` and

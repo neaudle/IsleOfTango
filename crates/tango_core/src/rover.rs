@@ -18,6 +18,7 @@
 //! The build is data (`RoverSpec`), so a different chassis, a higher load or
 //! a terrible idea is a different spec, not different code.
 
+use crate::engine::{self, Engine};
 use crate::frame::{self, Frame};
 use crate::game::DUSK;
 use crate::gearing::{Controller, Gearbox, Gears};
@@ -84,6 +85,8 @@ pub struct RoverSpec {
     pub winch: bool,
     /// The second battery is on the lid (`power.rs`).
     pub pack: bool,
+    /// So is a generator (`engine.rs`).
+    pub generator: bool,
     /// The main drive has the haul motor (`kit::motors`).
     pub motors: bool,
     /// The rover's own battery is in its niche.
@@ -195,6 +198,7 @@ impl RoverSpec {
             blower: false,
             winch: false,
             pack: false,
+            generator: false,
             motors: false,
             own_pack: true,
             axles: [true; 2],
@@ -295,7 +299,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, s.relays, (s.meters, s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, s.relays, (s.meters, s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -306,6 +310,7 @@ impl RoverSpec {
         self.winch = kit.has(Fitting::Winch);
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
+        self.generator = kit.has(Fitting::Generator);
         self.motors = kit.has(Fitting::Motors);
         self.belts = kit.has(Fitting::Tracks);
         self.pump = kit.has(Fitting::Pump);
@@ -354,6 +359,7 @@ impl RoverSpec {
             (ItemKind::Winch, stock.winch, self.winch),
             (ItemKind::Blower, stock.blower, self.blower),
             (ItemKind::SparePack, stock.pack, self.pack),
+            (ItemKind::Generator, stock.generator, self.generator),
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
             (ItemKind::MeterBox, stock.meters, self.meters),
@@ -846,6 +852,8 @@ pub struct Rover {
     pub draining: bool,
     /// The damp drive has dropped out this instant: no torque, no lamps.
     pub coughing: bool,
+    /// The generator, if there is one on.
+    pub engine: Engine,
     /// Where the damp drive is in its stumbling, s.
     cough: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
@@ -861,6 +869,8 @@ pub struct RoverSave {
     pub drive: Drive,
     #[serde(default)]
     gears: Gears,
+    #[serde(default)]
+    engine: Engine,
     #[serde(default)]
     pub tyres: Tyres,
     #[serde(default)]
@@ -973,6 +983,7 @@ impl Rover {
             damp: 0.0,
             draining: false,
             coughing: false,
+            engine: Engine::default(),
             cough: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
@@ -1068,6 +1079,7 @@ impl Rover {
             ang: self.ang.to_array(),
             drive: self.drive,
             gears: self.gears,
+            engine: self.engine,
             tyres: self.tyres,
             glass: self.glass.clone(),
             head_override: self.head_override,
@@ -1105,6 +1117,7 @@ impl Rover {
         self.ang = Vec3::from(s.ang);
         self.drive = s.drive;
         self.gears = s.gears;
+        self.engine = s.engine;
         self.tyres = s.tyres;
         self.glass = s.glass.clone();
         self.head_override = s.head_override;
@@ -1823,6 +1836,27 @@ impl Rover {
                 converter_w += watts * if wire == Wire::Winch { power::GULPS } else { 1.0 };
             }
         }
+        // The generator helps out whichever its own wire runs to, and what is
+        // over goes into that.
+        let gross = power_w;
+        let mut made_w = 0.0;
+        if spec.generator {
+            let bus = self.bus(Wire::Generator);
+            let wants = match bus {
+                Some(Bus::Main) => power_w.max(0.0) + engine::takes(self.charge()),
+                Some(Bus::Apart) => apart_w + engine::takes(self.apart_wh / power::PACK_WH),
+                None => 0.0,
+            };
+            let at = self.pos + self.rot * crate::kit::Fitting::Generator.room(&spec).0;
+            let under = wet > 0.0 && world.ground(at.x, at.z).water.is_some_and(|level| level > at.y);
+            self.engine.step(wants, self.up().y, under, dt);
+            let gives = self.engine.gives_w;
+            match bus {
+                Some(Bus::Main) => (power_w, made_w) = (power_w - gives, gives),
+                Some(Bus::Apart) => apart_w -= gives,
+                None => {}
+            }
+        }
         // The voltage follows the load about as quickly as a lamp dims.
         let ease = (dt / 0.1).min(1.0);
         let volts = if spec.battery_wh > 0.0 { power::under(self.charge(), spec.both_packs(), power_w) } else { 0.0 };
@@ -1839,14 +1873,14 @@ impl Rover {
         }
         // Straight off a battery, the camera picks up all that works on it.
         let noisy = match self.bus(Wire::Camera).filter(|_| !spec.loom.converted(Wire::Camera)) {
-            Some(Bus::Main) => power_w - draws[Wire::Camera as usize],
+            Some(Bus::Main) => gross + made_w - draws[Wire::Camera as usize],
             Some(Bus::Apart) => apart_w - draws[Wire::Camera as usize],
             None => 0.0,
         };
         self.hum += (power::noise(noisy) - self.hum) * ease;
         let draw = apart_w * dt / 3600.0 + self.apart_error_wh;
-        let next = (self.apart_wh - draw).max(0.0);
-        self.apart_error_wh = if next > 0.0 { draw - (self.apart_wh - next) } else { 0.0 };
+        let next = (self.apart_wh - draw).clamp(0.0, power::PACK_WH);
+        self.apart_error_wh = if next > 0.0 && next < power::PACK_WH { draw - (self.apart_wh - next) } else { 0.0 };
         self.apart_wh = next;
         let draw = power_w * dt / 3600.0 + self.energy_error_wh;
         let next = (self.battery_wh - draw).clamp(0.0, spec.battery_wh);

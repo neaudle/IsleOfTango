@@ -155,6 +155,7 @@ impl Resident {
         self.excused += ease;
         if !self.sour() {
             (self.grudge, self.temper, self.cross) = (0.0, 0.0, 0.0);
+            self.racket.minds = false;
             Some(answer)
         } else if ease > 0.0 {
             // Heard. That is as far as it goes.

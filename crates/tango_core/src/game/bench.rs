@@ -21,7 +21,7 @@ pub const FETCH: f32 = 7.0;
 pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in the depot workshop";
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 24] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Relays, Fitting::Drone, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 25] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Generator, Fitting::Meters, Fitting::Relays, Fitting::Drone, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 /// Where a fitting comes in the bench's list.
 pub(super) fn rank(f: Fitting) -> usize {
@@ -136,7 +136,7 @@ impl Game {
         // These change what there is of the lid to stand a load on.
         let lid = match fitting {
             Fitting::Winch => [was, spot].iter().any(|s| matches!(s, Spot::At(m) if !m.low)),
-            f => matches!(f, Fitting::Crane | Fitting::Rack | Fitting::Blower | Fitting::Pack | Fitting::Axle),
+            f => matches!(f, Fitting::Crane | Fitting::Rack | Fitting::Blower | Fitting::Pack | Fitting::Generator | Fitting::Axle),
         };
         if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k) && !self.in_tow(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");

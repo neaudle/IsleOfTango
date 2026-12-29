@@ -26,6 +26,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("auklet", auklet),
     ("cargo", cargo),
     ("drift", drift),
+    ("engine", engine),
     ("errands", errands),
     ("face", face),
     ("ferry", ferry),
@@ -107,6 +108,17 @@ fn relays(play: &Play) -> Value {
         "trouble": game.relay_trouble(k),
     });
     game.panel.relays.iter().enumerate().map(one).collect()
+}
+
+/// The generator, how far off it is heard, and whom it has got out of bed.
+fn engine(play: &Play) -> Value {
+    let (game, e) = (&play.game, &play.game.rover.engine);
+    json!({
+        "fitted": game.rover.spec.generator, "lever": e.lever().name(), "running": e.running(), "watts": e.gives_w,
+        "fuel": game.kit.fuel_ml / tango_core::engine::TANK_ML, "filling": game.filling(), "fault": e.fault().filter(|_| e.on).map(|f| f.name()),
+        "heard_m": tango_core::hearing::drones(&game.world, &game.rover),
+        "kept_up": game.people.iter().filter(|p| p.kept_up()).map(|p| p.name).collect::<Vec<_>>(),
+    })
 }
 
 /// The stores book, what is still for sale, and what is on the workshop racks.

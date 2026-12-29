@@ -22,7 +22,9 @@
 //! the rover work harder before its electrics sag (`power.rs`), for a good
 //! deal of weight wherever it stands. Its charge goes on and off with it.
 //!
-//! The crane, winch, blower and pack stand anywhere on the lid. It is
+//! The generator burns petrol to feed either battery (`engine.rs`).
+//!
+//! The crane, winch, blower, pack and generator stand anywhere on the lid. It is
 //! drilled every two centimetres, and a `Mount` is the hole one is bolted
 //! over and which way it faces. Everything else follows from that: what it
 //! does to the balance, what the arm can reach, which side the line runs
@@ -201,6 +203,7 @@ pub struct Layout {
     pub winch: Mount,
     pub blower: Mount,
     pub pack: Mount,
+    pub generator: Mount,
     pub rear_steer: bool,
     /// Which axle the drive turns.
     pub drive: End,
@@ -213,7 +216,7 @@ impl Default for Layout {
     /// The crane as the cooler left the depot, the winch on the front bumper, and the
     /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(CRANE_HOME), winch: Mount::bumper(End::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false, drive: End::Nose }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::bumper(End::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), generator: Mount::new(-4, 0, Turn::Nose), rear_steer: false, drive: End::Nose }
     }
 }
 
@@ -222,7 +225,7 @@ impl Layout {
     /// on the lid keeps its distance from the end it is nearer.
     pub fn carried(mut self, from: Frame, to: Frame) -> Layout {
         let holes = ((to.long - from.long) as f32 * Cut::Length.notch() * 0.5 / HOLE).round() as i8;
-        for m in self.crane.iter_mut().chain([&mut self.winch, &mut self.blower, &mut self.pack]).filter(|m| !m.low) {
+        for m in self.crane.iter_mut().chain([&mut self.winch, &mut self.blower, &mut self.pack, &mut self.generator]).filter(|m| !m.low) {
             m.z = m.z.signum() * (m.z.abs() + holes).max(0);
         }
         self
@@ -239,6 +242,7 @@ impl Layout {
             (Fitting::Winch, Spot::At(m)) => self.winch = m,
             (Fitting::Blower, Spot::At(m)) => self.blower = m,
             (Fitting::Pack, Spot::At(m)) => self.pack = m,
+            (Fitting::Generator, Spot::At(m)) => self.generator = m,
             _ => {}
         }
         self
@@ -252,6 +256,7 @@ impl Layout {
             Fitting::Winch => Some(self.winch),
             Fitting::Blower => Some(self.blower),
             Fitting::Pack => Some(self.pack),
+            Fitting::Generator => Some(self.generator),
             _ => None,
         }
     }
@@ -317,6 +322,8 @@ pub enum Fitting {
     Drone,
     /// Two relays that throw switches by themselves (`panel.rs`).
     Relays,
+    /// Makes current out of petrol, and a din (`engine.rs`).
+    Generator,
 }
 
 /// What a bare frame needs before it is a rover, in the order it goes on,
@@ -329,7 +336,7 @@ pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lam
 
 /// The fittings that can stand anywhere on the lid. The winch goes on either
 /// bumper as well.
-pub const MOVABLE: [Fitting; 4] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack];
+pub const MOVABLE: [Fitting; 5] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack, Fitting::Generator];
 
 /// How the cooler left the depot before anybody could take it apart.
 pub const STOCK: [&str; 8] = ["kit-front", "kit-back", "kit-drive", "kit-battery", "kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
@@ -375,6 +382,7 @@ impl Fitting {
             ItemKind::Tracks => Some(Fitting::Tracks),
             ItemKind::Drone => Some(Fitting::Drone),
             ItemKind::RelayBox => Some(Fitting::Relays),
+            ItemKind::Generator => Some(Fitting::Generator),
             _ => None,
         }
     }
@@ -405,6 +413,7 @@ impl Fitting {
             Fitting::Tracks => "tracks",
             Fitting::Drone => "helper drone",
             Fitting::Relays => "relay box",
+            Fitting::Generator => "generator",
         }
     }
 
@@ -444,6 +453,7 @@ impl Fitting {
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
             Fitting::Relays => "Two relays. Wire one a reading to go by and something to work, and set its dial: lamps that go out when the battery sags, locks that go in when the wheels slip.",
+            Fitting::Generator => "Burns petrol and feeds the battery, parked or on the move: a tank is worth nearly two charges. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
@@ -474,6 +484,7 @@ impl Fitting {
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
             Fitting::Relays => "Nothing on the panel goes on or off by itself.",
+            Fitting::Generator => "Quiet, and only as far as a charge will take it.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading on the panel.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
@@ -488,7 +499,7 @@ impl Fitting {
     /// The middle of one that stays a thing in sight once it is on, in the
     /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Gearbox | Fitting::Controller | Fitting::Drone).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Generator | Fitting::Gearbox | Fitting::Controller | Fitting::Drone).then(|| self.room(spec).0)
     }
 
     /// How one of those lies on it, before it is turned to face a side. A
@@ -512,6 +523,7 @@ impl Fitting {
             Fitting::Winch => ItemKind::Winch.build().0,
             Fitting::Blower => ItemKind::Blower.build().0,
             Fitting::Pack => ItemKind::SparePack.build().0,
+            Fitting::Generator => ItemKind::Generator.build().0,
             _ => Vec3::new(0.055, 0.08, 0.055),
         }
     }
@@ -526,7 +538,7 @@ impl Fitting {
             (m.at(spec) + Vec3::Y * half.y, half)
         };
         match self {
-            Fitting::Crane | Fitting::Winch | Fitting::Blower | Fitting::Pack => standing(spec.layout.mount(self)),
+            Fitting::Crane | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Generator => standing(spec.layout.mount(self)),
             Fitting::Rack => {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
@@ -585,6 +597,7 @@ impl Fitting {
         spec.winch |= self == Fitting::Winch;
         spec.blower |= self == Fitting::Blower;
         spec.pack |= self == Fitting::Pack;
+        spec.generator |= self == Fitting::Generator;
         spec
     }
 
@@ -665,6 +678,7 @@ impl Fitting {
                     Fitting::Crane => "THE CRANE IS THERE",
                     Fitting::Winch => "THE WINCH IS THERE",
                     Fitting::Pack => "THE PACK IS THERE",
+                    Fitting::Generator => "THE GENERATOR IS THERE",
                     _ => "THE BLOWER IS THERE",
                 });
             }
@@ -711,6 +725,7 @@ impl RoverSpec {
             Fitting::Winch => self.winch,
             Fitting::Blower => self.blower,
             Fitting::Pack => self.pack,
+            Fitting::Generator => self.generator,
             _ => false,
         }
     }
@@ -848,6 +863,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-tracks" => Some(Fitting::Tracks),
         "kit-drone" =>Some(Fitting::Drone),
         "kit-relays" => Some(Fitting::Relays),
+        "kit-generator" => Some(Fitting::Generator),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }
@@ -864,6 +880,8 @@ pub struct Kit {
     pub pack_wh: f32,
     /// What is in the rover's own battery while that is off, Wh.
     pub own_wh: f32,
+    /// What is in the generator's tank, ml, on the rover or off it.
+    pub fuel_ml: f32,
     /// What feeds what.
     pub loom: crate::loom::Loom,
 }
@@ -871,7 +889,7 @@ pub struct Kit {
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0, loom: Default::default() }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0, fuel_ml: crate::engine::TANK_ML, loom: Default::default() }
     }
 
     pub fn wears(&self, tag: &str) -> bool {

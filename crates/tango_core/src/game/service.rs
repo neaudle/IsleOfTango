@@ -12,6 +12,8 @@ use glam::{Vec2, Vec3Swizzles};
 
 /// Yard charger power, W.
 const CHARGER_W: f32 = 3600.0;
+/// How fast the drum on a workshop's wall fills a generator, ml/s.
+const POURS: f32 = 45.0;
 
 impl Game {
     /// Parked at a live charging post, where the spanners hang.
@@ -23,6 +25,12 @@ impl Game {
     /// This only associates a signal with the yard, never grants power.
     pub fn charging_from(&self, post: Vec2) -> bool {
         self.charging && post.distance(self.rover.pos.xz()) < 35.0
+    }
+
+    /// A workshop's drum is filling the generator's tank.
+    pub fn filling(&self) -> bool {
+        let r = &self.rover;
+        r.spec.generator && !r.engine.on && r.engine.revs == 0.0 && self.kit.fuel_ml < crate::engine::TANK_ML && self.parked() && self.world.hall_at(r.pos.xz()).is_some()
     }
 
     fn parked_at_charger(&self) -> bool {
@@ -96,6 +104,10 @@ impl Game {
             } else if apart > 0.0 {
                 self.kit.pack_wh = (self.kit.pack_wh + gives).min(apart);
             }
+        }
+        // The hose off the drum reaches the bay. Nobody pours petrol into one that is running.
+        if self.filling() {
+            self.kit.fuel_ml = (self.kit.fuel_ml + POURS * STEP).min(crate::engine::TANK_ML);
         }
         // Struts and axles creep to where the spanner left them.
         if self.fitting {

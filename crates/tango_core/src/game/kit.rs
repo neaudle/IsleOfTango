@@ -140,6 +140,11 @@ impl Game {
             }
         }
         self.rover.apart_wh = if self.rover.spec.pack_apart() { self.kit.pack_wh } else { 0.0 };
+        self.rover.engine.fuel_ml = self.kit.fuel_ml;
+        if !self.rover.spec.generator {
+            self.rover.engine = Default::default();
+            self.rover.engine.fuel_ml = self.kit.fuel_ml;
+        }
         self.panel.fit(self.kit.has(Fitting::Meters));
         self.panel.fit_relays(self.kit.has(Fitting::Relays));
         for it in &mut self.items {

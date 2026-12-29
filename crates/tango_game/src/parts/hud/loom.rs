@@ -110,8 +110,13 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
         } else if wire == chosen {
             p.circle_stroke(stud, 11.0 * u, Stroke::new(1.5 * u, GLOW));
         }
-        // Its stud is lit while anything comes down the wire.
-        let fed = live && if wire == Wire::Pack { true } else { rover.fed(wire) > 0.0 };
+        // Its stud is lit while anything comes down the wire. The generator's
+        // comes the other way.
+        let fed = live && match wire {
+            Wire::Pack => true,
+            Wire::Generator => rover.engine.running(),
+            _ => rover.fed(wire) > 0.0,
+        };
         p.circle(stud, 6.0 * u, if fed { GLOW } else { PLATE }, Stroke::new(1.5 * u, if live && !fed { AMBER } else { DIM }));
     }
 

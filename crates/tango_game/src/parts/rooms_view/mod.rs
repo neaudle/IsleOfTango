@@ -397,9 +397,11 @@ fn windows(
     for (e, mut home, at, children) in &mut homes {
         let away = at.translation().distance(cam.translation);
         let here = |up: bool| play.game.people.iter().any(|p| p.room.as_ref().is_some_and(|r| r.house == home.house && r.upstairs == up));
-        let lit = dark && !late && here(false);
+        // Somebody got out of bed by a noise does not bother with a candle.
+        let cross = play.game.people.iter().any(|p| p.kept_up() && p.house == Some(home.house));
+        let lit = dark && (!late || cross) && here(false);
         let loft = dark && !late && here(true);
-        let candle = late && here(false);
+        let candle = late && !lit && here(false);
         let clear = 1.0 - ((away - NEAR) / (FAR - NEAR)).clamp(0.0, 1.0);
         let now = (lit, loft, candle, (clear * 20.0).round() as u8);
         for child in children.iter() {

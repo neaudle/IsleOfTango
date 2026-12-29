@@ -42,7 +42,7 @@ pub const SHELVES: &[Shelf] = &[
         ("RAIN", "weather rain"), ("FOG", "weather fog"), ("ITS OWN", "weather auto"),
     ] },
     Shelf { name: "ROVER", stays: true, things: &[
-        ("BATTERY 12%", "battery 12"), ("BATTERY FULL", "battery 100"), ("DRIVE AT 90 C", "heat 90"),
+        ("BATTERY 12%", "battery 12"), ("BATTERY FULL", "battery 100"), ("GENERATOR, LOW BATTERY", "kit generator; fuel 100; battery 12"), ("DRIVE AT 90 C", "heat 90"),
         ("CAKED IN MUD", "mud 1"), ("WASHED", "mud 0"), ("100 CREDIT", "credit 100"), ("KEEPSAKES", "keepsakes"),
     ] },
     Shelf { name: "BELOW THE STEEPEST PART OF", stays: false, things: &[
@@ -66,6 +66,7 @@ pub const SHELVES: &[Shelf] = &[
         ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"), ("PIE RAID", "pie"),
         ("LOST UMBRELLA", "umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),
         ("HAD ENOUGH OF YOU", "clock 12.5; provoke anybody"), ("BATHERS", "clock 18.6; spring warm"),
+        ("ENGINE UNDER A WINDOW", "clock 2; at 5425.8 2426.6 262; kit generator; engine full"),
     ] },
     Shelf { name: "ON THE MOVE", stays: false, things: &[
         ("FERRY DECK", "ferry"), ("FERRY SLIP", "ferry slip"), ("ISLAND TRUCK", "clock 12.2; truck"),

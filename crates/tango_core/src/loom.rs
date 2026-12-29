@@ -61,6 +61,8 @@ pub enum Wire {
     Winch,
     /// The coils of the relay box.
     Relays,
+    /// The generator's own lead (`engine.rs`). It gives and does not take.
+    Generator,
     /// What the converter itself is fed from.
     Converter,
     /// The lead that ties the second pack in with the battery.
@@ -68,7 +70,7 @@ pub enum Wire {
 }
 
 impl Wire {
-    pub const ALL: [Wire; 8] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch, Wire::Relays, Wire::Converter, Wire::Pack];
+    pub const ALL: [Wire; 9] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch, Wire::Relays, Wire::Generator, Wire::Converter, Wire::Pack];
 
     /// What it goes by in a save and in typed commands. Never changes.
     pub fn key(self) -> &'static str {
@@ -79,6 +81,7 @@ impl Wire {
             Wire::Pump => "pump",
             Wire::Winch => "winch",
             Wire::Relays => "relays",
+            Wire::Generator => "generator",
             Wire::Converter => "converter",
             Wire::Pack => "pack",
         }
@@ -106,6 +109,7 @@ impl Wire {
             Wire::Pump => "Fills the tyres. The hungriest of the small parts while it runs.",
             Wire::Winch => "A big motor that takes its current in gulps.",
             Wire::Relays => "The coils of the relays. Without power they let go, and so does all they work.",
+            Wire::Generator => "Where the generator's current goes. It gives, and does not take. On nothing, it burns fuel and feeds nothing.",
             Wire::Converter => "What the converter makes its steady supply out of.",
             Wire::Pack => "Ties the second pack in with the battery. Off, the two are kept apart.",
         }
@@ -135,7 +139,7 @@ impl Default for Loom {
     /// As the depot wires it, in the order of `Wire::ALL`.
     fn default() -> Self {
         let (battery, converter) = (Some(Feed::Battery), Some(Feed::Converter));
-        Loom { ends: [converter, converter, converter, converter, battery, converter, battery, battery] }
+        Loom { ends: [converter, converter, converter, converter, battery, converter, battery, battery, battery] }
     }
 }
 
@@ -148,6 +152,7 @@ impl Loom {
     pub fn clash(wire: Wire, feed: Feed) -> Option<&'static str> {
         match (wire, feed) {
             (Wire::Converter, Feed::Converter) => Some("THE CONVERTER CANNOT FEED ITSELF"),
+            (Wire::Generator, Feed::Converter) => Some("THE GENERATOR GIVES POWER  put it on a battery"),
             (Wire::Pack, Feed::Pack) => Some("THAT IS ITS OWN TERMINAL"),
             (Wire::Pack, Feed::Converter) => Some("THE PACK GIVES POWER  run the converter's wire to it"),
             _ => None,

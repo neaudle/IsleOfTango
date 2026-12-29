@@ -17,7 +17,7 @@ use tango_core::panel::{HOLES, Lead};
 pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
 const MARGIN: f32 = 0.02;
 /// From one lead to the next down the card.
-const PITCH: f32 = 0.036;
+const PITCH: f32 = 0.033;
 /// Half the size of a hole's plate.
 pub const PLATE: Vec2 = Vec2::new(0.052, 0.054);
 /// And of a relay's.
@@ -336,6 +336,7 @@ impl Play {
             Lead::Blower if self.game.lead_live(lead) => part(Fitting::Blower),
             Lead::Lock if self.game.lead_live(lead) => part(Fitting::Locks),
             Lead::Line if self.game.lead_live(lead) => part(Fitting::Winch),
+            Lead::Generator | Lead::Fuel if self.game.lead_live(lead) => part(Fitting::Generator),
             Lead::Soft => part(Fitting::Pump),
             Lead::Air => part(Fitting::Gauge),
             Lead::Volts | Lead::Watts => spec.body_offset + Vec3::Z * spec.body_half.z * 0.5,

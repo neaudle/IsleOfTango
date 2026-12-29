@@ -21,6 +21,7 @@ pub(super) fn things(world: &World) -> Vec<Item> {
         crate::island::on_counter(world, 0, ItemKind::ManualBox, -0.60).tagged("kit-manual"),
         crate::island::on_counter(world, 0, ItemKind::AutoBox, -0.80).tagged("kit-auto"),
         crate::island::on_counter(world, 1, ItemKind::FieldControl, 0.4).tagged("kit-field"),
+        crate::island::on_counter(world, 1, ItemKind::Generator, 1.0).tagged("kit-generator"),
         crate::island::on_counter(world, 0, ItemKind::RaceControl, 0.76).tagged("kit-race"),
     ]
 }

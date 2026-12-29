@@ -856,7 +856,12 @@ pub fn sync(
             continue;
         };
         // At home they are only there to be seen from as near as the room is.
-        let shown = p.in_sight() && (p.room.is_none() || p.pos.distance(cam.0.translation) < crate::rooms_view::FAR);
+        let shown = p.in_sight() && p.room.as_ref().is_none_or(|room| {
+            // On the loft ladder the feet clear the hatch before the head does.
+            let house = &play.game.world.obstacles[room.house];
+            let ceiling = house.centre.y + house.half.y;
+            p.pos.distance(cam.0.translation) < crate::rooms_view::FAR && p.pos.y + p.build.height <= ceiling
+        });
         seen.set_if_neq(if shown { Visibility::Visible } else { Visibility::Hidden });
         if !shown {
             continue;

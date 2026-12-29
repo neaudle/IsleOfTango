@@ -443,6 +443,14 @@ impl Flock {
             for r in rovers.iter() {
                 let rel = at - r.pos.xz();
                 let d = rel.length();
+                // An engine sends them off a good deal further than wheels do.
+                let din = 0.45 * r.engine.carries();
+                if d < din && !s.bold {
+                    let near = 1.0 - d / din;
+                    flee += rel / d.max(0.01) * near;
+                    fright = fright.max(0.22 + 0.5 * near);
+                    s.gaze = Some(r.pos);
+                }
                 if (r.pos.y - s.pos.y).abs() > 3.5 || d > 30.0 {
                     continue;
                 }

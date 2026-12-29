@@ -21,6 +21,7 @@ impl Game {
             Wire::Winch => self.kit.has(Fitting::Winch),
             Wire::Relays => self.kit.has(Fitting::Relays),
             Wire::Pack => self.kit.has(Fitting::Pack),
+            Wire::Generator => self.kit.has(Fitting::Generator),
         }
     }
 
@@ -52,6 +53,10 @@ impl Game {
                 Some(Feed::Converter) => format!("The {name} is on the converter, and nothing feeds that."),
                 _ => format!("The {name} is not wired to anything."),
             });
+        }
+        if wire == Wire::Generator {
+            // It needs nothing from the battery it feeds.
+            return r.engine.fault().filter(|_| r.engine.on).map(|f| f.why().into());
         }
         if !r.powered(wire) {
             return Some(format!("The battery behind the {name} is flat."));

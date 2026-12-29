@@ -21,6 +21,7 @@ fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
         Fitting::Winch => pad.say("LINE WINCH   <2> throws its hook", "LINE WINCH   Throws a hook"),
         Fitting::Crane => "CRANE   Bolts on at a charging post".into(),
         Fitting::Pack => "SECOND PACK   Shares the load with the rover's own".into(),
+        Fitting::Generator => "GENERATOR   Charges on petrol, and wakes the street".into(),
         Fitting::Motors => "HAUL MOTOR   Pulls harder, heats faster".into(),
         Fitting::Front => "FRONT AXLE   The pair that steers".into(),
         Fitting::Back => "BACK AXLE   Carries the load".into(),

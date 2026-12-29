@@ -39,6 +39,8 @@ pub enum Place {
     Settee(u8),
     Stove,
     Window,
+    /// At the side window past the end of the counter.
+    Side,
     /// Down on the rug.
     Rug,
     /// Round and round on it: which of the two.
@@ -172,6 +174,10 @@ impl Layout {
             }
             Place::Stove | Place::Hearth => (self.stove + v(0.0, 0.78), Vec2::NEG_Y, self.stove + v(-0.2, 0.95)),
             Place::Window => (v(PANE * (self.half.x + 0.1), self.half.y - 0.5), Vec2::Y, v(1.1, self.half.y - 0.6)),
+            Place::Side => {
+                let z = -0.45 * (self.half.y + 0.1);
+                (v(0.5 - self.half.x, z), Vec2::NEG_X, v(-0.9, z))
+            }
             Place::Rug => (self.rug + v(0.1, -0.35), v(-0.5, 1.0).normalize(), self.rug),
             Place::Floor(0) => (self.rug - v(REEL, 0.0), Vec2::X, self.rug),
             Place::Floor(_) => (self.rug + v(REEL, 0.0), Vec2::NEG_X, self.rug),
@@ -265,6 +271,18 @@ pub fn through(ob: &Obstacle, eye: Vec3, at: Vec3) -> Option<Vec2> {
         let hit = Vec2::new(if p.out.x == 0.0 { hit.x } else { hit.z }, hit.y);
         (hit.x.abs() < p.size.x * 0.5 && hit.y.abs() < p.size.y * 0.5).then_some(hit)
     })
+}
+
+/// Where to stand for a look at something outside: at the window on that side
+/// of the house, or a front one if the furniture is in the way.
+pub(super) fn lookout(ob: &Obstacle, at: Vec3) -> Place {
+    let off = within(ob, at).xz() / ob.half.xz();
+    match off.x.abs() > off.y.abs() {
+        _ if taproom::is(ob) => Place::Window,
+        true if off.x < 0.0 => Place::Side,
+        false if off.y < 0.0 => Place::Counter,
+        _ => Place::Window,
+    }
 }
 
 /// Which house has its front step here, if it is a house and not a bunker
@@ -376,6 +394,7 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
         })
         .collect();
     pantry::rouse(people, clock, &mut plans);
+    racket::rouse(people, &mut plans);
     plans
 }
 
@@ -543,6 +562,7 @@ impl Resident {
             _ if self.fright().is_some_and(|f| f.lens) => "caught at the pie",
             _ if self.fright().is_some() => "trying to look as if there were no pie",
             (_, Some(Act::Nibble)) => "at the pie while everybody is asleep",
+            _ if self.kept_up() => "up in the middle of the night, wanting to know what that racket is",
             _ if self.after_pie() => "creeping about in the dark",
             (_, None) => "pottering about at home",
             (Place::Counter | Place::Bar(_) | Place::Tap(_), _) => "getting something to eat together",
@@ -550,7 +570,7 @@ impl Resident {
             (Place::Settee(_), Some(Act::Read)) => "reading on the settee",
             (Place::Settee(_), _) => "sat on the settee",
             (Place::Stove | Place::Hearth, _) => "warming their hands at the stove",
-            (Place::Window, _) => "looking out of the window",
+            (Place::Window | Place::Side, _) => "looking out of the window",
             (Place::Rug, _) => "playing on the rug",
             (Place::Floor(_), _) => "dancing in the front room",
             (Place::Door | Place::Stair, _) => "just inside the door",

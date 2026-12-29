@@ -24,6 +24,8 @@ fn colour(lead: Lead) -> Color32 {
         Lead::Soft => [168, 122, 84],
         Lead::Boost => [214, 84, 62],
         Lead::Crawl => [112, 176, 98],
+        Lead::Generator => [120, 140, 226],
+        Lead::Fuel => [204, 132, 40],
         Lead::Volts => [226, 118, 130],
         Lead::Watts => [226, 146, 62],
         Lead::Heat => [178, 124, 196],

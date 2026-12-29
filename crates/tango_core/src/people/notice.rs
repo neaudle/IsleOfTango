@@ -7,7 +7,7 @@
 //! Nobody has eyes in the back of their head. A rover is news to somebody
 //! once it has come where they are looking, with nothing solid in between,
 //! or once they can hear it: the motor when it is working, the tyres when it
-//! is moving. One that rolls up behind them with the throttle shut may get
+//! is moving, or a generator from a long way off (`hearing.rs`). One that rolls up behind them with the throttle shut may get
 //! as far as their ankles. Whoever has been knocked about lately keeps
 //! looking over their shoulder.
 //!
@@ -16,7 +16,7 @@
 //! it, by the same rules that catch them when they are shoved (`balance`).
 
 use super::*;
-use crate::{wagon, world::Look};
+use crate::{hearing, wagon};
 
 /// How far off a small machine is worth a look, m.
 const SIGHT: f32 = 24.0;
@@ -44,13 +44,6 @@ pub(super) struct Noticed {
     since: f32,
 }
 
-/// How far off a rover can be heard, m. It is a quiet little thing, standing
-/// still or rolling.
-pub fn carries(rover: &Rover) -> f32 {
-    let pace = rover.vel.length();
-    if pace < 0.3 && rover.throttle.abs() < 0.1 { 0.0 } else { 0.2 + 0.7 * pace + 2.0 * rover.throttle.abs() }
-}
-
 impl Resident {
     /// They know the rover is there.
     pub fn noticed(&self) -> bool {
@@ -63,23 +56,13 @@ impl Resident {
     }
 }
 
-/// Something solid, or the ground itself, between their eyes and a rover.
-fn hidden(world: &World, eye: Vec3, at: Vec3) -> bool {
-    let steps = (eye.xz().distance(at.xz()) / 0.7).ceil() as usize;
-    (1..steps).any(|k| {
-        let p = eye.lerp(at, k as f32 / steps as f32);
-        world.land_height(p.x, p.z) > p.y
-            || world.obstacles_near(p.x, p.z).filter(|ob| !matches!(ob.look, Look::Fence | Look::Porch)).any(|ob| ob.to_local(p).abs().cmplt(ob.half).all())
-    })
-}
-
 /// Whether they can see or hear this rover from where they are.
 pub(super) fn senses(p: &Resident, world: &World, rover: &Rover) -> bool {
     let to = rover.pos.xz() - p.at();
     let far = to.length();
     // A child is never still long enough to have a back to creep up on.
     let facing = || p.young || p.temper >= enough::WARY || dir(p.heading).dot(to) > EDGE * far;
-    p.level_with(rover) && far < SIGHT && (far < carries(rover) || (facing() && !hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
+    hearing::outside(world, rover, p.face_at()) || p.level_with(rover) && far < SIGHT && (far < hearing::rolls(rover) || (facing() && !hearing::hidden(world, p.face_at(), rover.pos + Vec3::Y * 0.3)))
 }
 
 /// Keep up with whether they know the player's rover is there.

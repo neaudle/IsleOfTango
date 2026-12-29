@@ -31,6 +31,7 @@ mod flock;
 mod football;
 mod frame;
 mod gearing;
+mod generator;
 mod gesture;
 mod gossip;
 mod halls;

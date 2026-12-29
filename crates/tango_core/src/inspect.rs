@@ -573,6 +573,14 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if game.kit.has(crate::kit::Fitting::Blower) {
                 card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch.is_some() { "A drive blower on the lid, switched off at the panel.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
             }
+            if r.spec.generator {
+                let (e, tank) = (&r.engine, r.engine.fuel() * 100.0);
+                card.now.push(match e.fault() {
+                    Some(fault) => fault.why().into(),
+                    None if e.running() => format!("The generator on the lid is giving {:.0} W, with {tank:.0}% of a tank left. It can be heard {:.0} m off.", e.gives_w, crate::hearing::drones(&game.world, r)),
+                    None => format!("A generator on the lid, with {tank:.0}% of a tank."),
+                });
+            }
             if game.stores.credit > 0 {
                 card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
             }
@@ -651,7 +659,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.about.push("Come up slowly and stop where they can see your screen.".into());
             } else {
                 if p.sour() {
-                    card.now.push("Has not forgiven your driving.".into());
+                    card.now.push(if p.lost_sleep() { "Has not forgiven you for that engine in the night." } else { "Has not forgiven your driving." }.into());
                     card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "Saying sorry has worn thin. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
                 }
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
@@ -796,7 +804,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Relays | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Relays | crate::kit::Fitting::Generator | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }

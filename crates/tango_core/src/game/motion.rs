@@ -180,6 +180,8 @@ impl Game {
         if self.rover.hauling.is_none() {
             self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
         }
+        // The tank is the kit's: a rover put down somewhere afresh has nothing in its own.
+        self.rover.engine.fuel_ml = self.kit.fuel_ml;
         match terrain {
             Some(t) => self.rover.step_on(t, input, STEP, air),
             None => self.rover.step(&self.world, input, STEP, air),
@@ -188,6 +190,7 @@ impl Game {
         if self.rover.spec.pack_apart() {
             self.kit.pack_wh = self.rover.apart_wh;
         }
+        self.kit.fuel_ml = self.rover.engine.fuel_ml;
         self.rover.also_draw(self.winch.draw_w);
         if met > self.rover.knock
             && let Some(bot) = &self.bot

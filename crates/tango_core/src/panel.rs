@@ -39,11 +39,13 @@ pub enum Lead {
     Boost,
     Crawl,
     Lock,
+    Generator,
     Volts,
     Watts,
     Heat,
     Air,
     Line,
+    Fuel,
     Speed,
     Slip,
     Tilt,
@@ -51,15 +53,15 @@ pub enum Lead {
 }
 
 impl Lead {
-    pub const ALL: [Lead; 15] = [
-        Lead::Lamps, Lead::Blower, Lead::Soft, Lead::Boost, Lead::Crawl, Lead::Lock,
-        Lead::Volts, Lead::Watts, Lead::Heat, Lead::Air, Lead::Line,
+    pub const ALL: [Lead; 17] = [
+        Lead::Lamps, Lead::Blower, Lead::Soft, Lead::Boost, Lead::Crawl, Lead::Lock, Lead::Generator,
+        Lead::Volts, Lead::Watts, Lead::Heat, Lead::Air, Lead::Line, Lead::Fuel,
         Lead::Speed, Lead::Slip, Lead::Tilt, Lead::Light,
     ];
 
     /// Goes on a switch. The others go on a meter.
     pub fn switched(self) -> bool {
-        matches!(self, Lead::Lamps | Lead::Blower | Lead::Soft | Lead::Boost | Lead::Crawl | Lead::Lock)
+        matches!(self, Lead::Lamps | Lead::Blower | Lead::Soft | Lead::Boost | Lead::Crawl | Lead::Lock | Lead::Generator)
     }
 
     /// What it goes by in a save and in typed commands. Never changes.
@@ -71,6 +73,8 @@ impl Lead {
             Lead::Boost => "boost",
             Lead::Crawl => "crawl",
             Lead::Lock => "lock",
+            Lead::Generator => "generator",
+            Lead::Fuel => "fuel",
             Lead::Volts => "volts",
             Lead::Watts => "watts",
             Lead::Heat => "heat",
@@ -95,6 +99,8 @@ impl Lead {
             Lead::Boost => "drive, boost",
             Lead::Crawl => "drive, crawl",
             Lead::Lock => "diff locks",
+            Lead::Generator => "generator",
+            Lead::Fuel => "generator fuel",
             Lead::Volts => "battery volts",
             Lead::Watts => "power drawn",
             Lead::Heat => "drive heat",
@@ -116,6 +122,8 @@ impl Lead {
             Lead::Boost => "BOOST",
             Lead::Crawl => "CRAWL",
             Lead::Lock => "LOCK",
+            Lead::Generator => "GEN",
+            Lead::Fuel => "FUEL",
             Lead::Volts => "VOLTS",
             Lead::Watts => "WATTS",
             Lead::Heat => "HEAT",
@@ -137,6 +145,7 @@ impl Lead {
             Lead::Air => format!("{value:.0}kPa"),
             Lead::Line => format!("{value:.0}N"),
             Lead::Speed => format!("{value:.0}km/h"),
+            Lead::Fuel => format!("{value:.0}% FUEL"),
             Lead::Slip => format!("{value:.1} SLIP"),
             Lead::Tilt if value.round() == 0.0 => "LEVEL".into(),
             Lead::Tilt => format!("{:.0}\u{b0}{}", value.abs(), if value > 0.0 { "UP" } else { "DOWN" }),
@@ -168,6 +177,8 @@ impl Lead {
             Lead::Boost => "On is boost: more pull, more heat, more draw.",
             Lead::Crawl => "On is crawl: slow and steady.",
             Lead::Lock => "On holds each driven pair together once neither is spinning wildly. Unwired, it goes in with crawl.",
+            Lead::Generator => "Starts it, as hard as it was last run, and stops it. On a relay it can mind the battery by itself.",
+            Lead::Fuel => "What is left in the generator's tank.",
             Lead::Volts => "Falls under load. Low, the motors weaken and the lamps dim.",
             Lead::Watts => "What is being drawn from the battery that turns the wheels.",
             Lead::Heat => "In the red, the drive is close to cutting itself back.",

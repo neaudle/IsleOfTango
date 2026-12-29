@@ -7,6 +7,7 @@
 use super::{Cmd, Reply, hands_off};
 use crate::Play;
 use bevy::prelude::*;
+use tango_core::engine::Lever;
 use tango_core::game::Driver;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
@@ -52,6 +53,19 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "flip" => flip(play, cmd),
         "relay" => relay(play, cmd),
         "dial" => dial(play, cmd),
+        // Its lever, wherever the rover is, and what is in its tank.
+        "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
+        "engine" => match Lever::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&cmd.rest)) {
+            Some(lever) => {
+                play.game.rover.engine.set(lever);
+                Ok((format!("Generator set to {}.", lever.name()), 0.2))
+            }
+            None => Err("engine off, low or full".into()),
+        },
+        "fuel" => cmd.number(1).ok_or("fuel needs a percentage".into()).map(|n| {
+            play.game.kit.fuel_ml = n.clamp(0.0, 100.0) * 0.01 * tango_core::engine::TANK_ML;
+            (format!("Generator tank at {n:.0}%."), 0.1)
+        }),
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.
             let percent = match cmd.number(1) {

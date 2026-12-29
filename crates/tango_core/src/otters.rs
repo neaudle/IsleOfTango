@@ -176,7 +176,9 @@ impl Otters {
             events.push(Event::Otters(MetOtters));
         }
         self.bored = (self.bored - dt).max(0.0);
-        let quiet = pace < 0.15 && gap < NOTICED && !rover.flooded && !rover.tipped();
+        // They want nothing to do with an engine.
+        let din = gap < 0.7 * rover.engine.carries();
+        let quiet = !din && pace < 0.15 && gap < NOTICED && !rover.flooded && !rover.tipped();
         self.still = if quiet { self.still + dt } else { 0.0 };
         // Each thing the rover says with its body is taken in once.
         let said = gesture.filter(|&(g, serial)| serial != self.gestured && self.all.iter().any(|o| g.seen(rover, Vec3::new(o.pos.x, rover.pos.y, o.pos.y))));
@@ -186,7 +188,7 @@ impl Otters {
         let coming = pace > FAST && gap < HEARD && rover.vel.xz().dot(self.cove.middle - rover_at) > 0.0;
         // In the water with them, not just wet to the hubs.
         let wading = gap < 14.0 && world.water_level(rover_at.x, rover_at.y) > rover.pos.y - 0.05 && pace > 0.3;
-        if coming || wading || said.is_some_and(|(g, _)| g == Gesture::Flash) {
+        if coming || wading || din && !self.all.iter().any(|o| o.wary) || said.is_some_and(|(g, _)| g == Gesture::Flash) {
             self.scare(rover_at);
         }
         // Somebody has to go and see.

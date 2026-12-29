@@ -32,6 +32,9 @@ pub enum Bolted {
         /// What is in the rover's own battery while it is off, Wh.
         #[serde(default)]
         own_wh: f32,
+        /// What is in the generator's tank, ml.
+        #[serde(default = "brimful")]
+        fuel_ml: f32,
         /// Which terminal each wire of the loom ends on, by name.
         #[serde(default)]
         loom: BTreeMap<String, Option<String>>,
@@ -52,6 +55,10 @@ fn found() -> f32 {
     crate::power::FOUND_WH
 }
 
+fn brimful() -> f32 {
+    crate::engine::TANK_ML
+}
+
 impl Default for Laid {
     fn default() -> Self {
         Laid::Holes(Layout::default())
@@ -64,7 +71,7 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 
 pub(super) fn save(kit: &State) -> Saved {
     let loom = Wire::ALL.map(|w| (w.key().to_owned(), kit.loom.feed(w).map(|f| f.key().to_owned()))).into();
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, loom })
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh, fuel_ml: kit.fuel_ml, loom })
 }
 
 /// A wire or terminal this build does not know is passed over, and a wire
@@ -86,9 +93,10 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
     let whole = !matches!(saved, Some(Bolted::Laid { frame_apart: true, .. }));
     if let Some(saved) = saved {
         let fitted = match saved {
-            Bolted::Laid { fitted, layout, pack_wh, own_wh, loom, .. } => {
+            Bolted::Laid { fitted, layout, pack_wh, own_wh, fuel_ml, loom, .. } => {
                 kit.loom = strung(&loom);
                 kit.own_wh = own_wh.clamp(0.0, crate::power::OWN_WH);
+                kit.fuel_ml = fuel_ml.clamp(0.0, crate::engine::TANK_ML);
                 kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);
                 kit.layout = match layout {
                     Laid::Holes(layout) => layout,
