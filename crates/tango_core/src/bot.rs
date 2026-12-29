@@ -407,9 +407,8 @@ pub fn collide(a: &mut Rover, b: &mut Rover) -> f32 {
     let m = a.spec.mass.min(b.spec.mass);
     let mut dig = |a: &mut Rover, b: &mut Rover| {
         let other = hull(b);
-        for &(local, radius) in cargo::rover_points(a).iter().take(14) {
-            let p = a.pos + a.rot * local;
-            if let Some((n, depth)) = other.hit(p, radius, a.pos) {
+        for (at, &point) in cargo::rover_points(a).iter().take(14).enumerate() {
+            if let Some((p, n, depth)) = cargo::rover_contact(a, at, point, &other) {
                 let rel = a.point_vel(p) - b.point_vel(p);
                 hardest = hardest.max(-rel.dot(n));
                 let f = cargo::press(m * 1500.0, m * 26.0, 0.45, depth, n, rel, m * GRAVITY * 20.0, None);

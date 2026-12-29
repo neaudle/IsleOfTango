@@ -367,43 +367,77 @@ const CROSS_RAILS: usize = 24;
 
 /// The points of the rover that can knock into a loose thing: body corners,
 /// the middle of each bumper, the wheels, and the tops of the rails.
-pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 38] {
+pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let mut out = [(Vec3::ZERO, 0.0); 38];
+    let mut out = [Vec3::ZERO; 38];
     // The top edge of the rack's rails: what a box leans on when it slides.
     let top = o.y + h.y + RAIL_H;
     let (front, back) = rover.spec.rack();
     for k in 0..5 {
         let z = front + (back - front) * (k as f32 + 0.5) / 5.0;
-        out[14 + k] = (Vec3::new(o.x - h.x + RAIL_T, top, z), 0.0);
-        out[19 + k] = (Vec3::new(o.x + h.x - RAIL_T, top, z), 0.0);
+        out[14 + k] = Vec3::new(o.x - h.x + RAIL_T, top, z);
+        out[19 + k] = Vec3::new(o.x + h.x - RAIL_T, top, z);
     }
     // Close enough together that a paddle laid along the rover lies flat
     // on both cross rails, not balanced on the middle of each.
     for k in 0..7 {
         let x = o.x + h.x * (k as f32 - 3.0) * 0.21;
-        out[CROSS_RAILS + k] = (Vec3::new(x, top, front + RAIL_T), 0.0);
-        out[CROSS_RAILS + 7 + k] = (Vec3::new(x, top, back - RAIL_T), 0.0);
+        out[CROSS_RAILS + k] = Vec3::new(x, top, front + RAIL_T);
+        out[CROSS_RAILS + 7 + k] = Vec3::new(x, top, back - RAIL_T);
     }
     for (i, slot) in out.iter_mut().take(8).enumerate() {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-        *slot = (o + h * Vec3::new(s(1), s(2), s(4)), 0.0);
+        *slot = o + h * Vec3::new(s(1), s(2), s(4));
     }
-    if !rover.spec.rails {
-        for i in 14..38 {
-            out[i] = out[i % 8];
-        }
-    }
-    out[8] = (o + Vec3::new(0.0, -h.y, -h.z), 0.0);
-    out[9] = (o + Vec3::new(0.0, -h.y, h.z), 0.0);
+    out[8] = o + Vec3::new(0.0, -h.y, -h.z);
+    out[9] = o + Vec3::new(0.0, -h.y, h.z);
     for i in 0..4 {
-        out[10 + i] = (
-            rover.spec.wheels[i].attach - Vec3::Y * (rover.spec.strut - rover.wheels[i].compression),
-            // Nearer a tyre's width than its height: a wheel is a disc.
-            rover.spec.wheel_radius * 0.75,
-        );
+        out[10 + i] = rover.spec.wheels[i].attach - Vec3::Y * (rover.spec.strut - rover.wheels[i].compression);
     }
     out
+}
+
+/// Apply the reaction where the tread meets the load. Test the box faces
+/// as well as the closest edge or corner, since the sidewall can clear
+/// the box even when the wheel's full radius would overlap it.
+pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid) -> Option<(Vec3, Vec3, f32)> {
+    let hub = rover.pos + rover.rot * local;
+    if !(10..14).contains(&at) {
+        return solid.hit(hub, 0.0, rover.pos).map(|(n, depth)| (hub, n, depth));
+    }
+    let radius = rover.spec.wheel_radius;
+    let q = solid.rot.inverse() * (hub - solid.centre);
+    let nearest = q.clamp(-solid.half, solid.half);
+    let delta = q - nearest;
+    if delta.length_squared() >= radius * radius {
+        return None;
+    }
+    let steer = rover.wheels[at - 10].steer;
+    let axle = solid.rot.inverse() * (rover.rot * (Quat::from_rotation_y(-steer) * Vec3::X));
+    let tyre = crate::touch::Tread { radius, half: crate::rover::TYRE_HALF, axle };
+    let mut depth = f32::INFINITY;
+    let mut normal = Vec3::ZERO;
+    for axis in Vec3::AXES {
+        let d = tyre.reach(axis) + solid.half.dot(axis) - q.dot(axis).abs();
+        if d <= 0.0 {
+            return None;
+        }
+        if d < depth {
+            depth = d;
+            normal = axis * q.dot(axis).signum();
+        }
+    }
+    // On a shoulder the normal tilts towards the axle. The gradient
+    // of the tread ellipsoid weights each axis by its inverse squared radius.
+    let side = delta.dot(axle) * ((radius / tyre.half).powi(2) - 1.0);
+    if let Some(n) = (delta + axle * side).try_normalize() {
+        let d = tyre.reach(n) + solid.half.dot(n.abs()) - q.dot(n);
+        if d < depth {
+            depth = d;
+            normal = n;
+        }
+    }
+    (depth > 0.0).then(|| (solid.centre + solid.rot * nearest, solid.rot * normal, depth))
 }
 
 /// One contact: push `load` along `n`, and rub against the sliding.
@@ -548,10 +582,10 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
-            for (at, &(local, radius)) in points.iter().enumerate() {
+            let count = if rover.spec.rails { points.len() } else { 14 };
+            for (at, &point) in points[..count].iter().enumerate() {
                 let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
-                let p = rover.pos + rover.rot * local;
-                if let Some((n, depth)) = me.hit(p, radius, rover.pos) {
+                if let Some((p, n, depth)) = rover_contact(rover, at, point, &me) {
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
                     let f = press(k * 2.0 * give, c * give, 0.5, depth, n, rel, cap, None);

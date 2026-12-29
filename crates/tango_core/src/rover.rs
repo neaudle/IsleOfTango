@@ -30,7 +30,7 @@ const BODY_K: f32 = 30_000.0;
 const BODY_D: f32 = 260.0;
 const WATER_DENSITY: f32 = 1000.0;
 /// Half the width of a tyre, m.
-const TYRE_HALF: f32 = 0.05;
+pub(crate) const TYRE_HALF: f32 = 0.05;
 /// The steepest edge a wheel will be lifted over: how much of the way it
 /// pushes has to be up along the strut.
 const CLIMBABLE: f32 = 0.15;

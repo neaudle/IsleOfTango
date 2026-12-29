@@ -162,6 +162,31 @@ fn the_bumper_shoves_a_parcel_along_the_ground() {
 }
 
 #[test]
+fn a_close_pass_clears_the_battery_or_brushes_it_aside() {
+    // The straight tyre reaches 30 cm across and the battery is 16 cm wide.
+    for right in [0.39, 0.37] {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        let i = beside(&mut game, ItemKind::Battery, right, 4.0);
+        game.items[i].rot = Quat::IDENTITY;
+        run(&mut game, idle(), 1.0);
+        let start = game.items[i].pos;
+        let mut rise = 0.0f32;
+        for _ in 0..150 {
+            game.tick(&Controls { throttle: 1.0, ..idle() }, 1.0 / 60.0);
+            rise = rise.max(game.items[i].pos.y - start.y);
+        }
+        assert!(game.rover.pos.z < start.z - 1.0);
+        let moved = game.items[i].pos - start;
+        if right > 0.38 {
+            assert!(moved.length() < 0.002, "a centimetre to spare: {moved:?}");
+        } else {
+            assert!(moved.x > 0.005 && moved.x > moved.z.abs(), "grazed: {moved:?}");
+            assert!(rise < 0.03, "rose {rise} m");
+        }
+    }
+}
+
+#[test]
 fn the_arm_lifts_a_battery_from_beside_the_rover_onto_its_rack() {
     let mut game = bench(Surface::Asphalt, 0.0, 0.0);
     run(&mut game, idle(), 1.0);
