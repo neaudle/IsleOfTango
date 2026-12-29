@@ -35,6 +35,13 @@ limits both. The diff locks tie each pair. Do not assume a rover can climb what
 four driven wheels can: every made road must suit the standard one, with its
 drive at either end.
 
+[`belts.rs`](../crates/tango_core/src/belts.rs) is the rubber tracks. With them on
+(`RoverSpec::belted`) both wheels of a side turn as one, the front pair does not
+steer and `Rover::run_belts` turns the rover by driving the sides apart. Ask
+`RoverSpec::reduction` before working out a speed from the motor's. Anything that
+reads a wheel's steering, pressure or diff has to allow for them. No made road may need them.
+Check with `cargo test -p tango_core belts::` and `cargo run --example grades`.
+
 [`gearing.rs`](../crates/tango_core/src/gearing.rs) is what stands between the battery
 and the wheels: the fixed gear or one of two gearboxes, and the motor's own
 controller or one of two from the depot. `RoverSpec::gearbox` and `controller`

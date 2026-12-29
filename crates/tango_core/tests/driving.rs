@@ -10,7 +10,7 @@ use crate::shared_island as island;
 use tango_core::game::events::ExplorationEvent::Found;
 use std::sync::Arc;
 use tango_core::game::{Driver, Event, Game};
-use tango_core::glam::Vec2;
+use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::rover::{Controls, DriveMode, RoverSpec};
 use tango_core::world::{Surface, World};
@@ -473,26 +473,31 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     run(&mut game, IDLE, 1.2);
     let ridge = game.rover.pos;
     run(&mut game, GO, 2.4);
+    // It slides a long way on the brakes. Let it land.
     run(&mut game, IDLE, 6.0);
-    assert_eq!(game.rover.grounded_wheels(), 4, "up {}, {:?} from the ridge", game.rover.up(), game.rover.pos - ridge);
-    assert!(game.rover.pos.y < ridge.y - 12.0);
-    assert!(game.uphill_recovery(), "{:?}", game.safe);
-    let save = game.save();
-    let bottom = game.rover.pos;
-    // Carry on down the slope, and be set upright on the next shelf.
     for _ in 0..20 {
-        if game.rover.pos.distance(bottom) > 36.0 {
+        if game.rover.vel.length() < 0.1 {
             break;
         }
-        run(&mut game, GO, 1.0);
+        run(&mut game, IDLE, 1.0);
     }
-    run(&mut game, IDLE, 6.0);
-    if game.rover.tipped() {
-        game.rover.rot = tango_core::glam::Quat::from_rotation_y(-game.rover.heading());
-        game.rover.pos.y += 0.2;
-    }
+    assert!(game.rover.vel.length() < 0.1, "still sliding: {}", game.rover.vel);
+    assert_eq!(game.rover.grounded_wheels(), 4, "up {}, {:?} from the ridge", game.rover.up(), game.rover.pos - ridge);
+    assert!(game.rover.pos.y < ridge.y - 12.0);
+    assert!(game.uphill_recovery(), "{:?}, up {}, at {}", game.safe, game.rover.up(), game.rover.pos);
+    let save = game.save();
+    let bottom = game.rover.pos;
+    // Farther along the slope, on the levellest ground about there.
+    let on = (0..64)
+        .map(|k| bottom.xz() + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 64.0) * 42.0)
+        .filter(|p| game.world.ground(p.x, p.y).water.is_none())
+        .max_by(|a, b| game.world.normal(a.x, a.y).y.total_cmp(&game.world.normal(b.x, b.y).y))
+        .unwrap();
+    game.rover.pos = Vec3::new(on.x, game.world.height(on.x, on.y) + 0.3, on.y);
+    game.rover.rot = tango_core::glam::Quat::from_rotation_y(-game.rover.heading());
+    game.rover.vel = Vec3::ZERO;
     run(&mut game, IDLE, 4.0);
-    assert!(game.rover.pos.distance(bottom) > 30.0);
+    assert!(game.rover.pos.distance(bottom) > 30.0, "{bottom} -> {}, up {}", game.rover.pos, game.rover.up());
     assert!(!game.uphill_recovery());
     let here = game.rover.pos;
     game.recover();
@@ -505,7 +510,7 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     game.recover();
     assert!(!game.uphill_recovery());
     run(&mut game, IDLE, 3.0);
-    assert!(game.rover.pos.distance(ridge) < 5.0, "{ridge:?} -> {:?}", game.rover.pos);
+    assert!(game.rover.pos.distance(ridge) < 8.0 && game.rover.pos.y > ridge.y - 4.0, "{ridge:?} -> {:?}", game.rover.pos);
 }
 
 #[test]

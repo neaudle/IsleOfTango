@@ -120,7 +120,7 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
         Dial::Width => format!("{:>3.0} mm tread", 74.0 * spec.tyre_scale),
         Dial::Diameter => format!("{:>3.0} mm wheel", 2000.0 * spec.wheel_radius),
-        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", (0..spec.wheels.len()).map(|i| spec.pull(i)).sum::<f32>() / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
+        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", (0..spec.wheels.len()).map(|i| spec.pull(i)).sum::<f32>() / spec.wheel_radius, spec.free_speed / spec.reduction() * spec.wheel_radius * 3.6 * 0.91),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));

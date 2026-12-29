@@ -69,6 +69,11 @@ impl Game {
             // perfectly level pocket. Give the driver room to manoeuvre there.
             let last = self.safe.0;
             let drop = self.world.height(last.x, last.y) - ground.height;
+            // One wheel-touch halfway down a slide is not the landing yet.
+            let sliding = r.throttle.abs() < 0.03 && r.vel.length() > 1.0;
+            if self.landing.is_some() && sliding && drop > 0.45 * here.distance(last) {
+                self.landing = Some(here);
+            }
             let keep = match self.landing {
                 Some(bottom) => drop > 1.0 && here.distance(bottom) < 30.0,
                 None => drop > 3.0 && drop > 0.45 * here.distance(last),

@@ -60,7 +60,10 @@ fn main() {
     let motor = (ItemKind::HaulMotors, "kit-motors", Fitting::Motors);
     let axle = (ItemKind::Axle, "kit-axle", Fitting::Axle);
     let nose = End::Nose;
-    let builds: [(&str, Build); 6] = [
+    let tracks = (ItemKind::Tracks, "kit-tracks", Fitting::Tracks);
+    let builds: [(&str, Build); 8] = [
+        ("tracks", (nose, &[tracks])),
+        ("tracks + haul", (nose, &[tracks, motor])),
         ("front", (nose, &[])),
         ("back", (End::Tail, &[])),
         ("second drive", (nose, &[rear])),

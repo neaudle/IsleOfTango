@@ -13,6 +13,7 @@ use tango_core::world::World;
 mod anchor;
 mod axle;
 mod balance;
+mod belts;
 mod bench;
 mod blower;
 mod bot;

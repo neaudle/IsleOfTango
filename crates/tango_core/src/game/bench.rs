@@ -20,7 +20,7 @@ pub const FETCH: f32 = 7.0;
 pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in the depot workshop";
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 22] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Drone, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 23] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Drone, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
@@ -114,6 +114,13 @@ impl Game {
         }
         if matches!(fitting, Fitting::Front | Fitting::Back) && self.towing().is_some() {
             return Err("THE WAGON IS ON THE HOOK  let it go first");
+        }
+        // The belts go round both pairs of wheels.
+        if matches!(fitting, Fitting::Front | Fitting::Back) && self.kit.has(Fitting::Tracks) {
+            return Err("THE TRACKS ARE ROUND ITS WHEELS  take those off first");
+        }
+        if fitting == Fitting::Tracks && spot != Spot::Ground && !self.rover.spec.rolls() {
+            return Err("NO WHEELS TO PUT THEM ROUND  it wants both axles");
         }
         // These change what there is of the lid to stand a load on.
         let lid = match fitting {

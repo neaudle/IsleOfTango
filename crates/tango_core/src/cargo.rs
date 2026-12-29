@@ -84,9 +84,14 @@ impl ItemKind {
     }
 
     /// The part of it a claw closes on. The axle is taken by the boards
-    /// strapped between its wheels, whichever way round it lies.
+    /// strapped between its wheels, whichever way round it lies, and the
+    /// tracks by the straps drawn in round their middle.
     fn hold(self) -> Vec3 {
-        if self == ItemKind::Axle { Vec3::new(0.145, 0.05, 0.10) } else { self.facts().half }
+        match self {
+            ItemKind::Axle => Vec3::new(0.145, 0.05, 0.10),
+            ItemKind::Tracks => Vec3::new(0.05, 0.085, 0.06),
+            _ => self.facts().half,
+        }
     }
 
     /// The kind a save wrote down, if the island still has such things.

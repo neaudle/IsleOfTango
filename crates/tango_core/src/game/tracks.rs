@@ -16,6 +16,8 @@ use std::sync::Arc;
 const EVERY: f32 = 0.07;
 /// How far behind the middle of a wheel its mark is finished, m.
 const BEHIND: f32 = 0.09;
+/// Slower than this it is standing, m/s.
+const STANDS: f32 = 0.03;
 /// Further than this between two looks is not travel: it was carried, m.
 const CARRIED: f32 = 0.6;
 /// What a wheel of an empty cooler carries, N.
@@ -89,7 +91,8 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         // Soft tyres spread the weight: wider and shallower.
         let soft = 1.0 - (rover.tyres.pressure() / 90.0).clamp(0.0, 1.0);
         let half = rover.spec.tyre_half() * (1.0 + 0.45 * soft);
-        let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft) / rover.spec.tyre_scale;
+        let belt = if rover.spec.belted() { 0.5 } else { 1.0 };
+        let weight = (w.load / EMPTY).clamp(0.3, 2.5) * (1.0 - 0.6 * soft) / rover.spec.tyre_scale * belt;
         // A wheel that spins or slides digs, however little it gets anywhere.
         if w.slip > 0.4 {
             *digging += w.slip.min(5.0) * 0.16 * weight * STEP;
@@ -100,7 +103,11 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         }
         // The mark is what a wheel leaves behind it. It has to push through
         // the soft top itself; only what follows in its track is spared that.
+        // Standing still it leaves nothing, whichever way it last trembled.
         let way = rover.point_vel(rover.hub(i)).xz();
+        if way.length() < STANDS && (w.spin * rover.spec.wheel_radius).abs() < STANDS {
+            continue;
+        }
         let at = at - way.normalize_or_zero() * BEHIND;
         match *last {
             Some(from) if from.distance(at) < EVERY => {}

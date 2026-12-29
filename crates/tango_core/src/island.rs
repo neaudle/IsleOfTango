@@ -108,6 +108,9 @@ pub const PEN: Vec2 = Vec2::new(5395.8, 2391.6);
 pub const PEN_HALF: Vec2 = Vec2::new(6.0, 4.5);
 /// Where the greens were left for collection, outside the Lamp Rooms.
 pub const GREENS_AT: Vec2 = Vec2::new(6366.2, 1667.4);
+/// On the level verge of the Neck Track, below the last climb to Gannet Neck,
+/// where the old line's snow tractor gave out.
+pub const TRACKS_AT: Vec2 = Vec2::new(1074.0, 1987.3);
 
 /// A point on a slip: `back` metres inland of its seaward end and `side`
 /// metres to the south of its centreline.

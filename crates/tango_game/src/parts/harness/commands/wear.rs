@@ -47,6 +47,11 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(tango_core::kit::Fitting::Axle);
                 Ok(("The trailing axle is on: six wheels.".into(), 0.6))
             }
+            // The belts from Gannet Neck.
+            "tracks" => {
+                play.game.fit(tango_core::kit::Fitting::Tracks);
+                Ok(("The tracks are on.".into(), 0.6))
+            }
             // The second battery from the jetty.
             "pack" => {
                 play.game.fit(tango_core::kit::Fitting::Pack);
@@ -77,7 +82,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(tango_core::kit::Fitting::Locks);
                 Ok(("The diff locks are on.".into(), 0.3))
             }
-            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors, kit meters, kit rear, kit manual, kit auto, kit field, kit race or kit locks".into()),
+            _ => Err("kit bare, kit full, kit blower, kit axle, kit tracks,kit pack, kit motors, kit meters, kit rear, kit manual, kit auto, kit field, kit race or kit locks".into()),
         }),
         _ => None,
     }

@@ -12,7 +12,8 @@
 //! four once the second drive is on. The trailing axle brings a motor of its own. Each
 //! pair is turned through an open differential: both wheels get the same
 //! torque, so one that spins takes the pull off the other, unless the
-//! differentials are locked. Every wheel has a brake.
+//! differentials are locked. Every wheel has a brake. With the tracks on
+//! (`belts.rs`) each side runs as one.
 //!
 //! The build is data (`RoverSpec`), so a different chassis, a higher load or
 //! a terrible idea is a different spec, not different code.
@@ -96,6 +97,8 @@ pub struct RoverSpec {
     second: bool,
     /// The differentials can be locked (`kit.rs`).
     pub locks: bool,
+    /// A rubber belt goes round the wheels on each side (`belts.rs`).
+    pub belts: bool,
     pub gauge: bool,
     pub pump: bool,
     /// What stands between the battery and the wheels (`gearing.rs`).
@@ -196,6 +199,7 @@ impl RoverSpec {
             motor_on: true,
             second: false,
             locks: false,
+            belts: false,
             gauge: false,
             pump: false,
             gearbox: Gearbox::Fixed,
@@ -288,7 +292,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -300,6 +304,7 @@ impl RoverSpec {
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
         self.motors = kit.has(Fitting::Motors);
+        self.belts = kit.has(Fitting::Tracks);
         self.pump = kit.has(Fitting::Pump);
         self.gauge = kit.has(Fitting::Gauge);
         self.locks = kit.has(Fitting::Locks);
@@ -357,6 +362,7 @@ impl RoverSpec {
             (ItemKind::TyrePump, stock.pump, self.pump),
             (ItemKind::AirGauge, stock.gauge, self.gauge),
             (ItemKind::DiffLocks, stock.locks, self.locks),
+            (ItemKind::Tracks, stock.belts, self.belts),
             (ItemKind::ManualBox, false, self.gearbox == Gearbox::Manual),
             (ItemKind::AutoBox, false, self.gearbox == Gearbox::Auto),
             (ItemKind::FieldControl, false, self.controller == Controller::Field),
@@ -367,7 +373,7 @@ impl RoverSpec {
             let before = fitting.room(&stock).0;
             // What it runs on is weighed where a standard rover has it, so
             // the ride height and wheelbase are left out of the balance.
-            let after = fitting.room(if crate::kit::BASICS.contains(&fitting) { &plain } else { self }).0;
+            let after = fitting.room(if fitting == Fitting::Tracks || crate::kit::BASICS.contains(&fitting) { &plain } else { self }).0;
             let from = if was { kg } else { 0.0 };
             let to = if now { kg } else { 0.0 };
             mass += to - from;
@@ -449,7 +455,7 @@ impl RoverSpec {
         if wheel >= 4 {
             return self.stall_torque;
         }
-        self.motor() * if self.second { 1.0 } else { Self::ONE_PAIR }
+        self.motor() * self.reduction() * if self.second { 1.0 } else { Self::ONE_PAIR }
     }
 
     /// What the main motor has for each wheel with all four at work, N m.
@@ -611,7 +617,8 @@ impl Tyres {
 
     // A wider footprint floats on loose soil. On hard ground the extra
     // sidewall flex just costs energy. Water drag is independent of flotation.
-    fn contact(self, width: f32, surface: Surface, wet: f32, worn: f32) -> (f32, f32, f32) {
+    // A belt has the same footprint whatever is in the tyres under it.
+    fn contact(self, width: f32, belted: bool, surface: Surface, wet: f32, worn: f32) -> (f32, f32, f32) {
         let low = (Self::ROAD - self.kpa) / (Self::ROAD - Self::SOFT);
         // Width spreads the load even at road pressure. Once aired down
         // there is less sink left to recover with a broader tread.
@@ -621,10 +628,11 @@ impl Tyres {
             Surface::Grass | Surface::Dirt | Surface::Gravel => footprint * 0.45,
             _ => 0.0,
         };
+        let ((loose, ribs), low, width) = if belted { (crate::belts::footprint(surface), 0.0, 1.0) } else { ((loose, 1.0), low, width) };
         let (slick, heavy) = surface.wet();
         let (firmer, heavier) = surface.worn(worn, wet);
         let lift = surface.sink() * 0.55 * loose;
-        let grip = firmer * surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
+        let grip = ribs * firmer * surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
         let rolling = heavier * surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low + 0.016 * (width - 1.0);
         (lift, grip, rolling)
     }
@@ -755,6 +763,8 @@ pub struct Rover {
     /// Where the gearbox stands, if there is one.
     pub gears: Gears,
     braking: bool,
+    /// On belts, the driver is backing up (`belts.rs`).
+    pub(crate) astern: bool,
     pub tyres: Tyres,
     pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
@@ -927,6 +937,7 @@ impl Rover {
             ang: Vec3::ZERO,
             wheels: vec![Wheel::default(); spec.wheels.len()],
             braking: false,
+            astern: false,
             throttle: 0.0,
             steer: 0.0,
             energy_error_wh: 0.0,
@@ -1264,10 +1275,13 @@ impl Rover {
             (1.0 - 0.4 * wetness) * power::vigour(self.volts)
         };
         // Crawl holds a wheel speed well inside what any voltage can do.
-        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) * manner.revs };
+        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) * manner.revs } / spec.reduction();
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
-        let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
+        // Belts can turn it where it stands.
+        let belted = spec.belted();
+        let pivoting = belted && input.steer.abs() > 0.05 && !input.handbrake && power > 0.0;
+        let parked = slow && !pivoting && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
 
         let gravity = Vec3::NEG_Y * (spec.mass * GRAVITY);
         let mut force = gravity + self.push;
@@ -1324,13 +1338,13 @@ impl Rover {
         let through = if self.gears.changing() { 0.0 } else { ratio * spec.gearbox.keeps() };
         for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
-            w.steer = w.bent + if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
+            w.steer = w.bent + if !ws.steers || (belted && i < 4) { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
             let top = self.pos + self.rot * ws.attach;
             // Find where the strut's line meets firm ground.
             let mut gap = |t: f32| {
                 let p = top - up * t;
                 let (firm, surface, worn) = world.footing(p.x, p.z);
-                let (lift, _, _) = self.tyres.contact(spec.tyre_scale, surface, air.wet, worn);
+                let (lift, _, _) = self.tyres.contact(spec.tyre_scale, belted && i < 4, surface, air.wet, worn);
                 (p.y - firm - lift, p)
             };
             let (g0, _) = gap(0.0);
@@ -1430,7 +1444,7 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let (_, grip, rolling) = self.tyres.contact(spec.tyre_scale, surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
+                let (_, grip, rolling) = self.tyres.contact(spec.tyre_scale, belted && i < 4, surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
                 let (firm, heavy) = if on.is_some() { (1.0, 1.0) } else { ground.footing() };
                 let (grip, rolling) = (grip * firm, rolling * heavy);
                 let limit = grip * load;
@@ -1479,7 +1493,7 @@ impl Rover {
             // Brakes make theirs out at the wheels.
             if ws.driven && !braked && (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
                 let share = if i < 4 && !spec.all_driven() { 0.5 } else { 1.0 };
-                let current = drive / spec.stall_torque / if i < 4 { ratio * spec.gearbox.keeps() } else { 1.0 };
+                let current = drive / spec.stall_torque / if i < 4 { ratio * spec.gearbox.keeps() * spec.reduction() } else { 1.0 };
                 losses += 42.0 * share * current.powi(2) * manner.losses;
             }
             let shaft_w = if ws.driven { drive * w.spin } else { 0.0 };
@@ -1518,7 +1532,8 @@ impl Rover {
                 pair[1].spin += step;
             }
         }
-        if spec.locks && live && self.battery_wh > 0.0 && self.lock_switch.unwrap_or(self.drive.mode == DriveMode::Crawl) {
+        // The gear between the belts does what the locks would.
+        if spec.locks && !belted && live && self.battery_wh > 0.0 && self.lock_switch.unwrap_or(self.drive.mode == DriveMode::Crawl) {
             for (pair, ws) in self.wheels.chunks_exact_mut(2).zip(spec.wheels.chunks_exact(2)) {
                 if ws[0].driven && (pair[0].spin - pair[1].spin).abs() < BITES {
                     let both = (pair[0].spin + pair[1].spin) * 0.5;
@@ -1526,6 +1541,46 @@ impl Rover {
                         wheel.spin = both;
                         wheel.locked = true;
                     }
+                }
+            }
+        }
+
+        if belted {
+            let hold = pivoting && slow && self.throttle.abs() < 0.03;
+            power_w += self.run_belts(power, hold, dt);
+            // What comes up between the wheels meets the belt.
+            for (side, along) in [0, 1].into_iter().flat_map(|s| crate::belts::ROLLERS.map(|a| (s, a))) {
+                let p = self.pos + self.rot * self.roller(side, along);
+                let ground = world.ground(p.x, p.z);
+                let (lift, grip, _) = self.tyres.contact(1.0, true, ground.surface, air.wet, ground.worn);
+                let (mut depth, mut n) = (ground.hard + lift - p.y, world.normal(p.x, p.z));
+                for ob in &near {
+                    let (gap, way) = outside(ob, p);
+                    if -gap > depth.max(0.0) && way.dot(up) > CLIMBABLE {
+                        (depth, n) = (-gap, way);
+                    }
+                }
+                if depth <= 0.0 {
+                    continue;
+                }
+                let r = p - self.pos;
+                let v = self.vel + self.ang.cross(r);
+                let load = (crate::belts::ROLLER_K * depth - crate::belts::ROLLER_D * v.dot(n)).clamp(0.0, spec.mass * GRAVITY * 4.0);
+                let ahead = (fwd - n * fwd.dot(n)).normalize_or_zero();
+                let slide = v - n * v.dot(n) - ahead * (self.wheels[side].spin * spec.wheel_radius);
+                let rub = -slide * crate::belts::rub(parked).min(grip * load / slide.length().max(1e-4));
+                let push = n * load + rub;
+                force += push;
+                torque += r.cross(push);
+                // Its two wheels stand on whatever the belt does.
+                for w in [side, side + 2] {
+                    self.wheels[w].load += load * 0.5;
+                    self.wheels[w].grounded = true;
+                }
+                if !parked {
+                    let back = rub.dot(ahead) * spec.wheel_radius * 0.5 / spec.wheel_inertia * dt;
+                    self.wheels[side].spin -= back;
+                    self.wheels[side + 2].spin -= back;
                 }
             }
         }

@@ -133,7 +133,8 @@ fn sync(
         let Some(w) = rover.wheels.get(wheel.index) else { continue };
         // Mesh and lugs share the original wheel's local coordinates.
         // Convert the contact deflection back to those units before scaling.
-        let radial = spec.wheel_radius / wheel.radius;
+        let let_down = if spec.belted() && wheel.index < 4 { crate::belt_view::LET_DOWN } else { 1.0 };
+        let radial = spec.wheel_radius / wheel.radius * let_down;
         let step = ((sag(rover, wheel.index) * 1000.0 / radial).round() as usize).min(STEPS);
         let sag = step as f32 * 0.001;
         if mesh.0 != wheel.shapes[step] {

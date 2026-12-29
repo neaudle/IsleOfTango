@@ -784,6 +784,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             }
                             card.about.push(format!("Off the mainland freighter. {}", crate::kit::Fitting::does_with(kind).unwrap_or_default()));
                             card.about.push("The spanners on a charging post put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
+                        } else if fitting == crate::kit::Fitting::Tracks {
+                            card.about.push(format!("Off the snow tractor that looked after the old telephone line over Gannet Neck. The tractor went for scrap. Nobody could think what to do with its shoes. {}", fitting.does()));
+                            card.about.push(format!("They are {:.1} kg with the gear that steers them. The nearest spanners are on the charging post at the Long Sound.", it.mass));
                         } else if fitting == crate::kit::Fitting::Locks {
                             card.about.push(format!("Off the field buggy Ramsfold ran until the sheep could outpace it. Nobody there minds who has them. {}", fitting.does()));
                             card.about.push(BOLTS_ON.into());

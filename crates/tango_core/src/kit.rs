@@ -311,6 +311,8 @@ pub enum Fitting {
     /// Between the motor and its shafts, and what feeds the motor (`gearing.rs`).
     Gearbox,
     Controller,
+    /// A belt round the wheels on each side (`belts.rs`).
+    Tracks,
     /// Rides on a perch behind the tail (`drone.rs`).
     Drone,
 }
@@ -368,6 +370,7 @@ impl Fitting {
             ItemKind::MainPack => Some(Fitting::Battery),
             ItemKind::ManualBox | ItemKind::AutoBox => Some(Fitting::Gearbox),
             ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
+            ItemKind::Tracks => Some(Fitting::Tracks),
             ItemKind::Drone => Some(Fitting::Drone),
             _ => None,
         }
@@ -396,6 +399,7 @@ impl Fitting {
             Fitting::Battery => "battery",
             Fitting::Gearbox => "gearbox",
             Fitting::Controller => "motor controller",
+            Fitting::Tracks => "tracks",
             Fitting::Drone => "helper drone",
         }
     }
@@ -433,6 +437,7 @@ impl Fitting {
             Fitting::Battery => "Runs the motor, the lamps and everything else.",
             Fitting::Gearbox => "Three gears in place of the fixed one: low to climb, high for the road.",
             Fitting::Controller => "Feeds the motor in place of the small controller in the drive's own case.",
+            Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
@@ -461,6 +466,7 @@ impl Fitting {
             Fitting::Battery => "The battery's niche is empty.",
             Fitting::Gearbox => "One fixed gear, for everything.",
             Fitting::Controller => "The small controller in the drive's own case.",
+            Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading on the panel.",
@@ -527,6 +533,10 @@ impl Fitting {
             Fitting::Drone => (Vec3::new(o.x, o.y + h.y + 0.02, o.z + spec.end(End::Tail) + 0.125), ItemKind::Drone.build().0),
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
+            Fitting::Tracks => {
+                let (a, b, r) = (spec.wheels[1].attach, spec.wheels[3].attach, spec.wheel_radius);
+                (Vec3::new(o.x, a.y - spec.strut + spec.travel * 0.4, (a.z + b.z) * 0.5), Vec3::new(a.x + spec.tyre_half(), r, (b.z - a.z) * 0.5 + r))
+            }
             // Between whichever wheels it turns.
             Fitting::Drive => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.11, 0.05, 0.075)),
             Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(h.x, 0.035, 0.05)),
@@ -823,7 +833,8 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-battery" => Some(Fitting::Battery),
         "kit-manual" | "kit-auto" => Some(Fitting::Gearbox),
         "kit-field" | "kit-race" => Some(Fitting::Controller),
-        "kit-drone" => Some(Fitting::Drone),
+        "kit-tracks" => Some(Fitting::Tracks),
+        "kit-drone" =>Some(Fitting::Drone),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

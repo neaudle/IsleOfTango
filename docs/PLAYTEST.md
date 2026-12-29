@@ -183,7 +183,7 @@ testing whether a player can actually reach or perform it.
 - Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
   for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors` and `kit meters`
-  for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
+  for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
   manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
   bought and what is for sale. To see a job paid, bring one with `run`.
@@ -193,7 +193,7 @@ testing whether a player can actually reach or perform it.
   In the workshop `setup frame LONG WIDE` cuts the frame to that many notches from stock (-1 to 5,
   paid from the stores book: try `credit 60` first) and `setup mark LONG WIDE` only marks it out.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
-  `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `axle`, `crane`, `rack`,
+  `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
   `winch`, `blower`, `pack`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower and pack instead take `nose`, `tail` or

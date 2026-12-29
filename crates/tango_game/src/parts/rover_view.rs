@@ -388,6 +388,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     crate::things::motor_can(&mut commands, &mut meshes, &mut materials, motor);
     let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
     crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
+    crate::belt_view::install(&mut commands, &mut meshes, root, &tyre_paint, &gear.frame, &gear.steel);
 
     // Wheels: cream hubs, on the carriers the wishbones hold.
     // Model at stock size even when starting from a modified save.
