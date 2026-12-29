@@ -89,7 +89,7 @@ pub struct Reading {
 }
 
 /// How far round the draw dial this much is, W.
-fn on_dial(watts: f32) -> f32 {
+pub(super) fn on_dial(watts: f32) -> f32 {
     (watts.max(0.0) / FULL_DRAW).sqrt().min(1.0)
 }
 
@@ -117,8 +117,38 @@ impl Reading {
     }
 }
 
+/// Eight seconds of load at four samples per second. Integrate across
+/// frame boundaries so short bursts cost the same at any frame rate.
+#[derive(Default)]
+pub(super) struct Scope {
+    pub samples: std::collections::VecDeque<(f32, f32)>,
+    elapsed: f32,
+    joules: f32,
+}
+
+impl Scope {
+    fn record(&mut self, watts: f32, budget: f32, mut dt: f32) {
+        const PERIOD: f32 = 0.25;
+        while dt > 0.0 {
+            let part = dt.min(PERIOD - self.elapsed);
+            self.joules += watts * part;
+            self.elapsed += part;
+            dt -= part;
+            if self.elapsed >= PERIOD {
+                if self.samples.len() == 32 {
+                    self.samples.pop_front();
+                }
+                self.samples.push_back((self.joules / PERIOD, budget));
+                self.elapsed = 0.0;
+                self.joules = 0.0;
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Switches {
+    pub(super) scope: Scope,
     primed: bool,
     last: Option<Reading>,
     knob: Lever,
@@ -170,6 +200,7 @@ impl Switches {
             self.kick = 1.0;
             self.awake = LINGER;
         }
+        self.scope.record(game.rover.power_w, now.budget, dt);
         self.last = Some(now);
         self.time += dt;
         self.knob.step(now.knob, dt);
@@ -281,6 +312,18 @@ mod tests {
             game.tick(&Controls::default(), 1.0 / 60.0);
             s.step(game, 1.0 / 60.0);
         }
+    }
+
+    #[test]
+    fn scope_preserves_short_loads_across_samples_and_rolls_off_old_data() {
+        let mut scope = Scope::default();
+        scope.record(0.0, 0.5, 0.125);
+        scope.record(800.0, 0.5, 0.25);
+        scope.record(100.0, 1.0, 0.125);
+        assert_eq!(scope.samples, [(400.0, 0.5), (450.0, 1.0)]);
+        scope.record(0.0, 1.0, 7.75);
+        assert_eq!(scope.samples.len(), 32);
+        assert_eq!(scope.samples[0], (450.0, 1.0));
     }
 
     #[test]

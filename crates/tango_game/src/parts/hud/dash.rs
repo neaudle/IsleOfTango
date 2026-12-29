@@ -13,6 +13,7 @@ pub enum Dash {
     Trail,
     Quiet,
     Remote,
+    Power,
 }
 
 impl Dash {
@@ -21,7 +22,8 @@ impl Dash {
             Self::Drive => Self::Trail,
             Self::Trail => Self::Quiet,
             Self::Quiet => Self::Remote,
-            Self::Remote => Self::Drive,
+            Self::Remote => Self::Power,
+            Self::Power => Self::Drive,
         };
     }
 }

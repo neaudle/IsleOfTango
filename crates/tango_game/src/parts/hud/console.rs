@@ -350,7 +350,33 @@ fn charge(b: &Board, play: &Play) {
     b.glass(c, r);
 }
 
-/// The tube: the wheels on the ground, or on Trail the way the rover lies.
+/// Same scale as the draw needle. The dotted ceiling tracks the pack
+/// fitted at the time of each sample, even after a swap at the post.
+fn power_scope(b: &Board, play: &Play) {
+    let samples = &play.switches.scope.samples;
+    let y = |share: f32| 91.0 - share * 29.0;
+    for k in 0..=8 {
+        let x = 268.0 + k as f32 * 8.0;
+        b.line((x, 62.0), (x, 92.0), 1.0, DARK);
+    }
+    b.line((268.0, 92.0), (332.0, 92.0), 1.0, DARK);
+    for (i, &(watts, budget)) in samples.iter().rev().enumerate() {
+        let x = 331.0 - i as f32 * 2.0;
+        let load = super::switches::on_dial(watts);
+        let ink = if load > budget { AMBER } else { GREEN };
+        b.line((x, 91.0), (x, y(load)), 1.8, ink);
+        if budget < 1.0 && i % 2 == 0 {
+            b.dot((x, y(budget)), 1.1, AMBER);
+        }
+    }
+    let rover = &play.game.rover;
+    let watts = samples.back().map_or(rover.power_w, |s| s.0);
+    b.word((300.0, 52.0), Align2::CENTER_CENTER, &format!("{watts:.0} W"), 14.0, GREEN);
+    let ink = if rover.volts < tango_core::power::WEAK { AMBER } else { GREEN };
+    b.word((300.0, 100.0), Align2::CENTER_CENTER, &format!("{:.1} V", rover.volts), 12.0, ink);
+}
+
+/// The tube shows traction, attitude or electrical load.
 fn tube(b: &Board, play: &Play) {
     let rover = &play.game.rover;
     let screen = b.rect(262.5, 42.5, 337.5, 109.5);
@@ -358,6 +384,8 @@ fn tube(b: &Board, play: &Play) {
     let lens = Board { p: &b.p.with_clip_rect(screen.shrink(1.0)), ..*b };
     if play.dash == Dash::Trail {
         dash::trail(&lens, rover.rot, rover.heading());
+    } else if play.dash == Dash::Power {
+        power_scope(&lens, play);
     } else {
         play.traction.draw(&lens, (300.0, 70.0), rover);
         let sky = play.game.sky;
