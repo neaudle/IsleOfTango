@@ -15,6 +15,7 @@ use tango_core::glam::Vec2;
 use tango_core::island;
 use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
+use tango_core::frame::Frame;
 use tango_core::setup::{Dial, Setup};
 use tango_core::world::{Surface, World};
 
@@ -38,7 +39,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0 };
+const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0, frame: Frame::STOCK };
 
 #[test]
 fn the_spanners_only_come_out_at_a_post_and_the_rover_rises_on_its_struts() {
@@ -203,7 +204,7 @@ fn soft_springs_sit_lower_and_every_setting_still_parks_level() {
     for ride in [-2, 2] {
         for springs in [-2, 2] {
             for wheelbase in [-2, 2] {
-                sag(Setup { ride, springs, wheelbase, gearing: 0, width: 0, diameter: 0 });
+                sag(Setup { ride, springs, wheelbase, ..STOCK });
             }
         }
     }

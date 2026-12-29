@@ -8,7 +8,8 @@
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
-use crate::kit::{BASICS, CRANE_HOME, Fitting, Layout, MOVABLE, Mount, RUNNING, Spot};
+use crate::frame::Frame;
+use crate::kit::{BASICS, Fitting, Layout, MOVABLE, Mount, RUNNING, Spot};
 use crate::people::heading_to;
 use glam::{Vec2, Vec3};
 
@@ -35,7 +36,7 @@ impl Game {
     pub fn strip_kit(&mut self) {
         // The crane stays on, to fetch and carry with.
         self.kit.fitted = RUNNING.map(String::from).into();
-        self.kit.layout = Layout::default();
+        self.kit.layout = Layout::default().carried(Frame::STOCK, self.setup.frame);
         self.arm.stand(&self.rover, self.kit.layout.crane);
         self.arm.stow();
         for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some_and(|f| f != Fitting::Crane && !BASICS.contains(&f))) {
@@ -61,7 +62,7 @@ impl Game {
     pub(super) fn seat(&mut self, i: usize) {
         let Some(fitting) = Fitting::of(self.items[i].kind) else { return };
         if fitting == Fitting::Crane {
-            self.kit.layout.crane.get_or_insert(CRANE_HOME);
+            self.kit.layout.crane.get_or_insert(self.rover.spec.crane_home());
             self.shuffle();
             self.events.push(Event::Kit(KitEvent::Fitted(i)));
             return;

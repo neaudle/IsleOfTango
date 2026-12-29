@@ -10,11 +10,12 @@ use crate::shared_island as island;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::frame::Frame;
 use tango_core::setup::Setup;
 use tango_core::weather::{Sky, Weather};
 use tango_core::world::{BURN_LOW, BURN_RISE, Surface, World};
 
-const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0 };
+const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0, frame: Frame::STOCK };
 const TALL: Setup = Setup { ride: 2, ..STOCK };
 const DOWNPOUR: Sky = Sky { cover: 1.0, rain: 1.0, fog: 0.2, wet: 1.0, ..Sky::FAIR };
 

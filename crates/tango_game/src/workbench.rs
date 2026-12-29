@@ -8,12 +8,15 @@
 //! holes, a quarter turn at a time, until it is bolted down. Out past either
 //! end the winch goes to the bumper there. The keys do all of the same from
 //! the list beside it.
+//! Where there is a welder the frame itself can be cut to another size: chosen
+//! first, drawn round the rover, and paid for when it is done.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
 mod wiring;
 
 use crate::{CamMode, Play};
 use bevy::prelude::*;
+use tango_core::frame::{Cut, Frame, STOCK};
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
 use tango_core::panel::Lead;
 use tango_core::rover::RoverSpec;
@@ -48,6 +51,10 @@ pub struct Hand {
     pub over: Mount,
     /// It is held away from the rover: put down, it lies on the ground.
     pub off: bool,
+    /// The size of frame that has been marked out and not yet cut.
+    pub marked: Option<Frame>,
+    /// How many times the length of a standard rover this one is.
+    size: f32,
     /// The lead chosen in the wiring diagram, and the one whose wire is in hand.
     pub lead: Lead,
     pub wire: Option<Lead>,
@@ -91,7 +98,14 @@ impl Hand {
             Angle::Wheels => (-std::f32::consts::FRAC_PI_2, 0.12, 1.22),
         };
         self.camera.orbit = Vec2::new(yaw, pitch);
-        self.camera.distance = distance;
+        self.camera.distance = distance * self.size.max(1.0);
+    }
+
+    /// Stand back far enough for a rover this size.
+    fn stand_back(&mut self, spec: &RoverSpec) {
+        let was = self.size.max(1.0);
+        self.size = (spec.hull().1.z / STOCK.z).max(spec.body_half.x / STOCK.x);
+        self.camera.distance *= self.size.max(1.0) / was;
     }
 
     pub fn adjust(&mut self, orbiting: bool, motion: Vec2, scroll: f32) {
@@ -162,19 +176,63 @@ impl Play {
         if self.game.rover.spec.rolls() { &Dial::ALL } else { &[] }
     }
 
-    /// The settings, then the parts within reach.
+    /// The ways the frame can be cut here: none without a welder.
+    pub fn bench_cuts(&self) -> &'static [Cut] {
+        if self.game.at_welder() { &Cut::ALL } else { &[] }
+    }
+
+    /// Which row of the list the parts start on.
+    pub fn bench_first(&self) -> usize {
+        self.bench_dials().len() + self.bench_cuts().len()
+    }
+
+    /// The settings and the frame, then the parts within reach.
     pub fn bench_rows(&self) -> usize {
-        self.bench_dials().len() + self.game.bench_parts().len()
+        self.bench_first() + self.game.bench_parts().len()
+    }
+
+    /// Which way of cutting the frame the list is on.
+    pub fn bench_cut(&self) -> Option<Cut> {
+        self.bench_cuts().get(self.bench?.checked_sub(self.bench_dials().len())?).copied()
+    }
+
+    /// The frame as it is marked out, or as it stands.
+    pub fn bench_frame(&self) -> Frame {
+        self.hand.marked.unwrap_or(self.game.setup.frame)
+    }
+
+    /// Mark the frame out some notches longer or wider. Nothing is cut yet.
+    fn bench_mark(&mut self, cut: Cut, by: i8) -> bool {
+        let was = self.bench_frame();
+        let now = was.by(cut, by);
+        self.hand.marked = Some(now).filter(|f| *f != self.game.setup.frame);
+        now != was
+    }
+
+    /// Cut the frame as it is marked out, or say why not.
+    pub fn bench_weld(&mut self) -> bool {
+        let Some(to) = self.hand.marked else { return false };
+        match self.game.weld(to) {
+            Ok(()) => {
+                self.hand.marked = None;
+                self.hand.stand_back(&self.game.rover.spec);
+                true
+            }
+            Err(why) => {
+                self.say(why);
+                false
+            }
+        }
     }
 
     /// Which row of the list a part is on.
     fn bench_row(&self, item: usize) -> Option<usize> {
-        self.game.bench_parts().iter().position(|i| *i == item).map(|k| self.bench_dials().len() + k)
+        self.game.bench_parts().iter().position(|i| *i == item).map(|k| self.bench_first() + k)
     }
 
     /// The part the list is on, if it is on one.
     pub fn bench_part(&self) -> Option<usize> {
-        self.game.bench_parts().get(self.bench?.checked_sub(self.bench_dials().len())?).copied()
+        self.game.bench_parts().get(self.bench?.checked_sub(self.bench_first())?).copied()
     }
 
     /// Whether the list is on the part with this tag.
@@ -194,6 +252,9 @@ impl Play {
         if let Some(row) = self.bench {
             self.bench = Some((row as i32 + by).rem_euclid(self.bench_rows() as i32) as usize);
             (self.hand.pointing, self.hand.part) = (false, None);
+            if self.bench_cut().is_none() {
+                self.hand.marked = None;
+            }
         }
     }
 
@@ -209,6 +270,7 @@ impl Play {
             self.held = Default::default();
             self.hand = Hand { from_mount: self.cam == CamMode::Mount, ..default() };
             self.hand.frame();
+            self.hand.stand_back(&self.game.rover.spec);
             self.cam = CamMode::Chase;
             self.bench = Some(0);
         } else {
@@ -232,6 +294,9 @@ impl Play {
         let Some(row) = self.bench else { return false };
         if let Some(dial) = self.bench_dials().get(row) {
             return self.game.turn_dial(*dial, by);
+        }
+        if let Some(cut) = self.bench_cut() {
+            return self.bench_mark(cut, by);
         }
         let Some(i) = self.bench_part() else { return false };
         self.hand.part = None;
@@ -270,6 +335,10 @@ impl Play {
         if self.bench_held().is_some() {
             return self.bench_down();
         }
+        if self.bench_cut().is_some() {
+            self.bench_weld();
+            return;
+        }
         let Some(i) = self.bench_part() else { return };
         self.bench_take(i);
         if self.bench_held().is_none() {
@@ -281,6 +350,7 @@ impl Play {
 
     /// Pick a part up. Nothing comes off the rover until it is put down.
     pub fn bench_take(&mut self, i: usize) {
+        self.hand.marked = None;
         self.hand.part = Some(i);
         if let Some((_, f)) = self.bench_held() {
             self.hand.over = self.last_mount(f);
@@ -407,6 +477,21 @@ impl Play {
         }
     }
 
+    /// The rover as it would be with the frame that is marked out, as boxes:
+    /// the hull, then each tyre.
+    pub fn bench_ghost(&self) -> Vec<Mark> {
+        let Some(frame) = self.hand.marked else { return Vec::new() };
+        let game = &self.game;
+        let (at, rot) = game.shown_rover();
+        let mut spec = tango_core::setup::Setup { frame, ..game.setup }.spec();
+        spec.axle = game.rover.spec.axle;
+        let (o, h) = spec.hull();
+        let boxed = |centre: Vec3, half: Vec3| Mark { item: 0, spot: Spot::On, centre: at + rot * centre, rot, half };
+        let tyre = Vec3::new(spec.tyre_half(), spec.wheel_radius, spec.wheel_radius);
+        let drop = Vec3::Y * (spec.strut - spec.travel * 0.4);
+        std::iter::once(boxed(o, h)).chain(spec.wheels.iter().map(|w| boxed(w.attach - drop, tyre))).collect()
+    }
+
     /// What there is to point at: every part where it is, or with one in
     /// hand, everywhere on the rover that one goes. One that goes anywhere
     /// on the lid is shown where it is held.
@@ -499,6 +584,8 @@ pub fn opening(play: &mut Play) {
     play.game.begin_in_workshop();
     settle(&mut play.game);
     play.toggle_bench();
+    // The first thing to do is bolt something on.
+    play.bench = Some(play.bench_first());
     // Back far enough to have the parts on the floor in view.
     play.hand.camera.orbit = Vec2::new(-0.5, 0.8);
     play.hand.camera.distance = 2.3;
@@ -750,6 +837,38 @@ mod tests {
         }
         let wheels = &play.game.rover.wheels;
         assert!(wheels[0].steer < -0.3 && wheels[2].steer == 0.0 && wheels[4].steer > 0.2);
+    }
+
+    #[test]
+    fn the_frame_is_marked_out_first_and_cut_when_it_is_paid_for() {
+        let mut play = bench();
+        assert!(play.bench_cuts().is_empty(), "a post in the yard has no welder");
+        play.toggle_bench();
+        let hall = play.game.world.plots.halls[0];
+        play.game.place_rover(hall.centre, hall.yaw);
+        settle(&mut play.game);
+        play.toggle_bench();
+        while play.bench_cut() != Some(Cut::Length) {
+            play.bench_step(1);
+        }
+        let distance = play.hand.camera.distance;
+        assert!(play.bench_turn(1) && play.bench_turn(1));
+        play.bench_step(1);
+        assert!(play.bench_turn(1));
+        let want = Frame { long: 2, wide: 1 };
+        assert_eq!((play.hand.marked, play.game.setup.frame), (Some(want), Frame::STOCK));
+        assert_eq!(play.bench_ghost().len(), 5);
+        // Nothing in the book: it stays marked out and nothing is cut.
+        play.bench_cycle();
+        assert_eq!((play.hand.marked, play.game.setup.frame), (Some(want), Frame::STOCK));
+        play.game.stores.credit = 40;
+        play.bench_cycle();
+        assert_eq!((play.hand.marked, play.game.setup.frame), (None, want));
+        assert!(play.game.stores.credit < 40 && play.hand.camera.distance > distance);
+        // Marked back, and left for the parts: it is rubbed out again.
+        assert!(play.bench_turn(-1) && play.hand.marked.is_some());
+        play.bench_step(1);
+        assert!(play.bench_part().is_some() && play.hand.marked.is_none());
     }
 
     #[test]

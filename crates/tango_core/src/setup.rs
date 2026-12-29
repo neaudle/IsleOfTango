@@ -9,6 +9,7 @@
 //! taller, and a short-geared one climbs and tops out early because of its
 //! gears.
 
+use crate::frame::Frame;
 use crate::rover::RoverSpec;
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +68,9 @@ pub struct Setup {
     pub width: i8,
     #[serde(default)]
     pub diameter: i8,
+    /// How the frame is cut. No spanner changes that (`game/weld.rs`).
+    #[serde(default)]
+    pub frame: Frame,
 }
 
 impl Setup {
@@ -100,12 +104,12 @@ impl Setup {
     /// Kept inside the holes there are, for a save somebody has edited.
     pub fn fitted(self) -> Setup {
         let c = |v: i8| v.clamp(-REACH, REACH);
-        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width), diameter: c(self.diameter) }
+        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width), diameter: c(self.diameter), frame: self.frame.sound() }
     }
 
-    /// The stock cooler with these settings on it.
+    /// The cooler with its frame cut this way and these settings on it.
     pub fn spec(self) -> RoverSpec {
-        let mut s = RoverSpec::cooler();
+        let mut s = RoverSpec::framed(self.frame);
         // Three centimetres of strut a hole, and the travel that goes with it.
         s.strut += 0.03 * self.ride as f32;
         s.travel += 0.01 * self.ride as f32;
@@ -127,6 +131,10 @@ impl Setup {
         };
         // Each set adds 25 mm across the tread circle.
         s.wheel_radius += 0.0125 * self.diameter as f32;
+        // On a short frame the axles stop before their tyres meet.
+        for w in &mut s.wheels {
+            w.attach.z = w.attach.z.signum() * w.attach.z.abs().max(s.wheel_radius + 0.01);
+        }
         s.fit_tyres(scale);
         // A hub reduction trades one for the other and makes nothing.
         let ratio = 1.18f32.powi(-self.gearing as i32);
@@ -155,7 +163,7 @@ impl Setup {
 
     /// Everything that is not stock, as a neighbour would put it.
     pub fn line(self) -> String {
-        let parts: Vec<String> = Dial::ALL
+        let dials = Dial::ALL
             .into_iter()
             .filter(|&d| self.get(d) != 0)
             .map(|d| match d {
@@ -165,8 +173,8 @@ impl Setup {
                 Dial::Gearing => self.word(d),
                 Dial::Width => format!("{} tyres", self.word(d)),
                 Dial::Diameter => format!("{} wheels", self.word(d)),
-            })
-            .collect();
+            });
+        let parts: Vec<String> = self.frame.line().into_iter().chain(dials).collect();
         if parts.is_empty() { "as it left the depot".into() } else { parts.join(", ") }
     }
 }

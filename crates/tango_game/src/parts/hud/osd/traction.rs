@@ -44,7 +44,7 @@ pub(super) fn draw(p: &egui::Painter, origin: Pos2, s: f32, rover: &Rover) -> bo
         }
         let side = mount.attach.x.signum();
         // Space the axle rows evenly so the tyres stay distinct at short wheelbases.
-        let row = if mount.attach.z < 0.0 { -1.0 } else if rover.spec.axle && mount.attach.z < tango_core::kit::axle::Z { 0.0 } else { 1.0 };
+        let row = if mount.attach.z < 0.0 { -1.0 } else if rover.spec.axle && mount.attach.z < rover.spec.trailing() { 0.0 } else { 1.0 };
         let hub = centre + V2::new(side * 14.0, row * 25.0) * s;
         line(Pos2::new(centre.x, hub.y), hub, 2.0, if mount.driven { GLOW } else { DIM });
         if w.locked {

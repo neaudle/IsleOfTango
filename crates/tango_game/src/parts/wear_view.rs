@@ -7,7 +7,7 @@
 //! things people have fixed to it. All of it is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
-use crate::chassis_view::{BAY, COWL, DECK, FLANK, LID, WAIST, tub_front};
+use crate::chassis_view::{BAY, DECK, LID, cowl, flank, tub_front, waist};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -110,18 +110,19 @@ pub fn install(
         (h.z - front, Vec3::new(-h.x - off, y, BAY * 0.5), -FRAC_PI_2),
         (h.x * 2.0, Vec3::new(0.0, y, h.z + off), 0.0),
     ];
+    let (wide, [fore, aft], side) = (cowl(spec), waist(spec), flank(spec));
     let cowl = h.y * 2.0 - DECK - 0.006;
     let up = o.y - h.y + DECK + cowl * 0.5;
-    let (nose, middle) = (front + h.z - 0.016, (WAIST[0] + WAIST[1]) * 0.5);
+    let (nose, middle) = (front + h.z - 0.016, (fore + aft) * 0.5);
     let flank = DECK - 0.012;
     let low = o.y - h.y + 0.012 + flank * 0.5;
     let sheets = sheets.map(|(wide, at, turn)| (wide, tall, at, turn)).into_iter().chain([
-        (COWL * 2.0, cowl, Vec3::new(0.0, up, -h.z - 0.001), PI),
-        (nose, cowl, Vec3::new(COWL + off, up, front - 0.012 - nose * 0.5), FRAC_PI_2),
-        (nose, cowl, Vec3::new(-COWL - off, up, front - 0.012 - nose * 0.5), -FRAC_PI_2),
+        (wide * 2.0, cowl, Vec3::new(0.0, up, -h.z - 0.001), PI),
+        (nose, cowl, Vec3::new(wide + off, up, front - 0.012 - nose * 0.5), FRAC_PI_2),
+        (nose, cowl, Vec3::new(-wide - off, up, front - 0.012 - nose * 0.5), -FRAC_PI_2),
         // On the right it lies on the battery, inside its niche.
-        (WAIST[1] - WAIST[0] - 0.032, flank - 0.022, Vec3::new(FLANK - 0.0055, low, middle), FRAC_PI_2),
-        (WAIST[1] - WAIST[0], flank, Vec3::new(-FLANK - 0.0065, low, middle), -FRAC_PI_2),
+        (aft - fore - 0.032, flank - 0.022, Vec3::new(side - 0.0055, low, middle), FRAC_PI_2),
+        (aft - fore, flank, Vec3::new(-side - 0.0065, low, middle), -FRAC_PI_2),
     ]);
     for (wide, tall, at, turn) in sheets {
         commands.spawn((
@@ -292,7 +293,9 @@ fn sync(
         seen.set_if_neq(if wear.has(token.0) { Visibility::Inherited } else { Visibility::Hidden });
     }
     // Mud: only touch the materials when there is a visible step to take.
-    if (wear.mud - last.0).abs() > 0.004 || (wear.mud == 0.0) != (last.0 == 0.0) {
+    // A rebuilt rover has its sheets and scrapes to be put on again.
+    let rebuilt = look.is_changed();
+    if rebuilt || (wear.mud - last.0).abs() > 0.004 || (wear.mud == 0.0) != (last.0 == 0.0) {
         last.0 = wear.mud;
         for mut seen in &mut skins {
             seen.set_if_neq(if wear.mud > 0.02 { Visibility::Inherited } else { Visibility::Hidden });
@@ -309,7 +312,7 @@ fn sync(
     }
     // Scrapes: drawn again whenever one is added or deepened.
     let sum: f64 = wear.scuffs.iter().map(|s| s.kmh as f64 + s.at[0] as f64).sum();
-    if (wear.scuffs.len(), sum) == (last.1, last.2) {
+    if !rebuilt && (wear.scuffs.len(), sum) == (last.1, last.2) {
         return;
     }
     (last.1, last.2) = (wear.scuffs.len(), sum);

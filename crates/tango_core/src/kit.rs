@@ -52,6 +52,7 @@
 //! fitting is one more kind of thing and one more line here.
 
 use crate::cargo::{ItemKind, RAIL_H, RAIL_T};
+use crate::frame::{Cut, Frame};
 use crate::rover::RoverSpec;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -216,6 +217,16 @@ impl Default for Layout {
 }
 
 impl Layout {
+    /// The same after the frame has been cut to another length: everything
+    /// on the lid keeps its distance from the end it is nearer.
+    pub fn carried(mut self, from: Frame, to: Frame) -> Layout {
+        let holes = ((to.long - from.long) as f32 * Cut::Length.notch() * 0.5 / HOLE).round() as i8;
+        for m in self.crane.iter_mut().chain([&mut self.winch, &mut self.blower, &mut self.pack]).filter(|m| !m.low) {
+            m.z = m.z.signum() * (m.z.abs() + holes).max(0);
+        }
+        self
+    }
+
     /// The same with one fitting stood somewhere else.
     pub fn with(mut self, fitting: Fitting, spot: Spot) -> Layout {
         match (fitting, spot) {
@@ -319,8 +330,8 @@ const BEHIND: f32 = 0.015;
 const OVERHANG: f32 = 0.025;
 /// Half the width of the run a winch's cord needs to the edge of the lid, m.
 const CORD: f32 = 0.03;
-/// The foot of the aerial, from the middle of the body, and half its width, m.
-const AERIAL: (Vec2, f32) = (Vec2::new(-0.17, 0.28), 0.008);
+/// The foot of the aerial, in from the left side and the tail, and half its width, m.
+const AERIAL: (Vec2, f32) = (Vec2::new(0.03, 0.04), 0.008);
 
 /// How far the middle of the nose screen is above the middle of the body, m.
 pub const SCREEN_Y: f32 = 0.022;
@@ -463,14 +474,14 @@ impl Fitting {
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
             }
             Fitting::Screen => (o + Vec3::new(0.0, SCREEN_Y, -h.z - 0.01), Vec3::new(0.08, 0.08, 0.02)),
-            Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
+            Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(h.x * 0.7 + 0.045, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
-            Fitting::Axle => (o + Vec3::new(0.0, -0.02, axle::Z), Vec3::new(0.30, 0.13, 0.13)),
+            Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
             // Between whichever wheels it turns.
             Fitting::Drive => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.11, 0.05, 0.075)),
-            Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(0.2, 0.035, 0.05)),
+            Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(h.x, 0.035, 0.05)),
             // On the housing of the driven differential.
             Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.07, 0.035, 0.05)),
             Fitting::Front | Fitting::Back => {
@@ -478,7 +489,7 @@ impl Fitting {
                 (Vec3::new(o.x, w.y - spec.strut + spec.travel * 0.4, w.z), Vec3::new(w.x.abs() + spec.tyre_half(), r, r))
             }
             // In its niche in the right flank.
-            Fitting::Battery => (o + Vec3::new(0.171, -0.045, 0.015), Vec3::new(0.022, 0.055, 0.075)),
+            Fitting::Battery => (o + Vec3::new(h.x - 0.029, -0.045, 0.015), Vec3::new(0.022, 0.055, 0.075)),
             // Flat on the right flank, between the wheels.
             Fitting::Meters => (o + Vec3::new(h.x + 0.0125, 0.03, 0.02), Vec3::new(0.0125, 0.035, 0.055)),
         }
@@ -575,7 +586,8 @@ impl Fitting {
                 });
             }
         }
-        if over(me, (AERIAL.0, Vec2::splat(AERIAL.1))) {
+        let aerial = Vec2::new(AERIAL.0.x - wide, spec.body_half.z - AERIAL.0.y);
+        if over(me, (aerial, Vec2::splat(AERIAL.1))) {
             return Some("THE AERIAL IS THERE");
         }
         // The rails keep their place whether or not the rack is on, so it
@@ -604,6 +616,11 @@ impl Fitting {
 
 /// How the lid is shared out between equipment and load.
 impl RoverSpec {
+    /// Where the crane goes on a bare lid: up in the nose.
+    pub fn crane_home(&self) -> Mount {
+        Layout::default().carried(Frame::STOCK, self.frame).crane.unwrap_or(CRANE_HOME)
+    }
+
     /// Whether one of the fittings that stand on the lid is on.
     pub fn stands(&self, fitting: Fitting) -> bool {
         match fitting {
@@ -672,15 +689,16 @@ pub mod axle {
     use crate::rover::WheelSpec;
     use glam::Vec3;
 
-    /// How far behind the middle of the body its wheels are, m. They keep
+    /// How far behind the middle of a standard body its wheels are, m
+    /// (`RoverSpec::trailing` for one that has been cut). They keep
     /// clear of the pair in front with the wheelbase let right out.
     pub const Z: f32 = 0.51;
     /// How far back past the tail its deck carries the lid, m.
     pub const DECK: f32 = 0.30;
 
     /// Its two wheels, driven like the others. The rack can be pinned straight.
-    pub fn wheels(steers: bool) -> [WheelSpec; 2] {
-        [-0.25, 0.25].map(|x| WheelSpec { attach: Vec3::new(x, -0.02, Z), steers, driven: true })
+    pub fn wheels(z: f32, steers: bool) -> [WheelSpec; 2] {
+        [-0.25, 0.25].map(|x| WheelSpec { attach: Vec3::new(x, -0.02, z), steers, driven: true })
     }
 }
 
@@ -700,7 +718,7 @@ pub mod blower {
     pub const DRAW_W: f32 = 16.0;
     /// Added to the drive's own shedding of heat, flat out, 1/s.
     pub const COOLING: f32 = 0.036;
-    /// Where along the rover its air does most good, from the middle of the
+    /// Where along a standard rover its air does most good, from the middle of the
     /// body, m: over the drive, in the tail.
     const DRIVE: f32 = 0.24;
     /// What share is lost for each metre it stands away from there.
