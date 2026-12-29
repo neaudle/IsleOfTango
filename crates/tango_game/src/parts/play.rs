@@ -7,7 +7,7 @@
 //! all work through this, so they cannot disagree about what a press does.
 
 use crate::settings::Settings;
-use crate::{assist, chase, hud, mount, notices, spray, storage};
+use crate::{assist, chase, hud, mount, spray, storage};
 use bevy::prelude::*;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
@@ -81,10 +81,7 @@ pub struct Play {
     pub chase: chase::Chase,
     /// Outside pointer assist, route mouse motion to the boom instead of the view.
     pub mouse_arm: bool,
-    pub dash: hud::Dash,
-    pub traction: hud::Traction,
-    pub switches: hud::Switches,
-    pub dashboard: Option<crate::switchbox::Hand>,
+    pub supply: hud::Supply,
     /// The key labels taped along the bottom of the view.
     pub tape: hud::Tape,
     /// The controller, if the player has one in their hands.
@@ -158,8 +155,6 @@ impl Play {
 
     pub fn new(game: Game, slot: Option<storage::Slot>, windowless: bool) -> Self {
         Self {
-            switches: hud::Switches::found(&game),
-            dashboard: None,
             game,
             paused: false,
             panel: Panel::None,
@@ -167,8 +162,7 @@ impl Play {
             mount: Default::default(),
             chase: Default::default(),
             mouse_arm: false,
-            dash: Default::default(),
-            traction: Default::default(),
+            supply: Default::default(),
             tape: Default::default(),
             pad: Default::default(),
             held: Controls::default(),
@@ -296,7 +290,7 @@ impl Play {
         }
     }
 
-    /// Put up a notice. A `<Q>` in it is printed as the key that control is on.
+    /// Answer something the player just asked for, never report an event. A `<Q>` in it is printed as the key that control is on.
     pub fn say(&mut self, text: impl AsRef<str>) {
         self.banner = Some((self.settings.keys.print(text.as_ref()), 6.0));
     }
@@ -563,7 +557,6 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
         }
         play.game.tick_with(&input, dt, |rover| {
             spray.step(rover);
-            play.traction.sample(rover);
             play.mount.step(rover.rot);
         });
         if let Some(end) = play.wait_until {
@@ -575,13 +568,7 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     }
     {
         let play = &mut *play;
-        play.switches.step(&play.game, dt);
-        let up = play.bench.is_none() && match play.dash {
-            hud::Dash::Remote => play.dashboard.is_some(),
-            hud::Dash::Quiet => play.dashboard.is_some() || play.switches.busy(),
-            _ => true,
-        };
-        play.switches.raise(up, dt);
+        play.supply.step(&play.game, dt);
         let hands = hud::Hands {
             hidden: !hud::tape_visible(play),
             throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,
@@ -590,14 +577,8 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
         };
         play.tape.step(&mut play.game, hands, dt);
     }
-    let events = std::mem::take(&mut play.game.events);
-    if play.title {
-        // Nobody is at the wheel to be told about it.
-        return;
-    }
-    for event in events {
-        notices::announce(&mut play, event);
-    }
+    // What happens is there to be seen, and the ledger has kept it already.
+    play.game.events.clear();
 }
 
 fn fill_the_screen(play: Res<Play>, mut window: Query<&mut Window, With<bevy::window::PrimaryWindow>>) {

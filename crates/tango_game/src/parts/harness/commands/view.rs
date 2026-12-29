@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cameras, Cinema Tango, looking closely, and the dashboard.
+//! Cameras, Cinema Tango and looking closely.
 
 use super::{Cmd, Reply};
 use crate::{CamMode, Play, Shot};
@@ -25,10 +25,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             let off = cmd.rest == "off";
             crate::rest::RESTLESS.store(off, std::sync::atomic::Ordering::Relaxed);
             Ok((if off { "Everything is re-placed every frame." } else { "Still things are left alone." }.into(), 0.2))
-        }
-        "dash" => {
-            play.dash.cycle();
-            Ok((format!("Dashboard set to {:?}.", play.dash), 0.2))
         }
         _ => return None,
     })

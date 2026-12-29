@@ -135,7 +135,7 @@ testing whether a player can actually reach or perform it.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver. `right` holds
   the righting control. `recover` requests recovery.
-- `lights`, `gear`, `tyres`, `dash` switch equipment or displays. `dial N`
+- `lights`, `gear`, `tyres` switch equipment. `dial N`
   moves the nose dial by signed clicks. `nod`, `wiggle`, `flash` perform
   gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.

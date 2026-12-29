@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The message slip over the console: a line when something needs doing or
+//! The message slip over the readings: a line when something needs doing or
 //! somebody is involved, and no slip at all the rest of the time.
 
 use super::*;
@@ -165,16 +165,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             let hints = &play.game.hints;
             // The shoulders belong to the arm even if cruise is already engaged.
             let busy = play.pad.active && (play.assist.is_some() || play.mouse_arm || arm.bite.is_some());
-            if play.dashboard.as_ref().is_some_and(|hand| hand.on_speedometer()) {
-                let hint = if play.cruise.is_some() {
-                    "DRAG ↑ ↓ SPEED   ·   CLICK OFF"
-                } else if crate::input::Cruise::available(rover) && !play.held.handbrake {
-                    "CLICK TO HOLD SPEED"
-                } else {
-                    "DRIVE TO HOLD SPEED"
-                };
-                ui.label(RichText::new(hint).font(mono(13.0)).color(AMBER));
-            } else if !busy && play.dash != Dash::Quiet {
+            if !busy {
                 if play.cruise.is_some() {
                     if !hints.adjusted_speed[device] {
                         let text = play.pad.say("<->/<+> speed   SHIFT off", "{LB}/{RB} speed   {LT} off");
@@ -193,11 +184,9 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             slip.end(ui);
         }
     });
-    // Stood on the console, and grown with it.
-    let stand = super::console::stand(ctx);
-    let (slip, scale) = (panel.response.rect, stand.scale.max(1.0));
-    let origin = super::console::remote_origin(ctx, play, stand.scale).unwrap_or(stand.cluster);
-    let to = V2::new(slip.left() * (1.0 - scale), origin.y - 4.0 - slip.bottom() * scale);
+    // Stood on the readings, and grown with them.
+    let (slip, scale) = (panel.response.rect, super::osd::scale(ctx).max(1.0));
+    let to = V2::new(slip.left() * (1.0 - scale), super::osd::space(ctx).top() - 8.0 - slip.bottom() * scale);
     ctx.transform_layer_shapes(layer, egui::emath::TSTransform::new(to, scale));
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
@@ -209,12 +198,12 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
 }
 
 /// Weather that has a name, and Boost cut off with what brings it back. The
-/// needles carry everything that only wants keeping an eye on.
+/// readings carry everything that only wants keeping an eye on.
 fn weather(ui: &mut egui::Ui, play: &Play) {
     if let Some(word) = play.game.sky.word() {
         ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(play.game.sky.visibility()))).font(mono(13.0)).color(DIM));
     }
-    if play.switches.sagging() {
+    if play.supply.sagging() {
         let rover = &play.game.rover;
         let lit = rover.rail < 0.97 && rover.lamps(play.game.light()).0;
         let cure = if lit { "ease off, or put the lamps out" } else { "ease off" };

@@ -14,7 +14,7 @@
 //! `things/kinds/`), `hud` the instruments and panels (one file each under
 //! `hud/`), and `harness` the windowless captures and playtests (commands
 //! and report sections under `harness/`). Beside this file are the helpers
-//! with no systems of their own, and `notices`, the lines across the top.
+//! with no systems of their own.
 
 mod assist;
 mod chase;
@@ -22,7 +22,6 @@ mod focus;
 mod help;
 mod mount;
 mod notice_view;
-mod notices;
 mod pictures;
 mod rest;
 mod roadside;

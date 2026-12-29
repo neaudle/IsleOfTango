@@ -7,10 +7,43 @@
 //! road stays in sight through it, and nothing flashes the whole screen.
 
 use super::*;
+use tango_core::game::Game;
 use tango_core::noise::rand01;
+use tango_core::power::WEAK;
 
 /// How many times a second the torn lines move.
 const RATE: f32 = 9.0;
+
+/// Whether the batteries are being asked for more than they have.
+#[derive(Default)]
+pub struct Supply {
+    time: f32,
+    /// How long the voltage has been too low, or has been back up, s.
+    sag: f32,
+    sagging: bool,
+}
+
+impl Supply {
+    /// Once a displayed frame.
+    pub fn step(&mut self, game: &Game, dt: f32) {
+        let (volts, charge) = (game.rover.volts, game.rover.charge());
+        self.time += dt;
+        // A dip as the motors take up is nothing to mention.
+        let turning = if self.sagging { volts > WEAK + 0.4 || charge <= 0.0 } else { charge > 0.0 && volts < WEAK - 0.2 };
+        self.sag = if turning { self.sag + dt } else { 0.0 };
+        if self.sag > if self.sagging { 0.25 } else { 0.5 } {
+            (self.sagging, self.sag) = (!self.sagging, 0.0);
+        }
+    }
+
+    pub(super) fn sagging(&self) -> bool {
+        self.sagging
+    }
+
+    pub(super) fn time(&self) -> f32 {
+        self.time
+    }
+}
 
 pub(super) fn signal(ctx: &egui::Context, rail: f32, time: f32) {
     let short = ((0.97 - rail) / 0.6).clamp(0.0, 1.0);

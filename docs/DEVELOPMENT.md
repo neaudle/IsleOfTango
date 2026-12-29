@@ -161,9 +161,9 @@ only its own data and the shared world, time and index mapping.
 
 Things that happen work the same way. A file in `game/events/` is one
 feature's events: `wall.rs` holds `WallEvent`, the game raises it as
-`Event::Wall(..)`, and its `history` says what the ledger keeps. A file of
-the same name in `tango_game/src/notices/` gives the lines across the top
-of the screen. Without one the events pass unannounced.
+`Event::Wall(..)`, and its `history` says what the ledger keeps. Nothing is
+announced on screen: show it in the world. `Play::say` only answers what
+the player just asked for.
 
 For permanent history add a file in `tango_core/src/ledger/` like
 `cargo.deeds`. Each declaration gives a saved variant, a test for whose
@@ -195,16 +195,15 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 
 - `input/mod.rs` gives each frame of keys, mouse and controller to whatever is
   up, and `input/driving.rs` works the rover. Code names a control by the key
-  it starts on (`KeyCode::KeyQ`). Hints and notices write it as `<Q>`.
+  it starts on (`KeyCode::KeyQ`). Hints write it as `<Q>`.
   `input/keys.rs` finds where the player has put it. List a new control in
   `CONTROLS` there and in `KEYS` in `hud/menu.rs`.
 - Share actions on `Play` between `input/` and the harness. Controller
   buttons use `press` in `pad/mod.rs`, switches use `pad/rail.rs`, hints
   use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
-- `hud/mod.rs` selects visible panels. Dashboard positions must agree
-  between [the console generator](../crates/tango_game/assets/console/console.py)
-  and `hud/console.rs`. Regenerate the art when moving a dial. The chart
+- `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the rover's
+  readings, a stopgap until instruments are parts of the rover. The chart
   uses `hud/map/drawing.rs`, lettering in `hand.rs` and ledger marks in
   `notes.rs`.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water

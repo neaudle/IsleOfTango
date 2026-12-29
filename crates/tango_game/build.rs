@@ -12,8 +12,6 @@ use std::{env, fs};
 fn main() {
     // `main.rs`: each file, or folder with a `mod.rs`, is one part with a `plugin`.
     list("src/parts", "parts", |name, _, file| format!("{name} {file:?}"));
-    // `notices.rs`: `night_watch.rs` announces `Event::NightWatch`.
-    list("src/notices", "notices", |name, title, file| format!("{name} {title} {file:?}"));
     // `parts/things/mod.rs`: `net_float.rs` draws `ItemKind::NetFloat`.
     list("src/parts/things/kinds", "things", |name, title, file| format!("{name} {title} {file:?}"));
 }

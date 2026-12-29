@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The depot's chart of the islands, on the table and clipped beside the
-//! dashboard. `drawing` is the sheet as it came from the pen, `hand` the
+//! The depot's chart of the islands, on the table and clipped to a corner of
+//! the view. `drawing` is the sheet as it came from the pen, `hand` the
 //! lettering and the small pictures, `notes` what the driver has scribbled
 //! on it since. This file lays them out and answers the pointer.
 

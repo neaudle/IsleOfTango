@@ -6,7 +6,6 @@ use super::*;
 use crate::Page;
 use crate::input::tests::{driving_desk, hold, play, readouts, tap};
 use bevy_egui::egui;
-use bevy::input::mouse::AccumulatedMouseMotion;
 
 /// The controller put into this state, and a number of frames.
 fn with(app: &mut App, frames: usize, change: impl Fn(&mut Raw)) {
@@ -103,100 +102,6 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     assert!(play(&app).cruise.is_some());
     with(&mut app, 1, |raw| raw.lt = 0.4);
     assert!(play(&app).cruise.is_none() && play(&app).held.throttle < 0.0);
-}
-
-fn dashboard_mouse(accelerate: bool) -> impl Fn(&mut App, f32, f32, bool) {
-    move |app, dx, dy, down| {
-        let mut buttons = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
-        buttons.clear();
-        if down { buttons.press(MouseButton::Left); } else { buttons.release(MouseButton::Left); }
-        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::new(dx, dy);
-        let keys = [KeyCode::ControlLeft, KeyCode::KeyW];
-        hold(app, if accelerate { &keys } else { &keys[..1] });
-    }
-}
-
-#[test]
-fn share_the_speed_dial_between_mouse_shoulders_and_keys() {
-    let mut app = driving_desk();
-    let frame = readouts();
-    let mouse = dashboard_mouse(false);
-    frame(&app); // Initial sizing pass for the instrument panel.
-    mouse(&mut app, -412., -14., true);
-    mouse(&mut app, 0., 0., false);
-    assert!(play(&app).cruise.is_none());
-    with(&mut app, 85, |raw| raw.rt = 1.);
-    with(&mut app, 1, |raw| raw.rt = 0.);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("CLICK TO HOLD")));
-    mouse(&mut app, 0., 0., true);
-    mouse(&mut app, 0., 0., false);
-    let speed = |app: &App| play(app).cruise.as_ref().unwrap().kmh().round();
-    let set = speed(&app);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("CLICK OFF")));
-    mouse(&mut app, 0., 0., true);
-    mouse(&mut app, 0., 19., true);
-    mouse(&mut app, 0., 0., false);
-    assert_eq!(speed(&app), set - 2.);
-    assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
-    assert!(!play(&app).game.arm.closed);
-    press(&mut app, Btn::Rb);
-    assert_eq!(speed(&app), set - 1.);
-    tap(&mut app, &[KeyCode::Equal]);
-    assert_eq!(speed(&app), set);
-    mouse(&mut app, 0., 0., true);
-    mouse(&mut app, 0., 0., false);
-    assert!(play(&app).cruise.is_none());
-
-    // Braking during a drag takes priority. Finishing the stroke must
-    // never switch the motor back on.
-    mouse(&mut app, 0., 0., true);
-    mouse(&mut app, 0., 0., false);
-    assert!(play(&app).cruise.is_some());
-    mouse(&mut app, 0., 0., true);
-    mouse(&mut app, 0., -16., true);
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
-    with(&mut app, 2, |raw| raw.lt = 0.5);
-    assert!(play(&app).cruise.is_none() && play(&app).held.throttle < 0.);
-    with(&mut app, 2, |raw| raw.lt = 0.);
-    mouse(&mut app, 0., -16., false);
-    assert!(play(&app).cruise.is_none());
-}
-
-#[test]
-fn work_the_dashboard_while_driving() {
-    use tango_core::rover::DriveMode;
-    let mouse = dashboard_mouse(true);
-
-    let mut app = driving_desk();
-    let frame = readouts();
-    mouse(&mut app, 0., 0., true);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("BOOST")));
-    mouse(&mut app, 37., 0., true);
-    assert_eq!(play(&app).game.rover.drive.mode, DriveMode::Boost);
-    mouse(&mut app, 0., 0., false);
-    mouse(&mut app, 101., 0., true);
-    mouse(&mut app, 0., 32., true);
-    mouse(&mut app, 0., 0., false);
-    assert!(play(&app).game.rover.tyres.soft);
-    let lit = play(&app).game.lights_asked();
-    mouse(&mut app, 106., -34., true);
-    mouse(&mut app, 0., 0., false);
-    assert_ne!(play(&app).game.lights_asked(), lit);
-    let p = play(&app);
-    assert!(!p.game.arm.closed && p.held.throttle > 0.9);
-    assert_eq!(p.chase.orbit, Vec2::ZERO);
-    // The other hand can still use the controller while the mouse rests on the lamps.
-    app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
-    press(&mut app, Btn::A);
-    assert!(play(&app).game.arm.closed);
-    assert_ne!(play(&app).game.lights_asked(), lit);
-    tap(&mut app, &[]);
-    tap(&mut app, &[KeyCode::KeyH, KeyCode::KeyB]);
-    assert_eq!(play(&app).game.lights_asked(), lit);
-    assert!(!play(&app).game.rover.tyres.soft);
-    press(&mut app, Btn::Down);
-    assert_eq!(play(&app).game.rover.drive.mode, DriveMode::Normal);
-    assert!(play(&app).dashboard.is_none());
 }
 
 #[test]

@@ -31,7 +31,6 @@ pub enum Switch {
     Time,
     Wiper,
     Zoom,
-    Dash,
     Log,
     Chart,
     Cinema,
@@ -40,9 +39,9 @@ pub enum Switch {
 }
 
 /// In the order they stand along the row. It goes round at the ends.
-const ROW: [Switch; 17] = [
+const ROW: [Switch; 16] = [
     Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps, Switch::Sign, Switch::Winch,
-    Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom, Switch::Dash,
+    Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
     Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
 ];
 
@@ -60,7 +59,6 @@ impl Switch {
             Switch::Time => "WAIT",
             Switch::Wiper => "LENS",
             Switch::Zoom => "ZOOM",
-            Switch::Dash => "DASH",
             Switch::Log => "LOGBOOK",
             Switch::Chart => "MINI MAP",
             Switch::Cinema => "CINEMA TANGO",
@@ -88,7 +86,6 @@ impl Switch {
             Switch::Time => ("pass time", "stop"),
             Switch::Wiper => ("wipe", "damping"),
             Switch::Zoom => ("in", "out"),
-            Switch::Dash => ("next", ""),
             Switch::Log | Switch::Cinema | Switch::Fly => ("open", ""),
             Switch::Chart => ("show", "hide"),
             Switch::Tow => ("hold to call", ""),
@@ -136,7 +133,6 @@ impl Switch {
             }
             Switch::Wiper => Act::Key(if up { KeyCode::KeyK } else { KeyCode::KeyJ }),
             Switch::Zoom => Act::Zoom(if up { 1.0 } else { -1.0 }),
-            Switch::Dash => key(up, KeyCode::KeyO),
             Switch::Log => key(up, KeyCode::KeyL),
             Switch::Chart => {
                 if play.minimap != up {

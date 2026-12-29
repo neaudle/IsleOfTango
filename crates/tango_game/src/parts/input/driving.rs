@@ -6,15 +6,14 @@
 //! pedals and the spanners.
 
 use super::{Cruise, Desk, Habit, axis};
-use crate::switchbox::{Control, SpeedInput};
+use crate::switchbox::Control;
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
 
-pub(super) fn hands(play: &mut Play, mut desk: Desk, dashboard: Option<crate::switchbox::Hand>, habit: &mut Habit) {
+pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
     let working = play.panel == Panel::None && !play.paused;
     choose_arm(play, &desk, working);
-    let dial = if working { reach_for_dash(play, &mut desk, dashboard) } else { SpeedInput::default() };
     desk.mouse = play.pad.with_mouse(&desk.mouse);
     let looking = glance(play, &desk, working, habit);
     let mounted = play.cam == CamMode::Mount && play.assist.is_none();
@@ -38,7 +37,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, dashboard: Option<crate::sw
     }
     look(play, &desk, working, looking, mounted);
     pedals(play, &desk, working);
-    hold_speed(play, &desk, dial, working, habit);
+    hold_speed(play, &desk, working, habit);
     if working {
         if play.mouse_arm && !looking && play.assist.is_none() {
             play.game.arm.nudge(desk.motion.x * 0.004, -desk.motion.y * 0.004);
@@ -71,22 +70,6 @@ fn choose_arm(play: &mut Play, desk: &Desk, working: bool) {
     if working && play.bench.is_none() && play.assist.is_none() && play.game.arm.foot.is_some() && desk.tapped(KeyCode::Digit1) {
         play.mouse_arm = !play.mouse_arm;
     }
-}
-
-/// With Ctrl down the mouse is a hand on the dashboard, and on nothing else.
-fn reach_for_dash(play: &mut Play, desk: &mut Desk, dashboard: Option<crate::switchbox::Hand>) -> SpeedInput {
-    let free = !play.hide_hud && play.bench.is_none() && play.aim.is_none();
-    if !free || !desk.either(KeyCode::ControlLeft, KeyCode::ControlRight) || desk.tapped(KeyCode::KeyU) {
-        return SpeedInput::default();
-    }
-    let mut hand = dashboard.unwrap_or_default();
-    let zoom = crate::hud::console_scale(desk.size.x / desk.scale, desk.size.y / desk.scale);
-    let dial = hand.work(&mut play.game, desk.slid / (desk.scale * zoom), &desk.mouse);
-    desk.mouse.reset(MouseButton::Left);
-    desk.mouse.reset(MouseButton::Right);
-    desk.motion -= desk.slid;
-    play.dashboard = Some(hand);
-    dial
 }
 
 /// Whether the player is looking about them. A glance lingers between mouse
@@ -145,9 +128,6 @@ fn spanners(play: &mut Play, desk: &Desk) {
 
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
-    if desk.tapped(KeyCode::KeyO) {
-        play.dash.cycle();
-    }
     for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
         if desk.tapped(key) {
             control.click(&mut play.game);
@@ -223,7 +203,7 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
 }
 
 /// Hold a speed, change it, or give the pedal back.
-fn hold_speed(play: &mut Play, desk: &Desk, dial: SpeedInput, working: bool, habit: &mut Habit) {
+fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     let keys = &desk.keys;
     // Shift+M and typing a shifted plus must never toggle cruise.
     let shift = desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight);
@@ -237,10 +217,10 @@ fn hold_speed(play: &mut Play, desk: &Desk, dial: SpeedInput, working: bool, hab
         || rover.speed() < 0.2 || rover.tipped() || rover.flooded
     {
         play.cruise = None;
-    } else if toggle || dial.toggle {
+    } else if toggle {
         play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover, rover.speed()));
         if play.cruise.is_some() {
-            play.game.hints.held_speed[usize::from(!desk.toggled && !dial.toggle)] = true;
+            play.game.hints.held_speed[usize::from(!desk.toggled)] = true;
         }
     } else if desk.tapped(KeyCode::KeyW) || desk.tapped(KeyCode::ArrowUp) || play.pad.stamped {
         play.cruise = None;
@@ -252,10 +232,9 @@ fn hold_speed(play: &mut Play, desk: &Desk, dial: SpeedInput, working: bool, hab
         || desk.mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
     cruise.follow_gear(&play.game.rover);
     let previous = cruise.target;
-    cruise.turn(dial.clicks);
     cruise.adjust(axis(faster, slower), pressed, desk.dt);
     if cruise.target != previous {
-        play.game.hints.adjusted_speed[usize::from(!desk.adjusted && dial.clicks == 0.0)] = true;
+        play.game.hints.adjusted_speed[usize::from(!desk.adjusted)] = true;
     }
     play.held.throttle = cruise.step(play.game.rover.speed(), desk.dt);
 }

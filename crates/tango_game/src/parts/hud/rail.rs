@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The strip of tape over the switch box that shows which switch a
+//! The strip of tape beside the readings that shows which switch a
 //! controller's D-pad has hold of: one label at rest, spread out into its
 //! neighbours with both ways it can be thrown while it is being used.
 //! And getting about the panels with a controller.
@@ -21,7 +21,7 @@ pub(super) fn rail(ctx: &egui::Context, play: &Play) {
     if !spread && play.mouse_arm {
         return;
     }
-    egui::Area::new(egui::Id::new("rail")).fixed_pos(super::console::stand(ctx).switches + V2::new(6.0, -(HEIGHT * 2.0 + 6.0))).interactable(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::new("rail")).fixed_pos(super::osd::space(ctx).right_bottom() + V2::new(16.0, -(HEIGHT * 2.0 + 4.0))).interactable(false).show(ctx, |ui| {
         let (rect, _) = ui.allocate_exact_size(V2::new(420.0, HEIGHT * 2.0 + 4.0), egui::Sense::hover());
         let p = ui.painter();
         let chosen = play.pad.switch;

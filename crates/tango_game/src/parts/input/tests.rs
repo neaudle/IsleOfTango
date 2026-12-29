@@ -535,7 +535,7 @@ fn look_out_while_driving_then_work_the_arm() {
 }
 
 #[test]
-fn dashboard_stays_put_when_readings_change() {
+fn readings_stay_put_as_messages_come_and_go() {
     use KeyCode::*;
     let mut app = driving_desk();
     let frame = readouts();
@@ -543,25 +543,12 @@ fn dashboard_stays_put_when_readings_change() {
     tap(&mut app, &[]);
     frame(&app);
     let mut baseline = None;
-    for keys in [&[][..], &[KeyO], &[KeyO], &[KeyO], &[KeyO], &[KeyO], &[Backspace], &[]] {
+    for keys in [&[][..], &[Backspace], &[]] {
         tap(&mut app, keys);
         let labels = frame(&app);
-        // Remote replaces the dial. Cycling back restores its exact position.
-        if play(&app).dash == crate::hud::Dash::Remote {
-            assert!(labels.iter().any(|(s, ..)| s == "km/h"));
-            assert!(!labels.iter().any(|(s, ..)| s == "20"));
-            continue;
-        }
-        let power = play(&app).dash == crate::hud::Dash::Power;
-        for unit in [" W", " V"] {
-            assert_eq!(labels.iter().any(|(s, pos, clip)| s.ends_with(unit) && clip.contains(*pos)), power);
-        }
-        let positions = ["km/h", "20"].map(|word| {
-            let (_, pos, clip) = labels.iter().find(|(s, ..)| s == word).unwrap();
-            assert!(clip.contains(*pos));
-            *pos
-        });
-        assert_eq!(positions, *baseline.get_or_insert(positions));
+        let (_, pos, clip) = labels.iter().find(|(s, ..)| s == "km/h").unwrap();
+        assert!(clip.contains(*pos));
+        assert_eq!(*pos, *baseline.get_or_insert(*pos));
         assert_eq!(labels.iter().any(|(s, ..)| s.starts_with("TOW  ")), keys.contains(&Backspace));
     }
 

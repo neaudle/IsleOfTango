@@ -69,12 +69,9 @@ struct Desk {
     mouse: ButtonInput<MouseButton>,
     /// How far the view or the pointer is being moved, in pixels.
     motion: Vec2,
-    /// The share of that which is the mouse's own.
-    slid: Vec2,
     scroll: f32,
-    /// The picture in pixels, and how many of them the desktop calls one.
+    /// The picture in pixels.
     size: Vec2,
-    scale: f32,
     dt: f32,
     /// Shift went down on its own last frame.
     shift: bool,
@@ -159,7 +156,6 @@ pub fn hands(
     if !focused || keys.get_just_pressed().len() > 0 || mouse.get_just_pressed().len() > 0 {
         play.wait_until = None;
     }
-    let dashboard = play.dashboard.take();
     if !focused {
         habit.glance = 0.0;
         return let_go(play);
@@ -197,9 +193,8 @@ pub fn hands(
     let mut desk = Desk {
         mouse: mouse.clone(),
         motion: motion.delta + play.pad.look * dt * sweep,
-        slid: motion.delta,
         scroll: scroll + play.pad.zoom * dt * 9.0,
-        keys, size, scale, dt, shift, toggled, adjusted,
+        keys, size, dt, shift, toggled, adjusted,
     };
     turn_pages(play, &desk);
     inspect(play, &mut desk);
@@ -228,7 +223,7 @@ pub fn hands(
         desk.mouse = play.pad.with_mouse(&desk.mouse);
         fly(play, &mut rig, &desk);
     } else {
-        driving::hands(play, desk, dashboard, &mut habit);
+        driving::hands(play, desk, &mut habit);
     }
 }
 

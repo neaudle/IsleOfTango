@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the rover tells its driver: a console of real dials in the corner, and the map, logbook and menu on demand. The view of the world
-//! stays clear; warnings light up on it only when they matter.
+//! What the rover tells its driver: a few plain readings in the corner, and
+//! the map, logbook and menu on demand. The view of the world stays clear.
 //!
 //! This file holds the look they share and decides which of them are up.
 //! Each one draws itself from a file of its own.
@@ -11,28 +11,21 @@
 mod banner;
 mod bench;
 mod card;
-mod console;
-mod dash;
 mod glass;
-mod icon;
 mod instrument;
 mod log;
 mod map;
 mod menu;
+mod osd;
 mod pointer;
 mod rail;
 mod signal;
 mod speech;
-mod switches;
 mod tape;
-mod traction;
 mod cinema;
 
-pub use dash::Dash;
-pub(crate) use console::console_scale;
-pub use switches::Switches;
+pub use signal::Supply;
 pub use tape::{Hands, Tape};
-pub use traction::Traction;
 
 use bench::bench;
 use card::closer;
@@ -42,6 +35,7 @@ use log::log_panel;
 pub(crate) use map::chart_focus;
 use map::{Chart, map_panel};
 use menu::menu_panel;
+use osd::osd;
 use pointer::pointer;
 use tape::tape;
 use cinema::show_cinema;
@@ -105,13 +99,12 @@ pub fn plugin(app: &mut App) {
 
 pub fn tape_visible(play: &Play) -> bool {
     !play.hide_hud && play.panel == Panel::None && matches!(play.cam, crate::CamMode::Chase | crate::CamMode::Mount)
-        && play.bench.is_none() && play.dash != Dash::Quiet && !play.paused && play.assist.is_none()
+        && play.bench.is_none() && !play.paused && play.assist.is_none()
 }
 
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
-    console::switches(ctx, play);
-    console::cluster(ctx, play, play.game.rover.forward());
+    osd(ctx, play);
     instrument(ctx, play);
     controls(ctx, play);
 }
@@ -164,7 +157,7 @@ fn draw(
         }
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
-        signal::signal(ctx, play.game.rover.rail, play.switches.time());
+        signal::signal(ctx, play.game.rover.rail, play.supply.time());
         glass(ctx, &play.game.rover, &play.pad);
     }
     if (play.title || play.panel == Panel::None) && play.bench.is_none() {
@@ -178,12 +171,11 @@ fn draw(
         show_cinema(ctx, &play);
     } else if play.panel != Panel::Menu {
         if play.bench.is_none() {
-            console::switches(ctx, &play);
-            console::cluster(ctx, &play, *cam.1.forward());
+            osd(ctx, &play);
             instrument(ctx, &play);
         }
         let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
-        if play.pad.active && driving && (play.dash != Dash::Quiet || play.pad.spread > 0.0) {
+        if play.pad.active && driving {
             rail::rail(ctx, &play);
         }
         if play.panel == Panel::None {
