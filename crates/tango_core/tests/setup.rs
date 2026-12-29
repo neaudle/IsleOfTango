@@ -38,7 +38,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0 };
+const STOCK: Setup = Setup { ride: 0, springs: 0, wheelbase: 0, gearing: 0, width: 0, diameter: 0 };
 
 #[test]
 fn the_spanners_only_come_out_at_a_post_and_the_rover_rises_on_its_struts() {
@@ -203,7 +203,7 @@ fn soft_springs_sit_lower_and_every_setting_still_parks_level() {
     for ride in [-2, 2] {
         for springs in [-2, 2] {
             for wheelbase in [-2, 2] {
-                sag(Setup { ride, springs, wheelbase, gearing: 0, width: 0 });
+                sag(Setup { ride, springs, wheelbase, gearing: 0, width: 0, diameter: 0 });
             }
         }
     }
@@ -228,4 +228,46 @@ fn flotation_tyres_trade_road_range_for_a_muddy_climb() {
     assert!(snow[2].0 > snow[0].0 + 1.0, "{snow:?}");
     assert!(road[0].1 < road[1].1 && road[1].1 < road[2].1, "{road:?}");
     assert!(mud[0].0 < 1.0 && mud[2].0 > 3.0, "{mud:?}");
+}
+
+#[test]
+fn bigger_wheels_raise_the_belly_and_need_lower_gears_uphill() {
+    let drive = |diameter, gearing, grade: f32| {
+        let mut game = bench(Surface::Asphalt, 0.0, -grade, Setup { diameter, gearing, ..STOCK });
+        run(&mut game, IDLE, 1.0);
+        let start = game.rover.pos;
+        run(&mut game, GO, 8.0);
+        (start.y, game.rover.speed() * 3.6, game.rover.pos.y - start.y)
+    };
+    let road = [-2, 0, 2].map(|size| drive(size, 0, 0.0));
+    let hill = [(-2, 0), (2, 0), (2, -2)].map(|(size, gear)| drive(size, gear, 0.45).2);
+    assert!(road[2].0 > road[0].0 + 0.045);
+    assert!(road[2].1 > road[0].1 + 5.0);
+    assert!(hill[0] > 2.0 && hill[1] < 0.0 && hill[2] > 1.0, "{hill:?}");
+}
+
+#[test]
+fn the_middle_axle_makes_room_for_oversize_steering_tyres() {
+    use tango_core::kit::{Fitting, Spot};
+    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    run(&mut game, IDLE, 2.0);
+    game.fit(Fitting::Axle);
+    let axle = island::tagged(&game.items, "kit-axle").unwrap();
+    game.bench_put(axle, Spot::Steer).unwrap();
+    for dial in [Dial::Wheelbase, Dial::Width, Dial::Diameter] {
+        assert!(game.turn_dial(dial, 2));
+    }
+    run(&mut game, IDLE, 3.0);
+    assert!(!game.fitting && game.at_post());
+    let saved = game.save();
+    game.load(&saved).unwrap();
+    let spec = &game.rover.spec;
+    assert!((spec.wheel_radius - 0.135).abs() < 1e-5);
+    let gap = spec.wheels[4].attach.z - spec.wheels[2].attach.z;
+    assert!(gap > spec.wheel_radius + spec.wheel_radius.hypot(spec.tyre_half()));
+    game.bench_put(axle, Spot::Ground).unwrap();
+    run(&mut game, IDLE, 0.5);
+    let wheels = &game.rover.spec.wheels;
+    assert_eq!(wheels.len(), 4);
+    assert_eq!(wheels[2].attach.z, -wheels[0].attach.z);
 }

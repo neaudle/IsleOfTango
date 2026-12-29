@@ -481,7 +481,7 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
 }
 
 #[test]
-fn fit_flotation_tyres_and_drive_out_of_the_depot() {
+fn fit_oversize_flotation_tyres_and_drive_out_of_the_depot() {
     use tango_core::setup::Dial;
     let mut app = driving_desk();
     with(&mut app, 90, |_| {});
@@ -493,10 +493,16 @@ fn fit_flotation_tyres_and_drive_out_of_the_depot() {
     }
     press(&mut app, Btn::Right);
     press(&mut app, Btn::Right);
+    press(&mut app, Btn::Down);
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::Right);
+    with(&mut app, 60, |_| {});
+    assert!(play(&app).game.at_post());
     press(&mut app, Btn::B);
     with(&mut app, 120, |raw| raw.rt = 0.7);
     let game = &play(&app).game;
     assert!(game.rover.pos.distance(start) > 1.0);
     assert!(game.rover.spec.wheels.iter().all(|w| w.attach.x.abs() > 0.28));
     assert!(game.rover.spec.tyre_half() > 0.08);
+    assert!((game.rover.spec.wheel_radius - 0.135).abs() < 1e-5);
 }

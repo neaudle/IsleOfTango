@@ -26,10 +26,11 @@ pub enum Dial {
     /// Hub reduction: pull against speed.
     Gearing,
     Width,
+    Diameter,
 }
 
 impl Dial {
-    pub const ALL: [Dial; 5] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Gearing, Dial::Width];
+    pub const ALL: [Dial; 6] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Gearing, Dial::Width, Dial::Diameter];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -38,6 +39,7 @@ impl Dial {
             Dial::Wheelbase => "WHEELBASE",
             Dial::Gearing => "GEARING",
             Dial::Width => "TYRE WIDTH",
+            Dial::Diameter => "DIAMETER",
         }
     }
 
@@ -49,6 +51,7 @@ impl Dial {
             Dial::Wheelbase => ("SHORT", "LONG"),
             Dial::Gearing => ("PULL", "SPEED"),
             Dial::Width => ("NARROW", "WIDE"),
+            Dial::Diameter => ("SMALL", "LARGE"),
         }
     }
 }
@@ -62,6 +65,8 @@ pub struct Setup {
     pub gearing: i8,
     #[serde(default)]
     pub width: i8,
+    #[serde(default)]
+    pub diameter: i8,
 }
 
 impl Setup {
@@ -72,6 +77,7 @@ impl Setup {
             Dial::Wheelbase => self.wheelbase,
             Dial::Gearing => self.gearing,
             Dial::Width => self.width,
+            Dial::Diameter => self.diameter,
         }
     }
 
@@ -83,6 +89,7 @@ impl Setup {
             Dial::Wheelbase => &mut self.wheelbase,
             Dial::Gearing => &mut self.gearing,
             Dial::Width => &mut self.width,
+            Dial::Diameter => &mut self.diameter,
         };
         let to = slot.saturating_add(by).clamp(-REACH, REACH);
         let moved = to != *slot;
@@ -93,7 +100,7 @@ impl Setup {
     /// Kept inside the holes there are, for a save somebody has edited.
     pub fn fitted(self) -> Setup {
         let c = |v: i8| v.clamp(-REACH, REACH);
-        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width) }
+        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width), diameter: c(self.diameter) }
     }
 
     /// The stock cooler with these settings on it.
@@ -118,6 +125,8 @@ impl Setup {
             2 => 1.95,
             _ => 1.0,
         };
+        // Each set adds 25 mm across the tread circle.
+        s.wheel_radius += 0.0125 * self.diameter as f32;
         s.fit_tyres(scale);
         // A hub reduction trades one for the other and makes nothing.
         let ratio = 1.18f32.powi(-self.gearing as i32);
@@ -155,6 +164,7 @@ impl Setup {
                 Dial::Wheelbase => format!("{} wheelbase", self.word(d)),
                 Dial::Gearing => self.word(d),
                 Dial::Width => format!("{} tyres", self.word(d)),
+                Dial::Diameter => format!("{} wheels", self.word(d)),
             })
             .collect();
         if parts.is_empty() { "as it left the depot".into() } else { parts.join(", ") }
@@ -172,9 +182,10 @@ pub fn ease(spec: &mut RoverSpec, to: &RoverSpec, dt: f32) -> bool {
     };
     let mut moving = creep(&mut spec.strut, to.strut, 0.02);
     moving |= creep(&mut spec.travel, to.travel, 0.01);
-    for (w, t) in spec.wheels.iter_mut().zip(&to.wheels) {
+    for (w, t) in spec.wheels.iter_mut().take(2).zip(&to.wheels) {
         moving |= creep(&mut w.attach.z, t.attach.z, 0.02);
     }
+    moving |= creep(&mut spec.wheel_radius, to.wheel_radius, 0.04);
     spec.fit_tyres(to.tyre_scale);
     spec.spring = to.spring;
     spec.damper = to.damper;

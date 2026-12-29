@@ -160,7 +160,7 @@ testing whether a player can actually reach or perform it.
   the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
   for six wheels, `kit pack` for the second battery and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
-  `ride`, `springs`, `wheelbase`, `gearing` or `width` by N holes (negative for back).
+  `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
   `winch`, `blower`, `pack`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   The crane, winch, blower and pack instead take `nose`, `tail` or

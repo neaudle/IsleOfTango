@@ -29,16 +29,19 @@ pub fn sag(rover: &tango_core::rover::Rover, index: usize) -> f32 {
 struct Wheel {
     index: usize,
     bot: bool,
+    radius: f32,
     shapes: Arc<[Handle<Mesh>]>,
 }
 
 #[derive(Component)]
 enum Rolling {
+    Carrier,
     Hub,
     Lug(f32),
 }
 
 pub struct Tyres {
+    radius: f32,
     shapes: Arc<[Handle<Mesh>]>,
     lug: Handle<Mesh>,
 }
@@ -46,16 +49,17 @@ pub struct Tyres {
 impl Tyres {
     pub fn new(meshes: &mut Assets<Mesh>, radius: f32) -> Self {
         Self {
+            radius,
             shapes: (0..=STEPS).map(|i| meshes.add(casing(radius, i as f32 * 0.001))).collect(),
             lug: meshes.add(Cuboid::new(0.074, 0.012, 0.024)),
         }
     }
 
-    /// Returns the wheel, which steers and rides the suspension, and the
+    /// Returns the carrier, which steers and rides the suspension, and the
     /// rotating hub inside it for the metalwork that rolls.
     pub fn install(&self, commands: &mut Commands, root: Entity, index: usize, bot: bool, paint: &Handle<StandardMaterial>) -> (Entity, Entity) {
         let wheel = commands.spawn((
-            Wheel { index, bot, shapes: self.shapes.clone() },
+            Wheel { index, bot, radius: self.radius, shapes: self.shapes.clone() },
             Mesh3d(self.shapes[0].clone()), MeshMaterial3d(paint.clone()), ChildOf(root),
         )).id();
         for i in 0..LUGS {
@@ -64,7 +68,8 @@ impl Tyres {
                 Mesh3d(self.lug.clone()), MeshMaterial3d(paint.clone()), ChildOf(wheel),
             ));
         }
-        (wheel, commands.spawn((Rolling::Hub, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id())
+        let mut mount = |part: Rolling| commands.spawn((part, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id();
+        (mount(Rolling::Carrier), mount(Rolling::Hub))
     }
 }
 
@@ -126,19 +131,24 @@ fn sync(
         };
         let spec = &rover.spec;
         let Some(w) = rover.wheels.get(wheel.index) else { continue };
-        let step = squash(w.load / spec.tyre_scale, rover.tyres.pressure());
+        // Mesh and lugs share the original wheel's local coordinates.
+        // Convert the contact deflection back to those units before scaling.
+        let radial = spec.wheel_radius / wheel.radius;
+        let step = ((sag(rover, wheel.index) * 1000.0 / radial).round() as usize).min(STEPS);
         let sag = step as f32 * 0.001;
         if mesh.0 != wheel.shapes[step] {
             mesh.0 = wheel.shapes[step].clone();
         }
         // Compression measures from the contact point at nominal radius.
         let hub = crate::chassis_view::hub(rover, wheel.index);
-        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)).with_scale(Vec3::new(spec.tyre_scale, 1.0, 1.0)));
+        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)).with_scale(Vec3::new(spec.tyre_scale, radial, radial)));
         let mut parts = rolling.iter_many_mut(children);
         while let Some((part, mut t)) = parts.fetch_next() {
             t.settle(match part {
+                // Keep the steering arm aligned with its tie rod as the rim changes.
+                Rolling::Carrier => Transform::from_scale(Vec3::new(1.0, radial.recip(), radial.recip())),
                 Rolling::Hub => Transform::from_rotation(Quat::from_rotation_x(-w.angle)),
-                Rolling::Lug(a) => tread(a - w.angle, spec.wheel_radius, sag),
+                Rolling::Lug(a) => tread(a - w.angle, wheel.radius, sag),
             });
         }
     }

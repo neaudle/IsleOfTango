@@ -412,7 +412,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
 
     // Wheels: cream hubs over the motors, on the carriers the wishbones hold.
-    let r = spec.wheel_radius;
+    // Model at stock size even when starting from a modified save.
+    let r = RoverSpec::cooler().wheel_radius;
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));

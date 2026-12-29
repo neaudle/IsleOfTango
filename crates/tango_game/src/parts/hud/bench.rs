@@ -13,7 +13,7 @@ use tango_core::setup::{Dial, REACH};
 
 const DARK: Color32 = Color32::from_rgb(24, 30, 24);
 
-/// The spanners are out: four settings of five holes each, the parts within
+/// The spanners are out: settings of five holes each, the parts within
 /// reach, and what the machine measures at with them. It says what changed,
 /// not what to choose.
 pub(super) fn bench(ctx: &egui::Context, play: &Play) {
@@ -84,6 +84,7 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Springs => format!("{:>3.1} N/mm", spec.spring / 1000.0),
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
         Dial::Width => format!("{:>3.0} mm tread", 74.0 * spec.tyre_scale),
+        Dial::Diameter => format!("{:>3.0} mm wheel", 2000.0 * spec.wheel_radius),
         Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", spec.stall_torque * spec.wheels.len() as f32 / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
     };
     ui.horizontal(|ui| {

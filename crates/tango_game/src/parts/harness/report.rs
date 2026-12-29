@@ -370,6 +370,7 @@ fn setup(play: &Play) -> Value {
         "strut_m": r.spec.strut, "belly_cm": (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0,
         "wheels": r.wheels.len(), "loads_n": r.wheels.iter().map(|w| w.load.round()).collect::<Vec<_>>(),
         "wheelbase_cm": (r.spec.wheels[2].attach.z - r.spec.wheels[0].attach.z) * 100.0,
+        "diameter_mm": r.spec.wheel_radius * 2000.0,
     })
 }
 

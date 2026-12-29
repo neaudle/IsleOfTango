@@ -193,7 +193,18 @@ impl RoverSpec {
     pub(crate) fn fit_tyres(&mut self, scale: f32) {
         self.tyre_scale = scale;
         // Only the casing and outer rim change, the motor stays put.
-        self.wheel_inertia = 0.012 * (1.0 + 0.45 * (scale - 1.0));
+        self.wheel_inertia = 0.012 * (0.25 + (0.30 + 0.45 * scale) * (self.wheel_radius / 0.11).powi(2));
+        // The middle axle slides forward on its rails when the trailing
+        // tyres need space. Leave a centimetre between the two treads.
+        let mut rear = -self.wheels[0].attach.z;
+        if self.axle {
+            // A steering tyre sweeps its shoulder past the middle pair.
+            let sweep = if self.layout.rear_steer { self.wheel_radius.hypot(self.tyre_half()) } else { self.wheel_radius };
+            rear = rear.min(crate::kit::axle::Z - self.wheel_radius - sweep - 0.01);
+        }
+        for w in &mut self.wheels[2..4] {
+            w.attach.z = rear;
+        }
         let track = self.body_half.x + self.tyre_half();
         for w in &mut self.wheels {
             w.attach.x = track.copysign(w.attach.x);
@@ -217,10 +228,13 @@ impl RoverSpec {
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
         self.battery_wh = power::OWN_WH + if self.pack { power::PACK_WH } else { 0.0 };
+        let had_axle = self.axle;
         self.axle = kit.has(Fitting::Axle);
         self.wheels.truncate(4);
         if self.axle {
             self.wheels.extend(crate::kit::axle::wheels(self.layout.rear_steer));
+        }
+        if self.axle || had_axle {
             self.fit_tyres(self.tyre_scale);
         }
         if old == flags(self) { return; }
