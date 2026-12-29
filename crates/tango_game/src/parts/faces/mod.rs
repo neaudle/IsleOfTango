@@ -277,7 +277,7 @@ fn flesh(c: &Cast, b: &Build, cell: f32) -> (Skin, Skin) {
     let mid = Vec3::new(0.0, 0.0, front + run * 0.62);
     let bed = Vec3::new(0.0, c.lips(mid.z) - 0.01, mid.z);
     let r = Vec3::new(c.end * 0.62, 0.055, run * 0.55);
-    lower.add(carve(|p| ball(p, bed, r), |_, _| hex(0xd8707c), bed - r * 1.3, bed + r * 1.3, 0.045));
+    lower.add(carve(|p| ball(p, bed, r), |_, _| hex(0xd8707c), bed - r * 1.3, bed + r * 1.3, 0.9 * cell));
     (upper, lower)
 }
 
@@ -292,7 +292,7 @@ fn hat(b: &Build) -> Option<(Vec3, Vec3, f32, f32)> {
 }
 
 /// What is on top: hair, tufts, horns and hats, all fixed to the skull.
-fn crown(b: &Build, young: bool) -> Skin {
+fn crown(b: &Build, young: bool, grain: f32) -> Skin {
     let hair = hex(b.hair);
     let (deep, bright) = (hair * 0.62, lift(hair, 1.45));
     let (fur, pale) = (hex(b.fur), hex(b.pale));
@@ -366,7 +366,7 @@ fn crown(b: &Build, young: bool) -> Skin {
     if b.face.hair != Hair::Bare && b.face.hair != Hair::Crest {
         let edge = v(0.0, -0.75, -0.66);
         let cap = |p: Vec3| -join(-ball(p, v(0.0, 0.2, 0.17), v(1.07, 0.95, 1.06)), -edge.dot(p - v(0.0, 0.64, -0.6)), 0.06);
-        skin.add(carve(cap, |p, _| deep.lerp(hair, ease(-0.4, 0.9, p.y)), v(-1.3, -0.8, -1.0), v(1.3, 1.3, 1.4), 0.08));
+        skin.add(carve(cap, |p, _| deep.lerp(hair, ease(-0.4, 0.9, p.y)), v(-1.3, -0.8, -1.0), v(1.3, 1.3, 1.4), 0.08 * grain));
     }
     // A hat holds down whatever is under it.
     if let Some((dome, r, edge, fall)) = hat(b) {
@@ -427,7 +427,7 @@ fn crown(b: &Build, young: bool) -> Skin {
                 let bill = ball(p, v(0.0, 0.74, -1.0), v(0.72, 0.06, 0.62)).max(-1.6 - p.z);
                 join(-join(-dome, -(edge - fall * p.z - p.y), 0.14), bill, 0.08)
             };
-            skin.add(carve(shell, |p, _| cloth.lerp(cloth * 0.7, ease(-0.95, -1.03, p.z)), v(-1.3, 0.3, -1.8), v(1.3, 1.45, 1.5), 0.05));
+            skin.add(carve(shell, |p, _| cloth.lerp(cloth * 0.7, ease(-0.95, -1.03, p.z)), v(-1.3, 0.3, -1.8), v(1.3, 1.45, 1.5), 0.05 * grain));
         }
         Extra::Beanie(c) => {
             let cloth = hex(c);
@@ -439,9 +439,9 @@ fn crown(b: &Build, young: bool) -> Skin {
                 join(-join(-dome, -cut, 0.1), roll, 0.05)
             };
             let rib = |p: Vec3| 0.86 + 0.14 * ease(-0.3, 0.3, (p.x.atan2(p.z - 0.2) * 26.0).sin());
-            skin.add(carve(shell, |p, _| cloth * rib(p), v(-1.4, 0.0, -1.25), v(1.4, 1.65, 1.6), 0.05));
+            skin.add(carve(shell, |p, _| cloth * rib(p), v(-1.4, 0.0, -1.25), v(1.4, 1.65, 1.6), 0.05 * grain));
             let bob = v(0.0, 1.52, 0.24);
-            skin.add(carve(|p| ball(p, bob, Vec3::splat(0.22)), |_, _| pale, bob - 0.3, bob + 0.3, 0.06));
+            skin.add(carve(|p| ball(p, bob, Vec3::splat(0.22)), |_, _| pale, bob - 0.3, bob + 0.3, 0.06 * grain));
         }
         _ => {}
     }
@@ -525,12 +525,37 @@ fn rgba(v: Rgb) -> Vec4 {
     v.extend(1.0)
 }
 
-/// Puts a face on the bare head bone `head` of the figure `root`.
-pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<StandardMaterial>, inks: &mut Assets<Inked>, root: Entity, head: Entity, b: &Build, young: bool) {
+/// What the jaw turns about: the corner of the mouth.
+fn hinge(c: &Cast) -> Vec3 {
+    Vec3::new(0.0, c.lips(c.corner()), c.corner() + 0.1)
+}
+
+/// The skull with everything fixed to it, and the jaw, in strokes `grain`
+/// times bigger than the finest.
+pub fn sculpt_head(b: &Build, young: bool, grain: f32) -> [Mesh; 2] {
+    let (c, k) = (Cast::new(b, young), skull(b));
+    let (mut upper, mut lower) = flesh(&c, b, 0.05 * grain);
+    upper.add(crown(b, young, grain));
+    let hinge = hinge(&c);
+    for p in &mut lower.points {
+        *p -= hinge;
+    }
+    [upper.mesh(k), lower.mesh(k)]
+}
+
+/// What the eyes and the mouth are drawn on. They lie on the true head,
+/// however roughly the skull under them is carved.
+pub fn sheets(b: &Build, young: bool) -> [Mesh; 3] {
+    let (c, k) = (Cast::new(b, young), skull(b));
+    [eye_sheet(&c, -1.0, k), eye_sheet(&c, 1.0, k), mouth_sheet(&c, k)]
+}
+
+/// Puts a face on the bare head bone `head` of the figure `root`. Returns
+/// what the skull and the jaw are drawn by.
+#[allow(clippy::too_many_arguments)]
+pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<StandardMaterial>, inks: &mut Assets<Inked>, root: Entity, head: Entity, b: &Build, young: bool, [upper, lower]: [Handle<Mesh>; 2], [left, right, lips]: [Mesh; 3]) -> [Entity; 2] {
     let c = Cast::new(b, young);
     let k = skull(b);
-    let (mut upper, lower) = flesh(&c, b, 0.05);
-    upper.add(crown(b, young));
     let line = hex(b.fur).lerp(hex(0x120d14), 0.9) * 0.6;
     let brow = if b.face.hair == Hair::Bare { hex(b.fur) * 0.3 } else { hex(b.hair) * 0.55 };
     // A dark coat wants a brow that shows on it.
@@ -552,33 +577,26 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
     };
     let eyes = [ink(false, -1.0), ink(false, 1.0)];
     let mouth = ink(true, 1.0);
-    let mut put = |parent: Entity, mesh: Mesh, at: Transform| {
-        let id = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(plain.clone()), at)).id();
-        commands.entity(parent).add_child(id);
+    let mut put = |mesh: Handle<Mesh>, at: Transform| {
+        let id = commands.spawn((Mesh3d(mesh), MeshMaterial3d(plain.clone()), at)).id();
+        commands.entity(head).add_child(id);
         id
     };
-    put(head, upper.mesh(k), Transform::IDENTITY);
-    // The jaw turns about the corner of the mouth.
-    let hinge = Vec3::new(0.0, c.lips(c.corner()), c.corner() + 0.1);
-    let mut lower = lower;
-    for p in &mut lower.points {
-        *p -= hinge;
-    }
-    let jaw = put(head, lower.mesh(k), Transform::from_translation(hinge * k));
+    let top = put(upper, Transform::IDENTITY);
+    let jaw = put(lower, Transform::from_translation(hinge(&c) * k));
     let (leaf, set) = ear(b, young);
     let ear_at = Transform { translation: set.translation * k, ..set };
     let mut flap = |s: f32| {
         let skin = leaf.copy();
-        put(head, if s < 0.0 { skin.mirrored() } else { skin }.mesh(k), Transform::IDENTITY)
+        put(meshes.add(if s < 0.0 { skin.mirrored() } else { skin }.mesh(k)), Transform::IDENTITY)
     };
     let ears = [flap(-1.0), flap(1.0)];
-    for (n, s) in [-1.0, 1.0].into_iter().enumerate() {
-        let id = commands.spawn((Mesh3d(meshes.add(eye_sheet(&c, s, k))), MeshMaterial3d(eyes[n].clone()), Transform::IDENTITY, NotShadowCaster)).id();
+    for (sheet, ink) in [(left, &eyes[0]), (right, &eyes[1]), (lips, &mouth)] {
+        let id = commands.spawn((Mesh3d(meshes.add(sheet)), MeshMaterial3d(ink.clone()), Transform::IDENTITY, NotShadowCaster)).id();
         commands.entity(head).add_child(id);
     }
-    let id = commands.spawn((Mesh3d(meshes.add(mouth_sheet(&c, k))), MeshMaterial3d(mouth.clone()), Transform::IDENTITY, NotShadowCaster)).id();
-    commands.entity(head).add_child(id);
     commands.entity(root).insert(Head { eyes, mouth, jaw, ears, ear_at, now: Look::own(b), sent: None });
+    [top, jaw]
 }
 
 fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &mut Head)>, mut parts: Query<&mut Transform>, mut inks: ResMut<Assets<Inked>>) {

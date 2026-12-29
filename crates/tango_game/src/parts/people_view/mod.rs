@@ -9,12 +9,15 @@
 //! swings against the stride and lifts to balance a deep crouch.
 
 mod bodies;
+mod figures;
 
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_radius};
+use figures::{Figure, ROUGH, Sitter};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::people::balance::Body;
 use tango_core::people::Tale;
@@ -87,8 +90,13 @@ pub enum Bone {
     Slice,
 }
 
-fn paint(materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
-    materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.92, ..default() })
+/// What people carry is painted from one pot of each colour between them.
+#[derive(Default)]
+struct Paints(HashMap<u32, Handle<StandardMaterial>>);
+
+fn paint(materials: &mut Assets<StandardMaterial>, paints: &mut Paints, hex: u32) -> Handle<StandardMaterial> {
+    let new = || materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.92, ..default() });
+    paints.0.entry(hex).or_insert_with(new).clone()
 }
 
 struct Maker<'a, 'w, 's> {
@@ -99,19 +107,20 @@ struct Maker<'a, 'w, 's> {
 
 impl Maker<'_, '_, '_> {
     fn bone(&mut self, bone: Bone) -> Entity {
-        let id = self.commands.spawn((bone, Transform::IDENTITY, Visibility::Inherited)).id();
+        self.hung(bone, Visibility::Inherited)
+    }
+    /// Something they use now and then: put away until they do.
+    fn tool(&mut self, bone: Bone) -> Entity {
+        self.hung(bone, Visibility::Hidden)
+    }
+    fn hung(&mut self, bone: Bone, seen: Visibility) -> Entity {
+        let id = self.commands.spawn((bone, Transform::IDENTITY, seen)).id();
         self.commands.entity(self.root).add_child(id);
         id
     }
     fn shape(&mut self, parent: Entity, mesh: impl Into<Mesh>, material: &Handle<StandardMaterial>, at: Transform) {
         let id = self.commands.spawn((Mesh3d(self.meshes.add(mesh.into())), MeshMaterial3d(material.clone()), at)).id();
         self.commands.entity(parent).add_child(id);
-    }
-    /// A limb bone: one capsule along its own up axis.
-    fn limb(&mut self, bone: Bone, radius: f32, length: f32, material: &Handle<StandardMaterial>) -> Entity {
-        let id = self.bone(bone);
-        self.shape(id, Capsule3d::new(radius, length), material, Transform::IDENTITY);
-        id
     }
 }
 
@@ -121,101 +130,123 @@ fn head_scale(young: bool) -> f32 {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (sync, bodies::change).in_set(crate::Stage::Show));
+    app.init_resource::<Made>()
+        .add_systems(Startup, arrive)
+        .add_systems(Update, ((arrive, sync).chain(), bodies::change).in_set(crate::Stage::Show))
+        .add_systems(Update, figures::tend.in_set(crate::Stage::Surroundings));
 }
 
-fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>, mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>) {
-    // Bodies and heads carry their colours in the shape itself.
-    let plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
-    // Sculpting takes a moment, so everybody is done at once.
+/// How many people there are figures of, and what those have in common.
+#[derive(Resource, Default)]
+struct Made {
+    people: usize,
+    plain: Handle<StandardMaterial>,
+    paints: Paints,
+}
+
+/// Make whoever lives here and has no figure yet: everybody as the game
+/// opens, and nobody after that unless more people turn up.
+#[allow(clippy::too_many_arguments)]
+fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>, mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>) {
     let people = &play.game.people;
-    let bathes = |p: &Resident| p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Soak)));
-    let bodies: Vec<(bodies::Body, Option<bodies::Body>)> = std::thread::scope(|s| {
-        let at_work: Vec<_> = people.iter().map(|p| s.spawn(move || (bodies::sculpt(&p.build, p.young), bathes(p).then(|| bodies::sculpt(&bodies::for_the_bath(&p.build), p.young))))).collect();
-        at_work.into_iter().map(|w| w.join().expect("a body to be sculpted")).collect()
-    });
-    for ((who, p), (body, bath)) in people.iter().enumerate().zip(bodies) {
+    if people.len() <= made.people {
+        return;
+    }
+    let made = &mut *made;
+    if made.people == 0 {
+        // Bodies and heads carry their colours in the shape itself.
+        made.plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
+    }
+    let first = std::mem::replace(&mut made.people, people.len());
+    let (plain, paints) = (made.plain.clone(), &mut made.paints);
+    // Sculpting takes a moment even in rough, so everybody is done at once.
+    let sitters: Vec<Sitter> = people[first..].iter().map(Sitter::new).collect();
+    let shapes = figures::all_at_once(&sitters, |s| (s.sculpt(ROUGH), crate::faces::sheets(&s.build, s.young)));
+    for ((who, p), (sitter, (skins, sheets))) in people.iter().enumerate().skip(first).zip(sitters.into_iter().zip(shapes)) {
         let b = p.build;
         let h = b.height;
         let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false, loose: false, left: 0.0 }, Transform::from_translation(p.pos), Visibility::Visible)).id();
+        let rough: Vec<Handle<Mesh>> = skins.into_iter().map(|skin| meshes.add(skin)).collect();
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
-        bodies::build(m.commands, m.meshes, &mut binds, &plain, root, who, &b, body, bath);
+        let bodies = bodies::build(m.commands, &mut binds, &plain, root, who, &b, &rough[2..]);
 
         // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);
         m.commands.entity(head).insert(FaceRadius(0.17 * h));
-        crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young);
+        let skull = crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
+        m.commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
 
         // Anybody may have a wall to mend one day.
         {
-            let (ash, iron) = (paint(&mut materials, 0xb89a6a), paint(&mut materials, 0x2a2c2e));
-            let hammer = m.bone(Bone::Hammer);
+            let (ash, iron) = (paint(&mut materials, paints, 0xb89a6a), paint(&mut materials, paints, 0x2a2c2e));
+            let hammer = m.tool(Bone::Hammer);
             m.shape(hammer, Cuboid::new(0.028, 0.26, 0.028), &ash, at(0.0, 0.07, 0.0));
             m.shape(hammer, Cuboid::new(0.05, 0.05, 0.12), &iron, at(0.0, 0.2, -0.015));
             // Or some logs to split.
             if !p.young {
-                let axe = m.bone(Bone::Axe);
+                let axe = m.tool(Bone::Axe);
                 for (mesh, hex, at) in crate::hearth_view::axe() {
-                    m.shape(axe, mesh, &paint(&mut materials, hex), at);
+                    m.shape(axe, mesh, &paint(&mut materials, paints, hex), at);
                 }
             }
             // And a crank pack for a flat battery: a yellow tin box with a
             // webbing strap, and a cranked handle on its right-hand end.
-            let (tin, web) = (paint(&mut materials, 0xd9a52b), paint(&mut materials, 0x3a3d36));
-            let pack = m.bone(Bone::Pack);
+            let (tin, web) = (paint(&mut materials, paints, 0xd9a52b), paint(&mut materials, paints, 0x3a3d36));
+            let pack = m.tool(Bone::Pack);
             m.shape(pack, Cuboid::new(0.2, 0.13, 0.1), &tin, Transform::IDENTITY);
             m.shape(pack, Cuboid::new(0.045, 0.14, 0.105), &web, at(-0.045, 0.0, 0.0));
             m.shape(pack, Cuboid::new(0.12, 0.02, 0.03), &web, at(0.0, 0.085, 0.0));
-            let crank = m.bone(Bone::Crank);
+            let crank = m.tool(Bone::Crank);
             m.shape(crank, Cuboid::new(0.02, 0.1, 0.022), &iron, at(0.0, 0.04, 0.0));
             m.shape(crank, Cuboid::new(0.07, 0.028, 0.028), &ash, at(0.035, 0.08, 0.0));
         }
         if p.house.is_some() {
-            let glaze = paint(&mut materials, [0x2f6fa8, 0xdba628, 0xa63b30, 0x3b8a5a, 0xe9e4d6][who % 5]);
-            let (page, cover, wood) = (paint(&mut materials, 0xefe8d4), paint(&mut materials, [0x7b2d35, 0x35505f, 0x3b7a5a][who % 3]), paint(&mut materials, 0xb08a5c));
-            let mug = m.bone(Bone::Mug);
+            let glaze = paint(&mut materials, paints, [0x2f6fa8, 0xdba628, 0xa63b30, 0x3b8a5a, 0xe9e4d6][who % 5]);
+            let (page, cover, wood) = (paint(&mut materials, paints, 0xefe8d4), paint(&mut materials, paints, [0x7b2d35, 0x35505f, 0x3b7a5a][who % 3]), paint(&mut materials, paints, 0xb08a5c));
+            let mug = m.tool(Bone::Mug);
             m.shape(mug, Cylinder::new(0.042, 0.095), &glaze, Transform::IDENTITY);
             m.shape(mug, Torus::new(0.018, 0.034), &glaze, at(0.05, 0.0, 0.0).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
             // Open, with its pages to whoever has it.
-            let book = m.bone(Bone::Book);
+            let book = m.tool(Bone::Book);
             for s in [-1.0, 1.0] {
                 let leaf = at(s * 0.062, 0.0, 0.015).with_rotation(Quat::from_rotation_y(-s * 0.3));
                 m.shape(book, Cuboid::new(0.12, 0.17, 0.018), &page, leaf);
                 m.shape(book, Cuboid::new(0.13, 0.185, 0.008), &cover, leaf * at(0.0, 0.0, -0.012));
             }
-            let spoon = m.bone(Bone::Spoon);
+            let spoon = m.tool(Bone::Spoon);
             m.shape(spoon, Capsule3d::new(0.012, 0.36), &wood, Transform::IDENTITY);
             // Point first, crust in the paw.
-            let (crust, plum) = (paint(&mut materials, crate::rooms_view::CRUST), paint(&mut materials, crate::rooms_view::PLUM));
-            let slice = m.bone(Bone::Slice);
+            let (crust, plum) = (paint(&mut materials, paints, crate::rooms_view::CRUST), paint(&mut materials, paints, crate::rooms_view::PLUM));
+            let slice = m.tool(Bone::Slice);
             for (paint, r, y, thick) in [(&plum, 0.15, 0.0, 0.03), (&crust, 0.155, 0.022, 0.014), (&crust, 0.155, -0.02, 0.01)] {
                 m.shape(slice, crate::rooms_view::wedge(r, thick), paint, at(0.0, y, 0.07));
             }
         }
         if p.young {
-            let pink = paint(&mut materials, 0xe8788a);
-            let tongue = m.bone(Bone::Tongue);
+            let pink = paint(&mut materials, paints, 0xe8788a);
+            let tongue = m.tool(Bone::Tongue);
             m.shape(tongue, Capsule3d::new(0.016 * h, 0.035 * h), &pink, Transform::from_scale(Vec3::new(1.0, 1.0, 0.5)));
         }
         // What they work with. Each shows only while it is in use.
         if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Fish))) {
-            let cane = paint(&mut materials, 0xc9a86a);
-            let line = paint(&mut materials, 0xe8e6da);
-            let red = paint(&mut materials, 0xd23a2a);
-            m.limb(Bone::Rod, 0.009, 3.2, &cane);
-            let string = m.bone(Bone::Line);
+            let cane = paint(&mut materials, paints, 0xc9a86a);
+            let line = paint(&mut materials, paints, 0xe8e6da);
+            let red = paint(&mut materials, paints, 0xd23a2a);
+            let rod = m.tool(Bone::Rod);
+            m.shape(rod, Capsule3d::new(0.009, 3.2), &cane, Transform::IDENTITY);
+            let string = m.tool(Bone::Line);
             m.shape(string, Cylinder::new(0.004, 1.0), &line, Transform::IDENTITY);
-            let float = m.bone(Bone::Float);
+            let float = m.tool(Bone::Float);
             m.shape(float, Sphere::new(0.05), &red, Transform::IDENTITY);
         }
         if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Sand))) {
-            let cork = paint(&mut materials, 0x9a7b55);
-            let block = m.bone(Bone::Block);
+            let cork = paint(&mut materials, paints, 0x9a7b55);
+            let block = m.tool(Bone::Block);
             m.shape(block, Cuboid::new(0.12, 0.05, 0.07), &cork, Transform::IDENTITY);
-            let brush = m.bone(Bone::Brush);
-            let red = paint(&mut materials, crate::scene::SKIFF_RED);
+            let brush = m.tool(Bone::Brush);
+            let red = paint(&mut materials, paints, crate::scene::SKIFF_RED);
             m.shape(brush, Cuboid::new(0.03, 0.16, 0.02), &cork, at(0.0, 0.0, 0.0));
             m.shape(brush, Cuboid::new(0.09, 0.07, 0.025), &red, at(0.0, 0.11, 0.0));
         }
@@ -843,7 +874,7 @@ pub fn sync(
     stroke: Res<crate::mill_view::Stroke>,
     time: Res<Time>,
     mut roots: Query<(&mut Puppet, &mut Transform, &mut Visibility, &Children)>,
-    mut bones: Query<(&Bone, &mut Transform), Without<Puppet>>,
+    mut bones: Query<(&Bone, &mut Transform, &mut Visibility), Without<Puppet>>,
     mut scratch: Local<Vec<(Bone, Transform)>>,
     cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Puppet>, Without<Bone>)>,
 ) {
@@ -852,7 +883,9 @@ pub fn sync(
     let frozen = play.paused || play.waiting;
     let dt = if frozen { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1) };
     for (mut puppet, mut root, mut seen, children) in &mut roots {
+        // There may be figures left from a game with more people in it.
         let Some(p) = play.game.people.get(puppet.who) else {
+            seen.set_if_neq(Visibility::Hidden);
             continue;
         };
         // At home they are only there to be seen from as near as the room is.
@@ -929,7 +962,7 @@ pub fn sync(
             puppet.left = (puppet.left - done).max(0.0);
         }
         for child in children.iter() {
-            if let Ok((bone, mut t)) = bones.get_mut(child)
+            if let Ok((bone, mut t, mut seen)) = bones.get_mut(child)
                 && let Some((_, to)) = scratch.iter().find(|(b, _)| b == bone)
             {
                 let mut to = *to;
@@ -937,6 +970,8 @@ pub fn sync(
                     to = Transform { translation: t.translation.lerp(to.translation, share), rotation: t.rotation.slerp(to.rotation, share), ..to };
                 }
                 t.settle(to);
+                // What is put away is not sent to be drawn at no size at all.
+                seen.set_if_neq(if to.scale.x > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
             }
         }
     }

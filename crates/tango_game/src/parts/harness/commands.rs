@@ -143,6 +143,9 @@ mod tests {
         assert!(command(&mut play, "menu controls q f1").is_ok());
         assert_eq!(play.settings.keys.print("<Q>"), "F1");
         assert!(command(&mut play, "menu controls esc f1").is_err());
+        assert!(command(&mut play, "crowd 100").is_ok());
+        assert_eq!(play.game.people.len(), 100);
+        assert!(command(&mut play, "crowd 50").is_err() && command(&mut play, "crowd").is_err());
         assert!(command(&mut play, "wiggle").is_ok());
         assert_eq!(play.acting.map(|(g, _)| g), Some(tango_core::gesture::Gesture::Wiggle));
     }

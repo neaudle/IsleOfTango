@@ -3,43 +3,30 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What everybody costs to run, for as many people as the islands might
-//! have one day: `cargo run -p tango_core --example crowd [HOUR]`.
+//! have one day: `cargo run -p tango_core --example crowd [HOUR [PEOPLE ...]]`,
+//! which is today's number, 100 and 300 unless told otherwise. Each run keeps
+//! to one core, so give every number a process of its own to save waiting.
 //! Extra people share existing homes and follow slightly offset rounds.
 //! This stresses the simulation, not housing capacity or rendering.
 
 use std::time::Instant;
 use tango_core::game::{Game, TIME_RATE};
-use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::people::{self, Plan};
+use tango_core::glam::Vec3Swizzles;
+use tango_core::island;
+use tango_core::people;
 use tango_core::rover::STEP;
 
 fn main() {
     let hour: f64 = std::env::args().nth(1).and_then(|h| h.parse().ok()).unwrap_or(18.0);
     println!("a minute from {hour}:00, in ms of one core");
-    let today = Game::new(42).people.len();
-    for n in [today, 100, 300] {
-        let mut game = Game::new(42);
+    let world = Game::new(42).world;
+    let new = || Game::in_world(world.clone(), island::START, island::START_HEADING);
+    let today = new().people.len();
+    let asked: Vec<usize> = std::env::args().skip(2).filter_map(|n| n.parse().ok()).collect();
+    for n in if asked.is_empty() { vec![today, 100, 300] } else { asked } {
+        let mut game = new();
         game.bot = None;
-        // Only one skipper can stand at the wheel.
-        let ashore: Vec<_> = (0..today).filter(|&i| game.people[i].station.is_none()).collect();
-        for i in today..n {
-            let mut p = game.people[ashore[(i - today) % ashore.len()]].clone();
-            let a = i as f32 * 2.4;
-            let radius = 1.0 + (i / today) as f32;
-            p.keeps_bar = false;
-            let mut day = std::mem::take(&mut p.day);
-            for (_, plan) in &mut day {
-                if let Plan::Round { spots, .. } = plan {
-                    for s in spots {
-                        // An arbitrary offset can start a walker inside a building.
-                        let options = (0..16).map(|k| s.at + Vec2::from_angle(a + k as f32 * 2.4) * radius);
-                        s.at = options.into_iter().find(|&at| p.can_stand(&game.world, at)).unwrap_or(s.at);
-                    }
-                }
-            }
-            p.day = day;
-            game.people.push(p);
-        }
+        people::crowd::fill(&mut game, n);
         game.clock = hour * 3600.0;
         game.sail();
         people::settle(&mut game.people, &game.errands, &game.world, game.clock);

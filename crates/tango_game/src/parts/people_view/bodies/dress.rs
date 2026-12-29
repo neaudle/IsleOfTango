@@ -110,7 +110,7 @@ pub fn clothes(form: &Form) -> Skin {
     let (lo, hi) = (Vec3::new(-wide, cut.hem - 0.3, -deep), Vec3::new(wide, 9.2, deep));
     let mut skin = Skin::default();
     let mut lay = |shape: &dyn Fn(Vec3) -> f32, colour: &dyn Fn(Vec3) -> Rgb, lo: Vec3, hi: Vec3, cell: f32| {
-        skin.add(carve(shape, |p, n| colour(p) * form.shade(p, n), lo, hi, cell));
+        skin.add(carve(shape, |p, n| colour(p) * form.shade(p, n), lo, hi, cell * form.grain));
     };
 
     let weave = |p: Vec3| {

@@ -129,8 +129,20 @@ pub struct Body {
     follows: Vec<Follows>,
 }
 
-pub fn sculpt(b: &Build, young: bool) -> Body {
-    let form = shape::Form::new(b, young);
+impl Body {
+    /// Drawn with a tenth of a height as `unit` metres.
+    pub fn mesh(self, unit: f32) -> Mesh {
+        let (index, weight): (Vec<_>, Vec<_>) = self.follows.into_iter().unzip();
+        self.skin
+            .mesh(unit)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(index))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weight)
+    }
+}
+
+/// `grain` is how many times bigger than the finest the strokes are.
+pub fn sculpt(b: &Build, young: bool, grain: f32) -> Body {
+    let form = shape::Form::new(b, young, grain);
     let mut skin = form.fur();
     // Nor are the insides of the clothes.
     skin.add(dress::clothes(&form).without(|p| form.frame(p) < -0.05));
@@ -160,8 +172,8 @@ pub fn change(play: Res<crate::Play>, mut outfits: Query<(&Outfit, &mut Visibili
 
 /// Hang a sculpted body on a figure, making the bones as it goes. Whoever
 /// takes baths has a second one dressed for it, moved by the same bones.
-#[allow(clippy::too_many_arguments)]
-pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, who: usize, b: &Build, body: Body, bath: Option<Body>) {
+/// Returns what each of `skins` is drawn by.
+pub fn build(commands: &mut Commands, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, who: usize, b: &Build, skins: &[Handle<Mesh>]) -> Vec<Entity> {
     let (rest, unit) = (Rest::new(b), b.height * 0.1);
     let bones = joints();
     let binding: Vec<Mat4> = bones.iter().map(|bone| Mat4::from_translation(-rest.pivot(*bone) * unit)).collect();
@@ -170,21 +182,16 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, binds: &mut Ass
     // Room for whatever they get up to: arms in the air, tail out behind.
     let (middle, half) = (Vec3::new(0.0, 0.55, 0.1) * b.height, Vec3::new(0.7, 0.75, 0.9) * b.height);
     let skinned = SkinnedMesh { inverse_bindposes: binds.add(SkinnedMeshInverseBindposes::from(binding)), joints };
-    let changes = bath.is_some();
-    for (body, bath) in [(Some(body), false), (bath, true)] {
-        let Some(body) = body else { continue };
-        let (index, weight): (Vec<_>, Vec<_>) = body.follows.into_iter().unzip();
-        let mesh = body
-            .skin
-            .mesh(unit)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_INDEX, VertexAttributeValues::Uint16x4(index))
-            .with_inserted_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT, weight);
-        let id = commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(plain.clone()), skinned.clone(), Aabb { center: middle.into(), half_extents: half.into() }, Transform::IDENTITY)).id();
-        if changes {
+    let mut drawn = Vec::new();
+    for (skin, bath) in skins.iter().zip([false, true]) {
+        let id = commands.spawn((Mesh3d(skin.clone()), MeshMaterial3d(plain.clone()), skinned.clone(), Aabb { center: middle.into(), half_extents: half.into() }, Transform::IDENTITY)).id();
+        if skins.len() > 1 {
             commands.entity(id).insert(Outfit { who, bath });
         }
         commands.entity(root).add_child(id);
+        drawn.push(id);
     }
+    drawn
 }
 
 #[cfg(test)]
@@ -195,10 +202,11 @@ mod tests {
     fn everybody_is_whole_stands_on_the_ground_and_moves_with_their_own_bones() {
         let game = tango_core::game::Game::new(42);
         let bones = joints();
-        for p in &game.people {
-            let body = sculpt(&p.build, p.young);
+        let both: Vec<_> = game.people.iter().flat_map(|p| [(p, 1.0, 90_000), (p, crate::people_view::figures::ROUGH, 20_000)]).collect();
+        let bodies = crate::people_view::figures::all_at_once(&both, |(p, grain, _)| sculpt(&p.build, p.young, *grain));
+        for ((p, _, most), body) in both.into_iter().zip(bodies) {
             let points = &body.skin.points;
-            assert!(points.len() < 90_000, "{} takes {} points", p.name, points.len());
+            assert!(points.len() < most, "{} takes {} points", p.name, points.len());
             assert!(points.iter().chain(&body.skin.normals).chain(&body.skin.colours).all(|v| v.is_finite()), "{}", p.name);
             let low = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
             assert!((-0.1..0.12).contains(&low), "{} stands at {low}", p.name);

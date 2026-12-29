@@ -22,11 +22,13 @@ pub struct Form<'a> {
     pub young: bool,
     pub r: Rest,
     pub k: f32,
+    /// How many times bigger than the finest the strokes are.
+    pub grain: f32,
 }
 
 impl<'a> Form<'a> {
-    pub fn new(b: &'a Build, young: bool) -> Form<'a> {
-        Form { b, young, r: Rest::new(b), k: b.bulk }
+    pub fn new(b: &'a Build, young: bool, grain: f32) -> Form<'a> {
+        Form { b, young, r: Rest::new(b), k: b.bulk, grain }
     }
 
     /// Hips and belly, without the chest.
@@ -229,17 +231,17 @@ impl<'a> Form<'a> {
         let (b, r) = (self.b, &self.r);
         let coat = |p: Vec3, n: Vec3| self.coat(p, n);
         let wide = r.wrist.x + 0.4;
-        let mut skin = carve(|p| self.frame(p), coat, Vec3::new(-wide, 1.0, -2.1), Vec3::new(wide, 9.35, 1.7), 0.085);
+        let mut skin = carve(|p| self.frame(p), coat, Vec3::new(-wide, 1.0, -2.1), Vec3::new(wide, 9.35, 1.7), 0.085 * self.grain);
         let end = r.tail + r.along_tail * r.trail;
         if end.z + 0.6 * self.k > 1.6 {
-            skin.add(carve(|p| self.frame(p), coat, Vec3::new(-1.3, end.y - 1.1, 1.6), Vec3::new(1.3, r.tail.y + 1.0, end.z + 1.0), 0.09));
+            skin.add(carve(|p| self.frame(p), coat, Vec3::new(-1.3, end.y - 1.1, 1.6), Vec3::new(1.3, r.tail.y + 1.0, end.z + 1.0), 0.09 * self.grain));
         }
         let pad = hex(b.paws).lerp(hex(0xd0787a), 0.62);
         // Paws are finer work, and one of each does for both sides.
         let hand = |q: Vec3| join(self.hand(q), self.arm(q, 0.0, 2.0), 0.16).max(-(q - r.wrist).dot(r.arm) - 0.12);
-        let mut paws = carve(hand, |p, n| self.coat(p, n).lerp(pad, self.pads(p, n)), r.wrist - Vec3::new(0.8, 1.7, 1.0), r.wrist + Vec3::new(1.7, 0.7, 0.7), 0.042);
+        let mut paws = carve(hand, |p, n| self.coat(p, n).lerp(pad, self.pads(p, n)), r.wrist - Vec3::new(0.8, 1.7, 1.0), r.wrist + Vec3::new(1.7, 0.7, 0.7), 0.042 * self.grain);
         let foot = |q: Vec3| join(self.foot(q), self.leg(q, 0.0, 3.0), 0.2).max(q.y - 1.1);
-        paws.add(carve(foot, coat, Vec3::new(r.toe.x - 0.85, -0.1, -2.0), Vec3::new(r.toe.x + 0.85, 1.2, 0.9), 0.055));
+        paws.add(carve(foot, coat, Vec3::new(r.toe.x - 0.85, -0.1, -2.0), Vec3::new(r.toe.x + 0.85, 1.2, 0.9), 0.055 * self.grain));
         let claw = hex(0x2a2422);
         for (from, to) in self.fingers() {
             let along = (to - from).normalize();

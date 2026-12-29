@@ -41,7 +41,7 @@ fn main() {
     let scenes: u64 = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(120);
     // Every scene has an island to itself, so they can go side by side.
     let next = AtomicU64::new(0);
-    let hands = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 12));
+    let hands = std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, 32));
     let mut done: Vec<(u64, String, Seen)> = std::thread::scope(|s| {
         let work = || {
             let mine = std::iter::from_fn(|| Some(next.fetch_add(1, Ordering::Relaxed)).filter(|n| *n < scenes));

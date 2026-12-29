@@ -13,6 +13,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wait" => wait(play, cmd),
         "clock" => clock(play, cmd),
         "skiff" => skiff(play),
+        "crowd" => crowd(play, cmd),
         // The same yard in the game that is up, round whatever it is driving.
         "yard" => {
             crate::workbench::test_yard(play);
@@ -36,6 +37,17 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         _ => return None,
     })
+}
+
+/// A tool for timing the game with more people in it than live here yet.
+fn crowd(play: &mut Play, cmd: &Cmd) -> Reply {
+    let n = cmd.word(1).and_then(|w| w.parse::<usize>().ok()).filter(|n| (1..=500).contains(n)).ok_or("crowd takes how many people there should be, up to 500")?;
+    let here = play.game.people.len();
+    if n <= here {
+        return Err(format!("{here} people live here already"));
+    }
+    tango_core::people::crowd::fill(&mut play.game, n);
+    Ok((format!("{n} people on the islands. {} of them are made up.", n - here), 1.0))
 }
 
 /// A tool for reaching the day Tove's skiff floats: her paint is on and

@@ -15,7 +15,7 @@ cargo run -p tango_core --example journey -- "Windy Saddle"
 cargo run -p tango_core --example round -- 8
 cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
-cargo run -p tango_core --example crowd -- 18
+cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example tides -- 3
 cargo run -p tango_core --example burns
@@ -30,7 +30,8 @@ cargo run --release -p tango_core --example roads -- "Saddle Road"
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
 (output, X, Z, span), a road drive, Auklet's round in hours, households,
-a resident's day, crowd timing at an island hour, a forecast in days,
+a resident's day, crowd timing at an island hour for as many people as you
+say (today's number, 100 and 300 if you do not), a forecast in days,
 high and low water with the hours Holm Strand lies bare, streams and fords, a guided walk by sight index, a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
@@ -363,5 +364,8 @@ slow frames and times for input, simulation, presentation, camera,
 surroundings, handover, interface and end-of-frame work. `moved` counts
 repositioned objects per frame on average. Compare the same drive with
 `rest off` (reposition every frame) and `rest on` (skip unchanged positions).
+`crowd 300` makes up the number of people to 300 with copies of those who
+live here, to see and time a fuller island. They share homes, seats and
+rounds, so expect odd groups. Do not keep a journey you have done it in.
 The windowless loop targets 60 Hz. Check worst frames for hitches and
 confirm display smoothness in a real window.

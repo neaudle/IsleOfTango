@@ -300,7 +300,7 @@ fn place(
         // The menu has the left of the picture, so they take the right.
         to.rotate_local_y(((fov * 0.5).tan() * 0.45).atan());
     }
-    if focus.show(Spot::of(world, to.translation, look), dt) {
+    if focus.show(Spot::of(world, to.translation, look, fov), dt) {
         *cam.0 = to;
         set_lens(&mut cam.1, fov, near);
     }

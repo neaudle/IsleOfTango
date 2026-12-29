@@ -28,6 +28,7 @@ pub mod brolly;
 mod build;
 mod carry;
 mod company;
+pub mod crowd;
 pub mod enough;
 mod feet;
 mod help;

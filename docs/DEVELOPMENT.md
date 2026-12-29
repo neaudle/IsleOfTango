@@ -360,6 +360,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   wind, a chart of the depths and where the ferry is.
 - Animals are carved, not put together from balls: see `carve`, `join` and
   `tuft` in `faces/sculpt.rs`, and `flock_view.rs` for a small example.
+- Everybody has a rough figure from the start and is given a fine one only
+  near the lens (`people_view/figures.rs`). Both are the same sculpture on
+  the same bones: `grain` is how much bigger the strokes are. Multiply every
+  new `carve` cell on a body or a head by it, and look at the result at both
+  distances. People added to the game later get figures by themselves.
 - Scenery made round the camera follows `Focus` in
   [focus.rs](../crates/tango_game/src/focus.rs). The camera asks
   `Focus::show` before it moves. A jump of over 20 m is a cut, and holds

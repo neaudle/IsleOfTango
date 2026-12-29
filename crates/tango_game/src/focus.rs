@@ -30,14 +30,16 @@ pub struct Spot {
     pub at: Vec2,
     /// How far the eye is above the ground, m.
     pub high: f32,
+    /// How much of the world the lens takes in, top to bottom, radians.
+    pub fov: f32,
 }
 
 impl Spot {
     /// The ground matters most just under the lens. From higher up it is the
     /// ground looked at that counts, as nothing underfoot can be made out.
-    pub fn of(world: &World, eye: Vec3, look: Vec3) -> Spot {
+    pub fn of(world: &World, eye: Vec3, look: Vec3, fov: f32) -> Spot {
         let high = (eye.y - world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z))).max(0.0);
-        Spot { eye, at: eye.xz() + (look - eye).xz().clamp_length_max(high * 1.3), high }
+        Spot { eye, at: eye.xz() + (look - eye).xz().clamp_length_max(high * 1.3), high, fov }
     }
 }
 
@@ -197,7 +199,7 @@ mod tests {
     use super::*;
 
     fn spot(x: f32) -> Spot {
-        Spot { eye: Vec3::new(x, 1.0, 0.0), at: Vec2::new(x, 0.0), high: 1.0 }
+        Spot { eye: Vec3::new(x, 1.0, 0.0), at: Vec2::new(x, 0.0), high: 1.0, fov: 1.05 }
     }
 
     #[test]
@@ -242,10 +244,10 @@ mod tests {
         }
         // From the air nobody needs the grass, and it is the town that matters.
         let ground = Vec3::new(2600.0, world.height(2600.0, 2400.0), 2400.0);
-        let up = Spot::of(&world, ground + Vec3::new(0.0, 120.0, 140.0), ground);
+        let up = Spot::of(&world, ground + Vec3::new(0.0, 120.0, 140.0), ground, 1.05);
         assert!(squares.wanted(up).is_empty());
         assert!(up.at.distance(ground.xz()) < 1.0);
-        let low = Spot::of(&world, Vec3::new(2600.0, world.height(2600.0, 2460.0) + 1.5, 2460.0), ground);
+        let low = Spot::of(&world, Vec3::new(2600.0, world.height(2600.0, 2460.0) + 1.5, 2460.0), ground, 1.05);
         assert!(low.at.distance(low.eye.xz()) < 3.0, "from the roadside it is the verge");
     }
 }
