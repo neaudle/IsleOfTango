@@ -207,6 +207,7 @@ pub fn hands(
         return watch(play, &desk);
     }
     if play.panel == Panel::None && desk.tapped(KeyCode::KeyC) {
+        play.hang_up();
         play.cam = if play.cam == CamMode::Free { CamMode::Chase } else { CamMode::Free };
         if play.cam == CamMode::Free {
             let back = Quat::from_rotation_y(-rig.yaw) * Vec3::new(0.0, 1.2, 3.5);
@@ -305,9 +306,14 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
     // Nobody changes cameras behind an open map.
     if play.panel == Panel::None {
         if desk.tapped(KeyCode::KeyV) {
-            play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+            if play.bench.is_some() {
+                play.hand.change_view();
+            } else {
+                play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
+            }
         }
         if desk.tapped(KeyCode::KeyN) {
+            play.hang_up();
             play.toggle_cinema();
         }
     }

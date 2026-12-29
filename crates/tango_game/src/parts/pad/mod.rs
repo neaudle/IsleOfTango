@@ -85,6 +85,7 @@ pub struct Pad {
     pub walk: Vec2,
     pub look: Vec2,
     pub zoom: f32,
+    workshop_triggers: bool,
     /// Which switch the D-pad has hold of, and how long the row stays spread.
     pub switch: Switch,
     pub spread: f32,
@@ -224,7 +225,7 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::A => Act::Key(Enter),
             Btn::B => Act::Key(Escape),
             Btn::X => Act::Key(KeyE),
-            Btn::Y => Act::Key(KeyQ),
+            Btn::Y => Act::Key(KeyV),
             Btn::Lb => Act::Key(KeyZ),
             Btn::Rb => Act::Key(KeyX),
             _ => Act::None,
@@ -359,6 +360,15 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
             play.pad.zoom = way;
             play.pad.spread = SPREAD;
         }
+    }
+    // Finish a zoom gesture before handing the triggers back to the motors.
+    let pad = &mut play.pad;
+    pad.workshop_triggers = (play.bench.is_some() || pad.workshop_triggers) && (pad.gas > 0.0 || pad.brake > 0.0);
+    if pad.workshop_triggers {
+        if play.bench.is_some() {
+            pad.zoom = pad.gas - pad.brake;
+        }
+        (pad.gas, pad.brake, pad.stamped) = (0.0, 0.0, false);
     }
     if play.pad.passing {
         play.pad.keys.press(KeyCode::Tab);

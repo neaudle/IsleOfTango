@@ -148,6 +148,8 @@ fn place(
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut focus: ResMut<Focus>,
+    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
+    target: Res<harness::Target>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
     let play = &mut *play;
@@ -179,6 +181,23 @@ fn place(
     let (mut to, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
         (toward(shot.eye, shot.target), shot.target)
+    } else if play.bench.is_some() {
+        fov = crate::workbench::FOV;
+        near = 0.015;
+        let camera = &mut play.hand.camera;
+        let yaw = nose.x.atan2(-nose.z) + camera.orbit.x;
+        let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+        // Leave the right side for the setup card, even when looking straight down.
+        let centre = at + facing * rover.spec.body_offset + Vec3::Y * 0.08;
+        let right = Vec3::Y.cross(back);
+        let size = window.map_or_else(|| UVec2::from(target.size).as_vec2(), |w| w.size());
+        let height = size.y.max(1.0);
+        let card = 420.0_f32.min(size.x * 0.66);
+        let distance = camera.distance * (0.92 * height / (size.x - card).max(1.0)).clamp(1.0, 2.5);
+        let pivot = centre + right * distance * (fov * 0.5).tan() * card / height;
+        let mut eye = camera.eye(world, pivot, back, camera.orbit.y, distance, dt);
+        eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.12);
+        (toward(eye, pivot), pivot)
     } else if let Some(a) = &play.assist {
         fov = assist::FOV;
         (a.camera(&play.game), at)
@@ -209,10 +228,8 @@ fn place(
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 // Look a little past the rover so the way ahead is in frame.
-                // At the bench the rover itself is the subject.
-                let on_rover = play.chase.on_rover();
-                let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0) * (1.0 - on_rover);
-                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close) - Vec3::Y * 0.2 * on_rover;
+                let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
+                let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
                 let look = road + rig.handoff.pan * room * (1.0 - close);
                 (toward(eye, look), look)
             }

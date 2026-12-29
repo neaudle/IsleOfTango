@@ -16,17 +16,7 @@ pub struct Chase {
     work_orbit: Vec2,
     work_distance: f32,
     blend: f32,
-    /// The driving view, kept while the spanners are out.
-    driving: Option<(Vec2, f32)>,
-    /// Where the view is easing to, until the player takes it over.
-    easing: Option<(Vec2, f32)>,
-    /// How far the picture has settled on the rover itself, 0 to 1.
-    bench: f32,
 }
-
-/// Off to one side and above, both ends of the rover in the picture and
-/// near enough to tell the bolt holes in its lid apart.
-const BENCH: (Vec2, f32) = (Vec2::new(-0.8, 0.4), 1.9);
 
 impl Default for Chase {
     fn default() -> Self {
@@ -39,31 +29,13 @@ impl Default for Chase {
             work_orbit: Vec2::new(0.85, 0.74),
             work_distance: 1.65,
             blend: 0.0,
-            driving: None,
-            easing: None,
-            bench: 0.0,
         }
     }
 }
 
 impl Chase {
-    /// Walk round to where the whole machine can be worked on.
-    pub fn stand_back(&mut self) {
-        self.close = false;
-        self.driving = Some((self.orbit, self.distance));
-        self.easing = Some(BENCH);
-    }
-
-    /// And back to where the driver was looking from.
-    pub fn back_to_driving(&mut self) {
-        self.easing = self.driving.take().or(self.easing);
-    }
-
     pub fn adjust(&mut self, held: bool, motion: Vec2, scroll: f32) {
         self.held = held;
-        if scroll != 0.0 || (held && motion != Vec2::ZERO) {
-            self.easing = None;
-        }
         let (orbit, distance) = if self.close {
             (&mut self.work_orbit, &mut self.work_distance)
         } else {
@@ -80,28 +52,11 @@ impl Chase {
         if moving {
             self.close = false;
         }
-        if let Some((orbit, distance)) = self.easing {
-            let ease = 1.0 - (-5.0 * dt).exp();
-            let turn = crate::camera::wrap(orbit.x - self.orbit.x);
-            self.orbit = Vec2::new(crate::camera::wrap(self.orbit.x + turn * ease), self.orbit.y.lerp(orbit.y, ease));
-            self.distance = self.distance.lerp(distance, ease);
-            if turn.abs() < 0.002 && (self.distance - distance).abs() < 0.004 {
-                self.easing = None;
-            }
-        }
-        let settle = if self.driving.is_some() { 2.5 } else { -2.5 };
-        self.bench = (self.bench + dt * settle).clamp(0.0, 1.0);
         let step = if self.close { 2.5 } else { -2.5 };
         self.blend = (self.blend + dt * step).clamp(0.0, 1.0);
         if moving && !self.held {
             self.orbit.x *= (-0.7 * dt).exp();
         }
-    }
-
-    /// 0 driving, 1 with the spanners out: the rover in the middle of the
-    /// picture instead of the road ahead of it.
-    pub fn on_rover(&self) -> f32 {
-        self.bench * self.bench * (3.0 - 2.0 * self.bench)
     }
 
     // Keep the driving and claw angles independent, including Alt and zoom.

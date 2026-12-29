@@ -152,6 +152,10 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
     let named = |play: &Play, i: usize| play.game.items[i].tag.trim_start_matches("kit-").to_owned();
     match cmd.word(1) {
         None => Ok(("The spanners are out.".into(), 0.8)),
+        Some("view") => {
+            play.hand.change_view();
+            Ok(("Changed workshop view.".into(), 0.2))
+        }
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
             play.bench_point(Vec2::new(x, y));
