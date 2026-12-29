@@ -7,6 +7,7 @@
 //! time it is. The rest is up to the driver, who wires it to the panel
 //! beside this (`panel.rs`).
 
+pub(super) mod menu;
 mod traction;
 
 use super::*;

@@ -88,6 +88,24 @@ fn a_hole_takes_switches_or_one_meter() {
 }
 
 #[test]
+fn with_the_dusk_relay_off_the_lamps_wait_to_be_thrown() {
+    let mut game = crate::new_game();
+    game.clock = 23.0 * 3600.0;
+    wait(&mut game, 0.5);
+    assert!(game.lights_asked(), "dark, and the relay sees to it");
+    game.set_dusk_relay(false);
+    wait(&mut game, 0.5);
+    assert!(!game.lights_asked() && !game.rover.lamps(game.light()).0);
+    game.toggle_lights();
+    wait(&mut game, 0.5);
+    assert!(game.rover.lamps(game.light()).0, "still there to be thrown by hand");
+    let mut later = crate::new_game();
+    later.load(&game.save()).unwrap();
+    wait(&mut later, 0.5);
+    assert!(later.panel.no_dusk && later.lights_asked());
+}
+
+#[test]
 fn the_wiring_is_done_at_a_post_and_kept() {
     let mut game = crate::new_game();
     wait(&mut game, 1.0);

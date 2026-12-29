@@ -7,8 +7,8 @@
 //! (`<Q>`), wherever the player has put it since. Keys are swapped here,
 //! before anything reads them, so nothing else needs to know.
 //!
-//! The arrows, Shift, Ctrl, Alt and Escape stay where they are: they are the
-//! way back out, or are held along with other keys.
+//! Shift, Ctrl, Alt and Escape stay where they are: they are the way back
+//! out, or are held along with other keys.
 
 use crate::switchbox::PANEL_KEYS;
 use bevy::prelude::*;
@@ -25,6 +25,7 @@ const NAMES: &[(KeyCode, &str)] = {
         (Space, "SPACE"), (Enter, "ENTER"), (Tab, "TAB"), (Backspace, "BACKSPACE"),
         (Minus, "-"), (Equal, "+"), (BracketLeft, "["), (BracketRight, "]"), (Semicolon, ";"), (Quote, "'"), (Backquote, "`"),
         (Backslash, "\\"), (IntlBackslash, "ISO\\"), (Comma, ","), (Period, "."), (Slash, "/"),
+        (ArrowUp, "UP"), (ArrowDown, "DOWN"), (ArrowLeft, "LEFT"), (ArrowRight, "RIGHT"),
         (Insert, "INS"), (Delete, "DEL"), (Home, "HOME"), (End, "END"), (PageUp, "PGUP"), (PageDown, "PGDN"),
         (Numpad0, "NUM0"), (Numpad1, "NUM1"), (Numpad2, "NUM2"), (Numpad3, "NUM3"), (Numpad4, "NUM4"), (Numpad5, "NUM5"),
         (Numpad6, "NUM6"), (Numpad7, "NUM7"), (Numpad8, "NUM8"), (Numpad9, "NUM9"), (NumpadEnter, "NUMENTER"),
@@ -34,16 +35,19 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 39] = {
+pub(crate) const CONTROLS: [KeyCode; 45] = {
     use KeyCode::*;
     [
         KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3,
         KeyE, KeyG, Backspace, Enter, KeyU, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9,
         Digit4, Digit5, Digit6, Digit7, KeyO,
+        ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Backslash, Slash,
     ]
 };
 
-fn name(key: KeyCode) -> Option<&'static str> {
+const MENU_KEYS: [KeyCode; 6] = [KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Backslash, KeyCode::Slash];
+
+pub(crate) fn name(key: KeyCode) -> Option<&'static str> {
     NAMES.iter().find(|n| n.0 == key).map(|n| n.1)
 }
 
@@ -74,7 +78,7 @@ impl Keymap {
     }
 
     /// What the key under the player's finger does, going by the control's name.
-    fn does(&self, key: KeyCode) -> Option<KeyCode> {
+    pub(crate) fn does(&self, key: KeyCode) -> Option<KeyCode> {
         match self.0.iter().position(|at| *at == key) {
             Some(k) => Some(CONTROLS[k]),
             // Its control has been moved off it, and nothing put there instead.
@@ -130,7 +134,7 @@ impl Keymap {
 
     /// Take the settings' word for where controls are, as `("Q", "F1")`. If
     /// two of them would end up on one key, all of it is forgotten. Only the
-    /// panel's keys give way: they came after some settings were written.
+    /// panel's and the menu's give way: they came after some settings were written.
     pub fn gather<'a>(moved: impl Iterator<Item = (&'a str, &'a str)>) -> Keymap {
         let mut map = Keymap::default();
         let mut said = [false; CONTROLS.len()];
@@ -143,7 +147,7 @@ impl Keymap {
         }
         for (k, home) in CONTROLS.into_iter().enumerate() {
             let taken = map.0.iter().enumerate().any(|(other, at)| other != k && *at == home);
-            if taken && !said[k] && PANEL_KEYS.contains(&home)
+            if taken && !said[k] && (PANEL_KEYS.contains(&home) || MENU_KEYS.contains(&home))
                 && let Some(free) = CONTROLS.into_iter().find(|key| !map.0.contains(key))
             {
                 map.0[k] = free;
@@ -197,7 +201,7 @@ mod tests {
         assert!(map.put(F6, Backquote));
         assert_eq!((map.does(Backquote), map.does(F6)), (Some(F6), None), "the key it left does nothing");
         assert_eq!(map.print("<Q> <F>  [<F6>] <9 m <ESC>"), "F Q  [`] <9 m <ESC>");
-        for fixed in [Escape, ShiftLeft, ControlLeft, ArrowUp] {
+        for fixed in [Escape, ShiftLeft, ControlLeft] {
             assert!(!map.put(KeyQ, fixed) && !map.put(fixed, KeyQ) && map.does(fixed) == Some(fixed));
         }
         assert!(map.put(KeyQ, KeyQ) && map.put(F6, F6));
@@ -230,6 +234,9 @@ mod tests {
         // Written before the panel had keys: its switch gives way.
         let old = Keymap::gather(lines("key Q 4"));
         assert_eq!((old.does(Digit4), old.does(KeyQ)), (Some(KeyQ), Some(Digit4)));
+        // And before the menu had its own.
+        let old = Keymap::gather(lines("key Q \\"));
+        assert_eq!((old.does(Backslash), old.does(KeyQ)), (Some(KeyQ), Some(Backslash)));
         for (k, (key, name)) in NAMES.iter().enumerate() {
             assert!(!name.contains(' ') && NAMES[..k].iter().all(|(other, n)| other != key && n != name), "{name}");
         }

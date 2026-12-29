@@ -13,13 +13,18 @@ Keys are given as they are to begin with. Controls, in the menu, moves them.
 Driving:
   Tap Shift              hold forward speed / release, braking cancels
   - / + or mouse sides   adjust held speed, hold to repeat
-  W / S or Up / Down     throttle forward / brake and reverse
-  A / D or Left / Right  steer
+  W / S                  throttle forward / brake and reverse
+  A / D                  steer
   Space                  handbrake
   Y                      crawl / drive / boost, one up at a time
   Z / X                  with a manual gearbox on and the crane not in hand: gear down / up.
                          It changes by itself while you work the crane
-  H                      switch headlights until dawn or dusk
+  Arrows                 open the rover's menu on its display and go through it while W A S D
+                         still drive: up / down choose a tool, left / right set it
+  Enter  \\  /  Backspace  in that menu: work the tool, show its details and settings, put
+                         it on a key of your own, go back or close
+  H                      switch headlights until dawn or dusk. With the dusk relay off, in
+                         the lamps' details in the menu, they only light by hand
   B                      tyre pump if fitted (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S next part, A / D off / on, Enter picks
@@ -92,9 +97,11 @@ Controller (alone, or along with the keys and mouse):
   Right stick            look, or aim the arm; click it for the claw view
   RB                     hold speed, then LB slower / RB faster
                          With a manual gearbox: LB gear down, RB gear up, and the speed
-                         is held from the D-pad
+                         is held from the rover's menu
   A / B / X / Y          claw / handbrake / inspect (hold + right stick to point) / arm mode
-  D-pad                  left and right choose a switch, up and down throw it
+  D-pad                  open the rover's menu and go through it while you drive. In it, A
+                         works a tool, X shows its details and settings, Y puts it on a
+                         button of your own, B goes back or closes
   LB                     send up the helper drone, if there is one and LB has nothing else
                          to do. Then: sticks fly and turn, RT / LT up / down, A claw,
                          B call it in, Y back to the rover

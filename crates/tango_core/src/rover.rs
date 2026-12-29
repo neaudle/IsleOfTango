@@ -762,6 +762,8 @@ pub struct Rover {
     pub(crate) blower_switch: Option<bool>,
     /// The same for the differential locks. Unwired, they go in with crawl.
     pub(crate) lock_switch: Option<bool>,
+    /// The lamps wait to be thrown, however dark it gets.
+    pub(crate) no_dusk: bool,
     pub spec: RoverSpec,
     /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
@@ -917,6 +919,7 @@ impl Rover {
             head_override: None,
             blower_switch: None,
             lock_switch: None,
+            no_dusk: false,
             battery_wh: spec.battery_wh,
             pos,
             rot,
@@ -1184,13 +1187,18 @@ impl Rover {
         self.spec.pump && !self.flooded && self.fed(Wire::Pump) > 0.0 && self.tyres.kpa < self.tyres.target()
     }
 
-    /// Dusk switch and reverse contact. Opposite throttle first brakes
+    /// The dusk relay, unless it is off, says it is dark.
+    pub fn dusk(&self, sun: f32) -> bool {
+        !self.no_dusk && sun < DUSK
+    }
+
+    /// Dusk switch and reverse contact.Opposite throttle first brakes
     /// the rover. Keep the reversing light on while coasting backwards.
     pub fn lamps(&self, sun: f32) -> (bool, bool) {
         let live = self.lit();
         let speed = self.speed();
         let reverse = speed < -0.2 || (speed < 0.2 && self.throttle < -0.05);
-        (live && self.spec.headlamps && self.head_override.unwrap_or(sun < DUSK), live && reverse)
+        (live && self.spec.headlamps && self.head_override.unwrap_or(self.dusk(sun)), live && reverse)
     }
 
     /// Something upright and slimmer than the tub, standing in the side of
@@ -1720,7 +1728,7 @@ impl Rover {
         self.pos += self.vel * dt + (offset - moved);
         self.vel -= self.ang.cross(moved);
         // Return the switch to automatic when daylight catches up.
-        if self.head_override == Some(sun < DUSK) {
+        if self.head_override == Some(self.dusk(sun)) {
             self.head_override = None;
         }
         let (head, reverse) = self.lamps(sun);

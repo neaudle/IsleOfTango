@@ -17,14 +17,16 @@ optimized build. With dependencies already cached or vendored, use
 `cargo build --locked --offline -p tango_game`.
 
 **Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
-are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
-a panel or opens the menu. On a controller, Menu does the same, and its
+are also printed by `--help`. Drive with WASD. The arrow keys, or a
+controller's D-pad, open the rover's own menu while you drive. Escape closes
+a panel or opens the game menu. On a controller, Menu does the same, and its
 Controls page lists the buttons.
 
 To move a control, open the menu's Controls page with the keyboard or mouse,
 click its key and press another. Whatever was there changes places with it, and
-hints follow. The arrows, Shift, Ctrl, Alt and Escape stay put. Keys are named
-as on a US keyboard, by where they sit.
+hints follow. Shift, Ctrl, Alt and Escape stay put. Keys are named
+as on a US keyboard, by where they sit. To give a tool a button or key of its
+own, choose it in the rover's menu and press Y, or / on the keyboard.
 
 For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 

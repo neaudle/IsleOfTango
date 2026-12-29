@@ -34,6 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("holes", holes),
     ("logged", logged),
     ("look", look),
+    ("osd", osd),
     ("pad", pad),
     ("map", map),
     ("panel", panel),
@@ -52,13 +53,21 @@ const SECTIONS: &[(&str, Section)] = &[
     ("drone", drone),
 ];
 
-/// The controller: which switch the D-pad has hold of and what is on the row.
+/// The operating menu on the display: where it is open, and every tool with
+/// how it stands and the button or key it is on.
+fn osd(play: &Play) -> Value {
+    json!({
+        "open": play.osd.open,
+        "leaf": format!("{:?}", play.osd.leaf),
+        "at": play.osd.at.label(play),
+        "tools": crate::osd::list(play).into_iter().map(|t| json!([t.label(play), t.state(play).0, t.cap(play)])).collect::<Vec<_>>(),
+    })
+}
+
+/// The controller, and what the hands are on.
 fn pad(play: &Play) -> Value {
-    let row = crate::pad::row(play);
     json!({
         "in_hand": play.pad.active,
-        "switch": play.pad.switch.label(play),
-        "row": row.iter().map(|s| s.label(play)).collect::<Vec<_>>(),
         "chart": play.pad.chart.map(|p| p.to_array()),
         "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,

@@ -7,6 +7,8 @@
 //! at closely, so nothing is said about them here.
 
 use super::*;
+use crate::osd::{Slot, Tool};
+use crate::pad::Btn;
 
 const AMBER_CHARGE: f32 = 0.2;
 
@@ -15,6 +17,8 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let rover = &game.rover;
     let mut lines: Vec<(String, Color32)> = Vec::new();
     let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
+    // Where a tool is on the controller: a button, or only in the menu.
+    let on = |tool: Tool| tool.cap(play).map_or_else(|| format!("D-PAD, {}", tool.label(play)), |cap| format!("[{cap}]"));
     let warning = if calling {
         Some("TOW  30 min  ·  rover only")
     } else if rover.flooded && rover.draining {
@@ -41,44 +45,51 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         None
     };
     if let Some(text) = warning {
-        // The D-pad takes hold of the tow switch by itself for these two.
-        let other = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP");
+        // The menu rests on the tow by itself for these two.
+        let other = text.replace("[<Q>]", &on(Tool::Crane)).replace("hold <BACKSPACE>", "D-PAD, hold {A}");
         lines.push((pad.say(text, &other), AMBER));
     }
     if !calling && !rover.flooded && game.uphill_recovery() {
-        lines.push((pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD: TOW"), AMBER));
+        lines.push((pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD, TOW"), AMBER));
     }
     if !calling && let Some(line) = charge_help(game) {
-        lines.push((pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}")), AMBER));
+        lines.push((pad.say(&line, &line.replace("[<G>] [<G>] ask for charge", "D-PAD, NOSE SIGN to LOW: ask for charge")
+            .replace("[<E>] [<E>] ask for charge", "D-PAD, NOSE SIGN to LOW: ask for charge")
+            .replace("[<E>]", "D-PAD, NOSE SIGN to LOW:").replace("[<G>]", "D-PAD, NOSE SIGN to LOW:")), AMBER));
     }
     if play.bench.is_none() && game.at_post() && !game.kit.wanting().is_empty() {
         let indoors = game.world.hall_at(Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some();
-        let (key, row) = if indoors { ("[<U>] spanners on the bench", "D-PAD: SPANNERS on the bench") } else { ("[<U>] spanners on the post", "D-PAD: SPANNERS on the post") };
+        let (key, row) = if indoors { ("[<U>] spanners on the bench", "D-PAD, SPANNERS on the bench") } else { ("[<U>] spanners on the post", "D-PAD, SPANNERS on the post") };
         lines.push((pad.say(key, row), DIM));
     }
     if game.on_ferry() && game.parked() && play.rate <= 1 {
-        lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD: WAIT to pass the time"), DIM));
+        lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD, WAIT to pass the time"), DIM));
     }
     // The shoulders belong to the arm even if cruise is already engaged.
     let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some());
     let device = usize::from(pad.active);
-    // On a controller the gear lever has the shoulders, and the row has the speed.
-    let lever = play.shifts();
-    if lever && !game.hints.shifted[device] {
+    // On a controller the gear lever has the shoulders, or the player has put
+    // something else there, and the menu has the speed.
+    let taken = [Btn::Lb, Btn::Rb].into_iter().any(|b| play.settings.binds.on(Slot::Pad(b)).is_some());
+    let lever = play.shifts() || taken;
+    if game.kit.wanting().is_empty() && !game.hints.menu[device] {
+        lines.push((pad.say("[<UP>] rover menu", "[D-PAD] rover menu"), DIM));
+    }
+    if play.shifts() && !(taken && pad.active) && !game.hints.shifted[device] {
         lines.push((pad.say("<Z>/<X> gear down / up", "{LB}/{RB} gear down / up"), GLOW));
     }
     if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
-        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", if lever { "D-PAD: SPEED   {LT} off" } else { "{LB}/{RB} speed   {LT} off" }), GLOW));
+        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", if lever { "D-PAD, HOLD SPEED   {LT} off" } else { "{LB}/{RB} speed   {LT} off" }), GLOW));
     } else if !busy && play.cruise.is_none() && !game.hints.held_speed[device] && crate::input::Cruise::available(rover)
         && play.held.throttle >= 0.0 && !play.held.handbrake
     {
-        lines.push((pad.say("[SHIFT] hold speed", if lever { "D-PAD: SPEED holds it" } else { "[{RB}] hold speed" }), DIM));
+        lines.push((pad.say("[SHIFT] hold speed", &Tool::Speed.cap(play).map_or_else(|| on(Tool::Speed), |cap| format!("[{cap}] hold speed"))), DIM));
     }
 
     // Stacked up from the readings, with the way to the pin nearest them.
     let (space, s) = (super::osd::space(ctx, play), super::osd::scale(ctx));
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("instrument")));
-    let mut foot = space.top() - 6.0 * s;
+    let mut foot = super::osd::menu::top(ctx, play).unwrap_or(space.top()) - 6.0 * s;
     if let Some(pin) = play.pin {
         let to = pin - Vec2::new(rover.pos.x, rover.pos.z);
         let bearing = to.x.atan2(-to.y) - rover.heading();

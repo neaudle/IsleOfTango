@@ -104,8 +104,15 @@ impl Game {
         Some(Reading { value, scale, red })
     }
 
+    /// Whether the lamps come on by themselves when it gets dark.
+    pub fn set_dusk_relay(&mut self, on: bool) {
+        self.panel.no_dusk = !on;
+        self.feed_panel();
+    }
+
     /// Each step: the blower and the locks do as their switches say, if they have them.
     pub(super) fn feed_panel(&mut self) {
+        self.rover.no_dusk = self.panel.no_dusk;
         self.rover.blower_switch = self.panel.hole_of(Lead::Blower).map(|_| self.panel.blower);
         self.rover.lock_switch = self.panel.hole_of(Lead::Lock).map(|_| self.panel.lock);
     }

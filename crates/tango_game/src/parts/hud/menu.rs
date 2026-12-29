@@ -311,8 +311,11 @@ fn back(ui: &mut egui::Ui, act: &mut Act) {
 
 /// What every key does. `<Q>` is a control that can be put on another key.
 const KEYS: &[(&str, &str)] = &[
-    ("<W> <S> / up down", "drive / adjust held speed"),
-    ("<A> <D> / left right", "steer"),
+    ("<W> <S>", "drive / adjust held speed"),
+    ("<A> <D>", "steer"),
+    ("<UP> <DOWN>", "the rover's menu, while you drive: open, choose"),
+    ("<LEFT> <RIGHT>", "change what is chosen"),
+    ("<\\> </>", "in the menu: about it / put it on a key"),
     ("SHIFT", "hold speed / release"),
     ("<-> <+> / mouse sides", "adjust held speed"),
     ("<SPACE>", "handbrake"),
@@ -329,8 +332,8 @@ const KEYS: &[(&str, &str)] = &[
     ("<2> <3>", "line winch: throw, wind in / pay out"),
     ("<E> <G>", "screen dial: hello, thanks, ?"),
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
-    ("<BACKSPACE>", "hold to call for recovery"),
-    ("<ENTER>", "hitch: let the wagon go    spanners out: move a part"),
+    ("<BACKSPACE>", "hold to call for recovery    in the menu: back"),
+    ("<ENTER>", "in the menu: work it    hitch, or move a part"),
     ("<U>", "spanners, at a charging post"),
     ("<O>", "helper drone: send up / call in"),
     ("<V> <C>", "mounted / free camera"),
@@ -346,6 +349,11 @@ const KEYS: &[(&str, &str)] = &[
     ("<F6> <F9>", "save / load"),
 ];
 
+/// The same, for one control by itself.
+pub(crate) fn what_key_does(control: KeyCode) -> Option<&'static str> {
+    KEYS.iter().find(|(keys, _)| split(keys).contains(&Bit::Control(control))).map(|(_, what)| *what)
+}
+
 fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: &mut Act) {
     let pad = [
         ("{RT} / {LT}", "go / brake and reverse"),
@@ -356,13 +364,13 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         ("{B}", "handbrake, put away"),
         ("{X}", "inspect / close, hold + RS to point"),
         ("{Y}", "arm: pointer / by hand / away"),
-        ("{LB} / {RB} with gears", "down / up. D-pad: SPEED holds a speed"),
+        ("{LB} / {RB} with gears", "down / up. The menu holds a speed"),
         ("{LB} / {RB} with arm", "turn the claw, or run the boom"),
         ("{LB} / {RB} with a hold", "haul in / push off"),
         ("CLICK LEFT STICK", "chase / nose camera"),
         ("CLICK RIGHT STICK", "claw view, or orbit while aiming"),
-        ("D-PAD LEFT / RIGHT", "choose one of the rover's switches"),
-        ("D-PAD UP / DOWN", "throw it"),
+        ("D-PAD", "the rover's menu, while you drive"),
+        ("in the menu", "{A} work, {X} about, {Y} button, {B} back"),
         ("{VIEW}", "map, then {LT} {RT} zoom, {A} pin"),
         ("{MENU}", "pause"),
     ];
@@ -376,6 +384,12 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
         note(ui, "Tyre bars show load. Empty means airborne, amber means slip.");
+        // The player's own come before anything below.
+        for tool in crate::osd::ALL {
+            if let Some(slot) = play.settings.binds.slot(tool, by_pad) {
+                ui.label(RichText::new(format!("{}  {}, put there from the rover's menu", slot.cap(play), tool.label(play))).font(mono(14.0)).color(AMBER));
+            }
+        }
         for (keys, what) in if by_pad { &pad[..] } else { KEYS } {
             ui.horizontal(|ui| {
                 let left = ui.cursor().left();
@@ -416,7 +430,7 @@ fn key_cap(ui: &mut egui::Ui, play: &Play, control: KeyCode, waiting: bool) -> b
     let words = ui.painter().layout_no_wrap(words, mono(14.0), Color32::PLACEHOLDER);
     let size = V2::new((words.size().x + 12.0).max(22.0), 21.0);
     let (rect, button) = ui.allocate_exact_size(size, egui::Sense::click());
-    rail::mark(ui, &button);
+    hand::mark(ui, &button);
     let paper = if waiting { AMBER } else if button.hovered() { PAPER } else if keys.cap(control) != Keymap::default().cap(control) { RED } else { EMBOSS };
     let p = ui.painter();
     p.rect_filled(rect.translate(V2::new(1.0, 2.0)), 3.0, Color32::from_black_alpha(130));
@@ -476,7 +490,7 @@ fn label(ui: &mut egui::Ui, text: &str, size: f32) -> bool {
     let lit = button.hovered() || ui.memory(|m| m.has_focus(button.id));
     let lift = ui.ctx().animate_bool_with_time(button.id, lit, 0.09);
     let rect = rect.translate(V2::new(LIFT * lift, 0.0));
-    rail::mark_at(ui, &button, rect);
+    hand::mark_at(ui, &button, rect);
     let (paper, ink) = if lit { (EMBOSS, TAPE) } else { (TAPE, EMBOSS) };
     // Snipped off by hand: no two ends alike.
     let snip = |k: usize| (scatter(text, k) - 0.5) * size * 0.3;

@@ -43,6 +43,14 @@ impl Mount {
         }
     }
 
+    pub fn label(&self) -> &'static str {
+        match self.damping {
+            Damping::Rigid => "RIGID",
+            Damping::Soft => "SOFT",
+            Damping::Steady => "STEADY",
+        }
+    }
+
     pub fn look(&mut self, motion: Vec2, scroll: f32) {
         self.held = true;
         self.pan = (self.pan + motion * 0.004 * (-self.zoom).exp())

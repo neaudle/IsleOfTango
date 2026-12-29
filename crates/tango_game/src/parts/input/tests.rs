@@ -520,7 +520,7 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
     for key in [KeyM, Escape, KeyP] {
         tap(&mut app, &[key]);
         let position = play(&app).game.rover.pos;
-        for _ in 0..60 { hold(&mut app, &[ArrowDown]); }
+        for _ in 0..60 { hold(&mut app, &[KeyS]); }
         assert_eq!(play(&app).game.rover.pos, position);
         tap(&mut app, &[key]);
         assert_eq!(setting(&app), start);
@@ -538,10 +538,10 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
     tap(&mut app, &[KeyS]);
     assert_eq!(setting(&app).round(), start.round() - 1.0);
     assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
-    tap(&mut app, &[ArrowUp]);
+    tap(&mut app, &[Equal]);
     tap(&mut app, &[KeyW]);
     assert_eq!(setting(&app).round(), start.round() + 1.0);
-    for _ in 0..38 { hold(&mut app, &[ArrowDown]); }
+    for _ in 0..38 { hold(&mut app, &[KeyS]); }
     assert_eq!(setting(&app).round(), start.round() - 2.0);
     tap(&mut app, &[]);
     // Watch it settle on the clear stretch before the first obstacle.
@@ -556,7 +556,7 @@ fn hold_speed_releases_when_leaving_the_controls() {
     tap(&mut app, &[ShiftRight]);
     assert!(play(&app).cruise.is_none());
     for _ in 0..60 {
-        hold(&mut app, &[ArrowUp]);
+        hold(&mut app, &[KeyW]);
     }
     for key in [ShiftRight, KeyC, KeyN, Space] {
         tap(&mut app, &[ShiftLeft]);
@@ -825,7 +825,7 @@ fn move_controls_to_other_keys_from_the_menu_and_drive_with_them() {
     assert_eq!(play(&app).pad.map.print("<Q> crane"), "F9 crane");
     app.world_mut().resource_mut::<Play>().say("CRANE ON  <Q> works the claw");
     assert_eq!(play(&app).banner.as_ref().unwrap().0, "CRANE ON  F9 works the claw");
-    for (key, throttle) in [(Backquote, 1.0), (KeyW, 0.0), (ArrowUp, 1.0)] {
+    for (key, throttle) in [(Backquote, 1.0), (KeyW, 0.0)] {
         hold(&mut app, &[key]);
         assert_eq!(play(&app).held.throttle, throttle, "{key:?}");
         tap(&mut app, &[]);
@@ -842,12 +842,75 @@ fn ask_again(app: &mut App, control: KeyCode) {
 fn escape_leaves_a_control_where_it_was() {
     let mut app = driving_desk();
     ask_for_a_key(&mut app, KeyCode::KeyQ);
-    tap(&mut app, &[KeyCode::ArrowUp]);
-    assert!(matches!(play(&app).page, Page::Controls(Some(_))), "an arrow always drives");
+    tap(&mut app, &[KeyCode::ControlLeft]);
+    assert!(matches!(play(&app).page, Page::Controls(Some(_))), "nothing goes on Ctrl");
     tap(&mut app, &[KeyCode::Escape]);
     assert!(matches!(play(&app).page, Page::Controls(None)));
     assert_eq!(play(&app).panel, Panel::Menu);
     assert_eq!(play(&app).settings.keys, keys::Keymap::default());
+}
+
+#[test]
+fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
+    use KeyCode::*;
+    use crate::osd::{Leaf, Tool};
+    let mut app = driving_desk();
+    let frame = readouts();
+    let lit = |app: &App| play(app).game.lights_asked();
+    let choose = |app: &mut App, tool: Tool| {
+        for _ in 0..30 {
+            if play(app).osd.open && play(app).osd.at == tool { return; }
+            hold(app, &[KeyW]);
+            hold(app, &[KeyW, ArrowDown]);
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ArrowDown);
+        }
+        panic!("{tool:?} is not in the menu");
+    };
+    choose(&mut app, Tool::Lamps);
+    assert_eq!(play(&app).held.throttle, 1.0, "the arrows are the menu's, and W still drives");
+    frame(&app);
+    assert!(frame(&app).iter().any(|(s, ..)| s == "LAMPS"));
+    let was = lit(&app);
+    tap(&mut app, &[Enter]);
+    app.update();
+    assert_ne!(lit(&app), was);
+    // Onto a key that has something on it already, in two presses, then a free one.
+    tap(&mut app, &[Slash]);
+    app.update();
+    tap(&mut app, &[KeyV]);
+    app.update();
+    assert_eq!((play(&app).cam, lit(&app)), (CamMode::Chase, !was));
+    assert!(matches!(play(&app).osd.leaf, Leaf::Bind(Some(_))));
+    assert!(frame(&app).iter().any(|(s, ..)| s.contains("CAMERA")), "it says what V is for");
+    tap(&mut app, &[KeyL]);
+    app.update();
+    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::List, !was));
+    tap(&mut app, &[KeyL]);
+    app.update();
+    assert_eq!(lit(&app), was);
+    // Backspace shuts it, and goes on being held without calling for a tow.
+    for _ in 0..30 { hold(&mut app, &[Backspace]); }
+    assert!(!play(&app).osd.open && play(&app).recover_hold == 0.0);
+    tap(&mut app, &[]);
+    app.update();
+    for _ in 0..5 { hold(&mut app, &[Backspace]); }
+    assert!(play(&app).recover_hold > 0.0, "shut, it is the tow's again");
+    tap(&mut app, &[]);
+    app.update();
+    // From the menu the tow is held too, and let go with the key.
+    choose(&mut app, Tool::Tow);
+    for _ in 0..5 { hold(&mut app, &[Enter]); }
+    assert!(play(&app).recover_hold > 0.0);
+    tap(&mut app, &[]);
+    app.update();
+    assert_eq!(play(&app).recover_hold, 0.0);
+    // Another control put on the key takes it back from the lamps.
+    ask_for_a_key(&mut app, KeyQ);
+    tap(&mut app, &[KeyL]);
+    tap(&mut app, &[Escape]);
+    tap(&mut app, &[Escape]);
+    tap(&mut app, &[KeyL]);
+    assert!(play(&app).assist.is_some() && lit(&app) == was);
 }
 
 #[test]

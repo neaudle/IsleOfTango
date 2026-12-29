@@ -250,8 +250,8 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
     };
 }
 
-pub(super) const FASTER: [KeyCode; 4] = [KeyCode::KeyW, KeyCode::ArrowUp, KeyCode::Equal, KeyCode::NumpadAdd];
-pub(super) const SLOWER: [KeyCode; 4] = [KeyCode::KeyS, KeyCode::ArrowDown, KeyCode::Minus, KeyCode::NumpadSubtract];
+pub(super) const FASTER: [KeyCode; 3] = [KeyCode::KeyW, KeyCode::Equal, KeyCode::NumpadAdd];
+pub(super) const SLOWER: [KeyCode; 3] = [KeyCode::KeyS, KeyCode::Minus, KeyCode::NumpadSubtract];
 
 /// Hold a speed, change it, or give the pedal back.
 fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {

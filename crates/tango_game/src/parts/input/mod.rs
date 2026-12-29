@@ -156,6 +156,7 @@ pub fn hands(
     crate::pad::step(play, focused, dt);
     if !focused || keys.get_just_pressed().len() > 0 || mouse.get_just_pressed().len() > 0 {
         play.wait_until = None;
+        play.pad.passing = false;
     }
     if !focused {
         habit.glance = 0.0;
@@ -164,7 +165,9 @@ pub fn hands(
     if name_a_key(play, &keys) {
         return;
     }
-    let keys = play.settings.keys.read(&keys);
+    let table = &keys;
+    let mut keys = play.settings.keys.read(table);
+    crate::osd::keyboard(play, table, &mut keys, dt);
     // Steering on a stick can keep pad hints active during a keyboard tap.
     // Credit the hand that actually worked the speed control.
     let toggled = keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight);
@@ -194,7 +197,7 @@ pub fn hands(
     let mut desk = Desk {
         mouse: mouse.clone(),
         motion: motion.delta + play.pad.look * dt * sweep,
-        scroll: scroll + play.pad.zoom * dt * 9.0,
+        scroll: scroll + play.pad.zoom * dt * 9.0 + std::mem::take(&mut play.osd.scroll),
         keys, size, dt, shift, toggled, adjusted,
     };
     turn_pages(play, &desk);
@@ -273,12 +276,17 @@ fn name_a_key(play: &mut Play, desk: &ButtonInput<KeyCode>) -> bool {
         return false;
     }
     let mut keys = play.settings.keys;
-    let put = desk.get_just_pressed().any(|key| keys.put(control, *key));
-    if put || play.pad.with_keys(desk).just_pressed(KeyCode::Escape) {
+    let put = desk.get_just_pressed().find(|key| keys.put(control, **key));
+    if put.is_some() || play.pad.with_keys(desk).just_pressed(KeyCode::Escape) {
         play.page = Page::Controls(None);
     }
-    if keys != play.settings.keys {
-        play.set(crate::settings::Settings { keys, ..play.settings });
+    // A shortcut there from the operating menu would hide it.
+    let mut binds = play.settings.binds;
+    if let Some(key) = put {
+        binds.free(crate::osd::Slot::Key(*key));
+    }
+    if (keys, binds) != (play.settings.keys, play.settings.binds) {
+        play.set(crate::settings::Settings { keys, binds, ..play.settings });
     }
     play.held = Controls::default();
     play.rate = 1;

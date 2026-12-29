@@ -13,6 +13,8 @@ pub struct State {
     pub held_speed: [bool; 2],
     pub adjusted_speed: [bool; 2],
     pub shifted: [bool; 2],
+    /// They have had the display's operating menu open.
+    pub menu: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;

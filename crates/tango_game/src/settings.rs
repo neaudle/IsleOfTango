@@ -6,6 +6,7 @@
 //! as lines of `name value`. Anything unreadable is left at its default.
 
 use crate::input::keys::Keymap;
+use crate::osd::Binds;
 use crate::storage::{Slot, replace};
 use bevy::math::Vec2;
 use std::io::{self, Write};
@@ -23,11 +24,13 @@ pub struct Settings {
     pub playtest: bool,
     /// Which key each control is on.
     pub keys: Keymap,
+    /// What the player has put on buttons and keys from the operating menu.
+    pub binds: Binds,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, playtest: false, keys: Keymap::default() }
+        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, playtest: false, keys: Keymap::default(), binds: Binds::default() }
     }
 }
 
@@ -53,6 +56,7 @@ impl Settings {
                 "fullscreen" => s.fullscreen = on,
                 "inverted" => s.inverted = on,
                 "playtest" => s.playtest = on,
+                "button" | "shortcut" => s.binds.read(name, value),
                 "look_speed" => {
                     if let Some(v) = value.parse::<f32>().ok().filter(|v| v.is_finite()) {
                         s.look_speed = v.clamp(Self::SPEEDS[0], Self::SPEEDS[8]);
@@ -67,8 +71,8 @@ impl Settings {
     fn print(&self) -> String {
         let word = |on| if on { "on" } else { "off" };
         format!(
-            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\nplaytest {}\n{}",
-            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), word(self.playtest), self.keys.write(),
+            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\nplaytest {}\n{}{}",
+            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), word(self.playtest), self.keys.write(), self.binds.write(),
         )
     }
 
@@ -101,13 +105,15 @@ mod tests {
         assert_eq!(Settings::read(&slot), Settings::default());
         let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, playtest: true, ..Default::default() };
         assert!(mine.keys.put(KeyCode::F6, KeyCode::Backquote) && mine.keys.put(KeyCode::KeyR, KeyCode::KeyE));
+        mine.binds.put(crate::osd::Tool::Lamps, crate::osd::Slot::Pad(crate::pad::Btn::Rb));
+        mine.binds.put(crate::osd::Tool::Panel(2), crate::osd::Slot::Key(KeyCode::KeyL));
         mine.turn_speed(true);
         mine.write(&slot).unwrap();
         assert_eq!(Settings::read(&slot), mine);
         assert_eq!(mine.look(Vec2::ONE), Vec2::new(1.25, -1.25));
         for _ in 0..20 { mine.turn_speed(false); }
         assert_eq!(mine.look_speed, 0.25);
-        assert_eq!(Settings::parse("look_speed NaN\nautosave\n\nwings on\nlook_speed"), Settings::default());
+        assert_eq!(Settings::parse("look_speed NaN\nautosave\n\nwings on\nbutton A lamps\nbutton Rb wings\nshortcut\nlook_speed"), Settings::default());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -264,8 +264,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `input/keys.rs` finds where the player has put it. List a new control in
   `CONTROLS` there and in `KEYS` in `hud/menu.rs`.
 - Share actions on `Play` between `input/` and the harness. Controller
-  buttons use `press` in `pad/mod.rs`, switches use `pad/rail.rs`, hints
-  use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
+  buttons use `press` in `pad/mod.rs`, hints use `play.pad.say`, and panel
+  buttons use `mark` in `hud/hand.rs`. Put anything the driver can work in the
+  rover's menu too: add a `Tool` and list it in `ALL` in
+  [osd.rs](../crates/tango_game/src/osd.rs), with when it is fitted, its state
+  and what working it does. It can then be bound to a button or key.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - The driver wires their own panel. To make something switchable or
   measurable, add a `Lead` in `tango_core/src/panel.rs` and answer for it

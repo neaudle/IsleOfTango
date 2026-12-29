@@ -88,6 +88,8 @@ pub struct Play {
     pub supply: hud::Supply,
     /// The controller, if the player has one in their hands.
     pub pad: crate::pad::Pad,
+    /// The operating menu on the rover's display.
+    pub osd: crate::osd::Osd,
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     pub cruise: Option<crate::input::Cruise>,
@@ -172,6 +174,7 @@ impl Play {
             mouse_arm: false,
             supply: Default::default(),
             pad: Default::default(),
+            osd: Default::default(),
             held: Controls::default(),
             cruise: None,
             driver: None,

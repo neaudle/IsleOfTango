@@ -13,6 +13,7 @@ mod bench;
 mod card;
 mod drone;
 mod glass;
+mod hand;
 mod instrument;
 mod loom;
 mod map;
@@ -20,12 +21,12 @@ mod menu;
 mod osd;
 mod panel;
 mod pointer;
-mod rail;
 mod signal;
 mod speech;
 mod wiring;
 mod cinema;
 
+pub(crate) use menu::what_key_does;
 pub(crate) use panel::switch_label;
 pub use signal::Supply;
 
@@ -100,6 +101,7 @@ pub fn plugin(app: &mut App) {
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
+    osd::menu::menu(ctx, play);
     panel::panel(ctx, play);
     instrument(ctx, play);
     controls(ctx, play);
@@ -107,7 +109,7 @@ pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
 
 /// The panels made of buttons.
 pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
-    rail::walk(ctx, play);
+    hand::walk(ctx, play);
     menu_panel(ctx, play)
 }
 
@@ -175,12 +177,9 @@ fn draw(
             }
         } else if play.bench.is_none() {
             osd(ctx, &play);
+            osd::menu::menu(ctx, &play);
             panel::panel(ctx, &play);
             instrument(ctx, &play);
-        }
-        let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && !matches!(play.cam, crate::CamMode::Free | crate::CamMode::Drone);
-        if play.pad.active && driving {
-            rail::rail(ctx, &play);
         }
         if play.panel == Panel::None {
             bench(ctx, &play);

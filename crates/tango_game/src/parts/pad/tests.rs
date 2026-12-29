@@ -5,6 +5,7 @@
 use super::*;
 use crate::Page;
 use crate::input::tests::{driving_desk, hold, play, tap};
+use crate::osd::{Leaf, Slot, Tool};
 use bevy_egui::egui;
 
 /// The controller put into this state, and a number of frames.
@@ -19,6 +20,18 @@ fn with(app: &mut App, frames: usize, change: impl Fn(&mut Raw)) {
 fn press(app: &mut App, b: Btn) {
     with(app, 2, |raw| raw.set(b, true));
     with(app, 2, |raw| raw.set(b, false));
+}
+
+/// Open the operating menu if it is shut, and go down it to this tool.
+fn choose(app: &mut App, tool: Tool) {
+    if !play(app).osd.open {
+        press(app, Btn::Down);
+    }
+    for _ in osd::ALL {
+        if play(app).osd.at == tool { return; }
+        press(app, Btn::Down);
+    }
+    panic!("{tool:?} is not in the menu");
 }
 
 #[test]
@@ -102,7 +115,8 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     with(&mut app, 1, |raw| raw.rt = 0.0);
     assert_eq!(target(&app), set);
     assert_eq!(play(&app).game.hints.held_speed, [false, true]);
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Drive);
+    press(&mut app, Btn::Right);
     assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
     assert_eq!(target(&app), set);
     press(&mut app, Btn::Lb);
@@ -121,7 +135,6 @@ fn a_manual_gearbox_has_the_shoulders_until_the_crane_wants_them() {
     let gears = |app: &App| play(app).game.rover.gears;
     press(&mut app, Btn::Rb);
     assert_eq!(gears(&app).gear, 0, "there is nothing to change on the fixed gear");
-    assert!(!row(play(&app)).contains(&Switch::Speed));
     assert!(app.world_mut().resource_mut::<Play>().game.fit_tagged("kit-manual"));
     let wrist = play(&app).game.arm.wrist;
     with(&mut app, 60, |raw| raw.rt = 1.0);
@@ -130,11 +143,11 @@ fn a_manual_gearbox_has_the_shoulders_until_the_crane_wants_them() {
     press(&mut app, Btn::Rb);
     press(&mut app, Btn::Lb);
     assert_eq!((gears(&app).gear, play(&app).game.arm.wrist), (1, wrist));
-    // A held speed is worked from the row instead.
-    press(&mut app, Btn::Right);
-    assert_eq!(play(&app).pad.switch, Switch::Speed);
-    press(&mut app, Btn::Up);
+    // A held speed is worked from the menu instead.
+    choose(&mut app, Tool::Speed);
+    press(&mut app, Btn::A);
     assert!(play(&app).cruise.is_some());
+    press(&mut app, Btn::B);
     press(&mut app, Btn::Lb);
     assert_eq!(gears(&app).gear, 0);
     // With the crane in hand the shoulders are its own, and the box minds itself.
@@ -152,37 +165,107 @@ fn a_manual_gearbox_has_the_shoulders_until_the_crane_wants_them() {
 }
 
 #[test]
-fn the_switch_row_throws_what_the_rover_has() {
+fn the_menu_works_what_the_rover_has_while_it_is_driven() {
+    use tango_core::kit::Fitting;
     let mut app = driving_desk();
-    assert!(!row(play(&app)).contains(&Switch::Tyres));
-    app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Pump);
-    press(&mut app, Btn::Up);
-    assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
-    press(&mut app, Btn::Up);
-    assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost, "it is already as far as it goes");
-    press(&mut app, Btn::Right);
-    assert_eq!(play(&app).pad.switch, Switch::Tyres);
-    press(&mut app, Btn::Down);
-    assert!(play(&app).game.rover.tyres.soft);
-    press(&mut app, Btn::Down);
-    assert!(play(&app).game.rover.tyres.soft);
-    // Something new on the rover is on the row, and works from it.
-    assert!(!row(play(&app)).contains(&Switch::Winch));
-    app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Winch);
-    for _ in 0..3 {
-        press(&mut app, Btn::Right);
-    }
-    assert_eq!(play(&app).pad.switch, Switch::Winch);
-    press(&mut app, Btn::Up);
+    assert!(!osd::list(play(&app)).contains(&Tool::Tyres));
+    app.world_mut().resource_mut::<Play>().game.fit(Fitting::Pump);
+    with(&mut app, 60, |raw| {
+        raw.rt = 0.5;
+        raw.left.x = 0.4;
+    });
+    choose(&mut app, Tool::Tyres);
+    press(&mut app, Btn::Left);
+    press(&mut app, Btn::Left);
+    assert!(play(&app).game.rover.tyres.soft, "it stays where it was pushed");
+    press(&mut app, Btn::A);
+    assert!(!play(&app).game.rover.tyres.soft);
+    let held = play(&app).held;
+    assert!(held.throttle > 0.3 && held.steer > 0.1 && !held.handbrake, "{held:?}");
+    assert!(!play(&app).game.arm.closed, "the menu has the A button, not the claw");
+    // Something new on the rover is in the menu, and works from it.
+    assert!(!osd::list(play(&app)).contains(&Tool::Winch));
+    app.world_mut().resource_mut::<Play>().game.fit(Fitting::Winch);
+    choose(&mut app, Tool::Winch);
+    press(&mut app, Btn::A);
     assert!(!play(&app).game.winch.stowed());
-    // On its side the D-pad rests on the tow, for when the crane is no help.
+    // The blower does as its wiring lets it: nothing by hand until it is on a switch.
+    app.world_mut().resource_mut::<Play>().game.fit(Fitting::Blower);
+    choose(&mut app, Tool::Blower);
+    press(&mut app, Btn::A);
+    assert!(!play(&app).game.panel.blower);
+    let mut session = app.world_mut().resource_mut::<Play>();
+    session.game.panel.wire(tango_core::panel::Lead::Volts, None).unwrap();
+    session.game.panel.wire(tango_core::panel::Lead::Blower, Some(1)).unwrap();
+    press(&mut app, Btn::A);
+    assert!(play(&app).game.panel.blower);
+    // Shut, the buttons are the claw and the brake again. The press that
+    // shut it is not the brake.
+    with(&mut app, 2, |raw| raw.set(Btn::B, true));
+    assert!(!play(&app).osd.open && !play(&app).held.handbrake);
+    with(&mut app, 2, |raw| raw.set(Btn::B, false));
+    press(&mut app, Btn::A);
+    assert!(play(&app).game.arm.closed);
+    // On its side the menu rests on the tow, for when the crane is no help.
     let mut session = app.world_mut().resource_mut::<Play>();
     let rover = &mut session.game.rover;
     rover.rot = Quat::from_rotation_z(1.5) * rover.rot;
     app.update();
-    assert_eq!(play(&app).pad.switch, Switch::Tow);
-    with(&mut app, 2, |raw| raw.set(Btn::Up, true));
+    press(&mut app, Btn::Down);
+    assert_eq!(play(&app).osd.at, Tool::Tow);
+    with(&mut app, 2, |raw| raw.set(Btn::A, true));
     assert!(play(&app).recover_hold > 0.0);
+    with(&mut app, 2, |raw| raw.set(Btn::A, false));
+    assert_eq!(play(&app).recover_hold, 0.0);
+}
+
+#[test]
+fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
+    let mut app = driving_desk();
+    let lit = |app: &App| play(app).game.lights_asked();
+    let on = |app: &App, b| play(app).settings.binds.on(Slot::Pad(b));
+    choose(&mut app, Tool::Lamps);
+    // Its one setting, on the page about it.
+    press(&mut app, Btn::X);
+    press(&mut app, Btn::Right);
+    assert!(play(&app).game.panel.no_dusk);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::A);
+    assert!(play(&app).osd.refused.is_some() && !play(&app).game.arm.closed);
+    // What a button is for already is not lost to one press.
+    press(&mut app, Btn::Rb);
+    assert_eq!((play(&app).osd.leaf, on(&app, Btn::Rb)), (Leaf::Bind(Some(Slot::Pad(Btn::Rb))), None));
+    press(&mut app, Btn::L3);
+    assert_eq!((play(&app).cam, on(&app, Btn::Rb), on(&app, Btn::L3)), (CamMode::Chase, None, None));
+    press(&mut app, Btn::Rb);
+    press(&mut app, Btn::Rb);
+    assert_eq!((play(&app).osd.leaf, on(&app, Btn::Rb)), (Leaf::List, Some(Tool::Lamps)));
+    let was = lit(&app);
+    press(&mut app, Btn::B);
+    press(&mut app, Btn::Rb);
+    assert_ne!(lit(&app), was);
+    // The crane has the shoulders while it is in hand.
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::Rb);
+    assert!(play(&app).assist.is_some());
+    assert_ne!(lit(&app), was);
+    assert_eq!(Tool::Lamps.cap(play(&app)), None, "and the menu does not say otherwise");
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::Y);
+    // Moved, it leaves the first button to what that was for.
+    choose(&mut app, Tool::Lamps);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::X);
+    press(&mut app, Btn::X);
+    press(&mut app, Btn::B);
+    assert_eq!((on(&app, Btn::Rb), on(&app, Btn::X)), (None, Some(Tool::Lamps)));
+    press(&mut app, Btn::X);
+    assert_eq!((lit(&app), play(&app).aim), (was, None));
+    // Off the rover, there is nothing on the end of the button.
+    app.world_mut().resource_mut::<Play>().game.kit.fitted.retain(|tag| *tag != "kit-lamps");
+    press(&mut app, Btn::X);
+    assert_eq!(lit(&app), was);
+    assert!(play(&app).banner.as_ref().unwrap().0.contains("not on the rover"));
 }
 
 #[test]
@@ -191,9 +274,13 @@ fn time_passes_without_a_button_held_until_a_hand_goes_back_on() {
     for _ in 0..90 {
         app.update();
     }
-    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Time;
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Time);
+    press(&mut app, Btn::A);
     with(&mut app, 30, |_| {});
+    assert_eq!(play(&app).rate, 10);
+    press(&mut app, Btn::A);
+    assert_eq!(play(&app).rate, 1);
+    press(&mut app, Btn::A);
     assert_eq!(play(&app).rate, 10);
     with(&mut app, 5, |raw| raw.rt = 0.6);
     assert_eq!(play(&app).rate, 1);
@@ -476,8 +563,8 @@ fn walk_the_menu_to_a_button_and_press_it() {
 fn workshop_zoom_never_turns_into_throttle_on_exit() {
     let mut app = driving_desk();
     with(&mut app, 90, |_| {});
-    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Spanners);
+    press(&mut app, Btn::A);
     press(&mut app, Btn::Y);
     assert!(matches!(play(&app).hand.angle, crate::workbench::Angle::Lid));
     let distance = play(&app).hand.camera.distance;
@@ -495,8 +582,8 @@ fn workshop_zoom_never_turns_into_throttle_on_exit() {
 fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     let mut app = driving_desk();
     with(&mut app, 90, |_| {});
-    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Spanners);
+    press(&mut app, Btn::A);
     assert_eq!(play(&app).bench, Some(0));
     while !play(&app).bench_on("kit-crane") {
         press(&mut app, Btn::Down);
@@ -518,7 +605,8 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     press(&mut app, Btn::B);
     press(&mut app, Btn::Y);
     assert!(!play(&app).mouse_arm && play(&app).assist.is_none());
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Spanners);
+    press(&mut app, Btn::A);
     assert_eq!(play(&app).bench, Some(0));
 }
 
@@ -528,8 +616,8 @@ fn fit_oversize_flotation_tyres_and_drive_out_of_the_depot() {
     let mut app = driving_desk();
     with(&mut app, 90, |_| {});
     let start = play(&app).game.rover.pos;
-    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
-    press(&mut app, Btn::Up);
+    choose(&mut app, Tool::Spanners);
+    press(&mut app, Btn::A);
     press(&mut app, Btn::Y);
     press(&mut app, Btn::Y);
     for _ in Dial::ALL.into_iter().take_while(|d| *d != Dial::Width) {

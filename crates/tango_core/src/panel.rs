@@ -104,7 +104,7 @@ impl Lead {
 
     pub fn does(self) -> &'static str {
         match self {
-            Lead::Lamps => "Lights the road. They still come on by themselves at dusk.",
+            Lead::Lamps => "Lights the road. With the dusk relay on they also come on by themselves.",
             Lead::Blower => "On a switch it runs when you say, and only then. Unwired, it cuts in by itself when the drive is hot.",
             Lead::Soft => "On lets the tyres down for soft ground. Off pumps them up again.",
             Lead::Boost => "On is boost: more pull, more heat, more draw.",
@@ -147,13 +147,15 @@ pub struct Panel {
     pub blower: bool,
     /// The same for the differential locks.
     pub lock: bool,
+    /// The dusk relay is off: the lamps light when they are thrown and not before.
+    pub no_dusk: bool,
 }
 
 impl Default for Panel {
     /// As the depot wired it: the lamps, and the readings worth having.
     fn default() -> Self {
         let holes: [Lead; HOLES] = [Lead::Lamps, Lead::Volts, Lead::Heat, Lead::Air];
-        Panel { holes: holes.map(|l| vec![l]).to_vec(), blower: false, lock: false }
+        Panel { holes: holes.map(|l| vec![l]).to_vec(), blower: false, lock: false, no_dusk: false }
     }
 }
 

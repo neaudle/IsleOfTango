@@ -22,6 +22,7 @@ mod focus;
 mod help;
 mod mount;
 mod notice_view;
+mod osd;
 mod pictures;
 mod rest;
 mod roadside;

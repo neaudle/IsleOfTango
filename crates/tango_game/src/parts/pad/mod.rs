@@ -8,13 +8,12 @@
 //! the system already has. From there a button is a key: `press` says which
 //! one it stands for where the player is right now, and `input::hands`
 //! reads the two boards as one. A new key works from a pad as soon as some
-//! button, or a place on the switch row (`rail`), is given to it. Sticks
+//! button, or a line of the operating menu (`osd.rs`), is given to it. Sticks
 //! and triggers keep their travel and are added to the keys' all or nothing.
 //!
 //! A button keeps the meaning it had when it went down until it is let go,
 //! so opening the map never turns a held brake into something else.
 
-mod rail;
 mod raw;
 #[cfg(test)]
 mod tests;
@@ -39,15 +38,11 @@ mod windows_reader;
 #[allow(dead_code)]
 mod macos_reader;
 
-pub use rail::{Switch, row};
 pub use raw::{Btn, Family, Raw};
 
-use crate::{CamMode, Panel, Play, harness};
+use crate::{CamMode, Panel, Play, harness, osd};
 use bevy::prelude::*;
 use raw::{pulled, shaped};
-
-/// How long the row of switches stays spread out after it was last used, s.
-const SPREAD: f32 = 3.5;
 
 /// What a button has been taken to mean.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -58,7 +53,6 @@ pub enum Act {
     Mouse(MouseButton),
     /// Something that is done again and again while the button is held.
     Again,
-    Zoom(f32),
 }
 
 /// Moving about a panel of buttons.
@@ -87,9 +81,6 @@ pub struct Pad {
     /// The triggers have been let go since the map was opened: until then
     /// they are still a foot on the pedals.
     map_triggers: bool,
-    /// Which switch the D-pad has hold of, and how long the row stays spread.
-    pub switch: Switch,
-    pub spread: f32,
     /// Letting the island's time go by.
     pub passing: bool,
     /// Where the crosshair stands on the open map, in world metres.
@@ -106,6 +97,8 @@ pub struct Pad {
     again: f32,
     keys: ButtonInput<KeyCode>,
     mouse: ButtonInput<MouseButton>,
+    /// What the operating menu has pressed for the player, to be let go next frame.
+    tapped: (Vec<KeyCode>, Vec<MouseButton>),
     upset: bool,
     drowned: bool,
 }
@@ -247,6 +240,9 @@ fn press(play: &mut Play, b: Btn) -> Act {
 
 fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     use KeyCode::*;
+    if let Some(act) = osd::press(play, b) {
+        return act;
+    }
     let arm = &play.game.arm;
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
     let aiming = play.assist.is_some();
@@ -264,7 +260,7 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Rb if aiming => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
-        // A gear lever comes before a held speed, which moves to the row.
+        // A gear lever comes before a held speed, which is still in the menu.
         Btn::Lb if play.shifts() => Act::Key(KeyZ),
         Btn::Rb if play.shifts() => Act::Key(KeyX),
         Btn::Lb if play.cruise.is_some() => Act::Key(Minus),
@@ -278,15 +274,6 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::R3 => Act::Mouse(MouseButton::Middle),
         Btn::Left if play.mouse_arm && !aiming => Act::Key(KeyZ),
         Btn::Right if play.mouse_arm && !aiming => Act::Key(KeyX),
-        Btn::Left | Btn::Right => {
-            play.pad.spread = SPREAD;
-            rail::slide(play, if b == Btn::Right { 1 } else { -1 });
-            Act::Again
-        }
-        Btn::Up | Btn::Down => {
-            play.pad.spread = SPREAD;
-            play.pad.switch.throw(play, b == Btn::Up)
-        }
         _ => Act::None,
     }
 }
@@ -300,9 +287,10 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     pad.keys.clear();
     pad.mouse.clear();
     pad.nav.clear();
+    pad.tapped.0.drain(..).for_each(|key| pad.keys.release(key));
+    pad.tapped.1.drain(..).for_each(|button| pad.mouse.release(button));
     pad.zoom = 0.0;
     pad.family = now.family;
-    pad.spread = (pad.spread - dt).max(0.0);
     pad.gas = pulled(now.rt);
     pad.brake = pulled(now.lt);
     pad.steer = shaped(Vec2::new(now.left.x, 0.0), 1.4).x;
@@ -311,17 +299,14 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     if pad.gas > 0.1 || pad.brake > 0.1 || pad.walk.length() > 0.2 || pad.look.length() > 0.1 {
         pad.active = true;
     }
-    // Upside down or under water there is one switch anybody wants.
+    // Upside down or under water there is one line of the menu anybody wants.
     let (tipped, drowned) = (play.game.rover.tipped(), play.game.rover.flooded);
-    if tipped && !std::mem::replace(&mut play.pad.upset, tipped) {
-        play.pad.switch = Switch::Tow;
-    } else if drowned && !std::mem::replace(&mut play.pad.drowned, drowned) {
-        play.pad.switch = Switch::Tow;
+    if (tipped && !play.pad.upset) || (drowned && !play.pad.drowned) {
+        (play.osd.at, play.osd.leaf) = (osd::Tool::Tow, osd::Leaf::List);
     }
     (play.pad.upset, play.pad.drowned) = (tipped, drowned);
-    if !row(play).contains(&play.pad.switch) {
-        play.pad.switch = Switch::Drive;
-    }
+    osd::tidy(play);
+    play.osd.passing = play.pad.passing;
     // Any hand on the controls stops the clock running on.
     let stirred = pad_stirred(&play.pad, &was, &now) || !play.game.parked();
     play.pad.passing &= !stirred;
@@ -355,10 +340,6 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
                 _ => {}
             },
             _ => {}
-        }
-        if let Act::Zoom(way) = play.pad.held[k] {
-            play.pad.zoom = way;
-            play.pad.spread = SPREAD;
         }
     }
     // Finish a zoom gesture before handing the triggers back to the motors.
@@ -426,6 +407,17 @@ impl Pad {
             }
         }
         Some(raw)
+    }
+
+    /// Press a control for a frame, whichever hand asked for it.
+    pub fn tap(&mut self, key: KeyCode) {
+        self.keys.press(key);
+        self.tapped.0.push(key);
+    }
+
+    pub fn click(&mut self, button: MouseButton) {
+        self.mouse.press(button);
+        self.tapped.1.push(button);
     }
 
     /// The two boards as one.
