@@ -566,13 +566,11 @@ fn glance_aside_with_speed_held_and_hands_off_the_pedal() {
 fn look_out_while_driving_then_work_the_arm() {
     use KeyCode::*;
     let mut app = driving_desk();
-    let frame = readouts();
     let move_by = |app: &mut App, x| {
         app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * x;
     };
     let arm = play(&app).game.arm.want_swing;
     for _ in 0..45 { hold(&mut app, &[KeyW]); }
-    frame(&app);
     move_by(&mut app, 200.0);
     hold(&mut app, &[KeyW]);
     assert_eq!(play(&app).game.arm.want_swing, arm);
@@ -586,7 +584,6 @@ fn look_out_while_driving_then_work_the_arm() {
     tap(&mut app, &[Digit1]);
     let swung = play(&app).game.arm.want_swing;
     assert!((swung - arm + 0.4).abs() < 0.01);
-    assert!(frame(&app).iter().any(|(s, pos, clip)| s == "LOOK" && clip.contains(*pos)));
     tap(&mut app, &[AltLeft]);
     assert_eq!(play(&app).game.arm.want_swing, swung);
     tap(&mut app, &[Digit1]);
@@ -616,22 +613,6 @@ fn readings_stay_put_as_messages_come_and_go() {
         assert_eq!(*pos, *baseline.get_or_insert(*pos));
         assert_eq!(labels.iter().any(|(s, ..)| s.starts_with("TOW  ")), keys.contains(&Backspace));
     }
-
-    // Accelerate until the sign reminder peels away above the drive keys.
-    let mut drive_y = None;
-    let mut saw_sign = false;
-    for _ in 0..90 {
-        hold(&mut app, &[KeyW]);
-        let labels = frame(&app);
-        let sign = labels.iter().any(|(s, ..)| s == "SHOW A SIGN");
-        let (_, pos, _) = labels.iter().find(|(s, ..)| s == "ALL KEYS").unwrap();
-        assert_eq!(pos.y, *drive_y.get_or_insert(pos.y));
-        if saw_sign && !sign {
-            return;
-        }
-        saw_sign |= sign;
-    }
-    panic!("sign reminder did not come and go");
 }
 
 #[test]
@@ -752,39 +733,6 @@ fn held_keys_are_the_rover_s_controls_until_let_go() {
     app.update();
     let held = play(&app).held;
     assert_eq!((held.throttle, held.steer, held.handbrake), (0.0, 0.0, false));
-}
-
-#[test]
-fn driving_hints_follow_the_saved_trip() {
-    use KeyCode::*;
-    let dir = std::env::temp_dir().join(format!("tango-hints-{}", std::process::id()));
-    let mut app = desk();
-    app.init_resource::<crate::spray::Spray>().add_message::<bevy::window::WindowCloseRequested>();
-    crate::play::plugin(&mut app);
-    app.world_mut().resource_mut::<Play>().slot = Some(crate::storage::Slot::new(dir.clone()));
-    tap(&mut app, &[]);
-    assert!(play(&app).tape.any());
-    tap(&mut app, &[KeyN]);
-    let shown = play(&app).game.hints.drive_seconds;
-    for _ in 0..60 {
-        app.update();
-    }
-    assert_eq!(play(&app).game.hints.drive_seconds, shown);
-    tap(&mut app, &[KeyV]);
-    tap(&mut app, &[KeyM]);
-    tap(&mut app, &[KeyM]);
-    tap(&mut app, &[F6]);
-    assert!(play(&app).storage_error.is_none());
-    for _ in 0..180 {
-        hold(&mut app, &[KeyW]);
-    }
-    tap(&mut app, &[]);
-    assert!(!play(&app).tape.any());
-    tap(&mut app, &[F9]);
-    assert!(play(&app).tape.any());
-    assert!(play(&app).game.hints.mapped);
-    assert!(!play(&app).game.hints.looked);
-    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]

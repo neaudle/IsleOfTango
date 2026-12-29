@@ -162,7 +162,6 @@ impl Play {
             Ok(game) => {
                 self.replace(game, trial.slot);
                 (self.saved, self.pin, self.minimap) = (journey.saved, journey.pin, journey.minimap);
-                self.tape.resume(&self.game);
                 self.say("BACK ON YOUR JOURNEY");
             }
             Err(why) => {

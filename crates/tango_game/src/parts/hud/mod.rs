@@ -22,13 +22,11 @@ mod pointer;
 mod rail;
 mod signal;
 mod speech;
-mod tape;
 mod wiring;
 mod cinema;
 
 pub(crate) use panel::switch_label;
 pub use signal::Supply;
-pub use tape::{Hands, Tape};
 
 use bench::bench;
 use card::closer;
@@ -41,7 +39,6 @@ use map::{Sheets, map_panel, mini_map};
 use menu::menu_panel;
 use osd::osd;
 use pointer::pointer;
-use tape::tape;
 use cinema::show_cinema;
 
 use crate::{Panel, Play};
@@ -101,11 +98,6 @@ pub fn plugin(app: &mut App) {
     app.add_systems(bevy_egui::EguiPrimaryContextPass, draw.in_set(Drawing));
 }
 
-pub fn tape_visible(play: &Play) -> bool {
-    !play.hide_hud && play.panel == Panel::None && matches!(play.cam, crate::CamMode::Chase | crate::CamMode::Mount)
-        && play.bench.is_none() && !play.paused && play.assist.is_none()
-}
-
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
@@ -123,8 +115,6 @@ pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
 fn controls(ctx: &egui::Context, play: &Play) {
     if let Some(a) = &play.assist && play.panel == Panel::None && !play.paused {
         pointer(ctx, &play.game, a, &play.pad);
-    } else if tape_visible(play) {
-        tape(ctx, play);
     }
 }
 

@@ -84,8 +84,6 @@ pub struct Play {
     /// Outside pointer assist, route mouse motion to the boom instead of the view.
     pub mouse_arm: bool,
     pub supply: hud::Supply,
-    /// The key labels taped along the bottom of the view.
-    pub tape: hud::Tape,
     /// The controller, if the player has one in their hands.
     pub pad: crate::pad::Pad,
     /// What the player's hands (or a harness) are holding.
@@ -170,7 +168,6 @@ impl Play {
             chase: Default::default(),
             mouse_arm: false,
             supply: Default::default(),
-            tape: Default::default(),
             pad: Default::default(),
             held: Controls::default(),
             cruise: None,
@@ -411,7 +408,6 @@ impl Play {
         self.replace(game, slot);
         if let Some(n) = number {
             self.saved = Some(self.game.clock);
-            self.tape.resume(&self.game);
             self.say(format!("GAME {n}  ·  WELCOME BACK"));
         } else {
             crate::workbench::opening(self);
@@ -549,7 +545,6 @@ impl Play {
         match slot.load(&mut self.game) {
             Ok(true) => {
                 self.saved = Some(self.game.clock);
-                self.tape.resume(&self.game);
                 self.storage_error = None;
                 self.say("LOADED");
             }
@@ -597,13 +592,6 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     {
         let play = &mut *play;
         play.supply.step(&play.game, dt);
-        let hands = hud::Hands {
-            hidden: !hud::tape_visible(play),
-            throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,
-            looking: play.look.is_some(),
-            map: play.panel == Panel::Map,
-        };
-        play.tape.step(&mut play.game, hands, dt);
     }
     // What happens is there to be seen, and the ledger has kept it already.
     play.game.events.clear();

@@ -106,6 +106,5 @@ fn save(play: &mut Play) -> Reply {
         return Err("Playtest save disappeared".into());
     }
     play.saved = Some(play.game.clock);
-    play.tape.resume(&play.game);
     Ok(("Saved and reloaded in place.".into(), 0.5))
 }
