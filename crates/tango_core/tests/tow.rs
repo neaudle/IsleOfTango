@@ -248,3 +248,20 @@ fn battery_meets_the_boards_in_a_fast_bend() {
     assert_eq!(game.towing(), Some(sled));
     assert!(game.sled_load(sled).contains(&battery));
 }
+
+#[test]
+fn braking_on_a_downhill_bend_keeps_the_load_behind_the_rover() {
+    let mut game = bench(Surface::Asphalt, 0.12);
+    let sled = sled_behind(&mut game, 0.6);
+    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0);
+    hitch(&mut game, sled);
+    run(&mut game, drive(0.5), 3.0);
+    run(&mut game, Controls { steer: 1.0, ..drive(0.5) }, 0.8);
+    for _ in 0..120 {
+        game.tick(&Controls { handbrake: true, ..Default::default() }, 1.0 / 60.0);
+        let delta = game.rover.rot.inverse() * (game.items[sled].pos - tow::hook(&game.rover));
+        assert!(delta.x.abs() < 0.4 && delta.z > 0.2, "sled ran alongside the rover at {delta:.2}");
+    }
+    assert!(game.sled_load(sled).contains(&battery));
+    assert_eq!(game.towing(), Some(sled));
+}
