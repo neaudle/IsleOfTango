@@ -271,7 +271,7 @@ impl Tool {
             Tool::Speed => "Keeps the speed you are doing. Braking lets go of it.",
             Tool::Gears => "Low pulls, high runs. It minds itself while the crane is in hand.",
             Tool::Lamps => "Lights the road ahead.",
-            Tool::Crane => "Point where the claw should go, or swing the crane by hand.",
+            Tool::Crane => "Chompy fetches what you look at. Or point the claw, or swing it by hand.",
             Tool::Winch => "Throws the hook the way you are looking, then winds on it.",
             Tool::Tyres => "Soft floats on mud and sand. Hard rolls easily on the road.",
             Tool::Blower => Lead::Blower.does(),
@@ -367,7 +367,7 @@ impl Tool {
             Tool::Lamps if dead && game.lights_asked() => return ("NO POWER".into(), true),
             Tool::Lamps => on(game.lights_asked()),
             Tool::Crane if play.assist.is_some() => "POINT".into(),
-            Tool::Crane => if play.mouse_arm { "BY HAND" } else { "AT REST" }.into(),
+            Tool::Crane => if play.mouse_arm { "BY HAND" } else if play.chomping() { "CHOMPY" } else { "AT REST" }.into(),
             Tool::Winch if dead => return ("NO POWER".into(), true),
             Tool::Winch => match (game.winch.hook, game.winch.lever) {
                 (Hook::Stowed, _) => "ON THE DRUM",
@@ -713,7 +713,7 @@ pub fn at_the_wheel(play: &Play) -> bool {
 fn cranes(play: &Play, b: Btn) -> bool {
     let (aiming, bite) = (play.assist.is_some(), play.game.arm.bite.is_some());
     match b {
-        Btn::Lb | Btn::Rb => aiming || bite || play.mouse_arm,
+        Btn::Lb | Btn::Rb => aiming || bite || play.mouse_arm || (play.chomping() && play.game.arm.held.is_some()),
         Btn::R3 => aiming,
         _ => false,
     }

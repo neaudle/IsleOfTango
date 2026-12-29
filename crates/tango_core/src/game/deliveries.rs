@@ -14,6 +14,19 @@ impl Game {
         [false, true].into_iter().find(|&mast| it.carried && it.pos.distance(self.shelves[mast as usize][t].0) < 0.05)
     }
 
+    /// A tin on its shelf counts as carried, so that it stays put for whoever
+    /// comes for it, but nobody has hold of it and the claw may.
+    pub fn tin_waits(&self, item: usize) -> bool {
+        (0..self.tins.len()).any(|t| self.tins[t].item == item && self.tin_shelved(t).is_some())
+    }
+
+    /// The claw is going for this. If it is on a shelf it only stands there now.
+    pub(super) fn reach_for(&mut self, item: usize) {
+        if self.tin_waits(item) {
+            self.items[item].carried = false;
+        }
+    }
+
     /// Whose a dinner tin is to deal with: Renn's while his dinner is in
     /// it, the depot's once it is empty.
     pub fn tin_for(&self, item: usize) -> Option<usize> {

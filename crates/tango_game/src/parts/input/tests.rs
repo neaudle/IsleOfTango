@@ -622,7 +622,8 @@ fn look_out_while_driving_then_work_the_arm() {
     tap(&mut app, &[Digit1]);
     tap(&mut app, &[KeyV]);
     tap(&mut app, &[]);
-    assert_eq!(play(&app).game.arm.want_swing, swung);
+    // Let go of, the arm is Chompy's again, and the mouse only looks.
+    assert!((play(&app).game.arm.want_swing - arm).abs() < 0.01);
     let mut p = app.world_mut().resource_mut::<Play>();
     let body = p.game.rover.rot;
     let (view, _) = p.mount.view(body, 0.016);

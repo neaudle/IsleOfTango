@@ -11,6 +11,7 @@
 mod banner;
 mod bench;
 mod card;
+mod chomp;
 mod drone;
 mod glass;
 mod hand;
@@ -160,6 +161,9 @@ fn draw(
         let scale = camera.logical_viewport_size().map_or(1.0, |v| ctx.content_rect().width() / v.x);
         let look = |at: Vec3| camera.world_to_viewport(pose, at).ok().map(|p| Pos2::new(p.x, p.y) * scale);
         speech::speech(ctx, &play, pose.translation(), look, *pose.up());
+        if play.panel == Panel::None && play.chomping() && !inspecting && play.look.is_none() {
+            chomp::marks(ctx, &play, look);
+        }
     }
     let cinema = play.cam == crate::CamMode::Cinema && play.shot.is_none();
     if cinema {

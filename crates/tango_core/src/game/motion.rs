@@ -9,6 +9,7 @@ use super::{Event, Game, sun_height};
 use crate::arm::ClawEvent;
 use crate::bot::{self, Bot, Load};
 use crate::cargo;
+use crate::chompy::{self, Task};
 use crate::ferry::{self, Ferry};
 use crate::ledger::Deed;
 use crate::people::{Bearing, Resident};
@@ -131,6 +132,27 @@ impl Game {
     }
 
     pub(super) fn drive_arm(&mut self, input: &Controls) {
+        self.arm.chompy.turned |= input.wrist != 0.0;
+        if let Task::Fetch(i) = self.arm.chompy.task {
+            self.reach_for(i);
+        }
+        match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
+            chompy::Does::Close => {
+                let after = self.arm.chompy.task;
+                if let Some(i) = self.arm.close(&mut self.items, &self.rover) {
+                    self.took(i);
+                    self.arm.chompy.start(Task::Draw);
+                } else {
+                    // It got there, and there was nothing to close on.
+                    self.arm.open();
+                    let at = if let Task::Fetch(i) = after { self.items[i].pos } else { self.arm.grip(&self.rover) };
+                    self.arm.chompy.start(Task::Miss(at));
+                    self.arm.chompy.balked = true;
+                }
+            }
+            chompy::Does::Open => _ = self.claw_open(),
+            chompy::Does::Nothing => {}
+        }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
         self.arm.drive(&self.world, &self.rover, input, load, STEP);
     }

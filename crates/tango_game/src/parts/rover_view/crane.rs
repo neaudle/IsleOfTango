@@ -16,15 +16,27 @@ const IRON: u32 = 0x38434a;
 const BOOT: u32 = 0x20282b;
 const ALLOY: u32 = 0x97a7a5;
 const BARE: u32 = 0xe1dcc0;
-const STAGES: usize = 5;
+const GLASS: u32 = 0x9fd8d2;
+const STAGES: usize = 6;
 
 #[derive(Component)]
 pub(crate) enum Joint {
     Slew,
     Boom,
-    Sleeve(usize),
+    /// Which one, and how far along the drawn-in boom its middle is, m.
+    Sleeve(usize, f32),
     Wrist,
+    /// The upper jaw is on the right, 1, and the lower on the left, -1.
     Jaw(f32),
+    /// The slide a jaw runs out on.
+    Rail(f32),
+}
+
+/// The head turned to look along `dir`, in the rover's frame: its mouth
+/// opens down its own -Y, and its upper jaw is on its +X.
+fn gazing(dir: Vec3) -> Quat {
+    let up = (Vec3::Y - dir * dir.y).normalize_or(Vec3::NEG_Z);
+    Quat::from_mat3(&Mat3::from_cols(up, -dir, up.cross(-dir)))
 }
 
 impl Joint {
@@ -32,10 +44,24 @@ impl Joint {
         match *self {
             Self::Slew => Transform::from_rotation(Quat::from_rotation_y(-a.swing)),
             Self::Boom => Transform::from_rotation(Quat::from_rotation_x(a.elev)),
-            Self::Sleeve(i) => Transform::from_xyz(0.0, 0.0, -(a.len - a.spec.min_len) * i as f32 / STAGES as f32),
-            Self::Wrist => Transform::from_xyz(0.0, 0.0, -a.len)
-                .with_rotation(Quat::from_rotation_x(-a.elev) * Quat::from_rotation_y(-a.wrist)),
-            Self::Jaw(side) => Transform::from_xyz(side * a.gap * 0.5, -a.spec.drop, 0.0),
+            Self::Sleeve(i, middle) => {
+                // Each tube lies along the bend where it has got to.
+                let out = middle + (a.len - a.spec.min_len) * i as f32 / STAGES as f32;
+                let aside = |z: f32| Vec2::from(a.bow) * tango_core::chompy::bowed(z / a.len);
+                let slope = (aside(out + 0.05) - aside(out - 0.05)) / 0.1;
+                let turn = Quat::from_rotation_arc(Vec3::NEG_Z, Vec3::new(slope.x, slope.y, -1.0).normalize());
+                Transform::from_translation(aside(out).extend(-out) + turn * Vec3::Z * middle).with_rotation(turn)
+            }
+            Self::Wrist => {
+                let hanging = Quat::from_rotation_x(-a.elev) * Quat::from_rotation_y(-a.wrist);
+                let boom = Quat::from_rotation_y(-a.swing) * Quat::from_rotation_x(a.elev);
+                let turn = if a.gaze < 0.002 { hanging } else { hanging.slerp(boom.inverse() * gazing(a.regard), a.gaze) };
+                Transform::from_xyz(0.0, 0.0, -a.len).with_rotation(turn)
+            }
+            Self::Jaw(side) => Transform::from_xyz(side * a.gap * 0.5, -a.spec.drop, 0.0)
+                .with_rotation(Quat::from_rotation_z(side * a.gaze * (0.08 + a.gap * 1.6).min(0.45))),
+            Self::Rail(side) => Transform::from_xyz(side * a.gap * 0.25, 0.07 - a.spec.drop, 0.0)
+                .with_scale(Vec3::new(a.gap * 0.5 + 0.012, 1.0, 1.0)),
         }
     }
 }
@@ -82,6 +108,16 @@ impl Casting {
             [radius * c, radius * s]
         });
         self.prism(rgb, center, Quat::from_rotation_arc(Vec3::Z, axis), depth, &ring);
+    }
+
+    /// A jaw's side view, the inner face on x = 0 and x outwards, cut from
+    /// plate this thick. `side` mirrors it for the lower jaw.
+    fn plate(&mut self, rgb: u32, side: f32, z: f32, depth: f32, outline: &[[f32; 2]]) {
+        let mut outline: Vec<_> = outline.iter().map(|[x, y]| [x * side, *y]).collect();
+        if side < 0.0 {
+            outline.reverse();
+        }
+        self.prism(rgb, [0.0, 0.0, z], Quat::IDENTITY, depth, &outline);
     }
 
     fn mesh(self) -> Mesh {
@@ -143,47 +179,69 @@ pub(crate) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         housing.case(BARE, [0.0, 0.0, z], [49.0, 51.0, 8.0], 10.0);
     }
     let boom = mount(slew, housing, Some(Joint::Boom), Transform::IDENTITY);
-    // Each sleeve travels 122 mm at full throw. Collars stay exposed even
+    // Each sleeve travels 135 mm at full throw. Collars stay exposed even
     // when nested, and the tubes still overlap when fully extended.
     let reach = spec.map_or(0.19, |a| a.min_len);
     for i in 1..=STAGES {
         let mut tube = Casting::default();
-        let w = 46.0 - 6.0 * i as f32;
+        let w = 46.0 - 5.0 * i as f32;
         let end = reach * 1000.0 - 47.0 + 7.0 * i as f32;
-        tube.case(if i % 2 == 0 { ALLOY } else { 0x697e82 }, [0.0, 0.0, 72.0 - end], [w, w, 144.0], w * 0.16);
+        // The fourth is the one that gives, in ribbed rubber.
+        let ribbed = i == 4;
+        tube.case(if ribbed { BOOT } else if i % 2 == 0 { ALLOY } else { 0x697e82 }, [0.0, 0.0, 72.0 - end], [w, w, 144.0], w * 0.16);
+        for k in (0..9).filter(|_| ribbed) {
+            tube.case(IRON, [0.0, 0.0, 16.0 + 14.0 * k as f32 - end], [w + 3.0, w + 3.0, 6.0], w * 0.3);
+        }
         tube.case(BOOT, [0.0, 0.0, 3.0 - end], [w + 5.0, w + 5.0, 6.0], w * 0.18);
         tube.case(if i == STAGES { RED } else { BARE }, [0.0, 0.0, 1.0 - end], [w + 6.0, w + 6.0, 2.0], w * 0.18);
-        mount(boom, tube, Some(Joint::Sleeve(i)), Transform::IDENTITY);
+        mount(boom, tube, Some(Joint::Sleeve(i, (end - 72.0) * 0.001)), Transform::IDENTITY);
     }
 
     let mut palm = Casting::default();
     palm.boss(IRON, [0.0; 3], Vec3::X, 17.0, 36.0);
     palm.boss(BARE, [0.0; 3], Vec3::X, 10.0, 40.0);
     palm.boss(BOOT, [0.0, -18.0, 0.0], Vec3::Y, 20.0, 10.0);
-    let width = spec.map_or(124.0, |a| a.jaw * 1000.0 + 42.0);
+    // Chompy's head: the back of the skull stays put, and the jaws run in
+    // and out of it on two slides.
     let rail = spec.map_or(-30.0, |a| 70.0 - a.drop * 1000.0);
-    palm.case(IRON, [0.0, rail, 0.0], [width, 18.0, 28.0], 5.0);
-    palm.case(GOLD, [0.0, rail, 0.0], [76.0, 30.0, 39.0], 8.0);
-    palm.case(EDGE, [0.0, rail + 13.0, 0.0], [56.0, 5.0, 33.0], 2.0);
-    for s in [-1.0, 1.0] {
-        palm.case(RED, [s * (width * 0.5 - 5.0), rail, 0.0], [10.0, 23.0, 31.0], 4.0);
-        palm.case(BOOT, [0.0, rail, s * 20.0], [45.0, 10.0, 2.0], 3.0);
-        palm.case(BARE, [0.0, rail, s * 21.0], [5.0, 9.0, 2.0], 1.0);
-    }
+    palm.case(IRON, [0.0, rail, 0.0], [44.0, 26.0, 40.0], 7.0);
+    palm.case(BOOT, [-16.0, rail + 10.0, 0.0], [18.0, 14.0, 30.0], 4.0);
+    palm.case(ALLOY, [0.0, rail - 9.0, 0.0], [38.0, 6.0, 44.0], 2.0);
     let wrist = mount(boom, palm, Some(Joint::Wrist), Transform::from_xyz(0.0, 0.0, -reach).with_rotation(Quat::from_rotation_x(38_f32.to_radians())));
     for s in [-1.0, 1.0] {
-        let mut finger = Casting::default();
-        // Crooked forged shanks leave daylight above the replaceable pads.
-        let point = |x: f32, y| [s * x, y, 0.0];
-        finger.case(GOLD, point(13.0, 64.0), [24.0, 28.0, 42.0], 5.0);
-        finger.boss(IRON, point(13.0, 60.0), Vec3::Z, 8.0, 45.0);
-        finger.boss(BARE, point(13.0, 60.0), Vec3::Z, 4.0, 47.0);
-        finger.case(IRON, point(17.0, 34.0), [13.0, 40.0, 24.0], 4.0);
-        finger.case(ALLOY, point(13.0, 0.0), [14.0, 56.0, 28.0], 5.0);
-        finger.case(BOOT, point(4.0, -2.0), [8.0, 56.0, 34.0], 3.0);
-        finger.case(RED, point(16.0, -11.0), [17.0, 25.0, 32.0], 4.0);
-        finger.case(EDGE, point(16.0, 1.0), [18.0, 7.0, 33.0], 2.0);
-        mount(wrist, finger, Some(Joint::Jaw(s)), Transform::from_xyz(s * 0.025, -0.10, 0.0));
+        // A metre long, to be drawn at whatever length it is run out to.
+        let mut slide = Casting::default();
+        for z in [-13.0, 13.0] {
+            slide.case(ALLOY, [0.0, 0.0, z], [1000.0, 8.0, 7.0], 2.0);
+        }
+        mount(wrist, slide, Some(Joint::Rail(s)), Transform::from_xyz(s * 0.0125, -0.03, 0.0).with_scale(Vec3::new(0.037, 1.0, 1.0)));
+
+        let mut jaw = Casting::default();
+        let point = |x: f32, y, z| [s * x, y, z];
+        if s > 0.0 {
+            // Above, a short deep wedge with a lens either side of the brow.
+            jaw.plate(GOLD, s, 0.0, 44.0, &[[5.0, -4.0], [15.0, -2.0], [42.0, 52.0], [40.0, 74.0], [27.0, 86.0], [5.0, 86.0]]);
+            jaw.plate(GOLD, s, 0.0, 26.0, &[[5.0, -30.0], [9.0, -31.0], [17.0, 0.0], [5.0, 4.0]]);
+            jaw.plate(EDGE, s, 0.0, 14.0, &[[14.0, -8.0], [18.0, -8.0], [46.0, 50.0], [44.0, 74.0], [38.0, 74.0]]);
+            for z in [-1.0, 1.0] {
+                jaw.boss(IRON, point(25.0, 46.0, z * 23.0), Vec3::Z, 12.0, 6.0);
+                jaw.boss(BARE, point(25.0, 46.0, z * 26.0), Vec3::Z, 9.5, 3.0);
+                jaw.boss(BOOT, point(25.0, 44.0, z * 28.0), Vec3::Z, 6.5, 2.0);
+                jaw.boss(GLASS, point(27.5, 47.0, z * 29.5), Vec3::Z, 2.2, 1.5);
+            }
+        } else {
+            // Below, a longer slim one that turns up at the tip.
+            jaw.plate(IRON, s, 0.0, 38.0, &[[5.0, -10.0], [15.0, -14.0], [24.0, 30.0], [22.0, 84.0], [5.0, 84.0]]);
+            jaw.plate(GOLD, s, 0.0, 30.0, &[[4.0, -44.0], [11.0, -42.0], [19.0, -8.0], [5.0, -4.0]]);
+            jaw.boss(BARE, point(14.0, 62.0, 0.0), Vec3::Z, 7.0, 42.0);
+            jaw.boss(IRON, point(14.0, 62.0, 0.0), Vec3::Z, 3.5, 44.0);
+        }
+        // Replaceable pads, toothed so they bite.
+        jaw.case(BOOT, point(3.0, 16.0, 0.0), [6.0, 72.0, 30.0], 2.0);
+        for y in [-14.0, 2.0, 18.0, 34.0] {
+            jaw.case(RED, point(3.5, y, 0.0), [7.0, 5.0, 33.0], 1.5);
+        }
+        mount(wrist, jaw, Some(Joint::Jaw(s)), Transform::from_xyz(s * 0.012, -0.10, 0.0));
     }
 }
 
@@ -210,7 +268,7 @@ mod tests {
             }
             let mut previous = 0.0;
             for i in 1..=STAGES {
-                let travel = -Joint::Sleeve(i).pose(&arm).translation.z;
+                let travel = -Joint::Sleeve(i, 0.1).pose(&arm).translation.z;
                 assert!(travel >= previous && travel - previous + 0.007 < 0.144);
                 previous = travel;
             }

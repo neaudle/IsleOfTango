@@ -57,7 +57,14 @@ Driving:
   Esc > Wait Until       while parked, choose a time. Take the controls to stop early.
   Tab (hold)             let time pass while parked or riding the ferry
 
-The arm:
+The arm (Chompy, unless Settings turns it off for the plain crane):
+  Left click             fetch whatever is marked near the middle of the view. Loaded, set it
+                         down where the view points, or on the rack; off the rack, on the
+                         ground. Click while it is moving to let go at once
+  Left click (hold)      loaded, swing it the way you look; let go of the button to throw
+  Z / X                  turn what it is holding
+
+The arm by hand (Q, or 1):
   Middle click           toggle claw view in chase camera
   Q                      cycle pointer assist / manual arm / look
   1                      switch mouse between looking and moving the arm
@@ -98,7 +105,7 @@ Controller (alone, or along with the keys and mouse):
   RB                     hold speed, then LB slower / RB faster
                          With a manual gearbox: LB gear down, RB gear up, and the speed
                          is held from the rover's menu
-  A / B / X / Y          claw / handbrake / inspect (hold + right stick to point) / arm mode
+  A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
   D-pad                  open the rover's menu and go through it while you drive. In it, A
                          works a tool, X shows its details and settings, Y puts it on a
                          button of your own, B goes back or closes

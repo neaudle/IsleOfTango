@@ -201,6 +201,7 @@ pub fn hands(
         keys, size, dt, shift, toggled, adjusted,
     };
     turn_pages(play, &desk);
+    crate::chomp::look(play);
     inspect(play, &mut desk);
     if play.panel == Panel::Map {
         // A pinch is as much closer as the fingers have spread. The wheel
@@ -261,6 +262,7 @@ fn let_go(play: &mut Play) {
         assist.active = false;
     }
     play.held = Controls::default();
+    crate::chomp::let_go(play);
     if let Some(cruise) = &mut play.cruise {
         cruise.stop_repeating();
     }

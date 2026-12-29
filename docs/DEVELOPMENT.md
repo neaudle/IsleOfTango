@@ -91,6 +91,15 @@ lid. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
 Parts go on and off only through `Game::bench_put`, or `Game::drone_claw`. To the crane a loose one is cargo.
 
+Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
+another one: a `Task` aims the joints each step, so load, reach, strain and
+collisions stay the crane's. `would_balk` says beforehand what would stop it, and `climb` how high
+to go to clear an edge. A dinner tin on its shelf is flagged carried; `Game::reach_for` frees it
+when either claw goes for it. Chompy's button, choice of
+target and choice of landing are in `tango_game/src/chomp.rs`. It is on trial:
+`Settings::chompy` puts the plain crane back. Check with
+`cargo test -p tango_core --test all chompy::`.
+
 [`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
 is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`
 counts what is in a hitched one, `in_tow` tells it from the rack.

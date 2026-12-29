@@ -244,20 +244,21 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         return act;
     }
     let arm = &play.game.arm;
+    let holding = arm.held.is_some();
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
-    let aiming = play.assist.is_some();
+    let (aiming, chomping) = (play.assist.is_some(), play.chomping());
     // The shoulders work whatever is in hand: the hold, the claw, the boom
     // or the speed.
     match b {
-        Btn::A => Act::Mouse(if gripping { MouseButton::Right } else { MouseButton::Left }),
+        Btn::A => Act::Mouse(if gripping && !chomping { MouseButton::Right } else { MouseButton::Left }),
         Btn::B if play.look.is_some() && play.game.rover.vel.length() < 0.3 => Act::Key(Escape),
         Btn::B => Act::Key(Space),
         Btn::X => Act::Key(KeyI),
         Btn::Y => Act::Key(KeyQ),
         Btn::Lb if bite => Act::Key(KeyF),
         Btn::Rb if bite => Act::Key(KeyR),
-        Btn::Lb if aiming => Act::Key(KeyZ),
-        Btn::Rb if aiming => Act::Key(KeyX),
+        Btn::Lb if aiming || chomping && holding => Act::Key(KeyZ),
+        Btn::Rb if aiming || chomping && holding => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
         // A gear lever comes before a held speed, which is still in the menu.
