@@ -22,6 +22,7 @@ Add `--offline` on machines that build from vendored crates.
 | W / S, Up / Down | throttle, brake and reverse |
 | A / D, Left / Right | steer |
 | Tap Shift | hold current forward speed, tap again or press a drive pedal to cancel |
+| Hold Ctrl + mouse | Click the speedometer to hold or release speed, drag up or down to adjust held speed. Click or drag the drive selector, tyre valve or lamp switch. |
 | − / + or mouse back / forward | decrease / increase held speed, hold to repeat. The = key works without Shift. |
 | Space | handbrake |
 | H | switch headlights until dawn or dusk |

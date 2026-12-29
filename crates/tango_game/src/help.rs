@@ -15,6 +15,7 @@ Driving:
   A / D or Left / Right  steer
   Space                  handbrake
   Hold Ctrl + mouse      click or drag the drive knob, tyre valve and lamp switch
+                         click speedometer to hold or release speed, drag up/down to adjust
   Y                      cycle drive / crawl / boost
   H                      switch headlights until dawn or dusk
   O                      cycle dash: drive / trail / quiet

@@ -10,6 +10,7 @@
 //! needles, scales, the two screens and the lamps. Both files measure in
 //! the same points from the same corner.
 
+use crate::switchbox::{BOX_OFFSET, SPEED_CENTER, SPEED_RADIUS};
 use super::{Dash, GLOW, Play, TAPE, dash, icon, mono, traction};
 use bevy_egui::egui::{self, Align2, Color32, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2 as V2};
 use image::RgbaImage;
@@ -100,7 +101,7 @@ pub(super) fn stand(ctx: &egui::Context) -> Stand {
     let foot = view.bottom() - 6.0;
     Stand {
         cluster: whole(Pos2::new(view.left() + 10.0, foot - 172.0 * scale)),
-        switches: whole(Pos2::new(view.left() + 10.0 + 436.0 * scale, foot - 122.0 * scale)),
+        switches: whole(Pos2::new(view.left() + 10.0 + BOX_OFFSET.x * scale, foot - (172.0 - BOX_OFFSET.y) * scale)),
         scale,
     }
 }
@@ -245,13 +246,23 @@ pub(super) fn cluster(ctx: &egui::Context, play: &Play) {
         tube(b, play);
         warnings(b, play);
         porthole(b, play);
+        if let Some(hand) = &play.dashboard {
+            let point = hand.at + BOX_OFFSET;
+            let at = b.at(point.x, point.y);
+            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(4.0 * b.s, INK));
+            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(2.0 * b.s, AMBER));
+        }
     });
 }
 
 fn speedometer(b: &Board, play: &Play) {
-    let (c, r) = ((82.0, 92.0), 64.0);
+    let (c, r) = ((SPEED_CENTER.x, SPEED_CENTER.y), SPEED_RADIUS);
     let paint = b.figure();
     b.lamplight(c, r);
+    if let Some(hand) = &play.dashboard {
+        let tint = if hand.on_speedometer() { AMBER } else { AMBER.gamma_multiply(0.45) };
+        b.arc(c, r + 3.0, -135.0, 135.0, 2.0, tint);
+    }
     for kmh in 0..=40 {
         let long = if kmh % 10 == 0 || kmh == 5 { 9.0 } else if kmh % 5 == 0 { 7.0 } else if kmh < 20 || kmh % 2 == 0 { 3.5 } else { continue };
         let a = speed_angle(kmh as f32);
@@ -487,20 +498,17 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         bat(b, (302.0, 54.0), s.levers()[2]);
         b.jewel((323.0, 32.0), GREEN, s.glows()[2]);
         key(b, play, (302.0, 109.0), "H", Switch::Lamps);
-        if let Some(hand) = &play.dashboard {
+        if let Some(hand) = &play.dashboard && !hand.on_speedometer() {
             use crate::switchbox::Control;
             let hint = match hand.over() {
                 Some(Control::Drive) => "CRAWL   ·   ROAD   ·   BOOST",
                 Some(Control::Tyres) => "TYRES   ↑ ROAD   ↓ SOFT",
                 Some(Control::Lamps) if !play.game.rover.spec.headlamps => "LAMPS   NOT FITTED",
                 Some(Control::Lamps) => "LAMPS   ↑ ON   ↓ OFF",
-                None => "CLICK OR DRAG",
+                None => "← SPEED    ·    CLICK OR DRAG",
             };
             b.p.rect_filled(b.rect(42.0, -25.0, 294.0, -3.0), 3.0, INK);
             b.word((168.0, -14.0), Align2::CENTER_CENTER, hint, 13.0, CREAM);
-            let at = b.at(hand.at.x, hand.at.y);
-            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(4.0 * b.s, INK));
-            b.p.circle_stroke(at, 6.0 * b.s, Stroke::new(2.0 * b.s, AMBER));
         }
     });
 }
