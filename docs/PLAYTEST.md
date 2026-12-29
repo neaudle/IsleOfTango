@@ -177,6 +177,9 @@ testing whether a player can actually reach or perform it.
 - At a charging post or in the depot workshop (`at 2590.5 2365.7 276` faces its
   door, `at 2582 2365 276` parks inside), `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
+  In the workshop `setup frame LONG WIDE` cuts the frame to that many notches from stock (-1 to 5,
+  paid from the stores book: try `credit 60` first) and `setup mark LONG WIDE` only marks it out.
+  Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `axle`, `crane`, `rack`,
   `winch`, `blower`, `pack`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   The drive takes `front` or `back` for the axle it turns.

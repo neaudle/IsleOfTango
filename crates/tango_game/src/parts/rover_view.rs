@@ -15,11 +15,15 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use tango_core::face::{GRID, Glyph};
+use tango_core::frame::Frame;
 use tango_core::kit::{Fitting, SCREEN_Y};
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
 pub struct RoverBody;
+/// The size of frame the rover was last put together on.
+#[derive(Component)]
+struct BuiltOn(Frame);
 /// The antenna whip: it lags behind every shove the chassis gets.
 #[derive(Component, Default)]
 pub struct Whip {
@@ -139,7 +143,17 @@ pub struct ArmWrist;
 pub struct ArmFinger(f32);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, (sync, face, lights, kit, layout).in_set(crate::Stage::Show));
+    // Cut to another size, or loaded from a game where it was, it is put
+    // together again from the start before anything on it is moved.
+    app.add_systems(Startup, setup).add_systems(Update, (scrap, setup).chain().run_if(recut).after(crate::Stage::Simulate).before(crate::Stage::Show)).add_systems(Update, (sync, face, lights, kit, layout).in_set(crate::Stage::Show));
+}
+
+fn recut(play: Res<crate::Play>, built: Query<&BuiltOn>) -> bool {
+    built.iter().any(|b| b.0 != play.game.rover.spec.frame)
+}
+
+fn scrap(mut commands: Commands, body: Single<Entity, With<BuiltOn>>) {
+    commands.entity(*body).despawn();
 }
 
 /// The lid rack, and the stretch of lid it was built to cover.
@@ -182,7 +196,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let sticker = paint(&mut materials, 0xe2b23a, 0.6, 0.0);
     let glass = paint(&mut materials, 0x0d1412, 0.2, 0.0);
 
-    let root = commands.spawn((RoverBody, Transform::IDENTITY, Visibility::Visible)).id();
+    let root = commands.spawn((RoverBody, BuiltOn(spec.frame), Transform::IDENTITY, Visibility::Visible)).id();
     let h = spec.body_half;
     let o = spec.body_offset;
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
@@ -433,7 +447,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
-    let trailing = tango_core::kit::axle::wheels(true);
+    let trailing = tango_core::kit::axle::wheels(spec.trailing(), true);
     for (i, w) in spec.wheels.iter().take(4).chain(&trailing).enumerate() {
         let (from, gear) = if i < 4 { (pairs[i / 2], &gear) } else { (axle, &red) };
         let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);

@@ -17,6 +17,7 @@
 //! The build is data (`RoverSpec`), so a different chassis, a higher load or
 //! a terrible idea is a different spec, not different code.
 
+use crate::frame::{self, Frame};
 use crate::game::DUSK;
 use crate::power;
 use crate::touch::{Tread, outside};
@@ -54,6 +55,8 @@ pub struct WheelSpec {
 
 #[derive(Clone, Debug)]
 pub struct RoverSpec {
+    /// How the frame has been cut: the body, the axles and the weight are made to it.
+    pub frame: Frame,
     pub mass: f32,
     /// Balance point relative to the fixed chassis origin, in local metres.
     pub balance: Vec3,
@@ -132,12 +135,28 @@ impl RoverSpec {
     /// The stock machine: a flat cooler let down between the rails of an old
     /// four-wheel logistics frame.
     pub fn cooler() -> RoverSpec {
-        let wheel = |x: f32, z: f32, steers: bool| WheelSpec {
-            attach: Vec3::new(x, -0.02, z),
-            steers,
-            driven: z < 0.0,
+        Self::shape(Frame::STOCK)
+    }
+
+    /// The same, with its frame cut to another size (`frame.rs`).
+    pub fn framed(frame: Frame) -> RoverSpec {
+        let mut spec = Self::shape(frame);
+        if frame != Frame::STOCK {
+            spec.weigh();
+        }
+        spec
+    }
+
+    /// One of this size, not yet weighed.
+    fn shape(frame: Frame) -> RoverSpec {
+        let out = frame.out();
+        let wheel = |sx: f32, sz: f32| WheelSpec {
+            attach: Vec3::new(sx * (0.25 + out.x), -0.02, sz * (0.22 + out.y)),
+            steers: sz < 0.0,
+            driven: sz < 0.0,
         };
         RoverSpec {
+            frame,
             mass: Self::STOCK_KG,
             // Two fingers forward, over the wheels that pull.
             balance: Vec3::new(0.0, 0.0, -0.035),
@@ -147,13 +166,13 @@ impl RoverSpec {
             // Low and long: the lid is a hand above the tyres, and what is
             // heavy (batteries, drive, pump) is down between them, so the
             // centre of mass is in the middle of the box, not up in it.
-            body_half: Vec3::new(0.20, 0.11, 0.32),
+            body_half: frame::STOCK + Vec3::new(out.x, 0.0, out.y),
             body_offset: Vec3::ZERO,
             wheels: vec![
-                wheel(-0.25, -0.22, true),
-                wheel(0.25, -0.22, true),
-                wheel(-0.25, 0.22, false),
-                wheel(0.25, 0.22, false),
+                wheel(-1.0, -1.0),
+                wheel(1.0, -1.0),
+                wheel(-1.0, 1.0),
+                wheel(1.0, 1.0),
             ],
             axle: false,
             rails: true,
@@ -168,7 +187,7 @@ impl RoverSpec {
             second: false,
             locks: false,
             meters: false,
-            layout: Default::default(),
+            layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             headlamps: true,
             tyre_scale: 1.0,
             wheel_radius: 0.11,
@@ -184,6 +203,12 @@ impl RoverSpec {
             battery_wh: power::OWN_WH,
             sealed: 0.22,
         }
+    }
+
+    /// How far behind the middle of the body the trailing axle's wheels are,
+    /// or would be.
+    pub fn trailing(&self) -> f32 {
+        crate::kit::axle::Z + self.frame.out().y
     }
 
     /// How far along the rover it ends, from the middle of the body: the
@@ -231,7 +256,7 @@ impl RoverSpec {
         if self.axle {
             // A steering tyre sweeps its shoulder past the middle pair.
             let sweep = if self.layout.rear_steer { self.wheel_radius.hypot(self.tyre_half()) } else { self.wheel_radius };
-            rear = rear.min(crate::kit::axle::Z - self.wheel_radius - sweep - 0.01);
+            rear = rear.min(self.trailing() - self.wheel_radius - sweep - 0.01);
         }
         for w in &mut self.wheels[2..4] {
             w.attach.z = rear;
@@ -246,7 +271,6 @@ impl RoverSpec {
     /// accumulate errors. Approximate each fitting by a mass at its mount
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
-        use crate::cargo::ItemKind;
         use crate::kit::Fitting;
         let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.locks, s.second, s.own_pack, s.axles, s.motor_on));
         let old = flags(self);
@@ -269,17 +293,24 @@ impl RoverSpec {
         self.axle = kit.has(Fitting::Axle);
         self.wheels.truncate(4);
         if self.axle {
-            self.wheels.extend(crate::kit::axle::wheels(self.layout.rear_steer));
+            self.wheels.extend(crate::kit::axle::wheels(self.trailing(), self.layout.rear_steer));
         }
         if self.axle || had_axle {
             self.fit_tyres(self.tyre_scale);
         }
-        if old == flags(self) { return; }
+        if old != flags(self) {
+            self.weigh();
+        }
+    }
 
+    fn weigh(&mut self) {
+        use crate::cargo::ItemKind;
+        use crate::kit::Fitting;
         let stock = Self::cooler();
-        let mut plain = stock.clone();
+        let mut plain = Self::shape(self.frame);
         plain.layout.drive = self.layout.drive;
-        let mut mass = stock.mass;
+        // The steel let into the frame lies evenly about the middle.
+        let mut mass = stock.mass + self.frame.steel();
         let axes = |v: Vec3| Vec3::splat(v.length_squared()) - v * v;
         let mut moment = stock.balance * stock.mass;
         let mut inertia = axes(stock.balance) * stock.mass;
@@ -317,14 +348,22 @@ impl RoverSpec {
         self.mass = mass;
         self.balance = moment / mass;
         self.inertia_delta = inertia - axes(self.balance) * mass;
+        if self.frame != Frame::STOCK {
+            self.inertia_delta += Self::spread(frame::HULL_KG + self.frame.steel(), self.body_half) - Self::spread(frame::HULL_KG, stock.body_half);
+        }
     }
 
-    fn inertia(&self) -> Vec3 {
+    pub fn inertia(&self) -> Vec3 {
+        Self::spread(Self::STOCK_KG, frame::STOCK) + self.inertia_delta
+    }
+
+    /// The inertia of so much machine in a body this size.
+    fn spread(kg: f32, half: Vec3) -> Vec3 {
         // A flat box with its weight out at the edges: the batteries hang
         // on the flanks and the wheels stand outside them.
-        let (w, h, l) = (self.body_half.x * 2.75, self.body_half.y * 2.0, self.body_half.z * 2.3);
-        let k = Self::STOCK_KG / 12.0;
-        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h)) + self.inertia_delta
+        let (w, h, l) = (half.x * 2.75, half.y * 2.0, half.z * 2.3);
+        let k = kg / 12.0;
+        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h))
     }
 
     /// One pair of shafts on its own is good for less than the motor has:
@@ -1112,7 +1151,7 @@ impl Rover {
         // asks more of the tail rack. Ease it back towards centre at speed.
         let rear_lock = if spec.axle && spec.layout.rear_steer {
             let middle = spec.wheels[2].attach.z;
-            let ratio = (crate::kit::axle::Z - middle) / (middle - spec.wheels[0].attach.z);
+            let ratio = (spec.trailing() - middle) / (middle - spec.wheels[0].attach.z);
             -(self.steer.tan() * ratio).atan().clamp(-0.48, 0.48) / (1.0 + (speed / 2.5).powi(2))
         } else {
             0.0
@@ -1329,7 +1368,7 @@ impl Rover {
         }
         power_w += losses;
         small_w += self.drive.blow(spec.blower && live && self.battery_wh > 0.0, self.blower_switch, self.rail, dt);
-        let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE);
+        let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE - spec.frame.out().y);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, shed, dt);
         small_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
@@ -1345,7 +1384,7 @@ impl Rover {
         let volume = h.x * h.y * h.z * 8.0;
         // The top of the tail is the end of the deck, when there is one.
         let tail = spec.end(crate::kit::End::Tail);
-        let mut points = [(Vec3::ZERO, 0.0f32); 20];
+        let mut points = [(Vec3::ZERO, 0.0f32); 22];
         let mut k = 0;
         for sx in [-1.0, 1.0] {
             for sy in [-1.0, 1.0] {
@@ -1370,6 +1409,13 @@ impl Rover {
             let (c, half) = crate::kit::Fitting::Winch.room(&spec);
             for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
                 points[count] = (c + half * Vec3::new(sx, sy, end.sign()), 0.0);
+                count += 1;
+            }
+        }
+        // A long belly hangs up on a crest well short of its middle.
+        if spec.frame.long > 0 {
+            for z in [-0.5, 0.5] {
+                points[count] = (o + Vec3::new(0.0, -h.y, z * h.z), 0.0);
                 count += 1;
             }
         }

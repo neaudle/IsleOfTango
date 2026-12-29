@@ -116,7 +116,7 @@ fn spanners(play: &mut Play, desk: &Desk) {
     if desk.mouse.just_pressed(MouseButton::Left) {
         play.bench_click();
     } else if desk.mouse.just_pressed(MouseButton::Right) {
-        (play.hand.part, play.hand.wire) = (None, None);
+        (play.hand.part, play.hand.wire, play.hand.marked) = (None, None, None);
     }
     if wiring && desk.step_across() != 0 {
         play.wiring_move(desk.step_across());

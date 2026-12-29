@@ -51,18 +51,30 @@ pub const BAY: f32 = 0.135;
 /// Where the drive's case breathes, from the middle of the tail, m.
 pub const VENT: Vec3 = Vec3::new(0.05, -0.022, 0.0);
 /// The part of the hull that comes down between the wheels: where it starts
-/// and stops along the rover. It keeps clear of a front wheel on full lock.
-pub const WAIST: [f32; 2] = [-0.075, 0.105];
+/// and stops along the rover. It keeps clear of a front wheel on full lock,
+/// and is never too short for the battery.
+pub fn waist(spec: &RoverSpec) -> [f32; 2] {
+    let grown = spec.frame.out().y;
+    [-(0.075 + grown).max(0.055), 0.105 + grown.max(0.0)]
+}
 /// Half its width, and how far its floor is above the skid plate.
-pub const FLANK: f32 = 0.197;
+pub fn flank(spec: &RoverSpec) -> f32 {
+    spec.body_half.x - 0.003
+}
 const SILL: f32 = 0.012;
 /// Half the width of the cowl over the nose.
-pub const COWL: f32 = 0.185;
+pub fn cowl(spec: &RoverSpec) -> f32 {
+    spec.body_half.x - 0.015
+}
 
-/// Rails run this far out from the middle.
-const RAIL_X: f32 = 0.095;
+/// Rails run this far out from the middle. A wider frame has them further apart.
+fn rail_x(spec: &RoverSpec) -> f32 {
+    0.095 + spec.frame.out().x
+}
 /// Where the wishbones hinge on the frame.
-const PIVOT_X: f32 = 0.112;
+fn pivot_x(spec: &RoverSpec) -> f32 {
+    0.112 + spec.frame.out().x
+}
 /// The hub carrier stands this far inboard of the middle of the tyre.
 const CARRIER: f32 = 0.052;
 /// How high the shafts run above the skid plate, and how far out from the
@@ -74,7 +86,9 @@ const STEER_ARM: f32 = 0.058;
 const COILS: usize = 5;
 /// The nose guard's legs stand this far out at the top, and draw in to the
 /// second at the frame, so a turned wheel clears them.
-const GUARD: [f32; 2] = [0.185, 0.115];
+fn guard_x(spec: &RoverSpec) -> [f32; 2] {
+    [0.185, 0.115].map(|x| x + spec.frame.out().x)
+}
 /// Turning speed of the tyre pump, rad/s: slow enough to be seen to turn.
 const PUMP: f32 = 17.0;
 
@@ -202,16 +216,17 @@ fn ends(rover: &Rover, link: &Link) -> (Vec3, Vec3) {
     // Towards the nearer end of the rover: springs stand there, to be seen.
     let e = w.z.signum();
     let b = floor(spec);
+    let (rail, pivot) = (rail_x(spec), pivot_x(spec));
     let hub = hub(rover, link.wheel);
     let carrier = Vec3::new(hub.x - sx * CARRIER * rover.spec.tyre_scale, hub.y, hub.z);
-    let lower = |leg: f32| (Vec3::new(sx * PIVOT_X, b + 0.016, w.z + leg * 0.034), carrier + Vec3::new(0.0, -0.022, leg * 0.012));
+    let lower = |leg: f32| (Vec3::new(sx * pivot, b + 0.016, w.z + leg * 0.034), carrier + Vec3::new(0.0, -0.022, leg * 0.012));
     match link.piece {
         Piece::Lower(leg) => lower(leg),
-        Piece::Upper => (Vec3::new(sx * PIVOT_X, b + 0.056, w.z), carrier + Vec3::Y * 0.03),
-        Piece::Tower => (Vec3::new(sx * (PIVOT_X + 0.004), b, w.z), Vec3::new(sx * (PIVOT_X + 0.004), b + 0.108, w.z)),
+        Piece::Upper => (Vec3::new(sx * pivot, b + 0.056, w.z), carrier + Vec3::Y * 0.03),
+        Piece::Tower => (Vec3::new(sx * (pivot + 0.004), b, w.z), Vec3::new(sx * (pivot + 0.004), b + 0.108, w.z)),
         Piece::Damper | Piece::Coil(_) => {
             let (inner, outer) = lower(e);
-            let top = Vec3::new(sx * (PIVOT_X + 0.006), b + 0.1, w.z + e * 0.036);
+            let top = Vec3::new(sx * (pivot + 0.006), b + 0.1, w.z + e * 0.036);
             let foot = inner.lerp(outer, 0.78) + Vec3::Y * 0.006;
             match link.piece {
                 Piece::Coil(k) => {
@@ -228,7 +243,7 @@ fn ends(rover: &Rover, link: &Link) -> (Vec3, Vec3) {
             let inner = Vec3::new(sx * DIFF_X, b + SHAFT, w.z);
             (carrier.lerp(inner, 0.3), carrier)
         }
-        Piece::Hose => (carrier + Vec3::new(0.0, 0.036, -e * 0.012), Vec3::new(sx * (RAIL_X - 0.01), b + 0.068, w.z - e * 0.05)),
+        Piece::Hose => (carrier + Vec3::new(0.0, 0.036, -e * 0.012), Vec3::new(sx * (rail - 0.01), b + 0.068, w.z - e * 0.05)),
         Piece::TieRod => (Vec3::new(rack_shift(rover, w.z) + sx * 0.062, b + 0.05, w.z + STEER_ARM + 0.004), steer_tip(rover, link.wheel)),
         Piece::Rack => {
             let at = Vec3::new(rack_shift(rover, w.z), b + 0.05, w.z + STEER_ARM + 0.004);
@@ -272,34 +287,35 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     let pairs = [off(Fitting::Front), off(Fitting::Back)];
     let (drive, battery) = (off(Fitting::Drive), off(Fitting::Battery));
     let (h, o) = (spec.body_half, spec.body_offset);
-    let b = floor(spec);
+    let (b, rail, grown) = (floor(spec), rail_x(spec), spec.frame.out());
     let lie = Quat::from_rotation_x(FRAC_PI_2);
     // From here on heights are above the skid plate.
     let at = |x: f32, y: f32, z: f32| Vec3::new(o.x + x, b + y, o.z + z);
     let mut fit = Fitter { commands, meshes, root };
     // Two rails the length of the machine, and the plate that takes the rocks.
     for sx in [-1.0, 1.0] {
-        fit.block([0.03, 0.04, h.z * 2.0 + 0.07], &look.frame, at(sx * RAIL_X, 0.02, 0.0));
+        fit.block([0.03, 0.04, h.z * 2.0 + 0.07], &look.frame, at(sx * rail, 0.02, 0.0));
     }
-    fit.block([RAIL_X * 2.0 + 0.03, 0.006, h.z * 1.2], &look.steel, at(0.0, -0.003, 0.0));
+    fit.block([rail * 2.0 + 0.03, 0.006, h.z * 1.2], &look.steel, at(0.0, -0.003, 0.0));
     // Bearers under the hull run out to a step on each side: something to
     // lash to, to lift it by and to be kicked.
-    let [fore, aft] = WAIST;
+    let [fore, aft] = waist(spec);
     let (middle, long) = ((fore + aft) * 0.5, aft - fore);
     for z in [fore + 0.035, aft - 0.035] {
-        fit.block([0.47, 0.012, 0.024], &look.frame, at(0.0, 0.006, z));
+        fit.block([0.47 + grown.x * 2.0, 0.012, 0.024], &look.frame, at(0.0, 0.006, z));
     }
     for z in [-(h.z - 0.035), h.z - 0.02] {
-        fit.block([RAIL_X * 2.0 + 0.05, 0.03, 0.026], &look.frame, at(0.0, 0.055, z));
+        fit.block([rail * 2.0 + 0.05, 0.03, 0.026], &look.frame, at(0.0, 0.055, z));
     }
+    splices(&mut fit, spec, look);
     let (front, back) = (tub_front(spec), h.z);
     // The keel between the rails, from the servo back to the drive: cables,
     // the charger and the motor controllers, shut in out of the wet.
-    fit.block([RAIL_X * 2.0 - 0.014, DECK - 0.045, 0.31], &look.case, at(0.0, (DECK + 0.03) * 0.5, 0.055));
+    fit.block([rail * 2.0 - 0.014, DECK - 0.045, 0.31 + grown.y * 2.0], &look.case, at(0.0, (DECK + 0.03) * 0.5, 0.055));
     for sx in [-1.0, 1.0] {
-        fit.put(Cylinder::new(0.0105, long - 0.02), &look.steel, Transform::from_translation(at(sx * 0.232, 0.006, middle)).with_rotation(lie));
+        fit.put(Cylinder::new(0.0105, long - 0.02), &look.steel, Transform::from_translation(at(sx * (0.232 + grown.x), 0.006, middle)).with_rotation(lie));
         // The tray's front legs off the rails.
-        fit.block([0.02, DECK - 0.055, 0.02], &look.frame, at(sx * RAIL_X, 0.04 + (DECK - 0.055) * 0.5, front + 0.03));
+        fit.block([0.02, DECK - 0.055, 0.02], &look.frame, at(sx * rail, 0.04 + (DECK - 0.055) * 0.5, front + 0.03));
         // A clip turned up at each corner of the tray.
         for z in [front - 0.003, back + 0.003] {
             fit.block([0.05, 0.036, 0.006], &look.steel, at(sx * (h.x - 0.035), DECK + 0.004, z));
@@ -308,7 +324,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     // The battery in its niche in the right flank: the same grey case,
     // yellow band and terminals as a loose one, and one strap to undo.
     fit.root = battery;
-    let cell = |y: f32, z: f32| at(0.171, SILL + 0.008 + y, middle + z);
+    let cell = |y: f32, z: f32| at(h.x - 0.029, SILL + 0.008 + y, 0.015 + z);
     fit.block([0.034, 0.082, 0.138], &look.case, cell(0.041, 0.0));
     fit.block([0.037, 0.018, 0.141], &look.spring, cell(0.036, 0.0));
     fit.block([0.038, 0.01, 0.142], &look.rubber, cell(0.084, 0.0));
@@ -318,12 +334,12 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     fit.block([0.005, 0.105, 0.02], &look.strap, cell(0.052, 0.006) + Vec3::X * 0.021);
     fit.block([0.01, 0.026, 0.028], &look.steel, cell(0.07, 0.006) + Vec3::X * 0.023);
     // Its lead, back along the rail to the drive.
-    fit.tube(cell(0.096, 0.045), at(0.09, 0.1, 0.23), 0.005, &look.strap);
+    fit.tube(cell(0.096, 0.045), at(0.09 + grown.x, 0.1, 0.23 + grown.y), 0.005, &look.strap);
     fit.root = root;
     // The left flank's hatch came off something else. It has its own hinges
     // and odd bolts, louvres for the charger, and the socket a crank pack
     // plugs into (`people::socket`).
-    let door = |y: f32, z: f32| at(-FLANK - 0.002, SILL + y, middle + z);
+    let door = |y: f32, z: f32| at(-flank(spec) - 0.002, SILL + y, 0.015 + z);
     fit.block([0.006, 0.096, 0.15], &look.frame, door(0.058, 0.0));
     for z in [-0.06, 0.06] {
         fit.block([0.012, 0.012, 0.03], &look.steel, door(0.106, z));
@@ -338,7 +354,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     fit.put(Cylinder::new(0.012, 0.018), &look.rubber, Transform::from_translation(socket).with_rotation(across));
     // The tray's floor, narrower under the cowl so the front wheels can turn.
     fit.block([h.x * 2.0, 0.015, back - front], &look.frame, at(0.0, DECK - 0.0075, (front + back) * 0.5));
-    fit.block([0.27, 0.012, BAY - 0.01], &look.frame, at(0.0, DECK - 0.0075, front - BAY * 0.5 + 0.005));
+    fit.block([0.27 + grown.x * 2.0, 0.012, BAY - 0.01], &look.frame, at(0.0, DECK - 0.0075, front - BAY * 0.5 + 0.005));
     // Across the tail, under the tray: the drive's finned case on the
     // right, its vent facing out (`heat_view.rs`), and the tyre pump on the
     // left.
@@ -387,7 +403,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
         }
         if !bot {
             locks(commands, meshes, materials, part, spec.wheels[pair].attach.z, b, look);
-            timbers(commands, meshes, materials, root, pair);
+            timbers(commands, meshes, materials, root, pair, spec);
         }
     }
     if let Some(wheel) = spec.wheels.iter().position(|w| w.steers) {
@@ -397,16 +413,39 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     pairs
 }
 
+/// Where the rails were cut and welded up again: a fishplate bolted over
+/// each joint, and a crossmember for every length let in.
+fn splices(fit: &mut Fitter, spec: &RoverSpec, look: &Look) {
+    let (rail, grown) = (rail_x(spec), spec.frame.out());
+    let at = |x: f32, y: f32, z: f32| spec.body_offset + Vec3::new(x, y - spec.body_half.y, z);
+    if spec.frame.long != 0 {
+        let ends = if grown.y > 0.0 { vec![-grown.y, grown.y] } else { vec![0.0] };
+        for sx in [-1.0, 1.0] {
+            for z in &ends {
+                fit.block([0.005, 0.046, 0.07], &look.steel, at(sx * (rail + 0.0175), 0.02, *z));
+                for dz in [-0.022, 0.022] {
+                    fit.block([0.008, 0.01, 0.01], &look.alloy, at(sx * (rail + 0.019), 0.022, z + dz));
+                }
+            }
+        }
+    }
+    for k in 1..spec.frame.long.max(1) {
+        let z = grown.y * (k as f32 * 2.0 / spec.frame.long as f32 - 1.0);
+        fit.block([rail * 2.0, 0.014, 0.02], &look.steel, at(0.0, 0.008, z));
+    }
+}
+
 /// Offcuts stacked crosswise under the rails where an axle goes: two along,
 /// two across on those, and two along again under the frame.
-fn timbers(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, pair: usize) {
+fn timbers(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, pair: usize, spec: &RoverSpec) {
+    let wide = spec.frame.out().x * 2.0;
     let stack = commands.spawn((ChildOf(root), Blocks(pair), Transform::IDENTITY, Visibility::Hidden)).id();
     let wood = [0xa98d5e, 0x8f7750, 0xb79a6a].map(|hex| materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.95, ..default() }));
     let mut fit = Fitter { commands, meshes, root: stack };
     for (k, skew) in [0.05, -0.04, 0.02, -0.03, 0.03, -0.05].into_iter().enumerate() {
         let (layer, side) = (k / 2, if k % 2 == 0 { -1.0 } else { 1.0 });
-        let size = if layer == 1 { [0.27, 0.32, 0.05] } else { [0.055, 0.33, 0.17] };
-        let (x, z) = if layer == 1 { (0.0, side * 0.045) } else { (side * RAIL_X, 0.0) };
+        let size = if layer == 1 { [0.27 + wide, 0.32, 0.05] } else { [0.055, 0.33, 0.17] };
+        let (x, z) = if layer == 1 { (0.0, side * 0.045) } else { (side * rail_x(spec), 0.0) };
         let at = Transform::from_xyz(x, 0.167 + layer as f32 * 0.333, z).with_rotation(Quat::from_rotation_y(skew));
         fit.put(Cuboid::from_size(size.into()), &wood[k % 3], at);
     }
@@ -474,7 +513,8 @@ fn corner(commands: &mut Commands, root: Entity, i: usize, steers: bool, bot: bo
 /// bumper, boards at the height of the lid and the running gear of its two
 /// wheels. It came off another machine and nobody has painted it to match.
 pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, look: &Look, boards: &[Handle<StandardMaterial>; 2]) {
-    use tango_core::kit::axle::{DECK as LONG, Z};
+    use tango_core::kit::axle::DECK as LONG;
+    let (behind, rail) = (spec.trailing(), rail_x(spec));
     let (h, o) = (spec.body_half, spec.body_offset);
     let tail = h.z + LONG;
     let at = |x: f32, y: f32, z: f32| Vec3::new(o.x + x, floor(spec) + y, o.z + z);
@@ -482,17 +522,17 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     let mut fit = Fitter { commands, meshes, root };
     for sx in [-1.0, 1.0] {
         // The rails lap over the ends of the old ones, on two bolts each.
-        fit.block([0.022, 0.036, LONG + 0.06], &look.frame, at(sx * (RAIL_X - 0.026), 0.02, h.z + LONG * 0.5));
+        fit.block([0.022, 0.036, LONG + 0.06], &look.frame, at(sx * (rail - 0.026), 0.02, h.z + LONG * 0.5));
         for z in [h.z - 0.012, h.z + 0.012] {
-            fit.block([0.012, 0.014, 0.014], &look.alloy, at(sx * (RAIL_X - 0.04), 0.02, z));
+            fit.block([0.012, 0.014, 0.014], &look.alloy, at(sx * (rail - 0.04), 0.02, z));
         }
         // Legs up to the boards, clear of the springs, and a brace on each.
         for z in [h.z + 0.045, tail - 0.012] {
-            fit.block([0.018, top - 0.05, 0.018], &look.frame, at(sx * (RAIL_X - 0.026), 0.036 + (top - 0.05) * 0.5, z));
+            fit.block([0.018, top - 0.05, 0.018], &look.frame, at(sx * (rail - 0.026), 0.036 + (top - 0.05) * 0.5, z));
         }
-        fit.tube(at(sx * (RAIL_X - 0.026), 0.05, h.z + 0.05), at(sx * (RAIL_X - 0.026), top - 0.03, tail - 0.02), 0.005, &look.steel);
+        fit.tube(at(sx * (rail - 0.026), 0.05, h.z + 0.05), at(sx * (rail - 0.026), top - 0.03, tail - 0.02), 0.005, &look.steel);
         // A mudguard of bent sheet over the inside of each wheel.
-        fit.block([0.012, 0.03, 0.2], &look.frame, at(sx * (h.x - 0.008), top - 0.036, Z));
+        fit.block([0.012, 0.03, 0.2], &look.frame, at(sx * (h.x - 0.008), top - 0.036, behind));
     }
     for z in [h.z + 0.045, tail - 0.012] {
         fit.block([h.x * 2.0 - 0.02, 0.014, 0.024], &look.frame, at(0.0, top - 0.022, z));
@@ -510,12 +550,12 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     // The bumper, out at the new tail.
     fit.block([h.x * 2.0 + 0.1, 0.035, 0.03], &look.frame, at(0.0, 0.02, tail + 0.035));
     // The second servo and rack stay in place even when pinned straight.
-    fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, Z + STEER_ARM + 0.032));
-    fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, Z + STEER_ARM + 0.053));
+    fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, behind + STEER_ARM + 0.032));
+    fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, behind + STEER_ARM + 0.053));
     // It has a motor of its own, on the end of its differential; the lead is
     // strapped along a rail to the drive.
-    fit.put(Cylinder::new(0.03, 0.07), &look.case, Transform::from_translation(at(0.0, SHAFT, Z - 0.055)).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
-    fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, Z), 0.006, &look.strap);
+    fit.put(Cylinder::new(0.03, 0.07), &look.case, Transform::from_translation(at(0.0, SHAFT, behind - 0.055)).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
+    fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, behind), 0.006, &look.strap);
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
     let link = Link { wheel: 4, bot: false, piece: Piece::Rack, girth: Vec2::splat(0.012) };
@@ -525,7 +565,7 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     }
     let mut six = spec.clone();
     six.wheels.truncate(4);
-    six.wheels.extend(tango_core::kit::axle::wheels(true));
+    six.wheels.extend(tango_core::kit::axle::wheels(behind, true));
     differential(commands, meshes, root, &six, 4, false, look, &rod);
 }
 
@@ -553,15 +593,35 @@ pub fn tub(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spe
     fit.block([h.x * 2.0, h.y * 2.0 - LID - DECK, long], body, at((DECK - LID) * 0.5));
     fit.block([h.x * 2.0 + 0.02, LID, long + 0.02], lid, at(h.y - LID * 0.5));
     fit.block([h.x * 2.0 + 0.024, 0.01, long + 0.024], &look.steel, at(h.y - LID));
+    // A hull let out to fit has the new sheet riveted in, and nobody has
+    // painted it.
+    let grown = spec.frame.out();
+    if grown.y > 0.0 {
+        for sx in [-1.0, 1.0] {
+            let tall = h.y * 2.0 - LID - DECK - 0.004;
+            let side = |z: f32| at((DECK - LID) * 0.5) + Vec3::new(sx * (h.x + 0.001), 0.0, z);
+            fit.block([0.005, tall, grown.y * 2.0], &look.alloy, side(0.0));
+            for z in [-grown.y + 0.008, grown.y - 0.008] {
+                for y in [-0.3, 0.3] {
+                    fit.block([0.009, 0.006, 0.006], &look.steel, side(z) + Vec3::Y * tall * y);
+                }
+            }
+            fit.block([0.004, LID - 0.012, grown.y * 2.0], &look.alloy, at(h.y - LID * 0.5) + Vec3::X * sx * (h.x + 0.0105));
+        }
+    }
+    if grown.x > 0.0 {
+        fit.block([grown.x * 2.0, LID - 0.012, 0.004], &look.alloy, at(h.y - LID * 0.5) + Vec3::Z * (long * 0.5 + 0.0105));
+        fit.block([grown.x * 2.0, 0.002, long + 0.018], &look.alloy, at(h.y + 0.0004));
+    }
     // Shut on the left, open round the battery on the right.
-    let [fore, aft] = WAIST;
+    let ([fore, aft], flank) = (waist(spec), flank(spec));
     let (middle, wide) = ((fore + aft) * 0.5, aft - fore);
     let tall = DECK - SILL;
     let low = |x: f32, y: f32, z: f32| Vec3::new(o.x + x, floor(spec) + SILL + y, o.z + z);
-    let inner = RAIL_X + 0.02;
-    fit.block([FLANK - inner, tall, wide], body, low(-(FLANK + inner) * 0.5, tall * 0.5, middle));
+    let inner = rail_x(spec) + 0.02;
+    fit.block([flank - inner, tall, wide], body, low(-(flank + inner) * 0.5, tall * 0.5, middle));
     fit.block([0.036, tall, wide], &look.rubber, low(inner + 0.018, tall * 0.5, middle));
-    let (depth, x) = (FLANK - inner, (FLANK + inner) * 0.5);
+    let (depth, x) = (flank - inner, (flank + inner) * 0.5);
     fit.block([depth, 0.008, wide], body, low(x, 0.004, middle));
     fit.block([depth, 0.014, wide], body, low(x, tall - 0.007, middle));
     for z in [fore + 0.008, aft - 0.008] {
@@ -576,13 +636,14 @@ pub fn tub(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spe
 pub fn bay(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, look: &Look) {
     let (h, o) = (spec.body_half, spec.body_offset);
     let (top, deck) = (o.y + h.y, floor(spec) + DECK);
+    let (cowl, head) = (cowl(spec), guard_x(spec)[0]);
     let nose = o.z - h.z + 0.009;
     let back = o.z + tub_front(spec) - 0.022;
     let mut fit = Fitter { commands, meshes, root };
     let (fore, aft) = (o.z - h.z + 0.004, o.z + tub_front(spec) - 0.012);
     let (mid, long) = ((fore + aft) * 0.5, aft - fore);
     let tall = top - 0.006 - deck;
-    fit.block([COWL * 2.0, tall, long], &look.frame, Vec3::new(o.x, deck + tall * 0.5, mid));
+    fit.block([cowl * 2.0, tall, long], &look.frame, Vec3::new(o.x, deck + tall * 0.5, mid));
     // Below it, between the front wheels, a plate off the rails.
     fit.block([0.2, 0.1, 0.006], &look.steel, Vec3::new(o.x, deck - 0.045, fore + 0.004));
     for sx in [-1.0, 1.0] {
@@ -599,17 +660,17 @@ pub fn bay(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spe
             fit.block([0.11, 0.006, 0.014], &look.steel, Vec3::new(o.x + sx * 0.115, top - 0.004, mid - 0.034 + k as f32 * 0.034));
         }
     }
-    fit.tube(Vec3::new(o.x - GUARD[0], top - 0.0085, nose), Vec3::new(o.x + GUARD[0], top - 0.0085, nose), 0.0085, &look.steel);
+    fit.tube(Vec3::new(o.x - head, top - 0.0085, nose), Vec3::new(o.x + head, top - 0.0085, nose), 0.0085, &look.steel);
     // The radio breathes on the right. On the left is the tyres' filler,
     // with its cap, and a bolted patch where the cowl once cracked.
     for k in 0..3 {
-        fit.block([0.004, 0.007, 0.066], &look.rubber, Vec3::new(o.x + COWL, deck + 0.022 + k as f32 * 0.015, mid));
+        fit.block([0.004, 0.007, 0.066], &look.rubber, Vec3::new(o.x + cowl, deck + 0.022 + k as f32 * 0.015, mid));
     }
     let across = Quat::from_rotation_z(FRAC_PI_2);
-    let filler = Vec3::new(o.x - COWL, deck + 0.036, mid - 0.03);
+    let filler = Vec3::new(o.x - cowl, deck + 0.036, mid - 0.03);
     fit.put(Cylinder::new(0.014, 0.012), &look.alloy, Transform::from_translation(filler).with_rotation(across));
     fit.put(Cylinder::new(0.009, 0.024), &look.spring, Transform::from_translation(filler).with_rotation(across));
-    fit.block([0.004, 0.044, 0.046], &look.alloy, Vec3::new(o.x - COWL, deck + 0.036, mid + 0.026));
+    fit.block([0.004, 0.044, 0.046], &look.alloy, Vec3::new(o.x - cowl, deck + 0.036, mid + 0.026));
     // The radio's lead runs out to the camera on the right cheek.
     fit.tube(Vec3::new(o.x + 0.1, top - 0.02, fore), spec.lens() + Vec3::Z * 0.05, 0.005, &look.rubber);
 }
@@ -620,7 +681,8 @@ fn guard(spec: &RoverSpec, sx: f32) -> [Vec3; 3] {
     let (h, o) = (spec.body_half, spec.body_offset);
     let nose = o.z - h.z + 0.009;
     let at = |x: f32, y: f32| Vec3::new(o.x + sx * x, y, nose);
-    [at(GUARD[1], floor(spec) + 0.03), at(GUARD[0], floor(spec) + DECK + 0.045), at(GUARD[0], o.y + h.y - 0.0085)]
+    let [head, foot] = guard_x(spec);
+    [at(foot, floor(spec) + 0.03), at(head, floor(spec) + DECK + 0.045), at(head, o.y + h.y - 0.0085)]
 }
 
 fn sync(play: Res<crate::Play>, mut links: Query<(&Link, &mut Transform)>) {

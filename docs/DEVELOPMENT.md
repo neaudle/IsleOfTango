@@ -14,6 +14,15 @@ The rover has four wheels, or six with the trailing axle on, so go by
 `wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
 take in the deck behind it, `body_half` is only the tub.
 
+The frame has no fixed size. A workshop cuts and stretches it
+([`frame.rs`](../crates/tango_core/src/frame.rs), `game/weld.rs`), from 56 by 36 cm
+to 104 by 60, and `RoverSpec::framed` moves the hull, axles, weight and inertia with
+it. `frame::STOCK` is only the depot's size: take dimensions from `body_half` and
+`trailing`, and in the view from `waist`, `flank` and `cowl` in `chassis_view.rs`.
+The chassis view is rebuilt when `spec.frame` changes. Anything the rover has to
+get through or onto should suit the stock one, and may well stop the largest.
+Check with `cargo test -p tango_core frame::`.
+
 A new game begins in the depot workshop (`Game::begin_in_workshop`) with a bare
 frame. The axles, drive and battery are fittings like the rest (`kit::BASICS`),
 so check `RoverSpec::rolls` or `Kit::wanting` before assuming it can be driven.

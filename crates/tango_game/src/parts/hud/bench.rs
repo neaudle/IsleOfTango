@@ -8,6 +8,7 @@
 use super::*;
 use crate::workbench::{Mark, project};
 use tango_core::game::Game;
+use tango_core::frame::{Cut, Frame};
 use tango_core::kit::{End, Fitting, Mount, Spot, pennant_colour};
 use tango_core::setup::{Dial, REACH};
 
@@ -51,9 +52,13 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             for (k, dial) in dials.iter().enumerate() {
                 setting(ui, game, *dial, k == row);
             }
+            let cuts = play.bench_cuts();
+            for (k, cut) in cuts.iter().enumerate() {
+                size(ui, play, *cut, dials.len() + k == row);
+            }
             ui.add_space(3.0);
             for (k, i) in game.bench_parts().into_iter().enumerate() {
-                part(ui, game, i, dials.len() + k == row);
+                part(ui, game, i, dials.len() + cuts.len() + k == row);
             }
             let wanting = game.kit.wanting();
             if wanting.is_empty() {
@@ -71,7 +76,18 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
                     ui.label(RichText::new(words).font(mono(12.0)).color(ink));
                 }
             }
-            let instructions = if play.bench_held().is_some() {
+            if let Some(cut) = play.bench_cut() {
+                ui.label(RichText::new(cut.does()).font(mono(12.0)).color(PAPER));
+                if let Some(to) = play.hand.marked {
+                    let (words, ink) = quote(game, to);
+                    ui.label(RichText::new(words).font(mono(12.0)).color(ink));
+                }
+            }
+            let instructions = if play.hand.marked.is_some() {
+                play.pad.say("<A> <D> mark out  <ENTER> cut and weld  ESC leave it", "D-pad mark out  {A} cut and weld")
+            } else if play.bench_cut().is_some() {
+                play.pad.say("<W> <S> choose  <A> <D> mark out a new size  <U> done", "D-pad choose / mark out a new size  {B} done")
+            } else if play.bench_held().is_some() {
                 play.pad.say("<W> <A> <S> <D> slide  <Z> <X> turn  <ENTER> bolt down\nor point and click  ESC put it back", "D-pad slide  {LB} {RB} turn\n{A} bolt down  {B} put it back")
             } else if chosen.is_some_and(Fitting::movable) {
                 play.pad.say("<ENTER> pick up  <A> take off  <D> put on\n<W> <S> choose  or click a part  <U> done", "{A} pick up  D-pad left off / right on\nD-pad choose  {B} done")
@@ -80,7 +96,7 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             };
             let (text, colour) = if game.fitting {
                 ("WINDING...", AMBER)
-            } else if play.bench_held().is_some() {
+            } else if play.bench_held().is_some() || play.hand.marked.is_some() {
                 (instructions.as_str(), GLOW)
             } else if play.hand.part.is_some() {
                 ("click a place to bolt it on, or the ground", GLOW)
@@ -126,6 +142,48 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         }
         ui.label(RichText::new(format!("{high:<5}")).font(mono(11.0)).color(DIM));
         ui.label(RichText::new(measure).font(mono(13.0)).color(colour));
+    });
+}
+
+/// What it would come to: the steel, and what the stores book asks.
+fn quote(game: &Game, to: Frame) -> (String, Color32) {
+    let steel = to.steel() - game.setup.frame.steel();
+    let price = game.weld_price(to);
+    let short = price.saturating_sub(game.stores.credit);
+    let kg = format!("{:.1} kg {}", steel.abs(), if steel < 0.0 { "lighter" } else { "heavier" });
+    if price == 0 {
+        (format!("{kg}. Nothing to pay here."), GLOW)
+    } else if short > 0 {
+        (format!("{kg}. Costs {price} from the stores book, {short} more than you have. Jobs off the boards pay in."), AMBER)
+    } else {
+        (format!("{kg}. Costs {price} from the stores book, paid when it is cut."), GLOW)
+    }
+}
+
+/// One way of cutting the frame: a notch for every size, the one it is and
+/// the one that is marked out.
+fn size(ui: &mut egui::Ui, play: &Play, cut: Cut, chosen: bool) {
+    let colour = if chosen { GLOW } else { DIM };
+    let (now, marked) = (play.game.setup.frame.get(cut), play.bench_frame().get(cut));
+    let (low, high) = cut.ends();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
+        ui.label(RichText::new(format!("{:<12}", cut.name())).font(mono(13.0)).color(colour));
+        ui.label(RichText::new(format!("{low:>5}")).font(mono(11.0)).color(DIM));
+        let (rect, _) = ui.allocate_exact_size(V2::new(62.0, 14.0), egui::Sense::hover());
+        for (n, v) in (Cut::LEAST..=Cut::MOST).enumerate() {
+            let cell = Rect::from_min_size(rect.min + V2::new(n as f32 * 8.9, 1.0), V2::new(7.4, 12.0));
+            let ink = if v == marked && marked != now { AMBER } else if v == now { colour } else { DARK };
+            ui.painter().rect_filled(cell, 1.0, ink);
+            if v == 0 && ink == DARK {
+                // How the depot made it.
+                ui.painter().rect_filled(Rect::from_center_size(cell.center(), V2::splat(3.0)), 0.0, DIM);
+            }
+        }
+        ui.label(RichText::new(format!("{high:<5}")).font(mono(11.0)).color(DIM));
+        let cm = |f: Frame| f.size(cut) * 100.0;
+        let ink = if marked != now { AMBER } else { colour };
+        ui.label(RichText::new(format!("{:>3.0} cm", cm(play.bench_frame()))).font(mono(13.0)).color(ink));
     });
 }
 
@@ -245,6 +303,9 @@ fn outlines(ctx: &egui::Context, play: &Play) {
     let rect = ctx.content_rect();
     let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("bench-marks")));
     let draw = |m: &Mark, stroke: Stroke| frame(play, &paint, rect, m, stroke);
+    for m in play.bench_ghost() {
+        draw(&m, Stroke::new(1.6_f32, AMBER));
+    }
     let marks = play.bench_marks();
     if let Some((i, f)) = play.bench_held() {
         return held(play, &paint, rect, i, f, &marks);

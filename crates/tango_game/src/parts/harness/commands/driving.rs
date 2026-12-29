@@ -112,6 +112,7 @@ fn steer(play: &mut Play, cmd: &Cmd) -> Reply {
 }
 
 /// `setup` is the U key. `setup ride|springs|wheelbase|gearing|width|diameter N` turns one N holes.
+/// `setup frame LONG WIDE` marks the frame out that many notches from stock and cuts it.
 fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::setup::Dial;
     let dial = match cmd.word(1) {
@@ -119,6 +120,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
             play.toggle_bench();
             return Ok((if play.bench.is_some() { "The spanners are out.".into() } else { "No spanners in hand.".into() }, 0.2));
         }
+        Some(word @ ("frame" | "mark")) => return frame(play, cmd, word == "frame"),
         Some("ride") => Dial::Ride,
         Some("springs") => Dial::Springs,
         Some("wheelbase") => Dial::Wheelbase,
@@ -137,6 +139,31 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
     let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
+}
+
+/// `setup frame LONG WIDE` has the frame cut to that many notches from stock,
+/// paid for like any other. `setup mark LONG WIDE` only marks it out.
+fn frame(play: &mut Play, cmd: &Cmd, cut: bool) -> Reply {
+    use tango_core::frame::{Cut, Frame};
+    let (long, wide) = cmd.number(2).zip(cmd.number(3)).ok_or("the frame needs LONG WIDE, in notches from stock")?;
+    if play.bench.is_none() {
+        play.toggle_bench();
+    }
+    let to = Frame { long: long as i8, wide: wide as i8 }.sound();
+    if play.bench.is_none() || to == play.game.setup.frame {
+        return Err("it is that size already, or there are no spanners here".into());
+    }
+    let Some(row) = play.bench_cuts().iter().position(|c| *c == Cut::Length) else {
+        return Err("only a workshop has a welder".into());
+    };
+    play.bench = Some(play.bench_dials().len() + row);
+    play.hand.marked = Some(to);
+    let (price, size) = (play.game.weld_price(to), |c| to.size(c) * 100.0);
+    let size = format!("{:.0} by {:.0} cm", size(Cut::Length), size(Cut::Width));
+    if !cut {
+        return Ok((format!("Marked out {size} for {price}."), 0.4));
+    }
+    if play.bench_weld() { Ok((format!("Cut to {size} for {price}."), 0.4)) } else { Err("it would not be cut: see the line across the top".into()) }
 }
 
 /// The spanners on a part. `bench PART ground|on|steer|front|back|nose|tail` puts one there,

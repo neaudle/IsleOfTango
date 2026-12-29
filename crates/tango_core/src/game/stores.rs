@@ -12,6 +12,8 @@
 //! then it can be looked at and carried about, but the spanners will not
 //! fit it, and one left lying somewhere goes back overnight.
 //!
+//! Cutting the frame to another size is paid for the same way (`weld.rs`).
+//!
 //! To sell another part, give its tag a price here.
 
 use crate::board::Job;
@@ -36,6 +38,8 @@ pub struct Stores {
     pub credit: u32,
     /// Tags of the parts that have been paid for.
     pub bought: Vec<String>,
+    /// Nothing is charged for: a playtest.
+    pub on_the_house: bool,
     /// Tags of what errands were about, once they have been paid.
     settled: Vec<String>,
     /// Who is telling the rover what they put in the book, since when
@@ -88,6 +92,7 @@ impl Game {
     pub fn own_all(&mut self) {
         let tags = self.items.iter().map(|it| it.tag).filter(|t| price(t).is_some());
         self.stores.bought = tags.map(str::to_string).collect();
+        self.stores.on_the_house = true;
     }
 
     /// Somebody the rover brought a posted load puts it in the book.

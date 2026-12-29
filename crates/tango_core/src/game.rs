@@ -22,6 +22,7 @@ mod save;
 mod service;
 pub mod stores;
 mod tracks;
+mod weld;
 mod winch;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};

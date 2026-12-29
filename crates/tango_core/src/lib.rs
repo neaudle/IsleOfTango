@@ -13,6 +13,7 @@ pub mod drift;
 pub mod face;
 pub mod ferry;
 pub mod flock;
+pub mod frame;
 pub mod game;
 pub mod gesture;
 pub mod glass;

@@ -279,7 +279,7 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
             play.preview = None;
         } else if play.bench.is_some() && play.panel == Panel::None {
             // Put back what is in hand first.
-            if play.hand.part.take().is_none() && play.hand.wire.take().is_none() {
+            if play.hand.part.take().is_none() && play.hand.wire.take().is_none() && play.hand.marked.take().is_none() {
                 play.hang_up();
             }
         } else if play.look.is_some() && play.panel == Panel::None {
