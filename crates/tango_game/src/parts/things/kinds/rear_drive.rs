@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rear drive as it is sold: a finned differential with its two half-shafts
+//! The second drive as it is sold: a finned differential with its two half-shafts
 //! and their boots, wired to a slat. Under the rover it is drawn with the rest
 //! of the running gear (`chassis_view.rs`).
 

@@ -32,12 +32,16 @@ pub(super) fn draw(p: &egui::Painter, origin: Pos2, s: f32, rover: &Rover) -> bo
     };
     let span = 26.0 * s;
     let nose = centre - V2::Y * span;
-    line(nose, centre + V2::Y * span, 2.0, if rover.spec.rear_drive() { GLOW } else { DIM });
+    line(nose, centre + V2::Y * span, 2.0, if rover.spec.all_driven() { GLOW } else { DIM });
     for side in [-1.0, 1.0] {
         line(nose + V2::new(5.0 * side, 0.0) * s, nose - V2::Y * 5.0 * s, 2.0, GLOW);
     }
     let mut skid = false;
-    for (mount, w) in rover.spec.wheels.iter().zip(&rover.wheels) {
+    for (i, (mount, w)) in rover.spec.wheels.iter().zip(&rover.wheels).enumerate() {
+        // An end up on blocks has no tyres to read.
+        if rover.spec.axles.get(i / 2) == Some(&false) {
+            continue;
+        }
         let side = mount.attach.x.signum();
         // Space the axle rows evenly so the tyres stay distinct at short wheelbases.
         let row = if mount.attach.z < 0.0 { -1.0 } else if rover.spec.axle && mount.attach.z < tango_core::kit::axle::Z { 0.0 } else { 1.0 };

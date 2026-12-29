@@ -151,14 +151,30 @@ fn on_lid(f: Fitting, at: Mount, spec: &RoverSpec) -> Mount {
 }
 
 impl Play {
+    /// The settings there are to turn: none until it has its wheels under it.
+    pub fn bench_dials(&self) -> &'static [Dial] {
+        if self.game.rover.spec.rolls() { &Dial::ALL } else { &[] }
+    }
+
     /// The settings, then the parts within reach.
     pub fn bench_rows(&self) -> usize {
-        Dial::ALL.len() + self.game.bench_parts().len()
+        self.bench_dials().len() + self.game.bench_parts().len()
+    }
+
+    /// Which row of the list a part is on.
+    fn bench_row(&self, item: usize) -> Option<usize> {
+        self.game.bench_parts().iter().position(|i| *i == item).map(|k| self.bench_dials().len() + k)
     }
 
     /// The part the list is on, if it is on one.
     pub fn bench_part(&self) -> Option<usize> {
-        self.game.bench_parts().get(self.bench?.checked_sub(Dial::ALL.len())?).copied()
+        self.game.bench_parts().get(self.bench?.checked_sub(self.bench_dials().len())?).copied()
+    }
+
+    /// Whether the list is on the part with this tag.
+    #[cfg(test)]
+    pub fn bench_on(&self, tag: &str) -> bool {
+        self.bench_part().is_some_and(|i| self.game.items[i].tag == tag)
     }
 
     /// The part in hand that can be bolted anywhere on the lid.
@@ -208,7 +224,7 @@ impl Play {
     pub fn bench_turn(&mut self, by: i8) -> bool {
         self.hand.pointing = false;
         let Some(row) = self.bench else { return false };
-        if let Some(dial) = Dial::ALL.get(row) {
+        if let Some(dial) = self.bench_dials().get(row) {
             return self.game.turn_dial(*dial, by);
         }
         let Some(i) = self.bench_part() else { return false };
@@ -332,8 +348,14 @@ impl Play {
     /// Put a part somewhere, or say what is in the way.
     pub fn bench_put(&mut self, i: usize, spot: Spot) -> bool {
         self.hand.part = None;
+        let chosen = self.bench_part();
         match self.game.bench_put(i, spot) {
-            Ok(()) => true,
+            Ok(()) => {
+                // The settings come and go with the axles, and the list
+                // stays on the part it was on.
+                self.bench = chosen.and_then(|p| self.bench_row(p)).or(self.bench);
+                true
+            }
             Err(why) => {
                 self.say(why);
                 false
@@ -365,6 +387,7 @@ impl Play {
                 .map(|&spot| {
                     let mut spec = game.rover.spec.clone();
                     spec.axle |= f == Fitting::Axle;
+                    spec.layout = spec.layout.with(f, spot);
                     let mut mark = on_rover(i, f, spot, &spec);
                     // Offer one target over each hub for the two rack settings.
                     if f == Fitting::Axle {
@@ -421,9 +444,30 @@ impl Play {
             self.bench_put(i, over.map_or(Spot::Ground, |m| m.spot));
         } else if let Some(m) = over {
             self.bench_take(m.item);
-            self.bench = self.game.bench_parts().iter().position(|i| *i == m.item).map(|k| Dial::ALL.len() + k).or(self.bench);
+            self.bench = self.bench_row(m.item).or(self.bench);
         }
     }
+}
+
+/// How a new game opens: in the depot's workshop with the spanners out, and
+/// the frame, up on its blocks, waiting for its first part.
+pub fn opening(play: &mut Play) {
+    play.game.begin_in_workshop();
+    settle(&mut play.game);
+    play.toggle_bench();
+    // Back far enough to have the parts on the floor in view.
+    play.hand.camera.orbit = Vec2::new(-0.5, 0.8);
+    play.hand.camera.distance = 2.3;
+}
+
+/// The post checks actual wheel contact. Settle before taking the spanners.
+fn settle(game: &mut tango_core::game::Game) {
+    let clock = game.clock;
+    for _ in 0..60 {
+        game.tick(&Default::default(), 1.0 / 60.0);
+    }
+    game.clock = clock;
+    game.events.clear();
 }
 
 /// Fresh playtest only. Use the open ground by Tern Holm's live post,
@@ -447,13 +491,7 @@ pub fn test_yard(play: &mut Play) {
     if let Some(w) = game.items.iter_mut().find(|it| tango_core::wagon::towable(it.kind)) {
         *w = tango_core::wagon::standing(&game.world, centre + Vec2::new(0.0, 2.6), 0.0).tagged(w.tag);
     }
-    // The post checks actual wheel contact. Settle before taking the spanners.
-    let clock = game.clock;
-    for _ in 0..60 {
-        game.tick(&Default::default(), 1.0 / 60.0);
-    }
-    game.clock = clock;
-    game.events.clear();
+    settle(game);
     play.toggle_bench();
     play.hand.camera.orbit = Vec2::new(0.0, 1.19);
     play.hand.camera.distance = 2.6;
@@ -465,6 +503,46 @@ mod tests {
     use tango_core::kit::CRANE_HOME;
     use tango_core::rover::Controls;
 
+    /// Down the list to a part.
+    fn go_to(play: &mut Play, tag: &str) {
+        for _ in 0..play.bench_rows() {
+            if play.bench_on(tag) {
+                return;
+            }
+            play.bench_step(1);
+        }
+        panic!("no {tag} in the list");
+    }
+
+    #[test]
+    fn a_new_game_is_built_with_the_pointer_and_the_list_keeps_its_place() {
+        let mut play = Play::fresh(42);
+        play.go(crate::play::Exit::Game(None));
+        assert!(play.bench.is_some() && play.game.kit.fitted.is_empty());
+        // No settings to turn before there are wheels to turn them for.
+        assert!(play.bench_dials().is_empty() && play.bench_on("kit-front"));
+        let r = &play.game.rover;
+        let eye = r.pos + r.rot * Vec3::new(1.6, 1.4, 0.0);
+        play.view = (eye, (r.pos - eye).normalize());
+        for (tag, spot) in [("kit-front", Spot::On), ("kit-back", Spot::On), ("kit-battery", Spot::On), ("kit-drive", Spot::Back)] {
+            point_at(&mut play, tag, Spot::Ground);
+            play.bench_click();
+            assert!(play.hand.part.is_some(), "{tag} is picked up off the floor");
+            point_at(&mut play, tag, spot);
+            play.bench_click();
+            assert!(play.bench_on(tag), "the list went somewhere else after {tag}");
+        }
+        assert!(play.game.kit.wanting().is_empty() && !play.bench_dials().is_empty());
+        // Round to the other axle, by the pointer again.
+        point_at(&mut play, "kit-drive", Spot::Back);
+        play.bench_click();
+        point_at(&mut play, "kit-drive", Spot::Front);
+        play.bench_click();
+        let i = play.bench_part().unwrap();
+        assert_eq!(play.game.spot_of(i), Spot::Front);
+        assert!(play.game.rover.spec.wheels[0].driven && !play.game.rover.spec.wheels[2].driven);
+    }
+
     #[test]
     fn workshop_opens_with_every_part_and_a_clear_drive_out() {
         let mut play = Play::fresh(42);
@@ -473,9 +551,7 @@ mod tests {
         assert!(play.bench.is_some());
         let parts = play.game.bench_parts();
         assert_eq!(parts.len(), play.game.items.iter().filter(|it| Fitting::of(it.kind).is_some()).count());
-        for _ in 0..Dial::ALL.len() {
-            play.bench_step(1);
-        }
+        go_to(&mut play, "kit-axle");
         assert!(play.bench_turn(1));
         assert_eq!(play.game.rover.wheels.len(), 6);
         play.toggle_bench();
@@ -559,9 +635,7 @@ mod tests {
     #[test]
     fn the_keys_move_a_part_hole_by_hole_as_it_is_seen() {
         let mut play = bench();
-        for _ in 0..Dial::ALL.len() {
-            play.bench_step(1);
-        }
+        go_to(&mut play, "kit-crane");
         play.bench_cycle();
         assert_eq!(play.hand.over, CRANE_HOME);
         // Seen from the right, the nose is to the right and away is left.
@@ -607,11 +681,8 @@ mod tests {
     fn the_list_moves_parts_as_well_as_settings() {
         let mut play = bench();
         assert!(play.bench_turn(1) && play.game.setup.ride == 1);
-        for _ in 0..Dial::ALL.len() {
-            play.bench_step(1);
-        }
+        go_to(&mut play, "kit-crane");
         let crane = play.bench_part().unwrap();
-        assert_eq!(play.game.items[crane].tag, "kit-crane");
         assert!(!play.bench_turn(1), "it is on already");
         assert!(play.bench_turn(-1) && play.game.spot_of(crane) == Spot::Ground);
         assert!(play.bench_turn(1) && play.game.spot_of(crane) == Spot::At(CRANE_HOME));

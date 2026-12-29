@@ -8,8 +8,8 @@
 //! here knows about roads or missions: handling comes out of mass, geometry,
 //! the drive and whatever ground is underneath.
 //!
-//! One motor in the tail turns the front wheels, and the back pair too once
-//! the rear drive is on. The trailing axle brings a motor of its own. Each
+//! One motor in the tail turns the front wheels or the back ones, and all
+//! four once the second drive is on. The trailing axle brings a motor of its own. Each
 //! pair is turned through an open differential: both wheels get the same
 //! torque, so one that spins takes the pull off the other, unless the
 //! differentials are locked. Every wheel has a brake.
@@ -80,6 +80,15 @@ pub struct RoverSpec {
     pub pack: bool,
     /// The main drive has the haul motor (`kit::motors`).
     pub motors: bool,
+    /// The rover's own battery is in its niche.
+    pub own_pack: bool,
+    /// Whether its front and back axles are on. An end without one stands on
+    /// blocks, as high as its wheels would hold it.
+    pub axles: [bool; 2],
+    /// The main drive is on. `layout` says which axle it turns.
+    pub motor_on: bool,
+    /// A second differential has it turn the other axle as well.
+    second: bool,
     /// The differentials can be locked (`kit.rs`).
     pub locks: bool,
     /// The meter box is on the flank.
@@ -153,6 +162,10 @@ impl RoverSpec {
             winch: false,
             pack: false,
             motors: false,
+            own_pack: true,
+            axles: [true; 2],
+            motor_on: true,
+            second: false,
             locks: false,
             meters: false,
             layout: Default::default(),
@@ -234,7 +247,7 @@ impl RoverSpec {
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::cargo::ItemKind;
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.locks, s.rear_drive()));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.locks, s.second, s.own_pack, s.axles, s.motor_on));
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -246,9 +259,11 @@ impl RoverSpec {
         self.pack = kit.has(Fitting::Pack);
         self.motors = kit.has(Fitting::Motors);
         self.locks = kit.has(Fitting::Locks);
-        self.drive_rear(kit.has(Fitting::Rear));
+        self.couple(kit.has(Fitting::Drive), kit.has(Fitting::Rear));
+        self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
         self.meters = kit.has(Fitting::Meters);
-        self.battery_wh = power::OWN_WH + if self.pack { power::PACK_WH } else { 0.0 };
+        self.own_pack = kit.has(Fitting::Battery);
+        self.battery_wh = self.packs().iter().sum();
         let had_axle = self.axle;
         self.axle = kit.has(Fitting::Axle);
         self.wheels.truncate(4);
@@ -261,6 +276,8 @@ impl RoverSpec {
         if old == flags(self) { return; }
 
         let stock = Self::cooler();
+        let mut plain = stock.clone();
+        plain.layout.drive = self.layout.drive;
         let mut mass = stock.mass;
         let axes = |v: Vec3| Vec3::splat(v.length_squared()) - v * v;
         let mut moment = stock.balance * stock.mass;
@@ -277,13 +294,19 @@ impl RoverSpec {
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
             (ItemKind::MeterBox, stock.meters, self.meters),
-            (ItemKind::RearDrive, stock.rear_drive(), self.rear_drive()),
+            (ItemKind::RearDrive, stock.second, self.second),
+            (ItemKind::FrontAxle, stock.axles[0], self.axles[0]),
+            (ItemKind::BackAxle, stock.axles[1], self.axles[1]),
+            (ItemKind::MainDrive, stock.motor_on, self.motor_on),
+            (ItemKind::MainPack, stock.own_pack, self.own_pack),
             (ItemKind::DiffLocks, stock.locks, self.locks),
         ] {
             let fitting = Fitting::of(kind).unwrap();
             let kg = kind.build().1;
             let before = fitting.room(&stock).0;
-            let after = fitting.room(self).0;
+            // What it runs on is weighed where a standard rover has it, so
+            // the ride height and wheelbase are left out of the balance.
+            let after = fitting.room(if crate::kit::BASICS.contains(&fitting) { &plain } else { self }).0;
             let from = if was { kg } else { 0.0 };
             let to = if now { kg } else { 0.0 };
             mass += to - from;
@@ -303,18 +326,42 @@ impl RoverSpec {
         Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h)) + self.inertia_delta
     }
 
-    /// The front shafts on their own are good for less than the motor has:
+    /// One pair of shafts on its own is good for less than the motor has:
     /// this much each, of what a wheel gets with all four at work.
-    const FRONT_ALONE: f32 = 1.7;
+    const ONE_PAIR: f32 = 1.7;
 
-    /// Whether the back pair is driven as well as the front.
-    pub fn rear_drive(&self) -> bool {
-        self.wheels[2].driven
+    /// Whether the main drive turns all four wheels and not only one pair.
+    pub fn all_driven(&self) -> bool {
+        self.motor_on && self.second
     }
 
-    pub(crate) fn drive_rear(&mut self, on: bool) {
-        for w in &mut self.wheels[2..4] {
-            w.driven = on;
+    /// Whether it has its wheels under it and is not up on blocks.
+    pub fn rolls(&self) -> bool {
+        self.axles == [true; 2]
+    }
+
+    /// How far along the rover the axle at this end is.
+    pub fn pair(&self, end: crate::kit::End) -> f32 {
+        self.wheels[if end == crate::kit::End::Nose { 0 } else { 2 }].attach.z
+    }
+
+    /// What its own battery and the second pack hold, or nothing for one
+    /// that is off, Wh.
+    pub(crate) fn packs(&self) -> [f32; 2] {
+        [if self.own_pack { power::OWN_WH } else { 0.0 }, if self.pack { power::PACK_WH } else { 0.0 }]
+    }
+
+    fn both_packs(&self) -> bool {
+        self.own_pack && self.pack
+    }
+
+    /// Say which wheels the main drive turns, if it is on: the pair `layout`
+    /// has it bolted to, or with a second differential all four.
+    pub(crate) fn couple(&mut self, motor: bool, second: bool) {
+        (self.motor_on, self.second) = (motor, second);
+        let front = self.layout.drive == crate::kit::End::Nose;
+        for (i, w) in self.wheels.iter_mut().take(4).enumerate() {
+            w.driven = motor && (second || (i < 2) == front);
         }
     }
 
@@ -327,7 +374,7 @@ impl RoverSpec {
         if wheel >= 4 {
             return self.stall_torque;
         }
-        self.motor() * if self.rear_drive() { 1.0 } else { Self::FRONT_ALONE }
+        self.motor() * if self.second { 1.0 } else { Self::ONE_PAIR }
     }
 
     /// What the main motor has for each wheel with all four at work, N m.
@@ -831,7 +878,7 @@ impl Rover {
         self.wheels.iter().filter(|w| w.grounded).count()
     }
     pub fn charge(&self) -> f32 {
-        (self.battery_wh / self.spec.battery_wh).clamp(0.0, 1.0)
+        if self.spec.battery_wh > 0.0 { (self.battery_wh / self.spec.battery_wh).clamp(0.0, 1.0) } else { 0.0 }
     }
     /// On its side or its back.
     pub fn tipped(&self) -> bool {
@@ -952,7 +999,7 @@ impl Rover {
 
     /// The most it can draw before the motors go weak, W.
     pub fn budget(&self) -> f32 {
-        power::budget(self.charge(), self.spec.pack)
+        power::budget(self.charge(), self.spec.both_packs())
     }
 
     /// The tyre pump is running: it has air to put in and power to do it with.
@@ -998,6 +1045,9 @@ impl Rover {
     pub(crate) fn step_on(&mut self, world: &mut crate::world::Terrain, input: &Controls, dt: f32, air: Air) {
         let sun = air.light;
         let spec = self.spec.clone();
+        // Up on blocks it stays where it is.
+        let blocked = Controls { handbrake: true, throttle: 0.0, steer: 0.0, ..*input };
+        let input = if spec.rolls() { input } else { &blocked };
         let up = self.up();
         let fwd = self.forward();
         let speed = self.vel.dot(fwd);
@@ -1018,7 +1068,7 @@ impl Rover {
         let beat = (self.cough * 7.3).sin() * (self.cough * 2.9).sin() + 0.35 * (self.cough * 17.0).sin();
         self.coughing = live && self.damp > 0.0 && beat > 1.05 - 0.8 * wetness;
         // A flat battery still crawls home.
-        let power = if !live || self.coughing {
+        let power = if !live || self.coughing || spec.battery_wh <= 0.0 {
             0.0
         } else if self.battery_wh <= 0.0 {
             0.12
@@ -1137,7 +1187,7 @@ impl Rover {
             // speed would put a loaded rover on its nose.
             // Hauled on the arm with no throttle, a wheel is a ratchet.
             let ratchet = self.hauling.is_some_and(|way| slow && input.throttle == 0.0 && w.spin * way < -0.2);
-            let mut resist: f32 = if parked || ratchet || (input.handbrake && ws.attach.z > 0.0) { 14.0 } else { 0.0 };
+            let mut resist: f32 = if parked || ratchet || (input.handbrake && (ws.attach.z > 0.0 || !spec.rolls())) { 14.0 } else { 0.0 };
 
             let mut ground_torque = 0.0;
             w.skid = None;
@@ -1222,7 +1272,7 @@ impl Rover {
             // The main motor makes the same heat however many wheels share its work.
             // Brakes make theirs out at the wheels.
             if ws.driven && !braked && (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
-                let share = if i < 4 && !spec.rear_drive() { 0.5 } else { 1.0 };
+                let share = if i < 4 && !spec.all_driven() { 0.5 } else { 1.0 };
                 losses += 42.0 * share * (drive / spec.stall_torque).powi(2);
             }
             let shaft_w = if ws.driven { drive * w.spin } else { 0.0 };
@@ -1247,7 +1297,7 @@ impl Rover {
         }
 
         // What the shafts carry from one wheel to another.
-        if spec.rear_drive() {
+        if spec.all_driven() {
             let ahead = (self.wheels[0].spin + self.wheels[1].spin - self.wheels[2].spin - self.wheels[3].spin) * 0.5;
             let step = (COUPLING * ahead).clamp(-COUPLED, COUPLED) * 0.5 / spec.wheel_inertia * dt;
             for (i, w) in self.wheels[..4].iter_mut().enumerate() {
@@ -1476,7 +1526,8 @@ impl Rover {
         power_w += small_w;
         // The voltage follows the load about as quickly as a lamp dims.
         let ease = (dt / 0.1).min(1.0);
-        self.volts += (power::under(self.charge(), spec.pack, power_w + self.also_w) - self.volts) * ease;
+        let volts = if spec.battery_wh > 0.0 { power::under(self.charge(), spec.both_packs(), power_w + self.also_w) } else { 0.0 };
+        self.volts += (volts - self.volts) * ease;
         self.rail += (power::rail(self.volts, small_w) - self.rail) * ease;
         self.also_w = 0.0;
         let draw = power_w * dt / 3600.0 + self.energy_error_wh;

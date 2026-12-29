@@ -28,6 +28,10 @@ as on a US keyboard, by where they sit.
 
 For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 
+A new game begins in the depot workshop with a bare frame on blocks. Bolt on
+both axles, the drive and the battery, press U to put the spanners away, and
+drive out.
+
 ## Workshop playtest
 
 Run `cargo run --locked -p tango_game -- --workshop` to start at Tern Holm

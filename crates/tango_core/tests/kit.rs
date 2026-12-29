@@ -9,16 +9,24 @@ use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::face::Sign;
 use tango_core::game::events::KitEvent;
 use tango_core::game::{Event, Game};
-use tango_core::glam::{Quat, Vec2, Vec3};
+use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
-use tango_core::kit::{Fitting, Spot};
+use tango_core::kit::{Fitting, RUNNING, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 fn game() -> Game {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
     Game::in_world(WORLD.get_or_init(|| Arc::new(World::new(42))).clone(), island::START, island::START_HEADING)
+}
+
+/// In the depot's workshop, where the pennants are.
+fn indoors() -> Game {
+    let mut game = game();
+    let hall = game.world.plots.halls[0];
+    game.place_rover(hall.centre, hall.yaw);
+    game
 }
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
@@ -57,11 +65,12 @@ fn a_stripped_cooler_does_without() {
     let mut game = game();
     game.strip_kit();
     run(&mut game, Controls::default(), 1.0);
-    assert!(game.kit.fitted.is_empty());
+    assert_eq!(game.kit.fitted, RUNNING, "it keeps only what it runs on");
+    let hall = game.world.plots.halls[0];
     for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange", "pennant-blue", "pennant-yellow"] {
         let it = &game.items[island::tagged(&game.items, tag).unwrap()];
-        assert!(!it.carried && it.pos.distance(it.home.0) < 0.1, "{tag} lies in the yard");
-        assert!(it.pos.distance(game.rover.pos) < 6.0, "{tag} is close to where the cooler starts");
+        assert!(!it.carried && it.pos.distance(it.home.0) < 0.1, "{tag} is where the depot keeps it");
+        assert!(hall.covers(it.pos.xz()), "{tag} is kept in the workshop");
     }
     // No lamp bar: dark ahead at midnight, and the switch has nothing to work.
     assert!(!game.rover.lamps(-1.0).0);
@@ -105,7 +114,7 @@ fn the_rack_is_what_keeps_a_load_aboard() {
 
 #[test]
 fn one_pennant_at_a_time() {
-    let mut game = game();
+    let mut game = indoors();
     let orange = island::tagged(&game.items, "pennant-orange").unwrap();
     let blue = island::tagged(&game.items, "pennant-blue").unwrap();
     run(&mut game, Controls::default(), 1.5);
@@ -121,7 +130,7 @@ fn one_pennant_at_a_time() {
 
 #[test]
 fn the_kit_is_kept_in_the_save() {
-    let mut game = game();
+    let mut game = indoors();
     game.strip_kit();
     game.fit(Fitting::Screen);
     let yellow = island::tagged(&game.items, "pennant-yellow").unwrap();
@@ -158,7 +167,7 @@ fn a_part_dropped_on_the_lid_is_only_cargo() {
         game.strip_kit();
         let i = set_on_lid(&mut game, tag);
         run(&mut game, Controls::default(), 2.0);
-        assert!(game.at_post() && game.kit.fitted.is_empty() && !game.items[i].carried, "{tag} fitted itself");
+        assert!(game.at_post() && game.kit.fitted == RUNNING && !game.items[i].carried, "{tag} fitted itself");
         assert!(game.aboard(i), "{tag} is not lying on the lid");
     }
 }

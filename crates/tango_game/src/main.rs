@@ -142,11 +142,14 @@ fn main() {
             play.open_title();
         }
     }
-    if workshop || (ordinary && fresh) {
-        play.game.strip_kit();
-    }
     if workshop {
+        play.game.strip_kit();
         workbench::test_yard(&mut play);
+    } else if ordinary && args.iter().any(|a| a == "--at") {
+        // Set down somewhere else, it has to have something to drive.
+        play.game.strip_kit();
+    } else if ordinary && fresh {
+        workbench::opening(&mut play);
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

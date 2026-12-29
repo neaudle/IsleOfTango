@@ -27,7 +27,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         })
     } else if rover.tipped() {
         Some("OVER  hold <T> to right")
-    } else if rover.battery_wh <= 0.0 {
+    } else if rover.battery_wh <= 0.0 && (rover.spec.own_pack || rover.spec.pack) {
         Some("BATTERY FLAT  limping")
     } else if game.charging {
         Some("CHARGING")

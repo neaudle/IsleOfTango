@@ -81,7 +81,6 @@ fn setup(
     }
     commands.insert_resource(kit);
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
-    tarp(&mut commands, &mut meshes, &mut materials, &world.0);
     drift(&mut commands, &mut meshes, &mut materials, &world.0);
 }
 
@@ -128,36 +127,6 @@ fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut As
         part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
     }
     part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
-}
-
-/// The depot's parts tarp: sun-bleached canvas pegged flat on the asphalt,
-/// pale enough that a rack or a rolled pennant lying on it shows from across
-/// the yard. It lies on the fall of the ground and is no thicker than a hem.
-fn tarp(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
-    let (c, yaw, half) = tango_core::island::KIT_TARP;
-    let on = |a: f32, b: f32| {
-        let (x, z) = (c.x + a * yaw.cos() + b * yaw.sin(), c.y - a * yaw.sin() + b * yaw.cos());
-        Vec3::new(x, world.height(x, z), z)
-    };
-    let along = (on(half.x, 0.0) - on(-half.x, 0.0)).normalize();
-    let up = along.cross(on(0.0, half.y) - on(0.0, -half.y)).normalize();
-    let up = if up.y < 0.0 { -up } else { up };
-    let rot = Quat::from_mat3(&Mat3::from_cols(along, up, along.cross(up)));
-    let root = commands.spawn((Transform::from_translation(on(0.0, 0.0)).with_rotation(rot), Visibility::Visible)).id();
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    let canvas = paint(materials, 0xd8cfae, 0.95);
-    let hem = paint(materials, 0x9c8f68, 0.95);
-    let brass = paint(materials, 0xb08a3c, 0.4);
-    part(commands, meshes, root, block(half.x * 2.0, 0.006, half.y * 2.0), canvas, Transform::from_xyz(0.0, 0.005, 0.0));
-    // A stitched hem all round, and the fold lines from years rolled up in the store.
-    for side in [-1.0, 1.0] {
-        part(commands, meshes, root, block(half.x * 2.0, 0.008, 0.07), hem.clone(), Transform::from_xyz(0.0, 0.006, side * (half.y - 0.035)));
-        part(commands, meshes, root, block(0.07, 0.008, half.y * 2.0), hem.clone(), Transform::from_xyz(side * (half.x - 0.035), 0.006, 0.0));
-        part(commands, meshes, root, block(0.012, 0.0065, half.y * 2.0 - 0.14), hem.clone(), Transform::from_xyz(side * half.x / 3.0, 0.006, 0.0));
-        for end in [-1.0, 1.0] {
-            part(commands, meshes, root, block(0.045, 0.012, 0.045), brass.clone(), Transform::from_xyz(end * (half.x - 0.035), 0.007, side * (half.y - 0.035)));
-        }
-    }
 }
 
 /// What lies flat around two of the lost things and catches the eye before

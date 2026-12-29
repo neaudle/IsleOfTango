@@ -103,9 +103,9 @@ pub struct BotSave {
 
 impl Bot {
     pub fn parked(world: &World) -> Bot {
-        // The depot's own cooler goes everywhere, so it has the rear drive.
+        // The depot's own cooler goes everywhere, so all four wheels pull.
         let mut spec = RoverSpec::cooler();
-        spec.drive_rear(true);
+        spec.couple(true, true);
         Bot {
             rover: Rover::parked(spec, world, BAY, BAY_HEADING),
             leg: Leg::Depot,

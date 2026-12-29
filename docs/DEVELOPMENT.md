@@ -14,10 +14,17 @@ The rover has four wheels, or six with the trailing axle on, so go by
 `wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
 take in the deck behind it, `body_half` is only the tub.
 
-One motor turns the front pair until the rear drive is fitted, and each pair
+A new game begins in the depot workshop (`Game::begin_in_workshop`) with a bare
+frame. The axles, drive and battery are fittings like the rest (`kit::BASICS`),
+so check `RoverSpec::rolls` or `Kit::wanting` before assuming it can be driven.
+What it is built from is laid out in `island/stock/fittings.rs`.
+
+One motor turns the front pair, or the back pair if the driver bolts it there
+(`Layout::drive`), until the second drive has it turn all four. Each pair
 shares its torque through an open differential, so the wheel with least grip
 limits both. The diff locks tie each pair. Do not assume a rover can climb what
-four driven wheels can: every made road must suit the standard one.
+four driven wheels can: every made road must suit the standard one, with its
+drive at either end.
 
 Anything electrical shares one supply, [`power.rs`](../crates/tango_core/src/power.rs).
 Add a new load's watts to the rover's draw, and scale what it does by
@@ -249,7 +256,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
   drive the road with the `roads` example. The Neck Track is meant to need the
-  rear drive.
+  second drive.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not

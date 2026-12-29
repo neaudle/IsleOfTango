@@ -539,6 +539,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !r.glass.spots.is_empty() {
                 card.now.push("The lens wants a wipe.".into());
             }
+            let wanting: Vec<&str> = game.kit.wanting().into_iter().map(|f| f.name()).collect();
+            if !wanting.is_empty() {
+                card.now.push(format!("It cannot be driven without its {}.", wanting.join(", ")));
+            }
             let missing: Vec<&str> = crate::kit::FITTINGS.iter().filter(|f| !game.kit.has(**f)).map(|f| f.name()).collect();
             if !missing.is_empty() {
                 card.now.push(format!("Not fitted: {}.", missing.join(", ")));

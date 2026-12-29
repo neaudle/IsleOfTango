@@ -21,6 +21,14 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             crate::workbench::test_yard(play);
             Ok(("Fresh workshop at Tern Holm.".into(), 0.6))
         }
+        // What New Game on the menu does.
+        "opening" => {
+            play.go(crate::play::Exit::Game(None));
+            if let Some(error) = &play.storage_error {
+                return Some(Err(error.clone()));
+            }
+            Ok(("A new game, in the depot workshop.".into(), 0.6))
+        }
         _ => return None,
     })
 }

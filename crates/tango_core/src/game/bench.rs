@@ -9,7 +9,7 @@
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
-use crate::kit::{Fitting, Spot};
+use crate::kit::{End, Fitting, Spot};
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 
@@ -20,7 +20,7 @@ pub const FETCH: f32 = 7.0;
 pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in the depot workshop";
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 13] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 17] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
@@ -49,6 +49,8 @@ impl Game {
         match Fitting::of(it.kind).filter(|_| self.kit.wears(it.tag)) {
             None => Spot::Ground,
             Some(Fitting::Axle) if layout.rear_steer => Spot::Steer,
+            Some(Fitting::Drive) if layout.drive == End::Nose => Spot::Front,
+            Some(Fitting::Drive) => Spot::Back,
             Some(f) => layout.mount(f).map_or(Spot::On, Spot::At),
         }
     }
@@ -74,8 +76,9 @@ impl Game {
         if was == spot {
             return Ok(());
         }
-        // Re-pin the steering without disturbing the deck or moving the hook.
-        if fitting == Fitting::Axle && was != Spot::Ground && spot != Spot::Ground {
+        // Re-pin the steering without disturbing the deck or moving the hook,
+        // or turn the drive round to the other axle.
+        if matches!(fitting, Fitting::Axle | Fitting::Drive) && was != Spot::Ground && spot != Spot::Ground {
             self.kit.layout = self.kit.layout.with(fitting, spot);
             self.keep_kit();
             return Ok(());
@@ -95,6 +98,9 @@ impl Game {
             if held.is_some() {
                 return Err("THE CLAW IS FULL  put that down first");
             }
+        }
+        if matches!(fitting, Fitting::Front | Fitting::Back) && self.towing().is_some() {
+            return Err("THE WAGON IS ON THE HOOK  let it go first");
         }
         // These change what there is of the lid to stand a load on.
         let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Axle);

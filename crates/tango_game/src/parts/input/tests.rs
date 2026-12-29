@@ -894,7 +894,7 @@ fn workshop_views_keep_the_crane_in_hand_and_return_to_the_mounted_camera() {
     assert_eq!(play(&app).cam, CamMode::Mount);
     tap(&mut app, &[KeyU]);
     assert!(play(&app).bench.is_some());
-    for _ in tango_core::setup::Dial::ALL {
+    while !play(&app).bench_on("kit-crane") {
         tap(&mut app, &[KeyS]);
     }
     tap(&mut app, &[Enter]);
@@ -909,6 +909,38 @@ fn workshop_views_keep_the_crane_in_hand_and_return_to_the_mounted_camera() {
     assert_eq!(play(&app).game.arm.foot.unwrap().x, home.x + 1);
     tap(&mut app, &[KeyU]);
     assert_eq!(play(&app).cam, CamMode::Mount);
+}
+
+#[test]
+fn a_new_game_is_put_together_with_the_keys_and_driven_out_of_the_workshop() {
+    use KeyCode::*;
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().go(crate::play::Exit::Game(None));
+    assert!(play(&app).bench.is_some() && play(&app).game.kit.wanting().len() == 4);
+    // Put away too soon, the spanners leave it going nowhere.
+    let from = play(&app).game.rover.pos;
+    tap(&mut app, &[KeyU]);
+    for _ in 0..90 {
+        hold(&mut app, &[KeyW]);
+    }
+    assert!(play(&app).game.rover.pos.distance(from) < 0.05);
+    tap(&mut app, &[KeyU]);
+    // Down the list, each onto the first place it goes.
+    for part in ["kit-front", "kit-back", "kit-drive", "kit-battery"] {
+        while !play(&app).bench_on(part) {
+            tap(&mut app, &[KeyS]);
+        }
+        tap(&mut app, &[KeyD]);
+    }
+    assert!(play(&app).game.kit.wanting().is_empty());
+    tap(&mut app, &[KeyU]);
+    let hall = play(&app).game.world.plots.halls[0];
+    for _ in 0..60 * 8 {
+        hold(&mut app, &[KeyW]);
+    }
+    let rover = &play(&app).game.rover;
+    assert!(!hall.covers(tango_core::glam::Vec2::new(rover.pos.x, rover.pos.z)) && !rover.tipped());
+    assert!(rover.spec.wheels[0].driven && !rover.spec.wheels[2].driven, "front-wheel drive to begin with");
 }
 
 #[test]

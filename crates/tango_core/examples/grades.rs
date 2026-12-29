@@ -12,15 +12,18 @@ use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::kit::Fitting;
+use tango_core::kit::{End, Fitting};
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::world::{Surface, World};
 
 type Part = (ItemKind, &'static str, Fitting);
+/// Which axle the main drive is on, and what else is.
+type Build<'a> = (End, &'a [Part]);
 
-fn built(surface: Surface, rise: f32, parts: &[Part]) -> Game {
+fn built(surface: Surface, rise: f32, (end, parts): Build) -> Game {
     let world = Arc::new(World::bench(surface, 0.0, rise));
     let mut game = Game::in_world(world, Vec2::splat(1000.0), 0.0);
+    game.kit.layout.drive = end;
     for &(kind, tag, fitting) in parts {
         let at = game.rover.pos + Vec3::X * 3.0;
         game.items.push(Item::at(kind, at, game.rover.rot).tagged(tag));
@@ -37,7 +40,7 @@ fn drive(game: &mut Game, throttle: f32, seconds: f32) {
     }
 }
 
-fn climbs(surface: Surface, grade: f32, parts: &[Part], back: bool) -> bool {
+fn climbs(surface: Surface, grade: f32, parts: Build, back: bool) -> bool {
     let mut game = built(surface, if back { grade } else { -grade }, parts);
     let from = game.rover.pos.xz();
     drive(&mut game, if back { -0.7 } else { 0.7 }, 5.0);
@@ -45,7 +48,7 @@ fn climbs(surface: Surface, grade: f32, parts: &[Part], back: bool) -> bool {
     if back { gone.y > 1.5 } else { gone.y < -1.5 }
 }
 
-fn dash(surface: Surface, parts: &[Part]) -> f32 {
+fn dash(surface: Surface, parts: Build) -> f32 {
     let mut game = built(surface, 0.0, parts);
     let from = game.rover.pos;
     drive(&mut game, 1.0, 4.0);
@@ -56,7 +59,15 @@ fn main() {
     let rear = (ItemKind::RearDrive, "kit-rear", Fitting::Rear);
     let motor = (ItemKind::HaulMotors, "kit-motors", Fitting::Motors);
     let axle = (ItemKind::Axle, "kit-axle", Fitting::Axle);
-    let builds: [(&str, &[Part]); 5] = [("front", &[]), ("rear drive", &[rear]), ("haul motor", &[motor]), ("rear + haul", &[rear, motor]), ("axle", &[axle])];
+    let nose = End::Nose;
+    let builds: [(&str, Build); 6] = [
+        ("front", (nose, &[])),
+        ("back", (End::Tail, &[])),
+        ("second drive", (nose, &[rear])),
+        ("haul motor", (nose, &[motor])),
+        ("second + haul", (nose, &[rear, motor])),
+        ("axle", (nose, &[axle])),
+    ];
     let surfaces = [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass, Surface::Mud, Surface::Sand, Surface::Snow];
     println!("{:<14}{}", "", surfaces.map(|s| format!("{:>14}", s.name())).concat());
     std::thread::scope(|scope| {

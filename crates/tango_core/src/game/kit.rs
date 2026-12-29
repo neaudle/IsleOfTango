@@ -8,20 +8,37 @@
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
-use crate::kit::{CRANE_HOME, Fitting, Layout, MOVABLE, Mount, Spot};
-use crate::power::{OWN_WH, PACK_WH};
-use glam::Vec3;
+use crate::kit::{BASICS, CRANE_HOME, Fitting, Layout, MOVABLE, Mount, RUNNING, Spot};
+use crate::people::heading_to;
+use glam::{Vec2, Vec3};
 
 impl Game {
-    /// Take every fitting off and lay it out where the island keeps it:
-    /// how a new driver finds the depot's old cooler.
+    /// How a new driver finds it: a bare frame on blocks in the depot's
+    /// workshop, facing the door, and all that goes on it laid out round it.
+    pub fn begin_in_workshop(&mut self) {
+        self.strip_kit();
+        self.kit.fitted.clear();
+        self.kit.layout.crane = None;
+        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some()) {
+            it.carried = false;
+            it.send_home();
+        }
+        self.keep_kit();
+        if let Some((at, door)) = self.world.plots.halls.first().map(|h| (h.centre, h.out(Vec2::Y))) {
+            self.place_rover(at, heading_to(door - at));
+        }
+        self.take_stock(true);
+    }
+
+    /// Take off all it can be driven without and lay it out where the
+    /// island keeps it (tools and tests).
     pub fn strip_kit(&mut self) {
         // The crane stays on, to fetch and carry with.
-        self.kit.fitted.clear();
+        self.kit.fitted = RUNNING.map(String::from).into();
         self.kit.layout = Layout::default();
         self.arm.stand(&self.rover, self.kit.layout.crane);
         self.arm.stow();
-        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some_and(|f| f != Fitting::Crane)) {
+        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some_and(|f| f != Fitting::Crane && !BASICS.contains(&f))) {
             it.carried = false;
             it.send_home();
         }
@@ -91,15 +108,20 @@ impl Game {
 
     /// Each step: a fitted thing rides in the machine.
     pub(super) fn keep_kit(&mut self) {
-        let had = self.rover.spec.pack;
+        let had = self.rover.spec.packs();
         self.rover.fit_kit(&self.kit);
-        // The second pack brings what is in it, and leaves with its share.
-        let has = self.rover.spec.pack;
-        if has && !had {
-            self.rover.battery_wh += std::mem::take(&mut self.kit.pack_wh);
-        } else if had && !has {
-            self.kit.pack_wh = self.rover.battery_wh * PACK_WH / (OWN_WH + PACK_WH);
-            self.rover.battery_wh -= self.kit.pack_wh;
+        // A battery brings what is in it, and leaves with its share.
+        let has = self.rover.spec.packs();
+        if had != has {
+            let share = self.rover.battery_wh / had.iter().sum::<f32>().max(1.0);
+            for (k, inside) in [&mut self.kit.own_wh, &mut self.kit.pack_wh].into_iter().enumerate() {
+                if has[k] > had[k] {
+                    self.rover.battery_wh += std::mem::take(inside);
+                } else if had[k] > has[k] {
+                    *inside = had[k] * share;
+                    self.rover.battery_wh = (self.rover.battery_wh - *inside).max(0.0);
+                }
+            }
         }
         self.panel.fit(self.kit.has(Fitting::Meters));
         for it in &mut self.items {

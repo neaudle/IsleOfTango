@@ -393,7 +393,7 @@ impl Play {
             self.tape.resume(&self.game);
             self.say(format!("GAME {n}  ·  WELCOME BACK"));
         } else {
-            self.game.strip_kit();
+            crate::workbench::opening(self);
         }
     }
 

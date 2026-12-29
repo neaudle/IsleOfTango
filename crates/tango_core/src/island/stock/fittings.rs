@@ -2,23 +2,28 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What comes off the player's rover (`kit.rs`): the lid rack, the nose
-//! screen, the lamp bar and three pennants to choose from, laid out in the
-//! depot yard a few metres ahead of where the cooler starts. In a game
-//! that begins with them on the rover they are not lying here.
+//! What a new driver builds the rover out of (`kit.rs`), laid out on the
+//! depot workshop's floor either side of the frame: what it needs to run
+//! nearest, then the crane and what goes on the lid and the nose. The
+//! pennants to choose from are on the counter. Clear of the way to the door.
+//! In a game that begins with them on the rover they are not lying here.
 
 use super::*;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
+    let floor = |kind, x: f32, z: f32, turn: f32| crate::island::on_floor(world, kind, glam::Vec2::new(x, z), turn);
+    let counter = |kind, along: f32| crate::island::on_counter(world, kind, along);
     vec![
-        on(world, ItemKind::LidRack, 2598.2, 2374.9, 2.6).tagged("kit-rack"),
-        // Every rover starts with its crane on. This is only where it is
-        // brought back to if it is ever lost off one.
-        on(world, ItemKind::Crane, 2597.6, 2375.4, 2.6).tagged("kit-crane"),
-        on(world, ItemKind::NoseScreen,2598.8, 2374.55, 2.6).tagged("kit-screen"),
-        on(world, ItemKind::LampBar, 2599.4, 2374.2, 1.03).tagged("kit-lamps"),
-        on(world, ItemKind::Pennant, 2598.7, 2375.8, 2.6).tagged("pennant-orange"),
-        on(world, ItemKind::Pennant, 2599.1, 2375.55, 2.6).tagged("pennant-blue"),
-        on(world, ItemKind::Pennant, 2599.5, 2375.3, 2.6).tagged("pennant-yellow"),
+        floor(ItemKind::FrontAxle, -0.95, 0.42, 0.0).tagged("kit-front"),
+        floor(ItemKind::BackAxle, -0.95, -0.42, 0.0).tagged("kit-back"),
+        floor(ItemKind::MainDrive, 0.85, -0.42, 0.0).tagged("kit-drive"),
+        floor(ItemKind::MainPack, 0.85, 0.1, 0.4).tagged("kit-battery"),
+        floor(ItemKind::Crane, 0.95, 0.62, 0.15).tagged("kit-crane"),
+        floor(ItemKind::LidRack, 1.35, -0.3, 0.0).tagged("kit-rack"),
+        floor(ItemKind::NoseScreen, -0.9, 1.0, -0.3).tagged("kit-screen"),
+        floor(ItemKind::LampBar, 0.95, 1.15, 0.1).tagged("kit-lamps"),
+        counter(ItemKind::Pennant, -0.55).tagged("pennant-orange"),
+        counter(ItemKind::Pennant, 0.5).tagged("pennant-blue"),
+        counter(ItemKind::Pennant, 1.5).tagged("pennant-yellow"),
     ]
 }

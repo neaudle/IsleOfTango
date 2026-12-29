@@ -21,7 +21,11 @@ fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
         Fitting::Crane => "CRANE   Bolts on at a charging post".into(),
         Fitting::Pack => "SECOND PACK   Shares the load with the rover's own".into(),
         Fitting::Motors => "HAUL MOTOR   Pulls harder, heats faster".into(),
-        Fitting::Rear => "REAR DRIVE   All four wheels pull".into(),
+        Fitting::Front => "FRONT AXLE   The pair that steers".into(),
+        Fitting::Back => "BACK AXLE   Carries the load".into(),
+        Fitting::Drive => "DRIVE   Turns one axle, front or back".into(),
+        Fitting::Battery => "ROVER BATTERY   What it all runs on".into(),
+        Fitting::Rear => "SECOND DRIVE   All four wheels pull".into(),
         Fitting::Locks => "DIFF LOCKS   Go in with crawl".into(),
         Fitting::Meters => "METER BOX   Three more meters for the panel".into(),
     }

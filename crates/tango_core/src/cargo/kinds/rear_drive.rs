@@ -9,10 +9,10 @@ use super::Kind;
 use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
-    name: "REAR DRIVE",
+    name: "SECOND DRIVE",
     half: Vec3::new(0.17, 0.045, 0.075),
     kg: 2.4,
-    called: "the rear drive",
-    title: "Rear drive",
+    called: "the second drive",
+    title: "Second drive",
     sort: "a differential and its half-shafts, greased and wired to a slat",
 };

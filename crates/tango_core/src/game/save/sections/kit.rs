@@ -24,6 +24,12 @@ pub enum Bolted {
         /// Written since the back wheels' drive has been a part of its own.
         #[serde(default)]
         rear_apart: bool,
+        /// Written since the axles, the drive and the battery came off.
+        #[serde(default)]
+        frame_apart: bool,
+        /// What is in the rover's own battery while it is off, Wh.
+        #[serde(default)]
+        own_wh: f32,
     },
     /// From before the crane came off or anything could be moved.
     Tags(Vec<String>),
@@ -52,15 +58,17 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true })
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true, frame_apart: true, own_wh: kit.own_wh })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
     let mut kit = new(world, clock);
     let apart = matches!(saved, Some(Bolted::Laid { rear_apart: true, .. }));
+    let whole = !matches!(saved, Some(Bolted::Laid { frame_apart: true, .. }));
     if let Some(saved) = saved {
         let fitted = match saved {
-            Bolted::Laid { fitted, layout, pack_wh, .. } => {
+            Bolted::Laid { fitted, layout, pack_wh, own_wh, .. } => {
+                kit.own_wh = own_wh.clamp(0.0, crate::power::OWN_WH);
                 kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);
                 kit.layout = match layout {
                     Laid::Holes(layout) => layout,
@@ -72,6 +80,11 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
         };
         // A fitting this build no longer has drops out of the list.
         kit.fitted = fitted.into_iter().filter(|t| crate::kit::tag_fitting(t).is_some()).collect();
+    }
+    if whole {
+        // Nobody could take these off then.
+        kit.fitted.retain(|t| !crate::kit::RUNNING.contains(&t.as_str()));
+        kit.fitted.extend(crate::kit::RUNNING.map(String::from));
     }
     if !apart {
         // Every rover had all four wheels driven then.

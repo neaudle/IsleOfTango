@@ -133,13 +133,13 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     if play.bench.is_none() {
         return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
     }
-    play.bench = Dial::ALL.iter().position(|d| *d == dial);
+    play.bench = Some(play.bench_dials().iter().position(|d| *d == dial).ok_or("there is nothing to set until both axles are on")?);
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
     let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
 }
 
-/// The spanners on a part. `bench PART ground|on|steer|nose|tail` puts one there,
+/// The spanners on a part. `bench PART ground|on|steer|front|back|nose|tail` puts one there,
 /// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid;
 /// `bench point X Y` moves the pointer (screen heights from the centre) and
 /// `bench click` clicks it.
@@ -185,6 +185,8 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
                 Some("ground") => Spot::Ground,
                 Some("on" | "fixed") => Spot::On,
                 Some("steer") => Spot::Steer,
+                Some("front") => Spot::Front,
+                Some("back") => Spot::Back,
                 Some("nose") => end(End::Nose)?,
                 Some("tail") => end(End::Tail)?,
                 Some("at") => {
@@ -192,7 +194,7 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
                     let turn = Turn::ALL.into_iter().find(|t| Some(t.name()) == cmd.word(5)).unwrap_or_default();
                     Spot::At(Mount::new(x as i8, z as i8, turn))
                 }
-                _ => return Err("bench PART needs ground, on, steer, nose, tail or at X Z [ahead|right|astern|left]".into()),
+                _ => return Err("bench PART needs ground, on, steer, front, back, nose, tail or at X Z [ahead|right|astern|left]".into()),
             };
             if play.bench_put(i, spot) {
                 Ok((format!("{part}: {}.", spot.name()), 0.4))

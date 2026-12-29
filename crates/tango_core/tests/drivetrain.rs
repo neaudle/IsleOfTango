@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Which wheels the motor turns, how the differentials share it out, and the
-//! two parts that change that: the rear drive and the diff locks.
+//! two parts that change that: the second drive and the diff locks.
 
 use std::sync::Arc;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::kit::{Fitting, Spot};
+use tango_core::kit::{End, Fitting, Spot};
 use tango_core::panel::Lead;
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::weather::Sky;
@@ -180,25 +180,29 @@ fn both_parts_are_there_to_be_had() {
     game.rover.drive.cycle();
     game.rover.drive.cycle();
     run(&mut game, IDLE, 0.5);
-    assert!(game.rover.spec.rear_drive() && game.rover.locked());
+    assert!(game.rover.spec.all_driven() && game.rover.locked());
 }
 
-/// The way up to the spring is what the rear drive is for.
+/// The way up to the spring is what the second drive is for.
 #[test]
 fn the_spring_track_turns_the_standard_rover_back() {
     let road = crate::shared_island().roads.iter().find(|r| r.name == island::SPRING_TRACK).unwrap().pts.clone();
     let path: Vec<Vec2> = road.iter().map(|p| p.xz()).collect();
     let way = path[3] - path[0];
-    let mut game = Game::in_world(crate::shared_island(), path[1], way.x.atan2(-way.y));
-    game.force_sky(Some(Sky::FAIR));
-    game.bot = None;
-    let mut driver = Driver::along(path.clone(), 3.0);
-    for _ in 0..60 * 20 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
+    // Whichever axle its one drive is bolted to.
+    for end in [End::Nose, End::Tail] {
+        let mut game = Game::in_world(crate::shared_island(), path[1], way.x.atan2(-way.y));
+        game.force_sky(Some(Sky::FAIR));
+        game.bot = None;
+        game.kit.layout.drive = end;
+        let mut driver = Driver::along(path.clone(), 3.0);
+        for _ in 0..60 * 20 {
+            let input = driver.controls(&game.rover);
+            game.tick(&input, 1.0 / 60.0);
+        }
+        assert!(game.rover.pos.xz().distance(path[0]) < 40.0, "{end:?}: it got {:?}", game.rover.pos.xz() - path[0]);
+        assert!(!game.rover.tipped());
     }
-    assert!(game.rover.pos.xz().distance(path[0]) < 40.0, "it got {:?}", game.rover.pos.xz() - path[0]);
-    assert!(!game.rover.tipped());
 }
 
 /// Rovers used to have all four driven. One from then keeps them.
@@ -207,11 +211,11 @@ fn an_old_save_keeps_its_four_driven_wheels_and_owes_nothing_for_them() {
     let old = include_str!("saves/v5-jetty-evening.json");
     let mut game = crate::new_game();
     game.load(old).unwrap();
-    assert!(game.kit.has(Fitting::Rear) && game.rover.spec.rear_drive());
+    assert!(game.kit.has(Fitting::Rear) && game.rover.spec.all_driven());
     assert!(game.owing(island::tagged(&game.items, "kit-rear").unwrap()).is_none());
     // A new one does not, and is not given them by being saved.
     let mut fresh = crate::new_game();
     let saved = fresh.save();
     fresh.load(&saved).unwrap();
-    assert!(!fresh.kit.has(Fitting::Rear) && !fresh.rover.spec.rear_drive());
+    assert!(!fresh.kit.has(Fitting::Rear) && !fresh.rover.spec.all_driven());
 }

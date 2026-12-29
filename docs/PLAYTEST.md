@@ -39,7 +39,7 @@ times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
 `power` tables the rover's draw, voltage and speed by charge, with and without
 the second pack. `grades` tables the steepest bank each drive climbs. `roads`
-tries the standard rover, then one with the rear drive, on one road or on all of
+tries front drive, back drive and the second drive on one road or on all of
 them. Run both after changing traction, tyres or a road's line.
 
 ## Captures
@@ -76,8 +76,12 @@ See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox par
 
 ## Mailbox
 
+The typed command `opening` does what New Game does: a bare frame on blocks in the
+depot workshop. `bench front on`, `bench back on`, `bench drive front` (or `back`)
+and `bench battery on` make it run, then `setup` puts the spanners away to drive.
+
 The typed command `workshop` starts a fresh game at Tern Holm with every fitting in reach
-and the spanners out. This replaces the current unsaved mailbox session.
+and the spanners out. Both replace the current unsaved mailbox session.
 Try `bench axle steer`, then `setup` to drive. Pass `--workshop` at
 launch for the same start.
 
@@ -163,8 +167,8 @@ testing whether a player can actually reach or perform it.
 
 ### Equipment and test conditions
 
-- Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
-  the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
+- Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
+  runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
   for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors` and `kit meters`
   for the parts that cost credit, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
@@ -172,8 +176,9 @@ testing whether a player can actually reach or perform it.
 - At a charging post or in the depot workshop (`at 2590.5 2365.7 276` faces its
   door, `at 2582 2365 276` parks inside), `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
-  `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `rear`, `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `axle`, `crane`, `rack`,
+  `winch`, `blower`, `pack`, `rear` (the second drive), `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower and pack instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`

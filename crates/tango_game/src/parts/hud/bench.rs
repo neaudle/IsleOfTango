@@ -47,14 +47,21 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let key = play.pad.say("<V>", "{Y}");
             let orbit = play.pad.say("Alt + mouse orbit   wheel zoom", "right stick orbit   {LT} {RT} zoom");
             ui.label(RichText::new(format!("{key} {next}    {orbit}")).font(mono(12.0)).color(PAPER));
-            for (k, dial) in Dial::ALL.into_iter().enumerate() {
-                setting(ui, game, dial, k == row);
+            let dials = play.bench_dials();
+            for (k, dial) in dials.iter().enumerate() {
+                setting(ui, game, *dial, k == row);
             }
             ui.add_space(3.0);
             for (k, i) in game.bench_parts().into_iter().enumerate() {
-                part(ui, game, i, Dial::ALL.len() + k == row);
+                part(ui, game, i, dials.len() + k == row);
             }
-            balance(ui, game);
+            let wanting = game.kit.wanting();
+            if wanting.is_empty() {
+                balance(ui, game);
+            } else {
+                let names: Vec<_> = wanting.iter().map(|f| f.name()).collect();
+                ui.label(RichText::new(format!("To drive it, bolt on: {}.", names.join(", "))).font(mono(13.0)).color(AMBER));
+            }
             let chosen = play.bench_part().and_then(|i| Fitting::of(game.items[i].kind));
             if let Some(f) = chosen {
                 ui.label(RichText::new(f.does()).font(mono(12.0)).color(PAPER));
@@ -175,6 +182,11 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
                 (Spot::On, Some(Fitting::Rear)) => cell(0.2, 1.0),
                 (Spot::On, Some(Fitting::Locks)) => cell(2.1, 2.8),
                 (Spot::On, Some(Fitting::Meters)) => cell(1.1, 1.9),
+                (Spot::On, Some(Fitting::Front)) => cell(2.3, 2.9),
+                (Spot::On, Some(Fitting::Back)) => cell(0.1, 0.7),
+                (Spot::On, Some(Fitting::Battery)) => cell(1.1, 1.9),
+                (Spot::Front, _) => cell(2.0, 3.0),
+                (Spot::Back, _) => cell(0.0, 1.0),
                 (Spot::Steer, _) => cell(0.5, 1.0),
                 (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),
                 _ => cell(along(rack.1), along(rack.0)),
@@ -190,6 +202,8 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
             Spot::Ground => price.as_deref().unwrap_or("off"),
             Spot::On if fitting == Some(Fitting::Axle) => "fixed",
             Spot::Steer => "steer",
+            Spot::Front => "front",
+            Spot::Back => "back",
             Spot::On => "on",
             Spot::At(m) => m.turn.name(),
         };
@@ -251,6 +265,8 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         (Some(i), Some(m)) => {
             let place = match m.spot {
                 Spot::Steer => "unlock rear steering",
+                Spot::Front => "drive the front wheels",
+                Spot::Back => "drive the back wheels",
                 Spot::On if Fitting::of(game.items[i].kind) == Some(Fitting::Axle) => "pin rear wheels straight",
                 _ => "bolt it on",
             };

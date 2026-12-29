@@ -20,6 +20,8 @@ use tango_core::kit::Fitting;
 /// The strips, nearest the bottom of the stack first.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Strip {
+    /// It is still up on blocks, or has nothing to turn its wheels.
+    Build,
     Drive,
     /// Wheels turning and going nowhere: the claw can take hold of the ground.
     Bite,
@@ -36,7 +38,7 @@ pub enum Strip {
     Map,
 }
 
-const STRIPS: [Strip; 11] = [Strip::Drive, Strip::Bite, Strip::Haul, Strip::Hitch, Strip::LetGo, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
+const STRIPS: [Strip; 12] = [Strip::Build, Strip::Drive, Strip::Bite, Strip::Haul, Strip::Hitch, Strip::LetGo, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
 
 /// No more than this many strips are up at once: the first that apply.
 const ROOM: usize = 3;
@@ -52,6 +54,7 @@ use Bit::{Key, Word};
 impl Strip {
     fn bits(self, chase: bool, arm: bool) -> &'static [Bit] {
         match self {
+            Strip::Build => &[Key("<U>"), Word("FINISH PUTTING THE ROVER TOGETHER")],
             Strip::Drive if arm => &[Key("<W>"), Key("<A>"), Key("<S>"), Key("<D>"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
             Strip::Drive => &[Key("<W><A><S><D>"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("ESC"), Word("ALL KEYS")],
             Strip::Bite if arm => &[Word("STUCK?"), Key("<Q>"), Key("<Q>"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
@@ -74,6 +77,7 @@ impl Strip {
     /// The same for somebody with a controller in their hands.
     fn pad_bits(self, arm: bool) -> &'static [Bit] {
         match self {
+            Strip::Build => &[Key("D-PAD"), Word("SPANNERS: FINISH THE ROVER")],
             // The right stick has the arm, which the strip below says.
             Strip::Drive if arm => &[Key("{LT}"), Key("{RT}"), Word("DRIVE"), Key("LS"), Word("STEER"), Key("{MENU}"), Word("ALL BUTTONS")],
             Strip::Drive => &[Key("{LT}"), Key("{RT}"), Word("DRIVE"), Key("LS"), Word("STEER"), Key("RS"), Word("LOOK"), Key("{MENU}"), Word("ALL BUTTONS")],
@@ -110,7 +114,7 @@ pub struct Hands {
 #[derive(Default)]
 pub struct Tape {
     /// How firmly each strip is stuck on, 0..1, in the order of [`STRIPS`].
-    stuck: [f32; 11],
+    stuck: [f32; STRIPS.len()],
     /// How long the rover has stood still.
     parked: f32,
     /// How long the driver has held the throttle and got nowhere.
@@ -133,6 +137,7 @@ impl Tape {
     fn learned(game: &Game, strip: Strip) -> bool {
         let h = &game.hints;
         match strip {
+            Strip::Build => false,
             Strip::Drive => h.driven > 5.0 || h.drive_seconds > CURLS,
             Strip::Bite => h.bites >= 1 || h.bite_seconds > CURLS,
             Strip::Haul => h.bites >= 3,
@@ -153,8 +158,9 @@ impl Tape {
         let held = game.arm.held.and_then(|h| game.items.get(h.item));
         let slow = rover.speed().abs() < 1.0;
         match strip {
-            Strip::Drive => !rover.tipped(),
-            Strip::Bite => self.bogged > 2.5 && held.is_none() && game.arm.bite.is_none(),
+            Strip::Build => !game.kit.wanting().is_empty(),
+            Strip::Drive => !rover.tipped() && game.kit.wanting().is_empty(),
+            Strip::Bite => self.bogged > 2.5 && game.kit.wanting().is_empty() && held.is_none() && game.arm.bite.is_none(),
             Strip::Haul => game.arm.bite.is_some(),
             Strip::Hitch => slow && held.is_none() && game.towing().is_none() && Self::learned(game, Strip::Drive) && game.hitch.gear.iter().any(|g| game.items[g.item].pos.distance(rover.pos) < 2.6),
             Strip::LetGo => slow && game.towing().is_some(),
@@ -349,6 +355,23 @@ mod tests {
         it.pos = Vec3::new(spot.x, game.world.height(spot.x, spot.z) + it.half.y + 0.01, spot.z);
         it.wake();
         i
+    }
+
+    #[test]
+    fn a_rover_that_is_not_finished_says_so_before_it_says_how_to_drive() {
+        let mut game = Game::new(42);
+        game.begin_in_workshop();
+        let mut t = Tape::default();
+        let pushing = Hands { throttle: true, ..Default::default() };
+        frames(&mut t, &mut game, Controls { throttle: 1.0, ..Default::default() }, pushing, 4.0);
+        let up = t.up(&game);
+        assert!(up.contains(&Strip::Build) && !up.iter().any(|s| matches!(s, Strip::Drive | Strip::Bite)), "{up:?}");
+        for fitting in tango_core::kit::BASICS {
+            game.fit(fitting);
+        }
+        frames(&mut t, &mut game, Controls::default(), Hands::default(), 0.2);
+        let up = t.up(&game);
+        assert!(up.contains(&Strip::Drive) && !up.contains(&Strip::Build), "{up:?}");
     }
 
     #[test]

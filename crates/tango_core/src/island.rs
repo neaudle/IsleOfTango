@@ -42,10 +42,6 @@ pub const JETTY: &str = "Saltgrass Jetty";
 /// The empty battery cradle beside the jetty's charger post, and how close
 /// to its middle a battery has to lie to make contact.
 pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
-/// The canvas tarp in the depot yard that the rover's loose fittings are laid
-/// out on (`island/stock/fittings.rs`): its middle, the way its long side
-/// runs (radians, turning from +x towards -z) and its half length and width.
-pub const KIT_TARP: (Vec2, f32, Vec2) = (Vec2::new(2598.95, 2374.97), 0.528, Vec2::new(1.15, 0.9));
 pub const CRADLE_REACH: f32 = 0.26;
 /// The skiff hauled out on the green beside the jetty road.
 pub const SKIFF: Vec2 = Vec2::new(2641.0, 2452.0);
@@ -790,6 +786,13 @@ fn at_bench(world: &World, along: f32) -> Option<Spot> {
     let hall = world.plots.halls.first()?;
     let at = hall.out(BENCH + Vec2::new(0.85, along));
     Some(Spot { at, face: heading_to(hall.out(BENCH + Vec2::new(0.0, along)) - at), act: Act::Sort })
+}
+
+/// A part lying on the depot's floor, in its own frame, turned this much
+/// from square to the door.
+fn on_floor(world: &World, kind: ItemKind, at: Vec2, turn: f32) -> Item {
+    let (at, yaw) = world.plots.halls.first().map_or((START + at, turn), |h| (h.out(at), h.yaw + turn));
+    on(world, kind, at.x, at.y, yaw)
 }
 
 /// A part standing on the counter, this far along it.

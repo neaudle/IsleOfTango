@@ -24,12 +24,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             play.game.stores.credit = n.max(0.0) as u32;
             (format!("{} in the stores book.", play.game.stores.credit), 0.1)
         })),
-        // `kit bare` is how a new game starts; `kit full` puts everything back on;
+        // `kit bare` leaves the crane and what it runs on; `kit full` puts everything back on;
         // `kit blower`, `kit axle` and `kit pack` add the found fittings.
         "kit" => Some(match cmd.rest.as_str() {
             "bare" => {
                 play.game.strip_kit();
-                Ok(("The rover's fittings lie in the depot yard.".into(), 0.5))
+                Ok(("The rover's fittings lie in the depot workshop.".into(), 0.5))
             }
             "full" => {
                 for fitting in tango_core::kit::FITTINGS {

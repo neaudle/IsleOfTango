@@ -494,7 +494,7 @@ fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
     press(&mut app, Btn::Up);
     assert_eq!(play(&app).bench, Some(0));
-    for _ in tango_core::setup::Dial::ALL {
+    while !play(&app).bench_on("kit-crane") {
         press(&mut app, Btn::Down);
     }
     app.world_mut().resource_mut::<Play>().hand.pointing = true;

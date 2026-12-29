@@ -8,7 +8,7 @@ use glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::cargo;
 use tango_core::game::Game;
 use tango_core::island;
-use tango_core::kit::{End, Fitting, Mount, Spot, Turn};
+use tango_core::kit::{CRANE_HOME, End, Fitting, Mount, Spot, Turn};
 use tango_core::rover::Controls;
 
 fn run(game: &mut Game, seconds: f32) {
@@ -41,21 +41,153 @@ fn on_the_nose(game: &Game) -> f32 {
 
 #[test]
 fn a_new_driver_builds_the_cooler_without_touching_the_crane() {
-    let mut game = yard();
-    game.strip_kit();
-    run(&mut game, 0.5);
-    let arm = (game.arm.swing, game.arm.elev);
+    let mut game = opening();
+    assert!(game.kit.fitted.is_empty() && game.kit.layout.crane.is_none());
     for i in game.bench_parts() {
         // With nothing in the stores book, the parts for sale stay where they are.
         if game.spot_of(i) == Spot::Ground && !game.items[i].tag.starts_with("pennant-") && game.owing(i).is_none() {
-            game.bench_put(i, Spot::On).unwrap();
+            let fitting = Fitting::of(game.items[i].kind).unwrap();
+            let spot = match fitting {
+                Fitting::Crane => Spot::At(CRANE_HOME),
+                _ => fitting.spots()[1],
+            };
+            game.bench_put(i, spot).unwrap();
+            run(&mut game, 0.2);
         }
     }
     game.bench_put(tagged(&game, "pennant-blue"), Spot::On).unwrap();
     run(&mut game, 1.0);
     assert!(game.kit.complete() && game.kit.pennant() == Some("blue"));
     assert!(game.rover.spec.rails && game.rover.spec.headlamps);
-    assert_eq!((game.arm.swing, game.arm.elev), arm);
+    // It weighs and carries itself as one off the shelf does.
+    let stock = tango_core::rover::RoverSpec::cooler();
+    assert!((game.rover.spec.mass - stock.mass).abs() < 0.01 && game.rover.spec.balance.distance(stock.balance) < 0.001);
+}
+
+/// As a new game begins: a bare frame in the workshop.
+fn opening() -> Game {
+    let mut game = Game::new(42);
+    game.begin_in_workshop();
+    run(&mut game, 1.0);
+    game
+}
+
+/// The four it cannot be driven without, with the drive on one axle.
+fn make_it_run(game: &mut Game, drive: Spot) {
+    for (tag, spot) in [("kit-battery", Spot::On), ("kit-back", Spot::On), ("kit-drive", drive), ("kit-front", Spot::On)] {
+        let i = tagged(game, tag);
+        game.bench_put(i, spot).unwrap();
+        run(game, 0.3);
+    }
+}
+
+#[test]
+fn a_bare_frame_stays_on_its_blocks_until_it_has_all_it_runs_on() {
+    let mut game = opening();
+    let hall = game.world.plots.halls[0];
+    assert!(game.at_post() && hall.covers(game.rover.pos.xz()));
+    let from = game.rover.pos;
+    let go = Controls { throttle: 1.0, steer: 0.6, ..Default::default() };
+    // In any order, and it goes nowhere until the last is on.
+    for tag in ["kit-battery", "kit-back", "kit-drive", "kit-front"] {
+        let fitting = Fitting::of(game.items[tagged(&game, tag)].kind).unwrap();
+        assert!(game.kit.wanting().contains(&fitting), "{tag} is asked for");
+        for _ in 0..60 {
+            game.tick(&go, 1.0 / 60.0);
+        }
+        assert!(game.rover.pos.distance(from) < 0.05, "it left its blocks without {tag}");
+        assert!(!game.rover.tipped() && game.at_post());
+        let i = tagged(&game, tag);
+        assert!(hall.covers(game.items[i].pos.xz()), "{tag} is to hand");
+        game.bench_put(i, if tag == "kit-drive" { Spot::Front } else { Spot::On }).unwrap();
+        run(&mut game, 0.5);
+    }
+    assert!(game.kit.wanting().is_empty());
+}
+
+#[test]
+fn a_new_rover_drives_out_of_the_workshop_on_either_axle() {
+    for (drive, driven) in [(Spot::Front, [true, false]), (Spot::Back, [false, true])] {
+        let mut game = opening();
+        make_it_run(&mut game, drive);
+        let wheels = &game.rover.spec.wheels;
+        assert_eq!([wheels[0].driven, wheels[2].driven], driven);
+        assert!(!game.rover.spec.all_driven() && game.rover.charge() > 0.5);
+        let hall = game.world.plots.halls[0];
+        for _ in 0..60 * 8 {
+            game.tick(&Controls { throttle: 0.5, ..Default::default() }, 1.0 / 60.0);
+            if !hall.covers(game.rover.pos.xz()) {
+                break;
+            }
+        }
+        assert!(!hall.covers(game.rover.pos.xz()), "{drive:?}: it got to {:?}", game.rover.pos.xz() - hall.centre);
+        assert!(!game.rover.tipped());
+    }
+}
+
+#[test]
+fn the_drive_turns_round_and_a_second_one_still_gives_all_four() {
+    let mut game = opening();
+    make_it_run(&mut game, Spot::Front);
+    let drive = tagged(&game, "kit-drive");
+    let driven = |game: &Game| [0, 2].map(|i| game.rover.spec.wheels[i].driven);
+    assert_eq!((driven(&game), game.spot_of(drive)), ([true, false], Spot::Front));
+    let nose = game.rover.spec.balance.z;
+    game.bench_put(drive, Spot::Back).unwrap();
+    assert_eq!((driven(&game), game.spot_of(drive)), ([false, true], Spot::Back));
+    assert!(game.rover.spec.balance.z > nose, "its weight goes with it");
+    // It is remembered.
+    let text = game.save();
+    let mut later = Game::new(42);
+    later.load(&text).unwrap();
+    assert_eq!((driven(&later), later.spot_of(drive)), ([false, true], Spot::Back));
+    // The one the depot sells takes the other axle.
+    game.stores.credit = 10_000;
+    let second = tagged(&game, "kit-rear");
+    game.bench_put(second, Spot::On).unwrap();
+    assert_eq!(driven(&game), [true, true]);
+    assert!(game.rover.spec.all_driven());
+    // Without the motor neither is any use.
+    game.bench_put(drive, Spot::Ground).unwrap();
+    assert_eq!(driven(&game), [false, false]);
+}
+
+#[test]
+fn a_rover_half_built_is_half_built_after_a_save() {
+    let mut game = opening();
+    for tag in ["kit-back", "kit-battery"] {
+        let i = tagged(&game, tag);
+        game.bench_put(i, Spot::On).unwrap();
+    }
+    run(&mut game, 0.5);
+    let text = game.save();
+    let mut later = Game::new(42);
+    later.load(&text).unwrap();
+    run(&mut later, 0.5);
+    assert_eq!(later.kit.fitted, game.kit.fitted);
+    assert_eq!(later.kit.wanting(), game.kit.wanting());
+    assert!(later.kit.layout.crane.is_none() && !later.rover.spec.rolls());
+    assert!((later.rover.battery_wh - game.rover.battery_wh).abs() < 0.5);
+    assert!(later.rover.pos.distance(game.rover.pos) < 0.05);
+    let front = tagged(&later, "kit-front");
+    assert!(!later.items[front].carried && later.items[front].pos.distance(game.items[front].pos) < 0.05);
+}
+
+#[test]
+fn the_battery_keeps_its_charge_on_the_floor() {
+    let mut game = yard();
+    game.rover.battery_wh = game.rover.spec.battery_wh * 0.4;
+    // The post charges what is on it, so measure from just before.
+    let battery = tagged(&game, "kit-battery");
+    let had = game.rover.battery_wh;
+    game.bench_put(battery, Spot::Ground).unwrap();
+    assert!(game.rover.battery_wh == 0.0 && game.rover.charge() == 0.0);
+    run(&mut game, 5.0);
+    let text = game.save();
+    let mut later = Game::new(42);
+    later.load(&text).unwrap();
+    later.bench_put(battery, Spot::On).unwrap();
+    assert!((later.rover.battery_wh - had).abs() < 0.5, "{} of {had}", later.rover.battery_wh);
 }
 
 #[test]

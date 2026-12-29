@@ -35,12 +35,17 @@
 //! driven wheels behind the tail with a deck over it, so the lid is longer
 //! and there is more to turn.
 //!
-//! The haul motor, the rear drive and the meter box are sold at the depot
+//! The haul motor, the second drive and the meter box are sold at the depot
 //! (`game/stores.rs`). The motor pulls harder and takes the current that
-//! goes with it, so the drive heats faster when it is made to. The rear drive
+//! goes with it, so the drive heats faster when it is made to. The second drive
 //! shares the same pull between four wheels and not two: no stronger, but
 //! much harder to spin. The diff locks turn up across the water. They hold
 //! each driven pair together, good on bad ground and bad in a bend.
+//!
+//! Under all of that is the frame, and what makes a rover of it (`BASICS`):
+//! two axles, a drive and a battery. Without both axles it stands on blocks
+//! (`RoverSpec::rolls`). The drive turns whichever pair it is bolted to: the
+//! front, which has the crane's weight on it, or the back, which takes the load.
 //!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
@@ -64,6 +69,13 @@ impl End {
         match self {
             End::Nose => -1.0,
             End::Tail => 1.0,
+        }
+    }
+
+    pub fn other(self) -> End {
+        match self {
+            End::Nose => End::Tail,
+            End::Tail => End::Nose,
         }
     }
 }
@@ -156,6 +168,8 @@ pub struct Layout {
     pub blower: Mount,
     pub pack: Mount,
     pub rear_steer: bool,
+    /// Which axle the drive turns.
+    pub drive: End,
 }
 
 /// Where the crane stood when the cooler left the depot.
@@ -165,7 +179,7 @@ impl Default for Layout {
     /// The crane as the cooler left the depot, the winch beside it, and the
     /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false, drive: End::Nose }
     }
 }
 
@@ -174,6 +188,8 @@ impl Layout {
     pub fn with(mut self, fitting: Fitting, spot: Spot) -> Layout {
         match (fitting, spot) {
             (Fitting::Axle, _) => self.rear_steer = spot == Spot::Steer,
+            (Fitting::Drive, Spot::Front) => self.drive = End::Nose,
+            (Fitting::Drive, Spot::Back) => self.drive = End::Tail,
             (Fitting::Crane, Spot::At(m)) => self.crane = Some(m),
             (Fitting::Crane, _) => self.crane = None,
             (Fitting::Winch, Spot::At(m)) => self.winch = m,
@@ -206,6 +222,9 @@ pub enum Spot {
     On,
     /// Trailing axle with the steering rack unlocked.
     Steer,
+    /// The drive, turning the front axle or the back one.
+    Front,
+    Back,
     /// Bolted to the lid here.
     At(Mount),
 }
@@ -216,6 +235,8 @@ impl Spot {
             Spot::Ground => "GROUND".into(),
             Spot::On => "ON".into(),
             Spot::Steer => "STEER".into(),
+            Spot::Front => "FRONT".into(),
+            Spot::Back => "BACK".into(),
             Spot::At(m) => format!("HOLE {} {} FACING {}", m.x, m.z, m.turn.name().to_uppercase()),
         }
     }
@@ -236,7 +257,16 @@ pub enum Fitting {
     Meters,
     Rear,
     Locks,
+    Front,
+    Back,
+    Drive,
+    Battery,
 }
+
+/// What a bare frame needs before it is a rover, in the order it goes on,
+/// and the tags of those.
+pub const BASICS: [Fitting; 4] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery];
+pub const RUNNING: [&str; 4] = ["kit-front", "kit-back", "kit-drive", "kit-battery"];
 
 /// What a new driver finds off the cooler. A found fitting is not one of these.
 pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
@@ -245,7 +275,7 @@ pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lam
 pub const MOVABLE: [Fitting; 4] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack];
 
 /// How the cooler left the depot before anybody could take it apart.
-pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
+pub const STOCK: [&str; 8] = ["kit-front", "kit-back", "kit-drive", "kit-battery", "kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
 
 /// A crane or a winch with less lid than this between it and the end has the
 /// whole end: the rack's rail goes across behind it, `BEHIND` off, m.
@@ -277,6 +307,10 @@ impl Fitting {
             ItemKind::MeterBox => Some(Fitting::Meters),
             ItemKind::RearDrive => Some(Fitting::Rear),
             ItemKind::DiffLocks => Some(Fitting::Locks),
+            ItemKind::FrontAxle => Some(Fitting::Front),
+            ItemKind::BackAxle => Some(Fitting::Back),
+            ItemKind::MainDrive => Some(Fitting::Drive),
+            ItemKind::MainPack => Some(Fitting::Battery),
             _ => None,
         }
     }
@@ -294,8 +328,12 @@ impl Fitting {
             Fitting::Pack => "second pack",
             Fitting::Motors => "haul motor",
             Fitting::Meters => "meter box",
-            Fitting::Rear => "rear drive",
+            Fitting::Rear => "second drive",
             Fitting::Locks => "diff locks",
+            Fitting::Front => "front axle",
+            Fitting::Back => "back axle",
+            Fitting::Drive => "drive",
+            Fitting::Battery => "battery",
         }
     }
 
@@ -313,7 +351,11 @@ impl Fitting {
             Fitting::Pack => "A second battery: further on a charge, and the voltage holds up under boost, a winch or six wheels.",
             Fitting::Motors => "Half as much pull again, for as long as the tyres can hold it. Worked that hard, it heats the drive over twice as fast and draws far more.",
             Fitting::Meters => "Room on the panel for three more meters. It takes no switches.",
-            Fitting::Rear => "Turns the back wheels as well as the front. No more pull, but twice the tyre to put it down with.",
+            Fitting::Rear => "Turns the pair of wheels the drive leaves idle. No more pull, but twice the tyre to put it down with.",
+            Fitting::Front => "Two sprung wheels that steer.",
+            Fitting::Back => "Two sprung wheels that follow. The handbrake holds these.",
+            Fitting::Drive => "The motor, and the wheels it turns. FRONT pulls the nose round a bend. BACK pushes: more grip uphill or with a load on, and a tail that can step out.",
+            Fitting::Battery => "Runs the motor, the lamps and everything else.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
         }
     }
@@ -332,7 +374,11 @@ impl Fitting {
             Fitting::Pack => "One battery, which sags when it is low and worked hard.",
             Fitting::Motors => "The motor it left the depot with.",
             Fitting::Meters => "The panel has its own four holes and no more.",
-            Fitting::Rear => "Only the front wheels pull. A load on the tail or a steep bank takes the weight off them.",
+            Fitting::Rear => "Only one pair of wheels pulls, whichever the drive is bolted to.",
+            Fitting::Front => "Nothing under the nose but blocks.",
+            Fitting::Back => "Nothing under the tail but blocks.",
+            Fitting::Drive => "Nothing turns the wheels.",
+            Fitting::Battery => "The battery's niche is empty.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
@@ -352,6 +398,7 @@ impl Fitting {
     pub fn spots(self) -> &'static [Spot] {
         match self {
             Fitting::Axle => &[Spot::Ground, Spot::On, Spot::Steer],
+            Fitting::Drive => &[Spot::Ground, Spot::Front, Spot::Back],
             _ => &[Spot::Ground, Spot::On],
         }
     }
@@ -387,10 +434,17 @@ impl Fitting {
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, axle::Z), Vec3::new(0.30, 0.13, 0.13)),
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
-            // Between the back wheels, under the drive.
-            Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.wheels[2].attach.z), Vec3::new(0.2, 0.035, 0.05)),
-            // On the front differential's housing.
-            Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.wheels[0].attach.z), Vec3::new(0.07, 0.035, 0.05)),
+            // Between whichever wheels it turns.
+            Fitting::Drive => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.11, 0.05, 0.075)),
+            Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(0.2, 0.035, 0.05)),
+            // On the housing of the driven differential.
+            Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.07, 0.035, 0.05)),
+            Fitting::Front | Fitting::Back => {
+                let (w, r) = (spec.wheels[if self == Fitting::Front { 0 } else { 2 }].attach, spec.wheel_radius);
+                (Vec3::new(o.x, w.y - spec.strut + spec.travel * 0.4, w.z), Vec3::new(w.x.abs() + spec.tyre_half(), r, r))
+            }
+            // In its niche in the right flank.
+            Fitting::Battery => (o + Vec3::new(0.171, -0.045, 0.015), Vec3::new(0.022, 0.055, 0.075)),
             // Flat on the right flank, between the wheels.
             Fitting::Meters => (o + Vec3::new(h.x + 0.0125, 0.03, 0.02), Vec3::new(0.0125, 0.035, 0.055)),
         }
@@ -634,6 +688,10 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-meters" => Some(Fitting::Meters),
         "kit-rear" => Some(Fitting::Rear),
         "kit-locks" => Some(Fitting::Locks),
+        "kit-front" => Some(Fitting::Front),
+        "kit-back" => Some(Fitting::Back),
+        "kit-drive" => Some(Fitting::Drive),
+        "kit-battery" => Some(Fitting::Battery),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }
@@ -648,12 +706,14 @@ pub struct Kit {
     /// What is in the second pack while it is off the rover, Wh. Bolted on,
     /// the two are one battery and this is nothing.
     pub pack_wh: f32,
+    /// The same for the rover's own battery.
+    pub own_wh: f32,
 }
 
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0 }
     }
 
     pub fn wears(&self, tag: &str) -> bool {
@@ -676,6 +736,11 @@ impl Kit {
     /// Which pennant flies, by colour.
     pub fn pennant(&self) -> Option<&'static str> {
         self.tag(Fitting::Pennant).map(pennant_colour)
+    }
+
+    /// What it still needs before it can be driven anywhere.
+    pub fn wanting(&self) -> Vec<Fitting> {
+        BASICS.into_iter().filter(|f| !self.has(*f)).collect()
     }
 
     pub fn complete(&self) -> bool {
