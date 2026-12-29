@@ -366,7 +366,7 @@ impl Arm {
     /// Width across the fingers, if the jaws can span this load.
     pub fn grasp_width(&self, item: &Item, rover: &Rover) -> Option<f32> {
         let across = item.rot.inverse() * (self.claw_rot(rover) * Vec3::X);
-        let width = 2.0 * (across.abs() * item.half).element_sum();
+        let width = item.width(across);
         (width <= self.spec.jaw + 0.02).then_some(width.min(self.spec.jaw))
     }
 
@@ -561,7 +561,7 @@ impl Arm {
         self.bite = s.bite.filter(|b| s.closed && self.held.is_none() && Vec3::from(b.at).is_finite());
         self.gap = if let Some(h) = self.held {
             let across = Quat::from_array(h.rel).inverse() * Vec3::X;
-            self.grasp = (2.0 * (across.abs() * items[h.item].half).element_sum()).min(self.spec.jaw);
+            self.grasp = items[h.item].width(across).min(self.spec.jaw);
             self.grasp
         } else if s.closed {
             0.012

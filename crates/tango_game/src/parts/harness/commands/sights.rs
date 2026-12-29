@@ -16,6 +16,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "provoke" => provoke(play, cmd),
         "follow" => follow(play),
         "otters" => otters(play, cmd),
+        "football" => football(play, cmd),
         _ => return None,
     })
 }
@@ -81,6 +82,55 @@ fn follow(play: &mut Play) -> Reply {
     way.push(sight.stand - (sight.stand - from).normalize_or_zero() * 3.5);
     play.driver = Some(Driver::along(way, 1.75));
     Ok((format!("The stand-in driver is going along behind {}.", play.game.people[leader].name), 0.3))
+}
+
+/// `football` and `football east` set the rover down on a goal line, looking
+/// up the pitch. `football ball` puts the ball a metre off its nose.
+/// `football kick 0.16` holds two of them still from the side, that many
+/// seconds into a kick and into being pleased about it.
+fn football(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::people::{Act, Doing, heading_to, kickabout::HALF};
+    let east = cmd.word(1) == Some("east");
+    let near = |m: &&tango_core::people::kickabout::Match| (m.pitch.centre.x > 4500.0) == east || m.pitch.centre.distance(play.game.rover.pos.xz()) < 40.0;
+    let pitch = play.game.kickabouts.all.iter().filter(near).min_by(|a, b| {
+        let far = |m: &tango_core::people::kickabout::Match| m.pitch.centre.distance(play.game.rover.pos.xz());
+        far(a).total_cmp(&far(b))
+    });
+    let pitch = pitch.ok_or("no pitch here")?.pitch;
+    let ball = tango_core::island::tagged(&play.game.items, pitch.ball).ok_or("the ball is gone")?;
+    let on = |world: &tango_core::world::World, at: Vec2, up: f32| Vec3::new(at.x, world.height(at.x, at.y) + up, at.y);
+    match cmd.word(1) {
+        Some("ball") => {
+            let ahead = play.game.rover.forward().xz().normalize_or(Vec2::X);
+            let at = on(&play.game.world, play.game.rover.pos.xz() + ahead * 1.2, 0.12);
+            play.game.items[ball].pos = at;
+            play.game.items[ball].kick(Vec3::ZERO);
+            Ok(("The ball is off the nose.".into(), 0.3))
+        }
+        Some("kick") => {
+            let t = cmd.number(2).unwrap_or(0.16);
+            let playing = |p: &tango_core::people::Resident| p.game.is_some() || p.doing == Doing::At(Act::Football);
+            let two: Vec<usize> = (0..play.game.people.len()).filter(|&i| playing(&play.game.people[i]) && play.game.people[i].at().distance(pitch.centre) < 40.0).take(2).collect();
+            let [a, b] = two[..] else { return Err("nobody is playing at this hour".into()) };
+            for (i, side, doing) in [(a, -0.8, Doing::Kicking(t)), (b, 0.8, Doing::Cheering(t))] {
+                let at = on(&play.game.world, pitch.at(Vec2::new(side, 0.0)), 0.0);
+                let p = &mut play.game.people[i];
+                (p.pos, p.heading, p.speed, p.doing) = (at, heading_to(pitch.along), 0.0, doing);
+            }
+            let boot = on(&play.game.world, pitch.at(Vec2::new(-0.45, 0.05)), 0.11);
+            play.game.items[ball].pos = boot;
+            let target = on(&play.game.world, pitch.centre, 0.6);
+            let side = pitch.along.perp() * 3.6;
+            play.shot = Some(crate::Shot { eye: target + Vec3::new(side.x, 0.35, side.y), target, fov: 0.6 });
+            play.paused = true;
+            Ok(("Held it there. `resume` lets them go.".into(), 0.05))
+        }
+        _ => {
+            hands_off(play);
+            play.game.place_rover(pitch.at(Vec2::new(-HALF.x - 1.0, 2.6)), heading_to(pitch.along));
+            Ok(("Rover set down at the end of the pitch.".into(), 0.5))
+        }
+    }
 }
 
 /// Set the rover down on the sand above the raft, some metres back from the water.

@@ -219,6 +219,11 @@ testing whether a player can actually reach or perform it.
   `skiff` supplies the paint and paddle.
 - `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
   views. Check `flock` and `otters` for individual activity.
+- `football` and `football east` set the rover at the end of a pitch.
+  Children play at Saltgrass from 11:30 to 13:20 and 14:50 to 17:00, at
+  Ramsfold from 13:10 to 15:30. `football ball` puts the ball off the nose
+  and `football kick 0.16` holds a kick and a cheer still that many seconds
+  in, until `resume` and `watch off`.
 - `board` and `board east` visit job boards. For `fish`, `fuel`, `feed`,
   `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.

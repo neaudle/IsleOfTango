@@ -29,6 +29,7 @@ mod company;
 pub mod enough;
 mod feet;
 mod help;
+pub mod kickabout;
 mod lead;
 mod notice;
 mod pace;
@@ -91,6 +92,8 @@ pub enum Act {
     Serve,
     /// Up in front of a room, telling it something with both hands.
     Tell,
+    /// On a pitch, for a game: standing about until there is one (see `kickabout`).
+    Football,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -102,7 +105,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football => 0.0,
             Act::Sand | Act::Paint => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
@@ -192,6 +195,12 @@ pub enum Doing {
     Leading(f32),
     /// There: pointing, then getting down to look too. Seconds since.
     Showing(f32),
+    /// Playing football: after the ball, or getting into some room for it (see `kickabout`).
+    Football,
+    /// A boot going at it: seconds since the start of the swing.
+    Kicking(f32),
+    /// It went in: seconds of making the most of it.
+    Cheering(f32),
     /// Had enough: going over to have it out with the rover (see `enough`).
     Confronting,
     /// Feet set and hands out for a rover coming at them again: seconds since.
@@ -315,6 +324,8 @@ pub struct Resident {
     raced: f32,
     /// What they are taking the rover to see.
     lead: Option<Sight>,
+    /// Their part in a game of football, while they are in one.
+    pub game: Option<kickabout::Go>,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
     /// What they go on with if they keep their feet.
@@ -511,6 +522,7 @@ impl Resident {
             lane: 0,
             behind: None,
             lead: None,
+            game: None,
             body: None,
             after: None,
             talk: None,
@@ -763,6 +775,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.body = None;
         p.after = None;
         p.ride = None;
+        p.game = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.point = None;
@@ -872,6 +885,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let mut asked = answers::Asked::new(people, &a);
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
+    // So is a game of football.
+    let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
     taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
     passage::step(people, a.world, a.clock);
@@ -964,7 +979,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         p.gaze = (watching && looking).then_some(face);
         // Somebody across the water, or somebody on the ground, is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
-        for at in [p.hail, spill].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
+        for at in [p.hail, spill, ball].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -1022,6 +1038,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::ToSled | Doing::Sledding(_) => {
                 let due = p.wanted(minute, stage, task) == Target::Home;
                 sledge::step(p, i, &mut a, due, dt, events)
+            }
+            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
+                let stays = matches!(p.wanted(minute, stage, task), Target::Spot(s) if s.act == Act::Football);
+                kickabout::step(p, &mut a, stays, dt);
+                0.0
             }
             Doing::Confronting | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => enough::step(p, i, &mut a, dt, events),
             Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => lead::step(p, i, &mut a, dt, events),
@@ -1105,6 +1126,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     }
 }
 
+/// How near their place on a pitch somebody has to be to be there, m.
+const ON_THE_GREEN: f32 = 2.5;
+
 /// On their way to wherever their day has them next.
 fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planned: &mut bool, dt: f32) {
     let to = match want {
@@ -1119,6 +1143,16 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
     }
     if unsure || p.seat > 0.1 || company::hold(p, other, dt) {
         // Getting up, or stopped for a word.
+        return;
+    }
+    if let Target::Spot(s) = want
+        && s.act == Act::Football
+        && p.path.len() < 2
+        && p.at().distance(s.at) < ON_THE_GREEN
+    {
+        // Near enough for a game, whatever is parked on the spot itself.
+        p.path.clear();
+        p.doing = Doing::At(s.act);
         return;
     }
     if let Some(&next) = p.path.first() {
@@ -1161,7 +1195,8 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
     }
     p.target = Some(want);
     p.doing = Doing::At(s.act);
-    if p.at().distance(s.at) > 0.4 && rover.pos.xz().distance(p.at()) > 1.8 {
+    let slack = if s.act == Act::Football { ON_THE_GREEN + 0.5 } else { 0.4 };
+    if p.at().distance(s.at) > slack && rover.pos.xz().distance(p.at()) > 1.8 {
         // Shoved or stepped off their spot: go back to it.
         p.path = vec![s.at];
         p.doing = Doing::Walking;

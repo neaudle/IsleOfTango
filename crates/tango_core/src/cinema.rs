@@ -177,11 +177,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Drink => "having something to drink",
                 Act::Serve => "looking after the bar",
                 Act::Tell => "telling a story",
+                Act::Football => "waiting for a game",
             });
             let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
-                Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell => 0.3,
+                Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
                 Act::Mend => 0.7,
@@ -304,6 +305,17 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.9, "leading the rover somewhere".into())
         }
         Doing::Showing(_) => (0.86, "showing the rover something".into()),
+        Doing::Football | Doing::Kicking(_) => {
+            scene = Scene::Pair;
+            // A ball hoofed down the hill is somebody else's shot: stay with the player.
+            with = game.kickabouts.round(p.at()).and_then(|m| m.ball(&game.items)).filter(|b| b.distance(p.pos) < 11.0);
+            (0.9, "playing football".into())
+        }
+        Doing::Cheering(_) => {
+            scene = Scene::Pair;
+            with = if p.wave > 0.0 { Some(game.rover.pos) } else { None };
+            (0.95, "celebrating a goal".into())
+        }
         Doing::Confronting | Doing::Bracing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
@@ -347,7 +359,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         at,
         vel: if scene == Scene::Travel { p.forward() * p.speed } else { Vec3::ZERO },
         facing: p.forward(),
-        size: if scene == Scene::Home { 5.0 } else { h },
+        size: match p.doing {
+            _ if scene == Scene::Home => 5.0,
+            // Room for the others, and to run about in.
+            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => h * 1.9,
+            _ => h,
+        },
         with,
     }
 }
@@ -651,6 +668,20 @@ struct Cut {
     range: f32,
     /// Seconds something has been in the way.
     blocked: f32,
+    /// Seconds one of a pair has been out of the picture.
+    out: f32,
+}
+
+impl View {
+    /// Is `p` in the picture?
+    pub fn frames(&self, p: Vec3) -> bool {
+        let ahead = (self.look - self.eye).normalize_or(Vec3::NEG_Z);
+        let right = ahead.cross(Vec3::Y).normalize_or(Vec3::X);
+        let to = p - self.eye;
+        let deep = to.dot(ahead);
+        let tall = (self.fov * 0.5).tan() * deep;
+        deep > 0.0 && to.dot(right).abs() < tall * ASPECT && to.dot(right.cross(ahead)).abs() < tall
+    }
 }
 
 /// Is there a clear line from `a` to `b` over the ground and past whatever is built on it?
@@ -861,7 +892,7 @@ impl Director {
                 (if s.with.is_some() { Framing::TwoShot } else if near { Framing::Close } else { Framing::Medium }, eye, lens(eye, if near { 0.3 } else { 0.55 }), 11.0)
             }
         };
-        Cut { framing, eye, riding: false, fov, age: 0.0, hold, range: eye.distance(s.at), blocked: 0.0 }
+        Cut { framing, eye, riding: false, fov, age: 0.0, hold, range: eye.distance(s.at), blocked: 0.0, out: 0.0 }
     }
 
     /// Stand a camera somewhere sensible for this story.
@@ -962,7 +993,7 @@ impl Director {
             let (framing, dir, dist, lift, fov, hold, riding) = tries[0];
             (framing, stand(dir, dist, lift, 8.0), fov, hold, riding)
         });
-        Cut { framing, eye: if riding { eye - s.at } else { eye }, riding, fov, age: 0.0, hold, range: eye.distance(s.at), blocked: 0.0 }
+        Cut { framing, eye: if riding { eye - s.at } else { eye }, riding, fov, age: 0.0, hold, range: eye.distance(s.at), blocked: 0.0, out: 0.0 }
     }
 
     /// One frame of real time: who is on, and where the camera is.
@@ -1012,7 +1043,11 @@ impl Director {
                 let lost = !c.riding && (d > c.range * 2.2 + 4.0 || d < s.size * 0.45);
                 let changed = s.scene != self.scene && c.age > 1.2;
                 let stale = c.age > c.hold && s.scene != Scene::Pair;
-                jumped || changed || ((passed || lost || stale) && c.age > 2.5) || (c.blocked > 0.4 && c.age > 0.8)
+                // A tripod set for two is no use once they have run off to either side of it.
+                let view = View { eye, look: self.aim, fov: c.fov };
+                let split = s.scene == Scene::Pair && !(view.frames(s.at) && s.with.is_none_or(|w| view.frames(w)));
+                c.out = if split { c.out + dt } else { 0.0 };
+                jumped || changed || ((passed || lost || stale || c.out > 0.6) && c.age > 2.5) || (c.blocked > 0.4 && c.age > 0.8)
             }
         };
         if recut {

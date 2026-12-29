@@ -15,6 +15,8 @@ use crate::world::World;
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
+mod round;
+
 /// Rail around the rover's lid rack: height and thickness, m.
 pub const RAIL_H: f32 = 0.06;
 pub const RAIL_T: f32 = 0.016;
@@ -73,6 +75,11 @@ impl ItemKind {
     /// Half size (x across, y up, z along) and mass in kg.
     pub fn build(self) -> (Vec3, f32) {
         (self.facts().half, self.facts().kg)
+    }
+
+    /// How big a ball it is, if it is one: everything else is a box.
+    pub fn round(self) -> Option<f32> {
+        (self == ItemKind::Ball).then_some(self.facts().half.y)
     }
 
     /// The kind a save wrote down, if the island still has such things.
@@ -184,6 +191,10 @@ impl Item {
     pub fn wake(&mut self) {
         self.asleep = false;
         self.quiet = 0.0;
+    }
+    /// How wide it is, measured along a unit vector in its own frame.
+    pub fn width(&self, across: Vec3) -> f32 {
+        2.0 * self.kind.round().unwrap_or((across.abs() * self.half).element_sum())
     }
     /// Moment of inertia about each of its own axes.
     pub fn inertia(&self) -> Vec3 {
@@ -541,6 +552,10 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         if items[i].asleep {
             continue;
         }
+        if let Some(radius) = items[i].kind.round() {
+            round::forces(&mut items[i], radius, world, rovers, dt);
+            continue;
+        }
         for body in &mut bodies { body.3 = Bearing::default(); }
         let mut wall = Vec3::ZERO;
         let it = items[i].clone();
@@ -673,6 +688,15 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
                 continue;
             }
+            // Round against square, once for the pair of them.
+            let (round_a, round_b) = (items[a].kind.round(), items[b].kind.round());
+            if round_a.is_some() || round_b.is_some() {
+                if let Some(radius) = round_a.filter(|_| round_b.is_none() || a < b) {
+                    let [ball, other] = items.get_disjoint_mut([a, b]).expect("two different things");
+                    round::against(ball, radius, other, dt);
+                }
+                continue;
+            }
             let mut extent = items[b].half;
             if items[b].kind == ItemKind::Sled {
                 extent.y += BOARD_H;
@@ -760,7 +784,8 @@ pub fn integrate(items: &mut [Item], dt: f32) {
         let inertia = m * glam::Mat3::from_diagonal(it.inertia()) * m.transpose();
         it.ang += inertia.inverse() * (it.torque - it.ang.cross(inertia * it.ang)) * dt;
         it.ang *= 1.0 - 0.6 * dt;
-        it.ang = it.ang.clamp_length_max(40.0);
+        // A ball hit hard goes round a good deal faster than a box should.
+        it.ang = it.ang.clamp_length_max(if it.kind.round().is_some() { 120.0 } else { 40.0 });
         it.pos += it.vel * dt;
         let spin = it.ang.length();
         if spin > 1e-6 {

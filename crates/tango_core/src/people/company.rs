@@ -104,7 +104,7 @@ impl Talk {
 }
 
 /// A number from 0 to 1 that these two would get again at this time.
-fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
+pub(super) fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
     let mut n = (i as u32).wrapping_mul(374_761_393) ^ (k as u32).wrapping_mul(668_265_263) ^ ((clock / 600.0) as u32).wrapping_mul(2_246_822_519) ^ salt.wrapping_mul(3_266_489_917);
     n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
     ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0

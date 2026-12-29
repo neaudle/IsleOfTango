@@ -43,6 +43,12 @@ before editing generated registrations.
   the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
   somebody has heard, or one of the `YARNS`, whose place goes on the player's
   map. Check with `cargo test -p tango_core --test slack_tide`.
+- `people/kickabout.rs` is football on the greens. `island::pitches` marks
+  them out and `island/stock/balls.rs` puts a ball on each. Put
+  `football(world, east, place)` in a schedule and whoever turns up picks sides.
+  Two are enough for a game. `cargo/round.rs` moves the ball. Any
+  `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
+  Check with `cargo test -p tango_core --test football`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.

@@ -368,6 +368,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
         Doing::At(_) if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
+        Doing::At(Act::Football) if game.kickabouts.round(p.at()).is_some_and(|m| m.lost()) => "Here for a game of football, and no football.".into(),
         Doing::At(act) => p.work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
         Doing::Fetching | Doing::Lifting(_) => p.after(&game.errands).map_or("Gone to fetch something.".to_string(), |item| format!("Gone to fetch {}.", thing(game, item))),
         Doing::Carrying => carried.map_or("Carrying something.".to_string(), |c| format!("Carrying {c}.")),
@@ -397,6 +398,8 @@ fn doing(game: &Game, i: usize) -> String {
         },
         Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
+        Doing::Football | Doing::Kicking(_) => "Playing football.".into(),
+        Doing::Cheering(_) => "It went in!".into(),
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
         Doing::Bracing(_) => "Feet set. Not again.".into(),
         Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
@@ -591,6 +594,23 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
                     card.about.push(if game.jetty_powered() { "The charger is live.".into() } else { "The charger is dark without it.".into() });
+                }
+                ItemKind::Ball => {
+                    if let Some(m) = game.kickabouts.with(&game.items, i) {
+                        let side = |s: usize| m.captain(s).map_or("one side".to_string(), |p| format!("{}'s side", who(game, p)));
+                        if m.score != [0, 0] {
+                            card.now.push(format!("Today: {} {}, {} {}.", cap(&side(0)), m.score[0], side(1), m.score[1]));
+                        }
+                        match m.rover_goals {
+                            0 => {}
+                            1 => card.now.push("One of those went in off you.".into()),
+                            n => card.now.push(format!("{n} of those went in off you.")),
+                        }
+                        card.about.push(if m.pitch.centre.x > 4500.0 { "It lives between the goalposts by the wool shed in Ramsfold.".into() } else { "It lives between the goalposts on the green, just off the jetty road.".into() });
+                        if m.lost() {
+                            card.about.push("There is no game without it.".into());
+                        }
+                    }
                 }
                 ItemKind::Tote => card.about.push("It lives at the end of the jetty with Ibuki's gear.".into()),
                 ItemKind::Boards => {

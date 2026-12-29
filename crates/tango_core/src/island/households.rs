@@ -202,6 +202,12 @@ fn knot(x: f32, z: f32, place: usize, line: &'static str) -> Job {
     (Spot { at: Vec2::new(x, z) + out * 0.85, face: heading_to(-out), act: Act::Stand }, line)
 }
 
+/// Out on a green for a game of football, `place` being 0 to 5.
+fn football(world: &World, east: bool, place: usize) -> Job {
+    // An island with nowhere to play still has a board to stand at.
+    super::kick_off(world, east, place).map_or_else(|| board(east, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
+}
+
 /// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
 fn fire(world: &World, east: bool, place: usize) -> Job {

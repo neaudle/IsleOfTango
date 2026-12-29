@@ -22,6 +22,17 @@ pub(in crate::island) fn haunts(world: &World) -> Vec<Spot> {
     ]
 }
 
+/// The depot yard, and an hour or two of football with the east street in
+/// the middle of the afternoon.
+fn day(world: &World) -> Vec<(f32, Plan)> {
+    let mut day = vec![(hm(11.0, 35.0), round(haunts(world), 45.0))];
+    if let Some(spot) = super::super::kick_off(world, false, 5) {
+        day.extend([(hm(15.0, 0.0), round(vec![spot], 130.0)), (hm(17.0, 0.0), round(haunts(world), 45.0))]);
+    }
+    day.push((hm(19.0, 0.0), Plan::Home));
+    day
+}
+
 pub(super) fn resident(world: &World) -> Resident {
     Resident::new(
         "Yrsa",
@@ -30,7 +41,7 @@ pub(super) fn resident(world: &World) -> Resident {
             .with_face(Features { iris: 0x4fc07a, marking: Marking::Spots, mark: 0x9a7650, hair: Hair::Shag, rest: 0.6, wry: 0.0, fang: true })
             .wearing(Cut::Baggy, 0xf4d35e),
         door(world, Vec2::new(2575.0, 2392.0), Look::House),
-        vec![(hm(11.0, 35.0), round(haunts(world), 45.0)), (hm(19.0, 0.0), Plan::Home)],
+        day(world),
     )
     .young()
 }
@@ -39,6 +50,7 @@ pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
         Act::Stand if at.distance(SKIFF) < 9.0 => "watching Tove at her skiff",
         Act::Stand => "watching the depot yard",
+        Act::Football => "out on the green for a game",
         Act::Tinker => "down in the grass, looking at something small",
         _ => return None,
     })

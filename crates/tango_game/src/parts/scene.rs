@@ -276,6 +276,18 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::TrialPost | Look::TrialSlate => {}
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
+        Look::GoalPost => {
+            // Driftwood off the beach, a band of whatever paint was going so
+            // you know which end it is, and a net float jammed on the top.
+            let wood = paint(materials, 0xb3a88f, 0.95);
+            let lean = Quat::from_rotation_z(if ob.centre.x.fract() > 0.5 { 0.03 } else { -0.025 });
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x, h.y * 2.0 + 0.3)), wood, Transform::from_xyz(0.0, -0.15, 0.0).with_rotation(lean));
+            let band = paint(materials, if ob.tint == 0 { 0xd8452e } else { 0x2f6fb5 }, 0.7);
+            for y in [0.22, 0.42] {
+                part(commands, meshes, root, Mesh::from(Cylinder::new(h.x + 0.006, 0.11)), band.clone(), Transform::from_translation(lean * Vec3::Y * (h.y - y)).with_rotation(lean));
+            }
+            part(commands, meshes, root, Mesh::from(Sphere::new(0.085)), paint(materials, 0xf07a24, 0.55), Transform::from_translation(lean * Vec3::Y * (h.y + 0.04)));
+        }
         Look::Fence => {
             // Posts every couple of metres and two grey rails between them.
             let wood = paint(materials, 0x8f8676, 0.95);

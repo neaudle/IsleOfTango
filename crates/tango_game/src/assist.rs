@@ -284,7 +284,7 @@ impl Assist {
                     let name = match ob.look {
                         Look::Rock => "ROCK",
                         Look::Spruce | Look::Alder => "TREE",
-                        Look::Post | Look::Signpost | Look::TrialPost => "POST",
+                        Look::Post | Look::Signpost | Look::TrialPost | Look::GoalPost => "POST",
                         Look::Fence => "FENCE",
                         _ => "HOLD",
                     };

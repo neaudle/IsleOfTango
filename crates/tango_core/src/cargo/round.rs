@@ -1,0 +1,155 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Things that are round. A box rests on its corners; a ball touches the
+//! world at one place, wherever that is, and goes on from there. Spin comes
+//! from the rubbing at that place and is lost to the grass, so a ball runs
+//! a long way on tar, not far on turf, and downhill on either if it is
+//! steep enough. It bounces off whatever it meets, a rover included.
+
+use super::{BOARD_H, Item, Solid, deck_boards, rover_solids};
+use crate::rover::{GRAVITY, Rover, TYRE_HALF};
+use crate::world::{Surface, World};
+use glam::Vec3;
+
+/// How stiff a blown-up bladder is, per kg of it. The softer it is the
+/// longer it stays on a boot.
+const STIFF: f32 = 12_000.0;
+/// What a bounce loses, on something hard and in the grass.
+const LIVELY: f32 = 32.0;
+const DULL: f32 = 62.0;
+/// Turf gives under a ball and holds it back more than it does a wheel.
+const DRAG: f32 = 1.75;
+
+/// One place a ball is touching something: where, the way out of that
+/// something, and how far in it is.
+type Touch = (Vec3, Vec3, f32);
+
+impl Solid {
+    /// Where a ball meets this box, if it does.
+    fn meets(&self, centre: Vec3, radius: f32) -> Option<Touch> {
+        if self.half.min_element() <= 0.0 {
+            return None;
+        }
+        let q = self.rot.inverse() * (centre - self.centre);
+        let near = q.clamp(-self.half, self.half);
+        let off = q - near;
+        let far = off.length();
+        if far > 1e-5 {
+            return (far < radius).then(|| (self.centre + self.rot * near, self.rot * (off / far), radius - far));
+        }
+        // Its middle is inside: out by the nearest face.
+        self.hit(centre, 0.0, centre).map(|(n, depth)| (centre + n * depth, n, depth + radius))
+    }
+}
+
+/// Where a ball meets a wheel, which is round one way and flat the other.
+fn tread(hub: Vec3, axle: Vec3, wheel: f32, centre: Vec3, radius: f32) -> Option<Touch> {
+    let d = centre - hub;
+    let side = d.dot(axle);
+    let out = d - axle * side;
+    let near = hub + axle * side.clamp(-TYRE_HALF, TYRE_HALF) + out.clamp_length_max(wheel);
+    let off = centre - near;
+    let far = off.length();
+    let n = if far > 1e-5 { off / far } else { out.normalize_or(Vec3::Y) };
+    (far < radius).then_some((near, n, radius - far))
+}
+
+/// Push a ball out of what it is touching and rub it along the surface.
+/// `rel` is how fast its skin is moving past, `mass` what has to be moved.
+/// Rubbing never does more in a step than stop the slip.
+fn bounce(mass: f32, stiff: f32, damp: f32, mu: f32, (_, n, depth): Touch, rel: Vec3, dt: f32) -> Vec3 {
+    let vn = rel.dot(n);
+    let load = (mass * (stiff * depth - damp * vn)).max(0.0);
+    let slip = rel - n * vn;
+    n * load - slip * (mu * load / slip.length().max(1e-4)).min(0.35 * mass / dt)
+}
+
+/// Everything that pushes on a ball but the other loose things. What it
+/// does to a rover is handed to that rover.
+pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&mut Rover], dt: f32) {
+    let (m, c) = (it.mass, it.pos);
+    it.force += Vec3::NEG_Y * m * GRAVITY;
+    let ground = world.ground(c.x, c.z);
+    let n = world.normal(c.x, c.z);
+    // Down a slope the ground is nearer than straight down.
+    let depth = radius - (c.y - ground.height) * n.y;
+    if depth > 0.0 {
+        let soft = !matches!(ground.surface, Surface::Asphalt | Surface::Rock | Surface::Deck);
+        let touch = (c - n * (radius - depth), n, depth);
+        let f = bounce(m, STIFF, if soft { DULL } else { LIVELY }, ground.surface.grip(), touch, it.point_vel(touch.0), dt);
+        it.shove_quietly(touch.0, f);
+        // Rolling is held back by the grass, and stopped by it.
+        let spin = it.ang.length();
+        if spin > 1e-4 {
+            let hold = DRAG * ground.surface.rolling() * f.dot(n) * radius;
+            it.torque -= it.ang * (hold / spin).min(0.9 * it.inertia().x / dt);
+        }
+    }
+    if let Some(level) = ground.water {
+        let under = ((level - c.y + radius) / (radius * 2.0)).clamp(0.0, 1.0);
+        let volume = 4.19 * radius.powi(3);
+        it.force += Vec3::Y * (1000.0 * GRAVITY * volume * under).min(4.0 * m * GRAVITY) - it.vel * (m * 3.0 * under);
+    }
+    for ob in world.obstacles_near(c.x, c.z) {
+        let (gap, n) = crate::touch::outside(ob, c);
+        if gap < radius {
+            let touch = (c - n * gap.max(0.0), n, (radius - gap).min(2.0 * radius));
+            it.shove_quietly(touch.0, bounce(m, STIFF, LIVELY, 0.5, touch, it.point_vel(touch.0), dt));
+        }
+    }
+    for rover in rovers {
+        if c.distance(rover.pos) > rover.spec.body_half.length() + 0.35 + radius {
+            continue;
+        }
+        let solids = rover_solids(rover).into_iter().filter_map(|s| s.meets(c, radius));
+        let wheels = (0..4).filter_map(|i| {
+            let (fit, wheel) = (&rover.spec.wheels[i], &rover.wheels[i]);
+            let hub = rover.pos + rover.rot * (fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression));
+            let axle = rover.rot * (glam::Quat::from_rotation_y(-wheel.steer) * Vec3::X);
+            tread(hub, axle, rover.spec.wheel_radius, c, radius)
+        });
+        for touch in solids.chain(wheels).collect::<Vec<_>>() {
+            let rel = it.point_vel(touch.0) - rover.point_vel(touch.0);
+            let f = bounce(m, STIFF, LIVELY, 0.6, touch, rel, dt);
+            it.shove_quietly(touch.0, f);
+            rover.shove(touch.0, -f);
+        }
+    }
+}
+
+/// A ball against another loose thing: a crate, a sled and its boards, or
+/// another ball.
+pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
+    let reach = other.half + Vec3::Y * if deck_boards(other).is_some() { BOARD_H } else { 0.0 };
+    if ball.pos.distance(other.pos) > radius + reach.length() {
+        return;
+    }
+    let body = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
+    let boards = deck_boards(other).into_iter().flatten();
+    let m = ball.mass.min(other.mass);
+    for touch in boards.chain([body]).filter_map(|s| s.meets(ball.pos, radius)).collect::<Vec<_>>() {
+        let rel = ball.point_vel(touch.0) - other.point_vel(touch.0);
+        let f = bounce(m, STIFF, LIVELY, 0.5, touch, rel, dt);
+        ball.shove(touch.0, f);
+        other.shove(touch.0, -f);
+    }
+}
+
+impl Item {
+    /// Push on it without that counting as being disturbed: ground under a
+    /// ball at rest is no reason to stay awake.
+    fn shove_quietly(&mut self, p: Vec3, force: Vec3) {
+        self.force += force;
+        self.torque += (p - self.pos).cross(force);
+    }
+
+    /// A boot, or the end of a nose, sends it off: its new speed, rolling
+    /// the way it goes.
+    pub fn kick(&mut self, vel: Vec3) {
+        self.vel = vel;
+        self.ang = Vec3::Y.cross(vel) / self.half.y;
+        self.wake();
+    }
+}

@@ -1,0 +1,489 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Football on the green. Whoever's day has them at a pitch (`Act::Football`)
+//! falls into two sides and plays with the ball that is really there. A kick
+//! gives it a speed; where it goes after that is up to the grass, the slope,
+//! the posts, somebody's shins and any rover in the way (`cargo/round.rs`).
+//!
+//! Nobody here has a word with the rover about it. A goal is a goal whoever
+//! touched it last. If the ball goes off on somebody's rack the game stops
+//! until it comes back, and it is worth having back.
+//!
+//! [`Kickabouts::step`] watches each ball and tells everybody playing what to
+//! make for. [`step`] is one of them doing it.
+
+use super::*;
+use crate::cargo::ItemKind;
+use crate::game::events::FootballEvent::{Returned, Scored, Taken};
+
+/// Somewhere marked out for it.
+#[derive(Clone, Copy, Debug)]
+pub struct Pitch {
+    /// The ball that lives there, by the name saves know it by.
+    pub ball: &'static str,
+    pub centre: Vec2,
+    /// Unit vector from the first side's goal to the other's.
+    pub along: Vec2,
+}
+
+/// Half the length and half the width that is played on, m.
+pub const HALF: Vec2 = Vec2::new(9.0, 5.6);
+/// From the middle of a goal to either post, m.
+pub const POST: f32 = 1.4;
+/// How tall the posts are. Over them is over, m.
+pub const TALL: f32 = 1.3;
+
+/// Further from the middle than this, nobody goes after it, m.
+const FAR: f32 = 30.0;
+/// Near enough to have a go at goal, m.
+const SHOOT: f32 = 7.5;
+/// Seconds from the start of a swing to the boot being on it, and to being
+/// back on both feet.
+pub const STRIKE: f32 = 0.16;
+pub const SWING: f32 = 0.44;
+/// Seconds of making a fuss about a goal.
+const FUSS: f32 = 2.8;
+/// Without a touch for this long they hack at it from anywhere, s.
+const SCRAMBLE: f32 = 2.5;
+/// Seconds it has to be gone before anybody is glad to see it again.
+const MISSED: f32 = 6.0;
+/// Nobody brought it back: somebody comes across it and does, island seconds.
+const FOUND: f64 = 20.0 * 3600.0;
+/// And if it only went down the hill.
+const STRAY: f64 = 3600.0;
+
+impl Pitch {
+    /// Along the pitch and across it, from the middle.
+    pub fn local(&self, at: Vec2) -> Vec2 {
+        let d = at - self.centre;
+        Vec2::new(d.dot(self.along), d.dot(self.along.perp()))
+    }
+
+    pub fn at(&self, local: Vec2) -> Vec2 {
+        self.centre + self.along * local.x + self.along.perp() * local.y
+    }
+
+    /// The middle of the goal a side is trying to get it into.
+    fn goal(&self, side: usize) -> Vec2 {
+        self.at(Vec2::X * HALF.x * way(side))
+    }
+}
+
+/// Which way a side is playing.
+fn way(side: usize) -> f32 {
+    if side == 0 { 1.0 } else { -1.0 }
+}
+
+/// Who had the last touch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Touch {
+    Boot(usize),
+    Rover,
+}
+
+/// What one of them is up to this moment.
+#[derive(Clone, Copy, Debug)]
+pub struct Go {
+    pub side: usize,
+    ball: usize,
+    /// Where to be, and how fast to get there.
+    to: Vec2,
+    hurry: f32,
+    /// What the ball will be given, if they are in reach of it.
+    kick: Option<Vec3>,
+    /// The swing under way.
+    swing: Vec3,
+    /// It connected.
+    struck: bool,
+    /// Seconds before they can have another go.
+    rest: f32,
+}
+
+/// The game at one pitch.
+#[derive(Clone, Debug)]
+pub struct Match {
+    pub pitch: Pitch,
+    ball: Option<usize>,
+    /// Goals today, and which day that is.
+    pub score: [u32; 2],
+    day: u32,
+    /// How many of today's went in off the rover.
+    pub rover_goals: u32,
+    /// Who is on which side.
+    sides: Vec<(usize, usize)>,
+    pub last: Option<Touch>,
+    /// Where the ball was and how it was going a step ago.
+    was: (Vec3, Vec3),
+    /// Seconds since anybody had a touch.
+    quiet: f32,
+    /// Seconds of fuss left over the last goal, and whether it still has to
+    /// come back to the middle.
+    fuss: f32,
+    restart: bool,
+    /// Seconds it has been out of reach, and when that began.
+    missing: f32,
+    since: Option<f64>,
+    /// The rover had it.
+    robbed: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Kickabouts {
+    pub all: Vec<Match>,
+}
+
+/// What a save keeps of it. Where the ball lies is the ball's own business.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MatchSave {
+    #[serde(default)]
+    score: [u32; 2],
+    #[serde(default)]
+    day: u32,
+    #[serde(default)]
+    rover_goals: u32,
+    #[serde(default)]
+    since: Option<f64>,
+    #[serde(default)]
+    robbed: bool,
+}
+
+impl Kickabouts {
+    pub fn new(world: &World) -> Kickabouts {
+        let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false };
+        Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect() }
+    }
+
+    pub fn save(&self) -> std::collections::BTreeMap<String, MatchSave> {
+        let kept = |m: &Match| MatchSave { score: m.score, day: m.day, rover_goals: m.rover_goals, since: m.since, robbed: m.robbed };
+        self.all.iter().map(|m| (m.pitch.ball.to_string(), kept(m))).collect()
+    }
+
+    pub fn restore(&mut self, saved: &std::collections::BTreeMap<String, MatchSave>) {
+        for m in &mut self.all {
+            let Some(s) = saved.get(m.pitch.ball) else { continue };
+            (m.score, m.day, m.rover_goals, m.robbed) = (s.score, s.day, s.rover_goals, s.robbed);
+            m.since = s.since.filter(|t| t.is_finite());
+            m.missing = if m.since.is_some() { MISSED } else { 0.0 };
+        }
+    }
+
+    /// The game a ball belongs to.
+    pub fn with(&self, items: &[Item], ball: usize) -> Option<&Match> {
+        let tag = items.get(ball)?.tag;
+        self.all.iter().find(|m| m.pitch.ball == tag)
+    }
+
+    /// The pitch somebody is at.
+    pub fn round(&self, at: Vec2) -> Option<&Match> {
+        self.all.iter().find(|m| m.pitch.centre.distance(at) < FAR)
+    }
+
+    /// Follow every ball for a step and give everybody playing something to
+    /// do. `aboard` is whether the rover has hold of a thing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+        for (k, m) in self.all.iter_mut().enumerate() {
+            if m.ball.is_none_or(|b| items.get(b).is_none_or(|it| it.tag != m.pitch.ball)) {
+                m.ball = items.iter().position(|it| it.tag == m.pitch.ball && it.kind == ItemKind::Ball);
+            }
+            let Some(b) = m.ball else { continue };
+            let had = aboard(items, b);
+            m.follow(k, b, world, people, items, rover, had, clock, dt, events);
+        }
+    }
+}
+
+impl Match {
+    /// Whether the ball is out of everybody's reach.
+    pub fn lost(&self) -> bool {
+        self.missing >= MISSED
+    }
+
+    /// Where the ball is.
+    pub fn ball(&self, items: &[Item]) -> Option<Vec3> {
+        self.ball.and_then(|b| items.get(b)).map(|it| it.pos)
+    }
+
+    /// The first of a side to have turned up.
+    pub fn captain(&self, side: usize) -> Option<usize> {
+        self.sides.iter().find(|(_, s)| *s == side).map(|(i, _)| *i)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn follow(&mut self, k: usize, b: usize, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
+        let ball = &items[b];
+        let (at, vel) = (ball.pos, ball.vel);
+        let (was, went) = std::mem::replace(&mut self.was, (at, vel));
+        let here = at.xz();
+        let local = self.pitch.local(here);
+        let today = (clock / 86_400.0) as u32;
+        if self.day != today {
+            (self.day, self.score, self.rover_goals) = (today, [0; 2], 0);
+        }
+
+        // Whose touch was that?
+        self.quiet += dt;
+        if at.distance(rover.pos) < 0.85 && (had || vel.distance(went) > 0.5 || rover.vel.length() > 0.3 && vel.distance(rover.vel) < 1.5) {
+            self.last = Some(Touch::Rover);
+            self.quiet = 0.0;
+        }
+        for (i, p) in people.iter_mut().enumerate() {
+            if let Some(go) = p.game.as_mut().filter(|go| go.ball == b && go.struck) {
+                go.struck = false;
+                self.last = Some(Touch::Boot(i));
+                self.quiet = 0.0;
+            }
+        }
+
+        // Out of reach, or back in it.
+        let reach = !had && !ball.carried && here.distance(self.pitch.centre) < FAR && world.dry(here.x, here.y);
+        let was_lost = self.lost();
+        self.robbed |= had;
+        if reach {
+            if was_lost && self.robbed && at.distance(rover.pos) < 6.0 {
+                events.push(Event::Football(Returned(k)));
+                for p in people.iter_mut().filter(|p| playing_at(p, &self.pitch)) {
+                    p.wave = 2.4;
+                }
+            }
+            (self.missing, self.since, self.robbed) = (0.0, None, false);
+        } else {
+            self.missing += dt;
+            self.since.get_or_insert(clock);
+            if !was_lost && self.lost() {
+                self.restart = true;
+                if self.robbed && people.iter().any(|p| p.game.is_some_and(|go| go.ball == b)) {
+                    events.push(Event::Football(Taken(k)));
+                }
+            }
+            // Nobody has seen it since yesterday. It turns up, as they do.
+            if self.since.is_some_and(|t| clock - t > if self.robbed { FOUND } else { STRAY }) && !had && !ball.carried && at.distance(rover.pos) > 40.0 {
+                items[b].send_home();
+                self.since = None;
+                return;
+            }
+        }
+
+        // Everybody who is here for it, on the smaller side if they are new.
+        let team: Vec<usize> = (0..people.len()).filter(|&i| playing_at(&people[i], &self.pitch)).collect();
+        for p in people.iter_mut().filter(|p| p.game.is_some_and(|go| go.ball == b) && !on_it(p) && p.body.is_none()) {
+            p.game = None;
+        }
+        self.sides.retain(|(i, _)| team.contains(i) || people[*i].body.is_some());
+        for &i in &team {
+            if self.sides.iter().all(|(j, _)| *j != i) {
+                let first = self.sides.iter().filter(|(_, s)| *s == 0).count();
+                self.sides.push((i, (first * 2 > self.sides.len()) as usize));
+            }
+        }
+        if team.len() < 2 || self.lost() {
+            for &i in &team {
+                people[i].game = None;
+            }
+            return;
+        }
+
+        // In off a post, a shin or a rover, it is in.
+        let end = local.x.abs() > HALF.x && self.pitch.local(was.xz()).x.abs() <= HALF.x;
+        let under = local.y.abs() < POST && at.y - world.height(here.x, here.y) < TALL;
+        if end && under && !self.restart && !had {
+            let side = if local.x > 0.0 { 0 } else { 1 };
+            self.score[side] += 1;
+            self.fuss = FUSS;
+            self.restart = true;
+            let ours = self.last == Some(Touch::Rover);
+            self.rover_goals += ours as u32;
+            events.push(Event::Football(Scored(k, ours, self.rover_goals)));
+            for &i in &team {
+                let mine = self.sides.iter().any(|(j, s)| *j == i && *s == side);
+                let p = &mut people[i];
+                if ours {
+                    p.wave = 2.0;
+                }
+                if mine || ours {
+                    p.doing = Doing::Cheering(0.0);
+                } else {
+                    p.shrug = 1.9;
+                }
+            }
+        }
+        self.fuss = (self.fuss - dt).max(0.0);
+        if self.restart && self.fuss == 0.0 && local.length() < 2.2 && vel.length() < 1.6 {
+            self.restart = false;
+        }
+
+        // Who gets to it first, on either side, given how it is rolling.
+        let out = local.x.abs() > HALF.x || local.y.abs() > HALF.y + 0.8;
+        let meet = |p: &Resident| {
+            let quick = 0.66 * p.build.height * running(p);
+            let t = (p.at().distance(here) / quick).min(1.4);
+            here + vel.xz() * t * 0.75
+        };
+        let mut nearest: [Option<(f32, usize)>; 2] = [None; 2];
+        for &(i, side) in &self.sides {
+            if !team.contains(&i) {
+                continue;
+            }
+            let far = meet(&people[i]).distance(people[i].at());
+            if nearest[side].is_none_or(|(d, _)| far < d) {
+                nearest[side] = Some((far, i));
+            }
+        }
+        // Fetching it back is a job for one.
+        if self.restart || out {
+            let other = nearest[0].map_or(f32::MAX, |n| n.0) > nearest[1].map_or(f32::MAX, |n| n.0);
+            nearest[!other as usize] = None;
+        }
+        let spots: Vec<(usize, usize, Vec2)> = self.sides.iter().map(|&(i, s)| (i, s, people[i].at())).collect();
+        let mut idle = [0usize; 2];
+        for &(i, side) in &self.sides {
+            if !team.contains(&i) {
+                continue;
+            }
+            let chasing = nearest[side].is_some_and(|(_, j)| i == j);
+            let to_goal = way(side);
+            let slot = idle[side];
+            idle[side] += !chasing as usize;
+            let p = &mut people[i];
+            let mut go = p.game.unwrap_or(Go { side, ball: b, to: here, hurry: 1.0, kick: None, swing: Vec3::ZERO, struck: false, rest: 0.0 });
+            go.side = side;
+            if chasing && self.fuss == 0.0 {
+                let roll = |salt| company::chance(i, side, clock, salt + (clock / 45.0) as u32);
+                let gap = self.pitch.goal(side) - here;
+                let strong = 0.55 + 0.45 * p.build.height;
+                let (aim, pace, lift) = if self.restart || out {
+                    let back = self.pitch.centre - here;
+                    (back, (0.7 + 0.45 * back.length()).clamp(1.4, 7.5), 0.3)
+                } else if gap.length() < SHOOT {
+                    let wide = self.pitch.along.perp() * (roll(1) - 0.5) * 2.7 * POST;
+                    (gap + wide, 6.2 * strong, 0.4 + 2.0 * roll(2))
+                } else {
+                    // To somebody further up with nobody by them, or on ahead for themselves.
+                    let mate = spots.iter().find(|(j, s, q)| {
+                        let ahead = (*q - here).dot(self.pitch.along) * to_goal;
+                        *j != i && *s == side && ahead > 1.5 && spots.iter().all(|(_, o, r)| *o == side || r.distance(*q) > 1.6)
+                    });
+                    match mate.filter(|_| roll(3) < 0.6) {
+                        Some((_, _, q)) => (*q + self.pitch.along * to_goal - here, (1.6 + 0.5 * q.distance(here)).min(6.0), 0.3),
+                        None => (gap + self.pitch.along.perp() * (roll(4) - 0.5) * 7.0, 3.1 * strong, 0.2),
+                    }
+                };
+                let aim = aim.normalize_or(self.pitch.along * to_goal);
+                go.kick = Some(Vec3::new(aim.x * pace, lift, aim.y * pace));
+                let ball = meet(p);
+                let behind = p.at() - ball;
+                go.hurry = running(p);
+                go.to = if behind.dot(aim) < 0.0 || self.quiet > SCRAMBLE {
+                    ball - aim * 0.25
+                } else {
+                    // The wrong side of it: round, by the nearer way.
+                    let side = if behind.dot(aim.perp()) < 0.0 { -1.0 } else { 1.0 };
+                    ball + aim.perp() * side * 0.75 - aim * 0.45
+                };
+            } else {
+                go.kick = None;
+                go.hurry = 1.5;
+                // Back to their own half for the restart, back to the goal if
+                // it is coming that way, and otherwise up for a pass.
+                let lane = if (slot + side).is_multiple_of(2) { 1.0 } else { -1.0 };
+                let spot = if self.restart || out {
+                    Vec2::new(-to_goal * (2.6 + 2.0 * slot as f32), lane * 1.6)
+                } else if slot == 0 && local.x * to_goal < 0.5 {
+                    Vec2::new(-to_goal * (HALF.x - 0.9), (local.y * 0.3).clamp(-POST, POST))
+                } else {
+                    Vec2::new(local.x + to_goal * 4.0, lane * 3.2)
+                };
+                go.to = self.pitch.at(spot.clamp(-HALF, HALF));
+            }
+            p.game = Some(go);
+            if p.doing == Doing::At(Act::Football) {
+                p.doing = Doing::Football;
+                p.target = None;
+                p.path.clear();
+            }
+            p.gaze = Some(at);
+        }
+        // Shoulder to shoulder is as near as they get.
+        for (n, &i) in team.iter().enumerate() {
+            for &j in &team[n + 1..] {
+                let off = people[i].at() - people[j].at();
+                let near = people[i].radius() + people[j].radius() - off.length();
+                if near > 0.0 {
+                    let by = off.normalize_or(Vec2::X) * (near * 0.5).min(1.5 * dt);
+                    people[i].shift(world, by);
+                    people[j].shift(world, -by);
+                }
+            }
+        }
+    }
+}
+
+/// How hard they run for it. Long legs need less.
+fn running(p: &Resident) -> f32 {
+    if p.young { 2.7 } else { 1.9 }
+}
+
+/// In the middle of a game.
+pub(super) fn on_it(p: &Resident) -> bool {
+    matches!(p.doing, Doing::Football | Doing::Kicking(_) | Doing::Cheering(_))
+}
+
+/// There for a game, whether or not there is one.
+fn playing_at(p: &Resident, pitch: &Pitch) -> bool {
+    (on_it(p) || p.doing == Doing::At(Act::Football) && !p.sheltering) && p.body.is_none() && p.at().distance(pitch.centre) < FAR + 6.0
+}
+
+/// One step of playing. `stays` is whether their day still has them here.
+pub(super) fn step(p: &mut Resident, a: &mut Around, stays: bool, dt: f32) {
+    let Some(mut go) = p.game.filter(|go| stays && go.ball < a.items.len()) else {
+        // Called in, or nothing to play with.
+        p.game = None;
+        p.target = None;
+        p.doing = Doing::Walking;
+        return;
+    };
+    let ball = &mut a.items[go.ball];
+    let off = ball.pos.xz() - p.at();
+    p.gaze = Some(ball.pos);
+    p.hurry = go.hurry;
+    go.rest = (go.rest - dt).max(0.0);
+    let boot = p.radius() + ball.half.x + 0.14 * p.build.height;
+    match p.doing {
+        Doing::Football => {
+            let low = ball.pos.y - p.pos.y < 0.35 * p.build.height;
+            let ready = go.kick.filter(|_| go.rest == 0.0 && low && off.length() < boot);
+            if let Some(kick) = ready.filter(|k| off.normalize_or_zero().dot(k.xz().normalize_or_zero()) > 0.3 || off.length() < boot * 0.8 && a.rover.pos.distance(ball.pos) < 1.2) {
+                go.swing = kick;
+                p.doing = Doing::Kicking(0.0);
+            } else if p.walk(a.world, go.to, if go.kick.is_some() { 0.05 } else { 0.35 }, dt) {
+                p.turn(heading_to(off), dt);
+            }
+        }
+        Doing::Kicking(t) => {
+            // Off the other foot, which is where it was put.
+            p.speed = (p.speed - 7.0 * dt).max(0.0);
+            p.shift(a.world, dir(p.heading) * p.speed * dt);
+            p.turn(heading_to(go.swing.xz()), dt);
+            if t < STRIKE && t + dt >= STRIKE && off.length() < boot + 0.2 && ball.pos.y - p.pos.y < 0.45 * p.build.height && !ball.carried {
+                ball.kick(go.swing);
+                go.struck = true;
+            }
+            p.doing = if t + dt > SWING { Doing::Football } else { Doing::Kicking(t + dt) };
+            go.rest = 0.25;
+        }
+        Doing::Cheering(t) => {
+            p.speed = (p.speed - 5.0 * dt).max(0.0);
+            p.shift(a.world, dir(p.heading) * p.speed * dt);
+            if p.wave > 0.0 {
+                // It was the rover's.
+                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+                p.turn(heading_to(a.rover.pos.xz() - p.at()), dt);
+            }
+            p.doing = if t + dt > FUSS - 0.4 { Doing::Football } else { Doing::Cheering(t + dt) };
+        }
+        _ => {}
+    }
+    p.game = Some(go);
+}

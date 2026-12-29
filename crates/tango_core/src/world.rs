@@ -495,6 +495,8 @@ pub enum Look {
     JobBoard,
     /// The post at the foot of something to try, `tint` being which.
     TrialPost,
+    /// One post of a goal on a village green, `tint` being which end's.
+    GoalPost,
     /// The slate that says who has been over what in the try-out yard.
     TrialSlate,
     /// What a regular load fills, `tint` being which run: a drying rack, a

@@ -34,6 +34,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Baggy, 0xf4f0e0),
             vec![
                 (hm(11.0, 40.0), 40.0, vec![kesi.call(0.0, "asking if Kesi is coming out"), knot(5424.0, 2424.0, 2, "racing whoever will race")]),
+                (hm(13.0, 10.0), 150.0, vec![football(world, true, 3)]),
+                (hm(15.0, 30.0), 40.0, vec![knot(5424.0, 2424.0, 2, "racing whoever will race"), kesi.call(0.0, "asking if Kesi is coming out")]),
                 indoors(hm(18.0, 40.0)),
             ],
         )

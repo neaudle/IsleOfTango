@@ -28,6 +28,7 @@ use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
+use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::trials::Yard;
 use crate::world::{BurnPlan, Bump, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -833,8 +834,35 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let at = TRY_YARD.at(2.8, 0.4);
         stand(Look::TrialSlate, at.x, at.y, Vec3::new(0.8, 0.9, 0.05), facing(-TRY_YARD.way), 0);
     }
+    for pitch in pitches(world) {
+        for (end, side) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+            let at = pitch.at(Vec2::new(end * HALF.x, side * (POST + 0.05)));
+            stand(Look::GoalPost, at.x, at.y, Vec3::new(0.05, TALL * 0.5, 0.05), facing(-pitch.along * end), (end > 0.0) as u8);
+        }
+    }
     out.extend(afloat);
     out
+}
+
+/// Where football is played: on the green below the houses, beside the
+/// jetty road, and over the water by the wool shed.
+pub fn pitches(world: &World) -> Vec<Pitch> {
+    let mut all = Vec::new();
+    if world.place_named(JETTY).is_some() {
+        all.push(Pitch { ball: "saltgrass-ball", centre: Vec2::new(2656.0, 2444.0), along: Vec2::from_angle(PI / 8.0) });
+    }
+    if world.deck.is_some() {
+        all.push(Pitch { ball: "ramsfold-ball", centre: Vec2::new(5452.0, 2417.0), along: Vec2::from_angle(7.0 * PI / 8.0) });
+    }
+    all
+}
+
+/// One of up to six places round the middle of a pitch, to stand until there
+/// are enough for a game (`people::kickabout`).
+fn kick_off(world: &World, east: bool, place: usize) -> Option<Spot> {
+    let pitch = pitches(world).into_iter().find(|p| (p.centre.x > 4500.0) == east)?;
+    let at = pitch.at(Vec2::from_angle((place as f32 + 0.5) * PI / 3.0) * 2.4);
+    Some(Spot { at, face: heading_to(pitch.centre - at), act: Act::Football })
 }
 
 /// Whether a spot is clear of everything already standing, by `room` metres.

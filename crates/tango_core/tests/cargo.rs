@@ -452,7 +452,7 @@ fn a_box_dropped_askew_on_another_lies_still() {
 
 #[test]
 fn the_arm_lifts_each_lost_thing_off_the_ground_onto_the_rack() {
-    for kind in [ItemKind::Float, ItemKind::Lamp, ItemKind::Paddle] {
+    for kind in [ItemKind::Float, ItemKind::Lamp, ItemKind::Paddle, ItemKind::Ball] {
         let mut game = bench(Surface::Sand, 0.0, 0.0);
         run(&mut game, idle(), 1.0);
         let i = beside(&mut game, kind, 0.1, 0.75);

@@ -5,6 +5,7 @@
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
 use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Lifted, Met, Peered, PutOut, Righted, Showed, Sledged, Spilled, Urged};
+use crate::game::events::FootballEvent::{Returned, Scored};
 use crate::game::events::OttersEvent::Came;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
@@ -17,6 +18,7 @@ use glam::Vec3;
 impl Game {
     pub(super) fn step_community(&mut self, minute: f32) {
         let encounters = self.events.len();
+        self.step_kickabouts();
         self.step_residents();
         self.receive_replies(encounters);
         self.step_flock(minute);
@@ -111,6 +113,17 @@ impl Game {
         self.work_walls(STEP);
     }
 
+    fn step_kickabouts(&mut self) {
+        let held = self.arm.held.map(|h| h.item);
+        let r = &self.rover;
+        let aboard = |items: &[crate::cargo::Item], i: usize| {
+            let q = r.rot.inverse() * (items[i].pos - r.pos);
+            let h = r.spec.body_half;
+            held == Some(i) || q.x.abs() < h.x + 0.05 && q.z.abs() < h.z + 0.05 && (0.0..h.y + 0.5).contains(&q.y) && items[i].vel.distance(r.vel) < 1.0
+        };
+        self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+    }
+
     fn receive_replies(&mut self, start: usize) {
         let mut given = false;
         for event in &self.events[start..] {
@@ -155,6 +168,7 @@ impl Game {
                 Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Sledged(_) | Lifted(..) | Showed(..) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
                 | Event::Bot(BotAnswered)
                 | Event::Otters(Came)
+                | Event::Football(Returned(_) | Scored(_, true, _))
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {
                     if let Some(bot) = &mut self.bot {

@@ -39,6 +39,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 // It is a long way up from the far slip on short legs, and
                 // longer coming back.
                 (hm(8.0, 20.0), 40.0, vec![knot(5424.0, 2424.0, 3, "racing Rafi"), kesi.call(1.0, "come over to see Kesi")]),
+                (hm(13.0, 10.0), 150.0, vec![football(world, true, 1)]),
+                (hm(15.0, 30.0), 40.0, vec![kesi.call(1.0, "come over to see Kesi"), knot(5424.0, 2424.0, 3, "racing Rafi")]),
                 indoors(hm(17.0, 0.0)),
             ],
         )
