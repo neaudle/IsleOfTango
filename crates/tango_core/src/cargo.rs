@@ -544,8 +544,8 @@ fn runner(anchor: &mut Vec3, v: Vec3, n: Vec3, side: Vec3, heel: bool, kt: f32, 
     drag + bite
 }
 
-/// A box squeezed between bumper and wall can transmit much more force
-/// than it takes to accelerate the box alone. Resolve that extra reaction
+/// A load squeezed between bumper and wall can transmit much more force
+/// than it takes to accelerate the load alone. Resolve that extra reaction
 /// once per rover at the centre of pressure, through to the fixed wall.
 #[derive(Default)]
 struct Bearing {

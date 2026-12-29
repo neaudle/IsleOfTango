@@ -8,7 +8,7 @@
 //! a long way on tar, not far on turf, and downhill on either if it is
 //! steep enough. It bounces off whatever it meets, a rover included.
 
-use super::{BOARD_H, Item, Solid, deck_boards, rover_solids};
+use super::{BOARD_H, Bearing, Item, Solid, deck_boards, rover_solids};
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{Surface, World};
 use glam::Vec3;
@@ -92,11 +92,14 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
         let volume = 4.19 * radius.powi(3);
         it.force += Vec3::Y * (1000.0 * GRAVITY * volume * under).min(4.0 * m * GRAVITY) - it.vel * (m * 3.0 * under);
     }
+    let mut wall = Vec3::ZERO;
     for ob in world.obstacles_near(c.x, c.z) {
         let (gap, n) = crate::touch::outside(ob, c);
         if gap < radius {
             let touch = (c - n * gap.max(0.0), n, (radius - gap).min(2.0 * radius));
-            it.shove_quietly(touch.0, bounce(m, STIFF, LIVELY, 0.5, touch, it.point_vel(touch.0), dt));
+            let f = bounce(m, STIFF, LIVELY, 0.5, touch, it.point_vel(touch.0), dt);
+            wall += n * f.dot(n);
+            it.shove_quietly(touch.0, f);
         }
     }
     for rover in rovers {
@@ -110,30 +113,51 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             let axle = rover.rot * (glam::Quat::from_rotation_y(-wheel.steer) * Vec3::X);
             tread(hub, axle, rover.spec.wheel_radius, rover.spec.tyre_half(), c, radius)
         });
+        let mut bearing = Bearing::default();
         for touch in solids.chain(wheels).collect::<Vec<_>>() {
             let rel = it.point_vel(touch.0) - rover.point_vel(touch.0);
             let f = bounce(m, STIFF, LIVELY, 0.6, touch, rel, dt);
+            bearing.record(touch.0 - c, -touch.1, f.dot(touch.1));
             it.shove_quietly(touch.0, f);
             rover.shove(touch.0, -f);
         }
+        bearing.brace(rover, c, wall, dt);
     }
 }
 
 /// A ball against another loose thing: a crate, a sled and its boards, or
 /// another ball.
 pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
-    let reach = other.half + Vec3::Y * if deck_boards(other).is_some() { BOARD_H } else { 0.0 };
-    if ball.pos.distance(other.pos) > radius + reach.length() {
-        return;
-    }
-    let body = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
-    let boards = deck_boards(other).into_iter().flatten();
     let m = ball.mass.min(other.mass);
-    for touch in boards.chain([body]).filter_map(|s| s.meets(ball.pos, radius)).collect::<Vec<_>>() {
+    let collide = |ball: &mut Item, other: &mut Item, touch: Touch| {
         let rel = ball.point_vel(touch.0) - other.point_vel(touch.0);
         let f = bounce(m, STIFF, LIVELY, 0.5, touch, rel, dt);
         ball.shove(touch.0, f);
         other.shove(touch.0, -f);
+    };
+    let delta = ball.pos - other.pos;
+    let distance = delta.length();
+    if let Some(r) = other.kind.round() {
+        // A rolling ball has no corners. Neither its orientation nor
+        // which ball came first in the list should steer a collision.
+        let depth = radius + r - distance;
+        if depth > 0.0 {
+            let n = delta.normalize_or(Vec3::X);
+            let p = other.pos + n * (r - depth * 0.5);
+            collide(ball, other, (p, n, depth));
+        }
+        return;
+    }
+    let reach = other.half + Vec3::Y * if deck_boards(other).is_some() { BOARD_H } else { 0.0 };
+    if distance > radius + reach.length() {
+        return;
+    }
+    let body = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
+    let boards = deck_boards(other).into_iter().flatten();
+    for solid in boards.chain([body]) {
+        if let Some(touch) = solid.meets(ball.pos, radius) {
+            collide(ball, other, touch);
+        }
     }
 }
 
