@@ -426,6 +426,9 @@ pub struct Rover {
     /// the drive is dead; below it the drive runs, weak and missing beats,
     /// until the last of the damp is gone.
     pub damp: f32,
+    /// Water actually ran out of the flooded drive this step. A partial
+    /// drain can stop if the tub settles back into the water.
+    pub draining: bool,
     /// The damp drive has dropped out this instant: no torque, no lamps.
     pub coughing: bool,
     /// Where the damp drive is in its stumbling, s.
@@ -503,6 +506,7 @@ impl Rover {
             hauling: None,
             flooded: false,
             damp: 0.0,
+            draining: false,
             coughing: false,
             cough: 0.0,
             push: Vec3::ZERO,
@@ -583,6 +587,7 @@ impl Rover {
         self.energy_error_wh = 0.0;
         self.odometer = s.odometer;
         self.flooded = s.flooded;
+        self.draining = false;
         // A save from before the drive could dry out was simply drowned.
         self.damp = if s.flooded { s.damp.max(Rover::WAKES + 0.01) } else { s.damp.clamp(0.0, Rover::WAKES) };
         self.wheels = [Wheel::default(); 4];
@@ -930,6 +935,7 @@ impl Rover {
             }
         }
         // Water over the lid gets into the drive.
+        self.draining = false;
         if wet > 0.92 {
             self.flooded = true;
             self.damp = 1.0;
@@ -937,6 +943,7 @@ impl Rover {
             // It runs out of the drain holes once the tub stands mostly
             // clear, and the rest dries: slower in rain, quicker with air
             // moving through the vent or the blower turning.
+            self.draining = self.flooded;
             let pace = if self.flooded { 1.0 / Rover::DRAIN_S } else { (1.0 + 0.25 * speed.abs().min(4.0) + self.drive.fan) / Rover::DRY_S };
             self.damp = (self.damp - dt * pace * (1.0 - 0.5 * air.rain)).max(0.0);
             if self.damp <= Rover::WAKES {

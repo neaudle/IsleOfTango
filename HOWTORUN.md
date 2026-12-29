@@ -201,7 +201,10 @@ you lift off the throttle. They draw an extra 4 W and return to their
 usual state at a stop. A flat battery or flooded electrics cut the lights.
 
 Water over the lid drowns the drive: the wheels and lamps are dead, but the
-arm has its own potted box and goes on working. Set the claw into the bed
+arm has its own potted box and goes on working. Open the claw view with Q
+(Y on a controller) to see the outline of the sunken rover and its arm.
+Large green dots mark shallower ground within reach, small amber ones
+deeper ground. Point at the bed to check the depth. Set the claw into the bed
 ahead (left click) and draw the boom in (F) to haul the rover up the shore,
 bite after bite; a bed under water holds the claw much better than dry
 sand. Once about half the tub stands clear, water pours from the vent on

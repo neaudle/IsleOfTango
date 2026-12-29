@@ -21,7 +21,7 @@ use tango_core::rover::{GRAVITY, Rover};
 /// Drops a second off the tail. `clear` is whether the vent stands out of
 /// the water: under it, nothing can run out.
 pub fn trickle(rover: &Rover, clear: bool) -> f32 {
-    if rover.damp <= 0.0 || !clear {
+    if rover.damp <= 0.0 || !clear || (rover.flooded && !rover.draining) {
         0.0
     } else if rover.flooded {
         // Pouring, and less as it nears the level the drive wakes at.
@@ -147,6 +147,8 @@ mod tests {
         game.rover.flooded = true;
         game.rover.damp = 1.0;
         assert_eq!(trickle(&game.rover, false), 0.0, "nothing runs out under water");
+        assert_eq!(trickle(&game.rover, true), 0.0, "a raised vent alone cannot empty the tub");
+        game.rover.draining = true;
         let full = trickle(&game.rover, true);
         game.rover.damp = 0.6;
         let nearly = trickle(&game.rover, true);

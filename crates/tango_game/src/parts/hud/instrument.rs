@@ -29,10 +29,14 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
             let warning = if calling {
                 Some("TOW  30 min  ·  rover only")
-            } else if rover.flooded && rover.damp < 1.0 {
+            } else if rover.flooded && rover.draining {
                 Some("DRIVE DRAINING")
             } else if rover.flooded {
-                Some("DRIVE DROWNED  claw out\nor hold BACKSPACE for a tow")
+                Some(if play.game.arm.end.is_none() || play.assist.is_some() || play.mouse_arm || play.game.arm.bite.is_some() {
+                    "DRIVE DROWNED  hold BACKSPACE for a tow"
+                } else {
+                    "DRIVE DROWNED  [Q] claw view\nor hold BACKSPACE for a tow"
+                })
             } else if rover.tipped() {
                 Some("OVER  hold T to right")
             } else if rover.battery_wh <= 0.0 {
@@ -46,7 +50,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             };
             // The D-pad takes hold of the right switch by itself for these two.
             let warning = warning.map(|text| {
-                let pad = text.replace("BACKSPACE", "D-PAD UP").replace("hold T ", "hold D-PAD UP ");
+                let pad = text.replace("[Q]", "{Y}").replace("BACKSPACE", "D-PAD UP").replace("hold T ", "hold D-PAD UP ");
                 play.pad.say(text, &pad)
             });
             if let Some(text) = warning {

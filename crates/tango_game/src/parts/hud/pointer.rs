@@ -5,6 +5,8 @@
 //! The pointer that works the claw in assist.
 
 use super::*;
+
+mod sounding;
 use tango_core::kit::{Fitting, pennant_colour};
 
 fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
@@ -24,6 +26,10 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     let mut pos = rect.center() + V2::new(a.cursor.x, a.cursor.y) * rect.height();
     let arm = &game.arm;
     let paint = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("pointer")));
+    let submerged = game.rover.flooded;
+    if submerged {
+        sounding::draw(&paint, rect, game, a);
+    }
     let fitting = arm.held.and_then(|h| Fitting::of(game.items[h.item].kind));
     let mut detail = fitting.map(|f| format!("Set {} on the lid", f.name()));
     let (label, colour) = if let Some(bite) = arm.bite {
@@ -38,8 +44,15 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         let keys = pad.say("F haul   R push   RMB release", "{LB} haul   {RB} push   {A} release");
         (format!("{state}   {keys}"), if dragging { AMBER } else { GLOW })
     } else if !a.active {
-        ("Move to aim".to_owned(), PAPER)
+        if submerged && arm.held.is_none() {
+            ("Aim for shallower ground".to_owned(), PAPER)
+        } else {
+            ("Move to aim".to_owned(), PAPER)
+        }
     } else if let Some(aim) = a.pick(game) {
+        if submerged && aim.name == "GROUND" && arm.held.is_none() {
+            detail = Some(sounding::reading(game, aim.point));
+        }
         let gap = arm.grip(&game.rover).distance(aim.point);
         if let Some(landing) = aim.landing {
             let camera = a.camera(game);
@@ -69,6 +82,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         let name = match aim.item.and_then(|i| game.addressed(i)) {
             Some(e) => format!("{} for {}", aim.name, game.people[e.who].name.to_uppercase()),
             None if part.is_some() => "CLAW".to_owned(),
+            None if submerged && aim.name == "GROUND" && game.world.ground(aim.point.x, aim.point.z).surface == Surface::Water => "BED".to_owned(),
             None if aim.name == "GROUND" => game.world.ground(aim.point.x, aim.point.z).surface.name().to_owned(),
             None => aim.name.to_owned(),
         };
