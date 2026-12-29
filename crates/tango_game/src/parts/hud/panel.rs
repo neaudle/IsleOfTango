@@ -40,7 +40,7 @@ pub(super) fn gauge(p: &egui::Painter, play: &Play, hole: usize, at: Pos2, s: f3
     let game = &play.game;
     if let Some((lead, reading)) = game.panel.meter(hole).and_then(|l| Some((l, game.reading(l)?))) {
         let needle = swing(p.ctx(), hole, reading.along(reading.value), game.rover.knock, play.frame_dt);
-        let target = (lead == Lead::Air).then(|| game.rover.tyres.target());
+        let target = (lead == Lead::Air && game.rover.spec.pump).then(|| game.rover.tyres.target());
         // A dip in the volts as the motors take up is nothing to mention.
         let bad = if lead == Lead::Volts { play.supply.sagging() } else { reading.bad() };
         meter(p, at, s, lead, &reading, needle, target, bad);
@@ -185,6 +185,8 @@ mod tests {
         game.panel.wire(Lead::Boost, Some(0)).unwrap();
         assert_eq!(switch_label(&game, 0), "LAMPS+BOOST");
         game.panel.wire(Lead::Soft, Some(0)).unwrap();
+        assert_eq!(switch_label(&game, 0), "LAMPS+BOOST");
+        game.fit(tango_core::kit::Fitting::Pump);
         assert_eq!(switch_label(&game, 0), "LAMPS+2");
     }
 }

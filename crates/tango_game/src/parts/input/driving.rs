@@ -145,6 +145,15 @@ fn switches(play: &mut Play, desk: &Desk) {
     for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
         if desk.tapped(key) {
             control.click(&mut play.game);
+            if control == Control::Tyres {
+                play.say(if !play.game.rover.spec.pump {
+                    "NO TYRE PUMP   Set pressure in the workshop"
+                } else if play.game.rover.tyres.soft {
+                    "TYRE VALVE   Soft ground"
+                } else {
+                    "TYRE PUMP   Road"
+                });
+            }
         }
     }
     // The dial under the screen on the nose: one click each way.

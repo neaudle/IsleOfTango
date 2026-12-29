@@ -181,9 +181,14 @@ impl Play {
         if self.game.at_welder() { &Cut::ALL } else { &[] }
     }
 
+    /// The hose follows the frame adjustments once the tyres are on.
+    pub fn bench_pressure(&self) -> Option<usize> {
+        self.game.rover.spec.rolls().then(|| self.bench_dials().len() + self.bench_cuts().len())
+    }
+
     /// Which row of the list the parts start on.
     pub fn bench_first(&self) -> usize {
-        self.bench_dials().len() + self.bench_cuts().len()
+        self.bench_pressure().map_or_else(|| self.bench_cuts().len(), |hose| hose + 1)
     }
 
     /// The settings and the frame, then the parts within reach.
@@ -297,6 +302,9 @@ impl Play {
         }
         if let Some(cut) = self.bench_cut() {
             return self.bench_mark(cut, by);
+        }
+        if Some(row) == self.bench_pressure() && self.game.at_post() && by != 0 {
+            return self.game.rover.tyres.service(by < 0);
         }
         let Some(i) = self.bench_part() else { return false };
         self.hand.part = None;
@@ -634,6 +642,64 @@ mod tests {
     use tango_core::kit::CRANE_HOME;
     use tango_core::rover::Controls;
 
+    #[test]
+    fn tyre_equipment_bought_and_driven_independently() {
+        use crate::input::tests::{driving_desk, hold, play, tap};
+        use KeyCode::*;
+        let mut app = driving_desk();
+        let hall = play(&app).game.world.plots.halls[0];
+        app.world_mut().resource_mut::<Play>().game.place_rover(hall.centre, hall.yaw);
+        app.world_mut().resource_mut::<Play>().game.stores.credit = 7;
+        for _ in 0..90 { app.update(); }
+        let choose = |app: &mut App, tag: &str, key| {
+            for _ in 0..play(app).bench_rows() {
+                if play(app).bench_on(tag) {
+                    tap(app, &[key]);
+                    return;
+                }
+                tap(app, &[KeyS]);
+            }
+            panic!("missing {tag}");
+        };
+        let reading = |app: &App| {
+            let game = &play(app).game;
+            game.panel.meter(3).and_then(|lead| game.reading(lead)).map(|r| r.value)
+        };
+        tap(&mut app, &[KeyB]);
+        assert!(!play(&app).game.rover.tyres.soft && reading(&app).is_none());
+        tap(&mut app, &[KeyU]);
+        for _ in 1..play(&app).bench_first() {
+            tap(&mut app, &[KeyS]);
+        }
+        tap(&mut app, &[KeyA]);
+        assert_eq!(play(&app).game.rover.tyres.pressure(), 30.0);
+        choose(&mut app, "kit-gauge", KeyD);
+        tap(&mut app, &[KeyU]);
+        tap(&mut app, &[KeyB]);
+        assert!(play(&app).game.rover.tyres.soft);
+        assert_eq!(reading(&app), Some(30.0));
+
+        tap(&mut app, &[KeyU]);
+        choose(&mut app, "kit-gauge", KeyA);
+        choose(&mut app, "kit-pump", KeyD);
+        tap(&mut app, &[KeyU]);
+        tap(&mut app, &[KeyB]);
+        for _ in 0..60 { app.update(); }
+        let inflated = play(&app).game.rover.tyres.pressure();
+        assert!((38.0..42.0).contains(&inflated) && reading(&app).is_none(), "{inflated}");
+
+        tap(&mut app, &[KeyU]);
+        choose(&mut app, "kit-gauge", KeyD);
+        tap(&mut app, &[KeyU]);
+        assert_eq!(play(&app).game.stores.credit, 0);
+        let start = reading(&app).unwrap();
+        hold(&mut app, &[KeyB, KeyW]);
+        hold(&mut app, &[KeyW]);
+        for _ in 0..24 { app.update(); }
+        assert!(play(&app).game.rover.speed() > 0.1);
+        assert!(reading(&app).unwrap() < start - 5.0);
+    }
+
     /// Down the list to a part.
     fn go_to(play: &mut Play, tag: &str) {
         for _ in 0..play.bench_rows() {
@@ -801,7 +867,7 @@ mod tests {
         // By the keys, up onto the lid from there and off it again. Seen from
         // the right, the nose is to the right.
         let winch = play.game.bench_parts().into_iter().position(|i| play.game.items[i].tag == "kit-winch").unwrap();
-        play.bench = Some(Dial::ALL.len() + winch);
+        play.bench = Some(play.bench_first() + winch);
         play.bench_cycle();
         play.bench_slide(Vec2::X, true, 0.0);
         assert!(!play.hand.over.low && play.hand.over.z > 0);
@@ -867,6 +933,9 @@ mod tests {
         assert!(play.game.stores.credit < 40 && play.hand.camera.distance > distance);
         // Marked back, and left for the parts: it is rubbed out again.
         assert!(play.bench_turn(-1) && play.hand.marked.is_some());
+        play.bench_step(1);
+        assert_eq!(play.bench, play.bench_pressure());
+        assert!(play.hand.marked.is_none());
         play.bench_step(1);
         assert!(play.bench_part().is_some() && play.hand.marked.is_none());
     }

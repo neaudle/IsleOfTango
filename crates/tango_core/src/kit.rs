@@ -301,6 +301,8 @@ pub enum Fitting {
     Meters,
     Rear,
     Locks,
+    Gauge,
+    Pump,
     Front,
     Back,
     Drive,
@@ -351,6 +353,8 @@ impl Fitting {
             ItemKind::HaulMotors => Some(Fitting::Motors),
             ItemKind::MeterBox => Some(Fitting::Meters),
             ItemKind::RearDrive => Some(Fitting::Rear),
+            ItemKind::TyrePump => Some(Fitting::Pump),
+            ItemKind::AirGauge => Some(Fitting::Gauge),
             ItemKind::DiffLocks => Some(Fitting::Locks),
             ItemKind::FrontAxle => Some(Fitting::Front),
             ItemKind::BackAxle => Some(Fitting::Back),
@@ -374,6 +378,8 @@ impl Fitting {
             Fitting::Motors => "haul motor",
             Fitting::Meters => "meter box",
             Fitting::Rear => "second drive",
+            Fitting::Pump => "tyre pump",
+            Fitting::Gauge => "air gauge",
             Fitting::Locks => "diff locks",
             Fitting::Front => "front axle",
             Fitting::Back => "back axle",
@@ -401,6 +407,8 @@ impl Fitting {
             Fitting::Back => "Two sprung wheels that follow. The handbrake holds these.",
             Fitting::Drive => "The motor, and the wheels it turns. FRONT pulls the nose round a bend. BACK pushes: more grip uphill or with a load on, and a tail that can step out.",
             Fitting::Battery => "Runs the motor, the lamps and everything else.",
+            Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
+            Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
         }
     }
@@ -424,6 +432,8 @@ impl Fitting {
             Fitting::Back => "Nothing under the tail but blocks.",
             Fitting::Drive => "Nothing turns the wheels.",
             Fitting::Battery => "The battery's niche is empty.",
+            Fitting::Pump => "Set pressure at a workshop.",
+            Fitting::Gauge => "No tyre reading on the panel.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
@@ -482,6 +492,8 @@ impl Fitting {
             // Between whichever wheels it turns.
             Fitting::Drive => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.11, 0.05, 0.075)),
             Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive.other())), Vec3::new(h.x, 0.035, 0.05)),
+            Fitting::Pump => (o + Vec3::new(-0.066, -0.026, h.z - 0.05), ItemKind::TyrePump.build().0),
+            Fitting::Gauge => (o + Vec3::new(0.05, 0.04, h.z - 0.024), ItemKind::AirGauge.build().0),
             // On the housing of the driven differential.
             Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.pair(spec.layout.drive)), Vec3::new(0.07, 0.035, 0.05)),
             Fitting::Front | Fitting::Back => {
@@ -753,6 +765,8 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-motors" => Some(Fitting::Motors),
         "kit-meters" => Some(Fitting::Meters),
         "kit-rear" => Some(Fitting::Rear),
+        "kit-pump" => Some(Fitting::Pump),
+        "kit-gauge" => Some(Fitting::Gauge),
         "kit-locks" => Some(Fitting::Locks),
         "kit-front" => Some(Fitting::Front),
         "kit-back" => Some(Fitting::Back),

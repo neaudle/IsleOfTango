@@ -118,6 +118,8 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
 #[test]
 fn the_switch_row_throws_what_the_rover_has() {
     let mut app = driving_desk();
+    assert!(!row(play(&app)).contains(&Switch::Tyres));
+    app.world_mut().resource_mut::<Play>().game.fit(tango_core::kit::Fitting::Pump);
     press(&mut app, Btn::Up);
     assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
     press(&mut app, Btn::Up);

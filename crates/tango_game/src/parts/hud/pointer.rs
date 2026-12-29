@@ -26,6 +26,8 @@ fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
         Fitting::Drive => "DRIVE   Turns one axle, front or back".into(),
         Fitting::Battery => "ROVER BATTERY   What it all runs on".into(),
         Fitting::Rear => "SECOND DRIVE   All four wheels pull".into(),
+        Fitting::Pump => "TYRE PUMP   Road / soft on the move".into(),
+        Fitting::Gauge => "AIR GAUGE   Live tyre pressure".into(),
         Fitting::Locks => "DIFF LOCKS   Go in with crawl".into(),
         Fitting::Meters => "METER BOX   Three more meters for the panel".into(),
     }
