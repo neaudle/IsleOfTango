@@ -329,7 +329,7 @@ impl Game {
                     };
                     let bundles: Vec<usize> = (0..self.items.len()).filter(free).collect();
                     for &item in &bundles {
-                        self.chores.push(Chore { who: k, item, to: Put::Shelf { at, stand: stand.at }, shelved: false });
+                        self.chores.push(Chore { who: k, item, to: Put::Shelf { at, stand: stand.at, lie: glam::Quat::IDENTITY }, shelved: false });
                     }
                     // Nobody brought any: off to the stack for a bundle.
                     if self.tasks[k].is_none() && fetching && self.people[k].carrying.is_none() {

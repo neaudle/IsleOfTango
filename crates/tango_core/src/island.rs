@@ -307,6 +307,15 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.3,
             through: vec![(2100.0, 2560.0), (2125.0, 2420.0), (2165.0, 2330.0), (2166.0, 2290.0), (2156.0, 2266.0)],
         },
+        // Down off the Bay Road to the sands with the whale, trodden by one
+        // person and whatever she drags.
+        RoadPlan {
+            name: "Wrack Track",
+            kind: Surface::Dirt,
+            half_width: 1.1,
+            max_grade: 0.3,
+            through: vec![(2923.7, 2542.4), (2913.0, 2546.0), (2903.5, 2551.5)],
+        },
         // The ferry slip on the east shore: a paved ramp straight down into
         // the Narrows, in line with the one across the water.
         slip("Narrows Slip", false),
@@ -468,6 +477,14 @@ fn places() -> Vec<Place> {
             600.0,
             24.0,
             "Black sand on the north shore, soft enough to swallow a wheel. Nobody keeps this end of the road, and whatever the sea throws up here lies until somebody comes for it.",
+        ),
+        place(
+            crate::drift::SANDS,
+            PlaceKind::Shore,
+            2908.0,
+            2558.0,
+            24.0,
+            "A pocket of black sand below the Bay Road, where the tide sets down whatever it is tired of carrying. Somebody has been leaning the best of it together.",
         ),
         place(
             "Lantern Point",
@@ -768,6 +785,18 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let (post, seat) = (by_hut(3.4, 2.3), by_hut(-3.9, 1.6));
     stand(Look::Charger, post.x, post.y, Vec3::new(0.22, 0.6, 0.22), HUT_YAW, 0);
     stand(Look::Bench, seat.x, seat.y, Vec3::new(0.75, 0.24, 0.2), HUT_YAW, 0);
+    // What stands of the whale on Wrack Sands whatever the sea has had off
+    // it: the two feet of its jaw and the root of its tail. The rest is
+    // loose things (`drift`).
+    if let Some(yard) = crate::drift::Yard::find(world) {
+        let turn = -yard.back.y.atan2(yard.back.x);
+        for side in [-1.0, 1.0] {
+            let foot = yard.nose + yard.back.perp() * crate::drift::JAW * side;
+            stand(Look::Whale, foot.x, foot.y, Vec3::new(0.06, 0.24, 0.06), turn, 0);
+        }
+        let tail = yard.along(crate::drift::LONG);
+        stand(Look::Whale, tail.x, tail.y, Vec3::new(0.3, 0.2, 0.09), turn, 1);
+    }
     // Tern Holm: the light, its keepers' charging post and the bench that
     // looks back at the village, and at the end of the Bay Road the clock
     // that says when to go over.

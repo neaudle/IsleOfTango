@@ -42,7 +42,7 @@ impl Game {
             load.empty_waiting |= shelf == Some(true) && !tin.full;
             let put = |mast: bool| {
                 let (at, stand) = self.shelves[mast as usize][t];
-                Put::Shelf { at, stand }
+                Put::Shelf { at, stand, lie: glam::Quat::IDENTITY }
             };
             // The depot sends dinner up and takes the empty in. The relay
             // keeps dinner and sends the empty down.

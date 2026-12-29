@@ -203,9 +203,13 @@ impl Game {
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
             let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
             it.sunk = if deep { it.sunk + STEP } else { 0.0 };
-            // Somebody with a boat hook brings it back, eventually.
+            // Somebody with a boat hook brings it back, eventually, unless
+            // it was the sea's to begin with.
             if lost || it.sunk > 8.0 {
-                it.send_home();
+                if self.lost_at_sea(i) {
+                    continue;
+                }
+                self.items[i].send_home();
                 if self.arm.held.is_some_and(|h| h.item == i) {
                     self.arm.open();
                 }

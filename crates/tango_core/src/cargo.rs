@@ -118,6 +118,10 @@ pub struct Item {
     pub sunk: f32,
     /// In somebody's hands, or set down where they want it: not loose.
     pub carried: bool,
+    /// Built into something that stands. It can be run into and does not
+    /// move, and `strain` is how hard it is being pushed, N.
+    pub planted: bool,
+    pub strain: f32,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
     quiet: f32,
@@ -165,6 +169,8 @@ impl Item {
             asleep: false,
             sunk: 0.0,
             carried: false,
+            planted: false,
+            strain: 0.0,
             stick: [Vec3::ZERO; 8],
             quiet: 0.0,
             force: Vec3::ZERO,
@@ -591,7 +597,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let it = items[i].clone();
         let (k, c) = (it.mass * 2000.0, it.mass * 34.0);
         let cap = it.mass * GRAVITY * 20.0;
-        let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
+        // Whatever a planted thing is built into bears its weight.
+        let mut force = if it.planted { Vec3::ZERO } else { Vec3::new(0.0, -it.mass * GRAVITY, 0.0) };
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
@@ -606,7 +613,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             // The ground.
             let ground = world.ground(p.x, p.z);
             let depth = ground.height - p.y;
-            if depth > 0.0 {
+            if depth > 0.0 && !it.planted {
                 let n = world.normal(p.x, p.z);
                 let grip = ground.surface.grip().min(0.7);
                 let kt = it.mass * 1500.0;
@@ -619,7 +626,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
                 gripped = true;
             }
-            if let Some(level) = ground.water {
+            if let Some(level) = ground.water.filter(|_| !it.planted) {
                 let under = ((level - p.y) / (it.half.y * 2.0)).clamp(0.0, 1.0);
                 // Sealed boxes float a little; a battery does not.
                 let float = if it.kind == ItemKind::Battery { 0.25 } else { 1.1 };
@@ -628,7 +635,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             // Houses, posts and crates.
             for ob in world.obstacles_near(p.x, p.z) {
                 let (gap, n) = crate::touch::outside(ob, p);
-                if gap < 0.0 {
+                if gap < 0.0 && !it.planted {
                     // A whole face can rub against the wall under pressure.
                     // Limit damping so small slips don't reverse violently.
                     let vn = v.dot(n);
@@ -715,7 +722,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
     // Thing against thing: sample both boxes for contact.
     for a in 0..items.len() {
         for b in 0..items.len() {
-            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
+            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried || (items[a].planted && items[b].planted) {
                 continue;
             }
             // Round against square, once for the pair of them.
@@ -803,6 +810,10 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
 /// Move every loose thing on by one step under the forces gathered on it.
 pub fn integrate(items: &mut [Item], dt: f32) {
     for it in items.iter_mut() {
+        it.strain = if it.planted { it.force.length() } else { 0.0 };
+        if it.planted {
+            (it.vel, it.ang, it.asleep) = (Vec3::ZERO, Vec3::ZERO, true);
+        }
         if it.asleep || it.carried {
             it.force = Vec3::ZERO;
             it.torque = Vec3::ZERO;

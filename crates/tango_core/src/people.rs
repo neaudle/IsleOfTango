@@ -1029,8 +1029,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             answers::greet(p, i, sore, a.clock, events);
         }
         answers::attend(p, i, errands, &a, sore, &mut asked, events);
-        // Flag it down.
-        if coming && p.noticed() && p.free() {
+        // Flag it down, unless they are not on waving terms just now.
+        if coming && p.cross == 0.0 && p.noticed() && p.free() {
             p.gaze = Some(face);
             p.beckon -= dt;
             if p.beckon <= 0.0 {

@@ -18,8 +18,26 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "otters" => otters(play, cmd),
         "football" => football(play, cmd),
         "cabbage" => cabbage(play, cmd),
+        "whale" => whale(play, cmd),
         _ => return None,
     })
+}
+
+/// `whale` finishes it and sets the rover down looking at it. `whale 3`
+/// leaves the last three pieces out at sea. `whale tide` leaves it as it is
+/// and has the next thing on its way in, twenty seconds from landing.
+fn whale(play: &mut Play, cmd: &Cmd) -> Reply {
+    let yard = play.game.drift.yard.ok_or("no whale here")?;
+    hands_off(play);
+    if cmd.rest == "tide" {
+        let to = play.game.bring_in().ok_or("the sea has nothing to bring")?;
+        play.game.clock += 35.0 * 60.0;
+        play.game.place_rover(to - Vec2::Y * 5.0, std::f32::consts::PI);
+        return Ok(("Something is on its way in.".into(), 1.0));
+    }
+    play.game.build_whale(cmd.number(1).unwrap_or(0.0) as usize);
+    play.game.place_rover(yard.along(-6.0) - Vec2::Y * 2.0, std::f32::consts::FRAC_PI_2 + 0.2);
+    Ok(("Rover set down in front of the whale.".into(), 1.0))
 }
 
 /// They have had all they are going to take from the rover, which is set

@@ -13,8 +13,9 @@ use crate::game::events::PeopleEvent::{Finished, Handed, MadeUp};
 /// Where a chore puts a thing.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Put {
-    /// Set down on a shelf, standing at `stand` to do it.
-    Shelf { at: Vec3, stand: Vec2 },
+    /// Set down on a shelf, standing at `stand` to do it, and left lying
+    /// like `lie`.
+    Shelf { at: Vec3, stand: Vec2, lie: Quat },
     /// On the rack of the depot's cooler, wherever that is standing.
     Rack,
 }
@@ -157,7 +158,7 @@ fn take(p: &mut Resident, errands: &[Errand], a: &Around, dt: f32) {
     // Where to stand, and what to face, to set it down.
     let (stand, towards) = match (p.job, a.bot.as_deref()) {
         (Some(Job::Errand(e)), _) => (errands[e].stand, errands[e].bench.xz()),
-        (Some(Job::Chore(Chore { to: Put::Shelf { at, stand }, .. })), _) => (stand, at.xz()),
+        (Some(Job::Chore(Chore { to: Put::Shelf { at, stand, .. }, .. })), _) => (stand, at.xz()),
         (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) => {
             // Beside the cooler, whichever side they are already on.
             let rack = cargo::rack_centre(bot).xz();
@@ -191,7 +192,7 @@ fn set_down(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around,
     // Where it ends up and which way it lies there.
     let (bench, lie) = match (p.job, a.bot.as_deref()) {
         (Some(Job::Errand(e)), _) => (errands[e].bench, Quat::from_rotation_y(-errands[e].bench_yaw)),
-        (Some(Job::Chore(Chore { to: Put::Shelf { at, .. }, .. })), _) => (at, Quat::IDENTITY),
+        (Some(Job::Chore(Chore { to: Put::Shelf { at, lie, .. }, .. })), _) => (at, lie),
         (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) if bot.vel.length() < 0.5 && cargo::rack_centre(bot).xz().distance(p.at()) < 1.3 => {
             (cargo::rack_centre(bot) + bot.up() * (a.items[item].half.y + 0.012), bot.rot)
         }

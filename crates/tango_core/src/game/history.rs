@@ -65,6 +65,8 @@ impl Game {
             }
             let deed = match (was, now) {
                 _ if was == now => None,
+                // Found on the beach by whoever was looking: nobody's gift.
+                (Whereabouts::Loose | Whereabouts::Kept, Whereabouts::Kept) if self.drift.of(i).is_some() => None,
                 (_, Whereabouts::Kept) => self.people.iter().position(|p| p.carrying == Some(i)).map(|p| Deed::Handed(p, i)),
                 (Whereabouts::Held | Whereabouts::Loose, Whereabouts::Rack) => Some(Deed::Stowed(i)),
                 (Whereabouts::Held, Whereabouts::Loose) => Some(Deed::SetDown(i)),

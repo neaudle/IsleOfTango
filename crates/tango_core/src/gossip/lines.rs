@@ -49,6 +49,8 @@ impl Game {
             (0 | 2, Topic::Place(j)) => vec![self.place_icon(j)],
             (0, Topic::Lost(e, _)) => vec![object(e), Icon::Question],
             (2, Topic::Lost(e, j)) => vec![object(e), self.place_icon(j)],
+            (0, Topic::Wrack(..)) => vec![Icon::Water, Icon::Parcel],
+            (2, Topic::Wrack(_, j)) => vec![self.place_icon(j)],
             (0, Topic::Load(r)) => self.runs.all[r].route.icons.to_vec(),
             (2, Topic::Load(r)) if self.aboard(self.runs.all[r].item) => vec![Icon::Rover, self.runs.all[r].route.icons[1]],
             (0, Topic::Wants(e)) => vec![object(e), Icon::Question],
@@ -77,6 +79,9 @@ impl Game {
             Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
             Deed::TriedOut(_) => vec![Icon::Rover, Icon::Peak],
+            Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
+            Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
+            Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
             Deed::Cradle(_) => vec![Icon::Jetty, Icon::Bolt],
             _ => vec![Icon::Exclaim],
         }
@@ -138,6 +143,18 @@ impl Game {
             (1, Topic::Lost(..)) => "Whose is it?".into(),
             (2, Topic::Lost(_, j)) => away(j),
             (_, Topic::Lost(..)) => "Somebody ought to fetch it.".into(),
+            (0, Topic::Wrack(item, j)) => {
+                let what = match self.items[item].kind {
+                    ItemKind::Bottle => "a bottle with a note in it",
+                    ItemKind::Buoy => "a stray buoy",
+                    _ => "a good length of driftwood",
+                };
+                format!("There's {what} washed up at {}.", self.world.places[j].name)
+            }
+            (1, Topic::Wrack(..)) if self.drift.who == Some(i) => "I could do with that.".into(),
+            (1, Topic::Wrack(..)) => format!("{} would want it for her whale.", crate::drift::EDDA),
+            (2, Topic::Wrack(_, j)) => away(j),
+            (_, Topic::Wrack(..)) => one_of(&["It's a long way to carry it.", "The sea'll have it back if nobody goes."]),
             (0, Topic::Load(r)) => {
                 let run = &self.runs.all[r];
                 let (to, load) = (run.route.to, run.route.load);
@@ -198,6 +215,9 @@ impl Game {
             }
             Deed::Launched(p) => format!("{} put the skiff back in the water.", does(p)),
             Deed::Supplied(p, item) => format!("{ROVER} brought {} {}.", done(p), load(item)),
+            Deed::BroughtWrack(p, _) => format!("{ROVER} brought {} a piece for the whale.", done(p)),
+            Deed::WhaleWhole(p) => format!("{} got the whale finished.", does(p)),
+            Deed::Dislodged(_) => format!("{ROVER} knocked a bit off the whale."),
             Deed::Broke(h, _) => format!("{ROVER} went clean through {}.", wall(h)),
             Deed::BotBroke(h, _) => format!("{} went clean through {}.", bot::NAME, wall(h)),
             Deed::Herded(_) => format!("{ROVER} walked a stray sheep home."),
@@ -230,6 +250,7 @@ fn about_place(name: &str) -> String {
         island::HUT => "Somebody keeps the stove laid at Halfway Hut.",
         "Windy Saddle" => "You can see both coasts from Windy Saddle.",
         "Cinder Strand" => "The sea leaves all sorts on Cinder Strand.",
+        crate::drift::SANDS => "There's most of a whale on Wrack Sands. It's all driftwood.",
         "Lantern Point" => "The old signal mast still stands at Lantern Point.",
         "Mirror Tarn" => "Mirror Tarn's like glass when the wind drops.",
         "The Kettle" => "No road ever went up the Kettle.",

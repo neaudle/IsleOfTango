@@ -120,6 +120,22 @@ impl Resident {
         events.push(Event::People(Answered(me, answer)));
     }
 
+    /// They saw the rover break something of theirs. An arm out at where it
+    /// was, and no wave for the next few hours. One breakage, one telling.
+    pub(crate) fn saw_broken(&mut self, me: usize, at: Vec3, clock: f64, events: &mut Vec<Event>) {
+        let telling = self.cross > 0.0;
+        self.greeted = clock;
+        self.wave = 0.0;
+        // Rocking its way out of the wreckage is not a wiggle.
+        self.stung = enough::STUNG;
+        if telling {
+            self.cross = CROSS;
+        } else {
+            self.point = self.free().then_some(at);
+            self.answer(me, Answer::Blame, clock, events);
+        }
+    }
+
     /// Somebody knows where a lost thing belongs if it is theirs, or if
     /// their own day takes them past the place it is missing from.
     fn knows(&self, me: usize, errand: &Errand) -> bool {

@@ -9,6 +9,7 @@ pub mod arm;
 pub mod board;
 pub mod bot;
 pub mod cargo;
+pub mod drift;
 pub mod face;
 pub mod ferry;
 pub mod flock;

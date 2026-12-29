@@ -81,6 +81,9 @@ pub enum Topic {
     Place(usize),
     /// Something lying where nobody has picked it up: which errand, near which place.
     Lost(usize, usize),
+    /// Something the tide left where Edda will not get to it: which thing,
+    /// near which place.
+    Wrack(usize, usize),
     /// A load that is packed and waiting: which run.
     Load(usize),
     /// Something somebody is still waiting for: which errand.
@@ -101,7 +104,8 @@ enum Take {
 /// Whether anybody would think a thing worth repeating, and how they take it.
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
-        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) => Take::Funny,
+        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) | Deed::Dislodged(_) => Take::Funny,
+        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
         Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) => Take::Bad,
@@ -113,7 +117,7 @@ fn take(deed: &Deed) -> Option<Take> {
 /// Whoever a thing happened to, or who did it.
 fn party(game: &Game, deed: &Deed) -> Option<usize> {
     match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) => Some(p),
+        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) => Some(p),
         Deed::Finished(e) => game.errands.get(e).map(|e| e.who),
         _ => None,
     }
@@ -121,12 +125,12 @@ fn party(game: &Game, deed: &Deed) -> Option<usize> {
 
 /// Whether it was the rover's doing, and does it credit.
 fn credit(deed: &Deed) -> bool {
-    matches!(deed, Deed::Supplied(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true))
+    matches!(deed, Deed::Supplied(..) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true))
 }
 
 /// Whether the rover is what it is about, so that one standing by gets a look.
 fn about_rover(deed: &Deed) -> bool {
-    !matches!(deed, Deed::BotBroke(..) | Deed::SetUp(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::StoneFell(_) | Deed::Cradle(_))
+    !matches!(deed, Deed::BotBroke(..) | Deed::SetUp(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_))
 }
 
 fn same_kind<T>(a: &T, b: &T) -> bool {
@@ -248,7 +252,7 @@ impl Game {
             n.knows.push((k, Some(i)));
         }
         let by = self.people[i].pos.distance(self.rover.pos) < EARSHOT && !self.rover.flooded;
-        if let Topic::Place(j) | Topic::Lost(_, j) = topic
+        if let Topic::Place(j) | Topic::Lost(_, j) | Topic::Wrack(_, j) = topic
             && by
             && !self.heard[j]
             && self.found[j].is_none()
@@ -277,13 +281,19 @@ impl Game {
             let fresh = 1.0 - (age / STALE) as f32;
             all.push((if n.known_to(l) { 1.5 } else { 9.0 } * fresh, Topic::News(n.entry)));
         }
+        let places = &self.world.places;
+        let beside = |at: Vec2| (0..places.len()).filter(|&j| places[j].pos.distance(at) < places[j].radius + BESIDE).min_by(|&a, &b| places[a].pos.distance(at).total_cmp(&places[b].pos.distance(at)));
+        for item in crate::drift::unclaimed(self) {
+            let at = self.items[item].pos.xz();
+            if let Some(j) = beside(at).filter(|_| side(at)) {
+                all.push((0.6, Topic::Wrack(item, j)));
+            }
+        }
         for (e, errand) in self.errands.iter().enumerate().filter(|(_, e)| e.stage == Stage::Waiting) {
             let at = self.items[errand.item].pos.xz();
             if errand.find {
                 // Somebody has seen it lying there and left it.
-                let places = &self.world.places;
-                let near = (0..places.len()).filter(|&j| places[j].pos.distance(at) < places[j].radius + BESIDE).min_by(|&a, &b| places[a].pos.distance(at).total_cmp(&places[b].pos.distance(at)));
-                if let Some(j) = near.filter(|_| !errand.known && side(at) && !self.aboard(errand.item)) {
+                if let Some(j) = beside(at).filter(|_| !errand.known && side(at) && !self.aboard(errand.item)) {
                     all.push((0.9, Topic::Lost(e, j)));
                 }
             } else if errand.who == s {
@@ -364,7 +374,7 @@ impl Game {
         let at = match topic {
             Topic::News(e) if about_rover(&e.deed) && rover.is_some() => rover,
             Topic::News(e) => by(e.at.into()),
-            Topic::Place(j) | Topic::Lost(_, j) => Some(ground(self.world.places[j].pos)),
+            Topic::Place(j) | Topic::Lost(_, j) | Topic::Wrack(_, j) => Some(ground(self.world.places[j].pos)),
             Topic::Load(r) => lies(self.runs.all[r].item),
             Topic::Wants(e) => lies(self.errands[e].item),
             // Weather comes from upwind.

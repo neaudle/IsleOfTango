@@ -163,7 +163,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier | Look::TrialPost | Look::TrialSlate
-            | Look::Light | Look::TideClock | Look::Stall
+            | Look::Light | Look::TideClock | Look::Stall | Look::Whale
     )
 }
 
@@ -183,6 +183,8 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
         }),
         // The skiff is wherever it floats, once it has left the green.
         Subject::Fixture(k) if game.skiff.afloat() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff) => game.skiff_at().map(|at| (at, 2.4)),
+        // All of the whale, whichever foot of it was pointed at.
+        Subject::Fixture(k) if game.drift.yard.is_some() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Whale) => game.drift.yard.map(|yard| (yard.middle(&game.world), 2.6)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
         Subject::Notice(board, nail) => board::at(game, board, nail).map(|at| (at, board::CARD.y * 0.55)),
         Subject::Track(x, z) => {
@@ -320,6 +322,9 @@ fn past(game: &Game, s: Subject, card: &mut Card) {
 /// Where a loose thing is right now, in a sentence.
 pub(crate) fn item_now(game: &Game, i: usize) -> String {
     let it = &game.items[i];
+    if it.planted {
+        return format!("Built into the whale on {}.", crate::drift::SANDS);
+    }
     let at = it.pos.xz();
     let errand = game.errands.iter().find(|e| e.item == i);
     if game.arm.held.is_some_and(|h| h.item == i) {
@@ -610,6 +615,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push(format!("It has ridden {} with you.", metres(ridden)));
             }
             card.about.extend(crate::scree::about(game, i));
+            crate::drift::about(game, i, &mut card);
             if let Some(r) = game.runs.of(i) {
                 let to = who(game, r.route.to);
                 card.now.push(if r.packed {
@@ -1045,6 +1051,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         }
         Look::Light => crate::light::tower_card(game, card),
         Look::TideClock => crate::light::clock_card(game, card),
+        Look::Whale => crate::drift::whale_card(game, card),
         Look::TrialPost => crate::tries::post(game, ob.tint as usize, card),
         Look::TrialSlate => crate::tries::slate(game, card),
         Look::Leanto | Look::Shed => walls::card(game, k, card),

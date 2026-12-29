@@ -1,0 +1,30 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The tide left a thing on the sand.
+    Beached(i: usize => items)
+        => about == Subject::Item(i),
+        "the tide left it on the sand".into();
+    /// The sea took a thing back.
+    SeaTook(i: usize => items)
+        => about == Subject::Item(i),
+        "the sea took it back".into();
+    /// The beachcomber built in a piece the rover had brought: who, what.
+    BroughtWrack(p: usize => people, i: usize => items)
+        => about == Subject::Rover || about == Subject::Item(i) || about == Subject::Person(p) || near(),
+        format!("{} built {} you brought into the whale", name(p), it(i));
+    /// The beachcomber built in a piece: who, what.
+    SetWrack(p: usize => people, i: usize => items)
+        => about == Subject::Item(i) || near(),
+        format!("{} built {} into the whale", name(p), it(i));
+    /// The rover knocked or pulled a piece out of the whale.
+    Dislodged(i: usize => items)
+        => about == Subject::Rover || about == Subject::Item(i) || near(),
+        format!("you had {} out of the whale", it(i));
+    /// The whale had all its ribs and both its eyes: who finished it.
+    WhaleWhole(p: usize => people)
+        => about == Subject::Person(p) || near(),
+        format!("{} finished the whale", name(p));
+}

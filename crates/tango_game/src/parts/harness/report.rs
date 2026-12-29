@@ -25,6 +25,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("auklet", auklet),
     ("cargo", cargo),
+    ("drift", drift),
     ("errands", errands),
     ("face", face),
     ("ferry", ferry),
@@ -286,6 +287,15 @@ fn flock(play: &Play) -> Value {
             "astray": s.astray, "metres_away": s.pos.distance(r.pos),
         })).collect::<Vec<_>>(),
     })))
+}
+
+fn drift(play: &Play) -> Value {
+    let (game, r) = (&play.game, &play.game.rover);
+    let pieces = tango_core::drift::PIECES.iter().zip(&game.drift.bits).filter_map(|(p, b)| {
+        let it = &game.items[tango_core::island::tagged(&game.items, p.tag)?];
+        Some(json!({"tag": p.tag, "is": format!("{:?}", b.fate), "position": [it.pos.x, it.pos.y, it.pos.z], "metres_away": it.pos.distance(r.pos)}))
+    });
+    json!({"whole": game.drift.whole, "pieces": pieces.collect::<Vec<_>>()})
 }
 
 fn otters(play: &Play) -> Value {

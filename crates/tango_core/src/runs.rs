@@ -191,7 +191,7 @@ impl Game {
             if !holding && (away < 0.3 || it.carried || away > NOTICE || self.people[who].at().distance(it.pos.xz()) > NOTICE) {
                 continue;
             }
-            self.chores.push(Chore { who, item: r.item, to: Put::Shelf { at: to.at, stand: to.stand }, shelved: false });
+            self.chores.push(Chore { who, item: r.item, to: Put::Shelf { at: to.at, stand: to.stand, lie: glam::Quat::IDENTITY }, shelved: false });
         }
     }
 

@@ -217,6 +217,7 @@ macro_rules! sections {
                 if !lived_in {
                     game.weather.forced = Some(Sky::FAIR);
                 }
+                game.step_drift();
                 game.keep_kit();
                 game.look_up();
                 game.take_stock(true);
@@ -418,6 +419,7 @@ impl Game {
         let round = self.plan_chores();
         self.plan_runs();
         self.plan_walls();
+        self.plan_wrack();
         self.move_rovers_and_cargo(input, round);
 
         // Residents see the result of the move. The flock follows the same
@@ -429,6 +431,7 @@ impl Game {
         self.step_gossip();
         self.step_skiff();
         self.step_otters();
+        self.step_drift();
         self.leave_tracks();
 
         let r = &self.rover;

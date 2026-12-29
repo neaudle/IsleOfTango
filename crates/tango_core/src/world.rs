@@ -495,6 +495,9 @@ pub enum Look {
     JobBoard,
     /// The post at the foot of something to try, `tint` being which.
     TrialPost,
+    /// The whale on Wrack Sands: a foot of its jaw, or with `tint` 1 the
+    /// root of its tail.
+    Whale,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.

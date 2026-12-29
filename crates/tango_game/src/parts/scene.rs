@@ -276,6 +276,8 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::TrialPost | Look::TrialSlate => {}
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
+        // Drawn by `whale_view.rs`.
+        Look::Whale => {}
         Look::GoalPost => {
             // Driftwood off the beach, a band of whatever paint was going so
             // you know which end it is, and a net float jammed on the top.

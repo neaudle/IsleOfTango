@@ -82,6 +82,11 @@ before editing generated registrations.
   now. Anything built, planted or walked to must use `high_water` or `dry`,
   which never change. High water is 0. Boats and other floating things follow
   `world.tide`. Check with `cargo test -p tango_core --test tides`.
+- `drift.rs` is what the sea leaves behind. `island/stock/wrack.rs` lists the
+  pieces, which come in on high water and move on if nobody fetches them. Edda
+  builds hers into the whale, each in its own place. A built piece is a
+  `planted` item: it doesn't move, and `strain` holds the force on it, so a hard
+  enough hit can take it out. Check with `cargo test -p tango_core --test drift`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their
