@@ -33,7 +33,7 @@ use glass::glass;
 use instrument::instrument;
 use log::log_panel;
 pub(crate) use map::chart_focus;
-use map::{Chart, map_panel};
+use map::{Coast, map_panel, mini_map};
 use menu::menu_panel;
 use osd::osd;
 use pointer::pointer;
@@ -109,7 +109,7 @@ pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     controls(ctx, play);
 }
 
-/// The panels made of buttons. The map needs its printed chart.
+/// The panels made of buttons.
 pub(crate) fn panels(ctx: &egui::Context, play: &mut Play) {
     rail::walk(ctx, play);
     if play.panel == Panel::Log { log_panel(ctx, play) } else { menu_panel(ctx, play) }
@@ -128,7 +128,7 @@ fn draw(
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
     mut contexts: EguiContexts,
     mut play: ResMut<Play>,
-    mut map: Local<Chart>,
+    mut coast: Local<Coast>,
     cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -207,16 +207,12 @@ fn draw(
     } else {
         *placement = Default::default();
     }
-    // The chart is drawn while the driver is busy with other things.
-    map.start(&play.game.world);
-    map.sheets(ctx, false);
+    coast.start(&play.game.world);
     match play.panel {
         Panel::Log | Panel::Menu => panels(ctx, &mut play),
-        Panel::None if !mini => {}
-        Panel::Map | Panel::None => {
-            let sheets = map.sheets(ctx, true).expect("the chart is drawn when asked for");
-            map_panel(ctx, &mut play, sheets);
-        }
+        Panel::Map => map_panel(ctx, &mut play, &mut coast),
+        Panel::None if mini => mini_map(ctx, &play, &mut coast),
+        Panel::None => {}
     }
     Ok(())
 }
