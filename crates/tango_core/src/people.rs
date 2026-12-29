@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 mod answers;
 pub mod balance;
+pub mod brolly;
 mod build;
 mod carry;
 mod company;
@@ -222,6 +223,10 @@ pub enum Doing {
     Scooping(f32),
     /// Bent over, getting their breath back: seconds of it.
     Puffing(f32),
+    /// The wind has their umbrella inside out: seconds of hanging on to it (see `brolly`).
+    Wrestling(f32),
+    /// Holding it over a rover's lens: seconds since they got it there.
+    Shielding(f32),
     /// Had enough: going over to have it out with the rover (see `enough`).
     Confronting,
     /// Feet set and hands out for a rover coming at them again: seconds since.
@@ -356,6 +361,11 @@ pub struct Resident {
     /// the stall already today, and that a rover shook it out of their arms.
     pub basket: Option<shopping::Basket>,
     pub(crate) shopped: bool,
+    /// The umbrella they have with them, whether there is one by their door,
+    /// and how hard it is raining where they are (see `brolly`).
+    pub brolly: Option<brolly::Brolly>,
+    pub(crate) keeps_brolly: bool,
+    pub(crate) rain: f32,
     pub(crate) jolted: bool,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
@@ -564,6 +574,9 @@ impl Resident {
             game: None,
             basket: None,
             shopped: false,
+            brolly: None,
+            keeps_brolly: false,
+            rain: 0.0,
             jolted: false,
             body: None,
             after: None,
@@ -835,6 +848,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         (p.word, p.fright, p.sneaking) = (None, None, false);
         p.game = None;
         p.basket = None;
+        p.brolly = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.point = None;
@@ -1116,6 +1130,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 help::step(p, i, &mut a, gift, dt, events)
             }
             Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
+            Doing::Wrestling(_) | Doing::Shielding(_) => brolly::step(p, i, &mut a, dt, events),
             Doing::Walking | Doing::At(_) => {
                 if p.basket.is_some() {
                     shopping::resume(p);

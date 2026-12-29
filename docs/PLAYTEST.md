@@ -235,6 +235,12 @@ testing whether a player can actually reach or perform it.
   also parks the rover below to stop it. The shoppers are Gorm, Marit, Runa and
   Torvi in the west, and Elke, Hedda and Sten in the east. They set out by
   themselves between 10:10 and 16:20. `look stall` faces the nearest stall.
+- `umbrella NAME` makes it wet and windy and sets the rover in front of somebody
+  out with their umbrella up. `umbrella NAME flip` turns it inside out,
+  `umbrella NAME gone` has the wind take it, and `umbrella NAME block` also
+  parks the rover in its way. `umbrella NAME hold` leaves them owing the rover:
+  stay parked and they hold it over the lens. Greta, Mirren and Haru are near the
+  depot. `weather auto` hands the sky back.
 - `pie` goes on to the next night somebody creeps down for a slice and parks the
   rover at their window. They are at the counter about 12 s later, and freeze
   when they notice it. `pie shared` picks a night when whoever baked it walks in

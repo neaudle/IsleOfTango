@@ -8,6 +8,7 @@ use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifte
 use crate::game::events::FootballEvent::{Returned, Scored};
 use crate::game::events::OttersEvent::Came;
 use crate::game::events::ShoppingEvent::Saved;
+use crate::game::events::UmbrellaEvent;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -124,6 +125,7 @@ impl Game {
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
         self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
     }
 
@@ -174,6 +176,7 @@ impl Game {
                 | Event::Otters(Came)
                 | Event::Football(Returned(_) | Scored(_, true, _))
                 | Event::Shopping(Saved(..))
+                | Event::Umbrella(UmbrellaEvent::Saved(..) | UmbrellaEvent::Sheltered(_))
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {
                     if let Some(bot) = &mut self.bot {

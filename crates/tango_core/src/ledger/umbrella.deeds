@@ -1,0 +1,14 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The rover got somebody's runaway umbrella back to them: who.
+    SavedUmbrella(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("you got {}'s umbrella back to them", name(p));
+    /// Somebody stood in the rain holding theirs over the rover: who.
+    KeptDry(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} held an umbrella over you", name(p));
+}

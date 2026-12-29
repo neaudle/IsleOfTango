@@ -148,7 +148,11 @@ impl Game {
         }
         let sun = sun_height(self.minute_of_day());
         let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
-        let (air, bot_air) = (air(&self.sky), air(&self.bot_sky));
+        let (mut air, bot_air) = (air(&self.sky), air(&self.bot_sky));
+        // Under an umbrella, whoever has hold of it.
+        if self.umbrellas.over_lens {
+            air.rain = 0.0;
+        }
         let (minute, day) = (self.minute_of_day(), self.day());
         // The other cooler: solid to this one, and getting on with its day.
         let mut met = 0.0;

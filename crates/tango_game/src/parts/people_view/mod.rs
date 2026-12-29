@@ -600,6 +600,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     // The pan on the hob, and the spoon going round in it.
     let stir = Vec3::new(0.1 + 0.05 * (t * 3.1).sin(), 1.06, -0.7 + 0.05 * (t * 3.1).cos());
 
+    // The left hand is spoken for if there is an umbrella in it, and both
+    // of them are when the wind wants it.
+    let brolly = p.holds_brolly(&now).filter(|held| !held.tucked);
+    let wrestling = matches!(p.doing, Doing::Wrestling(_));
+
     let mut hands = [Vec3::ZERO; 2];
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
@@ -613,6 +618,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             // Left hand over the top of the shaft, right hand low by the blade.
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.6), 1.3);
             local(grips[if s < 0 { 0 } else { 1 }])
+        } else if let (Some(held), true) = (brolly, s < 0 || wrestling) {
+            pole = Vec3::new(sf * 0.7, -0.9, 0.2);
+            grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.4), 1.25);
+            local(held.hand) + to_local * (held.rot * Vec3::Y) * if s > 0 { 0.1 } else { 0.0 }
         } else if p.holding_rover() {
             // Under either end of it, with the elbows in.
             pole = Vec3::new(sf * 0.35, -0.8, 0.5);

@@ -12,6 +12,7 @@
 //! changes nothing on the island.
 
 use crate::bot::{self, Leg};
+use crate::cargo::ItemKind;
 use crate::flock;
 use crate::game::{Game, TIME_RATE, sun_height};
 use crate::island;
@@ -105,6 +106,9 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let working = game.errands.iter().any(|e| e.who == i && e.stage == Stage::Working);
     let mut with = None;
     let mut scene = Scene::Still;
+    // Whichever sort of thing it is that has got away from them.
+    let umbrella = p.brolly.is_some() || p.basket.and_then(|b| game.items.get(b.item)).is_some_and(|it| it.kind == ItemKind::Umbrella);
+    let after = if umbrella { "an umbrella" } else { "a cabbage" };
     let (pull, line): (f32, String) = match p.doing {
         Doing::Indoors if p.in_sight() => {
             scene = Scene::Room;
@@ -332,6 +336,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = if p.wave > 0.0 { Some(game.rover.pos) } else { None };
             (0.95, "celebrating a goal".into())
         }
+        Doing::Wrestling(_) => (0.97, "hanging on to an umbrella".into()),
+        Doing::Shielding(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.95, "holding an umbrella over the rover".into())
+        }
         Doing::Choosing(_) => (0.5, "choosing a cabbage".into()),
         Doing::Lugging => {
             scene = Scene::Travel;
@@ -341,15 +351,16 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Pair;
             // Once it is a long way down the hill the one to watch is whoever is after it.
             with = p.basket.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
-            (0.98, "running after a cabbage".into())
+            (0.98, format!("running after {after}"))
         }
-        Doing::Scooping(_) => (0.96, "getting the cabbage back".into()),
+        Doing::Scooping(_) => (0.96, format!("getting {after} back")),
         Doing::Puffing(_) if p.wave > 0.0 => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.95, "thanking the rover for a cabbage".into())
+            (0.95, format!("thanking the rover for {after}"))
         }
-        Doing::Puffing(_) => (0.9, if p.basket.is_some() { "out of breath, with a cabbage".into() } else { "out of breath, and out of a cabbage".into() }),
+        Doing::Puffing(_) if p.brolly.is_some() => (0.9, "out of breath, with an umbrella".into()),
+        Doing::Puffing(_) => (0.9, if p.basket.is_some() { "out of breath, with a cabbage".into() } else { "out of breath, with nothing to show for it".into() }),
         Doing::Confronting | Doing::Bracing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);

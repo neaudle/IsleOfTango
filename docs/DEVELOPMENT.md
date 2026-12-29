@@ -58,6 +58,12 @@ before editing generated registrations.
   and a table to put it on. A steep step or a knock can send it rolling, and
   they run after it. Stalls fill up again after 05:00.
   Check with `cargo test -p tango_core --test shopping`.
+- `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
+  door, takes it out in the rain and stays out in showers that send others in.
+  `Weather::gust` turns them inside out or carries them off, and `shopping` has
+  the running after. One is up over whatever is under it: a neighbour being
+  talked to, or a parked rover's lens (`Umbrellas::over_lens`).
+  Check with `cargo test -p tango_core --test umbrellas`.
 - `people/pantry.rs` is what goes on in kitchens after midnight. `raids` works
   out from the household and the date who comes down for whose pie, so a pie on
   a counter of an evening always means a raid. A rover that sees a lone raider

@@ -16,6 +16,7 @@ use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
+use crate::people::brolly::Keeping;
 use crate::people::shopping::Whereabouts;
 use crate::people::{Act, Doing, Extra, Kind, Stage, pantry, taproom};
 use crate::walls;
@@ -338,6 +339,13 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     {
         return if mast { "On the box beside the relay on Windy Saddle.".into() } else { "On the sorting crate in the depot yard.".into() };
     }
+    if let Some((at, p)) = game.umbrellas.of(i).and_then(|u| Some((u.at, u.who?))) {
+        match at {
+            Keeping::Door => return format!("Beside {}'s front door.", who(game, p)),
+            Keeping::Hand => return format!("With {}.", who(game, p)),
+            Keeping::Loose => {}
+        }
+    }
     if let Some(c) = game.shopping.of(i) {
         match (c.at, c.who) {
             (Whereabouts::Stall, _) => return format!("On the vegetable stall, {}.", whereabouts(game, at)),
@@ -434,13 +442,17 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
         Doing::Football | Doing::Kicking(_) => "Playing football.".into(),
         Doing::Cheering(_) => "It went in!".into(),
+        Doing::Wrestling(_) => "Hanging on to an umbrella that would rather be elsewhere.".into(),
+        Doing::Shielding(_) => "Keeping the rain off your lens.".into(),
         Doing::Choosing(_) => "Choosing a cabbage.".into(),
         Doing::Lugging => "Taking a cabbage home.".into(),
         Doing::Fumbling(_) => "No, no, no.".into(),
+        Doing::Chasing if p.basket.and_then(|b| game.items.get(b.item)).is_some_and(|it| it.kind == ItemKind::Umbrella) => "Running after an umbrella.".into(),
         Doing::Chasing => "Running after a cabbage.".into(),
         Doing::Scooping(_) => "Got it.".into(),
+        Doing::Puffing(_) if p.brolly.is_some() => "Out of breath, but has the umbrella.".into(),
         Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
-        Doing::Puffing(_) => "Out of breath. It can keep the cabbage.".into(),
+        Doing::Puffing(_) => "Out of breath, with nothing to show for it.".into(),
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
         Doing::Bracing(_) => "Feet set. Not again.".into(),
         Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
@@ -662,6 +674,12 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         None => "Somebody will be along for it.".into(),
                     });
                     card.about.push("It is as round as a football and nobody has a bag. Mind the hill.".into());
+                }
+                ItemKind::Umbrella => {
+                    if let Some(p) = game.umbrellas.of(i).filter(|u| u.at == Keeping::Loose).and_then(|u| u.who) {
+                        card.about.push(format!("The wind had it off {}. Home is {}.", who(game, p), whereabouts(game, game.people[p].door)));
+                    }
+                    card.about.push("Keeps the rain off whatever is under it. In a gust it has ideas of its own.".into());
                 }
                 ItemKind::Tote => card.about.push("It lives at the end of the jetty with Ibuki's gear.".into()),
                 ItemKind::Boards => {

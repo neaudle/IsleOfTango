@@ -17,6 +17,7 @@
 //! something to be done about it. [`step`] is somebody doing it.
 
 use super::*;
+use crate::cargo::ItemKind;
 use crate::game::events::PeopleEvent::MadeUp;
 use crate::game::events::ShoppingEvent::Saved;
 
@@ -118,7 +119,7 @@ pub struct Basket {
 }
 
 impl Basket {
-    fn of(item: usize) -> Basket {
+    pub(super) fn of(item: usize) -> Basket {
         Basket { item, slips: false, after: 0.0, ran: 0.0 }
     }
 }
@@ -304,14 +305,14 @@ impl Purchase {
 }
 
 /// Up against the side of a rover, or one of its wheels.
-fn against(rover: &Rover, it: &Item) -> bool {
+pub(super) fn against(rover: &Rover, it: &Item) -> bool {
     let q = rover.rot.inverse() * (it.pos - rover.pos) - rover.spec.body_offset;
     let half = rover.spec.body_half + Vec3::new(0.08, 0.15, 0.03);
     (q.abs() - half).max(Vec3::ZERO).length() < it.half.y + 0.04
 }
 
 /// In water deep enough to have it.
-fn afloat(world: &World, it: &Item) -> bool {
+pub(super) fn afloat(world: &World, it: &Item) -> bool {
     world.water_level(it.pos.x, it.pos.z) > it.pos.y - it.half.y * 0.5
 }
 
@@ -459,6 +460,13 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                         a.arm.open();
                     }
                     stand(it, at, it.rot);
+                    if it.kind == ItemKind::Umbrella {
+                        // Not something to be taken home: up with it.
+                        brolly::regain(p, b.item);
+                        (p.basket, p.target) = (None, None);
+                        p.doing = if b.ran > FAR { Doing::Puffing(0.0) } else { Doing::Walking };
+                        return 0.0;
+                    }
                     p.carrying = Some(b.item);
                     if b.ran > FAR { p.doing = Doing::Puffing(0.0) } else { resume(p) }
                     b.ran = 0.0;

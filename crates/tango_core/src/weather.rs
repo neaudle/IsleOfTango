@@ -143,6 +143,16 @@ impl Weather {
         Vec2::from_angle(swing).rotate(DRIFT.normalize()) * strength.clamp(1.0, 13.0)
     }
 
+    /// How much of a gust there is at a spot, 0 a lull .. 1 the height of it.
+    /// They cross the island one after another, so whoever is upwind gets
+    /// each of them first.
+    pub fn gust(&self, clock: f64, at: Vec2) -> f32 {
+        let way = DRIFT.normalize();
+        let since = clock / crate::game::TIME_RATE - (at.dot(way) / 8.0) as f64;
+        let t = (since / 9.0).rem_euclid(4096.0) as f32;
+        smoothstep(0.1, 0.45, noise(t, at.dot(way.perp()) / 70.0, self.seed ^ 8))
+    }
+
     /// The weather at a spot `height` metres above the sea.
     pub fn at(&self, clock: f64, at: Vec2, height: f32) -> Sky {
         if let Some(sky) = self.forced {

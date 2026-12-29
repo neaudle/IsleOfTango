@@ -79,7 +79,7 @@ impl ItemKind {
 
     /// How big a ball it is, if it is one: everything else is a box.
     pub fn round(self) -> Option<f32> {
-        matches!(self, ItemKind::Ball | ItemKind::Cabbage).then_some(self.facts().half.y)
+        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella).then_some(self.facts().half.y)
     }
 
     /// The part of it a claw closes on. The axle is taken by the boards
@@ -207,6 +207,10 @@ impl Item {
     /// How wide it is between a claw's fingers, measured along a unit vector
     /// in its own frame.
     pub fn width(&self, across: Vec3) -> f32 {
+        // By the shaft, or a fold of the cloth.
+        if self.kind == ItemKind::Umbrella {
+            return 0.04;
+        }
         2.0 * self.kind.round().unwrap_or((across.abs() * self.kind.hold()).element_sum())
     }
     /// Moment of inertia about each of its own axes.

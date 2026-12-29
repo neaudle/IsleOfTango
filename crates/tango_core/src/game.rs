@@ -370,7 +370,11 @@ impl Game {
             let rain = self.sky_at(if p.outdoors() { p.at() } else { p.threshold() }).rain;
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
-            p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { weather::SHELTER * 0.4 } else { weather::SHELTER };
+            // Anybody with an umbrella can stand a good deal more of it.
+            let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
+            let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
+            p.rain = rain;
+            p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { most * ease } else { most };
         }
     }
 

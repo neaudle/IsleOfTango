@@ -18,10 +18,62 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "otters" => otters(play, cmd),
         "football" => football(play, cmd),
         "cabbage" => cabbage(play, cmd),
+        "umbrella" => umbrella(play, cmd),
         "whale" => whale(play, cmd),
         "pie" => pie(play, cmd),
         _ => return None,
     })
+}
+
+/// `umbrella NAME` makes it a wet and blowy day and sets the rover down in
+/// front of them, out in it with theirs up. `flip` has a gust turn it inside
+/// out, `gone` has one take it, `block` stands the rover in its way as well,
+/// and `hold` leaves them with the rover to thank for it.
+fn umbrella(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::people::{Doing, brolly, heading_to};
+    use tango_core::weather::Sky;
+    let name = cmd.word(1).ok_or("umbrella NAME [flip | gone | block | hold]")?;
+    let (name, tag) = brolly::OWNERS.into_iter().find(|o| o.0.eq_ignore_ascii_case(name)).ok_or("they do not keep one")?;
+    let who = play.game.people.iter().position(|p| p.name == name).ok_or("they are not here")?;
+    let item = tango_core::island::tagged(&play.game.items, tag).ok_or("there are no umbrellas")?;
+    let hold = cmd.word(2) == Some("hold");
+    let wind = Vec2::new(0.9, -0.4).normalize() * if hold { 4.0 } else { 7.0 };
+    play.game.force_sky(Some(Sky { cover: 1.0, rain: 0.55, wet: 0.8, wind, ..Sky::FAIR }));
+    // Some hours they are in whatever the weather.
+    for _ in 0..30 {
+        if play.game.people[who].outdoors() && !play.game.people[who].travelling() {
+            break;
+        }
+        let on = play.game.clock + 1800.0;
+        super::island::set_clock(play, on);
+    }
+    if !play.game.people[who].outdoors() {
+        return Err(format!("{name} is not coming out"));
+    }
+    play.game.umbrellas.hand(&mut play.game.people[who], item, hold);
+    hands_off(play);
+    let (at, heading) = before(play, who).ok_or("there is no room beside them")?;
+    play.game.place_rover(at, heading);
+    match cmd.word(2) {
+        None => return Ok((format!("{name} is out in the rain with an umbrella."), 0.3)),
+        Some("hold") => return Ok((format!("{name} owes the rover for an umbrella."), 0.3)),
+        Some("flip") => play.game.umbrellas.catch_out(&mut play.game.people[who], item, false),
+        Some("gone" | "block") => play.game.umbrellas.catch_out(&mut play.game.people[who], item, true),
+        Some(_) => return Err("umbrella NAME [flip | gone | block | hold]".into()),
+    }
+    if cmd.word(2) == Some("block") {
+        for _ in 0..600 {
+            play.game.tick(&Default::default(), 1.0 / 60.0);
+            let it = &play.game.items[item];
+            if play.game.people[who].doing == Doing::Chasing && it.pos.y - play.game.world.height(it.pos.x, it.pos.z) < 0.5 {
+                break;
+            }
+        }
+        let it = &play.game.items[item];
+        let (pos, on) = (it.pos.xz(), it.vel.xz().normalize_or(wind.normalize()));
+        play.game.place_rover(pos + on * 2.2, heading_to(on.perp()));
+    }
+    Ok((format!("The wind has {name}'s umbrella."), 0.05))
 }
 
 /// `whale` finishes it and sets the rover down looking at it. `whale 3`
