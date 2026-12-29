@@ -220,6 +220,32 @@ fn point_at_rover_without_turning_the_free_camera() {
 }
 
 #[test]
+fn the_open_map_has_the_driving_keys_and_the_wheel() {
+    let mut app = driving_desk();
+    tap(&mut app, &[KeyCode::KeyM]);
+    hold(&mut app, &[KeyCode::KeyW, KeyCode::KeyD]);
+    let p = play(&app);
+    assert!(p.chart.push.x > 0.0 && p.chart.push.y < 0.0, "north and east: {:?}", p.chart.push);
+    assert_eq!((p.held.throttle, p.held.steer), (0.0, 0.0), "nobody drives behind the map");
+    tap(&mut app, &[]);
+    let distance = play(&app).chase.distance;
+    // Fingers spread to twice as far apart make it twice as large.
+    app.world_mut().write_message(PinchGesture(1.0));
+    app.update();
+    assert!((play(&app).chart.zoom - 1.0).abs() < 1e-4);
+    app.world_mut().write_message(MouseWheel { unit: MouseScrollUnit::Line, x: 0.0, y: -1.0, window: Entity::PLACEHOLDER });
+    app.update();
+    assert!((0.5..0.9).contains(&play(&app).chart.zoom));
+    assert_eq!(play(&app).chase.distance, distance);
+    // Closed again, the wheel is the camera's and leaves the map alone.
+    tap(&mut app, &[KeyCode::KeyM]);
+    let zoom = play(&app).chart.zoom;
+    app.world_mut().write_message(PinchGesture(0.2));
+    app.update();
+    assert_eq!(play(&app).chart.zoom, zoom);
+}
+
+#[test]
 fn trackpad_zoom_is_fine_reversible_and_stays_out_of_menus() {
     let mut app = driving_desk();
     app.init_resource::<crate::focus::Focus>()
@@ -470,7 +496,7 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
         tap(&mut app, &[key]);
         let position = play(&app).game.rover.pos;
         for _ in 0..60 { hold(&mut app, &[ArrowDown]); }
-        if matches!(key, KeyM | KeyL) {
+        if key == KeyL {
             assert!(play(&app).game.rover.pos.distance(position) > 0.5);
         } else {
             assert_eq!(play(&app).game.rover.pos, position);

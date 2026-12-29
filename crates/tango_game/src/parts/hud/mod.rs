@@ -32,8 +32,9 @@ use card::closer;
 use glass::glass;
 use instrument::instrument;
 use log::log_panel;
-pub(crate) use map::chart_focus;
-use map::{Coast, map_panel, mini_map};
+pub use map::Chart;
+pub(crate) use map::{chart_focus, pin_at};
+use map::{Sheets, map_panel, mini_map};
 use menu::menu_panel;
 use osd::osd;
 use pointer::pointer;
@@ -128,7 +129,7 @@ fn draw(
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
     mut contexts: EguiContexts,
     mut play: ResMut<Play>,
-    mut coast: Local<Coast>,
+    mut sheets: Local<Sheets>,
     cam: Single<(&Camera, &GlobalTransform), With<crate::MainCam>>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?;
@@ -207,11 +208,11 @@ fn draw(
     } else {
         *placement = Default::default();
     }
-    coast.start(&play.game.world);
+    sheets.start(&play.game.world);
     match play.panel {
         Panel::Log | Panel::Menu => panels(ctx, &mut play),
-        Panel::Map => map_panel(ctx, &mut play, &mut coast),
-        Panel::None if mini => mini_map(ctx, &play, &mut coast),
+        Panel::Map => map_panel(ctx, &mut play, &mut sheets),
+        Panel::None if mini => mini_map(ctx, &play, &mut sheets),
         Panel::None => {}
     }
     Ok(())

@@ -174,6 +174,20 @@ fn a_held_button_means_what_it_meant_when_it_went_down() {
     assert!(play(&app).pad.chart.unwrap().x > from.x + 200.0);
     assert_eq!(play(&app).held.steer, 0.0);
     with(&mut app, 1, |raw| raw.left.x = 0.0);
+    // The triggers look closer. One held since before the map opened is
+    // still the accelerator.
+    let asked = |app: &App| play(app).chart.zoom;
+    with(&mut app, 5, |raw| raw.rt = 1.0);
+    assert!(asked(&app) > 0.0 && play(&app).held.throttle == 0.0);
+    press(&mut app, Btn::View);
+    press(&mut app, Btn::View);
+    let before = asked(&app);
+    with(&mut app, 5, |_| {});
+    assert!(play(&app).panel == Panel::Map && asked(&app) == before);
+    with(&mut app, 1, |raw| raw.rt = 0.0);
+    with(&mut app, 5, |raw| raw.lt = 1.0);
+    assert!(asked(&app) < before);
+    with(&mut app, 1, |raw| raw.lt = 0.0);
     press(&mut app, Btn::A);
     assert!(play(&app).pin.is_some());
     press(&mut app, Btn::B);

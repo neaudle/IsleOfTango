@@ -99,6 +99,8 @@ pub struct Play {
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
+    /// Which part of the map is open.
+    pub chart: hud::Chart,
     pub minimap: bool,
     pub gps: bool,
     /// Frame time to use instead of the real clock (windowless runs).
@@ -173,6 +175,7 @@ impl Play {
             wait_until: None,
             banner: None,
             pin: None,
+            chart: Default::default(),
             minimap: false,
             gps: false,
             frame_dt: 1.0 / 60.0,
@@ -204,8 +207,11 @@ impl Play {
         }
     }
 
-    pub fn toggle_pin(&mut self, p: Vec2) {
-        self.pin = if self.pin.is_some_and(|old| old.distance(p) < 60.0) { None } else { Some(p) };
+    /// The map fills the screen, so a rover on the move stops where it is,
+    /// and the island with it, until its driver can see the road again.
+    /// Parked, there is nothing to miss and life goes on.
+    pub fn unseen(&self) -> bool {
+        self.panel == Panel::Map && !self.game.parked()
     }
 
     pub fn toggle_minimap(&mut self) {
@@ -508,7 +514,7 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
         || play.held.reach != 0.0 || play.held.wrist != 0.0) {
         play.wait_until = None;
     }
-    if play.paused || play.waiting {
+    if play.paused || play.waiting || play.unseen() {
         return;
     }
     // The spanners stay on the post.

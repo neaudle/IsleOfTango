@@ -204,6 +204,11 @@ testing whether a player can actually reach or perform it.
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
   `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
+- `map X Z METRES` opens the map on a point, that many metres across (150 to
+  8192). The `map` report gives where it is and `owed`, the sheets of ground
+  still being drawn: look again with `still` until it is 0.
+  A rover on the move stops, clock and all, while the map is open; parked,
+  time goes on.
 - `minimap` toggles the small chart. With the map open, `gps` toggles tracking
   and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and

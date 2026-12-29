@@ -215,9 +215,10 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     habit.shift = tap && shift;
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
-    // The map and log can stay open on a moving rover. A paused menu
-    // freezes the regulator too, including its trim for the current slope.
-    if play.paused && !desk.tapped(KeyCode::F9) {
+    // The log can stay open on a moving rover. A paused menu, or the map
+    // over the road, freezes the regulator too, including its trim for the
+    // current slope. On the map the driving keys are the map's.
+    if (play.paused || play.panel == Panel::Map) && !desk.tapped(KeyCode::F9) {
         if let Some(cruise) = &mut play.cruise {
             cruise.stop_repeating();
         }

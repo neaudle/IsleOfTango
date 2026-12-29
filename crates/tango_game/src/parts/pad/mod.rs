@@ -86,6 +86,9 @@ pub struct Pad {
     pub look: Vec2,
     pub zoom: f32,
     workshop_triggers: bool,
+    /// The triggers have been let go since the map was opened: until then
+    /// they are still a foot on the pedals.
+    map_triggers: bool,
     /// Which switch the D-pad has hold of, and how long the row stays spread.
     pub switch: Switch,
     pub spread: f32,
@@ -177,7 +180,9 @@ fn press(play: &mut Play, b: Btn) -> Act {
         },
         Place::Map => match b {
             Btn::A => {
-                drop_pin(play);
+                if let Some(at) = play.pad.chart {
+                    crate::hud::pin_at(play, at);
+                }
                 Act::None
             }
             Btn::X => {
@@ -276,19 +281,6 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     }
 }
 
-/// Drop or lift a pin at the crosshair. Close to a place on the chart, it
-/// goes on the place.
-fn drop_pin(play: &mut Play) {
-    let Some(at) = play.pad.chart else { return };
-    let game = &play.game;
-    let named = game.world.places.iter().enumerate()
-        .filter(|(i, _)| game.found[*i].is_some() || game.heard[*i])
-        .map(|(_, p)| p.pos)
-        .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
-        .filter(|p| p.distance(at) < 90.0);
-    play.toggle_pin(named.unwrap_or(at));
-}
-
 /// One frame of the controller. `listening` is false while the window is
 /// behind another one: everything is let go.
 pub fn step(play: &mut Play, listening: bool, dt: f32) {
@@ -370,6 +362,14 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
         }
         (pad.gas, pad.brake, pad.stamped) = (0.0, 0.0, false);
     }
+    if play.panel == Panel::Map {
+        play.pad.map_triggers |= play.pad.gas == 0.0 && play.pad.brake == 0.0;
+        if play.pad.map_triggers {
+            play.pad.zoom = play.pad.gas - play.pad.brake;
+        }
+    } else {
+        play.pad.map_triggers = false;
+    }
     if play.pad.passing {
         play.pad.keys.press(KeyCode::Tab);
     } else if !now.down(Btn::Rt) {
@@ -380,7 +380,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     if play.panel == Panel::Map {
         use tango_core::world::{WORLD_D, WORLD_W};
         let from = play.pad.chart.unwrap_or_else(|| crate::hud::chart_focus(play));
-        let to = from + (play.pad.walk + play.pad.look * 0.3) * WORLD_W * 0.32 * dt;
+        let to = from + (play.pad.walk + play.pad.look * 0.3) * play.chart.across * 0.5 * dt;
         play.pad.chart = Some(to.clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
     } else {
         play.pad.chart = None;

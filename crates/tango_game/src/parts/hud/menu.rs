@@ -278,6 +278,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<I>", "inspect / close, hold + mouse to point"),
     ("<N>", "Cinema Tango: watch the island"),
     ("<M> <L>", "map / logbook    Shift + map key: mini map"),
+    ("drag, scroll, click", "on the map: move, zoom, pin"),
     ("<TAB>", "hold while parked to let time go by"),
     ("<P>", "pause"),
     ("<F6> <F9>", "save / load"),
@@ -299,7 +300,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         ("CLICK RIGHT STICK", "claw view, or orbit while aiming"),
         ("D-PAD LEFT / RIGHT", "choose one of the rover's switches"),
         ("D-PAD UP / DOWN", "throw it"),
-        ("{VIEW}", "map"),
+        ("{VIEW}", "map, then {LT} {RT} zoom, {A} pin"),
         ("{MENU}", "pause"),
     ];
     // Whichever the player has in their hands.

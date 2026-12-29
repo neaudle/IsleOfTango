@@ -66,7 +66,8 @@ Looking:
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom
-  M                      map (pin, GPS) / Shift+M minimap
+  M                      map / Shift+M minimap. On the map: drag or W A S D to move,
+                         scroll, pinch or - / + to zoom, click to pin
   L                      logbook of places found
   P                      pause; Escape closes a panel or opens the menu
   F6 / F9                save / load

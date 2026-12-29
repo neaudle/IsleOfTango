@@ -22,6 +22,7 @@ mod near;
 pub mod paving;
 pub mod plots;
 pub mod spring;
+mod survey;
 mod tint;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.

@@ -140,10 +140,11 @@ pub fn hands(
     // Count wheel steps, even if different devices report in the same frame.
     // Consume gestures while menus are open too, so closing one can't move the lens.
     let scale = window.as_ref().map_or(1.0, |w| w.scale_factor());
+    let pinch = pinch.read().map(|gesture| gesture.0).sum::<f32>();
     let scroll = wheel.read().map(|event| match event.unit {
         MouseScrollUnit::Line => event.y,
         MouseScrollUnit::Pixel => event.y / (40.0 * scale),
-    }).sum::<f32>() + pinch.read().map(|gesture| gesture.0 * 10.0).sum::<f32>();
+    }).sum::<f32>() + pinch * 10.0;
     // Only a Shift tap in the driving context counts. Early returns
     // (free camera, Cinema Tango, workbench) discard a pending tap.
     let shift = std::mem::take(&mut habit.shift);
@@ -198,6 +199,13 @@ pub fn hands(
     };
     turn_pages(play, &desk);
     inspect(play, &mut desk);
+    if play.panel == Panel::Map {
+        // A pinch is as much closer as the fingers have spread. The wheel
+        // takes three notches or so to halve what is in view.
+        let notches = desk.scroll - pinch * 10.0 + desk.axis(KeyCode::Equal, KeyCode::Minus) * dt * 6.0;
+        play.chart.zoom += notches * 0.3 + (1.0 + pinch).max(0.1).log2();
+        play.chart.push += Vec2::new(desk.across(), -desk.ahead()) * dt;
+    }
     if play.cam == CamMode::Cinema {
         return watch(play, &desk);
     }

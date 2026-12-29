@@ -35,6 +35,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("logged", logged),
     ("look", look),
     ("pad", pad),
+    ("map", map),
     ("people", people),
     ("runs", runs),
     ("setup", setup),
@@ -60,6 +61,11 @@ fn pad(play: &Play) -> Value {
         "manual_arm": play.mouse_arm,
         "holding_kmh": play.cruise.as_ref().map(|c| c.display()),
     })
+}
+
+/// Where the map is open and how many of its sheets are still being drawn.
+fn map(play: &Play) -> Value {
+    json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "pin": play.pin.map(|p| p.to_array())})
 }
 
 pub fn state(play: &Play) -> Value {

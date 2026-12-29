@@ -12,6 +12,7 @@ use bevy::prelude::*;
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "pin" if play.panel == Panel::Map => pin(play, cmd),
+        "map" => map(play, cmd),
         "gps" if play.panel == Panel::Map => {
             play.gps = !play.gps;
             Ok((format!("GPS: {}", play.gps), 0.5))
@@ -75,12 +76,21 @@ fn controls(play: &mut Play, cmd: &Cmd) -> Result<Page, String> {
     Ok(Page::Controls(None))
 }
 
+/// `map` opens it, and `map X Z METRES` on a piece that many metres across.
+fn map(play: &mut Play, cmd: &Cmd) -> Reply {
+    if let (Some(x), Some(z), Some(across)) = (cmd.number(1), cmd.number(2), cmd.number(3)) {
+        play.chart.show(Vec2::new(x, z), across);
+    }
+    play.panel = Panel::Map;
+    Ok(("Map opened.".into(), 1.5))
+}
+
 fn pin(play: &mut Play, cmd: &Cmd) -> Reply {
     let (Some(x), Some(z)) = (cmd.number(1), cmd.number(2)) else { return Err("pin X Z".into()) };
     if !(0.0..=tango_core::world::WORLD_W).contains(&x) || !(0.0..=tango_core::world::WORLD_D).contains(&z) {
         return Err("Outside the chart".into());
     }
-    play.toggle_pin(Vec2::new(x, z));
+    crate::hud::pin_at(play, Vec2::new(x, z));
     Ok((format!("Pin: {:?}", play.pin), 0.5))
 }
 

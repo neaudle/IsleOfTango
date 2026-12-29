@@ -56,7 +56,7 @@ impl Placement {
             _ => 0.0,
         };
         let fade = (left / 0.6).clamp(0.0, 1.0);
-        egui::Area::new(egui::Id::new("banner")).interactable(false).anchor(anchor, [offset, 18.0]).show(ctx, |ui| {
+        egui::Area::new(egui::Id::new("banner")).order(egui::Order::Foreground).interactable(false).anchor(anchor, [offset, 18.0]).show(ctx, |ui| {
             case().multiply_with_opacity(fade).show(ui, |ui| {
                 ui.set_max_width(width);
                 ui.label(RichText::new(text).font(font).color(GLOW.gamma_multiply(fade)));
