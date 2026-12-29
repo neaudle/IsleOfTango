@@ -49,6 +49,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("wagon", wagon),
     ("wear", wear),
     ("winch", winch),
+    ("drone", drone),
 ];
 
 /// The controller: which switch the D-pad has hold of and what is on the row.
@@ -186,6 +187,18 @@ fn arm(play: &Play) -> Value {
         "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
         "strain": game.arm.strain, "pressing": game.arm.pressing,
         "bite": game.arm.bite.map(|b| json!({ "at": b.at, "holds_n": b.hold })),
+    })
+}
+
+fn drone(play: &Play) -> Value {
+    let game = &play.game;
+    let d = &game.drone;
+    json!({
+        "fitted": game.kit.has(tango_core::kit::Fitting::Drone), "phase": format!("{:?}", d.phase), "flown": play.cam == CamMode::Drone,
+        "at": d.pos.to_array(), "charge": d.charge, "strain": d.strain, "signal": d.signal,
+        "has": d.load.and_then(|l| game.items.get(l.item)).map(|it| it.tag),
+        "under": d.under(&game.items).and_then(|i| game.items.get(i)).map(|it| it.tag),
+        "auklets": game.bot.as_ref().map(|b| json!({ "phase": format!("{:?}", b.drone.phase), "at": b.drone.pos.to_array(), "has": b.drone.load.is_some() })),
     })
 }
 

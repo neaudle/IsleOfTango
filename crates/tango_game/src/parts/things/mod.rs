@@ -114,8 +114,11 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
     for (view, mut t, mut visibility) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
+            let flying = item.kind == ItemKind::Drone && play.game.drone.out() && play.game.kit.wears(item.tag);
             // Something held or lying still only moves if the ferry under it does.
-            let (translation, rotation) = if item.carried || item.asleep {
+            let (translation, rotation) = if flying {
+                (play.game.shown(item.pos, play.game.drone.vel), item.rot)
+            } else if item.carried || item.asleep {
                 (play.game.shown(item.pos, Vec3::ZERO), item.rot)
             } else {
                 play.game.shown_pose(item.pos, item.rot, item.vel, item.ang)
@@ -123,7 +126,7 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             let scale = t.scale;
             t.settle(Transform { translation, rotation, scale });
             // These look the same on it as off it.
-            let itself = matches!(item.kind, ItemKind::Winch | ItemKind::SparePack | ItemKind::ManualBox | ItemKind::AutoBox | ItemKind::FieldControl | ItemKind::RaceControl);
+            let itself = matches!(item.kind, ItemKind::Winch | ItemKind::SparePack | ItemKind::ManualBox | ItemKind::AutoBox | ItemKind::FieldControl | ItemKind::RaceControl | ItemKind::Drone);
             visibility.set_if_neq(if !itself && play.game.kit.wears(item.tag) { Visibility::Hidden } else { Visibility::Visible });
         }
     }

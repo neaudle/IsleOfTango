@@ -55,13 +55,17 @@ the battery's own volts. `Game::wire_trouble` puts a fault into words. The works
 diagram, the cables on the rover (`parts/loom_view.rs`) and saves go by `Wire::ALL`.
 The drive motors are bolted straight to the battery and have no wire yet.
 
+The helper drones, the rover's own and Auklet's, are flown in `tango_core/src/drone.rs`.
+`game/drone.rs` says when they go up and which parts the rover's can clip on
+(`drone_place`). A new light fitting is added to its list there.
+
 The crane, winch, blower and second pack bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
 lid. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
-Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
+Parts go on and off only through `Game::bench_put`, or `Game::drone_claw`. To the crane a loose one is cargo.
 
 [`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
 is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`

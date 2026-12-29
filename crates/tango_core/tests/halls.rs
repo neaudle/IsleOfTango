@@ -159,8 +159,11 @@ fn whoever_works_in_it_finds_the_door() {
 #[test]
 fn a_job_outside_calls_him_from_the_bench_by_way_of_the_door() {
     // Dinner is on the shelf round the side of the building, and the cooler
-    // stands waiting for it: near by, with a wall between.
+    // stands waiting for it: near by, with a wall between. Its drone has
+    // been up for the tin once today and come back without.
     let mut game = crate::new_game();
+    let today = game.day();
+    game.bot.as_mut().unwrap().gave_up = Some(today);
     let hall = game.world.plots.halls[0];
     let day = 3.0 * 86_400.0;
     let found = (0..200).any(|k| {

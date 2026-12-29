@@ -206,6 +206,9 @@ pub fn hands(
         play.chart.zoom += notches * 0.3 + (1.0 + pinch).max(0.1).log2();
         play.chart.push += Vec2::new(desk.across(), -desk.ahead()) * dt;
     }
+    if play.cam != CamMode::Drone {
+        play.game.drone.stick = None;
+    }
     if play.cam == CamMode::Cinema {
         return watch(play, &desk);
     }
@@ -224,6 +227,14 @@ pub fn hands(
     }
     if desk.tapped(KeyCode::F9) {
         play.load();
+    }
+    if play.panel == Panel::None && !play.paused && play.bench.is_none() && desk.tapped(KeyCode::KeyO) {
+        play.drone_key();
+    }
+    if play.cam == CamMode::Drone {
+        habit.glance = 0.0;
+        desk.mouse = play.pad.with_mouse(&desk.mouse);
+        return pilot(play, &desk);
     }
     if play.cam == CamMode::Free {
         play.assist = None;
@@ -378,6 +389,20 @@ fn watch(play: &mut Play, desk: &Desk) {
     if desk.keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() {
         play.rate = 10;
     }
+}
+
+/// The helper drone.
+fn pilot(play: &mut Play, desk: &Desk) {
+    let go = Vec2::new(desk.across() + play.pad.walk.x, desk.ahead() - play.pad.walk.y);
+    let lift = desk.axis(KeyCode::Space, KeyCode::ControlLeft) + play.pad.gas - play.pad.brake;
+    let turn = play.settings.look(desk.motion) * 0.004;
+    if play.panel == Panel::None && !play.paused {
+        let gripping = play.game.drone.load.is_some();
+        if desk.mouse.just_pressed(MouseButton::Left) || (gripping && desk.mouse.just_pressed(MouseButton::Right)) {
+            play.drone_claw();
+        }
+    }
+    play.pilot(go, lift, turn, desk.scroll);
 }
 
 /// The free camera.

@@ -50,7 +50,7 @@ pub const SHELVES: &[Shelf] = &[
         ("NECK TRACK", "climb Neck Track"), ("GOAT TRACK", "climb Goat Track"),
     ] },
     Shelf { name: "LOADS", stays: false, things: &[
-        ("WAGON, HITCHED", "wagon; wagon here"), ("WAGON TO BACK UP TO", "wagon"), ("FISH ABOARD", "run fish aboard"),
+        ("HELPER DRONE", "at 2596 2372 149; drone"), ("WAGON, HITCHED", "wagon; wagon here"), ("WAGON TO BACK UP TO", "wagon"), ("FISH ABOARD", "run fish aboard"),
         ("FISH AT THE DOOR", "run fish aboard; run fish there"), ("JOB BOARD", "board"), ("EAST JOB BOARD", "board east"),
     ] },
     Shelf { name: "POWER WIRING", stays: true, things: &[

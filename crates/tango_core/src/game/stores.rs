@@ -27,6 +27,7 @@ pub fn price(tag: &str) -> Option<u32> {
     match tag {
         "kit-pump" => Some(5),
         "kit-gauge" => Some(2),
+        "kit-drone" => Some(4),
         "kit-meters" => Some(8),
         "kit-rear" => Some(12),
         "kit-motors" => Some(20),

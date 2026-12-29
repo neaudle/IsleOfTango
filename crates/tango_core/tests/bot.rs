@@ -7,7 +7,7 @@
 //! rack, and what happens when the two coolers get in each other's way.
 
 use crate::shared_island as island;
-use tango_core::game::events::BotEvent::{Loaded, SetUp};
+use tango_core::game::events::BotEvent::{Hoisted, Loaded, SetUp};
 use tango_core::game::events::MotionEvent::Knock;
 use tango_core::game::events::PeopleEvent::{Answered, Handed, Righted};
 use tango_core::bot::{self, Leg};
@@ -89,19 +89,28 @@ fn on_rack(game: &Game, tin: usize) -> bool {
 #[test]
 fn the_depot_loads_dinner_and_the_cooler_sets_out_with_it() {
     // The game opens at 12:20 with dinner on the sorting crate. Nobody is
-    // told to do anything: Maro carries it over, and the cooler leaves at
+    // told to do anything: its drone hoists it over, and the cooler leaves at
     // half past with the tin riding loose on its rack.
     let mut game = game();
     assert_eq!(game.tin_shelved(0), Some(false));
     assert!(game.tins[0].full && !game.tins[1].full);
     let (left, seen) = run_until(&mut game, 40.0, |g| g.bot.as_ref().unwrap().at().distance(bot::BAY) > 12.0);
-    assert!(seen.contains(&Event::Bot(Loaded(MARO, game.tins[0].item))), "Maro never loaded it: {:?}", game.people[MARO].doing);
+    assert!(seen.contains(&Event::Bot(Hoisted(game.tins[0].item))), "the drone never loaded it: {:?}", game.bot.as_ref().unwrap().drone);
     assert!(left, "it never left its bay");
     let b = game.bot.as_ref().unwrap();
     assert_eq!(b.leg, Leg::Up);
     assert!(on_rack(&game, 0), "dinner is not on the rack");
     assert!(game.minute_of_day() >= bot::LEAVES, "it left early, at minute {}", game.minute_of_day());
     assert!(!b.rover.tipped());
+}
+
+#[test]
+fn maro_loads_dinner_when_the_drone_cannot() {
+    let mut game = game();
+    let day = game.day();
+    game.bot.as_mut().unwrap().gave_up = Some(day);
+    let (left, seen) = run_until(&mut game, 60.0, |g| g.bot.as_ref().unwrap().leg == Leg::Up);
+    assert!(left && seen.contains(&Event::Bot(Loaded(MARO, game.tins[0].item))), "{:?}", game.people[MARO].doing);
 }
 
 #[test]
@@ -172,7 +181,7 @@ fn the_empty_comes_home_and_goes_out_full_the_next_day() {
     at_hour(&mut game, 12.1);
     let (left, seen) = run_until(&mut game, 80.0, |g| g.bot.as_ref().unwrap().leg == Leg::Up);
     assert!(left, "it did not go out the next day");
-    assert!(seen.contains(&Event::Bot(Loaded(MARO, game.tins[1].item))));
+    assert!(seen.contains(&Event::Bot(Hoisted(game.tins[1].item))));
     run(&mut game, Controls::default(), 3.0);
     assert!(on_rack(&game, 1));
 }

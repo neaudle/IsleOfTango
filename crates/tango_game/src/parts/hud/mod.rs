@@ -11,6 +11,7 @@
 mod banner;
 mod bench;
 mod card;
+mod drone;
 mod glass;
 mod instrument;
 mod loom;
@@ -168,12 +169,16 @@ fn draw(
         *cinema_start = None;
     }
     if !cinema && play.panel != Panel::Menu {
-        if play.bench.is_none() {
+        if play.cam == crate::CamMode::Drone {
+            if play.shot.is_none() {
+                drone::drone(ctx, &play);
+            }
+        } else if play.bench.is_none() {
             osd(ctx, &play);
             panel::panel(ctx, &play);
             instrument(ctx, &play);
         }
-        let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
+        let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && !matches!(play.cam, crate::CamMode::Free | crate::CamMode::Drone);
         if play.pad.active && driving {
             rail::rail(ctx, &play);
         }

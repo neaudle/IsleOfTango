@@ -160,6 +160,10 @@ testing whether a player can actually reach or perform it.
   reach. `grip` closes the claw and `release` opens it.
 - `assist` toggles pointer assist. `point X Y` uses screen heights from the
   center, right and down positive. Try `point 0 0.13` for the rack.
+- `drone` fits the helper drone. `drone up` flies it, `drone over TAG [METRES]`
+  takes it over a thing (`lid` for the rover's, `place` for where the part on
+  its cord belongs), `drone claw` grabs or lets go, `drone tilt DEGREES` looks
+  down, `drone home` calls it in and `drone leave` goes back to the rover.
 - `winch` fits the device; `winch front`, `winch rear` and `winch lid` say
   where. `winch throw [BEARING]` casts the hook (degrees
   clockwise from north). Use `winch in`, `winch out` or `winch hold`.

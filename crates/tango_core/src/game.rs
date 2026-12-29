@@ -10,6 +10,7 @@ mod bench;
 pub use bench::NO_SPANNERS;
 mod community;
 mod deliveries;
+mod drone;
 pub mod events;
 pub use events::Event;
 mod exploration;
@@ -254,17 +255,22 @@ impl Game {
     pub fn claw_close(&mut self) -> Option<usize> {
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
-            self.record(Event::Cargo(Took(i)));
-            // A thing nobody sent for is known the first time it is picked up.
-            if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
-                self.errands[e].known = true;
-                self.events.push(Event::Cargo(PickedUp(e)));
-            }
+            self.took(i);
         } else {
             // Nothing loose in it: the fingers set into the island itself.
             self.arm.bite(&self.world, &self.rover);
         }
         took
+    }
+
+    /// The crane or the drone has just taken hold of this.
+    fn took(&mut self, i: usize) {
+        self.record(Event::Cargo(Took(i)));
+        // A thing nobody sent for is known the first time it is picked up.
+        if let Some(e) = self.errands.iter().position(|e| e.item == i && !e.known) {
+            self.errands[e].known = true;
+            self.events.push(Event::Cargo(PickedUp(e)));
+        }
     }
 
     /// Open the claw.
@@ -507,6 +513,7 @@ impl Game {
         self.sky = self.sky_at(at);
         self.landing = None;
         self.arm.open();
+        self.drone.dock();
         // A wagon stays where the rover came to grief, like the load.
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
@@ -530,6 +537,7 @@ impl Game {
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
+        self.drone.dock();
         self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let drive = self.rover.drive;

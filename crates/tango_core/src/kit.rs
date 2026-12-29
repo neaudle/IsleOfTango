@@ -311,6 +311,8 @@ pub enum Fitting {
     /// Between the motor and its shafts, and what feeds the motor (`gearing.rs`).
     Gearbox,
     Controller,
+    /// Rides on a perch behind the tail (`drone.rs`).
+    Drone,
 }
 
 /// What a bare frame needs before it is a rover, in the order it goes on,
@@ -366,6 +368,7 @@ impl Fitting {
             ItemKind::MainPack => Some(Fitting::Battery),
             ItemKind::ManualBox | ItemKind::AutoBox => Some(Fitting::Gearbox),
             ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
+            ItemKind::Drone => Some(Fitting::Drone),
             _ => None,
         }
     }
@@ -393,6 +396,7 @@ impl Fitting {
             Fitting::Battery => "battery",
             Fitting::Gearbox => "gearbox",
             Fitting::Controller => "motor controller",
+            Fitting::Drone => "helper drone",
         }
     }
 
@@ -429,6 +433,7 @@ impl Fitting {
             Fitting::Battery => "Runs the motor, the lamps and everything else.",
             Fitting::Gearbox => "Three gears in place of the fixed one: low to climb, high for the road.",
             Fitting::Controller => "Feeds the motor in place of the small controller in the drive's own case.",
+            Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
@@ -456,6 +461,7 @@ impl Fitting {
             Fitting::Battery => "The battery's niche is empty.",
             Fitting::Gearbox => "One fixed gear, for everything.",
             Fitting::Controller => "The small controller in the drive's own case.",
+            Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading on the panel.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
@@ -470,7 +476,7 @@ impl Fitting {
     /// The middle of one that stays a thing in sight once it is on, in the
     /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Gearbox | Fitting::Controller).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Gearbox | Fitting::Controller | Fitting::Drone).then(|| self.room(spec).0)
     }
 
     /// How one of those lies on it, before it is turned to face a side. A
@@ -517,6 +523,8 @@ impl Fitting {
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(h.x * 0.7 + 0.045, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
+            // On a perch behind the tail, level with the lid.
+            Fitting::Drone => (Vec3::new(o.x, o.y + h.y + 0.02, o.z + spec.end(End::Tail) + 0.125), ItemKind::Drone.build().0),
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
             // Between whichever wheels it turns.
@@ -815,6 +823,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-battery" => Some(Fitting::Battery),
         "kit-manual" | "kit-auto" => Some(Fitting::Gearbox),
         "kit-field" | "kit-race" => Some(Fitting::Controller),
+        "kit-drone" => Some(Fitting::Drone),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

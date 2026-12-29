@@ -51,10 +51,11 @@ impl Game {
             // On the player's rack it is on its way to somebody: only the
             // one it is for takes it off.
             let passing = self.aboard(tin.item).then(|| if tin.full { island::RENN } else { island::MARO });
+            let flown = self.drone_fetches(t);
             for (who, to, there, unloading) in [maro, renn] {
                 let done = if to == Put::Rack { on_bot } else { there };
                 // What is on the cooler's rack stays there until it has stopped for them.
-                if done || holder.is_some_and(|h| h != who) || (on_bot && !unloading) || passing.is_some_and(|p| p != who) {
+                if done || flown || holder.is_some_and(|h| h != who) || (on_bot && !unloading) || passing.is_some_and(|p| p != who) {
                     continue;
                 }
                 self.chores.push(Chore { who, item: tin.item, to, shelved: shelf.is_some() });

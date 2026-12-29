@@ -332,6 +332,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<BACKSPACE>", "hold to call for recovery"),
     ("<ENTER>", "hitch: let the wagon go    spanners out: move a part"),
     ("<U>", "spanners, at a charging post"),
+    ("<O>", "helper drone: send up / call in"),
     ("<V> <C>", "mounted / free camera"),
     ("<J> <K>", "mounted camera: damping / wipe"),
     ("ALT + mouse", "hold view"),

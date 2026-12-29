@@ -146,6 +146,7 @@ impl Game {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
         }
+        self.fly_drones();
         let sun = sun_height(self.minute_of_day());
         let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
         let (mut air, bot_air) = (air(&self.sky), air(&self.bot_sky));
