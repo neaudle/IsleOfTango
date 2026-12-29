@@ -1,0 +1,122 @@
+# Working on Tango 2
+
+[Build and test](../HOWTORUN.md) · [Playtest tools](PLAYTEST.md)
+
+## Simulation and presentation
+
+[`tango_core`](../crates/tango_core/src) owns game state, simulation and saves.
+It runs without Bevy or a GPU. [`tango_game`](../crates/tango_game/src) adds
+the session, input, cameras, interface, rendering and playtest harness.
+Test physical and world rules in the core. Check input paths and visible
+results in the game.
+
+The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
+`Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
+of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)
+can be less frequent than physics. Use the supplied `dt` for rates in
+`people`. Use `settle` in `tango_game/src/rest.rs` to avoid moving stationary
+objects every frame.
+
+## Content and stable identity
+
+Paths in this section start in [crates/tango_core/src](../crates/tango_core/src)
+unless otherwise indicated. Check the [core build script](../crates/tango_core/build.rs)
+before editing generated registrations.
+
+- `island/residents/` and `island/errands/` define residents and errands.
+  Use generated identifiers such as `island::MARO` and `PAINT_ERRAND`.
+  Adding a file can change list order. Never store a position as permanent
+  identity or choose an item just because it comes first.
+- `island/households/` describes household schedules. Check yard chores,
+  doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
+  (0–6, one occupant per seat). `cargo test -p tango_core --test neighbours`
+  checks a day of movement.
+- Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
+  routes residents to places on the other island. Allow time to walk to the
+  slip and catch the return boat or they may stay home. Check both crossings
+  with `cargo test -p tango_core --test passage`.
+- `island/sights/` pairs places with guides, prerequisites and destinations.
+  Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
+  `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
+  and presentation in `tango_game/src/parts/runs_view.rs`.
+- `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
+  `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
+  to a box of the specified size. Place individual items through their
+  errand's `thing` or through `island/stock/`. Give each a unique tag and
+  look it up with `island::tagged`.
+
+## Saves, events and history
+
+[The roster](../crates/tango_core/src/roster.rs) matches residents and places
+by name and items by tag. Buildings use location. Preserve these identities,
+kind names and retired names when changing content. Test reordering as well
+as adding or removing entries.
+
+Save code lives in `crates/tango_core/src/game/save/`. The island restores
+the rover, places, cargo, residents and walls in dependency order. For an independent
+feature, add a file to `save/sections/` beside `flock.rs` and `ledger.rs`.
+The build uses its name for both a public field on `Game` and a permanent
+top-level JSON key. Choose a name unused by other fields or earlier saves.
+
+- `State` is the live field type. `new(world, clock)` builds it for a fresh
+  game. The clock is in island seconds. Empty proving grounds have no places.
+- `Saved` is the on-disk type. `save(&state)` returns it.
+- `load(world, clock, saved, remap)` returns a fresh State at the restored
+  time. Missing sections get `Saved::default()`. Account for older saves
+  here even when starting a new game would use different defaults.
+
+Sections load after the island has matched up its lists. Each receives
+only its own data and the shared world, time and index mapping.
+
+Things that happen work the same way. A file in `game/events/` is one
+feature's events: `wall.rs` holds `WallEvent`, the game raises it as
+`Event::Wall(..)`, and its `history` says what the ledger keeps. A file of
+the same name in `tango_game/src/notices/` gives the lines across the top
+of the screen. Without one the events pass unannounced.
+
+For permanent history add a file in `tango_core/src/ledger/` like
+`cargo.deeds`. Each declaration gives a saved variant, a test for whose
+inspection card it belongs on and the line to read there. Mark roster
+indices with their table (`i: usize => items`) so they follow the same
+object across builds. Buildings also remember nearby events and lines
+normally end with the location. Use an explicit `return` to override
+either default, as in `wall.deeds` and `ferry.deeds`. Keep variant names
+and tuple layouts stable. Loading skips unknown variants, so saving
+again drops those lines. Never recycle a retired name.
+
+Keep new fields inside their section and give them serde defaults. This
+build preserves unknown top-level sections when saving again. It cannot
+update references inside them, so use stable names for anything they
+refer to. Unknown fields inside a known section can still be dropped.
+
+`tango_core/tests/saves/` holds a save written by the game under every
+format it has had, each the same drive to Saltgrass Jetty and two hours
+parked there. `cargo test -p tango_core --test saves` loads them all. Leave
+those files as they are. When the format changes, write the next one with
+`cargo run -p tango_core --example story` before changing it.
+
+## Window, controls and rendering
+
+The [game build script](../crates/tango_game/build.rs) discovers files and
+folders with a `mod.rs` in [parts/](../crates/tango_game/src/parts).
+A part's `plugin` registers its systems in the [frame order](../crates/tango_game/src/main.rs)
+`Input → Simulate → Show → Camera → Surroundings → Report`.
+
+- Share actions on `Play` between `input.rs` and the harness. Controller
+  buttons use `press` in `pad/mod.rs`, switches use `pad/rail.rs`, hints
+  use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
+  Keep [printed help](../crates/tango_game/src/help.rs) current.
+- `hud/mod.rs` selects visible panels. Dashboard positions must agree
+  between [the console generator](../crates/tango_game/assets/console/console.py)
+  and `hud/console.rs`. Regenerate the art when moving a dial. The chart
+  uses `hud/map/drawing.rs`, lettering in `hand.rs` and ledger marks in
+  `notes.rs`.
+- Ground color comes from `World::surface_colour`. See `grain.rs` for
+  textures and shared air conditions, `soil.wgsl` for ground shading,
+  `turf.rs` and `turf.wgsl` for grass, `wild.rs` for shrubs and rocks,
+  and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
+- Add typed commands to the relevant module in `harness/commands/`.
+  Register new modules in [HANDLERS](../crates/tango_game/src/parts/harness/commands.rs)
+  before the name and place fallback. Add observations to
+  [report.rs](../crates/tango_game/src/parts/harness/report.rs) and
+  document the public interface in [the playtest reference](PLAYTEST.md).

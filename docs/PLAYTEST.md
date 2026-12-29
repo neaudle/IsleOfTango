@@ -1,0 +1,223 @@
+# Playtesting and automation
+
+[Build and controls](../HOWTORUN.md) · [Architecture](DEVELOPMENT.md) ·
+[Captures](#captures) · [Mailbox](#mailbox) · [Typed commands](#typed-commands)
+
+## Core examples
+
+Run from the workspace root. These tools use the simulation without a renderer.
+
+```sh
+cargo run -p tango_core --example map -- island.png
+cargo run -p tango_core --example map -- depot.png 2400 2200 400
+cargo run -p tango_core --example map -- probe 2400 2200
+cargo run -p tango_core --example journey -- "Windy Saddle"
+cargo run -p tango_core --example round -- 8
+cargo run -p tango_core --example houses
+cargo run -p tango_core --example day -- Pell
+cargo run -p tango_core --example crowd -- 18
+cargo run -p tango_core --example forecast -- 3
+cargo run -p tango_core --example burns
+cargo run -p tango_core --example lead -- 0
+cargo run -p tango_core --example story
+```
+
+[Examples](../crates/tango_core/examples) include a whole or cropped map
+(output, X, Z, span), a road drive, Auklet's round in hours, households,
+a resident's day, crowd timing at an island hour, a forecast in days,
+streams and fords, a guided walk by sight index, and a save printed to stdout.
+
+## Captures
+
+Build `cargo build --locked -p tango_game` first. Below, replace `tango_game`
+with the path to that executable (usually `./target/debug/tango_game` or
+`target\debug\tango_game.exe`) or use `cargo run -p tango_game --` in its
+place. Windowless rendering still needs a working graphics backend.
+
+```sh
+tango_game 42 --minute 660 --capture-harbor --windowless-capture LABEL
+tango_game 42 --capture-town 2600 2400 160 --windowless-capture LABEL
+tango_game 42 --capture-pose 2600 250 2400 at 2600 0 2410 60 --windowless-capture LABEL
+tango_game 42 --capture-views '[null,[2600,2400,160]]' --windowless-capture LABEL
+```
+
+Use the build SHA as `LABEL` to identify the run. The game echoes it in
+`Windowless capture: {...}`. Keep `--windowless-capture LABEL` last.
+Files under the working directory's `target/` use fixed names and can be overwritten.
+
+- `--capture-harbor` gives the starting rover view in `harbor.png`.
+- `--capture-town X Z SPAN` gives an overview in `town.png`, span in metres.
+- `--capture-pose EX EY EZ at TX TY TZ FOV` looks from eye to target in
+  `pose.png`. Field of view is in degrees, clamped to 10–120.
+- `--capture-views JSON` takes a nonempty array of harbor (`null`) and town
+  (`[X,Z,SPAN]`) views at one paused moment. Output starts at `view-0.png`.
+
+The optional unsigned seed comes first and defaults to 42. Set island time
+with `--minute M`, position with `--at X Z [HEADING]` (degrees), and size
+with `--window-size W H` (640–4096 by 480–4096, default 1440 by 900).
+See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox parser](../crates/tango_game/src/parts/harness/mod.rs).
+
+## Mailbox
+
+Create an empty directory and pass its **absolute path** as `MAILBOX`.
+Use a fresh folder for each session. Omit the final flag for a visible window.
+
+```sh
+tango_game 42 --isolated-playtester-v1 MAILBOX LABEL --windowless
+```
+
+Wait for `response-0.json` and its opening frame. Write each request to a
+temporary file in the mailbox, then rename it to `request-N.json` starting at 1.
+Wait for `response-N.json` before incrementing N. Each file contains one JSON
+object. For example, send these as three separate requests.
+
+```json
+{"action":"forward"}
+```
+```json
+{"action":"observe","seconds":2,"speed":"1x"}
+```
+```json
+{"action":"command","text":"stop"}
+```
+
+| Action | Effect or additional fields |
+|---|---|
+| `forward`, `back` | Hold throttle and release the handbrake. |
+| `still` | Take a look with controls still held. |
+| `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
+| `map` | Open the planning map. |
+| `chronicle` | Set `open` to true for the logbook or false to dismiss it. |
+| `watch-now` | Enter Cinema Tango. |
+| `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
+
+Time waits between requests. Check `status` (`observed` or `unavailable`) and
+`summary`. On success, inspect `images` and `frame-N-1.png` alongside
+`presentation` and [the rover report](../crates/tango_game/src/parts/harness/report.rs).
+To end a raw session, rename the mailbox directory after the last response.
+The game exits when the original directory disappears. The typed command
+`close` dismisses a panel.
+
+**When using the play tool** instead of writing files, build the current
+checkout first. Use `start`, send commands as
+`{"action":"visit-town","town":"drive Windy Saddle"}`, then use `close` to end
+the session. The tool accepts observations of 1–10 seconds and command strings
+up to 64 characters. Rebuild and start a new session after edits.
+
+## Typed commands
+
+Send one line per request. Brackets mark optional arguments. Separate
+commands below are shown in individual code spans. Names and coordinates
+can set up a situation instantly. Use driving and control inputs when
+testing whether a player can actually reach or perform it.
+
+### Drive and operate
+
+- `PLACE`, `NAME`, `at X Z [HEADING]` place the rover directly. A resident's
+  name puts it nearby or outside a front window when they are home.
+  `drive PLACE`, `drive NAME`, `drive auklet`, `drive X Z` use the road driver.
+  `creep X Z` approaches slowly in a straight line.
+- `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
+  handbrake. `stop` releases controls and cancels the driver. `right` holds
+  the righting control. `recover` requests recovery.
+- `lights`, `gear`, `tyres`, `dash` switch equipment or displays. `dial N`
+  moves the nose dial by signed clicks. `nod`, `wiggle`, `flash` perform
+  gestures. Check `face.gesture` in the rover report.
+- `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
+  `reach rack`, `reach cradle`, `reach KIND` (e.g. `reach battery`) or
+  `reach X Y Z` aim at a target. Turn pointer assist off for arm, boom and
+  reach. `grip` closes the claw and `release` opens it.
+- `assist` toggles pointer assist. `point X Y` uses screen heights from the
+  center, right and down positive. Try `point 0 0.13` for the rack.
+- `winch` fits the device. `winch throw [BEARING]` casts the hook (degrees
+  clockwise from north). Use `winch in`, `winch out` or `winch hold`.
+- `sled` lines up the rover to reverse onto the hitch. `sled KIND` sets a
+  loose item on the sled. `cast off` unhitches. The `tow` report includes the load.
+- `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
+  `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
+  Right and down are positive. Try `pad rt 0.7 ls 0.3 0`. Inputs persist
+  until changed. Use `pad idle` to release or `pad off` to disconnect.
+  Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
+
+### Equipment and test conditions
+
+- Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
+  the yard, `kit full` to refit, `kit blower` for the blower and `load KIND`
+  for loose cargo on the rack. Check `wear.fitted`.
+- At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
+  `ride`, `springs`, `wheelbase` or `gearing` by N holes (negative for back).
+  `bench` opens setup. `bench PART POSITION` takes `crane`, `rack`, `winch`,
+  `blower`, `screen` or `lamps`. Use `ground` to remove, `nose` or `tail`
+  for the crane, winch or blower and `on` for the others. `bench point X Y`
+  and `bench click` use the pointer coordinates above. Inspect `setup` for
+  layout, rack bounds and reachable parts.
+- `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
+  set conditions directly. For water recovery, place the rover in water
+  with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
+- `clock HOUR [MINUTE]` jumps forward and settles residents at that time.
+  `wait SECONDS` advances time while parked (1–10). `weather SKY` accepts
+  `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.
+
+### Cameras, inspection and panels
+
+- `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
+  the close view in chase with assist off. In chase or mounted view,
+  `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
+  scroll steps. `glance off` releases Alt. Use `wipe` and `damping` when mounted.
+- `cinema` enters Cinema Tango. `cinema NAME`, `cinema auklet`,
+  `cinema flock`, `cinema otters`, `cinema ferry` and `cinema rover` follow a
+  subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
+  The `cinema` report identifies the subject, framing and alternatives.
+- `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
+  name, `rover`, `auklet`, `ferry`, `flock`, `ewe`, `otters`, `smoke` or
+  `hole`. Some shots choose their own angle. `watch off` clears the shot.
+  `lineup NAME [NAME ...] [DEGREES] [whole] [MOOD]` stages a portrait.
+  See [mood names](../crates/tango_game/src/parts/faces/mood.rs).
+- `look` inspects the current target. `look off` clears the card.
+  `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
+  `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
+  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `engine`, `hut`, `mast`
+  or `lean-to` (also `leanto`). The `look` report contains the card text.
+- `minimap` toggles the small chart. With the map open, `gps` toggles tracking
+  and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
+  Use `close` for panels, `pause` and `resume` for time. `save` saves and
+  immediately reloads in `MAILBOX/session/`, separate from player saves.
+
+### People, cargo and travel
+
+- `listen` parks near a conversation. `listen NAME` visits that person.
+  `provoke NAME` exhausts an outdoor resident's patience.
+  `charge NAME KMH [DEGREES]` sets up a moving impact. Use `watch NAME`
+  afterwards to check recovery. Inspect speech, gestures and reactions.
+- `favour NAME` settles the qualifying errand and moves near the guide.
+  Once they set off, `follow` hands driving to the stand-in.
+- `auklet` moves alongside. `auklet ahead N` and `auklet behind N` position
+  the player relative to the other rover. `auklet tip` rolls it over and
+  `auklet relay [METRES]` puts it short of the mast. Check `auklet` and `tins`.
+- `ferry` places the player on deck. `ferry slip [METRES]` lines up on the
+  slip. Inspect `ferry` for berth, ramps, departures and whether you're aboard.
+  `skiff` supplies the paint and paddle.
+- `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
+  views. Check `flock` and `otters` for individual activity.
+- `board` and `board east` visit job boards. For `fish`, `fuel`, `feed` or
+  `wool`, use `run fish aboard` to load, `run fish there` to visit the
+  destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
+- `ram NAME` lines up with a wall for a forward drive. `hole NAME` creates
+  a breach directly. Use `load boards`, `watch hole` and `look lean-to` to
+  investigate repairs. The `holes` report includes witnesses and repair state.
+
+## Interpreting results
+
+The [dispatcher](../crates/tango_game/src/parts/harness/commands.rs) tries
+[handlers](../crates/tango_game/src/parts/harness/commands) in order, with
+names and places last. A successful setup command confirms the fixture.
+To check the player's experience, exercise the action and inspect the
+resulting frame and state.
+
+`presentation.pacing` reports frame counts, mean and worst frame times,
+slow frames and times for input, simulation, presentation, camera,
+surroundings, handover, interface and end-of-frame work. `moved` counts
+repositioned objects per frame on average. Compare the same drive with
+`rest off` (reposition every frame) and `rest on` (skip unchanged positions).
+The windowless loop targets 60 Hz. Check worst frames for hitches and
+confirm display smoothness in a real window.
