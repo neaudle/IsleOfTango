@@ -107,6 +107,26 @@ fn it_seats_on_the_lid_and_the_claw_lifts_it_off_again() {
 }
 
 #[test]
+fn a_parcel_in_the_mount_keeps_the_blower_loose_until_unloaded() {
+    let mut game = island_game();
+    run(&mut game, IDLE, 1.0);
+    let fan = game.item_of(ItemKind::Blower).unwrap();
+    let parcel = game.item_of(ItemKind::Parcel).unwrap();
+    for (i, z) in [(parcel, 0.15), (fan, -0.065)] {
+        let it = &mut game.items[i];
+        it.rot = game.rover.rot;
+        it.pos = game.rover.pos + it.rot * Vec3::new(0.0, game.rover.spec.body_half.y + it.half.y + 0.005, z);
+        it.wake();
+    }
+    run(&mut game, IDLE, 2.0);
+    assert!(game.aboard(parcel) && game.aboard(fan));
+    assert!(!game.rover.spec.blower);
+    game.items[parcel].send_home();
+    run(&mut game, IDLE, 1.0);
+    assert!(game.rover.spec.blower);
+}
+
+#[test]
 fn sustained_boost_on_gravel_rewards_fitting_the_blower_or_backing_off() {
     let climb = |boost: bool, blower: bool| {
         let mut game = Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, -0.26)), Vec2::splat(1000.0), 0.0);
