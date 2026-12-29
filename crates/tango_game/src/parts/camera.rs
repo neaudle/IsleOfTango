@@ -42,7 +42,8 @@ struct Handoff {
     turn: f32,
     weight: f32,
     pan: Vec3,
-    /// How far the view has drawn back to keep a towed sled in frame, 0..1.
+    /// How far the view has drawn back to keep a towed sled in frame, or
+    /// whoever has picked the rover up, 0..1.
     towing: f32,
 }
 
@@ -114,7 +115,8 @@ impl Handoff {
                 let to = tango_core::tow::ring(it) - hook;
                 tango_core::tow::towable(it.kind) && !it.carried && to.length() < 2.5 && to.dot(rover.forward()) < 0.0
             });
-        let towing = if game.towing().is_some() || backing_up_to { 1.0 } else { 0.0 };
+        let carried = game.people.iter().any(|p| p.holding_rover());
+        let towing = if game.towing().is_some() || backing_up_to || carried { 1.0 } else { 0.0 };
         self.towing += (towing - self.towing) * (1.0 - (-1.6 * dt).exp());
     }
 }

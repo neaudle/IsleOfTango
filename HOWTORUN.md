@@ -154,6 +154,15 @@ to zoom in. Tap Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
 
+Neighbours put up with a knock or two. Run into the same one again while
+they still have it in mind and they set their feet and stop you with their
+hands. Past their patience they pick the rover up, wheels turning or not,
+and put it somewhere else, each in their own way. Knocking a child over
+annoys every grown-up who sees it. Say hello or thanks on the screen (E / G)
+to settle it, even in mid-air, or back off, wait a few seconds and wiggle or
+nod. Straight after a knock that only looks like more driving. Or get away: they
+are strong, but not as fast as you are. It wears off in a few minutes.
+
 Press N for Cinema Tango. The rover stays parked where it is and a camera goes
 to whoever is doing the most watchable thing on either island right now:
 Maro carrying Renn's dinner out to Auklet, Auklet on the Saddle Road, the
@@ -631,7 +640,7 @@ sat on the lid, or go over the back, and their weight can tip the rover over
 too. The child goes over sooner. Speed, angle, their size and the ground
 decide it, so no two go quite alike. What they were carrying is dropped, and
 so is their good mood: they shake their head, get up and glare for a bit. A wiggle, a
-nod or a hello on the screen puts that right. Anybody near looks round. Auklet
+nod (after a few seconds) or a hello on the screen puts that right. Anybody near looks round. Auklet
 can do it to them too, and somebody shoving a bogged rover can pitch forward
 when it comes free. The logbook keeps who you knocked off their feet.
 Playtest commands `nod`, `wiggle` and `flash` make the same taps, and the
@@ -1002,6 +1011,8 @@ sets the rover down that far south of the middle of the flock, `ewe [METRES]`
 in front of the dark ewe and facing away from her, and `watch flock` /
 `watch ewe` look at them. The report's `flock` entry says where each sheep
 is, what it is doing, and how many are penned or astray.
+For somebody who has had enough of the rover: `provoke NAME` sets it down in
+front of them with their patience gone. What they do about it is up to them.
 For being shown somewhere: `favour NAME` settles the errand that earns it and
 parks the rover near them, `follow` has the stand-in driver go along behind
 whoever is leading (say it once they have set off), `otters [METRES]` sets the

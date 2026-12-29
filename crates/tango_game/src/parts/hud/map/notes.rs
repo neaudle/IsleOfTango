@@ -32,7 +32,7 @@ fn drawn(deed: Deed) -> Option<Picture> {
         Deed::Broke(..) => Picture::Wall,
         // A parcel sliding off at a standstill is not a story.
         Deed::Fell(_, v) if v >= 2.0 => Picture::Spill,
-        Deed::Righted(_) | Deed::Charged(_) | Deed::Pushed(_) => Picture::Hand,
+        Deed::Righted(_) | Deed::Charged(_) | Deed::Pushed(_) | Deed::Marched(_) | Deed::Threw(_) | Deed::Upended(_) => Picture::Hand,
         Deed::MetFlock | Deed::Followed | Deed::Herded(_) => Picture::Sheep,
         Deed::MetOtters | Deed::OtterCame => Picture::Otter,
         _ => return None,

@@ -4,7 +4,7 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Met, Peered, Righted, Showed};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Met, Peered, PutOut, Righted, Showed};
 use crate::game::events::OttersEvent::Came;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
@@ -85,7 +85,7 @@ impl Game {
         let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
             || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8))
             || self.bot.as_ref().is_some_and(|b| flat(b.rover.pos) < 0.8);
-        let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body;
+        let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.flooded && !wall && !body && !self.people.iter().any(|p| p.holding_rover());
         self.bogged = if trying { self.bogged + STEP } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * STEP).max(0.0) };
         let around = people::Around {
             bot_over: self.bot.as_ref().map_or(0.0, |b| b.over),
@@ -159,7 +159,7 @@ impl Game {
                         bot.glad = 2.5;
                     }
                 }
-                Event::People(Bumped(_) | Floored(_) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
+                Event::People(Bumped(_) | Floored(_) | PutOut(..) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
                 _ => {}
             }
         }
