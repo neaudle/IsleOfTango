@@ -78,3 +78,14 @@ pub fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 pub fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
+
+/// Gradient noise that comes round again every `period` lattice cells each
+/// way, for pictures laid side by side. Roughly -1..1.
+pub fn tiled(x: f32, z: f32, period: i32, seed: u32) -> f32 {
+    let (fx, fz) = (x.floor(), z.floor());
+    let (dx, dz) = (x - fx, z - fz);
+    let u = dx * dx * dx * (dx * (dx * 6.0 - 15.0) + 10.0);
+    let v = dz * dz * dz * (dz * (dz * 6.0 - 15.0) + 10.0);
+    let at = |i: i32, j: i32| grad((fx as i32 + i).rem_euclid(period), (fz as i32 + j).rem_euclid(period), seed, dx - i as f32, dz - j as f32);
+    mix(mix(at(0, 0), at(1, 0), u), mix(at(0, 1), at(1, 1), u), v) * 1.5
+}

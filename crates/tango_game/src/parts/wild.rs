@@ -197,47 +197,53 @@ fn tuft(batch: &mut Batch, world: &World, id: i32, t: &Tuft, shape: &Ball) {
     let s = t.size;
     match t.kind {
         Growth::Tussock => {
-            // A dark mound of old growth with a fountain of dry blades,
-            // last year's straw among this year's green, laid over by the wind.
-            let straw = blend(hex(0xb7a45c), hex(0x8f9f4c), r(0, 230));
-            let mound = blend(hex(0x566a2f), hex(0x7b8440), r(1, 230));
-            let crown = t.pos + Vec3::Y * 0.2 * s;
-            let rim = |k: i32| {
-                let a = k as f32 / 6.0 * std::f32::consts::TAU;
-                t.pos + Vec3::new(a.cos(), -0.12, a.sin()) * (0.3 + 0.1 * r(k % 6, 229)) * s
-            };
-            for k in 0..6 {
-                batch.tri(rim(k), crown, rim(k + 1), mound.map(|v| v * (0.85 + 0.25 * r(k, 228))), 0.6);
-            }
-            for k in 0..13 {
-                let a = (k as f32 + r(k, 231)) / 13.0 * std::f32::consts::TAU * 2.0;
+            // A fountain of dry blades round a dark heart, last year's straw
+            // among this year's green, laid over by the wind. It takes its
+            // colour from the turf it stands in.
+            let turf = world.colour(t.pos.x, t.pos.z, &world.land(t.pos.x, t.pos.z));
+            let straw = blend(turf, hex(0xb7a45c), 0.3 + 0.4 * r(0, 230));
+            for k in 0..44 {
+                let a = (k as f32 + r(k, 231)) / 44.0 * std::f32::consts::TAU * 5.0;
                 let out = Vec3::new(a.cos(), 0.0, a.sin());
-                let side = Vec3::new(-a.sin(), 0.0, a.cos()) * 0.065 * s;
-                let reach = (0.12 + 0.36 * r(k, 232)) * s;
-                let tip = t.pos + out * reach + Vec3::Y * (0.62 - reach * 0.5) * s + Vec3::X * 0.12 * s;
-                let root = t.pos + out * 0.1 * s + Vec3::Y * 0.08 * s;
-                let colour = blend(straw, hex(0xd9c98a), 0.5 * r(k, 233)).map(|v| v * (0.8 + 0.3 * r(k, 234)));
-                batch.tri(root - side, root + side, tip, colour, 0.7);
+                let side = Vec3::new(-a.sin(), 0.0, a.cos()) * 0.0085 * s;
+                let reach = (0.05 + 0.34 * r(k, 232)) * s;
+                let high = (0.26 + 0.3 * r(k, 229)) * s;
+                // Up, then over: each blade bends where the wind catches it.
+                let bend = |u: f32| t.pos + out * (0.05 * s + reach * u * u) + Vec3::Y * (high * (u * 1.5 - u * u * 0.62) - 0.03) + Vec3::X * 0.1 * s * u * u;
+                let (root, low, knee, tip) = (bend(0.0), bend(0.4), bend(0.75), bend(1.1));
+                let colour = blend(straw, hex(0xd9c98a), 0.35 * r(k, 233)).map(|v| v * (0.8 + 0.3 * r(k, 234)));
+                let foot = blend(turf, colour, 0.35).map(|v| v * 0.62);
+                let mid = blend(foot, colour, 0.55);
+                batch.tri(root - side, root + side, low + side, foot, 0.8);
+                batch.tri(root - side, low + side, low - side, foot, 0.8);
+                batch.tri(low - side, low + side, knee + side * 0.8, mid, 0.8);
+                batch.tri(low - side, knee + side * 0.8, knee - side * 0.8, mid, 0.8);
+                batch.tri(knee - side * 0.8, knee + side * 0.8, tip, colour, 0.8);
             }
         }
         Growth::Heath => {
             // Crowberry and heather: a low dark cushion, some of it in flower.
-            let leaf = blend(hex(0x2c3a20), hex(0x464325), r(0, 235));
+            // It creeps, so it lies along the slope it grows on.
+            let lie = Quat::from_rotation_arc(Vec3::Y, world.normal(t.pos.x, t.pos.z));
+            let leaf = blend(hex(0x3a4826), hex(0x565230), r(0, 235));
             let bloom = r(1, 236) < 0.3;
-            let points: Vec<Vec3> = shape
-                .points
-                .iter()
-                .enumerate()
-                .map(|(k, v)| t.pos + *v * Vec3::new(0.6, 0.3, 0.6) * s * (0.85 + 0.3 * r(k as i32, 237)) + Vec3::Y * 0.05 * s)
-                .collect();
+            let rough = |k: i32| t.pos + lie * (shape.points[k as usize] * Vec3::new(0.42, 0.15, 0.42)) * s * (0.85 + 0.3 * r(k, 237));
             for (k, f) in shape.faces.iter().enumerate() {
-                let (a, b, c) = (points[f[0]], points[f[1]], points[f[2]]);
-                let up = (b - a).cross(c - a).normalize_or_zero().y;
-                let mut colour = leaf.map(|v| v * (0.85 + 0.25 * r(k as i32, 238)));
-                if bloom && up > 0.3 {
-                    colour = blend(colour, hex(0x9a5f86), 0.25 + 0.3 * r(k as i32, 239));
+                let [a, b, c] = f.map(|i| rough(i as i32));
+                batch.tri(a, b, c, leaf.map(|v| v * (0.75 + 0.2 * r(k as i32, 238))), 0.55);
+            }
+            // The cushion bristles all over with sprigs.
+            for k in 0..190 {
+                let (a, out) = (r(k, 244) * std::f32::consts::TAU, r(k, 245).sqrt());
+                let from = Vec3::new(a.cos() * out, (1.0 - out * out).max(0.0).sqrt(), a.sin() * out);
+                let foot = t.pos + lie * (from * Vec3::new(0.6, 0.18, 0.6)) * s;
+                let tip = foot + lie * (from * 0.7 + Vec3::Y * 0.9).normalize() * (0.06 + 0.08 * r(k, 246)) * s;
+                let side = lie * Vec3::new(-a.sin(), 0.0, a.cos()) * (0.018 + 0.014 * r(k, 247)) * s;
+                let mut colour = blend(leaf, hex(0x76803c), 0.2 + 0.5 * r(k, 248));
+                if bloom && r(k, 239) < 0.6 {
+                    colour = blend(colour, hex(0xb5709c), 0.75);
                 }
-                batch.tri(a, b, c, colour, 0.55);
+                batch.tri(foot - side, foot + side, tip, colour, 0.75);
             }
         }
         Growth::Lupine => {
@@ -298,7 +304,7 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
         base_color: Color::WHITE,
         perceptual_roughness: 0.95,
         reflectance: 0.1,
-        double_sided: true,
+        // Seen from behind, a blade keeps the light it was given.
         cull_mode: None,
         ..default()
     });

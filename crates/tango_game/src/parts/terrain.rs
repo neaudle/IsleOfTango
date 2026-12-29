@@ -5,20 +5,27 @@
 //! Draws the ground as nested square rings around whatever the camera is
 //! attending to: 25 cm cells underfoot, coarser with distance, out to the far
 //! island. Every vertex is asked of the same `World` the wheels roll on, so
-//! a rut you can see is a rut you can feel.
+//! a rut you can see is a rut you can feel. Each also says what the ground
+//! there is made of, and `soil.wgsl` lays that stuff's texture over it.
 //!
 //! Rings are rebuilt on a worker thread as the focus moves, heights and
 //! triangles both, so driving never waits on the ground being meshed. The
 //! rings that change together are swapped in on the same frame: a ring and
 //! the hole cut for it in the next one out never disagree.
 
+use crate::grain::{Air, Grain};
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
+use bevy::render::render_resource::AsBindGroup;
+use bevy::shader::ShaderRef;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use tango_core::world::World;
+use tango_core::world::{Ground as Land, Surface, World};
+
+const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("d5b81f36-2c9e-4a75-b1d8-7e30a94c5f12");
 
 /// Cells from a ring's centre to its edge.
 const HALF: i32 = 96;
@@ -39,6 +46,9 @@ pub struct RingData {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     colours: Vec<[f32; 4]>,
+    /// Turf and gravel, dirt and sand. Rock is the colour's fourth number
+    /// and what is still missing from one is tar.
+    stuff: [Vec<[f32; 2]>; 2],
 }
 
 #[derive(Component)]
@@ -78,6 +88,24 @@ fn to_linear(c: f32) -> f32 {
     c.max(0.0).powf(2.2)
 }
 
+/// What a spot is made of: turf, gravel, dirt, sand, rock.
+pub fn made_of(g: &Land) -> [f32; 5] {
+    let mut out = [0.0; 5];
+    for (surface, share) in [(g.surface, g.paved), (g.beside, 1.0 - g.paved)] {
+        let of = match surface {
+            Surface::Grass => [1.0, 0.0, 0.0, 0.0, 0.0],
+            Surface::Mud => [0.6, 0.0, 0.0, 0.3, 0.1],
+            Surface::Gravel => [0.0, 1.0, 0.0, 0.0, 0.0],
+            Surface::Dirt => [0.0, 0.0, 1.0, 0.0, 0.0],
+            Surface::Sand | Surface::Snow => [0.0, 0.0, 0.0, 1.0, 0.0],
+            Surface::Rock | Surface::Water => [0.0, 0.0, 0.0, 0.0, 1.0],
+            Surface::Asphalt | Surface::Deck => [0.0; 5],
+        };
+        out.iter_mut().zip(of).for_each(|(sum, k)| *sum += k * share);
+    }
+    out
+}
+
 fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
     let s = cell(level);
     let m = SIDE + 2;
@@ -93,6 +121,7 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
     let mut positions = Vec::with_capacity(SIDE * SIDE);
     let mut normals = Vec::with_capacity(SIDE * SIDE);
     let mut colours = Vec::with_capacity(SIDE * SIDE);
+    let mut stuff = [Vec::with_capacity(SIDE * SIDE), Vec::with_capacity(SIDE * SIDE)];
     for j in 1..=SIDE {
         for i in 1..=SIDE {
             let (x, z) = at(i, j);
@@ -103,6 +132,7 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
             // Far cells are wider than a road: average a few points so a
             // road reads as a steady line instead of a dotted one.
             let mut c = [0.0f32; 3];
+            let mut of = [0.0f32; 5];
             let taps: &[(f32, f32)] = if level >= 2 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
             for (dx, dz) in taps {
                 let (px, pz) = (x + dx * s, z + dz * s);
@@ -111,22 +141,51 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
                 for a in 0..3 {
                     c[a] += k[a] / taps.len() as f32;
                 }
+                of.iter_mut().zip(made_of(&g)).for_each(|(sum, k)| *sum += k / taps.len() as f32);
             }
-            colours.push([to_linear(c[0]), to_linear(c[1]), to_linear(c[2]), 1.0]);
+            colours.push([to_linear(c[0]), to_linear(c[1]), to_linear(c[2]), of[4]]);
+            stuff[0].push([of[0], of[1]]);
+            stuff[1].push([of[2], of[3]]);
         }
     }
-    RingData { level, centre, positions, normals, colours }
+    RingData { level, centre, positions, normals, colours, stuff }
 }
+
+/// What `soil.wgsl` lays over the ground's own colour.
+#[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
+pub struct Texture {
+    #[uniform(100)]
+    pub air: Air,
+    #[texture(101)]
+    #[sampler(102)]
+    grain: Handle<Image>,
+    #[texture(103)]
+    #[sampler(104)]
+    cloud: Handle<Image>,
+    #[texture(105)]
+    #[sampler(106)]
+    cover: Handle<Image>,
+}
+
+impl MaterialExtension for Texture {
+    fn fragment_shader() -> ShaderRef {
+        SHADER.into()
+    }
+}
+
+pub type Earth = ExtendedMaterial<StandardMaterial, Texture>;
 
 /// The one material all the ground is drawn with: rain darkens it.
 #[derive(Resource)]
-pub struct Soil(pub Handle<StandardMaterial>);
+pub struct Soil(pub Handle<Earth>);
 
 pub fn plugin(app: &mut App) {
+    app.add_plugins(MaterialPlugin::<Earth>::default());
+    let _ = app.world_mut().resource_mut::<Assets<Shader>>().insert(SHADER.id(), Shader::from_wgsl(include_str!("soil.wgsl"), "soil.wgsl"));
     app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings));
 }
 
-fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Earth>>) {
     let (ask, asked) = channel::<Plan>();
     let (send, done) = channel();
     let shared: Arc<World> = world.0.clone();
@@ -152,13 +211,9 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
             }
         }
     });
-    let material = materials.add(StandardMaterial {
-        base_color: Color::WHITE,
-        perceptual_roughness: 0.95,
-        reflectance: 0.12,
-        double_sided: true,
-        cull_mode: None,
-        ..default()
+    let material = materials.add(Earth {
+        base: StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.95, reflectance: 0.12, double_sided: true, cull_mode: None, ..default() },
+        extension: Texture { air: default(), grain: grain.ground.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
     });
     commands.insert_resource(Soil(material.clone()));
     for level in 0..LEVELS {
@@ -199,6 +254,7 @@ fn mesh_for(data: &RingData, hole: Option<Vec2>) -> Mesh {
     let mut positions = data.positions.clone();
     let mut normals = data.normals.clone();
     let mut colours = data.colours.clone();
+    let mut stuff = data.stuff.clone();
     let mut indices: Vec<u32> = Vec::with_capacity((SIDE * SIDE * 6) as usize);
     let v = |i: i32, j: i32| (j * n + i) as u32;
     for j in 0..n - 1 {
@@ -217,6 +273,9 @@ fn mesh_for(data: &RingData, hole: Option<Vec2>) -> Mesh {
             positions.push([p[0], p[1] - drop, p[2]]);
             normals.push(normals[k as usize]);
             colours.push(colours[k as usize]);
+            for pair in &mut stuff {
+                pair.push(pair[k as usize]);
+            }
         }
         indices.extend([a, b, base, b, base + 1, base]);
     };
@@ -236,7 +295,10 @@ fn mesh_for(data: &RingData, hole: Option<Vec2>) -> Mesh {
             skirt(v(hi.x, j), v(hi.x, j + 1));
         }
     }
+    let [ground, loose] = stuff;
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, ground)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, loose)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colours)

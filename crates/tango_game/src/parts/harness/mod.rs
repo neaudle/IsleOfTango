@@ -371,6 +371,7 @@ pub fn capture(
     mut session: ResMut<Session>,
     mut play: ResMut<Play>,
     ground: Res<terrain::Ground>,
+    turf: Res<crate::turf::Turf>,
     target: Res<Target>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
     cam: Single<&Transform, With<crate::MainCam>>,
@@ -380,7 +381,7 @@ pub fn capture(
     if matches!(session.launch, Launch::Play) {
         return;
     }
-    let settled = terrain::all_ready(&ground) && !ground.busy;
+    let settled = terrain::all_ready(&ground) && !ground.busy && !turf.busy();
     session.steady = if settled { session.steady + 1 } else { 0 };
     if session.frames > 60 * 60 * 3 && matches!(session.phase, Phase::Opening) {
         eprintln!("The ground never finished drawing.");

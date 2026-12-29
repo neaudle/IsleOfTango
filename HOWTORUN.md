@@ -167,6 +167,12 @@ Spinning the front tyres in mud or snow throws spray onto the nose camera,
 even while driving in chase view. Press K in mounted view for one sweep
 out and back. The wiper needs battery power. The chase view stays clear.
 
+The ground is worth a look up close. Turf, gravel, sand and rock each have
+their own grain, and near the camera the turf stands up as grass, with
+buttercups, clover and daisies where it grows thick and dry straw higher
+up. It leans with the wind, parts around the rover and stays down in
+wheel tracks for as long as the marks last.
+
 The island has weather. Banks of cloud drift in from the south-west and
 cross both islands in a couple of island hours, so the east shore can be
 dry while Saltgrass is under a shower, and a dark bank down the bay is rain
@@ -175,7 +181,9 @@ so afterwards, and on a still early morning fog lies on the low ground.
 High ground stands in the cloud when the lid comes down: the Saddle Road
 climbs out of the rain into fog. The sky is the same for a given hour
 however you get there, so a save, a ferry crossing or a long wait all come
-back to the weather that was due.
+back to the weather that was due. The shadows that cross the hills belong
+to the clouds overhead, sunset lights them from below, and the stars come
+out on a clear night.
 
 Wet ground drives differently. Asphalt, rock and the ferry's steel deck
 lose about a quarter of their grip, a dirt track turns slick and heavy,
@@ -755,6 +763,13 @@ those files as they are. When the format changes, write the next one with
   `mod.rs`) with a `plugin` function that adds its own systems to a stage of
   the frame (`Input`, `Simulate`, `Show`, `Camera`, `Surroundings`,
   `Report`). The build finds it; nothing lists the parts.
+- **How the land and sky look**: `World::surface_colour` in the core gives
+  each point of ground its colour, on the chart too. In `src/parts/`,
+  `grain.rs` paints the close-up pictures and holds `Air`, the sun, wind and
+  cloud the ground, grass and sky all share. `soil.wgsl` lays the grain on the
+  ground, `turf.rs` and `turf.wgsl` grow the grass, `sky.wgsl` paints the
+  sky, and `air.wgsl` says where the cloud is, so a cloud and its shadow
+  always agree. Shrubs and rocks are in `wild.rs`.
 - **How a kind of loose thing looks** is a file in `parts/things/kinds/`
   named after the kind (above). It can add systems of its own, as the lamp
   and the dinner tin do.

@@ -1406,7 +1406,7 @@ impl World {
                 let gold = smoothstep(40.0, 230.0, g.height + n1 * 60.0);
                 let scree = smoothstep(250.0, 390.0, g.height + n1 * 50.0);
                 let heath = smoothstep(0.15, 0.5, noise(x / 61.0, z / 61.0, s ^ 53));
-                let mut c = [mix(0.3, 0.6, gold), mix(0.42, 0.55, gold), mix(0.19, 0.27, gold)];
+                let mut c = [mix(0.335, 0.57, gold), mix(0.405, 0.51, gold), mix(0.185, 0.27, gold)];
                 // Dry, straw-coloured sweeps even down low, where the wind gets in.
                 let straw = smoothstep(0.1, 0.55, fbm(x / 140.0, z / 140.0, 3, s ^ 59)) * (1.0 - gold);
                 c = [mix(c[0], 0.56, straw * 0.7), mix(c[1], 0.53, straw * 0.7), mix(c[2], 0.27, straw * 0.7)];
@@ -1422,12 +1422,6 @@ impl World {
                 c[0] -= 0.05 * clump;
                 c[1] -= 0.035 * clump;
                 c[2] -= 0.04 * clump;
-                // A scatter of small flowers in the low meadows.
-                let bloom = smoothstep(0.62, 0.7, speck) * smoothstep(0.1, 0.4, noise(x / 19.0, z / 19.0, s ^ 60)) * (1.0 - scree) * (1.0 - gold * 0.7);
-                let petal = if rand01((x * 3.0) as i32, (z * 3.0) as i32, s ^ 62) > 0.5 { [0.93, 0.9, 0.82] } else { [0.78, 0.5, 0.72] };
-                for i in 0..3 {
-                    c[i] = mix(c[i], petal[i], bloom * 0.3);
-                }
                 c
             }
         };

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Sky, sun, sea and everything that stands on the island. (What lies
+//! Sun, sea and everything that stands on the island. (What lies
 //! loose on it is drawn by `things`.) Buildings are
 //! drawn straight from the world's obstacle list, so a wall the rover can
 //! bump into is exactly the wall on screen.
@@ -17,8 +17,6 @@ use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
 
 #[derive(Component)]
 pub struct Sun;
-#[derive(Component)]
-pub struct SkyDome;
 
 pub fn srgb(hex: u32) -> Color {
     Color::srgb_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
@@ -48,16 +46,6 @@ fn setup(
         CascadeShadowConfigBuilder { num_cascades: 4, minimum_distance: 0.3, first_cascade_far_bound: 7.0, maximum_distance: 420.0, ..default() }.build(),
     ));
     commands.insert_resource(GlobalAmbientLight { color: srgb(0xf2f1ea), brightness: 520.0, ..default() });
-
-    // The sky: a big unlit shell that travels with the camera.
-    let sky = materials.add(StandardMaterial { base_color: Color::WHITE, unlit: true, cull_mode: None, fog_enabled: false, ..default() });
-    commands.spawn((
-        SkyDome,
-        Mesh3d(meshes.add(sky_mesh())),
-        MeshMaterial3d(sky),
-        Transform::from_scale(Vec3::splat(11000.0)),
-        NotShadowCaster,
-    ));
 
     // The sea, and the tarn.
     let sea = materials.add(StandardMaterial {
@@ -215,26 +203,6 @@ fn drift(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
 }
 
-/// A sphere whose colour brightens from the zenith down to the horizon.
-/// The material carries the zenith colour; these vertex colours multiply it.
-fn sky_mesh() -> Mesh {
-    use bevy::mesh::VertexAttributeValues;
-    let mut mesh = Sphere::new(1.0).mesh().uv(48, 24);
-    let colours: Vec<[f32; 4]> = match mesh.attribute(Mesh::ATTRIBUTE_POSITION) {
-        Some(VertexAttributeValues::Float32x3(points)) => points
-            .iter()
-            .map(|p| {
-                let t = 1.0 - (p[1].max(0.0) / 0.55).clamp(0.0, 1.0);
-                let t = t * t;
-                [1.0 + 2.6 * t, 1.0 + 1.1 * t, 1.0 + 0.32 * t, 1.0]
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, colours);
-    mesh
-}
-
 /// A gable roof over a `2a x 2b` footprint, ridge along z, `rise` high.
 pub fn gable(a: f32, b: f32, rise: f32) -> Mesh {
     use bevy::asset::RenderAssetUsages;
@@ -390,6 +358,8 @@ pub struct Daylight {
     pub horizon: [f32; 3],
     pub sun_colour: [f32; 3],
     pub strength: f32,
+    /// How near it is to sunrise or sunset, 0..1.
+    pub dusk: f32,
 }
 
 pub fn daylight(minute: f32) -> Daylight {
@@ -404,7 +374,7 @@ pub fn daylight(minute: f32) -> Daylight {
     let sky = blend(blend([0.02, 0.03, 0.07], [0.30, 0.52, 0.82], day), [0.42, 0.44, 0.66], dusk * 0.6);
     let horizon = blend(blend([0.05, 0.07, 0.12], [0.74, 0.85, 0.93], day), [0.98, 0.62, 0.40], dusk * 0.75);
     let sun_colour = blend([1.0, 0.97, 0.9], [1.0, 0.58, 0.32], dusk);
-    Daylight { sun_dir, sky, horizon, sun_colour, strength: day }
+    Daylight { sun_dir, sky, horizon, sun_colour, strength: day, dusk }
 }
 
 /// The grey a lid of cloud turns the sky at this hour.
@@ -427,9 +397,9 @@ pub fn light(
     seen: Res<crate::sky::Seen>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), With<Sun>>,
     mut ambient: ResMut<GlobalAmbientLight>,
-    mut dome: Single<(&MeshMaterial3d<StandardMaterial>, &mut Transform), (With<SkyDome>, Without<Sun>, Without<crate::MainCam>)>,
-    mut fog: Single<(&mut DistanceFog, &Transform), (With<crate::MainCam>, Without<Sun>)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut fog: Single<&mut DistanceFog, With<crate::MainCam>>,
+    mut earths: ResMut<Assets<crate::terrain::Earth>>,
+    air: Res<crate::grain::Air>,
     mut clear: ResMut<ClearColor>,
     soil: Res<crate::terrain::Soil>,
 ) {
@@ -446,22 +416,20 @@ pub fn light(
     ambient.color = c(blend(blend(d.sky, [1.0, 0.98, 0.94], 0.78), [0.86, 0.9, 0.96], shade * 0.7));
     // Distance fades to the horizon colour, bluer the farther you look.
     let haze = haze(&d, &sky);
-    fog.0.color = c(haze);
-    fog.0.directional_light_color = c(d.sun_colour).with_alpha(0.35 * d.strength * (1.0 - shade));
+    fog.color = c(haze);
+    fog.directional_light_color = c(d.sun_colour).with_alpha(0.35 * d.strength * (1.0 - shade));
     let far = blend([0.35, 0.5, 0.66], [0.6, 0.62, 0.64], shade);
-    fog.0.falloff = FogFalloff::from_visibility_colors(sky.visibility(), c(far), c(blend([0.8, 0.84, 0.9], haze, shade)));
+    fog.falloff = FogFalloff::from_visibility_colors(sky.visibility(), c(far), c(blend([0.8, 0.84, 0.9], haze, shade)));
     clear.0 = c(haze);
-    if let Some(material) = materials.get_mut(&dome.0.0) {
-        material.base_color = c(d.sky);
-    }
     // Wet ground is darker and has a shine on it.
-    if let Some(material) = materials.get_mut(&soil.0) {
+    if let Some(earth) = earths.get_mut(&soil.0) {
+        earth.extension.air = *air;
+        let material = &mut earth.base;
         let k = 1.0 - 0.34 * sky.wet;
         material.base_color = Color::srgb(k, k, k * 1.03);
         material.perceptual_roughness = 0.95 - 0.33 * sky.wet;
         material.reflectance = 0.12 + 0.14 * sky.wet;
     }
-    dome.1.translation = fog.1.translation;
 }
 
 pub fn fog() -> DistanceFog {

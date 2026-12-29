@@ -10,14 +10,15 @@
 //! it. The pictures are painted on a worker thread and only when the marks
 //! in them have changed.
 
+use crate::grain::picture;
 use crate::terrain::Ground;
 use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::ImageAddressMode;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::TextureFormat;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -194,39 +195,7 @@ fn paint(world: &World, at: At, ground: &[(Surface, [f32; 3])]) -> Option<(Image
             relief.push(255);
         }
     }
-    Some((picture(tone, TextureFormat::Rgba8UnormSrgb), picture(relief, TextureFormat::Rgba8Unorm)))
-}
-
-/// An image with every smaller size of itself, so a thin track far away
-/// fades instead of breaking up.
-fn picture(mut data: Vec<u8>, format: TextureFormat) -> Image {
-    let size = |side: usize| Extent3d { width: side as u32, height: side as u32, depth_or_array_layers: 1 };
-    let mut image = Image::new(size(N), TextureDimension::D2, data.clone(), format, RenderAssetUsages::RENDER_WORLD);
-    let (mut side, mut from, mut levels) = (N, 0, 1);
-    while side > 1 {
-        let half = side / 2;
-        let next = data.len();
-        for z in 0..half {
-            for x in 0..half {
-                let tap = |dx: usize, dz: usize, c: usize| data[from + ((z * 2 + dz) * side + x * 2 + dx) * 4 + c] as u32;
-                let mean = std::array::from_fn::<u8, 4, _>(|c| ((tap(0, 0, c) + tap(1, 0, c) + tap(0, 1, c) + tap(1, 1, c) + 2) / 4) as u8);
-                data.extend(mean);
-            }
-        }
-        (side, from, levels) = (half, next, levels + 1);
-    }
-    image.texture_descriptor.mip_level_count = levels;
-    image.data = Some(data);
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::ClampToEdge,
-        address_mode_v: ImageAddressMode::ClampToEdge,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        mipmap_filter: ImageFilterMode::Linear,
-        anisotropy_clamp: 8,
-        ..default()
-    });
-    image
+    Some((picture(tone, N, TextureFormat::Rgba8UnormSrgb, ImageAddressMode::ClampToEdge), picture(relief, N, TextureFormat::Rgba8Unorm, ImageAddressMode::ClampToEdge)))
 }
 
 /// Marked ground is wet when the ground round it is (`scene::light`).
