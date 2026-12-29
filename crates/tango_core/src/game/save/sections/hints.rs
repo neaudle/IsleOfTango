@@ -28,6 +28,11 @@ pub struct State {
     /// Times the claw has been set into the island to haul on.
     pub bites: u8,
     pub bite_seconds: f32,
+    /// Times a wagon has been hitched and let go, and time spent near one.
+    pub hitched: u8,
+    pub let_go: u8,
+    pub hitch_seconds: f32,
+    pub let_go_seconds: f32,
 }
 
 pub(super) type Saved = Option<State>;

@@ -26,6 +26,8 @@ pub struct Tracks {
     pub(super) marks: Arc<Marks>,
     /// Six wheels of the player's rover, six of the depot's. Those a rover has not got stay empty.
     rolling: [Option<Vec2>; 12],
+    /// The fixed pair of a wagon's wheels.
+    wagon: [Option<Vec2>; 2],
     /// How much digging each wheel has done that does not show yet.
     digging: [f32; 12],
     /// Last print, and whether it was the right foot.
@@ -35,7 +37,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 12], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 12], wagon: [None; 2], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
     }
 }
 
@@ -166,6 +168,31 @@ impl Game {
         wheels(marks, &self.rover, mine, my_digging, wet, pass(Maker::Rover));
         if let Some(bot) = &self.bot {
             wheels(marks, &bot.rover, bots, bots_digging, bot_wet, pass(Maker::Bot));
+        }
+        match self.hitch.gear.iter().find(|g| self.hitch.item() == Some(g.item)) {
+            Some(gear) => {
+                let it = &self.items[gear.item];
+                for (k, last) in tracks.wagon.iter_mut().enumerate() {
+                    let at = (it.pos + it.rot * crate::wagon::HUBS[2 + k]).xz();
+                    let give = gear.give[2 + k];
+                    match *last {
+                        Some(from) if from.distance(at) < EVERY => {}
+                        Some(from) if from.distance(at) < CARRIED => {
+                            let ground = world.ground(at.x, at.y);
+                            if ground.water.is_none()
+                                && give > 0.0
+                                && let Some((gain, most)) = rolled(ground.surface, wet)
+                            {
+                                marks.stroke(from, at, crate::wagon::TYRE, (gain * (give / 0.012).clamp(0.4, 2.5)).min(0.8), most);
+                                marks.sign(at, Pass { way: heading(at - from), ..pass(Maker::Wagon) });
+                            }
+                            *last = Some(at);
+                        }
+                        _ => *last = Some(at),
+                    }
+                }
+            }
+            None => tracks.wagon = [None; 2],
         }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {

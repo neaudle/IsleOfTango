@@ -25,6 +25,9 @@ pub enum Strip {
     Bite,
     /// The claw has hold of the island.
     Haul,
+    /// A wagon stands near enough to back up to.
+    Hitch,
+    LetGo,
     Fit,
     Carry,
     Grab,
@@ -33,7 +36,7 @@ pub enum Strip {
     Map,
 }
 
-const STRIPS: [Strip; 9] = [Strip::Drive, Strip::Bite, Strip::Haul, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
+const STRIPS: [Strip; 11] = [Strip::Drive, Strip::Bite, Strip::Haul, Strip::Hitch, Strip::LetGo, Strip::Fit, Strip::Carry, Strip::Grab, Strip::Sign, Strip::Look, Strip::Map];
 
 /// No more than this many strips are up at once: the first that apply.
 const ROOM: usize = 3;
@@ -54,6 +57,8 @@ impl Strip {
             Strip::Bite if arm => &[Word("STUCK?"), Key("<Q>"), Key("<Q>"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Bite => &[Word("STUCK?"), Key("<Q>"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
             Strip::Haul => &[Key("<F>"), Word("HAUL IN"), Key("<R>"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
+            Strip::Hitch => &[Key("<S>"), Word("BACK UP TO THE WAGON'S NOSE TO HITCH IT")],
+            Strip::LetGo => &[Key("<ENTER>"), Word("LET THE WAGON GO")],
             Strip::Fit => &[Key("<U>"), Word("AT A CHARGING POST TO FIT IT")],
             Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("<R>"), Key("<F>"), Word("BOOM"), Key("<Z>"), Key("<X>"), Word("TURN")],
             Strip::Grab if !arm && chase => &[Key("<1>"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("<Q>"), Word("AIM")],
@@ -75,6 +80,8 @@ impl Strip {
             Strip::Bite if arm => &[Word("STUCK?"), Key("{Y}"), Key("{Y}"), Word("AIM AT GROUND OR POST"), Key("{A}"), Word("BITE")],
             Strip::Bite => &[Word("STUCK?"), Key("{Y}"), Word("AIM AT GROUND OR POST"), Key("{A}"), Word("BITE")],
             Strip::Haul => &[Key("{LB}"), Word("HAUL IN"), Key("{RB}"), Word("PUSH OFF"), Key("{A}"), Word("LET GO")],
+            Strip::Hitch => &[Key("{LT}"), Word("BACK UP TO THE WAGON'S NOSE TO HITCH IT")],
+            Strip::LetGo => &[Key("D-PAD"), Word("HITCH: LET THE WAGON GO")],
             Strip::Fit => &[Key("D-PAD"), Word("AT A CHARGING POST TO FIT IT")],
             Strip::Carry if arm => &[Key("{A}"), Word("LET GO")],
             Strip::Carry => &[Key("{Y}"), Word("AIM"), Key("{A}"), Word("LET GO")],
@@ -103,13 +110,15 @@ pub struct Hands {
 #[derive(Default)]
 pub struct Tape {
     /// How firmly each strip is stuck on, 0..1, in the order of [`STRIPS`].
-    stuck: [f32; 9],
+    stuck: [f32; 11],
     /// How long the rover has stood still.
     parked: f32,
     /// How long the driver has held the throttle and got nowhere.
     bogged: f32,
     /// Last frame: the claw had hold of the island.
     bitten: bool,
+    /// Last frame: there was a wagon on the hook.
+    towing: bool,
     /// Last frame: what was in the claw, and how many fittings were on.
     was: Option<(bool, usize)>,
 }
@@ -118,7 +127,7 @@ impl Tape {
     /// Rebase contact tracking after a load so restoring a different
     /// claw or rack never counts as the driver's next action.
     pub fn resume(&mut self, game: &Game) {
-        *self = Self { was: Some((game.arm.held.is_some(), game.kit.fitted.len())), ..Default::default() };
+        *self = Self { was: Some((game.arm.held.is_some(), game.kit.fitted.len())), towing: game.towing().is_some(), ..Default::default() };
     }
 
     fn learned(game: &Game, strip: Strip) -> bool {
@@ -127,6 +136,8 @@ impl Tape {
             Strip::Drive => h.driven > 5.0 || h.drive_seconds > CURLS,
             Strip::Bite => h.bites >= 1 || h.bite_seconds > CURLS,
             Strip::Haul => h.bites >= 3,
+            Strip::Hitch => h.hitched >= 1 || h.hitch_seconds > CURLS,
+            Strip::LetGo => h.let_go >= 1 || h.let_go_seconds > CURLS,
             Strip::Fit => h.fitted,
             Strip::Carry => h.drops >= 2,
             Strip::Grab => h.grabs >= 2,
@@ -145,6 +156,8 @@ impl Tape {
             Strip::Drive => !rover.tipped(),
             Strip::Bite => self.bogged > 2.5 && held.is_none() && game.arm.bite.is_none(),
             Strip::Haul => game.arm.bite.is_some(),
+            Strip::Hitch => slow && held.is_none() && game.towing().is_none() && Self::learned(game, Strip::Drive) && game.hitch.gear.iter().any(|g| game.items[g.item].pos.distance(rover.pos) < 2.6),
+            Strip::LetGo => slow && game.towing().is_some(),
             Strip::Fit => held.is_some_and(|it| Fitting::of(it.kind).is_some()),
             Strip::Carry => held.is_some(),
             Strip::Grab => {
@@ -193,6 +206,10 @@ impl Tape {
         let bitten = game.arm.bite.is_some();
         h.bites = h.bites.saturating_add((bitten && !self.bitten) as u8);
         self.bitten = bitten;
+        let towing = game.hitch.item().is_some();
+        h.hitched = h.hitched.saturating_add((towing && !self.towing) as u8);
+        h.let_go = h.let_go.saturating_add((!towing && self.towing) as u8);
+        self.towing = towing;
         h.signed |= game.face.sign != Sign::Eyes;
         h.looked |= hands.looking;
         h.mapped |= hands.map;
@@ -207,7 +224,9 @@ impl Tape {
             if on {
                 match strip {
                     Strip::Drive => h.drive_seconds += dt,
-            Strip::Bite => h.bite_seconds += dt,
+                    Strip::Bite => h.bite_seconds += dt,
+                    Strip::Hitch => h.hitch_seconds += dt,
+                    Strip::LetGo => h.let_go_seconds += dt,
                     Strip::Sign => h.sign_seconds += dt,
                     Strip::Look => h.look_seconds += dt,
                     Strip::Map => h.map_seconds += dt,

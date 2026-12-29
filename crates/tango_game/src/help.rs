@@ -43,6 +43,8 @@ Driving:
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
   3                      line winch: pay out / stop. A metre of slack drops the hook
+  Enter                  let the wagon on the tail hook go, or take it again (back up to a
+                         wagon's nose and its bar drops on the hook by itself)
   Esc > Wait Until       while parked, choose a time. Take the controls to stop early.
   Tab (hold)             let time pass while parked or riding the ferry
 

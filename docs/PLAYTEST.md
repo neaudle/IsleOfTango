@@ -242,6 +242,10 @@ testing whether a player can actually reach or perform it.
 - `auklet` moves alongside. `auklet ahead N` and `auklet behind N` position
   the player relative to the other rover. `auklet tip` rolls it over and
   `auklet relay [METRES]` puts it short of the mast. Check `auklet` and `tins`.
+- `wagon` sets the rover down a metre ahead of the nearest wagon: `back` hitches it.
+  `wagon here` brings it up behind the rover, load and all, already hitched, and
+  `wagon KIND` (e.g. `wagon battery`) puts the nearest loose one in its bed. `hitch`
+  works the pin. Inspect `wagon` for its bend, load, springs and the pull on the bar.
 - `ferry` places the player on deck. `ferry slip [METRES]` lines up on the
   slip. Inspect `ferry` for berth, ramps, departures and whether you're aboard.
   `skiff` supplies the paint and paddle.

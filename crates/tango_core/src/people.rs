@@ -1265,6 +1265,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             notice::mind(p, a.world, bot, notice::senses(p, a.world, bot), dt);
         }
         balance::pelted(p, a.world, a.items);
+        if !balance::loose(p) {
+            notice::skirt(p, a.world, a.items);
+        }
     }
     let thrower = events[start..].iter().find_map(|e| match e {
         Event::People(crate::game::events::PeopleEvent::PutOut(who, enough::Manner::Throw)) => Some(*who),

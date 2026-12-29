@@ -140,6 +140,7 @@ impl Game {
             Some(bot) => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover, &mut bot.rover], STEP),
             None => cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP),
         }
+        self.pull_wagon();
         self.pull_winch();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
@@ -193,6 +194,7 @@ impl Game {
         self.strike();
         self.wear.step(&self.rover, self.sky.rain, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);
+        self.hitch.trundle(&self.items, &self.world);
     }
 
     pub(super) fn track_tip(&mut self) {

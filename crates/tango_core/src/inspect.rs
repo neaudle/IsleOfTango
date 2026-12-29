@@ -367,6 +367,9 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     if let Some(e) = errand.filter(|e| e.stage != Stage::Waiting) {
         return format!("Where {} put it, {}.", who(game, e.who), whereabouts(game, at));
     }
+    if game.in_tow(i) {
+        return "In the wagon behind you.".into();
+    }
     if game.aboard(i) {
         return "On your rack.".into();
     }
@@ -723,6 +726,21 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         card.about.push(format!("Just now it is {}'s to deal with.", who(game, whose)));
                     }
                 }
+                ItemKind::Wagon => {
+                    let load = game.wagon_load(i);
+                    let kg: f32 = load.iter().map(|&k| game.items[k].mass).sum();
+                    card.now.push(match load.len() {
+                        0 => "Empty.".into(),
+                        1 => format!("{} is in it.", cap(&thing(game, load[0]))),
+                        n => format!("{n} things in it, {kg:.1} kg."),
+                    });
+                    card.about.push("The depot's own, for more than a rack will take. Anybody may borrow it.".into());
+                    card.about.push(if game.towing() == Some(i) {
+                        "Its bar is on your hook. The bar is stiff, so it pushes as well as pulls. Back up slowly.".into()
+                    } else {
+                        "Back your tail up to its nose and the bar drops on the hook. With the bar up, its brakes are on.".into()
+                    });
+                }
                 kind => {
                     if let Some(fitting) = crate::kit::Fitting::of(kind) {
                         if kind == ItemKind::Pennant {
@@ -743,7 +761,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid, and take the spanners down.", it.mass));
+                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
                         } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
@@ -876,7 +894,7 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
     let (cx, cz) = marks::chunk_of(at);
     let passes = world.marks.passes(cx, cz);
     let sort = |who: Maker| match who {
-        Maker::Rover | Maker::Bot => "Wheel tracks",
+        Maker::Rover | Maker::Bot | Maker::Wagon => "Wheel tracks",
         Maker::Person(_) => "Footprints",
         Maker::Sheep => "Hoofprints",
     };
@@ -923,6 +941,7 @@ fn track(game: &Game, at: Vec2, card: &mut Card) {
                 Maker::Rover => "you".into(),
                 Maker::Bot if game.bot.as_ref().is_some_and(|b| b.met) => bot::NAME.into(),
                 Maker::Bot => "another cooler".into(),
+                Maker::Wagon => "the wagon".into(),
                 Maker::Person(i) if i < game.people.len() => who(game, i),
                 Maker::Person(_) => "somebody".into(),
                 Maker::Sheep => "a sheep".into(),

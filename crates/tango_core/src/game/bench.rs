@@ -84,13 +84,17 @@ impl Game {
             return Err("THE HOOK IS OUT  wind it home first");
         }
         if fitting == Fitting::Axle {
+            // The hook moves with the tail.
+            if self.towing().is_some() {
+                return Err("THE WAGON IS ON THE HOOK  let it go first");
+            }
             if held.is_some() {
                 return Err("THE CLAW IS FULL  put that down first");
             }
         }
         // These change what there is of the lid to stand a load on.
         let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Axle);
-        if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k)) {
+        if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k) && !self.in_tow(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }
         if let Spot::At(m) = spot

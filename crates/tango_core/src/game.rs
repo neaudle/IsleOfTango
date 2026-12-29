@@ -12,6 +12,7 @@ mod deliveries;
 pub mod events;
 pub use events::Event;
 mod exploration;
+mod hitch;
 mod history;
 mod kit;
 mod motion;
@@ -236,12 +237,14 @@ impl Game {
         self.items.iter().position(|it| it.kind == kind)
     }
 
-    /// Is this thing riding on the rover (on the rack or in the claw)?
+    /// Is this thing riding with the rover: on the rack, in the claw or in
+    /// the wagon behind?
     pub fn aboard(&self, item: usize) -> bool {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         self.arm.held.is_some_and(|held| held.item == item)
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
+            || self.in_tow(item)
     }
 
     /// Close the claw on whatever it is around.
@@ -499,6 +502,8 @@ impl Game {
         self.sky = self.sky_at(at);
         self.landing = None;
         self.arm.open();
+        // A wagon stays where the rover came to grief, like the load.
+        self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let odometer = self.rover.odometer;
         let drive = self.rover.drive;
@@ -520,6 +525,7 @@ impl Game {
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
+        self.hitch.let_go();
         let battery = self.rover.battery_wh;
         let drive = self.rover.drive;
         let tyres = self.rover.tyres;

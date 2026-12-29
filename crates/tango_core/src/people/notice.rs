@@ -16,7 +16,7 @@
 //! it, by the same rules that catch them when they are shoved (`balance`).
 
 use super::*;
-use crate::world::Look;
+use crate::{wagon, world::Look};
 
 /// How far off a small machine is worth a look, m.
 const SIGHT: f32 = 24.0;
@@ -98,12 +98,44 @@ pub(super) fn ready(p: &Resident) -> bool {
     p.noticed() && p.noticed.since > WITS
 }
 
+/// On their own two feet and free to put them somewhere else.
+fn on_foot(p: &Resident) -> bool {
+    p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || matches!(p.doing, Doing::Football | Doing::Asking(_)))
+}
+
+/// Keep their feet out from under a wagon: a step aside from one drawn into
+/// them, and round one that stands in the way.
+pub(super) fn skirt(p: &mut Resident, world: &World, items: &[Item]) {
+    if !on_foot(p) {
+        return;
+    }
+    for it in items.iter().filter(|it| wagon::towable(it.kind) && !it.carried) {
+        let up = it.pos.y - p.pos.y;
+        if !(-0.2..p.build.height).contains(&up) {
+            continue;
+        }
+        let rel = (it.rot.inverse() * (p.pos - it.pos)).xz();
+        let half = it.half.xz() + Vec2::new(wagon::TYRE, 0.0);
+        let clear = half + p.radius() - rel.abs();
+        if clear.min_element() <= 0.0 {
+            continue;
+        }
+        let (out, depth) = if clear.x < clear.y { (Vec3::X * rel.x.signum(), clear.x) } else { (Vec3::Z * rel.y.signum(), clear.y) };
+        let by = (it.rot * out).xz().normalize_or(Vec2::X) * depth;
+        if (p.speed < 0.1 || depth > 0.1) && p.can_stand(world, p.at() + by) {
+            balance::sidestep(p, world, by + by.normalize_or_zero() * 0.04, it.pos);
+            return;
+        }
+        p.shift(world, by);
+    }
+}
+
 /// Get out of the way of a rover coming straight at them, if they know it is
 /// (`ready`), and lean on one that creeps up against them. Anything quicker
 /// is for `balance`.
 pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bool, dt: f32) {
     let rover_at = rover.pos.xz();
-    let on_foot = p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || matches!(p.doing, Doing::Football | Doing::Asking(_)));
+    let on_foot = on_foot(p);
     let rel = p.at() - rover_at;
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;

@@ -11,6 +11,7 @@
 //! because of where it lies, which is the game's business, not this file's.
 
 use crate::rover::{GRAVITY, Rover};
+use crate::wagon as cart;
 use crate::world::World;
 use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -122,8 +123,11 @@ pub struct Item {
     /// move, and `strain` is how hard it is being pushed, N.
     pub planted: bool,
     pub strain: f32,
+    /// Its wheels are held, if it has any (`wagon.rs`).
+    pub braked: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
+    grip: [Vec3; 4],
     quiet: f32,
     force: Vec3,
     torque: Vec3,
@@ -171,7 +175,9 @@ impl Item {
             carried: false,
             planted: false,
             strain: 0.0,
+            braked: true,
             stick: [Vec3::ZERO; 8],
+            grip: [Vec3::ZERO; 4],
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
@@ -301,6 +307,25 @@ impl Solid {
         n[axis] = q[axis].signum();
         Some((self.rot * n, room[axis]))
     }
+}
+
+/// A low board can meet a box partway up its side. Follow each
+/// upright edge to just below the lip, so a box leaning out bears
+/// against the rim even when its bottom corner has cleared the wood.
+fn board_contacts(item: &Item, board: Solid) -> impl Iterator<Item = (Vec3, Vec3, f32)> + '_ {
+    let up = board.rot * Vec3::Y;
+    let local = item.rot.inverse() * up;
+    let axis = local.abs().max_position();
+    let bit = 1 << axis;
+    (0..8).filter(move |i| i & bit == 0).filter_map(move |i| {
+        let (mut lo, mut hi) = (item.corner(i), item.corner(i | bit));
+        if local[axis] < 0.0 { std::mem::swap(&mut lo, &mut hi); }
+        let rise = (board.centre - lo).dot(up) + board.half.y - RAIL_TOP - 0.001;
+        let edge = hi - lo;
+        let lip = lo + edge * (rise / edge.dot(up)).clamp(0.0, 1.0);
+        let hit = |p| board.hit(p, 0.0, item.pos).map(|(n, d)| (p, n, d));
+        [hit(lo), hit(lip)].into_iter().flatten().max_by(|a, b| a.2.total_cmp(&b.2))
+    })
 }
 
 /// The parts of the rover a loose thing can rest on or bump into: the
@@ -476,7 +501,7 @@ pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap
 }
 
 /// Footing holds like a spring until friction lets go.
-fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec3 {
+pub(crate) fn footing(anchor: &mut Vec3, slip: Vec3, kt: f32, limit: f32) -> Vec3 {
     let mut f = -(*anchor * kt + slip * (kt * 0.012));
     let len = f.length();
     if len > limit {
@@ -551,7 +576,9 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let mut stick = it.stick;
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
         for (ci, anchor) in stick.iter_mut().enumerate() {
-            let p = it.corner(ci);
+            // A wagon's upper corners are the tops of its boards.
+            let rim = if ci & 2 != 0 && cart::towable(it.kind) { cart::BOARD_H } else { 0.0 };
+            let p = it.corner(ci) + it.rot * Vec3::Y * rim;
             let v = it.point_vel(p);
             let mut gripped = false;
             let mut add = |f: Vec3| {
@@ -610,6 +637,13 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 *anchor = Vec3::ZERO;
             }
         }
+        let mut grip = it.grip;
+        if cart::towable(it.kind) {
+            cart::roll(&it, &mut grip, world, dt, |p, f| {
+                force += f;
+                torque += (p - it.pos).cross(f);
+            });
+        }
         // A rover's corners and wheels against this thing.
         for (rover, (solids, points, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
             if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
@@ -630,7 +664,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     }
                 }
             }
-            let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
+            let me = if cart::towable(it.kind) { cart::hull(&it) } else { Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None } };
             let count = if rover.spec.rails { points.len() } else { RAILS };
             for (at, &point) in points[..count].iter().enumerate() {
                 let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
@@ -648,6 +682,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         }
         let item = &mut items[i];
         item.stick = stick;
+        item.grip = grip;
         item.force += force;
         item.torque += torque;
     }
@@ -666,7 +701,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
                 continue;
             }
-            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
+            let rim = if cart::towable(items[b].kind) { cart::BOARD_H } else { 0.0 };
+            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() + rim {
                 continue;
             }
             let (ia, ib) = (items[a].clone(), items[b].clone());
@@ -718,6 +754,16 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 let f = press(m * 2000.0 * share, bears * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
                 items[a].shove(p, f);
                 items[b].shove(p, -f);
+            }
+            // Each board bears its own load. Samples of the bed mustn't dilute
+            // the sideways reaction when a sliding box hits the rim.
+            for board in cart::boards(&ib).into_iter().flatten() {
+                for (p, n, depth) in board_contacts(&ia, board) {
+                    let rel = ia.point_vel(p) - ib.point_vel(p);
+                    let f = press(m * 4500.0, m * 60.0, 0.4, depth, n, rel, m * GRAVITY * 20.0, None);
+                    items[a].shove(p, f);
+                    items[b].shove(p, -f);
+                }
             }
         }
     }

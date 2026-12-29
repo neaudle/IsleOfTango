@@ -59,6 +59,7 @@ mod tracks;
 mod truck;
 mod turns;
 mod umbrellas;
+mod wagon;
 mod walls;
 mod wear;
 mod weather;

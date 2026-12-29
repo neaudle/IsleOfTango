@@ -270,7 +270,7 @@ const KEYS: &[(&str, &str)] = &[
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
     ("<T>", "hold to right the rover"),
     ("<BACKSPACE>", "hold to call for recovery"),
-    ("<ENTER>", "spanners out: move a part or wire along"),
+    ("<ENTER>", "hitch: let the wagon go    spanners out: move a part"),
     ("<U>", "spanners, at a charging post"),
     ("<V> <C>", "mounted / free camera"),
     ("<J> <K>", "mounted camera: damping / wipe"),

@@ -335,6 +335,9 @@ fn keep_an_earlier_drive_and_continue_in_a_new_slot() {
         assert!(std::time::Instant::now() < deadline, "quicksave never acknowledged");
         hold(&mut app, &[KeyCode::KeyW]);
     }
+    // And a little after, however soon that was: a key counts as fresh for
+    // its first frame, and a fresh key takes the menu from the controller.
+    for _ in 0..3 { hold(&mut app, &[KeyCode::KeyW]); }
     assert!(play(&app).unsaved(), "driving since the snapshot still counts");
     let quick = std::fs::read(&copy).unwrap();
     assert!(quick != before);

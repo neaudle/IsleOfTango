@@ -25,6 +25,11 @@ an end. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
 Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
 
+[`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
+is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`
+counts what is in a hitched one, `in_tow` tells it from the rack.
+Check with `cargo test -p tango_core wagon::`.
+
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
 of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)

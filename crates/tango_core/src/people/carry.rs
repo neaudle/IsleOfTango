@@ -6,7 +6,7 @@
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
-use crate::cargo;
+use crate::{cargo, wagon};
 use crate::game::events::BotEvent::Loaded;
 use crate::game::events::PeopleEvent::{Finished, Handed, MadeUp};
 
@@ -44,8 +44,12 @@ impl Errand {
     }
 }
 
+/// On the rover, in its claw, or in the wagon on its hook.
 fn riding(item: usize, a: &Around) -> bool {
-    a.arm.held.is_some_and(|h| h.item == item) || a.items[item].pos.distance(a.rover.pos) < 0.9
+    let it = &a.items[item];
+    a.arm.held.is_some_and(|h| h.item == item)
+        || it.pos.distance(a.rover.pos) < 0.9
+        || it.pos.distance(a.rover.pos) < 3.0 && a.items.iter().any(|w| wagon::towable(w.kind) && !w.braked && wagon::rides(it, w))
 }
 
 /// Would they go and pick this up right now?

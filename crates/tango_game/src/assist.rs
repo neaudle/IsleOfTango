@@ -5,7 +5,7 @@
 //! A hand camera and a pointer measured in screen heights from its centre.
 //! The camera and the picking ray share one lens, including during orbit.
 use bevy::prelude::*;
-use tango_core::{cargo, game::Game, island, kit::{Fitting, MOVABLE}};
+use tango_core::{cargo, game::Game, island, kit::{Fitting, MOVABLE}, wagon};
 
 pub const FOV: f32 = 0.94;
 /// The narrowest gap beside equipment on the lid worth fitting a load into, m.
@@ -52,6 +52,7 @@ struct Deck {
     floor: Vec2,
     rim: Vec2, // thickness, height
     name: &'static str,
+    wagon: Option<usize>,
 }
 
 impl Assist {
@@ -83,7 +84,7 @@ impl Assist {
     /// boom, and the fingers need not have caught the centre of the box.
     fn place(&self, game: &Game, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
         let r = &game.rover;
-        let Deck { centre, rot: frame, floor, rim, name: lid } = deck;
+        let Deck { centre, rot: frame, floor, rim, name: lid, wagon } = deck;
         let Some(held) = game.arm.held else {
             return Aim { point: centre + r.up() * 0.13, name: lid, item: None, landing: None };
         };
@@ -94,7 +95,7 @@ impl Assist {
         // land against.
         let parts: Vec<_> = MOVABLE
             .into_iter()
-            .filter(|f| r.spec.stands(*f))
+            .filter(|f| wagon.is_none() && r.spec.stands(*f))
             .map(|f| {
                 let (mount, size) = f.room(&r.spec);
                 (f, mount - r.rot.inverse() * (centre - r.pos), size)
@@ -221,13 +222,29 @@ impl Assist {
                     centre: body.centre + r.rot * middle, rot: r.rot,
                     floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
                     rim: if r.spec.rails { Vec2::new(cargo::RAIL_T, cargo::RAIL_H) } else { Vec2::ZERO },
-                    name: if r.spec.rails { "RACK" } else { "LID" },
+                    name: if r.spec.rails { "RACK" } else { "LID" }, wagon: None,
                 });
             }
         }
-        // An existing load can be aimed through to the deck it stands on.
+        // Find the deck first, so an existing load can be aimed through to
+        // the one it stands on.
+        if let Some(h) = held {
+            for (i, it) in game.items.iter().enumerate() {
+                if !wagon::towable(it.kind) || h.item == i || it.carried { continue; }
+                let Some(t) = hit(it.pos, it.rot, it.half).filter(|t| *t < best) else { continue };
+                if (it.rot.inverse() * (eye + dir * t - it.pos)).y < it.half.y - 0.002 { continue; }
+                best = t;
+                deck = Some(Deck {
+                    centre: it.pos + it.rot * Vec3::Y * it.half.y, rot: it.rot,
+                    floor: it.half.xz(), rim: Vec2::new(wagon::BOARD_T, wagon::BOARD_H),
+                    name: "WAGON", wagon: Some(i),
+                });
+            }
+        }
+        let wagon = deck.as_ref().and_then(|d| d.wagon);
         let load: Vec<usize> = match held {
-            Some(h) if deck.is_some() => (0..game.items.len()).filter(|&i| i != h.item && game.aboard(i)).collect(),
+            _ if let Some(w) = wagon => game.wagon_load(w),
+            Some(h) if deck.is_some() => (0..game.items.len()).filter(|&i| i != h.item && game.aboard(i) && !game.in_tow(i)).collect(),
             _ => Vec::new(),
         };
         let mut aim = deck.map(|d| self.place(game, d, eye + dir * best, &load));
@@ -236,7 +253,7 @@ impl Assist {
             if item.carried && game.kit.wears(item.tag) {
                 continue;
             }
-            if let Some(h) = held && (h.item == i || load.contains(&i)) {
+            if let Some(h) = held && (h.item == i || wagon == Some(i) || load.contains(&i)) {
                 continue;
             }
             if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
@@ -455,6 +472,41 @@ mod tests {
         run(&mut game, &idle, 2);
         let separation = game.rover.rot.inverse() * (game.items[i].pos - game.items[j].pos);
         assert!((separation.y - 0.12).abs() < 0.015, "{separation:?}");
+    }
+
+    #[test]
+    fn load_a_wagon_with_the_crane_and_take_it_out_again() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
+        let i = tango_core::island::tagged(&game.items, "hull-paint").unwrap();
+        let w = tango_core::island::tagged(&game.items, "depot-wagon").unwrap();
+        // Standing across the rover's nose, with its boards within reach.
+        game.items[w] = wagon::standing(&game.world, Vec2::new(2590.75, 2374.9), std::f32::consts::FRAC_PI_2);
+        game.items[i].rot = Quat::IDENTITY;
+        let idle = Assist::default();
+        run(&mut game, &idle, 1);
+        let mut a = Assist { cursor: Vec2::new(0.19, 0.045), active: true, ..default() };
+        run(&mut game, &a, 3);
+        assert_eq!(game.claw_close(), Some(i));
+        // The middle of wherever on the screen a thing can be pointed at.
+        let find = |game: &Game, wanted: &dyn Fn(Aim) -> bool| {
+            let grid = (-30..=30).flat_map(|x| (-30..=30).map(move |y| Vec2::new(x as f32, y as f32) * 0.015));
+            let at: Vec<Vec2> = grid.filter(|&cursor| Assist { cursor, active: true, ..default() }.pick(game).is_some_and(wanted)).collect();
+            assert!(!at.is_empty(), "nowhere on the screen");
+            let middle = at.iter().sum::<Vec2>() / at.len() as f32;
+            at.into_iter().min_by(|a, b| a.distance(middle).total_cmp(&b.distance(middle))).unwrap()
+        };
+        a.cursor = find(&game, &|aim| aim.name == "WAGON" && aim.landing.is_some_and(|l| !l.caution));
+        run(&mut game, &a, 5);
+        let aim = a.pick(&game).unwrap();
+        assert!(game.arm.at(&game.rover, aim.point, 0.03), "{} {:.2} from it", aim.name, game.arm.grip(&game.rover).distance(aim.point));
+        assert_eq!(game.claw_open(), Some(i));
+        run(&mut game, &idle, 2);
+        assert_eq!(game.wagon_load(w), [i]);
+        // Unhitched, it is standing in the yard like anything else.
+        assert!(!game.aboard(i));
+        a.cursor = find(&game, &|aim| aim.item == Some(i));
+        run(&mut game, &a, 5);
+        assert_eq!(game.claw_close(), Some(i));
     }
 
     #[test]

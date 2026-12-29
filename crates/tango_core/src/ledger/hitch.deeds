@@ -1,0 +1,14 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// A wagon was hitched to the rover's tail.
+    HitchedUp(i: usize => items)
+        => about == Subject::Item(i),
+        format!("you hitched up {}", it(i));
+    /// Its ring was wrenched off the hook.
+    JumpedHook(i: usize => items)
+        => about == Subject::Rover || about == Subject::Item(i),
+        format!("{} jumped off your hook", it(i));
+}

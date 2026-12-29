@@ -443,6 +443,10 @@ pub fn test_yard(play: &mut Play) {
         let p = centre + offset;
         *it = Item::on_ground(it.kind, &game.world, p.x, p.y, 0.0).tagged(it.tag);
     }
+    // The wagon stands behind, clear of the parts, ready to back up to.
+    if let Some(w) = game.items.iter_mut().find(|it| tango_core::wagon::towable(it.kind)) {
+        *w = tango_core::wagon::standing(&game.world, centre + Vec2::new(0.0, 2.6), 0.0).tagged(w.tag);
+    }
     // The post checks actual wheel contact. Settle before taking the spanners.
     let clock = game.clock;
     for _ in 0..60 {

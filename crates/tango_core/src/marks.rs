@@ -37,6 +37,7 @@ const REMEMBERS: usize = 5;
 pub enum Maker {
     Rover,
     Bot,
+    Wagon,
     Person(usize),
     Sheep,
 }

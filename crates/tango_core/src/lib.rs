@@ -42,6 +42,7 @@ pub mod tide;
 pub mod touch;
 pub mod truck;
 pub mod cinema;
+pub mod wagon;
 pub mod walls;
 pub mod wear;
 pub mod weather;

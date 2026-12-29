@@ -46,6 +46,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("tins", tins),
     ("truck", truck),
     ("cinema", cinema),
+    ("wagon", wagon),
     ("wear", wear),
     ("winch", winch),
 ];
@@ -188,6 +189,28 @@ fn winch(play: &Play) -> Value {
         "lever": format!("{:?}", w.lever),
         "tension_n": w.tension,
         "draw_w": w.draw_w,
+    })
+}
+
+fn wagon(play: &Play) -> Value {
+    let game = &play.game;
+    let Some(gear) = game.hitch.gear.iter().min_by(|a, b| {
+        let away = |i: usize| game.items[i].pos.distance(game.rover.pos);
+        away(a.item).total_cmp(&away(b.item))
+    }) else { return Value::Null };
+    let it = &game.items[gear.item];
+    let to = game.rover.rot.inverse() * (it.pos - game.rover.pos);
+    json!({
+        "hitched": game.towing() == Some(gear.item),
+        "pull_n": game.hitch.pull,
+        "towed_kg": game.towed_kg(),
+        "position": it.pos.to_array(),
+        "right_ahead_m": [to.x, -to.z],
+        "bend_deg": (it.rot * bevy::math::Vec3::NEG_Z).angle_between(game.rover.forward()).to_degrees(),
+        "level": (it.rot * bevy::math::Vec3::Y).y,
+        "ring_to_hook_m": tango_core::wagon::ring(it).distance(tango_core::wagon::hook(&game.rover)),
+        "springs_m": gear.give,
+        "load": game.wagon_load(gear.item).iter().map(|&i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
 }
 

@@ -154,6 +154,10 @@ fn switches(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::KeyG) {
         play.game.face.turn(-1);
     }
+    // The pin of the tail hook.
+    if desk.tapped(KeyCode::Enter) {
+        play.game.work_hitch();
+    }
     // The line winch: 2 throws the hook the way the driver is looking,
     // then stands the lever at in; 3 stands it at out. The lever stays
     // where it is put, so nothing has to be held.
