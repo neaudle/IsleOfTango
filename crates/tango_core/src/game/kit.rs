@@ -103,6 +103,21 @@ impl Game {
         self.events.push(Event::Kit(KitEvent::Fitted(i)));
     }
 
+    /// The blower can be set down anywhere on the lid, but it slides
+    /// into a fixed space inside the rack. Check that space both when
+    /// aiming the claw and while the blower settles.
+    pub fn blower_mount_clear(&self, blower: usize) -> bool {
+        let r = &self.rover;
+        let (mount, half) = Fitting::Blower.room(&r.spec);
+        let inv = r.rot.inverse();
+        self.items.iter().enumerate().all(|(i, it)| {
+            if i == blower || it.carried { return true; }
+            let delta = inv * (it.pos - r.pos) - mount;
+            let span = glam::Mat3::from_quat(inv * it.rot).abs() * it.half;
+            delta.abs().cmpge(half + span - Vec3::splat(0.001)).any()
+        })
+    }
+
     /// Each step: a fitted thing rides in the machine, and a loose one that
     /// has come to rest on the lid seats.
     pub(super) fn keep_kit(&mut self) {
@@ -112,6 +127,7 @@ impl Game {
                 && self.arm.held.is_none_or(|h| h.item != i)
                 && self.aboard(i)
                 && it.vel.distance(self.rover.point_vel(it.pos)) < 0.12
+                && (it.kind != ItemKind::Blower || self.blower_mount_clear(i))
         });
         self.kit.seating = match (resting, self.kit.seating) {
             (Some(i), Some((was, t))) if was == i => Some((i, t + STEP)),

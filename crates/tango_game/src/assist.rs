@@ -165,6 +165,10 @@ impl Assist {
         // centre is supported. A rail or a stack lifts it off the lid.
         let supported = height == 0.0 && at.abs().cmplt(floor).all();
         let fitting = if sled.is_none() && supported { Fitting::of(game.items[held.item].kind) } else { None };
+        if fitting == Some(Fitting::Blower) && !game.blower_mount_clear(held.item) {
+            let landing = Landing { corners, caution: true, fitting: None };
+            return Aim { point, name: "MOUNT BLOCKED", item: None, landing: Some(landing) };
+        }
         if fitting.is_some() {
             name = lid;
         }
@@ -245,7 +249,24 @@ impl Assist {
             }
             if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
                 best = t;
-                aim = held.is_none().then_some(Aim { landing: None, point: item.pos, name: item.kind.name(), item: Some(i) });
+                aim = held.is_none().then(|| {
+                    // Beside the pedestal the boom cannot retract all the
+                    // way to the centre. Follow the same swing and lift to
+                    // a grip on the outer half, still inside the case.
+                    let spec = &game.arm.spec;
+                    let pivot = r.pos + r.rot * (spec.base - Vec3::Y * spec.drop);
+                    let d = item.pos - pivot;
+                    let mut point = item.pos;
+                    if d.length() < spec.min_len {
+                        let edge = pivot + d.normalize_or_zero() * (spec.min_len + 0.004);
+                        let local = item.rot.inverse() * (edge - item.pos);
+                        let grip = item.pos + item.rot * local.clamp(-item.half, item.half);
+                        if game.arm.solve(r, grip).is_some() {
+                            point = grip;
+                        }
+                    }
+                    Aim { landing: None, point, name: item.kind.name(), item: Some(i) }
+                });
             }
         }
         for ob in game.world.obstacles_near(r.pos.x, r.pos.z) {
@@ -305,6 +326,40 @@ mod tests {
         for _ in 0..60 * seconds {
             let reach = a.control(game);
             game.tick(&Controls { reach, ..default() }, 1.0 / 60.0);
+        }
+    }
+
+    #[test]
+    fn pointer_lifts_fittings_beside_either_crane_mount_after_a_reload() {
+        use tango_core::kit::Spot;
+        let mut game = Game::new(42);
+        let idle = Assist::default();
+        run(&mut game, &idle, 1);
+        game.fit(Fitting::Winch);
+        game.fit(Fitting::Blower);
+        let crane = island::tagged(&game.items, "kit-crane").unwrap();
+        let drum = island::tagged(&game.items, "kit-winch").unwrap();
+        let fan = island::tagged(&game.items, "kit-blower").unwrap();
+        for end in [Spot::Nose, Spot::Tail] {
+            run(&mut game, &idle, 1);
+            for i in [crane, drum, fan] {
+                game.bench_put(i, end).unwrap();
+            }
+            run(&mut game, &idle, 1);
+            let save = game.save();
+            for i in [drum, fan] {
+                game.load(&save).unwrap();
+                let view = idle.camera(&game);
+                let v = view.rotation.inverse() * (game.items[i].pos - view.translation);
+                let cursor = Vec2::new(v.x, -v.y) / (-v.z * 2.0 * (FOV * 0.5).tan());
+                let a = Assist { cursor, active: true, ..default() };
+                let aim = a.pick(&game).unwrap();
+                assert_eq!(aim.item, Some(i));
+                run(&mut game, &a, 4);
+                assert_eq!(game.claw_close(), Some(i), "{end:?} {}", aim.name);
+                assert!(!game.kit.wears(game.items[i].tag));
+            }
+            game.load(&save).unwrap();
         }
     }
 
