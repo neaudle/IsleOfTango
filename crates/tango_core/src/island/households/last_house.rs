@@ -20,6 +20,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(7.0, 0.0), 70.0, vec![home.step(1.0, "watching the bay")]),
                 (hm(12.0, 40.0), 70.0, vec![home.step(1.0, "watching the bay")]),
+                stall(world, "Gorm",hm(14.0, 0.0)),
                 (hm(18.0, 0.0), 70.0, vec![dinghy.call(-1.0, "telling them how it used to be done")]),
                 indoors(hm(20.0, 30.0)),
             ],

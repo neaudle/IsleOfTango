@@ -79,7 +79,7 @@ impl ItemKind {
 
     /// How big a ball it is, if it is one: everything else is a box.
     pub fn round(self) -> Option<f32> {
-        (self == ItemKind::Ball).then_some(self.facts().half.y)
+        matches!(self, ItemKind::Ball | ItemKind::Cabbage).then_some(self.facts().half.y)
     }
 
     /// The kind a save wrote down, if the island still has such things.

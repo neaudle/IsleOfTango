@@ -49,6 +49,11 @@ before editing generated registrations.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core --test football`.
+- `people/shopping.rs` is dinner fetched on foot. Each name in `SHOPPERS` has a
+  cabbage on their village's stall, `stall(world, name, at)` in their schedule
+  and a table to put it on. A steep step or a knock can send it rolling, and
+  they run after it. Stalls fill up again after 05:00.
+  Check with `cargo test -p tango_core --test shopping`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.

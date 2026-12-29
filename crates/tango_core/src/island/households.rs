@@ -208,6 +208,13 @@ fn football(world: &World, east: bool, place: usize) -> Job {
     super::kick_off(world, east, place).map_or_else(|| board(east, place as f32 * 0.5 - 1.5), |spot| (spot, "out on the green for a game"))
 }
 
+/// Up to the vegetable stall for a cabbage, from this time. They go home with
+/// it by themselves, so this wants no stretch after it (see `people::shopping`).
+fn stall(world: &World, name: &str, at: f32) -> Stretch {
+    let place = crate::people::shopping::SHOPPERS.iter().find(|s| s.0 == name);
+    (at, 600.0, place.and_then(|s| super::stall_front(world, s.2, s.3)).map(|spot| (spot, "choosing a cabbage")).into_iter().collect())
+}
+
 /// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
 fn fire(world: &World, east: bool, place: usize) -> Job {

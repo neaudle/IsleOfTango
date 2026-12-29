@@ -482,7 +482,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
     let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
-    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Hauling(_) | Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    // Getting their breath back, all of them heaves.
+    let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
+    let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Hauling(_) | Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     let twist = 0.1 * walk * ph.sin() + boot.map_or(0.0, |b| 0.3 * b.out);
     // Sat in a sled they are flung about from the hips up.
     let torso = Quat::from_rotation_z(-0.9 * thrown.x) * Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean + 0.25 * flat + 0.6 * thrown.y);
@@ -605,7 +607,17 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             // Both palms out flat to meet it.
             grip = Grip::flat(Vec3::NEG_Z, Vec3::new(sf * 0.15, 1.0, 0.0));
             local(p.hold.hands[n])
-        } else if let Some((at, half)) = carried {
+        } else if matches!(p.doing, Doing::Chasing) {
+            // Both arms out for it, and not getting there.
+            pole = Vec3::new(sf * 0.8, -0.5, 0.3);
+            grip = Grip::new(Vec3::new(inwards.x * 0.5, -0.5, -0.4), 0.05);
+            shoulder + Vec3::new(sf * (0.05 + 0.03 * (t * 11.0 + sf).sin()), -0.02 + 0.05 * (t * 13.0 + sf * 1.4).sin(), -0.29) * h
+        } else if matches!(p.doing, Doing::Puffing(_)) && carried.is_none() && shrug == 0.0 {
+            // Paws on their knees.
+            pole = Vec3::new(sf, -0.2, 0.4);
+            grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
+            Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
+        } else if let (Some((at, half)), false) = (carried, s > 0 && p.wave > 0.0 && p.basket.is_some()) {
             grip.curl = 0.25;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
         } else if let Some(pack) = pack {

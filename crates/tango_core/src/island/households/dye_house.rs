@@ -21,6 +21,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(8.0, 30.0), 45.0, home.chores(&[Look::Tank, Look::Woodpile])),
                 (hm(11.0, 30.0), 60.0, vec![sten.call(0.0, "choosing a colour with Sten and Lusa")]),
                 (hm(13.0, 40.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
+                stall(world, "Elke",hm(15.0, 10.0)),
                 (hm(17.0, 20.0), 70.0, vec![home.step(1.0, "letting her hands dry")]),
                 indoors(hm(20.0, 40.0)),
             ],

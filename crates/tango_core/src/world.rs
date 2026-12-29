@@ -497,6 +497,8 @@ pub enum Look {
     TrialPost,
     /// One post of a goal on a village green, `tint` being which end's.
     GoalPost,
+    /// A table of vegetables under a bit of roof, `tint` being which side.
+    Stall,
     /// The slate that says who has been over what in the try-out yard.
     TrialSlate,
     /// What a regular load fills, `tint` being which run: a drying rack, a

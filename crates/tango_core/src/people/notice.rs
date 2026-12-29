@@ -103,7 +103,7 @@ pub(super) fn ready(p: &Resident) -> bool {
 /// is for `balance`.
 pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bool, dt: f32) {
     let rover_at = rover.pos.xz();
-    let on_foot = p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || p.doing == Doing::Football);
+    let on_foot = p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || lead::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football);
     let rel = p.at() - rover_at;
     // As it looks to them: one keeping pace behind is not coming at them.
     let v = rover.vel.xz() - dir(p.heading) * p.speed;

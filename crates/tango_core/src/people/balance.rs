@@ -300,6 +300,7 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         p.hurt(enough::KNOCKED * (closing / KNOCK).min(1.0));
         p.stung = enough::STUNG;
     }
+    p.jolted = by == Culprit::Player;
     if by == Culprit::Player && closing > KNOCK {
         events.push(Event::People(Bumped(me)));
     }
@@ -376,6 +377,16 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 p.body = None;
                 p.pos = Vec3::new(b.weight.x, world.height(b.weight.x, b.weight.y), b.weight.y);
                 let next = p.after.take().unwrap_or(Doing::Pause(0.0));
+                if p.basket.is_some() {
+                    // A step aside is one thing. Shins are another: up it goes.
+                    let shaken = matches!(next, Doing::Pause(_));
+                    shopping::resume(p);
+                    if shaken {
+                        let v = b.drift + dir(p.heading) * 1.3;
+                        shopping::drop(p, items, Vec3::new(v.x, 1.6, v.y));
+                    }
+                    return;
+                }
                 p.doing = if p.carrying.is_some() { Doing::Carrying } else { next };
                 return;
             } else {

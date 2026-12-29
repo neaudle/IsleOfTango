@@ -285,6 +285,7 @@ impl Assist {
                         Look::Rock => "ROCK",
                         Look::Spruce | Look::Alder => "TREE",
                         Look::Post | Look::Signpost | Look::TrialPost | Look::GoalPost => "POST",
+                        Look::Stall => "STALL",
                         Look::Fence => "FENCE",
                         _ => "HOLD",
                     };

@@ -17,6 +17,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "follow" => follow(play),
         "otters" => otters(play, cmd),
         "football" => football(play, cmd),
+        "cabbage" => cabbage(play, cmd),
         _ => return None,
     })
 }
@@ -131,6 +132,39 @@ fn football(play: &mut Play, cmd: &Cmd) -> Reply {
             Ok(("Rover set down at the end of the pitch.".into(), 0.5))
         }
     }
+}
+
+/// `cabbage NAME` puts them on the slope below the stall on their way home
+/// with one. `cabbage NAME drop` does the same, and it gets away from them.
+/// Add `block` and the rover is stood across the way it is going.
+fn cabbage(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::people::{Doing, heading_to, shopping};
+    let name = cmd.word(1).ok_or("cabbage NAME [drop | block]")?;
+    let (_, tag, ..) = shopping::SHOPPERS.into_iter().find(|s| s.0.eq_ignore_ascii_case(name)).ok_or("they do not shop")?;
+    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("they are not here")?;
+    let item = tango_core::island::tagged(&play.game.items, tag).ok_or("there are no cabbages")?;
+    play.game.shopping.hand(&mut play.game.people[who], &mut play.game.items[item], &play.game.world);
+    let (at, name) = (play.game.people[who].at(), play.game.people[who].name);
+    if !matches!(cmd.word(2), Some("drop" | "block")) {
+        return Ok((format!("{name} is on the way home with a cabbage."), 0.3));
+    }
+    for _ in 0..1200 {
+        play.game.people[who].slip();
+        play.game.tick(&Default::default(), 1.0 / 60.0);
+        if play.game.people[who].doing == Doing::Chasing {
+            break;
+        }
+    }
+    hands_off(play);
+    let (pos, on) = (play.game.items[item].pos.xz(), play.game.items[item].vel.xz().normalize_or(Vec2::Y));
+    if cmd.word(2) == Some("block") {
+        play.game.place_rover(pos + on * 4.0, heading_to(on.perp()));
+    } else {
+        // Beside the way it is going, looking back up at them.
+        let stand = pos + on * 9.0 + on.perp() * 3.0;
+        play.game.place_rover(stand, heading_to(at - stand));
+    }
+    Ok((format!("{name}'s cabbage has got away."), 0.05))
 }
 
 /// Set the rover down on the sand above the raft, some metres back from the water.
