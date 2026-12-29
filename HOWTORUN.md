@@ -311,7 +311,10 @@ again. The spanners can bolt it across either end. In a playtest, `kit blower` f
 
 Look by the bench for the orange line winch. Set it on the lid to fit it
 beside the crane. Face uphill and tap 2 to cast, then tap 2 again to wind
-in. The hook digs into turf as it drags. Sand gives way more easily, and
+in. Keep the brake on while the hook digs in. The drum eases off as the
+line tightens. Release the brake and drive with the pull. A slide back
+can still rip the hook out. Aim over a low boulder to catch it on the
+way in for a firmer hold. Sand gives way more easily, and
 bare rock offers no grip. Tap 3 to pay out until the hook drops free,
 then 2 to bring it home. The spanners can bolt it to the nose or the tail,
 independently of the crane. In a playtest, `winch` fits it and `winch throw`,

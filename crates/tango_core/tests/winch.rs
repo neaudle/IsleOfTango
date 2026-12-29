@@ -279,3 +279,39 @@ fn the_winch_seats_clear_of_the_arm_and_can_be_lifted_by_its_outside_edge() {
     assert!(!game.rover.spec.winch);
     assert_eq!(rover_solids(&game.rover)[7].half, Vec3::ZERO);
 }
+
+#[test]
+fn tension_the_line_before_releasing_the_brake() {
+    for surface in [Surface::Gravel, Surface::Sand, Surface::Mud] {
+        let mut game = slope(surface, 0.0);
+        assert!(game.cast_winch(None));
+        game.winch_lever(Lever::In);
+        run(&mut game, BRAKED, 9.0);
+        let grip = winch::hold(surface, game.sky.wet);
+        assert!(!saw(&game, WinchEvent::Tore), "{surface:?}");
+        assert_eq!(game.winch.set(), Some(false));
+        assert!(game.winch.tension > grip * 0.7 && game.winch.tension <= grip);
+        let start = game.rover.pos;
+        run(&mut game, IDLE, 6.0);
+        assert!(start.z - game.rover.pos.z > 0.3, "{surface:?}");
+        assert!(!saw(&game, WinchEvent::Tore));
+    }
+}
+
+#[test]
+fn drive_with_the_taut_line_to_get_moving_up_a_muddy_bank() {
+    let mut game = slope(Surface::Mud, 0.28);
+    let start = game.rover.pos;
+    run(&mut game, GO, 8.0);
+    assert!(start.z - game.rover.pos.z < 0.3);
+
+    let mut game = slope(Surface::Mud, 0.28);
+    assert!(game.cast_winch(None));
+    game.winch_lever(Lever::In);
+    run(&mut game, BRAKED, 9.0);
+    let parked = game.rover.pos;
+    assert_eq!(game.winch.set(), Some(false));
+    run(&mut game, GO, 8.0);
+    assert!(parked.z - game.rover.pos.z > 1.0);
+    assert!(!saw(&game, WinchEvent::Tore));
+}

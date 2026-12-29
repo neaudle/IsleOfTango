@@ -11,7 +11,8 @@
 //! anything the cooler can pull. In open ground it digs in, and how well
 //! depends on the ground: turf holds about a cooler's weight, loose gravel
 //! half of that, sand and bog very little, bare rock and tar nothing at
-//! all. Asked for more than it has, it tears out and has to be dragged
+//! all. The drum eases off before it pulls a dug hook loose, but a rover
+//! sliding back can still tear it out. Then the hook has to be dragged
 //! a way before it bites again.
 //!
 //! The drum has a lever with three places. In winds the line on, and with
@@ -157,6 +158,13 @@ fn snagged(world: &World, p: Vec3) -> bool {
     })
 }
 
+/// A cord drawn across a rock or rail lifts the flukes clear of the
+/// soil until they reach it. Sample closer than the hook's diameter.
+fn lifted(world: &World, hook: Vec3, fairlead: Vec3) -> bool {
+    let steps = (hook.distance(fairlead) / 0.1).ceil() as usize;
+    (1..steps).any(|i| snagged(world, hook.lerp(fairlead, i as f32 / steps as f32)))
+}
+
 impl Winch {
     pub fn stowed(&self) -> bool {
         self.hook == Hook::Stowed
@@ -250,7 +258,14 @@ impl Winch {
                 // The harder the line pulls back, the slower the motor
                 // turns, down to a stall; and the more it draws.
                 let load = (pulled / PULL).clamp(0.0, 1.0);
-                let speed = REEL * (1.0 - load);
+                // Ease off as a buried hook nears its holding force. Leave
+                // some give for wheel movement and take up again as soon
+                // as the driver helps. The brake still holds against rollback.
+                let feed = match self.hook {
+                    Hook::Set { hold, fast: false, .. } => ((0.8 - pulled / hold) / 0.4).max(0.0),
+                    _ => 1.0,
+                };
+                let speed = REEL * (1.0 - load).min(feed);
                 self.out = (self.out - speed * dt).max(0.0);
                 self.turning = -speed;
                 self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;
@@ -281,7 +296,7 @@ impl Winch {
                     if !self.released && snagged(world, pos + Vec3::Y * 0.05) {
                         self.hook = Hook::Set { pos, hold: FAST, fast: true };
                         return Some(Change::Bit { fast: true });
-                    } else if !self.released && dragged >= DIG && grip > 0.0 && (pos - fairlead).length() > HOME * 3.0 {
+                    } else if !self.released && dragged >= DIG && grip > 0.0 && (pos - fairlead).length() > HOME * 3.0 && !lifted(world, pos, fairlead) {
                         self.hook = Hook::Set { pos, hold: grip, fast: false };
                         return Some(Change::Bit { fast: false });
                     }
