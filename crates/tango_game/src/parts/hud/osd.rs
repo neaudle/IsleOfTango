@@ -3,17 +3,18 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Plain telemetry lettered over the bottom left of the picture, the way a
-//! cheap camera board does it. A stopgap: real instruments that are fitted,
-//! wired and upgraded with the rest of the rover should replace it.
+//! cheap camera board does it: how fast, on what, how much charge and what
+//! time it is. The rest is up to the driver, who wires it to the panel
+//! beside this (`panel.rs`).
 
 mod traction;
 
 use super::*;
 use tango_core::face::Sign;
-use tango_core::rover::{Drive, DriveMode, Rover};
+use tango_core::rover::{DriveMode, Rover};
 
 /// How far the readings reach from the corner, before scaling.
-const SIZE: V2 = V2::new(460.0, 84.0);
+const SIZE: V2 = V2::new(330.0, 84.0);
 
 /// A bigger window gets bigger lettering.
 pub(super) fn scale(ctx:&egui::Context) -> f32 {
@@ -81,21 +82,10 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         DriveMode::Normal => "DRIVE",
         DriveMode::Boost => "BOOST",
     };
-    let (kpa, target) = (rover.tyres.pressure(), rover.tyres.target());
-    let air = if (kpa - target).abs() < 0.5 { format!("{kpa:.0}kPa") } else { format!("{kpa:.0}>{target:.0}kPa") };
-    let mut drive = vec![(mode.to_owned(), limited), (air, kpa + 0.5 < target), (footing(rover), slipping)];
-    if play.game.lights_asked() {
-        drive.push(("LAMPS".into(), !rover.lamps(play.game.light()).0));
-    }
-    row(62.0, &drive);
+    row(62.0, &[(mode.to_owned(), limited), (footing(rover), slipping)]);
 
-    let celsius = rover.drive.temperature();
     let mut state = vec![
         (format!("{:.0}%", rover.charge() * 100.0), rover.charge() < 0.2),
-        (format!("{:.1}V", rover.volts), play.supply.sagging()),
-        // Amber when the pack cannot give the motors all they ask for.
-        (format!("{:.0}W", rover.power_w), rover.power_w > rover.budget()),
-        (format!("{celsius:.0}\u{b0}C"), celsius >= Drive::TRIP - 10.0),
         (tango_core::ferry::hhmm(play.game.minute_of_day()), false),
     ];
     // The screen is on the nose and the driver behind it.

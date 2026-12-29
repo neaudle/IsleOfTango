@@ -9,11 +9,15 @@
 //! of the same from the list beside it.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
+mod wiring;
+
 use crate::{CamMode, Play};
 use bevy::prelude::*;
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
+use tango_core::panel::Lead;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
+pub use wiring::{CARD, PLATE, Tip};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
 pub const FOV: f32 = 1.05;
@@ -41,6 +45,11 @@ pub struct Hand {
     pub over: Mount,
     /// It is held away from the rover: put down, it lies on the ground.
     pub off: bool,
+    /// The lead chosen in the wiring diagram, and the one whose wire is in hand.
+    pub lead: Lead,
+    pub wire: Option<Lead>,
+    /// How many times as wide as it is high the screen was, last drawn.
+    pub aspect: f32,
     /// How long until a held key moves it again, s.
     wait: f32,
 }
@@ -51,6 +60,8 @@ pub enum Angle {
     Quarter,
     Lid,
     Wheels,
+    /// The panel's wiring diagram, beside the rover.
+    Wiring,
 }
 
 impl Hand {
@@ -58,8 +69,13 @@ impl Hand {
         self.angle = match self.angle {
             Angle::Quarter => Angle::Lid,
             Angle::Lid => Angle::Wheels,
-            Angle::Wheels => Angle::Quarter,
+            Angle::Wheels => Angle::Wiring,
+            Angle::Wiring => Angle::Quarter,
         };
+        self.wire = None;
+        if matches!(self.angle, Angle::Wiring) {
+            self.part = None;
+        }
         self.frame();
         self.pointing = false;
     }
@@ -67,7 +83,7 @@ impl Hand {
     fn frame(&mut self) {
         // Nose up over the bolt pattern. Look across the axles for ride height.
         let (yaw, pitch, distance) = match self.angle {
-            Angle::Quarter => (-0.94, 0.68, 1.32),
+            Angle::Quarter | Angle::Wiring => (-0.94, 0.68, 1.32),
             Angle::Lid => (0.0, 1.55, 1.08),
             Angle::Wheels => (-std::f32::consts::FRAC_PI_2, 0.12, 1.22),
         };
@@ -393,6 +409,9 @@ impl Play {
     /// Pick up the part under the pointer, or put down the one in hand: in
     /// the place pointed at, or on the ground.
     pub fn bench_click(&mut self) {
+        if self.wiring() {
+            return self.wiring_click();
+        }
         self.hand.pointing = true;
         if self.bench_held().is_some() {
             return self.bench_down();

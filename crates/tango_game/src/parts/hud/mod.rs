@@ -17,13 +17,16 @@ mod log;
 mod map;
 mod menu;
 mod osd;
+mod panel;
 mod pointer;
 mod rail;
 mod signal;
 mod speech;
 mod tape;
+mod wiring;
 mod cinema;
 
+pub(crate) use panel::switch_label;
 pub use signal::Supply;
 pub use tape::{Hands, Tape};
 
@@ -106,6 +109,7 @@ pub fn tape_visible(play: &Play) -> bool {
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     osd(ctx, play);
+    panel::panel(ctx, play);
     instrument(ctx, play);
     controls(ctx, play);
 }
@@ -136,6 +140,8 @@ fn draw(
     if play.hide_hud {
         return Ok(());
     }
+    let screen = ctx.content_rect();
+    play.hand.aspect = screen.width() / screen.height().max(1.0);
     let inspecting = play.aim.is_some();
     if let Some(cursor) = play.aim {
         card::sight(ctx, cursor, play.preview.is_some());
@@ -173,6 +179,7 @@ fn draw(
     } else if play.panel != Panel::Menu {
         if play.bench.is_none() {
             osd(ctx, &play);
+            panel::panel(ctx, &play);
             instrument(ctx, &play);
         }
         let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;

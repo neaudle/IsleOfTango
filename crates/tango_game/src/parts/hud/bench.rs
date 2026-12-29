@@ -18,6 +18,9 @@ const DARK: Color32 = Color32::from_rgb(34, 34, 32);
 /// not what to choose.
 pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     let Some(row) = play.bench else { return };
+    if play.wiring() {
+        return super::wiring::wiring(ctx, play);
+    }
     let game = &play.game;
     outlines(ctx, play);
     let here = game.rover.pos.xz();
@@ -35,7 +38,8 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
                 crate::workbench::Angle::Lid => "wheels",
-                crate::workbench::Angle::Wheels => "overview",
+                crate::workbench::Angle::Wheels => "wiring",
+                crate::workbench::Angle::Wiring => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");
             let orbit = play.pad.say("Alt + mouse orbit   wheel zoom", "right stick orbit   {LT} {RT} zoom");
@@ -314,7 +318,7 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
     say(paint, at + V2::new(50.0, -80.0),format!("{}\n{what}", title(game, i)), colour);
 }
 
-fn pointer(paint: &egui::Painter, at: Pos2, full: bool, colour: Color32) {
+pub(super) fn pointer(paint: &egui::Painter, at: Pos2, full: bool, colour: Color32) {
     paint.circle_stroke(at, 7.0, Stroke::new(4.5_f32, CASE));
     paint.circle_stroke(at, 7.0, Stroke::new(2.0_f32, colour));
     if full {

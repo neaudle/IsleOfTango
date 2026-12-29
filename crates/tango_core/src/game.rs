@@ -15,6 +15,7 @@ mod exploration;
 mod history;
 mod kit;
 mod motion;
+mod panel;
 mod save;
 mod service;
 mod tow;
@@ -418,6 +419,7 @@ impl Game {
         let minute = self.minute_of_day();
         let (was_flooded, was_damp) = (self.rover.flooded, self.rover.damp > 0.0);
         let start = self.events.len();
+        self.feed_panel();
         self.move_ferry();
         self.drive_arm(input);
         let round = self.plan_chores();

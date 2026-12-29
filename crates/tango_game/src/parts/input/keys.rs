@@ -10,6 +10,7 @@
 //! The arrows, Shift, Ctrl, Alt and Escape stay where they are: they are the
 //! way back out, or are held along with other keys.
 
+use crate::switchbox::PANEL_KEYS;
 use bevy::prelude::*;
 
 /// Every key a control can be on, as it is printed on a desk and written in
@@ -33,11 +34,12 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 36] = {
+pub(crate) const CONTROLS: [KeyCode; 40] = {
     use KeyCode::*;
     [
         KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3,
         KeyE, KeyG, KeyT, Backspace, Enter, KeyU, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, KeyL, Tab, KeyP, F6, F9,
+        Digit4, Digit5, Digit6, Digit7,
     ]
 };
 
@@ -127,14 +129,24 @@ impl Keymap {
     }
 
     /// Take the settings' word for where controls are, as `("Q", "F1")`. If
-    /// two of them would end up on one key, all of it is forgotten.
+    /// two of them would end up on one key, all of it is forgotten. Only the
+    /// panel's keys give way: they came after some settings were written.
     pub fn gather<'a>(moved: impl Iterator<Item = (&'a str, &'a str)>) -> Keymap {
         let mut map = Keymap::default();
+        let mut said = [false; CONTROLS.len()];
         for (control, at) in moved {
             if let (Some(control), Some(at)) = (named(control), named(at))
                 && let Some(k) = CONTROLS.iter().position(|c| *c == control)
             {
-                map.0[k] = at;
+                (map.0[k], said[k]) = (at, true);
+            }
+        }
+        for (k, home) in CONTROLS.into_iter().enumerate() {
+            let taken = map.0.iter().enumerate().any(|(other, at)| other != k && *at == home);
+            if taken && !said[k] && PANEL_KEYS.contains(&home)
+                && let Some(free) = CONTROLS.into_iter().find(|key| !map.0.contains(key))
+            {
+                map.0[k] = free;
             }
         }
         let twice = map.0.iter().enumerate().any(|(k, at)| map.0[..k].contains(at));
@@ -215,6 +227,9 @@ mod tests {
         let lines = |text: &'static str| text.lines().filter_map(|l| l.strip_prefix("key ")?.split_once(' '));
         assert_eq!(Keymap::gather(lines(Box::leak(text.into_boxed_str()))), map);
         assert_eq!(Keymap::gather(lines("key Q F\nkey nonsense F1\nkey ESC Q")), Keymap::default());
+        // Written before the panel had keys: its switch gives way.
+        let old = Keymap::gather(lines("key Q 4"));
+        assert_eq!((old.does(Digit4), old.does(KeyQ)), (Some(KeyQ), Some(Digit4)));
         for (k, (key, name)) in NAMES.iter().enumerate() {
             assert!(!name.contains(' ') && NAMES[..k].iter().all(|(other, n)| other != key && n != name), "{name}");
         }

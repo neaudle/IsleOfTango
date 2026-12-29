@@ -184,6 +184,7 @@ fn place(
     } else if play.bench.is_some() {
         fov = crate::workbench::FOV;
         near = 0.015;
+        let wiring = play.wiring();
         let camera = &mut play.hand.camera;
         let yaw = nose.x.atan2(-nose.z) + camera.orbit.x;
         let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
@@ -192,7 +193,8 @@ fn place(
         let right = Vec3::Y.cross(back);
         let size = window.map_or_else(|| UVec2::from(target.size).as_vec2(), |w| w.size());
         let height = size.y.max(1.0);
-        let card = 420.0_f32.min(size.x * 0.66);
+        let card = if wiring { height * (crate::workbench::CARD.x + 0.04) } else { 420.0 };
+        let card = card.min(size.x * 0.66);
         let distance = camera.distance * (0.92 * height / (size.x - card).max(1.0)).clamp(1.0, 2.5);
         let pivot = centre + right * distance * (fov * 0.5).tan() * card / height;
         let mut eye = camera.eye(world, pivot, back, camera.orbit.y, distance, dt);

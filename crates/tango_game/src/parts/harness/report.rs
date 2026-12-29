@@ -36,6 +36,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("look", look),
     ("pad", pad),
     ("map", map),
+    ("panel", panel),
     ("people", people),
     ("runs", runs),
     ("setup", setup),
@@ -54,8 +55,8 @@ fn pad(play: &Play) -> Value {
     let row = crate::pad::row(play);
     json!({
         "in_hand": play.pad.active,
-        "switch": play.pad.switch.name(),
-        "row": row.iter().map(|s| s.name()).collect::<Vec<_>>(),
+        "switch": play.pad.switch.label(play),
+        "row": row.iter().map(|s| s.label(play)).collect::<Vec<_>>(),
         "chart": play.pad.chart.map(|p| p.to_array()),
         "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,
@@ -66,6 +67,18 @@ fn pad(play: &Play) -> Value {
 /// Where the map is open and how many of its sheets are still being drawn.
 fn map(play: &Play) -> Value {
     json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "pin": play.pin.map(|p| p.to_array())})
+}
+
+/// The driver's panel, hole by hole: what is wired to each and how it stands.
+fn panel(play: &Play) -> Value {
+    let game = &play.game;
+    (0..game.panel.holes.len())
+        .map(|h| json!({
+            "wired": game.panel.holes[h].iter().map(|l| l.key()).collect::<Vec<_>>(),
+            "on": game.switch_on(h),
+            "reads": game.panel.meter(h).and_then(|l| game.reading(l)).map(|r| r.value),
+        }))
+        .collect()
 }
 
 pub fn state(play: &Play) -> Value {

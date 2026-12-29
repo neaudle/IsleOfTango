@@ -50,6 +50,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
+        "wire" => wire(play, cmd),
+        "flip" => flip(play, cmd),
         "dial" => dial(play, cmd),
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.
@@ -159,11 +161,17 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
             play.bench_point(Vec2::new(x, y));
+            if play.wiring() {
+                return Ok((format!("Pointing at {:?}.", play.wiring_tip()), 0.2));
+            }
             let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
             Ok((format!("Pointing at {over}."), 0.2))
         }
         Some("click") => {
             play.bench_click();
+            if play.wiring() {
+                return Ok((format!("Wire in hand: {:?}.", play.hand.wire), 0.4));
+            }
             Ok((play.hand.part.map_or("Nothing in hand.".into(), |i| format!("Holding {}.", named(play, i))), 0.4))
         }
         Some(part) => {
@@ -193,6 +201,31 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
             }
         }
     }
+}
+
+/// `wire LEAD HOLE` runs a wire to a hole of the panel, counted from 1;
+/// `wire LEAD off` takes it off.
+fn wire(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::panel::Lead;
+    let lead = cmd.word(1).and_then(Lead::of).ok_or_else(|| format!("wire needs one of {}", Lead::ALL.map(Lead::key).join(", ")))?;
+    let hole = match (cmd.word(2), cmd.number(2)) {
+        (Some("off"), _) => None,
+        (_, Some(n)) if n >= 1.0 => Some(n as usize - 1),
+        _ => return Err("wire LEAD needs a hole from 1, or off".into()),
+    };
+    if !play.wiring_put(lead, hole) {
+        return Err("it would not go there: see the line across the top".into());
+    }
+    let place = hole.map_or("off the panel".into(), |h| format!("in hole {}", h + 1));
+    Ok((format!("The {} wire is {place}.", lead.key()), 0.2))
+}
+
+/// `flip HOLE` is the key for that switch on the panel, counted from 1.
+fn flip(play: &mut Play, cmd: &Cmd) -> Reply {
+    let hole = cmd.number(1).filter(|n| *n >= 1.0).ok_or("flip needs a hole from 1")? as usize - 1;
+    play.game.flip_switch(hole);
+    let on = play.game.switch_on(hole).ok_or("there is no switch in that hole")?;
+    Ok((format!("Switch {} is {}.", hole + 1, if on { "on" } else { "off" }), 0.2))
 }
 
 /// The same clicks the E and G keys give.

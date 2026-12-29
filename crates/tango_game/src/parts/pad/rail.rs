@@ -14,6 +14,7 @@
 use super::Act;
 use crate::{CamMode, Play};
 use bevy::prelude::*;
+use tango_core::panel::Lead;
 use tango_core::rover::DriveMode;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -36,18 +37,30 @@ pub enum Switch {
     Cinema,
     Fly,
     Tow,
+    /// The switch the driver has wired to this hole of the panel.
+    Panel(u8),
 }
 
 /// In the order they stand along the row. It goes round at the ends.
-const ROW: [Switch; 16] = [
-    Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps, Switch::Sign, Switch::Winch,
+const ROW: [Switch; 20] = [
+    Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps,
+    Switch::Panel(0), Switch::Panel(1), Switch::Panel(2), Switch::Panel(3), Switch::Sign, Switch::Winch,
     Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
     Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
 ];
 
 impl Switch {
-    pub fn name(self) -> &'static str {
+    /// What it is lettered with: a panel switch goes by what is wired to it.
+    pub fn label(self, play: &Play) -> String {
         match self {
+            Switch::Panel(hole) => crate::hud::switch_label(&play.game, hole as usize),
+            _ => self.name().to_owned(),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Switch::Panel(_) => "PANEL",
             Switch::Right => "GET UP",
             Switch::Drive => "DRIVE",
             Switch::Tyres => "TYRES",
@@ -77,7 +90,7 @@ impl Switch {
                 DriveMode::Boost => ("", "normal"),
             },
             Switch::Tyres => ("road", "soft"),
-            Switch::Lamps => ("on", "off"),
+            Switch::Lamps | Switch::Panel(_) => ("on", "off"),
             Switch::Sign => ("next", "back"),
             Switch::Winch if play.game.winch.stowed() => ("throw", ""),
             Switch::Winch => ("in", "out"),
@@ -103,6 +116,11 @@ impl Switch {
             Switch::Time => game.parked(),
             Switch::Wiper => play.cam == CamMode::Mount && play.assist.is_none(),
             Switch::Zoom => play.assist.is_none(),
+            // One that only repeats a switch already on the row is left out.
+            Switch::Panel(hole) => {
+                let wired = game.panel.holes.get(hole as usize).map_or(&[][..], Vec::as_slice);
+                game.switch_on(hole as usize).is_some() && (wired.len() > 1 || wired == [Lead::Blower])
+            }
             _ => true,
         }
     }
@@ -143,6 +161,10 @@ impl Switch {
             Switch::Cinema => key(up, KeyCode::KeyN),
             Switch::Fly => key(up, KeyCode::KeyC),
             Switch::Tow => key(up, KeyCode::Backspace),
+            Switch::Panel(hole) => {
+                play.game.throw_switch(hole as usize, up);
+                Act::None
+            }
         }
     }
 }

@@ -35,6 +35,7 @@ mod mounts;
 mod neighbours;
 mod notice;
 mod pacing;
+mod panel;
 mod pantry;
 mod passage;
 mod paving;

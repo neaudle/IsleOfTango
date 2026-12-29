@@ -173,7 +173,11 @@ testing whether a player can actually reach or perform it.
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
-  lid, wheels and overview cameras.
+  lid, wheels, wiring and overview.
+- `wire LEAD HOLE` or `wire LEAD off` wires the panel at a charging post,
+  holes counted from 1. An unknown lead lists them all. `flip HOLE` throws
+  a switch anywhere. Inspect `panel`. In the wiring view, `bench point` and
+  `bench click` work the diagram.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.

@@ -6,7 +6,7 @@
 //! pedals and the spanners.
 
 use super::{Cruise, Desk, Habit, axis};
-use crate::switchbox::Control;
+use crate::switchbox::{Control, PANEL_KEYS};
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
@@ -91,6 +91,8 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 /// and the mouse points at the parts themselves.
 fn spanners(play: &mut Play, desk: &Desk) {
     play.cruise = None;
+    panel_switches(play, desk);
+    let wiring = play.wiring();
     // With a part held over the lid the same keys move and turn that.
     let holding = play.bench_held().is_some();
     if holding {
@@ -100,13 +102,13 @@ fn spanners(play: &mut Play, desk: &Desk) {
         play.bench_slide(push, tapped, desk.dt);
         play.bench_twist(i32::from(desk.tapped(KeyCode::KeyX)) - i32::from(desk.tapped(KeyCode::KeyZ)));
     } else if desk.step_down() != 0 {
-        play.bench_step(desk.step_down());
+        if wiring { play.wiring_step(desk.step_down()) } else { play.bench_step(desk.step_down()) }
     }
     if desk.tapped(KeyCode::Enter) {
-        play.bench_cycle();
+        if wiring { play.wiring_move(1) } else { play.bench_cycle() }
     }
     let orbiting = play.pad.look != Vec2::ZERO || desk.alt() || desk.mouse.pressed(MouseButton::Middle)
-        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none());
+        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none() && play.hand.wire.is_none());
     if !orbiting && desk.motion != Vec2::ZERO {
         let bounds = desk.size * 0.48 / desk.size.y;
         play.bench_point((play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds));
@@ -114,9 +116,11 @@ fn spanners(play: &mut Play, desk: &Desk) {
     if desk.mouse.just_pressed(MouseButton::Left) {
         play.bench_click();
     } else if desk.mouse.just_pressed(MouseButton::Right) {
-        play.hand.part = None;
+        (play.hand.part, play.hand.wire) = (None, None);
     }
-    if !holding && desk.step_across() != 0 {
+    if wiring && desk.step_across() != 0 {
+        play.wiring_move(desk.step_across());
+    } else if !holding && desk.step_across() != 0 {
         play.bench_turn(desk.step_across() as i8);
     }
     let turn = play.settings.look(desk.motion);
@@ -126,8 +130,18 @@ fn spanners(play: &mut Play, desk: &Desk) {
     play.recover_hold = 0.0;
 }
 
+/// The switches the driver has wired up. They work at the bench too, to try them.
+fn panel_switches(play: &mut Play, desk: &Desk) {
+    for (hole, key) in PANEL_KEYS.into_iter().enumerate() {
+        if desk.tapped(key) {
+            play.game.flip_switch(hole);
+        }
+    }
+}
+
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
+    panel_switches(play, desk);
     for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
         if desk.tapped(key) {
             control.click(&mut play.game);

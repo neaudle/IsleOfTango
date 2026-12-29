@@ -258,6 +258,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<Y>", "drive / crawl / boost"),
     ("<B>", "tyres: road / soft ground"),
     ("<H>", "headlamps until dawn or dusk"),
+    ("<4> <5> <6> <7>", "your panel's switches (wire them at a post)"),
     ("<1>", "mouse: look / move arm"),
     ("middle click", "claw view in chase camera"),
     ("<Q>", "pointer assist / manual arm / look"),

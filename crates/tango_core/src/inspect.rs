@@ -541,7 +541,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push(format!("It flies the {colour} pennant."));
             }
             if game.kit.has(crate::kit::Fitting::Blower) {
-                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
+                card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch.is_some() { "A drive blower on the lid, switched off at the panel.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
             }
             if r.spec.pack {
                 card.now.push("The old jetty pack on the lid shares the load.".into());

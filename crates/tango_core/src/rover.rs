@@ -487,12 +487,14 @@ impl Drive {
     }
 
     /// The blower's thermostat: it cuts in hot, turns faster the hotter the
-    /// drive is and runs on until the drive has cooled. Returns its draw, W.
-    fn blow(&mut self, able: bool, rail: f32, dt: f32) -> f32 {
+    /// drive is and runs on until the drive has cooled. Wired to a switch it is
+    /// flat out or still, as that stands. Returns its draw, W.
+    fn blow(&mut self, able: bool, switch: Option<bool>, rail: f32, dt: f32) -> f32 {
         use crate::kit::blower::{DRAW_W, OFF, ON};
         let t = self.temperature();
-        let want = able && (t > ON || (self.fan > 0.2 && t > OFF));
-        let pace = if want { rail * (0.45 + 0.55 * ((t - ON) / 30.0).clamp(0.0, 1.0)) } else { 0.0 };
+        let want = able && switch.unwrap_or(t > ON || (self.fan > 0.2 && t > OFF));
+        let hot = if switch.is_some() { 1.0 } else { ((t - ON) / 30.0).clamp(0.0, 1.0) };
+        let pace = if want { rail * (0.45 + 0.55 * hot) } else { 0.0 };
         self.fan += (pace - self.fan).clamp(-0.45 * dt, 1.6 * dt);
         DRAW_W * self.fan
     }
@@ -529,6 +531,8 @@ pub struct Rover {
     pub tyres: Tyres,
     pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
+    /// The blower is on a switch, and which way that stands (`panel.rs`).
+    pub(crate) blower_switch: Option<bool>,
     pub spec: RoverSpec,
     /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
@@ -652,6 +656,7 @@ impl Rover {
             tyres: Tyres::default(),
             glass: Default::default(),
             head_override: None,
+            blower_switch: None,
             battery_wh: spec.battery_wh,
             pos,
             rot,
@@ -1104,7 +1109,7 @@ impl Rover {
         }
 
         power_w += losses;
-        small_w += self.drive.blow(spec.blower && live && self.battery_wh > 0.0, self.rail, dt);
+        small_w += self.drive.blow(spec.blower && live && self.battery_wh > 0.0, self.blower_switch, self.rail, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, shed, dt);

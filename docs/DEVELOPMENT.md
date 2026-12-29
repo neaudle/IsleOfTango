@@ -203,8 +203,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   buttons use `press` in `pad/mod.rs`, switches use `pad/rail.rs`, hints
   use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
-- `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the rover's
-  readings, a stopgap until instruments are parts of the rover. The map is
+- The driver wires their own panel. To make something switchable or
+  measurable, add a `Lead` in `tango_core/src/panel.rs` and answer for it
+  in `game/panel.rs`. `hud/panel.rs` draws the gauges, `hud/wiring.rs` the
+  workshop diagram, and `workbench/wiring.rs` holds its layout and clicks.
+- `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
+  readings that are always there. The map is
   in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of
   its own, at five scales, and `view.rs` rules and letters over it. New roads,
   burns and houses appear by themselves. A new kind of building needs a colour
