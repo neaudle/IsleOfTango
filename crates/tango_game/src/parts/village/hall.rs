@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The depot: a round-roofed tin hut off the old airfield, lined with boards
-//! by whoever has kept it since, and what there is to work with inside.
+//! by whoever has kept it since, and what there is to work with inside. The
+//! works at Ramsfold is a bigger one of the same, for tractors.
 //! `tango_core::world::halls` says where its walls and its roof are.
 
 use super::houses::Shop;
@@ -73,11 +74,15 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     let root = shop.commands.spawn((Transform::from_xyz(0.0, hall.floor - ob.centre.y, 0.0), Visibility::Inherited, ChildOf(root))).id();
     let Shop { commands, meshes, materials, images, kit } = shop;
     let (r, long) = (hall.half.x, hall.half.y);
+    let works = hall.tint == 2;
+    let (tin, door, text) = if works { (0x8c3a2d, 0xb98a3c, "RAMSFOLD WORKS") } else { (0x7f8a88, GREEN, "SALTGRASS DEPOT") };
+    // Along the hall, for one longer than the depot.
+    let far = |z: f32| z * long / 5.8;
     let mut bag = Bag::default();
-    let sheet = kit.skin(materials, images, Skin::Tin, 0x7f8a88, 2);
+    let sheet = kit.skin(materials, images, Skin::Tin, tin, 2);
     let boards = kit.skin(materials, images, Skin::Planks, 0x9c5a3c, 1);
     let lining = kit.skin(materials, images, Skin::Planks, 0xb7aa8d, 0);
-    let leaf = kit.skin(materials, images, Skin::Planks, GREEN, 2);
+    let leaf = kit.skin(materials, images, Skin::Planks, door, 2);
     let trim = kit.flat(materials, TRIM);
     let slab = kit.flat(materials, CONCRETE);
     let iron = kit.flat(materials, IRON);
@@ -91,7 +96,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
 
     // Weathered sheet outside, boards inside, and the skylights let into both.
     let (back, front) = (-long - 0.22, long + 0.22);
-    let lights = [(-3.4, -1.9), (0.3, 1.8)];
+    let lights = [(far(-3.4), far(-1.9)), (far(0.3), far(1.8))];
     let sky = [6..8, BENDS - 8..BENDS - 6];
     let mut z = back;
     for (from, to) in lights.into_iter().chain([(front, front)]) {
@@ -114,7 +119,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     }
     // Steel hoops hold it all up, and stand proud of the sheet at each end.
     let step = PI / BENDS as f32;
-    for (z, rad, deep) in [(-long + 0.35, r - 0.15, 0.09), (-3.55, r - 0.15, 0.09), (-1.75, r - 0.15, 0.09), (0.15, r - 0.15, 0.09), (1.95, r - 0.15, 0.09), (3.9, r - 0.15, 0.09), (back, r, 0.07), (front, r, 0.07)] {
+    for (z, rad, deep) in [(-long + 0.35, r - 0.15, 0.09), (far(-3.4) - 0.15, r - 0.15, 0.09), (far(-1.9) + 0.15, r - 0.15, 0.09), (far(0.3) - 0.15, r - 0.15, 0.09), (far(1.8) + 0.15, r - 0.15, 0.09), (far(3.9), r - 0.15, 0.09), (back, r, 0.07), (front, r, 0.07)] {
         let paint = if z.abs() > long { &trim } else { &steel };
         for k in 0..BENDS {
             let a = (k as f32 + 0.5) * step;
@@ -151,7 +156,6 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     bag.block(&iron, v(7.0, 0.06, 0.09), v(0.0, 3.06, long + 0.13));
 
     // The name, and a lamp to read it by.
-    let text = "SALTGRASS DEPOT";
     let (wide, tall) = (board_width(text) as f32 * 0.036, 13.0 * 0.036);
     let board = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(text, 0xe9e4d6, 0x243b53))), perceptual_roughness: 0.85, ..default() });
     commands.spawn((Mesh3d(meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(0.0, 3.24, long + 0.05), ChildOf(root)));
@@ -174,9 +178,34 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
         bag.round(&oil, size, 0.006, Transform::from_xyz(x, 0.001, z).with_scale(Vec3::new(1.0, 1.0, 0.7)));
     }
 
+    if works {
+        // The long bed: two steel rails let into the slab, notched for clamps,
+        // and a hoist on a beam across the bay to lift what is on it.
+        for side in [-1.0, 1.0] {
+            bag.block(&steel, v(0.11, 0.014, 6.4), v(side * 0.78, 0.001, 0.2));
+            for k in 0..13 {
+                bag.block(&iron, v(0.2, 0.012, 0.05), v(side * 0.78, 0.004, -2.8 + k as f32 * 0.5));
+            }
+        }
+        let (y, z) = (3.75, -2.3);
+        let span = (r * r - y * y).sqrt() - 0.12;
+        for (dy, wide, tall) in [(0.13, 0.2, 0.035), (0.0, 0.045, 0.24), (-0.13, 0.2, 0.035)] {
+            bag.block(&ochre, v(span * 2.0, tall, wide), v(0.0, y + dy, z));
+        }
+        for side in [-1.0, 1.0] {
+            bag.block(&steel, v(0.14, 0.42, 0.34), v(side * (span - 0.05), y, z));
+        }
+        let x = -1.15;
+        bag.block(&iron, v(0.46, 0.2, 0.36), v(x, y - 0.24, z));
+        bag.round(&ochre, 0.15, 0.5, Transform::from_xyz(x, y - 0.42, z).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
+        bag.round(&steel, 0.013, 0.9, Transform::from_xyz(x, y - 0.95, z));
+        bag.block(&ochre, v(0.13, 0.2, 0.1), v(x, y - 1.45, z));
+        bag.add(&steel, Torus::new(0.045, 0.08).mesh().minor_resolution(8).major_resolution(14).build(), Transform::from_xyz(x, y - 1.61, z).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
+    }
+
     // Work lamps down the middle. They burn all day: it is a shed.
     let glow = materials.add(StandardMaterial { base_color: srgb(0xffe2a8), emissive: LinearRgba::rgb(7.0, 4.8, 2.4), ..default() });
-    for z in [-3.0, 0.4, 3.6] {
+    for z in [far(-3.0), far(0.4), far(3.6)] {
         bag.round(&iron, 0.012, 0.9, Transform::from_xyz(0.0, r - 0.55, z));
         bag.add(&leaf, Cone::new(0.3, 0.2).mesh().resolution(14).build(), Transform::from_xyz(0.0, r - 1.05, z));
         bag.add(&glow, Sphere::new(0.085).mesh().ico(2).unwrap(), Transform::from_xyz(0.0, r - 1.17, z));
@@ -230,6 +259,43 @@ fn sill(bag: &mut Bag, slab: &Handle<StandardMaterial>, world: &World, hall: &Ha
     bag.add(slab, s.mesh(), Transform::IDENTITY);
 }
 
+/// A painted board on two posts at the back of something along the wall on
+/// +x, to be read from the bay. Its middle is `up` from the middle of that.
+fn label(shop: &mut Shop, bag: &mut Bag, root: Entity, text: &str, back: f32, up: f32, paint: u32, ink: u32) {
+    let post = shop.kit.flat(shop.materials, IRON);
+    let (wide, tall) = (board_width(text) as f32 * 0.02, 13.0 * 0.02);
+    for z in [-1.0, 1.0] {
+        bag.block(&post, v(0.04, up + tall * 0.5, 0.04), v(back, (up + tall * 0.5) * 0.5, z * wide * 0.36));
+    }
+    bag.block(&post, v(0.03, tall + 0.03, wide + 0.03), v(back - 0.03, up, 0.0));
+    let board = shop.materials.add(StandardMaterial { base_color_texture: Some(shop.images.add(board_image(text, paint, ink))), perceptual_roughness: 0.85, ..default() });
+    let turn = Quat::from_rotation_y(-FRAC_PI_2);
+    shop.commands.spawn((Mesh3d(shop.meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(back - 0.055, up, 0.0).with_rotation(turn), ChildOf(root)));
+}
+
+/// One step of the rack that a driver's own parts are kept on.
+pub(super) fn rack(shop: &mut Shop, root: Entity, ob: &Obstacle) {
+    let h = ob.half;
+    let mut bag = Bag::default();
+    let wood = shop.kit.flat(shop.materials, 0x8a6a45);
+    let dark = shop.kit.flat(shop.materials, TIMBER);
+    let blue = shop.kit.skin(shop.materials, shop.images, Skin::Planks, 0x3d5a70, 1);
+    let chalk = shop.kit.flat(shop.materials, 0xe9e4d6);
+    bag.block(&blue, v(h.x * 2.0 - 0.06, h.y * 2.0 - 0.05, h.z * 2.0 - 0.06), v(0.02, -0.025, 0.0));
+    bag.block(&wood, v(h.x * 2.0, 0.05, h.z * 2.0), v(0.0, h.y - 0.025, 0.0));
+    for z in [-1.0, 0.0, 1.0] {
+        bag.block(&dark, v(0.05, h.y * 2.0 - 0.05, 0.08), v(-h.x + 0.03, -0.025, z * (h.z - 0.04)));
+    }
+    // Every place has its number.
+    for k in 0..8 {
+        bag.block(&chalk, v(0.006, 0.03, 0.09), v(-h.x - 0.002, h.y - 0.025, (k as f32 - 3.5) * h.z * 0.24));
+    }
+    if ob.tint == 1 {
+        label(shop, &mut bag, root, "YOUR PARTS", h.x - 0.02, h.y + 0.62, 0xe9e4d6, 0x3d5a70);
+    }
+    bag.spawn(shop.commands, shop.meshes, root);
+}
+
 /// The workbench, its back to the wall on -x, and with `tint` 1 the counter
 /// across from it that parts for sale stand on.
 pub(super) fn bench(shop: &mut Shop, root: Entity, ob: &Obstacle) {
@@ -246,7 +312,8 @@ pub(super) fn bench(shop: &mut Shop, root: Entity, ob: &Obstacle) {
     if ob.tint == 1 {
         bag.block(&green, v(h.x * 2.0 - 0.1, h.y * 2.0 - 0.08, h.z * 2.0 - 0.1), v(0.0, -0.04, 0.0));
         bag.block(&ochre, v(0.02, 0.06, h.z * 2.0), v(-h.x - 0.005, h.y - 0.04, 0.0));
-        return bag.spawn(commands, meshes, root);
+        label(shop, &mut bag, root, "FOR SALE", h.x - 0.02, h.y + 0.8, OCHRE, 0x2a2a28);
+        return bag.spawn(shop.commands, shop.meshes, root);
     }
     for z in [-1.0, 0.0, 1.0] {
         for x in [-1.0, 1.0] {

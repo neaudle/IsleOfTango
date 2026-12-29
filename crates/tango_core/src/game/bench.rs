@@ -5,7 +5,8 @@
 //! The spanners off a charging post, used on what bolts to the rover: any
 //! fitting on it or lying near it goes on, comes off or moves about the lid
 //! by hand, the crane like the rest. Anywhere else a part is only cargo,
-//! and has to be hauled to a post.
+//! and has to be hauled to a post. In a workshop what comes off goes on the
+//! rack (`shelves.rs`); at a post it is laid on the ground.
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
@@ -22,9 +23,15 @@ pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in t
 /// In the order the bench lists them.
 const ORDER: [Fitting; 24] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Relays, Fitting::Drone, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
+/// Where a fitting comes in the bench's list.
+pub(super) fn rank(f: Fitting) -> usize {
+    ORDER.iter().position(|o| *o == f).unwrap_or(ORDER.len())
+}
+
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
-    /// rover and what lies near it, always in the same order.
+    /// rover and what lies near it, always in the same order: the driver's
+    /// own, on or off, and after those whatever is for sale.
     pub fn bench_parts(&self) -> Vec<usize> {
         let here = self.rover.pos;
         let hall = self.world.hall_at(here.xz());
@@ -32,10 +39,10 @@ impl Game {
             let it = &self.items[i];
             !it.carried && self.arm.held.is_none_or(|h| h.item != i) && (it.pos.xz().distance(here.xz()) < FETCH || hall.is_some_and(|h| h.covers(it.pos.xz()))) && (it.pos.y - here.y).abs() < 2.0
         };
-        let mut parts: Vec<(usize, usize)> = (0..self.items.len())
+        let mut parts: Vec<((bool, usize), usize)> = (0..self.items.len())
             .filter_map(|i| {
                 let fitting = Fitting::of(self.items[i].kind)?;
-                (self.kit.wears(self.items[i].tag) || near(i)).then_some((ORDER.iter().position(|f| *f == fitting)?, i))
+                (self.kit.wears(self.items[i].tag) || near(i)).then_some(((self.owing(i).is_some(), rank(fitting)), i))
             })
             .collect();
         parts.sort_by_key(|&(order, i)| (order, self.items[i].tag));
@@ -79,6 +86,10 @@ impl Game {
         };
         let was = self.spot_of(i);
         if was == spot {
+            // Off already, and wanted out of the way.
+            if spot == Spot::Ground {
+                self.shelve(i);
+            }
             return Ok(());
         }
         // Re-pin the steering without disturbing the deck or moving the hook,
@@ -151,10 +162,13 @@ impl Game {
                 self.kit = before;
                 return Err("NO ROOM FOR WHAT IS ON ITS DECK  take something off first");
             }
-            self.lay_beside(i);
+            if !self.shelve(i) {
+                self.lay_beside(i);
+            }
             self.record(Event::Kit(KitEvent::Unfitted(i)));
         } else if was == Spot::Ground {
             let start = self.events.len();
+            self.unshelve(i);
             self.seat(i);
             self.note_since(start);
         }

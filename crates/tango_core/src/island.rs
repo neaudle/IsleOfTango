@@ -102,6 +102,7 @@ pub const RAMSFOLD: Vec2 = Vec2::new(5420.0, 2400.0);
 pub const SLIP_WEST: Vec2 = Vec2::new(3650.0, 2505.0);
 pub const SLIP_EAST: Vec2 = Vec2::new(5150.0, 2480.0);
 pub const WEST_SLIP: &str = "Narrows Slip";
+pub const WORKS: &str = "Ramsfold Works";
 pub const EAST_SLIP: &str = "Ramsfold Landing";
 pub const LAMP_ROOMS: &str = "Lamp Rooms";
 /// Along the Fold Road through Ramsfold, and square across it to the south.
@@ -525,6 +526,14 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.03,
             through: vec![(5421.7, 2404.8), (5424.0, 2411.3), (5427.3, 2420.7)],
         },
+        // The yard in front of the works, along the road below the hamlet.
+        RoadPlan {
+            name: "Works Yard",
+            kind: Surface::Gravel,
+            half_width: 5.5,
+            max_grade: 0.03,
+            through: vec![(5280.8, 2451.6), (5287.1, 2448.6), (5293.4, 2445.7)],
+        },
         // Up the hill to the grow rooms: steep, rutted and worth the view.
         RoadPlan {
             name: "Table Track",
@@ -759,6 +768,14 @@ fn places() -> Vec<Place> {
             note: "An island twice a day, and the end of a road the rest of the time. The light has stood here since before the village had a jetty, and it burns for as long as somebody brings it oil. The clock at the end of the Bay Road says how long the sands stay bare. The post by the road charges, for anybody who lost count.",
             charger: true,
         },
+        Place {
+            name: WORKS,
+            kind: PlaceKind::Depot,
+            pos: Vec2::new(5287.1, 2448.6),
+            radius: 8.0,
+            note: "The big red shed below Ramsfold, where the airfield kept its tractors. It has the long welding bed, the heavy parts, and a rack like the one at the depot. The two workshops look after each other's parts, so what you leave at one is waiting at the other.",
+            charger: true,
+        },
         place(
             LAMP_ROOMS,
             PlaceKind::Lookout,
@@ -774,21 +791,32 @@ fn places() -> Vec<Place> {
 }
 
 /// The buildings that can be driven into: the depot, a round-roofed tin hut
-/// off the old airfield, with its door to the yard.
+/// off the old airfield, with its door to the yard, and the bigger one that
+/// went over to Ramsfold for the tractors.
 pub fn halls(world: &World) -> Vec<Hall> {
-    vec![Hall::new(world, Vec2::new(2586.9, 2366.2), 1.706, Vec2::new(4.6, 5.8))]
+    vec![
+        Hall::new(world, Vec2::new(2586.9, 2366.2), 1.706, Vec2::new(4.6, 5.8)),
+        Hall::new(world, Vec2::new(5284.5, 2443.2), 0.434, Vec2::new(5.4, 7.0)).heavy(2),
+    ]
 }
 
-/// Where the two benches in the depot are, in its own frame: the one Maro
+/// Where the two benches in a hall are, in its own frame: the one somebody
 /// works at, and the low one the parts for sale stand on.
-const BENCH: Vec2 = Vec2::new(-3.45, -1.4);
-const COUNTER: Vec2 = Vec2::new(3.4, -1.0);
+fn bench_in(hall: &Hall) -> Vec2 {
+    Vec2::new(1.15 - hall.half.x, -1.4)
+}
+fn counter_in(hall: &Hall) -> Vec2 {
+    Vec2::new(hall.half.x - 1.2, -1.0)
+}
+/// Half how high the counter is, m.
+const COUNTER_TALL: f32 = 0.22;
 
-/// In front of the depot's workbench, facing it.
-fn at_bench(world: &World, along: f32) -> Option<Spot> {
-    let hall = world.plots.halls.first()?;
-    let at = hall.out(BENCH + Vec2::new(0.85, along));
-    Some(Spot { at, face: heading_to(hall.out(BENCH + Vec2::new(0.0, along)) - at), act: Act::Sort })
+/// In front of the workbench in the depot (0) or the works (1), facing it.
+fn at_bench(world: &World, hall: usize, along: f32) -> Option<Spot> {
+    let hall = world.plots.halls.get(hall)?;
+    let bench = bench_in(hall);
+    let at = hall.out(bench + Vec2::new(0.85, along));
+    Some(Spot { at, face: heading_to(hall.out(bench + Vec2::new(0.0, along)) - at), act: Act::Sort })
 }
 
 /// A part lying on the depot's floor, in its own frame, turned this much
@@ -798,13 +826,14 @@ fn on_floor(world: &World, kind: ItemKind, at: Vec2, turn: f32) -> Item {
     on(world, kind, at.x, at.y, yaw)
 }
 
-/// A part standing on the counter, this far along it.
-fn on_counter(world: &World, kind: ItemKind, along: f32) -> Item {
-    let at = world.plots.halls.first().map_or(START, |h| h.out(COUNTER + Vec2::new(0.0, along)));
-    let yaw = world.plots.halls.first().map_or(0.0, |h| h.yaw - PI / 2.0);
+/// A part standing on the counter in the depot (0) or the works (1), this far
+/// along it.
+fn on_counter(world: &World, hall: usize, kind: ItemKind, along: f32) -> Item {
+    let hall = world.plots.halls.get(hall);
+    let at = hall.map_or(START, |h| h.out(counter_in(h) + Vec2::new(0.0, along)));
+    let yaw = hall.map_or(0.0, |h| h.yaw - PI / 2.0);
     let mut it = on(world, kind, at.x, at.y, yaw);
-    let top = world.obstacles.iter().find(|o| o.look == Look::Workbench && o.tint == 1).map(|o| o.centre.y + o.half.y);
-    it.pos.y = top.map_or(it.pos.y, |top| top + it.half.y + 0.002);
+    it.pos.y = hall.map_or(it.pos.y, |h| h.floor + COUNTER_TALL * 2.0 + it.half.y + 0.002);
     it.home.0 = it.pos;
     it
 }
@@ -835,18 +864,20 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             tint,
         });
     };
-    // What is in the depot, and the charger post beside the yard.
+    // What is in the workshops, and the charger posts beside their yards.
     for hall in &world.plots.halls {
         let mut put = |look, at: Vec2, half: Vec3, tint| {
             let p = hall.out(at);
             stand(look, p.x, p.y, half, hall.yaw, tint);
         };
-        put(Look::Workbench, BENCH, Vec3::new(0.4, 0.43, 1.7), 0);
-        put(Look::Workbench, COUNTER, Vec3::new(0.38, 0.22, 1.7), 1);
-        put(Look::Barrel, Vec2::new(3.4, -4.7), Vec3::new(0.3, 0.45, 0.3), 1);
-        put(Look::Barrel, Vec2::new(2.7, -5.05), Vec3::new(0.3, 0.45, 0.3), 40);
+        put(Look::Workbench, bench_in(hall), Vec3::new(0.4, 0.43, 1.7), 0);
+        put(Look::Workbench, counter_in(hall), Vec3::new(0.38, COUNTER_TALL, 1.7), 1);
+        let (x, z) = (hall.half.x, -hall.half.y);
+        put(Look::Barrel, Vec2::new(x - 1.2, z + 1.1), Vec3::new(0.3, 0.45, 0.3), 1);
+        put(Look::Barrel, Vec2::new(x - 1.9, z + 0.75), Vec3::new(0.3, 0.45, 0.3), 40);
     }
     stand(Look::Charger, 2590.6, 2358.0, Vec3::new(0.22, 0.6, 0.22), 0.13, 0);
+    stand(Look::Charger, 5291.9, 2441.4, Vec3::new(0.22, 0.6, 0.22), 0.43, 0);
     stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
     stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);
     let clear_of_roads = |c: Vec2, reach: f32| clear_of_roads(world, c, reach);
@@ -1230,7 +1261,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2470.5, 2436.0, &[KETTLE_SPRING, "Lantern Point", "Saltgrass Depot"]),
         // The way to the ferry, and the posts of the low island.
         (3090.0, 2790.0, &[WEST_SLIP, HOLM, "Saltgrass Depot"]),
-        (5240.0, 2470.0, &["Ramsfold", LAMP_ROOMS]),
+        (5240.0, 2470.0, &[WORKS, "Ramsfold", LAMP_ROOMS]),
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
         // The far ends.

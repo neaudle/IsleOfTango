@@ -123,6 +123,8 @@ fn spanners(play: &mut Play, desk: &Desk) {
         let push = if tapped { Vec2::new(x, y) } else { Vec2::new(desk.across(), desk.ahead()) };
         play.bench_slide(push, tapped, desk.dt);
         play.bench_twist(i32::from(desk.tapped(KeyCode::KeyX)) - i32::from(desk.tapped(KeyCode::KeyZ)));
+    } else if desk.tapped(KeyCode::KeyX) || desk.tapped(KeyCode::KeyZ) {
+        play.bench_hop();
     } else if desk.step_down() != 0 {
         if wiring { play.wiring_step(desk.step_down()) } else { play.bench_step(desk.step_down()) }
     }

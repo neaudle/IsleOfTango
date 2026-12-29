@@ -174,7 +174,7 @@ fn frame(play: &mut Play, cmd: &Cmd, cut: bool) -> Reply {
 /// `bench PART at X Z [ahead|right|astern|left]` over that hole in the lid,
 /// `bench winch bumper front|rear` on that bumper;
 /// `bench point X Y` moves the pointer (screen heights from the centre) and
-/// `bench click` clicks it.
+/// `bench click` clicks it. `bench pick PART` goes to a part as the keys would.
 fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::kit::{End, Fitting, Mount, Spot, Turn};
     if play.bench.is_none() {
@@ -201,6 +201,12 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
             }
             let over = play.bench_over().map_or("nothing".into(), |m| format!("{} ({})", named(play, m.item), m.spot.name()));
             Ok((format!("Pointing at {over}."), 0.2))
+        }
+        Some("pick") => {
+            let part = cmd.word(2).ok_or("bench pick needs a PART")?;
+            let i = play.game.bench_parts().into_iter().find(|i| named(play, *i) == part).ok_or(format!("no {part} within reach"))?;
+            play.bench_choose(i);
+            Ok((format!("Went to {part}."), 1.0))
         }
         Some("click") => {
             play.bench_click();

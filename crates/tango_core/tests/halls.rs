@@ -41,6 +41,14 @@ fn at(x: f32, z: f32, nose_in: bool) -> Game {
 }
 
 #[test]
+fn only_workshops_have_open_interiors() {
+    let game = crate::new_game();
+    for building in game.world.obstacles.iter().filter(|o| o.look == Look::Depot) {
+        assert_eq!(building.hollow(), game.world.hall_at(building.centre.xz()).is_some(), "building at {}", building.centre);
+    }
+}
+
+#[test]
 fn the_floor_is_level_and_flush_with_the_yard() {
     for world in islands() {
         for hall in &world.plots.halls {
@@ -62,7 +70,7 @@ fn the_floor_is_level_and_flush_with_the_yard() {
                 }
             }
             // Nothing else has been put up through it.
-            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench | Look::Barrel)) {
+            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench | Look::Shelf | Look::Barrel)) {
                 assert!(!hall.covers(ob.centre.xz()), "{:?} at {}", ob.look, ob.centre);
             }
         }

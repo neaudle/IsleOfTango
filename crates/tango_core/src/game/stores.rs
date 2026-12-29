@@ -4,8 +4,8 @@
 
 //! The stores book at the depot. Work off the job boards is paid into it as
 //! credit, more for a long haul, a climb, the ferry or the sands, and the
-//! credit buys the parts at the edge of the depot yard that came over from
-//! the mainland. Everything else that bolts on is found or lent, and free.
+//! credit buys the parts on the counters of the two workshops that came over
+//! from the mainland. Everything else that bolts on is found or lent, and free.
 //!
 //! A part is chosen by bolting it on (`game/bench.rs`): that is when it is
 //! paid for, once, and from then on it is the rover's like any other. Until
@@ -46,6 +46,8 @@ pub struct Stores {
     pub credit: u32,
     /// Tags of the parts that have been paid for.
     pub bought: Vec<String>,
+    /// Tags of the driver's own parts put by on the rack (`shelves.rs`).
+    pub shelved: Vec<String>,
     /// Nothing is charged for: a playtest.
     pub on_the_house: bool,
     /// Tags of what errands were about, once they have been paid.

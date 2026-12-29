@@ -19,6 +19,14 @@ impl Game {
         self.at_post() && (self.world.hall_at(self.rover.pos.xz()).is_some() || self.stores.on_the_house)
     }
 
+    /// Whether making the frame this size wants a longer bed than there is
+    /// here. One that is too big already can still be cut down.
+    pub fn beyond_bed(&self, to: Frame) -> bool {
+        let most = self.world.hall_at(self.rover.pos.xz()).map_or(i8::MAX, |h| h.most);
+        let from = self.setup.frame;
+        !self.stores.on_the_house && ((to.long > most && to.long > from.long) || (to.wide > most && to.wide > from.wide))
+    }
+
     /// What the workshop asks to make the frame this size.
     pub fn weld_price(&self, to: Frame) -> u32 {
         if self.stores.on_the_house { 0 } else { self.setup.frame.work(to) }
@@ -33,7 +41,7 @@ impl Game {
             return Ok(());
         }
         if !self.at_welder() {
-            return Err("NO WELDER HERE  the depot workshop has one");
+            return Err("NO WELDER HERE  the depot workshop and Ramsfold Works have one");
         }
         if self.arm.held.is_some() {
             return Err("THE CLAW IS FULL  put that down first");
@@ -46,6 +54,9 @@ impl Game {
         }
         if (0..self.items.len()).any(|k| self.aboard(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
+        }
+        if self.beyond_bed(to) {
+            return Err("TOO BIG FOR THE WELDING BED HERE  Ramsfold Works takes any size");
         }
         let price = self.weld_price(to);
         if self.stores.credit < price {

@@ -563,6 +563,9 @@ pub enum Look {
     /// A bench along the wall of one: with `tint` 0 for working at, with 1 a
     /// low one that parts are stood on.
     Workbench,
+    /// A step of the rack in one that a driver's own parts are kept on, `tint`
+    /// being which: 0 the low one in front.
+    Shelf,
 }
 
 /// One board on a signpost.
@@ -618,7 +621,7 @@ impl Obstacle {
     /// The whole of a building that can be driven into: its walls are what
     /// is solid.
     pub fn hollow(&self) -> bool {
-        self.look == Look::Depot && self.tint == 0
+        self.look == Look::Depot && matches!(self.tint, 0 | 2)
     }
     pub fn to_local(&self, p: Vec3) -> Vec3 {
         let d = p - self.centre;

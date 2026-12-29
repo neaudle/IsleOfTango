@@ -13,7 +13,7 @@ pub(super) const OUTINGS: &[&str] = &["Lantern Point", HUT, WEST_SLIP];
 pub(in crate::island) fn day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
     // Out in the yard, in at his bench, and out again.
     let mut yard = vec![spot(2589.3, 2377.4, 0.0, Act::Sort)];
-    yard.extend(crate::island::at_bench(world, 0.6));
+    yard.extend(crate::island::at_bench(world, 0, 0.6));
     yard.push(spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand));
     let waters = if afloat { crate::skiff::Waters::find(world) } else { None };
     let look_in = match waters {

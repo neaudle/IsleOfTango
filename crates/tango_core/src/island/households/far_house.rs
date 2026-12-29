@@ -21,6 +21,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(8.0, 0.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(12.0, 0.0), 50.0, vec![board(Town::Ramsfold, -0.5)]),
                 (hm(14.0, 10.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
+                (hm(15.0, 20.0), 120.0, super::super::at_bench(world, 1, -0.5).map(|spot| (spot, "mending something at the works")).into_iter().collect()),
                 (hm(17.0, 40.0), 70.0, vec![top.call(-1.0, "waiting to see if there is bread left")]),
                 indoors(hm(20.0, 50.0)),
             ],

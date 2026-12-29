@@ -314,6 +314,7 @@ fn about_place(name: &str) -> String {
         island::KETTLE_SPRING => "Sanna has a towel for everybody, up at Kettle Spring.",
         "The Kettle" => "No road ever went up the Kettle.",
         "Ramsfold" => "You smell Ramsfold before you see it.",
+        island::WORKS => "They've a welding bed at Ramsfold Works you could lay a boat on.",
         island::LAMP_ROOMS => "Kaede has salad under pink lamps, up at the Lamp Rooms.",
         island::WEST_SLIP | island::EAST_SLIP => return format!("I like watching the boat come in at {name}."),
         name => return format!("I keep meaning to go out to {name}."),

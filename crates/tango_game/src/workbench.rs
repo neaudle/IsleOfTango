@@ -304,6 +304,36 @@ impl Play {
         }
     }
 
+    /// How many parts within reach are on the rover, off it, and for sale.
+    pub fn bench_count(&self) -> [usize; 3] {
+        let mut n = [0; 3];
+        for i in self.game.bench_parts() {
+            n[if self.game.owing(i).is_some() { 2 } else { usize::from(self.game.spot_of(i) == Spot::Ground) }] += 1;
+        }
+        n
+    }
+
+    /// Over from the driver's own parts to what is for sale, or back.
+    pub fn bench_hop(&mut self) {
+        if self.bench.is_none() || self.bench_setting() || self.wiring() {
+            return;
+        }
+        let parts = self.game.bench_parts();
+        let sale = |i: &usize| self.game.owing(*i).is_some();
+        let selling = self.bench_part().is_some_and(|i| sale(&i));
+        if let Some(to) = parts.iter().find(|i| sale(i) != selling) {
+            self.bench_choose(*to);
+        }
+    }
+
+    /// Go straight to one part, as if the keys had stepped to it.
+    pub fn bench_choose(&mut self, item: usize) {
+        if let Some(row) = self.bench_row(item) {
+            self.bench = Some(row);
+            (self.hand.pointing, self.hand.part, self.hand.seek) = (false, None, true);
+        }
+    }
+
     /// Take the spanners off the post, or hang them back.
     pub fn toggle_bench(&mut self) {
         if self.bench.is_some() {
@@ -355,7 +385,9 @@ impl Play {
         let spots = self.spots(i);
         let at = spots.iter().position(|s| *s == self.game.spot_of(i)).unwrap_or(0) as i32;
         let to = (at + by as i32).clamp(0, spots.len() as i32 - 1);
-        to != at && self.bench_put(i, spots[to as usize])
+        // Taking off what is off already puts it by.
+        let loose = to == 0 && by < 0 && !self.game.on_shelf(i);
+        (to != at || loose) && self.bench_put(i, spots[to as usize])
     }
 
     /// Where the keys can put a part: on the ground, then on the rover.
@@ -519,6 +551,8 @@ impl Play {
             Ok(()) => {
                 // Whatever else is now in reach, the same part stays chosen.
                 self.bench = chosen.and_then(|p| self.bench_row(p)).or(self.bench);
+                // Stay with the rover, and do not go off after what came off it.
+                self.hand.seek = false;
                 true
             }
             Err(why) => {
@@ -984,6 +1018,34 @@ mod tests {
         assert!(play.bench_turn(-1) && play.hand.marked.is_some());
         play.hand.change_view();
         assert!(play.hand.marked.is_none());
+    }
+
+    #[test]
+    fn the_drivers_own_parts_come_first_and_one_key_goes_to_what_is_for_sale() {
+        let mut play = bench();
+        play.toggle_bench();
+        let hall = play.game.world.plots.halls[0];
+        play.game.place_rover(hall.centre, hall.yaw);
+        settle(&mut play.game);
+        play.toggle_bench();
+        let [on, off, sale] = play.bench_count();
+        assert!(on > 4 && sale > 4 && on + off + sale == play.bench_rows());
+        let selling = |play: &Play| play.game.owing(play.bench_part().unwrap()).is_some();
+        assert!(!selling(&play));
+        for row in 0..play.bench_rows() {
+            assert_eq!(selling(&play), row >= on + off, "row {row}");
+            play.bench_step(1);
+        }
+        play.bench_hop();
+        assert!(selling(&play) && play.bench == Some(on + off) && play.bench_loose().is_some());
+        play.bench_hop();
+        assert!(!selling(&play) && play.bench == Some(0));
+        // Off it goes to the rack, and off again it stays there.
+        go_to(&mut play, "kit-lamps");
+        let lamps = play.bench_part().unwrap();
+        assert!(play.bench_turn(-1) && play.game.on_shelf(lamps) && play.bench_on("kit-lamps"));
+        assert!(!play.bench_turn(-1));
+        assert!(play.bench_turn(1) && !play.game.on_shelf(lamps));
     }
 
     #[test]

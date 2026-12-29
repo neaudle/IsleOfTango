@@ -188,6 +188,10 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             hall::bench(&mut houses::Shop { commands, meshes, materials, images, kit }, root, ob);
             return true;
         }
+        Look::Shelf => {
+            hall::rack(&mut houses::Shop { commands, meshes, materials, images, kit }, root, ob);
+            return true;
+        }
         Look::Depot => {
             let (top, floor) = (h.y, h.y - 4.0);
             let mill = ob.tint == tango_core::island::STAVEWICK_MILL;

@@ -109,11 +109,11 @@ fn relays(play: &Play) -> Value {
     game.panel.relays.iter().enumerate().map(one).collect()
 }
 
-/// The depot's stores book, and what is still for sale.
+/// The stores book, what is still for sale, and what is on the workshop racks.
 fn stores(play: &Play) -> Value {
     let game = &play.game;
     let unpaid = (0..game.items.len()).filter_map(|i| Some((game.items[i].tag.to_string(), json!(game.owing(i)?))));
-    json!({"credit": game.stores.credit, "bought": game.stores.bought, "for_sale": unpaid.collect::<serde_json::Map<_, _>>()})
+    json!({"credit": game.stores.credit, "bought": game.stores.bought, "shelved": game.stores.shelved, "for_sale": unpaid.collect::<serde_json::Map<_, _>>()})
 }
 
 pub fn state(play: &Play) -> Value {

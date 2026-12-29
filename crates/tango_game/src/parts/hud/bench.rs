@@ -51,6 +51,8 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             });
             if play.bench_setting() {
                 settings(ui, play);
+            } else {
+                piles(ui, play);
             }
             let wanting = game.kit.wanting();
             if !wanting.is_empty() {
@@ -72,12 +74,26 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let (text, colour) = if game.fitting {
                 ("WINDING...", AMBER)
             } else if play.bench_held().is_none() && play.hand.part.is_some() {
-                ("click a place to bolt it on, or the ground", GLOW)
+                ("click a place to bolt it on, or beside the rover", GLOW)
             } else {
                 (instructions.as_str(), PAPER)
             };
             ui.label(RichText::new(text).font(mono(12.0)).color(colour));
         });
+    });
+}
+
+/// Whose the parts within reach are, with the pile the chosen one is in lit.
+fn piles(ui: &mut egui::Ui, play: &Play) {
+    let [on, off, sale] = play.bench_count();
+    let selling = play.bench_part().is_some_and(|i| play.game.owing(i).is_some());
+    ui.horizontal(|ui| {
+        let ink = |lit: bool| if lit { GLOW } else { DIM };
+        ui.label(RichText::new(format!("YOURS {on} on, {off} off")).font(mono(13.0)).color(ink(!selling)));
+        if sale > 0 {
+            ui.label(RichText::new(format!("[{}]", play.pad.say("<X>", "{RB}"))).font(mono(13.0)).color(PAPER));
+            ui.label(RichText::new(format!("FOR SALE {sale}")).font(mono(13.0)).color(ink(selling)));
+        }
     });
 }
 
@@ -151,7 +167,9 @@ fn quote(game: &Game, to: Frame) -> (String, Color32) {
     let price = game.weld_price(to);
     let short = price.saturating_sub(game.stores.credit);
     let kg = format!("{:.1} kg {}", steel.abs(), if steel < 0.0 { "lighter" } else { "heavier" });
-    if price == 0 {
+    if game.beyond_bed(to) {
+        ("Too long or wide for the welding bed here. Ramsfold Works, across the water, takes any size.".into(), AMBER)
+    } else if price == 0 {
         (format!("{kg}. Nothing to pay here."), GLOW)
     } else if short > 0 {
         (format!("{kg}. Costs {price} from the stores book, {short} more than you have. Jobs off the boards pay in."), AMBER)
@@ -203,6 +221,8 @@ fn title(game: &Game, i: usize) -> String {
 fn about(game: &Game, i: usize) -> (String, Color32) {
     let kind = game.items[i].kind;
     let place = match game.spot_of(i) {
+        Spot::Ground if game.owing(i).is_some() => "for sale".to_owned(),
+        Spot::Ground if game.on_shelf(i) => "on the rack".to_owned(),
         Spot::Ground => "off".to_owned(),
         Spot::On if Fitting::of(kind) == Some(Fitting::Axle) => "fixed".to_owned(),
         Spot::At(m) => m.name().to_owned(),
@@ -213,9 +233,9 @@ fn about(game: &Game, i: usize) -> (String, Color32) {
     let Some(price) = game.owing(i) else { return (format!("{head}\n{does}"), GLOW) };
     let short = price.saturating_sub(game.stores.credit);
     if short > 0 {
-        (format!("{head}\nFor sale at {price}, {short} more than you have. Jobs off the boards pay in.\n{does}"), AMBER)
+        (format!("{head}\nIt costs {price}, {short} more than you have. Jobs off the boards pay in.\n{does}"), AMBER)
     } else {
-        (format!("{head}\nFor sale at {price}, paid as it goes on.\n{does}"), GLOW)
+        (format!("{head}\nIt costs {price}, paid as it goes on.\n{does}"), GLOW)
     }
 }
 
@@ -271,6 +291,7 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         if let Some(m) = marks.iter().find(|m| play.bench_part() == Some(m.item)) {
             // One out of the picture is still told of, at the edge.
             let at = on_screen(play, rect, m.centre).unwrap_or(rect.center_bottom());
+            let at = if game.on_shelf(m.item) { at - V2::new(0.0, rect.height() * 0.14) } else { at };
             let (words, ink) = about(game, m.item);
             say(&paint, rect, at, words, ink);
         }
@@ -289,12 +310,21 @@ fn outlines(ctx: &egui::Context, play: &Play) {
             };
             (format!("{}\n{place}", title(game, i)), GLOW)
         }
-        (Some(i), None) => (format!("{}\nput it on the ground", title(game, i)), AMBER),
+        (Some(i), None) => (format!("{}\n{}", title(game, i), put_by(game, i)), AMBER),
         (None, Some(m)) => about(game, m.item),
         (None, None) => (String::new(), PAPER),
     };
     pointer(&paint, at, play.hand.part.is_some(), ink);
     say(&paint, rect, at, words, ink);
+}
+
+/// Where a part goes that is let go of away from the rover.
+fn put_by(game: &Game, i: usize) -> &'static str {
+    match game.at_welder() && game.world.hall_at(tango_core::glam::Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some() {
+        true if game.owing(i).is_some() => "leave it on the counter",
+        true => "put it on the rack",
+        false => "put it on the ground",
+    }
 }
 
 fn on_screen(play: &Play, rect: Rect, p: Vec3) -> Option<Pos2> {
@@ -348,7 +378,7 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
     }
     let what = match clash {
         Some(why) => why.to_lowercase(),
-        None if hand.off => "put it on the ground".to_owned(),
+        None if hand.off => put_by(game, i).to_owned(),
         None if game.spot_of(i) == Spot::At(hand.over) => "leave it where it is".to_owned(),
         None if hand.over.low => format!("bolt it to the {}", hand.over.name()),
         None => format!("bolt it on here, facing {}", hand.over.turn.name()),

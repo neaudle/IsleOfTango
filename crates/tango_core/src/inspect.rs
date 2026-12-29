@@ -162,6 +162,15 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
     matches!(p.doing, Doing::At(_)) && p.at().distance(fire) < 2.2
 }
 
+/// What the driver has put by.
+fn rack_line(game: &Game) -> String {
+    match game.stores.shelved.len() {
+        0 => "Nothing of yours on the parts rack.".into(),
+        1 => "One part of yours on the parts rack.".into(),
+        n => format!("{n} parts of yours on the parts rack."),
+    }
+}
+
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
@@ -783,7 +792,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }
                             card.about.push(format!("Off the mainland freighter. {}", crate::kit::Fitting::does_with(kind).unwrap_or_default()));
-                            card.about.push("The spanners on a charging post put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
+                            card.about.push("The spanners put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
                         } else if fitting == crate::kit::Fitting::Tracks {
                             card.about.push(format!("Off the snow tractor that looked after the old telephone line over Gannet Neck. The tractor went for scrap. Nobody could think what to do with its shoes. {}", fitting.does()));
                             card.about.push(format!("They are {:.1} kg with the gear that steers them. The nearest spanners are on the charging post at the Long Sound.", it.mass));
@@ -1058,6 +1067,12 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.kind = "Spruce off the valley sides, barked and stacked".into();
             card.about.push("Whatever comes down in the winter storms is dragged here before anybody fells a tree.".into());
         }
+        Look::Depot if ob.tint == 2 => {
+            card.title = island::WORKS.into();
+            card.kind = "A tractor shed, and the bigger of the two workshops".into();
+            card.now.push(rack_line(game));
+            card.about.push("The welding bed takes a frame of any size, and the haul motor and the controller that goes with it are for sale on the counter. Anything put by at the depot is on the rack here too: the workshops send it over ahead of you.".into());
+        }
         Look::Depot if east => {
             card.title = "Ramsfold wool shed".into();
             card.kind = "Where the clip is carded and baled".into();
@@ -1072,6 +1087,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 1 => "One parcel waiting in the yard.".into(),
                 n => format!("{n} parcels waiting in the yard."),
             });
+            card.now.push(rack_line(game));
             card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way. The hut came off the old airfield; drive in and the spanners, the charging lead and the parts for sale are all in reach.", cap(&who(game, island::MARO))));
         }
         Look::Charger => {

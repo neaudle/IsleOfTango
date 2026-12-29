@@ -123,8 +123,8 @@ fn one_pennant_at_a_time() {
     assert_eq!(game.kit.pennant(), Some("blue"));
     assert!(game.items[blue].carried && !game.items[orange].carried);
     assert!(game.events.contains(&Event::Kit(KitEvent::Shed(orange))));
-    // The old one dropped beside the rover, not back on the lid to swap again.
-    assert!(!game.aboard(orange) && game.items[orange].pos.distance(game.rover.pos) < 1.2);
+    // The old one went on the rack, not back on the lid to swap again.
+    assert!(!game.aboard(orange) && game.on_shelf(orange));
     assert_eq!(game.kit.fitted.iter().filter(|t| t.starts_with("pennant-")).count(), 1);
 }
 

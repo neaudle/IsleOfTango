@@ -26,10 +26,10 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-/// Parked in the depot workshop, facing the door.
-fn shop() -> Game {
+/// Parked in the depot workshop (0) or the works (1), facing the door.
+fn shop(which: usize) -> Game {
     let mut game = crate::new_game();
-    let hall = game.world.plots.halls[0];
+    let hall = game.world.plots.halls[which];
     game.place_rover(hall.centre, tango_core::people::heading_to(hall.door() - hall.centre));
     run(&mut game, Controls::default(), 1.5);
     assert!(game.at_welder());
@@ -48,7 +48,7 @@ fn field(frame: Frame) -> Game {
 
 #[test]
 fn a_workshop_cuts_the_frame_for_what_the_work_comes_to() {
-    let mut game = shop();
+    let mut game = shop(0);
     let to = Frame { long: 3, wide: 1 };
     let price = game.weld_price(to);
     // More steel is more work, and cutting it out again is less.
@@ -87,7 +87,7 @@ fn a_charging_post_has_no_welder_and_a_load_has_to_come_off_first() {
     yard.stores.credit = 99;
     assert!(yard.at_post() && yard.weld(LIMO).unwrap_err().contains("NO WELDER"));
 
-    let mut game = shop();
+    let mut game = shop(0);
     game.stores.credit = 99;
     let mut box_ = Item::on_ground(ItemKind::Parcel, &game.world, 1000.0, 1000.0, 0.0);
     box_.pos = rack_centre(&game.rover) + tango_core::glam::Vec3::Y * (box_.half.y + 0.005);
@@ -99,9 +99,9 @@ fn a_charging_post_has_no_welder_and_a_load_has_to_come_off_first() {
 
 #[test]
 fn it_is_not_welded_up_through_a_wall_and_nothing_is_lost_trying() {
-    let mut game = shop();
+    let mut game = shop(1);
     game.stores.credit = 99;
-    let hall = game.world.plots.halls[0];
+    let hall = game.world.plots.halls[1];
     // Nose up to the back wall.
     let at = hall.out(Vec2::new(0.0, -hall.half.y + 0.3 + 0.48));
     game.place_rover(at, tango_core::people::heading_to(hall.centre - hall.door()));
@@ -114,7 +114,7 @@ fn it_is_not_welded_up_through_a_wall_and_nothing_is_lost_trying() {
 
 #[test]
 fn everything_that_bolts_on_goes_on_the_biggest_and_comes_down_to_the_smallest() {
-    let mut game = shop();
+    let mut game = shop(0);
     game.own_all();
     game.weld(BARGE).unwrap();
     for f in [Fitting::Axle, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Meters] {

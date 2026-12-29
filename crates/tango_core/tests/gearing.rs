@@ -174,7 +174,7 @@ fn one_box_goes_on_in_place_of_the_other_and_is_kept() {
     game.place_rover(hall.centre, hall.yaw);
     run(&mut game, IDLE, 1.0);
     let find = |g: &Game, tag: &str| island::tagged(&g.items, tag).unwrap();
-    for tag in ["kit-manual", "kit-auto", "kit-field", "kit-race"] {
+    for tag in ["kit-manual", "kit-auto", "kit-race"] {
         let i = find(&game, tag);
         assert!(game.bench_parts().contains(&i), "{tag} is out of reach of the spanners");
         assert!(game.owing(i).is_some());

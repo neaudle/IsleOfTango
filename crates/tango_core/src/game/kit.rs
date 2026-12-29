@@ -79,19 +79,22 @@ impl Game {
             self.events.push(Event::Kit(KitEvent::Fitted(i)));
             return;
         }
-        // One pennant at a time: the old one drops off beside the rover.
+        // One pennant at a time: the old one goes on the rack, or drops off
+        // beside the rover where there is none.
         if let Some(old) = self.kit.tag(fitting).map(str::to_string) {
             self.kit.fitted.retain(|t| *t != old);
             if let Some(o) = self.items.iter().position(|it| it.tag == old) {
                 let r = &self.rover;
                 let h = r.spec.body_half;
                 let (at, vel) = (r.pos + r.rot * Vec3::new(-(h.x + 0.16), 0.05, h.z - 0.04), r.vel);
-                let it = &mut self.items[o];
-                it.carried = false;
-                it.pos = at;
-                it.vel = vel;
-                it.ang = Vec3::ZERO;
-                it.wake();
+                if !self.shelve(o) {
+                    let it = &mut self.items[o];
+                    it.carried = false;
+                    it.pos = at;
+                    it.vel = vel;
+                    it.ang = Vec3::ZERO;
+                    it.wake();
+                }
                 self.events.push(Event::Kit(KitEvent::Shed(o)));
             }
         }

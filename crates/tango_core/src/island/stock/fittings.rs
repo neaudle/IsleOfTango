@@ -12,7 +12,7 @@ use super::*;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     let floor = |kind, x: f32, z: f32, turn: f32| crate::island::on_floor(world, kind, glam::Vec2::new(x, z), turn);
-    let counter = |kind, along: f32| crate::island::on_counter(world, kind, along);
+    let counter = |kind, along: f32| crate::island::on_counter(world, 0, kind, along);
     vec![
         floor(ItemKind::FrontAxle, -0.95, 0.42, 0.0).tagged("kit-front"),
         floor(ItemKind::BackAxle, -0.95, -0.42, 0.0).tagged("kit-back"),

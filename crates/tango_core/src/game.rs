@@ -22,6 +22,7 @@ mod motion;
 mod panel;
 mod save;
 mod service;
+pub mod shelves;
 pub mod stores;
 mod tracks;
 mod weld;

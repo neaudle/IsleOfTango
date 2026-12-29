@@ -170,8 +170,8 @@ before editing generated registrations.
   Skip `Look::Porch` boxes in walking code. Check with
   `cargo test -p tango_core plots::`.
 - `world/halls.rs` is a building to drive into: a `Hall` is a level slab with
-  walls and a roof round it and a doorway the rover fits through. The depot is
-  the first. To add another, list it in `island::halls`, furnish it in
+  walls and a roof round it and a doorway the rover fits through. There are
+  two: the depot and Ramsfold Works. To add another, list it in `island::halls`, furnish it in
   `island::furnish` from `Hall::boxes`, and draw it in
   `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
   `Look::Vault`, which has an underside. Indoors no rain falls, the charging
@@ -179,6 +179,14 @@ before editing generated registrations.
   Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
   arm, cameras) and `obstacles_near` for what stands on the ground.
   Check with `cargo test -p tango_core halls::`.
+- `game/shelves.rs` is the rack in every hall, for the rover's own loose parts.
+  It is one store: each part has a fixed place, and the parts move to whichever
+  hall is nearest the rover. A new hall gets the rack from `Hall::boxes`, a
+  bench and a counter from `bench_in` and `counter_in`, and shares the store
+  without more work. `Hall::most` is the biggest frame its welding bed takes.
+  Unpaid parts stay on their own counter (`on_counter` takes the hall's index).
+  `Game::bench_parts` lists owned parts first and parts for sale last.
+  Check with `cargo test -p tango_core shelves::`.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)

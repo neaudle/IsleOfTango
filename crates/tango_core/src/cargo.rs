@@ -231,7 +231,12 @@ impl Item {
         Vec3::new(k * (h.y * h.y + h.z * h.z), k * (h.x * h.x + h.z * h.z), k * (h.x * h.x + h.y * h.y))
     }
     pub fn send_home(&mut self) {
-        (self.pos, self.rot) = self.home;
+        let (pos, rot) = self.home;
+        self.stand(pos, rot);
+    }
+    /// Set down somewhere, at rest.
+    pub fn stand(&mut self, pos: Vec3, rot: Quat) {
+        (self.pos, self.rot) = (pos, rot);
         self.vel = Vec3::ZERO;
         self.ang = Vec3::ZERO;
         self.sunk = 0.0;
