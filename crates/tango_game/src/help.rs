@@ -76,7 +76,7 @@ Controller (alone, or along with the keys and mouse):
 
 Flags:
   -h, --help                 print this help and exit
-  --new                      start afresh instead of continuing the save
+  --new                      start a separate game (switch back in Games)
   --minute M                 start at island minute M (default 5060: day 3, 12:20)
   --at X Z [HEADING]         start with the rover at X,Z facing HEADING degrees
   --window-size W H          window or capture size (default 1440 900)

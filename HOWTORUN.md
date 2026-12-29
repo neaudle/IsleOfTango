@@ -676,14 +676,18 @@ bring, and after the third Maro puts ribbed matting on the rover's lid, where
 a load slides less. Look closely (I) at a board, a store or a load to read
 about it.
 
-The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
-(or under `$TANGO_SAVE_DIR`). F6, Save & Quit and closing the window
+Pause with Esc or Menu and choose **Games** to start a new game or return to
+another one. Switching saves your current game first. Launching normally
+continues the last game you selected. `--new` creates a separate game.
+
+Game 1 stays at `~/.isle-of-tango/tango2/save.json` (or under `$TANGO_SAVE_DIR`).
+Additional games live in numbered folders such as `game-2/save.json`.
+`current-game` records the selected number. F6, Save & Quit and closing the window
 write a temporary file beside it, then replace the save once the write succeeds.
 If saving fails, the game stays open. Retry or choose Quit Unsaved in the menu.
 
 If loading fails, the existing file is protected from writes. Check the island
-seed or restore the file from your backup and retry with F9. Starting with
-`--new` skips loading and **will replace the old save** on save or exit.
+seed or restore the file from your backup and retry with F9. Switching away from a protected game leaves any unsaved changes behind.
 
 A save names everything it refers to: residents and places by name, loose
 things by tag, a damaged building by where it stands. A later build can add,

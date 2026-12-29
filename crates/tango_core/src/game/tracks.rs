@@ -145,6 +145,15 @@ fn walk(world: &World, last: &mut (Vec2, bool), pos: Vec3, gait: Gait, wet: f32)
 }
 
 impl Game {
+    /// Switch sessions on the same island. The renderer and its workers
+    /// keep their original terrain and marks handles across the switch.
+    pub fn connect_terrain(&mut self, previous: &Game) {
+        assert_eq!(self.world.seed, previous.world.seed);
+        previous.world.marks.load(self.clock, &self.world.marks.save());
+        self.world = previous.world.clone();
+        self.tracks = Tracks::new(&self.world);
+    }
+
     pub(super) fn leave_tracks(&mut self) {
         let world = self.world.clone();
         let marks = &world.marks;

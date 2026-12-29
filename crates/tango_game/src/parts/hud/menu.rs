@@ -13,6 +13,39 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
             ui.label(RichText::new("ISLE OF TANGO").font(mono(24.0)).color(GLOW));
             ui.label(RichText::new("paused").font(mono(13.0)).color(DIM));
             ui.add_space(10.0);
+            let button = |ui: &mut egui::Ui, text: &str| {
+                let button = ui.add(egui::Button::new(RichText::new(text).font(mono(15.0)).color(CASE)).fill(GLOW));
+                rail::mark(ui, &button);
+                button.clicked()
+            };
+            if let Some(games) = &play.games {
+                let Some(current) = &play.slot else { return };
+                let mut choice = None;
+                let back = button(ui, "BACK");
+                ui.add_space(8.0);
+                if current.protected {
+                    ui.colored_label(AMBER, "Save protected · Switching leaves unsaved changes behind.");
+                } else {
+                    ui.label(format!("Switching saves Game {} first.", current.number));
+                }
+                ui.label("A new game leaves your other saves available here.");
+                if button(ui, "NEW GAME") {
+                    choice = Some(None);
+                }
+                egui::ScrollArea::vertical().max_height(ctx.content_rect().height() * 0.45).show(ui, |ui| {
+                    for (n, age) in games {
+                        if button(ui, &format!("CONTINUE GAME {n}   {age}")) {
+                            choice = Some(Some(*n));
+                        }
+                    }
+                });
+                if back {
+                    play.games = None;
+                } else if let Some(number) = choice {
+                    play.change_game(number);
+                }
+                return;
+            }
             let pad = [
                 ("{RT} / {LT}", "go / brake and reverse"),
                 ("LEFT STICK", "steer"),
@@ -62,18 +95,15 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("F6 / F9", "save / load"),
             ];
             // Whichever the player has in their hands.
-            for (keys, what) in if play.pad.active { &pad[..] } else { &keys[..] } {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{:<20}", play.pad.print(keys))).font(mono(14.0)).color(GLOW));
-                    ui.label(RichText::new(play.pad.print(what)).font(mono(14.0)).color(DIM));
-                });
-            }
+            egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 205.0).max(100.0)).show(ui, |ui| {
+                for (keys, what) in if play.pad.active { &pad[..] } else { &keys[..] } {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("{:<20}", play.pad.print(keys))).font(mono(14.0)).color(GLOW));
+                        ui.label(RichText::new(play.pad.print(what)).font(mono(14.0)).color(DIM));
+                    });
+                }
+            });
             ui.add_space(12.0);
-            let button = |ui: &mut egui::Ui, text: &str| {
-                let button = ui.add(egui::Button::new(RichText::new(text).font(mono(15.0)).color(CASE)).fill(GLOW));
-                rail::mark(ui, &button);
-                button.clicked()
-            };
             ui.horizontal(|ui| {
                 if button(ui, "RESUME") {
                     play.panel = Panel::None;
@@ -88,10 +118,21 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 if button(ui, "SAVE & QUIT") && play.save() {
                     play.quit = true;
                 }
-                if play.storage_error.is_some() && button(ui, "QUIT UNSAVED") {
-                    play.quit = true;
+                if let Some(slot) = &play.slot && button(ui, "GAMES") {
+                    match slot.games() {
+                        Ok(games) => play.games = Some(games),
+                        Err(e) => play.storage_error = Some(format!("COULD NOT LIST GAMES: {e}")),
+                    }
                 }
             });
+            ui.horizontal(|ui| {
+                if let Some(slot) = &play.slot {
+                    ui.label(RichText::new(format!("GAME {}  ·  GAMES to start fresh or switch", slot.number)).font(mono(13.0)).color(DIM));
+                }
+            });
+            if play.storage_error.is_some() && button(ui, "QUIT UNSAVED") {
+                play.quit = true;
+            }
         });
     });
 }

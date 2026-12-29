@@ -95,8 +95,15 @@ fn main() {
     let mut game = Game::new(seed);
     let world = game.world.clone();
     let ordinary = matches!(launch, harness::Launch::Play);
+    let fresh = args.iter().any(|a| a == "--new");
     let slot = match &launch {
-        harness::Launch::Play => storage::Slot::player(),
+        harness::Launch::Play => storage::Slot::player().map(|root| {
+            if fresh { return root; }
+            root.current().unwrap_or_else(|e| {
+                eprintln!("Could not read current game: {e}");
+                std::process::exit(1);
+            })
+        }),
         harness::Launch::Mailbox { root, .. } => Some(storage::Slot::new(root.join("session"))),
         harness::Launch::Capture { .. } => None,
     };
@@ -125,10 +132,14 @@ fn main() {
     play.still = still;
     if ordinary && play.slot.is_none() {
         play.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
-    } else if ordinary && (args.iter().any(|a| a == "--new") || play.load(true)) {
-        // A new driver finds the depot's old cooler with its fittings off.
-        play.game.strip_kit();
-        play.say("YOUR COOLER  \u{00b7}  its rack, screen, lamps and a pennant lie on the tarp just ahead: set each on the lid");
+    } else if ordinary && (fresh || play.load(true)) {
+        play.start_kit();
+        if fresh {
+            play.slot = Some(play.slot.as_ref().unwrap().create(&play.game).unwrap_or_else(|e| {
+                eprintln!("Could not start a separate game: {e}");
+                std::process::exit(1);
+            }));
+        }
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 

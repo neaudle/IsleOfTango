@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! One disk slot per session. The simulation owns the format and migrations.
+//! The original save stays in place. Additional games get numbered folders. The simulation owns the format and migrations.
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -10,19 +10,115 @@ use tango_core::game::Game;
 
 pub struct Slot {
     path: PathBuf,
-    protected: bool,
+    pub number: u32,
+    pub protected: bool,
 }
 
 impl Slot {
     pub fn new(dir: PathBuf) -> Self {
-        Self { path: dir.join("save.json"), protected: false }
+        Self { path: dir.join("save.json"), number: 1, protected: false }
     }
 
     pub fn player() -> Option<Self> {
         std::env::var_os("TANGO_SAVE_DIR")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".isle-of-tango/tango2")))
+            .or_else(|| std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".isle-of-tango/tango2")))
             .map(Self::new)
+    }
+
+    fn root(&self) -> &Path {
+        let dir = self.path.parent().unwrap();
+        if self.number == 1 { dir } else { dir.parent().unwrap() }
+    }
+
+    fn numbered(&self, number: u32) -> Self {
+        let mut dir = self.root().to_owned();
+        if number > 1 {
+            dir.push(format!("game-{number}"));
+        }
+        Self { number, ..Self::new(dir) }
+    }
+
+    pub fn current(&self) -> io::Result<Self> {
+        match fs::read_to_string(self.root().join("current-game")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(self.numbered(1)),
+            text => {
+                let number = text?.trim().parse::<u32>().ok().filter(|n| *n > 0)
+                    .ok_or_else(|| io::Error::other("invalid current game number"))?;
+                Ok(self.numbered(number))
+            }
+        }
+    }
+
+    /// Only stat the files when opening the picker. A long history can
+    /// make a whole island expensive to deserialize.
+    pub fn games(&self) -> io::Result<Vec<(u32, String)>> {
+        let mut games = Vec::new();
+        if self.number != 1 && self.numbered(1).path.try_exists()? { games.push(1); }
+        let entries = match fs::read_dir(self.root()) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            result => result?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            if let Some(n) = entry.file_name().to_string_lossy().strip_prefix("game-")
+                .and_then(|name| name.parse::<u32>().ok())
+                && n > 1 && n != self.number && entry.file_name() == format!("game-{n}").as_str()
+                && entry.file_type()?.is_dir() && entry.path().join("save.json").try_exists()?
+            {
+                games.push(n);
+            }
+        }
+        games.sort_unstable();
+        Ok(games.into_iter().map(|n| {
+            let age = fs::metadata(self.numbered(n).path).and_then(|m| m.modified()).ok()
+                .and_then(|t| t.elapsed().ok()).map(|elapsed| match elapsed.as_secs() {
+                    0..60 => "just now".into(),
+                    s @ 60..3600 => format!("{} min ago", s / 60),
+                    s @ 3600..86400 => format!("{} h ago", s / 3600),
+                    s => format!("{} d ago", s / 86400),
+                }).unwrap_or_default();
+            (n, age)
+        }).collect())
+    }
+
+    fn select(&self) -> io::Result<()> {
+        replace(&self.root().join("current-game"), |file| writeln!(file, "{}", self.number))
+    }
+
+    pub fn create(&self, game: &Game) -> Result<Self, String> {
+        fs::create_dir_all(self.root()).map_err(|e| e.to_string())?;
+        // Reserve a fresh directory even when another instance starts at once.
+        for number in 2..=u32::MAX {
+            let next = self.numbered(number);
+            let dir = next.path.parent().unwrap();
+            match fs::create_dir(dir) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
+                Ok(()) => {}
+            }
+            if let Err(e) = next.save(game) {
+                let _ = fs::remove_dir(dir);
+                return Err(e);
+            }
+            next.select().map_err(|e| e.to_string())?;
+            return Ok(next);
+        }
+        Err("No free game number".into())
+    }
+
+    pub fn switch(&self, game: &Game, number: Option<u32>, next: &mut Game) -> Result<Self, String> {
+        if !self.protected {
+            self.save(game)?;
+        }
+        let Some(number) = number else { return self.create(next) };
+        let mut slot = self.numbered(number);
+        if !slot.load(next)? {
+            return Err("Save missing".into());
+        }
+        slot.select().map_err(|e| e.to_string())?;
+        Ok(slot)
     }
 
     /// An absent first save is normal. Only a successful retry unlocks a
@@ -117,6 +213,28 @@ mod tests {
         slot.save(&game).unwrap();
         assert!(Slot::new(dir.clone()).load(&mut game).unwrap());
         assert_eq!(game.clock, clock + 120.0);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn failed_switch_keeps_the_current_game_and_protects_the_other_save() {
+        let dir = scratch("switch");
+        let first = Slot::new(dir.clone());
+        let game = Game::new(42);
+        first.save(&game).unwrap();
+        let second = first.create(&game).unwrap();
+        fs::write(&first.path, "damaged").unwrap();
+        let mut next = Game::new(42);
+        assert!(second.switch(&game, Some(1), &mut next).is_err());
+        assert_eq!(first.current().unwrap().number, 2);
+        assert_eq!(fs::read_to_string(&first.path).unwrap(), "damaged");
+
+        // A failed save must also stop the switch before a new game is made.
+        fs::remove_file(&second.path).unwrap();
+        fs::create_dir(&second.path).unwrap();
+        assert!(second.switch(&game, None, &mut next).is_err());
+        assert_eq!(first.current().unwrap().number, 2);
+        assert!(!dir.join("game-3").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 

@@ -78,6 +78,7 @@ pub struct Play {
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
     pub slot: Option<storage::Slot>,
+    pub games: Option<Vec<(u32, String)>>,
     pub storage_error: Option<String>,
     pub recover_hold: f32,
     pub quit: bool,
@@ -142,6 +143,7 @@ impl Play {
             gps: false,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             slot,
+            games: None,
             storage_error: None,
             recover_hold: 0.0,
             quit: false,
@@ -241,6 +243,39 @@ impl Play {
         self.banner = Some((text.into(), 6.0));
     }
 
+    pub fn start_kit(&mut self) {
+        self.game.strip_kit();
+        self.kit_intro();
+    }
+
+    fn kit_intro(&mut self) {
+        self.say("YOUR COOLER  ·  its rack, screen, lamps and a pennant lie on the tarp just ahead: set each on the lid");
+    }
+
+    pub fn change_game(&mut self, number: Option<u32>) {
+        use tango_core::island::{START, START_HEADING};
+        let Some(slot) = &self.slot else { return };
+        let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
+        if number.is_none() {
+            game.strip_kit();
+        }
+        match slot.switch(&self.game, number, &mut game) {
+            Err(e) => self.storage_error = Some(format!("COULD NOT SWITCH: {e}")),
+            Ok(slot) => {
+                let mut next = Self::new(game, Some(slot), self.fixed_dt.is_some());
+                next.game.connect_terrain(&self.game);
+                next.pad = std::mem::take(&mut self.pad);
+                if let Some(n) = number {
+                    next.tape.resume(&next.game);
+                    next.say(format!("GAME {n}  ·  WELCOME BACK"));
+                } else {
+                    next.kit_intro();
+                }
+                *self = next;
+            }
+        }
+    }
+
     pub fn save(&mut self) -> bool {
         let Some(slot) = &self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
@@ -284,6 +319,7 @@ pub fn plugin(app: &mut App) {
 fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(time.delta_secs());
     play.age += dt;
+    if play.panel != Panel::Menu { play.games = None; }
     if let Some((_, left)) = &mut play.banner {
         *left -= dt;
         if *left <= 0.0 {

@@ -183,11 +183,9 @@ fn hints_name_what_is_in_the_players_hands() {
     assert!(!words(&app).contains(&"R2".to_string()));
 }
 
-#[test]
-fn walk_the_menu_to_a_button_and_press_it() {
-    let mut app = driving_desk();
+fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {
     let ctx = egui::Context::default();
-    let shown = |app: &mut App| {
+    let shown = move |app: &mut App| {
         app.update();
         let mut session = app.world_mut().resource_mut::<Play>();
         let input = egui::RawInput {
@@ -198,12 +196,61 @@ fn walk_the_menu_to_a_button_and_press_it() {
         };
         let _ = ctx.run(input, |ctx| crate::hud::panels(ctx, &mut session));
     };
-    let push = |app: &mut App, b: Btn| {
+    let render = shown.clone();
+    let push = move |app: &mut App, b: Btn| {
         app.world_mut().resource_mut::<Play>().pad.script.get_or_insert_default().set(b, true);
-        shown(app);
+        render(app);
         app.world_mut().resource_mut::<Play>().pad.script.as_mut().unwrap().set(b, false);
-        shown(app);
+        render(app);
     };
+    (shown, push)
+}
+
+#[test]
+fn start_another_game_and_return_by_controller() {
+    use crate::storage::Slot;
+    use Btn::*;
+    let dir = std::env::temp_dir().join(format!("tango-games-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().slot = Some(Slot::new(dir.clone()));
+    let (shown, push) = menu_controls();
+    let games = |app: &mut App| {
+        push(app, Menu);
+        shown(app);
+        for _ in 0..4 { push(app, Right); }
+        push(app, A);
+        shown(app);
+        shown(app);
+        assert!(play(app).games.is_some());
+    };
+    for _ in 0..90 { hold(&mut app, &[KeyCode::KeyW]); }
+    let parked = play(&app).game.rover.pos;
+    games(&mut app);
+    let at = play(&app).game.rover.pos;
+    assert!(parked.distance(at) < 0.5);
+    push(&mut app, Down);
+    push(&mut app, A);
+    assert_eq!(play(&app).slot.as_ref().unwrap().number, 2);
+    assert!(play(&app).game.kit.fitted.is_empty());
+    assert!(play(&app).game.rover.pos.distance(at) > 0.5);
+    let old = std::fs::read(dir.join("save.json")).unwrap();
+    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 2);
+    games(&mut app);
+    push(&mut app, Down);
+    push(&mut app, Down);
+    push(&mut app, A);
+    assert_eq!(play(&app).slot.as_ref().unwrap().number, 1);
+    assert!(play(&app).game.rover.pos.distance(at) < 0.5);
+    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 1);
+    assert_eq!(std::fs::read(dir.join("save.json")).unwrap(), old);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn walk_the_menu_to_a_button_and_press_it() {
+    let mut app = driving_desk();
+    let (shown, push) = menu_controls();
     push(&mut app, Btn::Menu);
     assert!(play(&app).panel == Panel::Menu && play(&app).paused);
     shown(&mut app);
