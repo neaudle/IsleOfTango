@@ -13,6 +13,7 @@ pub struct Cruise {
     downshifting: bool,
     top_speed: f32,
     repeat: f32,
+    direction: f32,
 }
 
 impl Cruise {
@@ -25,7 +26,7 @@ impl Cruise {
         let crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
         let top_speed = rover.spec.free_speed * rover.spec.wheel_radius / if crawl { 13.0 } else { 1.0 };
         let pedal = (target / top_speed).min(1.0);
-        Self { target, pedal, crawl, downshifting: false, top_speed, repeat: 0.0 }
+        Self { target, pedal, crawl, downshifting: false, top_speed, repeat: 0.0, direction: 0.0 }
     }
 
     pub(super) fn follow_gear(&mut self, rover: &tango_core::rover::Rover) {
@@ -52,24 +53,26 @@ impl Cruise {
         format!("{:.*}", digits, self.target * 3.6)
     }
 
-    pub(super) fn adjust(&mut self, direction: f32, pressed: bool, dt: f32) {
-        if direction == 0.0 {
-            self.repeat = 0.0;
-            return;
-        }
-        let steps = if pressed {
+    // Only repeat a deliberate adjustment. The accelerator may still
+    // be down from before Shift, or a key may have been used in a menu.
+    pub(super) fn stop_repeating(&mut self) {
+        self.direction = 0.0;
+    }
+
+    pub(super) fn adjust(&mut self, pressed: f32, held: f32, dt: f32) {
+        if pressed != 0.0 {
+            self.direction = pressed;
             self.repeat = 0.4;
-            1.0
-        } else if self.repeat > 0.0 {
+            self.turn(pressed);
+        } else if held == 0.0 || held != self.direction {
+            self.stop_repeating();
+        } else {
             self.repeat -= dt;
             if self.repeat > 0.0 { return; }
             let count = 1.0 + (-self.repeat / 0.15).floor();
             self.repeat += count * 0.15;
-            count
-        } else {
-            return;
-        };
-        self.turn(direction * steps);
+            self.turn(held * count);
+        }
     }
 
     pub(super) fn turn(&mut self, clicks: f32) {

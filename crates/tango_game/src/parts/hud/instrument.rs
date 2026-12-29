@@ -57,7 +57,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some());
     let device = usize::from(pad.active);
     if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
-        lines.push((pad.say("<->/<+> speed   SHIFT off", "{LB}/{RB} speed   {LT} off"), GLOW));
+        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", "{LB}/{RB} speed   {LT} off"), GLOW));
     } else if !busy && play.cruise.is_none() && !game.hints.held_speed[device] && crate::input::Cruise::available(rover)
         && play.held.throttle >= 0.0 && !play.held.handbrake
     {

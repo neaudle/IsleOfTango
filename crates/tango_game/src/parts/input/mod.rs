@@ -167,7 +167,7 @@ pub fn hands(
     // Steering on a stick can keep pad hints active during a keyboard tap.
     // Credit the hand that actually worked the speed control.
     let toggled = keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight);
-    let adjusted = keys.any_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
+    let adjusted = keys.any_pressed(driving::FASTER) || keys.any_pressed(driving::SLOWER)
         || mouse.pressed(MouseButton::Forward) || mouse.pressed(MouseButton::Back);
     // From here on the keyboard, the mouse and the controller are one pair of hands.
     let keys = play.pad.with_keys(&keys);

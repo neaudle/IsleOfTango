@@ -250,7 +250,8 @@ fn back(ui: &mut egui::Ui, act: &mut Act) {
 
 /// What every key does. `<Q>` is a control that can be put on another key.
 const KEYS: &[(&str, &str)] = &[
-    ("<W> <A> <S> <D> / arrows", "drive"),
+    ("<W> <S> / up down", "drive / adjust held speed"),
+    ("<A> <D> / left right", "steer"),
     ("SHIFT", "hold speed / release"),
     ("<-> <+> / mouse sides", "adjust held speed"),
     ("<SPACE>", "handbrake"),

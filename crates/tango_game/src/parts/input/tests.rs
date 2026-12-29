@@ -323,12 +323,12 @@ fn hold_speed_from_the_dash_then_steer_and_brake() {
         tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
         assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
     }
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
+    assert!(frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
     tap(&mut app, &[KeyV]);
     assert!(play(&app).cruise.is_some());
-    tap(&mut app, &[KeyS]);
+    tap(&mut app, &[Space]);
     assert!(play(&app).cruise.is_none());
-    assert_eq!(play(&app).held.throttle, -1.0);
+    assert!(play(&app).held.handbrake);
 }
 
 #[test]
@@ -348,7 +348,7 @@ fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
     tap(&mut app, &[ShiftLeft]);
     let initial = play(&app).cruise.as_ref().unwrap().kmh();
     for target in [initial, initial.round() - 1.0] {
-        if target < initial { tap(&mut app, &[Minus]); }
+        if target < initial { tap(&mut app, &[KeyS]); }
         for _ in 0..90 { tap(&mut app, &[]); }
         let rover = &play(&app).game.rover;
         assert!((rover.speed() * 3.6 - target).abs() < 0.2);
@@ -409,7 +409,7 @@ fn adjust_speed_by_mouse_in_crawl() {
     let initial = target(&app);
     let frame = readouts();
     frame(&app);
-    assert!(frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
+    assert!(frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().press(MouseButton::Back);
     tap(&mut app, &[]);
     app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
@@ -450,7 +450,47 @@ fn adjust_speed_while_steering() {
     assert!(!frame(&app).iter().any(|(s, ..)| s.contains("hold speed")));
     tap(&mut app, &[ShiftLeft]);
     assert!(play(&app).cruise.is_some());
-    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
+    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
+}
+
+#[test]
+fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
+    use KeyCode::*;
+    let mut app = driving_desk();
+    for _ in 0..60 { hold(&mut app, &[KeyW]); }
+    hold(&mut app, &[ShiftLeft]);
+    app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ShiftLeft);
+    app.update();
+    let setting = |app: &App| play(app).cruise.as_ref().unwrap().kmh();
+    let start = setting(&app);
+    for _ in 0..45 { hold(&mut app, &[KeyW]); }
+    assert_eq!(setting(&app), start);
+    tap(&mut app, &[]);
+    for key in [KeyM, KeyL, Escape, KeyP] {
+        tap(&mut app, &[key]);
+        let position = play(&app).game.rover.pos;
+        for _ in 0..60 { hold(&mut app, &[ArrowDown]); }
+        if matches!(key, KeyM | KeyL) {
+            assert!(play(&app).game.rover.pos.distance(position) > 0.5);
+        } else {
+            assert_eq!(play(&app).game.rover.pos, position);
+        }
+        tap(&mut app, &[key]);
+        assert_eq!(setting(&app), start);
+        assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
+    }
+    tap(&mut app, &[KeyS]);
+    assert_eq!(setting(&app).round(), start.round() - 1.0);
+    assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
+    tap(&mut app, &[ArrowUp]);
+    tap(&mut app, &[KeyW]);
+    assert_eq!(setting(&app).round(), start.round() + 1.0);
+    for _ in 0..38 { hold(&mut app, &[ArrowDown]); }
+    assert_eq!(setting(&app).round(), start.round() - 2.0);
+    tap(&mut app, &[]);
+    // Watch it settle on the clear stretch before the first obstacle.
+    for _ in 0..60 { tap(&mut app, &[]); }
+    assert!((play(&app).game.rover.speed() * 3.6 - setting(&app)).abs() < 0.5);
 }
 
 #[test]
@@ -462,12 +502,12 @@ fn hold_speed_releases_when_leaving_the_controls() {
     for _ in 0..60 {
         hold(&mut app, &[ArrowUp]);
     }
-    for key in [ShiftRight, ArrowUp, KeyM, KeyP, KeyC, KeyN, Space] {
+    for key in [ShiftRight, KeyC, KeyN, Space] {
         tap(&mut app, &[ShiftLeft]);
         assert!(play(&app).cruise.is_some());
         tap(&mut app, &[key]);
         assert!(play(&app).cruise.is_none());
-        if matches!(key, KeyM | KeyP | KeyC | KeyN) {
+        if matches!(key, KeyC | KeyN) {
             tap(&mut app, &[key]);
             assert_eq!(play(&app).held.throttle, 0.0);
         }

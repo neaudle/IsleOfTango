@@ -90,6 +90,15 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     with(&mut app, 30, |raw| raw.rt = 0.0);
     let target = |app: &App| play(app).cruise.as_ref().unwrap().display().parse::<i32>().unwrap();
     let set = target(&app);
+    press(&mut app, Btn::Menu);
+    assert!(play(&app).paused);
+    press(&mut app, Btn::B);
+    assert!(!play(&app).paused);
+    press(&mut app, Btn::View);
+    assert!(play(&app).panel == Panel::Map);
+    press(&mut app, Btn::B);
+    assert!(play(&app).panel == Panel::None);
+    assert_eq!(target(&app), set);
     assert_eq!(play(&app).game.hints.held_speed, [false, true]);
     press(&mut app, Btn::Up);
     assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);

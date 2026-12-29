@@ -202,6 +202,9 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
     };
 }
 
+pub(super) const FASTER: [KeyCode; 4] = [KeyCode::KeyW, KeyCode::ArrowUp, KeyCode::Equal, KeyCode::NumpadAdd];
+pub(super) const SLOWER: [KeyCode; 4] = [KeyCode::KeyS, KeyCode::ArrowDown, KeyCode::Minus, KeyCode::NumpadSubtract];
+
 /// Hold a speed, change it, or give the pedal back.
 fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     let keys = &desk.keys;
@@ -212,8 +215,18 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     habit.shift = tap && shift;
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
-    let braking = desk.either(KeyCode::KeyS, KeyCode::ArrowDown) || (working && play.pad.brake > 0.1) || play.held.handbrake;
-    if !working || braking || desk.tapped(KeyCode::F9) || play.held.right || keys.pressed(KeyCode::Backspace)
+    // The map and log can stay open on a moving rover. A paused menu
+    // freezes the regulator too, including its trim for the current slope.
+    if play.paused && !desk.tapped(KeyCode::F9) {
+        if let Some(cruise) = &mut play.cruise {
+            cruise.stop_repeating();
+        }
+        play.held = Controls::default();
+        return;
+    }
+    let braking = (play.cruise.is_none() && desk.ahead() < 0.0)
+        || (working && play.pad.brake > 0.1) || play.held.handbrake;
+    if braking || desk.tapped(KeyCode::F9) || play.held.right || keys.pressed(KeyCode::Backspace)
         || rover.speed() < 0.2 || rover.tipped() || rover.flooded
     {
         play.cruise = None;
@@ -222,17 +235,25 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
         if play.cruise.is_some() {
             play.game.hints.held_speed[usize::from(!desk.toggled)] = true;
         }
-    } else if desk.tapped(KeyCode::KeyW) || desk.tapped(KeyCode::ArrowUp) || play.pad.stamped {
+    } else if working && play.pad.stamped {
         play.cruise = None;
     }
     let Some(cruise) = &mut play.cruise else { return };
-    let faster = desk.either(KeyCode::Equal, KeyCode::NumpadAdd) || desk.mouse.pressed(MouseButton::Forward);
-    let slower = desk.either(KeyCode::Minus, KeyCode::NumpadSubtract) || desk.mouse.pressed(MouseButton::Back);
-    let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
-        || desk.mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
     cruise.follow_gear(&play.game.rover);
     let previous = cruise.target;
-    cruise.adjust(axis(faster, slower), pressed, desk.dt);
+    if working && !toggle {
+        let pressed = axis(
+            keys.any_just_pressed(FASTER) || desk.mouse.just_pressed(MouseButton::Forward),
+            keys.any_just_pressed(SLOWER) || desk.mouse.just_pressed(MouseButton::Back),
+        );
+        let held = axis(
+            keys.any_pressed(FASTER) || desk.mouse.pressed(MouseButton::Forward),
+            keys.any_pressed(SLOWER) || desk.mouse.pressed(MouseButton::Back),
+        );
+        cruise.adjust(pressed, held, desk.dt);
+    } else {
+        cruise.stop_repeating();
+    }
     if cruise.target != previous {
         play.game.hints.adjusted_speed[usize::from(!desk.adjusted)] = true;
     }
