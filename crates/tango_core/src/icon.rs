@@ -38,4 +38,6 @@ pub enum Icon {
     Question,
     /// Hung over the door of the pub.
     Mug,
+    /// With a slice out of it.
+    Pie,
 }

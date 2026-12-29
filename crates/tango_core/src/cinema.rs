@@ -108,7 +108,14 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let (pull, line): (f32, String) = match p.doing {
         Doing::Indoors if p.in_sight() => {
             scene = Scene::Room;
-            let pull = match p.act() {
+            let pull: f32 = match p.act() {
+                // The look on both their faces is the whole of it.
+                _ if p.fright().is_some() => {
+                    with = p.fright().filter(|f| !f.lens).map(|f| f.at);
+                    0.9
+                }
+                Some(Act::Nibble) => 0.76,
+                _ if p.after_pie() => 0.66,
                 Some(Act::Tell) => {
                     // Whoever is telling it and the middle of the room they are telling.
                     let room: Vec<Vec3> = game.people.iter().enumerate().filter(|(k, q)| *k != i && q.under() == p.under() && q.act().is_some()).map(|(_, q)| q.now(0.0).pos + Vec3::Y * q.build.height * 0.55).collect();
@@ -128,7 +135,9 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             };
             // Round a lamp of an evening is the time to look in.
             let evening = if sun_height(minute) < 0.05 { 0.08 } else { -0.1 };
-            (pull + evening, p.home_line().unwrap_or("at home").into())
+            // And anybody up when nobody is, whatever it is they are up to.
+            let least = if (rooms::NIGHT.1..rooms::NIGHT.0).contains(&minute) { 0.0 } else { 0.55 };
+            ((pull + evening).max(least), p.home_line().unwrap_or("at home").into())
         }
         Doing::Indoors => {
             scene = Scene::Home;
@@ -179,10 +188,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Tell => "telling a story",
                 Act::Football => "waiting for a game",
                 Act::Shop => "choosing a cabbage",
+                Act::Nibble => "having some pie",
             });
             let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
-                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
+                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Nibble => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
@@ -210,6 +220,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Pair;
             with = if item.is_some_and(|(_, rack)| rack) { bot_at } else { item_at };
             (0.85, format!("setting {what} down"))
+        }
+        Doing::Asking(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.9, "having a word with the rover about a pie".into())
         }
         Doing::Thanking(_) => {
             scene = Scene::Pair;
@@ -1212,10 +1227,22 @@ mod tests {
     }
 
     #[test]
-    fn at_night_it_falls_back_on_the_landscape() {
-        let game = island_at(2.0, 0.0);
-        let top = &stories(&game)[0];
-        assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
+    fn at_night_it_finds_whoever_is_up_and_falls_back_on_the_landscape() {
+        let (mut asleep, mut up) = (0, 0);
+        let mut game = island_at(0.0, 0.0);
+        for minute in (0..300).step_by(10) {
+            game.clock = 2.0 * crate::game::DAY + minute as f64 * 60.0;
+            crate::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+            let top = &stories(&game)[0];
+            if game.people.iter().any(|p| !p.outdoors() && p.in_sight()) {
+                up += 1;
+                assert_eq!(top.scene, Scene::Room, "somebody is up, and that is the picture: {top:?}");
+            } else {
+                asleep += 1;
+                assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
+            }
+        }
+        assert!(asleep > 0 && up > 0, "a night has both in it: {asleep} asleep, {up} up");
     }
 
     #[test]

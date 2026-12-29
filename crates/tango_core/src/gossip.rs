@@ -17,6 +17,7 @@
 mod lines;
 mod tale;
 
+pub use lines::Aside;
 pub use tale::{CARRIES, Telling};
 use crate::game::events::ExplorationEvent::Overheard;
 use crate::game::{DAY, Event, Game};
@@ -104,7 +105,7 @@ enum Take {
 /// Whether anybody would think a thing worth repeating, and how they take it.
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
-        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) | Deed::Dislodged(_) => Take::Funny,
+        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) | Deed::Dislodged(_) | Deed::ToldOn(..) => Take::Funny,
         Deed::BroughtWrack(..) | Deed::WhaleWhole(_) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,

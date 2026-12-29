@@ -205,6 +205,7 @@ fn the_skipper_keeps_to_the_deck_all_day_and_the_shepherd_meets_the_afternoon_bo
         game.clock += dt as f64 * 30.0;
         game.sail();
         let around = tango_core::people::Around {
+            words: &[],
             world: &game.world,
             rover: &mut game.rover,
             arm: &mut game.arm,

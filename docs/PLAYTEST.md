@@ -235,6 +235,12 @@ testing whether a player can actually reach or perform it.
   also parks the rover below to stop it. The shoppers are Gorm, Marit, Runa and
   Torvi in the west, and Elke, Hedda and Sten in the east. They set out by
   themselves between 10:10 and 16:20. `look stall` faces the nearest stall.
+- `pie` goes on to the next night somebody creeps down for a slice and parks the
+  rover at their window. They are at the counter about 12 s later, and freeze
+  when they notice it. `pie shared` picks a night when whoever baked it walks in
+  on them. `pie ask` goes on to the morning after, with the baker about to ask
+  the rover who it was: answer with `nod` or `wiggle`. To see them close up, use
+  `watch NAME` or `cinema NAME`.
 - `board` and `board east` visit job boards. `look card N` reads a single card on
   the nearest one, counted from 1 along the rows. For `fish`, `fuel`, `feed`,
   `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the

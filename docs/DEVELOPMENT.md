@@ -58,6 +58,11 @@ before editing generated registrations.
   and a table to put it on. A steep step or a knock can send it rolling, and
   they run after it. Stalls fill up again after 05:00.
   Check with `cargo test -p tango_core --test shopping`.
+- `people/pantry.rs` is what goes on in kitchens after midnight. `raids` works
+  out from the household and the date who comes down for whose pie, so a pie on
+  a counter of an evening always means a raid. A rover that sees a lone raider
+  has a `Secret`, kept in the save, and whoever baked asks about it by day.
+  Check with `cargo test -p tango_core --test pantry`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.

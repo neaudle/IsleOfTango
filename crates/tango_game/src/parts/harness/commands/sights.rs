@@ -19,6 +19,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "football" => football(play, cmd),
         "cabbage" => cabbage(play, cmd),
         "whale" => whale(play, cmd),
+        "pie" => pie(play, cmd),
         _ => return None,
     })
 }
@@ -38,6 +39,66 @@ fn whale(play: &mut Play, cmd: &Cmd) -> Reply {
     play.game.build_whale(cmd.number(1).unwrap_or(0.0) as usize);
     play.game.place_rover(yard.along(-6.0) - Vec2::Y * 2.0, std::f32::consts::FRAC_PI_2 + 0.2);
     Ok(("Rover set down in front of the whale.".into(), 1.0))
+}
+
+/// `pie` goes on to the next night somebody comes down for some where a
+/// rover can see in, and parks it at the glass. `pie shared` waits for one
+/// where they are caught at it by whoever baked it, and `pie alone` for one
+/// where they are not. `pie ask` goes on to the morning after, beside whoever
+/// wants to know.
+fn pie(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::game::DAY;
+    use tango_core::people::pantry::{self, Kind, Secret};
+    let kind = match cmd.word(1) {
+        None | Some("alone" | "ask") => Kind::Alone,
+        Some("shared") => Kind::Shared,
+        Some(_) => return Err("pie [alone | shared | ask]".into()),
+    };
+    let tonight = (play.game.clock / DAY).floor();
+    let found = (0..60).find_map(|n| {
+        let midnight = (tonight + n as f64) * DAY;
+        pantry::raids(&play.game.people, midnight).into_iter().filter(|r| r.kind == kind && midnight + r.start as f64 * 60.0 > play.game.clock).find_map(|r| {
+            let spot = pantry::vantage(&play.game.world, r.house)?;
+            Some((midnight, r, spot))
+        })
+    });
+    let (midnight, r, (at, heading)) = found.ok_or("nobody is after any pie")?;
+    let baker = r.baker.ok_or("nobody baked")?;
+    let names = [r.thief, baker].map(|i| play.game.people[i].name);
+    hands_off(play);
+    if cmd.word(1) != Some("ask") {
+        super::island::set_clock(play, midnight + (r.start as f64 - 0.5) * 60.0);
+        play.game.place_rover(at, heading);
+        return Ok((format!("{} is about to come down for some of {}'s pie.", names[0], names[1]), 0.2));
+    }
+    let outside = |play: &Play| play.game.people[baker].outdoors() && !play.game.people[baker].travelling();
+    for half in 15..38 {
+        super::island::set_clock(play, midnight + half as f64 * 1800.0);
+        if outside(play) {
+            break;
+        }
+    }
+    if !outside(play) {
+        return Err(format!("{} is in all day", names[1]));
+    }
+    let (at, heading) = before(play, baker).ok_or("there is no room beside them")?;
+    play.game.pantry.secrets = vec![Secret { thief: r.thief, baker, t: midnight + r.start as f64 * 60.0, kept: None }];
+    play.game.place_rover(at, heading);
+    Ok((format!("{} wants a word about {}.", names[1], names[0]), 0.2))
+}
+
+/// In front of somebody and facing them, or as near to that as there is open ground.
+fn before(play: &Play, who: usize) -> Option<(Vec2, f32)> {
+    let (world, p) = (&play.game.world, &play.game.people[who]);
+    let clear = |at: &Vec2| {
+        world.obstacles_near(at.x, at.y).all(|ob| {
+            let q = ob.to_local(Vec3::new(at.x, ob.centre.y, at.y)).abs();
+            q.x > ob.half.x + 1.1 || q.z > ob.half.z + 1.1
+        })
+    };
+    let ways = [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.0];
+    let at = ways.into_iter().map(|a| p.at() + Vec2::from_angle(a).rotate(p.forward().xz()) * 4.0).find(clear)?;
+    Some((at, tango_core::people::heading_to(p.at() - at)))
 }
 
 /// They have had all they are going to take from the rover, which is set

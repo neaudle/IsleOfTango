@@ -18,6 +18,7 @@ use bodies::{PALM, Rest, tail_radius};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::people::balance::Body;
 use tango_core::people::Tale;
+use tango_core::people::pantry::LINE;
 use tango_core::people::rooms::Place;
 use tango_core::people::taproom::COUNTER;
 use tango_core::people::{sledge::{self, SEATED}, Act, Doing, PERCH, Resident, SEAT};
@@ -81,6 +82,8 @@ pub enum Bone {
     Mug,
     Book,
     Spoon,
+    /// Of pie, and not theirs.
+    Slice,
 }
 
 fn paint(materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
@@ -175,6 +178,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             }
             let spoon = m.bone(Bone::Spoon);
             m.shape(spoon, Capsule3d::new(0.012, 0.36), &wood, Transform::IDENTITY);
+            // Point first, crust in the paw.
+            let (crust, plum) = (paint(&mut materials, crate::rooms_view::CRUST), paint(&mut materials, crate::rooms_view::PLUM));
+            let slice = m.bone(Bone::Slice);
+            for (paint, r, y, thick) in [(&plum, 0.15, 0.0, 0.03), (&crust, 0.155, 0.022, 0.014), (&crust, 0.155, -0.02, 0.01)] {
+                m.shape(slice, crate::rooms_view::wedge(r, thick), paint, at(0.0, y, 0.07));
+            }
         }
         if p.young {
             let pink = paint(&mut materials, 0xe8788a);
@@ -399,7 +408,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
     }
     // Whatever tool they were using is not what they are thinking about.
     let gone = Transform::from_scale(Vec3::ZERO);
-    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon].map(|tool| (tool, gone)));
+    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon, Bone::Slice].map(|tool| (tool, gone)));
 }
 
 /// A swing of the right foot at a ball.
@@ -470,7 +479,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let chat = p.talk.filter(|t| !t.passing);
     // Or up in front of a whole room of them.
     let tale = p.tale().filter(|t| p.telling() && !t.laughing() && t.beat() != Tale::ANSWER);
-    let telling = tale.is_some() || chat.is_some_and(|t| t.speaking());
+    let telling = tale.is_some() || chat.is_some_and(|t| t.speaking()) || matches!(p.doing, Doing::Asking(at) if at > 0.0 && at < LINE);
     let laughing = p.merry() || chat.is_some_and(|t| t.laughing());
 
     let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * flat - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 } + up + 0.05 * h * hop.min(0.0), 0.05 * h * c);
@@ -581,6 +590,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let stood = if standing { chest + Vec3::new(0.1 * h, -0.12 * h, -0.19 * h) } else { stood };
     let sip = if matches!(act, Some(Act::Eat | Act::Drink)) && !laughing { sip } else { 0.0 };
     let mug = stood.lerp(skull + Vec3::new(0.0, -0.045 * h, -0.17 * h), sip);
+    // A slice, held up under the chin and every few seconds a bite. Being
+    // caught stops it halfway.
+    let nibbling = p.act() == Some(Act::Nibble);
+    let bite = if p.fright().is_some() { 0.45 - 0.4 * p.hushing() } else { (((t * 0.33).rem_euclid(1.0) - 0.45) / 0.1).min((0.92 - (t * 0.33).rem_euclid(1.0)) / 0.12).clamp(0.0, 1.0) };
+    let slice = (chest + Vec3::new(0.07 * h, -0.06 * h, -0.2 * h)).lerp(skull + Vec3::new(0.02 * h, -0.05 * h, -0.2 * h), bite);
+    let hush = p.hushing();
     let book = chest + Vec3::new(0.0, -0.07 * h, -0.23 * h);
     // The pan on the hob, and the spoon going round in it.
     let stir = Vec3::new(0.1 + 0.05 * (t * 3.1).sin(), 1.06, -0.7 + 0.05 * (t * 3.1).cos());
@@ -669,6 +684,16 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
+        } else if hush > 0.0 && s < 0 {
+            // A finger to the muzzle.
+            pole = Vec3::new(-0.7, -0.8, 0.1);
+            grip = Grip::new(Vec3::new(0.5, 0.0, 0.8), 0.9);
+            hang.lerp(skull + Vec3::new(-0.01 * h, -0.1 * h, -0.19 * h), hush)
+        } else if nibbling {
+            pole = Vec3::new(sf * 0.6, -1.0, 0.1);
+            grip = Grip::new(inwards.lerp(Vec3::Y, 0.4), 0.9);
+            // The other one under it, for the crumbs.
+            if s > 0 { slice + Vec3::new(0.02, -0.02, 0.02) } else { chest + Vec3::new(0.0, -0.11 * h, -0.19 * h) }
         } else if standing && s > 0 {
             pole = Vec3::new(0.8, -0.9, 0.2);
             grip = Grip::new(inwards, 0.9);
@@ -786,6 +811,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let supper = matches!(p.act(), Some(Act::Eat | Act::Drink));
     out.push((Bone::Mug, if supper { Transform::from_translation(mug).with_rotation(Quat::from_rotation_x(0.5 * sip * (act.is_some() as u8 as f32))) } else { gone }));
     out.push((Bone::Book, if act == Some(Act::Read) && seat > 0.6 { Transform::from_translation(book).with_rotation(Quat::from_rotation_x(-0.55)) } else { gone }));
+    out.push((Bone::Slice, if nibbling { Transform::from_translation(slice).with_rotation(Quat::from_rotation_y(PI) * Quat::from_rotation_x(0.2)) } else { gone }));
     out.push((Bone::Spoon, if act == Some(Act::Cook) { seg(stir, hands[1] + (hands[1] - stir) * 0.15) } else { gone }));
 }
 

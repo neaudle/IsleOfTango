@@ -70,6 +70,11 @@ fn clock(play: &mut Play, cmd: &Cmd) -> Reply {
     if clock < play.game.clock {
         clock += 86_400.0;
     }
+    set_clock(play, clock);
+    Ok((format!("The island clock now reads {}.", crate::hud::clock_text(play)), 0.5))
+}
+
+pub(super) fn set_clock(play: &mut Play, clock: f64) {
     play.game.clock = clock;
     play.game.sail();
     tango_core::people::settle(&mut play.game.people, &play.game.errands, &play.game.world, clock);
@@ -78,5 +83,4 @@ fn clock(play: &mut Play, cmd: &Cmd) -> Reply {
     if let Some(flock) = &mut play.game.flock {
         flock.settle(&play.game.world, minute);
     }
-    Ok((format!("The island clock now reads {}.", crate::hud::clock_text(play)), 0.5))
 }

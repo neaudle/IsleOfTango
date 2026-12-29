@@ -35,6 +35,8 @@ struct Said {
     words: Option<String>,
     /// It put somewhere new on the map.
     noted: bool,
+    /// How to say yes and how to say no, for somebody who wants to know.
+    hint: Option<String>,
     shown: f32,
 }
 
@@ -72,7 +74,9 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             // A story told to a whole room, or a word between two.
             let tale = game.voice(i).map(|(_, tale)| tale);
             let talk = p.talk.filter(|t| t.speaking() && t.topic().is_some());
-            let (t, lasts) = tale.map(|t| (t.into_line(), Tale::LINE)).or(talk.map(|t| (t.into_turn(), 3.2)))?;
+            // Or something said to the rover itself.
+            let aside = game.aside(i);
+            let (t, lasts) = aside.as_ref().map(|a| (a.t, a.lasts)).or(tale.map(|t| (t.into_line(), Tale::LINE))).or(talk.map(|t| (t.into_turn(), 3.2)))?;
             let head = p.face_at();
             let away = head.distance(eye);
             if away > RANGE || !p.in_sight() {
@@ -83,17 +87,18 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             if face < FAINT || !sees(p, head) {
                 return None;
             }
-            let heard = if tale.is_some() { hears(p, face, CARRIES) } else { hears(p, face, EARSHOT) && nearest(p) <= ear + 0.01 };
+            let heard = if aside.is_some() { hears(p, face, EARSHOT) } else if tale.is_some() { hears(p, face, CARRIES) } else { hears(p, face, EARSHOT) && nearest(p) <= ear + 0.01 };
             let words = if heard { game.words(i) } else { None };
             let pictures = game.pictures(i);
             if pictures.is_empty() && words.is_none() {
                 return None;
             }
             let shown = ((t - 0.1) / 0.18).min((lasts - 0.1 - t) / 0.2).clamp(0.0, 1.0);
-            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2));
+            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2) || aside.as_ref().is_some_and(|a| a.noted));
+            let hint = aside.filter(|a| a.asks && driving).map(|_| play.pad.say("yes <W> <S> <W>    no <A> <D> <A>", "yes {RT} {LT} {RT}    no LS left right left"));
             // Sat down they are back over the bench, and taller in the back than a bent knee allows.
             let crown = head + Vec3::Y * (0.17 + 0.1 * p.seat) * p.build.height - p.forward() * (PERCH * p.seat);
-            Some(Said { away, noted, tip: look(crown)?, pictures, words, shown })
+            Some(Said { away, noted, hint,tip: look(crown)?, pictures, words, shown })
         })
         .collect();
     // What there are words for goes down first, and the rest fit round it.
@@ -124,6 +129,10 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
     let mut text = text;
     if let Some(note) = &note {
         text = V2::new(text.x.max(note.size().x + 14.0), text.y + note.size().y + 5.0);
+    }
+    let hint = said.hint.as_ref().map(|h| ctx.fonts_mut(|f| f.layout_no_wrap(h.clone(), mono(11.0), PENCIL.gamma_multiply(said.shown))));
+    if let Some(hint) = &hint {
+        text = V2::new(text.x.max(hint.size().x), text.y + hint.size().y + 6.0);
     }
     let between = if n > 0.0 && close { 6.0 } else { 0.0 };
     let pad = V2::new(10.0, 8.0);
@@ -164,6 +173,9 @@ fn card(ctx: &egui::Context, said: &Said, screen: Rect, taken: &[Rect]) -> Optio
         let ring = Stroke::new(1.5_f32, PENCIL.gamma_multiply(said.shown));
         paint.circle_stroke(Pos2::new(at.x - 9.0, at.y + note.size().y * 0.5), 4.0, ring);
         paint.galley(at, note, PENCIL);
+    }
+    if let Some(hint) = hint {
+        paint.galley(Pos2::new(rect.center().x - hint.size().x * 0.5, rect.max.y - pad.y - hint.size().y), hint, PENCIL);
     }
     Some(rect)
 }

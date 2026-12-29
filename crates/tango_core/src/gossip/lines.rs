@@ -14,7 +14,8 @@ use crate::icon::Icon;
 use crate::inspect::{cap, compass, thing, whereabouts};
 use crate::island;
 use crate::ledger::{Deed, Entry};
-use crate::people::Talk;
+use crate::people::pantry::{LINE, Word};
+use crate::people::{Doing, Talk};
 use crate::runs::SHORT;
 use crate::walls;
 use glam::Vec3Swizzles;
@@ -22,16 +23,57 @@ use glam::Vec3Swizzles;
 /// What people here call the player's rover.
 const ROVER: &str = "that little cooler";
 
+/// Something said to the rover and nobody else.
+pub struct Aside {
+    pub words: String,
+    pub icons: Vec<Icon>,
+    /// Seconds it has been up, and how long it stays.
+    pub t: f32,
+    pub lasts: f32,
+    /// It wants a yes or a no.
+    pub asks: bool,
+    /// It puts somewhere on the map.
+    pub noted: bool,
+}
+
 impl Game {
     fn saying(&self, i: usize) -> Option<(Talk, Topic)> {
         let talk = self.people.get(i)?.talk.filter(|t| t.speaking())?;
         Some((talk, talk.topic()?))
     }
 
+    /// What somebody is saying this moment to the rover itself.
+    pub fn aside(&self, i: usize) -> Option<Aside> {
+        let p = self.people.get(i)?;
+        let (Doing::Asking(t), Some(word)) = (p.doing, p.word) else { return None };
+        if t == 0.0 {
+            return None;
+        }
+        let name = |p: usize| self.people.get(p).map_or("somebody", |p| p.name);
+        let first = t < LINE;
+        let (words, icons) = match word {
+            Word::Quiz(_) if first => ("Somebody's been at my pie.".to_string(), vec![Icon::Pie, Icon::Exclaim]),
+            Word::Quiz(thief) => (format!("You're about at all hours. Was it {}?", name(thief)), vec![Icon::Pie, Icon::Question]),
+            Word::Answered(_, true) => ("No? Mice, then. Big ones.".into(), vec![Icon::Pie, Icon::Question]),
+            Word::Answered(_, false) => ("I knew it!".into(), vec![Icon::Pie, Icon::Bang]),
+            Word::Thanks(baker) if first => (format!("You never told {}. Good machine.", name(baker)), vec![Icon::Pie, Icon::Heart]),
+            Word::Thanks(_) if p.point.is_some() => ("Go and look over there some time. You'll like it.".into(), vec![Icon::Peak]),
+            Word::Thanks(_) => return None,
+            Word::Sore(baker) => (format!("You told {}!", name(baker)), vec![Icon::Pie, Icon::Bang]),
+        };
+        // The question stays up until it is answered.
+        let asks = matches!(word, Word::Quiz(_)) && !first;
+        let (t, lasts) = if asks { (t - LINE, f32::MAX) } else { (t % LINE, LINE) };
+        Some(Aside { words, icons, t, lasts, asks, noted: p.point.is_some() })
+    }
+
     /// What somebody is saying this moment, in pictures.
     pub fn pictures(&self, i: usize) -> Vec<Icon> {
         if let Some((_, tale)) = self.voice(i) {
             return self.tale_pictures(tale);
+        }
+        if let Some(aside) = self.aside(i) {
+            return aside.icons;
         }
         let Some((talk, topic)) = self.saying(i) else { return Vec::new() };
         let object = |e: usize| match self.items[self.errands[e].item].kind {
@@ -82,6 +124,7 @@ impl Game {
             Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
             Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
             Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
+            Deed::ToldOn(..) => vec![Icon::Pie, Icon::Exclaim],
             Deed::Cradle(_) => vec![Icon::Jetty, Icon::Bolt],
             _ => vec![Icon::Exclaim],
         }
@@ -107,6 +150,9 @@ impl Game {
     pub fn words(&self, i: usize) -> Option<String> {
         if let Some((teller, tale)) = self.voice(i) {
             return self.tale_words(teller, tale);
+        }
+        if let Some(aside) = self.aside(i) {
+            return Some(aside.words);
         }
         let (talk, topic) = self.saying(i)?;
         let k = talk.with;
@@ -224,6 +270,10 @@ impl Game {
             Deed::StoneFell(_) => "There's a rock down on the road.".into(),
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
             Deed::TriedOut(n) => format!("{ROVER} got over {}.", crate::tries::numbered(n)),
+            Deed::ToldOn(p, q) => {
+                let whose = if q == i { "my".into() } else if q == k { "your".into() } else { format!("{}'s", name(q)) };
+                format!("{} got up in the night and ate {whose} pie.", does(p))
+            }
             Deed::Cradle(_) => "The charger on the jetty is working again.".into(),
             _ => return None,
         };
@@ -232,6 +282,9 @@ impl Game {
 
     /// Where it was, and how they come to know.
     pub(super) fn source(&self, i: usize, e: &Entry) -> String {
+        if let Deed::ToldOn(..) = e.deed {
+            return format!("{} saw it all through the window.", cap(ROVER));
+        }
         // Stood where it happened, nobody names the place.
         let near = self.people[i].at().distance(e.at.into()) < BESIDE;
         let place = if near { "just here".to_string() } else { whereabouts(self, e.at.into()) };

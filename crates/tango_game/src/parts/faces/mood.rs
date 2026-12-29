@@ -8,6 +8,7 @@
 //! face goes back to its own way of sitting.
 
 use bevy::prelude::*;
+use tango_core::people::pantry::{LINE, Word};
 use tango_core::people::{Act, Build, Doing, Resident};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -66,6 +67,14 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Sledding(_) if p.ride().is_some_and(|r| r.slip > 0.35) => return Mood::Shocked,
         Doing::Sledding(_) => return if p.ride().is_some_and(|r| r.pace > 1.6) { Mood::Wild } else { Mood::Delighted },
         Doing::Thanking(_) | Doing::Inviting(_) => return Mood::Delighted,
+        Doing::Asking(t) => return asking(p, t),
+        Doing::Indoors if let Some(f) = p.fright() => return match (p.startled(), f.lens) {
+            (true, _) => Mood::Shocked,
+            // You did not see this. Did you.
+            (_, true) => Mood::Warm,
+            _ if p.act() == Some(Act::Nibble) => Mood::Glum,
+            _ => Mood::Doubtful,
+        },
         Doing::Cheering(_) => return Mood::Delighted,
         Doing::Fumbling(_) => return Mood::Shocked,
         Doing::Chasing => return if p.speed > 1.2 { Mood::Shocked } else { Mood::Glum },
@@ -118,6 +127,20 @@ pub fn mood(p: &Resident) -> Mood {
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,
+    }
+}
+
+/// Having something out with the rover about a pie.
+fn asking(p: &Resident, t: f32) -> Mood {
+    let word = (t * 6.3).sin() + (t * 3.7).sin() > 0.0 && t < LINE;
+    match p.word {
+        Some(Word::Sore(_)) => Mood::Cross,
+        Some(Word::Quiz(_)) if t > LINE => Mood::Curious,
+        Some(Word::Quiz(_)) if !word => Mood::Doubtful,
+        Some(Word::Answered(_, true)) => Mood::Doubtful,
+        Some(Word::Answered(_, false)) => Mood::Delighted,
+        _ if word => Mood::Telling,
+        _ => Mood::Warm,
     }
 }
 
