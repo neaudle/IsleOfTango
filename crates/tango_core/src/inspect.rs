@@ -872,7 +872,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.kind = "Mains, from the settlement's own supply".into();
             let here = game.rover.pos.xz().distance(at) < 9.0;
             card.now.push(if game.charging && here { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
-            card.about.push("A roll of spanners hangs on the post. Parked beside it, U opens the rover's setup: ride height, springs, wheelbase, gearing.".into());
+            card.about.push("A roll of spanners hangs on the post. Parked beside it, take them down to change the rover's setup: ride height, springs, wheelbase, gearing.".into());
             if game.world.trials.near(at + (game.world.trials.middle - at).clamp_length_max(30.0)) {
                 card.about.push("The try-out yard is just behind, to see what a turn of a spanner does.".into());
             }

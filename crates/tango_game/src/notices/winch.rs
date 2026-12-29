@@ -9,12 +9,12 @@ use tango_core::game::events::WinchEvent;
 /// the drum's lever does next.
 pub(super) fn announce(play: &mut Play, event: WinchEvent) {
     play.say(match event {
-        WinchEvent::Cast => "HOOK AWAY  \u{00b7}  2 winds in  \u{00b7}  3 pays out",
+        WinchEvent::Cast => "HOOK AWAY  \u{00b7}  <2> winds in  \u{00b7}  <3> pays out",
         WinchEvent::Bit { fast: true } => "HOOK FAST  \u{00b7}  it will hold whatever the drum can pull",
         WinchEvent::Bit { fast: false } => "HOOK DUG IN  \u{00b7}  off the brake, and drive with it",
         WinchEvent::Tore => "THE HOOK TORE OUT",
-        WinchEvent::Freed => "HOOK DROPPED FREE  \u{00b7}  2 winds it home",
-        WinchEvent::Short => "LINE WOUND SHORT AND HOLDING  \u{00b7}  2 again takes the hook in",
+        WinchEvent::Freed => "HOOK DROPPED FREE  \u{00b7}  <2> winds it home",
+        WinchEvent::Short => "LINE WOUND SHORT AND HOLDING  \u{00b7}  <2> again takes the hook in",
         WinchEvent::Home => "HOOK HOME",
         WinchEvent::Spent => "NO CHARGE TO TURN THE WINCH",
     });

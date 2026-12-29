@@ -42,12 +42,12 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
         PeopleEvent::Answered(i, tango_core::people::Answer::Directions(j)) => {
             let who = play.game.people[i].name;
             let place = play.game.world.places[j].name;
-            play.say(format!("{who}  ·  {place}  ·  M for map"));
+            play.say(format!("{who}  ·  {place}  ·  <M> for map"));
         }
         PeopleEvent::Answered(i, tango_core::people::Answer::Post(j)) => {
             let who = play.game.people[i].name;
             let place = play.game.world.places[j].name;
-            play.say(format!("{who}  ·  charging post at {place}  ·  M for map"));
+            play.say(format!("{who}  ·  charging post at {place}  ·  <M> for map"));
         }
         PeopleEvent::Answered(..) => {}
         PeopleEvent::Charged(i) => {

@@ -70,7 +70,7 @@ pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject
                 ui.label(RichText::new(format!("and {} earlier", card.earlier)).font(mono(10.5)).color(DIM));
             }
             ui.add_space(5.0);
-            ui.label(RichText::new(pad.say("[I] close   Hold + mouse to point", "[{X}] close   Hold + stick to point")).font(mono(11.0)).color(DIM));
+            ui.label(RichText::new(pad.say("[<I>] close   Hold + mouse to point", "[{X}] close   Hold + stick to point")).font(mono(11.0)).color(DIM));
         });
     });
 }

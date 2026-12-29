@@ -10,7 +10,7 @@ pub(super) fn announce(play: &mut Play, event: FerryEvent) {
         FerryEvent::Boarded => {
             let ferry = play.game.ferry;
             if ferry.berth.is_some() {
-                play.say(format!("ABOARD THE FERRY  \u{00b7}  sails {}  \u{00b7}  TAB passes the time", tango_core::ferry::hhmm(ferry.next.1)));
+                play.say(format!("ABOARD THE FERRY  \u{00b7}  sails {}  \u{00b7}  <TAB> passes the time", tango_core::ferry::hhmm(ferry.next.1)));
             }
         }
         FerryEvent::Sailed(east) => {

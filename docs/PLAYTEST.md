@@ -20,12 +20,16 @@ cargo run -p tango_core --example forecast -- 3
 cargo run -p tango_core --example burns
 cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
+cargo run -p tango_core --example same -- 120 > before.txt
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
 (output, X, Z, span), a road drive, Auklet's round in hours, households,
 a resident's day, crowd timing at an island hour, a forecast in days,
-streams and fords, a guided walk by sight index, and a save printed to stdout.
+streams and fords, a guided walk by sight index, a save printed to stdout, and
+a fingerprint of what residents do in staged scenes. Run `same` before and after
+moving their code: equal output means those scenes played out the same. It
+counts the activities that came up, so check that yours is among them.
 
 ## Captures
 
@@ -190,6 +194,8 @@ testing whether a player can actually reach or perform it.
 - `title` opens the title screen, dropping unsaved progress. `menu` opens the
   menu, and `menu load`, `menu settings` or `menu controls` one of its pages.
   Work the buttons with `pad tap up|down|left|right|a|b`.
+  `menu controls Q F1` moves the control that starts on Q to F1, and
+  `menu controls Q` leaves the page waiting to be shown a key.
 
 ### People, cargo and travel
 

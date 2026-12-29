@@ -43,7 +43,7 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             if let Some(f) = play.bench_part().and_then(|i| Fitting::of(game.items[i].kind)) {
                 ui.label(RichText::new(f.does()).font(mono(12.0)).color(PAPER));
             }
-            let instructions = play.pad.say("W S choose  A D move  or click a part  U done", "D-pad choose / move  {A} cycle part  {B} done");
+            let instructions = play.pad.say("<W> <S> choose  <A> <D> move  or click a part  <U> done", "D-pad choose / move  {A} cycle part  {B} done");
             let (text, colour) = if game.fitting {
                 ("WINDING...", AMBER)
             } else if play.hand.part.is_some() {

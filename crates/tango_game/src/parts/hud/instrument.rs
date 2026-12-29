@@ -33,12 +33,12 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 Some("DRIVE DRAINING")
             } else if rover.flooded {
                 Some(if play.game.arm.end.is_none() || play.assist.is_some() || play.mouse_arm || play.game.arm.bite.is_some() {
-                    "DRIVE DROWNED  hold BACKSPACE for a tow"
+                    "DRIVE DROWNED  hold <BACKSPACE> for a tow"
                 } else {
-                    "DRIVE DROWNED  [Q] claw view\nor hold BACKSPACE for a tow"
+                    "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
                 })
             } else if rover.tipped() {
-                Some("OVER  hold T to right")
+                Some("OVER  hold <T> to right")
             } else if rover.battery_wh <= 0.0 {
                 Some("BATTERY FLAT  limping")
             } else if play.game.charging {
@@ -50,7 +50,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             };
             // The D-pad takes hold of the right switch by itself for these two.
             let warning = warning.map(|text| {
-                let pad = text.replace("[Q]", "{Y}").replace("BACKSPACE", "D-PAD UP").replace("hold T ", "hold D-PAD UP ");
+                let pad = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP").replace("<T>", "D-PAD UP");
                 play.pad.say(text, &pad)
             });
             if let Some(text) = warning {
@@ -59,10 +59,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             if calling {
                 ui.add(egui::ProgressBar::new(play.recover_hold).fill(AMBER).desired_height(5.0));
             } else if play.game.uphill_recovery() && !rover.flooded {
-                ui.label(RichText::new(play.pad.say("TOW UP  hold BACKSPACE", "TOW UP  D-PAD: TOW")).font(mono(13.0)).color(AMBER));
+                ui.label(RichText::new(play.pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD: TOW")).font(mono(13.0)).color(AMBER));
             }
             if play.bench.is_none() && play.game.at_post() {
-                ui.label(RichText::new(play.pad.say("[U] spanners on the post", "D-PAD: SPANNERS on the post")).font(mono(13.0)).color(DIM));
+                ui.label(RichText::new(play.pad.say("[<U>] spanners on the post", "D-PAD: SPANNERS on the post")).font(mono(13.0)).color(DIM));
             }
             // The arm: what the claw has, and when the shoulder is at its limit.
             let arm = &play.game.arm;
@@ -133,9 +133,9 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(text).font(mono(13.0)).color(if ferry.warning() { AMBER } else { GLOW }));
                 if play.game.parked() {
                     let text = if play.rate > 1 {
-                        play.pad.say("[TAB] time passing...", "time passing...")
+                        play.pad.say("[<TAB>] time passing...", "time passing...")
                     } else {
-                        play.pad.say("[TAB] hold to pass the time", "D-PAD: WAIT to pass the time")
+                        play.pad.say("[<TAB>] hold to pass the time", "D-PAD: WAIT to pass the time")
                     };
                     ui.label(RichText::new(text).font(mono(13.0)).color(DIM));
                 }
@@ -158,7 +158,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 });
             }
             if !calling && let Some(line) = charge_help(&play.game).or_else(|| push_help(&play.game)) {
-                let line = play.pad.say(&line, &line.replace("[E]", "SIGN \u{25b2}").replace("[G]", "SIGN \u{25bc}"));
+                let line = play.pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}"));
                 ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
             }
             let device = usize::from(play.pad.active);
@@ -177,7 +177,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             } else if !busy && play.dash != Dash::Quiet {
                 if play.cruise.is_some() {
                     if !hints.adjusted_speed[device] {
-                        let text = play.pad.say("-/+ speed   SHIFT off", "{LB}/{RB} speed   {LT} off");
+                        let text = play.pad.say("<->/<+> speed   SHIFT off", "{LB}/{RB} speed   {LT} off");
                         ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
                     }
                 } else if !hints.held_speed[device] && crate::input::Cruise::available(rover)
@@ -260,10 +260,10 @@ fn charge_help(game: &tango_core::game::Game) -> Option<String> {
         return None;
     }
     let action = match sign {
-        Sign::Eyes => "[G] [G] ask for charge",
-        Sign::Hello => "[E] [E] ask for charge",
-        Sign::Thanks => "[E] ask for charge",
-        Sign::Ask => "[G] ask for charge",
+        Sign::Eyes => "[<G>] [<G>] ask for charge",
+        Sign::Hello => "[<E>] [<E>] ask for charge",
+        Sign::Thanks => "[<E>] ask for charge",
+        Sign::Ask => "[<G>] ask for charge",
         Sign::Low => "Asking for charge",
     };
     Some(format!("{action}\nPark facing someone <{READ_RANGE} m"))
@@ -286,8 +286,8 @@ mod tests {
             let line = charge_help(&game).unwrap();
             for key in line.split_whitespace() {
                 match key {
-                    "[E]" => game.face.turn(1),
-                    "[G]" => game.face.turn(-1),
+                    "[<E>]" => game.face.turn(1),
+                    "[<G>]" => game.face.turn(-1),
                     _ => {}
                 }
             }

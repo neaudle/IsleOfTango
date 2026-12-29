@@ -541,7 +541,7 @@ fn strip(ui: &mut egui::Ui, play: &mut Play, wide: f32) {
         let word = play.pad.say(word, &format!("{{X}} {word}"));
         ui.checkbox(&mut play.gps, word);
         let button = if play.minimap { "Hide mini map" } else { "Show mini map" };
-        let key = play.pad.say("Shift+M", "{Y}");
+        let key = play.pad.say("Shift+<M>", "{Y}");
         if ui.button(RichText::new(format!("{button}   {key}")).color(PAPER)).clicked() {
             play.toggle_minimap();
         }

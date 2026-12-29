@@ -59,8 +59,8 @@ pub(super) fn show_cinema(ctx: &egui::Context, play: &Play) {
     }
     egui::Area::new(egui::Id::new("cinema-keys")).anchor(Align2::RIGHT_BOTTOM, [-22.0, -26.0]).show(ctx, |ui| {
         plate(shade).show(ui, |ui| {
-            let staying = if cinema.pinned { "A D someone else   W let the island choose" } else { "A D pick somebody" };
-            let keys = format!("{staying}   TAB faster   N rover");
+            let staying = if cinema.pinned { "<A> <D> someone else   <W> let the island choose" } else { "<A> <D> pick somebody" };
+            let keys = format!("{staying}   <TAB> faster   <N> rover");
             let staying = if cinema.pinned { "{LB} {RB} someone else   {A} let the island choose" } else { "{LB} {RB} pick somebody" };
             let keys = play.pad.say(&keys, &format!("{staying}   {{RT}} faster   {{Y}} fly   {{B}} rover"));
             ui.label(RichText::new(keys).font(mono(13.0)).color(white.gamma_multiply(0.8)));

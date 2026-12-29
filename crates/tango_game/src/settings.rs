@@ -5,6 +5,7 @@
 //! How the player likes things, whichever game is up. Kept beside the saves
 //! as lines of `name value`. Anything unreadable is left at its default.
 
+use crate::input::keys::Keymap;
 use crate::storage::{Slot, replace};
 use bevy::math::Vec2;
 use std::io::{self, Write};
@@ -18,11 +19,13 @@ pub struct Settings {
     pub look_speed: f32,
     /// Push away to look up.
     pub inverted: bool,
+    /// Which key each control is on.
+    pub keys: Keymap,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false }
+        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, keys: Keymap::default() }
     }
 }
 
@@ -40,6 +43,7 @@ impl Settings {
 
     fn parse(text: &str) -> Self {
         let mut s = Self::default();
+        s.keys = Keymap::gather(text.lines().filter_map(|line| line.trim().strip_prefix("key ")?.split_once(' ')));
         for (name, value) in text.lines().filter_map(|line| line.trim().split_once(' ')) {
             let on = value == "on";
             match name {
@@ -60,8 +64,8 @@ impl Settings {
     fn print(&self) -> String {
         let word = |on| if on { "on" } else { "off" };
         format!(
-            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\n",
-            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted),
+            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\n{}",
+            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), self.keys.write(),
         )
     }
 
@@ -85,13 +89,15 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::input::keyboard::KeyCode;
 
     #[test]
     fn settings_come_back_and_survive_nonsense() {
         let dir = std::env::temp_dir().join(format!("tango-settings-{}", std::process::id()));
         let slot = Slot::new(dir.clone());
         assert_eq!(Settings::read(&slot), Settings::default());
-        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true };
+        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, ..Default::default() };
+        assert!(mine.keys.put(KeyCode::F6, KeyCode::Backquote) && mine.keys.put(KeyCode::KeyR, KeyCode::KeyE));
         mine.turn_speed(true);
         mine.write(&slot).unwrap();
         assert_eq!(Settings::read(&slot), mine);

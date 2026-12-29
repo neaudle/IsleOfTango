@@ -58,6 +58,6 @@ pub(super) fn glass(ctx: &egui::Context, rover: &tango_core::rover::Rover, pad: 
     } else if !glass.spots.is_empty() && rover.battery_wh > 0.0 && !rover.flooded {
         let at = rect.center_top() + V2::new(0., 15.);
         paint.rect_filled(Rect::from_center_size(at, V2::new(if pad.active { 160. } else { 92. }, 24.)), 4., CASE);
-        paint.text(at, Align2::CENTER_CENTER, pad.say("K  WIPE", "D-PAD: LENS"), mono(15.), GLOW);
+        paint.text(at, Align2::CENTER_CENTER, pad.say("<K>  WIPE", "D-PAD: LENS"), mono(15.), GLOW);
     }
 }

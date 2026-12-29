@@ -12,11 +12,11 @@ use tango_core::kit::{Fitting, pennant_colour};
 fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
     match part {
         Fitting::Rack => "LID RACK   Keeps cargo aboard".into(),
-        Fitting::Screen => pad.say("NOSE SCREEN   E / G show signs", "NOSE SCREEN   Shows signs"),
-        Fitting::Lamps => pad.say("LAMP BAR   H lights the road", "LAMP BAR   Lights the road"),
+        Fitting::Screen => pad.say("NOSE SCREEN   <E> / <G> show signs", "NOSE SCREEN   Shows signs"),
+        Fitting::Lamps => pad.say("LAMP BAR   <H> lights the road", "LAMP BAR   Lights the road"),
         Fitting::Pennant => format!("{} PENNANT   Flies on the aerial", pennant_colour(tag).to_uppercase()),
         Fitting::Blower => "BLOWER   Cools a hot drive".into(),
-        Fitting::Winch => pad.say("LINE WINCH   2 throws its hook", "LINE WINCH   Throws a hook"),
+        Fitting::Winch => pad.say("LINE WINCH   <2> throws its hook", "LINE WINCH   Throws a hook"),
         Fitting::Crane => "CRANE   Bolts on at a charging post".into(),
     }
 }
@@ -41,7 +41,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         pos = rect.shrink(12.0).clamp(rect.center() + V2::new(v.x, -v.y) * (focal / (-v.z).max(0.05)));
         let dragging = bite.hold.is_some() && arm.strain >= 1.0;
         let state = if dragging { "SLIPPING" } else { "HOLDING" };
-        let keys = pad.say("F haul   R push   RMB release", "{LB} haul   {RB} push   {A} release");
+        let keys = pad.say("<F> haul   <R> push   RMB release", "{LB} haul   {RB} push   {A} release");
         (format!("{state}   {keys}"), if dragging { AMBER } else { GLOW })
     } else if !a.active {
         if submerged && arm.held.is_none() {
@@ -93,7 +93,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
         } else if gap > 0.025 {
             (format!("{}   {:.0} cm", name, gap * 100.0), PAPER)
         } else if let Some(i) = aim.item && arm.grasp_width(&game.items[i], &game.rover).is_none() {
-            (format!("{name}   Too wide   {} to turn", pad.say("Z / X", "{LB} / {RB}")), AMBER)
+            (format!("{name}   Too wide   {} to turn", pad.say("<Z> / <X>", "{LB} / {RB}")), AMBER)
         } else if aim.item.is_some() {
             (format!("{name}   {} to grab", pad.say("Click", "{A}")), GLOW)
         } else if fit.is_some() {
@@ -131,7 +131,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     paint.galley(bubble.min, text, colour);
     egui::Area::new(egui::Id::new("assist")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
-            ui.label(RichText::new(pad.say("ALT orbit    Q manual arm", "HOLD RS orbit    {Y} by hand")).font(mono(14.0)).color(GLOW));
+            ui.label(RichText::new(pad.say("ALT orbit    <Q> manual arm", "HOLD RS orbit    {Y} by hand")).font(mono(14.0)).color(GLOW));
         });
     });
 }

@@ -49,20 +49,20 @@ use Bit::{Key, Word};
 impl Strip {
     fn bits(self, chase: bool, arm: bool) -> &'static [Bit] {
         match self {
-            Strip::Drive if arm => &[Key("W"), Key("A"), Key("S"), Key("D"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
-            Strip::Drive => &[Key("WASD"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("CTRL"), Word("DASH"), Key("ESC"), Word("ALL KEYS")],
-            Strip::Bite if arm => &[Word("STUCK?"), Key("Q"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
-            Strip::Bite => &[Word("STUCK?"), Key("Q"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
-            Strip::Haul => &[Key("F"), Word("HAUL IN"), Key("R"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
+            Strip::Drive if arm => &[Key("<W>"), Key("<A>"), Key("<S>"), Key("<D>"), Word("DRIVE"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Drive => &[Key("<W><A><S><D>"), Word("DRIVE"), Key("MOUSE"), Word("LOOK"), Key("CTRL"), Word("DASH"), Key("ESC"), Word("ALL KEYS")],
+            Strip::Bite if arm => &[Word("STUCK?"), Key("<Q>"), Key("<Q>"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
+            Strip::Bite => &[Word("STUCK?"), Key("<Q>"), Word("AIM AT GROUND OR POST"), Key("LMB"), Word("BITE")],
+            Strip::Haul => &[Key("<F>"), Word("HAUL IN"), Key("<R>"), Word("PUSH OFF"), Key("RMB"), Word("LET GO")],
             Strip::Fit => &[Word("SET IT ON THE LID TO FIT IT")],
-            Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("R"), Key("F"), Word("BOOM"), Key("Z"), Key("X"), Word("TURN")],
-            Strip::Grab if !arm && chase => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("AIM")],
-            Strip::Grab if !arm => &[Key("1"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("POINT AT IT")],
-            Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("LOOK")],
-            Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("LOOK")],
-            Strip::Sign => &[Key("E"), Key("G"), Word("SHOW A SIGN")],
-            Strip::Look => &[Word("HOLD"), Key("I"), Key("MOUSE"), Word("INSPECT")],
-            Strip::Map => &[Key("M"), Word("MAP")],
+            Strip::Carry => &[Key("RMB"), Word("LET GO"), Key("<R>"), Key("<F>"), Word("BOOM"), Key("<Z>"), Key("<X>"), Word("TURN")],
+            Strip::Grab if !arm && chase => &[Key("<1>"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("<Q>"), Word("AIM")],
+            Strip::Grab if !arm => &[Key("<1>"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("<Q>"), Word("POINT AT IT")],
+            Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("<Q>"), Word("LOOK")],
+            Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("<Q>"), Word("LOOK")],
+            Strip::Sign => &[Key("<E>"), Key("<G>"), Word("SHOW A SIGN")],
+            Strip::Look => &[Word("HOLD"), Key("<I>"), Key("MOUSE"), Word("INSPECT")],
+            Strip::Map => &[Key("<M>"), Word("MAP")],
         }
     }
 
@@ -244,7 +244,7 @@ pub(super) fn tape(ctx: &egui::Context, play: &Play) {
             let bits: &[Bit] = if play.pad.active {
                 &[Key("RS"), Word("ARM"), Key("{LB}"), Key("{RB}"), Word("BOOM"), Key("D-PAD"), Word("TURN"), Key("{Y}"), Word("LOOK")]
             } else {
-                &[Key("MOUSE"), Word("ARM"), Key("Q"), Word("LOOK")]
+                &[Key("MOUSE"), Word("ARM"), Key("<Q>"), Word("LOOK")]
             };
             draw(p, Pos2::new(rect.right(), bottom - HEIGHT * 0.5), bits, &play.pad, 1.0, ROOM);
             bottom -= HEIGHT + GAP;
@@ -268,7 +268,7 @@ fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], pad: &crate::pad::Pad, opaci
     let font = mono(13.0);
     let wide = |text: &str| p.layout_no_wrap(text.to_string(), font.clone(), EMBOSS).size().x;
     let widths: Vec<f32> = bits.iter().map(|b| match b {
-        Key(text) => wide(&pad.print(text)) + 10.0,
+        Key(text) => wide(&pad.say(text, text)) + 10.0,
         Word(text) => wide(text),
     }).collect();
     let spaces: Vec<f32> = bits.windows(2).map(|w| match w {
@@ -298,7 +298,7 @@ fn draw(p: &egui::Painter, end: Pos2, bits: &[Bit], pad: &crate::pad::Pad, opaci
                 // Keys are square and the pad's four buttons are round.
                 let round = matches!(*text, "{A}" | "{B}" | "{X}" | "{Y}");
                 p.rect_filled(cap, if round { 8.5 } else { 2.0 }, raised);
-                p.text(cap.center(), Align2::CENTER_CENTER, pad.print(text), font.clone(), tape);
+                p.text(cap.center(), Align2::CENTER_CENTER, pad.say(text, text), font.clone(), tape);
             }
             Word(text) => {
                 p.text(Pos2::new(x, end.y), Align2::LEFT_CENTER, text, font.clone(), raised);

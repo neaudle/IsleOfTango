@@ -12,6 +12,7 @@
 
 use crate::switchbox::{BOX_OFFSET, SPEED_CENTER, SPEED_RADIUS};
 use super::{Dash, GLOW, Play, TAPE, dash, icon, mono, traction};
+use bevy::input::keyboard::KeyCode;
 use bevy_egui::egui::{self, Align2, Color32, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2 as V2};
 use image::RgbaImage;
 use std::sync::{Arc, OnceLock};
@@ -428,8 +429,10 @@ fn porthole(b: &Board, play: &Play) {
         }
         // The switch row says so when there is a pad.
         if !play.pad.active && (face.sign != Sign::Eyes || play.age < 20.0) {
-            cap(b, (c.0 - 13.0, 149.0), "G");
-            cap(b, (c.0 + 13.0, 149.0), "E");
+            for (control, side) in [(KeyCode::KeyG, -1.0), (KeyCode::KeyE, 1.0)] {
+                let name = play.settings.keys.cap(control);
+                cap(b, (c.0 + side * (6.0 + cap_half(name)), 149.0), name);
+            }
         }
     }
     b.glass(c, r);
@@ -456,7 +459,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         // The pointer is luminous paint.
         let a = (cell as f32 - 7.0) * 10.0;
         b.line(spoke((c.0, c.1 - 0.8), 2.0, a), spoke((c.0, c.1 - 0.8), 17.0, a), 3.0, CREAM.gamma_multiply(1.0 - b.day));
-        key(b, play, (58.0, 104.0), "Y", Switch::Drive);
+        key(b, play, (58.0, 104.0), KeyCode::KeyY, Switch::Drive);
 
         // What Boost costs: the drive's temperature, and the cutback lamp.
         let (c, r) = ((136.0, 50.0), 27.0);
@@ -476,7 +479,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         icon::tyre(b, (196.0, 18.0), 7.0, 1.0, mark(now.valve > 0.0));
         icon::tyre(b, (196.0, 91.0), 7.0, 0.72, mark(now.valve < 0.0));
         bat(b, (196.0, 54.0), s.levers()[1]);
-        key(b, play, (196.0, 109.0), "B", Switch::Tyres);
+        key(b, play, (196.0, 109.0), KeyCode::KeyB, Switch::Tyres);
         let (c, r) = ((244.0, 50.0), 27.0);
         let angle = |v: f32| -115.0 + 230.0 * ((v - 10.0) / 100.0).clamp(-0.03, 1.03);
         b.lamplight(c, r);
@@ -497,7 +500,7 @@ pub(super) fn switches(ctx: &egui::Context, play: &Play) {
         icon::lamp(b, (302.0, 91.0), 7.0, false, mark(now.lamps < 0.0));
         bat(b, (302.0, 54.0), s.levers()[2]);
         b.jewel((323.0, 32.0), GREEN, s.glows()[2]);
-        key(b, play, (302.0, 109.0), "H", Switch::Lamps);
+        key(b, play, (302.0, 109.0), KeyCode::KeyH, Switch::Lamps);
         if let Some(hand) = &play.dashboard && !hand.on_speedometer() {
             use crate::switchbox::Control;
             let hint = match hand.over() {
@@ -519,20 +522,28 @@ fn bat(b: &Board, c: (f32, f32), throw: f32) {
     b.print(BAT, cell, c.0 - 20.0, c.1 - 30.0);
 }
 
+/// Half the width of a key with this on it. The longest names are printed
+/// smaller, so that no key runs into the switch beside it.
+fn cap_half(name: &str) -> f32 {
+    (name.chars().count() as f32 * 3.3 + 3.0).clamp(7.0, 20.0)
+}
+
 /// One key off a keyboard, let into the plate.
-fn cap(b: &Board, c: (f32, f32), letter: &str) {
-    let rect = |by: f32| b.rect(c.0 - 7.0 - by, c.1 - 6.5 - by, c.0 + 7.0 + by, c.1 + 6.5 + by);
+fn cap(b: &Board, c: (f32, f32), name: &str) {
+    let half = cap_half(name);
+    let size = 11.0 * ((half - 3.0) / (name.chars().count() as f32 * 3.3)).min(1.0);
+    let rect = |by: f32| b.rect(c.0 - half - by, c.1 - 6.5 - by, c.0 + half + by, c.1 + 6.5 + by);
     b.p.rect_filled(rect(1.5), 2.5 * b.s, Color32::from_black_alpha(150));
     b.p.rect_filled(rect(0.0), 2.0 * b.s, Color32::from_rgb(196, 190, 168));
     b.p.rect_filled(rect(-1.4).translate(V2::new(0.0, -0.6 * b.s)), 1.5 * b.s, Color32::from_rgb(228, 222, 200));
-    b.word((c.0, c.1 - 0.4), Align2::CENTER_CENTER, letter, 11.0, TAPE);
+    b.word((c.0, c.1 - 0.4), Align2::CENTER_CENTER, name, size, TAPE);
 }
 
 /// How to work a switch: its key, or with a controller the name of the one
 /// the D-pad has hold of.
-fn key(b: &Board, play: &Play, c: (f32, f32), letter: &str, switch: crate::pad::Switch) {
+fn key(b: &Board, play: &Play, c: (f32, f32), control: KeyCode, switch: crate::pad::Switch) {
     if !play.pad.active {
-        cap(b, c, letter);
+        cap(b, c, play.settings.keys.cap(control));
     } else if play.pad.switch == switch {
         let half = switch.name().len() as f32 * 3.4 + 4.0;
         b.p.rect_filled(b.rect(c.0 - half, c.1 - 6.5, c.0 + half, c.1 + 6.5), 1.5, AMBER);

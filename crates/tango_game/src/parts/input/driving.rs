@@ -1,0 +1,267 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The rover's own controls: its switches, its arm, the view from it, the
+//! pedals and the spanners.
+
+use super::{Cruise, Desk, Habit, axis};
+use crate::switchbox::{Control, SpeedInput};
+use crate::{CamMode, Panel, Play};
+use bevy::prelude::*;
+use tango_core::rover::Controls;
+
+pub(super) fn hands(play: &mut Play, mut desk: Desk, dashboard: Option<crate::switchbox::Hand>, habit: &mut Habit) {
+    let working = play.panel == Panel::None && !play.paused;
+    choose_arm(play, &desk, working);
+    let dial = if working { reach_for_dash(play, &mut desk, dashboard) } else { SpeedInput::default() };
+    desk.mouse = play.pad.with_mouse(&desk.mouse);
+    let looking = glance(play, &desk, working, habit);
+    let mounted = play.cam == CamMode::Mount && play.assist.is_none();
+    if mounted && working && desk.tapped(KeyCode::KeyK) {
+        play.game.rover.glass.wipe();
+    }
+    if mounted && working && desk.tapped(KeyCode::KeyJ) {
+        play.cycle_mount();
+    }
+    if !mounted || !working || !looking {
+        play.mount.release();
+    }
+    if working {
+        if desk.tapped(KeyCode::KeyU) {
+            play.toggle_bench();
+        }
+        if play.bench.is_some() {
+            return spanners(play, &desk);
+        }
+        switches(play, &desk);
+    }
+    look(play, &desk, working, looking, mounted);
+    pedals(play, &desk, working);
+    hold_speed(play, &desk, dial, working, habit);
+    if working {
+        if play.mouse_arm && !looking && play.assist.is_none() {
+            play.game.arm.nudge(desk.motion.x * 0.004, -desk.motion.y * 0.004);
+        }
+        if desk.mouse.just_pressed(MouseButton::Left) {
+            play.claw(true);
+        }
+        if desk.mouse.just_pressed(MouseButton::Right) {
+            play.claw(false);
+        }
+    }
+    // Parked with nothing to do but wait: let the island get on with it.
+    play.rate = if working && desk.keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
+    call_for_recovery(play, &desk);
+}
+
+/// Whether the mouse has the view, the pointer or the boom.
+fn choose_arm(play: &mut Play, desk: &Desk, working: bool) {
+    if (desk.tapped(KeyCode::KeyV) && play.panel == Panel::None) || desk.tapped(KeyCode::F9) {
+        play.assist = None;
+    } else if desk.tapped(KeyCode::KeyQ) && play.bench.is_none() && working {
+        // Q cycles look -> pointer assist -> manual arm -> look.
+        if play.mouse_arm {
+            play.mouse_arm = false;
+        } else {
+            play.toggle_assist();
+            play.mouse_arm = play.assist.is_none() && play.game.arm.end.is_some();
+        }
+    }
+    if working && play.bench.is_none() && play.assist.is_none() && play.game.arm.end.is_some() && desk.tapped(KeyCode::Digit1) {
+        play.mouse_arm = !play.mouse_arm;
+    }
+}
+
+/// With Ctrl down the mouse is a hand on the dashboard, and on nothing else.
+fn reach_for_dash(play: &mut Play, desk: &mut Desk, dashboard: Option<crate::switchbox::Hand>) -> SpeedInput {
+    let free = !play.hide_hud && play.bench.is_none() && play.aim.is_none();
+    if !free || !desk.either(KeyCode::ControlLeft, KeyCode::ControlRight) || desk.tapped(KeyCode::KeyU) {
+        return SpeedInput::default();
+    }
+    let mut hand = dashboard.unwrap_or_default();
+    let zoom = crate::hud::console_scale(desk.size.x / desk.scale, desk.size.y / desk.scale);
+    let dial = hand.work(&mut play.game, desk.slid / (desk.scale * zoom), &desk.mouse);
+    desk.mouse.reset(MouseButton::Left);
+    desk.mouse.reset(MouseButton::Right);
+    desk.motion -= desk.slid;
+    play.dashboard = Some(hand);
+    dial
+}
+
+/// Whether the player is looking about them. A glance lingers between mouse
+/// strokes. An idle mouse must leave the camera free to frame a visitor and
+/// follow the road again.
+fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
+    let camera_mouse = !play.mouse_arm && play.assist.is_none();
+    if !working || !camera_mouse || desk.alt() || desk.tapped(KeyCode::KeyV) {
+        habit.glance = 0.0;
+    } else if desk.motion != Vec2::ZERO || desk.scroll != 0.0 {
+        habit.glance = 1.6;
+    } else if play.game.rover.vel.length() > 0.8 {
+        habit.glance = (habit.glance - desk.dt).max(0.0);
+    }
+    desk.alt() || habit.glance > 0.0
+}
+
+/// Spanners out: the driving keys choose a setting or a part and move it,
+/// and the mouse points at the parts themselves.
+fn spanners(play: &mut Play, desk: &Desk) {
+    play.cruise = None;
+    if desk.step_down() != 0 {
+        play.bench_step(desk.step_down());
+    }
+    if desk.tapped(KeyCode::Enter) {
+        play.bench_cycle();
+    }
+    let orbiting = play.pad.look != Vec2::ZERO || desk.alt() || desk.mouse.pressed(MouseButton::Middle)
+        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none());
+    if !orbiting && desk.motion != Vec2::ZERO {
+        let bounds = desk.size * 0.48 / desk.size.y;
+        play.hand.cursor = (play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds);
+        play.hand.pointing = true;
+    }
+    if desk.mouse.just_pressed(MouseButton::Left) {
+        play.bench_click();
+    } else if desk.mouse.just_pressed(MouseButton::Right) {
+        play.hand.part = None;
+    }
+    if desk.step_across() != 0 {
+        play.bench_turn(desk.step_across() as i8);
+    }
+    let turn = play.settings.look(desk.motion);
+    play.chase.adjust(orbiting, turn, desk.scroll);
+    play.held = Controls::default();
+    play.rate = 1;
+    play.recover_hold = 0.0;
+}
+
+/// Everything on the rover that is thrown, clicked or let go with one tap.
+fn switches(play: &mut Play, desk: &Desk) {
+    if desk.tapped(KeyCode::KeyO) {
+        play.dash.cycle();
+    }
+    for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
+        if desk.tapped(key) {
+            control.click(&mut play.game);
+        }
+    }
+    // The dial under the screen on the nose: one click each way.
+    if desk.tapped(KeyCode::KeyE) {
+        play.game.face.turn(1);
+    }
+    if desk.tapped(KeyCode::KeyG) {
+        play.game.face.turn(-1);
+    }
+    // The tail hook: let go of whatever is on it.
+    if desk.tapped(KeyCode::Enter) {
+        play.game.cast_off();
+    }
+    // The line winch: 2 throws the hook the way the driver is looking,
+    // then stands the lever at in; 3 stands it at out. The lever stays
+    // where it is put, so nothing has to be held.
+    if desk.tapped(KeyCode::Digit2) {
+        if play.game.winch.stowed() {
+            let aim = play.view.1.xz();
+            play.game.cast_winch((aim.length() > 0.2).then_some(aim));
+        } else {
+            play.game.winch_lever(tango_core::winch::Lever::In);
+        }
+    }
+    if desk.tapped(KeyCode::Digit3) {
+        play.game.winch_lever(tango_core::winch::Lever::Out);
+    }
+}
+
+/// Turn the view, or move the pointer in it.
+fn look(play: &mut Play, desk: &Desk, working: bool, looking: bool, mounted: bool) {
+    let turn = play.settings.look(desk.motion);
+    if let Some(a) = &mut play.assist {
+        if !working || looking {
+            a.active = false;
+            if working {
+                a.orbit += turn * Vec2::new(0.005, 0.004);
+                a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
+            }
+        } else if desk.motion != Vec2::ZERO {
+            let bounds = desk.size * 0.48 / desk.size.y;
+            a.cursor = (a.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds);
+            a.active = true;
+        }
+    } else if mounted {
+        if working && looking {
+            play.mount.look(turn, desk.scroll);
+        }
+    } else {
+        if working && play.game.arm.end.is_some() && desk.mouse.just_pressed(MouseButton::Middle) {
+            play.chase.close = !play.chase.close;
+        }
+        play.chase.adjust(working && looking, turn, if working { desk.scroll } else { 0.0 });
+    }
+}
+
+/// What is held down for as long as it is wanted.
+fn pedals(play: &mut Play, desk: &Desk, working: bool) {
+    // In a panel the sticks are busy with the panel.
+    let (steer, gas, brake) = if working { (play.pad.steer, play.pad.gas, play.pad.brake) } else { (0.0, 0.0, 0.0) };
+    play.held = Controls {
+        throttle: (desk.ahead() + gas - brake).clamp(-1.0, 1.0),
+        steer: (desk.across() + steer).clamp(-1.0, 1.0),
+        handbrake: desk.keys.pressed(KeyCode::Space),
+        right: desk.keys.pressed(KeyCode::KeyT),
+        wrist: desk.axis(KeyCode::KeyX, KeyCode::KeyZ),
+        // The pointer runs the boom, except against a hold on the island.
+        reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { desk.axis(KeyCode::KeyR, KeyCode::KeyF) },
+    };
+}
+
+/// Hold a speed, change it, or give the pedal back.
+fn hold_speed(play: &mut Play, desk: &Desk, dial: SpeedInput, working: bool, habit: &mut Habit) {
+    let keys = &desk.keys;
+    // Shift+M and typing a shifted plus must never toggle cruise.
+    let shift = desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight);
+    let tap = working && !desk.tapped(KeyCode::KeyM) && !keys.pressed(KeyCode::Equal) && !desk.tapped(KeyCode::Equal)
+        && (desk.shift || desk.tapped(KeyCode::ShiftLeft) || desk.tapped(KeyCode::ShiftRight));
+    habit.shift = tap && shift;
+    let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
+    let rover = &play.game.rover;
+    let braking = desk.either(KeyCode::KeyS, KeyCode::ArrowDown) || (working && play.pad.brake > 0.1) || play.held.handbrake;
+    if !working || braking || desk.tapped(KeyCode::F9) || play.held.right || keys.pressed(KeyCode::Backspace)
+        || rover.speed() < 0.2 || rover.tipped() || rover.flooded
+    {
+        play.cruise = None;
+    } else if toggle || dial.toggle {
+        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover, rover.speed()));
+        if play.cruise.is_some() {
+            play.game.hints.held_speed[usize::from(!desk.toggled && !dial.toggle)] = true;
+        }
+    } else if desk.tapped(KeyCode::KeyW) || desk.tapped(KeyCode::ArrowUp) || play.pad.stamped {
+        play.cruise = None;
+    }
+    let Some(cruise) = &mut play.cruise else { return };
+    let faster = desk.either(KeyCode::Equal, KeyCode::NumpadAdd) || desk.mouse.pressed(MouseButton::Forward);
+    let slower = desk.either(KeyCode::Minus, KeyCode::NumpadSubtract) || desk.mouse.pressed(MouseButton::Back);
+    let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
+        || desk.mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
+    cruise.follow_gear(&play.game.rover);
+    let previous = cruise.target;
+    cruise.turn(dial.clicks);
+    cruise.adjust(axis(faster, slower), pressed, desk.dt);
+    if cruise.target != previous {
+        play.game.hints.adjusted_speed[usize::from(!desk.adjusted && dial.clicks == 0.0)] = true;
+    }
+    play.held.throttle = cruise.step(play.game.rover.speed(), desk.dt);
+}
+
+/// Recovery is a deliberate, held request.
+fn call_for_recovery(play: &mut Play, desk: &Desk) {
+    if !desk.keys.pressed(KeyCode::Backspace) || play.paused {
+        play.recover_hold = 0.0;
+    } else if play.recover_hold < 1.0 {
+        // Latch at full travel until release. One call costs half an hour.
+        play.recover_hold = (play.recover_hold + desk.dt / 1.5).min(1.0);
+        if play.recover_hold == 1.0 {
+            play.game.recover();
+        }
+    }
+}

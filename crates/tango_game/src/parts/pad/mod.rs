@@ -73,6 +73,8 @@ pub struct Pad {
     /// The controller is what the player last used: hints name its buttons.
     pub active: bool,
     pub family: Family,
+    /// Where the player has the controls on the keyboard, for naming them.
+    pub map: crate::input::keys::Keymap,
     /// Steering, -1 left to 1 right.
     pub steer: f32,
     pub gas: f32,
@@ -415,9 +417,10 @@ impl Pad {
     }
 
     /// The words for whichever the player has in their hands. In the pad's,
-    /// `{A}` and the like become what is printed on this make of pad.
+    /// `{A}` and the like become what is printed on this make of pad, and in
+    /// the keyboard's `<Q>` becomes the key that control is on now.
     pub fn say(&self, keys: &str, pad: &str) -> String {
-        if self.active { self.print(pad) } else { keys.to_owned() }
+        if self.active { self.print(pad) } else { self.map.print(keys) }
     }
 
     pub fn print(&self, text: &str) -> String {

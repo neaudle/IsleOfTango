@@ -19,8 +19,14 @@ optimized build. With dependencies already cached or vendored, use
 **Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
 are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
 a panel or opens the menu. On a controller, Menu does the same, and its
-Controls page lists the buttons. Windows
-uses XInput. Linux needs read access to `/dev/input/js*`.
+Controls page lists the buttons.
+
+To move a control, open the menu's Controls page with the keyboard or mouse,
+click its key and press another. Whatever was there changes places with it, and
+hints follow. The arrows, Shift, Ctrl, Alt and Escape stay put. Keys are named
+as on a US keyboard, by where they sit.
+
+For controllers, Windows uses XInput and Linux needs read access to `/dev/input/js*`.
 
 ## Saves
 

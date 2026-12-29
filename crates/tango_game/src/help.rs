@@ -8,6 +8,8 @@ pub const HELP: &str = "Isle of Tango: drive a small rover around a living islan
 
 usage: tango_game [SEED] [FLAGS...]
 
+Keys are given as they are to begin with. Controls, in the menu, moves them.
+
 Driving:
   Tap Shift              hold forward speed / release, pedals cancel
   - / + or mouse sides   adjust held speed, hold to repeat

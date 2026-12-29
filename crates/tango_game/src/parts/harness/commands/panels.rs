@@ -5,6 +5,7 @@
 //! The map, the pause and the save.
 
 use super::{Cmd, Reply};
+use crate::input::keys::named;
 use crate::{Page, Panel, Play};
 use bevy::prelude::*;
 
@@ -46,16 +47,32 @@ fn menu(play: &mut Play, cmd: &Cmd) -> Reply {
     play.page = match cmd.rest.as_str() {
         "" => Page::Top,
         "settings" => Page::Settings,
-        "controls" => Page::Controls,
+        "controls" => Page::Controls(None),
         "load" => {
             play.list_games();
             std::mem::take(&mut play.page)
         }
-        _ => return Err("menu [load|settings|controls]".into()),
+        _ if cmd.word(1) == Some("controls") => controls(play, cmd)?,
+        _ => return Err("menu [load|settings|controls [KEY [KEY]]]".into()),
     };
     play.paused = !play.title;
     play.panel = Panel::Menu;
     Ok(("Menu open.".into(), 0.5))
+}
+
+/// `controls Q` waits to be shown a key for it, and `controls Q F9` shows it one.
+fn controls(play: &mut Play, cmd: &Cmd) -> Result<Page, String> {
+    let key = |i| cmd.word(i).and_then(|name| named(&name.to_uppercase()));
+    let control = key(2).ok_or("no key by that name")?;
+    if cmd.word(3).is_none() {
+        return Ok(Page::Controls(Some(control)));
+    }
+    let mut keys = play.settings.keys;
+    if !keys.put(control, key(3).ok_or("no key by that name")?) {
+        return Err("that is not a control that moves".into());
+    }
+    play.set(crate::settings::Settings { keys, ..play.settings });
+    Ok(Page::Controls(None))
 }
 
 fn pin(play: &mut Play, cmd: &Cmd) -> Reply {

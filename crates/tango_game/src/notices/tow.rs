@@ -9,7 +9,7 @@ use tango_core::game::events::TowEvent;
 /// the way to let it go again.
 pub(super) fn announce(play: &mut Play, event: TowEvent) {
     play.say(match event {
-        TowEvent::Hitched(_) => "SLED HITCHED  \u{00b7}  ENTER lets it go",
+        TowEvent::Hitched(_) => "SLED HITCHED  \u{00b7}  <ENTER> lets it go",
         TowEvent::CastOff(_) => "SLED CAST OFF",
         TowEvent::Slipped(_) => "THE ROPE CAME OFF YOUR HOOK",
     });

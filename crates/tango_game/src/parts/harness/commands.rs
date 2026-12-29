@@ -134,6 +134,9 @@ mod tests {
         assert!(command(&mut play, "ewe").is_ok());
         assert!(command(&mut play, "minimap").is_ok());
         assert!(play.minimap);
+        assert!(command(&mut play, "menu controls q f1").is_ok());
+        assert_eq!(play.settings.keys.print("<Q>"), "F1");
+        assert!(command(&mut play, "menu controls esc f1").is_err());
         assert!(command(&mut play, "wiggle").is_ok());
         assert_eq!(play.acting.map(|(g, _)| g), Some(tango_core::gesture::Gesture::Wiggle));
     }

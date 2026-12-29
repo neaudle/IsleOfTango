@@ -7,16 +7,18 @@
 //! choices are strips of the same embossed tape as the labels on the rover.
 
 use super::*;
+use crate::input::keys::{Bit, Keymap, split};
 use crate::play::{Exit, Page};
 use crate::settings::Settings;
 use crate::storage::island_time;
+use bevy::input::keyboard::KeyCode;
 
 const RED: Color32 = Color32::from_rgb(196, 58, 44);
 const LEFT: f32 = 56.0;
 const WIDTH: f32 = 520.0;
 
 pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
-    shade(ctx, matches!(play.page, Page::Controls));
+    shade(ctx, matches!(play.page, Page::Controls(_)));
     // Decided while drawing, done once the page is no longer being read.
     let mut act: Option<Box<dyn FnOnce(&mut Play)>> = None;
     egui::Area::new(egui::Id::new("menu")).order(egui::Order::Foreground).anchor(Align2::LEFT_CENTER, [LEFT, 0.0]).show(ctx, |ui| {
@@ -80,9 +82,9 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 }
                 back(ui, &mut act);
             }
-            Page::Controls => {
+            Page::Controls(waiting) => {
                 heading(ui, "CONTROLS");
-                controls_list(ui, play);
+                controls_list(ui, play, *waiting, &mut act);
                 back(ui, &mut act);
             }
             Page::Leaving(to) => leaving(ui, play, *to, &mut act),
@@ -135,7 +137,7 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
         turn_to(act, || Page::Settings);
     }
     if strip(ui, "CONTROLS") {
-        turn_to(act, || Page::Controls);
+        turn_to(act, || Page::Controls(None));
     }
     if !play.title && strip(ui, "MAIN MENU") {
         *act = Some(Box::new(|play| play.depart(Exit::Title)));
@@ -210,7 +212,43 @@ fn back(ui: &mut egui::Ui, act: &mut Act) {
     }
 }
 
-fn controls_list(ui: &mut egui::Ui, play: &Play) {
+/// What every key does. `<Q>` is a control that can be put on another key.
+const KEYS: &[(&str, &str)] = &[
+    ("<W> <A> <S> <D> / arrows", "drive"),
+    ("SHIFT", "hold speed / release"),
+    ("<-> <+> / mouse sides", "adjust held speed"),
+    ("<SPACE>", "handbrake"),
+    ("hold CTRL + mouse", "speed dial and switches"),
+    ("<Y>", "drive / crawl / boost"),
+    ("<O>", "dash: drive / trail / quiet"),
+    ("<B>", "tyres: road / soft ground"),
+    ("<H>", "headlamps until dawn or dusk"),
+    ("<1>", "mouse: look / move arm"),
+    ("middle click", "claw view in chase camera"),
+    ("<Q>", "pointer assist / manual arm / look"),
+    ("<R> <F>", "boom out / in"),
+    ("<Z> <X>", "turn claw left / right"),
+    ("click / right click", "close / open the claw"),
+    ("<2> <3>", "line winch: throw, wind in / pay out"),
+    ("<E> <G>", "screen dial: hello, thanks, ?"),
+    ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
+    ("<T>", "hold to right the rover"),
+    ("<BACKSPACE>", "hold to call for recovery"),
+    ("<ENTER>", "let a sled go (back up to one to hitch it)"),
+    ("<U>", "spanners, at a charging post"),
+    ("<V> <C>", "mounted / free camera"),
+    ("<J> <K>", "mounted camera: damping / wipe"),
+    ("ALT + mouse", "hold view"),
+    ("scroll or Mac pinch", "zoom"),
+    ("<I>", "inspect / close, hold + mouse to point"),
+    ("<N>", "Cinema Tango: watch the island"),
+    ("<M> <L>", "map / logbook    Shift + map key: mini map"),
+    ("<TAB>", "hold while parked to let time go by"),
+    ("<P>", "pause"),
+    ("<F6> <F9>", "save / load"),
+];
+
+fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: &mut Act) {
     let pad = [
         ("{RT} / {LT}", "go / brake and reverse"),
         ("LEFT STICK", "steer"),
@@ -229,49 +267,66 @@ fn controls_list(ui: &mut egui::Ui, play: &Play) {
         ("{VIEW}", "map"),
         ("{MENU}", "pause"),
     ];
-    let keys = [
-        ("W A S D / arrows", "drive"),
-        ("SHIFT", "hold speed / release"),
-        ("− / + or mouse sides", "adjust held speed"),
-        ("SPACE", "handbrake"),
-        ("hold CTRL + mouse", "speed dial and switches"),
-        ("Y", "drive / crawl / boost"),
-        ("O", "dash: drive / trail / quiet"),
-        ("B", "tyres: road / soft ground"),
-        ("H", "headlamps until dawn or dusk"),
-        ("1", "mouse: look / move arm"),
-        ("middle click", "claw view in chase camera"),
-        ("Q", "pointer assist / manual arm / look"),
-        ("R / F", "boom out / in"),
-        ("Z / X", "turn claw left / right"),
-        ("click / right click", "close / open the claw"),
-        ("E / G", "screen dial: hello, thanks, ?"),
-        ("A D A / W S W / H H", "parked: wiggle hello, nod, flash lamps"),
-        ("T (hold)", "right the rover"),
-        ("BACKSPACE (hold)", "call for recovery"),
-        ("S, then ENTER", "back up to a sled to hitch it / let it go"),
-        ("V / C", "mounted / free camera"),
-        ("J", "mounted camera damping"),
-        ("K", "wipe mounted camera"),
-        ("ALT + mouse", "hold view"),
-        ("Scroll or Mac pinch", "zoom"),
-        ("I", "inspect / close, hold + mouse to point"),
-        ("N", "Cinema Tango: watch the island"),
-        ("M / L", "map / logbook    Shift+M mini map"),
-        ("P", "pause"),
-        ("F6 / F9", "save / load"),
-    ];
     // Whichever the player has in their hands.
-    let room = (ui.ctx().content_rect().height() - 210.0).max(100.0);
+    let by_pad = play.pad.active;
+    if !by_pad {
+        note(ui, if waiting.is_some() { "Press the key to put it on, or Escape to leave it." } else { "Click a key to put that control on another." });
+    }
+    let room = (ui.ctx().content_rect().height() - if by_pad { 210.0 } else { 290.0 }).max(100.0);
+    let column = ui.painter().layout_no_wrap("0".repeat(25), mono(14.0), PAPER).size().x;
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
-        for (keys, what) in if play.pad.active { &pad[..] } else { &keys[..] } {
+        for (keys, what) in if by_pad { &pad[..] } else { KEYS } {
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{:<21}", play.pad.print(keys))).font(mono(14.0)).color(PAPER));
+                let left = ui.cursor().left();
+                if by_pad {
+                    ui.label(RichText::new(play.pad.print(keys)).font(mono(14.0)).color(PAPER));
+                } else {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for bit in split(keys) {
+                        match bit {
+                            Bit::Words(words) if words.trim().is_empty() => {}
+                            Bit::Words(words) => _ = ui.label(RichText::new(words.trim()).font(mono(14.0)).color(PAPER)),
+                            Bit::Control(control) => {
+                                if key_cap(ui, play, control, waiting == Some(control)) {
+                                    *act = Some(Box::new(move |play| play.page = Page::Controls(Some(control))));
+                                }
+                            }
+                        }
+                    }
+                }
+                ui.add_space((left + column - ui.cursor().left()).max(8.0));
                 ui.label(RichText::new(play.pad.print(what)).font(mono(14.0)).color(EMBOSS.gamma_multiply(0.9)));
             });
         }
     });
+    if !by_pad && play.settings.keys != Keymap::default() && strip(ui, "ALL KEYS AS THEY WERE") {
+        *act = Some(Box::new(|play| {
+            play.page = Page::Controls(None);
+            play.set(Settings { keys: Keymap::default(), ..play.settings });
+        }));
+    }
+}
+
+/// The key a control is on, to be pressed for moving it. One that has been
+/// moved is red, and one that is waiting to be is blank.
+fn key_cap(ui: &mut egui::Ui, play: &Play, control: KeyCode, waiting: bool) -> bool {
+    let keys = &play.settings.keys;
+    let words = if waiting { "...".to_owned() } else { keys.cap(control).to_owned() };
+    let words = ui.painter().layout_no_wrap(words, mono(14.0), Color32::PLACEHOLDER);
+    let size = V2::new((words.size().x + 12.0).max(22.0), 21.0);
+    let (rect, button) = ui.allocate_exact_size(size, egui::Sense::click());
+    rail::mark(ui, &button);
+    let paper = if waiting { AMBER } else if button.hovered() { PAPER } else if keys.cap(control) != Keymap::default().cap(control) { RED } else { EMBOSS };
+    let p = ui.painter();
+    p.rect_filled(rect.translate(V2::new(1.0, 2.0)), 3.0, Color32::from_black_alpha(130));
+    p.rect_filled(rect, 3.0, paper);
+    p.galley(rect.center() - words.size() * 0.5, words, TAPE);
+    if waiting {
+        // Enter and Space are keys like any other now, not a press on this.
+        button.surrender_focus();
+    }
+    button.clicked() && !waiting
 }
 
 /// Dusk down the left of the picture, for the words to be read against. A
@@ -362,4 +417,17 @@ fn tiles(ui: &mut egui::Ui, word: &str, size: f32, paper: Color32, ink: Color32)
 fn scatter(word: &str, k: usize) -> f32 {
     let mix = word.bytes().fold(k as u32 * 977 + 13, |h, b| (h ^ u32::from(b)).wrapping_mul(16_777_619));
     ((mix ^ (mix >> 15)).wrapping_mul(2_246_822_519) >> 16) as f32 / 65535.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_control_can_be_moved_from_the_page_that_lists_it() {
+        let shown: Vec<_> = KEYS.iter().flat_map(|(keys, _)| split(keys)).filter_map(|bit| if let Bit::Control(c) = bit { Some(c) } else { None }).collect();
+        for control in crate::input::keys::CONTROLS {
+            assert_eq!(shown.iter().filter(|c| **c == control).count(), 1, "{control:?}");
+        }
+    }
 }

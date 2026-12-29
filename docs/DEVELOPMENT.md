@@ -115,7 +115,12 @@ folders with a `mod.rs` in [parts/](../crates/tango_game/src/parts).
 A part's `plugin` registers its systems in the [frame order](../crates/tango_game/src/main.rs)
 `Input → Simulate → Show → Camera → Surroundings → Report`.
 
-- Share actions on `Play` between `input.rs` and the harness. Controller
+- `input/mod.rs` gives each frame of keys, mouse and controller to whatever is
+  up, and `input/driving.rs` works the rover. Code names a control by the key
+  it starts on (`KeyCode::KeyQ`). Hints and notices write it as `<Q>`.
+  `input/keys.rs` finds where the player has put it. List a new control in
+  `CONTROLS` there and in `KEYS` in `hud/menu.rs`.
+- Share actions on `Play` between `input/` and the harness. Controller
   buttons use `press` in `pad/mod.rs`, switches use `pad/rail.rs`, hints
   use `play.pad.say`, and panel buttons use `mark` in `hud/rail.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.

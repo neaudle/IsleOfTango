@@ -47,7 +47,8 @@ pub enum Page {
     /// Asked to delete this one: is the player sure?
     Deleting(storage::Saved),
     Settings,
-    Controls,
+    /// And the control waiting to be shown which key it goes on, if one is.
+    Controls(Option<KeyCode>),
     /// On the way out of a game with something unsaved.
     Leaving(Exit),
 }
@@ -275,8 +276,9 @@ impl Play {
         }
     }
 
-    pub fn say(&mut self, text: impl Into<String>) {
-        self.banner = Some((text.into(), 6.0));
+    /// Put up a notice. A `<Q>` in it is printed as the key that control is on.
+    pub fn say(&mut self, text: impl AsRef<str>) {
+        self.banner = Some((self.settings.keys.print(text.as_ref()), 6.0));
     }
 
     pub fn start_kit(&mut self) {
