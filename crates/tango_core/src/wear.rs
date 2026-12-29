@@ -44,9 +44,12 @@ pub enum Keepsake {
     Raddle,
     /// A googly eye out of Yrsa's pocket, stuck on the nose beside the lens.
     GooglyEye,
+    /// Ribbed rubber off the ferry's old deck, cut by Maro to fit the lid.
+    /// The one keepsake that does a job: a load on it slides less.
+    DeckMat,
 }
 
-pub const KEEPSAKES: [Keepsake; 7] = [Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye];
+pub const KEEPSAKES: [Keepsake; 8] = [Keepsake::RedStripe, Keepsake::CorkFloat, Keepsake::Ribbon, Keepsake::StoresTag, Keepsake::WoolTuft, Keepsake::Raddle, Keepsake::GooglyEye, Keepsake::DeckMat];
 
 impl Keepsake {
     /// Whose it is to give.
@@ -55,15 +58,11 @@ impl Keepsake {
             Keepsake::RedStripe => island::TOVE,
             Keepsake::CorkFloat => island::IBUKI,
             Keepsake::Ribbon => island::RENN,
-            Keepsake::StoresTag => island::MARO,
+            Keepsake::StoresTag | Keepsake::DeckMat => island::MARO,
             Keepsake::WoolTuft => island::BRAM,
             Keepsake::Raddle => island::SORREL,
             Keepsake::GooglyEye => island::YRSA,
         }
-    }
-
-    pub fn of(who: usize) -> Option<Keepsake> {
-        KEEPSAKES.into_iter().find(|k| k.who() == who)
     }
 
     /// What it is, as it would be described on the rover.
@@ -76,6 +75,7 @@ impl Keepsake {
             Keepsake::WoolTuft => "a tuft of carded wool tied to the rack",
             Keepsake::Raddle => "a dab of red flock mark on the rump",
             Keepsake::GooglyEye => "a googly eye stuck on the nose beside the lens",
+            Keepsake::DeckMat => "ribbed matting on the lid, where a load slides less",
         }
     }
 
@@ -89,6 +89,7 @@ impl Keepsake {
             Keepsake::WoolTuft => "tied a tuft of carded wool to your rack",
             Keepsake::Raddle => "dabbed her red flock mark on your rump",
             Keepsake::GooglyEye => "stuck a googly eye on your nose, beside the lens",
+            Keepsake::DeckMat => "laid ribbed matting on your lid, so loads slide less",
         }
     }
 
@@ -102,6 +103,7 @@ impl Keepsake {
             Keepsake::WoolTuft => "the first off the engine once it ran again",
             Keepsake::Raddle => "the same mark her ewes carry",
             Keepsake::GooglyEye => "so the lens has another eye to go with it",
+            Keepsake::DeckMat => "cut from the ferry's old deck for a rover that keeps turning up with what people are short of",
         }
     }
 
@@ -118,6 +120,7 @@ impl Keepsake {
                 Keepsake::WoolTuft => Vec3::new(-h.x, h.y + 0.05, 0.02),
                 Keepsake::Raddle => Vec3::new(h.x * 0.45, -0.1, h.z),
                 Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.105, -h.z),
+                Keepsake::DeckMat => Vec3::new(-h.x, h.y + 0.02, 0.07),
             }
     }
 
@@ -133,6 +136,7 @@ impl Keepsake {
             Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,
             // Once they have had a proper look at it, it plainly needs one.
             Keepsake::GooglyEye => ledger.count(|d| matches!(d, Deed::Peered(_))) > 0,
+            Keepsake::DeckMat => ledger.count(|d| matches!(d, Deed::Supplied(..))) >= crate::runs::REGULAR,
         }
     }
 }
@@ -191,9 +195,9 @@ impl Wear {
         self.gifts.iter().any(|g| g.what == what)
     }
 
-    /// The keepsake somebody has reason to give and has not given yet.
-    pub fn owed(&self, who: usize, errands: &[Errand], ledger: &Ledger) -> Option<Keepsake> {
-        Keepsake::of(who).filter(|&k| !self.has(k) && k.earned(errands, ledger))
+    /// The last thing somebody gave.
+    pub fn latest_from(&self, who: usize) -> Option<Keepsake> {
+        self.gifts.iter().rev().map(|g| g.what).find(|k| k.who() == who)
     }
 
     /// Dirt comes up off the wheels and goes again in the wet.

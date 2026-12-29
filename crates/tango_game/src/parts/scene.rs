@@ -287,6 +287,8 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
     match ob.look {
         Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Timetable => {}
+        // Drawn by `runs_view.rs`, which keeps them up to date.
+        Look::JobBoard | Look::Store => {}
         Look::Fence => {
             // Posts every couple of metres and two grey rails between them.
             let wood = paint(materials, 0x8f8676, 0.95);

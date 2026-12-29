@@ -194,6 +194,13 @@ fn everybody_with_a_keepsake_can_get_round_the_rover_to_put_it_on() {
             if k == Keepsake::Raddle {
                 game.ledger.write(game.clock, Vec2::ZERO, Deed::Herded(0));
             }
+            if k == Keepsake::DeckMat {
+                // Maro's other one is on already.
+                game.wear.gifts.push(tango_core::wear::Gift { what: Keepsake::StoresTag, t: 0.0 });
+                for _ in 0..tango_core::runs::REGULAR {
+                    game.ledger.write(game.clock, Vec2::ZERO, Deed::Supplied(who, 0));
+                }
+            }
             let at = game.people[who].at() + offset;
             if game.world.ground(at.x, at.y).water.is_some() || game.world.obstacles_near(at.x, at.y).any(|o| o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs().cmplt(o.half + 2.0).all()) {
                 continue;

@@ -22,6 +22,7 @@ pub mod noise;
 pub mod people;
 pub mod roster;
 pub mod rover;
+pub mod runs;
 pub mod scree;
 pub mod setup;
 pub mod skiff;

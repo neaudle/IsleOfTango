@@ -31,8 +31,8 @@ impl Game {
                 let c = island::JETTY_CRADLE;
                 Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
             });
-            // And whose dinner tin it is, and where that person is just now.
-            let whose = item.and_then(|i| self.tin_for(i));
+            // And whose dinner tin or regular load it is, and where that person is just now.
+            let whose = item.and_then(|i| self.tin_for(i).or(self.bound_for(i).map(|(who, _)| who)));
             // And which wall is waiting on boards: the village talks.
             let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
             let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
@@ -168,12 +168,13 @@ impl Game {
             self.events.push(Event::Bot(MetBot));
         }
         self.turn_tins();
+        self.mind_runs();
         self.mind_walls();
         self.owe();
     }
 
     /// Work out who has a keepsake for the rover that it does not wear yet.
     pub(super) fn owe(&mut self) {
-        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && self.wear.owed(k.who(), &self.errands, &self.ledger).is_some()).map(|k| (k.who(), k)).collect();
+        self.owed = wear::KEEPSAKES.into_iter().filter(|&k| k.who() < self.people.len() && !self.wear.has(k) && k.earned(&self.errands, &self.ledger)).map(|k| (k.who(), k)).collect();
     }
 }

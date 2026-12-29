@@ -47,6 +47,7 @@ impl PeopleEvent {
                 None => return None,
             },
             Self::Answered(p, Answer::Directions(place)) => (Deed::Directed(p, place), person_at(p)),
+            Self::Gifted(p) if game.wear.latest_from(p) == Some(crate::wear::Keepsake::DeckMat) => (Deed::Matted(p), here),
             Self::Gifted(p) => (Deed::Gifted(p), here),
             Self::Charged(p) => (Deed::Charged(p), here),
             Self::Pushed(p) => (Deed::Pushed(p), here),

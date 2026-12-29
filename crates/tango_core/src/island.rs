@@ -12,9 +12,11 @@
 
 mod errands;
 mod residents;
+mod runs;
 mod stock;
 pub use errands::*;
 pub use residents::*;
+pub use runs::*;
 
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Build, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
@@ -68,6 +70,9 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
     let south = Vec2::new(-axis.y, axis.x);
     if east { SLIP_EAST + axis * back + south * side } else { SLIP_WEST - axis * back + south * side }
 }
+/// The job boards: at the edge of the depot yard, and across the yard from
+/// the wool shed in Ramsfold.
+pub const JOB_BOARDS: [Vec2; 2] = [Vec2::new(2605.2, 2379.4), Vec2::new(5417.4, 2413.6)];
 pub const HUT: &str = "Halfway Hut";
 /// The two dinner tins in [`stock()`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
@@ -712,6 +717,19 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             }
         }
     }
+    // The job boards, one a side, and what the regular loads fill: a drying
+    // rack and a wool bin along the edge of the depot yard, and a trough
+    // outside the pen. Each board looks at whoever drives into its yard.
+    let facing = |d: Vec2| d.x.atan2(d.y);
+    let board = Vec3::new(0.95, 1.02, 0.08);
+    stand(Look::JobBoard, JOB_BOARDS[0].x, JOB_BOARDS[0].y, board, facing(START - JOB_BOARDS[0]), 0);
+    stand(Look::Store, 2605.4, 2383.4, Vec3::new(0.3, 0.8, 1.0), 0.1, FISH_RUN as u8);
+    stand(Look::Store, 2605.4, 2386.9, Vec3::new(0.4, 0.36, 0.7), 0.1, WOOL_RUN as u8);
+    if world.deck.is_some() {
+        stand(Look::JobBoard, JOB_BOARDS[1].x, JOB_BOARDS[1].y, board, facing(FOLD_ALONG), 1);
+        let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
+        stand(Look::Store, trough.x, trough.y, Vec3::new(0.9, 0.2, 0.2), -FOLD_ALONG.y.atan2(FOLD_ALONG.x), FEED_RUN as u8);
+    }
     out.extend(afloat);
     out
 }
@@ -899,12 +917,14 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
 }
 
 /// The loose things the island starts with, each where somebody left it:
-/// what the errands are about (a file each under `island/errands/`), then
-/// the rest (`island/stock/`). Each has a tag of its own, which is how a
-/// save finds it again.
+/// what the errands are about (a file each under `island/errands/`), the
+/// rest (`island/stock/`), then what the regular loads go round in
+/// (`island/runs/`). Each has a tag of its own, which is how a save finds
+/// it again.
 pub fn stock(world: &World) -> Vec<Item> {
     let mut all = errands::things(world);
     all.extend(stock::things(world));
+    all.extend(runs::things(world));
     all
 }
 

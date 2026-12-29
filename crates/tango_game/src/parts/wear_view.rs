@@ -184,6 +184,18 @@ pub fn install(
                 let pupil = piece(commands, t, Cylinder::new(0.018, 0.004).into(), &black, Transform::from_xyz(0.0, -ROLL, -0.015).with_rotation(flat));
                 commands.entity(pupil).insert(Pupil);
             }
+            Keepsake::DeckMat => {
+                // Ferry-deck rubber across the load floor, ribs athwart, one
+                // corner cut a little short.
+                let rubber = paint(materials, 0x3a4043, 0.95);
+                let rib = paint(materials, 0x566065, 0.9);
+                let t = token(commands, k, root, at + Vec3::new(h.x, -0.0185, 0.0));
+                piece(commands, t, block(h.x * 1.8, 0.003, 0.4), &rubber, Transform::IDENTITY);
+                for n in 0..13 {
+                    let short = if n == 0 { 0.03 } else { 0.0 };
+                    piece(commands, t, block(h.x * 1.76 - short, 0.003, 0.01), &rib, Transform::from_xyz(short * 0.5, 0.002, (n as f32 - 6.0) * 0.03));
+                }
+            }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);
                 // On the tub, above the machinery across the tail.

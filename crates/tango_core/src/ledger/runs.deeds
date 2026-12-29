@@ -1,0 +1,14 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The rover brought somebody a load they were short of: who, in what.
+    Supplied(p: usize => people, i: usize => items)
+        => about == Subject::Person(p) || about == Subject::Item(i) || about == Subject::Rover,
+        format!("you brought {} {}", name(p), game.runs.of(i).map_or("a load", |r| r.route.load));
+    /// Somebody else saw to it.
+    Covered(p: usize => people, i: usize => items)
+        => about == Subject::Person(p) || about == Subject::Item(i),
+        format!("a neighbour took {} {}", name(p), game.runs.of(i).map_or("a load", |r| r.route.load));
+}

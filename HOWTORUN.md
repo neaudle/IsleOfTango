@@ -595,6 +595,24 @@ nobody saw it the rover gets the blame all the same. Look closely (I) at a
 lean-to, a bundle or the keeper to read what happened, who knows, and who
 mended it; open holes are listed in the logbook.
 
+There is regular work for anybody who wants it. A board stands in the depot
+yard, and another at Ramsfold. A painted card goes up for every load that is
+packed and waiting: where it waits, what it is, where it is wanted, in three
+pictures. Nothing is pinned on the map. Ibuki's split cod goes from the end of
+the jetty to the drying rack in the depot yard, stove fuel from the depot up
+to Renn, and sheep nuts from the depot over to Sorrel; once Bram's carding
+machine has its belt, there is wool to bring back from Ramsfold. Take the load
+with the crane like anything else. A little cooler hangs on its card while it
+is aboard, and whoever it is for lifts it off when you pull up near them.
+What you brought is there to see and goes down as it is used: fish on the
+rack, wool in the bin, nuts in the trough, and smoke over the bunker for as
+long as the stove has fuel. In a day or a few they run short and the card is
+back. Leave a card alone and after a couple of nights a neighbour sees to it;
+nothing is lost. The slate on the board gets a chalk mark for each load you
+bring, and after the third Maro puts ribbed matting on the rover's lid, where
+a load slides less. Look closely (I) at a board, a store or a load to read
+about it.
+
 The save is one JSON file at `~/.isle-of-tango/tango2/save.json`
 (or under `$TANGO_SAVE_DIR`). F6, Save & Quit and closing the window
 write a temporary file beside it, then replace the save once the write succeeds.
@@ -633,6 +651,12 @@ new file and nobody else's is touched. The file name in capitals (`MARO`,
 stand in name order, so that place moves when somebody arrives: write
 `island::MARO`, never a number, and never let what the player sees depend
 on the order of a list.
+
+A load that goes round again and again is a file in `island/runs/`: who packs
+it, who uses it up and in how many days, where it is set down at either end,
+and the three pictures on its card. `FISH_RUN` and the rest are made from the
+file names. The `tag` is what a save knows it by, so it is never changed. How
+the store at the far end looks is in `tango_game/src/parts/runs_view.rs`.
 
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
 the rover, places, cargo, residents and walls in dependency order. For an independent
@@ -833,7 +857,14 @@ sets the rover down that far south of the middle of the flock, `ewe [METRES]`
 in front of the dark ewe and facing away from her, and `watch flock` /
 `watch ewe` look at them. The report's `flock` entry says where each sheep
 is, what it is doing, and how many are penned or astray.
-For the rover's wear: `mud 0..1` sets the mud, `keepsakes` puts all six on
+For regular work: `board` and `board east` park in front of a job board,
+`run fish|fuel|feed|wool aboard` sets that load on the rack, `run fish there`
+parks where it is wanted, `run fish 0.4` says how much of the last load they
+have left, `look board` and `look store` open the cards, and
+`watch smoke [DISTANCE] [DEGREES]` looks at the stovepipe on the saddle. The
+report's `runs` entry lists each load with where it is, whether its card is up,
+what is left of the last one and how many the rover has brought.
+For the rover's wear: `mud 0..1` sets the mud, `keepsakes` puts every one on
 at once (for looking, not earned), and the report's `wear` entry lists the
 mud, each scrape with the panel it is on, and each keepsake with its giver.
 For the setup: `setup` presses U, `setup ride|springs|wheelbase|gearing N`

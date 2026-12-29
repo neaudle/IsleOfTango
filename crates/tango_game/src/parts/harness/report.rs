@@ -27,6 +27,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("look", look),
     ("pad", pad),
     ("people", people),
+    ("runs", runs),
     ("setup", setup),
     ("signposted", signposted),
     ("sky", sky),
@@ -222,6 +223,21 @@ fn tins(play: &Play) -> Value {
                 "full": game.tins[t].full,
                 "shelf": game.tin_shelved(t).map(|mast| if mast { "relay" } else { "depot" }),
                 "position": game.items[game.tins[t].item].pos.to_array(),
+            })
+        })
+        .collect()
+}
+
+fn runs(play: &Play) -> Value {
+    let game = &play.game;
+    game.runs
+        .all
+        .iter()
+        .map(|r| {
+            json!({
+                "load": r.route.load, "from": game.people[r.route.from].name, "to": game.people[r.route.to].name,
+                "card_up": r.packed, "aboard": game.aboard(r.item), "left": r.store, "brought": r.trips,
+                "position": game.items[r.item].pos.to_array(),
             })
         })
         .collect()

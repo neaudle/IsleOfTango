@@ -16,6 +16,8 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             let what = play.game.errands.iter().find(|e| e.item == item).map_or("it", |e| e.what);
             if let Some(full) = play.game.tins.iter().find(|t| t.item == item).map(|t| t.full) {
                 play.say(if full { format!("{name} HAS THE DINNER TIN") } else { format!("{name} HAS THE EMPTY TIN") });
+            } else if let Some((_, load)) = play.game.bound_for(item) {
+                play.say(format!("{name}  \u{00b7}  {load}"));
             } else if play.game.errands.iter().any(|e| e.item == item && e.find) {
                 play.say(format!("{name} KNOWS IT  \u{00b7}  {what}"));
             } else {
@@ -56,7 +58,7 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
         }
         PeopleEvent::Gifted(i) => {
             let name = play.game.people[i].name.to_uppercase();
-            match tango_core::wear::Keepsake::of(i) {
+            match play.game.wear.latest_from(i) {
                 Some(k) => play.say(format!("{name}  \u{00b7}  {}", k.deed())),
                 None => play.say(format!("{name} PUT SOMETHING ON YOUR ROVER")),
             }
