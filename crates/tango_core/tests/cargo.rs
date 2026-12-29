@@ -9,7 +9,7 @@ use tango_core::game::events::ServiceEvent::JettyPower;
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Driver, Event, Game};
-use tango_core::glam::{Vec2, Vec3};
+use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::island;
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -332,10 +332,10 @@ fn an_old_save_with_the_battery_installed_still_powers_the_jetty() {
 }
 
 #[test]
-fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_turn() {
+fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_swerve() {
     // How it is laid decides whether it gets home: along the rails it
-    // rides a straight road and is thrown by a hard corner; wedged
-    // corner to corner it stays through the same corner.
+    // rides a straight road and is thrown by a hard swerve; wedged
+    // corner to corner it stays through the same swerve.
     let carry = |yaw: f32| {
         let mut game = bench(Surface::Asphalt, 0.0, 0.0);
         let (half, _) = ItemKind::Paddle.build();
@@ -346,7 +346,9 @@ fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_turn() {
         assert!(game.aboard(i), "it lies on the rails of a parked rover");
         run(&mut game, Controls { throttle: 0.6, ..idle() }, 4.0);
         let straight = game.aboard(i);
-        run(&mut game, Controls { throttle: 0.5, steer: 0.6, ..idle() }, 4.0);
+        for steer in [1.0, -1.0, 1.0] {
+            run(&mut game, Controls { throttle: 0.9, steer, ..idle() }, 1.5);
+        }
         (straight, game.aboard(i))
     };
     assert_eq!(carry(0.0), (true, false), "laid along the rack");
@@ -375,6 +377,31 @@ fn a_parcel_set_down_across_another_stays_where_it_was_put() {
     };
     stack(false);
     stack(true);
+}
+
+#[test]
+fn a_box_dropped_askew_on_another_lies_still() {
+    // Dropped three centimetres, well off the middle and not quite square:
+    // it knocks, settles and rests. It does not jitter its way off.
+    for off in [-0.05, -0.03, 0.04] {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        run(&mut game, idle(), 1.0);
+        let at = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.061, -0.088);
+        let low = game.items.len();
+        game.items.push(Item::at(ItemKind::Parcel, at, Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)));
+        run(&mut game, idle(), 1.0);
+        let at = game.items[low].pos + Vec3::new(0.0, 0.151, off);
+        game.items.push(Item::at(ItemKind::Parcel, at, Quat::from_rotation_y(-1.67)));
+        run(&mut game, idle(), 1.0);
+        let mut fastest = 0.0f32;
+        for _ in 0..60 {
+            run(&mut game, idle(), 1.0 / 60.0);
+            fastest = fastest.max(game.items[low + 1].vel.y.abs());
+        }
+        let apart = game.items[low + 1].pos - game.items[low].pos;
+        assert!((apart.y - 0.12).abs() < 0.01, "{off}: it lies {apart} from the one under it");
+        assert!(fastest < 0.05, "{off}: it still hops at {fastest} m/s");
+    }
 }
 
 #[test]

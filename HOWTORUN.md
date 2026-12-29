@@ -323,17 +323,17 @@ it is only a reminder. Continuing a save skips the driving, looking and map
 strips. The Quiet dashboard (O) hides them all, and every key is listed in
 the pause menu (Escape).
 
-Both coolers ride on the same old logistics frame, and it can be read from
-outside. The cooler is cargo: it is strapped to a deck that stands on legs
-over two rails. At each corner a pair of wishbones holds the hub motor, with
-a coil spring laid between them: the coils close up under a load or over a
-bump and open as a wheel drops away. The batteries hang either side of the
-rails, and the finned drive case sits on the tail with its vent on top.
-Beside it is the tyre pump, whose flywheel turns while the tyres fill.
-Under the nose a servo pushes a rack across and two tie rods turn the front
-wheels. The arm (Auklet's beacon) stands on a mast that runs down into the
-frame, in an open bay ahead of the cooler with the air tank and the radio
-box, behind a tube guard.
+Both coolers are built on the same old logistics frame, and it can be read
+from outside. The body is a shallow tray lying just over the tyres with the
+lid flat on top, and what is heavy hangs low between the wheels: the battery
+in an open niche on the right, held by a strap, and a service hatch with the
+charge socket on the left. The drive case and the tyre pump sit across the
+tail, and the pump's flywheel turns while the tyres fill. At each corner a
+pair of wishbones holds the hub motor, with a coil spring laid between them:
+the coils close up under a load or over a bump and open as a wheel drops
+away. Under the nose a servo pushes a rack across and two tie rods turn the
+front wheels. The nose itself is a closed steel cowl behind a tube guard, and
+the arm (Auklet's beacon) is bolted to the top of it.
 
 The rover can be set up differently, and the spanners for it hang on the
 charging posts: the depot yard, the Halfway Hut, the Ramsfold wool yard and

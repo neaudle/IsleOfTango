@@ -52,9 +52,9 @@ fn hitch(game: &mut Game, sled: usize) {
     run(game, Controls { handbrake: true, ..Default::default() }, 1.0);
 }
 
-fn set_on(game: &mut Game, sled: usize, kind: ItemKind, along: f32) -> usize {
+fn set_on(game: &mut Game, sled: usize, kind: ItemKind, right: f32, along: f32) -> usize {
     let s = &game.items[sled];
-    let pos = s.pos + s.rot * Vec3::new(0.0, s.half.y + kind.build().0.y + 0.01, along);
+    let pos = s.pos + s.rot * Vec3::new(right, s.half.y + kind.build().0.y + 0.01, along);
     game.items.push(Item::at(kind, pos, s.rot));
     game.items.len() - 1
 }
@@ -83,8 +83,8 @@ fn a_load_rides_between_the_boards_and_the_weight_is_felt() {
         let sled = sled_behind(&mut game, 0.5);
         let mut load = Vec::new();
         if loaded {
-            load.push(set_on(&mut game, sled, ItemKind::Battery, 0.12));
-            load.push(set_on(&mut game, sled, ItemKind::Boards, -0.02));
+            load.push(set_on(&mut game, sled, ItemKind::Battery, -0.09, 0.0));
+            load.push(set_on(&mut game, sled, ItemKind::Boards, 0.09, 0.0));
         }
         hitch(&mut game, sled);
         run(&mut game, drive(1.0), 6.0);
@@ -208,7 +208,7 @@ fn runners_settle_behind_the_hook_after_an_s_bend() {
     for loaded in [false, true] {
         let mut game = bench(Surface::Asphalt, 0.0);
         let sled = sled_behind(&mut game, 0.6);
-        let battery = loaded.then(|| set_on(&mut game, sled, ItemKind::Battery, 0.0));
+        let battery = loaded.then(|| set_on(&mut game, sled, ItemKind::Battery, 0.0, 0.0));
         hitch(&mut game, sled);
         run(&mut game, drive(0.5), 3.0);
         for steer in [0.65, -0.65, 0.0] {
@@ -231,7 +231,7 @@ fn runners_settle_behind_the_hook_after_an_s_bend() {
 fn battery_meets_the_boards_in_a_fast_bend() {
     let mut game = bench(Surface::Asphalt, 0.0);
     let sled = sled_behind(&mut game, 0.6);
-    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0);
+    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0, 0.0);
     hitch(&mut game, sled);
     run(&mut game, drive(1.0), 3.0);
     let mut travel = 0.0_f32;
@@ -253,7 +253,7 @@ fn battery_meets_the_boards_in_a_fast_bend() {
 fn braking_on_a_downhill_bend_keeps_the_load_behind_the_rover() {
     let mut game = bench(Surface::Asphalt, 0.12);
     let sled = sled_behind(&mut game, 0.6);
-    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0);
+    let battery = set_on(&mut game, sled, ItemKind::Battery, 0.0, 0.0);
     hitch(&mut game, sled);
     run(&mut game, drive(0.5), 3.0);
     run(&mut game, Controls { steer: 1.0, ..drive(0.5) }, 0.8);

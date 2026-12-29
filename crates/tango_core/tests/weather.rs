@@ -217,7 +217,8 @@ fn a_shower_sends_people_in_but_not_the_fisherman_and_a_parcel_brings_them_out()
     let errand = game.errands.iter().position(|e| e.who == tove).unwrap();
     let item = game.errands[errand].item;
     let door = game.people[tove].door;
-    game.place_rover(door + Vec2::new(2.2, 1.5), 0.0);
+    // On the path, clear of the yard wall.
+    game.place_rover(door + Vec2::new(2.4, -1.2), 0.0);
     let pos = cargo::rack_centre(&game.rover) + Vec3::Y * 0.08;
     game.items[item] = Item::at(ItemKind::Parcel, pos, game.rover.rot);
     let held = Controls { handbrake: true, ..IDLE };

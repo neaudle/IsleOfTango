@@ -277,10 +277,13 @@ impl Bot {
                 // beyond it before coming back to the line of the road.
                 let right = Vec2::new(-f.z, f.x).normalize_or_zero();
                 let pass = if to.xz().dot(right) > 0.0 { -1.0 } else { 1.0 };
-                let beside = other.pos.xz() + right * pass * 1.3;
+                let beside = other.pos.xz() + right * pass * 1.8;
                 let at = driver.next.min(driver.path.len());
-                driver.path.insert(at, beside + f.xz().normalize_or_zero() * 1.8);
-                driver.path.insert(at, beside);
+                let on = f.xz().normalize_or_zero();
+                // It steers for a point a good way ahead and so cuts every
+                // corner: aim well wide, or the wheels hook.
+                driver.path.insert(at, beside + on * 2.2);
+                driver.path.insert(at, beside + on * 0.4);
                 self.backing = 1.2;
                 self.back_steer = 0.0;
                 // Committed: it goes, and nudges past if it has to.

@@ -99,9 +99,9 @@ impl Setup {
         let rate = 1.32f32.powi(self.springs as i32);
         s.spring *= rate;
         s.damper *= rate.sqrt();
-        // The axles slide two centimetres each along the frame rails.
+        // The axles slide two and a half centimetres each along the frame rails.
         for w in &mut s.wheels {
-            w.attach.z += w.attach.z.signum() * 0.02 * self.wheelbase as f32;
+            w.attach.z += w.attach.z.signum() * 0.025 * self.wheelbase as f32;
         }
         // A hub reduction trades one for the other and makes nothing.
         let ratio = 1.18f32.powi(-self.gearing as i32);

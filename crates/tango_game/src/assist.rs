@@ -416,7 +416,7 @@ mod tests {
         a.cursor.y = 0.18;
         run(&mut game, &a, 2);
         assert_eq!(game.claw_close(), Some(i));
-        a.cursor.y = 0.065;
+        a.cursor.y = 0.08;
         run(&mut game, &a, 3);
         let target = a.pick(&game).unwrap();
         assert_eq!(target.name, "STACK");
