@@ -178,11 +178,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Serve => "looking after the bar",
                 Act::Tell => "telling a story",
                 Act::Football => "waiting for a game",
+                Act::Shop => "choosing a cabbage",
             });
             let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
-                Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football => 0.3,
+                Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
                 Act::Mend => 0.7,
@@ -316,6 +317,24 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = if p.wave > 0.0 { Some(game.rover.pos) } else { None };
             (0.95, "celebrating a goal".into())
         }
+        Doing::Choosing(_) => (0.5, "choosing a cabbage".into()),
+        Doing::Lugging => {
+            scene = Scene::Travel;
+            (0.62, "taking a cabbage home".into())
+        }
+        Doing::Fumbling(_) | Doing::Chasing => {
+            scene = Scene::Pair;
+            // Once it is a long way down the hill the one to watch is whoever is after it.
+            with = p.basket.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
+            (0.98, "running after a cabbage".into())
+        }
+        Doing::Scooping(_) => (0.96, "getting the cabbage back".into()),
+        Doing::Puffing(_) if p.wave > 0.0 => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.95, "thanking the rover for a cabbage".into())
+        }
+        Doing::Puffing(_) => (0.9, if p.basket.is_some() { "out of breath, with a cabbage".into() } else { "out of breath, and out of a cabbage".into() }),
         Doing::Confronting | Doing::Bracing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
@@ -362,7 +381,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         size: match p.doing {
             _ if scene == Scene::Home => 5.0,
             // Room for the others, and to run about in.
-            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => h * 1.9,
+            Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
             _ => h,
         },
         with,

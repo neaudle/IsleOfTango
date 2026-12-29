@@ -16,6 +16,7 @@ use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
+use crate::people::shopping::Whereabouts;
 use crate::people::{Act, Doing, Extra, Kind, Stage, taproom};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
@@ -162,7 +163,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier | Look::TrialPost | Look::TrialSlate
-            | Look::Light | Look::TideClock
+            | Look::Light | Look::TideClock | Look::Stall
     )
 }
 
@@ -332,6 +333,13 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     {
         return if mast { "On the box beside the relay on Windy Saddle.".into() } else { "On the sorting crate in the depot yard.".into() };
     }
+    if let Some(c) = game.shopping.of(i) {
+        match (c.at, c.who) {
+            (Whereabouts::Stall, _) => return format!("On the vegetable stall, {}.", whereabouts(game, at)),
+            (Whereabouts::Home, Some(p)) => return format!("On {}'s kitchen table.", who(game, p)),
+            _ => {}
+        }
+    }
     if let Some(e) = errand.filter(|e| e.stage != Stage::Waiting) {
         return format!("Where {} put it, {}.", who(game, e.who), whereabouts(game, at));
     }
@@ -419,6 +427,13 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
         Doing::Football | Doing::Kicking(_) => "Playing football.".into(),
         Doing::Cheering(_) => "It went in!".into(),
+        Doing::Choosing(_) => "Choosing a cabbage.".into(),
+        Doing::Lugging => "Taking a cabbage home.".into(),
+        Doing::Fumbling(_) => "No, no, no.".into(),
+        Doing::Chasing => "Running after a cabbage.".into(),
+        Doing::Scooping(_) => "Got it.".into(),
+        Doing::Puffing(_) if p.basket.is_some() => "Out of breath, but still has the cabbage.".into(),
+        Doing::Puffing(_) => "Out of breath. It can keep the cabbage.".into(),
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
         Doing::Bracing(_) => "Feet set. Not again.".into(),
         Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
@@ -630,6 +645,15 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push("There is no game without it.".into());
                         }
                     }
+                }
+                ItemKind::Cabbage => {
+                    let owner = game.shopping.of(i).filter(|c| c.at != Whereabouts::Stall).and_then(|c| Some((c.at, c.who?)));
+                    card.about.push(match owner {
+                        Some((Whereabouts::Loose, p)) => format!("It got away from {}, who would be glad of it. Home is {}.", who(game, p), whereabouts(game, game.people[p].door)),
+                        Some((_, p)) => format!("{} chose this one.", cap(&who(game, p))),
+                        None => "Somebody will be along for it.".into(),
+                    });
+                    card.about.push("It is as round as a football and nobody has a bag. Mind the hill.".into());
                 }
                 ItemKind::Tote => card.about.push("It lives at the end of the jetty with Ibuki's gear.".into()),
                 ItemKind::Boards => {
@@ -1034,6 +1058,17 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 all => format!("Lit, with {} people round it.", all.len()),
             });
             card.about.push("Whoever is out first in the evening lights it. A back on a bench is no use to anybody with a tail.".into());
+        }
+        Look::Stall => {
+            card.title = "Vegetable stall".into();
+            card.kind = "A table, a bit of roof and a tin for the money".into();
+            let left = game.items.iter().filter(|it| it.kind == ItemKind::Cabbage && it.carried && it.pos.xz().distance(at) < 1.0).count();
+            card.now.push(match left {
+                0 => "Sold out.".into(),
+                1 => "One cabbage left.".into(),
+                n => format!("{n} cabbages."),
+            });
+            card.about.push("Nobody minds it. You take one, put something in the tin and carry it home down the hill as best you can. It is filled again in the night.".into());
         }
         Look::JobBoard => {
             card.title = if east { "Ramsfold job board".into() } else { "Depot job board".into() };

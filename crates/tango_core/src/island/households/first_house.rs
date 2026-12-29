@@ -20,6 +20,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Jumper, 0xf0d8a8),
             vec![
                 (hm(8.0, 0.0), 45.0, home.chores(&[Look::Line, Look::Barrel, Look::Tank])),
+                stall(world, "Hedda",hm(10.0, 20.0)),
                 (hm(12.0, 20.0), 60.0, vec![home.step(1.0, "looking out for the boat")]),
                 // Over on the 16.00, all the news, and back on the 18.00.
                 (hm(13.0, 40.0), 240.0, vec![slip(false, 1, "hearing the news from the west side")]),

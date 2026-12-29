@@ -68,6 +68,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "shelter" => fixture(Look::Shelter),
         "board" => fixture(Look::JobBoard),
         "store" => fixture(Look::Store),
+        "stall" => fixture(Look::Stall),
         "slate" => fixture(Look::TrialSlate),
         tag if tango_core::tries::TAGS.contains(&tag) => tango_core::tries::post_of(&play.game.world, tag),
         "engine" => fixture(Look::Engine),

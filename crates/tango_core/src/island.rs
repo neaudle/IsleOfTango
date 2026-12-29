@@ -840,8 +840,44 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(Look::GoalPost, at.x, at.y, Vec3::new(0.05, TALL * 0.5, 0.05), facing(-pitch.along * end), (end > 0.0) as u8);
         }
     }
+    // Cabbages, by the road above the steep end of each village: on the
+    // nearest bit of verge to that with room for a table and a customer.
+    for (east, near) in STALLS.into_iter().enumerate().take(if world.deck.is_some() { 2 } else { 1 }) {
+        let level = (0..40 * 16).map(|k| near + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
+            clear_of_roads(c, 0.9)
+                && world.slope_at(c.x, c.y) < 0.16
+                && world.ground(c.x, c.y).water.is_none()
+                && plots.iter().all(|(p, r)| p.distance(c) > r + 1.7)
+        });
+        let Some(c) = level else { continue };
+        let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
+        stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), east as u8);
+    }
     out.extend(afloat);
     out
+}
+
+/// About where the vegetable stalls go, west and east.
+const STALLS: [Vec2; 2] = [Vec2::new(2734.0, 2420.0), Vec2::new(5350.0, 2418.0)];
+
+fn stall(world: &World, east: bool) -> Option<&Obstacle> {
+    world.obstacles.iter().find(|o| o.look == Look::Stall && o.tint == east as u8)
+}
+
+/// The middle of a cabbage in one of the four places on a stall.
+fn stall_place(world: &World, east: bool, slot: usize) -> Option<Vec3> {
+    let ob = stall(world, east)?;
+    let r = ItemKind::Cabbage.build().0.y;
+    Some(ob.centre + ob.dir_to_world(Vec3::new(-0.45 + 0.3 * slot as f32, 0.0, 0.06)) + Vec3::Y * (ob.half.y + r))
+}
+
+/// In front of a stall by the cabbage in this place, with elbow room for
+/// whoever is there already.
+fn stall_front(world: &World, east: bool, slot: usize) -> Option<Spot> {
+    let ob = stall(world, east)?;
+    let out = ob.dir_to_world(Vec3::Z).xz();
+    let along = ob.dir_to_world(Vec3::X).xz() * 0.55 * (slot as f32 - 1.5);
+    Some(Spot { at: ob.centre.xz() + along + out * (ob.half.z + 0.6),face: heading_to(-out), act: Act::Shop })
 }
 
 /// Where football is played: on the green below the houses, beside the

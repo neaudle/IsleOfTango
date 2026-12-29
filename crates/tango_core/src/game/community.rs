@@ -7,6 +7,7 @@ use crate::game::events::FlockEvent::{Followed, Herded};
 use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Lifted, Met, Peered, PutOut, Righted, Showed, Sledged, Spilled, Urged};
 use crate::game::events::FootballEvent::{Returned, Scored};
 use crate::game::events::OttersEvent::Came;
+use crate::game::events::ShoppingEvent::Saved;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -121,6 +122,7 @@ impl Game {
             held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
     }
 
     fn receive_replies(&mut self, start: usize) {
@@ -168,6 +170,7 @@ impl Game {
                 | Event::Bot(BotAnswered)
                 | Event::Otters(Came)
                 | Event::Football(Returned(_) | Scored(_, true, _))
+                | Event::Shopping(Saved(..))
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {
                     if let Some(bot) = &mut self.bot {

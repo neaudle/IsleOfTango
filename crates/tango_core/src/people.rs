@@ -35,6 +35,7 @@ mod notice;
 mod pace;
 mod passage;
 pub mod rooms;
+pub mod shopping;
 pub mod sledge;
 pub mod taproom;
 mod way;
@@ -94,6 +95,8 @@ pub enum Act {
     Tell,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
+    /// At a stall, for something to take home (see `shopping`).
+    Shop,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -105,7 +108,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.0,
             Act::Sand | Act::Paint => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
@@ -201,6 +204,18 @@ pub enum Doing {
     Kicking(f32),
     /// It went in: seconds of making the most of it.
     Cheering(f32),
+    /// Looking the cabbages over: seconds so far (see `shopping`).
+    Choosing(f32),
+    /// On the way home with one in both arms.
+    Lugging,
+    /// It has got out of them: seconds of clutching at it.
+    Fumbling(f32),
+    /// After it, down the hill or wherever it went.
+    Chasing,
+    /// Down with both hands round it: seconds since.
+    Scooping(f32),
+    /// Bent over, getting their breath back: seconds of it.
+    Puffing(f32),
     /// Had enough: going over to have it out with the rover (see `enough`).
     Confronting,
     /// Feet set and hands out for a rover coming at them again: seconds since.
@@ -326,6 +341,11 @@ pub struct Resident {
     lead: Option<Sight>,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
+    /// Something they bought and have to get home, whether they have been to
+    /// the stall already today, and that a rover shook it out of their arms.
+    pub basket: Option<shopping::Basket>,
+    pub(crate) shopped: bool,
+    pub(crate) jolted: bool,
     /// Where all of them has got to, while they are not in charge of it.
     pub body: Option<balance::Body>,
     /// What they go on with if they keep their feet.
@@ -528,6 +548,9 @@ impl Resident {
             behind: None,
             lead: None,
             game: None,
+            basket: None,
+            shopped: false,
+            jolted: false,
             body: None,
             after: None,
             talk: None,
@@ -646,6 +669,18 @@ impl Resident {
         self.crouch = 0.0;
     }
 
+    /// Out of whichever house they are in, onto the step.
+    fn come_out(&mut self, world: &World) {
+        self.room = None;
+        self.seat = 0.0;
+        self.crouch = 0.0;
+        let step = self.threshold();
+        self.take_leave();
+        self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
+        self.doing = Doing::Walking;
+        self.target = None;
+    }
+
     pub fn outdoors(&self) -> bool {
         self.doing != Doing::Indoors
     }
@@ -712,6 +747,8 @@ impl Resident {
         let usual = match self.usual(minute, stage) {
             // Over the water, and no boat to it that is worth taking.
             Target::Spot(s) if self.station.is_none() && passage::east(s.at) != passage::east(self.at()) => Target::Home,
+            // They have been, and one is enough.
+            Target::Spot(Spot { act: Act::Shop, .. }) if self.shopped => Target::Home,
             usual => usual,
         };
         // An evening out is as much their own time as one at home.
@@ -781,6 +818,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.after = None;
         p.ride = None;
         p.game = None;
+        p.basket = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.point = None;
@@ -892,6 +930,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     // So is a game of football.
     let played: Vec<Vec3> = people.iter().filter(|p| kickabout::on_it(p)).filter_map(|p| p.gaze).collect();
+    // And there is nothing like somebody else's cabbage.
+    let runaways = shopping::runaways(people, a.items);
     taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
     passage::step(people, a.world, a.clock);
@@ -952,14 +992,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 None => want != Target::Home,
             };
             if rooms::live(p, at_home[i], leaving, a.world, a.clock, dt) {
-                p.room = None;
-                p.seat = 0.0;
-                p.crouch = 0.0;
-                let step = p.threshold();
-                p.take_leave();
-                p.pos = Vec3::new(step.x, a.world.height(step.x, step.y), step.y);
-                p.doing = Doing::Walking;
-                p.target = None;
+                p.come_out(a.world);
             }
             continue;
         }
@@ -985,7 +1018,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // Somebody across the water, or somebody on the ground, is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
-        for at in [p.hail, spill, ball].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
+        for at in [p.hail, ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -1055,8 +1089,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::ToRover | Doing::Righting(_) | Doing::ToGift | Doing::Gifting(_) | Doing::ToCharge | Doing::Charging(_) | Doing::ToPush | Doing::Pushing(_) => {
                 help::step(p, i, &mut a, gift, dt, events)
             }
+            Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
             Doing::Walking | Doing::At(_) => {
-                if let Some(job) = carry::in_reach(p, i, errands, &a) {
+                if p.basket.is_some() {
+                    shopping::resume(p);
+                    0.0
+                } else if let Some(job) = carry::in_reach(p, i, errands, &a) {
                     // Up from the work, if they were at any.
                     let crouch = if let Doing::At(act) = p.doing { p.speed = 0.0; act.crouch() } else { 0.0 };
                     p.job = Some(job);
@@ -1096,7 +1134,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             continue;
         }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
-        if let (Doing::Carrying, Some(item)) = (p.doing, p.carrying) {
+        if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());

@@ -224,6 +224,11 @@ testing whether a player can actually reach or perform it.
   Ramsfold from 13:10 to 15:30. `football ball` puts the ball off the nose
   and `football kick 0.16` holds a kick and a cheer still that many seconds
   in, until `resume` and `watch off`.
+- `cabbage NAME` puts a shopper on the road home with their cabbage and the
+  rover close by. `cabbage NAME drop` sends it rolling, and `cabbage NAME block`
+  also parks the rover below to stop it. The shoppers are Gorm, Marit, Runa and
+  Torvi in the west, and Elke, Hedda and Sten in the east. They set out by
+  themselves between 10:10 and 16:20. `look stall` faces the nearest stall.
 - `board` and `board east` visit job boards. `look card N` reads a single card on
   the nearest one, counted from 1 along the rows. For `fish`, `fuel`, `feed`,
   `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the

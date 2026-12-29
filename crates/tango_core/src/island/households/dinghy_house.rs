@@ -19,6 +19,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(8.0, 40.0), 50.0, home.chores(&[Look::Dinghy, Look::Woodpile])),
                 (hm(12.0, 20.0), 60.0, vec![home.step(1.0, "arguing about paint")]),
                 (hm(14.0, 0.0), 50.0, home.chores(&[Look::Dinghy, Look::Woodpile])),
+                stall(world, "Torvi",hm(16.0, 20.0)),
                 (hm(17.0, 30.0), 70.0, vec![home.step(1.0, "having the neighbours over")]),
                 inn(world, hm(20.0, 8.0)),
                 indoors(hm(22.0, 0.0)),
