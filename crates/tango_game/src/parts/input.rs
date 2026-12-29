@@ -72,16 +72,23 @@ impl Cruise {
         if (next - current) * direction > 0.0 {
             // Move the pedal with the setpoint, keeping the trim for slope and load.
             let target = next * unit / 3.6;
-            self.pedal = (self.pedal + (target - self.target) / self.top_speed).clamp(0.0, 1.0);
+            self.pedal = (self.pedal + (target - self.target) / self.top_speed).clamp(-1.0, 1.0);
             self.target = target;
         }
     }
 
     fn step(&mut self, speed: f32, dt: f32) -> f32 {
-        // Trim for load and grade without winding up on a long climb.
+        // Negative pedal brakes a moving rover. Ease it out before the
+        // low-speed cutout so the governor can't command a powered reverse.
+        let brake = ((speed - 0.2) / 0.35).clamp(0.0, 1.0);
         let error = self.target - speed;
-        self.pedal = (self.pedal + error * dt * 0.9).clamp(0.0, 1.0);
-        (self.pedal + 0.65 * error).clamp(0.0, 1.0)
+        let demand = self.pedal + 1.65 * error;
+        // Stop accumulating trim against either limit. On a slippery
+        // descent we want to ease off as soon as the tyres bite again.
+        if (error > 0.0 && demand < 1.0) || (error < 0.0 && demand > -brake) {
+            self.pedal = (self.pedal + error * dt * 2.6).clamp(-1.0, 1.0);
+        }
+        demand.clamp(-brake, 1.0)
     }
 }
 
@@ -634,6 +641,31 @@ pub(crate) mod tests {
         tap(&mut app, &[KeyS]);
         assert!(play(&app).cruise.is_none());
         assert_eq!(play(&app).held.throttle, -1.0);
+    }
+
+    #[test]
+    fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
+        use KeyCode::*;
+        use tango_core::{game::Game, world::{Surface, World}};
+
+        let mut app = driving_desk();
+        app.world_mut().resource_mut::<Play>().game = Game::in_world(
+            std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, 0.36)),
+            tango_core::glam::Vec2::splat(1000.0), 0.0,
+        );
+        for _ in 0..120 {
+            hold(&mut app, &[KeyW]);
+            if play(&app).game.rover.speed() > 1.4 { break; }
+        }
+        tap(&mut app, &[ShiftLeft]);
+        let initial = play(&app).cruise.as_ref().unwrap().kmh();
+        for target in [initial, initial.round() - 1.0] {
+            if target < initial { tap(&mut app, &[Minus]); }
+            for _ in 0..90 { tap(&mut app, &[]); }
+            let rover = &play(&app).game.rover;
+            assert!((rover.speed() * 3.6 - target).abs() < 0.2);
+            assert!(rover.brake_lights());
+        }
     }
 
     #[test]
