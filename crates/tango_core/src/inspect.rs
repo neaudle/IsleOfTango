@@ -491,7 +491,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             .replace("four", if r.spec.axle { "six" } else { "four" });
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
-            card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C.", r.tyres.pressure(), r.drive.temperature()));
+            card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C. {:.1} V.", r.tyres.pressure(), r.drive.temperature(), r.volts));
+            if r.volts < crate::power::WEAK {
+                card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
+            }
             if r.drive.limited() {
                 card.now.push(format!("Boost is off until the drive cools below {}°C. Ease off or park.", crate::rover::Drive::RESET));
                 if !r.spec.blower {
@@ -527,6 +530,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             if game.kit.has(crate::kit::Fitting::Blower) {
                 card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
+            }
+            if r.spec.pack {
+                card.now.push("The old jetty pack on the lid shares the load.".into());
             }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
@@ -726,6 +732,11 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Winch {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg on the lid with {:.0} m of cord, which runs out over the side it faces. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
+                            card.about.push(SEATS_ITSELF.into());
+                        } else if fitting == crate::kit::Fitting::Pack {
+                            card.now.push(if game.kit.has(fitting) { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });
+                            card.about.push(format!("It ran the jetty charger until it was too tired for the job. It will still do for a rover. {}", fitting.does()));
+                            card.about.push(format!("It is {:.1} kg, more than anything else that goes on the lid, so mind where it stands. A post fills it while it is on, and it keeps what it has when it comes off.", it.mass));
                             card.about.push(SEATS_ITSELF.into());
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
@@ -998,6 +1009,9 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 if let Some(b) = game.item_of(ItemKind::Battery) {
                     card.now.push(format!("The battery: {}", uncap(&item_now(game, b))));
                 }
+            }
+            if game.items.iter().any(|it| it.kind == ItemKind::SparePack && !it.carried && it.pos.xz().distance(at) < 3.0) {
+                card.about.push("The worn-out pack it used to run on still stands beside it.".into());
             }
             card.about.push("It has no line to the village. It runs off whatever pack lies in the cradle, for as long as it lies there.".into());
         }

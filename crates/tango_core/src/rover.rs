@@ -12,6 +12,7 @@
 //! a terrible idea is a different spec, not different code.
 
 use crate::game::DUSK;
+use crate::power;
 use crate::touch::{Tread, outside};
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Mat3, Quat, Vec2, Vec3};
@@ -69,7 +70,9 @@ pub struct RoverSpec {
     pub blower: bool,
     /// A line winch is on the lid.
     pub winch: bool,
-    /// Where on the lid the crane, the winch and the blower stand.
+    /// The second battery is on the lid (`power.rs`).
+    pub pack: bool,
+    /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
     /// The lamp bar is on: without it there is nothing to light ahead.
     pub headlamps: bool,
@@ -134,6 +137,7 @@ impl RoverSpec {
             matting: false,
             blower: false,
             winch: false,
+            pack: false,
             layout: Default::default(),
             headlamps: true,
             tyre_scale: 1.0,
@@ -147,7 +151,7 @@ impl RoverSpec {
             free_speed: 68.0,
             drag_brake: 0.45,
             max_steer: 0.62,
-            battery_wh: 240.0,
+            battery_wh: power::OWN_WH,
             sealed: 0.22,
         }
     }
@@ -202,7 +206,7 @@ impl RoverSpec {
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::cargo::ItemKind;
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.axle);
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle);
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -211,6 +215,8 @@ impl RoverSpec {
         self.pennant = kit.has(Fitting::Pennant);
         self.winch = kit.has(Fitting::Winch);
         self.blower = kit.has(Fitting::Blower);
+        self.pack = kit.has(Fitting::Pack);
+        self.battery_wh = power::OWN_WH + if self.pack { power::PACK_WH } else { 0.0 };
         self.axle = kit.has(Fitting::Axle);
         self.wheels.truncate(4);
         if self.axle {
@@ -232,6 +238,7 @@ impl RoverSpec {
             (ItemKind::Pennant, stock.pennant, self.pennant),
             (ItemKind::Winch, stock.winch, self.winch),
             (ItemKind::Blower, stock.blower, self.blower),
+            (ItemKind::SparePack, stock.pack, self.pack),
             (ItemKind::Axle, stock.axle, self.axle),
         ] {
             let fitting = Fitting::of(kind).unwrap();
@@ -467,11 +474,11 @@ impl Drive {
 
     /// The blower's thermostat: it cuts in hot, turns faster the hotter the
     /// drive is and runs on until the drive has cooled. Returns its draw, W.
-    fn blow(&mut self, able: bool, dt: f32) -> f32 {
+    fn blow(&mut self, able: bool, rail: f32, dt: f32) -> f32 {
         use crate::kit::blower::{DRAW_W, OFF, ON};
         let t = self.temperature();
         let want = able && (t > ON || (self.fan > 0.2 && t > OFF));
-        let pace = if want { 0.45 + 0.55 * ((t - ON) / 30.0).clamp(0.0, 1.0) } else { 0.0 };
+        let pace = if want { rail * (0.45 + 0.55 * ((t - ON) / 30.0).clamp(0.0, 1.0)) } else { 0.0 };
         self.fan += (pace - self.fan).clamp(-0.45 * dt, 1.6 * dt);
         DRAW_W * self.fan
     }
@@ -523,6 +530,12 @@ pub struct Rover {
     energy_error_wh: f32,
     /// Electrical power being drawn right now, W.
     pub power_w: f32,
+    /// How much of that is not the rover's own doing (`also_draw`), W.
+    also_w: f32,
+    /// What the batteries stand at under the load, V (`power.rs`).
+    pub volts: f32,
+    /// How well the lamps, camera, blower and tyre pump are fed, 0..1.
+    pub rail: f32,
     pub odometer: f32,
     /// Hardest knock in the last step, m/s into something solid.
     pub knock: f32,
@@ -591,6 +604,9 @@ struct Motion {
     braking: bool,
     cough: f32,
     energy_error_wh: f32,
+    also_w: f32,
+    volts: f32,
+    rail: f32,
     // Forces applied after the chassis stepped, e.g. a resident lifting it.
     push: Vec3,
     twist: Vec3,
@@ -633,6 +649,9 @@ impl Rover {
             steer: 0.0,
             energy_error_wh: 0.0,
             power_w: 0.0,
+            also_w: 0.0,
+            volts: power::rested(1.0),
+            rail: 1.0,
             odometer: 0.0,
             knock: 0.0,
             knock_at: None,
@@ -730,6 +749,9 @@ impl Rover {
                 braking: self.braking,
                 cough: self.cough,
                 energy_error_wh: self.energy_error_wh,
+                also_w: self.also_w,
+                volts: self.volts,
+                rail: self.rail,
                 push: self.push,
                 twist: self.twist,
             },
@@ -765,12 +787,34 @@ impl Rover {
         self.braking = s.motion.braking;
         self.cough = s.motion.cough;
         self.energy_error_wh = s.motion.energy_error_wh;
+        self.also_w = s.motion.also_w;
+        // A save from before the voltage could fall has none.
+        (self.volts, self.rail) = if s.motion.volts > 0.0 { (s.motion.volts, s.motion.rail) } else { (power::rested(self.charge()), 1.0) };
         self.push = s.motion.push;
         self.twist = s.motion.twist;
     }
 
     pub fn brake_lights(&self) -> bool {
         self.braking && !self.flooded && !self.coughing && self.battery_wh > 0.0
+    }
+
+    /// Something bolted on, the winch, takes this much off the batteries as
+    /// well, W. The voltage answers for it from the next step.
+    pub fn also_draw(&mut self, watts: f32) {
+        self.also_w = watts;
+        self.power_w += watts;
+    }
+
+    /// How brightly its lamps burn at this many seconds, 0..1. Short of
+    /// power they go dim and unsteady.
+    pub fn lamplight(&self, t: f32) -> f32 {
+        let short = 1.0 - self.rail;
+        self.rail * (1.0 - 0.35 * short * (0.5 + 0.5 * (t * 11.0).sin() * (t * 4.3).sin()))
+    }
+
+    /// The most it can draw before the motors go weak, W.
+    pub fn budget(&self) -> f32 {
+        power::budget(self.charge(), self.spec.pack)
     }
 
     /// The tyre pump is running: it has air to put in and power to do it with.
@@ -837,8 +881,10 @@ impl Rover {
         } else if self.battery_wh <= 0.0 {
             0.12
         } else {
-            1.0 - 0.4 * wetness
+            (1.0 - 0.4 * wetness) * power::vigour(self.volts)
         };
+        // Crawl holds a wheel speed well inside what any voltage can do.
+        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) };
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
         let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
@@ -851,7 +897,10 @@ impl Rover {
         let mut losses = 0.0;
         // Fixed air flow through one valve and pump for the whole set.
         let volume = spec.tyre_scale * spec.wheels.len() as f32 / 4.0;
-        let mut power_w = 9.0 * power + self.tyres.step(dt / volume, live && self.battery_wh > 0.0);
+        // What runs off the converter. A pump that is short of power is slower.
+        let mut small_w = if live && !self.coughing { 9.0 } else { 0.0 };
+        small_w += self.tyres.step(dt * self.rail / volume, live && self.battery_wh > 0.0);
+        let mut power_w = 0.0;
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;
         let mut knock_at = None;
@@ -923,7 +972,7 @@ impl Rover {
                 if !ws.driven {
                     return 0.0;
                 }
-                let rel = spin / spec.free_speed;
+                let rel = spin / free_speed;
                 let t = if self.throttle.abs() > 0.02 {
                     spec.stall_torque * self.drive.torque(self.throttle, rel)
                 } else {
@@ -1040,11 +1089,12 @@ impl Rover {
             self.wheels[i] = w;
         }
 
-        power_w += losses + self.drive.blow(spec.blower && live && self.battery_wh > 0.0, dt);
+        power_w += losses;
+        small_w += self.drive.blow(spec.blower && live && self.battery_wh > 0.0, self.rail, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, shed, dt);
-        power_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
+        small_w += self.glass.step(&self.wheels, live && self.battery_wh > 0.0, dt, air.rain, speed.max(0.0));
         // Sense retarding torque at grounded hubs, including lift-off braking.
         // Two thresholds (m/s² equivalent) keep chatter out of the lamps.
         let retardation = -hub_torque * speed.signum() / (spec.wheel_radius * spec.mass);
@@ -1225,14 +1275,20 @@ impl Rover {
         }
         let (head, reverse) = self.lamps(sun);
         if head {
-            power_w += 12.0;
+            small_w += 12.0;
         }
         if self.brake_lights() {
-            power_w += 4.0;
+            small_w += 4.0;
         }
         if reverse {
-            power_w += 4.0;
+            small_w += 4.0;
         }
+        power_w += small_w;
+        // The voltage follows the load about as quickly as a lamp dims.
+        let ease = (dt / 0.1).min(1.0);
+        self.volts += (power::under(self.charge(), spec.pack, power_w + self.also_w) - self.volts) * ease;
+        self.rail += (power::rail(self.volts, small_w) - self.rail) * ease;
+        self.also_w = 0.0;
         let draw = power_w * dt / 3600.0 + self.energy_error_wh;
         let next = (self.battery_wh - draw).clamp(0.0, spec.battery_wh);
         self.energy_error_wh = if next > 0.0 && next < spec.battery_wh {

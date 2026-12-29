@@ -12,6 +12,7 @@
 //! warming after a spell in Boost, the lamps staying dark on a flat pack.
 
 use tango_core::game::Game;
+use tango_core::power;
 use crate::switchbox::Control;
 
 /// How long the box stays up on the Quiet dashboard after a switch is thrown.
@@ -81,6 +82,15 @@ pub struct Reading {
     /// How hard the pack is being drawn on, as a share of the dial. By its
     /// root, so lamps and wipers still show beside the motors.
     pub draw: f32,
+    /// Where on that dial the motors start to go weak. It comes down as the
+    /// pack empties.
+    pub budget: f32,
+    pub volts: f32,
+}
+
+/// How far round the draw dial this much is, W.
+fn on_dial(watts: f32) -> f32 {
+    (watts.max(0.0) / FULL_DRAW).sqrt().min(1.0)
 }
 
 impl Reading {
@@ -100,7 +110,9 @@ impl Reading {
             lit: rover.lamps(game.light()).0,
             kmh: rover.vel.length() * 3.6,
             charge: rover.charge(),
-            draw: (rover.power_w.max(0.0) / FULL_DRAW).sqrt().min(1.0),
+            draw: on_dial(rover.power_w),
+            budget: on_dial(rover.budget()),
+            volts: rover.volts,
         }
     }
 }
@@ -120,6 +132,9 @@ pub struct Switches {
     pump_glow: f32,
     limit_glow: f32,
     lamp_glow: f32,
+    /// How long the voltage has been too low, or has been back up, s.
+    sag: f32,
+    sagging: bool,
     /// The plate jumps a hair when something on it is thrown.
     kick: f32,
     awake: f32,
@@ -171,6 +186,12 @@ impl Switches {
         glow(&mut self.pump_glow, now.pumping);
         glow(&mut self.limit_glow, now.limited);
         glow(&mut self.lamp_glow, now.lit);
+        // A dip as the motors take up is nothing to mention.
+        let turning = if self.sagging { now.volts > power::WEAK + 0.4 || now.charge <= 0.0 } else { now.charge > 0.0 && now.volts < power::WEAK - 0.2 };
+        self.sag = if turning { self.sag + dt } else { 0.0 };
+        if self.sag > if self.sagging { 0.25 } else { 0.5 } {
+            (self.sagging, self.sag) = (!self.sagging, 0.0);
+        }
         self.kick = (self.kick - dt * 9.0).max(0.0);
         self.awake = (self.awake - dt).max(0.0);
     }
@@ -196,6 +217,16 @@ impl Switches {
 
     pub(super) fn kick(&self) -> f32 {
         self.kick
+    }
+
+    /// The batteries are being asked for more than they have (`power.rs`).
+    pub(super) fn sagging(&self) -> bool {
+        self.sagging
+    }
+
+    /// How long the console has been going, s.
+    pub(super) fn time(&self) -> f32 {
+        self.time
     }
 
     /// The flasher every blinking lamp is wired to.

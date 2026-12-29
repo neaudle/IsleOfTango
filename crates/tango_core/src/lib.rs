@@ -29,6 +29,7 @@ mod net;
 pub mod noise;
 pub mod otters;
 pub mod people;
+pub mod power;
 pub mod roster;
 pub mod rover;
 pub mod runs;

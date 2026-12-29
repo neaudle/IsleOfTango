@@ -158,6 +158,9 @@ impl Game {
         save.sections.load(self, &now);
         self.tow.restore_ring(&self.items);
         self.owe();
+        // The saved charge already counts what is in a fitted pack, so it
+        // must not be added again as if the pack had just gone on.
+        self.rover.fit_kit(&self.kit);
         self.keep_kit();
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since

@@ -214,6 +214,12 @@ fn weather(ui: &mut egui::Ui, play: &Play) {
     if let Some(word) = play.game.sky.word() {
         ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(play.game.sky.visibility()))).font(mono(13.0)).color(DIM));
     }
+    if play.switches.sagging() {
+        let rover = &play.game.rover;
+        let lit = rover.rail < 0.97 && rover.lamps(play.game.light()).0;
+        let cure = if lit { "ease off, or put the lamps out" } else { "ease off" };
+        ui.label(RichText::new(format!("LOW VOLTS {:.1}  {cure}", rover.volts)).font(mono(13.0)).color(AMBER));
+    }
     if play.game.rover.drive.limited() {
         ui.label(RichText::new(format!("BOOST OFF  cooling to {:.0}°C", tango_core::rover::Drive::RESET)).font(mono(13.0)).color(AMBER));
     }

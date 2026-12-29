@@ -270,7 +270,8 @@ impl Winch {
                     Hook::Set { hold, fast: false, .. } => ((0.8 - pulled / hold) / 0.4).max(0.0),
                     _ => 1.0,
                 };
-                let speed = REEL * (1.0 - load).min(feed);
+                // On sagging batteries it weakens like the wheels.
+                let speed = REEL * (1.0 - load).min(feed) * crate::power::vigour(rover.volts);
                 self.out = (self.out - speed * dt).max(0.0);
                 self.turning = -speed;
                 self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;

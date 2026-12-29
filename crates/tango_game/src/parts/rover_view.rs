@@ -520,6 +520,7 @@ pub struct RearLenses {
 
 pub fn lights(
     play: Res<crate::Play>,
+    time: Res<Time>,
     lenses: Res<Lenses>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut beams: Query<(&Beam, &mut SpotLight, &mut Visibility)>,
@@ -527,15 +528,17 @@ pub fn lights(
     let game = &play.game;
     let sun = game.light();
     let (head, reverse) = game.rover.lamps(sun);
+    let fed = game.rover.lamplight(time.elapsed_secs());
     for (beam, mut light, mut visibility) in &mut beams {
         let on = if beam.rear { reverse } else { head };
         visibility.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
-        let intensity = if !on { 0.0 } else if beam.rear { 55_000.0 } else { 1_650_000.0 };
+        let intensity = if !on { 0.0 } else if beam.rear { 55_000.0 } else { 1_650_000.0 * fed };
         if light.intensity != intensity {
             light.intensity = intensity;
         }
     }
-    set_glow(&mut materials, &lenses.warm, head, LinearRgba::rgb(6.0, 4.8, 2.6));
+    // A starved filament goes red before it goes out.
+    set_glow(&mut materials, &lenses.warm, head, LinearRgba::rgb(6.0 * fed, 4.8 * fed * fed, 2.6 * fed * fed));
     lenses.rear.update(&mut materials, head, reverse, game.rover.brake_lights());
 }
 

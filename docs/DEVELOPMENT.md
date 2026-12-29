@@ -14,7 +14,11 @@ The rover has four wheels, or six with the trailing axle on, so go by
 `wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
 take in the deck behind it, `body_half` is only the tub.
 
-The crane, winch and blower bolt over any hole in the lid, facing any side: a
+Anything electrical shares one supply, [`power.rs`](../crates/tango_core/src/power.rs).
+Add a new load's watts to the rover's draw, and scale what it does by
+`rover.rail` (electronics) or `power::vigour(rover.volts)` (motors).
+
+The crane, winch, blower and second pack bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. `Fitting::clash` says what is in the way. For another part that goes

@@ -24,7 +24,7 @@ Driving:
   B                      switch tyre pressure (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S choose, A / D change it, Enter picks
-                         up a crane, winch or blower: then W A S D slide it over the lid,
+                         up a crane, winch, blower or pack: W A S D slide it over the lid,
                          Z / X turn it, Enter bolts it down, Escape puts it back; or do it
                          by pointing and clicking; V cycles lid, wheels and overview,
                          Alt + mouse looks round, wheel zooms; U when done)

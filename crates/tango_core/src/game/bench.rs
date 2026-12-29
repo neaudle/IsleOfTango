@@ -17,7 +17,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const FETCH: f32 = 7.0;
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 8] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 9] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Pack,Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
@@ -93,7 +93,7 @@ impl Game {
             }
         }
         // These change what there is of the lid to stand a load on.
-        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Axle);
+        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Pack | Fitting::Axle);
         if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }

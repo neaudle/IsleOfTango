@@ -8,6 +8,7 @@
 use super::{Event, Game};
 use crate::game::events::KitEvent;
 use crate::kit::{CRANE_HOME, Fitting, Layout, MOVABLE, Mount, SEAT, Spot, Turn};
+use crate::power::{OWN_WH, PACK_WH};
 use crate::rover::STEP;
 use glam::{Mat3, Quat, Vec3};
 
@@ -189,7 +190,16 @@ impl Game {
             self.seat(i);
         }
         // Seating can shorten the rack and move another fitting too.
+        let had = self.rover.spec.pack;
         self.rover.fit_kit(&self.kit);
+        // The second pack brings what is in it, and leaves with its share.
+        let has = self.rover.spec.pack;
+        if has && !had {
+            self.rover.battery_wh += std::mem::take(&mut self.kit.pack_wh);
+        } else if had && !has {
+            self.kit.pack_wh = self.rover.battery_wh * PACK_WH / (OWN_WH + PACK_WH);
+            self.rover.battery_wh -= self.kit.pack_wh;
+        }
         for it in &mut self.items {
             let Some(fitting) = Fitting::of(it.kind) else { continue };
             if !self.kit.wears(it.tag) { continue; }

@@ -18,6 +18,9 @@ pub enum Bolted {
         fitted: Vec<String>,
         #[serde(default)]
         layout: Laid,
+        /// What is in the second pack while it is off the rover, Wh.
+        #[serde(default = "found")]
+        pack_wh: f32,
     },
     /// From before the crane came off or anything could be moved.
     Tags(Vec<String>),
@@ -31,6 +34,10 @@ pub enum Laid {
     Ends(Ends),
 }
 
+fn found() -> f32 {
+    crate::power::FOUND_WH
+}
+
 impl Default for Laid {
     fn default() -> Self {
         Laid::Holes(Layout::default())
@@ -42,14 +49,15 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout) })
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
     let mut kit = new(world, clock);
     if let Some(saved) = saved {
         let fitted = match saved {
-            Bolted::Laid { fitted, layout } => {
+            Bolted::Laid { fitted, layout, pack_wh } => {
+                kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);
                 kit.layout = match layout {
                     Laid::Holes(layout) => layout,
                     Laid::Ends(ends) => ends.holes(&fitted),

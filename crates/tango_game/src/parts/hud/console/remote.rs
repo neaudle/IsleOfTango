@@ -64,14 +64,15 @@ pub(super) fn draw(b: &Board, play: &Play, view: Vec3) {
     b.line((106., 68.), (288., 68.), 1., dim);
     let charge = rover.charge();
     let temp = rover.drive.temperature();
-    let battery = if charge < 0.2 { AMBER } else { phosphor };
+    let battery = if charge < 0.2 || play.switches.sagging() { AMBER } else { phosphor };
     let heat = if limited || temp >= 65. { AMBER } else { phosphor };
     icon::battery(b, (116., 82.), 8., battery);
-    icon::heat(b, (214., 82.), 8., heat);
-    for (x, level, ink) in [(130., charge, battery), (226., temp / Drive::TRIP, heat)] {
-        for i in 0..10 {
+    b.word((205., 82.), Align2::RIGHT_CENTER, &format!("{:.1}V", rover.volts), 14., battery);
+    icon::heat(b, (220., 82.), 8., heat);
+    for (x, cells, level, ink) in [(130., 5, charge, battery), (233., 9, temp / Drive::TRIP, heat)] {
+        for i in 0..cells {
             let left = x + i as f32 * 6.;
-            let on = i < (10. * level).round() as i32;
+            let on = i < (cells as f32 * level).ceil() as i32;
             b.p.rect_filled(b.rect(left, 77., left + 4.5, 87.), 0., if on { ink } else { dim.gamma_multiply(0.45) });
         }
     }

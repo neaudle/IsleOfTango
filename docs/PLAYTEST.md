@@ -23,6 +23,7 @@ cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
+cargo run -p tango_core --example power
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
@@ -34,6 +35,8 @@ moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
+`power` tables the rover's draw, voltage and speed by charge, with and without
+the second pack.
 
 ## Captures
 
@@ -155,12 +158,12 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
   the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
+  for six wheels, `kit pack` for the second battery and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing` or `width` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
-  `winch`, `blower`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
-  The crane, winch and blower instead take `nose`, `tail` or
+  `winch`, `blower`, `pack`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  The crane, winch, blower and pack instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
@@ -169,6 +172,9 @@ testing whether a player can actually reach or perform it.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
+  To see the voltage sag, try `battery 12`, Boost and `clock 23`, then drive:
+  compare `volts`, `rail` (the share the lamps and camera get) and `budget_w`
+  (the draw at which the motors weaken).
 - `clock HOUR [MINUTE]` jumps forward and settles residents at that time.
   `wait SECONDS` advances time while parked (1–10). `weather SKY` accepts
   `fair`, `overcast`, `drizzle`, `rain`, `wet`, `fog` or `auto`.
