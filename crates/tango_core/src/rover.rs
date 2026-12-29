@@ -19,6 +19,7 @@
 
 use crate::frame::{self, Frame};
 use crate::game::DUSK;
+use crate::gearing::{Controller, Gearbox, Gears};
 use crate::loom::{Bus, Loom, Wire};
 use crate::power;
 use crate::touch::{Tread, outside};
@@ -97,6 +98,9 @@ pub struct RoverSpec {
     pub locks: bool,
     pub gauge: bool,
     pub pump: bool,
+    /// What stands between the battery and the wheels (`gearing.rs`).
+    pub gearbox: Gearbox,
+    pub controller: Controller,
     /// The meter box is on the flank.
     meters: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
@@ -193,6 +197,8 @@ impl RoverSpec {
             locks: false,
             gauge: false,
             pump: false,
+            gearbox: Gearbox::Fixed,
+            controller: Controller::Own,
             meters: false,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             loom: Loom::default(),
@@ -280,7 +286,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -297,6 +303,8 @@ impl RoverSpec {
         self.locks = kit.has(Fitting::Locks);
         self.couple(kit.has(Fitting::Drive), kit.has(Fitting::Rear));
         self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
+        self.gearbox = Gearbox::of(kit.tag(Fitting::Gearbox));
+        self.controller = Controller::of(kit.tag(Fitting::Controller));
         self.meters = kit.has(Fitting::Meters);
         self.own_pack = kit.has(Fitting::Battery);
         self.battery_wh = self.packs().iter().sum();
@@ -345,6 +353,10 @@ impl RoverSpec {
             (ItemKind::TyrePump, stock.pump, self.pump),
             (ItemKind::AirGauge, stock.gauge, self.gauge),
             (ItemKind::DiffLocks, stock.locks, self.locks),
+            (ItemKind::ManualBox, false, self.gearbox == Gearbox::Manual),
+            (ItemKind::AutoBox, false, self.gearbox == Gearbox::Auto),
+            (ItemKind::FieldControl, false, self.controller == Controller::Field),
+            (ItemKind::RaceControl, false, self.controller == Controller::Race),
         ] {
             let fitting = Fitting::of(kind).unwrap();
             let kg = kind.build().1;
@@ -682,8 +694,9 @@ impl Drive {
     pub const RESET: f32 = 70.0;
     pub const TRIP: f32 = 80.0;
 
-    fn exchange_heat(&mut self, losses: f32, shed: f32, dt: f32) {
-        self.rise += dt * (losses / 28.0 - self.rise * shed);
+    /// `bulk` is what it takes to warm the controller, J per degree.
+    fn exchange_heat(&mut self, losses: f32, bulk: f32, shed: f32, dt: f32) {
+        self.rise += dt * (losses / bulk - self.rise * shed);
         self.tripped = self.limited();
     }
 
@@ -717,14 +730,14 @@ impl Drive {
         self.mode == DriveMode::Boost && !self.limited()
     }
 
-    fn torque(self, throttle: f32, relative_speed: f32) -> f32 {
+    fn torque(self, throttle: f32, relative_speed: f32, boost: f32) -> f32 {
         // Crawl regulates wheel speed in either direction. Keep braking
         // available during thermal cutback and when switching at speed.
         let demand = match self.mode {
             DriveMode::Normal | DriveMode::Boost => throttle - relative_speed,
             DriveMode::Crawl => (throttle - 13.0 * relative_speed).clamp(-0.65, 0.65),
         };
-        let peak = if self.mode == DriveMode::Boost { 1.55 } else { 1.0 };
+        let peak = if self.mode == DriveMode::Boost { boost } else { 1.0 };
         if demand * relative_speed < 0.0 {
             return (peak * demand).clamp(-1.0, 1.0);
         }
@@ -737,6 +750,8 @@ impl Drive {
 #[derive(Clone, Debug)]
 pub struct Rover {
     pub drive: Drive,
+    /// Where the gearbox stands, if there is one.
+    pub gears: Gears,
     braking: bool,
     pub tyres: Tyres,
     pub glass: crate::glass::Glass,
@@ -822,6 +837,8 @@ pub struct RoverSave {
     #[serde(default)]
     pub drive: Drive,
     #[serde(default)]
+    gears: Gears,
+    #[serde(default)]
     pub tyres: Tyres,
     #[serde(default)]
     pub glass: crate::glass::Glass,
@@ -892,6 +909,7 @@ impl Rover {
         let pos = Vec3::new(at.x, world.height(at.x, at.y), at.y) + n * (spec.ride_height() + 0.02);
         Rover {
             drive: Drive::default(),
+            gears: Gears::default(),
             tyres: Tyres::default(),
             glass: Default::default(),
             head_override: None,
@@ -1018,6 +1036,7 @@ impl Rover {
             vel: self.vel.to_array(),
             ang: self.ang.to_array(),
             drive: self.drive,
+            gears: self.gears,
             tyres: self.tyres,
             glass: self.glass.clone(),
             head_override: self.head_override,
@@ -1054,6 +1073,7 @@ impl Rover {
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
         self.drive = s.drive;
+        self.gears = s.gears;
         self.tyres = s.tyres;
         self.glass = s.glass.clone();
         self.head_override = s.head_override;
@@ -1209,7 +1229,10 @@ impl Rover {
 
         // The driver's hands: quick, but not instant.
         let want = input.throttle.clamp(-1.0, 1.0);
-        self.throttle += (want - self.throttle).clamp(-7.0 * dt, 7.0 * dt);
+        let manner = spec.controller.manner();
+        // Letting go is always quick.
+        let follows = if want.abs() < self.throttle.abs() || want * self.throttle < 0.0 { manner.follows.max(7.0) } else { manner.follows };
+        self.throttle += (want - self.throttle).clamp(-follows * dt, follows * dt);
         // Less lock at speed, so a keyboard tap is not a spin.
         let lock = spec.max_steer / (1.0 + (speed / 3.5).powi(2));
         let want = input.steer.clamp(-1.0, 1.0) * lock;
@@ -1231,7 +1254,7 @@ impl Rover {
             (1.0 - 0.4 * wetness) * power::vigour(self.volts)
         };
         // Crawl holds a wheel speed well inside what any voltage can do.
-        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) };
+        let free_speed = spec.free_speed * if self.drive.mode == DriveMode::Crawl { 1.0 } else { power::pace(self.volts) * manner.revs };
         // Parked: the motors hold the wheels.
         let slow = speed.abs() < 0.35;
         let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
@@ -1285,6 +1308,10 @@ impl Rover {
             sum / n.max(1.0)
         };
         let shafts = [turning(0, 4), turning(4, spec.wheels.len())];
+        let crawling = self.drive.mode == DriveMode::Crawl;
+        let ratio = self.gears.step(spec.gearbox, shafts[0] / free_speed, speed / (spec.wheel_radius * free_speed), self.throttle, crawling, dt);
+        // What reaches the wheels of the motor's own torque.
+        let through = if self.gears.changing() { 0.0 } else { ratio * spec.gearbox.keeps() };
         for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
             w.steer = w.bent + if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
@@ -1331,16 +1358,22 @@ impl Rover {
             }
             let mut braked = false;
             let mut drive = power * if self.throttle.abs() > 0.02 {
-                let shaft = shafts[usize::from(i >= 4)] / free_speed;
-                let turn = self.drive.torque(self.throttle, shaft);
+                // Crawl holds the trailing axle's own motor to the same pace.
+                let (geared, through) = if i < 4 { (ratio, through) } else { (if crawling { ratio } else { 1.0 }, 1.0) };
+                let shaft = shafts[usize::from(i >= 4)] / free_speed * geared;
+                let turn = self.drive.torque(self.throttle, shaft, manner.boost);
                 if turn * shaft >= 0.0 {
-                    spec.pull(i) * turn
+                    spec.pull(i) * turn * through
+                } else if spec.gearbox != Gearbox::Fixed && !crawling && self.throttle * shaft > 0.0 {
+                    // Turned faster than it can go in this gear, the motor
+                    // holds back. The trailing axle's freewheels.
+                    if i < 4 { spec.pull(i) * turn * through } else { 0.0 }
                 } else {
                     // Against the way it is going: the brakes, on every wheel.
                     // A stronger motor comes with brakes to match.
                     braked = true;
-                    let rel = w.spin / free_speed;
-                    let hold = self.drive.torque(self.throttle, rel);
+                    let rel = w.spin / free_speed * if crawling { ratio } else { 1.0 };
+                    let hold = self.drive.torque(self.throttle, rel, manner.boost);
                     if hold * rel < 0.0 { spec.motor() * hold } else { 0.0 }
                 }
             } else {
@@ -1436,17 +1469,18 @@ impl Rover {
             // Brakes make theirs out at the wheels.
             if ws.driven && !braked && (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
                 let share = if i < 4 && !spec.all_driven() { 0.5 } else { 1.0 };
-                losses += 42.0 * share * (drive / spec.stall_torque).powi(2);
+                let current = drive / spec.stall_torque / if i < 4 { ratio * spec.gearbox.keeps() } else { 1.0 };
+                losses += 42.0 * share * current.powi(2) * manner.losses;
             }
             let shaft_w = if ws.driven { drive * w.spin } else { 0.0 };
             if shaft_w > 0.0 {
-                let motor_w = shaft_w / 0.8;
+                let motor_w = shaft_w / 0.8 / if i < 4 { spec.gearbox.keeps() } else { 1.0 };
                 // More hub speed needs more voltage. Ramp the converter
                 // up to half free speed, losing up to 18 W per 100 W
                 // delivered. Near stall, current losses dominate instead.
-                let duty = (w.spin.abs() / (0.5 * spec.free_speed)).min(1.0);
+                let duty = (w.spin.abs() * if i < 4 { ratio } else { 1.0 } / (0.5 * spec.free_speed)).min(1.0);
                 if self.drive.boosting() {
-                    losses += motor_w * 0.18 * duty;
+                    losses += motor_w * 0.18 * duty * manner.losses;
                 }
                 power_w += motor_w;
             } else {
@@ -1494,7 +1528,7 @@ impl Rover {
         draws[Wire::Blower as usize] = self.drive.blow(spec.blower && blown_by > 0.0, self.blower_switch, blown_by, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE - spec.frame.out().y);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
-        self.drive.exchange_heat(losses, shed, dt);
+        self.drive.exchange_heat(losses, manner.bulk, shed, dt);
         // The wiper is part of the camera.
         let wiper = fed(self, Wire::Camera) > 0.0;
         draws[Wire::Camera as usize] += self.glass.step(&self.wheels, wiper, dt, air.rain, speed.max(0.0));

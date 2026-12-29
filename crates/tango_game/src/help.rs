@@ -17,6 +17,8 @@ Driving:
   A / D or Left / Right  steer
   Space                  handbrake
   Y                      crawl / drive / boost, one up at a time
+  Z / X                  with a manual gearbox on and the crane not in hand: gear down / up.
+                         It changes by itself while you work the crane
   H                      switch headlights until dawn or dusk
   B                      tyre pump if fitted (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
@@ -83,6 +85,8 @@ Controller (alone, or along with the keys and mouse):
   RT / LT, left stick    go / brake and reverse, steer
   Right stick            look, or aim the arm; click it for the claw view
   RB                     hold speed, then LB slower / RB faster
+                         With a manual gearbox: LB gear down, RB gear up, and the speed
+                         is held from the D-pad
   A / B / X / Y          claw / handbrake / inspect (hold + right stick to point) / arm mode
   D-pad                  left and right choose a switch, up and down throw it
   View / Menu            map / pause; Controls there lists every button

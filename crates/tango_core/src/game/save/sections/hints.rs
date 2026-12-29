@@ -12,6 +12,7 @@ pub struct State {
     /// Keyboard/mouse and controller have different speed controls, in that order.
     pub held_speed: [bool; 2],
     pub adjusted_speed: [bool; 2],
+    pub shifted: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;

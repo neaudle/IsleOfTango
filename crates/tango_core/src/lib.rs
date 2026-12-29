@@ -15,6 +15,7 @@ pub mod ferry;
 pub mod flock;
 pub mod frame;
 pub mod game;
+pub mod gearing;
 pub mod gesture;
 pub mod glass;
 pub mod gossip;

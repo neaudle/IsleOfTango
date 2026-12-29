@@ -58,16 +58,21 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     // The shoulders belong to the arm even if cruise is already engaged.
     let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some());
     let device = usize::from(pad.active);
+    // On a controller the gear lever has the shoulders, and the row has the speed.
+    let lever = play.shifts();
+    if lever && !game.hints.shifted[device] {
+        lines.push((pad.say("<Z>/<X> gear down / up", "{LB}/{RB} gear down / up"), GLOW));
+    }
     if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
-        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", "{LB}/{RB} speed   {LT} off"), GLOW));
+        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", if lever { "D-PAD: SPEED   {LT} off" } else { "{LB}/{RB} speed   {LT} off" }), GLOW));
     } else if !busy && play.cruise.is_none() && !game.hints.held_speed[device] && crate::input::Cruise::available(rover)
         && play.held.throttle >= 0.0 && !play.held.handbrake
     {
-        lines.push((pad.say("[SHIFT] hold speed", "[{RB}] hold speed"), DIM));
+        lines.push((pad.say("[SHIFT] hold speed", if lever { "D-PAD: SPEED holds it" } else { "[{RB}] hold speed" }), DIM));
     }
 
     // Stacked up from the readings, with the way to the pin nearest them.
-    let (space, s) = (super::osd::space(ctx), super::osd::scale(ctx));
+    let (space, s) = (super::osd::space(ctx, play), super::osd::scale(ctx));
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("instrument")));
     let mut foot = space.top() - 6.0 * s;
     if let Some(pin) = play.pin {

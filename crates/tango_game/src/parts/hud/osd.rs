@@ -11,6 +11,7 @@ mod traction;
 
 use super::*;
 use tango_core::face::Sign;
+use tango_core::gearing::Gearbox;
 use tango_core::rover::{DriveMode, Rover};
 
 /// How far the readings reach from the corner, before scaling.
@@ -23,8 +24,10 @@ pub(super) fn scale(ctx:&egui::Context) -> f32 {
 }
 
 /// The space the readings keep to themselves, for whatever stands beside them.
-pub(super) fn space(ctx: &egui::Context) -> Rect {
-    let size = SIZE * scale(ctx);
+pub(super) fn space(ctx: &egui::Context, play: &Play) -> Rect {
+    // A gearbox has a dial of its own.
+    let gears = if play.game.rover.spec.gearbox == Gearbox::Fixed { 0.0 } else { 40.0 };
+    let size = (SIZE + V2::X * gears) * scale(ctx);
     Rect::from_min_size(ctx.content_rect().left_bottom() + V2::new(18.0, -14.0 - size.y), size)
 }
 
@@ -50,7 +53,7 @@ pub(super) fn letter(p: &egui::Painter, pos: Pos2, size: f32, s: f32, text: &str
 
 pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     let rover = &play.game.rover;
-    let (at, s) = (space(ctx).min, scale(ctx));
+    let (at, s) = (space(ctx, play).min, scale(ctx));
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("osd")));
     let slipping = traction::draw(&p, at, s, rover);
     let at = at + V2::X * 60.0 * s;
@@ -82,6 +85,21 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         DriveMode::Normal => "DRIVE",
         DriveMode::Boost => "BOOST",
     };
+    // Which gear, how fast the motor is turning in it, and whether it changes by itself.
+    if rover.spec.gearbox != Gearbox::Fixed {
+        let gears = &rover.gears;
+        let x = word(216.0, 40.0, 32.0, &if gears.changing() { "-".to_owned() } else { format!("{}", gears.gear + 1) }, false) + 7.0;
+        let by_itself = gears.minds_itself(rover.spec.gearbox);
+        word(x, 23.0, 11.0, if by_itself { "AUTO" } else { "GEAR" }, false);
+        for k in 0..8 {
+            let bar = Rect::from_min_size(at + V2::new(x + k as f32 * 6.5, 29.0) * s, V2::new(4.5, 9.0) * s);
+            let lit = gears.revs * 8.0 > k as f32 + 0.5;
+            // Past the last but one there is little pull left in this gear.
+            let ink = if k >= 6 { AMBER } else { GLOW };
+            p.rect_filled(bar.expand(1.2 * s), 0.0, Color32::BLACK);
+            p.rect_filled(bar, 0.0, if lit { ink } else { ink.gamma_multiply(0.18) });
+        }
+    }
     let mut drive = vec![(mode.to_owned(), limited)];
     if rover.locked() {
         drive.push(("LOCK".to_owned(), false));

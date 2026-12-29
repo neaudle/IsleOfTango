@@ -59,6 +59,18 @@ impl Game {
         }
     }
 
+    /// The same for one particular thing. False if there is no such thing.
+    pub fn fit_tagged(&mut self, tag: &str) -> bool {
+        let Some(i) = crate::island::tagged(&self.items, tag) else { return false };
+        if !self.kit.wears(tag) {
+            let start = self.events.len();
+            self.seat(i);
+            self.keep_kit();
+            self.note_since(start);
+        }
+        true
+    }
+
     pub(super) fn seat(&mut self, i: usize) {
         let Some(fitting) = Fitting::of(self.items[i].kind) else { return };
         if fitting == Fitting::Crane {
@@ -133,7 +145,7 @@ impl Game {
             let faces = self.kit.layout.mount(fitting).unwrap_or_default().turn;
             it.carried = true;
             it.pos = self.rover.pos + self.rover.rot * mount;
-            it.rot = self.rover.rot * faces.rot();
+            it.rot = self.rover.rot * faces.rot() * fitting.lies();
             it.vel = Vec3::ZERO;
             it.ang = Vec3::ZERO;
         }

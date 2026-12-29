@@ -23,6 +23,8 @@ pub enum Switch {
     Right,
     #[default]
     Drive,
+    /// Holding a speed, while the shoulders are busy with a gear lever.
+    Speed,
     Tyres,
     Lamps,
     Sign,
@@ -42,8 +44,8 @@ pub enum Switch {
 }
 
 /// In the order they stand along the row. It goes round at the ends.
-const ROW: [Switch; 20] = [
-    Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps,
+const ROW: [Switch; 21] = [
+    Switch::Right, Switch::Drive, Switch::Speed, Switch::Tyres, Switch::Lamps,
     Switch::Panel(0), Switch::Panel(1), Switch::Panel(2), Switch::Panel(3), Switch::Sign, Switch::Winch,
     Switch::Hitch, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
     Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
@@ -63,6 +65,7 @@ impl Switch {
             Switch::Panel(_) => "PANEL",
             Switch::Right => "GET UP",
             Switch::Drive => "DRIVE",
+            Switch::Speed => "SPEED",
             Switch::Tyres => "TYRES",
             Switch::Lamps => "LAMPS",
             Switch::Sign => "SIGN",
@@ -89,6 +92,8 @@ impl Switch {
                 DriveMode::Normal => ("boost", "crawl"),
                 DriveMode::Boost => ("", "normal"),
             },
+            Switch::Speed if play.cruise.is_some() => ("faster", "slower"),
+            Switch::Speed => ("hold", ""),
             Switch::Tyres => ("road", "soft"),
             Switch::Lamps | Switch::Panel(_) => ("on", "off"),
             Switch::Sign => ("next", "back"),
@@ -113,6 +118,7 @@ impl Switch {
             Switch::Sign => game.kit.has(tango_core::kit::Fitting::Screen),
             Switch::Winch => game.kit.has(tango_core::kit::Fitting::Winch),
             Switch::Hitch => game.towing().is_some() || tango_core::wagon::Hitch::in_reach(&game.rover, &game.items).is_some(),
+            Switch::Speed => play.shifts(),
             Switch::Tyres => game.rover.spec.pump,
             Switch::Spanners => game.at_post(),
             Switch::Time => game.parked(),
@@ -133,6 +139,8 @@ impl Switch {
         let key = |on: bool, code: KeyCode| if on { Act::Key(code) } else { Act::None };
         match self {
             Switch::Right => key(up, KeyCode::KeyT),
+            Switch::Speed if play.cruise.is_some() => Act::Key(if up { KeyCode::Equal } else { KeyCode::Minus }),
+            Switch::Speed => key(up, KeyCode::ShiftLeft),
             Switch::Drive | Switch::Tyres | Switch::Lamps => {
                 use crate::switchbox::Control;
                 let control = match self {

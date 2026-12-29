@@ -64,12 +64,20 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(part);
                 Ok((format!("The {} is on.", part.name()), 0.3))
             }
+            // One of the gearboxes or motor controllers, in place of whichever is on.
+            what @ ("manual" | "auto" | "field" | "race") => {
+                play.game.own_all();
+                match play.game.fit_tagged(&format!("kit-{what}")) {
+                    true => Ok((format!("The kit-{what} is on."), 0.3)),
+                    false => Err("it is not on this island".into()),
+                }
+            }
             // The locks from Ramsfold.
             "locks" => {
                 play.game.fit(tango_core::kit::Fitting::Locks);
                 Ok(("The diff locks are on.".into(), 0.3))
             }
-            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors, kit meters, kit rear or kit locks".into()),
+            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors, kit meters, kit rear, kit manual, kit auto, kit field, kit race or kit locks".into()),
         }),
         _ => None,
     }

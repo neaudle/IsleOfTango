@@ -515,6 +515,12 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 if !r.spec.blower {
                     card.now.push("A blower from Halfway Hut helps on long climbs.".into());
                 }
+                // What it is made of may be the whole of the trouble.
+                if r.spec.controller == crate::gearing::Controller::Race {
+                    card.now.push(if r.spec.motors { "The racing controller is far too small for a haul motor. One of them has to go." } else { "The racing controller has no fins to speak of. It wants short bursts." }.into());
+                } else if r.spec.gearbox == crate::gearing::Gearbox::Manual && r.gears.gear > 0 && r.gears.revs < 0.3 {
+                    card.now.push("It is labouring in too high a gear. Shift down.".into());
+                }
             } else if r.drive.temperature() > crate::rover::Drive::HAZE {
                 card.now.push("The air over the vent on the tail is wavering: the drive is working hard.".into());
             }
@@ -772,11 +778,11 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Rear) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }
-                            card.about.push(format!("Off the mainland freighter. {}", fitting.does()));
+                            card.about.push(format!("Off the mainland freighter. {}", crate::kit::Fitting::does_with(kind).unwrap_or_default()));
                             card.about.push("The spanners on a charging post put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
                         } else if fitting == crate::kit::Fitting::Locks {
                             card.about.push(format!("Off the field buggy Ramsfold ran until the sheep could outpace it. Nobody there minds who has them. {}", fitting.does()));

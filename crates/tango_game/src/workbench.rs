@@ -631,7 +631,9 @@ pub fn test_yard(play: &mut Play) {
         Fitting::of(it.kind).is_some() && !game.kit.wears(it.tag)
     }).enumerate() {
         let side = if n % 2 == 0 { -1.0 } else { 1.0 };
-        let offset = Vec2::new(side * 0.9, (n / 2) as f32 * 0.48 - 0.96);
+        // Seven to a row: the ground behind the yard is too steep to lie on.
+        let (row, along) = (n / 2 / 7, n / 2 % 7);
+        let offset = Vec2::new(side * (0.9 + row as f32 * 0.5), along as f32 * 0.48 - 0.96);
         let p = centre + offset;
         *it = Item::on_ground(it.kind, &game.world, p.x, p.y, 0.0).tagged(it.tag);
     }

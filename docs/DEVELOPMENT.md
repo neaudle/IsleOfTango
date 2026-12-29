@@ -35,6 +35,16 @@ limits both. The diff locks tie each pair. Do not assume a rover can climb what
 four driven wheels can: every made road must suit the standard one, with its
 drive at either end.
 
+[`gearing.rs`](../crates/tango_core/src/gearing.rs) is what stands between the battery
+and the wheels: the fixed gear or one of two gearboxes, and the motor's own
+controller or one of two from the depot. `RoverSpec::gearbox` and `controller`
+come from the kit, and `Rover::gears` is where the lever stands. Roads must suit the
+fixed gear and its own controller. A manual box changes by itself while
+`Gears::hands_full` is set, which `tango_game` does from `Play::craning`, and the lever has Z/X or LB/RB
+only while `Play::shifts`. Two kinds of thing can share one `Fitting`, as
+these and the pennants do: ask `Kit::tag` which it is.
+Check with `cargo test -p tango_core gearing::`.
+
 Each electrical part has one wire of its own to a supply, which the driver chooses:
 [`loom.rs`](../crates/tango_core/src/loom.rs) says what may hang on what, and
 [`power.rs`](../crates/tango_core/src/power.rs) what the supplies can give. A new part

@@ -91,8 +91,8 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(format!("To drive it, bolt on: {}.", names.join(", "))).font(mono(13.0)).color(AMBER));
             }
             let chosen = play.bench_part().and_then(|i| Fitting::of(game.items[i].kind));
-            if let Some(f) = chosen {
-                ui.label(RichText::new(f.does()).font(mono(12.0)).color(PAPER));
+            if let Some(does) = play.bench_part().and_then(|i| Fitting::does_with(game.items[i].kind)) {
+                ui.label(RichText::new(does).font(mono(12.0)).color(PAPER));
                 if let Some(price) = play.bench_part().and_then(|i| game.owing(i)) {
                     let short = price.saturating_sub(game.stores.credit);
                     let (words, ink) = if short > 0 { (format!("Costs {price} from the stores book, {short} more than you have. Jobs off the boards pay in."), AMBER) } else { (format!("Costs {price} from the stores book, paid as it goes on."), GLOW) };
@@ -214,6 +214,8 @@ fn title(game: &Game, i: usize) -> String {
     let it = &game.items[i];
     match Fitting::of(it.kind) {
         Some(Fitting::Pennant) => format!("{} pennant", pennant_colour(it.tag)).to_uppercase(),
+        // Two different things go in the same place.
+        Some(Fitting::Gearbox | Fitting::Controller) => it.kind.name().to_owned(),
         Some(f) => f.name().to_uppercase(),
         None => it.kind.name().to_owned(),
     }
@@ -264,7 +266,9 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
                 (Spot::On, Some(Fitting::Motors | Fitting::Pump | Fitting::Gauge)) => cell(0.0, 0.5),
                 (Spot::On, Some(Fitting::Rear)) => cell(0.2, 1.0),
                 (Spot::On, Some(Fitting::Locks)) => cell(2.1, 2.8),
-                (Spot::On, Some(Fitting::Meters)) => cell(1.1, 1.9),
+                (Spot::On, Some(Fitting::Meters | Fitting::Controller)) => cell(1.1, 1.9),
+                (Spot::On, Some(Fitting::Gearbox)) if spec.layout.drive == End::Nose => cell(1.5, 2.2),
+                (Spot::On, Some(Fitting::Gearbox)) => cell(0.8, 1.5),
                 (Spot::On, Some(Fitting::Front)) => cell(2.3, 2.9),
                 (Spot::On, Some(Fitting::Back)) => cell(0.1, 0.7),
                 (Spot::On, Some(Fitting::Battery)) => cell(1.1, 1.9),

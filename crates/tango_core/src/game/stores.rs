@@ -30,6 +30,10 @@ pub fn price(tag: &str) -> Option<u32> {
         "kit-meters" => Some(8),
         "kit-rear" => Some(12),
         "kit-motors" => Some(20),
+        "kit-manual" => Some(10),
+        "kit-auto" => Some(16),
+        "kit-field" => Some(12),
+        "kit-race" => Some(9),
         _ => None,
     }
 }

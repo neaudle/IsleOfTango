@@ -30,6 +30,10 @@ fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
         Fitting::Gauge => "AIR GAUGE   Live tyre pressure".into(),
         Fitting::Locks => "DIFF LOCKS   Go in with crawl".into(),
         Fitting::Meters => "METER BOX   Three more meters for the panel".into(),
+        Fitting::Gearbox if tag == "kit-manual" => "MANUAL BOX   Three gears you change yourself".into(),
+        Fitting::Gearbox => "AUTO BOX   Three gears that change by themselves".into(),
+        Fitting::Controller if tag == "kit-race" => "RACE CONTROL   Quick, and quickly hot".into(),
+        Fitting::Controller => "FIELD CONTROL   Runs the motor cool".into(),
     }
 }
 

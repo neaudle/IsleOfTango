@@ -53,6 +53,7 @@
 
 use crate::cargo::{ItemKind, RAIL_H, RAIL_T};
 use crate::frame::{Cut, Frame};
+use crate::gearing::{Controller, Gearbox};
 use crate::rover::RoverSpec;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -307,6 +308,9 @@ pub enum Fitting {
     Back,
     Drive,
     Battery,
+    /// Between the motor and its shafts, and what feeds the motor (`gearing.rs`).
+    Gearbox,
+    Controller,
 }
 
 /// What a bare frame needs before it is a rover, in the order it goes on,
@@ -360,6 +364,8 @@ impl Fitting {
             ItemKind::BackAxle => Some(Fitting::Back),
             ItemKind::MainDrive => Some(Fitting::Drive),
             ItemKind::MainPack => Some(Fitting::Battery),
+            ItemKind::ManualBox | ItemKind::AutoBox => Some(Fitting::Gearbox),
+            ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
             _ => None,
         }
     }
@@ -385,7 +391,21 @@ impl Fitting {
             Fitting::Back => "back axle",
             Fitting::Drive => "drive",
             Fitting::Battery => "battery",
+            Fitting::Gearbox => "gearbox",
+            Fitting::Controller => "motor controller",
         }
+    }
+
+    /// What the rover can do with this one on, where things that differ go in
+    /// the same place.
+    pub fn does_with(kind: ItemKind) -> Option<&'static str> {
+        Some(match kind {
+            ItemKind::ManualBox => "Three gears you change yourself. LOW climbs hard and cool, HIGH is for the road. Light, and it wastes little. It looks after itself while you work the crane.",
+            ItemKind::AutoBox => "Three gears that change by themselves. Heavier than the manual box, slower to change, and it wastes a tenth of the work.",
+            ItemKind::FieldControl => "Runs the motor far cooler: it will haul all day, even with a haul motor. Slow to answer the pedal, and less boost.",
+            ItemKind::RaceControl => "Answers at once, spins the motor faster and boosts harder. It is hot in no time: a long climb or a haul motor cooks it.",
+            _ => return Fitting::of(kind).map(Fitting::does),
+        })
     }
 
     /// What the rover can do with it on.
@@ -407,6 +427,8 @@ impl Fitting {
             Fitting::Back => "Two sprung wheels that follow. The handbrake holds these.",
             Fitting::Drive => "The motor, and the wheels it turns. FRONT pulls the nose round a bend. BACK pushes: more grip uphill or with a load on, and a tail that can step out.",
             Fitting::Battery => "Runs the motor, the lamps and everything else.",
+            Fitting::Gearbox => "Three gears in place of the fixed one: low to climb, high for the road.",
+            Fitting::Controller => "Feeds the motor in place of the small controller in the drive's own case.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
@@ -432,6 +454,8 @@ impl Fitting {
             Fitting::Back => "Nothing under the tail but blocks.",
             Fitting::Drive => "Nothing turns the wheels.",
             Fitting::Battery => "The battery's niche is empty.",
+            Fitting::Gearbox => "One fixed gear, for everything.",
+            Fitting::Controller => "The small controller in the drive's own case.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading on the panel.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
@@ -446,7 +470,13 @@ impl Fitting {
     /// The middle of one that stays a thing in sight once it is on, in the
     /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Gearbox | Fitting::Controller).then(|| self.room(spec).0)
+    }
+
+    /// How one of those lies on it, before it is turned to face a side. A
+    /// controller stands on edge against the left flank, its back to it.
+    pub fn lies(self) -> Quat {
+        if self == Fitting::Controller { Quat::from_rotation_z(std::f32::consts::FRAC_PI_2) } else { Quat::IDENTITY }
     }
 
     /// The places the spanners can put one that is not `movable`.
@@ -499,6 +529,17 @@ impl Fitting {
             Fitting::Front | Fitting::Back => {
                 let (w, r) = (spec.wheels[if self == Fitting::Front { 0 } else { 2 }].attach, spec.wheel_radius);
                 (Vec3::new(o.x, w.y - spec.strut + spec.travel * 0.4, w.z), Vec3::new(w.x.abs() + spec.tyre_half(), r, r))
+            }
+            // On the shaft, just inboard of the wheels the drive turns.
+            Fitting::Gearbox => {
+                let end = spec.layout.drive;
+                let half = if spec.gearbox == Gearbox::Manual { ItemKind::ManualBox } else { ItemKind::AutoBox }.build().0;
+                (o + Vec3::new(0.0, half.y - h.y - 0.02, spec.pair(end) - end.sign() * 0.12), half)
+            }
+            // On the left flank, clear of the charge socket, out in the wind.
+            Fitting::Controller => {
+                let half = if spec.controller == Controller::Race { ItemKind::RaceControl } else { ItemKind::FieldControl }.build().0;
+                (o + Vec3::new(-h.x - half.y - 0.004, 0.0, 0.066), Vec3::new(half.y, half.x, half.z))
             }
             // In its niche in the right flank.
             Fitting::Battery => (o + Vec3::new(h.x - 0.029, -0.045, 0.015), Vec3::new(0.022, 0.055, 0.075)),
@@ -772,6 +813,8 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-back" => Some(Fitting::Back),
         "kit-drive" => Some(Fitting::Drive),
         "kit-battery" => Some(Fitting::Battery),
+        "kit-manual" | "kit-auto" => Some(Fitting::Gearbox),
+        "kit-field" | "kit-race" => Some(Fitting::Controller),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

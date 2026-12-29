@@ -34,6 +34,16 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
             return spanners(play, &desk);
         }
         switches(play, &desk);
+        play.game.rover.gears.hands_full = play.craning();
+        if play.shifts() {
+            for (key, up) in [(KeyCode::KeyZ, false), (KeyCode::KeyX, true)] {
+                if desk.tapped(key) {
+                    let gearbox = play.game.rover.spec.gearbox;
+                    play.game.rover.gears.shift(gearbox, up);
+                    play.game.hints.shifted[usize::from(play.pad.active)] = true;
+                }
+            }
+        }
     }
     look(play, &desk, working, looking, mounted);
     pedals(play, &desk, working);
@@ -52,6 +62,18 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
     // Parked with nothing to do but wait: let the island get on with it.
     play.rate = if working && desk.keys.pressed(KeyCode::Tab) && play.game.parked() && play.driver.is_none() { 10 } else { 1 };
     call_for_recovery(play, &desk);
+}
+
+impl Play {
+    /// The driver's hands are on the crane, or something else is driving.
+    pub fn craning(&self) -> bool {
+        self.assist.is_some() || self.mouse_arm || self.game.arm.bite.is_some() || self.driver.is_some()
+    }
+
+    /// There is a gear lever, and a hand free for it.
+    pub fn shifts(&self) -> bool {
+        self.game.rover.spec.gearbox == tango_core::gearing::Gearbox::Manual && !self.craning()
+    }
 }
 
 /// Whether the mouse has the view, the pointer or the boom.
@@ -222,7 +244,8 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
         steer: (desk.across() + steer).clamp(-1.0, 1.0),
         handbrake: desk.keys.pressed(KeyCode::Space),
         right: desk.keys.pressed(KeyCode::KeyT),
-        wrist: desk.axis(KeyCode::KeyX, KeyCode::KeyZ),
+        // The same two keys are the gear lever while the claw is not in hand.
+        wrist: if play.shifts() { 0.0 } else { desk.axis(KeyCode::KeyX, KeyCode::KeyZ) },
         // The pointer runs the boom, except against a hold on the island.
         reach: if play.assist.is_some() && play.game.arm.bite.is_none() { 0.0 } else { desk.axis(KeyCode::KeyR, KeyCode::KeyF) },
     };

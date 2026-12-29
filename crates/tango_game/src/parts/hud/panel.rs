@@ -21,7 +21,7 @@ const SWEEP: f32 = 240.0;
 
 /// The space the panel takes up, just right of the readings.
 pub(super) fn space(ctx: &egui::Context, play: &Play) -> Rect {
-    let (beside, s) = (osd::space(ctx), osd::scale(ctx));
+    let (beside, s) = (osd::space(ctx, play), osd::scale(ctx));
     let size = V2::new(CELL.x * play.game.panel.holes.len() as f32, CELL.y) * s;
     Rect::from_min_size(beside.right_bottom() - V2::new(0.0, size.y), size)
 }

@@ -116,6 +116,42 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
 }
 
 #[test]
+fn a_manual_gearbox_has_the_shoulders_until_the_crane_wants_them() {
+    let mut app = driving_desk();
+    let gears = |app: &App| play(app).game.rover.gears;
+    press(&mut app, Btn::Rb);
+    assert_eq!(gears(&app).gear, 0, "there is nothing to change on the fixed gear");
+    assert!(!row(play(&app)).contains(&Switch::Speed));
+    assert!(app.world_mut().resource_mut::<Play>().game.fit_tagged("kit-manual"));
+    let wrist = play(&app).game.arm.wrist;
+    with(&mut app, 60, |raw| raw.rt = 1.0);
+    press(&mut app, Btn::Rb);
+    assert_eq!((gears(&app).gear, play(&app).cruise.is_some()), (1, false));
+    press(&mut app, Btn::Rb);
+    press(&mut app, Btn::Lb);
+    assert_eq!((gears(&app).gear, play(&app).game.arm.wrist), (1, wrist));
+    // A held speed is worked from the row instead.
+    press(&mut app, Btn::Right);
+    assert_eq!(play(&app).pad.switch, Switch::Speed);
+    press(&mut app, Btn::Up);
+    assert!(play(&app).cruise.is_some());
+    press(&mut app, Btn::Lb);
+    assert_eq!(gears(&app).gear, 0);
+    // With the crane in hand the shoulders are its own, and the box minds itself.
+    with(&mut app, 60, |raw| raw.lt = 1.0);
+    press(&mut app, Btn::Y);
+    assert!(play(&app).assist.is_some());
+    let gearbox = play(&app).game.rover.spec.gearbox;
+    assert!(gears(&app).minds_itself(gearbox));
+    with(&mut app, 20, |raw| raw.set(Btn::Rb, true));
+    assert_ne!(play(&app).game.arm.wrist, wrist);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::Y);
+    app.update();
+    assert!(!gears(&app).minds_itself(gearbox) && play(&app).shifts());
+}
+
+#[test]
 fn the_switch_row_throws_what_the_rover_has() {
     let mut app = driving_desk();
     assert!(!row(play(&app)).contains(&Switch::Tyres));

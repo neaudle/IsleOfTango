@@ -256,6 +256,9 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Rb if aiming => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
+        // A gear lever comes before a held speed, which moves to the row.
+        Btn::Lb if play.shifts() => Act::Key(KeyZ),
+        Btn::Rb if play.shifts() => Act::Key(KeyX),
         Btn::Lb if play.cruise.is_some() => Act::Key(Minus),
         Btn::Rb if play.cruise.is_some() => Act::Key(Equal),
         Btn::Rb => Act::Key(ShiftLeft),

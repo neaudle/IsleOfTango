@@ -177,7 +177,8 @@ testing whether a player can actually reach or perform it.
 - Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
   for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors` and `kit meters`
-  for the parts that cost credit, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
+  for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
+  manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
   bought and what is for sale. To see a job paid, bring one with `run`.
 - At a charging post or in the depot workshop (`at 2590.5 2365.7 276` faces its
