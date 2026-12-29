@@ -393,7 +393,7 @@ impl Play {
         if self.bench_held().is_some() {
             return self.bench_marks().pop();
         }
-        let round = |m: &Mark| Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Rack) || Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Motors);
+        let round = |m: &Mark| Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Rack);
         self.bench_marks()
             .into_iter()
             .filter_map(|m| {

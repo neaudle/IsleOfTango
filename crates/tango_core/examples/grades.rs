@@ -1,0 +1,90 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The steepest straight bank each drive gets up, by what it is made of and
+//! whether the rover goes up it nose first or backwards. Then how far each
+//! gets on the flat in its first four seconds flat out.
+//!
+//! cargo run -p tango_core --example grades
+
+use std::sync::Arc;
+use tango_core::cargo::{Item, ItemKind};
+use tango_core::game::Game;
+use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
+use tango_core::kit::Fitting;
+use tango_core::rover::{Controls, DriveMode};
+use tango_core::world::{Surface, World};
+
+type Part = (ItemKind, &'static str, Fitting);
+
+fn built(surface: Surface, rise: f32, parts: &[Part]) -> Game {
+    let world = Arc::new(World::bench(surface, 0.0, rise));
+    let mut game = Game::in_world(world, Vec2::splat(1000.0), 0.0);
+    for &(kind, tag, fitting) in parts {
+        let at = game.rover.pos + Vec3::X * 3.0;
+        game.items.push(Item::at(kind, at, game.rover.rot).tagged(tag));
+        game.fit(fitting);
+    }
+    game.rover.drive.mode = DriveMode::Normal;
+    drive(&mut game, 0.0, 0.5);
+    game
+}
+
+fn drive(game: &mut Game, throttle: f32, seconds: f32) {
+    for _ in 0..(seconds * 60.0) as usize {
+        game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
+    }
+}
+
+fn climbs(surface: Surface, grade: f32, parts: &[Part], back: bool) -> bool {
+    let mut game = built(surface, if back { grade } else { -grade }, parts);
+    let from = game.rover.pos.xz();
+    drive(&mut game, if back { -0.7 } else { 0.7 }, 5.0);
+    let gone = game.rover.pos.xz() - from;
+    if back { gone.y > 1.5 } else { gone.y < -1.5 }
+}
+
+fn dash(surface: Surface, parts: &[Part]) -> f32 {
+    let mut game = built(surface, 0.0, parts);
+    let from = game.rover.pos;
+    drive(&mut game, 1.0, 4.0);
+    game.rover.pos.distance(from)
+}
+
+fn main() {
+    let rear = (ItemKind::RearDrive, "kit-rear", Fitting::Rear);
+    let motor = (ItemKind::HaulMotors, "kit-motors", Fitting::Motors);
+    let axle = (ItemKind::Axle, "kit-axle", Fitting::Axle);
+    let builds: [(&str, &[Part]); 5] = [("front", &[]), ("rear drive", &[rear]), ("haul motor", &[motor]), ("rear + haul", &[rear, motor]), ("axle", &[axle])];
+    let surfaces = [Surface::Asphalt, Surface::Gravel, Surface::Dirt, Surface::Grass, Surface::Mud, Surface::Sand, Surface::Snow];
+    println!("{:<14}{}", "", surfaces.map(|s| format!("{:>14}", s.name())).concat());
+    std::thread::scope(|scope| {
+        let rows: Vec<_> = builds
+            .iter()
+            .map(|&(name, parts)| {
+                let cells = surfaces.map(|surface| {
+                    scope.spawn(move || {
+                        let best = |back| {
+                            let (mut low, mut high) = (0.0, 0.8);
+                            for _ in 0..5 {
+                                let mid = (low + high) * 0.5;
+                                if climbs(surface, mid, parts, back) { low = mid } else { high = mid }
+                            }
+                            low
+                        };
+                        format!("{:>8.2} /{:.2}", best(false), best(true))
+                    })
+                });
+                (name, cells)
+            })
+            .collect();
+        for (name, cells) in rows {
+            println!("{name:<14}{}", cells.map(|c| c.join().unwrap()).concat());
+        }
+    });
+    println!();
+    for (name, parts) in builds {
+        println!("{name:<14}{}", surfaces.map(|s| format!("{:>12.1} m", dash(s, parts))).concat());
+    }
+}

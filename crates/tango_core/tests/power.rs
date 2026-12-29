@@ -25,7 +25,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 
 /// At the foot of a steep grass bank, nose uphill.
 fn hill(charge: f32, mode: DriveMode) -> Game {
-    let mut game = Game::in_world(Arc::new(World::bench(Surface::Grass, 0.0, -0.25)), Vec2::splat(1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Grass, 0.0, -0.25)), Vec2::splat(1000.0), 0.0));
     game.rover.drive.mode = mode;
     game.rover.battery_wh = charge * game.rover.spec.battery_wh;
     game
@@ -156,6 +156,7 @@ fn a_flat_rover_wakes_when_the_pack_goes_on() {
 fn where_the_pack_stands_shifts_the_weight() {
     let mut game = crate::new_game();
     run(&mut game, IDLE, 1.5);
+    let bare = game.rover.spec.balance.z;
     game.fit(Fitting::Pack);
     let i = pack(&game);
     let mut nose = |z| {
@@ -166,5 +167,5 @@ fn where_the_pack_stands_shifts_the_weight() {
     };
     let last = (nose(-3), nose(12));
     assert!(last.0 > last.1 + 0.05, "{last:?}");
-    assert!(game.rover.spec.balance.z > 0.0 && game.rover.spec.end(End::Tail) > 0.0);
+    assert!(game.rover.spec.balance.z > bare + 0.01 && game.rover.spec.end(End::Tail) > 0.0);
 }

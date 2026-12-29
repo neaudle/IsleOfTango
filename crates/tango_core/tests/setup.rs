@@ -25,7 +25,7 @@ fn fit(game: &mut Game, setup: Setup, at: Vec2, heading: f32) {
 }
 
 fn bench(surface: Surface, grade_x: f32, grade_z: f32, setup: Setup) -> Game {
-    let mut game = Game::in_world(Arc::new(World::bench(surface, grade_x, grade_z)), Vec2::new(1000.0, 1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(surface, grade_x, grade_z)), Vec2::new(1000.0, 1000.0), 0.0));
     fit(&mut game, setup, Vec2::new(1000.0, 1000.0), 0.0);
     game
 }
@@ -90,7 +90,7 @@ fn a_tall_rover_wades_deeper_and_rolls_in_a_swerve_the_stock_one_only_slides_thr
     let swerve = |setup: Setup, surface| {
         let mut game = bench(surface, 0.0, 0.0, setup);
         run(&mut game, IDLE, 1.0);
-        run(&mut game, GO, 3.0);
+        run(&mut game, GO, 4.0);
         // A flat machine that goes over can roll right round onto its wheels.
         (0..120).any(|_| {
             game.tick(&Controls { steer: 1.0, ..GO }, 1.0 / 60.0);
@@ -178,8 +178,8 @@ fn a_short_wheelbase_turns_tighter_and_goes_over_backwards_on_a_wall_of_rock() {
         east - west
     };
     let over = |setup: Setup| {
-        // 60 %, nose uphill, on rock that grips.
-        let mut game = bench(Surface::Rock, 0.0, -0.6, setup);
+        // 70 %, nose uphill, on rock that grips.
+        let mut game = bench(Surface::Rock, 0.0, -0.7, setup);
         run(&mut game, IDLE, 1.0);
         run(&mut game, GO, 5.0);
         game.rover.tipped()

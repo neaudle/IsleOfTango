@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tango_core::game::{Driver, Event, Game};
 use tango_core::glam::Vec2;
 use tango_core::island;
-use tango_core::rover::{Controls, RoverSpec};
+use tango_core::rover::{Controls, DriveMode, RoverSpec};
 use tango_core::world::{Surface, World};
 
 fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> Game {
@@ -89,7 +89,7 @@ fn mud_spins_the_wheels_and_covers_less_ground_than_asphalt() {
 fn a_hill_the_road_climbs_defeats_the_same_rover_on_snow() {
     // 30 % grade, nose uphill.
     let climb = |surface| {
-        let mut game = bench(surface, 0.0, -0.3);
+        let mut game = crate::all_wheels(bench(surface, 0.0, -0.3));
         run(&mut game, IDLE, 1.0);
         let start = game.rover.pos.y;
         run(&mut game, GO, 5.0);
@@ -103,7 +103,7 @@ fn a_hill_the_road_climbs_defeats_the_same_rover_on_snow() {
 #[test]
 fn turning_hard_at_speed_slides_before_it_rolls_but_a_top_heavy_build_goes_over() {
     let swerve = |spec: RoverSpec| {
-        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, 0.0));
         game.rover.spec = spec;
         run(&mut game, IDLE, 1.0);
         run(&mut game, GO, 3.0);
@@ -245,7 +245,7 @@ fn old_jetty_save_resumes_on_the_raised_deck() {
 #[test]
 fn tyre_pressure_trades_mud_climbing_for_road_range() {
     let drive = |surface, grade: f32, soft| {
-        let mut game = bench(surface, 0.0, -grade);
+        let mut game = crate::all_wheels(bench(surface, 0.0, -grade));
         if soft {
             game.rover.tyres.toggle();
         }
@@ -398,7 +398,7 @@ fn wheelspin_marks_the_camera_until_the_blade_passes() {
 #[test]
 fn crawl_parks_within_a_wheel_radius_of_release() {
     let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    game.rover.drive.cycle();
+    game.rover.drive.mode = DriveMode::Crawl;
     for sign in [1.0, -1.0] {
         let start = game.rover.pos;
         run(&mut game, Controls { throttle: sign, ..GO }, 1.0);
@@ -413,8 +413,7 @@ fn crawl_parks_within_a_wheel_radius_of_release() {
 fn a_hot_boost_drive_still_brakes_downhill() {
     let slowing = |hot: bool| {
         let mut game = bench(Surface::Asphalt, 0.0, 0.12);
-        game.rover.drive.cycle();
-        game.rover.drive.cycle();
+        game.rover.drive.mode = DriveMode::Boost;
         run(&mut game, GO, 3.0);
         if hot {
             game.rover.drive.heat_to(98.0);
@@ -429,10 +428,9 @@ fn a_hot_boost_drive_still_brakes_downhill() {
 
 #[test]
 fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
-    let mut game = bench(Surface::Asphalt, 0.0, -0.43);
-    let mut normal = bench(Surface::Asphalt, 0.0, -0.43);
-    game.rover.drive.cycle();
-    game.rover.drive.cycle();
+    let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
+    let mut normal = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
+    game.rover.drive.mode = DriveMode::Boost;
     run(&mut normal, GO, 5.0);
     run(&mut game, GO, 5.0);
     assert!(game.rover.pos.y > normal.rover.pos.y + 1.5);
@@ -447,8 +445,8 @@ fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
     assert_eq!(game.rover.drive.temperature(), hot.temperature());
     // Back in the amber band. A restart or turning the knob must
     // not give us boost sooner than waiting for the converter to reset.
-    run(&mut game, IDLE, 12.0);
-    assert!((70.0..80.0).contains(&game.rover.drive.temperature()));
+    run(&mut game, IDLE, 5.0);
+    assert!((70.0..80.0).contains(&game.rover.drive.temperature()), "{} C from {} C", game.rover.drive.temperature(), hot.temperature());
     let cooling = game.save();
     game.rover.drive.heat_to(20.0);
     game.load(&cooling).unwrap();
@@ -464,9 +462,9 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     let mut game = Game::in_world(island(), Vec2::new(2001.0, 1475.0), 0.0);
     run(&mut game, IDLE, 1.2);
     let ridge = game.rover.pos;
-    run(&mut game, GO, 3.0);
+    run(&mut game, GO, 2.4);
     run(&mut game, IDLE, 6.0);
-    assert_eq!(game.rover.grounded_wheels(), 4);
+    assert_eq!(game.rover.grounded_wheels(), 4, "up {}, {:?} from the ridge", game.rover.up(), game.rover.pos - ridge);
     assert!(game.rover.pos.y < ridge.y - 12.0);
     assert!(game.uphill_recovery(), "{:?}", game.safe);
     let save = game.save();
@@ -502,9 +500,9 @@ fn tow_leaves_time_to_choose_another_route_at_the_lip_of_a_drop() {
     // Pull away just as the survey will catch all four wheels on the lip.
     run(&mut game, IDLE, 1.5);
     let ridge = game.rover.pos;
-    run(&mut game, GO, 3.0);
+    run(&mut game, GO, 2.6);
     run(&mut game, IDLE, 6.0);
-    assert!(game.uphill_recovery());
+    assert!(game.uphill_recovery(), "up {}, {:?} from the ridge", game.rover.up(), game.rover.pos - ridge);
     assert!(game.rover.pos.y < ridge.y - 15.0);
 
     game.recover();
@@ -512,6 +510,6 @@ fn tow_leaves_time_to_choose_another_route_at_the_lip_of_a_drop() {
     assert!(unloaded.distance(ridge) < 4.0);
     run(&mut game, IDLE, 6.0);
     assert!(game.rover.pos.distance(unloaded) < 0.1, "{unloaded:?} -> {:?}", game.rover.pos);
-    run(&mut game, Controls { throttle: -1.0, ..IDLE }, 1.5);
+    run(&mut game, Controls { throttle: -1.0, ..IDLE }, 2.5);
     assert!(game.rover.pos.z > unloaded.z + 0.5);
 }

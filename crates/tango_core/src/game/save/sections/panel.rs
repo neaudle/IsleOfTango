@@ -14,6 +14,8 @@ pub struct Wired {
     holes: Vec<Vec<String>>,
     #[serde(default)]
     blower: bool,
+    #[serde(default)]
+    lock: bool,
 }
 
 pub(super) type Saved = Option<Wired>;
@@ -24,14 +26,14 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 
 pub(super) fn save(panel: &State) -> Saved {
     let named = |hole: &Vec<Lead>| hole.iter().map(|l| l.key().to_string()).collect();
-    Some(Wired { holes: panel.holes.iter().map(named).collect(), blower: panel.blower })
+    Some(Wired { holes: panel.holes.iter().map(named).collect(), blower: panel.blower, lock: panel.lock })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
     let mut panel = new(world, clock);
     let Some(saved) = saved else { return panel };
     panel.holes.iter_mut().for_each(Vec::clear);
-    panel.blower = saved.blower;
+    (panel.blower, panel.lock) = (saved.blower, saved.lock);
     panel.fit(saved.holes.len() > crate::panel::HOLES);
     for (k, hole) in saved.holes.iter().enumerate() {
         for lead in hole.iter().filter_map(|key| Lead::of(key)) {

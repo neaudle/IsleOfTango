@@ -16,7 +16,7 @@ Driving:
   W / S or Up / Down     throttle forward / brake and reverse
   A / D or Left / Right  steer
   Space                  handbrake
-  Y                      cycle drive / crawl / boost
+  Y                      crawl / drive / boost, one up at a time
   H                      switch headlights until dawn or dusk
   B                      switch tyre pressure (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and

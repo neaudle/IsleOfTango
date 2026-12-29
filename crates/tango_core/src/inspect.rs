@@ -762,12 +762,15 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters | crate::kit::Fitting::Rear) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }
                             card.about.push(format!("Off the mainland freighter. {}", fitting.does()));
                             card.about.push("The spanners on a charging post put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
+                        } else if fitting == crate::kit::Fitting::Locks {
+                            card.about.push(format!("Off the field buggy Ramsfold ran until the sheep could outpace it. Nobody there minds who has them. {}", fitting.does()));
+                            card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Crane {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts down anywhere on the lid.".into());

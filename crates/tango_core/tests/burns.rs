@@ -41,6 +41,10 @@ fn cross_from(world: &Arc<World>, name: &str, setup: Setup, sky: Sky, back: bool
     let along = if back { -along } else { along };
     let from = at - along * 9.0;
     let mut game = Game::in_world(world.clone(), from, along.x.atan2(-along.y));
+    if setup == TALL {
+        // Whoever jacks it up for deep water drives all four as well.
+        game = crate::all_wheels(game);
+    }
     game.force_sky(Some(sky));
     game.setup = setup;
     game.rover.spec = setup.spec();

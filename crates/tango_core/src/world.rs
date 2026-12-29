@@ -333,8 +333,15 @@ const BURN_RIM: f32 = 0.5;
 const FORD_RIM: f32 = 0.40;
 /// How tall a ford's depth staff stands above the bed, m.
 pub const GAUGE: f32 = 0.8;
-/// The farthest from its middle a burn still shapes the ground.
-const BURN_REACH: f32 = 18.0;
+/// The farthest from its middle a burn still shapes the ground: a road's
+/// long ramps down to a ford.
+const BURN_REACH: f32 = 33.0;
+/// The farthest its own wild banks go.
+const BURN_BANKS: f32 = 18.0;
+
+/// How steeply a road climbs away from its ford: a loaded cooler with two
+/// driven wheels gets up it.
+const FORD_GRADE: f32 = 0.17;
 
 /// Running water: a stony channel cut downhill to the sea. It is ground
 /// like the rest, with water in it that rises after rain and pushes on
@@ -1149,13 +1156,13 @@ impl World {
             let mut at_ford = (0.0, h);
             if let (true, Some(k)) = (kept > 0.0, (0..b.fords.len()).min_by(|&i, &j| b.fords[i].0.distance_squared(here).total_cmp(&b.fords[j].0.distance_squared(here)))) {
                 let out = b.fords[k].0.distance(here);
-                let near = kept * (1.0 - smoothstep(18.0, 30.0, out));
+                let near = kept * (1.0 - smoothstep(BURN_REACH, BURN_REACH + 9.0, out));
                 let level = b.ford_beds[k];
                 // The road comes down to the water and climbs away again
-                // at a grade a loaded cooler can manage.
-                // (It is back on its own line before the burn's reach ends.)
-                let run = ((h - level).abs() * 7.0).clamp(3.0, BURN_REACH - 4.0);
-                at_ford = (near, mix(level, h, smoothstep(3.0, 3.0 + run, out)));
+                // at one steady grade until it is back on its own line.
+                let ramp = (out - 3.0).max(0.0);
+                let ramp = FORD_GRADE * ramp * ramp / (ramp + 1.0);
+                at_ford = (near, h.clamp(level - ramp, level + ramp));
                 hit.bed = mix(hit.bed, level, near);
                 hit.ford = mix(hit.ford, 1.0, near);
             }
@@ -1168,7 +1175,7 @@ impl World {
                 mix(hit.bed, rim, smoothstep(flat, top, hit.d))
             } else {
                 // A road is eased down to its ford; wild banks can be steep.
-                let run = ((h - rim).abs() * mix(1.6, 5.0, hit.ford)).clamp(mix(1.0, 2.5, hit.ford), BURN_REACH - top);
+                let run = ((h - rim).abs() * mix(1.6, 5.0, hit.ford)).clamp(mix(1.0, 2.5, hit.ford), BURN_BANKS - top);
                 mix(rim, h, smoothstep(top, top + run, hit.d))
             };
             // The water keeps its channel through the road: never higher

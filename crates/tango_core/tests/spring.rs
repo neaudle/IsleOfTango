@@ -17,7 +17,7 @@ use tango_core::{island, spring};
 /// A game on a dry day with the rover below the gap, looking up through it.
 fn below_the_gap() -> Game {
     let ground = world().spring.clone().unwrap();
-    let mut game = Game::in_world(world(), ground.plan.gap + ground.down() * 2.6, heading_to(-ground.down()));
+    let mut game = crate::all_wheels(Game::in_world(world(), ground.plan.gap + ground.down() * 2.6, heading_to(-ground.down())));
     game.force_sky(Some(Sky::FAIR));
     game.bot = None;
     game
@@ -159,7 +159,7 @@ fn by_evening_there_is_company_and_everybody_gets_home() {
 #[test]
 fn the_track_goes_all_the_way_up() {
     let start = world().roads.iter().find(|r| r.name == island::SPRING_TRACK).unwrap().pts[0].xz();
-    let mut game = Game::in_world(world(), start, 0.4);
+    let mut game = crate::all_wheels(Game::in_world(world(), start, 0.4));
     game.force_sky(Some(Sky::FAIR));
     game.bot = None;
     let mut driver = Driver::to(&game.world, &game.rover, Vec2::new(2404.0, 2302.0), 3.5);

@@ -25,7 +25,6 @@ fn main() {
     }
     if args.get(5).is_some_and(|a| a.eq_ignore_ascii_case("boost")) {
         game.rover.drive.cycle();
-        game.rover.drive.cycle();
     }
     let target = game.world.places[game.world.place_named(&to).expect("unknown place")].pos;
     let mut driver = Driver::to(&game.world, &game.rover, target, cruise);

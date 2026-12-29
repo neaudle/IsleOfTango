@@ -155,7 +155,7 @@ fn time_passes_without_a_button_held_until_a_hand_goes_back_on() {
     press(&mut app, Btn::Up);
     with(&mut app, 30, |_| {});
     assert_eq!(play(&app).rate, 10);
-    with(&mut app, 2, |raw| raw.rt = 0.6);
+    with(&mut app, 5, |raw| raw.rt = 0.6);
     assert_eq!(play(&app).rate, 1);
 }
 

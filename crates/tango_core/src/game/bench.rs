@@ -17,7 +17,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const FETCH: f32 = 7.0;
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 11] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 13] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the

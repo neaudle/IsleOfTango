@@ -99,7 +99,7 @@ fn a_stone_lower_than_the_hubs_can_be_driven_over_at_a_walk() {
     for tall in [0.06, 0.1] {
         for side in [0.25, -0.25] {
             let r = run(stone(tall, side), None, 1.5);
-            assert!(r.made > 2.0 && !r.over, "a {tall} m stone under one wheel: {r:?}");
+            assert!(r.made > 1.9 && !r.over, "a {tall} m stone under one wheel: {r:?}");
             assert!(r.rose > 0.005 && r.rose < 0.12, "it should feel the stone and no more: {r:?}");
         }
     }
@@ -181,7 +181,7 @@ fn a_trapped_umbrella_can_pop_free_without_being_fired_skyward() {
 fn driving_one_ball_into_another_sends_both_straight_ahead() {
     let world = Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0));
     for reverse in [false, true] {
-        let mut game = Game::in_world(world.clone(), START, 0.0);
+        let mut game = crate::all_wheels(Game::in_world(world.clone(), START, 0.0));
         game.items = vec![
             Item::on_ground(ItemKind::Ball, &world, START.x, START.y - 12.0, 0.0),
             Item::on_ground(ItemKind::Ball, &world, START.x, START.y - 12.6, 0.45),

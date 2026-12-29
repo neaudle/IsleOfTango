@@ -257,7 +257,7 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
     p.turn(heading_to(r.pos.xz() - p.at()), dt);
     p.doing = Doing::Righting(t + dt);
     let up = r.up();
-    if up.y > 0.9 {
+    if up.y > 0.9 && r.ang.length() < 0.8 {
         // And a boot to the worst of its wheels, while they are down there.
         r.true_wheel(0.09);
         events.push(if p.helps_bot { Event::Bot(SetUp(me)) } else { Event::People(Righted(me)) });
@@ -265,9 +265,12 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
     } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {
         p.doing = Doing::Pause(0.0);
     } else if t > 0.6 {
-        let axis = up.cross(Vec3::Y).normalize_or_zero();
-        r.twist += axis * 95.0 - r.ang * 9.0;
-        r.push += Vec3::Y * 80.0;
+        // Heave it off its side, then ease it down onto its wheels: let go at
+        // the top and it rolls straight over onto the other one.
+        let over = up.cross(Vec3::Y);
+        let left = if up.y > 0.0 { over.length().min(1.0) } else { 1.0 };
+        r.twist += over.normalize_or_zero() * 95.0 * left - r.ang * (9.0 + 24.0 * (1.0 - left));
+        r.push += Vec3::Y * 80.0 * left;
     }
 }
 

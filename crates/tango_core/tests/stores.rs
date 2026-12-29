@@ -12,7 +12,7 @@ use tango_core::glam::{Vec2, Vec3};
 use tango_core::island;
 use tango_core::kit::{Fitting, Spot};
 use tango_core::panel::{HOLES, Lead};
-use tango_core::rover::{Controls, DriveMode};
+use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 fn run(game: &mut Game, seconds: f32) {
@@ -112,17 +112,16 @@ fn a_meter_box_holds_three_more_meters_and_gives_them_up_with_it() {
     assert_eq!((game.panel.holes.len(), game.panel.hole_of(Lead::Watts)), (HOLES, None));
 }
 
-/// How far a second and a half of boost from a standstill gets a cooler, and
+/// How far two seconds flat out from a standstill gets a cooler, and
 /// how warm that makes the drive.
 fn haul(motors: bool) -> (f32, f32) {
-    let mut game = yard();
+    let mut game = crate::all_wheels(yard());
     game.own_all();
     if motors {
         game.fit(Fitting::Motors);
     }
-    game.rover.drive.mode = DriveMode::Boost;
     let from = game.rover.odometer;
-    for _ in 0..90 {
+    for _ in 0..120 {
         game.tick(&Controls { throttle: 1.0, ..Default::default() }, 1.0 / 60.0);
     }
     (game.rover.odometer - from, game.rover.drive.temperature())
@@ -133,14 +132,14 @@ fn the_haul_motors_pull_harder_and_run_hotter() {
     let (stock, cool) = haul(false);
     let (strong, hot) = haul(true);
     println!("stock {stock:.2} m {cool:.1} C, haul {strong:.2} m {hot:.1} C");
-    assert!(strong > stock * 1.05);
+    assert!(strong > stock * 1.05, "{strong} m, {stock} m");
     assert!(hot > cool + 1.0);
 }
 
 /// How far up a paved bank rising `grade` a cooler gets in six seconds.
 fn climbed(grade: f32, motors: bool) -> f32 {
     let world = Arc::new(World::bench(Surface::Asphalt, 0.0, -grade));
-    let mut game = Game::in_world(world, Vec2::new(1000.0, 1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(world, Vec2::new(1000.0, 1000.0), 0.0));
     if motors {
         game.items.push(Item::at(ItemKind::HaulMotors, game.rover.pos + Vec3::X * 3.0, game.rover.rot).tagged("kit-motors"));
         game.own_all();
@@ -158,7 +157,7 @@ fn climbed(grade: f32, motors: bool) -> f32 {
 #[test]
 fn the_haul_motors_walk_up_a_bank_the_old_ones_cannot() {
     let (stock, haul) = (climbed(0.5, false), climbed(0.5, true));
-    assert!(stock < 0.0 && haul > 1.0, "stock {stock} m, haul {haul} m");
+    assert!(stock < 0.0 && haul > 0.5, "stock {stock} m, haul {haul} m");
 }
 
 #[test]

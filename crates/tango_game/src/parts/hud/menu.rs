@@ -255,7 +255,7 @@ const KEYS: &[(&str, &str)] = &[
     ("SHIFT", "hold speed / release"),
     ("<-> <+> / mouse sides", "adjust held speed"),
     ("<SPACE>", "handbrake"),
-    ("<Y>", "drive / crawl / boost"),
+    ("<Y>", "crawl / drive / boost"),
     ("<B>", "tyres: road / soft ground"),
     ("<H>", "headlamps until dawn or dusk"),
     ("<4> <5> <6> <7>", "your panel's switches (wire them at a post)"),

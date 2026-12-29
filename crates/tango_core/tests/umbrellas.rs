@@ -183,7 +183,7 @@ fn a_rover_in_the_way_is_thanked_and_kept_dry() {
     until(&mut game, 1.0, "said so", &mut seen, |g| g.people[p].wave > 0.0);
     assert!(seen.contains(&Event::Umbrella(Saved(p, c))), "nobody noticed");
     println!("{} had it back in {took:.1} s", game.people[p].name);
-    let over = until(&mut game, 40.0, "over the lens", &mut seen, |g| g.umbrellas.over_lens);
+    let over = until(&mut game, 40.0, "over the lens", &mut seen, |g| g.umbrellas.over_lens && matches!(g.people[p].doing, Doing::Shielding(t) if t > 0.0));
     println!("and over the lens {over:.1} s later");
     assert!(seen.contains(&Event::Umbrella(Sheltered(p))));
     // It is put away in the end, and the rover left to it.

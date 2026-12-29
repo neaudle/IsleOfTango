@@ -296,13 +296,14 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.03,
             through: vec![(2805.5, 2070.0), (2808.0, 2062.0), (2811.0, 2052.0)],
         },
-        // The short way: a rutted track straight up the hill.
+        // The short way: a rutted track straight up the hill. It ends
+        // where it meets the Saddle Road: any nearer the top it banks that up.
         RoadPlan {
             name: "Goat Track",
             kind: Surface::Dirt,
             half_width: 1.2,
             max_grade: 0.5,
-            through: vec![(2668.0, 2372.0), (2660.0, 2200.0), (2740.0, 1950.0), (2820.0, 1760.0), (2850.0, 1655.0)],
+            through: vec![(2668.0, 2372.0), (2660.0, 2200.0), (2740.0, 1950.0), (2800.0, 1800.0)],
         },
         // West along the coast to the point.
         RoadPlan {

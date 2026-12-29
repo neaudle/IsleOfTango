@@ -14,6 +14,11 @@ The rover has four wheels, or six with the trailing axle on, so go by
 `wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
 take in the deck behind it, `body_half` is only the tub.
 
+One motor turns the front pair until the rear drive is fitted, and each pair
+shares its torque through an open differential, so the wheel with least grip
+limits both. The diff locks tie each pair. Do not assume a rover can climb what
+four driven wheels can: every made road must suit the standard one.
+
 Anything electrical shares one supply, [`power.rs`](../crates/tango_core/src/power.rs).
 Add a new load's watts to the rover's draw, and scale what it does by
 `rover.rail` (electronics) or `power::vigour(rover.volts)` (motors).

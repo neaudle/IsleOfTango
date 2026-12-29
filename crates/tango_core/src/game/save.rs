@@ -164,6 +164,7 @@ impl Game {
         let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.hitch.restore(&self.items);
+        self.own_what_is_fitted();
         self.owe();
         // The saved charge already counts what is in a fitted pack, so it
         // must not be added again as if the pack had just gone on.

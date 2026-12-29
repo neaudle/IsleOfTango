@@ -20,6 +20,7 @@ fn colour(lead: Lead) -> Color32 {
     let [r, g, b] = match lead {
         Lead::Lamps => [232, 200, 74],
         Lead::Blower => [96, 160, 214],
+        Lead::Lock => [198, 170, 126],
         Lead::Soft => [168, 122, 84],
         Lead::Boost => [214, 84, 62],
         Lead::Crawl => [112, 176, 98],

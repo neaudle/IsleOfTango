@@ -82,7 +82,12 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         DriveMode::Normal => "DRIVE",
         DriveMode::Boost => "BOOST",
     };
-    row(62.0, &[(mode.to_owned(), limited), (footing(rover), slipping)]);
+    let mut drive = vec![(mode.to_owned(), limited)];
+    if rover.locked() {
+        drive.push(("LOCK".to_owned(), false));
+    }
+    drive.push((footing(rover), slipping));
+    row(62.0, &drive);
 
     let mut state = vec![
         (format!("{:.0}%", rover.charge() * 100.0), rover.charge() < 0.2),

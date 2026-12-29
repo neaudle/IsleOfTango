@@ -103,7 +103,7 @@ fn a_porch_is_open_at_its_steps_and_railed_everywhere_else() {
 fn a_rover_can_be_driven_up_to_a_low_front_door() {
     let world = &islands()[0];
     let low = world.plots.all.iter().filter(|p| p.railed() && p.run > p.rise() * 1.8).min_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a low porch");
-    let mut game = crate::new_game();
+    let mut game = crate::all_wheels(crate::new_game());
     game.bot = None;
     let out = low.out(Vec2::Y) - low.centre;
     game.place_rover(low.out(Vec2::new(0.0, low.half.y + LANDING + low.run + 1.2)), heading_to(-out));

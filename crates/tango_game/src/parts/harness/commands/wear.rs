@@ -53,12 +53,23 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 Ok(("The second pack is on the lid.".into(), 0.3))
             }
             // What the depot sells, as if it had been paid for.
-            "motors" | "meters" => {
+            "motors" | "meters" | "rear" => {
+                use tango_core::kit::Fitting;
+                let part = match cmd.rest.as_str() {
+                    "motors" => Fitting::Motors,
+                    "meters" => Fitting::Meters,
+                    _ => Fitting::Rear,
+                };
                 play.game.own_all();
-                play.game.fit(if cmd.rest == "motors" { tango_core::kit::Fitting::Motors } else { tango_core::kit::Fitting::Meters });
-                Ok((format!("The {} are on.", cmd.rest), 0.3))
+                play.game.fit(part);
+                Ok((format!("The {} is on.", part.name()), 0.3))
             }
-            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors or kit meters".into()),
+            // The locks from Ramsfold.
+            "locks" => {
+                play.game.fit(tango_core::kit::Fitting::Locks);
+                Ok(("The diff locks are on.".into(), 0.3))
+            }
+            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors, kit meters, kit rear or kit locks".into()),
         }),
         _ => None,
     }

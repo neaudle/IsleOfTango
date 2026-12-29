@@ -24,7 +24,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
 }
 
 fn bench(on: Surface, grade: f32, six: bool) -> Game {
-    let mut game = Game::in_world(Arc::new(World::bench(on, 0.0, grade)), Vec2::splat(1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(on, 0.0, grade)), Vec2::splat(1000.0), 0.0));
     if six {
         game.items.push(Item::at(ItemKind::Axle, game.rover.pos + Vec3::X * 3.0, game.rover.rot).tagged("kit-axle"));
         game.fit(Fitting::Axle);

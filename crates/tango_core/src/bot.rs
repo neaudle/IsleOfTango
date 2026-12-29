@@ -103,8 +103,11 @@ pub struct BotSave {
 
 impl Bot {
     pub fn parked(world: &World) -> Bot {
+        // The depot's own cooler goes everywhere, so it has the rear drive.
+        let mut spec = RoverSpec::cooler();
+        spec.drive_rear(true);
         Bot {
-            rover: Rover::parked(RoverSpec::cooler(), world, BAY, BAY_HEADING),
+            rover: Rover::parked(spec, world, BAY, BAY_HEADING),
             leg: Leg::Depot,
             run_day: None,
             driver: None,

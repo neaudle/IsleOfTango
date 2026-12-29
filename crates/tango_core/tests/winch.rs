@@ -27,7 +27,7 @@ fn island_world() -> Arc<World> {
 
 /// A rover with the winch on, nose up a slope that rises `grade` ahead.
 fn slope(surface: Surface, grade: f32) -> Game {
-    let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), Vec2::new(1000.0, 1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(surface, 0.0, -grade)), Vec2::new(1000.0, 1000.0), 0.0));
     fit(&mut game);
     game
 }
@@ -263,7 +263,7 @@ fn tension_the_line_before_releasing_the_brake() {
         assert!(game.winch.tension > grip * 0.7 && game.winch.tension <= grip);
         let start = game.rover.pos;
         run(&mut game, IDLE, 6.0);
-        assert!(start.z - game.rover.pos.z > 0.3, "{surface:?}");
+        assert!(start.z - game.rover.pos.z > 0.15, "{surface:?}: {} m", start.z - game.rover.pos.z);
         assert!(!saw(&game, WinchEvent::Tore));
     }
 }

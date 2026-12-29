@@ -16,7 +16,7 @@ use tango_core::panel::{HOLES, Lead};
 pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
 const MARGIN: f32 = 0.02;
 /// From one lead to the next down the card.
-const PITCH: f32 = 0.05;
+const PITCH: f32 = 0.045;
 /// Half the size of a hole's plate.
 pub const PLATE: Vec2 = Vec2::new(0.052, 0.054);
 
@@ -158,6 +158,7 @@ impl Play {
         at + rot * match lead {
             Lead::Lamps => part(Fitting::Lamps),
             Lead::Blower if self.game.lead_live(lead) => part(Fitting::Blower),
+            Lead::Lock if self.game.lead_live(lead) => part(Fitting::Locks),
             Lead::Line if self.game.lead_live(lead) => part(Fitting::Winch),
             Lead::Soft | Lead::Air => spec.wheels[1].attach - Vec3::Y * 0.1,
             Lead::Volts | Lead::Watts => spec.body_offset + Vec3::Z * spec.body_half.z * 0.5,

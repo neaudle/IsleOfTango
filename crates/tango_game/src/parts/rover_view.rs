@@ -27,7 +27,7 @@ pub struct Whip {
     rate: Vec2,
     last_vel: Vec3,
 }
-/// What the haul motors' maker painted them.
+/// What the haul motor's maker painted it, and the buggy its diff locks.
 pub const OCHRE: u32 = 0xc98a2e;
 
 /// The lamps behind the glass of the screen on the nose.
@@ -39,7 +39,7 @@ pub struct Face {
 
 /// A part of the rover that is only there while its fitting is on (`kit.rs`).
 #[derive(Component)]
-pub struct Fitted(Fitting);
+pub struct Fitted(pub Fitting);
 /// The cloth on the aerial: whichever pennant was chosen.
 #[derive(Component)]
 pub struct PennantCloth(Option<&'static str>);
@@ -193,7 +193,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let mid = crate::chassis_view::BAY * 0.5;
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x4b5340, 0xd9a520, 0xc9622f);
-    crate::chassis_view::install(&mut commands, &mut meshes, root, &play.game.rover, false, &gear);
+    crate::chassis_view::install(&mut commands, &mut meshes, &mut materials, root, &play.game.rover, false, &gear);
     crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
     // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
@@ -418,15 +418,16 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         .id();
     commands.entity(root).add_child(flank);
     crate::things::meter_case(&mut commands, &mut meshes, &mut materials, flank);
-    // The haul motors: a fatter finned can inboard of each main wheel, and
-    // their ochre collars showing round the hub caps.
-    let ochre = paint(&mut materials, OCHRE, 0.7, 0.0);
-    let can = meshes.add(Cylinder::new(0.056, 0.03));
-    let collar = meshes.add(Cylinder::new(0.064, 0.074));
+    // The haul motor takes the old one's place on the end of the drive's
+    // case, and stands out behind it.
+    let (at_motor, _) = Fitting::Motors.room(&spec);
+    let motor = commands.spawn((Fitted(Fitting::Motors), Transform::from_translation(at_motor), Visibility::Hidden)).id();
+    commands.entity(root).add_child(motor);
+    crate::things::motor_can(&mut commands, &mut meshes, &mut materials, motor);
     let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
     crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
 
-    // Wheels: cream hubs over the motors, on the carriers the wishbones hold.
+    // Wheels: cream hubs, on the carriers the wishbones hold.
     // Model at stock size even when starting from a modified save.
     let r = RoverSpec::cooler().wheel_radius;
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
@@ -438,11 +439,6 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);
         crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, gear);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
-        if i < 4 {
-            let inboard = Transform::from_xyz(-w.attach.x.signum() * 0.052, 0.0, 0.0).with_rotation(side);
-            commands.spawn((ChildOf(wheel), Fitted(Fitting::Motors), Mesh3d(can.clone()), MeshMaterial3d(steel.clone()), inboard, Visibility::Hidden));
-            commands.spawn((ChildOf(hub), Fitted(Fitting::Motors), Mesh3d(collar.clone()), MeshMaterial3d(ochre.clone()), Transform::from_rotation(side), Visibility::Hidden));
-        }
         let mut kids = vec![
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),
         ];

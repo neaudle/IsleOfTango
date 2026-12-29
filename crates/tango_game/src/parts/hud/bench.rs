@@ -171,7 +171,9 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
             let at = match (s, fitting) {
                 (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
                 (Spot::On, Some(Fitting::Axle)) => cell(0.0, 0.5),
-                (Spot::On, Some(Fitting::Motors)) => cell(0.0, 3.0),
+                (Spot::On, Some(Fitting::Motors)) => cell(0.0, 0.5),
+                (Spot::On, Some(Fitting::Rear)) => cell(0.2, 1.0),
+                (Spot::On, Some(Fitting::Locks)) => cell(2.1, 2.8),
                 (Spot::On, Some(Fitting::Meters)) => cell(1.1, 1.9),
                 (Spot::Steer, _) => cell(0.5, 1.0),
                 (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),

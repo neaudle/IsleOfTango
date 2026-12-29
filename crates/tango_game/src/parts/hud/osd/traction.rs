@@ -4,7 +4,9 @@
 
 //! Nose up. Each tyre fills from the bottom with strut load. An empty
 //! outline means airborne, a single bar means touching but barely loaded.
-//! Skidding tyres get an amber pair of tracks outside the wheel.
+//! Skidding tyres get an amber pair of tracks outside the wheel. The shafts
+//! that turn are lit, the dead ones dim, and a bar across a lit pair is its
+//! differential locked.
 
 use super::*;
 use tango_core::rover::{GRAVITY, Wheel};
@@ -30,7 +32,7 @@ pub(super) fn draw(p: &egui::Painter, origin: Pos2, s: f32, rover: &Rover) -> bo
     };
     let span = 26.0 * s;
     let nose = centre - V2::Y * span;
-    line(nose, centre + V2::Y * span, 2.0, DIM);
+    line(nose, centre + V2::Y * span, 2.0, if rover.spec.rear_drive() { GLOW } else { DIM });
     for side in [-1.0, 1.0] {
         line(nose + V2::new(5.0 * side, 0.0) * s, nose - V2::Y * 5.0 * s, 2.0, GLOW);
     }
@@ -40,7 +42,10 @@ pub(super) fn draw(p: &egui::Painter, origin: Pos2, s: f32, rover: &Rover) -> bo
         // Space the axle rows evenly so the tyres stay distinct at short wheelbases.
         let row = if mount.attach.z < 0.0 { -1.0 } else if rover.spec.axle && mount.attach.z < tango_core::kit::axle::Z { 0.0 } else { 1.0 };
         let hub = centre + V2::new(side * 14.0, row * 25.0) * s;
-        line(Pos2::new(centre.x, hub.y), hub, 2.0, DIM);
+        line(Pos2::new(centre.x, hub.y), hub, 2.0, if mount.driven { GLOW } else { DIM });
+        if w.locked {
+            line(Pos2::new(centre.x, hub.y - 3.5 * s), Pos2::new(centre.x, hub.y + 3.5 * s), 7.0, GLOW);
+        }
         let ink = if slipping(w) {
             skid = true;
             for y in [-3.0, 3.0] {

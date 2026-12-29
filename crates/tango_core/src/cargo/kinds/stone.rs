@@ -10,7 +10,7 @@ use glam::Vec3;
 
 pub(super) const KIND: Kind = Kind {
     name: "STONE",
-    half: Vec3::new(0.075, 0.05, 0.09),
+    half: Vec3::new(0.075, 0.046, 0.09),
     kg: 5.0,
     called: "a loose stone",
     title: "Loose stone",

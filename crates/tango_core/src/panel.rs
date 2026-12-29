@@ -29,6 +29,7 @@ pub enum Lead {
     Soft,
     Boost,
     Crawl,
+    Lock,
     Volts,
     Watts,
     Heat,
@@ -37,14 +38,14 @@ pub enum Lead {
 }
 
 impl Lead {
-    pub const ALL: [Lead; 10] = [
-        Lead::Lamps, Lead::Blower, Lead::Soft, Lead::Boost, Lead::Crawl,
+    pub const ALL: [Lead; 11] = [
+        Lead::Lamps, Lead::Blower, Lead::Soft, Lead::Boost, Lead::Crawl, Lead::Lock,
         Lead::Volts, Lead::Watts, Lead::Heat, Lead::Air, Lead::Line,
     ];
 
     /// Goes on a switch. The others go on a meter.
     pub fn switched(self) -> bool {
-        matches!(self, Lead::Lamps | Lead::Blower | Lead::Soft | Lead::Boost | Lead::Crawl)
+        matches!(self, Lead::Lamps | Lead::Blower | Lead::Soft | Lead::Boost | Lead::Crawl | Lead::Lock)
     }
 
     /// What it goes by in a save and in typed commands. Never changes.
@@ -55,6 +56,7 @@ impl Lead {
             Lead::Soft => "soft",
             Lead::Boost => "boost",
             Lead::Crawl => "crawl",
+            Lead::Lock => "lock",
             Lead::Volts => "volts",
             Lead::Watts => "watts",
             Lead::Heat => "heat",
@@ -74,6 +76,7 @@ impl Lead {
             Lead::Soft => "tyre valve",
             Lead::Boost => "drive, boost",
             Lead::Crawl => "drive, crawl",
+            Lead::Lock => "diff locks",
             Lead::Volts => "battery volts",
             Lead::Watts => "power drawn",
             Lead::Heat => "drive heat",
@@ -90,6 +93,7 @@ impl Lead {
             Lead::Soft => "SOFT",
             Lead::Boost => "BOOST",
             Lead::Crawl => "CRAWL",
+            Lead::Lock => "LOCK",
             Lead::Volts => "V",
             Lead::Watts => "W",
             Lead::Heat => "\u{b0}C",
@@ -105,6 +109,7 @@ impl Lead {
             Lead::Soft => "On lets the tyres down for soft ground. Off pumps them up again.",
             Lead::Boost => "On is boost: more pull, more heat, more draw.",
             Lead::Crawl => "On is crawl: slow and steady.",
+            Lead::Lock => "On holds each driven pair together once neither is spinning wildly. Unwired, it goes in with crawl.",
             Lead::Volts => "Falls under load. Low, the motors weaken and the lamps dim.",
             Lead::Watts => "What everything on the rover is drawing between it.",
             Lead::Heat => "In the red, the drive is close to cutting itself back.",
@@ -140,13 +145,15 @@ pub struct Panel {
     pub holes: Vec<Vec<Lead>>,
     /// The blower was last switched on. It means nothing until it is wired.
     pub blower: bool,
+    /// The same for the differential locks.
+    pub lock: bool,
 }
 
 impl Default for Panel {
     /// As the depot wired it: the lamps, and the readings worth having.
     fn default() -> Self {
         let holes: [Lead; HOLES] = [Lead::Lamps, Lead::Volts, Lead::Heat, Lead::Air];
-        Panel { holes: holes.map(|l| vec![l]).to_vec(), blower: false }
+        Panel { holes: holes.map(|l| vec![l]).to_vec(), blower: false, lock: false }
     }
 }
 

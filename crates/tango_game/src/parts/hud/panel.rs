@@ -67,6 +67,7 @@ fn working(game: &Game, hole: usize) -> bool {
     game.panel.holes[hole].iter().filter(|l| game.lead_live(**l)).all(|l| match l {
         Lead::Lamps => game.rover.lamps(game.light()).0,
         Lead::Blower => game.rover.drive.fan() > 0.05,
+        Lead::Lock => game.rover.locked(),
         Lead::Boost => !game.rover.drive.limited(),
         _ => true,
     })

@@ -184,7 +184,7 @@ fn the_layout_is_kept_in_the_save() {
 
 #[test]
 fn leaving_the_crane_at_the_depot_changes_the_getaway() {
-    let mut game = yard();
+    let mut game = crate::all_wheels(yard());
     let start = game.save();
     let crane = tagged(&game, "kit-crane");
     let mut drive = |spot| {

@@ -44,6 +44,7 @@ fn block(x: f32, y: f32, z: f32) -> Mesh {
     Mesh::from(Cuboid::new(x, y, z))
 }
 
+pub use haul_motors::motor as motor_can;
 pub use meter_box::case as meter_case;
 
 /// The buff label on a part the depot has for sale, gone once it is paid for.

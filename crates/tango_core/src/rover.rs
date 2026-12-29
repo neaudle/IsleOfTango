@@ -2,11 +2,17 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover as a physical machine: one rigid body on four sprung, driven
-//! wheels, or six with the trailing axle on (`kit.rs`). Each wheel finds the ground under it, pushes on it through a tyre
-//! that can grip, slide or spin, and is turned by its own hub motor fed from
-//! one battery. Nothing here knows about roads or missions: handling comes
-//! out of mass, geometry, the motors and whatever ground is underneath.
+//! The rover as a physical machine: one rigid body on four sprung wheels, or
+//! six with the trailing axle on (`kit.rs`). Each wheel finds the ground under
+//! it and pushes on it through a tyre that can grip, slide or spin. Nothing
+//! here knows about roads or missions: handling comes out of mass, geometry,
+//! the drive and whatever ground is underneath.
+//!
+//! One motor in the tail turns the front wheels, and the back pair too once
+//! the rear drive is on. The trailing axle brings a motor of its own. Each
+//! pair is turned through an open differential: both wheels get the same
+//! torque, so one that spins takes the pull off the other, unless the
+//! differentials are locked. Every wheel has a brake.
 //!
 //! The build is data (`RoverSpec`), so a different chassis, a higher load or
 //! a terrible idea is a different spec, not different code.
@@ -72,8 +78,10 @@ pub struct RoverSpec {
     pub winch: bool,
     /// The second battery is on the lid (`power.rs`).
     pub pack: bool,
-    /// The four main wheels have the haul motors (`kit::motors`).
+    /// The main drive has the haul motor (`kit::motors`).
     pub motors: bool,
+    /// The differentials can be locked (`kit.rs`).
+    pub locks: bool,
     /// The meter box is on the flank.
     meters: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
@@ -89,7 +97,8 @@ pub struct RoverSpec {
     pub travel: f32,
     pub spring: f32,
     pub damper: f32,
-    /// Torque of one hub motor at standstill, N m.
+    /// Torque at standstill, N m: a quarter of the main motor's, and what the
+    /// trailing axle's puts into each of its wheels.
     pub stall_torque: f32,
     /// Wheel speed at which a motor has no torque left, rad/s.
     pub free_speed: f32,
@@ -117,11 +126,12 @@ impl RoverSpec {
         let wheel = |x: f32, z: f32, steers: bool| WheelSpec {
             attach: Vec3::new(x, -0.02, z),
             steers,
-            driven: true,
+            driven: z < 0.0,
         };
         RoverSpec {
             mass: Self::STOCK_KG,
-            balance: Vec3::ZERO,
+            // Two fingers forward, over the wheels that pull.
+            balance: Vec3::new(0.0, 0.0, -0.035),
             inertia_delta: Vec3::ZERO,
             screen: true,
             pennant: true,
@@ -143,6 +153,7 @@ impl RoverSpec {
             winch: false,
             pack: false,
             motors: false,
+            locks: false,
             meters: false,
             layout: Default::default(),
             headlamps: true,
@@ -223,7 +234,7 @@ impl RoverSpec {
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::cargo::ItemKind;
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, s.meters);
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.locks, s.rear_drive()));
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -234,6 +245,8 @@ impl RoverSpec {
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
         self.motors = kit.has(Fitting::Motors);
+        self.locks = kit.has(Fitting::Locks);
+        self.drive_rear(kit.has(Fitting::Rear));
         self.meters = kit.has(Fitting::Meters);
         self.battery_wh = power::OWN_WH + if self.pack { power::PACK_WH } else { 0.0 };
         let had_axle = self.axle;
@@ -249,9 +262,9 @@ impl RoverSpec {
 
         let stock = Self::cooler();
         let mut mass = stock.mass;
-        let mut moment = Vec3::ZERO;
-        let mut inertia = Vec3::ZERO;
         let axes = |v: Vec3| Vec3::splat(v.length_squared()) - v * v;
+        let mut moment = stock.balance * stock.mass;
+        let mut inertia = axes(stock.balance) * stock.mass;
         for (kind, was, now) in [
             (ItemKind::Crane, stock.layout.crane.is_some(), self.layout.crane.is_some()),
             (ItemKind::LidRack, stock.rails, self.rails),
@@ -264,6 +277,8 @@ impl RoverSpec {
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
             (ItemKind::MeterBox, stock.meters, self.meters),
+            (ItemKind::RearDrive, stock.rear_drive(), self.rear_drive()),
+            (ItemKind::DiffLocks, stock.locks, self.locks),
         ] {
             let fitting = Fitting::of(kind).unwrap();
             let kg = kind.build().1;
@@ -282,15 +297,42 @@ impl RoverSpec {
 
     fn inertia(&self) -> Vec3 {
         // A flat box with its weight out at the edges: the batteries hang
-        // on the flanks and the hub motors stand outside them.
+        // on the flanks and the wheels stand outside them.
         let (w, h, l) = (self.body_half.x * 2.75, self.body_half.y * 2.0, self.body_half.z * 2.3);
         let k = Self::STOCK_KG / 12.0;
         Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h)) + self.inertia_delta
     }
 
-    /// The torque one wheel's motor has at standstill, N m.
+    /// The front shafts on their own are good for less than the motor has:
+    /// this much each, of what a wheel gets with all four at work.
+    const FRONT_ALONE: f32 = 1.7;
+
+    /// Whether the back pair is driven as well as the front.
+    pub fn rear_drive(&self) -> bool {
+        self.wheels[2].driven
+    }
+
+    pub(crate) fn drive_rear(&mut self, on: bool) {
+        for w in &mut self.wheels[2..4] {
+            w.driven = on;
+        }
+    }
+
+    /// The torque a wheel is given at standstill, N m. The main motor's is
+    /// shared out over however many wheels it turns.
     pub fn pull(&self, wheel: usize) -> f32 {
-        self.stall_torque * if self.motors && wheel < 4 { crate::kit::motors::PULL } else { 1.0 }
+        if !self.wheels[wheel].driven {
+            return 0.0;
+        }
+        if wheel >= 4 {
+            return self.stall_torque;
+        }
+        self.motor() * if self.rear_drive() { 1.0 } else { Self::FRONT_ALONE }
+    }
+
+    /// What the main motor has for each wheel with all four at work, N m.
+    fn motor(&self) -> f32 {
+        self.stall_torque * if self.motors { crate::kit::motors::PULL } else { 1.0 }
     }
 
     /// Height of the chassis origin above flat ground when parked.
@@ -329,6 +371,9 @@ pub struct Skid {
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
     pub spin: f32,
+    /// The clutch on this pair has engaged.
+    #[serde(skip)]
+    pub locked: bool,
     /// Accumulated rotation, for drawing.
     pub angle: f32,
     pub compression: f32,
@@ -369,6 +414,7 @@ impl Default for Wheel {
     fn default() -> Self {
         Wheel {
             spin: 0.0,
+            locked: false,
             angle: 0.0,
             compression: 0.0,
             steer: 0.0,
@@ -382,6 +428,17 @@ impl Default for Wheel {
         }
     }
 }
+
+/// What passes between the front pair and the back for each rad/s one gets
+/// ahead of the other, N m, and the most of it.
+const COUPLING: f32 = 0.2;
+const COUPLED: f32 = 7.0;
+/// What an open differential passes to its slower wheel anyhow, N m: it is old
+/// and full of cold grease.
+const STIFF: f32 = 0.45;
+/// Two wheels turning more differently than this will not lock together: the
+/// clutch waits for the spinning one to slow, rad/s.
+const BITES: f32 = 14.0;
 
 /// One air circuit feeds all the tyres. The valve can reverse mid-cycle.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -486,9 +543,9 @@ pub struct Drive {
 impl Drive {
     pub fn cycle(&mut self) {
         self.mode = match self.mode {
-            DriveMode::Normal => DriveMode::Crawl,
-            DriveMode::Crawl => DriveMode::Boost,
-            DriveMode::Boost => DriveMode::Normal,
+            DriveMode::Crawl => DriveMode::Normal,
+            DriveMode::Normal => DriveMode::Boost,
+            DriveMode::Boost => DriveMode::Crawl,
         };
     }
 
@@ -571,6 +628,8 @@ pub struct Rover {
     pub(crate) head_override: Option<bool>,
     /// The blower is on a switch, and which way that stands (`panel.rs`).
     pub(crate) blower_switch: Option<bool>,
+    /// The same for the differential locks. Unwired, they go in with crawl.
+    pub(crate) lock_switch: Option<bool>,
     pub spec: RoverSpec,
     /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
@@ -669,6 +728,10 @@ struct Motion {
 }
 
 impl Rover {
+    pub fn locked(&self) -> bool {
+        self.wheels.iter().any(|w| w.locked)
+    }
+
     /// With this much water or less left in it the drive runs again, badly.
     pub const WAKES: f32 = 0.5;
     /// The drive box drains while less than this much of the tub is under.
@@ -695,6 +758,7 @@ impl Rover {
             glass: Default::default(),
             head_override: None,
             blower_switch: None,
+            lock_switch: None,
             battery_wh: spec.battery_wh,
             pos,
             rot,
@@ -1002,6 +1066,12 @@ impl Rover {
         } else {
             0.0
         };
+        // Through open differentials a motor turns at the average of its wheels.
+        let turning = |from: usize, to: usize| {
+            let (sum, n) = (from..to).filter(|&i| spec.wheels[i].driven).fold((0.0, 0.0), |(sum, n), i| (sum + self.wheels[i].spin, n + 1.0f32));
+            sum / n.max(1.0)
+        };
+        let shafts = [turning(0, 4), turning(4, spec.wheels.len())];
         for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
             w.steer = w.bent + if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
@@ -1046,19 +1116,23 @@ impl Rover {
                     hit = Some((high + (low - high) * t, Some((n, ob.look))));
                 }
             }
-            let motor = |spin: f32| {
-                if !ws.driven {
-                    return 0.0;
-                }
-                let rel = spin / free_speed;
-                let t = if self.throttle.abs() > 0.02 {
-                    spec.pull(i) * self.drive.torque(self.throttle, rel)
+            let mut braked = false;
+            let mut drive = power * if self.throttle.abs() > 0.02 {
+                let shaft = shafts[usize::from(i >= 4)] / free_speed;
+                let turn = self.drive.torque(self.throttle, shaft);
+                if turn * shaft >= 0.0 {
+                    spec.pull(i) * turn
                 } else {
-                    -spec.drag_brake * spec.stall_torque * (spin / 5.0).clamp(-1.0, 1.0)
-                };
-                t * power
+                    // Against the way it is going: the brakes, on every wheel.
+                    // A stronger motor comes with brakes to match.
+                    braked = true;
+                    let rel = w.spin / free_speed;
+                    let hold = self.drive.torque(self.throttle, rel);
+                    if hold * rel < 0.0 { spec.motor() * hold } else { 0.0 }
+                }
+            } else {
+                -spec.drag_brake * spec.stall_torque * (w.spin / 5.0).clamp(-1.0, 1.0)
             };
-            let mut drive = motor(w.spin);
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
             // Hauled on the arm with no throttle, a wheel is a ratchet.
@@ -1145,10 +1219,13 @@ impl Rover {
                 w.tread = Vec2::ZERO;
             }
             // Current follows torque. Even stalled hubs draw power.
-            if (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
-                losses += 42.0 * (drive / spec.stall_torque).powi(2);
+            // The main motor makes the same heat however many wheels share its work.
+            // Brakes make theirs out at the wheels.
+            if ws.driven && !braked && (!parked || self.throttle.abs() > 0.02) && spec.stall_torque > 0.0 {
+                let share = if i < 4 && !spec.rear_drive() { 0.5 } else { 1.0 };
+                losses += 42.0 * share * (drive / spec.stall_torque).powi(2);
             }
-            let shaft_w = drive * w.spin;
+            let shaft_w = if ws.driven { drive * w.spin } else { 0.0 };
             if shaft_w > 0.0 {
                 let motor_w = shaft_w / 0.8;
                 // More hub speed needs more voltage. Ramp the converter
@@ -1165,10 +1242,40 @@ impl Rover {
             w.spin += (drive + ground_torque) / spec.wheel_inertia * dt;
             let slow = resist / spec.wheel_inertia * dt;
             w.spin = if w.spin.abs() <= slow { 0.0 } else { w.spin - slow * w.spin.signum() };
-            w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
+            w.locked = false;
             self.wheels[i] = w;
         }
 
+        // What the shafts carry from one wheel to another.
+        if spec.rear_drive() {
+            let ahead = (self.wheels[0].spin + self.wheels[1].spin - self.wheels[2].spin - self.wheels[3].spin) * 0.5;
+            let step = (COUPLING * ahead).clamp(-COUPLED, COUPLED) * 0.5 / spec.wheel_inertia * dt;
+            for (i, w) in self.wheels[..4].iter_mut().enumerate() {
+                w.spin += if i < 2 { -step } else { step };
+            }
+        }
+        for (pair, ws) in self.wheels.chunks_exact_mut(2).zip(spec.wheels.chunks_exact(2)) {
+            if ws[0].driven {
+                let step = STIFF * ((pair[0].spin - pair[1].spin) / 3.0).clamp(-1.0, 1.0) / spec.wheel_inertia * dt;
+                pair[0].spin -= step;
+                pair[1].spin += step;
+            }
+        }
+        if spec.locks && live && self.battery_wh > 0.0 && self.lock_switch.unwrap_or(self.drive.mode == DriveMode::Crawl) {
+            for (pair, ws) in self.wheels.chunks_exact_mut(2).zip(spec.wheels.chunks_exact(2)) {
+                if ws[0].driven && (pair[0].spin - pair[1].spin).abs() < BITES {
+                    let both = (pair[0].spin + pair[1].spin) * 0.5;
+                    for wheel in pair {
+                        wheel.spin = both;
+                        wheel.locked = true;
+                    }
+                }
+            }
+        }
+
+        for w in &mut self.wheels {
+            w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
+        }
         power_w += losses;
         small_w += self.drive.blow(spec.blower && live && self.battery_wh > 0.0, self.blower_switch, self.rail, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE);

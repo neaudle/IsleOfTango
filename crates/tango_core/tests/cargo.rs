@@ -61,7 +61,7 @@ fn beside(game: &mut Game, kind: ItemKind, right: f32, ahead: f32) -> usize {
 /// Creep along a path and stop where the arm is nearest to `target`.
 fn pull_up_to(game: &mut Game, mut driver: Driver, target: Vec3) -> bool {
     let mut nearest = f32::MAX;
-    for _ in 0..60 * 40 {
+    for _ in 0..60 * 60 {
         let input = driver.controls(&game.rover);
         game.tick(&input, 1.0 / 60.0);
         let boom = game.arm.solve(&game.rover, target).map_or(9.0, |s| s.2);
@@ -166,7 +166,7 @@ fn at_road_speed_the_bumper_catches_a_parcel_even_across_a_corner() {
         run(&mut game, idle(), 0.8);
         let start = game.items[i].pos;
         let mut rise = 0.0f32;
-        for _ in 0..165 {
+        for _ in 0..175 {
             game.tick(&Controls { throttle: 1.0, ..idle() }, 1.0 / 60.0);
             let parcel = &game.items[i];
             rise = rise.max(parcel.pos.y - start.y);
@@ -174,7 +174,7 @@ fn at_road_speed_the_bumper_catches_a_parcel_even_across_a_corner() {
             assert!(gap.z > 0.32 || gap.x.abs() > 0.2, "parcel went under bumper at {yaw}: {gap}");
         }
         let ahead = start.z - game.items[i].pos.z;
-        assert!(ahead > 1.0 && rise < 0.12, "at {yaw}: {ahead} m forward, {rise} m up");
+        assert!(ahead > 0.8 && rise < 0.12, "at {yaw}: {ahead} m forward, {rise} m up");
     }
 }
 

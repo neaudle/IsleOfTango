@@ -14,7 +14,12 @@
 //! the tyres' air tank are under it, the crane's foot is bolted down
 //! through it to the frame, and a tube guard takes the knocks.
 //!
-//! At each corner a pair of wishbones runs out to the hub motor with a
+//! The motor in that case turns a shaft down the middle of the rover to a
+//! differential between the front wheels, and two half-shafts in rubber boots
+//! run out from it. The rear drive (`kit.rs`) hangs the same again between
+//! the back pair, and the diff locks bolt on where the shafts leave.
+//!
+//! At each corner a pair of wishbones runs out to the hub with a
 //! laid-down spring between them, and the front pair are turned by a servo
 //! through a rack and two tie rods. Every link is put between its two ends
 //! from the same wheel travel and steering the physics has, so a spring
@@ -25,9 +30,11 @@
 //! again on a longer pair of rails, with boards laid over it.
 
 use crate::rest::Settle;
+use crate::rover_view::{Fitted, OCHRE};
 use crate::scene::srgb;
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
+use tango_core::kit::Fitting;
 use tango_core::rover::{Rover, RoverSpec};
 
 /// How far up the body box the tray's floor is: the wheels, the drive and
@@ -54,6 +61,10 @@ const RAIL_X: f32 = 0.095;
 const PIVOT_X: f32 = 0.112;
 /// The hub carrier stands this far inboard of the middle of the tyre.
 const CARRIER: f32 = 0.052;
+/// How high the shafts run above the skid plate, and how far out from the
+/// middle a differential ends.
+const SHAFT: f32 = 0.024;
+const DIFF_X: f32 = 0.048;
 /// The steering arm reaches this far back from the kingpin.
 const STEER_ARM: f32 = 0.058;
 const COILS: usize = 5;
@@ -98,8 +109,12 @@ enum Piece {
     Tower,
     Damper,
     Coil(usize),
-    /// The motor's lead, from the carrier up to the frame.
-    Lead,
+    /// The wheel's half-shaft out of the differential, and the rubber boot at
+    /// its outer end.
+    Shaft,
+    Boot,
+    /// The brake hose, from the carrier up to the frame.
+    Hose,
     TieRod,
     /// The bar the servo pushes across.
     Rack,
@@ -194,7 +209,12 @@ fn ends(rover: &Rover, link: &Link) -> (Vec3, Vec3) {
                 _ => (top, foot),
             }
         }
-        Piece::Lead => (carrier + Vec3::new(0.0, 0.036, -e * 0.012), Vec3::new(sx * (RAIL_X - 0.01), b + 0.068, w.z - e * 0.05)),
+        Piece::Shaft => (Vec3::new(sx * DIFF_X, b + SHAFT, w.z), carrier),
+        Piece::Boot => {
+            let inner = Vec3::new(sx * DIFF_X, b + SHAFT, w.z);
+            (carrier.lerp(inner, 0.3), carrier)
+        }
+        Piece::Hose => (carrier + Vec3::new(0.0, 0.036, -e * 0.012), Vec3::new(sx * (RAIL_X - 0.01), b + 0.068, w.z - e * 0.05)),
         Piece::TieRod => (Vec3::new(rack_shift(rover, w.z) + sx * 0.062, b + 0.05, w.z + STEER_ARM + 0.004), steer_tip(rover, link.wheel)),
         Piece::Rack => {
             let at = Vec3::new(rack_shift(rover, w.z), b + 0.05, w.z + STEER_ARM + 0.004);
@@ -225,7 +245,7 @@ impl Fitter<'_, '_, '_> {
 
 /// Build the frame and all it carries low down under `root`, and hang the
 /// links for each wheel on it.
-pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, rover: &Rover, bot: bool, look: &Look) {
+pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, rover: &Rover, bot: bool, look: &Look) {
     let spec = &rover.spec;
     let (h, o) = (spec.body_half, spec.body_offset);
     let b = floor(spec);
@@ -305,6 +325,10 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity,
     fit.put(Cylinder::new(0.028, 0.075), &look.case, Transform::from_translation(pump - Vec3::Z * 0.052).with_rotation(lie));
     fit.block([0.024, 0.03, 0.03], &look.alloy, pump + Vec3::new(0.0, 0.028, -0.045));
     fit.block([0.05, 0.012, 0.07], &look.frame, pump + Vec3::new(0.0, -0.032, -0.05));
+    // Down from the drive's case to the shaft that runs forward under the
+    // keel.
+    fit.block([0.05, 0.07, 0.04], &look.case, at(0.018, 0.036, back - 0.045));
+    fit.tube(at(0.0, SHAFT - 0.004, back - 0.05), at(0.0, SHAFT - 0.004, spec.wheels[0].attach.z - o.z + 0.02), 0.008, &look.alloy);
     // The steering servo, hung off the front bearer with its label still on.
     let axle = front_axle(spec) - o.z;
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, axle + STEER_ARM + 0.032));
@@ -321,10 +345,56 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity,
     for (i, w) in spec.wheels.iter().enumerate().take(4) {
         corner(commands, root, i, w.steers, bot, look, &bar, &rod);
     }
+    for pair in [0, 2] {
+        // Only the player's rover has its rear drive to earn.
+        let part = commands.spawn((ChildOf(root), Transform::IDENTITY, Visibility::Inherited)).id();
+        if pair == 2 && !bot {
+            commands.entity(part).insert((Fitted(Fitting::Rear), Visibility::Hidden));
+        }
+        differential(commands, meshes, part, spec, pair, bot, look, &rod);
+        if !bot {
+            locks(commands, meshes, materials, part, spec.wheels[pair].attach.z, b, look);
+        }
+    }
     if let Some(wheel) = spec.wheels.iter().position(|w| w.steers) {
         let link = Link { wheel, bot, piece: Piece::Rack, girth: Vec2::new(0.012, 0.012) };
         commands.spawn((ChildOf(root), Mesh3d(bar), MeshMaterial3d(look.steel.clone()), Transform::IDENTITY, link));
     }
+}
+
+/// The finned case between one pair of wheels and the shafts out to them.
+#[allow(clippy::too_many_arguments)]
+fn differential(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, pair: usize, bot: bool, look: &Look, rod: &Handle<Mesh>) {
+    let (b, z) = (floor(spec), spec.wheels[pair].attach.z);
+    let across = Quat::from_rotation_z(FRAC_PI_2);
+    let mut fit = Fitter { commands, meshes, root };
+    let middle = Vec3::new(0.0, b + SHAFT, z);
+    fit.put(Cylinder::new(0.031, 0.06), &look.case, Transform::from_translation(middle).with_rotation(across));
+    fit.put(Cylinder::new(0.016, DIFF_X * 2.0), &look.steel, Transform::from_translation(middle).with_rotation(across));
+    for x in [-0.024, -0.008, 0.008, 0.024] {
+        fit.put(Cylinder::new(0.035, 0.004), &look.alloy, Transform::from_translation(middle + Vec3::X * x).with_rotation(across));
+    }
+    // Its snout, towards the shaft, and the filler plug.
+    fit.put(Cylinder::new(0.016, 0.05), &look.case, Transform::from_translation(middle + Vec3::Z * 0.035).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
+    fit.block([0.012, 0.008, 0.012], &look.spring, middle + Vec3::Y * 0.035);
+    for wheel in [pair, pair + 1] {
+        for (piece, material, wide) in [(Piece::Shaft, &look.alloy, 0.014), (Piece::Boot, &look.rubber, 0.028)] {
+            commands.spawn((ChildOf(root), Mesh3d(rod.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, bot, piece, girth: Vec2::splat(wide) }));
+        }
+    }
+}
+
+/// The diff locks, one clutch where each shaft leaves: a collar in the paint
+/// of the buggy they came off, and the solenoid that throws it.
+fn locks(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, z: f32, b: f32, look: &Look) {
+    let part = commands.spawn((ChildOf(root), Fitted(Fitting::Locks), Transform::from_xyz(0.0, b + SHAFT, z), Visibility::Hidden)).id();
+    let paint = materials.add(StandardMaterial { base_color: srgb(OCHRE), perceptual_roughness: 0.7, ..default() });
+    let across = Quat::from_rotation_z(FRAC_PI_2);
+    let mut fit = Fitter { commands, meshes, root: part };
+    fit.put(Cylinder::new(0.026, 0.016), &paint, Transform::from_xyz(0.042, 0.0, 0.0).with_rotation(across));
+    fit.put(Cylinder::new(0.012, 0.05), &look.steel, Transform::from_xyz(0.03, 0.044, -0.012).with_rotation(across));
+    fit.block([0.008, 0.045, 0.012], &paint, Vec3::new(0.046, 0.024, -0.012));
+    fit.tube(Vec3::new(0.004, 0.044, -0.012), Vec3::new(-0.03, 0.05, 0.05), 0.0035, &look.strap);
 }
 
 /// The links that hold one wheel. `sync` lays them where they belong.
@@ -343,7 +413,7 @@ fn corner(commands: &mut Commands, root: Entity, i: usize, steers: bool, bot: bo
         for k in 0..COILS {
             link(i, Piece::Coil(k), rod, &look.spring, Vec2::splat(0.034));
         }
-        link(i, Piece::Lead, rod, &look.rubber, Vec2::splat(0.007));
+        link(i, Piece::Hose, rod, &look.rubber, Vec2::splat(0.007));
         if steers {
             link(i, Piece::TieRod, rod, &look.steel, Vec2::splat(0.008));
         }
@@ -392,7 +462,9 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     // The second servo and rack stay in place even when pinned straight.
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, Z + STEER_ARM + 0.032));
     fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, Z + STEER_ARM + 0.053));
-    // Its motors' lead, strapped along a rail to the drive.
+    // It has a motor of its own, on the end of its differential; the lead is
+    // strapped along a rail to the drive.
+    fit.put(Cylinder::new(0.03, 0.07), &look.case, Transform::from_translation(at(0.0, SHAFT, Z - 0.055)).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
     fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, Z), 0.006, &look.strap);
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
@@ -401,10 +473,14 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     for i in [4, 5] {
         corner(commands, root, i, true, false, look, &bar, &rod);
     }
+    let mut six = spec.clone();
+    six.wheels.truncate(4);
+    six.wheels.extend(tango_core::kit::axle::wheels(true));
+    differential(commands, meshes, root, &six, 4, false, look, &rod);
 }
 
 /// What turns with a wheel but does not roll: the carrier the wishbones
-/// hold, the motor's finned back plate and, on a steered wheel, its arm.
+/// hold, the brake's back plate and, on a steered wheel, its arm.
 pub fn carrier(commands: &mut Commands, meshes: &mut Assets<Mesh>, wheel: Entity, sx: f32, steers: bool, look: &Look) {
     let side = Quat::from_rotation_z(FRAC_PI_2);
     let mut fit = Fitter { commands, meshes, root: wheel };
@@ -602,7 +678,7 @@ mod tests {
                 w.compression += bump;
             }
             for wheel in 0..4 {
-                for piece in [Piece::Lower(-1.0), Piece::Lower(1.0), Piece::Upper, Piece::Tower, Piece::Damper, Piece::Lead] {
+                for piece in [Piece::Lower(-1.0), Piece::Lower(1.0), Piece::Upper, Piece::Tower, Piece::Damper, Piece::Hose, Piece::Shaft] {
                     let (a, b) = span(&rover, wheel, piece);
                     for end in [a, b] {
                         // Inboard of the tyre it must be below the tray.

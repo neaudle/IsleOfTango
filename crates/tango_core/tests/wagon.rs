@@ -108,8 +108,11 @@ fn backed_up_to_it_takes_the_hook_and_follows_loaded() {
 
 #[test]
 fn a_load_is_felt_uphill() {
-    let climb = |loaded: bool| {
+    let climb = |loaded: bool, rear: bool| {
         let mut game = bench(Surface::Gravel, -0.12);
+        if rear {
+            game = crate::all_wheels(game);
+        }
         let w = behind(&mut game, 0.3, 0.0);
         if loaded {
             for z in [-0.2, 0.1] {
@@ -121,7 +124,9 @@ fn a_load_is_felt_uphill() {
         run(&mut game, drive(1.0), 6.0);
         game.rover.speed()
     };
-    let (empty, full) = (climb(false), climb(true));
+    let (empty, full) = (climb(false, true), climb(true, true));
+    let front = climb(true, false);
+    assert!(full > front + 0.2, "loaded: {front:.2} m/s on front drive, {full:.2} m/s on all four");
     assert!(full > 0.4, "it still gets up: {full:.2} m/s");
     assert!(full < empty - 0.2, "{empty:.2} m/s empty, {full:.2} m/s loaded");
 }
@@ -171,7 +176,10 @@ fn let_go_it_stands_on_its_brakes_until_wanted_again() {
     let mut game = bench(Surface::Grass, 0.12);
     let w = behind(&mut game, 0.3, 0.0);
     set_in(&mut game, w, ItemKind::Battery, 0.0, 0.0);
-    hitch(&mut game, w);
+    // Backing uphill on grass takes more throttle than on level ground.
+    run(&mut game, drive(-0.6), 4.0);
+    run(&mut game, stop(), 1.0);
+    assert_eq!(game.towing(), Some(w));
     assert!(game.work_hitch());
     let left = game.items[w].pos;
     run(&mut game, Controls::default(), 2.0);

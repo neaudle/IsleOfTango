@@ -20,6 +20,7 @@ mod bump;
 mod burns;
 mod cargo;
 mod drift;
+mod drivetrain;
 mod driving;
 mod drowned;
 mod enough;
@@ -77,6 +78,13 @@ fn shared_island() -> Arc<World> {
 /// A new game, as the player gets it.
 fn new_game() -> Game {
     Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
+}
+
+/// The same rover with its back wheels driven as well, for checks of what
+/// four pulling wheels can do and not of the drive itself (`drivetrain.rs`).
+fn all_wheels(mut game: Game) -> Game {
+    game.kit.fitted.push("kit-rear".into());
+    game
 }
 
 /// The short way of asking what is underfoot is the same ground: on a road,

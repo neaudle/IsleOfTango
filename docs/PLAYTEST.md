@@ -24,6 +24,8 @@ cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
 cargo run -p tango_core --example power
+cargo run -p tango_core --example grades
+cargo run --release -p tango_core --example roads -- "Saddle Road"
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
@@ -36,7 +38,9 @@ counts the activities that came up, so check that yours is among them. `cost`
 times making the island, asking about the ground and a minute of play in
 several places. Run it before and after adding anything to the simulation.
 `power` tables the rover's draw, voltage and speed by charge, with and without
-the second pack.
+the second pack. `grades` tables the steepest bank each drive climbs. `roads`
+tries the standard rover, then one with the rear drive, on one road or on all of
+them. Run both after changing traction, tyres or a road's line.
 
 ## Captures
 
@@ -161,14 +165,14 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
   the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery, `kit motors` and `kit meters` for the parts that
-  cost credit and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
+  for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors` and `kit meters`
+  for the parts that cost credit, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
   bought and what is for sale. To see a job paid, bring one with `run`.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `rear`, `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   The crane, winch, blower and pack instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`

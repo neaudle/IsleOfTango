@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 pub fn price(tag: &str) -> Option<u32> {
     match tag {
         "kit-meters" => Some(8),
+        "kit-rear" => Some(12),
         "kit-motors" => Some(20),
         _ => None,
     }
@@ -72,6 +73,15 @@ impl Game {
         self.stores.credit = self.stores.credit.saturating_sub(price);
         self.stores.bought.push(self.items[item].tag.to_string());
         self.record(Event::Stores(Bought(item, price)));
+    }
+
+    /// Whatever is on the rover has been paid for, or came with it.
+    pub(super) fn own_what_is_fitted(&mut self) {
+        for tag in &self.kit.fitted {
+            if price(tag).is_some() && !self.stores.bought.contains(tag) {
+                self.stores.bought.push(tag.clone());
+            }
+        }
     }
 
     /// Everything the depot sells is the rover's (tools and tests).

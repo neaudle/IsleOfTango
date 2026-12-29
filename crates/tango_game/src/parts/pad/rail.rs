@@ -120,7 +120,7 @@ impl Switch {
             // One that only repeats a switch already on the row is left out.
             Switch::Panel(hole) => {
                 let wired = game.panel.holes.get(hole as usize).map_or(&[][..], Vec::as_slice);
-                game.switch_on(hole as usize).is_some() && (wired.len() > 1 || wired == [Lead::Blower])
+                game.switch_on(hole as usize).is_some() && (wired.len() > 1 || matches!(wired, [Lead::Blower | Lead::Lock]))
             }
             _ => true,
         }

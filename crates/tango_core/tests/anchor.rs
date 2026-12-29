@@ -134,7 +134,7 @@ fn sand_lets_the_fingers_rake_through() {
 
 #[test]
 fn a_marker_post_holds_until_the_rover_drives_off_it() {
-    let mut game = Game::in_world(island(), tango_core::island::START, 0.0);
+    let mut game = crate::all_wheels(Game::in_world(island(), tango_core::island::START, 0.0));
     let world = game.world.clone();
     // A roadside post on ground level enough to park at.
     let post = world

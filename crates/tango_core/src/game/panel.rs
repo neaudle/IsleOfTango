@@ -16,6 +16,7 @@ impl Game {
         match lead {
             Lead::Lamps => self.kit.has(Fitting::Lamps),
             Lead::Blower => self.kit.has(Fitting::Blower),
+            Lead::Lock => self.kit.has(Fitting::Locks),
             Lead::Line => self.kit.has(Fitting::Winch),
             _ => true,
         }
@@ -32,6 +33,9 @@ impl Game {
         if lead == Lead::Blower && !wired {
             self.panel.blower = self.rover.drive.fan() > 0.2;
         }
+        if lead == Lead::Lock && !wired {
+            self.panel.lock = self.rover.locked();
+        }
         Ok(())
     }
 
@@ -39,6 +43,7 @@ impl Game {
         match lead {
             Lead::Lamps => self.lights_asked(),
             Lead::Blower => self.panel.blower,
+            Lead::Lock => self.panel.lock,
             Lead::Soft => self.rover.tyres.soft,
             Lead::Boost => self.rover.drive.mode == DriveMode::Boost,
             Lead::Crawl => self.rover.drive.mode == DriveMode::Crawl,
@@ -66,6 +71,7 @@ impl Game {
             match lead {
                 Lead::Lamps => self.toggle_lights(),
                 Lead::Blower => self.panel.blower = on,
+                Lead::Lock => self.panel.lock = on,
                 Lead::Soft => self.rover.tyres.toggle(),
                 Lead::Boost if on => self.rover.drive.mode = DriveMode::Boost,
                 Lead::Crawl if on => self.rover.drive.mode = DriveMode::Crawl,
@@ -96,8 +102,9 @@ impl Game {
         Some(Reading { value, scale, red })
     }
 
-    /// Each step: the blower does as its switch says, if it has one.
+    /// Each step: the blower and the locks do as their switches say, if they have them.
     pub(super) fn feed_panel(&mut self) {
         self.rover.blower_switch = self.panel.hole_of(Lead::Blower).map(|_| self.panel.blower);
+        self.rover.lock_switch = self.panel.hole_of(Lead::Lock).map(|_| self.panel.lock);
     }
 }

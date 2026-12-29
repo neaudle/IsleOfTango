@@ -375,9 +375,9 @@ fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
     let initial = play(&app).cruise.as_ref().unwrap().kmh();
     for target in [initial, initial.round() - 1.0] {
         if target < initial { tap(&mut app, &[KeyS]); }
-        for _ in 0..90 { tap(&mut app, &[]); }
+        for _ in 0..150 { tap(&mut app, &[]); }
         let rover = &play(&app).game.rover;
-        assert!((rover.speed() * 3.6 - target).abs() < 0.2);
+        assert!((rover.speed() * 3.6 - target).abs() < 0.2, "{} at {target} km/h", rover.speed() * 3.6);
         assert!(rover.brake_lights());
     }
 }
@@ -399,16 +399,14 @@ fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
     tap(&mut app, &[ShiftLeft]);
     let road = play(&app).cruise.as_ref().unwrap().kmh();
     assert!(road > 7.0);
-    // Pass through low gear on the way to Boost.
-    tap(&mut app, &[KeyY]);
-    for _ in 0..9 { tap(&mut app, &[]); }
+    // One up from the road gear is Boost.
     tap(&mut app, &[KeyY]);
     let boost = play(&app).cruise.as_ref().unwrap().kmh();
     assert!(boost > road * 0.6, "{boost} from {road}");
     for _ in 0..150 { tap(&mut app, &[]); }
     let speed = |app: &App| play(app).game.rover.speed() * 3.6;
     assert!((speed(&app) - boost).abs() < 0.25, "{} from {boost}", speed(&app));
-    tap(&mut app, &[KeyY]);
+    // And round to the bottom.
     tap(&mut app, &[KeyY, Minus]);
     let setting = play(&app).cruise.as_ref().unwrap().kmh();
     assert!((boost - setting - 0.1).abs() < 0.051);
@@ -428,6 +426,7 @@ fn shift_through_crawl_for_a_climb_then_creep_without_resuming_road_speed() {
 fn adjust_speed_by_mouse_in_crawl() {
     use KeyCode::*;
     let mut app = driving_desk();
+    tap(&mut app, &[KeyY]);
     tap(&mut app, &[KeyY]);
     for _ in 0..90 { hold(&mut app, &[KeyW]); }
     tap(&mut app, &[ShiftLeft]);

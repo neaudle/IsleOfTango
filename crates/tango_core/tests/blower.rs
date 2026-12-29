@@ -12,7 +12,7 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
 use tango_core::kit::{Fitting, blower};
-use tango_core::rover::Controls;
+use tango_core::rover::{Controls, DriveMode};
 use tango_core::world::{Look, Surface, World};
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
@@ -25,7 +25,7 @@ fn island_game() -> Game {
 
 /// A long sandy rise, the slow heavy going that cooks a drive, nose uphill, with or without the blower on.
 fn hill(fitted: bool) -> Game {
-    let mut game = Game::in_world(Arc::new(World::bench(Surface::Sand, 0.0, -0.15)), Vec2::new(1000.0, 1000.0), 0.0);
+    let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Sand, 0.0, -0.15)), Vec2::new(1000.0, 1000.0), 0.0));
     if fitted {
         fit(&mut game);
     }
@@ -67,13 +67,12 @@ fn it_lies_by_the_post_at_the_halfway_hut_and_is_nobodys_stock_fitting() {
 #[test]
 fn sustained_boost_on_gravel_rewards_fitting_the_blower_or_backing_off() {
     let climb = |boost: bool, blower: bool| {
-        let mut game = Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, -0.26)), Vec2::splat(1000.0), 0.0);
+        let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Gravel, 0.0, -0.25)), Vec2::splat(1000.0), 0.0));
         if blower {
             fit(&mut game);
         }
         if boost {
-            game.rover.drive.cycle();
-            game.rover.drive.cycle();
+            game.rover.drive.mode = DriveMode::Boost;
         }
         run(&mut game, GO, 8.0);
         let early = game.rover.speed();
@@ -101,9 +100,9 @@ fn sustained_boost_on_gravel_rewards_fitting_the_blower_or_backing_off() {
         run(&mut bare, GO, 0.5);
     }
     assert!(bare.rover.drive.limited());
-    bare.rover.drive.cycle();
+    bare.rover.drive.mode = DriveMode::Normal;
     run(&mut bare, GO, 12.0);
-    assert!(!bare.rover.drive.limited() && bare.rover.speed() > 1.0);
+    assert!(!bare.rover.drive.limited() && bare.rover.speed() > 1.0, "{} C, {} m/s", bare.rover.drive.temperature(), bare.rover.speed());
 }
 
 #[test]
@@ -162,7 +161,7 @@ fn it_takes_the_back_of_the_rack_and_weighs_on_the_rear_wheels() {
     assert!(front(&blown) < front(&bare) + 0.3 * kg * 9.81);
     // Which is felt where grip is short: it climbs a steep pitch slower.
     let climb = |fitted: bool| {
-        let mut game = Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, -0.41)), Vec2::new(1000.0, 1000.0), 0.0);
+        let mut game = crate::all_wheels(Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, -0.41)), Vec2::new(1000.0, 1000.0), 0.0));
         if fitted {
             fit(&mut game);
         }

@@ -74,7 +74,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // side, hand painted and not quite level.
     let deck = crate::chassis_view::DECK;
     let gear = crate::chassis_view::Look::new(&mut materials, 0x3c4038, 0xe0672a, 0x6f746c);
-    crate::chassis_view::install(&mut commands, &mut meshes, root, &bot.rover, true, &gear);
+    crate::chassis_view::install(&mut commands, &mut meshes, &mut materials, root, &bot.rover, true, &gear);
     crate::chassis_view::bay(&mut commands, &mut meshes, root, &spec, &gear);
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &slate, &white);
     let (long, mid) = (h.z - crate::chassis_view::tub_front(&spec), crate::chassis_view::BAY * 0.5);

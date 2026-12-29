@@ -35,9 +35,12 @@
 //! driven wheels behind the tail with a deck over it, so the lid is longer
 //! and there is more to turn.
 //!
-//! The haul motors and the meter box are sold at the depot
-//! (`game/stores.rs`). The motors pull harder and take the current that
-//! goes with it, so the drive heats faster when they are made to.
+//! The haul motor, the rear drive and the meter box are sold at the depot
+//! (`game/stores.rs`). The motor pulls harder and takes the current that
+//! goes with it, so the drive heats faster when it is made to. The rear drive
+//! shares the same pull between four wheels and not two: no stronger, but
+//! much harder to spin. The diff locks turn up across the water. They hold
+//! each driven pair together, good on bad ground and bad in a bend.
 //!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
@@ -231,6 +234,8 @@ pub enum Fitting {
     Pack,
     Motors,
     Meters,
+    Rear,
+    Locks,
 }
 
 /// What a new driver finds off the cooler. A found fitting is not one of these.
@@ -270,6 +275,8 @@ impl Fitting {
             ItemKind::SparePack => Some(Fitting::Pack),
             ItemKind::HaulMotors => Some(Fitting::Motors),
             ItemKind::MeterBox => Some(Fitting::Meters),
+            ItemKind::RearDrive => Some(Fitting::Rear),
+            ItemKind::DiffLocks => Some(Fitting::Locks),
             _ => None,
         }
     }
@@ -285,8 +292,10 @@ impl Fitting {
             Fitting::Crane => "crane",
             Fitting::Axle => "trailing axle",
             Fitting::Pack => "second pack",
-            Fitting::Motors => "haul motors",
+            Fitting::Motors => "haul motor",
             Fitting::Meters => "meter box",
+            Fitting::Rear => "rear drive",
+            Fitting::Locks => "diff locks",
         }
     }
 
@@ -302,8 +311,10 @@ impl Fitting {
             Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
             Fitting::Axle => "Two more driven wheels and a longer lid. FIXED tracks straight. STEER turns tighter but swings the tail out.",
             Fitting::Pack => "A second battery: further on a charge, and the voltage holds up under boost, a winch or six wheels.",
-            Fitting::Motors => "Half as much pull again at the four main wheels. Worked that hard, they heat the drive over twice as fast and draw far more.",
+            Fitting::Motors => "Half as much pull again, for as long as the tyres can hold it. Worked that hard, it heats the drive over twice as fast and draws far more.",
             Fitting::Meters => "Room on the panel for three more meters. It takes no switches.",
+            Fitting::Rear => "Turns the back wheels as well as the front. No more pull, but twice the tyre to put it down with.",
+            Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
         }
     }
 
@@ -319,8 +330,10 @@ impl Fitting {
             Fitting::Crane => "No crane: a longer lid and less to carry, but it cannot lift a thing.",
             Fitting::Axle => "Four wheels, and the lid stops at the tail.",
             Fitting::Pack => "One battery, which sags when it is low and worked hard.",
-            Fitting::Motors => "The motors it left the depot with.",
+            Fitting::Motors => "The motor it left the depot with.",
             Fitting::Meters => "The panel has its own four holes and no more.",
+            Fitting::Rear => "Only the front wheels pull. A load on the tail or a steep bank takes the weight off them.",
+            Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
 
@@ -372,8 +385,12 @@ impl Fitting {
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, axle::Z), Vec3::new(0.30, 0.13, 0.13)),
-            // Down in the hubs, where the weight does the balance good.
-            Fitting::Motors => (o + Vec3::new(0.0, -0.10, 0.0), Vec3::new(0.27, 0.05, 0.26)),
+            // Low across the tail, on the end of the drive's case.
+            Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
+            // Between the back wheels, under the drive.
+            Fitting::Rear => (o + Vec3::new(0.0, 0.05 - h.y, spec.wheels[2].attach.z), Vec3::new(0.2, 0.035, 0.05)),
+            // On the front differential's housing.
+            Fitting::Locks => (o + Vec3::new(0.0, 0.05 - h.y, spec.wheels[0].attach.z), Vec3::new(0.07, 0.035, 0.05)),
             // Flat on the right flank, between the wheels.
             Fitting::Meters => (o + Vec3::new(h.x + 0.0125, 0.03, 0.02), Vec3::new(0.0125, 0.035, 0.055)),
         }
@@ -565,9 +582,9 @@ pub mod axle {
     }
 }
 
-/// The haul motors (`rover.rs`).
+/// The haul motor (`rover.rs`).
 pub mod motors {
-    /// How many times the torque of the ones they replace. The current goes
+    /// How many times the torque of the one it replaces. The current goes
     /// up with it, and the heat with the square of that.
     pub const PULL: f32 = 1.5;
 }
@@ -615,6 +632,8 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-pack" => Some(Fitting::Pack),
         "kit-motors" => Some(Fitting::Motors),
         "kit-meters" => Some(Fitting::Meters),
+        "kit-rear" => Some(Fitting::Rear),
+        "kit-locks" => Some(Fitting::Locks),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

@@ -21,6 +21,9 @@ pub enum Bolted {
         /// What is in the second pack while it is off the rover, Wh.
         #[serde(default = "found")]
         pack_wh: f32,
+        /// Written since the back wheels' drive has been a part of its own.
+        #[serde(default)]
+        rear_apart: bool,
     },
     /// From before the crane came off or anything could be moved.
     Tags(Vec<String>),
@@ -49,14 +52,15 @@ pub(in crate::game) fn new(_: &World, _: f64) -> State {
 }
 
 pub(super) fn save(kit: &State) -> Saved {
-    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh })
+    Some(Bolted::Laid { fitted: kit.fitted.clone(), layout: Laid::Holes(kit.layout), pack_wh: kit.pack_wh, rear_apart: true })
 }
 
 pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State {
     let mut kit = new(world, clock);
+    let apart = matches!(saved, Some(Bolted::Laid { rear_apart: true, .. }));
     if let Some(saved) = saved {
         let fitted = match saved {
-            Bolted::Laid { fitted, layout, pack_wh } => {
+            Bolted::Laid { fitted, layout, pack_wh, .. } => {
                 kit.pack_wh = pack_wh.clamp(0.0, crate::power::PACK_WH);
                 kit.layout = match layout {
                     Laid::Holes(layout) => layout,
@@ -68,6 +72,10 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
         };
         // A fitting this build no longer has drops out of the list.
         kit.fitted = fitted.into_iter().filter(|t| crate::kit::tag_fitting(t).is_some()).collect();
+    }
+    if !apart {
+        // Every rover had all four wheels driven then.
+        kit.fitted.push("kit-rear".into());
     }
     kit
 }

@@ -12,5 +12,6 @@ pub(super) fn things(world: &World) -> Vec<Item> {
     vec![
         on(world, ItemKind::HaulMotors, 2592.3, 2376.6, 0.2).tagged("kit-motors"),
         on(world, ItemKind::MeterBox, 2592.9, 2376.8, 0.2).tagged("kit-meters"),
+        on(world, ItemKind::RearDrive, 2591.7, 2376.4, 0.2).tagged("kit-rear"),
     ]
 }
