@@ -19,8 +19,6 @@ use tango_core::rover::DriveMode;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Switch {
-    /// Lever the rover back onto its wheels.
-    Right,
     #[default]
     Drive,
     /// Holding a speed, while the shoulders are busy with a gear lever.
@@ -34,7 +32,6 @@ pub enum Switch {
     Time,
     Wiper,
     Zoom,
-    Log,
     Chart,
     Cinema,
     Fly,
@@ -44,11 +41,11 @@ pub enum Switch {
 }
 
 /// In the order they stand along the row. It goes round at the ends.
-const ROW: [Switch; 21] = [
-    Switch::Right, Switch::Drive, Switch::Speed, Switch::Tyres, Switch::Lamps,
+const ROW: [Switch; 19] = [
+    Switch::Drive, Switch::Speed, Switch::Tyres, Switch::Lamps,
     Switch::Panel(0), Switch::Panel(1), Switch::Panel(2), Switch::Panel(3), Switch::Sign, Switch::Winch,
     Switch::Hitch, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom,
-    Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
+    Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
 ];
 
 impl Switch {
@@ -63,7 +60,6 @@ impl Switch {
     fn name(self) -> &'static str {
         match self {
             Switch::Panel(_) => "PANEL",
-            Switch::Right => "GET UP",
             Switch::Drive => "DRIVE",
             Switch::Speed => "SPEED",
             Switch::Tyres => "TYRES",
@@ -75,7 +71,6 @@ impl Switch {
             Switch::Time => "WAIT",
             Switch::Wiper => "LENS",
             Switch::Zoom => "ZOOM",
-            Switch::Log => "LOGBOOK",
             Switch::Chart => "MINI MAP",
             Switch::Cinema => "CINEMA TANGO",
             Switch::Fly => "FREE CAM",
@@ -86,7 +81,6 @@ impl Switch {
     /// What up and down do. Empty where that way does nothing.
     pub fn ways(self, play: &Play) -> (&'static str, &'static str) {
         match self {
-            Switch::Right => ("hold", ""),
             Switch::Drive => match play.game.rover.drive.mode {
                 DriveMode::Crawl => ("normal", ""),
                 DriveMode::Normal => ("boost", "crawl"),
@@ -105,7 +99,7 @@ impl Switch {
             Switch::Time => ("pass time", "stop"),
             Switch::Wiper => ("wipe", "damping"),
             Switch::Zoom => ("in", "out"),
-            Switch::Log | Switch::Cinema | Switch::Fly => ("open", ""),
+            Switch::Cinema | Switch::Fly => ("open", ""),
             Switch::Chart => ("show", "hide"),
             Switch::Tow => ("hold to call", ""),
         }
@@ -114,7 +108,6 @@ impl Switch {
     fn fitted(self, play: &Play) -> bool {
         let game = &play.game;
         match self {
-            Switch::Right => game.rover.tipped(),
             Switch::Sign => game.kit.has(tango_core::kit::Fitting::Screen),
             Switch::Winch => game.kit.has(tango_core::kit::Fitting::Winch),
             Switch::Hitch => game.towing().is_some() || tango_core::wagon::Hitch::in_reach(&game.rover, &game.items).is_some(),
@@ -138,7 +131,6 @@ impl Switch {
     pub(super) fn throw(self, play: &mut Play, up: bool) -> Act {
         let key = |on: bool, code: KeyCode| if on { Act::Key(code) } else { Act::None };
         match self {
-            Switch::Right => key(up, KeyCode::KeyT),
             Switch::Speed if play.cruise.is_some() => Act::Key(if up { KeyCode::Equal } else { KeyCode::Minus }),
             Switch::Speed => key(up, KeyCode::ShiftLeft),
             Switch::Drive | Switch::Tyres | Switch::Lamps => {
@@ -161,7 +153,6 @@ impl Switch {
             }
             Switch::Wiper => Act::Key(if up { KeyCode::KeyK } else { KeyCode::KeyJ }),
             Switch::Zoom => Act::Zoom(if up { 1.0 } else { -1.0 }),
-            Switch::Log => key(up, KeyCode::KeyL),
             Switch::Chart => {
                 if play.minimap != up {
                     play.toggle_minimap();

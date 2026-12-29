@@ -13,7 +13,7 @@ use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::{inspect, island, ledger::Deed};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 fn day(hour: f64) -> Game {
     let mut game = crate::new_game();

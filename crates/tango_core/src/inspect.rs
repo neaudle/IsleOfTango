@@ -137,7 +137,7 @@ pub fn who(game: &Game, i: usize) -> String {
     format!("{body}{wearing}")
 }
 
-/// A loose thing, as the logbook would call it.
+/// A loose thing, as a neighbour would call it.
 pub fn thing(game: &Game, i: usize) -> String {
     let errand = game.errands.iter().find(|e| e.item == i);
     match game.items[i].kind {
@@ -1180,7 +1180,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             if card.now.is_empty() {
                 card.now.push("Nothing pinned up. Nobody is short of anything today.".into());
             }
-            card.about.push("For whoever is going that way. Point at a card to read it, and it goes in the logbook. If nobody takes a regular load, a neighbour sees to it after a couple of nights.".into());
+            card.about.push("For whoever is going that way. Point at a card to read it. If nobody takes a regular load, a neighbour sees to it after a couple of nights.".into());
             if game.runs.trips() > 0 {
                 card.about.push(format!("The chalk marks count the loads you have brought: {}.", game.runs.trips()));
             }

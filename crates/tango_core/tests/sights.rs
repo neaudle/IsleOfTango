@@ -19,7 +19,7 @@ use tango_core::people::Doing;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const STEP: f32 = 1.0 / 60.0;
 
 fn game() -> Game {
@@ -106,7 +106,7 @@ fn tove_walks_a_rover_that_brought_her_paint_down_to_the_otters() {
     let raft = game.otters.as_ref().unwrap();
     assert!(raft.met && game.rover.pos.xz().distance(raft.cove.middle) < 25.0);
     assert!(p.arm_out() > 0.9 && p.forward().xz().dot((raft.cove.middle - p.at()).normalize()) > 0.8);
-    // It has come up behind her, and the cove goes in the logbook.
+    // It has come up behind her, and the cove counts as found.
     until(&mut game, 2.0, follow(), |g| g.found[cove].is_some());
     assert!(game.found[cove].is_some(), "the rover is not at the cove: {}", game.rover.pos);
 

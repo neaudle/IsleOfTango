@@ -22,8 +22,8 @@ use tango_core::walls::{self, Fix, Hole};
 use tango_core::weather::Sky;
 use tango_core::world::Look;
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
     let mut seen = Vec::new();

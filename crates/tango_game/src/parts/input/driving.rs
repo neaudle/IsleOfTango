@@ -243,7 +243,6 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
         throttle: (desk.ahead() + gas - brake).clamp(-1.0, 1.0),
         steer: (desk.across() + steer).clamp(-1.0, 1.0),
         handbrake: desk.keys.pressed(KeyCode::Space),
-        right: desk.keys.pressed(KeyCode::KeyT),
         // The same two keys are the gear lever while the claw is not in hand.
         wrist: if play.shifts() { 0.0 } else { desk.axis(KeyCode::KeyX, KeyCode::KeyZ) },
         // The pointer runs the boom, except against a hold on the island.
@@ -264,8 +263,7 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     habit.shift = tap && shift;
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
-    // The log can stay open on a moving rover. A paused menu, or the map
-    // over the road, freezes the regulator too, including its trim for the
+    // A paused menu, or the map over the road, freezes the regulator too, including its trim for the
     // current slope. On the map the driving keys are the map's.
     if (play.paused || play.panel == Panel::Map) && !desk.tapped(KeyCode::F9) {
         if let Some(cruise) = &mut play.cruise {

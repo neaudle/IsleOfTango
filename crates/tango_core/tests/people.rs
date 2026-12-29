@@ -268,7 +268,7 @@ fn a_lost_thing_brought_home_is_taken_in_by_whoever_lost_it() {
 }
 
 #[test]
-fn picking_a_lost_thing_up_writes_it_in_the_logbook_once() {
+fn picking_a_lost_thing_up_makes_it_known_once() {
     let mut game = game_at(island::START, 0.0);
     let e = island::LAMP_ERRAND;
     let item = game.errands[e].item;
@@ -385,7 +385,7 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
     assert!(p.forward().xz().dot(to_maro) > 0.95, "she is not turned towards the yard");
     assert_eq!(game.errands[errand].told.map(|t| t.0), Some(tove));
     assert_eq!(game.errands[errand].stage, Stage::Waiting, "pointing is all she does about it");
-    // It is in the logbook's memory after a save.
+    // It is remembered after a save.
     let text = game.save();
     let mut later = game_at(island::START, 0.0);
     later.load(&text).unwrap();

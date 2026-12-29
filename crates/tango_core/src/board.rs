@@ -151,15 +151,6 @@ impl Game {
         *cell.get_or_init(|| Trip::between(&self.world, from.xz(), to.xz()))
     }
 
-    /// The driver has had a proper look at a card, so it is in the logbook.
-    pub fn read_card(&mut self, job: Job) {
-        if let Job::Run(k) = job
-            && let Some(r) = self.runs.all.get_mut(k)
-        {
-            r.read |= r.packed;
-        }
-    }
-
     /// How a board reads from end to end, a line to a card.
     pub fn board_lines(&self, east: bool) -> Vec<String> {
         self.nails(east)
@@ -196,7 +187,7 @@ pub(crate) fn at(game: &Game, board: usize, nail: usize) -> Option<Vec3> {
 }
 
 /// How far, how heavy and what is in the way, in as few lines as it takes.
-pub fn trip_lines(game: &Game, job: Job) -> Vec<String> {
+fn trip_lines(game: &Game, job: Job) -> Vec<String> {
     let trip = game.trip(job);
     let climb = if trip.climb > STEEP { format!(", with {:.0} m of climb", trip.climb) } else { String::new() };
     let mut lines = vec![

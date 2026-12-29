@@ -34,7 +34,6 @@ pub enum CamMode {
 pub enum Panel {
     None,
     Map,
-    Log,
     Menu,
 }
 
@@ -570,7 +569,7 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
         }
     }
     if play.wait_until.is_some() && (play.panel != Panel::None || play.paused || !play.can_wait()
-        || play.held.throttle != 0.0 || play.held.steer != 0.0 || play.held.right
+        || play.held.throttle != 0.0 || play.held.steer != 0.0
         || play.held.reach != 0.0 || play.held.wrist != 0.0) {
         play.wait_until = None;
     }

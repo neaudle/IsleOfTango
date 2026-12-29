@@ -81,7 +81,7 @@ impl Chart {
     }
 }
 
-/// The last place to go in the logbook: where the driver last knew for sure.
+/// The last place found: where the driver last knew for sure.
 fn landmark(play: &Play) -> Option<(Vec2, &'static str)> {
     play.game.found.iter().zip(&play.game.world.places)
         .filter_map(|(time, place)| time.map(|t| (t, place)))
@@ -90,7 +90,7 @@ fn landmark(play: &Play) -> Option<(Vec2, &'static str)> {
 }
 
 // Without GPS the mini map stays still until a pin moves or another
-// landmark enters the book.
+// landmark is found.
 pub(crate) fn chart_focus(play: &Play) -> Vec2 {
     if play.gps {
         let r = play.game.rover.pos;
@@ -265,7 +265,7 @@ fn strip(ui: &mut egui::Ui, play: &mut Play, rect: Rect, way: Option<&Way>) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(clock_text(play)).font(mono(13.0)));
                 ui.separator();
-                ui.label(play.pad.say("Drag or <W><A><S><D> move   Scroll zoom   Click pin   <L> logbook   <M> close", "LS move   {LT} {RT} zoom   {A} pin   {RB} logbook   {B} close"));
+                ui.label(play.pad.say("Drag or <W><A><S><D> move   Scroll zoom   Click pin   <M> close", "LS move   {LT} {RT} zoom   {A} pin   {B} close"));
                 ui.separator();
                 let word = if play.gps { "GPS on" } else { "GPS off" };
                 let word = play.pad.say(word, &format!("{{X}} {word}"));

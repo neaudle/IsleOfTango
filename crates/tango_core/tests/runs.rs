@@ -15,7 +15,7 @@ use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::world::Look;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 /// Whether a load's card is up on the board that side of the water.
 fn card_up(game: &Game, east: bool, k: usize) -> bool {
@@ -268,7 +268,7 @@ fn a_board_has_room_for_every_card_and_says_what_the_trip_is() {
 #[test]
 fn a_card_is_looked_at_by_itself_and_remembered_until_the_load_arrives() {
     use tango_core::inspect::{Subject, card, place_of, rank};
-    let mut game = game();
+    let game = game();
     let (k, ob) = game.world.obstacles.iter().enumerate().find(|(_, o)| o.look == Look::JobBoard && o.tint == 0).unwrap();
     let eye = ob.centre + ob.dir_to_world(Vec3::Z) * 4.0;
     let mut seen = 0;
@@ -283,11 +283,4 @@ fn a_card_is_looked_at_by_itself_and_remembered_until_the_load_arrives() {
         seen += 1;
     }
     assert!(seen >= 6);
-    game.read_card(Job::Run(FISH_RUN));
-    let mut back = self::game();
-    back.load(&game.save()).unwrap();
-    assert!(back.runs.all[FISH_RUN].read);
-    deliver(&mut back, FISH_RUN);
-    run(&mut back, 2.0);
-    assert!(!back.runs.all[FISH_RUN].read);
 }

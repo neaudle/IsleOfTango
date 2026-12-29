@@ -15,7 +15,7 @@ use tango_core::rover::{Controls, RoverSpec};
 use tango_core::setup::Setup;
 use tango_core::world::{Surface, World};
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 const LIMO: Frame = Frame { long: 5, wide: 0 };
 const BARGE: Frame = Frame { long: 5, wide: 5 };
 const STUB: Frame = Frame { long: -1, wide: -1 };

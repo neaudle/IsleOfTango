@@ -517,15 +517,11 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
     for _ in 0..45 { hold(&mut app, &[KeyW]); }
     assert_eq!(setting(&app), start);
     tap(&mut app, &[]);
-    for key in [KeyM, KeyL, Escape, KeyP] {
+    for key in [KeyM, Escape, KeyP] {
         tap(&mut app, &[key]);
         let position = play(&app).game.rover.pos;
         for _ in 0..60 { hold(&mut app, &[ArrowDown]); }
-        if key == KeyL {
-            assert!(play(&app).game.rover.pos.distance(position) > 0.5);
-        } else {
-            assert_eq!(play(&app).game.rover.pos, position);
-        }
+        assert_eq!(play(&app).game.rover.pos, position);
         tap(&mut app, &[key]);
         assert_eq!(setting(&app), start);
         assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);

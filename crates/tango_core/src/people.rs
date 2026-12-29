@@ -465,7 +465,7 @@ pub struct Errand {
     pub trip: std::sync::OnceLock<crate::board::Trip>,
     /// Who sent it, if somebody did: they know where it is going.
     pub sender: Option<usize>,
-    /// The rover has had it aboard, so it is in the logbook.
+    /// The rover has had it aboard, so the driver knows of it.
     pub known: bool,
     pub stage: Stage,
     pub progress: f32,

@@ -175,14 +175,14 @@ fn the_switch_row_throws_what_the_rover_has() {
     assert_eq!(play(&app).pad.switch, Switch::Winch);
     press(&mut app, Btn::Up);
     assert!(!play(&app).game.winch.stowed());
-    // On its side there is one thing to do, and the D-pad is already on it.
+    // On its side the D-pad rests on the tow, for when the crane is no help.
     let mut session = app.world_mut().resource_mut::<Play>();
     let rover = &mut session.game.rover;
     rover.rot = Quat::from_rotation_z(1.5) * rover.rot;
     app.update();
-    assert_eq!(play(&app).pad.switch, Switch::Right);
+    assert_eq!(play(&app).pad.switch, Switch::Tow);
     with(&mut app, 2, |raw| raw.set(Btn::Up, true));
-    assert!(play(&app).held.right);
+    assert!(play(&app).recover_hold > 0.0);
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {
         };
         let _ = ctx.run(input, |ctx| {
             // Closed menus must lose focus between visits, as they do in play.
-            if matches!(session.panel, Panel::Menu | Panel::Log) {
+            if session.panel == Panel::Menu {
                 crate::hud::panels(ctx, &mut session);
             }
         });
@@ -470,24 +470,6 @@ fn walk_the_menu_to_a_button_and_press_it() {
     push(&mut app, Btn::Down);
     push(&mut app, Btn::A);
     assert!(play(&app).storage_error.is_some() && play(&app).panel == Panel::Menu);
-
-    // The logbook goes from pin to pin, past the bottom of what is in view.
-    app.world_mut().resource_mut::<Play>().game.found.fill(Some(1.0));
-    app.world_mut().resource_mut::<Play>().paused = false;
-    app.world_mut().resource_mut::<Play>().panel = Panel::Log;
-    for _ in 0..3 {
-        shown(&mut app);
-    }
-    for _ in 0..8 {
-        push(&mut app, Btn::Down);
-        for _ in 0..20 {
-            shown(&mut app);
-        }
-    }
-    push(&mut app, Btn::A);
-    assert!(play(&app).panel == Panel::Map, "a pin was pressed");
-    let first = tango_core::island::JETTY_CRADLE;
-    assert!(play(&app).pin.is_some_and(|p| p != first), "and not the first one");
 }
 
 #[test]

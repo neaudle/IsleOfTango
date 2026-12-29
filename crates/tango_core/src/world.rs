@@ -326,7 +326,7 @@ pub struct BurnPlan {
     pub name: &'static str,
     pub through: Vec<(f32, f32)>,
     /// What the place where a road goes through it is called, and what the
-    /// logbook says about it.
+    /// map says about it.
     pub ford: Option<(&'static str, &'static str)>,
 }
 
@@ -460,7 +460,7 @@ pub struct Place {
     pub pos: Vec2,
     /// Coming this close logs the place.
     pub radius: f32,
-    /// What the logbook says once the rover has been there.
+    /// What the map says once the rover has been there.
     pub note: &'static str,
     /// Batteries charge here.
     pub charger: bool,

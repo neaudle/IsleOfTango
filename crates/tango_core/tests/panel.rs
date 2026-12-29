@@ -13,7 +13,7 @@ use tango_core::panel::{Lead, Panel};
 use tango_core::rover::{Controls, DriveMode};
 use tango_core::world::{Surface, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 fn plain() -> Game {
     Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::splat(1000.0), 0.0)

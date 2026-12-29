@@ -8,7 +8,7 @@
 //! its own way.
 //!
 //! Every file in `sights/` is one of them and is found by the build; there
-//! is no list to add it to. Each gives `place`, what the logbook calls it,
+//! is no list to add it to. Each gives `place`, what the map calls it,
 //! and `sight`, whose it is, what earns it and where they stop to look.
 
 use super::*;

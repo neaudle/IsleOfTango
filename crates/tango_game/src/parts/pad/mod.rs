@@ -125,7 +125,6 @@ fn poll(_: bevy::ecs::system::NonSendMarker, target: Res<harness::Target>, time:
 /// Where the player is, as far as the buttons are concerned.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Place {
-    /// The menu or the logbook.
     Sheet,
     Map,
     Paused,
@@ -138,7 +137,7 @@ enum Place {
 fn place(play: &Play) -> Place {
     match play.panel {
         Panel::Map => Place::Map,
-        Panel::Log | Panel::Menu => Place::Sheet,
+        Panel::Menu => Place::Sheet,
         Panel::None if play.paused => Place::Paused,
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
@@ -191,7 +190,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
                 play.toggle_minimap();
                 Act::None
             }
-            Btn::Rb => Act::Key(KeyL),
             Btn::B | Btn::View => Act::Key(KeyM),
             _ => Act::None,
         },
@@ -305,7 +303,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     // Upside down or under water there is one switch anybody wants.
     let (tipped, drowned) = (play.game.rover.tipped(), play.game.rover.flooded);
     if tipped && !std::mem::replace(&mut play.pad.upset, tipped) {
-        play.pad.switch = Switch::Right;
+        play.pad.switch = Switch::Tow;
     } else if drowned && !std::mem::replace(&mut play.pad.drowned, drowned) {
         play.pad.switch = Switch::Tow;
     }

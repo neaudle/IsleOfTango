@@ -16,7 +16,7 @@ use tango_core::rover::Controls;
 use tango_core::world::halls::{DOOR, SILL};
 use tango_core::world::{Look, World};
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
 fn islands() -> &'static [World] {
     static ALL: OnceLock<Vec<World>> = OnceLock::new();
