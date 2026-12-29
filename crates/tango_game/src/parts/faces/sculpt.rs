@@ -66,6 +66,29 @@ impl Skin {
         self.faces.extend(other.faces.iter().map(|i| i + n));
     }
 
+    pub fn copy(&self) -> Skin {
+        Skin { points: self.points.clone(), normals: self.normals.clone(), colours: self.colours.clone(), faces: self.faces.clone() }
+    }
+
+    /// Without the faces that lie wholly where `hidden` says nobody will see them.
+    pub fn without(self, hidden: impl Fn(Vec3) -> bool) -> Skin {
+        let gone: Vec<bool> = self.points.iter().map(|p| hidden(*p)).collect();
+        let mut left = Skin::default();
+        let mut place = vec![u32::MAX; self.points.len()];
+        for f in self.faces.chunks_exact(3).filter(|f| !f.iter().all(|i| gone[*i as usize])) {
+            for i in f.iter().map(|i| *i as usize) {
+                if place[i] == u32::MAX {
+                    place[i] = left.points.len() as u32;
+                    left.points.push(self.points[i]);
+                    left.normals.push(self.normals[i]);
+                    left.colours.push(self.colours[i]);
+                }
+                left.faces.push(place[i]);
+            }
+        }
+        left
+    }
+
     /// The same on the other side of the face.
     pub fn mirrored(mut self) -> Skin {
         for v in self.points.iter_mut().chain(&mut self.normals) {

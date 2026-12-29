@@ -11,7 +11,7 @@
 //! Lengths are in skulls: 1 is half the width of the head. -z is the nose.
 
 mod mood;
-mod sculpt;
+pub mod sculpt;
 
 pub use mood::{ALL as MOODS, Mood};
 
@@ -567,7 +567,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
     let (leaf, set) = ear(b, young);
     let ear_at = Transform { translation: set.translation * k, ..set };
     let mut flap = |s: f32| {
-        let skin = Skin { points: leaf.points.clone(), normals: leaf.normals.clone(), colours: leaf.colours.clone(), faces: leaf.faces.clone() };
+        let skin = leaf.copy();
         put(head, if s < 0.0 { skin.mirrored() } else { skin }.mesh(k), Transform::IDENTITY)
     };
     let ears = [flap(-1.0), flap(1.0)];

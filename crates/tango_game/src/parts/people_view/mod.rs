@@ -2,17 +2,21 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The islanders you can see. Each is a jointed figure built from their
-//! `Build`, and posed every frame from what the game says they are doing:
+//! The islanders you can see. Each has a body sculpted from their `Build`
+//! (see `bodies`), and is posed every frame from what they are doing:
 //! feet that plant where the body has walked to, hands that go to the thing
 //! being lifted, a head that follows what they are watching and a tail that
 //! swings against the stride and lifts to balance a deep crouch.
 
+mod bodies;
+
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail, unseen};
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
+use bodies::{PALM, Rest, tail_radius};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-use tango_core::people::{Act, Build, Doing, Extra, Kind, Resident};
+use tango_core::people::{Act, Doing, Resident};
 
 const THIGH: f32 = 0.22;
 const SHIN: f32 = 0.21;
@@ -42,6 +46,8 @@ pub enum Bone {
     Pelvis,
     Torso,
     Head,
+    /// The neck, between the two.
+    Nape,
     Thigh(i8),
     Shin(i8),
     Meta(i8),
@@ -49,6 +55,8 @@ pub enum Bone {
     Upper(i8),
     Fore(i8),
     Hand(i8),
+    /// All of them but the thumb, from the knuckles.
+    Fingers(i8),
     Tail(usize),
     Rod,
     Line,
@@ -96,87 +104,33 @@ fn head_scale(young: bool) -> f32 {
     if young { 1.5 } else { 1.22 }
 }
 
-fn tail_radius(b: &Build, i: usize) -> f32 {
-    let base = b.height
-        * b.bulk
-        * match b.kind {
-            Kind::Dragon => 0.07,
-            Kind::Canine => 0.062,
-            Kind::Bear => 0.05,
-            Kind::Hare => 0.036,
-        };
-    let f = i as f32 / TAIL as f32;
-    // A brush stays full to the end; the others taper away.
-    base * if b.kind == Kind::Canine { 1.0 - 0.45 * f * f } else { 1.0 - 0.8 * f }
-}
-
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
 }
 
-fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>) {
-    // Heads carry their colours in the shape itself.
+fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>, mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>) {
+    // Bodies and heads carry their colours in the shape itself.
     let plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
-    for (who, p) in play.game.people.iter().enumerate() {
+    // Sculpting takes a moment, so everybody is done at once.
+    let people = &play.game.people;
+    let bodies: Vec<bodies::Body> = std::thread::scope(|s| {
+        let at_work: Vec<_> = people.iter().map(|p| s.spawn(|| bodies::sculpt(&p.build, p.young))).collect();
+        at_work.into_iter().map(|w| w.join().expect("a body to be sculpted")).collect()
+    });
+    for ((who, p), body) in people.iter().enumerate().zip(bodies) {
         let b = p.build;
-        let (h, k) = (b.height, b.bulk);
-        let fur = paint(&mut materials, b.fur);
-        let pale = paint(&mut materials, b.pale);
-        let paws = paint(&mut materials, b.paws);
-        let top = paint(&mut materials, b.top);
-        let legs = paint(&mut materials, b.legs);
+        let h = b.height;
         let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false }, Transform::from_translation(p.pos), Visibility::Visible)).id();
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
-        // Hips and haunches, and the hem of whatever they have on over them.
-        let pelvis = m.bone(Bone::Pelvis);
-        m.shape(pelvis, Sphere::new(0.098 * h * k), &legs, Transform::from_scale(Vec3::new(1.08, 0.82, 1.0)));
-        m.shape(pelvis, ConicalFrustum { radius_top: 0.092 * h * k, radius_bottom: 0.118 * h * k, height: 0.13 * h }, &top, at(0.0, 0.035 * h, 0.0));
-
-        // Chest: slimmer than the hips, in a jumper or a jacket.
-        let torso = m.bone(Bone::Torso);
-        m.shape(torso, Capsule3d::new(0.086 * h * k, 0.17 * h), &top, Transform::IDENTITY);
-        m.shape(torso, Sphere::new(0.05 * h), &fur, at(0.0, 0.17 * h, -0.005 * h).with_scale(Vec3::new(1.0, 1.3, 1.0)));
-        match b.extra {
-            Extra::Apron(hex) => {
-                let cloth = paint(&mut materials, hex);
-                m.shape(torso, Cuboid::new(0.13 * h * k, 0.2 * h, 0.01), &cloth, at(0.0, -0.02 * h, -0.09 * h * k));
-                m.shape(pelvis, Cuboid::new(0.16 * h * k, 0.17 * h, 0.01), &cloth, at(0.0, 0.0, -0.118 * h * k));
-            }
-            Extra::Scarf(hex) => {
-                let cloth = paint(&mut materials, hex);
-                m.shape(torso, Cylinder::new(0.066 * h, 0.045 * h), &cloth, at(0.0, 0.155 * h, -0.004 * h));
-                m.shape(torso, Cuboid::new(0.04 * h, 0.16 * h, 0.012), &cloth, at(0.03 * h, 0.07 * h, -0.092 * h * k).with_rotation(Quat::from_rotation_z(0.12)));
-            }
-            Extra::None | Extra::Cap(_) | Extra::Beanie(_) => {}
-        }
+        bodies::build(m.commands, m.meshes, &mut binds, &plain, root, &b, body);
 
         // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);
         m.commands.entity(head).insert(FaceRadius(0.17 * h));
         crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young);
 
-        // Legs: a heavy thigh, a shin running back to a raised hock, and a
-        // long foot coming forward again to the toes.
-        let forward = Quat::from_rotation_x(-FRAC_PI_2);
-        for s in [-1i8, 1] {
-            m.limb(Bone::Thigh(s), 0.052 * h * k, THIGH * h * 0.8, &legs);
-            m.limb(Bone::Shin(s), 0.036 * h * k, SHIN * h, &fur);
-            m.limb(Bone::Meta(s), 0.025 * h * k, META * h, &paws);
-            let foot = m.bone(Bone::Foot(s));
-            m.shape(foot, Capsule3d::new(0.03 * h * k, 0.05 * h), &paws, at(0.0, 0.022 * h, -0.03 * h).with_rotation(forward).with_scale(Vec3::new(1.25, 1.0, 0.75)));
-            m.limb(Bone::Upper(s), 0.035 * h * k, UPPER * h, &top);
-            m.limb(Bone::Fore(s), 0.029 * h * k, FORE * h, &fur);
-            let hand = m.bone(Bone::Hand(s));
-            m.shape(hand, Sphere::new(0.036 * h), &paws, Transform::from_scale(Vec3::new(0.85, 1.1, 1.0)));
-        }
-        // Tail.
-        let segments = if b.tail < 0.15 { 1 } else { TAIL };
-        for i in 0..segments {
-            let brush = b.kind == Kind::Canine && i + 2 >= TAIL;
-            m.limb(Bone::Tail(i), tail_radius(&b, i).max(0.012), b.tail * h / segments as f32, if brush { &pale } else { &fur });
-        }
         // Anybody may have a wall to mend one day.
         {
             let (ash, iron) = (paint(&mut materials, 0xb89a6a), paint(&mut materials, 0x2a2c2e));
@@ -238,6 +192,38 @@ fn reach(a: Vec3, target: Vec3, l1: f32, l2: f32, pole: Vec3) -> (Vec3, Vec3) {
     (a + along * (l1 * cos) + side * (l1 * (1.0 - cos * cos).sqrt()), a + d)
 }
 
+/// Which way a limb lies, with its knees and knuckles kept level.
+fn lie(along: Vec3) -> Quat {
+    let y = along.normalize_or(Vec3::Y);
+    let x = (Vec3::X - y * y.x).normalize_or(Vec3::Z);
+    Quat::from_mat3(&Mat3::from_cols(x, y, x.cross(y)))
+}
+
+/// How far a limb has turned from the way it was sculpted.
+fn turned(from: Vec3, to: Vec3) -> Quat {
+    lie(to) * lie(from).inverse()
+}
+
+/// How a hand is held: which way the palm faces, and how far the fingers
+/// are curled, from 0 spread flat to about 1.4 shut on something.
+#[derive(Clone, Copy)]
+struct Grip {
+    palm: Vec3,
+    curl: f32,
+    /// Bent at the wrist to lie flat on something, with the fingers this way.
+    flat: Option<Vec3>,
+}
+
+impl Grip {
+    fn new(palm: Vec3, curl: f32) -> Grip {
+        Grip { palm, curl, flat: None }
+    }
+
+    fn flat(palm: Vec3, fingers: Vec3) -> Grip {
+        Grip { palm, curl: 0.08, flat: Some(fingers) }
+    }
+}
+
 fn seg(a: Vec3, b: Vec3) -> Transform {
     Transform::from_translation((a + b) * 0.5).with_rotation(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y)))
 }
@@ -247,6 +233,7 @@ fn seg(a: Vec3, b: Vec3) -> Transform {
 fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: Option<[Vec3; 2]>, sea: f32, out: &mut Vec<(Bone, Transform)>) {
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
+    let rest = Rest::new(b);
     let cycle = 0.78 * h;
     let ph = p.stride / cycle * TAU;
     let walk = (p.speed / 0.5).clamp(0.0, 1.0);
@@ -277,7 +264,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let spine = pelvis + Vec3::Y * 0.03 * h;
     let chest = spine + torso * Vec3::Y * 0.29 * h;
     out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(Quat::from_rotation_x(-lean * 0.35))));
-    out.push((Bone::Torso, Transform::from_translation(spine + torso * Vec3::Y * 0.14 * h).with_rotation(torso)));
+    out.push((Bone::Torso, Transform::from_translation(spine).with_rotation(torso)));
 
     for s in [-1i8, 1] {
         let sf = s as f32;
@@ -297,31 +284,34 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         // Sat down, the knees come up in front, not out through the planking.
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0).lerp(Vec3::new(sf * 0.1, 1.0, -0.2), sit));
         let toe = hock - shank;
-        out.push((Bone::Thigh(s), seg(hip, knee)));
-        out.push((Bone::Shin(s), seg(knee, hock)));
-        out.push((Bone::Meta(s), seg(hock, toe)));
+        let mirror = |v: Vec3| v * Vec3::new(sf, 1.0, 1.0);
+        let bone = |from: Vec3, to: Vec3, a: Vec3, b: Vec3| Transform::from_translation(a).with_rotation(turned(mirror(to - from), b - a));
+        out.push((Bone::Thigh(s), bone(rest.hip, rest.knee, hip, knee)));
+        out.push((Bone::Shin(s), bone(rest.knee, rest.hock, knee, hock)));
+        out.push((Bone::Meta(s), bone(rest.hock, rest.toe, hock, toe)));
         out.push((Bone::Foot(s), Transform::from_translation(toe).with_rotation(Quat::from_rotation_x(-0.5 * lift * walk))));
     }
 
     // The tail hangs off the hips, swings against the stride, and comes up
     // to balance the body when it leans right over.
-    let segments = if b.tail < 0.15 { 1 } else { TAIL };
-    let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.07 * h * k);
-    for i in 0..segments {
-        let f = i as f32 / segments as f32;
+    let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
+    for i in 0..TAIL {
+        let f = i as f32 / TAIL as f32;
         let pitch = -0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         // And wags when there is a rover to look at.
         let wag = if peer.is_some() { (t * 8.0 - i as f32 * 0.5).sin() * 0.3 * (0.3 + f) } else { 0.0 };
         let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist + wag;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
-        let mut next = at + along * (b.tail * h / segments as f32);
-        next.y = next.y.max(tail_radius(b, i + 1) + 0.02);
-        out.push((Bone::Tail(i), seg(at, next)));
+        let mut next = at + along * (b.tail * h / TAIL as f32);
+        next.y = next.y.max(tail_radius(b, (i + 1) as f32 / TAIL as f32) * 0.1 * h + 0.02);
+        out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
         at = next;
     }
 
     let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
     let skull = neck + Vec3::new(0.0, 0.085 * h, -0.02 * h - 0.03 * h * c);
+    // The neck goes some of the way round with the head.
+    out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
     let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 } + 0.24 * shrug + if pulling { 0.34 * (t * 5.0).sin() } else { 0.0 };
@@ -352,43 +342,67 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, (-0.025 + 0.03 * shrug) * h, 0.0);
         let hang = shoulder + Vec3::new(sf * 0.035 * h, -0.325 * h, (-0.02 - sf * ph.cos() * 0.1 * walk) * h);
         let mut pole = Vec3::new(sf * 0.6, -0.6, 0.7);
+        // At ease: palm to the thigh, fingers half curled.
+        let inwards = Vec3::X * -sf;
+        let mut grip = Grip::new(inwards, 0.5);
         let want = if let (Some(grips), false) = (grips, s > 0 && p.wave > 0.0) {
             // Left hand over the top of the shaft, right hand low by the blade.
+            grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.6), 1.3);
             local(grips[if s < 0 { 0 } else { 1 }])
         } else if let Some((at, half)) = carried {
+            grip.curl = 0.25;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)
         } else if let Some(pack) = pack {
             // One hand holds the pack to the flank, the other goes round with the crank.
+            grip.curl = 1.1;
             if s < 0 { pack + Vec3::new(-0.07, 0.07, 0.0) } else { pack + Vec3::new(0.14, 0.0, 0.0) + Quat::from_rotation_x(wind) * Vec3::Y * 0.08 }
         } else if let Some(at) = p.reach {
+            grip.curl = 0.35;
             local(at) + Vec3::new(sf * 0.1, 0.02, 0.0)
         } else if p.wave > 0.0 && s > 0 {
             pole = Vec3::new(1.0, -0.3, 0.2);
+            grip = Grip::new(Vec3::NEG_Z, -0.1);
             shoulder + Vec3::new((0.11 + 0.07 * (t * 10.0).sin()) * h, 0.2 * h, -0.05 * h)
         } else if pulling {
             // A thumb in each ear and the fingers going.
             pole = Vec3::new(sf, -0.4, 0.3);
+            grip = Grip::new(Vec3::NEG_Z, 0.25 * (t * 13.0).sin());
             skull + Vec3::new(sf * 0.15 * h, (0.03 + 0.025 * (t * 11.0 + sf).sin()) * h, 0.0)
         } else if peer.is_some() {
             // Both hands flat on the ground, either side of the nose.
             pole = Vec3::new(sf * 0.8, 0.3, 0.6);
+            grip = Grip::flat(Vec3::NEG_Y, Vec3::new(sf * 0.2, 0.0, -1.0));
             Vec3::new(sf * 0.13 * h, 0.035 * h, shoulder.z - 0.06 * h)
         } else if fleeing {
             // Both arms in the air, all the way.
             pole = Vec3::new(sf, -0.2, 0.2);
+            grip = Grip::new(Vec3::NEG_Z, 0.0);
             shoulder + Vec3::new(sf * 0.13 * h, (0.27 + 0.04 * (t * 15.0 + sf * 1.3).sin()) * h, -0.03 * h)
         } else if startled {
+            grip = Grip::new(Vec3::NEG_Z, 0.0);
             shoulder + Vec3::new(sf * 0.07 * h, -0.06 * h, -0.13 * h)
         } else if let (Some(at), true) = (p.point, pointing > 0.0 && s > 0) {
             // The whole arm out straight at it, a little above level so it reads from behind.
             let to = local(at) - shoulder;
             let level = Vec3::new(to.x, (to.y / to.xz().length().max(1.0)).clamp(-0.3, 0.5) * to.xz().length() + 0.08 * to.xz().length(), to.z).normalize_or(Vec3::NEG_Z);
             pole = Vec3::new(0.3, -1.0, 0.0);
+            grip.curl = 0.5 * (1.0 - pointing);
             hang.lerp(shoulder + level * (UPPER + FORE) * h, pointing)
         } else if shrug > 0.0 {
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
+            grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
         } else {
+            grip = match act {
+                // Round a tool, or flat on whatever is being steadied.
+                Some(Act::Sand | Act::Paint) if s > 0 => Grip { curl: 0.5, ..Grip::flat(Vec3::NEG_Z, Vec3::new(-0.35, 1.0, 0.0)) },
+                Some(Act::Sand | Act::Paint) => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.4, 1.0, 0.0)),
+                Some(Act::Mend) if s < 0 => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.3, 1.0, 0.0)),
+                Some(Act::Fish | Act::Mend) => Grip::new(inwards, 1.35),
+                Some(Act::Sort | Act::Tinker) => Grip::new(Vec3::new(inwards.x, -0.6, 0.0), 0.7),
+                Some(Act::Listen) if s > 0 => Grip::new(Vec3::NEG_Z, 0.2),
+                _ => grip,
+            };
             match act {
                 Some(Act::Sand | Act::Paint) if s > 0 => Vec3::new((0.02 + 0.14 * (t * 3.4).sin()) * h, (0.36 + 0.04 * (t * 1.3).sin()) * h, -0.33 * h),
                 Some(Act::Sand | Act::Paint) => Vec3::new(-0.1 * h, 0.42 * h, -0.3 * h),
@@ -405,10 +419,36 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 _ => hang,
             }
         };
-        let (elbow, hand) = reach(shoulder, want, UPPER * h, FORE * h, pole);
-        out.push((Bone::Upper(s), seg(shoulder, elbow)));
-        out.push((Bone::Fore(s), seg(elbow, hand)));
-        out.push((Bone::Hand(s), Transform::from_translation(hand)));
+        let fingers = grip.flat.map(Vec3::normalize);
+        let (elbow, along, wrist, hand) = match fingers {
+            Some(way) => {
+                let (elbow, wrist) = reach(shoulder, want - way * PALM * h, UPPER * h, FORE * h, pole);
+                (elbow, (wrist - elbow).normalize_or(Vec3::NEG_Y), wrist, wrist + way * PALM * h)
+            }
+            None => {
+                let (elbow, hand) = reach(shoulder, want, UPPER * h, (FORE + PALM) * h, pole);
+                let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
+                (elbow, along, hand - along * PALM * h, hand)
+            }
+        };
+        // Each part swings from the last by the shortest way round, then the
+        // forearm rolls to bring the palm about.
+        let (arm, palm) = (rest.arm * Vec3::new(sf, 1.0, 1.0), rest.palm * Vec3::new(sf, 1.0, 1.0));
+        let upper = torso * Quat::from_rotation_arc(arm, torso.inverse() * (elbow - shoulder).normalize_or(Vec3::NEG_Y));
+        let fore = Quat::from_rotation_arc(upper * arm, along) * upper;
+        let (is, to) = (fore * palm, grip.palm.reject_from_normalized(along));
+        let roll = if to.length() < 0.2 { 0.0 } else { is.cross(to).dot(along).atan2(is.dot(to)) };
+        let mut turn = Quat::from_axis_angle(along, roll) * fore;
+        if let Some(way) = fingers {
+            let basis = |a: Vec3, n: Vec3| Quat::from_mat3(&Mat3::from_cols(a, n, a.cross(n)));
+            turn = basis(way, grip.palm.reject_from_normalized(way).normalize_or(Vec3::Y)) * basis(arm, palm).inverse();
+        }
+        let ahead = turn * arm;
+        let wrap = turn * arm.cross(palm).normalize();
+        out.push((Bone::Upper(s), Transform::from_translation(shoulder).with_rotation(upper)));
+        out.push((Bone::Fore(s), Transform::from_translation(elbow).with_rotation(Quat::from_axis_angle(along, roll * 0.5) * fore)));
+        out.push((Bone::Hand(s), Transform::from_translation(wrist).with_rotation(turn)));
+        out.push((Bone::Fingers(s), Transform::from_translation(wrist + ahead * rest.knuckle.distance(rest.wrist) * 0.1 * h).with_rotation(Quat::from_axis_angle(wrap, grip.curl) * turn)));
         hands[n] = hand;
     }
 

@@ -93,6 +93,23 @@ pub enum Extra {
     Scarf(u32),
 }
 
+/// How somebody's clothes are cut.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cut {
+    /// Knitted, with the sleeves pushed up.
+    Jumper,
+    /// The same, two sizes too big, over shorts.
+    Baggy,
+    /// Buttoned, down to the knee.
+    Coat,
+    /// Loose, long and seamed in coloured yarn.
+    Smock,
+    /// A bib and braces over a jersey.
+    Overalls,
+    /// Fleece, with no sleeves.
+    Vest,
+}
+
 /// How somebody's face is marked, over a pale jaw and throat.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Marking {
@@ -157,6 +174,9 @@ pub struct Build {
     pub hair: u32,
     pub top: u32,
     pub legs: u32,
+    pub cut: Cut,
+    /// The colour their seams, edges and buttons are picked out in.
+    pub trim: u32,
     pub extra: Extra,
     pub face: Features,
 }
@@ -164,6 +184,10 @@ pub struct Build {
 impl Build {
     pub fn with_face(self, face: Features) -> Build {
         Build { face, ..self }
+    }
+
+    pub fn wearing(self, cut: Cut, trim: u32) -> Build {
+        Build { cut, trim, ..self }
     }
 }
 

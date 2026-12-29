@@ -17,7 +17,7 @@
 //! name, never the number. Saves go by the name inside `resident`.
 
 use super::{EAST_SLIP, FOLD_ALONG, FOLD_SOUTH, HUT, JETTY, LAMP_ROOMS, PEN, PEN_HALF, RAMSFOLD, RELAY, SKIFF, SLIP_EAST, SLIP_WEST, WEST_SLIP, build, crate_top, door, on_slip};
-use crate::people::{Act, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot, heading_to};
+use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot, heading_to};
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::{FRAC_PI_2, PI};

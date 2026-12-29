@@ -29,7 +29,8 @@ pub(super) fn resident(world: &World) -> Resident {
         "Bram",
         "works the wool shed at Ramsfold",
         build(Kind::Bear, 2.1, 1.3, 0.05, 0.5, [0xa98a63, 0xe6d8bd, 0x4a3a28, 0xa98a63, 0x55663a, 0x3a3d40], Extra::Apron(0x6e5a44))
-            .with_face(Features { iris: 0x5a9ac0, marking: Marking::Plain, mark: 0x7d6242, hair: Hair::Bare, rest: 0.3, wry: 0.0, fang: false }),
+            .with_face(Features { iris: 0x5a9ac0, marking: Marking::Plain, mark: 0x7d6242, hair: Hair::Bare, rest: 0.3, wry: 0.0, fang: false })
+            .wearing(Cut::Jumper, 0xd8c48a),
         door(world, RAMSFOLD + FOLD_SOUTH * 30.0 - FOLD_ALONG * 20.0, Look::House),
         vec![(hm(7.0, 30.0), round(wool, 30.0)), (hm(18.0, 0.0), Plan::Home)],
     )

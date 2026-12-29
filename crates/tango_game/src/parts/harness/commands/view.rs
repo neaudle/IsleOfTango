@@ -164,18 +164,21 @@ fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
 
 /// A tool: `lineup maro sorrel tove 25 cross` stands those people side by
 /// side at the depot and looks at their faces from 25 degrees round,
-/// wearing the mood named. With no mood they wear what they feel.
+/// wearing the mood named. With no mood they wear what they feel, and
+/// `whole` stands back to take in all of them, down to their feet.
 fn lineup(play: &mut Play, cmd: &Cmd) -> Reply {
     let lead = play.game.rover.pos + Vec3::new(6.0, 0.0, 5.0);
-    let (mut who, mut round, mut tall) = (Vec::new(), 0.0f32, 0.0f32);
+    let (mut who, mut round, mut tall, mut whole) = (Vec::new(), 0.0f32, 0.0f32, false);
     play.posed = None;
     for word in &cmd.words[1..] {
         if let Some(i) = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(word)) {
             who.push(i);
         } else if let Some((_, mood)) = crate::faces::MOODS.iter().find(|(name, _)| name.eq_ignore_ascii_case(word)) {
             play.posed = Some(*mood);
+        } else if *word == "whole" {
+            whole = true;
         } else {
-            round = word.parse::<f32>().map_err(|_| "lineup takes residents' names, degrees round and a mood")?.to_radians();
+            round = word.parse::<f32>().map_err(|_| "lineup takes residents' names, degrees round, whole and a mood")?.to_radians();
         }
     }
     if who.is_empty() {
@@ -189,7 +192,7 @@ fn lineup(play: &mut Play, cmd: &Cmd) -> Reply {
         p.pos = Vec3::new(p.door.x, play.game.world.height(p.door.x, p.door.y), p.door.y);
     }
     for (k, i) in who.into_iter().enumerate() {
-        let at = middle + across * (k as f32 - (n - 1) as f32 * 0.5) * 0.85;
+        let at = middle + across * (k as f32 - (n - 1) as f32 * 0.5) * if whole { 1.3 } else { 0.85 };
         let p = &mut play.game.people[i];
         p.pos = Vec3::new(at.x, play.game.world.height(at.x, at.z), at.z);
         p.heading = std::f32::consts::PI;
@@ -198,9 +201,9 @@ fn lineup(play: &mut Play, cmd: &Cmd) -> Reply {
         p.doing = tango_core::people::Doing::Pause(0.0);
         tall = tall.max(p.build.height);
     }
-    let target = middle + Vec3::Y * tall * 0.93;
+    let target = middle + Vec3::Y * tall * if whole { 0.55 } else { 0.93 };
     let out = Quat::from_rotation_y(-round) * Vec3::Z;
-    play.shot = Some(Shot { eye: target + out * (0.9 + n as f32 * 1.0) + Vec3::Y * 0.1, target, fov: 0.6 });
+    play.shot = Some(Shot { eye: target + out * if whole { 3.6 + n as f32 * 0.7 } else { 0.9 + n as f32 } + Vec3::Y * 0.1, target, fov: 0.6 });
     Ok(("Stood them in a row.".into(), 0.05))
 }
 
