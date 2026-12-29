@@ -39,8 +39,16 @@ pub struct Survey {
     rise: Vec<f32>,
     /// Out on the water, metres to the nearest shore.
     off: Vec<f32>,
-    /// The wash laid over dry ground, and where it is bog.
-    wash: Vec<(Rgb, bool)>,
+    /// The wash laid over dry ground, and what is drawn on it.
+    wash: Vec<(Rgb, Sort)>,
+}
+
+/// The sorts of country that have a sign of their own.
+#[derive(Clone, Copy, PartialEq)]
+enum Sort {
+    Open,
+    Bog,
+    Wood,
 }
 
 /// Fill a picture a band of rows to a thread.
@@ -88,20 +96,26 @@ impl Survey {
                 relax(i, k, [(1, 0, STEP), (0, 1, STEP), (1, 1, slant), (-1, 1, slant)]);
             }
         }
-        let wash = by_rows(WW, WD, (PAPER, false), |i, k| {
+        let wash = by_rows(WW, WD, (PAPER, Sort::Open), |i, k| {
             let (x, z) = (i as f32 * STEP * 2.0, k as f32 * STEP * 2.0);
             let g = world.land(x, z);
+            let here = world.habitat(x, z);
             let wash = match g.beside {
                 Surface::Snow => [1.05, 1.08, 1.12],
                 Surface::Rock => [0.8, 0.76, 0.75],
                 Surface::Sand => [0.86, 0.8, 0.7],
                 Surface::Mud => [0.76, 0.82, 0.72],
-                _ => {
-                    let gold = smoothstep(40.0, 230.0, g.height + noise(x / 60.0, z / 60.0, 5) * 40.0);
-                    [mix(0.79, 0.97, gold), 0.9, mix(0.7, 0.68, gold)]
-                }
+                // Green where it is fed, brown on the heath, bare on the tops.
+                _ => [([0.76, 0.88, 0.66], here.meadow), ([0.9, 0.82, 0.68], here.heath), ([0.95, 0.91, 0.8], here.fell), ([0.68, 0.79, 0.62], here.wood)]
+                    .into_iter()
+                    .fold([0.89, 0.91, 0.7], |c, (tone, share)| blend(c, tone, share)),
             };
-            (wash, g.beside == Surface::Mud)
+            let sort = match g.beside {
+                Surface::Mud => Sort::Bog,
+                Surface::Grass if here.wood > 0.5 => Sort::Wood,
+                _ => Sort::Open,
+            };
+            (wash, sort)
         });
         Survey { rise, off, wash }
     }
@@ -123,7 +137,7 @@ impl Survey {
         Vec2::new(self.rise(x + over, z) - self.rise(x - over, z), self.rise(x, z + over) - self.rise(x, z - over)) / (2.0 * over)
     }
 
-    fn wash(&self, x: f32, z: f32) -> (Rgb, bool) {
+    fn wash(&self, x: f32, z: f32) -> (Rgb, Sort) {
         let of = |v: f32, n: usize| ((v / (STEP * 2.0)).round().max(0.0) as usize).min(n - 1);
         self.wash[of(z, WD) * WW + of(x, WW)]
     }
@@ -284,10 +298,10 @@ fn worn(f: &Frame, px: f32, py: f32, c: Rgb) -> Rgb {
     [c[0] * (1.0 - 0.45 * brown), c[1] * (1.0 - 0.8 * brown), c[2] * (1.0 - 1.25 * brown)]
 }
 
-/// The hills, and the small signs that mean bog.
+/// The hills, and the small signs that mean bog and wood.
 fn hills(f: &Frame, s: &Survey, pen: &mut Pen, sheet: &mut [Rgb]) {
     let gap = if f.scale < 0.4 { 5.6 } else { 7.5 };
-    let mut reeds = Vec::new();
+    let (mut reeds, mut trees) = (Vec::new(), Vec::new());
     for k in 0..=(f.size[1] as f32 / gap) as i32 {
         for i in 0..=(f.size[0] as f32 / gap) as i32 {
             let r = |salt: u32| rand01(i, k, 40 + salt);
@@ -298,8 +312,16 @@ fn hills(f: &Frame, s: &Survey, pen: &mut Pen, sheet: &mut [Rgb]) {
             }
             let up = s.slope(at.x, at.y, 14.0);
             let steep = up.length();
+            let sort = s.wash(at.x, at.y).1;
+            // Trees go in place of the strokes that shade a hill.
+            if sort == Sort::Wood {
+                if r(2) < 0.5 {
+                    trees.push(p);
+                }
+                continue;
+            }
             if steep < 0.17 {
-                if r(2) < 0.22 && s.wash(at.x, at.y).1 {
+                if r(2) < 0.22 && sort == Sort::Bog {
                     reeds.push(p);
                 }
                 continue;
@@ -319,6 +341,15 @@ fn hills(f: &Frame, s: &Survey, pen: &mut Pen, sheet: &mut [Rgb]) {
         }
     }
     pen.blot(sheet, SEPIA);
+    // A little fir, the ones nearer the foot of the sheet standing in front.
+    for p in trees {
+        for (wide, y) in [(1.1, -4.6), (1.9, -2.6), (2.6, -0.4)] {
+            pen.stroke(p + Vec2::new(0.0, y - 1.6), p + Vec2::new(-wide, y), 0.42, 0.75);
+            pen.stroke(p + Vec2::new(0.0, y - 1.6), p + Vec2::new(wide, y), 0.42, 0.75);
+        }
+        pen.stroke(p + Vec2::Y * -0.8, p + Vec2::Y * 1.0, 0.4, 0.75);
+    }
+    pen.blot(sheet, [0.25, 0.33, 0.22]);
     for p in reeds {
         pen.stroke(p - Vec2::X * 2.6, p + Vec2::X * 2.6, 0.4, 0.6);
         for lean in [-1.3, 0.0, 1.3] {

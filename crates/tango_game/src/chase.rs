@@ -126,7 +126,7 @@ impl Chase {
                 let (margin, roof) = match o.look {
                     Look::House => (0.48, Home::of(world, o).over(Vec2::new(o.half.x, o.half.z), Vec2::new(q.x, q.z))),
                     Look::Depot | Look::Shed | Look::Hut => (0.5, o.half.x * 0.6),
-                    Look::Line | Look::StreetLamp | Look::Post | Look::Gauge | Look::Signpost | Look::TrialPost => return false,
+                    Look::Spruce | Look::Alder | Look::Line | Look::StreetLamp | Look::Post | Look::Gauge | Look::Signpost | Look::TrialPost => return false,
                     _ => (0.16, 0.0),
                 };
                 q.x.abs() < o.half.x + margin && q.z.abs() < o.half.z + margin

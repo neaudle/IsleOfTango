@@ -13,7 +13,7 @@
 
 use crate::game::DUSK;
 use crate::touch::{Tread, outside};
-use crate::world::{Look, Surface, World};
+use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Mat3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -734,6 +734,27 @@ impl Rover {
         (live && self.spec.headlamps && self.head_override.unwrap_or(sun < DUSK), live && reverse)
     }
 
+    /// Something upright and slimmer than the tub, standing in the side of
+    /// it: where on the tub that is, how deep in, and the way out.
+    fn meets_post(&self, ob: &Obstacle) -> Option<(Vec3, f32, Vec3)> {
+        let (h, o) = (self.spec.body_half, self.spec.body_offset);
+        let stout = ob.half.x.max(ob.half.z);
+        // (Stones are for climbing, and the wheels and belly do that.)
+        if stout > h.x || ob.half.y < 2.0 * stout {
+            return None;
+        }
+        let back = self.rot.inverse();
+        let middle = self.pos + self.rot * o;
+        let level = middle.y.clamp(ob.centre.y - ob.half.y, ob.centre.y + ob.half.y);
+        let q = back * (Vec3::new(ob.centre.x, level, ob.centre.z) - middle);
+        let (side, end) = (h.x + stout - q.x.abs(), h.z + stout - q.z.abs());
+        if q.y.abs() > h.y || side <= 0.0 || end <= 0.0 {
+            return None;
+        }
+        let (depth, out) = if side < end { (side, Vec3::X * -q.x.signum()) } else { (end, Vec3::Z * -q.z.signum()) };
+        Some((o + q.clamp(-h, h), depth, self.rot * out))
+    }
+
     /// Advance one physics step of `dt` seconds.
     pub fn step(&mut self, world: &World, input: &Controls, dt: f32, air: Air) {
         let sun = air.light;
@@ -994,6 +1015,9 @@ impl Rover {
             );
         }
         let mut wet = 0.0;
+        // Where it meets what stands there: the point on the rover, how deep
+        // in that is and the way out.
+        let mut met: Vec<(Vec3, f32, Vec3)> = Vec::new();
         for (k, (local, radius)) in points.into_iter().enumerate() {
             let r = self.rot * local;
             let p = self.pos + r;
@@ -1059,30 +1083,35 @@ impl Rover {
                 // touches it: that is dealt with, and not to be paid twice.
                 let (gap, n) = if is_wheel { tread(self.wheels[k - 10].steer).gap(ob, p) } else { outside(ob, p) };
                 let gap = if is_wheel { gap + 0.004 } else { gap };
-                let depth = -gap;
-                if depth <= 0.0 {
-                    continue;
+                if gap < 0.0 {
+                    met.push((local, -gap, n));
                 }
-                let vn = v.dot(n);
-                let load = (40_000.0 * depth - 900.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
-                if vn < -1.2 {
-                    // A wheel against a wall takes the corner of the tub with it.
-                    if -vn > knock {
-                        // Towards whatever it hit: the mark goes on that face.
-                        knock_at = Some(local - self.rot.inverse() * n * 0.5);
-                    }
-                    knock = knock.max(-vn);
-                    if n.y < 0.5 && struck.is_none_or(|s| -vn > s.2) {
-                        struck = Some((p, n, -vn));
-                    }
-                }
-                let vt = v - n * vn;
-                let rub = -vt * (0.5 * load / vt.length().max(0.25));
-                let push = n * load + rub;
-                force += push;
-                torque += r.cross(push);
-                scraping = true;
             }
+        }
+        // A post or a trunk goes in between one corner and the next.
+        met.extend(near.iter().filter_map(|ob| self.meets_post(ob)));
+        for (local, depth, n) in met {
+            let r = self.rot * local;
+            let v = self.vel + self.ang.cross(r);
+            let vn = v.dot(n);
+            let load = (40_000.0 * depth - 900.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
+            if vn < -1.2 {
+                // A wheel against a wall takes the corner of the tub with it.
+                if -vn > knock {
+                    // Towards whatever it hit: the mark goes on that face.
+                    knock_at = Some(local - self.rot.inverse() * n * 0.5);
+                }
+                knock = knock.max(-vn);
+                if n.y < 0.5 && struck.is_none_or(|s| -vn > s.2) {
+                    struck = Some((self.pos + r, n, -vn));
+                }
+            }
+            let vt = v - n * vn;
+            let rub = -vt * (0.5 * load / vt.length().max(0.25));
+            let push = n * load + rub;
+            force += push;
+            torque += r.cross(push);
+            scraping = true;
         }
         // Water over the lid gets into the drive.
         self.draining = false;

@@ -15,8 +15,10 @@ use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
+pub mod cover;
 pub mod paving;
 pub mod plots;
+mod tint;
 pub mod trials;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
@@ -445,6 +447,9 @@ pub enum Look {
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.
     Willow,
+    /// The trunk of a Sitka spruce or of an alder. Its boughs are overhead.
+    Spruce,
+    Alder,
     /// A post with a finger board for each way on from a junction.
     Signpost,
     /// A marker pole on the verge of a gravel road.
@@ -532,6 +537,9 @@ pub enum Growth {
     Tussock,
     Heath,
     Lupine,
+    Fern,
+    /// Cow parsnip: putchki, to everybody here.
+    Putchki,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -622,6 +630,8 @@ pub struct World {
     pub seed: u32,
     base: Arc<Vec<f32>>,
     slope: Arc<Vec<f32>>,
+    /// Where water gathers and the wind is kept off (see `habitat`).
+    cover: Arc<cover::Cover>,
     pub roads: Vec<Road>,
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
@@ -630,7 +640,7 @@ pub struct World {
     burn_hash: Vec<Vec<(u16, u16)>>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
-    obstacle_hash: Vec<Vec<u16>>,
+    obstacle_hash: Vec<Vec<u32>>,
     pub signs: Vec<Sign>,
     pub lakes: Vec<Lake>,
     /// Settled ground that is kept drained: centre, radius.
@@ -749,6 +759,7 @@ impl World {
             seed,
             slope: Arc::new(slope),
             base: Arc::new(base),
+            cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
             road_hash: vec![Vec::new(); HW * HD],
@@ -778,6 +789,7 @@ impl World {
         for plan in layout.burns {
             world.lay_burn(plan);
         }
+        world.cover = Arc::new(cover::Cover::survey(&world.base, &world.slope, &world.lakes, &world.burns));
         world.wear_roads();
         if let Some(yard) = layout.yard {
             world.trials = Arc::new(trials::Trials::lay(yard, &world.roads));
@@ -838,6 +850,7 @@ impl World {
             seed: 0,
             base: Arc::default(),
             slope: Arc::default(),
+            cover: Arc::default(),
             roads: Vec::new(),
             net: OnceLock::new(),
             road_hash: vec![Vec::new(); HW * HD],
@@ -871,21 +884,6 @@ impl World {
     /// The broad shape of the land, before roads and fine detail.
     pub fn landform(&self, x: f32, z: f32) -> f32 {
         if self.bench.is_some() { self.ground(x, z).height } else { self.base_at(x, z) }
-    }
-
-    /// How far the land around stands above this spot, in metres: positive
-    /// in a hollow or a gully out of the wind, negative on a crest.
-    pub fn shelter(&self, x: f32, z: f32) -> f32 {
-        if self.bench.is_some() {
-            return 0.0;
-        }
-        let here = self.base_at(x, z);
-        let mut around = 0.0;
-        for k in 0..8 {
-            let a = k as f32 * std::f32::consts::FRAC_PI_4;
-            around += self.base_at(x + a.cos() * 45.0, z + a.sin() * 45.0);
-        }
-        around / 8.0 - here
     }
 
     /// How strongly a road, its shoulder or its banks shape this spot (0..1).
@@ -998,7 +996,7 @@ impl World {
     }
 
     pub fn add_obstacle(&mut self, o: Obstacle) {
-        let id = self.obstacles.len() as u16;
+        let id = self.obstacles.len() as u32;
         let r = o.half.x.hypot(o.half.z) + 1.0;
         for cz in ((o.centre.z - r) / HASH_CELL) as usize..=((o.centre.z + r) / HASH_CELL) as usize {
             for cx in ((o.centre.x - r) / HASH_CELL) as usize..=((o.centre.x + r) / HASH_CELL) as usize {
@@ -1330,7 +1328,7 @@ impl World {
             return Surface::Snow;
         }
         // Road shoulders are drained; the bogs start beyond them.
-        if blend == 0.0 && slope < 0.12 && h > 2.5 && h < 170.0 && fbm(x / 70.0, z / 70.0, 3, self.seed ^ 32) > 0.34 && !self.dry.iter().any(|(c, r)| c.distance(Vec2::new(x, z)) < *r) {
+        if blend == 0.0 && slope < 0.14 && h > 2.4 && h < 185.0 && !self.settled(Vec2::new(x, z)) && self.habitat_of(x, z, h, slope).bog > 0.5 {
             return Surface::Mud;
         }
         if on_road && let Some(trodden) = self.path_here(x, z) {
@@ -1553,137 +1551,6 @@ impl World {
         let h = firm(x, z);
         let up = self.raised(x, z).map_or(Vec2::ZERO, |up| up.slope) * e;
         Vec3::new(h - firm(x + e, z) - up.x, e, h - firm(x, z + e) - up.y).normalize()
-    }
-
-    /// Ground colour in sRGB, shared by the terrain mesh and the map.
-    pub fn colour(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
-        let blend = |a: [f32; 3], b: [f32; 3], t: f32| [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-        let off = || match g.stone {
-            0.0 => self.planted(x, z, g),
-            stone => blend(self.planted(x, z, g), self.surface_colour(x, z, g, Surface::Rock), stone),
-        };
-        // Off the roads what is there and what is beside it are one thing.
-        if g.paved >= 1.0 && g.surface == g.beside {
-            return off();
-        }
-        let on = self.surface_colour(x, z, g, g.surface);
-        if g.paved >= 1.0 { on } else { blend(off(), on, g.paved) }
-    }
-
-    /// How freely the wild mats of the tundra grow: less where people mow
-    /// and tread, and not at all where there is no turf.
-    pub fn mats(&self, x: f32, z: f32, g: &Ground) -> f32 {
-        match g.beside {
-            Surface::Rock if self.shore(x, z, g.height) => 0.0,
-            Surface::Grass | Surface::Rock if self.settled(Vec2::new(x, z)) => 0.35,
-            Surface::Grass | Surface::Rock => 1.0,
-            _ => 0.0,
-        }
-    }
-
-    /// The land with what grows on it. Nothing on a tundra is one plant for
-    /// long: mats of dark crowberry, rusty bilberry on the drier rises and
-    /// pale lichen between. `soil.wgsl` does the same sum at every pixel.
-    fn planted(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
-        let mut c = self.under(x, z, g);
-        let own = self.mats(x, z, g);
-        if own == 0.0 {
-            return c;
-        }
-        let mat = fbm(x / 9.0, z / 9.0, 3, self.seed ^ 62) + 0.3 * noise(x / 61.0, z / 61.0, self.seed ^ 53);
-        let rust = fbm(x / 21.0, z / 21.0, 3, self.seed ^ 63) + 0.2 * smoothstep(40.0, 230.0, g.height);
-        let shares = [smoothstep(0.16, 0.52, -mat) * 0.4, smoothstep(0.08, 0.46, rust) * 0.45, smoothstep(0.03, 0.36, mat) * 0.6];
-        for (tone, share) in [[0.53, 0.52, 0.37], [0.44, 0.325, 0.185], [0.24, 0.25, 0.135]].iter().zip(shares) {
-            c = std::array::from_fn(|i| mix(c[i], tone[i], share * own));
-        }
-        c
-    }
-
-    /// The colour of the land with its mats, its roads and its bare rock
-    /// taken off: `soil.wgsl` lays those over it itself, sharp at any distance.
-    pub fn under(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
-        let ground = match g.beside {
-            Surface::Rock if self.shore(x, z, g.height) => Surface::Sand,
-            Surface::Rock => Surface::Grass,
-            other => other,
-        };
-        self.surface_colour(x, z, g, ground)
-    }
-
-    fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
-        let s = self.seed;
-        let n1 = noise(x / 37.0, z / 37.0, s ^ 51);
-        let n2 = noise(x / 5.3, z / 5.3, s ^ 52);
-        // Fine grain you only see from the rover's height.
-        let grain = noise(x / 0.55, z / 0.55, s ^ 54);
-        let speck = noise(x / 0.23, z / 0.23, s ^ 55);
-        let c = match surface {
-            Surface::Asphalt => {
-                let patch = smoothstep(0.1, 0.4, fbm(x / 17.0, z / 17.0, 2, s ^ 43));
-                // Old tar seams wander across the worn patches.
-                let seam = 1.0 - smoothstep(0.0, 0.035, noise(x / 3.1, z / 3.1, s ^ 56).abs());
-                let v = 0.2 + 0.07 * patch + 0.02 * n2 + 0.018 * speck - 0.07 * seam * patch;
-                [v, v, v + 0.012]
-            }
-            Surface::Gravel => {
-                let v = 0.07 * speck + 0.04 * grain + 0.03 * n2;
-                // Rolled stones are pale with dust, loose ones dark between.
-                let v = v + 0.05 * g.tread;
-                [0.5 + v, 0.47 + v, 0.42 + v * 0.8]
-            }
-            Surface::Dirt => {
-                let v = 0.05 * grain + 0.03 * speck + 0.03 * n2;
-                [0.37 + v, 0.29 + v * 0.8, 0.2 + v * 0.5]
-            }
-            Surface::Mud => {
-                // Peaty bog: dark where water stands, sedge green at the tussocks.
-                let pool = smoothstep(-0.1, 0.5, noise(x / 2.3, z / 2.3, s ^ 57));
-                [mix(0.33, 0.2, pool) + 0.03 * grain, mix(0.36, 0.17, pool) + 0.03 * grain, mix(0.19, 0.12, pool)]
-            }
-            Surface::Sand => {
-                let wet = 1.0 - smoothstep(0.2, 1.6, g.height);
-                // (`soil.wgsl` lays on the foam, wherever the sea has got to.)
-                let v = 0.23 - 0.07 * wet + 0.02 * n2 + 0.03 * speck;
-                [v, v - 0.005, v + 0.01]
-            }
-            Surface::Rock => {
-                let v = 0.28 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
-                [v + 0.025, v + 0.005, v - 0.02]
-            }
-            Surface::Snow => [0.93, 0.95, 0.97],
-            // Sand still, as far down as the sea ever goes, and then the deep.
-            Surface::Water if self.lake(x, z).is_none() => {
-                let deep = smoothstep(-1.5, -6.0, g.height);
-                let v = 0.16 + 0.02 * n2 + 0.03 * speck;
-                [mix(v, 0.13, deep), mix(v - 0.005, 0.2, deep), mix(v + 0.01, 0.22, deep)]
-            }
-            Surface::Water => [0.13, 0.2, 0.22],
-            Surface::Deck => [0.33, 0.36, 0.37],
-            Surface::Grass => {
-                // Lush near the shore, gold on the open slopes, scree up high.
-                let gold = smoothstep(40.0, 230.0, g.height + n1 * 60.0);
-                let scree = smoothstep(250.0, 390.0, g.height + n1 * 50.0);
-                let heath = smoothstep(0.15, 0.5, noise(x / 61.0, z / 61.0, s ^ 53));
-                let mut c = [mix(0.35, 0.56, gold), mix(0.395, 0.49, gold), mix(0.195, 0.26, gold)];
-                // Dry, straw-coloured sweeps even down low, where the wind gets in.
-                let straw = smoothstep(0.1, 0.55, fbm(x / 140.0, z / 140.0, 3, s ^ 59)) * (1.0 - gold);
-                c = [mix(c[0], 0.56, straw * 0.7), mix(c[1], 0.53, straw * 0.7), mix(c[2], 0.27, straw * 0.7)];
-                let dark = [0.22, 0.29, 0.17];
-                let grey = [0.41, 0.38, 0.34];
-                for i in 0..3 {
-                    c[i] = mix(c[i], dark[i], heath * 0.55 * (1.0 - gold * 0.5));
-                    c[i] = mix(c[i], grey[i], scree);
-                    c[i] += 0.035 * n2 + 0.03 * grain + 0.02 * speck;
-                }
-                // Tussocks: darker clumps with a lighter, drier crown.
-                let clump = smoothstep(0.25, 0.6, noise(x / 1.4, z / 1.4, s ^ 41));
-                c[0] -= 0.05 * clump;
-                c[1] -= 0.035 * clump;
-                c[2] -= 0.04 * clump;
-                c
-            }
-        };
-        c
     }
 
     /// The first place within reach of a point, if any.
