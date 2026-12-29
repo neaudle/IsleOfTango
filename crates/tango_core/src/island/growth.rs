@@ -134,9 +134,9 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
             let sorts = [
                 (Growth::Fern, 0.8 * here.wood),
                 (Growth::Putchki, 0.4 * here.meadow * smoothstep(0.25, 0.6, here.lee) * company(103, 26.0)),
-                (Growth::Lupine, 0.45 * here.meadow * company(102, 21.0)),
+                (Growth::Lupine, 0.8 * here.meadow * company(102, 21.0)),
                 (Growth::Heath, 0.65 * here.heath + 0.1 * here.fell),
-                (Growth::Tussock, 0.3 * (1.0 - here.fell) * (1.0 - here.wood) * (1.0 - 0.6 * here.meadow) + 0.35 * here.bog),
+                (Growth::Tussock, 0.5 * (1.0 - here.fell) * (1.0 - here.wood) * (1.0 - 0.5 * here.meadow) * (0.35 + 0.65 * company(104, 15.0)) + 0.35 * here.bog),
             ];
             let mut left = r(97);
             let Some((kind, _)) = sorts.into_iter().find(|(_, share)| {

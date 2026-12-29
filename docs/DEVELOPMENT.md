@@ -272,10 +272,12 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   for anything that depends on bog, meadow, heath, fell or wood; do not
   add another noise. `island/growth.rs` sets out stones, trees and low
   plants from it, and `world/tint.rs` colors the ground.
-- `groves.rs` draws the trees. See `grain.rs` for
+- `groves.rs` draws the trees and thickets and `tufts.rs` the low growth, each
+  as a coarse shape seen from anywhere and fine leaf laid over it near the
+  camera. Keep both when changing a plant, or it will pop. See `grain.rs` for
   textures and shared air conditions, `soil.wgsl` for ground shading,
   `turf.rs` and `turf.wgsl` for everything that stands in the wind,
-  `wild.rs` for the shapes of low growth, thickets and rocks,
+  `wild.rs` for rocks and the `Batch` that plants are built in,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
 - Scenery made round the camera follows `Focus` in
   [focus.rs](../crates/tango_game/src/focus.rs). The camera asks

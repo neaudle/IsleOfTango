@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that stands in the wind: the grass and flowers within a
-//! stone's throw of the camera, and the tussock, heath and lupine beyond
-//! (`wild::tufts`). They grow only where the world says there is turf, in
+//! stone's throw of the camera, the tussock, heath and lupine beyond
+//! (`tufts.rs`), and the leaf on the trees (`groves.rs`). Grass and tufts grow only where the world says there is turf, in
 //! the colour it gives the ground there, and lie down in the marks that the
 //! wheels feel, so a line driven across a meadow stays to be seen and
 //! followed home.
@@ -34,11 +34,15 @@ const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("7c24ad90-13e5-4f6b-8b0
 /// the last of it stands, m, and what makes a square of it.
 type Sort = (f32, f32, fn(&World, At) -> Option<Mesh>);
 
-const SORTS: [Sort; 3] = [
+const SORTS: [Sort; 5] = [
     (CHUNK, 27.0, |world, at| grow(world, at, false)),
     // A second, thicker helping close by.
     (CHUNK, 14.0, |world, at| grow(world, at, true)),
-    (crate::wild::PATCH, 230.0, crate::wild::tufts),
+    (crate::tufts::PATCH, 230.0, |world, at| crate::tufts::grow(world, at, false)),
+    // Petals, leaflets and sprigs, where they can be made out.
+    (crate::tufts::NEAR, 60.0, |world, at| crate::tufts::grow(world, at, true)),
+    // The leaf on the trees and thickets.
+    (crate::groves::PATCH, 105.0, crate::groves::leaves),
 ];
 
 /// Points along a side at which the ground of one square is looked at:
@@ -253,7 +257,7 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
         let lush = 0.4 + 0.35 * fbm(wx / 9.0, wz / 9.0, 2, world.seed ^ 8001) + 0.45 * here.meadow - 0.3 * here.heath;
         let root = Root { at: Vec3::new(x, y - 0.004, z), normal, own: r(4) };
         let turn = r(5) * std::f32::consts::TAU;
-        let tall = if kept { 0.055 } else { mix(0.065, 0.17, smoothstep(0.25, 0.75, lush)) } * (0.7 + 0.6 * r(6)) * (1.0 - 0.4 * high);
+        let tall = if kept { 0.055 } else { mix(0.07, 0.24, smoothstep(0.25, 0.8, lush)) } * (0.7 + 0.6 * r(6)) * (1.0 - 0.4 * high);
 
         // Flowers keep company: each sort has its own patches, in the
         // country that suits it.

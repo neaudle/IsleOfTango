@@ -8,7 +8,8 @@
 // `uv` is height above the root and a number of the plant's own, 0..1.
 // `uv_b` is where the root is, in the square it grows in. The colour's
 // fourth number is how readily it gives: 1 for a blade of grass, next to
-// nothing for a cushion of heather.
+// nothing for a cushion of heather. One more than that is leaf on a bough,
+// which no wheel presses.
 
 #import bevy_pbr::{
     mesh_functions,
@@ -47,22 +48,25 @@ fn vertex(v: Vertex) -> VertexOutput {
     let foot = vec3<f32>(root.x, at.y - tall, root.y);
     let off = distance(foot, eye);
 
+    let aloft = v.color.a > 1.0;
+    let limp = select(v.color.a, v.color.a - 1.0, aloft);
     // Each plant has its own distance to sink out of sight at, and none
-    // stands right against the lens.
+    // stands right against the lens. Whatever is bigger than grass keeps out
+    // from between the chase camera and the rover.
+    let room = select(select(vec2<f32>(1.1, 2.3), vec2<f32>(0.25, 0.8), limp > 0.9), vec2<f32>(0.5, 1.3), aloft);
     let reach = far * (0.45 + 0.55 * own);
-    let grown = (1.0 - smoothstep(reach * 0.72, reach, off)) * smoothstep(0.25, 0.8, off);
+    let grown = (1.0 - smoothstep(reach * 0.72, reach, off)) * smoothstep(room.x, room.y, off);
     let spin = own * 251.0;
     let side = vec2<f32>(cos(spin), sin(spin));
 
-    let limp = v.color.a;
     // Past the edge of the picture it only comes round again.
     let from_eye = abs(root - eye.xz);
     let known = 1.0 - smoothstep(WINDOW * 0.38, WINDOW * 0.43, max(from_eye.x, from_eye.y));
     let press = textureSampleLevel(pressed, pressed_s, root / WINDOW, 0.0).r;
-    var flat = smoothstep(0.015, 0.11, press) * 0.9 * known;
+    var flat = select(smoothstep(0.015, 0.11, press) * 0.9 * known, 0.0, aloft);
     var lean = side * flat;
     for (var i = 0; i < 2; i++) {
-        if bodies[i].w == 0.0 {
+        if bodies[i].w == 0.0 || aloft {
             continue;
         }
         let away = root - bodies[i].xy;
