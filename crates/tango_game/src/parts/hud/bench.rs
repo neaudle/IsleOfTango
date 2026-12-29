@@ -131,7 +131,9 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
         for s in places.iter().filter(|s| **s != Spot::Ground) {
             let at = match (s, fitting) {
                 (Spot::Nose, _) | (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
-                (Spot::Tail, _) | (Spot::On, Some(Fitting::Pennant | Fitting::Axle)) => cell(0.0, 1.0),
+                (Spot::On, Some(Fitting::Axle)) => cell(0.0, 0.5),
+                (Spot::Steer, _) => cell(0.5, 1.0),
+                (Spot::Tail, _) | (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),
                 _ => cell(along(rack.1), along(rack.0)),
             };
             if *s == spot {
@@ -142,6 +144,8 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
         }
         let place = match spot {
             Spot::Ground => "off",
+            Spot::On if fitting == Some(Fitting::Axle) => "fixed",
+            Spot::Steer => "steer",
             Spot::On => "on",
             Spot::Nose => "nose",
             Spot::Tail => "tail",
@@ -207,6 +211,8 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         (Some(i), Some(m)) if m.spot == game.spot_of(i) => (format!("{}\nleave it where it is", title(game, i)), PAPER),
         (Some(i), Some(m)) => {
             let place = match m.spot {
+                Spot::Steer => "unlock rear steering",
+                Spot::On if Fitting::of(game.items[i].kind) == Some(Fitting::Axle) => "pin rear wheels straight",
                 Spot::Nose => "bolt it on the nose",
                 Spot::Tail => "bolt it on the tail",
                 _ => "bolt it on",

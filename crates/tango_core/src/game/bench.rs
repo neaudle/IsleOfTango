@@ -47,6 +47,7 @@ impl Game {
             Some(Fitting::Crane) => layout.crane.map_or(Spot::Ground, Spot::from),
             Some(Fitting::Winch) => layout.winch.into(),
             Some(Fitting::Blower) => layout.blower.into(),
+            Some(Fitting::Axle) if layout.rear_steer => Spot::Steer,
             Some(_) => Spot::On,
         }
     }
@@ -65,6 +66,12 @@ impl Game {
         };
         let was = self.spot_of(i);
         if was == spot {
+            return Ok(());
+        }
+        // Re-pin the steering without disturbing the deck or moving the hook.
+        if fitting == Fitting::Axle && was != Spot::Ground && spot != Spot::Ground {
+            self.kit.layout = self.kit.layout.with(fitting, spot);
+            self.keep_kit();
             return Ok(());
         }
         let held = self.arm.held.map(|h| h.item);

@@ -214,7 +214,7 @@ impl RoverSpec {
         self.axle = kit.has(Fitting::Axle);
         self.wheels.truncate(4);
         if self.axle {
-            self.wheels.extend(crate::kit::axle::wheels());
+            self.wheels.extend(crate::kit::axle::wheels(self.layout.rear_steer));
         }
         if old == flags(self) { return; }
 
@@ -860,9 +860,18 @@ impl Rover {
         let rot = self.rot;
         let tread = |steer: f32| Tread { radius: spec.wheel_radius, half: TYRE_HALF, axle: rot * (Quat::from_rotation_y(-steer) * Vec3::X) };
 
+        // Aim both racks around the fixed middle pair. A shorter wheelbase
+        // asks more of the tail rack. Ease it back towards centre at speed.
+        let rear_lock = if spec.axle && spec.layout.rear_steer {
+            let middle = spec.wheels[2].attach.z;
+            let ratio = (crate::kit::axle::Z - middle) / (middle - spec.wheels[0].attach.z);
+            -(self.steer.tan() * ratio).atan().clamp(-0.48, 0.48) / (1.0 + (speed / 2.5).powi(2))
+        } else {
+            0.0
+        };
         for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
-            w.steer = if ws.steers { self.steer } else { 0.0 };
+            w.steer = if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
             let top = self.pos + self.rot * ws.attach;
             // Find where the strut's line meets firm ground.
             let gap = |t: f32| {

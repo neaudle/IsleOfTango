@@ -174,11 +174,39 @@ fn the_crane_lifts_it_onto_the_lid_from_behind_or_from_the_end() {
 }
 
 #[test]
+fn unlocking_the_tail_tightens_a_yard_turn() {
+    let turn = |spot| {
+        let mut game = island_game();
+        game.fit(Fitting::Axle);
+        run(&mut game, IDLE, 1.5);
+        let i = island::tagged(&game.items, "kit-axle").unwrap();
+        game.bench_put(i, spot).unwrap();
+        let r = &game.rover;
+        let tail = |r: &tango_core::rover::Rover| r.pos - r.forward() * 0.6;
+        let (start, right) = (tail(r), r.rot * Vec3::X);
+        let input = Controls { throttle: 0.3, steer: 1.0, ..GO };
+        run(&mut game, input, 0.8);
+        let swing = (start - tail(&game.rover)).dot(right);
+        let (heading, distance) = (game.rover.heading(), game.rover.odometer);
+        run(&mut game, input, 1.0);
+        let r = &game.rover;
+        let radius = (r.odometer - distance) / (r.heading() - heading).rem_euclid(std::f32::consts::TAU);
+        assert!(!r.tipped());
+        (radius, swing)
+    };
+    let (wide, pinned) = turn(Spot::On);
+    let (tight, free) = turn(Spot::Steer);
+    assert!(tight < wide * 0.85 && free > pinned + 0.03, "{wide} -> {tight}, {pinned} -> {free}");
+}
+
+#[test]
 fn a_save_keeps_the_sixth_wheel_turning() {
     let mut game = island_game();
     game.fit(Fitting::Axle);
     run(&mut game, IDLE, 1.0);
-    run(&mut game, Controls { throttle: 0.5, ..GO }, 1.0);
+    let axle = island::tagged(&game.items, "kit-axle").unwrap();
+    game.bench_put(axle, Spot::Steer).unwrap();
+    run(&mut game, Controls { throttle: 0.5, steer: 0.5, ..GO }, 1.0);
     let text = game.save();
     let mut back = island_game();
     back.load(&text).unwrap();
@@ -187,6 +215,8 @@ fn a_save_keeps_the_sixth_wheel_turning() {
     assert_eq!(back.rover.spec.mass, game.rover.spec.mass);
     let i = island::tagged(&back.items, "kit-axle").unwrap();
     assert!(back.items[i].carried);
+    assert_eq!(back.spot_of(i), Spot::Steer);
+    assert!(back.rover.spec.wheels[5].steers);
 }
 
 #[test]

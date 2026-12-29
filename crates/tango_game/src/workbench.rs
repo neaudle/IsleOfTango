@@ -162,7 +162,13 @@ impl Play {
                     spec.layout = spec.layout.with(f, spot);
                     spec.winch |= f == Fitting::Winch;
                     spec.axle |= f == Fitting::Axle;
-                    on_rover(i, f, spot, &spec)
+                    let mut mark = on_rover(i, f, spot, &spec);
+                    // Offer one target over each hub for the two rack settings.
+                    if f == Fitting::Axle {
+                        mark.half.x *= 0.5;
+                        mark.centre += rot * Vec3::X * if spot == Spot::Steer { mark.half.x } else { -mark.half.x };
+                    }
+                    mark
                 })
                 .collect();
         }
@@ -250,6 +256,28 @@ mod tests {
         play.hand.cursor = Vec2::new(0.7, 0.45);
         play.bench_click();
         assert_eq!(play.game.kit.layout.crane, None);
+    }
+
+    #[test]
+    fn the_axle_can_be_unlocked_by_hand_and_pinned_from_the_list() {
+        let mut play = bench();
+        play.game.fit(Fitting::Axle);
+        point_at(&mut play, "kit-axle", Spot::On);
+        play.bench_click();
+        let axle = play.hand.part.unwrap();
+        point_at(&mut play, "kit-axle", Spot::Steer);
+        play.bench_click();
+        assert_eq!(play.game.spot_of(axle), Spot::Steer);
+        assert!(play.bench_turn(-1));
+        assert_eq!(play.game.spot_of(axle), Spot::On);
+        play.bench_cycle();
+        play.toggle_bench();
+        let input = Controls { throttle: -0.3, steer: -1.0, ..Default::default() };
+        for _ in 0..45 {
+            play.game.tick(&input, 1.0 / 60.0);
+        }
+        let wheels = &play.game.rover.wheels;
+        assert!(wheels[0].steer < -0.3 && wheels[2].steer == 0.0 && wheels[4].steer > 0.2);
     }
 
     #[test]

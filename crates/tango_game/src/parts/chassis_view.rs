@@ -143,17 +143,17 @@ fn floor(spec: &RoverSpec) -> f32 {
     spec.body_offset.y - spec.body_half.y
 }
 
-/// Where the tip of a front wheel's steering arm is.
+/// Where the tip of a wheel's steering arm is.
 fn steer_tip(rover: &Rover, i: usize) -> Vec3 {
     let sx = rover.spec.wheels[i].attach.x.signum();
     hub(rover, i) + Quat::from_rotation_y(-rover.wheels[i].steer) * Vec3::new(-sx * CARRIER, 0.0, STEER_ARM)
 }
 
 /// How far the servo has pushed the rack to one side.
-fn rack_shift(rover: &Rover) -> f32 {
-    let fronts = (0..rover.spec.wheels.len()).filter(|&i| rover.spec.wheels[i].steers);
+fn rack_shift(rover: &Rover, z: f32) -> f32 {
+    let pair = (0..rover.spec.wheels.len()).filter(|&i| rover.spec.wheels[i].attach.z == z);
     let (mut sum, mut n) = (0.0, 0.0);
-    for i in fronts {
+    for i in pair {
         let sx = rover.spec.wheels[i].attach.x.signum();
         sum += steer_tip(rover, i).x - (rover.spec.wheels[i].attach.x - sx * CARRIER);
         n += 1.0;
@@ -195,9 +195,9 @@ fn ends(rover: &Rover, link: &Link) -> (Vec3, Vec3) {
             }
         }
         Piece::Lead => (carrier + Vec3::new(0.0, 0.036, -e * 0.012), Vec3::new(sx * (RAIL_X - 0.01), b + 0.068, w.z - e * 0.05)),
-        Piece::TieRod => (Vec3::new(rack_shift(rover) + sx * 0.062, b + 0.05, front_axle(spec) + STEER_ARM + 0.004), steer_tip(rover, link.wheel)),
+        Piece::TieRod => (Vec3::new(rack_shift(rover, w.z) + sx * 0.062, b + 0.05, w.z + STEER_ARM + 0.004), steer_tip(rover, link.wheel)),
         Piece::Rack => {
-            let at = Vec3::new(rack_shift(rover), b + 0.05, front_axle(spec) + STEER_ARM + 0.004);
+            let at = Vec3::new(rack_shift(rover, w.z), b + 0.05, w.z + STEER_ARM + 0.004);
             (at - Vec3::X * 0.066, at + Vec3::X * 0.066)
         }
     }
@@ -391,12 +391,17 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     // The bumper and the tow post, out at the new tail.
     fit.block([h.x * 2.0 + 0.1, 0.035, 0.03], &look.frame, at(0.0, 0.02, tail + 0.035));
     fit.block([0.016, 0.06, 0.012], &look.steel, at(0.0, 0.04, tail + 0.055));
+    // The second servo and rack stay in place even when pinned straight.
+    fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, Z + STEER_ARM + 0.032));
+    fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, Z + STEER_ARM + 0.053));
     // Its motors' lead, strapped along a rail to the drive.
     fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, Z), 0.006, &look.strap);
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
+    let link = Link { wheel: 4, bot: false, piece: Piece::Rack, girth: Vec2::splat(0.012) };
+    commands.spawn((ChildOf(root), Mesh3d(bar.clone()), MeshMaterial3d(look.steel.clone()), Transform::IDENTITY, link));
     for i in [4, 5] {
-        corner(commands, root, i, false, false, look, &bar, &rod);
+        corner(commands, root, i, true, false, look, &bar, &rod);
     }
 }
 
@@ -574,13 +579,13 @@ mod tests {
             rover.wheels[i].steer = 0.0;
         }
         let straight = [length(&rover, 0, Piece::TieRod), length(&rover, 1, Piece::TieRod)];
-        assert!(rack_shift(&rover).abs() < 1e-4);
+        assert!(rack_shift(&rover, front_axle(&rover.spec)).abs() < 1e-4);
         let mut shifts = Vec::new();
         for steer in [-0.6, 0.6] {
             for i in 0..2 {
                 rover.wheels[i].steer = steer;
             }
-            shifts.push(rack_shift(&rover));
+            shifts.push(rack_shift(&rover, front_axle(&rover.spec)));
             for i in 0..2 {
                 let now = length(&rover, i, Piece::TieRod);
                 assert!((now - straight[i]).abs() < straight[i] * 0.12, "tie rod {i} at {steer}: {} -> {now}", straight[i]);

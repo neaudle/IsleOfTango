@@ -69,12 +69,13 @@ pub struct Layout {
     pub crane: Option<End>,
     pub winch: End,
     pub blower: End,
+    pub rear_steer: bool,
 }
 
 impl Default for Layout {
     /// How the cooler left the depot, and where the claw seats the others.
     fn default() -> Self {
-        Layout { crane: Some(End::Nose), winch: End::Nose, blower: End::Tail }
+        Layout { crane: Some(End::Nose), winch: End::Nose, blower: End::Tail, rear_steer: false }
     }
 }
 
@@ -82,6 +83,7 @@ impl Layout {
     /// The same with one fitting stood somewhere else.
     pub fn with(mut self, fitting: Fitting, spot: Spot) -> Layout {
         match (fitting, spot.end()) {
+            (Fitting::Axle, _) => self.rear_steer = spot == Spot::Steer,
             (Fitting::Crane, end) => self.crane = end,
             (Fitting::Winch, Some(end)) => self.winch = end,
             (Fitting::Blower, Some(end)) => self.blower = end,
@@ -98,6 +100,8 @@ pub enum Spot {
     Ground,
     /// In the one place it goes.
     On,
+    /// Trailing axle with the steering rack unlocked.
+    Steer,
     Nose,
     Tail,
 }
@@ -107,7 +111,7 @@ impl Spot {
         match self {
             Spot::Nose => Some(End::Nose),
             Spot::Tail => Some(End::Tail),
-            Spot::Ground | Spot::On => None,
+            Spot::Ground | Spot::On | Spot::Steer => None,
         }
     }
 
@@ -115,6 +119,7 @@ impl Spot {
         match self {
             Spot::Ground => "GROUND",
             Spot::On => "ON",
+            Spot::Steer => "STEER",
             Spot::Nose => "NOSE",
             Spot::Tail => "TAIL",
         }
@@ -198,7 +203,7 @@ impl Fitting {
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
             Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
             Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
-            Fitting::Axle => "Two more driven wheels and a longer lid. It climbs and carries, and it does not like corners.",
+            Fitting::Axle => "Two more driven wheels and a longer lid. FIXED tracks straight. STEER turns tighter but swings the tail out.",
         }
     }
 
@@ -243,6 +248,7 @@ impl Fitting {
     /// The places the spanners can put it: the ground, then tail to nose.
     pub fn spots(self) -> &'static [Spot] {
         match self {
+            Fitting::Axle => &[Spot::Ground, Spot::On, Spot::Steer],
             Fitting::Crane | Fitting::Winch | Fitting::Blower => &[Spot::Ground, Spot::Tail, Spot::Nose],
             _ => &[Spot::Ground, Spot::On],
         }
@@ -282,10 +288,9 @@ pub mod axle {
     /// How far back past the tail its deck carries the lid, m.
     pub const DECK: f32 = 0.30;
 
-    /// Its two wheels, driven like the others. They do not steer, so every
-    /// turn drags them round.
-    pub fn wheels() -> [WheelSpec; 2] {
-        [-0.25, 0.25].map(|x| WheelSpec { attach: Vec3::new(x, -0.02, Z), steers: false, driven: true })
+    /// Its two wheels, driven like the others. The rack can be pinned straight.
+    pub fn wheels(steers: bool) -> [WheelSpec; 2] {
+        [-0.25, 0.25].map(|x| WheelSpec { attach: Vec3::new(x, -0.02, Z), steers, driven: true })
     }
 }
 

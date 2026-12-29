@@ -136,7 +136,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
 }
 
-/// The spanners on a part. `bench PART ground|on|nose|tail` puts one there;
+/// The spanners on a part. `bench PART ground|on|steer|nose|tail` puts one there;
 /// `bench point X Y` moves the pointer (screen heights from the centre) and
 /// `bench click` clicks it.
 fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -168,10 +168,11 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
             })?;
             let spot = match cmd.word(2) {
                 Some("ground") => Spot::Ground,
-                Some("on") => Spot::On,
+                Some("on" | "fixed") => Spot::On,
+                Some("steer") => Spot::Steer,
                 Some("nose") => Spot::Nose,
                 Some("tail") => Spot::Tail,
-                _ => return Err("bench PART needs ground, on, nose or tail".into()),
+                _ => return Err("bench PART needs ground, on, steer, nose or tail".into()),
             };
             if play.bench_put(i, spot) {
                 Ok((format!("{part}: {}.", spot.name()), 0.4))

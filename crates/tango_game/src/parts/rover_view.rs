@@ -441,7 +441,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
-    let trailing = tango_core::kit::axle::wheels();
+    let trailing = tango_core::kit::axle::wheels(true);
     for (i, w) in spec.wheels.iter().take(4).chain(&trailing).enumerate() {
         let (from, gear) = if i < 4 { (root, &gear) } else { (axle, &red) };
         let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);
