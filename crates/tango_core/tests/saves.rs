@@ -146,13 +146,36 @@ fn the_oldest_saves_still_put_the_rover_back_on_the_jetty() {
         // A rover saved on it must not come back underneath.
         let floor = game.world.height(game.rover.pos.x, game.rover.pos.z);
         assert!(game.rover.pos.y > floor + 0.05, "v{version}: the rover is {:.2} m under the jetty", floor - game.rover.pos.y);
-        for _ in 0..180 {
+        for frame in 1..=180 {
             game.tick(&Controls::default(), 1.0 / 60.0);
+            // While settling, the delivery rover has a rotation that used
+            // to change on load. The next cargo survey is still pending.
+            if version == 1 && frame == 6 {
+                check_reloads(&world, &game, version, frame);
+            }
         }
         assert!(game.parked(), "v{version}: it is standing quietly where it was left");
         // Read once, it is a save of today's sort and stays put.
-        let today = game.save();
-        assert_eq!(json(&loaded(&world, &today).save()), json(&today), "v{version}");
+        check_reloads(&world, &game, version, 180);
+    }
+}
+
+fn check_reloads(world: &Arc<World>, game: &Game, version: u32, frame: usize) {
+    let mut text = game.save();
+    let original = json(&text);
+    let mut resumed = Game::in_world(world.clone(), island::START, island::START_HEADING);
+    for pass in 1..=3 {
+        resumed.load(&text).unwrap();
+        text = resumed.save();
+        let current = json(&text);
+        if current != original {
+            let mut changed = Vec::new();
+            lost(&original, &current, "", &mut changed);
+            if changed.is_empty() {
+                lost(&current, &original, "", &mut changed);
+            }
+            panic!("v{version} frame {frame} reload {pass}: {changed:?}");
+        }
     }
 }
 
