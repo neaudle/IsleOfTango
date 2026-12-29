@@ -133,6 +133,7 @@ pub fn hands(
     mut habit: Local<Habit>,
 ) {
     let play = &mut *play;
+    play.start_frame(time.delta_secs());
     // Hints name keys where the player has them.
     play.pad.map = play.settings.keys;
     // A playtest works the controls itself, unless it has picked up a pad.
@@ -149,7 +150,7 @@ pub fn hands(
     // Only a Shift tap in the driving context counts. Early returns
     // (free camera, Cinema Tango, workbench) discard a pending tap.
     let shift = std::mem::take(&mut habit.shift);
-    let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(time.delta_secs());
+    let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(play.frame_dt);
     let focused = window.as_ref().is_none_or(|w| w.focused);
     if focused && (keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 || motion.delta.length() > 8.0) {
         play.pad.active = false;

@@ -110,6 +110,40 @@ fn quicksave_and_resume_mid_turn_follow_the_uninterrupted_drive() {
 }
 
 #[test]
+fn slow_storage_does_not_drive_ahead_between_frames() {
+    use KeyCode::*;
+    use std::time::Duration;
+    let dir = std::env::temp_dir().join(format!("tango-stall-{}", std::process::id()));
+    let mut app = driving_desk();
+    let mut session = app.world_mut().resource_mut::<Play>();
+    session.fixed_dt = None;
+    session.slot = Some(crate::storage::Slot::new(dir.clone()));
+    let frame = |app: &mut App, keys: &[KeyCode], slow| {
+        let dt = if slow { 0.25 } else { 1.0 / 60.0 };
+        app.world_mut().resource_mut::<Time>().advance_by(Duration::from_secs_f32(dt));
+        hold(app, keys);
+        let r = &play(app).game.rover;
+        (r.pos, r.vel, r.ang)
+    };
+    for _ in 0..110 {
+        frame(&mut app, &[KeyW], false);
+    }
+    assert!(play(&app).game.rover.speed() > 1.0);
+    frame(&mut app, &[KeyW, KeyD, F6], false);
+    assert!(play(&app).storage_error.is_none());
+    let saved = frame(&mut app, &[KeyW, KeyD], true);
+    let later = frame(&mut app, &[KeyW, KeyD], false);
+    frame(&mut app, &[KeyW, KeyD, F9], false);
+    assert!(play(&app).storage_error.is_none());
+    let ordinary = frame(&mut app, &[KeyW, KeyD], false);
+    // Pipelined rendering can report the long frame one update later.
+    let loaded = frame(&mut app, &[KeyW, KeyD], true);
+    std::fs::remove_dir_all(dir).unwrap();
+    assert_eq!(saved, ordinary);
+    assert_eq!(loaded, later);
+}
+
+#[test]
 fn switch_windows_in_each_camera_and_return_to_a_menu() {
     let mut app = driving_desk();
     let id = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
