@@ -154,6 +154,7 @@ macro_rules! sections {
                 let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;
+                world.set_tide(crate::tide::level(clock));
                 let (mut people, errands) = if world.places.is_empty() { (Vec::new(), Vec::new()) } else { island::people(&world) };
                 let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
                 if let Some(deck) = &world.deck {
@@ -349,6 +350,7 @@ impl Game {
     }
 
     fn update_runoff(&self) {
+        self.world.set_tide(crate::tide::level(self.clock));
         // The rain that fell on the hill is in the burns by now.
         for burn in &self.world.burns {
             burn.set_spate(self.weather.runoff(self.clock, burn.source()));
@@ -422,6 +424,7 @@ impl Game {
         // Residents see the result of the move. The flock follows the same
         // time of day as the vehicles, even across a timetable boundary.
         self.clock += STEP as f64 * TIME_RATE;
+        self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
         self.step_community(minute);
         self.step_gossip();

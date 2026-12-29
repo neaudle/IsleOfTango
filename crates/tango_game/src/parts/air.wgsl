@@ -13,6 +13,7 @@ struct Air {
     drift: vec4<f32>,
     // corner of the cover picture x z, one over its width, wet ground
     cover: vec4<f32>,
+    // wind x z, height of the sea
     wind: vec4<f32>,
 }
 

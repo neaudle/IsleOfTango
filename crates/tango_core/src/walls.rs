@@ -337,7 +337,7 @@ impl Game {
                         let stack = bundles
                             .iter()
                             .map(|&i| self.items[i].pos)
-                            .filter(|p| (p.x > 4500.0) == (me.x > 4500.0) && !self.aboard_at(*p) && world.water_level(p.x, p.z) < p.y)
+                            .filter(|p| (p.x > 4500.0) == (me.x > 4500.0) && !self.aboard_at(*p) && world.high_water(p.x, p.z) < p.y)
                             .min_by(|a, b| a.xz().distance(me).total_cmp(&b.xz().distance(me)));
                         if let Some(p) = stack {
                             let off = (me - p.xz()).normalize_or_zero() * 1.1;

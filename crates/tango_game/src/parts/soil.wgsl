@@ -363,6 +363,39 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3<f32>(0.5), m.water);
     }
 
+    // Between the tides, wherever the sea has got to. (`Land::stone` is the
+    // skerries there: the weed grows on those.)
+    if at.y < 1.1 && at.y > -9.0 {
+        let sea = air.wind.z;
+        let over = at.y - sea;
+        let rough = noise(at.xz / 6.5, 71u) + 0.5 * noise(at.xz / 2.1, 72u);
+        // Up to the last high water it is still wet, and shines by the edge.
+        let damp = 1.0 - smoothstep(0.02, 0.3, at.y + 0.1 * rough);
+        c *= 1.0 - 0.34 * damp * (1.0 - 0.8 * wet);
+        let sheen = damp * (1.0 - smoothstep(0.02, 0.5, over)) * (1.0 - 0.8 * w.y);
+        pbr_input.material.perceptual_roughness = mix(pbr_input.material.perceptual_roughness, 0.3, sheen * 0.8);
+        pbr_input.material.reflectance = mix(pbr_input.material.reflectance, vec3<f32>(0.4), sheen * 0.7);
+        pbr_input.N = normalize(mix(pbr_input.N, flat_n, sheen * 0.6));
+        // Weed on the ledges, thicker the further down they lie.
+        let clump = noise(at.xz / 1.3, 73u) + 0.6 * noise(at.xz / 0.45, 74u) * (1.0 - smoothstep(0.1, 0.4, span));
+        let hold = smoothstep(0.3, 0.7, stone + (b.r - 0.5) * 0.5) * (1.0 - smoothstep(-0.7, -0.05, at.y + 0.3 * rough));
+        let weed = hold * smoothstep(-0.3, 0.25, clump + rough * 0.4 + hold * 0.25);
+        c = mix(c, mix(vec3<f32>(0.016, 0.018, 0.006), vec3<f32>(0.062, 0.046, 0.013), clamp(a.r * 0.6 + 0.35 * clump + 0.2, 0.0, 1.0)), weed * 0.88);
+        // What the last one left along the top of the beach.
+        let line = at.y - 0.13 - 0.07 * rough;
+        let left = exp(-line * line / 0.0016) * smoothstep(0.42, 0.62, b.r + (a.r - 0.5) * 0.7);
+        c = mix(c, vec3<f32>(0.022, 0.019, 0.010), left * 0.8 * (1.0 - w.y));
+        // Foam where the sea laps, about as wide on any slope.
+        let steep = clamp(length(flat_n.xz) / max(flat_n.y, 0.2), 0.012, 0.4);
+        let lap = sin(air.drift.z * 0.55 + rough * 2.6) * 0.5 + 0.5;
+        let edge = (over - 0.02) / steep - lap * 0.9 - rough * 0.35;
+        let band = exp(-edge * edge / (0.1 + span * span * 2.0)) + 0.35 * exp(-(edge + 1.6) * (edge + 1.6) / 0.35);
+        let foam = band * smoothstep(0.3, 0.62, b.g + (a.b - 0.5) * 0.5 + 0.25 * rough + 0.08);
+        // It comes in thick here and thin there, and never all along at once.
+        let run = smoothstep(-0.35, 0.4, noise(at.xz / 17.0 + vec2<f32>(air.drift.z * 0.02, 0.0), 75u));
+        c = mix(c, vec3<f32>(0.70, 0.76, 0.78), clamp(foam, 0.0, 0.85) * (0.25 + 0.75 * run) / (1.0 + span * 0.8));
+    }
+
     let gloom = shaded(air, at, cover, cover_s, cloud, cloud_s);
     pbr_input.material.base_color = vec4<f32>(c, 1.0);
     var out: FragmentOutput;

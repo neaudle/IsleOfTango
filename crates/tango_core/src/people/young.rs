@@ -53,7 +53,7 @@ fn dry(world: &World, from: Vec2, to: Vec2) -> bool {
     let steps = (from.distance(to) / 1.5).ceil().max(1.0) as usize;
     (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps as f32);
-        world.ground(p.x, p.y).water.is_none()
+        world.dry(p.x, p.y)
     })
 }
 

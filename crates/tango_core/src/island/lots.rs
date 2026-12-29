@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, PEN, RAMSFOLD, SLIP_HOUSE, VILLAGE};
+use super::{FOLD_ALONG, FOLD_SOUTH, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, VILLAGE};
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -138,6 +138,8 @@ pub fn lots(world: &World) -> Lots {
         // it whoever minds the slip.
         houses.push(House { centre: Vec2::new(3527.3, 2511.5), half: Vec2::new(3.3, 2.8), yaw: 0.35, tint: 3, harbour: true, yard: false });
         houses.push(House { centre: SLIP_HOUSE, half: Vec2::new(3.2, 2.7), yaw: 0.12, tint: 4, harbour: true, yard: false });
+        // The keepers' house on the holm, its door to the light.
+        houses.push(House { centre: HOLM_HOUSE, half: Vec2::new(3.2, 2.6), yaw: -1.6, tint: 0, harbour: true, yard: false });
     }
     houses.extend(inn);
     Lots { houses, sheds, taken }

@@ -100,7 +100,8 @@ fn made_of(g: &Land) -> [f32; 4] {
         Surface::Grass | Surface::Rock => [1.0, 0.0, 0.0, g.stone],
         Surface::Mud => [0.7, 0.0, 0.3, 0.0],
         Surface::Gravel => [0.0, 1.0, 0.0, 0.0],
-        _ => [0.0, 0.0, 1.0, 0.0],
+        // Ledges come through the sand between the tides.
+        _ => [0.0, 0.0, 1.0, g.stone],
     }
 }
 

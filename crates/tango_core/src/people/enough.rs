@@ -255,7 +255,7 @@ fn away(p: &Resident, world: &World, manner: Manner) -> Option<Vec2> {
         let fit = |d: &Vec2| {
             let on = |far: f32| {
                 let at = end(*d) + *d * far;
-                (world.height(at.x, at.y) - p.pos.y).abs() < 1.2 && world.ground(at.x, at.y).water.is_none()
+                (world.height(at.x, at.y) - p.pos.y).abs() < 1.2 && world.dry(at.x, at.y)
             };
             super::open(world, from, end(*d)) && on(0.0) && on(3.0) && on(6.0)
         };

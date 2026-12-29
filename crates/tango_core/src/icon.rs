@@ -25,6 +25,8 @@ pub enum Icon {
     Parcel,
     Boat,
     Lamp,
+    /// The lighthouse on the holm.
+    Light,
     Bolt,
     Hut,
     Peak,

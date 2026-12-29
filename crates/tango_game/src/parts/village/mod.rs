@@ -486,7 +486,8 @@ pub fn breeze(
         let to = if sway.afloat {
             let roll = (t * 0.9 + sway.phase).sin() * 0.05 * blow;
             let pitch = (t * 0.6 + sway.phase * 1.7).sin() * 0.025 * blow;
-            Transform::from_xyz(0.0, (t * 0.7 + sway.phase).sin() * 0.035 * blow, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
+            // Up and down with the tide, as far as its mooring lets it.
+            Transform::from_xyz(0.0, play.game.world.tide() + (t * 0.7 + sway.phase).sin() * 0.035 * blow, 0.0).with_rotation(Quat::from_rotation_z(roll) * Quat::from_rotation_x(pitch))
         } else {
             let quick = 0.7 + 0.3 * blow;
             let lift = (0.22 + 0.16 * (t * 1.7 * quick + sway.phase).sin() + 0.06 * (t * 4.3 * quick + sway.phase * 2.0).sin()) * blow;

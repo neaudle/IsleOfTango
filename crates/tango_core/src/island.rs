@@ -28,8 +28,9 @@ pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::noise::{fbm, smoothstep};
 use crate::world::trials::Yard;
-use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
+use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::f32::consts::PI;
 
 /// Where the rover lives: the depot yard in the harbour village.
 pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
@@ -48,6 +49,13 @@ pub const KIT_TARP: (Vec2, f32, Vec2) = (Vec2::new(2598.95, 2374.97), 0.528, Vec
 pub const CRADLE_REACH: f32 = 0.26;
 /// The skiff hauled out on the green beside the jetty road.
 pub const SKIFF: Vec2 = Vec2::new(2641.0, 2452.0);
+/// The lighthouse islet off the east headland, and what stands on it.
+pub const HOLM: &str = "Tern Holm";
+pub const LIGHT: Vec2 = Vec2::new(3136.0, 3214.5);
+const HOLM_BENCH: Vec2 = Vec2::new(3129.5, 3207.5);
+const HOLM_HOUSE: Vec2 = Vec2::new(3150.0, 3208.0);
+/// The clock at the end of the Bay Road that tells the tide.
+pub const TIDE_CLOCK: Vec2 = Vec2::new(3095.4, 2950.0);
 /// The radio relay at the top of the Saddle Road.
 pub const RELAY: Vec2 = Vec2::new(2844.3, 1655.5);
 /// Where each lost thing lies until somebody brings it in.
@@ -154,6 +162,10 @@ pub fn layout() -> Layout {
         dome(2620.0, 2930.0, 640.0, -90.0),
         dome(3080.0, 2880.0, 300.0, 40.0),
         dome(2080.0, 2900.0, 330.0, 44.0),
+        // Tern Holm off the east headland, and the shoal between them that
+        // the sea leaves bare twice a day.
+        dome(3124.0, 3222.0, 118.0, 47.0),
+        dome(3106.0, 3112.0, 122.0, 31.0),
         // The old volcano and its crater.
         cone(2250.0, 1450.0, 1050.0, 520.0),
         dome(2250.0, 1450.0, 150.0, -70.0),
@@ -191,6 +203,14 @@ fn roads() -> Vec<RoadPlan> {
                 (2230.0, 2600.0),
                 (2140.0, 2800.0),
             ],
+        },
+        // Over the sands to the holm, laid for low water.
+        RoadPlan {
+            name: STRAND,
+            kind: Surface::Gravel,
+            half_width: 1.7,
+            max_grade: 0.12,
+            through: vec![(3100.0, 2960.0), (3104.0, 3000.0), (3116.0, 3050.0), (3110.0, 3100.0), (3122.0, 3150.0), (3127.0, 3180.0), (3136.0, 3202.0)],
         },
         // The depot yard, a patch of asphalt off the Bay Road.
         RoadPlan {
@@ -495,6 +515,14 @@ fn places() -> Vec<Place> {
             note: "A handful of houses, a sheep pen and the wool shed, on the first rise above the landing. The post in the shed yard charges if you park close. Everything here smells of lanolin, and the grass is cropped as short as a carpet.",
             charger: true,
         },
+        Place {
+            name: HOLM,
+            kind: PlaceKind::Lookout,
+            pos: Vec2::new(3137.0, 3204.5),
+            radius: 11.0,
+            note: "An island twice a day, and the end of a road the rest of the time. The light has stood here since before the village had a jetty, and it burns for as long as somebody brings it oil. The clock at the end of the Bay Road says how long the sands stay bare. The post by the road charges, for anybody who lost count.",
+            charger: true,
+        },
         place(
             LAMP_ROOMS,
             PlaceKind::Lookout,
@@ -656,8 +684,14 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             // A boat a few metres off each face, bow to the weather.
             let from = end - along * (5.0 + side * 6.0);
             if let Some(d) = shore(from, across * side) {
-                let p = from + across * side * (d + 4.5);
-                afloat.push(Obstacle { look: Look::Boat, centre: Vec3::new(p.x, world.water_level(p.x, p.y) + 0.12, p.y), half: Vec3::new(0.85, 0.42, 2.5), yaw: yaw + 0.5 * side + 0.2, tint: (side > 0.0) as u8 });
+                // Far enough off that low water does not sit it on the bottom.
+                let deep = |d: &f32| {
+                    let p = from + across * side * d;
+                    world.land_height(p.x, p.y) < -(crate::tide::RANGE + 0.7)
+                };
+                let d = (0..80).map(|k| d + 4.5 + k as f32 * 0.25).find(deep).unwrap_or(d + 4.5);
+                let p = from + across * side * d;
+                afloat.push(Obstacle { look: Look::Boat, centre: Vec3::new(p.x, world.high_water(p.x, p.y) + 0.12, p.y), half: Vec3::new(0.85, 0.42, 2.5), yaw: yaw + 0.5 * side + 0.2, tint: (side > 0.0) as u8 });
             }
         }
         let lamp = end + along * 1.2 - across * 3.4;
@@ -732,9 +766,35 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let (post, seat) = (by_hut(3.4, 2.3), by_hut(-3.9, 1.6));
     stand(Look::Charger, post.x, post.y, Vec3::new(0.22, 0.6, 0.22), HUT_YAW, 0);
     stand(Look::Bench, seat.x, seat.y, Vec3::new(0.75, 0.24, 0.2), HUT_YAW, 0);
+    // Tern Holm: the light, its keepers' charging post and the bench that
+    // looks back at the village, and at the end of the Bay Road the clock
+    // that says when to go over.
+    if world.place_named(HOLM).is_some() {
+        stand(Look::Light, LIGHT.x, LIGHT.y, Vec3::new(1.5, 4.2, 1.5), PI, 0);
+        stand(Look::Charger, 3140.4, 3202.6, Vec3::new(0.22, 0.6, 0.22), 0.4, 0);
+        let bench = HOLM_BENCH;
+        stand(Look::Bench, bench.x, bench.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (VILLAGE - bench).x.atan2((VILLAGE - bench).y), 1);
+        stand(Look::TideClock, TIDE_CLOCK.x, TIDE_CLOCK.y, Vec3::new(0.62, 1.15, 0.09), PI, 0);
+    }
+    // Tall poles over the sands, standing clear of the highest water: from
+    // half tide up they are all there is to see of the road.
+    for road in world.roads.iter().filter(|r| r.name == STRAND) {
+        let (mut since, mut n) = (6.0, 0);
+        for pair in road.pts.windows(2) {
+            let (a, b) = (pair[0].xz(), pair[1].xz());
+            since += a.distance(b);
+            let along = (b - a).normalize_or_zero();
+            let at = a + Vec2::new(-along.y, along.x) * if n % 2 == 0 { 1.0 } else { -1.0 } * (road.half_width + 1.1);
+            let h = world.land_height(at.x, at.y);
+            if since >= 9.0 && h < 0.6 {
+                stand(Look::Post, at.x, at.y, Vec3::new(0.06, 0.5 * (1.3 - h), 0.06), heading_to(along), (n % 2) as u8);
+                (since, n) = (0.0, n + 1);
+            }
+        }
+    }
     // Marker poles down the gravel roads, one side then the other, so the
     // way still shows in fog and under snow.
-    for road in world.roads.iter().filter(|r| r.kind == Surface::Gravel && r.name != "Jetty" && !r.name.ends_with("Yard")) {
+    for road in world.roads.iter().filter(|r| r.kind == Surface::Gravel && r.name != "Jetty" && r.name != STRAND && !r.name.ends_with("Yard")) {
         for (n, i) in (6..road.pts.len() - 1).step_by(14).enumerate() {
             let (a, b) = (road.pts[i].xz(), road.pts[i + 1].xz());
             let along = (b - a).normalize_or_zero();
@@ -796,7 +856,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
         (2104.0, 2552.0, &["Mirror Tarn", "Lantern Point", "Saltgrass Depot"]),
         // The way to the ferry, and the posts of the low island.
-        (3090.0, 2790.0, &[WEST_SLIP, "Saltgrass Depot"]),
+        (3090.0, 2790.0, &[WEST_SLIP, HOLM, "Saltgrass Depot"]),
         (5240.0, 2470.0, &["Ramsfold", LAMP_ROOMS]),
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),

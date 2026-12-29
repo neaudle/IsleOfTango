@@ -59,6 +59,10 @@ before editing generated registrations.
   Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
   `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
   and presentation in `tango_game/src/parts/runs_view.rs`.
+- The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
+  now. Anything built, planted or walked to must use `high_water` or `dry`,
+  which never change. High water is 0. Boats and other floating things follow
+  `world.tide`. Check with `cargo test -p tango_core --test tides`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their

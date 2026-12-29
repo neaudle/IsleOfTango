@@ -161,7 +161,7 @@ pub fn sync(
     air.sun = d.sun_dir.extend(d.strength);
     air.drift = Vec4::new(drift.x, drift.y, (air.drift.z + blown) % 3600.0, smoothstep(0.42, 0.9, sky.cover).max(sky.fog));
     air.cover = Vec4::new(corner.x, corner.y, 1.0 / SPAN, sky.wet);
-    air.wind = sky.wind.extend(0.0).extend(0.0);
+    air.wind = sky.wind.extend(game.world.tide()).extend(0.0);
 }
 
 fn light(c: [f32; 3], w: f32) -> Vec4 {
