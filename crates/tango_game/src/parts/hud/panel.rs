@@ -5,7 +5,8 @@
 //! The driver's own panel, beside the readings: a small dial or switch for
 //! each hole that has something wired to it (`tango_core::panel`), and
 //! nothing for one that has not. The needles have weight, and jump when the
-//! rover hits something.
+//! rover hits something. A relay shows beside them only while it is pulled in,
+//! so that nothing on the rover goes on or off without a word.
 
 use super::*;
 use crate::switchbox::PANEL_KEYS;
@@ -33,6 +34,37 @@ pub(super) fn panel(ctx: &egui::Context, play: &Play) {
         let at = space.left_top() + V2::new((hole as f32 + 0.5) * CELL.x, FACE + 4.0) * s;
         gauge(&p, play, hole, at, s, true);
     }
+    let pulled = play.game.panel.relays.iter().enumerate().filter(|(_, r)| r.shut && !r.works.is_empty());
+    for (k, (relay, _)) in pulled.enumerate() {
+        let at = space.right_top() + V2::new((k as f32 + 0.5) * CELL.x * 1.2, FACE + 4.0) * s;
+        contact(&p, at, s, true);
+        centred(&p, at + V2::new(0.0, 34.0) * s, 11.0, s, &relay_label(&play.game, relay), GLOW);
+    }
+}
+
+/// A relay as it is drawn on a diagram: two studs and the arm between them,
+/// down across both when it has pulled in.
+pub(super) fn contact(p: &egui::Painter, c: Pos2, s: f32, shut: bool) {
+    let ink = if shut { GLOW } else { DIM };
+    let (left, right) = (c - V2::new(12.0, 0.0) * s, c + V2::new(12.0, 0.0) * s);
+    let tip = if shut { right } else { right - V2::new(4.0, 11.0) * s };
+    for (wide, ink) in [(6.5, Color32::BLACK), (3.0, ink)] {
+        p.line_segment([left, tip], Stroke::new(wide * s, ink));
+        for (stud, out) in [(left, -8.0), (right, 8.0)] {
+            p.line_segment([stud, stud + V2::new(out, 0.0) * s], Stroke::new(wide * s, ink));
+            p.circle_filled(stud, (wide * 0.5 + 2.0) * s, ink);
+        }
+    }
+}
+
+/// What a relay goes by and what it works, as far as there is room.
+pub(crate) fn relay_label(game: &Game, relay: usize) -> String {
+    let Some(r) = game.panel.relays.get(relay) else { return String::new() };
+    let mut works = r.works.iter().filter(|l| game.lead_live(**l));
+    let first = works.next().map_or("-", |l| l.short());
+    let rest = works.count();
+    let more = if rest > 0 { format!("+{rest}") } else { String::new() };
+    format!("{}>{first}{more}", r.sense.map_or("-", |l| l.short()))
 }
 
 /// Whatever is in a hole, its face centred on `at`.
@@ -128,9 +160,7 @@ fn meter(p: &egui::Painter, c: Pos2, s: f32, lead: Lead, reading: &Reading, need
     p.circle_filled(c, 4.0 * s, Color32::BLACK);
     p.line_segment([c, tip], Stroke::new(2.4 * s, ink));
     p.circle_filled(c, 2.6 * s, ink);
-    let (value, unit) = (reading.value, lead.short());
-    let words = if lead == Lead::Volts { format!("{value:.1}{unit}") } else { format!("{value:.0}{unit}") };
-    centred(p, c + V2::new(0.0, 34.0) * s, 13.0, s, &words, ink);
+    centred(p, c + V2::new(0.0, 34.0) * s, 13.0, s, &lead.figure(reading.value), ink);
 }
 
 fn toggle(p: &egui::Painter, c: Pos2, s: f32, on: bool, working: bool, label: &str) {

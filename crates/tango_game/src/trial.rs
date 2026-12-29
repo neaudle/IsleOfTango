@@ -57,6 +57,11 @@ pub const SHELVES: &[Shelf] = &[
         ("WINCH ON THE CONVERTER", "winch front; feed winch converter"), ("CAMERA ON THE BATTERY", "feed camera battery"),
         ("LAMPS ON NOTHING", "feed lamps off"), ("AS THE DEPOT WIRES IT", "feed depot"),
     ] },
+    Shelf { name: "RELAYS, THEN DRIVE", stays: true, things: &[
+        ("LOCKS ON SLIP", "kit locks; kit relays; relay 1 slip over 1.5 lock"),
+        ("CRAWL DOWNHILL", "kit relays; relay 2 tilt under -8 crawl"),
+        ("LAMPS OFF WHEN LOW", "kit relays; relay 1 volts over 21 lamps"),
+    ] },
     Shelf { name: "PEOPLE", stays: false, things: &[
         ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"), ("PIE RAID", "pie"),
         ("LOST UMBRELLA", "umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),

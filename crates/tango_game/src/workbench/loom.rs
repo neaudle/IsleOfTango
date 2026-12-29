@@ -15,7 +15,7 @@ use tango_core::kit::Fitting;
 use tango_core::loom::{Feed, Loom, Wire};
 
 /// From one part to the next down the card, in screen heights.
-const PITCH: f32 = 0.088;
+const PITCH: f32 = 0.08;
 /// Half the size of a supply's case.
 pub const SUPPLY: Vec2 = Vec2::new(0.088, 0.062);
 /// How far round a stud the pointer still means it.
@@ -60,7 +60,7 @@ impl Board {
         if wire.supplies() {
             return at + SUPPLY * Vec2::new(1.0, if wire == Wire::Converter { -0.3 } else { -0.7 });
         }
-        at + Vec2::new(-SUPPLY.x, (wire as usize as f32 - 2.0) * 0.022)
+        at + Vec2::new(-SUPPLY.x, (wire as usize as f32 - 2.5) * 0.02)
     }
 
     /// What is under the pointer. With a wire in hand only a supply will do.
@@ -162,6 +162,7 @@ impl Play {
             Wire::Blower => part(Fitting::Blower),
             Wire::Pump => part(Fitting::Pump),
             Wire::Winch => part(Fitting::Winch),
+            Wire::Relays => part(Fitting::Relays),
             Wire::Converter => crate::loom_view::converter(spec),
             Wire::Pack => part(Fitting::Pack),
         }

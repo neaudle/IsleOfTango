@@ -50,6 +50,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wire" => wire(play, cmd),
         "feed" => feed(play, cmd),
         "flip" => flip(play, cmd),
+        "relay" => relay(play, cmd),
         "dial" => dial(play, cmd),
         "battery" => {
             // A tool: the pack run down (or up) to this many percent.
@@ -262,6 +263,33 @@ fn wire(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     let place = hole.map_or("off the panel".into(), |h| format!("in hole {}", h + 1));
     Ok((format!("The {} wire is {place}.", lead.key()), 0.2))
+}
+
+/// `relay N SENSE over|under MARK LEAD [LEAD ...]` wires a relay and sets its
+/// dial, the mark in whatever it senses. A tool: it does not ask for spanners.
+fn relay(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::panel::{CLICKS, Lead, Relay};
+    const HOW: &str = "relay needs 1 or 2, a reading, over or under, a mark, and what it works";
+    let k = cmd.number(1).filter(|n| *n >= 1.0).ok_or(HOW)? as usize - 1;
+    let panel = &mut play.game.panel;
+    if k >= panel.relays.len() {
+        return Err("there is no such relay on the rover: try kit relays".into());
+    }
+    let sense = cmd.word(2).and_then(Lead::of).filter(|l| !l.switched()).ok_or(HOW)?;
+    let below = match cmd.word(3) {
+        Some("over") => false,
+        Some("under") => true,
+        _ => return Err(HOW.into()),
+    };
+    let mark = cmd.number(4).ok_or(HOW)?;
+    let (low, high) = sense.scale();
+    let dial = ((mark - low) / (high - low) * CLICKS as f32).round().clamp(0.0, CLICKS as f32) as u8;
+    let works = (5..).map_while(|n| cmd.word(n)).map(|w| Lead::of(w).ok_or(format!("no lead called {w}"))).collect::<Result<Vec<_>, _>>()?;
+    panel.relays[k] = Relay { sense: Some(sense), dial, below, ..Relay::default() };
+    for lead in works {
+        panel.wire_relay(lead, k)?;
+    }
+    Ok((format!("Relay {}: {}.", k + 1, crate::hud::relay_label(&play.game, k)), 0.2))
 }
 
 /// `feed PART SUPPLY` wires a part to what is to feed it, `feed PART off`

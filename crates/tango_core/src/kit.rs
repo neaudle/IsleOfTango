@@ -315,6 +315,8 @@ pub enum Fitting {
     Tracks,
     /// Rides on a perch behind the tail (`drone.rs`).
     Drone,
+    /// Two relays that throw switches by themselves (`panel.rs`).
+    Relays,
 }
 
 /// What a bare frame needs before it is a rover, in the order it goes on,
@@ -372,6 +374,7 @@ impl Fitting {
             ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
             ItemKind::Tracks => Some(Fitting::Tracks),
             ItemKind::Drone => Some(Fitting::Drone),
+            ItemKind::RelayBox => Some(Fitting::Relays),
             _ => None,
         }
     }
@@ -401,6 +404,7 @@ impl Fitting {
             Fitting::Controller => "motor controller",
             Fitting::Tracks => "tracks",
             Fitting::Drone => "helper drone",
+            Fitting::Relays => "relay box",
         }
     }
 
@@ -439,6 +443,7 @@ impl Fitting {
             Fitting::Controller => "Feeds the motor in place of the small controller in the drive's own case.",
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
+            Fitting::Relays => "Two relays. Wire one a reading to go by and something to work, and set its dial: lamps that go out when the battery sags, locks that go in when the wheels slip.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Feeds live tyre pressure to the AIR meter, even without a pump. Set pressure here in the workshop.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or wire it to a switch.",
@@ -468,6 +473,7 @@ impl Fitting {
             Fitting::Controller => "The small controller in the drive's own case.",
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
+            Fitting::Relays => "Nothing on the panel goes on or off by itself.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading on the panel.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
@@ -531,6 +537,12 @@ impl Fitting {
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
             // On a perch behind the tail, level with the lid.
             Fitting::Drone => (Vec3::new(o.x, o.y + h.y + 0.02, o.z + spec.end(End::Tail) + 0.125), ItemKind::Drone.build().0),
+            // High on the right of the tail, across from the converter, where
+            // its lamps can be seen from behind.
+            Fitting::Relays => {
+                let b = ItemKind::RelayBox.build().0;
+                (o + Vec3::new(h.x - 0.046, h.y - 0.036, h.z + b.y), Vec3::new(b.x, b.z, b.y))
+            }
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
             Fitting::Tracks => {
@@ -835,6 +847,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-field" | "kit-race" => Some(Fitting::Controller),
         "kit-tracks" => Some(Fitting::Tracks),
         "kit-drone" =>Some(Fitting::Drone),
+        "kit-relays" => Some(Fitting::Relays),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

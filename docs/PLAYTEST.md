@@ -182,7 +182,7 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` to leave only the crane and what it
   runs on, with the rest in the depot workshop, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors` and `kit meters`
+  for six wheels, `kit pack` for the second battery, `kit rear`, `kit motors`, `kit meters` and `kit relays`
   for the parts that cost credit, `kit manual` or `kit auto` for a gearbox, `kit field` or `kit race` for a motor controller, `kit locks` for the diff locks, `kit tracks` for the rubber tracks (loose at `at 1080 1985.6 290`) and `load KIND` for loose cargo on the rack. Check `wear.fitted`, and `gears` for the gear (from 0), the motor's speed and the change under way. With a
   manual box, `pad tap lb` and `pad tap rb` shift, and `assist` hands the box over to itself until it is toggled off.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
@@ -213,6 +213,9 @@ testing whether a player can actually reach or perform it.
   holes counted from 1. An unknown lead lists them all. `flip HOLE` throws
   a switch anywhere. Inspect `panel`. In either wiring view, `bench point` and
   `bench click` work the diagram.
+- `relay N SENSE over|under MARK LEAD [LEAD ...]` wires relay 1 or 2 of the relay box
+  (`kit relays`) anywhere: `relay 1 slip over 1.5 lock`, `relay 2 tilt under -8 crawl`.
+  Inspect `relays` for the reading, the mark, whether it has pulled in and any trouble.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.

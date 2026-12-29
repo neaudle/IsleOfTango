@@ -59,6 +59,8 @@ pub enum Wire {
     Blower,
     Pump,
     Winch,
+    /// The coils of the relay box.
+    Relays,
     /// What the converter itself is fed from.
     Converter,
     /// The lead that ties the second pack in with the battery.
@@ -66,7 +68,7 @@ pub enum Wire {
 }
 
 impl Wire {
-    pub const ALL: [Wire; 7] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch, Wire::Converter, Wire::Pack];
+    pub const ALL: [Wire; 8] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch, Wire::Relays, Wire::Converter, Wire::Pack];
 
     /// What it goes by in a save and in typed commands. Never changes.
     pub fn key(self) -> &'static str {
@@ -76,6 +78,7 @@ impl Wire {
             Wire::Blower => "blower",
             Wire::Pump => "pump",
             Wire::Winch => "winch",
+            Wire::Relays => "relays",
             Wire::Converter => "converter",
             Wire::Pack => "pack",
         }
@@ -90,6 +93,7 @@ impl Wire {
             Wire::Blower => "drive blower",
             Wire::Pump => "tyre pump",
             Wire::Pack => "second pack",
+            Wire::Relays => "relay box",
             _ => self.key(),
         }
     }
@@ -101,6 +105,7 @@ impl Wire {
             Wire::Blower => "Cools the drive. The more it gets, the harder it blows.",
             Wire::Pump => "Fills the tyres. The hungriest of the small parts while it runs.",
             Wire::Winch => "A big motor that takes its current in gulps.",
+            Wire::Relays => "The coils of the relays. Without power they let go, and so does all they work.",
             Wire::Converter => "What the converter makes its steady supply out of.",
             Wire::Pack => "Ties the second pack in with the battery. Off, the two are kept apart.",
         }
@@ -130,7 +135,7 @@ impl Default for Loom {
     /// As the depot wires it, in the order of `Wire::ALL`.
     fn default() -> Self {
         let (battery, converter) = (Some(Feed::Battery), Some(Feed::Converter));
-        Loom { ends: [converter, converter, converter, converter, battery, battery, battery] }
+        Loom { ends: [converter, converter, converter, converter, battery, converter, battery, battery] }
     }
 }
 

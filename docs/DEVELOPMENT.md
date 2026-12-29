@@ -52,6 +52,12 @@ only while `Play::shifts`. Two kinds of thing can share one `Fitting`, as
 these and the pennants do: ask `Kit::tag` which it is.
 Check with `cargo test -p tango_core gearing::`.
 
+A relay box adds two `Relay`s to the panel: each goes by any reading (a `Lead` that is
+not `switched`) and throws any leads that are. It acts only on pulling in and letting go
+(`Game::mind_relays`), so a hand on the same control still counts. A new reading
+or switch works with them by itself once it is a `Lead` with a `scale` and a `figure`.
+Check with `cargo test -p tango_core relays::`.
+
 Each electrical part has one wire of its own to a supply, which the driver chooses:
 [`loom.rs`](../crates/tango_core/src/loom.rs) says what may hang on what, and
 [`power.rs`](../crates/tango_core/src/power.rs) what the supplies can give. A new part

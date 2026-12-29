@@ -38,6 +38,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("pad", pad),
     ("map", map),
     ("panel", panel),
+    ("relays", relays),
     ("people", people),
     ("runs", runs),
     ("setup", setup),
@@ -90,6 +91,22 @@ fn panel(play: &Play) -> Value {
             "reads": game.panel.meter(h).and_then(|l| game.reading(l)).map(|r| r.value),
         }))
         .collect()
+}
+
+/// The relay box, relay by relay.
+fn relays(play: &Play) -> Value {
+    let game = &play.game;
+    let one = |(k, r): (usize, &tango_core::panel::Relay)| json!({
+        "senses": r.sense.map(|l| l.key()),
+        "reads": r.sense.and_then(|l| game.reading(l)).map(|r| r.value),
+        "mark": r.mark(),
+        "below": r.below,
+        "works": r.works.iter().map(|l| l.key()).collect::<Vec<_>>(),
+        "off": r.off,
+        "shut": r.shut,
+        "trouble": game.relay_trouble(k),
+    });
+    game.panel.relays.iter().enumerate().map(one).collect()
 }
 
 /// The depot's stores book, and what is still for sale.

@@ -24,7 +24,7 @@ use tango_core::panel::Lead;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
 pub use loom::{End as LoomEnd, SUPPLY};
-pub use wiring::{CARD, PLATE, Tip};
+pub use wiring::{CARD, COIL, Knob, PLATE, Tip};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
 pub const FOV: f32 = 1.05;
@@ -67,6 +67,11 @@ pub struct Hand {
     /// The lead chosen in the wiring diagram, and the one whose wire is in hand.
     pub lead: Lead,
     pub wire: Option<Lead>,
+    /// The relay whose near side that wire is off, if it is one of those. It
+    /// stays wired until the end is put down.
+    pub pulled: Option<usize>,
+    /// The knob of a relay the keys are on, and not a lead.
+    pub knob: Option<(usize, Knob)>,
     /// The same in the diagram of the supplies.
     pub tail: Wire,
     pub strand: Option<Wire>,
@@ -102,7 +107,7 @@ impl Hand {
 
     pub fn look(&mut self, angle: Angle) {
         self.angle = angle;
-        (self.wire, self.strand, self.marked) = (None, None, None);
+        (self.wire, self.strand, self.marked, self.pulled) = (None, None, None, None);
         if matches!(self.angle, Angle::Supplies | Angle::Wiring) {
             self.part = None;
         }

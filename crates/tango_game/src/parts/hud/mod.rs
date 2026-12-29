@@ -27,7 +27,7 @@ mod wiring;
 mod cinema;
 
 pub(crate) use menu::what_key_does;
-pub(crate) use panel::switch_label;
+pub(crate) use panel::{relay_label, switch_label};
 pub use signal::Supply;
 
 use bench::bench;

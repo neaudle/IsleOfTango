@@ -40,6 +40,8 @@ pub enum Tool {
     Locks,
     /// Several things the driver has wired to one switch of the panel.
     Panel(u8),
+    /// One of the relays in the relay box.
+    Relay(u8),
     Sign,
     Hitch,
     View,
@@ -58,9 +60,9 @@ pub enum Tool {
 }
 
 /// In the order they stand down the list. It goes round at the ends.
-pub const ALL: [Tool; 28] = [
+pub const ALL: [Tool; 30] = [
     Tool::Drive, Tool::Speed, Tool::Gears, Tool::Lamps, Tool::Crane, Tool::Winch, Tool::Tyres, Tool::Blower, Tool::Locks,
-    Tool::Panel(0), Tool::Panel(1), Tool::Panel(2), Tool::Panel(3), Tool::Sign, Tool::Hitch,
+    Tool::Panel(0), Tool::Panel(1), Tool::Panel(2), Tool::Panel(3), Tool::Relay(0), Tool::Relay(1), Tool::Sign, Tool::Hitch,
     Tool::View, Tool::ClawView, Tool::Lens, Tool::Zoom, Tool::Inspect, Tool::Map, Tool::MiniMap,
     Tool::Spanners, Tool::Time, Tool::Cinema, Tool::Fly, Tool::Drone, Tool::Tow,
 ];
@@ -196,6 +198,8 @@ impl Tool {
             Tool::Panel(1) => "panel2",
             Tool::Panel(2) => "panel3",
             Tool::Panel(_) => "panel4",
+            Tool::Relay(0) => "relay1",
+            Tool::Relay(_) => "relay2",
             Tool::Sign => "sign",
             Tool::Hitch => "hitch",
             Tool::View => "view",
@@ -221,6 +225,7 @@ impl Tool {
                 let label = crate::hud::switch_label(&play.game, hole as usize);
                 if label.is_empty() { format!("PANEL {}", hole + 1) } else { label }
             }
+            Tool::Relay(k) => crate::hud::relay_label(&play.game, k as usize),
             _ => self.name().to_owned(),
         }
     }
@@ -237,6 +242,7 @@ impl Tool {
             Tool::Blower => "BLOWER",
             Tool::Locks => "DIFF LOCKS",
             Tool::Panel(_) => "PANEL",
+            Tool::Relay(_) => "RELAY",
             Tool::Sign => "NOSE SIGN",
             Tool::Hitch => "HITCH",
             Tool::View => "CAMERA",
@@ -267,6 +273,7 @@ impl Tool {
             Tool::Blower => Lead::Blower.does(),
             Tool::Locks => Lead::Lock.does(),
             Tool::Panel(_) => "Everything wired to this switch goes on and off together.",
+            Tool::Relay(_) => "Works by itself when its reading passes the mark. Left and right move the mark. Working it takes the relay out of use, or puts it back.",
             Tool::Sign => "What the screen on the nose shows whoever is in front.",
             Tool::Hitch => "The pin of the tail hook.",
             Tool::View => "From behind the rover, or from the camera on its nose.",
@@ -293,6 +300,7 @@ impl Tool {
             Tool::Tyres => Some(Wire::Pump),
             Tool::Blower => Some(Wire::Blower),
             Tool::Lens => Some(Wire::Camera),
+            Tool::Relay(_) => Some(Wire::Relays),
             _ => None,
         }
     }
@@ -323,6 +331,8 @@ impl Tool {
                 let wired = game.panel.holes.get(hole as usize).map_or(&[][..], Vec::as_slice);
                 game.switch_on(hole as usize).is_some() && wired.iter().filter(|l| game.lead_live(**l)).count() > 1
             }
+            // One with nothing on it has nothing to say on the road.
+            Tool::Relay(k) => game.panel.relays.get(k as usize).is_some_and(|r| r.sense.is_some() && !r.works.is_empty()),
             Tool::Sign => game.kit.has(Fitting::Screen),
             Tool::Hitch => game.towing().is_some() || tango_core::wagon::Hitch::in_reach(&game.rover, &game.items).is_some(),
             Tool::ClawView => play.cam == CamMode::Chase && play.assist.is_none() && game.arm.foot.is_some(),
@@ -372,6 +382,17 @@ impl Tool {
                 }
             }
             Tool::Panel(hole) => on(game.switch_on(hole as usize) == Some(true)),
+            Tool::Relay(k) => {
+                let Some(r) = game.panel.relays.get(k as usize) else { return Default::default() };
+                if r.off {
+                    return ("OUT OF USE".into(), false);
+                }
+                if dead {
+                    return ("NO POWER".into(), true);
+                }
+                let mark = r.sense.zip(r.mark()).map_or(String::new(), |(l, m)| l.figure(m));
+                return (format!("{} {mark} {}", if r.below { "UNDER" } else { "OVER" }, on(r.shut)), game.relay_trouble(k as usize).is_some());
+            }
             Tool::Sign => {
                 use tango_core::face::Sign;
                 match game.face.sign {
@@ -401,7 +422,7 @@ impl Tool {
             Tool::Speed => play.cruise.is_some(),
             Tool::Winch => !play.game.winch.stowed(),
             Tool::Blower | Tool::Locks => self.hole(play).is_some(),
-            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Panel(_) | Tool::Sign | Tool::Zoom | Tool::MiniMap | Tool::Time),
+            _ => matches!(self, Tool::Drive | Tool::Gears | Tool::Lamps | Tool::Tyres | Tool::Panel(_) | Tool::Relay(_) | Tool::Sign | Tool::Zoom | Tool::MiniMap | Tool::Time),
         }
     }
 
@@ -409,6 +430,7 @@ impl Tool {
     pub fn setting(self, play: &Play) -> Option<(&'static str, &'static str)> {
         match self {
             Tool::Lamps => Some(("DUSK RELAY", if play.game.panel.no_dusk { "OFF" } else { "ON" })),
+            Tool::Relay(k) => play.game.panel.relays.get(k as usize).map(|r| ("PULLS IN", if r.below { "UNDER THE MARK" } else { "OVER THE MARK" })),
             Tool::Lens => Some(("DAMPING", play.mount.label())),
             _ => None,
         }
@@ -421,6 +443,11 @@ impl Tool {
                 play.game.set_dusk_relay(on);
             }
             Tool::Lens => _ = play.mount.cycle(),
+            Tool::Relay(k) => {
+                if let Some(r) = play.game.panel.relays.get_mut(k as usize) {
+                    r.below = !r.below;
+                }
+            }
             _ => {}
         }
     }
@@ -441,6 +468,13 @@ impl Tool {
         match (self, self.hole(play)) {
             (Tool::Blower | Tool::Locks, None) => lines.push(("Wired to no switch. A workshop's panel view can give it one.".into(), false)),
             (Tool::Blower | Tool::Locks, Some(hole)) => lines.push((format!("On switch {} of the panel", hole + 1), false)),
+            (Tool::Relay(k), _) => {
+                let sense = game.panel.relays.get(k as usize).and_then(|r| r.sense);
+                if let Some((lead, now)) = sense.and_then(|l| Some((l, game.reading(l)?))) {
+                    lines.push((format!("{} is {} now.", lead.name(), lead.figure(now.value)), false));
+                }
+                lines.extend(game.relay_trouble(k as usize).map(|why| (why, true)));
+            }
             (Tool::Drive, _) => lines.push((format!("Drive {:.0}\u{b0}C, drawing {:.0} W", game.rover.drive.temperature(), game.rover.power_w), game.rover.drive.limited())),
             (Tool::Winch, _) if !game.winch.stowed() => lines.push((format!("{:.0} m out, pulling {:.0} N", game.winch.out, game.winch.tension), false)),
             (Tool::Tyres, _) if game.rover.spec.gauge => lines.push((format!("{:.0} kPa, set to {:.0}", game.rover.tyres.pressure(), game.rover.tyres.target()), false)),
@@ -476,6 +510,11 @@ impl Tool {
                 Some(hole) => _ = play.game.flip_switch(hole),
                 None => play.say(format!("{}  no switch is wired to it", self.name())),
             },
+            Tool::Relay(k) => {
+                if let Some(r) = play.game.panel.relays.get_mut(k as usize) {
+                    r.off = !r.off;
+                }
+            }
             Tool::Sign => play.pad.tap(KeyCode::KeyE),
             Tool::Hitch => play.pad.tap(KeyCode::Enter),
             Tool::View => play.pad.tap(KeyCode::KeyV),
@@ -514,6 +553,11 @@ impl Tool {
             Tool::Blower | Tool::Locks | Tool::Panel(_) => {
                 if let Some(hole) = self.hole(play) {
                     play.game.throw_switch(hole, up);
+                }
+            }
+            Tool::Relay(k) => {
+                if let Some(r) = play.game.panel.relays.get_mut(k as usize) {
+                    r.turn(way);
                 }
             }
             Tool::Sign => play.pad.tap(if up { KeyCode::KeyE } else { KeyCode::KeyG }),
@@ -676,7 +720,7 @@ fn go(play: &mut Play, b: Btn) -> bool {
         }
         _ => {
             tool.step(play, if b == Btn::Right { 1 } else { -1 });
-            matches!(tool, Tool::Speed | Tool::Zoom)
+            matches!(tool, Tool::Speed | Tool::Zoom | Tool::Relay(_))
         }
     }
 }
