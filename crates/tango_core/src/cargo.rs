@@ -339,7 +339,7 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 8] {
     let mid = (front + back) * 0.5;
     let len = (back - front) * 0.5;
     let pedestal = match rover.spec.layout.crane {
-        Some(end) => solid(Vec3::new(o.x, top + 0.03, end.sign() * (h.z - crate::kit::INSET)), Vec3::new(0.05, 0.03, 0.05), None),
+        Some(end) => solid(rover.spec.crane_foot(end) + Vec3::Y * 0.03, Vec3::new(0.05, 0.03, 0.05), None),
         None => solid(o, Vec3::ZERO, None),
     };
     [

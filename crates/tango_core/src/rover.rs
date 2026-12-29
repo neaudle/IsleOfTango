@@ -31,7 +31,7 @@ const WATER_DENSITY: f32 = 1000.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct WheelSpec {
-    /// Top of the suspension strut, relative to the centre of mass.
+    /// Top of the suspension strut, relative to the chassis origin.
     pub attach: Vec3,
     pub steers: bool,
     pub driven: bool,
@@ -40,10 +40,14 @@ pub struct WheelSpec {
 #[derive(Clone, Debug)]
 pub struct RoverSpec {
     pub mass: f32,
+    /// Balance point relative to the fixed chassis origin, in local metres.
+    pub balance: Vec3,
+    inertia_delta: Vec3,
+    screen: bool,
+    pennant: bool,
     /// Half size of the body box: x across, y up, z along.
     pub body_half: Vec3,
-    /// Centre of the body box relative to the centre of mass. Raise the load
-    /// and this goes down: the mass sits higher in the box.
+    /// Centre of the body box relative to the chassis origin.
     pub body_offset: Vec3,
     pub wheels: [WheelSpec; 4],
     /// The lid rack is on: rails round the lid (`kit.rs`).
@@ -78,6 +82,8 @@ pub struct RoverSpec {
 }
 
 impl RoverSpec {
+    const STOCK_KG: f32 = 26.0;
+
     /// Optical centre of the wide-angle lens on the right cheek, in the
     /// rover's own frame.
     pub fn lens(&self) -> Vec3 {
@@ -94,7 +100,11 @@ impl RoverSpec {
             driven: true,
         };
         RoverSpec {
-            mass: 26.0,
+            mass: Self::STOCK_KG,
+            balance: Vec3::ZERO,
+            inertia_delta: Vec3::ZERO,
+            screen: true,
+            pennant: true,
             // Low and long: the lid is a hand above the tyres, and what is
             // heavy (batteries, drive, pump) is down between them, so the
             // centre of mass is in the middle of the box, not up in it.
@@ -127,6 +137,12 @@ impl RoverSpec {
         }
     }
 
+    /// Centre of the mounting pad on the lid, shared by the arm,
+    /// the pedestal collider and the workbench.
+    pub fn crane_foot(&self, end: crate::kit::End) -> Vec3 {
+        self.body_offset + Vec3::new(0.0, self.body_half.y, end.sign() * (self.body_half.z - crate::kit::INSET))
+    }
+
     /// Where the lid rack starts and stops along the rover: it has all of
     /// the lid but what the crane and the winch stand on.
     pub fn rack(&self) -> (f32, f32) {
@@ -138,15 +154,61 @@ impl RoverSpec {
         (reach(End::Nose), reach(End::Tail))
     }
 
+    /// Rebuild from the weighed stock machine, so repeated swaps cannot
+    /// accumulate errors. Approximate each fitting by a mass at its mount
+    /// and keep the same diagonal inertia model as the chassis.
+    pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
+        use crate::cargo::ItemKind;
+        use crate::kit::Fitting;
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower);
+        let old = flags(self);
+        self.layout = kit.layout;
+        self.rails = kit.has(Fitting::Rack);
+        self.screen = kit.has(Fitting::Screen);
+        self.headlamps = kit.has(Fitting::Lamps);
+        self.pennant = kit.has(Fitting::Pennant);
+        self.winch = kit.has(Fitting::Winch);
+        self.blower = kit.has(Fitting::Blower);
+        if old == flags(self) { return; }
+
+        let stock = Self::cooler();
+        let mut mass = stock.mass;
+        let mut moment = Vec3::ZERO;
+        let mut inertia = Vec3::ZERO;
+        let axes = |v: Vec3| Vec3::splat(v.length_squared()) - v * v;
+        for (kind, was, now) in [
+            (ItemKind::Crane, stock.layout.crane.is_some(), self.layout.crane.is_some()),
+            (ItemKind::LidRack, stock.rails, self.rails),
+            (ItemKind::NoseScreen, stock.screen, self.screen),
+            (ItemKind::LampBar, stock.headlamps, self.headlamps),
+            (ItemKind::Pennant, stock.pennant, self.pennant),
+            (ItemKind::Winch, stock.winch, self.winch),
+            (ItemKind::Blower, stock.blower, self.blower),
+        ] {
+            let fitting = Fitting::of(kind).unwrap();
+            let kg = kind.build().1;
+            let before = fitting.room(&stock).0;
+            let after = fitting.room(self).0;
+            let from = if was { kg } else { 0.0 };
+            let to = if now { kg } else { 0.0 };
+            mass += to - from;
+            moment += after * to - before * from;
+            inertia += axes(after) * to - axes(before) * from;
+        }
+        self.mass = mass;
+        self.balance = moment / mass;
+        self.inertia_delta = inertia - axes(self.balance) * mass;
+    }
+
     fn inertia(&self) -> Vec3 {
         // A flat box with its weight out at the edges: the batteries hang
         // on the flanks and the hub motors stand outside them.
         let (w, h, l) = (self.body_half.x * 2.75, self.body_half.y * 2.0, self.body_half.z * 2.3);
-        let k = self.mass / 12.0;
-        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h))
+        let k = Self::STOCK_KG / 12.0;
+        Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h)) + self.inertia_delta
     }
 
-    /// Height of the centre of mass above flat ground when parked.
+    /// Height of the chassis origin above flat ground when parked.
     pub fn ride_height(&self) -> f32 {
         let sag = self.mass * GRAVITY / 4.0 / self.spring;
         -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
@@ -395,7 +457,7 @@ pub struct Rover {
     pub glass: crate::glass::Glass,
     pub(crate) head_override: Option<bool>,
     pub spec: RoverSpec,
-    /// Centre of mass.
+    /// Fixed chassis origin, also used for saved position and velocity.
     pub pos: Vec3,
     pub rot: Quat,
     pub vel: Vec3,
@@ -439,7 +501,7 @@ pub struct Rover {
     /// Where the damp drive is in its stumbling, s.
     cough: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
-    /// through the centre of mass, N, and a torque about it, N m.
+    /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
     pub twist: Vec3,
 }
@@ -523,10 +585,13 @@ impl Rover {
     pub fn point_vel(&self, p: Vec3) -> Vec3 {
         self.vel + self.ang.cross(p - self.pos)
     }
+    pub fn centre_of_mass(&self) -> Vec3 {
+        self.pos + self.rot * self.spec.balance
+    }
     /// How much of the machine a push at `p` has to shift, kg, at the least:
     /// off to one side it turns out of the way instead.
     pub fn heft(&self, p: Vec3) -> f32 {
-        1.0 / (1.0 / self.spec.mass + (p - self.pos).length_squared() / self.spec.inertia().min_element())
+        1.0 / (1.0 / self.spec.mass + (p - self.centre_of_mass()).length_squared() / self.spec.inertia().min_element())
     }
     /// How fast its turning changes under a twist of so much, rad/s².
     pub fn turned_by(&self, twist: Vec3) -> Vec3 {
@@ -663,7 +728,8 @@ impl Rover {
         let slow = speed.abs() < 0.35;
         let parked = slow && (input.handbrake || (self.hauling.is_none() && self.throttle.abs() < 0.03 && input.throttle == 0.0));
 
-        let mut force = Vec3::new(0.0, -spec.mass * GRAVITY, 0.0) + self.push;
+        let gravity = Vec3::NEG_Y * (spec.mass * GRAVITY);
+        let mut force = gravity + self.push;
         let mut torque = self.twist;
         self.push = Vec3::ZERO;
         self.twist = Vec3::ZERO;
@@ -981,18 +1047,24 @@ impl Rover {
         }
 
         force -= self.vel * self.vel.length() * 0.12;
-        self.vel += force / spec.mass * dt;
+        // All contact arms above were measured from the chassis origin.
+        // Integrate about the actual balance point. Gravity acts through it.
+        let offset = self.rot * spec.balance;
+        torque -= offset.cross(force - gravity);
+        self.vel += self.ang.cross(offset) + force / spec.mass * dt;
         let inertia = spec.inertia();
         let m = Mat3::from_quat(self.rot);
         let world_inertia = m * Mat3::from_diagonal(inertia) * m.transpose();
         let gyro = self.ang.cross(world_inertia * self.ang);
         self.ang += world_inertia.inverse() * (torque - gyro) * dt;
         self.ang *= 1.0 - 0.15 * dt;
-        self.pos += self.vel * dt;
         let spin = self.ang.length();
         if spin > 1e-6 {
             self.rot = (Quat::from_axis_angle(self.ang / spin, spin * dt) * self.rot).normalize();
         }
+        let moved = self.rot * spec.balance;
+        self.pos += self.vel * dt + (offset - moved);
+        self.vel -= self.ang.cross(moved);
         // Return the switch to automatic when daylight catches up.
         if self.head_override == Some(sun < DUSK) {
             self.head_override = None;

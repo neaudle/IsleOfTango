@@ -19,7 +19,7 @@
 //! fingers rake through it; a post does not give at all.
 
 use crate::cargo::{Item, Solid, rover_solids};
-use crate::kit::{End, INSET};
+use crate::kit::End;
 use crate::rover::{Controls, Rover};
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec3};
@@ -56,8 +56,7 @@ impl ArmSpec {
     }
 
     fn shoulder(rover: &Rover, end: End) -> Vec3 {
-        let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-        Vec3::new(o.x, o.y + h.y + 0.09, end.sign() * (h.z - INSET))
+        rover.spec.crane_foot(end) + Vec3::Y * 0.09
     }
 }
 

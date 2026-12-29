@@ -121,6 +121,11 @@ fn a_winch_on_the_tail_throws_backwards() {
     game.fit(Fitting::Winch);
     let winch = tagged(&game, "kit-winch");
     game.bench_put(winch, Spot::Tail).unwrap();
+    let mount = Fitting::Winch.mount(&game.rover.spec).unwrap();
+    let at = game.rover.pos + game.rover.rot * mount;
+    assert_eq!(game.items[winch].pos, at);
+    assert_eq!(cargo::rover_solids(&game.rover)[7].centre, at);
+    assert!(game.rover.spec.balance.x > 0.0);
     // Crane one end, winch the other: the rack is squeezed between them.
     let (front, back) = game.rover.spec.rack();
     assert!(back - front < 0.4);
@@ -163,9 +168,41 @@ fn the_layout_is_kept_in_the_save() {
     let mut again = Game::new(42);
     again.load(&text).unwrap();
     assert_eq!(again.kit.layout, game.kit.layout);
+    assert_eq!(again.rover.spec.balance, game.rover.spec.balance);
+    assert_eq!(again.rover.spec.mass, game.rover.spec.mass);
     assert_eq!(again.arm.end, Some(End::Tail));
     assert!((again.arm.swing - swing).abs() < 0.01 && again.arm.spec.base.z > 0.0);
     game.bench_put(tagged(&game, "kit-crane"), Spot::Ground).unwrap();
     again.load(&game.save()).unwrap();
     assert!(!again.kit.has(Fitting::Crane) && again.arm.end.is_none());
+}
+
+#[test]
+fn leaving_the_crane_at_the_depot_changes_the_getaway() {
+    let mut game = yard();
+    let start = game.save();
+    let crane = tagged(&game, "kit-crane");
+    let mut drive = |spot| {
+        game.load(&start).unwrap();
+        run(&mut game, 0.5);
+        game.bench_put(crane, spot).unwrap();
+        run(&mut game, 1.0);
+        let front = on_the_nose(&game);
+        let gas = Controls { throttle: 1.0, ..Default::default() };
+        for _ in 0..48 {
+            game.tick(&gas, 1.0 / 60.0);
+        }
+        let speed = game.rover.speed();
+        let brake = Controls { handbrake: true, ..Default::default() };
+        for _ in 0..120 {
+            game.tick(&brake, 1.0 / 60.0);
+        }
+        assert!(game.rover.speed().abs() < 0.05);
+        (speed, front)
+    };
+    let nose = drive(Spot::Nose);
+    let tail = drive(Spot::Tail);
+    let bare = drive(Spot::Ground);
+    assert!(bare.0 > nose.0 * 1.04, "{bare:?} vs {nose:?}");
+    assert!(tail.1 < bare.1 && bare.1 < nose.1);
 }

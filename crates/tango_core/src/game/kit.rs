@@ -8,8 +8,8 @@
 use super::{Event, Game};
 use crate::game::events::KitEvent;
 use crate::cargo::ItemKind;
-use crate::kit::{End, Fitting, INSET, Layout, SEAT};
-use crate::rover::{GRAVITY, STEP};
+use crate::kit::{End, Fitting, Layout, SEAT};
+use crate::rover::STEP;
 use glam::Vec3;
 
 impl Game {
@@ -106,33 +106,13 @@ impl Game {
     /// Each step: a fitted thing rides in the machine, and a loose one that
     /// has come to rest on the lid seats.
     pub(super) fn keep_kit(&mut self) {
-        let mut resting = None;
-        for i in 0..self.items.len() {
-            if Fitting::of(self.items[i].kind).is_none() {
-                continue;
-            }
-            if self.kit.wears(self.items[i].tag) {
-                // What the claw can lift off rides where it is mounted, and
-                // its weight bears on the machine there.
-                let mount = Fitting::of(self.items[i].kind).and_then(|f| f.mount(&self.rover.spec)).map(|at| self.rover.pos + self.rover.rot * at);
-                if let Some(at) = mount {
-                    self.rover.shove(at, Vec3::NEG_Y * self.items[i].mass * GRAVITY);
-                }
-                let faces = if self.items[i].kind == ItemKind::Winch { self.kit.layout.winch } else { End::Nose };
-                let it = &mut self.items[i];
-                it.carried = true;
-                it.pos = mount.unwrap_or(self.rover.pos);
-                it.rot = self.rover.rot * faces.facing();
-                it.vel = Vec3::ZERO;
-                it.ang = Vec3::ZERO;
-            } else if resting.is_none()
+        let resting = (0..self.items.len()).find(|&i| {
+            let it = &self.items[i];
+            Fitting::of(it.kind).is_some() && !self.kit.wears(it.tag)
                 && self.arm.held.is_none_or(|h| h.item != i)
                 && self.aboard(i)
-                && self.items[i].vel.distance(self.rover.point_vel(self.items[i].pos)) < 0.12
-            {
-                resting = Some(i);
-            }
-        }
+                && it.vel.distance(self.rover.point_vel(it.pos)) < 0.12
+        });
         self.kit.seating = match (resting, self.kit.seating) {
             (Some(i), Some((was, t))) if was == i => Some((i, t + STEP)),
             (Some(i), _) => Some((i, 0.0)),
@@ -148,31 +128,22 @@ impl Game {
                 self.kit.layout.winch = self.kit.layout.crane.unwrap_or_default();
             }
             self.seat(i);
-            let it = &mut self.items[i];
+        }
+        // Seating can shorten the rack and move another fitting too.
+        self.rover.spec.fit_kit(&self.kit);
+        for it in &mut self.items {
+            let Some(fitting) = Fitting::of(it.kind) else { continue };
+            if !self.kit.wears(it.tag) { continue; }
+            let mount = fitting.mount(&self.rover.spec).unwrap_or(Vec3::ZERO);
+            let faces = if fitting == Fitting::Winch { self.kit.layout.winch } else { End::Nose };
             it.carried = true;
-            it.pos = self.rover.pos;
+            it.pos = self.rover.pos + self.rover.rot * mount;
+            it.rot = self.rover.rot * faces.facing();
+            it.vel = Vec3::ZERO;
+            it.ang = Vec3::ZERO;
         }
-        // The machine's own weight counts the crane on the nose. Off it, that
-        // much comes off there and bears down wherever it stands instead.
-        let crane = self.kit.layout.crane;
-        if crane != Some(End::Nose) {
-            let (h, o) = (self.rover.spec.body_half, self.rover.spec.body_offset);
-            let foot = |end: End| self.rover.pos + self.rover.rot * (o + Vec3::new(0.0, h.y, end.sign() * (h.z - INSET)));
-            let weight = Vec3::Y * ItemKind::Crane.build().1 * GRAVITY;
-            let (nose, tail) = (foot(End::Nose), foot(End::Tail));
-            self.rover.shove(nose, weight);
-            if crane.is_some() {
-                self.rover.shove(tail, -weight);
-            }
-        }
-        self.arm.stand(&self.rover, crane);
-        let spec = &mut self.rover.spec;
-        spec.layout = self.kit.layout;
-        spec.matting = self.wear.has(crate::wear::Keepsake::DeckMat);
-        spec.winch = self.kit.has(Fitting::Winch);
-        spec.blower = self.kit.has(Fitting::Blower);
-        spec.rails = self.kit.has(Fitting::Rack);
-        spec.headlamps = self.kit.has(Fitting::Lamps);
+        self.arm.stand(&self.rover, self.kit.layout.crane);
+        self.rover.spec.matting = self.wear.has(crate::wear::Keepsake::DeckMat);
         if !self.kit.has(Fitting::Screen) {
             self.face.set(crate::face::Sign::Eyes);
         }

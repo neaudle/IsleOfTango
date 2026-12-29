@@ -252,8 +252,8 @@ impl Fitting {
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Crane => {
-                let s = spec.layout.crane.unwrap_or_default().sign();
-                (Vec3::new(o.x, o.y + h.y + 0.08, s * (h.z - INSET)), Vec3::new(0.055, 0.08, 0.055))
+                let foot = spec.crane_foot(spec.layout.crane.unwrap_or_default());
+                (foot + Vec3::Y * 0.08, Vec3::new(0.055, 0.08, 0.055))
             }
             Fitting::Blower => (self.mount(spec).unwrap_or(o), ItemKind::Blower.build().0),
             Fitting::Winch => (self.mount(spec).unwrap_or(o), ItemKind::Winch.build().0),

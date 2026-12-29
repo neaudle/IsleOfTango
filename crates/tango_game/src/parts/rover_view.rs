@@ -236,22 +236,23 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         // A worn rubber mat on the rack floor.
         part(&mut commands, &mut meshes, root, block(h.x * 2.0 - 0.05, 0.004, len - 0.04), &rubber, at(0.0, h.y + 0.002, mid));
     }
-    // The arm: a pedestal on the nose, a telescoping boom and a claw.
+    // The arm: a removable pedestal, a telescoping boom and a claw.
     {
         let arm = &play.game.arm.spec;
         let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
         // On the nose a foot through the cowl, with a plate on it.
         use tango_core::kit::End;
+        let pad = |end, height| Transform::from_translation(spec.crane_foot(end) + Vec3::Y * height);
         let foot = commands.spawn((Bracket(End::Nose), Transform::IDENTITY, Visibility::Hidden)).id();
         commands.entity(root).add_child(foot);
-        part(&mut commands, &mut meshes, foot, block(0.05, 0.03, 0.05), &olive, at(0.0, h.y + 0.004, -h.z + tango_core::kit::INSET));
-        part(&mut commands, &mut meshes, foot, block(0.11, 0.012, 0.1), &steel, at(0.0, h.y + 0.02, -h.z + tango_core::kit::INSET));
+        part(&mut commands, &mut meshes, foot, block(0.05, 0.03, 0.05), &olive, pad(End::Nose, 0.004));
+        part(&mut commands, &mut meshes, foot, block(0.11, 0.012, 0.1), &steel, pad(End::Nose, 0.02));
         // On the tail a plate over the end of the lid, held by two straps
         // down to the frame.
         let strap = commands.spawn((Bracket(End::Tail), Transform::IDENTITY, Visibility::Hidden)).id();
         commands.entity(root).add_child(strap);
         part(&mut commands, &mut meshes, strap, block(0.23, 0.012, 0.126), &steel, at(0.0, h.y + 0.006, h.z - 0.043));
-        part(&mut commands, &mut meshes, strap, block(0.07, 0.014, 0.07), &olive, at(0.0, h.y + 0.019, h.z - tango_core::kit::INSET));
+        part(&mut commands, &mut meshes, strap, block(0.07, 0.014, 0.07), &olive, pad(End::Tail, 0.019));
         for sx in [-1.0, 1.0] {
             part(&mut commands, &mut meshes, strap, block(0.022, h.y * 2.0 - 0.01, 0.01), &steel, at(sx * 0.1, 0.005, h.z + 0.015));
         }

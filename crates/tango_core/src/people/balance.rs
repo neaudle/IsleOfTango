@@ -584,7 +584,8 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
     for (which, r) in movers.iter_mut().enumerate().filter(|(_, r)| r.pos.distance(b.at[PELVIS]) < 1.3 * h + 1.0) {
         // Each touch sees what the ones before it have already done, or hips
         // wedged between two rails would be stopped twice over, and buzz.
-        let (mut vel, mut ang) = (r.vel, r.ang);
+        let centre = r.centre_of_mass();
+        let (mut vel, mut ang) = (r.point_vel(centre), r.ang);
         for solid in hull(r) {
             // Sat on it, bouncing or not.
             if solid.hit(b.at[PELVIS], SIZE[PELVIS] * h + 0.05, b.at[PELVIS]).is_some() {
@@ -602,7 +603,7 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
                     continue;
                 };
                 let mi = m * SHARE[i];
-                let v = b.vel[i] + felt[i] - vel - ang.cross(b.at[i] - r.pos);
+                let v = b.vel[i] + felt[i] - vel - ang.cross(b.at[i] - centre);
                 let vn = v.dot(n);
                 // What the two of them have to lose between them. Rubbing any
                 // harder than that throws them about instead of slowing them.
@@ -615,7 +616,7 @@ fn sprawl(p: &mut Resident, b: &mut Body, world: &World, movers: &mut [&mut Rove
                 push[i] += f / mi;
                 felt[i] += f / mi * dt;
                 vel -= f / r.spec.mass * dt;
-                ang -= r.turned_by((b.at[i] - n * size - r.pos).cross(f)) * dt;
+                ang -= r.turned_by((b.at[i] - n * size - centre).cross(f)) * dt;
                 // All of it, or the pair of them would be winding each other up.
                 r.shove(b.at[i] - n * size, -f);
             }
