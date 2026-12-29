@@ -7,8 +7,8 @@
 //! menu only ever takes the D-pad and the four face buttons, or the arrows
 //! and the few keys beside them.
 //!
-//! It lists what is on this rover now. Each [`Tool`] can be worked from its
-//! line, looked into, and put on a button or key of the player's own. `hud`
+//! It shows what is on this rover now. Each [`Tool`] can be worked from its
+//! cell, looked into, and put on a button or key of the player's own. `hud`
 //! draws it (`hud/osd/menu.rs`), `settings` keeps the buttons.
 //!
 //! For another tool: name it, put it in `ALL`, say when it is there
@@ -61,19 +61,30 @@ pub enum Tool {
     Tow,
 }
 
-/// In the order they stand down the list. It goes round at the ends.
-pub const ALL: [Tool; 31] = [
-    Tool::Drive, Tool::Speed, Tool::Gears, Tool::Lamps, Tool::Crane, Tool::Winch, Tool::Tyres, Tool::Blower, Tool::Locks, Tool::Generator,
-    Tool::Panel(0), Tool::Panel(1), Tool::Panel(2), Tool::Panel(3), Tool::Relay(0), Tool::Relay(1), Tool::Sign, Tool::Hitch,
-    Tool::View, Tool::ClawView, Tool::Lens, Tool::Zoom, Tool::Inspect, Tool::Map, Tool::MiniMap,
-    Tool::Spanners, Tool::Time, Tool::Cinema, Tool::Fly, Tool::Drone, Tool::Tow,
-];
+/// Three sockets per row. Settings store names so regrouping the rows
+/// preserves shortcuts. The two camera-specific tools share one socket.
+pub const ALL: [Tool; 31] = {
+    use Tool::*;
+    [
+        Drive, Speed, Lamps,
+        Crane, Sign, Tow,
+        Gears, Locks, Tyres,
+        Generator, Blower, Winch,
+        Panel(0), Panel(1), Relay(0),
+        Panel(2), Panel(3), Relay(1),
+        View, Zoom, ClawView,
+        Map, MiniMap, Inspect,
+        Cinema, Fly, Drone,
+        Time, Spanners, Hitch,
+        Lens, // Alternate for ClawView, always last.
+    ]
+};
 
 /// What the menu is open at.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Leaf {
     #[default]
-    List,
+    Grid,
     /// One tool, and what there is to set on it.
     About,
     /// Waiting to be shown a button for the tool. One that already does
@@ -94,6 +105,7 @@ pub struct Osd {
     pub open: bool,
     pub at: Tool,
     pub leaf: Leaf,
+    pub setting: bool,
     /// Why the last button shown was no good.
     pub refused: Option<&'static str>,
     /// Notches of zoom asked for since the view last moved.
@@ -699,9 +711,42 @@ impl Slot {
     }
 }
 
-/// The tools there are to reach right now, in order.
+/// Keep gaps within a row so a new fitting never shifts its neighbours.
+/// The display and navigation both use this layout.
+pub fn rows(play: &Play) -> impl Iterator<Item = [Option<Tool>; 3]> + '_ {
+    let [grid @ .., mounted] = &ALL;
+    grid.chunks(3).map(|row| {
+        std::array::from_fn(|col| {
+            let tool = match *row.get(col)? {
+                Tool::ClawView if play.cam == CamMode::Mount => *mounted,
+                other => other,
+            };
+            tool.fitted(play).then_some(tool)
+        })
+    }).filter(|row| row.iter().any(Option::is_some))
+}
+
 pub fn list(play: &Play) -> Vec<Tool> {
-    ALL.into_iter().filter(|t| t.fitted(play)).collect()
+    rows(play).flatten().flatten().collect()
+}
+
+fn neighbour(play: &Play, b: Btn) -> Tool {
+    let at = play.osd.at;
+    let grid: Vec<_> = rows(play).collect();
+    let Some((y, x)) = grid.iter().enumerate().find_map(|(y, row)| {
+        row.iter().position(|t| *t == Some(at)).map(|x| (y, x))
+    }) else { return Tool::Drive };
+    let next = match b {
+        Btn::Left => grid[y][..x].iter().rev().flatten().next(),
+        Btn::Right => grid[y][x + 1..].iter().flatten().next(),
+        _ => {
+            let y = if b == Btn::Up { y.wrapping_sub(1) } else { y + 1 };
+            grid.get(y).and_then(|row| row.iter().enumerate()
+                .filter_map(|(i, t)| Some((i.abs_diff(x), t.as_ref()?)))
+                .min_by_key(|(distance, _)| *distance).map(|(_, t)| t))
+        }
+    };
+    next.copied().unwrap_or(at)
 }
 
 /// Driving, with nothing over the road.
@@ -719,8 +764,19 @@ fn cranes(play: &Play, b: Btn) -> bool {
     }
 }
 
+fn stop_repeat(play: &mut Play) {
+    play.osd.arrow = None;
+    play.pad.stop_osd_repeat();
+}
+
+pub fn focus(play: &mut Play, tool: Tool) {
+    stop_repeat(play);
+    (play.osd.at, play.osd.leaf, play.osd.refused) = (tool, Leaf::Grid, None);
+}
+
 fn close(play: &mut Play) {
-    (play.osd.open, play.osd.leaf, play.osd.refused) = (false, Leaf::List, None);
+    focus(play, play.osd.at);
+    play.osd.open = false;
 }
 
 /// Before anything is read: shut away from the wheel, and never resting on
@@ -728,11 +784,10 @@ fn close(play: &mut Play) {
 pub fn tidy(play: &mut Play) {
     if !at_the_wheel(play) {
         close(play);
-        (play.osd.arrow, play.osd.down) = (None, None);
+        play.osd.down = None;
     }
     if !play.osd.at.fitted(play) {
-        play.osd.at = Tool::Drive;
-        play.osd.leaf = Leaf::List;
+        focus(play, Tool::Drive);
     }
 }
 
@@ -741,14 +796,16 @@ fn go(play: &mut Play, b: Btn) -> bool {
     let tool = play.osd.at;
     match (play.osd.leaf, b) {
         (Leaf::Bind(_), _) => false,
-        (_, Btn::Up | Btn::Down) => {
-            let list = list(play);
-            let at = list.iter().position(|t| *t == tool).unwrap_or(0) as i32;
-            let by = if b == Btn::Down { 1 } else { -1 };
-            play.osd.at = list[(at + by).rem_euclid(list.len() as i32) as usize];
+        (Leaf::Grid, _) => {
+            play.osd.at = neighbour(play, b);
             true
         }
-        (Leaf::About, _) if tool.setting(play).is_some() => {
+        (Leaf::About, Btn::Up | Btn::Down) => {
+            stop_repeat(play);
+            play.osd.setting = b == Btn::Down && tool.setting(play).is_some();
+            false
+        }
+        (Leaf::About, _) if play.osd.setting => {
             tool.set(play);
             false
         }
@@ -761,13 +818,15 @@ fn go(play: &mut Play, b: Btn) -> bool {
 
 /// The three things to do about a tool besides working it.
 fn turn(play: &mut Play, b: Btn) {
+    stop_repeat(play);
     play.osd.refused = None;
+    play.osd.setting = play.osd.at.setting(play).is_some();
     play.osd.leaf = match (b, play.osd.leaf) {
-        (Btn::X, Leaf::About) => Leaf::List,
+        (Btn::X, Leaf::About) => Leaf::Grid,
         (Btn::X, _) => Leaf::About,
         (Btn::Y, _) => Leaf::Bind(None),
-        (_, Leaf::List) => return close(play),
-        _ => Leaf::List,
+        (_, Leaf::Grid) => return close(play),
+        _ => Leaf::Grid,
     };
 }
 
@@ -783,7 +842,7 @@ fn show(play: &mut Play, slot: Slot) {
     // Shown where it already is, it comes off.
     if own { binds.free(slot) } else { binds.put(tool, slot) }
     play.set(crate::settings::Settings { binds, ..play.settings });
-    (play.osd.leaf, play.osd.refused) = (Leaf::List, None);
+    (play.osd.leaf, play.osd.refused) = (Leaf::Grid, None);
 }
 
 /// A button of the controller at the wheel. None if it is not the menu's,
@@ -801,7 +860,7 @@ pub fn press(play: &mut Play, b: Btn) -> Option<Act> {
             return Some(Act::None);
         }
         match b {
-            _ if arrow => return Some(if go(play, b) { Act::Again } else { Act::None }),
+            _ if arrow => return Some(if go(play, b) { Act::RepeatOsd } else { Act::None }),
             Btn::A => {
                 let tool = play.osd.at;
                 return Some(tool.work(play).map_or(Act::None, Act::Key));
@@ -842,7 +901,8 @@ pub fn keyboard(play: &mut Play, desk: &ButtonInput<KeyCode>, keys: &mut ButtonI
     }
     // A key that did something in here is the menu's until it comes up.
     if let Some((key, holds)) = play.osd.down {
-        if desk.pressed(key) {
+        // Release and a fresh press can both arrive between two frames.
+        if desk.pressed(key) && !desk.just_pressed(key) {
             if let Some(control) = play.settings.keys.does(key) {
                 keys.reset(control);
             }
@@ -875,11 +935,10 @@ pub fn keyboard(play: &mut Play, desk: &ButtonInput<KeyCode>, keys: &mut ButtonI
     if was_open {
         for (control, b) in [(Enter, Btn::A), (Backslash, Btn::X), (Slash, Btn::Y), (Backspace, Btn::B)] {
             if keys.just_pressed(control) {
-                if b != Btn::A {
+                if b == Btn::B || (!shown && b != Btn::A) {
                     turn(play, b);
                 } else if !shown {
-                    let tool = play.osd.at;
-                    holds = tool.work(play);
+                    holds = play.osd.at.work(play);
                 }
                 play.osd.down = desk.get_just_pressed().copied().find(|k| play.settings.keys.does(*k) == Some(control)).map(|k| (k, holds));
             }
@@ -909,6 +968,7 @@ pub fn keyboard(play: &mut Play, desk: &ButtonInput<KeyCode>, keys: &mut ButtonI
             // Not let go yet, it must not work what was just put on it.
             play.osd.down = Some((key, None));
             show(play, Slot::Key(key));
+            break;
         }
         return;
     }

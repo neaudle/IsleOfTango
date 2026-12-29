@@ -53,6 +53,7 @@ pub enum Act {
     Mouse(MouseButton),
     /// Something that is done again and again while the button is held.
     Again,
+    RepeatOsd,
 }
 
 /// Moving about a panel of buttons.
@@ -303,7 +304,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
     // Upside down or under water there is one line of the menu anybody wants.
     let (tipped, drowned) = (play.game.rover.tipped(), play.game.rover.flooded);
     if (tipped && !play.pad.upset) || (drowned && !play.pad.drowned) {
-        (play.osd.at, play.osd.leaf) = (osd::Tool::Tow, osd::Leaf::List);
+        osd::focus(play, osd::Tool::Tow);
     }
     (play.pad.upset, play.pad.drowned) = (tipped, drowned);
     osd::tidy(play);
@@ -328,7 +329,7 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
                     _ => {}
                 }
             }
-            (true, true) if play.pad.held[k] == Act::Again => {
+            (true, true) if matches!(play.pad.held[k], Act::Again | Act::RepeatOsd) => {
                 play.pad.again -= dt;
                 if play.pad.again <= 0.0 {
                     play.pad.again += 0.13;
@@ -428,6 +429,15 @@ impl Pad {
 
     pub fn with_mouse(&self, mouse: &ButtonInput<MouseButton>) -> ButtonInput<MouseButton> {
         merge(mouse, &self.mouse)
+    }
+
+    /// A direction held over a page change must not work the new control.
+    pub fn stop_osd_repeat(&mut self) {
+        for act in &mut self.held {
+            if *act == Act::RepeatOsd {
+                *act = Act::None;
+            }
+        }
     }
 
     /// The words for whichever the player has in their hands. In the pad's,

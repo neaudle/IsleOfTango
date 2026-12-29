@@ -179,8 +179,10 @@ testing whether a player can actually reach or perform it.
   While a pad is connected it has the throttle: `forward` and `throttle` do
   nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
-  At the wheel, `pad tap down` opens the rover's menu and moves in it. `a`
-  works a tool, `x` shows its details, `y` rebinds it and `b` backs out. Inspect
+  At the wheel, `pad tap down` opens the rover's panel. Move in four directions
+  to choose a fitted control. Use `a` to operate it, `x` for details, `y` to rebind
+  and `b` to back out. In details use up and down to select a row, then
+  left and right to adjust it. Inspect
   `osd` for the page, the tool chosen and each tool's state and button.
 
 ### Equipment and test conditions
