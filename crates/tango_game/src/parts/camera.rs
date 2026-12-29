@@ -249,8 +249,14 @@ fn place(
 
 /// Remember where the camera is for the next look, and put the card away
 /// once whatever it is about has been left well behind.
-fn look_fades(mut play: ResMut<Play>, cam: Single<&Transform, With<MainCam>>) {
+fn look_fades(mut play: ResMut<Play>, cam: Single<(&Transform, &Projection), With<MainCam>>) {
+    let (cam, lens) = *cam;
     play.view = (cam.translation, cam.forward().as_vec3());
+    if let Some(cursor) = play.aim && let Projection::Perspective(lens) = lens {
+        let xy = cursor * (2.0 * (lens.fov * 0.5).tan());
+        let ray = cam.rotation * Vec3::new(xy.x, -xy.y, -1.0);
+        play.preview = play.pick(cam.translation, ray);
+    }
     if let Some(s) = play.look
         && let Some((at, size)) = tango_core::inspect::place_of(&play.game, s)
         && at.distance(cam.translation) - size > play.look_range() * 1.6

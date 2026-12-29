@@ -21,6 +21,38 @@ fn press(app: &mut App, b: Btn) {
 }
 
 #[test]
+fn inspect_depot_board_from_the_driving_seat() {
+    use tango_core::{inspect::Subject, world::Look};
+    let mut app = driving_desk();
+    app.init_resource::<crate::terrain::Focus>()
+        .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+    crate::camera::plugin(&mut app);
+    with(&mut app, 8, |_| {});
+    let p = play(&app);
+    let (k, board) = p.game.world.obstacles.iter().enumerate()
+        .find(|(_, ob)| ob.look == Look::JobBoard && ob.centre.distance(p.game.rover.pos) < 20.0).unwrap();
+    let (eye, forward) = p.view;
+    let pose = Transform::from_translation(eye).looking_to(forward, Vec3::Y);
+    let local = pose.rotation.inverse() * (board.centre - eye);
+    let offset = Vec2::new(local.x, -local.y) / (-local.z * 2.0 * 0.525_f32.tan());
+    let frames = (offset.length() * 60.0 / 0.75).round() as usize;
+    with(&mut app, frames, |raw| {
+        raw.set(Btn::X, true);
+        raw.right = offset.normalize();
+    });
+    let p = play(&app);
+    assert_eq!(p.preview, Some(Subject::Fixture(k)), "{offset:?} in {frames} frames, aimed at {:?}", p.aim);
+    assert_eq!(p.chase.orbit, Vec2::ZERO);
+    with(&mut app, 1, |raw| {
+        raw.set(Btn::X, false);
+        raw.right = Vec2::ZERO;
+    });
+    assert_eq!(play(&app).look, Some(Subject::Fixture(k)));
+    press(&mut app, Btn::X);
+    assert_eq!(play(&app).look, None);
+}
+
+#[test]
 fn drive_look_and_work_the_claw_all_at_once() {
     let mut app = driving_desk();
     with(&mut app, 60, |raw| {

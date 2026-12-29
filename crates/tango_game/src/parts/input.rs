@@ -139,7 +139,9 @@ pub fn hands(
     // From here on the keyboard, the mouse and the controller are one pair of hands.
     let (keys, mouse) = (play.pad.with_keys(&keys), play.pad.with_mouse(&mouse));
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
-    let motion = motion.delta + play.pad.look * dt * match (play.cam, &play.assist) {
+    let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyI);
+    let mut motion = motion.delta + play.pad.look * dt * match (play.cam, &play.assist) {
+        _ if pointing => 0.75 * size.y,
         (CamMode::Free, _) => 520.0,
         // The pointer crosses the view in the same time on any screen.
         (_, Some(_)) if !keys.pressed(KeyCode::AltLeft) => 0.75 * size.y,
@@ -150,7 +152,9 @@ pub fn hands(
     let down = |a: KeyCode, b: KeyCode| keys.pressed(a) || keys.pressed(b);
     let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
     if keys.just_pressed(KeyCode::Escape) {
-        if play.bench.is_some() && play.panel == Panel::None {
+        if play.aim.take().is_some() {
+            play.preview = None;
+        } else if play.bench.is_some() && play.panel == Panel::None {
             // Put back what is in hand first.
             if play.hand.part.take().is_none() {
                 play.hang_up();
@@ -162,9 +166,6 @@ pub fn hands(
             play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
             play.paused = play.panel == Panel::Menu;
         }
-    }
-    if keys.just_pressed(KeyCode::KeyI) && play.panel == Panel::None {
-        play.look_closer();
     }
     if keys.just_pressed(KeyCode::KeyP) {
         play.paused = !play.paused;
@@ -184,6 +185,31 @@ pub fn hands(
     }
     if keys.just_pressed(KeyCode::KeyN) {
         play.toggle_tv();
+    }
+    // Borrow only the pointing hand. Leave steering and travel alone,
+    // and never swing the camera or the crane to inspect something.
+    if play.panel != Panel::None || window.as_ref().is_some_and(|w| !w.focused) {
+        play.aim = None;
+        play.preview = None;
+    } else if keys.just_pressed(KeyCode::KeyI) && !keys.pressed(KeyCode::KeyI) {
+        play.look_closer();
+    } else {
+        let start = play.assist.as_ref().map_or(Vec2::ZERO, |a| a.cursor);
+        if keys.just_pressed(KeyCode::KeyI) {
+            play.aim = Some(start);
+        }
+        if let Some(at) = play.aim {
+            if keys.pressed(KeyCode::KeyI) {
+                let bounds = size * 0.49 / size.y;
+                play.aim = Some((at + motion / size.y).clamp(-bounds, bounds));
+                motion = Vec2::ZERO;
+            } else {
+                // Commit what was actually highlighted, even if it moved.
+                play.look = if play.look.is_some() && at.distance(start) < 0.006 { None } else { play.preview };
+                play.aim = None;
+                play.preview = None;
+            }
+        }
     }
     if play.cam == CamMode::Tv {
         play.cruise = None;
@@ -504,7 +530,7 @@ pub(crate) mod tests {
         let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         board.clear();
         board.release_all();
-        if keys.iter().any(|k| matches!(k, KeyCode::ShiftLeft | KeyCode::ShiftRight)) {
+        if keys.iter().any(|k| matches!(k, KeyCode::ShiftLeft | KeyCode::ShiftRight | KeyCode::KeyI)) {
             app.update();
         }
         app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
@@ -529,6 +555,33 @@ pub(crate) mod tests {
         crate::play::plugin(&mut app);
         app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
         app
+    }
+
+    #[test]
+    fn point_at_rover_without_turning_the_free_camera() {
+        let mut app = driving_desk();
+        app.init_resource::<crate::terrain::Focus>()
+            .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+        crate::camera::plugin(&mut app);
+        app.update();
+        tap(&mut app, &[KeyCode::KeyC]);
+        let rover = play(&app).game.rover.pos + Vec3::Y * 0.2;
+        let mut rig = app.world_mut().resource_mut::<Rig>();
+        rig.free_eye = rover + Vec3::new(-1.5, 2.0, 4.0);
+        rig.free_pitch = -0.5_f32.atan();
+        rig.free_yaw = 0.0;
+        app.update();
+        let before = play(&app).view;
+        let dx = 900.0 * 1.5 / (20.0_f32.sqrt() * 2.0 * 0.525_f32.tan());
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * dx;
+        hold(&mut app, &[KeyCode::KeyI]);
+        assert_eq!(play(&app).view, before);
+        assert_eq!(play(&app).preview, Some(tango_core::inspect::Subject::Rover));
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+        tap(&mut app, &[KeyCode::KeyI]);
+        assert_eq!(play(&app).look, Some(tango_core::inspect::Subject::Rover));
+        tap(&mut app, &[KeyCode::KeyI]);
+        assert_eq!(play(&app).look, None);
     }
 
     #[test]

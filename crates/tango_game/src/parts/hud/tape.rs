@@ -61,7 +61,7 @@ impl Strip {
             Strip::Grab if chase => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("MMB"), Word("CLAW VIEW"), Key("Q"), Word("LOOK")],
             Strip::Grab => &[Key("MOUSE"), Word("ARM"), Key("LMB"), Word("GRAB"), Key("Q"), Word("LOOK")],
             Strip::Sign => &[Key("E"), Key("G"), Word("SHOW A SIGN")],
-            Strip::Look => &[Key("I"), Word("LOOK CLOSER")],
+            Strip::Look => &[Word("HOLD"), Key("I"), Key("MOUSE"), Word("INSPECT")],
             Strip::Map => &[Key("M"), Word("MAP")],
         }
     }
@@ -81,7 +81,7 @@ impl Strip {
             Strip::Grab if arm => &[Key("{A}"), Word("GRAB")],
             Strip::Grab => &[Key("{Y}"), Word("POINT AT IT"), Key("{A}"), Word("GRAB")],
             Strip::Sign => &[Key("D-PAD"), Word("SHOW A SIGN")],
-            Strip::Look => &[Key("{X}"), Word("LOOK CLOSER")],
+            Strip::Look => &[Word("HOLD"), Key("{X}"), Key("RS"), Word("INSPECT")],
             Strip::Map => &[Key("{VIEW}"), Word("MAP")],
         }
     }

@@ -6,10 +6,21 @@
 
 use super::*;
 
+pub(super) fn sight(ctx: &egui::Context, cursor: Vec2, found: bool) {
+    let screen = ctx.content_rect();
+    let tip = screen.center() + V2::new(cursor.x, cursor.y) * screen.height();
+    let ink = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("sight")));
+    let color = if found { GLOW } else { Color32::WHITE };
+    ink.circle_stroke(tip, 7.0, Stroke::new(4.0_f32, Color32::BLACK));
+    ink.circle_stroke(tip, 7.0, Stroke::new(2.0_f32, color));
+    if found {
+        ink.circle_filled(tip, 2.5, color);
+    }
+}
+
 /// The card for whatever is being looked at closely, and four corner
 /// ticks round the thing itself so there is no doubt which it is.
-pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject: tango_core::inspect::Subject, mark: Option<(Vec2, f32)>, pad: &crate::pad::Pad) {
-    let card = tango_core::inspect::card(game, subject);
+pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject: tango_core::inspect::Subject, mark: Option<(Vec2, f32)>, pad: &crate::pad::Pad, preview: bool) {
     if let Some((at, size)) = mark {
         let painter = ctx.layer_painter(egui::LayerId::background());
         let r = size.clamp(16.0, 150.0);
@@ -21,8 +32,15 @@ pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject
             painter.line_segment([corner, corner - V2::new(0.0, sy * tick)], stroke);
         }
     }
+    if preview {
+        return;
+    }
+    let card = tango_core::inspect::card(game, subject);
     let soft = Color32::from_rgb(168, 196, 132);
-    egui::Area::new(egui::Id::new("closer")).anchor(Align2::RIGHT_TOP, [-18.0, 18.0]).show(ctx, |ui| {
+    let screen = ctx.content_rect();
+    let left = mark.is_some_and(|(at, r)| at.x > screen.center().x && at.x + r > screen.right() - 400.0);
+    let (anchor, x) = if left { (Align2::LEFT_TOP, 18.0) } else { (Align2::RIGHT_TOP, -18.0) };
+    egui::Area::new(egui::Id::new("closer")).anchor(anchor, [x, 18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
             ui.set_width(350.0);
             ui.spacing_mut().item_spacing.y = 3.0;
@@ -52,7 +70,7 @@ pub(super) fn closer(ctx: &egui::Context, game: &tango_core::game::Game, subject
                 ui.label(RichText::new(format!("and {} earlier", card.earlier)).font(mono(10.5)).color(DIM));
             }
             ui.add_space(5.0);
-            ui.label(RichText::new(pad.say("[I] next   [ESC] put away", "[{X}] next   [{B}] put away")).font(mono(11.0)).color(DIM));
+            ui.label(RichText::new(pad.say("[I] close   Hold + mouse to point", "[{X}] close   Hold + stick to point")).font(mono(11.0)).color(DIM));
         });
     });
 }
