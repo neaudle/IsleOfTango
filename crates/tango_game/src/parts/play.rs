@@ -322,7 +322,6 @@ impl Play {
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let (mut error, mut saved) = (None, None);
         let slot = self.slot.take().and_then(|old| {
-            old.release();
             let mut slot = old.current().map_err(|e| error = Some(format!("COULD NOT FIND THE CURRENT GAME: {e}"))).ok()
                 .or_else(|| Some(storage::Slot::new(old.root().to_owned())))?;
             match slot.load(&mut game) {
@@ -365,12 +364,7 @@ impl Play {
     /// Leave with things as they are, saved or not.
     pub fn go(&mut self, to: Exit) {
         match to {
-            Exit::Quit => {
-                if let Some(slot) = &self.slot {
-                    slot.release();
-                }
-                self.quit = true;
-            }
+            Exit::Quit => self.quit = true,
             Exit::Title => self.open_title(),
             Exit::Game(number) => self.begin(number),
         }
@@ -395,9 +389,6 @@ impl Play {
                 return;
             }
         };
-        if let Some(old) = &self.slot {
-            old.release();
-        }
         self.replace(game, slot);
         if let Some(n) = number {
             self.saved = Some(self.game.clock);
@@ -423,9 +414,6 @@ impl Play {
         if self.save() {
             self.say(format!("SAVED  ·  NOW PLAYING GAME {n}"));
         } else {
-            if let Some(failed) = self.slot.take() {
-                failed.release();
-            }
             self.slot = previous;
         }
     }
@@ -476,7 +464,7 @@ impl Play {
     }
 
     pub fn save(&mut self) -> bool {
-        let Some(slot) = &self.slot else {
+        let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
             return false;
         };
