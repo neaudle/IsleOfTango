@@ -1095,7 +1095,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn tango_tv_takes_the_hands_off_the_rover_and_gives_them_back() {
+    fn cinema_tango_takes_the_hands_off_the_rover_and_gives_them_back() {
         let mut app = desk();
         tap(&mut app, &[KeyCode::KeyN]);
         assert_eq!(play(&app).cam, CamMode::Tv);

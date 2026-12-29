@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Tango TV: somebody to point a camera at, and where to stand it.
+//! Cinema Tango: somebody to point a camera at, and where to stand it.
 //!
 //! Nothing here is staged. `stories` reads the island as it stands and says
 //! who is doing something worth a look; the `Director` keeps a camera on one

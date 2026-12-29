@@ -63,7 +63,7 @@ impl Switch {
             Switch::Dash => "DASH",
             Switch::Log => "LOGBOOK",
             Switch::Chart => "MINI MAP",
-            Switch::Tv => "TANGO TV",
+            Switch::Tv => "CINEMA TANGO",
             Switch::Fly => "FREE CAM",
             Switch::Tow => "TOW",
         }

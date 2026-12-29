@@ -57,7 +57,7 @@ Looking:
   K                      wipe the mounted camera
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
-  N                      Tango TV: a live camera on whatever the islanders are up to
+  N                      Cinema Tango: a live camera on whatever the islanders are up to
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom

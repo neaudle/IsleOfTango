@@ -47,7 +47,7 @@ Add `--offline` on machines that build from vendored crates.
 | J | cycle mounted camera damping |
 | K | wipe the mounted camera |
 | C | free camera |
-| N | Tango TV: watch the island live |
+| N | Cinema Tango: watch the island live |
 | Alt (hold) + mouse | hold a viewing angle around the rover |
 | Wheel, trackpad scroll or pinch (Mac) | zoom in chase, claw close-up or mounted view |
 | M | planning map, pins and GPS |
@@ -86,7 +86,7 @@ flooded, the rover puts the switch that helps in your hand.
 
 On the map the left stick moves a crosshair and A drops or lifts a pin. In
 the logbook and menu the D-pad moves a ring from button to button and A
-presses it. On Tango TV, LB and RB change channel and A lets the island choose.
+presses it. On Cinema Tango, LB and RB change channel and A lets the island choose.
 
 Windows reads Xbox-type controllers. A PlayStation pad there needs Steam
 Input or a similar layer. Linux needs read access to `/dev/input/js*`.
@@ -154,7 +154,7 @@ to zoom in. Tap Alt to return to the road. J cycles from
 soft to steady to rigid and back. Steady smooths out more of the bumps.
 Rigid follows every movement of the chassis.
 
-Press N for Tango TV. The rover stays parked where it is and a camera goes
+Press N for Cinema Tango. The rover stays parked where it is and a camera goes
 to whoever is doing the most watchable thing on either island right now:
 Maro carrying Renn's dinner out to Auklet, Auklet on the Saddle Road, the
 ferry crossing, the flock coming home, Tove at her skiff. The strip at the
@@ -421,7 +421,7 @@ crane pointer. To pick something else in the shot, hold the button and
 point with the mouse or right stick. Four green corners mark the subject.
 Release to open its card. Tap again to close, or hold and point elsewhere
 to switch subjects. Escape cancels pointing or closes the card.
-Chase and mounted views reach 45 m, free camera and Tango TV 160 m.
+Chase and mounted views reach 45 m, free camera and Cinema Tango 160 m.
 Driving well away also puts the card away. People, parcels
 and loose things, sheep, Auklet, the ferry, your own rover, houses, the
 depots, chargers, the skiff, the relay, the carding engine, the old mast,
@@ -908,7 +908,7 @@ its pointer in screen heights from centre (right and down are positive,
 `look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
 `look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
 that one (the nearest of its sort); the report's `look` entry carries the card's lines.
-The `watch-now` action, or the typed command `tv`, switches Tango TV on; `tv NAME`, `tv auklet`, `tv flock`,
+The `watch-now` action, or the typed command `tv`, switches Cinema Tango on; `tv NAME`, `tv auklet`, `tv flock`,
 `tv ferry` and `tv rover` stay with one subject, `tv next` and `tv prev` step a channel, `tv auto` lets
 the island choose and `tv off` goes back to the rover. While it is on, the report's `tv` entry says who
 is on, the line under their name, how the shot is framed and what else is on offer.
@@ -984,7 +984,7 @@ open, boarded or mended, and whether the keeper is sore at the rover.
 ## What is not here yet
 
 Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen,
-looking back at something Tango TV missed (it is live only),
+looking back at something Cinema Tango missed (it is live only),
 a gate on the Ramsfold pen, anybody but the rover and the skipper taking
 the ferry, and houses that break (only lean-tos and sheds do, and a hole is
 mended with boards, never argued or paid for).
