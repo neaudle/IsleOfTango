@@ -311,6 +311,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
     let column = ui.painter().layout_no_wrap("0".repeat(25), mono(14.0), PAPER).size().x;
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
+        note(ui, "Tyre bars show load. Empty means airborne, amber means slip.");
         for (keys, what) in if by_pad { &pad[..] } else { KEYS } {
             ui.horizontal(|ui| {
                 let left = ui.cursor().left();
