@@ -241,7 +241,7 @@ pub struct Controls {
 }
 
 /// A sliding contact, in world space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Skid {
     /// Top of the loose layer above the load-bearing contact.
     pub surface_point: Vec3,
@@ -249,7 +249,7 @@ pub struct Skid {
     pub velocity: Vec3,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
     pub spin: f32,
@@ -534,6 +534,23 @@ pub struct RoverSave {
     pub flooded: bool,
     #[serde(default)]
     pub damp: f32,
+    #[serde(default)]
+    motion: Motion,
+}
+
+// Wheel spin and tread deflection set the force on the next step. The
+// steering rack and motors also take time to follow the driver's hands.
+#[derive(Default, Serialize, Deserialize)]
+struct Motion {
+    wheels: [Wheel; 4],
+    throttle: f32,
+    steer: f32,
+    braking: bool,
+    cough: f32,
+    energy_error_wh: f32,
+    // Forces applied after the chassis stepped, e.g. a resident lifting it.
+    push: Vec3,
+    twist: Vec3,
 }
 
 impl Rover {
@@ -657,11 +674,20 @@ impl Rover {
             odometer: self.odometer,
             flooded: self.flooded,
             damp: self.damp,
+            motion: Motion {
+                wheels: self.wheels,
+                throttle: self.throttle,
+                steer: self.steer,
+                braking: self.braking,
+                cough: self.cough,
+                energy_error_wh: self.energy_error_wh,
+                push: self.push,
+                twist: self.twist,
+            },
         }
     }
 
     pub fn restore(&mut self, s: &RoverSave) {
-        self.braking = false;
         self.pos = Vec3::from(s.pos);
         // Like cargo, keep the exact orientation physics wrote. A second
         // normalization can round even a unit quaternion differently.
@@ -675,13 +701,19 @@ impl Rover {
         self.head_override = s.head_override;
         self.tyres.kpa = self.tyres.kpa.clamp(Tyres::SOFT, Tyres::ROAD);
         self.battery_wh = s.battery_wh;
-        self.energy_error_wh = 0.0;
         self.odometer = s.odometer;
         self.flooded = s.flooded;
         self.draining = false;
         // A save from before the drive could dry out was simply drowned.
         self.damp = if s.flooded { s.damp.max(Rover::WAKES + 0.01) } else { s.damp.clamp(0.0, Rover::WAKES) };
-        self.wheels = [Wheel::default(); 4];
+        self.wheels = s.motion.wheels;
+        self.throttle = s.motion.throttle;
+        self.steer = s.motion.steer;
+        self.braking = s.motion.braking;
+        self.cough = s.motion.cough;
+        self.energy_error_wh = s.motion.energy_error_wh;
+        self.push = s.motion.push;
+        self.twist = s.motion.twist;
     }
 
     pub fn brake_lights(&self) -> bool {

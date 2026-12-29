@@ -59,6 +59,57 @@ pub(crate) fn driving_desk() -> App {
 }
 
 #[test]
+fn quicksave_and_resume_mid_turn_follow_the_uninterrupted_drive() {
+    use KeyCode::*;
+    let dir = std::env::temp_dir().join(format!("tango-turn-{}", std::process::id()));
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().slot = Some(crate::storage::Slot::new(dir.clone()));
+    let motion = |app: &App| {
+        let r = &play(app).game.rover;
+        (r.pos, r.vel, r.rot, r.ang, r.steer, r.wheels.map(|w| (w.spin, w.compression)))
+    };
+    let drive = |app: &mut App, key: Option<KeyCode>| {
+        let mut frames = Vec::new();
+        let mut keys = vec![KeyW, KeyD];
+        keys.extend(key);
+        tap(app, &keys);
+        assert!(play(app).storage_error.is_none());
+        frames.push(motion(app));
+        for _ in 0..29 {
+            hold(app, &[KeyW, KeyD]);
+            frames.push(motion(app));
+        }
+        frames
+    };
+    let approach = |app: &mut App| {
+        // Frames that straddle physics steps also exercise the saved time remainder.
+        app.world_mut().resource_mut::<Play>().fixed_dt = Some(1.0 / 73.0);
+        for _ in 0..75 {
+            hold(app, &[KeyW]);
+        }
+        for _ in 0..10 {
+            hold(app, &[KeyW, KeyD]);
+        }
+        let r = &play(app).game.rover;
+        assert!(r.vel.length() > 1.0 && r.steer.abs() > 0.05);
+    };
+    let mut uninterrupted = driving_desk();
+    approach(&mut uninterrupted);
+    let expected = drive(&mut uninterrupted, None);
+    approach(&mut app);
+    let saved = drive(&mut app, Some(F6));
+    for _ in 0..20 {
+        tap(&mut app, &[KeyS, KeyA]);
+    }
+    let resumed = drive(&mut app, Some(F9));
+    std::fs::remove_dir_all(dir).unwrap();
+    for (frame, expected) in expected.iter().enumerate() {
+        assert_eq!(&saved[frame], expected, "saving, frame {frame}");
+        assert_eq!(&resumed[frame], expected, "resuming, frame {frame}");
+    }
+}
+
+#[test]
 fn switch_windows_in_each_camera_and_return_to_a_menu() {
     let mut app = driving_desk();
     let id = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();

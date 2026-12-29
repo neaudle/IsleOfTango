@@ -72,6 +72,8 @@ struct Save {
     version: u32,
     seed: u32,
     clock: f64,
+    #[serde(default)]
+    carry: f32,
     // Time since the ledger last sampled cargo and the rover odometer.
     #[serde(default)]
     survey_timer: f32,
@@ -95,6 +97,7 @@ impl Game {
             version: VERSION,
             seed: self.world.seed,
             clock: self.clock,
+            carry: self.carry,
             survey_timer: self.survey_timer,
             exploration: self.save_exploration(),
             machine: self.save_machine(),
@@ -119,6 +122,7 @@ impl Game {
         let fresh = island::stock(&self.world);
         let mut now = self.remap(&save, &fresh);
         self.clock = save.clock;
+        self.carry = save.carry.clamp(0.0, super::STEP);
         // The ferry is wherever that hour has it; a rover saved on its deck
         // is already standing there.
         self.ferry = Ferry::at(self.minute_of_day());
