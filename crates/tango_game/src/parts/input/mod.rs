@@ -155,6 +155,9 @@ pub fn hands(
         play.pad.active = false;
     }
     crate::pad::step(play, focused, dt);
+    if !focused || keys.get_just_pressed().len() > 0 || mouse.get_just_pressed().len() > 0 {
+        play.wait_until = None;
+    }
     let dashboard = play.dashboard.take();
     if !focused {
         habit.glance = 0.0;

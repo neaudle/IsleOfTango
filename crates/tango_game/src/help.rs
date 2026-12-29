@@ -42,7 +42,8 @@ Driving:
   3                      line winch: pay out / stop. A metre of slack drops the hook
   Enter                  let go of the sled on the tail hook (back the tail up to the
                          ring on a sled's nose and the hook takes it)
-  Tab (hold)             while parked, let the time go by (waiting for the ferry, or riding it)
+  Esc > Wait Until       while parked, choose a time. Take the controls to stop early.
+  Tab (hold)             let time pass while parked or riding the ferry
 
 The arm:
   Middle click           toggle claw view in chase camera

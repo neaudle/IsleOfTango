@@ -43,6 +43,7 @@ pub enum Panel {
 pub enum Page {
     #[default]
     Top,
+    Wait(u32),
     Games(Vec<storage::Saved>),
     /// Asked to delete this one: is the player sure?
     Deleting(storage::Saved),
@@ -97,6 +98,7 @@ pub struct Play {
     pub acting: Option<(tango_core::gesture::Gesture, f32)>,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
+    pub wait_until: Option<f64>,
     pub banner: Option<(String, f32)>,
     /// A pin dropped on the map to steer by.
     pub pin: Option<Vec2>,
@@ -171,6 +173,7 @@ impl Play {
             driver: None,
             acting: None,
             rate: 1,
+            wait_until: None,
             banner: None,
             pin: None,
             minimap: false,
@@ -414,6 +417,11 @@ impl Play {
         }
     }
 
+    pub fn can_wait(&self) -> bool {
+        self.game.parked() && self.driver.is_none() && self.acting.is_none()
+            && self.reach.is_none() && self.assist.is_none() && self.bench.is_none()
+    }
+
     /// Back a page, or out of the menu. The title has nothing behind it.
     pub fn back(&mut self) {
         match std::mem::take(&mut self.page) {
@@ -475,6 +483,11 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             play.banner = None;
         }
     }
+    if play.wait_until.is_some() && (play.panel != Panel::None || play.paused || !play.can_wait()
+        || play.held.throttle != 0.0 || play.held.steer != 0.0 || play.held.right
+        || play.held.reach != 0.0 || play.held.wrist != 0.0) {
+        play.wait_until = None;
+    }
     if play.paused || play.waiting {
         return;
     }
@@ -482,7 +495,12 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     if play.bench.is_some() && !play.game.at_post() {
         play.hang_up();
     }
-    for _ in 0..play.rate {
+    // Bound the work even on slow frames. Keep the normal physics steps,
+    // checking the parking spot between batches in case something nudges us.
+    let timed = play.wait_until.is_some();
+    let (ticks, tick_dt) = if timed { (16, dt.min(1.0 / 40.0)) } else { (play.rate, dt) };
+    for _ in 0..ticks {
+        let dt = tick_dt;
         let play = &mut *play;
         let mut input = match &mut play.driver {
             Some(driver) => driver.controls(&play.game.rover),
@@ -517,6 +535,12 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
             play.traction.sample(rover);
             play.mount.step(rover.rot);
         });
+        if let Some(end) = play.wait_until {
+            if !play.game.parked() || play.game.clock >= end {
+                play.wait_until = None;
+                break;
+            }
+        }
     }
     {
         let play = &mut *play;
