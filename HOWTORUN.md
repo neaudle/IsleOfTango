@@ -458,6 +458,16 @@ themselves, and the work it was for gets done while you watch or while you are
 away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
+Most of the houses in Saltgrass and Ramsfold have somebody living in them,
+nineteen more neighbours with crab pots, firewood, washing and fish racks to
+see to. They know each other. Two who pass on the road nod or stop for a
+word; two with work side by side talk over it, take turns, nod along and
+sometimes laugh. Each settlement has a fire barrel with two benches, by the
+depot yard and by the shed at Ramsfold: a few people eat there at midday, and
+between about six and nine in the evening it is where everybody is. Look at
+somebody for a moment and the screen says who they are talking with. A rover
+that stops by gets a glance and a wave, and the talk goes on.
+
 Spin the wheels on the spot for a few seconds within thirty metres of
 somebody (mud, sand, snow or a bank too steep to grip, not a wall, a ewe or
 a neighbour in the way) and whoever is nearest and free comes round to the
@@ -719,6 +729,12 @@ stand in name order, so that place moves when somebody arrives: write
 `island::MARO`, never a number, and never let what the player sees depend
 on the order of a list.
 
+The other households are files in `island/households/`, one for each house:
+who lives there and what they do with their hours, in terms of the things
+already standing in their yard (`home.chores`) and a place at the fire
+(`fire`, 0 to 6, one person to a place at a time). `tests/neighbours.rs`
+walks everybody through a day and says who gets stuck or shares a spot.
+
 A place somebody takes the rover to see is a file in `island/sights/`: the
 place itself, and a `sight` giving who shows it, the errand that has to be
 delivered first, where they stand and what they point at. The walk there is
@@ -845,6 +861,8 @@ cargo run -p tango_core --example map -- island.png            # the whole chart
 cargo run -p tango_core --example map -- depot.png 2400 2200 400
 cargo run -p tango_core --example journey -- "Windy Saddle"    # a stand-in drives there by road
 cargo run -p tango_core --example round -- 8                   # Auklet's day, hours to run
+cargo run -p tango_core --example houses                       # every house and who lives in it
+cargo run -p tango_core --example day -- Pell                  # a day among the neighbours, following one of them
 cargo run -p tango_core --example forecast -- 3                # the weather to come, days to print
 cargo run -p tango_core --example burns                        # each burn's fall to the sea and its fords
 ```

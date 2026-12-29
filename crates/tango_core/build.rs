@@ -19,6 +19,8 @@ fn main() {
     // declarations through verbatim, leaving Rust to parse the fields.
     // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
+    // `island/households.rs`: each file is everybody under one roof.
+    list("src/island/households", "rs", "households", |name, _, file| format!("{name} {file:?}"));
     // `island/errands.rs`: each file is one errand, `paint.rs` being `PAINT_ERRAND`.
     list("src/island/errands", "rs", "errands", |name, _, file| format!("{name} {}_ERRAND {file:?}", name.to_uppercase()));
     // `island/runs.rs`: each file is one load that goes round, `fish.rs` being `FISH_RUN`.

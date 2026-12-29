@@ -60,11 +60,22 @@ fn tove(game: &Game) -> Doing {
     game.people[island::TOVE].doing
 }
 
-/// Drive after her the way a player would, and stop a little short.
-fn follow(game: &Game) -> Controls {
-    let her = game.people[island::TOVE].at();
-    let gap = her - game.rover.pos.xz();
-    if gap.length() < 4.5 { IDLE } else { Driver { precise: false, ..Driver::creep(her - gap.normalize() * 3.5) }.controls_at(&game.rover, 2.4) }
+/// Drive after her the way a player would, round what she goes round, and
+/// stop a little short.
+fn follow() -> impl FnMut(&Game) -> Controls {
+    let mut steps: Vec<Vec2> = Vec::new();
+    move |game| {
+        let her = game.people[island::TOVE].at();
+        let rover = game.rover.pos.xz();
+        if steps.last().is_none_or(|s| s.distance(her) > 0.5) {
+            steps.push(her);
+        }
+        // What is behind the rover, or under it, is done with.
+        while steps.len() > 1 && steps[0].distance(rover) < 1.6 {
+            steps.remove(0);
+        }
+        if her.distance(rover) < 4.5 { IDLE } else { Driver { precise: false, ..Driver::creep(steps[0]) }.controls_at(&game.rover, 2.4) }
+    }
 }
 
 trait At {
@@ -86,7 +97,7 @@ fn tove_walks_a_rover_that_brought_her_paint_down_to_the_otters() {
     assert!(game.errands[island::PAINT_ERRAND].delivered.is_some());
     assert!(game.people[island::TOVE].at().distance(game.rover.pos.xz()) < 2.5);
 
-    let (there, seen) = until(&mut game, 150.0, follow, |g| matches!(tove(g), Doing::Showing(t) if t > 2.0));
+    let (there, seen) = until(&mut game, 150.0, follow(), |g| matches!(tove(g), Doing::Showing(t) if t > 2.0));
     let p = &game.people[island::TOVE];
     assert!(there, "she never got there: {:?} at {}, rover at {}", p.doing, p.at(), game.rover.pos);
     assert!(seen.contains(&Event::People(Showed(island::TOVE, cove))));

@@ -99,7 +99,8 @@ impl Cast {
             Kind::Hare => (0.74, 0.55, 0.32, 0.36, 0.1),
         };
         Cast {
-            long: long * if young { 0.66 } else { 1.0 },
+            // A short muzzle has less to grow into.
+            long: if young { f32::max(long * 0.66, 0.6) } else { long },
             base,
             end,
             eye: Vec3::new(if b.kind == Kind::Bear { 0.47 } else { 0.52 }, if young { 0.1 } else { 0.17 }, -0.7),

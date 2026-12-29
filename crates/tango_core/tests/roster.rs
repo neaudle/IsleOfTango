@@ -151,7 +151,13 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
 /// island as it stood then.
 #[test]
 fn a_save_from_before_things_had_names_still_loads() {
-    let was = told();
+    let mut was = told();
+    // A neighbour who has moved in since cannot have been written down.
+    let there: Vec<bool> = was.game.people.iter().map(|p| roster::v4::PEOPLE.contains(&p.name)).collect();
+    for h in &mut was.game.holes {
+        h.keeper = h.keeper.filter(|&k| there[k]);
+    }
+    was.game.ledger.entries.retain(|e| !matches!(e.deed, Deed::Met(p) | Deed::Noticed(p, _) if !there[p]));
     let mut save: Value = serde_json::from_str(&was.game.save()).unwrap();
     save["version"] = json!(4);
     let top = save.as_object_mut().unwrap();
@@ -187,8 +193,9 @@ fn a_save_from_before_things_had_names_still_loads() {
     }
     for hole in save["holes"].as_array_mut().unwrap() {
         for who in ["keeper", "seen_by"] {
+            // Nobody who has moved in since could have been written down.
             if let Some(k) = hole[who].as_u64() {
-                hole[who] = json!(person(k as usize));
+                hole[who] = json!(roster::v4::PEOPLE.iter().position(|name| *name == people[k as usize].name));
             }
         }
     }

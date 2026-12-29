@@ -11,6 +11,7 @@
 //! bunker on the hill. A ferry runs between the two slips.
 
 mod errands;
+mod households;
 mod residents;
 mod runs;
 mod sights;
@@ -75,6 +76,10 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
 /// The job boards: at the edge of the depot yard, and across the yard from
 /// the wool shed in Ramsfold.
 pub const JOB_BOARDS: [Vec2; 2] = [Vec2::new(2605.2, 2379.4), Vec2::new(5417.4, 2413.6)];
+/// Whereabouts each settlement has its evening fire, and how far from the
+/// barrel the benches stand, m.
+const HEARTHS: [Vec2; 2] = [Vec2::new(2612.0, 2372.0), Vec2::new(5432.0, 2432.0)];
+const HEARTH: f32 = 1.8;
 pub const HUT: &str = "Halfway Hut";
 /// The two dinner tins in [`stock()`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
@@ -551,6 +556,29 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
         }
     }
     }
+    // A fire barrel for each settlement, on the nearest level bit of green
+    // to where people work, and two benches round it open to the street.
+    for near in HEARTHS {
+        let level = (0..60 * 16).map(|k| near + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
+            clear_of_roads(c, 2.6)
+                && world.slope_at(c.x, c.y) < 0.14
+                && world.ground(c.x, c.y).water.is_none()
+                && JOB_BOARDS.iter().all(|b| b.distance(c) > 5.0)
+                && plots.iter().all(|(p, r)| p.distance(c) > r + 3.1)
+        });
+        let Some(c) = level else { continue };
+        plots.push((c, 3.0));
+        let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
+        // The open corner, between local +x and +z, looks at the road.
+        let open = road - c;
+        let yaw = open.x.atan2(open.y) - std::f32::consts::FRAC_PI_4;
+        let (s, k) = yaw.sin_cos();
+        let at = |x: f32, z: f32| c + Vec2::new(k * x + s * z, -s * x + k * z);
+        stand(Look::Brazier, c.x, c.y, Vec3::new(0.29, 0.4, 0.29), yaw, 0);
+        for (spot, turn) in [(at(0.0, -HEARTH), 0.0), (at(-HEARTH, 0.0), std::f32::consts::FRAC_PI_2)] {
+            stand(Look::Bench, spot.x, spot.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), yaw + turn, 1);
+        }
+    }
     // What gathers round a house that is lived in or was: a lean-to, the
     // oil tank, firewood, washing, and by the harbour the gear of the
     // fishing. Each stands close in against its own walls, clear of the
@@ -975,8 +1003,11 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 }
 
 /// Who lives here, what their days look like, and what each is waiting for.
-/// People are a file each under `island/residents/` and errands a file each
-/// under `island/errands/`.
+/// People with a part of their own to play are a file each under
+/// `island/residents/`, the rest of the neighbours a file to a house under
+/// `island/households/`, and errands a file each under `island/errands/`.
 pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
-    (residents::residents(world), errands::errands(world))
+    let mut all = residents::residents(world);
+    all.extend(households::everybody(world));
+    (all, errands::errands(world))
 }

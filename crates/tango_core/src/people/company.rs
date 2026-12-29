@@ -1,0 +1,188 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Neighbours who come across one another. Two people passing on the road
+//! nod, or stop for a word; two who are standing or sitting near each other
+//! fall into conversation, leave off and start again. It happens wherever
+//! they happen to meet, and it is only ever a layer over what they were
+//! doing: anything that wants them, a parcel, a shower, a rover on its
+//! side, ends it.
+
+use super::*;
+
+/// How near two people pass before either says anything, m.
+const HAIL: f32 = 2.5;
+/// How near two who are staying put have to be to talk, m.
+const EARSHOT: f32 = 3.1;
+/// One of them has the floor for about this long, s.
+const TURN: f32 = 2.7;
+/// Nobody gets nearer than this to somebody they are walking past, m,
+/// for people of ordinary build.
+const ELBOWS: f32 = 0.62;
+
+/// A word, or a proper stop, with somebody.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Talk {
+    pub with: usize,
+    /// Seconds so far, and how many it will run to.
+    pub t: f32,
+    lasts: f32,
+    /// A nod on the way by. Nobody breaks step for it.
+    pub passing: bool,
+    /// Which of the two opens, and who gets the joke.
+    first: bool,
+    funny: bool,
+}
+
+impl Talk {
+    /// Whether this one has the floor just now.
+    pub fn speaking(&self) -> bool {
+        !self.passing && !self.laughing() && ((self.t / TURN) as u32).is_multiple_of(2) == self.first
+    }
+
+    /// The end of a good one: both of them, at the same moment.
+    pub fn laughing(&self) -> bool {
+        self.funny && (1.6..3.6).contains(&(self.lasts - self.t))
+    }
+
+    /// Time for a look at whatever is going on nearby.
+    fn idle(&self) -> bool {
+        !self.speaking() && (self.t / TURN) as u32 % 4 == 3
+    }
+}
+
+/// A number from 0 to 1 that these two would get again at this time.
+fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
+    let mut n = (i as u32).wrapping_mul(374_761_393) ^ (k as u32).wrapping_mul(668_265_263) ^ ((clock / 600.0) as u32).wrapping_mul(2_246_822_519) ^ salt.wrapping_mul(3_266_489_917);
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+    ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
+}
+
+/// Out, unhurried, and with nothing in particular calling them away.
+fn easy(p: &Resident) -> bool {
+    p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.station.is_none() && p.body.is_none() && p.cross == 0.0
+}
+
+/// Somewhere to be for a while, rather than on the way there.
+fn staying(p: &Resident) -> bool {
+    matches!(p.doing, Doing::At(_))
+}
+
+fn walled_off(world: &World, a: &Resident, b: &Resident) -> bool {
+    [0.3, 0.5, 0.7].into_iter().any(|f| {
+        let q = a.pos.lerp(b.pos, f) + Vec3::Y * 1.3;
+        world.obstacles_near(q.x, q.z).any(|o| {
+            let l = o.to_local(q).abs();
+            l.x < o.half.x && l.y < o.half.y && l.z < o.half.z
+        })
+    })
+}
+
+/// Where somebody's eyes are, near enough.
+pub(super) fn face(p: &Resident) -> Vec3 {
+    p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch - 0.26 * p.seat)
+}
+
+/// Carry every conversation on a step, and let new ones start.
+pub(super) fn step(people: &mut [Resident], world: &World, clock: f64, dt: f32) {
+    for i in 0..people.len() {
+        let Some(mut talk) = people[i].talk else { continue };
+        let k = talk.with;
+        let both = people.get(k).is_some_and(|q| q.talk.is_some_and(|t| t.with == i));
+        let ok = both && easy(&people[i]) && easy(&people[k]) && people[i].pos.distance(people[k].pos) < EARSHOT + 1.4;
+        let before = (talk.t / TURN) as u32;
+        talk.t += dt;
+        if !ok || talk.t >= talk.lasts {
+            // Whichever of them comes first in the list sees it out for both.
+            for (a, b) in [(i, k), (k, i)] {
+                let Some(p) = people.get_mut(a) else { continue };
+                if p.talk.is_some_and(|t| t.with == b) {
+                    p.talk = None;
+                    if ok && !talk.passing && !staying(p) {
+                        p.wave = p.wave.max(1.1);
+                    }
+                }
+            }
+            continue;
+        }
+        // Nodding along to somebody else's story.
+        let turn = (talk.t / TURN) as u32;
+        if turn != before && !talk.speaking() && turn % 3 != 0 {
+            people[i].nod = 1.4;
+        }
+        people[i].talk = Some(talk);
+    }
+    for i in 0..people.len() {
+        for k in i + 1..people.len() {
+            let (a, b) = (&people[i], &people[k]);
+            let apart = a.pos.distance(b.pos);
+            if apart > EARSHOT || !a.outdoors() || !b.outdoors() {
+                continue;
+            }
+            // Two on the same bit of verge edge round each other.
+            if apart > 1e-3 && a.body.is_none() && b.body.is_none() {
+                let room = ELBOWS * 0.5 * (a.build.bulk + b.build.bulk);
+                let way = (a.at() - b.at()).normalize_or(Vec2::X);
+                let nudge = (room - apart).clamp(0.0, 0.7 * dt);
+                if nudge > 0.0 {
+                    for (who, by) in [(i, way * nudge), (k, -way * nudge)] {
+                        if people[who].doing == Doing::Walking {
+                            // Aside, never back the way they came: a knot of
+                            // people is something to get through, not a wall.
+                            let on = dir(people[who].heading);
+                            people[who].shift(world, by - on * by.dot(on).min(0.0));
+                        }
+                    }
+                }
+            }
+            let (a, b) = (&people[i], &people[k]);
+            let settled = staying(a) && staying(b);
+            if a.talk.is_some() || b.talk.is_some() || !easy(a) || !easy(b) || apart > if settled { EARSHOT } else { HAIL } {
+                continue;
+            }
+            if a.spoke.iter().any(|&(w, until)| w == k && until > clock) || walled_off(world, a, b) {
+                continue;
+            }
+            // Company at a bench comes round to talking again before long.
+            // On the road, about half the time a nod will do.
+            let passing = !settled && chance(i, k, clock, 1) < 0.45;
+            let long = chance(i, k, clock, 2);
+            let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 9.0 + 9.0 * long };
+            let quiet = if settled { 600.0 + 900.0 * long as f64 } else { 5400.0 };
+            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6 };
+            let until = clock + lasts as f64 * crate::game::TIME_RATE + quiet;
+            people[i].spoke.retain(|&(w, t)| w != k && t > clock);
+            people[i].spoke.push((k, until));
+            people[i].talk = Some(talk);
+            people[k].talk = Some(Talk { with: i, first: !talk.first, ..talk });
+            if passing {
+                people[i].nod = 1.4;
+                people[k].nod = 1.4;
+            }
+        }
+    }
+}
+
+/// Look at whoever they are talking to, with a glance now and then at a
+/// rover that has stopped by. `rover` is where it is, if it is near.
+pub(super) fn attend(p: &mut Resident, faces: &[Vec3], rover: Option<Vec3>) {
+    let Some(talk) = p.talk else { return };
+    if p.wave > 0.0 && rover.is_some() {
+        return;
+    }
+    p.gaze = match rover {
+        Some(at) if talk.idle() => Some(at),
+        _ => faces.get(talk.with).copied(),
+    };
+}
+
+/// Stopped for a word: come to a stand and turn to them.
+pub(super) fn hold(p: &mut Resident, faces: &[Vec3], dt: f32) -> bool {
+    let Some(at) = p.talk.filter(|t| !t.passing).and_then(|t| faces.get(t.with)) else {
+        return false;
+    };
+    p.speed = (p.speed - 5.0 * dt).max(0.0);
+    p.turn(heading_to(at.xz() - p.at()), dt * 0.8);
+    true
+}

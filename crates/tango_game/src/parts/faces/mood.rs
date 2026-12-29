@@ -36,9 +36,11 @@ pub enum Mood {
     Gurning,
     /// Running, for the fun of it.
     Wild,
+    /// In the middle of a word.
+    Telling,
 }
 
-pub const ALL: [(&str, Mood); 12] = [
+pub const ALL: [(&str, Mood); 13] = [
     ("rest", Mood::Rest),
     ("curious", Mood::Curious),
     ("warm", Mood::Warm),
@@ -51,6 +53,7 @@ pub const ALL: [(&str, Mood); 12] = [
     ("glum", Mood::Glum),
     ("gurning", Mood::Gurning),
     ("wild", Mood::Wild),
+    ("telling", Mood::Telling),
 ];
 
 pub fn mood(p: &Resident) -> Mood {
@@ -70,6 +73,14 @@ pub fn mood(p: &Resident) -> Mood {
     }
     if p.shrug > 0.0 {
         return Mood::Doubtful;
+    }
+    if let Some(talk) = p.talk.filter(|t| !t.passing) {
+        // Words come and go in the jaw; whoever is listening just looks pleased.
+        return match (talk.laughing(), talk.speaking()) {
+            (true, _) => Mood::Delighted,
+            (_, true) if (talk.t * 6.3).sin() + (talk.t * 3.7).sin() > 0.0 => Mood::Telling,
+            _ => Mood::Warm,
+        };
     }
     if p.wave > 0.0 || p.nod > 0.0 {
         return Mood::Warm;
@@ -119,6 +130,7 @@ impl Look {
             // One lid lifts. The sleepiest of them only get so far.
             Mood::Curious => Look { open: own.open + 0.22 * (1.2 - own.open), brow: 0.35, pupil: 1.18, ears: 1.0, ..own },
             Mood::Warm => Look { squint: 0.45, slant: -0.12, brow: 0.3, wry: own.wry * 0.4, pupil: 1.2, jaw: 0.1, curl: 0.55 + 0.45 * own.curl.max(0.0), ears: 0.5, ..own },
+            Mood::Telling => Look { squint: 0.25, slant: -0.1, brow: 0.5, wry: own.wry * 0.6, pupil: 1.1, jaw: 0.34, curl: 0.35 + 0.4 * own.curl.max(0.0), ears: 0.7, ..own },
             Mood::Delighted => Look { open: 0.0, squint: 1.0, slant: -0.1, joy: 1.0, brow: 0.6, wry: 0.0, jaw: 0.3, curl: 1.0, ears: 0.7, ..own },
             Mood::Shocked => Look { open: 1.25, squint: 0.0, slant: -0.35, joy: 0.0, brow: 1.0, wry: 0.0, pupil: 0.45, jaw: 0.42, curl: -0.35, ears: -0.8 },
             Mood::Cross => Look { open: 0.72, squint: 0.4, slant: 0.95, brow: -0.35, wry: 0.0, pupil: 0.7, curl: -0.75, ears: -1.0, ..own },

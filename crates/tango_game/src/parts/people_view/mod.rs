@@ -17,7 +17,7 @@ use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_radius};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::people::balance::Body;
-use tango_core::people::{Act, Doing, Resident};
+use tango_core::people::{Act, Doing, PERCH, Resident, SEAT};
 
 const THIGH: f32 = 0.22;
 const SHIN: f32 = 0.21;
@@ -394,7 +394,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
     let rowing = p.doing == Doing::Rowing;
     let (c, sit) = if rowing { (0.0, p.crouch) } else { (p.crouch, 0.0) };
-    let act = if let Doing::At(act) = p.doing { Some(act) } else { None };
+    // Stopped for a word, the work waits.
+    let busy = p.talk.is_none_or(|t| t.passing);
+    let act = if let Doing::At(act) = p.doing { Some(act).filter(|_| busy) } else { None };
     // A child at a rover's lens is down on all fours, then up on their
     // haunches with a thumb in each ear and their tongue out, and down again.
     let peer = p.peering();
@@ -406,12 +408,21 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let to_local = Quat::from_rotation_y(p.heading);
     let local = |world: Vec3| to_local * (world - p.pos);
     let sway = (t * 0.9).sin() * (1.0 - walk);
+    // Having a word with somebody, on their feet or off them.
+    let chat = p.talk.filter(|t| !t.passing);
+    let telling = chat.is_some_and(|t| t.speaking());
+    let laughing = chat.is_some_and(|t| t.laughing());
 
     let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos(), 0.05 * h * c);
+    // On a bench: back over the seat and down onto it, leaning out over
+    // the feet on the way, as anybody has to who is not to fall.
+    let seat = p.seat * p.seat * (3.0 - 2.0 * p.seat);
+    let halfway = (p.seat * PI).sin();
+    let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
     let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
-    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run;
+    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 };
     let twist = 0.1 * walk * ph.sin();
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -431,7 +442,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         };
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
         let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
-        let toe = Vec3::new(sf * 0.085 * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
+        let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
         let hip = pelvis + Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
         // Sat down, the knees come up in front, not out through the planking.
@@ -445,7 +456,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch = -0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch = -0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + (0.75 - 1.5 * f) * seat + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         // And wags when there is a rover to look at.
         let wag = if peer.is_some() { (t * 8.0 - i as f32 * 0.5).sin() * 0.3 * (0.3 + f) } else { 0.0 };
         let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist + wag;
@@ -537,8 +548,25 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
+        } else if telling {
+            // Both hands help tell it: up from the sides, palms open, never quite together.
+            let beat = t * 2.6 + sf * 0.9 + p.pos.x;
+            let big = 0.5 + 0.5 * (t * 0.7 + p.pos.z).sin();
+            pole = Vec3::new(sf * 0.8, -0.7, 0.4);
+            grip = Grip::new(Vec3::new(inwards.x * 0.5, 0.8, -0.3), 0.25 + 0.2 * beat.cos());
+            let lift = if s > 0 { 1.0 } else { big };
+            hang.lerp(chest + torso * Vec3::new(sf * (0.13 + 0.05 * beat.sin()) * h, (-0.13 + 0.045 * (beat * 1.3).sin()) * h, (-0.17 - 0.03 * beat.cos()) * h), lift)
+        } else if seat > 0.0 {
+            // Paws on their knees.
+            grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
+            hang.lerp(Vec3::new(sf * 0.085 * h * k, SEAT + 0.13 * h, PERCH - 0.2 * h), seat)
+        } else if chat.is_some() {
+            hang
         } else {
             grip = match act {
+                // Pinching a peg, or spread to the warmth.
+                Some(Act::Hang) => Grip::new(Vec3::NEG_Z, 0.9),
+                Some(Act::Warm) => Grip::flat(Vec3::new(0.0, -0.75, -0.6), Vec3::new(0.0, 0.6, -0.75)),
                 // Round a tool, or flat on whatever is being steadied.
                 Some(Act::Sand | Act::Paint) if s > 0 => Grip { curl: 0.5, ..Grip::flat(Vec3::NEG_Z, Vec3::new(-0.35, 1.0, 0.0)) },
                 Some(Act::Sand | Act::Paint) => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.4, 1.0, 0.0)),
@@ -553,6 +581,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 Some(Act::Sand | Act::Paint) => Vec3::new(-0.1 * h, 0.42 * h, -0.3 * h),
                 Some(Act::Sort) => Vec3::new(sf * 0.07 * h, (0.2 + sf * 0.05 * (t * 2.2).sin()) * h, -0.27 * h),
                 Some(Act::Tinker) => Vec3::new(sf * 0.06 * h, (0.14 + 0.02 * (t * 4.0 + sf).sin()) * h, -0.24 * h),
+                // Along the line from one peg to the next, and down for the one after.
+                Some(Act::Hang) => {
+                    let peg = (t * 0.55).rem_euclid(1.0);
+                    let dip = ((peg - 0.72) / 0.14).clamp(0.0, 1.0) * ((1.0 - peg) / 0.14).clamp(0.0, 1.0);
+                    Vec3::new((sf * 0.09 + 0.05 * (t * 0.9).sin()) * h, (0.83 + 0.012 * (t * 7.0 + sf).sin() - 0.3 * dip) * h, -0.21 * h)
+                }
+                Some(Act::Warm) => Vec3::new(sf * (0.075 + 0.02 * (t * 0.8).sin()) * h, (0.52 + 0.015 * (t * 1.1 + sf).sin()) * h, -0.25 * h),
                 Some(Act::Fish) => Vec3::new(sf * 0.03 * h, (0.47 + sf * 0.03) * h + 0.01 * h * (t * 0.5).sin(), (-0.135 - sf * 0.035) * h),
                 Some(Act::Listen) if s > 0 => skull + Vec3::new(0.1 * h, 0.0, -0.01 * h),
                 // One hand flat on the board, the other bringing the hammer down on it.
@@ -633,7 +668,7 @@ pub fn sync(
         let to_local = Quat::from_rotation_y(p.heading);
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
-        let rest = Vec2::new(0.0, -0.45 * p.crouch - if matches!(p.doing, Doing::At(Act::Sand | Act::Paint | Act::Sort)) { 0.25 } else { 0.0 });
+        let rest = Vec2::new(0.0, -0.45 * p.crouch - if matches!(p.doing, Doing::At(Act::Sand | Act::Paint | Act::Sort | Act::Warm)) { 0.25 } else { 0.0 });
         let want = match p.gaze {
             // Nose to the glass: the head is already down where the lens is.
             Some(_) if p.peering().is_some() => Vec2::new(0.0, -0.32),
@@ -643,7 +678,7 @@ pub fn sync(
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.1, 1.1), d.y.atan2(d.xz().length()).clamp(-0.8, 0.5))
             }
             Some(at) => {
-                let d = to_local * (at - (p.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * p.crouch)));
+                let d = to_local * (at - (p.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * p.crouch - 0.26 * p.seat)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
             }
             None => rest,

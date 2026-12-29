@@ -459,6 +459,8 @@ pub enum Look {
     /// What a regular load fills, `tint` being which run: a drying rack, a
     /// wool bin, a trough.
     Store,
+    /// Half an oil drum that a settlement's evening fire is lit in.
+    Brazier,
     /// A staff standing in a burn just below a ford, banded every ten
     /// centimetres from the bed up, to read the depth off.
     Gauge,

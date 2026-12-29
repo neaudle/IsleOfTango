@@ -149,10 +149,16 @@ pub fn tenant(game: &Game, ob: &Obstacle) -> Option<usize> {
     game.people.iter().position(|p| p.door.distance(step) < 0.6)
 }
 
+/// Whether somebody is out keeping the fire at `fire` company. It burns
+/// while anybody is.
+pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
+    matches!(p.doing, Doing::At(_)) && p.at().distance(fire) < 2.2
+}
+
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
     )
 }
 
@@ -344,13 +350,17 @@ fn doing(game: &Game, i: usize) -> String {
     let p = &game.people[i];
     let carried = p.carrying.map(|item| thing(game, item));
     let under_way = game.ferry.berth.is_none();
+    if let Some(q) = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with)) {
+        let who = if q.met { q.name } else { "a neighbour" };
+        return format!("{} with {who}.", if p.seat > 0.5 { "Sat talking" } else { "Stopped to talk" });
+    }
     match p.doing {
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
         Doing::Indoors => "Indoors.".into(),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
         Doing::At(_) if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
-        Doing::At(act) => island::work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
+        Doing::At(act) => p.work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
         Doing::Fetching | Doing::Lifting(_) => p.after(&game.errands).map_or("Gone to fetch something.".to_string(), |item| format!("Gone to fetch {}.", thing(game, item))),
         Doing::Carrying => carried.map_or("Carrying something.".to_string(), |c| format!("Carrying {c}.")),
         Doing::Setting(_) => carried.map_or("Setting something down.".to_string(), |c| format!("Setting {c} down.")),
@@ -908,6 +918,17 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             }
         }
         Look::Leanto | Look::Shed => walls::card(game, k, card),
+        Look::Brazier => {
+            card.title = "The fire barrel".into();
+            card.kind = "Half an oil drum with holes punched in it, and benches with no backs".into();
+            let round: Vec<&str> = game.people.iter().filter(|p| at_fire(p, at)).map(|p| if p.met { p.name } else { "a neighbour" }).collect();
+            card.now.push(match round.as_slice() {
+                [] => "Cold. Nobody is round it.".into(),
+                [one] => format!("Lit. {} has it to themselves.", cap(one)),
+                all => format!("Lit, with {} people round it.", all.len()),
+            });
+            card.about.push("Whoever is out first in the evening lights it. A back on a bench is no use to anybody with a tail.".into());
+        }
         Look::JobBoard => {
             card.title = if east { "Ramsfold job board".into() } else { "Depot job board".into() };
             card.kind = "A card for every load that wants carrying".into();

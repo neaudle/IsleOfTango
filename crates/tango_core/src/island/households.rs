@@ -1,0 +1,186 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! The neighbours. Every file in `households/` is one house and whoever
+//! lives in it, and is found by the build; there is no list to add it to.
+//! `cargo run -p tango_core --example houses` prints the houses that stand
+//! empty and what is in each yard.
+//!
+//! A file's `household` gives its people through [`Home::person`]: a name
+//! nobody else has ever had, how they look, and a day made of [`Job`]s.
+//! Most jobs come from the house itself: [`Home::chore`] finds the washing
+//! line, woodpile or upturned boat that really stands in that yard and
+//! somewhere clear beside it to work from. The rest are places where people
+//! run into each other: the fire, a neighbour's step, the jetty.
+//!
+//! Give two people the same place at the same hour and they will talk
+//! without being told to (see `people::company`).
+
+use super::{EAST_SLIP, JETTY, JOB_BOARDS, LAMP_ROOMS, build, clear_of_things, on_slip};
+use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Plan, Resident, Spot, heading_to};
+use crate::world::{Look, Obstacle, World};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::f32::consts::FRAC_PI_2;
+
+macro_rules! households {
+    ($($name:ident $file:literal,)*) => {
+        $(
+            #[path = $file]
+            mod $name;
+        )*
+
+        /// Everybody with a house file, house by house.
+        pub(super) fn everybody(world: &World) -> Vec<Resident> {
+            let mut all = Vec::new();
+            // Bare ground, for trying a machine out on, has nobody on it.
+            if !world.obstacles.iter().any(|o| o.look == Look::House) {
+                return all;
+            }
+            $(all.extend($name::household(world));)*
+            all
+        }
+    };
+}
+
+include!(concat!(env!("OUT_DIR"), "/households.rs"));
+
+/// Somewhere to be, and what a neighbour would say they are doing there.
+type Job = (Spot, &'static str);
+
+/// A stretch of somebody's day: when it starts, how many island minutes
+/// they give each job in turn, and the jobs. No jobs means home.
+type Stretch = (f32, f32, Vec<Job>);
+
+fn hm(h: f32, m: f32) -> f32 {
+    h * 60.0 + m
+}
+
+/// Indoors from this time.
+fn indoors(at: f32) -> Stretch {
+    (at, 0.0, Vec::new())
+}
+
+struct Home<'a> {
+    world: &'a World,
+    house: Obstacle,
+    door: Vec2,
+}
+
+impl<'a> Home<'a> {
+    /// The house whose front step is nearest a spot.
+    fn at(world: &'a World, x: f32, z: f32) -> Home<'a> {
+        let step = |o: &Obstacle| o.centre.xz() + o.dir_to_world(Vec3::Z).xz() * (o.half.z + 0.9);
+        let near = Vec2::new(x, z);
+        let house = *world
+            .obstacles
+            .iter()
+            .filter(|o| o.look == Look::House)
+            .min_by(|a, b| step(a).distance(near).total_cmp(&step(b).distance(near)))
+            .expect("an island with a house on it");
+        Home { world, house, door: step(&house) }
+    }
+
+    /// Out in front, to one side of the door (-1 or 1), watching the street.
+    fn step(&self, side: f32, line: &'static str) -> Job {
+        let out = self.house.dir_to_world(Vec3::Z).xz();
+        let along = self.house.dir_to_world(Vec3::X).xz();
+        (Spot { at: self.door + along * side * 0.95 + out * 0.5, face: heading_to(out - along * side * 0.5), act: Act::Stand }, line)
+    }
+
+    /// Beside one of the things in this yard, facing it, if it has one.
+    fn chore(&self, look: Look) -> Option<Job> {
+        let (act, line) = match look {
+            Look::Line => (Act::Hang, "hanging the washing out"),
+            Look::DryRack => (Act::Hang, "turning the split fish on the rack"),
+            Look::Woodpile => (Act::Sort, "restacking the firewood"),
+            Look::Pots => (Act::Sort, "going over the crab pots"),
+            Look::Dinghy => (Act::Sand, "scraping down the dinghy"),
+            Look::Tank => (Act::Tinker, "seeing to the oil tank"),
+            Look::Barrel => (Act::Stand, "looking into the rain barrel"),
+            _ => return None,
+        };
+        let from = self.house.centre.xz();
+        let thing = self.world.obstacles.iter().filter(|o| o.look == look && o.centre.xz().distance(from) < 8.5).min_by(|a, b| a.centre.xz().distance(from).total_cmp(&b.centre.xz().distance(from)))?;
+        // Whichever side of it there is room to stand, the long sides first,
+        // and out in the open sooner than squeezed in against the house.
+        let mut sides = [(Vec3::X, thing.half.x), (Vec3::NEG_X, thing.half.x), (Vec3::Z, thing.half.z), (Vec3::NEG_Z, thing.half.z)];
+        sides.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let stood = |(way, half): (Vec3, f32), open: bool| {
+            let way = thing.dir_to_world(way).xz();
+            let at = thing.centre.xz() + way * (half + 0.55);
+            let dry = self.world.ground(at.x, at.y).water.is_none();
+            let room = clear_of_things(self.world, at, 0.42) && (!open || clear_of_things(self.world, at + way * 0.5, 0.85));
+            (dry && room).then_some((Spot { at, face: heading_to(-way), act }, line))
+        };
+        [true, false].into_iter().find_map(|open| sides.into_iter().find_map(|side| stood(side, open)))
+    }
+
+    /// Whichever of these there are, to go round in turn. A yard with none
+    /// of them still has a front step.
+    fn chores(&self, looks: &[Look]) -> Vec<Job> {
+        let mut all: Vec<Job> = looks.iter().filter_map(|&l| self.chore(l)).collect();
+        if all.is_empty() {
+            all.push(self.step(1.0, "taking the air on the step"));
+        }
+        all
+    }
+
+    fn person(&self, name: &'static str, role: &'static str, build: Build, day: Vec<Stretch>) -> Resident {
+        let lines = day.iter().flat_map(|(_, _, jobs)| jobs).map(|(spot, line)| (spot.at, *line)).collect();
+        let day = day
+            .into_iter()
+            .map(|(from, dwell, jobs)| {
+                let spots: Vec<Spot> = jobs.into_iter().map(|(spot, _)| spot).collect();
+                (from, if spots.is_empty() { Plan::Home } else { Plan::Round { spots, dwell } })
+            })
+            .collect();
+        let mut p = Resident::new(name, role, build, self.door, day);
+        p.lines = lines;
+        p.outings = if self.door.x > 4500.0 { &[LAMP_ROOMS, EAST_SLIP, "Ramsfold"] } else { &["Lantern Point", JETTY, "Mirror Tarn"] };
+        p
+    }
+}
+
+/// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
+/// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
+fn fire(world: &World, east: bool, place: usize) -> Job {
+    let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier && (o.centre.x > 4500.0) == east).copied();
+    // An island with nowhere to put one still has a board to stand at.
+    let Some(barrel) = barrel else { return board(east, place as f32 * 0.5 - 1.5) };
+    let near = super::HEARTH - PERCH;
+    let (local, act, line) = match place {
+        0 => (Vec2::new(-0.52, -near), Act::Sit, "sat by the fire"),
+        1 => (Vec2::new(0.52, -near), Act::Sit, "sat by the fire"),
+        2 => (Vec2::new(-near, 0.52), Act::Sit, "sat by the fire"),
+        3 => (Vec2::new(-near, -0.52), Act::Sit, "sat by the fire"),
+        4 => (Vec2::new(1.2, -0.05), Act::Warm, "warming their hands at the fire"),
+        5 => (Vec2::new(0.05, 1.25), Act::Warm, "warming their hands at the fire"),
+        _ => (Vec2::new(1.0, 1.0), Act::Warm, "warming their hands at the fire"),
+    };
+    let turn = |v: Vec2| barrel.dir_to_world(Vec3::new(v.x, 0.0, v.y)).xz();
+    // Square to the bench when sat on it, and to the fire otherwise.
+    let face = match place {
+        0 | 1 => turn(Vec2::Y),
+        2 | 3 => turn(Vec2::X),
+        _ => turn(-local),
+    };
+    (Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }, line)
+}
+
+/// In front of a settlement's job board, `side` metres along it.
+fn board(east: bool, side: f32) -> Job {
+    let at = JOB_BOARDS[east as usize];
+    let out = if east { super::FOLD_ALONG } else { (super::START - at).normalize() };
+    (Spot { at: at + out * 1.25 + Vec2::new(-out.y, out.x) * side, face: heading_to(-out), act: Act::Stand }, "reading the job board")
+}
+
+/// A spot along the jetty or its road, looking out over the bay.
+fn jetty(x: f32, z: f32) -> Spot {
+    Spot { at: Vec2::new(x, z), face: if z < 2500.0 { FRAC_PI_2 } else { -FRAC_PI_2 - 0.4 }, act: Act::Stand }
+}
+
+/// A figure in the crowd, and what makes the face theirs.
+fn face(iris: u32, marking: Marking, mark: u32, hair: Hair, rest: f32, wry: f32, fang: bool) -> Features {
+    Features { iris, marking, mark, hair, rest, wry, fang }
+}

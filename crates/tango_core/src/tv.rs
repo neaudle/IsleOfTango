@@ -122,7 +122,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                     // A real journey is named for where it ends.
                     Some(name) if p.at().distance(to) > 60.0 && place_near(&game.world, p.at()) != Some(name) => format!("walking to {name}"),
                     // A few steps between jobs is named for the next job.
-                    _ => island::work_line(i, act, to, false).map_or("walking over to the next job".into(), |next| format!("walking over: {next} next")),
+                    _ => p.work_line(i, act, to, false).map_or("walking over to the next job".into(), |next| format!("walking over: {next} next")),
                 },
                 None => "out walking".into(),
             };
@@ -130,7 +130,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.5, line)
         }
         Doing::At(act) => {
-            let line = island::work_line(i, act, p.at(), game.ferry.way > 0.0).unwrap_or(match act {
+            let line = p.work_line(i, act, p.at(), game.ferry.way > 0.0).unwrap_or(match act {
                 Act::Stand => "standing a while",
                 Act::Sort => "sorting things out",
                 Act::Sand => "rubbing down a hull",
@@ -139,11 +139,14 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Tinker => "mending something",
                 Act::Listen => "listening to it run",
                 Act::Mend => "nailing boards up",
+                Act::Sit => "having a sit down",
+                Act::Warm => "warming their hands",
+                Act::Hang => "pegging things out",
             });
             let line = crate::walls::line(game, i).unwrap_or(line.into());
             let pull = match act {
-                Act::Stand => 0.22,
-                Act::Sort | Act::Fish => 0.3,
+                Act::Stand | Act::Sit | Act::Warm => 0.22,
+                Act::Sort | Act::Fish | Act::Hang => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
                 Act::Mend => 0.7,
@@ -257,6 +260,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.9, "leading the rover somewhere".into())
         }
         Doing::Showing(_) => (0.86, "showing the rover something".into()),
+    };
+    // Company is better than either of them alone.
+    let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
+    let (pull, line, scene, with) = match friend {
+        Some(q) => (pull.max(0.68), format!("talking with {}", q.name), Scene::Pair, Some(q.pos + Vec3::Y * q.build.height * 0.62)),
+        None => (pull, line, scene, with),
     };
     // A wave is for somebody: keep them both in the picture.
     let (pull, line, scene, with) = if p.wave > 0.0 && scene == Scene::Still {
@@ -708,8 +717,9 @@ impl Director {
     /// starts, or when it has been with one quiet subject long enough.
     fn wander(&mut self, game: &Game, mine: &Story) {
         let since = |s: Subject| self.shown.iter().find(|(x, _)| *x == s).map_or(f32::MAX, |(_, t)| self.on_for - t);
-        // Somebody just seen can wait their turn.
-        let fresh = |s: &Story| s.pull - 0.3 * (-since(s.subject) / 90.0).exp();
+        // Somebody just seen can wait their turn, and between two as good as
+        // each other there is no call to cross the water for the further one.
+        let fresh = |s: &Story| s.pull - 0.3 * (-since(s.subject) / 90.0).exp() + if s.at.distance(mine.at) < 250.0 { 0.06 } else { 0.0 };
         let all = stories(game);
         let Some(best) = all.iter().filter(|s| s.subject != self.subject).max_by(|a, b| fresh(a).total_cmp(&fresh(b))) else {
             return;

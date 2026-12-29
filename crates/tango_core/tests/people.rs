@@ -342,12 +342,14 @@ fn a_hello_on_the_screen_is_waved_back_by_whoever_can_see_the_glass() {
     assert!(answers(&seen).is_empty(), "{seen:?}");
     game.face.turn(1);
     assert_eq!(game.face.sign, Sign::Hello);
+    // Whoever else is by may wave too.
+    let hers = |seen: &[Event]| answers(seen).into_iter().filter(|(who, _)| *who == tove).collect::<Vec<_>>();
     let seen = run(&mut game, Controls::default(), 1.5);
-    assert_eq!(answers(&seen), vec![(tove, people::Answer::Wave)]);
+    assert_eq!(hers(&seen), vec![(tove, people::Answer::Wave)]);
     assert!(game.people[tove].wave > 0.0 && matches!(game.people[tove].doing, Doing::Answering(_)));
     // One wave for one hello, and then she goes back to the hull.
     let seen = run(&mut game, Controls::default(), 12.0);
-    assert!(answers(&seen).is_empty(), "{seen:?}");
+    assert!(hers(&seen).is_empty(), "{seen:?}");
     assert_eq!(game.face.sign, Sign::Eyes, "the sign does not stay up for ever");
     assert!(matches!(game.people[tove].doing, Doing::At(_)), "{:?}", game.people[tove].doing);
     // With its back to her there is nothing for her to read.
@@ -355,7 +357,7 @@ fn a_hello_on_the_screen_is_waved_back_by_whoever_can_see_the_glass() {
     game.place_rover(behind, people::heading_to(Vec2::new(-4.0, 1.0)));
     game.face.set(Sign::Hello);
     let seen = run(&mut game, Controls::default(), 3.0);
-    assert!(answers(&seen).is_empty(), "{seen:?}");
+    assert!(hers(&seen).is_empty(), "{seen:?}");
 }
 
 #[test]
@@ -395,7 +397,7 @@ fn asking_whose_a_lost_thing_is_gets_a_pointed_arm_or_a_shrug() {
     let (mut game, maro) = face_up_to("Maro", Vec2::new(-3.0, -3.0), Some(ItemKind::Battery));
     game.face.set(Sign::Ask);
     let seen = run(&mut game, Controls::default(), 2.2);
-    assert_eq!(answers(&seen), vec![(maro, people::Answer::Point)]);
+    assert!(answers(&seen).contains(&(maro, people::Answer::Point)), "{seen:?}");
     let cradle = island::JETTY_CRADLE;
     assert!(game.people[maro].forward().xz().dot((cradle - game.people[maro].at()).normalize()) > 0.95);
 }

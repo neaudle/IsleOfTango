@@ -213,6 +213,12 @@ fn via(at: Vec2, to: Vec2) -> Vec2 {
 
 /// A way on foot from one spot to another that goes round the pen, not through its rails.
 pub fn round_pen(from: Vec2, to: Vec2) -> Vec<Vec2> {
+    // Most of the island is nowhere near it, and that far off its own
+    // measure of where things are is out by a step.
+    let clear = |p: Vec2| p.distance(from_local(Vec2::ZERO)) > from.distance(to) + 2.0 * PEN_HALF.length() + 4.0;
+    if clear(from) && clear(to) {
+        return vec![to];
+    }
     let mut out = Vec::new();
     let mut at = from;
     for _ in 0..6 {

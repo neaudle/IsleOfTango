@@ -44,6 +44,10 @@ const ANOTHER_TIME: f32 = 150.0;
 /// How long they stay and look once there, s.
 pub const LOOK: f32 = 30.0;
 
+/// Half the width of a way a rover can follow them along, m, with a little
+/// over for how it is driven.
+const ROVER_WIDE: f32 = 0.75;
+
 /// On their feet with a rover at their heels: they keep out of its way.
 pub(super) fn afoot(p: &Resident) -> bool {
     matches!(p.doing, Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_))
@@ -112,7 +116,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             p.doing = Doing::Inviting(t + dt);
             if t > INVITE {
                 p.point = None;
-                p.path = path(a.world, p.at(), sight.stand);
+                p.path = path(a.world, p.at(), sight.stand, ROVER_WIDE);
                 p.on_way = 0.0;
                 p.doing = Doing::Leading(0.0);
             }

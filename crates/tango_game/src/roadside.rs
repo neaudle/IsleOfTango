@@ -239,10 +239,16 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let wood = paint(materials, 0x8a7a62, 0.9);
             let seat = h.y - 0.05;
             part(commands, meshes, root, block(h.x * 2.0, 0.06, h.z * 2.0), wood.clone(), Transform::from_xyz(0.0, seat, 0.0));
-            part(commands, meshes, root, block(h.x * 2.0, 0.3, 0.05), wood.clone(), Transform::from_xyz(0.0, seat + 0.42, -h.z + 0.02).with_rotation(Quat::from_rotation_x(-0.15)));
+            // The ones round a fire have no back, for the sake of tails.
+            let backed = ob.tint == 0;
+            if backed {
+                part(commands, meshes, root, block(h.x * 2.0, 0.3, 0.05), wood.clone(), Transform::from_xyz(0.0, seat + 0.42, -h.z + 0.02).with_rotation(Quat::from_rotation_x(-0.15)));
+            }
             for sx in [-1.0, 1.0] {
                 part(commands, meshes, root, block(0.08, h.y * 2.0, h.z * 2.0), paint(materials, 0x5c5852, 0.95), Transform::from_xyz(sx * (h.x - 0.12), -0.03, 0.0));
-                part(commands, meshes, root, block(0.06, 0.5, 0.06), wood.clone(), Transform::from_xyz(sx * (h.x - 0.12), seat + 0.25, -h.z + 0.03));
+                if backed {
+                    part(commands, meshes, root, block(0.06, 0.5, 0.06), wood.clone(), Transform::from_xyz(sx * (h.x - 0.12), seat + 0.25, -h.z + 0.03));
+                }
             }
         }
         _ => return false,

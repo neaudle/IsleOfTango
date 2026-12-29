@@ -24,8 +24,11 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 pub mod balance;
+mod company;
+mod way;
 mod lead;
 mod young;
+pub use company::Talk;
 pub use lead::{LOOK, Sight};
 pub use young::{BLOCK, lens};
 
@@ -45,13 +48,24 @@ pub enum Act {
     Listen,
     /// Nailing boards over a hole in a wall.
     Mend,
+    /// Sat on a bench, whose seat is behind them.
+    Sit,
+    /// Hands out to a fire.
+    Warm,
+    /// Both arms up, pegging something out on a line or a rack.
+    Hang,
 }
+
+/// How high a bench's seat is off the ground, and how far in front of the
+/// middle of it somebody plants their feet to sit down, m.
+pub const SEAT: f32 = 0.58;
+pub const PERCH: f32 = 0.6;
 
 impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang => 0.0,
             Act::Sand | Act::Paint => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
@@ -310,6 +324,8 @@ pub const PUSH_RANGE: f32 = 30.0;
 /// for it, N. They could lift the machine; this is what moves it without
 /// throwing it.
 pub const PUSH: f32 = 170.0;
+/// How near a corner of their way they come before making for the next, m.
+const CORNER: f32 = 0.22;
 /// How far they will walk it before letting it go, m.
 const PUSH_FAR: f32 = 5.0;
 
@@ -434,6 +450,16 @@ pub struct Resident {
     pub body: Option<balance::Body>,
     /// What they go on with if they keep their feet.
     after: Option<Doing>,
+    /// Who they are having a word with, if anybody (see `company`).
+    pub talk: Option<Talk>,
+    /// Who they have lately spoken to, and when that wears off.
+    spoke: Vec<(usize, f64)>,
+    /// How far down onto a seat they are: 0 on their feet .. 1 sat.
+    pub seat: f32,
+    /// What a neighbour would say they are doing at each of their spots.
+    pub lines: Vec<(Vec2, &'static str)>,
+    /// Places they like to walk out to, favourite first.
+    pub outings: &'static [&'static str],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -575,6 +601,11 @@ impl Resident {
             lead: None,
             body: None,
             after: None,
+            talk: None,
+            spoke: Vec::new(),
+            seat: 0.0,
+            lines: Vec::new(),
+            outings: &[],
         }
     }
 
@@ -592,6 +623,13 @@ impl Resident {
 
     pub fn at(&self) -> Vec2 {
         self.pos.xz()
+    }
+
+    /// What a neighbour would say they are doing at `at`, if they are the
+    /// `me`th person on the island.
+    pub fn work_line(&self, me: usize, act: Act, at: Vec2, under_way: bool) -> Option<&'static str> {
+        let own = self.lines.iter().find(|(spot, _)| spot.distance(at) < 0.8).map(|(_, line)| *line);
+        own.or_else(|| crate::island::work_line(me, act, at, under_way))
     }
 
     /// The corners still ahead of them on the way they are walking.
@@ -797,13 +835,16 @@ impl Resident {
         // Slow for a sharp turn and for the last step.
         let want = self.pace() * (1.0 - 0.85 * (off.abs() / 1.1).min(1.0)) * (d / 0.6 + 0.2).min(1.0);
         self.speed += (want - self.speed).clamp(-5.0 * dt, 2.5 * self.hurry * dt);
-        self.shift(world, dir(self.heading) * self.speed * dt);
-        // Something solid is in the way: work round it, one side then the other.
+        let against = self.shift(world, dir(self.heading) * self.speed * dt);
+        // Something solid is in the way: work round it by the nearer end, and
+        // if that is no good by the other.
         let made = d - (to - self.at()).length();
         if off.abs() < 0.5 && made < 0.3 * self.speed * dt {
             self.stuck += dt;
             let side = if (self.stuck / 4.0) as u32 % 2 == 0 { 1.0 } else { -1.0 };
-            let across = Vec2::new(-gap.y, gap.x) / d * side;
+            let across = Vec2::new(-gap.y, gap.x) / d;
+            let nearer = against.map_or(1.0, |ob| if (self.at() - ob).dot(across) < 0.0 { -1.0 } else { 1.0 });
+            let across = across * side * nearer;
             self.shift(world, across * self.pace() * 0.8 * dt);
         } else {
             self.stuck = (self.stuck - dt).max(0.0);
@@ -811,9 +852,11 @@ impl Resident {
         false
     }
 
-    /// Move across the ground, kept out of walls.
-    fn shift(&mut self, world: &World, by: Vec2) {
+    /// Move across the ground, kept out of walls. The middle of whatever
+    /// they came up against, if they did.
+    fn shift(&mut self, world: &World, by: Vec2) -> Option<Vec2> {
         let mut at = self.at() + by;
+        let mut against = None;
         let margin = self.radius();
         for ob in world.obstacles_near(at.x, at.y) {
             if ob.centre.y + ob.half.y < self.pos.y + 0.2 {
@@ -827,9 +870,11 @@ impl Resident {
             let out = if room.x < room.y { Vec3::X * q.x.signum() * room.x } else { Vec3::Z * q.z.signum() * room.y };
             let out = ob.dir_to_world(out);
             at += Vec2::new(out.x, out.z);
+            against = Some(Vec2::new(ob.centre.x, ob.centre.z));
         }
         self.stride += (at - self.at()).length();
         self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
+        against
     }
 
     pub fn save(&self) -> PersonSave {
@@ -852,29 +897,19 @@ fn open(world: &World, from: Vec2, to: Vec2) -> bool {
     })
 }
 
-/// One turn that gets round whatever stands between two spots, close by
-/// one of them: the boat they are working on, a corner of the house.
-fn round(world: &World, from: Vec2, to: Vec2) -> Option<Vec2> {
-    let on = (to - from).normalize_or_zero();
-    let near = |end: Vec2, on: Vec2, far: f32| [0.5f32, -0.5, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0].map(|turn| end + Vec2::from_angle(turn).rotate(on) * far);
-    [4.0, 7.0, 11.0]
-        .into_iter()
-        .flat_map(|far| near(from, on, far).into_iter().chain(near(to, -on, far)))
-        .find(|&via| open(world, from, via) && open(world, via, to))
-}
-
 /// A way on foot from one spot to another: straight there if it is close,
 /// otherwise along the right-hand verge of the roads.
-fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
+fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2> {
     let mut out: Vec<Vec2> = Vec::new();
     let route = if from.distance(to) < 16.0 || world.roads.is_empty() { Vec::new() } else { world.route(from, to) };
     // Nobody goes down to the road and back to cross a field.
     let by_road: f32 = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
     let far_round = by_road > from.distance(to) * 1.2 + 5.0;
     let across = far_round && open(world, from, to);
-    if let Some(via) = (far_round && !across).then(|| round(world, from, to)).flatten() {
-        out.push(via);
-    } else if !across {
+    if let Some(corners) = (far_round && !across).then(|| way::round(world, from, to, girth)).flatten() {
+        return past_pen(from, corners);
+    }
+    if !across {
         let n = route.len().saturating_sub(1);
         for k in 0..n {
             let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
@@ -904,10 +939,24 @@ fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
         }
     }
     out.push(to);
-    // And round the sheep pen, never through its rails.
+    // Off the road and through a yard, there may be things in the way.
     let mut at = from;
     let mut clear = Vec::new();
     for p in out {
+        match (!way::clear(world, at, p, girth)).then(|| way::round(world, at, p, girth)).flatten() {
+            Some(corners) => clear.extend(corners),
+            None => clear.push(p),
+        }
+        at = p;
+    }
+    past_pen(from, clear)
+}
+
+/// The same way, but round the sheep pen and never through its rails.
+fn past_pen(from: Vec2, corners: Vec<Vec2>) -> Vec<Vec2> {
+    let mut at = from;
+    let mut clear = Vec::new();
+    for p in corners {
         clear.extend(crate::flock::round_pen(at, p));
         at = p;
     }
@@ -934,6 +983,8 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.job = None;
         p.body = None;
         p.after = None;
+        p.talk = None;
+        p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.point = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
     }
@@ -1108,6 +1159,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
+    company::step(people, a.world, a.clock, dt);
+    let faces: Vec<Vec3> = people.iter().map(company::face).collect();
     for (i, p) in people.iter_mut().enumerate() {
         let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
@@ -1171,6 +1224,10 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.turn(heading_to(spill.xz() - p.at()), dt * 1.2);
             }
         }
+        company::attend(p, &faces, (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15));
+        // On or off a bench: nobody drops onto one, or is off it at once.
+        let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
+        p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
         // A wave for a rover that comes by, once every few hours.
         if near < 8.5 && same_level && p.free() && a.clock - p.greeted > 3.0 * 3600.0 {
             p.greeted = a.clock;
@@ -1226,7 +1283,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 (Sign::Ask, None) if s.item.is_none() => {
                     // Offer a fresh lead first. If the driver already has
                     // the names, still give a bearing until they've been.
-                    let destination = crate::island::outings(i).iter()
+                    let destination = crate::island::outings(i).iter().chain(p.outings)
                         .filter_map(|name| a.world.place_named(name))
                         .filter(|&j| s.found[j].is_none())
                         .min_by_key(|&j| s.heard[j]);
@@ -1336,15 +1393,23 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     };
                     // Somebody whose place is on the ferry's deck walks straight to it:
                     // it moves under them, and there is no road to plan along out there.
-                    p.path = if p.station.is_some() { vec![to] } else { path(a.world, p.at(), to) };
+                    p.path = if p.station.is_some() { vec![to] } else { path(a.world, p.at(), to, p.radius()) };
                 }
                 if let Some(job) = in_reach(p, 14.0) {
                     p.job = Some(job);
                     p.doing = Doing::Fetching;
+                } else if p.seat > 0.1 || company::hold(p, &faces, dt) {
+                    // Getting up, or stopped for a word.
                 } else if let Some(&next) = p.path.first() {
                     let last = p.path.len() == 1;
-                    if p.walk(a.world, next, if last { 0.12 } else { 0.7 }, dt) || (!last && p.at().distance(next) < 0.7) {
+                    if p.walk(a.world, next, if last { 0.12 } else { CORNER }, dt) {
                         p.path.remove(0);
+                    }
+                    // Getting nowhere: think again from here, and round it.
+                    if p.stuck > 6.0 && p.station.is_none() {
+                        p.stuck = 0.0;
+                        let to = if let Target::Spot(s) = want { s.at } else { p.door };
+                        p.path = path(a.world, p.at(), to, p.radius());
                     }
                 } else {
                     p.speed = 0.0;
@@ -1376,6 +1441,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                             // Shoved or stepped off their spot: go back to it.
                             p.path = vec![s.at];
                             p.doing = Doing::Walking;
+                        } else if s.act != Act::Sit && company::hold(p, &faces, dt) {
+                            // Up from the work, and turned to them.
+                            crouch = 0.0;
                         } else if (coming || s.act == Act::Stand) && near < 8.0 && same_level {
                             // Nothing in their hands: turn and watch it go by.
                             p.turn(heading_to(to_rover), dt * 0.6);
@@ -1442,11 +1510,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     }
                 };
                 if p.path.last().is_none_or(|end| end.distance(stand) > 0.3) {
-                    p.path = path(a.world, p.at(), stand);
+                    p.path = path(a.world, p.at(), stand, p.radius());
                 }
                 let next = p.path[0];
                 let last = p.path.len() == 1;
-                if p.walk(a.world, next, if last { 0.12 } else { 0.7 }, dt) {
+                if p.walk(a.world, next, if last { 0.12 } else { CORNER }, dt) {
                     if !last {
                         p.path.remove(0);
                     } else if p.turn(heading_to(towards - p.at()), dt).abs() < 0.15 {
