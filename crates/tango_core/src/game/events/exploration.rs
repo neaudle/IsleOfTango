@@ -12,6 +12,8 @@ pub enum ExplorationEvent {
     Found(usize),
     /// The rover came up to a signpost that had something new on it.
     Signpost(usize),
+    /// It stood by while somebody talked about a place that was news to it: who, where.
+    Overheard(usize, usize),
 }
 
 impl ExplorationEvent {
@@ -19,7 +21,7 @@ impl ExplorationEvent {
         let here = game.rover.pos.xz();
         Some(match self {
             Self::Found(place) => (Deed::Found(place), here),
-            Self::Signpost(_) => return None,
+            Self::Signpost(_) | Self::Overheard(..) => return None,
         })
     }
 }

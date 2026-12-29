@@ -14,6 +14,8 @@ pub mod flock;
 pub mod game;
 pub mod gesture;
 pub mod glass;
+pub mod gossip;
+pub mod icon;
 pub mod inspect;
 pub mod island;
 pub mod kit;

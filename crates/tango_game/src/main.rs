@@ -21,6 +21,7 @@ mod chase;
 mod help;
 mod mount;
 mod notices;
+mod pictures;
 mod rest;
 mod roadside;
 mod storage;

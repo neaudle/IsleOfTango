@@ -538,7 +538,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf, -0.2, 0.2);
             grip = Grip::new(Vec3::NEG_Z, 0.0);
             shoulder + Vec3::new(sf * 0.13 * h, (0.27 + 0.04 * (t * 15.0 + sf * 1.3).sin()) * h, -0.03 * h)
-        } else if let (Some(at), true) = (p.point, pointing > 0.0 && s > 0) {
+        } else if let (Some(at), true) = (p.pointing_at(), pointing > 0.0 && s > 0) {
             // The whole arm out straight at it, a little above level so it reads from behind.
             let to = local(at) - shoulder;
             let level = Vec3::new(to.x, (to.y / to.xz().length().max(1.0)).clamp(-0.3, 0.5) * to.xz().length() + 0.08 * to.xz().length(), to.z).normalize_or(Vec3::NEG_Z);

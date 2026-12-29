@@ -16,23 +16,11 @@ use crate::game::events::RunsEvent::{Covered, Supplied};
 use crate::game::{DAY, Event, Game};
 use crate::inspect::{cap, whereabouts, who};
 use crate::island;
+pub use crate::icon::Icon;
 use crate::people::{Chore, Put, Stage};
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
-
-/// What is painted on a card.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Icon {
-    Jetty,
-    Depot,
-    Mast,
-    Sheep,
-    Fish,
-    Flame,
-    Grain,
-    Wool,
-}
 
 /// Where a thing is set down, and where somebody stands to do it.
 #[derive(Clone, Copy, Debug)]

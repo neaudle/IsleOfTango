@@ -186,7 +186,7 @@ impl Game {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
         let over = self.over > 1.0;
         if over && !self.was_over {
-            self.ledger.write(self.clock, self.rover.pos.xz(), Deed::Tipped);
+            self.write_down(self.rover.pos.xz(), Deed::Tipped);
         }
         self.was_over = over;
     }

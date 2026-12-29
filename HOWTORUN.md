@@ -480,11 +480,21 @@ to see to. The boarded-up ones stay empty. Some streets keep their own company
 of an evening, and the children of the east street go about in a gang: park
 near them and all three get down in front of the lens, until it moves. They know each other. Two who pass on the road nod or stop for a
 word; two with work side by side talk over it, take turns, nod along and
-sometimes laugh. Each settlement has a fire barrel with two benches, by the
+sometimes laugh. Somebody on their way somewhere stops once and only nods to
+the next. Each settlement has a fire barrel with two benches, by the
 depot yard and by the shed at Ramsfold: a few people eat there at midday, and
 between about six and nine in the evening it is where everybody is. Look at
 somebody for a moment and the screen says who they are talking with. A rover
 that stops by gets a glance and a wave, and the talk goes on.
+
+What they talk about is real, and a card over whoever is speaking shows it in
+pictures: something one of them saw, somewhere worth going, a load that is
+waiting, a thing somebody still needs, the weather. Stop within eight metres and
+the nearest conversation has words as well. News starts with whoever was there
+to see it and gets about by being told, so tip over at the fire and it may be
+known across the settlement by evening; after two and a half days it is
+forgotten. A place you hear named goes on the map in pencil, as if a signpost
+had pointed to it.
 
 Spin the wheels on the spot for a few seconds within thirty metres of
 somebody (mud, sand, snow or a bank too steep to grip, not a wall, a ewe or
@@ -974,7 +984,9 @@ somebody (`watch rover` looks back at the rover's nose). `charge NAME KMH [DEGRE
 the rover 1.3 m from somebody and already going that fast at their shins, from that many degrees
 round from in front of them; `watch NAME` afterwards shows them getting up. The report's `face`
 says what the screen shows, and each islander's entry says whether they are
-waving, nodding, shrugging or pointing. For Auklet: `auklet` sets the rover down
+waving, nodding, shrugging or pointing, and what they are saying (`says`).
+`listen` parks beside the nearest two people talking, `listen NAME` beside
+that person. For Auklet: `auklet` sets the rover down
 beside it, `auklet ahead N` in its way and facing it, `auklet behind N` on
 its tail, `auklet tip` rolls it over, `auklet relay [METRES]` puts it that
 far short of the mast with its load, and `watch auklet` and `drive auklet`
@@ -1032,7 +1044,7 @@ open, boarded or mended, and whether the keeper is sore at the rover.
 
 ## What is not here yet
 
-Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen,
+Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen (you can listen, not join in),
 looking back at something Cinema Tango missed (it is live only),
 a gate on the Ramsfold pen, anybody but the rover and the skipper taking
 the ferry, and houses that break (only lean-tos and sheds do, and a hole is

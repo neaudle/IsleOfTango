@@ -461,6 +461,8 @@ pub struct Resident {
     pub talk: Option<Talk>,
     /// Who they have lately spoken to, and when that wears off.
     spoke: Vec<(usize, f64)>,
+    /// Somebody has already held them up on their way: until then a nod will do.
+    held_up: f64,
     /// How far down onto a seat they are: 0 on their feet .. 1 sat.
     pub seat: f32,
     /// What a neighbour would say they are doing at each of their spots.
@@ -614,6 +616,7 @@ impl Resident {
             after: None,
             talk: None,
             spoke: Vec::new(),
+            held_up: 0.0,
             seat: 0.0,
             lines: Vec::new(),
             outings: &[],
@@ -777,11 +780,26 @@ impl Resident {
 
     /// How far the pointing arm is up while they answer, 0 to 1.
     pub fn arm_out(&self) -> f32 {
-        let since = lead::pointing(self.doing).or(if let Doing::Answering(t) = self.doing { Some(t) } else { None });
-        match (since, self.point) {
+        let answering = if let Doing::Answering(t) = self.doing { Some(t) } else { None };
+        let telling = self.talk.filter(|t| t.speaking() && t.look.is_some()).map(|t| t.into_turn());
+        let since = lead::pointing(self.doing).or(answering).or(telling);
+        match (since, self.pointing_at()) {
             (Some(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
             _ => 0.0,
         }
+    }
+
+    /// What their arm would go out to, answering a question or telling somebody something.
+    pub fn pointing_at(&self) -> Option<Vec3> {
+        match self.talk {
+            Some(talk) if talk.speaking() && talk.look.is_some() => talk.look,
+            _ => self.point,
+        }
+    }
+
+    /// Where their eyes are, near enough.
+    pub fn face_at(&self) -> Vec3 {
+        company::face(self)
     }
 
     /// Where a thing rides when they carry it: in both hands, at the chest.

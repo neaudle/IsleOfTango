@@ -4,7 +4,7 @@
 
 use super::{Event, Game};
 use crate::ledger::{Deed, Whereabouts};
-use glam::Vec3Swizzles;
+use glam::{Vec2, Vec3Swizzles};
 
 impl Game {
     /// A player action between simulation steps has its own history.
@@ -14,13 +14,19 @@ impl Game {
         self.note_since(start);
     }
 
+    /// Into the ledger, and into the heads of whoever was there to see it.
+    pub(crate) fn write_down(&mut self, at: Vec2, deed: Deed) {
+        self.ledger.write(self.clock, at, deed);
+        self.witness(at, deed);
+    }
+
     /// Only use a cursor within one action or step. The display can drain
     /// notifications between any two calls, even without advancing time.
     pub(super) fn note_since(&mut self, start: usize) {
         for i in start..self.events.len() {
             let entry = self.events[i].history(self);
             if let Some((deed, at)) = entry {
-                self.ledger.write(self.clock, at, deed);
+                self.write_down(at, deed);
             }
         }
     }
@@ -67,7 +73,8 @@ impl Game {
                 _ => None,
             };
             if let Some(deed) = deed {
-                self.ledger.write(self.clock, self.items[i].pos.xz(), deed);
+                let at = self.items[i].pos.xz();
+                self.write_down(at, deed);
             }
         }
     }

@@ -263,8 +263,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     };
     // Company is better than either of them alone.
     let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
+    // Better still when one of them has a story to tell.
+    let story = matches!(p.talk.and_then(|t| t.topic()), Some(crate::gossip::Topic::News(_)));
     let (pull, line, scene, with) = match friend {
-        Some(q) => (pull.max(0.68), format!("talking with {}", q.name), Scene::Pair, Some(q.pos + Vec3::Y * q.build.height * 0.62)),
+        Some(q) => (pull.max(if story { 0.8 } else { 0.68 }),format!("talking with {}", q.name), Scene::Pair, Some(q.pos + Vec3::Y * q.build.height * 0.62)),
         None => (pull, line, scene, with),
     };
     // A wave is for somebody: keep them both in the picture.

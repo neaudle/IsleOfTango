@@ -21,6 +21,7 @@ mod map;
 mod menu;
 mod pointer;
 mod rail;
+mod speech;
 mod switches;
 mod tape;
 mod traction;
@@ -153,6 +154,12 @@ fn draw(
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover, &play.pad);
+    }
+    if play.panel == Panel::None && play.bench.is_none() {
+        let (camera, pose) = *cam;
+        let scale = camera.logical_viewport_size().map_or(1.0, |v| ctx.content_rect().width() / v.x);
+        let look = |at: Vec3| camera.world_to_viewport(pose, at).ok().map(|p| Pos2::new(p.x, p.y) * scale);
+        speech::speech(ctx, &play, pose.translation(), look, *pose.up());
     }
     let cinema = play.cam == crate::CamMode::Cinema && play.shot.is_none();
     if cinema {

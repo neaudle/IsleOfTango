@@ -177,12 +177,14 @@ fn people(play: &Play) -> Value {
     play.game
         .people
         .iter()
-        .map(|p| {
+        .enumerate()
+        .map(|(i, p)| {
             json!({
+                "says": play.game.words(i),
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
                 "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
                 "sheltering": p.sheltering,
-                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.point.map(|at| [at.x, at.z]),
+                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.pointing_at().map(|at| [at.x, at.z]),
             })
         })
         .collect()

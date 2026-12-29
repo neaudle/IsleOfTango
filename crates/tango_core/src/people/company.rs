@@ -7,16 +7,22 @@
 //! fall into conversation, leave off and start again. It happens wherever
 //! they happen to meet, and it is only ever a layer over what they were
 //! doing: anything that wants them, a parcel, a shower, a rover on its
-//! side, ends it.
+//! side, ends it. What they find to talk about is in `gossip`.
 
 use super::*;
+use crate::gossip::Topic;
 
 /// How near two people pass before either says anything, m.
 const HAIL: f32 = 2.5;
 /// How near two who are staying put have to be to talk, m.
 const EARSHOT: f32 = 3.1;
 /// One of them has the floor for about this long, s.
-const TURN: f32 = 2.7;
+pub(crate) const TURN: f32 = 3.2;
+/// A subject is good for this many turns: said, answered, gone into, let go.
+pub(crate) const BEATS: u32 = 4;
+/// Stopped for a word on the way somewhere, nobody stops for another for
+/// this long, island seconds.
+const ONCE: f64 = 3600.0;
 /// Nobody gets nearer than this to somebody they are walking past, m,
 /// for people of ordinary build.
 const ELBOWS: f32 = 0.62;
@@ -30,15 +36,60 @@ pub struct Talk {
     lasts: f32,
     /// A nod on the way by. Nobody breaks step for it.
     pub passing: bool,
-    /// Which of the two opens, and who gets the joke.
+    /// Which of the two opens.
     first: bool,
-    funny: bool,
+    /// It ends in both of them laughing.
+    pub(crate) funny: bool,
+    /// What it is about, and which stretch of the talk that was for.
+    pub(crate) topic: Option<(u32, Topic)>,
+    /// Something they have both turned to look at. The one speaking points.
+    pub(crate) look: Option<Vec3>,
+    /// The stretch of it that put somewhere new on the rover's map.
+    pub(crate) noted: Option<u32>,
 }
 
 impl Talk {
+    fn turn(&self) -> u32 {
+        (self.t / TURN) as u32
+    }
+
+    /// How many subjects in they are.
+    pub(crate) fn round(&self) -> u32 {
+        self.turn() / BEATS
+    }
+
+    /// Where they have got to with this one.
+    pub fn beat(&self) -> u32 {
+        self.turn() % BEATS
+    }
+
+    /// Seconds since whoever has the floor took it.
+    pub fn into_turn(&self) -> f32 {
+        self.t % TURN
+    }
+
+    /// Whether there is time to say something and have it answered.
+    pub(crate) fn room(&self) -> bool {
+        !self.passing && self.lasts - (self.round() * BEATS) as f32 * TURN > 2.0 * TURN
+    }
+
+    pub fn topic(&self) -> Option<Topic> {
+        self.topic.filter(|(round, _)| *round == self.round()).map(|(_, topic)| topic)
+    }
+
+    /// Whether the rover has just learned of somewhere from this.
+    pub fn noted(&self) -> bool {
+        self.noted == Some(self.round())
+    }
+
+    /// Whether this one brought up the subject. They take it in turns.
+    pub fn opened(&self) -> bool {
+        self.round().is_multiple_of(2) == self.first
+    }
+
     /// Whether this one has the floor just now.
     pub fn speaking(&self) -> bool {
-        !self.passing && !self.laughing() && ((self.t / TURN) as u32).is_multiple_of(2) == self.first
+        !self.passing && !self.laughing() && self.beat().is_multiple_of(2) == self.opened()
     }
 
     /// The end of a good one: both of them, at the same moment.
@@ -48,7 +99,7 @@ impl Talk {
 
     /// Time for a look at whatever is going on nearby.
     fn idle(&self) -> bool {
-        !self.speaking() && (self.t / TURN) as u32 % 4 == 3
+        !self.speaking() && self.beat() == BEATS - 1
     }
 }
 
@@ -170,17 +221,27 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
                 continue;
             }
             // Company at a bench comes round to talking again before long.
-            // On the road, about half the time a nod will do.
-            let passing = !settled && chance(i, k, clock, 1) < 0.45;
+            // On the road, about half the time a nod will do, and always
+            // for somebody who has stopped for one neighbour already.
+            let hurried = [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
+            let passing = !settled && (hurried || chance(i, k, clock, 1) < 0.45);
             let long = chance(i, k, clock, 2);
-            let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 9.0 + 9.0 * long };
+            // On the way somewhere there is time for one subject and no more.
+            let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 13.2 + 1.2 * long };
             let quiet = if settled { 600.0 + 900.0 * long as f64 } else { 5400.0 };
-            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6 };
+            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6, topic: None, look: None, noted: None };
             let until = clock + lasts as f64 * crate::game::TIME_RATE + quiet;
             people[i].spoke.retain(|&(w, t)| w != k && t > clock);
             people[i].spoke.push((k, until));
             people[i].talk = Some(talk);
             people[k].talk = Some(Talk { with: i, first: !talk.first, ..talk });
+            if !passing {
+                for who in [i, k] {
+                    if !staying(&people[who]) {
+                        people[who].held_up = clock + lasts as f64 * crate::game::TIME_RATE + ONCE;
+                    }
+                }
+            }
             if passing {
                 people[i].nod = 1.4;
                 people[k].nod = 1.4;
@@ -197,6 +258,7 @@ pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>)
         return;
     }
     p.gaze = match rover {
+        _ if talk.look.is_some() => talk.look,
         Some(at) if talk.idle() => Some(at),
         _ => other,
     };
@@ -204,7 +266,10 @@ pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>)
 
 /// Stopped for a word: come to a stand and turn to them.
 pub(super) fn hold(p: &mut Resident, other: Option<Vec3>, dt: f32) -> bool {
-    let Some(at) = p.talk.filter(|t| !t.passing).and(other) else {
+    let Some(talk) = p.talk.filter(|t| !t.passing) else {
+        return false;
+    };
+    let Some(at) = talk.look.filter(|_| talk.speaking()).or(other) else {
         return false;
     };
     p.speed = (p.speed - 5.0 * dt).max(0.0);

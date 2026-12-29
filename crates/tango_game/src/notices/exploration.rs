@@ -11,6 +11,8 @@ pub(super) fn announce(play: &mut Play, event: ExplorationEvent) {
             let name = play.game.world.places[i].name;
             play.say(format!("LOGGED  \u{00b7}  {name}"));
         }
+        // The card over their heads says so (`hud/speech.rs`).
+        ExplorationEvent::Overheard(..) => {}
         ExplorationEvent::Signpost(i) => {
             let world = play.game.world.clone();
             let boards: Vec<&str> = world.signs[i].fingers.iter().map(|f| world.places[f.place].name).collect();

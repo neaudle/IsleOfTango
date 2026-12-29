@@ -352,7 +352,8 @@ fn doing(game: &Game, i: usize) -> String {
     let under_way = game.ferry.berth.is_none();
     if let Some(q) = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with)) {
         let who = if q.met { q.name } else { "a neighbour" };
-        return format!("{} with {who}.", if p.seat > 0.5 { "Sat talking" } else { "Stopped to talk" });
+        let says = game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}"));
+        return format!("{} with {who}.{says}", if p.seat > 0.5 { "Sat talking" } else { "Stopped to talk" });
     }
     match p.doing {
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),

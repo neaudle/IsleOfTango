@@ -424,6 +424,7 @@ impl Game {
         self.clock += STEP as f64 * TIME_RATE;
         self.track_tip();
         self.step_community(minute);
+        self.step_gossip();
         self.step_skiff();
         self.step_otters();
         self.leave_tracks();

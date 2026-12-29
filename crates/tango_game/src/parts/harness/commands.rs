@@ -21,6 +21,7 @@ mod panels;
 mod places;
 mod runs;
 mod sights;
+mod talk;
 mod tow;
 mod view;
 mod walls;
@@ -49,6 +50,7 @@ const HANDLERS: &[Handler] = &[
     panels::command,
     runs::command,
     sights::command,
+    talk::command,
     tow::command,
     view::command,
     walls::command,
