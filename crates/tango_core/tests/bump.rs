@@ -122,3 +122,35 @@ fn loose_things_go_the_way_they_are_hit() {
         }
     }
 }
+
+#[test]
+fn a_can_pinned_against_a_wall_stops_the_bumper() {
+    let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
+    wall.centre.z -= 0.45;
+    for speed in [3.0, 6.0] {
+        let r = run(Some(wall.clone()), Some((ItemKind::FuelCan, 0.0, 0.0)), speed);
+        // Wall at 1.85 m, can 21 cm deep, bumper 32 cm ahead of centre.
+        assert!((1.28..1.39).contains(&r.made), "the bumper should stop against the can: {r:?}");
+        assert!(r.item_rose < 0.07 && r.back < speed * 0.25, "a pinned can should settle: {r:?}");
+    }
+}
+
+#[test]
+fn back_away_from_a_pinned_load() {
+    let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
+    let mut wall = slab(0.55, Vec2::new(1.5, 0.2), 0.0).unwrap();
+    wall.centre.z -= 0.45;
+    world.add_obstacle(wall);
+    let mut game = Game::in_world(Arc::new(world), START, 0.0);
+    game.items = vec![Item::on_ground(ItemKind::Battery, &game.world, START.x, START.y - AHEAD, 0.0)];
+    let mut drive = |throttle, frames| {
+        for _ in 0..frames {
+            game.tick(&Controls { throttle, ..Default::default() }, 1.0 / 60.0);
+        }
+        (START.y - game.rover.pos.z, START.y - game.items[0].pos.z)
+    };
+    let (stopped, load) = drive(0.4, 240);
+    assert!((1.22..1.32).contains(&stopped) && (1.68..1.75).contains(&load), "{stopped} {load}");
+    let (away, left) = drive(-0.5, 90);
+    assert!(away < stopped - 0.5 && (left - load).abs() < 0.05, "{away} {left}");
+}

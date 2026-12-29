@@ -481,10 +481,45 @@ fn runner(anchor: &mut Vec3, v: Vec3, n: Vec3, side: Vec3, heel: bool, kt: f32, 
     drag + bite
 }
 
+/// A box squeezed between bumper and wall can transmit much more force
+/// than it takes to accelerate the box alone. Resolve that extra reaction
+/// once per rover at the centre of pressure, through to the fixed wall.
+#[derive(Default)]
+struct Bearing {
+    load: Vec3,
+    moment: Vec3,
+    weight: f32,
+}
+
+impl Bearing {
+    fn record(&mut self, offset: Vec3, normal: Vec3, pressure: f32) {
+        self.load += normal * pressure;
+        self.moment += offset * pressure;
+        self.weight += pressure;
+    }
+
+    fn brace(&self, rover: &mut Rover, centre: Vec3, wall: Vec3, dt: f32) {
+        if self.weight <= 0.0 { return; }
+        let Some(n) = wall.try_normalize() else { return };
+        let opposed = self.load.dot(n);
+        if opposed <= self.weight * 0.8 { return; }
+        let p = centre + self.moment / self.weight;
+        let closing = -rover.point_vel(p).dot(n);
+        if closing <= 0.0 { return; }
+        let arm = (p - rover.centre_of_mass()).cross(n);
+        let inverse_mass = rover.spec.mass.recip() + arm.dot(rover.turned_by(arm));
+        let needed = closing / dt;
+        // Count forces already applied, including any other pinned boxes.
+        let torque = rover.twist - (rover.centre_of_mass() - rover.pos).cross(rover.push);
+        let slowing = rover.push.dot(n) / rover.spec.mass + arm.dot(rover.turned_by(torque));
+        rover.shove(p, n * ((needed - slowing).max(0.0) / inverse_mass));
+    }
+}
+
 /// Work out every force between the loose things, the ground, what stands
 /// on it and every rover. Forces on a rover are handed to that rover.
 pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: f32) {
-    let bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.body_half.length() + 0.35)).collect();
+    let mut bodies: Vec<_> = rovers.iter().map(|r| (rover_solids(r), rover_points(r), r.spec.body_half.length() + 0.35, Bearing::default())).collect();
     for i in 0..items.len() {
         if items[i].carried {
             continue;
@@ -496,6 +531,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         if items[i].asleep {
             continue;
         }
+        for body in &mut bodies { body.3 = Bearing::default(); }
+        let mut wall = Vec3::ZERO;
         let it = items[i].clone();
         let (k, c) = (it.mass * 2000.0, it.mass * 34.0);
         let cap = it.mass * GRAVITY * 20.0;
@@ -535,14 +572,20 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             }
             // Houses, posts and crates.
             for ob in world.obstacles_near(p.x, p.z) {
-                let solid = Solid { centre: ob.centre, rot: Quat::from_rotation_y(ob.yaw), half: ob.half, rail: None };
-                if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
-                    add(press(k * 2.0, c * 1.4, 0.5, depth, n, v, cap, None));
+                let (gap, n) = crate::touch::outside(ob, p);
+                if gap < 0.0 {
+                    // A whole face can rub against the wall under pressure.
+                    // Limit damping so small slips don't reverse violently.
+                    let vn = v.dot(n);
+                    let load = (-gap * k * 2.0 - c * 1.4 * vn).clamp(0.0, cap);
+                    let slip = v - n * vn;
+                    wall += n * load;
+                    add(n * load - slip * (0.5 * load / slip.length().max(0.08)).min(c));
                 }
             }
             // A rover: its lid, its sides, the rails of its rack.
-            for (rover, (solids, _, reach)) in rovers.iter_mut().zip(&bodies) {
-                if !(it.pos.distance(rover.pos) < reach + it.half.length()) {
+            for (rover, (solids, _, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
+                if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
                     continue;
                 }
                 for (part, solid) in solids.iter().enumerate() {
@@ -554,6 +597,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                         gripped |= hold.is_some();
                         let f = press(k * 2.0, c, grip, depth, n, rel, cap, hold);
                         add(f);
+                        bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
                     }
                 }
@@ -563,8 +607,8 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             }
         }
         // A rover's corners and wheels against this thing.
-        for (rover, (solids, points, reach)) in rovers.iter_mut().zip(&bodies) {
-            if !(it.pos.distance(rover.pos) < reach + it.half.length()) {
+        for (rover, (solids, points, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
+            if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
                 continue;
             }
             // Both ends of a long load can overhang the body. Support the
@@ -575,6 +619,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     if let Some((n, depth)) = solids[0].hit(p, 0.0, it.pos) {
                         let rel = it.point_vel(p) - rover.point_vel(p);
                         let f = press(k * 2.0, c, 0.6, depth, n, rel, cap, None);
+                        bearing.record(p - it.pos, -n, f.dot(n));
                         rover.shove(p, -f);
                         force += f;
                         torque += (p - it.pos).cross(f);
@@ -589,11 +634,13 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
                     let f = press(k * 2.0 * give, c * give, 0.5, depth, n, rel, cap, None);
+                    bearing.record(p - it.pos, n, f.dot(n));
                     rover.shove(p, f);
                     force -= f;
                     torque -= (p - it.pos).cross(f);
                 }
             }
+            bearing.brace(rover, it.pos, wall, dt);
         }
         let item = &mut items[i];
         item.stick = stick;
