@@ -28,7 +28,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup)
         .add_systems(Update, (works, engine, float_skiff).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
-        .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
+        .add_systems(Update, (light.after(crate::sky::sync), crate::village::charger::signals).in_set(Stage::Surroundings));
 }
 
 fn setup(
@@ -287,22 +287,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, wheel, Mesh::from(Cylinder::new(0.05, 0.07)), green, Transform::IDENTITY);
         }
         Look::House | Look::Porch | Look::Shed | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::Woodpile | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
-        Look::Charger | Look::JettyCharger => {
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd9a520, 0.5), Transform::IDENTITY);
-            let lamp = materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.6, 3.2, 0.5), ..default() });
-            let cap = commands.spawn((
-                Mesh3d(meshes.add(block(0.39, 0.15, 0.39))),
-                MeshMaterial3d(lamp),
-                Transform::from_xyz(0.0, h.y + 0.075, 0.0),
-                ChildOf(root),
-            )).id();
-            if ob.look == Look::JettyCharger {
-                commands.entity(cap).insert(JettyLamp);
-            }
-            for y in [0.16, 0.31] {
-                part(commands, meshes, root, block(0.45, 0.065, 0.45), paint(materials, 0x322e29, 0.75), Transform::from_xyz(0.0, y, 0.0));
-            }
-        }
+        Look::Charger | Look::JettyCharger => {} // village::charger
         Look::Crate => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, [0x8a6a45, 0x2f6f73, 0x9c8f7a][tint % 3], 0.85), Transform::IDENTITY);
         }
@@ -439,28 +424,6 @@ pub fn fog() -> DistanceFog {
         directional_light_color: Color::srgba(1.0, 0.95, 0.85, 0.35),
         directional_light_exponent: 18.0,
         falloff: FogFalloff::from_visibility_colors(9000.0, Color::srgb(0.35, 0.5, 0.66), Color::srgb(0.8, 0.84, 0.9)),
-    }
-}
-
-#[derive(Component)]
-pub struct JettyLamp;
-
-pub fn jetty_power(
-    play: Res<crate::Play>,
-    lamps: Query<&MeshMaterial3d<StandardMaterial>, With<JettyLamp>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<Option<bool>>,
-) {
-    let on = play.game.jetty_powered();
-    if *last == Some(on) {
-        return;
-    }
-    for handle in &lamps {
-        if let Some(lamp) = materials.get_mut(&handle.0) {
-            lamp.base_color = srgb(if on { 0xc8ff5a } else { 0x442820 });
-            lamp.emissive = if on { LinearRgba::rgb(1.6, 3.2, 0.5) } else { LinearRgba::BLACK };
-            *last = Some(on);
-        }
     }
 }
 

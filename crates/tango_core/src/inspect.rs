@@ -1052,15 +1052,14 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Charger => {
             card.title = "Charging post".into();
             card.kind = "Mains, from the settlement's own supply".into();
-            let here = game.rover.pos.xz().distance(at) < 9.0;
-            card.now.push(if game.charging && here { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
+            card.now.push(if game.charging_from(at) { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
             card.about.push("A roll of spanners hangs on the post. Parked beside it, take them down to change the rover's setup: ride height, springs, wheelbase, gearing.".into());
         }
         Look::JettyCharger => {
             card.title = "Saltgrass Jetty charger".into();
             card.kind = "A yellow post with a battery cradle beside it".into();
             if game.jetty_powered() {
-                card.now.push(if game.charging && game.rover.pos.xz().distance(at) < 12.0 { "Live, and charging you now.".into() } else { "Live: its battery is in the cradle.".into() });
+                card.now.push(if game.charging_from(at) { "Live, and charging you now.".into() } else { "Live: its battery is in the cradle.".into() });
             } else {
                 card.now.push("Dark. There is no battery in its cradle.".into());
                 if let Some(b) = game.item_of(ItemKind::Battery) {

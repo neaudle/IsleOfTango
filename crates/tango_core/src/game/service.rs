@@ -19,6 +19,12 @@ impl Game {
         !self.rover.tipped() && self.parked_at_charger()
     }
 
+    /// Identify the local beacon even when charging inside the workshop.
+    /// This only associates a signal with the yard, never grants power.
+    pub fn charging_from(&self, post: Vec2) -> bool {
+        self.charging && post.distance(self.rover.pos.xz()) < 35.0
+    }
+
     fn parked_at_charger(&self) -> bool {
         let here = self.rover.pos.xz();
         // A hall has a lead and the spanners wherever in it you stop.

@@ -8,6 +8,7 @@
 //! list, so each is as solid to the rover as it looks. A window is lit
 //! only when whoever lives behind it is indoors and still up.
 
+pub(crate) mod charger;
 mod hall;
 mod houses;
 pub(crate) mod shape;
@@ -130,6 +131,10 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     let mut bag = Bag::default();
     let v = Vec3::new;
     match ob.look {
+        Look::Charger | Look::JettyCharger => {
+            charger::build(commands, meshes, materials, kit, root, ob);
+            return true;
+        }
         Look::House => {
             houses::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, people, root, ob);
             return true;

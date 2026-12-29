@@ -231,4 +231,14 @@ fn the_hut_yard_is_level_and_its_post_charges() {
     let before = game.rover.battery_wh;
     run(&mut game, IDLE, 4.0);
     assert!(game.rover.battery_wh > before);
+
+    // Park on the side of the cabinet facing away from the yard.
+    let post = world.obstacles.iter().find(|o| o.look == Look::Charger && o.centre.xz().distance(place.pos) < 15.0).unwrap().centre.xz();
+    let outside = post + (post - place.pos).normalize();
+    game.place_rover(outside, heading_to(post - outside));
+    let before = game.rover.battery_wh;
+    run(&mut game, IDLE, 2.0);
+    assert!(game.charging_from(post));
+    assert!(!game.charging_from(island::JETTY_CRADLE));
+    assert!(game.rover.battery_wh > before);
 }
