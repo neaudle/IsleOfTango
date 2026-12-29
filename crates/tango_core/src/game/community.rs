@@ -4,7 +4,7 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Peered, Righted, Showed};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Floored, Gifted, Handed, Met, Peered, Righted, Showed};
 use crate::game::events::OttersEvent::Came;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
@@ -159,7 +159,7 @@ impl Game {
                         bot.glad = 2.5;
                     }
                 }
-                Event::People(Bumped(_) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
+                Event::People(Bumped(_) | Floored(_) | Answered(_, Answer::Blame)) => self.face.wince = 1.2,
                 _ => {}
             }
         }

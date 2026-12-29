@@ -584,6 +584,18 @@ can nod in passing at close range. A hello or thanks on the screen works
 too. Give them a moment while they lift or set something down.
 Auklet answers a wiggle or a flash with its open hand. Nothing counts
 while the rover is driving off, on its side or without a lamp bar to blink.
+
+Islanders are heavy, and they stand on two feet you can drive into. Creep up
+against somebody and they lean on the rover and stop it. Tap their shins and
+they take a step to save themselves; hit them harder and it is several, arms
+out. From about 20 km/h most of them come down on top of you: they may end up
+sat on the lid, or go over the back, and their weight can tip the rover over
+too. The child goes over sooner. Speed, angle, their size and the ground
+decide it, so no two go quite alike. What they were carrying is dropped, and
+so is their good mood: they shake their head, get up and glare for a bit. A wiggle, a
+nod or a hello on the screen puts that right. Anybody near looks round. Auklet
+can do it to them too, and somebody shoving a bogged rover can pitch forward
+when it comes free. The logbook keeps who you knocked off their feet.
 Playtest commands `nod`, `wiggle` and `flash` make the same taps, and the
 report's `face.gesture` says what the body last said.
 
@@ -909,7 +921,9 @@ fair|overcast|drizzle|rain|wet|fog` puts one sky over the whole map and
 rover, and each islander's `sheltering` whether the rain has sent them in), `load KIND` sets the
 nearest loose thing of that kind on the rack, `tip` rolls the rover onto its
 side, and `watch NAME [DISTANCE] [DEGREES]` / `watch off` points the camera at
-somebody (`watch rover` looks back at the rover's nose). The report's `face`
+somebody (`watch rover` looks back at the rover's nose). `charge NAME KMH [DEGREES]` (a tool) starts
+the rover 1.3 m from somebody and already going that fast at their shins, from that many degrees
+round from in front of them; `watch NAME` afterwards shows them getting up. The report's `face`
 says what the screen shows, and each islander's entry says whether they are
 waving, nodding, shrugging or pointing. For Auklet: `auklet` sets the rover down
 beside it, `auklet ahead N` in its way and facing it, `auklet behind N` on

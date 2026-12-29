@@ -24,10 +24,8 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
                 play.say(format!("{name} HAS THE PARCEL  \u{00b7}  {what}"));
             }
         }
-        PeopleEvent::Bumped(i) => {
-            let name = play.game.people[i].name.to_uppercase();
-            play.say(format!("RAN INTO {name}"));
-        }
+        // Nobody needs telling: there they go.
+        PeopleEvent::Bumped(_) | PeopleEvent::Floored(_) => {}
         PeopleEvent::Righted(i) => {
             let name = play.game.people[i].name.to_uppercase();
             play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));
