@@ -97,6 +97,13 @@ pub fn purchase(surface: Surface) -> Option<Option<f32>> {
     }
 }
 
+// Unloaded joint limits in radians and seconds. Start braking a little
+// before the theoretical stopping distance to allow for discrete steps.
+const SWING_SPEED: f32 = 2.4;
+const LIFT_SPEED: f32 = 1.6;
+const JOINT_ACCEL: f32 = 16.0;
+const BRAKE_MARGIN: f32 = 0.92;
+
 /// Spring and damper between the claw and what it has bitten, N/m, N s/m.
 const BITE_K: f32 = 4000.0;
 const BITE_D: f32 = 260.0;
@@ -236,8 +243,20 @@ impl Arm {
 
     /// Move the aim by a little: swing clockwise, lift up.
     pub fn nudge(&mut self, swing: f32, lift: f32) {
-        self.want_swing += swing;
-        self.want_elev = (self.want_elev + lift).clamp(ELEV_MIN, ELEV_MAX);
+        // Allow just enough lead to reach full joint speed before braking.
+        // On reversal, discard queued travel on that axis. The motor still
+        // has to brake the moving load before it can follow the correction.
+        let steer = |at: f32, target: f32, delta: f32, speed: f32| {
+            if delta == 0.0 {
+                return target;
+            }
+            let pending = target - at;
+            let keep = if pending * delta < 0.0 { 0.0 } else { pending };
+            let lead = (speed / BRAKE_MARGIN).powi(2) / (2.0 * JOINT_ACCEL);
+            at + (keep + delta).clamp(-lead, lead)
+        };
+        self.want_swing = steer(self.swing, self.want_swing, swing, SWING_SPEED);
+        self.want_elev = steer(self.elev, self.want_elev, lift, LIFT_SPEED).clamp(ELEV_MIN, ELEV_MAX);
     }
 
     /// Joint settings that would put the claw's grip on a point in the
@@ -322,8 +341,9 @@ impl Arm {
         // Each joint gathers speed and slows into its mark.
         let servo = |from: f32, rate: &mut f32, to: f32, top: f32| {
             let gap = to - from;
-            let accel = 16.0 * ease;
-            let want = gap.signum() * (top * ease).min((2.0 * accel * gap.abs()).sqrt() * 0.7);
+            let accel = JOINT_ACCEL * ease;
+            let braking_speed = (2.0 * accel * gap.abs()).sqrt() * BRAKE_MARGIN;
+            let want = gap.signum() * (top * ease).min(braking_speed).min(gap.abs() / dt);
             *rate += (want - *rate).clamp(-accel * dt, accel * dt);
             from + *rate * dt
         };
@@ -334,14 +354,14 @@ impl Arm {
         let off = |g: Vec3| bite.map_or(0.0, |a| (rover.pos + rover.rot * (g - Vec3::Y * 0.03)).distance(a));
         let taut = off(self.grip_local()).max(BITE_STRETCH);
         let free = |arm: &Arm, g: Vec3| if bite.is_some() { off(g) <= taut } else { arm.jam(world, rover, &solids, g) <= now };
-        let swing = servo(self.swing, &mut self.rates[0], self.want_swing, 2.4);
+        let swing = servo(self.swing, &mut self.rates[0], self.want_swing, SWING_SPEED);
         if free(self, self.local(swing, self.elev, self.len)) {
             self.swing = swing;
         } else {
             self.want_swing = self.swing;
             self.rates[0] = 0.0;
         }
-        let elev = servo(self.elev, &mut self.rates[1], self.want_elev, 1.6);
+        let elev = servo(self.elev, &mut self.rates[1], self.want_elev, LIFT_SPEED);
         if free(self, self.local(self.swing, elev, self.len)) {
             self.elev = elev;
         } else {

@@ -321,6 +321,33 @@ fn minimap_chord_does_not_change_speed_hold() {
 }
 
 #[test]
+fn manual_crane_follows_a_correction_during_a_fast_sweep() {
+    let mut app = driving_desk();
+    tap(&mut app, &[KeyCode::Digit1]);
+    let stroke = |app: &mut App, x, y, frames| {
+        app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::new(x, y);
+        for _ in 0..frames {
+            app.update();
+        }
+        let arm = &play(app).game.arm;
+        Vec2::new(arm.swing, arm.elev)
+    };
+    let start = stroke(&mut app, 0., 0., 1);
+    let sweep = stroke(&mut app, 32., -14., 10);
+    // Reverse both joints at speed. They need time to stop.
+    let braking = stroke(&mut app, -10., 6., 9);
+    let corrected = stroke(&mut app, -10., 6., 5);
+    let rest = stroke(&mut app, 0., 0., 25);
+    stroke(&mut app, 5., -3., 1);
+    let end = stroke(&mut app, 0., 0., 12);
+    assert!(sweep.cmpgt(start + Vec2::splat(0.15)).all());
+    assert!(braking.cmpgt(sweep).all());
+    assert!(corrected.cmplt(braking - Vec2::splat(0.03)).all());
+    assert!(rest.cmplt(sweep).all());
+    assert!((end - rest).distance(Vec2::new(0.020, 0.012)) < 0.001);
+}
+
+#[test]
 fn crane_key_cycles_from_look_through_both_modes_and_back_while_driving() {
     use KeyCode::*;
     let mut app = driving_desk();
@@ -588,10 +615,11 @@ fn look_out_while_driving_then_work_the_arm() {
     assert!(play(&app).chase.held);
     for _ in 0..90 { hold(&mut app, &[KeyW]); }
     assert!(!play(&app).chase.held);
-    move_by(&mut app, -100.0);
+    move_by(&mut app, -40.0);
     tap(&mut app, &[Digit1]);
     let swung = play(&app).game.arm.want_swing;
-    assert!((swung - arm + 0.4).abs() < 0.01);
+    assert!((swung - arm + 0.16).abs() < 0.01);
+    move_by(&mut app, -100.0);
     tap(&mut app, &[AltLeft]);
     assert_eq!(play(&app).game.arm.want_swing, swung);
     tap(&mut app, &[Digit1]);
