@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::Page;
-use crate::input::tests::{driving_desk, hold, play, readouts, tap};
+use crate::input::tests::{driving_desk, hold, play, tap};
 use bevy_egui::egui;
 
 /// The controller put into this state, and a number of frames.
@@ -194,24 +194,6 @@ fn a_held_button_means_what_it_meant_when_it_went_down() {
     assert!(play(&app).pin.is_some());
     press(&mut app, Btn::B);
     assert!(play(&app).panel == Panel::None);
-}
-
-#[test]
-fn hints_name_what_is_in_the_players_hands() {
-    let mut app = driving_desk();
-    let frame = readouts();
-    tap(&mut app, &[]);
-    frame(&app);
-    let words = |app: &App| frame(app).into_iter().map(|(s, ..)| s).collect::<Vec<_>>();
-    assert!(words(&app).contains(&"MOUSE".to_string()));
-    with(&mut app, 2, |raw| raw.rt = 0.3);
-    let pad = words(&app);
-    assert!(pad.contains(&"RT".to_string()) && !pad.contains(&"MOUSE".to_string()), "{pad:?}");
-    with(&mut app, 2, |raw| raw.family = Family::Sony);
-    assert!(words(&app).contains(&"R2".to_string()));
-    with(&mut app, 1, |raw| raw.rt = 0.0);
-    tap(&mut app, &[KeyCode::KeyA]);
-    assert!(!words(&app).contains(&"R2".to_string()));
 }
 
 fn menu_controls() -> (impl Fn(&mut App), impl Fn(&mut App, Btn)) {

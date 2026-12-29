@@ -47,7 +47,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     if !calling && let Some(line) = charge_help(game) {
         lines.push((pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}")), AMBER));
     }
-    if play.bench.is_none() && !game.hints.fitted && game.at_post() {
+    if play.bench.is_none() && game.at_post() && !game.kit.wanting().is_empty() {
         let indoors = game.world.hall_at(Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some();
         let (key, row) = if indoors { ("[<U>] spanners on the bench", "D-PAD: SPANNERS on the bench") } else { ("[<U>] spanners on the post", "D-PAD: SPANNERS on the post") };
         lines.push((pad.say(key, row), DIM));
