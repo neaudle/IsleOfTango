@@ -48,6 +48,8 @@ pub enum Page {
     /// Asked to delete this one: is the player sure?
     Deleting(storage::Saved),
     Settings,
+    /// Places and situations to try without it counting (`trial.rs`).
+    Playtest,
     /// And the control waiting to be shown which key it goes on, if one is.
     Controls(Option<KeyCode>),
     /// On the way out of a game with something unsaved.
@@ -109,6 +111,9 @@ pub struct Play {
     pub frame_dt: f32,
     storage_frames: u8,
     pub slot: Option<storage::Slot>,
+    /// Something from the Playtest page is being tried out, and the player's
+    /// journey is put aside until it is over.
+    pub trial: Option<crate::trial::Trial>,
     pub page: Page,
     /// The title screen: the island goes about its day behind the menu. What
     /// it shows is only watched. Going on with a game reads its save again.
@@ -182,6 +187,7 @@ impl Play {
             storage_frames: 0,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             slot,
+            trial: None,
             page: Page::Top,
             title: false,
             settings: Settings::default(),
@@ -303,7 +309,7 @@ impl Play {
     }
 
     /// Put up `game` in place of this one, in the same hands.
-    fn replace(&mut self, game: Game, slot: Option<storage::Slot>) {
+    pub fn replace(&mut self, game: Game, slot: Option<storage::Slot>) {
         let mut next = Self::new(game, slot, self.fixed_dt.is_some());
         next.game.connect_terrain(&self.game);
         next.frame_dt = self.frame_dt;
@@ -315,6 +321,7 @@ impl Play {
 
     /// The title screen, over the island as the current save has it.
     pub fn open_title(&mut self) {
+        self.drop_trial();
         self.finish_save(true);
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let (mut error, mut saved) = (None, None);
@@ -350,6 +357,11 @@ impl Play {
 
     /// Leave the game that is up, asking first if that would lose anything.
     pub fn depart(&mut self, to: Exit) {
+        // It is the journey that might need saving, not the playtest.
+        self.end_trial();
+        if self.trial.is_some() {
+            return;
+        }
         self.finish_save(true);
         if !self.unsaved() || (self.settings.autosave && !self.reverting(to) && self.save()) {
             return self.go(to);
@@ -368,8 +380,17 @@ impl Play {
         }
     }
 
+    /// Going straight to another game from a playtest: only the save folder
+    /// is wanted back.
+    fn drop_trial(&mut self) {
+        if let Some(trial) = self.trial.take() {
+            self.slot = trial.slot;
+        }
+    }
+
     /// Take the wheel in a saved game, or a new one.
     fn begin(&mut self, number: Option<u32>) {
+        self.drop_trial();
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let slot = match (&self.slot, number) {
             (None, _) => Ok(None),
@@ -442,7 +463,8 @@ impl Play {
     /// Change how things are set, and keep it so.
     pub fn set(&mut self, settings: Settings) {
         self.settings = settings;
-        if let Some(Err(e)) = self.slot.as_ref().map(|slot| settings.write(slot)) {
+        let slot = self.slot.as_ref().or(self.trial.as_ref().and_then(|t| t.slot.as_ref()));
+        if let Some(Err(e)) = slot.map(|slot| settings.write(slot)) {
             self.storage_error = Some(format!("COULD NOT KEEP THE SETTINGS: {e}"));
         }
     }
@@ -465,6 +487,10 @@ impl Play {
     }
 
     pub fn save(&mut self) -> bool {
+        if self.trial.is_some() {
+            self.say("A PLAYTEST IS NOT SAVED\nYour journey is kept as it was.");
+            return false;
+        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
@@ -476,6 +502,10 @@ impl Play {
     }
 
     pub fn quicksave(&mut self) {
+        if self.trial.is_some() {
+            self.save();
+            return;
+        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
@@ -510,6 +540,9 @@ impl Play {
     }
 
     pub fn load(&mut self) {
+        if self.trial.is_some() {
+            return self.try_again();
+        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else { return };
         self.storage_frames = 2;

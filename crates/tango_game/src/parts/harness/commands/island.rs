@@ -13,6 +13,11 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "wait" => wait(play, cmd),
         "clock" => clock(play, cmd),
         "skiff" => skiff(play),
+        // The same yard in the game that is up, round whatever it is driving.
+        "yard" => {
+            crate::workbench::test_yard(play);
+            Ok(("Every part is laid out at Tern Holm.".into(), 0.6))
+        }
         "workshop" => {
             play.go(crate::play::Exit::Game(None));
             if let Some(error) = &play.storage_error {

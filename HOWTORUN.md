@@ -41,6 +41,18 @@ to drive out between the rows. On a controller use the D-pad and B.
 Relaunch for a fresh supply. Saves and settings for this mode live under
 `workshop/` in the save folder. Use Load there to revisit a build.
 
+## Playtest page
+
+Turn on **Playtest Page** in Settings and the menu, there and on the title
+screen, gains a **Playtest** page. It goes straight to the test yard at Tern
+Holm with every part, to any place, below a steep climb, or into a staged
+situation, whatever the journey has reached. The hour, weather and rover
+buttons change the scene you are in and leave the page open.
+
+Your journey is put aside first and nothing done in a playtest is saved.
+**Start Over** in the menu (or F9) replays the scene, keeping the build you
+arrived with. **Back To My Journey** returns to where you left it.
+
 ## Saves
 
 The game opens on a title screen. **Continue** goes on with the last game

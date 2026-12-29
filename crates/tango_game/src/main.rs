@@ -28,6 +28,7 @@ mod roadside;
 mod settings;
 mod storage;
 mod switchbox;
+mod trial;
 mod workbench;
 
 use bevy::prelude::*;

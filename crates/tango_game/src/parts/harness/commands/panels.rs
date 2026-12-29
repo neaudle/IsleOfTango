@@ -48,13 +48,17 @@ fn menu(play: &mut Play, cmd: &Cmd) -> Reply {
     play.page = match cmd.rest.as_str() {
         "" => Page::Top,
         "settings" => Page::Settings,
+        "playtest" => {
+            play.settings.playtest = true;
+            Page::Playtest
+        }
         "controls" => Page::Controls(None),
         "load" => {
             play.list_games();
             std::mem::take(&mut play.page)
         }
         _ if cmd.word(1) == Some("controls") => controls(play, cmd)?,
-        _ => return Err("menu [load|settings|controls [KEY [KEY]]]".into()),
+        _ => return Err("menu [load|settings|playtest|controls [KEY [KEY]]]".into()),
     };
     play.paused = !play.title;
     play.panel = Panel::Menu;

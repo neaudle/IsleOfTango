@@ -285,3 +285,10 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   before the name and place fallback. Add observations to
   [report.rs](../crates/tango_game/src/parts/harness/report.rs) and
   document the public interface in [the playtest reference](PLAYTEST.md).
+- [`trial.rs`](../crates/tango_game/src/trial.rs) is the menu's Playtest page.
+  Its buttons are those typed commands, so a new feature gets one by adding a
+  line to `SHELVES`; a test there tries them all. A place appears by itself.
+  The journey is put aside as save text rather than as a `Game`, because
+  games of one session share a `World` and its tide, marks and spring. A trial
+  has no `slot`, which is what keeps it from being saved. State a save leaves out
+  (the pin, a forced sky) must be carried over there by hand.

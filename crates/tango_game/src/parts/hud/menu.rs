@@ -18,11 +18,12 @@ const LEFT: f32 = 56.0;
 const WIDTH: f32 = 520.0;
 
 pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
-    shade(ctx, matches!(play.page, Page::Controls(_)));
+    shade(ctx, matches!(play.page, Page::Controls(_) | Page::Playtest));
     // Decided while drawing, done once the page is no longer being read.
     let mut act: Option<Box<dyn FnOnce(&mut Play)>> = None;
     egui::Area::new(egui::Id::new("menu")).order(egui::Order::Foreground).anchor(Align2::LEFT_CENTER, [LEFT, 0.0]).show(ctx, |ui| {
-        ui.set_width(WIDTH.min(ctx.content_rect().width() - LEFT * 2.0));
+        let width = if matches!(play.page, Page::Playtest) { WIDTH * 1.6 } else { WIDTH };
+        ui.set_width(width.min(ctx.content_rect().width() - LEFT * 2.0));
         ui.spacing_mut().item_spacing = V2::new(12.0, 9.0);
         // The hand starts over on every page.
         ui.push_id(std::mem::discriminant(&play.page), |ui| match &play.page {
@@ -110,6 +111,10 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 }
                 back(ui, &mut act);
             }
+            Page::Playtest => {
+                playtest(ui, play, &mut act);
+                back(ui, &mut act);
+            }
             Page::Controls(waiting) => {
                 heading(ui, "CONTROLS");
                 controls_list(ui, play, *waiting, &mut act);
@@ -145,6 +150,24 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
         if strip(ui, "NEW GAME") {
             *act = Some(Box::new(|play| play.go(Exit::Game(None))));
         }
+    } else if let Some(trial) = &play.trial {
+        heading(ui, "PLAYTEST");
+        note(ui, "None of this is saved.");
+        ui.add_space(6.0);
+        if strip(ui, "RESUME") {
+            *act = Some(Box::new(Play::back));
+        }
+        if let Some(name) = trial.name() {
+            ui.horizontal(|ui| {
+                if strip(ui, "START OVER") {
+                    *act = Some(Box::new(Play::try_again));
+                }
+                note(ui, &name.to_lowercase());
+            });
+        }
+        if strip(ui, if trial.from_title() { "BACK TO THE TITLE" } else { "BACK TO MY JOURNEY" }) {
+            *act = Some(Box::new(Play::end_trial));
+        }
     } else {
         heading(ui, "PAUSED");
         if let Some(slot) = &play.slot {
@@ -168,6 +191,10 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
     }
     if !play.title && strip(ui, "WAIT UNTIL") {
         turn_to(act, || Page::Wait(15));
+    }
+    let trying = play.trial.is_some();
+    if (play.settings.playtest || trying) && strip(ui, if trying { "TRY SOMETHING ELSE" } else { "PLAYTEST" }) {
+        turn_to(act, || Page::Playtest);
     }
     if strip(ui, "SETTINGS") {
         turn_to(act, || Page::Settings);
@@ -205,6 +232,40 @@ fn settings(ui: &mut egui::Ui, s: &mut Settings) {
     if strip(ui, if s.inverted { "LOOK UP/DOWN: FLIPPED" } else { "LOOK UP/DOWN: NORMAL" }) {
         s.inverted = !s.inverted;
     }
+    ui.horizontal(|ui| {
+        if strip(ui, if s.playtest { "PLAYTEST PAGE: ON" } else { "PLAYTEST PAGE: OFF" }) {
+            s.playtest = !s.playtest;
+        }
+        note(ui, "places and situations to try, in the menu");
+    });
+}
+
+/// Everything there is to try: the shelves, then every named place.
+fn playtest(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
+    heading(ui, "PLAYTEST");
+    let word = play.trial.as_ref().map_or("", |t| t.word.as_str());
+    note(ui, if word.is_empty() { "Try anything. Your journey is put aside and stays as you left it." } else { word });
+    note(ui, &format!("{}  \u{b7}  {}", clock_text(play), play.game.sky.word().unwrap_or("fair")));
+    let room = (ui.ctx().content_rect().height() - 250.0).max(120.0);
+    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+        let mut shelf = |ui: &mut egui::Ui, name: &str, stays: bool, things: &mut dyn Iterator<Item = (String, String)>| {
+            ui.add_space(4.0);
+            ui.label(RichText::new(name).font(mono(14.0)).color(PAPER));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = V2::new(5.0, 8.0);
+                for (name, line) in things {
+                    if small(ui, &name) {
+                        *act = Some(Box::new(move |play| play.try_out(&name, &line, stays)));
+                    }
+                }
+            });
+        };
+        for s in crate::trial::SHELVES {
+            shelf(ui, s.name, s.stays, &mut s.things.iter().map(|(name, line)| (name.to_string(), line.to_string())));
+        }
+        shelf(ui, "PLACES", false, &mut play.game.world.places.iter().map(|p| (p.name.to_uppercase(), p.name.to_string())));
+        ui.add_space(6.0);
+    });
 }
 
 fn leaving(ui: &mut egui::Ui, play: &Play, to: Exit, act: &mut Act) {

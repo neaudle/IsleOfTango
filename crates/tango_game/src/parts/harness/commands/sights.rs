@@ -179,7 +179,16 @@ fn before(play: &Play, who: usize) -> Option<(Vec2, f32)> {
 /// down a few metres in front of them. What they do about it is up to them.
 fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
     let name = cmd.word(1).ok_or("provoke NAME [TIMES]")?;
-    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("provoke NAME [TIMES]")?;
+    let who = if name == "anybody" {
+        // Whichever grown-up is out and about nearest the rover.
+        let far = |i: &usize| play.game.people[*i].at().distance(play.game.rover.pos.xz());
+        (0..play.game.people.len()).filter(|&i| {
+            let p = &play.game.people[i];
+            p.outdoors() && !p.travelling() && !p.young && before(play, i).is_some()
+        }).min_by(|a, b| far(a).total_cmp(&far(b))).ok_or("everybody is indoors at this hour")?
+    } else {
+        play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("provoke NAME [TIMES]")?
+    };
     // How often they have already had to get rid of it today.
     let strikes = cmd.number(2).unwrap_or(0.0).clamp(0.0, 4.0);
     if !play.game.people[who].outdoors() {

@@ -83,7 +83,8 @@ and `bench battery on` make it run, then `setup` puts the spanners away to drive
 The typed command `workshop` starts a fresh game at Tern Holm with every fitting in reach
 and the spanners out. Both replace the current unsaved mailbox session.
 Try `bench axle steer`, then `setup` to drive. Pass `--workshop` at
-launch for the same start.
+launch for the same start. `yard` goes to the same place within the current
+game, giving it every part and keeping the clock and everything else.
 
 Create an empty directory and pass its **absolute path** as `MAILBOX`.
 Use a fresh folder for each session. Omit the final flag for a visible window.
@@ -145,6 +146,8 @@ testing whether a player can actually reach or perform it.
   name puts it nearby or outside a front window when they are home.
   `drive PLACE`, `drive NAME`, `drive auklet`, `drive X Z` use the road driver;
   `pace KMH` slows it down or hurries it. `creep X Z` approaches slowly in a straight line.
+  `climb ROAD` (e.g. `climb Spring Track`) sets the rover just below that
+  road's steepest stretch, nose uphill.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver. `right` holds
   the righting control. `recover` requests recovery.
@@ -164,6 +167,8 @@ testing whether a player can actually reach or perform it.
   `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
   Right and down are positive. Try `pad rt 0.7 ls 0.3 0`. Inputs persist
   until changed. Use `pad idle` to release or `pad off` to disconnect.
+  While a pad is connected it has the throttle: `forward` and `throttle` do
+  nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
 
 ### Equipment and test conditions
@@ -231,7 +236,9 @@ testing whether a player can actually reach or perform it.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
   immediately reloads in `MAILBOX/session/`, separate from player saves.
 - `title` opens the title screen, dropping unsaved progress. `menu` opens the
-  menu, and `menu load`, `menu settings` or `menu controls` one of its pages.
+  menu, and `menu load`, `menu settings`, `menu playtest` or `menu controls` one of its pages.
+  Scenes picked on the playtest page put the session aside, and the menu's
+  Back To My Journey returns to it.
   Work the buttons with `pad tap up|down|left|right|a|b`.
   `menu controls Q F1` moves the control that starts on Q to F1, and
   `menu controls Q` leaves the page waiting to be shown a key.
@@ -239,7 +246,8 @@ testing whether a player can actually reach or perform it.
 ### People, cargo and travel
 
 - `listen` parks near a conversation. `listen NAME` visits that person.
-  `provoke NAME [TIMES]` exhausts an outdoor resident's patience. `TIMES`
+  `provoke NAME [TIMES]` exhausts an outdoor resident's patience, and
+  `provoke anybody` that of the nearest adult who is out. `TIMES`
   (0–4) is how often they have already had to get rid of the rover today:
   from 1 up they throw it, further each time. The report gives
   each resident's `temper`, `strikes`, `grudge` and how much a sorry has already

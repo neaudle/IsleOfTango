@@ -64,6 +64,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok((format!("Battery at {percent:.0}%."), 0.2))
         }
         "at" => at(play, cmd),
+        "climb" => climb(play, cmd),
         "charge" => charge(play, cmd),
         "tip" => {
             // A tool: the rover rolled onto its side where it stands.
@@ -250,6 +251,32 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     play.driver = None;
     play.game.place_rover(Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians());
     Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+}
+
+/// `climb ROAD` sets the rover down on it a little below its steepest part,
+/// nose up the hill.
+fn climb(play: &mut Play, cmd: &Cmd) -> Reply {
+    // In stretches of about 4 m.
+    const PART: usize = 8;
+    const RUN_UP: usize = 3;
+    let road = play.game.world.roads.iter().find(|r| r.name.eq_ignore_ascii_case(&cmd.rest)).ok_or("climb needs the name of a road")?;
+    let rise = |k: usize| {
+        let (a, b) = (road.pts[k], road.pts[k + PART]);
+        (b.y - a.y) / a.xz().distance(b.xz()).max(1.0)
+    };
+    let k = (0..road.pts.len().saturating_sub(PART)).max_by(|&a, &b| rise(a).abs().total_cmp(&rise(b).abs())).ok_or("that road is too short to climb")?;
+    let grade = rise(k);
+    let (from, next) = if grade > 0.0 {
+        let from = k.saturating_sub(RUN_UP);
+        (from, from + 1)
+    } else {
+        let from = (k + PART + RUN_UP).min(road.pts.len() - 1);
+        (from, from - 1)
+    };
+    let (at, way) = (road.pts[from].xz(), (road.pts[next] - road.pts[from]).xz());
+    hands_off(play);
+    play.game.place_rover(at, tango_core::people::heading_to(way));
+    Ok((format!("Below the steepest 30 m, a {:.0}% climb.", grade.abs() * 100.0), 1.0))
 }
 
 /// A tool: `charge NAME KMH [DEGREES] [METRES]` has the rover already going

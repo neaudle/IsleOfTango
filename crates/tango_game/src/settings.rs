@@ -19,13 +19,15 @@ pub struct Settings {
     pub look_speed: f32,
     /// Push away to look up.
     pub inverted: bool,
+    /// The menu has a Playtest page.
+    pub playtest: bool,
     /// Which key each control is on.
     pub keys: Keymap,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, keys: Keymap::default() }
+        Self { autosave: false, fullscreen: false, look_speed: 1.0, inverted: false, playtest: false, keys: Keymap::default() }
     }
 }
 
@@ -50,6 +52,7 @@ impl Settings {
                 "autosave" => s.autosave = on,
                 "fullscreen" => s.fullscreen = on,
                 "inverted" => s.inverted = on,
+                "playtest" => s.playtest = on,
                 "look_speed" => {
                     if let Some(v) = value.parse::<f32>().ok().filter(|v| v.is_finite()) {
                         s.look_speed = v.clamp(Self::SPEEDS[0], Self::SPEEDS[8]);
@@ -64,8 +67,8 @@ impl Settings {
     fn print(&self) -> String {
         let word = |on| if on { "on" } else { "off" };
         format!(
-            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\n{}",
-            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), self.keys.write(),
+            "autosave {}\nfullscreen {}\nlook_speed {}\ninverted {}\nplaytest {}\n{}",
+            word(self.autosave), word(self.fullscreen), self.look_speed, word(self.inverted), word(self.playtest), self.keys.write(),
         )
     }
 
@@ -96,7 +99,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tango-settings-{}", std::process::id()));
         let slot = Slot::new(dir.clone());
         assert_eq!(Settings::read(&slot), Settings::default());
-        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, ..Default::default() };
+        let mut mine = Settings { autosave: true, fullscreen: true, look_speed: 1.0, inverted: true, playtest: true, ..Default::default() };
         assert!(mine.keys.put(KeyCode::F6, KeyCode::Backquote) && mine.keys.put(KeyCode::KeyR, KeyCode::KeyE));
         mine.turn_speed(true);
         mine.write(&slot).unwrap();

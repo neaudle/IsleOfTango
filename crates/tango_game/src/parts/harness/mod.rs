@@ -14,7 +14,7 @@ mod report;
 
 use crate::{Panel, Play, Shot};
 use bevy::asset::uuid_handle;
-use commands::command;
+pub use commands::command;
 use report::{state, summary};
 use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::prelude::*;
