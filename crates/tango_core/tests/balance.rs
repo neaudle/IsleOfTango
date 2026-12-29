@@ -21,7 +21,7 @@ const HERE: Vec2 = Vec2::new(5400.0, 2400.0);
 
 fn everybody() -> &'static [Resident] {
     static ALL: OnceLock<Vec<Resident>> = OnceLock::new();
-    ALL.get_or_init(|| island::people(&World::new(42)).0)
+    ALL.get_or_init(|| island::people(&crate::shared_island()).0)
 }
 
 /// Somebody stood on open ground, and the rover 1.2 m off with its nose to

@@ -6,20 +6,15 @@
 //! only where there is shelter, signposts that tell the truth, and a hut
 //! halfway up the hill that is worth stopping at.
 
+use crate::shared_island as world;
 use tango_core::game::events::ExplorationEvent::Signpost;
-use std::sync::{Arc, OnceLock};
 use tango_core::game::{Event, Game, SIGN_READ};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::island::cover_in;
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
-use tango_core::world::{Growth, Look, Surface, World};
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::{Growth, Look, Surface};
 
 fn run(game: &mut Game, input: Controls, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {

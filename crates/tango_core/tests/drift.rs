@@ -5,7 +5,7 @@
 //! The tideline: what the sea leaves on the beaches, the whale Edda builds
 //! out of it, and what the rover can do for that and to it.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
 use tango_core::cargo;
 use tango_core::drift::{EDDA, Fate, PIECES, Part, Yard};
 use tango_core::game::events::DriftEvent;
@@ -18,16 +18,10 @@ use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
 use tango_core::tide;
 use tango_core::weather::Sky;
-use tango_core::world::World;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: true, right: false, reach: 0.0, wrist: 0.0 };
 /// Well away from the sands.
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 /// The rover on the sand some way off, on a dry morning.
 fn morning(at: Vec2, heading: f32, hour: f64) -> Game {

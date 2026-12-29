@@ -5,7 +5,7 @@
 //! The try-out yard: what the cooler gets over as it left the depot, what
 //! it needs setting up for, and what the slate remembers of it.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as world;
 use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::events::TriesEvent;
 use tango_core::game::{Event, Game};
@@ -17,12 +17,6 @@ use tango_core::setup::Setup;
 use tango_core::tries::{AUKLET, TAGS};
 use tango_core::winch::{Hook, Lever};
 use tango_core::world::trials::{Shape, Trial, beams_at, worst};
-use tango_core::world::World;
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn index(tag: &str) -> usize {
     world().trials.all.iter().position(|t| t.tag == tag).unwrap()

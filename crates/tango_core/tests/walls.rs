@@ -6,9 +6,9 @@
 //! stays until its keeper boards it over, with boards they fetch
 //! themselves or boards the rover brings.
 
+use crate::shared_island as island;
 use tango_core::game::events::PeopleEvent::Answered;
 use tango_core::game::events::WallEvent::Broke;
-use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, ItemKind};
 use tango_core::face::Sign;
 use tango_core::game::{Event, Game, DAY};
@@ -20,12 +20,7 @@ use tango_core::people::{heading_to, Act, Answer, Doing};
 use tango_core::rover::Controls;
 use tango_core::walls::{self, Fix, Hole};
 use tango_core::weather::Sky;
-use tango_core::world::{Look, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::Look;
 
 const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };

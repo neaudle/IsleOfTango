@@ -51,6 +51,7 @@ the way out, the game stays open so you can try again.
 
 ```sh
 cargo test -p tango_core              # simulation and physics, no GPU
+cargo test -p tango_core tides::      # only tests/tides.rs
 cargo test -p tango_game              # game session, controls and harness
 cargo test --workspace                # both crates
 ```

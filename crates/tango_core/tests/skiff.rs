@@ -11,7 +11,7 @@ use tango_core::island::{self, PADDLE_ERRAND, PAINT_ERRAND, TOVE};
 use tango_core::people::{Doing, Stage};
 use tango_core::rover::Controls;
 use tango_core::skiff::Waters;
-use tango_core::world::{Look, World};
+use tango_core::world::Look;
 
 fn finish(game: &mut Game, errand: usize) {
     let e = &mut game.errands[errand];
@@ -32,7 +32,7 @@ fn run(game: &mut Game, island_hours: f64, mut each: impl FnMut(&Game)) {
 
 #[test]
 fn the_way_round_the_bay_is_deep_water_clear_of_everything() {
-    let world = World::new(42);
+    let world = crate::shared_island();
     let w = Waters::find(&world).expect("the island has a beach by the jetty");
     assert!((300.0..600.0).contains(&w.length()), "one lap is a few minutes' paddling: {} m", w.length());
     for p in &w.route {
@@ -51,7 +51,7 @@ fn the_way_round_the_bay_is_deep_water_clear_of_everything() {
 #[test]
 fn paint_alone_or_a_paddle_alone_leaves_it_on_the_green() {
     for errand in [PAINT_ERRAND, PADDLE_ERRAND] {
-        let mut game = Game::new(42);
+        let mut game = crate::new_game();
         finish(&mut game, errand);
         // Somewhere it cannot be seen from.
         game.place_rover(Vec2::new(2596.0, 2372.0), 0.0);
@@ -64,7 +64,7 @@ fn paint_alone_or_a_paddle_alone_leaves_it_on_the_green() {
 
 #[test]
 fn with_both_it_goes_in_and_she_paddles_it_round_the_bay() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     finish(&mut game, PAINT_ERRAND);
     finish(&mut game, PADDLE_ERRAND);
@@ -115,7 +115,7 @@ fn with_both_it_goes_in_and_she_paddles_it_round_the_bay() {
 
 #[test]
 fn a_save_made_mid_outing_comes_back_with_her_still_in_the_boat() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     finish(&mut game, PAINT_ERRAND);
     finish(&mut game, PADDLE_ERRAND);
@@ -128,7 +128,7 @@ fn a_save_made_mid_outing_comes_back_with_her_still_in_the_boat() {
         }
     });
     let (text, along) = saved.expect("she went out the next morning");
-    let mut back = Game::new(42);
+    let mut back = crate::new_game();
     back.force_sky(Some(tango_core::weather::Sky::FAIR));
     back.load(&text).unwrap();
     assert!(back.skiff.afloat() && back.skiff.crewed);
@@ -137,7 +137,7 @@ fn a_save_made_mid_outing_comes_back_with_her_still_in_the_boat() {
     assert!((back.skiff.along - along).abs() < 3.0);
     assert!(back.people[TOVE].pos.distance(back.skiff.pos) < 2.2);
     // And a save from before it floated puts it back on the green.
-    let fresh = Game::new(42).save();
+    let fresh = crate::new_game().save();
     back.load(&fresh).unwrap();
     back.tick(&Controls::default(), 0.1);
     assert!(!back.skiff.afloat() && !back.world.skiff_away());

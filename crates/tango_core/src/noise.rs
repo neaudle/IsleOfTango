@@ -22,16 +22,35 @@ pub fn rand01(ix: i32, iz: i32, seed: u32) -> f32 {
     (hash2(ix, iz, seed) >> 8) as f32 / 16_777_216.0
 }
 
+/// How far (dx, dz) lies along the direction a lattice point has been given.
+/// Nearly all the time anybody spends on the ground is spent in here, so the
+/// sine and cosine are short sums over an eighth of a turn, good to the last
+/// digit or two, with the quarter turns put back by swapping and signs.
 fn grad(ix: i32, iz: i32, seed: u32, dx: f32, dz: f32) -> f32 {
-    let a = rand01(ix, iz, seed) * std::f32::consts::TAU;
-    a.cos() * dx + a.sin() * dz
+    let turn = rand01(ix, iz, seed) * 4.0;
+    let quarter = (turn + 0.5) as i32;
+    let a = (turn - quarter as f32) * std::f32::consts::FRAC_PI_2;
+    let q = a * a;
+    let sin = a * (1.0 + q * (-1.666_665_5e-1 + q * (8.332_161e-3 - q * 1.951_529_6e-4)));
+    let cos = 1.0 + q * (-0.5 + q * (4.166_664_6e-2 + q * (-1.388_731_6e-3 + q * 2.443_315_7e-5)));
+    // Which quarter it is comes out at random, so nothing here is an `if`:
+    // guessing wrong half the time costs more than all the sums.
+    let odd = 0u32.wrapping_sub(quarter as u32 & 1);
+    let pick = |even: f32, other: f32| f32::from_bits(even.to_bits() & !odd | other.to_bits() & odd);
+    let sum = cos * pick(dx, dz) + sin * pick(dz, -dx);
+    f32::from_bits(sum.to_bits() ^ (quarter as u32 & 2) << 30)
+}
+
+/// The whole number below, without calling out to the maths library for it.
+fn floor(x: f32) -> i32 {
+    let cut = x as i32;
+    cut.wrapping_sub((x < cut as f32) as i32)
 }
 
 /// Gradient noise, roughly -1..1.
 pub fn noise(x: f32, z: f32, seed: u32) -> f32 {
-    let (fx, fz) = (x.floor(), z.floor());
-    let (ix, iz) = (fx as i32, fz as i32);
-    let (dx, dz) = (x - fx, z - fz);
+    let (ix, iz) = (floor(x), floor(z));
+    let (dx, dz) = (x - ix as f32, z - iz as f32);
     let u = dx * dx * dx * (dx * (dx * 6.0 - 15.0) + 10.0);
     let v = dz * dz * dz * (dz * (dz * 6.0 - 15.0) + 10.0);
     let a = grad(ix, iz, seed, dx, dz);
@@ -77,6 +96,18 @@ pub fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 
 pub fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
+}
+
+/// Every island there is was shaped by the true sine and cosine, and the
+/// ground is still drawn with them (`soil.wgsl`).
+#[test]
+fn a_lattice_point_still_points_the_way_it_always_has() {
+    for i in 0..20_000 {
+        let (dx, dz) = (rand01(i, 3, 5) * 2.0 - 1.0, rand01(i, 4, 5) * 2.0 - 1.0);
+        let a = rand01(i, -i, 42) as f64 * std::f64::consts::TAU;
+        let truly = a.cos() * dx as f64 + a.sin() * dz as f64;
+        assert!((grad(i, -i, 42, dx, dz) as f64 - truly).abs() < 6e-7, "point {i}");
+    }
 }
 
 /// Gradient noise that comes round again every `period` lattice cells each

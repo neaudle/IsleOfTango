@@ -14,7 +14,7 @@ const DT: f32 = 1.0 / 20.0;
 
 /// An island at this hour with everybody where their day has them.
 fn island(hour: f64) -> Game {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.bot = None;
     game.clock = hour * 3600.0;

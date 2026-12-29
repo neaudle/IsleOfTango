@@ -15,7 +15,7 @@ const DT: f32 = 1.0 / 20.0;
 
 /// The rover on its lid in the depot yard at noon, among whoever is out.
 fn spill() -> Game {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.tick(&Controls::default(), DT);
     game.rover.rot = tango_core::glam::Quat::from_rotation_z(std::f32::consts::PI) * game.rover.rot;
     game.rover.pos.y += 0.3;
@@ -55,14 +55,14 @@ fn news_belongs_to_who_saw_it_and_travels_by_being_told() {
     }
     assert!(told, "nobody passed it on in ten minutes");
 
-    let mut again = Game::new(42);
+    let mut again = crate::new_game();
     again.load(&game.save()).unwrap();
     assert_eq!(known(&again), known(&game), "a load forgets who knows");
 }
 
 #[test]
 fn a_rover_standing_by_learns_of_a_place_and_one_further_off_does_not() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     let place = game.world.place_named("Halfway Hut").unwrap();
     // Two who are talking about it, wherever they are.
     let mut heard_from = None;
@@ -98,7 +98,7 @@ fn a_rover_standing_by_learns_of_a_place_and_one_further_off_does_not() {
 /// a place out of a neighbour who would sooner show it themselves.
 #[test]
 fn there_is_always_something_to_say() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     let (mut subjects, mut lines) = (std::collections::HashSet::new(), std::collections::HashSet::new());
     for _ in 0..(240.0 / DT) as u32 {

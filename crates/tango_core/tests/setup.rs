@@ -7,8 +7,9 @@
 //! down anywhere: they are measured here on the same physics the player
 //! drives.
 
+use crate::shared_island as island;
 use tango_core::game::events::ServiceEvent::Tuned;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use tango_core::game::{Event, Game};
 use tango_core::glam::Vec2;
 use tango_core::island;
@@ -16,11 +17,6 @@ use tango_core::ledger::Deed;
 use tango_core::rover::Controls;
 use tango_core::setup::{Dial, Setup};
 use tango_core::world::{Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn fit(game: &mut Game, setup: Setup, at: Vec2, heading: f32) {
     game.setup = setup;

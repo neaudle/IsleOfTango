@@ -6,10 +6,10 @@
 //! as the player's rover would: its round, what the islanders do with its
 //! rack, and what happens when the two coolers get in each other's way.
 
+use crate::shared_island as island;
 use tango_core::game::events::BotEvent::{Loaded, SetUp};
 use tango_core::game::events::MotionEvent::Knock;
 use tango_core::game::events::PeopleEvent::{Answered, Handed, Righted};
-use std::sync::{Arc, OnceLock};
 use tango_core::bot::{self, Leg};
 use tango_core::cargo;
 use tango_core::face::Sign;
@@ -18,12 +18,6 @@ use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, MARO, RENN};
 use tango_core::people::{self, Answer};
 use tango_core::rover::{Controls, Rover};
-use tango_core::world::World;
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 /// A game with the player's rover parked well out of the way.
 fn game() -> Game {

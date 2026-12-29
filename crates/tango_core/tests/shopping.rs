@@ -16,7 +16,7 @@ use tango_core::{inspect, island, ledger::Deed};
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 
 fn day(hour: f64) -> Game {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     game.bot = None;
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;

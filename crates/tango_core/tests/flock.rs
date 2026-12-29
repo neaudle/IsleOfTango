@@ -6,21 +6,17 @@
 //! pen and the walk, what they do about wheels, and how one that has
 //! wandered gets home.
 
+use crate::shared_island as island;
 use tango_core::game::events::FlockEvent::{Followed, Herded, MetFlock};
-use std::sync::Arc;
 use tango_core::flock::{self, Doing, FOLD, WALK, WALK_REACH};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, FOLD_SOUTH, PEN, SORREL};
 use tango_core::people;
 use tango_core::rover::Controls;
-use tango_core::world::World;
 
 /// A world of its own for each test: the ferry's deck is part of the
 /// ground, and these tests run at different hours of the day.
-fn island() -> Arc<World> {
-    Arc::new(World::new(42))
-}
 
 fn game_at(at: Vec2, heading: f32, hour: f64) -> Game {
     let mut game = Game::in_world(island(), at, heading);

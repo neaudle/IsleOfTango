@@ -21,6 +21,16 @@ can be less frequent than physics. Use the supplied `dt` for rates in
 `people`. Use `settle` in `tango_game/src/rest.rs` to avoid moving stationary
 objects every frame.
 
+The files in `tango_core/tests/` are one program that runs them side by side.
+List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its
+`new_game()` or `shared_island()`, never `World::new`. Every `Game` gets its
+own tide, tracks, burns and ferry (`World::apart`), so give anything new that
+moves on `World` a fresh copy there.
+
+Most of the simulation's time goes on asking about the ground. Ask for the
+least that will do: `footing` for a wheel, `height` for a foot, `ground` for
+everything.
+
 ## Content and stable identity
 
 Paths in this section start in [crates/tango_core/src](../crates/tango_core/src)
@@ -33,7 +43,7 @@ before editing generated registrations.
   identity or choose an item just because it comes first.
 - `island/households/` describes household schedules. Check yard chores,
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
-  (0–6, one occupant per seat). `cargo test -p tango_core --test neighbours`
+  (0–6, one occupant per seat). `cargo test -p tango_core neighbours::`
   checks a day of movement.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
@@ -46,29 +56,29 @@ before editing generated registrations.
   `evening(world, from, to)` in their schedule. It has 14 places, filled in
   the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
   somebody has heard, or one of the `YARNS`, whose place goes on the player's
-  map. Check with `cargo test -p tango_core --test slack_tide`.
+  map. Check with `cargo test -p tango_core slack_tide::`.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. Put
   `football(world, east, place)` in a schedule and whoever turns up picks sides.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
-  Check with `cargo test -p tango_core --test football`.
+  Check with `cargo test -p tango_core football::`.
 - `people/shopping.rs` is dinner fetched on foot. Each name in `SHOPPERS` has a
   cabbage on their village's stall, `stall(world, name, at)` in their schedule
   and a table to put it on. A steep step or a knock can send it rolling, and
   they run after it. Stalls fill up again after 05:00.
-  Check with `cargo test -p tango_core --test shopping`.
+  Check with `cargo test -p tango_core shopping::`.
 - `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
   door, takes it out in the rain and stays out in showers that send others in.
   `Weather::gust` turns them inside out or carries them off, and `shopping` has
   the running after. One is up over whatever is under it: a neighbour being
   talked to, or a parked rover's lens (`Umbrellas::over_lens`).
-  Check with `cargo test -p tango_core --test umbrellas`.
+  Check with `cargo test -p tango_core umbrellas::`.
 - `people/pantry.rs` is what goes on in kitchens after midnight. `raids` works
   out from the household and the date who comes down for whose pie, so a pie on
   a counter of an evening always means a raid. A rover that sees a lone raider
   has a `Secret`, kept in the save, and whoever baked asks about it by day.
-  Check with `cargo test -p tango_core --test pantry`.
+  Check with `cargo test -p tango_core pantry::`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.
@@ -76,11 +86,11 @@ before editing generated registrations.
   roof needs a `Roof` variant, its height in `Home::over` and a shape in `Loft`.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with
-  `cargo test -p tango_core --test plots`.
+  `cargo test -p tango_core plots::`.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
   routes residents to places on the other island. Allow time to walk to the
   slip and catch the return boat or they may stay home. Check both crossings
-  with `cargo test -p tango_core --test passage`.
+  with `cargo test -p tango_core passage::`.
 - `island/sights/` pairs places with guides, prerequisites and destinations.
   Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
   `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
@@ -92,17 +102,17 @@ before editing generated registrations.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
   which never change. High water is 0. Boats and other floating things follow
-  `world.tide`. Check with `cargo test -p tango_core --test tides`.
+  `world.tide`. Check with `cargo test -p tango_core tides::`.
 - `drift.rs` is what the sea leaves behind. `island/stock/wrack.rs` lists the
   pieces, which come in on high water and move on if nobody fetches them. Edda
   builds hers into the whale, each in its own place. A built piece is a
   `planted` item: it doesn't move, and `strain` holds the force on it, so a hard
-  enough hit can take it out. Check with `cargo test -p tango_core --test drift`.
+  enough hit can take it out. Check with `cargo test -p tango_core drift::`.
 - `spring.rs` is Kettle Spring: whether the slab is out of the runnel, and how
   full and hot the pool is. `world/spring.rs` digs the bed and answers for the
   water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
   somebody up only while the pool is warm; otherwise they do as they usually
-  would. Check with `cargo test -p tango_core --test spring`.
+  would. Check with `cargo test -p tango_core spring::`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their
@@ -155,7 +165,7 @@ refer to. Unknown fields inside a known section can still be dropped.
 
 `tango_core/tests/saves/` holds a save written by the game under every
 format it has had, each the same drive to Saltgrass Jetty and two hours
-parked there. `cargo test -p tango_core --test saves` loads them all. Leave
+parked there. `cargo test -p tango_core saves::` loads them all. Leave
 those files as they are. When the format changes, write the next one with
 `cargo run -p tango_core --example story` before changing it.
 

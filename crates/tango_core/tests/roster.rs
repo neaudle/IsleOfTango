@@ -6,21 +6,16 @@
 //! lose and reorder people, things, places and buildings without a
 //! player's history landing on a neighbour.
 
+use crate::shared_island as island;
 use serde_json::{json, Value};
 use std::collections::HashSet;
-use std::sync::{Arc, OnceLock};
 use tango_core::game::Game;
 use tango_core::glam::{Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::ledger::{Deed, Entry};
 use tango_core::people::Stage;
 use tango_core::roster;
-use tango_core::world::{Look, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::Look;
 
 struct Told {
     game: Game,

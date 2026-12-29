@@ -5,7 +5,8 @@
 //! A drowned drive: what still works, how the rover gets itself out of the
 //! water and how the drive comes back.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as world;
+use std::sync::Arc;
 use tango_core::game::{Event, Game};
 use tango_core::game::events::MotionEvent;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
@@ -14,11 +15,6 @@ use tango_core::rover::{Controls, Rover};
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
 use tango_core::island;
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn run(game: &mut Game, input: Controls, seconds: f32) -> Vec<Event> {
     let mut seen = Vec::new();

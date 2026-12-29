@@ -4,18 +4,13 @@
 
 //! Worn roads: worth watching, never a trap.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as world;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 use tango_core::world::paving::{Flaw, LINE};
-use tango_core::world::{Road, Surface, World};
-
-fn world() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
+use tango_core::world::{Road, Surface};
 
 fn holes(road: &Road) -> impl Iterator<Item = &Flaw> {
     road.flaws.iter().flatten().filter(|f| f.depth > 0.0)

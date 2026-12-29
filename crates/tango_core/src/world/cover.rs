@@ -172,16 +172,29 @@ impl World {
         self.habitat_of(x, z, self.base_at(x, z), self.slope_at(x, z))
     }
 
-    pub(super) fn habitat_of(&self, x: f32, z: f32, h: f32, slope: f32) -> Habitat {
-        // Plants spread a little past where they do best, in lobes.
+    /// How wet a spot is, how much of it is kept drained, and the lobes that
+    /// plants spread in, a little past where they do best.
+    fn wetness(&self, x: f32, z: f32) -> (f32, f32, f32) {
         let lobe = fbm(x / 31.0, z / 31.0, 3, self.seed ^ 32);
         let wet = (Cover::read(&self.cover.wet, x, z) + 0.16 * lobe).clamp(0.0, 1.0);
+        let kept = self.dry.iter().map(|(c, r)| 1.0 - smoothstep(r - 12.0, r + 35.0, c.distance(Vec2::new(x, z)))).fold(0.0, f32::max);
+        (mix(wet, wet.min(0.4), kept), kept, lobe)
+    }
+
+    fn bog_on(wet: f32, h: f32, slope: f32) -> f32 {
+        smoothstep(0.56, 0.62, wet) * (1.0 - smoothstep(0.1, 0.14, slope)) * smoothstep(2.4, 3.2, h) * (1.0 - smoothstep(160.0, 185.0, h))
+    }
+
+    /// The bog alone, for everybody who only asks what is underfoot.
+    pub(super) fn bog_of(&self, x: f32, z: f32, h: f32, slope: f32) -> f32 {
+        Self::bog_on(self.wetness(x, z).0, h, slope)
+    }
+
+    fn habitat_of(&self, x: f32, z: f32, h: f32, slope: f32) -> Habitat {
+        let (wet, kept, lobe) = self.wetness(x, z);
         let lee = Cover::read(&self.cover.lee, x, z);
         let grazed = x > GRAZED;
-        let kept = self.dry.iter().map(|(c, r)| 1.0 - smoothstep(r - 12.0, r + 35.0, c.distance(Vec2::new(x, z)))).fold(0.0, f32::max);
-        let wet = mix(wet, wet.min(0.4), kept);
-
-        let bog = smoothstep(0.56, 0.62, wet) * (1.0 - smoothstep(0.1, 0.14, slope)) * smoothstep(2.4, 3.2, h) * (1.0 - smoothstep(160.0, 185.0, h));
+        let bog = Self::bog_on(wet, h, slope);
         // Shelter lets everything climb higher.
         let up = h + 45.0 * lobe - 90.0 * (lee - 0.4);
         let fell = smoothstep(130.0, 260.0, up).max(0.7 * smoothstep(50.0, 130.0, up) * (1.0 - smoothstep(0.05, 0.3, lee)));

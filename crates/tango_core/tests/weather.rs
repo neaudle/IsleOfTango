@@ -5,7 +5,8 @@
 //! The weather, and what it does to the road, the rover's lens and the
 //! people who would rather not stand out in it.
 
-use std::sync::{Arc, OnceLock};
+use crate::shared_island as island;
+use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{DUSK, Game};
 use tango_core::glam::{Vec2, Vec3};
@@ -14,11 +15,6 @@ use tango_core::people::Doing;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
-
-fn island() -> Arc<World> {
-    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
-    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
-}
 
 fn bench(surface: Surface, sky: Sky) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0);

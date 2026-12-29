@@ -11,6 +11,7 @@
 //! then two island hours parked there. They are history. Never rewrite
 //! one; when the format moves on, add the next beside them.
 
+use crate::shared_island as island;
 use serde_json::Value;
 use std::sync::Arc;
 use tango_core::game::Game;
@@ -29,9 +30,6 @@ const V5: &str = include_str!("saves/v5-jetty-evening.json");
 
 /// The island each test loads into is its own: the ferry's deck is part of
 /// the ground, and it is wherever the last game to touch it left it.
-fn island() -> Arc<World> {
-    Arc::new(World::new(42))
-}
 
 fn loaded(world: &Arc<World>, text: &str) -> Game {
     let mut game = Game::in_world(world.clone(), island::START, island::START_HEADING);

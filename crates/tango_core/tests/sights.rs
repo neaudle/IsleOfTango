@@ -6,7 +6,6 @@
 //! to show you: they come over, wave the rover along and walk there with
 //! it behind. And what is there minds how it is come up to.
 
-use std::sync::Arc;
 use tango_core::cargo;
 use tango_core::game::events::OttersEvent::Came;
 use tango_core::game::events::PeopleEvent::{Answered, Bumped, Showed};
@@ -19,13 +18,12 @@ use tango_core::otters::{COVE, Doing as Otter};
 use tango_core::people::Doing;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
-use tango_core::world::World;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, right: false, reach: 0.0, wrist: 0.0 };
 const STEP: f32 = 1.0 / 60.0;
 
 fn game() -> Game {
-    let mut game = Game::in_world(Arc::new(World::new(42)), island::START, 0.0);
+    let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
     game.bot = None;
     game.force_sky(Some(Sky::FAIR));
     game

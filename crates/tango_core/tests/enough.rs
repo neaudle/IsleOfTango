@@ -22,7 +22,7 @@ const IDLE: Controls = Controls { throttle: 0.0, ..GO };
 
 fn join(game: &mut Game, name: &str, at: Vec2) {
     static ALL: OnceLock<Vec<Resident>> = OnceLock::new();
-    let mut p = ALL.get_or_init(|| island::people(&World::new(42)).0).iter().find(|p| p.name == name).unwrap().clone();
+    let mut p = ALL.get_or_init(|| island::people(&crate::shared_island()).0).iter().find(|p| p.name == name).unwrap().clone();
     p.door = at + Vec2::new(40.0, 0.0);
     p.day = vec![(0.0, Plan::Round { spots: vec![Spot { at, face: 0.0, act: Act::Stand }], dwell: 600.0 })];
     p.pos = Vec3::new(at.x, game.world.height(at.x, at.y), at.y);
@@ -224,7 +224,7 @@ fn a_neighbour_with_a_grudge_does_not_push() {
 
 #[test]
 fn bringing_what_they_wanted_mends_it_and_so_does_time() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     let errand = game.errands.iter().position(|e| !e.find && game.people[e.who].outdoors()).unwrap();
     let (who, item) = (game.errands[errand].who, game.errands[errand].item);
     (game.people[who].grudge, game.people[who].excused) = (6.0, 2.0);
@@ -268,7 +268,7 @@ fn a_first_word_gets_it_put_down_gently_and_no_more_than_that() {
 
 #[test]
 fn out_on_the_jetty_nobody_throws_it_in_the_sea() {
-    let mut game = Game::new(42);
+    let mut game = crate::new_game();
     let who = game.people.iter().position(|p| p.name == "Jory").unwrap();
     let p = &mut game.people[who];
     let spot = p.at() - p.forward().xz() * 1.2;

@@ -22,7 +22,7 @@ const BEHIND: Vec2 = Vec2::new(0.0, 1.0);
 
 fn everybody() -> &'static [Resident] {
     static ALL: OnceLock<Vec<Resident>> = OnceLock::new();
-    ALL.get_or_init(|| island::people(&World::new(42)).0)
+    ALL.get_or_init(|| island::people(&crate::shared_island()).0)
 }
 
 /// Somebody at their work facing north, and the rover `off` from them with

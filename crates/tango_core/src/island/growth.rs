@@ -31,8 +31,7 @@ fn willows(here: &Habitat, h: f32, slope: f32) -> f32 {
 /// Boulders and ribs of rock wherever the ground is steep or broken, willow
 /// in the hollows and trees in the sheltered valleys. All of it is solid.
 pub fn wild(world: &World) -> Vec<Obstacle> {
-    let mut out = Vec::new();
-    strew(world, 9.0, 0, |x, z, r| {
+    let mut all = strew(world, 9.0, 0, |x, z, r, out| {
         let h = world.landform(x, z);
         if h < 0.8 {
             return;
@@ -57,7 +56,7 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
             out.push(Obstacle { look: Look::Willow, centre: Vec3::new(x, height + half.y * 0.8, z), half, yaw, tint });
         }
     });
-    strew(world, 6.5, 300, |x, z, r| {
+    all.extend(strew(world, 6.5, 300, |x, z, r, out| {
         if !(5.0..150.0).contains(&world.landform(x, z)) {
             return;
         }
@@ -76,19 +75,29 @@ pub fn wild(world: &World) -> Vec<Obstacle> {
         let trunk = tall * if alder { 0.017 } else { 0.0135 };
         let half = Vec3::new(trunk, tall * 0.5, trunk);
         out.push(Obstacle { look, centre: Vec3::new(x, height + half.y - 0.1, z), half, yaw: r(92) * TAU, tint: (r(93) * 255.0) as u8 });
-    });
-    out
+    }));
+    all
 }
 
 /// One spot in every `step` by `step` square of the world, somewhere in it,
-/// with numbers of its own to go by.
-fn strew(world: &World, step: f32, salts: u32, mut at: impl FnMut(f32, f32, &dyn Fn(u32) -> f32)) {
-    for iz in 0..(WORLD_D / step) as i32 {
-        for ix in 0..(WORLD_W / step) as i32 {
-            let r = |salt: u32| world.scatter(ix, iz, salt + salts);
-            at((ix as f32 + r(83)) * step, (iz as f32 + r(84)) * step, &r);
+/// with numbers of its own to go by. No spot knows about any other, so
+/// they are shared out and then put back in order.
+fn strew(world: &World, step: f32, salts: u32, at: impl Fn(f32, f32, &dyn Fn(u32) -> f32, &mut Vec<Obstacle>) + Sync) -> Vec<Obstacle> {
+    let rows: Vec<i32> = (0..(WORLD_D / step) as i32).collect();
+    let share = |rows: &[i32]| {
+        let mut out = Vec::new();
+        for &iz in rows {
+            for ix in 0..(WORLD_W / step) as i32 {
+                let r = |salt: u32| world.scatter(ix, iz, salt + salts);
+                at((ix as f32 + r(83)) * step, (iz as f32 + r(84)) * step, &r, &mut out);
+            }
         }
-    }
+        out
+    };
+    std::thread::scope(|all| {
+        let hands: Vec<_> = rows.chunks(24).map(|rows| all.spawn(|| share(rows))).collect();
+        hands.into_iter().flat_map(|hand| hand.join().unwrap()).collect()
+    })
 }
 
 /// How high the ground is and what it is, if something solid may stand

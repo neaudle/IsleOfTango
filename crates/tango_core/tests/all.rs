@@ -1,0 +1,101 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Every check on the game core, as one program. They run side by side and
+//! share one generated island, so the whole lot takes about as long as the
+//! slowest of them. Run one file's worth with `cargo test tides::`.
+
+use std::sync::{Arc, OnceLock};
+use tango_core::game::Game;
+use tango_core::world::World;
+
+mod anchor;
+mod axle;
+mod balance;
+mod bench;
+mod blower;
+mod bot;
+mod bump;
+mod burns;
+mod cargo;
+mod drift;
+mod driving;
+mod drowned;
+mod enough;
+mod ferry;
+mod flock;
+mod football;
+mod gesture;
+mod gossip;
+mod inspect;
+mod island;
+mod kit;
+mod neighbours;
+mod notice;
+mod pacing;
+mod pantry;
+mod passage;
+mod paving;
+mod people;
+mod plots;
+mod push;
+mod roster;
+mod runs;
+mod saves;
+mod scree;
+mod setup;
+mod shopping;
+mod sights;
+mod skiff;
+mod slack_tide;
+mod sledge;
+mod spring;
+mod tides;
+mod tow;
+mod tracks;
+mod tries;
+mod turns;
+mod umbrellas;
+mod walls;
+mod wear;
+mod weather;
+mod wild;
+mod winch;
+mod young;
+
+/// The island everybody plays on, made once. A `Game` on it has tides,
+/// tracks and a ferry of its own (`World::apart`).
+fn shared_island() -> Arc<World> {
+    static WORLD: OnceLock<Arc<World>> = OnceLock::new();
+    WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
+}
+
+/// A new game, as the player gets it.
+fn new_game() -> Game {
+    Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
+}
+
+/// The short way of asking what is underfoot is the same ground: on a road,
+/// a porch, the sands, the ferry and the try-out yard as on the open hill.
+#[test]
+fn a_wheel_feels_the_ground_that_is_there() {
+    let world = shared_island();
+    let around = |at: tango_core::glam::Vec2| (0..400).map(move |k| at + tango_core::glam::Vec2::new((k % 20) as f32, (k / 20) as f32) * 1.7 - 16.0);
+    let places = world.places.iter().map(|p| p.pos).chain(world.deck.iter().map(|d| d.centre())).chain(world.plots.all.iter().take(20).map(|p| p.centre));
+    for p in places.chain([world.trials.middle]).flat_map(around) {
+        let g = world.ground(p.x, p.y);
+        assert_eq!(world.footing(p.x, p.y), (g.hard, g.surface, g.worn), "at {p}");
+    }
+}
+
+#[test]
+fn every_file_in_this_folder_is_listed_above() {
+    let list = include_str!("all.rs");
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests")).unwrap() {
+        let file = file.unwrap().file_name().into_string().unwrap();
+        if let Some(name) = file.strip_suffix(".rs").filter(|n| *n != "all") {
+            assert!(list.contains(&format!("\nmod {name};")), "add `mod {name};` to tests/all.rs, or nothing in it runs");
+        }
+    }
+}
