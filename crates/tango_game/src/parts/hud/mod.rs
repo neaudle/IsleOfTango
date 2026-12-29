@@ -110,7 +110,7 @@ pub fn tape_visible(play: &Play) -> bool {
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
     console::switches(ctx, play);
-    console::cluster(ctx, play);
+    console::cluster(ctx, play, play.game.rover.forward());
     instrument(ctx, play);
     controls(ctx, play);
 }
@@ -176,7 +176,7 @@ fn draw(
         show_cinema(ctx, &play);
     } else if play.panel != Panel::Menu {
         console::switches(ctx, &play);
-        console::cluster(ctx, &play);
+        console::cluster(ctx, &play, *cam.1.forward());
         instrument(ctx, &play);
         let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
         if play.pad.active && driving && (play.dash != Dash::Quiet || play.pad.spread > 0.0) {

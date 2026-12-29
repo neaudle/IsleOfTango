@@ -543,9 +543,15 @@ fn dashboard_stays_put_when_readings_change() {
     tap(&mut app, &[]);
     frame(&app);
     let mut baseline = None;
-    for keys in [&[][..], &[KeyO], &[KeyO], &[KeyO], &[Backspace], &[]] {
+    for keys in [&[][..], &[KeyO], &[KeyO], &[KeyO], &[KeyO], &[Backspace], &[]] {
         tap(&mut app, keys);
         let labels = frame(&app);
+        // Remote replaces the dial. Cycling back restores its exact position.
+        if play(&app).dash == crate::hud::Dash::Remote {
+            assert!(labels.iter().any(|(s, ..)| s == "km/h"));
+            assert!(!labels.iter().any(|(s, ..)| s == "20"));
+            continue;
+        }
         let positions = ["km/h", "20"].map(|word| {
             let (_, pos, clip) = labels.iter().find(|(s, ..)| s == word).unwrap();
             assert!(clip.contains(*pos));

@@ -196,7 +196,8 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     // Stood on the console, and grown with it.
     let stand = super::console::stand(ctx);
     let (slip, scale) = (panel.response.rect, stand.scale.max(1.0));
-    let to = V2::new(slip.left() * (1.0 - scale), stand.cluster.y - 4.0 - slip.bottom() * scale);
+    let origin = super::console::remote_origin(ctx, play, stand.scale).unwrap_or(stand.cluster);
+    let to = V2::new(slip.left() * (1.0 - scale), origin.y - 4.0 - slip.bottom() * scale);
     ctx.transform_layer_shapes(layer, egui::emath::TSTransform::new(to, scale));
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
