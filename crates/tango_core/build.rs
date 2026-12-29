@@ -21,6 +21,8 @@ fn main() {
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
     // `island/errands.rs`: each file is one errand, `paint.rs` being `PAINT_ERRAND`.
     list("src/island/errands", "rs", "errands", |name, _, file| format!("{name} {}_ERRAND {file:?}", name.to_uppercase()));
+    // `island/runs.rs`: each file is one load that goes round, `fish.rs` being `FISH_RUN`.
+    list("src/island/runs", "rs", "runs", |name, _, file| format!("{name} {}_RUN {file:?}", name.to_uppercase()));
     // `cargo.rs`: each file is one kind of loose thing, `tote.rs` being `ItemKind::Tote`.
     list("src/cargo/kinds", "rs", "kinds", |name, title, file| format!("{name} {title} {file:?}"));
     // `island/stock.rs`: each file is some of the loose things the island starts with.

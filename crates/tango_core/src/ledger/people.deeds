@@ -32,10 +32,14 @@
     /// Somebody fixed a keepsake to the rover: who.
     Gifted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),
-        match crate::wear::Keepsake::of(p) {
+        match game.wear.gifts.iter().map(|g| g.what).find(|k| k.who() == p && *k != crate::wear::Keepsake::DeckMat) {
             Some(k) => format!("{} {}", name(p), k.deed()),
             None => format!("{} fixed something of theirs to you", name(p)),
         };
+    /// Somebody laid matting on the lid for the loads it carries: who.
+    Matted(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p),
+        format!("{} {}", name(p), crate::wear::Keepsake::DeckMat.deed());
     /// Somebody wound charge into a rover that was running flat: who.
     Charged(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p),

@@ -168,6 +168,7 @@ impl Game {
         self.arm.stand(&self.rover, crane);
         let spec = &mut self.rover.spec;
         spec.layout = self.kit.layout;
+        spec.matting = self.wear.has(crate::wear::Keepsake::DeckMat);
         spec.winch = self.kit.has(Fitting::Winch);
         spec.blower = self.kit.has(Fitting::Blower);
         spec.rails = self.kit.has(Fitting::Rack);

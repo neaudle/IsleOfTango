@@ -64,6 +64,8 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "relay" => fixture(Look::Relay),
         "signpost" => fixture(Look::Signpost),
         "timetable" => fixture(Look::Timetable),
+        "board" => fixture(Look::JobBoard),
+        "store" => fixture(Look::Store),
         "engine" => fixture(Look::Engine),
         "hut" => fixture(Look::Hut),
         "mast" => fixture(Look::Mast),
@@ -73,7 +75,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
             let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
             // Or the nearest thing of that kind.
             let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
-            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, engine, hut, mast")?)
+            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
         }
     };
     play.look = chosen;
@@ -253,9 +255,23 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         play.shot = Some(Shot { eye, target: r.pos + Vec3::Y * 0.1, fov: 0.85 });
         return Ok(("Watching the rover from the front.".into(), 0.5));
     }
-    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, or off")?;
+    // Out in the open the ground may rise between the camera and its subject.
+    let above = |mut eye: Vec3| {
+        eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.8);
+        eye
+    };
+    if name == "smoke" {
+        // The stovepipe on the saddle, with room over it for what comes out.
+        let ob = play.game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::Bunker && o.tint == 0).ok_or("no stove here")?;
+        let dist = cmd.number(2).unwrap_or(30.0);
+        let eye = above(ob.centre + Quat::from_rotation_y(-round) * Vec3::Z * dist + Vec3::Y * 2.0);
+        let target = ob.centre + Vec3::Y * (dist * 0.3).min(14.0);
+        play.shot = Some(Shot { eye, target, fov: 0.85 });
+        return Ok(("Watching Renn's stovepipe.".into(), 0.5));
+    }
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, smoke, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
-    let eye = p.pos + out * dist + Vec3::Y * (p.build.height * 0.7);
+    let eye = above(p.pos + out * dist + Vec3::Y * (p.build.height * 0.7));
     play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });
     Ok((format!("Watching {}.", p.name), 0.5))
 }

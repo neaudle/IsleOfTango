@@ -20,6 +20,8 @@ pub const RAIL_H: f32 = 0.06;
 pub const RAIL_T: f32 = 0.016;
 /// The rack starts this far behind the nose, leaving room for the arm.
 pub const RACK_FRONT: f32 = 0.13;
+/// Friction of a load on ribbed matting; on the bare lid it is 0.6.
+const MATTED: f32 = 1.0;
 
 /// What one kind of loose thing is: its size and weight, and what people
 /// call it. Every file in `cargo/kinds/` is one kind and is found by the
@@ -503,12 +505,14 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 if !(it.pos.distance(rover.pos) < reach + it.half.length()) {
                     continue;
                 }
-                for solid in solids {
+                for (part, solid) in solids.iter().enumerate() {
                     if let Some((n, depth)) = solid.hit(p, 0.0, it.pos) {
+                        // Ribbed matting on the lid holds a load better than paint.
+                        let grip = if part == 0 && rover.spec.matting { MATTED } else { 0.6 };
                         let rel = v - rover.point_vel(p);
                         let hold = if gripped || n.dot(rover.up()) < 0.7 { None } else { Some((&mut *anchor, it.mass * 1500.0, dt)) };
                         gripped |= hold.is_some();
-                        let f = press(k * 2.0, c, 0.6, depth, n, rel, cap, hold);
+                        let f = press(k * 2.0, c, grip, depth, n, rel, cap, hold);
                         add(f);
                         rover.shove(p, -f);
                     }

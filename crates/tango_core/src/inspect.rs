@@ -147,7 +147,7 @@ pub fn tenant(game: &Game, ob: &Obstacle) -> Option<usize> {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store
     )
 }
 
@@ -462,6 +462,20 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 card.now.push(format!("It has ridden {} with you.", metres(ridden)));
             }
             card.about.extend(crate::scree::about(game, i));
+            if let Some(r) = game.runs.of(i) {
+                let to = who(game, r.route.to);
+                card.now.push(if r.packed {
+                    format!("{} for {to}, {}.", cap(r.route.load), r.route.drop)
+                } else {
+                    format!("Empty. {} fills it again when {to} runs short.", cap(&who(game, r.route.from)))
+                });
+                card.about.push(r.route.use_line.into());
+                match r.trips {
+                    0 => {}
+                    1 => card.about.push("You have brought one load of it.".into()),
+                    n => card.about.push(format!("You have brought {n} loads of it.")),
+                }
+            }
             match it.kind {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
@@ -717,6 +731,33 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             }
         }
         Look::Leanto | Look::Shed => walls::card(game, k, card),
+        Look::JobBoard => {
+            card.title = if east { "Ramsfold job board".into() } else { "Depot job board".into() };
+            card.kind = "A card for every load that wants carrying".into();
+            card.now = game.board_lines(east);
+            if card.now.is_empty() {
+                card.now.push("Nothing pinned up. Nobody is short of anything today.".into());
+            }
+            card.about.push("A card shows where a load waits, what it is and where it is wanted. It is for whoever is going that way. If nobody takes one, a neighbour sees to it after a couple of nights.".into());
+            if game.runs.trips() > 0 {
+                card.about.push(format!("The chalk marks count the loads you have brought: {}.", game.runs.trips()));
+            }
+        }
+        Look::Store => {
+            let Some(r) = game.runs.all.get(ob.tint as usize) else { return };
+            let (title, kind) = match r.route.icons[1] {
+                crate::runs::Icon::Fish => ("Drying rack", "Three rails in the wind, for split fish"),
+                crate::runs::Icon::Wool => ("Wool bin", "A slatted bin for carded wool"),
+                _ => ("Feed trough", "Tarred planks along the pen fence"),
+            };
+            card.title = title.into();
+            card.kind = kind.into();
+            card.now.push(game.store_line(ob.tint as usize).into());
+            card.about.push(r.route.use_line.into());
+            if r.packed {
+                card.about.push(format!("More {} is waiting to be brought, {}.", r.route.load, r.route.pick));
+            }
+        }
         Look::Gauge => {
             let burn = &game.world.burns[ob.tint as usize];
             let ford = (0..burn.fords.len()).min_by(|&a, &b| burn.fords[a].0.distance(at).total_cmp(&burn.fords[b].0.distance(at))).unwrap_or(0);

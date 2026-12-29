@@ -416,6 +416,11 @@ pub enum Look {
     Pile,
     /// A boat lying to a mooring off the jetty.
     Boat,
+    /// A board with a card pinned up for every load that wants carrying.
+    JobBoard,
+    /// What a regular load fills, `tint` being which run: a drying rack, a
+    /// wool bin, a trough.
+    Store,
     /// A staff standing in a burn just below a ford, banded every ten
     /// centimetres from the bed up, to read the depth off.
     Gauge,

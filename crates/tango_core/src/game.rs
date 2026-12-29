@@ -262,7 +262,7 @@ impl Game {
     /// that somebody is still without.
     pub fn in_question(&self) -> Option<usize> {
         let unsettled = |i: &usize| {
-            self.addressed(*i).is_some() || self.tin_for(*i).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
+            self.addressed(*i).is_some() || self.tin_for(*i).is_some() || self.runs.of(*i).is_some_and(|r| r.packed) || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
         };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
@@ -405,6 +405,7 @@ impl Game {
         self.move_ferry();
         self.drive_arm(input);
         let round = self.plan_chores();
+        self.plan_runs();
         self.plan_walls();
         self.move_rovers_and_cargo(input, round);
 

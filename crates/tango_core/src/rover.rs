@@ -48,6 +48,8 @@ pub struct RoverSpec {
     pub wheels: [WheelSpec; 4],
     /// The lid rack is on: rails round the lid (`kit.rs`).
     pub rails: bool,
+    /// Ribbed matting covers the lid (`wear.rs`): loads slide less.
+    pub matting: bool,
     /// A drive blower is on the back of the lid (`kit.rs`).
     pub blower: bool,
     /// A winch occupies the left front corner of the lid.
@@ -101,6 +103,7 @@ impl RoverSpec {
                 wheel(0.25, 0.21, false),
             ],
             rails: true,
+            matting: false,
             blower: false,
             winch: false,
             layout: Default::default(),
