@@ -62,6 +62,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok((format!("Battery at {percent:.0}%."), 0.2))
         }
         "at" => at(play, cmd),
+        "try" => line_up(play, cmd),
         "charge" => charge(play, cmd),
         "tip" => {
             // A tool: the rover rolled onto its side where it stands.
@@ -187,6 +188,16 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     play.driver = None;
     play.game.place_rover(Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians());
     Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+}
+
+/// A tool: `try TAG` has the rover a metre short of something in the
+/// try-out yard, and pointed along it.
+fn line_up(play: &mut Play, cmd: &Cmd) -> Reply {
+    let all = &play.game.world.trials.all;
+    let t = *all.iter().find(|t| Some(t.tag) == cmd.word(1)).ok_or_else(|| format!("try needs one of {}", all.iter().map(|t| t.tag).collect::<Vec<_>>().join(", ")))?;
+    hands_off(play);
+    play.game.place_rover(t.at(Vec2::new(0.0, -1.0)), tango_core::people::heading_to(t.way));
+    Ok((format!("Lined up on {}.", tango_core::tries::called(t.tag)), 1.0))
 }
 
 /// A tool: `charge NAME KMH [DEGREES]` has the rover already going that fast

@@ -24,6 +24,7 @@ pub use sights::sights;
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
 use crate::noise::{fbm, smoothstep};
+use crate::world::trials::Yard;
 use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -32,6 +33,8 @@ pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
 /// Heading the rover faces at the start, radians clockwise from north.
 pub const START_HEADING: f32 = 2.6;
 pub const JETTY: &str = "Saltgrass Jetty";
+/// The try-out yard, on the green behind the depot (`world/trials.rs`).
+pub const TRY_YARD: Yard = Yard { from: Vec2::new(2597.4, 2350.0), way: Vec2::new(0.124_035, -0.992_278) };
 /// The empty battery cradle beside the jetty's charger post, and how close
 /// to its middle a battery has to lie to make contact.
 pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
@@ -156,7 +159,7 @@ pub fn layout() -> Layout {
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
     ];
-    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)] }
+    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0)], yard: Some(TRY_YARD) }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -326,6 +329,14 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.03,
             through: vec![(6372.0, 1676.0), (6372.5, 1667.0), (6373.0, 1658.0)],
         },
+        // The rolled ground the try-out yard stands on, off the back of the depot's.
+        RoadPlan {
+            name: "Try-out Yard",
+            kind: Surface::Gravel,
+            half_width: 7.4,
+            max_grade: 0.03,
+            through: vec![(2596.4, 2358.0), TRY_YARD.from.into(), TRY_YARD.at(0.0, 9.0).into(), TRY_YARD.at(0.0, 17.0).into()],
+        },
     ]
 }
 
@@ -390,7 +401,7 @@ fn places() -> Vec<Place> {
             kind: PlaceKind::Depot,
             pos: Vec2::new(2594.0, 2364.0),
             radius: 9.0,
-            note: "Home. The yard charger works if you park close. The Bay Road runs both ways round the water, and the gravel behind the houses climbs towards the notch in the skyline.",
+            note: "Home. The yard charger works if you park close. Behind the shed are logs, humps and banks to try the rover on before the hills do. The Bay Road runs both ways round the water, and the gravel behind the houses climbs towards the notch in the skyline.",
             charger: true,
         },
         place(
@@ -795,6 +806,20 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
         stand(Look::JobBoard, JOB_BOARDS[1].x, JOB_BOARDS[1].y, board, facing(FOLD_ALONG), 1);
         let trough = PEN + FOLD_SOUTH * (PEN_HALF.y + 0.45) - FOLD_ALONG * 3.1;
         stand(Look::Store, trough.x, trough.y, Vec3::new(0.9, 0.2, 0.2), -FOLD_ALONG.y.atan2(FOLD_ALONG.x), FEED_RUN as u8);
+    }
+    // The try-out yard: a post at the foot of each thing in it, and the
+    // slate where you come in.
+    for (k, t) in world.trials.all.iter().enumerate() {
+        let at = t.at(Vec2::new(t.half + if t.climb() { 0.28 } else { 0.35 }, -0.3));
+        stand(Look::TrialPost, at.x, at.y, Vec3::new(0.035, 0.42, 0.035), facing(-t.way), k as u8);
+        if let Some(top) = t.hitch() {
+            let at = t.at(top);
+            stand(Look::Post, at.x, at.y, Vec3::new(0.05, 0.28, 0.05), facing(-t.way), 1);
+        }
+    }
+    if !world.trials.all.is_empty() {
+        let at = TRY_YARD.at(2.8, 0.4);
+        stand(Look::TrialSlate, at.x, at.y, Vec3::new(0.8, 0.9, 0.05), facing(-TRY_YARD.way), 0);
     }
     out.extend(afloat);
     out

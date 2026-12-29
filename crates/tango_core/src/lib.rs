@@ -32,6 +32,7 @@ pub mod scree;
 pub mod setup;
 pub mod skiff;
 pub mod tow;
+pub mod tries;
 pub mod cinema;
 pub mod walls;
 pub mod wear;
