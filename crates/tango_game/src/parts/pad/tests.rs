@@ -55,8 +55,10 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     with(&mut app, 30, |raw| raw.rt = 0.0);
     let target = |app: &App| play(app).cruise.as_ref().unwrap().display().parse::<i32>().unwrap();
     let set = target(&app);
+    assert_eq!(play(&app).game.hints.held_speed, [false, true]);
     press(&mut app, Btn::Lb);
     press(&mut app, Btn::Lb);
+    assert_eq!(play(&app).game.hints.adjusted_speed, [false, true]);
     assert!((set - 2..set).contains(&target(&app)), "{} from {set}", target(&app));
     press(&mut app, Btn::Rb);
     assert!(play(&app).cruise.is_some());

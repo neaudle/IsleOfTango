@@ -16,7 +16,6 @@ use tango_core::rover::Controls;
 /// motor limits and the actual braking effort to the wheels.
 pub struct Cruise {
     target: f32,
-    pub adjusted: bool,
     pedal: f32,
     crawl: bool,
     top_speed: f32,
@@ -34,7 +33,7 @@ impl Cruise {
         let crawl = rover.drive.mode == tango_core::rover::DriveMode::Crawl;
         let top_speed = rover.spec.free_speed * rover.spec.wheel_radius / if crawl { 13.0 } else { 1.0 };
         let pedal = (target / top_speed).min(1.0);
-        Self { target, pedal, crawl, top_speed, adjusted: false, repeat: 0.0 }
+        Self { target, pedal, crawl, top_speed, repeat: 0.0 }
     }
 
     pub fn kmh(&self) -> f32 {
@@ -75,7 +74,6 @@ impl Cruise {
             let target = next * unit / 3.6;
             self.pedal = (self.pedal + (target - self.target) / self.top_speed).clamp(0.0, 1.0);
             self.target = target;
-            self.adjusted = true;
         }
     }
 
@@ -126,6 +124,11 @@ pub fn hands(
         play.pad.active = false;
     }
     crate::pad::step(&mut play, window.as_ref().is_none_or(|w| w.focused), dt);
+    // Steering on a stick can keep pad hints active during a keyboard tap.
+    // Credit the hand that actually worked the speed control.
+    let keyboard_toggle = keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight);
+    let keyboard_adjust = keys.any_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
+        || mouse.pressed(MouseButton::Forward) || mouse.pressed(MouseButton::Back);
     // From here on the keyboard, the mouse and the controller are one pair of hands.
     let (keys, mouse) = (play.pad.with_keys(&keys), play.pad.with_mouse(&mouse));
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
@@ -421,6 +424,9 @@ pub fn hands(
         play.cruise = None;
     } else if toggle {
         play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::engage(rover));
+        if play.cruise.is_some() {
+            play.game.hints.held_speed[usize::from(!keyboard_toggle)] = true;
+        }
     } else if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) || play.pad.stamped {
         play.cruise = None;
     }
@@ -428,8 +434,13 @@ pub fn hands(
     if let Some(cruise) = &mut play.cruise {
         let pressed = keys.any_just_pressed([KeyCode::Equal, KeyCode::Minus, KeyCode::NumpadAdd, KeyCode::NumpadSubtract])
             || mouse.any_just_pressed([MouseButton::Forward, MouseButton::Back]);
+        let previous = cruise.target;
         cruise.adjust(axis(faster, slower), pressed, dt);
+        let changed = cruise.target != previous;
         play.held.throttle = cruise.step(speed, dt);
+        if changed {
+            play.game.hints.adjusted_speed[usize::from(!keyboard_adjust)] = true;
+        }
     }
     if working {
         if play.mouse_arm && !looking && play.assist.is_none() {
@@ -617,7 +628,7 @@ pub(crate) mod tests {
             tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
             assert!((play(&app).game.rover.speed() - target).abs() < 0.3);
         }
-        assert!(frame(&app).iter().any(|(s, ..)| s.starts_with("HOLD ")));
+        assert!(frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
         tap(&mut app, &[KeyV]);
         assert!(play(&app).cruise.is_some());
         tap(&mut app, &[KeyS]);
@@ -643,7 +654,7 @@ pub(crate) mod tests {
         assert_eq!(play(&app).cruise.as_ref().unwrap().display(), format!("{:.1}", initial - 0.1));
         for _ in 0..100 { tap(&mut app, &[]); }
         let dash = frame(&app);
-        assert!(dash.iter().any(|(s, ..)| s == "HOLD 1.2 km/h"));
+        assert!(dash.iter().any(|(s, ..)| s == "1.2"));
         assert!((play(&app).game.rover.speed() * 3.6 - 1.2).abs() < 0.15);
     }
 
@@ -660,7 +671,8 @@ pub(crate) mod tests {
         tap(&mut app, &[ShiftLeft]);
         let initial = (play(&app).cruise.as_ref().unwrap().target * 3.6).round() as i32;
         tap(&mut app, &[Minus, KeyA]);
-        assert!(frame(&app).iter().any(|(s, ..)| s.starts_with(&format!("HOLD {} km/h", initial - 1))));
+        assert!(frame(&app).iter().any(|(s, ..)| s == &(initial - 1).to_string()));
+        assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
         for _ in 0..38 { hold(&mut app, &[Minus, KeyD]); }
         tap(&mut app, &[]);
         let low = initial - 4;
@@ -671,6 +683,12 @@ pub(crate) mod tests {
         tap(&mut app, &[NumpadAdd]);
         for _ in 0..150 { tap(&mut app, &[]); }
         assert!((play(&app).game.rover.speed() * 3.6 - (low + 2) as f32).abs() < 0.5);
+        tap(&mut app, &[ShiftLeft]);
+        assert!(play(&app).cruise.is_none());
+        assert!(!frame(&app).iter().any(|(s, ..)| s.contains("hold speed")));
+        tap(&mut app, &[ShiftLeft]);
+        assert!(play(&app).cruise.is_some());
+        assert!(!frame(&app).iter().any(|(s, ..)| s.contains("-/+")));
     }
 
     #[test]

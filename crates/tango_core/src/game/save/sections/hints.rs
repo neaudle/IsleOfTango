@@ -18,6 +18,9 @@ pub struct State {
     pub signed: bool,
     pub looked: bool,
     pub mapped: bool,
+    /// Keyboard/mouse and controller have different speed controls, in that order.
+    pub held_speed: [bool; 2],
+    pub adjusted_speed: [bool; 2],
     pub drive_seconds: f32,
     pub sign_seconds: f32,
     pub look_seconds: f32,

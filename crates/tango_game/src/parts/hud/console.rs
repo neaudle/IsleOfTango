@@ -256,7 +256,19 @@ fn speedometer(b: &Board, play: &Play) {
     for kmh in [0, 5, 10, 20, 30, 40] {
         b.word(spoke(c, r - 22.0, speed_angle(kmh as f32)), Align2::CENTER_CENTER, &kmh.to_string(), 14.0, paint);
     }
-    b.word((c.0, c.1 + 23.0), Align2::CENTER_CENTER, "km/h", 9.0, FADED);
+    // Match the lit set point to the clip. Keep the exact tenths in crawl,
+    // where several clicks would fit under the tip of the needle.
+    if let Some(cruise) = &play.cruise {
+        let y = c.1 + 21.0;
+        b.p.rect_filled(b.rect(c.0 - 19.0, y - 9.0, c.0 + 19.0, y + 9.0), 2.0 * b.s, Color32::from_rgb(5, 20, 10));
+        for side in [-1.0, 1.0] {
+            let x = c.0 + side * 18.0;
+            b.fill(&[(x, y - 4.0), (x - side * 4.0, y), (x, y + 4.0)], GREEN);
+        }
+        b.word((c.0, y), Align2::CENTER_CENTER, &cruise.display(), 15.0, GREEN);
+    } else {
+        b.word((c.0, c.1 + 23.0), Align2::CENTER_CENTER, "km/h", 9.0, FADED);
+    }
     // The island clock turns over on drums behind a slot in the face.
     let minute = play.game.minute_of_day();
     b.p.rect_filled(b.rect(c.0 - 21.0, c.1 + 32.0, c.0 + 21.0, c.1 + 47.0), 1.5 * b.s, Color32::from_rgb(4, 4, 4));
@@ -269,6 +281,10 @@ fn speedometer(b: &Board, play: &Play) {
     // A bright clip on the rim where the speed is being held.
     if let Some(cruise) = &play.cruise {
         let a = speed_angle(cruise.kmh());
+        let actual = speed_angle(play.switches.speed());
+        if (actual - a).abs() > 2.0 {
+            b.arc(c, r - 1.0, actual, a, 3.5, GREEN);
+        }
         b.fill(&[spoke(c, r - 11.0, a), spoke(c, r + 1.0, a - 5.5), spoke(c, r + 1.0, a + 5.5)], GREEN);
     }
     b.needle(c, r - 8.0, speed_angle(play.switches.speed()), 5.0, NEEDLE);

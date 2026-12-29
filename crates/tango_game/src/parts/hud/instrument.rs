@@ -157,16 +157,21 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
                 let line = play.pad.say(&line, &line.replace("[E]", "SIGN \u{25b2}").replace("[G]", "SIGN \u{25bc}"));
                 ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
             }
-            // Grow upward so speed and grip stay in place when a reading appears.
-            if let Some(cruise) = &play.cruise {
-                let hint = if cruise.adjusted { String::new() } else { play.pad.say(" -/+ SHIFT off", " {LB}/{RB} {LT} off") };
-                let text = format!("HOLD {} km/h{hint}", cruise.display());
-                ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
-            } else if crate::input::Cruise::available(rover) && play.held.throttle >= 0.0 && !play.held.handbrake
-                // The shoulder is busy with the arm.
-                && !(play.pad.active && (play.assist.is_some() || play.mouse_arm))
-            {
-                ui.label(RichText::new(play.pad.say("[SHIFT] hold speed", "[{RB}] hold speed")).font(mono(13.0)).color(DIM));
+            let device = usize::from(play.pad.active);
+            let hints = &play.game.hints;
+            // The shoulders belong to the arm even if cruise is already engaged.
+            let busy = play.pad.active && (play.assist.is_some() || play.mouse_arm || arm.bite.is_some());
+            if !busy && play.dash != Dash::Quiet {
+                if play.cruise.is_some() {
+                    if !hints.adjusted_speed[device] {
+                        let text = play.pad.say("-/+ speed   SHIFT off", "{LB}/{RB} speed   {LT} off");
+                        ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
+                    }
+                } else if !hints.held_speed[device] && crate::input::Cruise::available(rover)
+                    && play.held.throttle >= 0.0 && !play.held.handbrake
+                {
+                    ui.label(RichText::new(play.pad.say("[SHIFT] hold speed", "[{RB}] hold speed")).font(mono(13.0)).color(DIM));
+                }
             }
             weather(ui, play);
         }
