@@ -76,6 +76,7 @@ impl Resident {
 /// the thing they have hold of goes by the physics, and so must they.
 fn hands_on(p: &Resident) -> bool {
     balance::loose(p)
+        || p.with_truck()
         || enough::roused(p)
         || p.carrying.is_some()
         || matches!(p.doing, Doing::ToSled | Doing::Kicking(_) | Doing::Sledding(_) | Doing::Lifting(_) | Doing::Setting(_) | Doing::Choosing(_) | Doing::Fumbling(_) | Doing::Scooping(_) | Doing::Righting(_) | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_))

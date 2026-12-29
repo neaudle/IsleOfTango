@@ -191,6 +191,17 @@ impl Winch {
         }
     }
 
+    /// It has been dropped free and is only trailing home.
+    pub fn let_go(&self) -> bool {
+        self.released
+    }
+
+    /// The hook has caught fast on something that is not part of the ground.
+    pub fn catch(&mut self, pos: Vec3) {
+        self.hook = Hook::Set { pos, hold: FAST, fast: true };
+        self.strain = 0.0;
+    }
+
     /// Put everything back on the drum at once.
     pub fn stow(&mut self) {
         *self = Winch::default();

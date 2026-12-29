@@ -174,6 +174,10 @@ impl Game {
         if self.rover.hauling.is_none() {
             self.rover.hauling = self.winch_haul();
         }
+        // Behind the truck on its rope, the wheels go round with it.
+        if self.rover.hauling.is_none() {
+            self.rover.hauling = self.truck.as_ref().and_then(crate::truck::Truck::hauls);
+        }
         self.rover.step(&self.world, input, STEP, air);
         // The drum's motor runs off the same battery and shows on the same meter.
         self.rover.power_w += self.winch.draw_w;

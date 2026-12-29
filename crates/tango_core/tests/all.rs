@@ -56,6 +56,7 @@ mod tides;
 mod tow;
 mod tracks;
 mod tries;
+mod truck;
 mod turns;
 mod umbrellas;
 mod walls;

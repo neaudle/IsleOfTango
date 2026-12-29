@@ -66,6 +66,10 @@ pub fn mood(p: &Resident) -> Mood {
         // About to go, and knows it; or going, and going fast.
         Doing::Sledding(_) if p.ride().is_some_and(|r| r.slip > 0.35) => return Mood::Shocked,
         Doing::Sledding(_) => return if p.ride().is_some_and(|r| r.pace > 1.6) { Mood::Wild } else { Mood::Delighted },
+        Doing::Boarding(_) => return Mood::Straining,
+        // Out in the air with somebody else doing the driving.
+        Doing::Aboard if !p.drives && p.brolly.is_none() => return Mood::Warm,
+        Doing::Roping(_) => return Mood::Intent,
         Doing::Thanking(_) | Doing::Inviting(_) => return Mood::Delighted,
         Doing::Asking(t) => return asking(p, t),
         Doing::Indoors if let Some(f) = p.fright() => return match (p.startled(), f.lens) {

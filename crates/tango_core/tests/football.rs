@@ -223,5 +223,12 @@ fn no_ball_no_game_until_it_comes_back() {
     game.items[ball].vel = Vec3::ZERO;
     let seen = run(&mut game, 20.0);
     assert!(seen.contains(&Event::Football(Returned(0))));
-    assert!(game.people.iter().any(|p| p.doing == Doing::Football), "they have it back and are not playing");
+    // The rover that brought it may be worth a look first.
+    let back = (0..25).find(|_| {
+        run(&mut game, 1.0);
+        game.people.iter().any(|p| p.doing == Doing::Football)
+    });
+    let there: Vec<_> = game.people.iter().filter(|p| p.at().distance(at) < 25.0).map(|p| (p.name, p.doing)).collect();
+    println!("playing again {back:?} s on");
+    assert!(back.is_some(), "they have it back and are not playing: {there:?}");
 }

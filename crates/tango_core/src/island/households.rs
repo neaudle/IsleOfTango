@@ -262,6 +262,14 @@ fn slip(east: bool, place: usize, line: &'static str) -> Job {
     (Spot { at, face: heading_to(to - at), act: Act::Stand }, line)
 }
 
+/// Down on the Narrows Slip for the day, which from Saltgrass means by the
+/// truck: with a line over its seaward edge, or sorting something out in
+/// company, `along` metres from the end.
+fn day_out(along: f32, act: Act, line: &'static str) -> Job {
+    let (at, to) = if act == Act::Fish { (on_slip(false, along, 3.1), on_slip(false, along, 9.0)) } else { (on_slip(false, along, 2.5), on_slip(false, 32.0, 2.0)) };
+    (Spot { at, face: heading_to(to - at), act }, line)
+}
+
 /// Reading a settlement's job board. Whoever it is stands off one end or the
 /// other, `side` metres further along, so as not to be in everybody's way.
 fn board(east: bool, side: f32) -> Job {

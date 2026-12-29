@@ -180,17 +180,17 @@ testing whether a player can actually reach or perform it.
   `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
   scroll steps. `glance off` releases Alt. Use `wipe` and `damping` when mounted.
 - `cinema` enters Cinema Tango. `cinema NAME`, `cinema auklet`,
-  `cinema flock`, `cinema otters`, `cinema ferry` and `cinema rover` follow a
-  subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
+  `cinema flock`, `cinema otters`, `cinema ferry`, `cinema truck` and
+  `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, `auklet`, `ferry`, `flock`, `ewe`, `otters`, `smoke` or
-  `hole`. Some shots choose their own angle. `watch off` clears the shot.
+  name, `rover`, `auklet`, `ferry`, `truck`, `flock`, `ewe`, `otters`, `smoke`
+  or `hole`. Some shots choose their own angle. `watch off` clears the shot.
   `lineup NAME [NAME ...] [DEGREES] [whole] [MOOD]` stages a portrait.
   See [mood names](../crates/tango_game/src/parts/faces/mood.rs).
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
-  `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
+  `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
   `light`, `tide clock` or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
   tag. The `look` report contains the card text.
@@ -223,6 +223,12 @@ testing whether a player can actually reach or perform it.
 - `ferry` places the player on deck. `ferry slip [METRES]` lines up on the
   slip. Inspect `ferry` for berth, ramps, departures and whether you're aboard.
   `skiff` supplies the paint and paddle.
+- `truck` sets the rover down behind the island truck, wherever it is, and
+  `truck ahead [METRES]` at the roadside in front of it. It is on the road from
+  07:42, 11:42, 15:42 and 19:50 (`clock 12.2` finds it with people in the bed).
+  `wiggle` or `flash` in its sight and it stops for you; on the rope, hold the
+  brake to let go. `watch truck [METRES] [DEGREES]` looks at it. Inspect
+  `truck` for its seats, rope and what the driver is about.
 - `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
   views. Check `flock` and `otters` for individual activity.
 - `whale` finishes the driftwood whale on Wrack Sands and sets the rover in

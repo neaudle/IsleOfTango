@@ -17,7 +17,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x7a5ac0, Marking::Blaze, 0xf8f2ea, Hair::Sweep, 0.4, 0.1, false))
                 .wearing(Cut::Coat, 0xe8c860),
             vec![
-                (hm(8.0, 50.0), 24.0, vec![
+                (hm(8.0, 25.0), 24.0, vec![
                     Home::at(world, 2650.2, 2423.4).call(1.0, "seeing if there is anything for Tove"),
                     Home::at(world, 2674.0, 2402.5).call(0.0, "bringing Aud a letter"),
                     Home::at(world, 2713.1, 2412.7).call(0.0, "bringing round the letters"),
@@ -25,7 +25,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                     Home::at(world, 2747.5, 2435.5).call(0.0, "bringing round the letters"),
                     Home::at(world, 2769.8, 2434.5).call(0.0, "reading Gorm his letter"),
                 ]),
-                indoors(hm(11.0, 20.0)),
+                // The Ramsfold bag comes in on the truck.
+                (hm(10.0, 45.0), 130.0, vec![knot(2603.0, 2390.5, 3, "changing letter bags with Mattis")]),
                 (hm(13.0, 0.0), 24.0, vec![
                     Home::at(world, 2612.8, 2420.0).call(0.0, "bringing round the letters"),
                     Home::at(world, 2574.2, 2406.4).call(0.0, "bringing round the letters"),

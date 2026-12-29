@@ -18,10 +18,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xe0a030, Marking::Mask, 0x6c6962, Hair::Crest, 0.5, 0.2, true))
                 .wearing(Cut::Coat, 0xf0d890),
             vec![
-                // Over on the 08.00, a word with Odde, and back on the 10.00.
-                (hm(6.0, 0.0), 220.0, vec![slip(false, 1, "collecting the letters")]),
-                indoors(hm(9.0, 40.0)),
-                (hm(12.0, 0.0), 24.0, vec![
+                // Over on the 08.00 and up to Saltgrass on the truck, to
+                // change bags with Linnea; back on the next and the 14.00.
+                (hm(6.0, 0.0), 500.0, vec![knot(2603.0, 2390.5, 1, "changing letter bags with Linnea")]),
+                (hm(11.0, 33.0), 20.0, vec![
                     Home::at(world, 5330.4, 2429.5).call(0.0, "bringing round the letters"),
                     Home::at(world, 5352.0, 2428.8).call(0.0, "bringing round the letters"),
                     Home::at(world, 5375.4, 2435.8).call(1.0, "bringing round the letters"),
@@ -31,8 +31,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                     Home::at(world, 5484.5, 2383.6).call(0.0, "bringing round the letters"),
                     Home::at(world, 5509.5, 2388.8).call(0.0, "bringing round the letters"),
                 ]),
-                (hm(15.0, 15.0), 45.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(17.0, 30.0), 70.0, vec![elke.call(-1.0, "telling her who got what")]),
+                (hm(19.0, 5.0), 70.0, vec![elke.call(-1.0, "telling her who got what")]),
                 indoors(hm(20.0, 20.0)),
             ],
         ),

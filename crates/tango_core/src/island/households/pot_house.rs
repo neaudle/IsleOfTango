@@ -16,9 +16,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xf0e060, Marking::Blaze, 0xf8e4cc, Hair::Bare, -0.2, 0.55, true))
                 .wearing(Cut::Overalls, 0xf8e4cc),
             vec![
-                (hm(6.0, 50.0), 45.0, home.chores(&[Look::Pots, Look::Barrel])),
-                (hm(10.0, 20.0), 60.0, vec![(jetty(2641.0, 2552.0), "looking at Pell's buoys")]),
-                (hm(13.0, 30.0), 45.0, home.chores(&[Look::Pots, Look::Tank])),
+                // Over to the slip on the first truck, where nobody else sets
+                // pots, and back on the one that meets the second boat.
+                (hm(6.0, 35.0), 500.0, vec![day_out(22.0, Act::Fish, "fishing where Pell has no buoys")]),
+                (hm(13.0, 25.0), 30.0, home.chores(&[Look::Pots, Look::Tank])),
                 (hm(17.0, 30.0), 60.0, vec![home.step(1.0, "not looking at anybody's buoys")]),
                 indoors(hm(20.0, 0.0)),
             ],

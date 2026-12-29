@@ -23,6 +23,7 @@ mod runs;
 mod sights;
 mod talk;
 mod tow;
+mod truck;
 mod view;
 mod walls;
 mod wear;
@@ -52,6 +53,7 @@ const HANDLERS: &[Handler] = &[
     sights::command,
     talk::command,
     tow::command,
+    truck::command,
     view::command,
     walls::command,
     wear::command,

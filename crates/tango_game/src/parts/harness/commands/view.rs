@@ -35,7 +35,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 }
 
 /// `look` is the I key; `look off` puts the card away; `look
-/// rover|auklet|ferry|ewe|NAME|KIND|FIXTURE` looks at that one.
+/// rover|auklet|ferry|truck|ewe|NAME|KIND|FIXTURE` looks at that one.
 fn look(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::inspect::Subject;
     use tango_core::world::Look;
@@ -54,6 +54,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "rover" => Some(Subject::Rover),
         "auklet" => Some(Subject::Bot),
         "ferry" => Some(Subject::Ferry),
+        "truck" => Some(Subject::Truck),
         "ewe" => play.game.flock.as_ref().and_then(|f| f.sheep.iter().position(|s| s.bold)).map(Subject::Sheep),
         "house" => fixture(Look::House),
         "pub" => tango_core::people::taproom::find(&play.game.world).map(Subject::Fixture),
@@ -91,7 +92,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
             let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
             // Or the nearest thing of that kind.
             let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
-            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
+            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, truck, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
         }
     };
     play.look = chosen;
@@ -104,7 +105,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
 
 /// Cinema Tango: `cinema` switches it on, `cinema off` goes back to the rover,
 /// `cinema next|prev` steps a channel, `cinema auto` lets the island choose,
-/// `cinema NAME|auklet|flock|otters|ferry|rover` stays with one subject.
+/// `cinema NAME|auklet|flock|otters|ferry|truck|rover` stays with one subject.
 fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::cinema::Subject;
     let arg = cmd.word(1).map(|w| w.to_lowercase());
@@ -128,10 +129,11 @@ fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("flock") => cinema.follow(Subject::Flock),
         Some("otters") => cinema.follow(Subject::Otters),
         Some("ferry") => cinema.follow(Subject::Ferry),
+        Some("truck") => cinema.follow(Subject::Truck),
         Some("rover") => cinema.follow(Subject::Rover),
         Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => cinema.follow(Subject::Bot),
         Some(name) => {
-            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, auklet, flock, otters, ferry or rover")?;
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, auklet, flock, otters, ferry, truck or rover")?;
             cinema.follow(Subject::Person(i));
         }
     }
@@ -256,6 +258,15 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         let eye = Vec3::new(c.x, deck.height, c.y) + out * dist + Vec3::Y * (2.0 + 0.3 * dist);
         play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
         return Ok(("Watching the ferry from off its beam.".into(), 0.5));
+    }
+    if name == "truck" {
+        // From ahead of it and to one side. Round to 180 is from astern.
+        let truck = play.game.truck.as_ref().ok_or("no truck here")?;
+        let target = truck.to_world(Vec3::new(0.0, 1.1, -1.0));
+        let dist = cmd.number(2).unwrap_or(7.0);
+        let eye = target + Quat::from_rotation_y(-round) * truck.rot * Vec3::NEG_Z * dist + Vec3::Y * (0.2 + 0.22 * dist);
+        play.shot = Some(Shot { eye, target, fov: 0.85 });
+        return Ok((format!("Watching the truck. It is {}.", tango_core::truck::line(&play.game)), 0.3));
     }
     if name == "otters" {
         // From the beach side, low over the water.

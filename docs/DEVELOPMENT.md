@@ -97,6 +97,13 @@ before editing generated registrations.
   routes residents to places on the other island. Allow time to walk to the
   slip and catch the return boat or they may stay home. Check both crossings
   with `cargo test -p tango_core passage::`.
+- `truck.rs` is the island truck: its hours, line, driver's judgement and tow
+  rope. `people/lift.rs` is everybody's side of it. Nobody is told to ride.
+  Give a resident a place near the other stop (`day_out` in
+  `island/households.rs`) and they go by whichever is sooner, truck or feet.
+  `LEAVES` has to suit the boats: it is some 40 island minutes on foot from
+  the truck to the deck. Check with `cargo test -p tango_core truck::`, which
+  drives a whole day of it.
 - `island/sights/` pairs places with guides, prerequisites and destinations.
   Shared walking behavior lives in `people/lead.rs`. Recurring loads belong in
   `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,

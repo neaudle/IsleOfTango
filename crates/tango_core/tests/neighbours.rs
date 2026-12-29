@@ -8,6 +8,7 @@ use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::inspect::at_fire;
 use tango_core::people::{self, Doing};
+use tango_core::rover::Controls;
 use tango_core::world::Look;
 
 const DT: f32 = 1.0 / 20.0;
@@ -26,6 +27,7 @@ fn island(hour: f64) -> Game {
 fn step(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
+    game.step_truck(&Controls::default(), DT);
     let around = people::Around { words: &[], world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], towing: None, found: &[] };
     people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
 }

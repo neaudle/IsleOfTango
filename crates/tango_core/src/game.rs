@@ -432,6 +432,7 @@ impl Game {
         self.clock += STEP as f64 * TIME_RATE;
         self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
+        self.step_truck(input, STEP);
         self.step_community(minute);
         self.step_gossip();
         self.step_skiff();

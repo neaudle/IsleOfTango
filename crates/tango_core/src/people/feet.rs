@@ -9,7 +9,7 @@ use super::way::over_rail;
 use super::*;
 
 /// How near a corner of their way they come before making for the next, m.
-const CORNER: f32 = 0.22;
+pub(super) const CORNER: f32 = 0.22;
 
 impl Resident {
     /// How far down they have to be to get both hands to something `up` there.

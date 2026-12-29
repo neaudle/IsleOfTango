@@ -17,9 +17,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xe0b060, Marking::Mask, 0x5c3644, Hair::Crest, 0.05, 0.35, true))
                 .wearing(Cut::Jumper, 0xd8c0a0),
             vec![
-                (hm(8.0, 50.0), 50.0, home.chores(&[Look::Dinghy, Look::DryRack])),
-                (hm(12.0, 0.0), 60.0, vec![home.step(1.0, "looking across the road")]),
-                (hm(14.0, 0.0), 55.0, vec![petra.hand(Look::Dinghy).unwrap_or(petra.call(-1.0, "offering advice")), petra.call(-1.0, "offering advice")]),
+                (hm(6.0, 40.0), 500.0, vec![day_out(25.5, Act::Fish, "fishing off the slip, for want of a boat")]),
+                (hm(13.0, 25.0), 55.0, vec![petra.hand(Look::Dinghy).unwrap_or(petra.call(-1.0, "offering advice")), petra.call(-1.0, "offering advice")]),
                 (hm(17.0, 30.0), 60.0, vec![petra.call(-1.0, "still there")]),
                 inn(world, hm(20.0, 5.0)),
                 indoors(hm(22.0, 15.0)),

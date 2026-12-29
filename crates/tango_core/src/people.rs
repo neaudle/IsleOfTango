@@ -33,6 +33,7 @@ mod feet;
 mod help;
 pub mod kickabout;
 mod lead;
+pub mod lift;
 mod notice;
 mod pace;
 pub mod pantry;
@@ -176,6 +177,16 @@ pub enum Doing {
     Answering(f32),
     /// Out on the water in a boat, which takes them where it goes (see `skiff`).
     Rowing,
+    /// Climbing up on the truck: how far through it, 0 to 1 (see `lift`).
+    Boarding(f32),
+    /// Sat in it, going where it goes.
+    Aboard,
+    /// Getting down again.
+    Alighting(f32),
+    /// Down from the wheel and over to a rover, about a rope.
+    ToRope,
+    /// Down at the end of it with the knot: seconds since.
+    Roping(f32),
     /// Going over to a parked rover with something for it.
     ToGift,
     /// Down beside it, fixing the thing on.
@@ -410,6 +421,10 @@ pub struct Resident {
     pub outings: &'static [&'static str],
     /// Their way over to the other island, or back (see `passage`).
     trip: Option<passage::Trip>,
+    /// Their ride on the truck or their wait for it, and that they are the
+    /// one who drives it (see `lift`).
+    pub lift: Option<lift::Lift>,
+    pub drives: bool,
     /// Who they are waving to across the water, as the boat comes or goes.
     hail: Option<Vec3>,
     /// When they next get to do anything (see `pace`).
@@ -608,6 +623,8 @@ impl Resident {
             lines: Vec::new(),
             outings: &[],
             trip: None,
+            lift: None,
+            drives: false,
             hail: None,
             turn: Default::default(),
         }
@@ -782,6 +799,14 @@ impl Resident {
     /// theirs has them elsewhere. That keeps to their working hours and
     /// out of the rain unless it will not wait.
     fn wanted(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
+        match self.lift {
+            Some(lift) => Target::Spot(lift.spot),
+            None => self.bound(minute, stage, task),
+        }
+    }
+
+    /// The same, wherever they mean to catch the truck on the way.
+    fn bound(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
         if let Some(trip) = self.trip {
             return Target::Spot(trip.spot);
         }
@@ -871,6 +896,10 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.body = None;
         p.after = None;
         p.ride = None;
+        // The truck seats whoever ought to be on it.
+        if p.lift.is_some_and(|l| l.seat.is_some()) {
+            p.doing = Doing::Walking;
+        }
         (p.word, p.fright, p.sneaking) = (None, None, false);
         p.game = None;
         p.basket = None;
@@ -909,6 +938,7 @@ impl Resident {
             if self.station.is_none() {
                 self.doing = Doing::Walking;
                 self.target = None;
+                self.lift = None;
                 // The timetable may have put a late passenger in a chair at home.
                 self.room = None;
                 self.take_leave();
@@ -1063,8 +1093,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             continue;
         }
-        // Out in a boat: the boat has them, and nothing ashore can call them in.
-        if p.doing == Doing::Rowing {
+        // Out in a boat: the boat has them, and nothing ashore can call them
+        // in. The truck looks after its own as well.
+        if p.doing == Doing::Rowing || p.with_truck() {
             continue;
         }
         if balance::loose(p) {
@@ -1144,6 +1175,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         }
         let crouch = match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
+            Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) | Doing::ToRope | Doing::Roping(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
             Doing::ToSled | Doing::Sledding(_) => {
                 let due = p.wanted(minute, stage, task) == Target::Home;

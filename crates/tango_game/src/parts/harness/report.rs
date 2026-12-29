@@ -42,6 +42,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("sky", sky),
     ("tins", tins),
     ("tow", tow),
+    ("truck", truck),
     ("cinema", cinema),
     ("wear", wear),
     ("winch", winch),
@@ -246,6 +247,16 @@ fn auklet(play: &Play) -> Value {
         "upright": !b.rover.tipped(), "flooded": b.rover.flooded, "battery": b.rover.charge(), "metres_away": b.rover.pos.distance(r.pos),
         "met": b.met, "sign": b.sign.map(|(s, _)| format!("{s:?}")), "mood": format!("{:?}", b.mood(game.clock / tango_core::game::TIME_RATE)),
         "rack": game.items.iter().filter(|it| b.carries(it)).map(|it| it.kind.name()).collect::<Vec<_>>(),
+    })))
+}
+
+fn truck(play: &Play) -> Value {
+    let game = &play.game;
+    json!(game.truck.as_ref().map(|t| json!({
+        "line": tango_core::truck::line(game), "position": t.pos.to_array(), "speed_kmh": t.speed * 3.6, "aside": t.aside,
+        "wants": t.wants(), "pause": t.pause.map(|p| format!("{p:?}")), "due_min": t.due(game.clock), "met": t.met,
+        "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})), "hooked": t.hooked.is_some(),
+        "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
     })))
 }
 

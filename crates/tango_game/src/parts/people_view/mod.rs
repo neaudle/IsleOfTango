@@ -535,6 +535,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         Some(Place::Table(n)) if p.out_for_the_evening() => if matches!(n % 4, 0 | 3) { -1.45 * seat } else { 1.45 * seat },
         Some(Place::Table(1 | 2) | Place::Settee(1)) => -1.45 * seat,
         Some(Place::Table(_) | Place::Settee(_)) => 1.45 * seat,
+        // Along the bench, and not out through the side of the truck.
+        _ if p.in_truck() => 1.45 * seat,
         _ => 0.0,
     };
     for i in 0..TAIL {
@@ -864,6 +866,12 @@ pub fn sync(
             let on = (at / SEATED).min(1.0).powi(3);
             to.translation = to.translation.lerp(pos + rot * sledge::seat(sled), on);
             to.rotation = to.rotation.slerp(rot, on);
+        }
+        // Sat in the truck, wherever the truck is drawn.
+        if let (Some(truck), Doing::Aboard, Some(&(at, face))) = (&play.game.truck, p.doing, p.lift.and_then(|l| tango_core::truck::SEATS.get(l.seat?))) {
+            let (pos, rot) = play.game.shown_pose(truck.pos, truck.rot, truck.vel, truck.ang);
+            to.translation = pos + rot * at;
+            to.rotation = rot * Quat::from_rotation_y(-face);
         }
         root.settle_within(to, if near { 0.0 } else { unseen(cam.0, cam.1, p.pos) });
         // Too far off for a nod or a stride to show: they keep their place

@@ -30,6 +30,7 @@ fn at(hour: f64) -> Game {
 fn step(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
     game.sail();
+    game.step_truck(&Controls::default(), DT);
     let around = people::Around { words: &[], world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[], towing: None, found: &[] };
     people::step(&mut game.people, &mut game.errands, around, DT, &mut Vec::new());
 }
@@ -59,10 +60,10 @@ fn travellers_cross_on_the_deck_visit_and_are_home_by_night() {
     let mut walking_home = false;
     let pia = named(&game, "Pia");
     while hour(&game) < 23.5 {
-        if !resumed && hour(&game) >= 10.5 {
+        if !resumed && hour(&game) >= 14.5 {
             let seats = |game: &Game| game.people.iter().filter(|p| p.riding()).map(|p| (p.name, deck.local(p.at()))).collect::<Vec<_>>();
             let before = seats(&game);
-            assert!(before.len() >= 2);
+            assert!(before.len() >= 2, "{before:?}, and {:?}", ["Mattis", "Lusa"].map(|n| &game.people[named(&game, n)]).map(|p| (p.name, p.at(), p.doing, p.passage_line())));
             game.load(&game.save()).unwrap();
             assert_eq!(seats(&game), before);
             resumed = true;
@@ -100,7 +101,7 @@ fn travellers_cross_on_the_deck_visit_and_are_home_by_night() {
         }
         together = together.max(aboard);
     }
-    for (name, there, back) in [("Mattis", 8.0, 10.0), ("Pia", 10.0, 20.0), ("Lusa", 12.0, 14.0), ("Hedda", 16.0, 18.0), ("Odde", 18.0, 20.0)] {
+    for (name, there, back) in [("Mattis", 8.0, 14.0), ("Pia", 10.0, 20.0), ("Lusa", 12.0, 14.0), ("Hedda", 16.0, 18.0), ("Odde", 18.0, 20.0)] {
         let i = named(&game, name);
         let p = &game.people[i];
         let times: Vec<f64> = crossings[i].iter().map(|c| c.1.floor()).collect();
@@ -118,8 +119,10 @@ fn travellers_cross_on_the_deck_visit_and_are_home_by_night() {
 #[test]
 fn an_hour_dropped_into_finds_travellers_where_the_boats_would_have_them() {
     let aboard = |game: &Game, name: &str| ferry::aboard(game.world.deck.as_ref().unwrap(), game.people[named(game, name)].pos);
+    let game = at(14.5);
+    assert!(aboard(&game, "Lusa") && aboard(&game, "Mattis"));
     let mut game = at(10.5);
-    assert!(aboard(&game, "Pia") && aboard(&game, "Mattis"));
+    assert!(aboard(&game, "Pia"));
     // And they stay aboard, and get off at the other side.
     for _ in 0..(75.0 * 2.0 / DT) as usize {
         step(&mut game);
@@ -216,7 +219,7 @@ fn a_full_ferry_leaves_room_for_wheels_and_the_overflow_waits_ashore() {
     let mut game = at(10.5);
     let pia = named(&game, "Pia");
     // A group making the same trip, more than the rails can hold.
-    game.people.extend(vec![game.people[pia].clone(); 15]);
+    game.people.extend(vec![game.people[pia].clone(); 16]);
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
     let deck = game.world.deck.as_ref().unwrap();
     let mut aboard = Vec::new();
