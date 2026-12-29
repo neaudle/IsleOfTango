@@ -16,8 +16,9 @@ use crate::noise::{mix, smoothstep};
 use crate::world::{Surface, WORLD_D, WORLD_W, World};
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicU8, AtomicU32, AtomicUsize, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::Mutex;
 
 /// One pressed or unpressed bit of ground, m.
 pub const CELL: f32 = 1.0 / 16.0;
@@ -52,28 +53,44 @@ pub struct Pass {
 }
 
 struct Chunk {
-    press: Box<[AtomicU8]>,
-    /// Goes up whenever anything here changes.
-    turn: AtomicU32,
-    /// Island minute up to which the ground has been given its time to mend.
-    tended: AtomicU32,
-    passes: Mutex<Vec<Pass>>,
-    /// What the ground is, to the metre, for how it mends.
-    soil: OnceLock<[Surface; 64]>,
+    press: Box<[u8]>,
+    tended: u32,
+    passes: Vec<Pass>,
+    soil: Option<[Surface; 64]>,
+}
+
+// A cheap negative lookup for terrain sampling. Keep the revision across
+// removal so a new track cannot reuse an in-flight painting of an old one.
+#[derive(Default)]
+struct Slot {
+    turn: AtomicU32, // odd while occupied
+    chunk: Mutex<Option<Box<Chunk>>>,
+}
+
+impl Slot {
+    fn active(&self) -> bool {
+        self.turn.load(Relaxed) & 1 != 0
+    }
+
+    fn remove(&self) {
+        *self.chunk.lock().unwrap() = None;
+        self.turn.fetch_add(1, Relaxed);
+    }
 }
 
 pub struct Marks {
-    chunks: Box<[OnceLock<Chunk>]>,
-    /// Every chunk that has been marked since the start of the session.
-    marked: Mutex<Vec<u32>>,
-    /// Which of those is looked at next for mending.
-    round: AtomicUsize,
+    chunks: Box<[Slot]>,
+    /// Exactly the occupied slots, next to mend first. Lock before a slot
+    /// when changing membership. Readers only lock one slot at a time.
+    marked: Mutex<VecDeque<u32>>,
     /// Island minute, as of the last look round.
     now: AtomicU32,
 }
 
 /// One chunk in a save: its cells as sixteen levels, `a` untouched to `p`
 /// dug out, each after how many of it follow each other if more than one.
+/// A..H preserve faint impressions that would otherwise round to untouched.
+/// Older readers decode those as untouched, as before.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChunkSave {
     pub at: [u16; 2],
@@ -85,7 +102,7 @@ pub struct ChunkSave {
 
 impl Default for Marks {
     fn default() -> Self {
-        Marks { chunks: (0..CW * CD).map(|_| OnceLock::new()).collect(), marked: Mutex::default(), round: AtomicUsize::new(0), now: AtomicU32::new(0) }
+        Marks { chunks: (0..CW * CD).map(|_| Slot::default()).collect(), marked: Mutex::default(), now: AtomicU32::new(0) }
     }
 }
 
@@ -99,14 +116,16 @@ pub fn chunk_of(p: Vec2) -> (i32, i32) {
 }
 
 impl Marks {
-    fn chunk(&self, cx: i32, cz: i32) -> Option<&Chunk> {
-        self.chunks[place(cx, cz)?].get()
+    fn slot(&self, cx: i32, cz: i32) -> Option<&Slot> {
+        let slot = &self.chunks[place(cx, cz)?];
+        slot.active().then_some(slot)
     }
 
     /// One cell, counted from the corner of the world.
     pub fn cell(&self, ix: i32, iz: i32) -> u8 {
         let n = N as i32;
-        self.chunk(ix.div_euclid(n), iz.div_euclid(n)).map_or(0, |c| c.press[(iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize].load(Relaxed))
+        let Some(slot) = self.slot(ix.div_euclid(n), iz.div_euclid(n)) else { return 0 };
+        slot.chunk.lock().unwrap().as_ref().map_or(0, |c| c.press[(iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize])
     }
 
     /// How hard the ground at a point has been pressed, 0..1.
@@ -116,10 +135,15 @@ impl Marks {
         let n = N as i32;
         // Nearly all the ground there is has never been touched.
         let inside = ix.rem_euclid(n) < n - 1 && iz.rem_euclid(n) < n - 1;
-        if inside && self.chunk(ix.div_euclid(n), iz.div_euclid(n)).is_none() {
-            return 0.0;
-        }
         let (fx, fz) = (gx - ix as f32, gz - iz as f32);
+        if inside {
+            let Some(slot) = self.slot(ix.div_euclid(n), iz.div_euclid(n)) else { return 0.0 };
+            let guard = slot.chunk.lock().unwrap();
+            let Some(chunk) = guard.as_ref() else { return 0.0 };
+            let i = (iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize;
+            let v = |j: usize| chunk.press[j] as f32 / 255.0;
+            return mix(mix(v(i), v(i + 1), fx), mix(v(i + N), v(i + N + 1), fx), fz);
+        }
         let v = |dx: i32, dz: i32| self.cell(ix + dx, iz + dz) as f32 / 255.0;
         mix(mix(v(0, 0), v(1, 0), fx), mix(v(0, 1), v(1, 1), fx), fz)
     }
@@ -134,25 +158,14 @@ impl Marks {
 
     /// Changes whenever the marks in a chunk do. `None` while there are none.
     pub fn turn(&self, cx: i32, cz: i32) -> Option<u32> {
-        self.chunk(cx, cz).map(|c| c.turn.load(Relaxed))
+        let turn = self.chunks[place(cx, cz)?].turn.load(Relaxed);
+        (turn & 1 != 0).then_some(turn)
     }
 
     /// Whoever has been through a chunk lately, the latest last.
     pub fn passes(&self, cx: i32, cz: i32) -> Vec<Pass> {
-        self.chunk(cx, cz).map_or(Vec::new(), |c| c.passes.lock().unwrap().clone())
-    }
-
-    fn open(&self, k: usize) -> &Chunk {
-        self.chunks[k].get_or_init(|| {
-            self.marked.lock().unwrap().push(k as u32);
-            Chunk {
-                press: (0..N * N).map(|_| AtomicU8::new(0)).collect(),
-                turn: AtomicU32::new(1),
-                tended: AtomicU32::new(self.now.load(Relaxed)),
-                passes: Mutex::default(),
-                soil: OnceLock::new(),
-            }
-        })
+        let Some(slot) = self.slot(cx, cz) else { return Vec::new() };
+        slot.chunk.lock().unwrap().as_ref().map_or(Vec::new(), |c| c.passes.clone())
     }
 
     /// Press every cell in a box around `mid` by however much of `gain` the
@@ -161,6 +174,7 @@ impl Marks {
         let lo = ((mid - reach) / CELL).floor().as_ivec2();
         let hi = ((mid + reach) / CELL).ceil().as_ivec2();
         let n = N as i32;
+        let mut marked = self.marked.lock().unwrap();
         for iz in lo.y..=hi.y {
             for ix in lo.x..=hi.x {
                 let share = shape(Vec2::new(ix as f32 + 0.5, iz as f32 + 0.5) * CELL);
@@ -168,15 +182,22 @@ impl Marks {
                     continue;
                 }
                 let Some(k) = place(ix.div_euclid(n), iz.div_euclid(n)) else { continue };
-                let chunk = self.open(k);
-                let cell = &chunk.press[(iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize];
-                let was = cell.load(Relaxed);
+                let slot = &self.chunks[k];
+                let i = (iz.rem_euclid(n) * n + ix.rem_euclid(n)) as usize;
+                let mut entry = slot.chunk.lock().unwrap();
+                let was = entry.as_ref().map_or(0, |c| c.press[i]);
                 let level = was as f32 / 255.0;
                 let now = ((level + gain * share * (1.0 - level / most).max(0.0)) * 255.0).round() as u8;
-                if now > was {
-                    cell.store(now, Relaxed);
-                    chunk.turn.fetch_add(1, Relaxed);
+                if now <= was {
+                    continue;
                 }
+                let chunk = entry.get_or_insert_with(|| {
+                    marked.push_back(k as u32);
+                    slot.turn.fetch_add(1, Relaxed);
+                    Box::new(Chunk { press: vec![0; N * N].into_boxed_slice(), tended: self.now.load(Relaxed), passes: Vec::new(), soil: None })
+                });
+                chunk.press[i] = now;
+                slot.turn.fetch_add(2, Relaxed);
             }
         }
     }
@@ -210,8 +231,10 @@ impl Marks {
     /// Remember who came by. The same one again within the hour is one visit.
     pub fn sign(&self, at: Vec2, pass: Pass) {
         let (cx, cz) = chunk_of(at);
-        let Some(chunk) = self.chunk(cx, cz) else { return };
-        let mut passes = chunk.passes.lock().unwrap();
+        let Some(slot) = self.slot(cx, cz) else { return };
+        let mut entry = slot.chunk.lock().unwrap();
+        let Some(chunk) = entry.as_mut() else { return };
+        let passes = &mut chunk.passes;
         if let Some(k) = passes.iter().position(|p| p.who == pass.who && (0.0..3600.0).contains(&(pass.t - p.t))) {
             passes.remove(k);
         }
@@ -225,29 +248,24 @@ impl Marks {
     pub fn tend(&self, world: &World, clock: f64, wet: impl Fn(Vec2) -> f32) {
         let now = (clock / 60.0).max(0.0) as u32;
         self.now.store(now, Relaxed);
-        let list: Vec<u32> = {
-            let marked = self.marked.lock().unwrap();
-            if marked.is_empty() {
-                return;
-            }
-            let take = marked.len().div_ceil(60).max(4).min(marked.len());
-            let from = self.round.fetch_add(take, Relaxed);
-            (0..take).map(|i| marked[(from + i) % marked.len()]).collect()
-        };
-        for k in list {
-            let Some(chunk) = self.chunks[k as usize].get() else { continue };
-            let since = chunk.tended.load(Relaxed);
-            if now < since {
-                chunk.tended.store(now, Relaxed);
-            }
-            // An hour at a time at least, so slow mending is not rounded away.
-            let hours = now.saturating_sub(since) as f32 / 60.0;
+        let mut marked = self.marked.lock().unwrap();
+        let take = marked.len().div_ceil(60).max(4).min(marked.len());
+        for _ in 0..take {
+            let k = marked.pop_front().unwrap();
+            let slot = &self.chunks[k as usize];
+            let mut entry = slot.chunk.lock().unwrap();
+            let chunk = entry.as_mut().unwrap();
+            chunk.tended = chunk.tended.min(now);
+            let hours = (now - chunk.tended) as f32 / 60.0;
             if hours < 1.0 {
+                marked.push_back(k);
                 continue;
             }
-            chunk.tended.store(now, Relaxed);
+            // Land samples can read this very slot.
+            let soil = chunk.soil;
+            drop(entry);
             let corner = Vec2::new((k as usize % CW) as f32, (k as usize / CW) as f32) * CHUNK;
-            let soil = chunk.soil.get_or_init(|| {
+            let soil = soil.unwrap_or_else(|| {
                 std::array::from_fn(|i| {
                     let p = corner + Vec2::new((i % 8) as f32 + 0.5, (i / 8) as f32 + 0.5);
                     world.land(p.x, p.y).surface
@@ -257,9 +275,14 @@ impl Marks {
             let wet = wet(middle);
             // Low sand is under the sea twice a day.
             let tide = world.landform(middle.x, middle.y) < 1.0;
+            let mut entry = slot.chunk.lock().unwrap();
+            let chunk = entry.as_mut().unwrap();
+            chunk.soil = Some(soil);
+            chunk.tended = now;
             let mut changed = false;
-            for (i, cell) in chunk.press.iter().enumerate() {
-                let was = cell.load(Relaxed);
+            let mut any = false;
+            for (i, cell) in chunk.press.iter_mut().enumerate() {
+                let was = *cell;
                 if was == 0 {
                     continue;
                 }
@@ -269,38 +292,44 @@ impl Marks {
                 // Slower than a level an hour: some cells go now, some next time.
                 let spread = ((ix * 7 + iz * 13 + now as usize) % 16) as f32 / 16.0;
                 let left = was.saturating_sub((gone + spread).min(255.0) as u8);
+                any |= left > 0;
                 if left != was {
-                    cell.store(left, Relaxed);
+                    *cell = left;
                     changed = true;
                 }
             }
-            if changed {
-                chunk.turn.fetch_add(1, Relaxed);
+            if any {
+                marked.push_back(k);
+                if changed {
+                    slot.turn.fetch_add(2, Relaxed);
+                }
+            } else {
+                *entry = None;
+                slot.turn.fetch_add(1, Relaxed);
             }
         }
     }
 
     /// Untouched ground everywhere.
     pub fn clear(&self) {
-        for &k in self.marked.lock().unwrap().iter() {
-            if let Some(chunk) = self.chunks[k as usize].get() {
-                chunk.press.iter().for_each(|c| c.store(0, Relaxed));
-                chunk.passes.lock().unwrap().clear();
-                chunk.turn.fetch_add(1, Relaxed);
-            }
+        let mut marked = self.marked.lock().unwrap();
+        for k in marked.drain(..) {
+            self.chunks[k as usize].remove();
         }
+        self.now.store(0, Relaxed);
     }
 
     pub fn save(&self) -> Vec<ChunkSave> {
-        let mut marked = self.marked.lock().unwrap().clone();
+        let mut marked: Vec<_> = self.marked.lock().unwrap().iter().copied().collect();
         marked.sort_unstable();
         marked
             .into_iter()
             .filter_map(|k| {
-                let chunk = self.chunks[k as usize].get()?;
-                let press = pack(chunk.press.iter().map(|c| c.load(Relaxed)))?;
+                let entry = self.chunks[k as usize].chunk.lock().unwrap();
+                let chunk = entry.as_ref()?;
+                let press = pack(&chunk.press);
                 let at = [(k as usize % CW) as u16, (k as usize / CW) as u16];
-                Some(ChunkSave { at, press, tended: chunk.tended.load(Relaxed), passes: chunk.passes.lock().unwrap().clone() })
+                Some(ChunkSave { at, press, tended: chunk.tended, passes: chunk.passes.clone() })
             })
             .collect()
     }
@@ -308,15 +337,20 @@ impl Marks {
     pub fn load(&self, clock: f64, saved: &[ChunkSave]) {
         self.clear();
         self.now.store((clock / 60.0).max(0.0) as u32, Relaxed);
+        let mut marked = self.marked.lock().unwrap();
         for s in saved {
             let Some(k) = place(s.at[0] as i32, s.at[1] as i32) else { continue };
-            let chunk = self.open(k);
-            for (cell, v) in chunk.press.iter().zip(unpack(&s.press)) {
-                cell.store(v, Relaxed);
+            if let Some(press) = unpack(&s.press) {
+                let slot = &self.chunks[k];
+                let mut entry = slot.chunk.lock().unwrap();
+                if entry.is_none() {
+                    marked.push_back(k as u32);
+                    slot.turn.fetch_add(1, Relaxed);
+                } else {
+                    slot.turn.fetch_add(2, Relaxed);
+                }
+                *entry = Some(Box::new(Chunk { press, tended: s.tended, passes: s.passes.clone(), soil: None }));
             }
-            chunk.tended.store(s.tended, Relaxed);
-            *chunk.passes.lock().unwrap() = s.passes.clone();
-            chunk.turn.fetch_add(1, Relaxed);
         }
     }
 }
@@ -335,46 +369,66 @@ fn mends(on: Surface, pressed: f32, wet: f32, tide: bool) -> f32 {
     }
 }
 
-fn pack(cells: impl Iterator<Item = u8>) -> Option<String> {
+fn pack(cells: &[u8]) -> String {
     let mut out = String::new();
-    let mut run = (0u8, 0usize);
-    let mut any = false;
-    let mut put = |level: u8, count: usize| {
+    let mut run = (b'a', 0usize);
+    let mut put = |symbol: u8, count: usize| {
         if count > 1 {
             out += &count.to_string();
         }
         if count > 0 {
-            out.push((b'a' + level) as char);
+            out.push(symbol as char);
         }
     };
-    for v in cells {
-        let level = ((v as u16 + 8) / 17) as u8;
-        any |= level > 0;
-        if level == run.0 {
-            run.1 += 1;
-        } else {
-            put(run.0, run.1);
-            run = (level, 1);
+    // Most of a marked square is still untouched, even along a busy track.
+    for block in cells.chunks(32) {
+        if run.0 == b'a' && block == [0; 32] {
+            run.1 += 32;
+            continue;
+        }
+        for &v in block {
+            let symbol = match v {
+                1..=8 => b'A' + v - 1,
+                _ => b'a' + ((v as u16 + 8) / 17) as u8,
+            };
+            if symbol == run.0 {
+                run.1 += 1;
+            } else {
+                put(run.0, run.1);
+                run = (symbol, 1);
+            }
         }
     }
     put(run.0, run.1);
-    any.then_some(out)
+    out
 }
 
-fn unpack(text: &str) -> impl Iterator<Item = u8> {
+fn unpack(text: &str) -> Option<Box<[u8]>> {
+    let mut cells = vec![0; N * N].into_boxed_slice();
+    let mut any = false;
+    let mut start = 0;
     let mut count = 0usize;
-    text.bytes()
-        .flat_map(move |b| {
-            let run = match b {
-                b'0'..=b'9' => {
-                    count = (count * 10 + (b - b'0') as usize).min(N * N);
-                    0
-                }
-                _ => std::mem::take(&mut count).max(1),
-            };
-            std::iter::repeat_n(b.saturating_sub(b'a').min(15) * 17, run)
-        })
-        .take(N * N)
+    for b in text.bytes() {
+        let value = match b {
+            b'0'..=b'9' => {
+                count = (count * 10 + (b - b'0') as usize).min(cells.len());
+                continue;
+            }
+            b'A'..=b'H' => b - b'A' + 1,
+            _ => b.saturating_sub(b'a').min(15) * 17,
+        };
+        let end = (start + count.max(1)).min(cells.len());
+        if value > 0 {
+            cells[start..end].fill(value);
+            any = true;
+        }
+        if end == cells.len() {
+            break;
+        }
+        start = end;
+        count = 0;
+    }
+    any.then_some(cells)
 }
 
 #[cfg(test)]
@@ -398,6 +452,33 @@ mod tests {
     }
 
     #[test]
+    fn a_faint_track_survives_reload_then_gives_way_to_a_new_visitor() {
+        let world = World::bench(Surface::Grass, 0.0, 0.0);
+        let marks = &world.marks;
+        let p = Vec2::splat(20.0);
+        let visit = |who| {
+            marks.dab(p, Vec2::Y, Vec2::splat(0.2), 0.02, 1.0);
+            marks.sign(p, Pass { who, t: 0.0, way: 0.0 });
+            marks.turn(2, 2).unwrap()
+        };
+        let first = visit(Maker::Sheep);
+        let depth = marks.at(p.x, p.y);
+        assert!(depth > 0.0);
+        marks.load(0.0, &marks.save());
+        assert_eq!(marks.at(p.x, p.y), depth);
+        assert_eq!(marks.passes(2, 2)[0].who, Maker::Sheep);
+        marks.tend(&world, 10800.0, |_| 0.0);
+        assert_eq!(marks.turn(2, 2), None);
+        assert!(marks.marked.lock().unwrap().is_empty());
+        assert!(marks.save().is_empty());
+        assert_ne!(visit(Maker::Rover), first);
+        assert_eq!(marks.passes(2, 2).len(), 1);
+        assert_eq!(marks.passes(2, 2)[0].who, Maker::Rover);
+        marks.clear();
+        assert_eq!(marks.turn(2, 2), None);
+    }
+
+    #[test]
     fn a_packed_chunk_opens_as_it_was() {
         let marks = Marks::default();
         marks.dab(Vec2::new(200.0, 304.0), Vec2::Y, Vec2::new(0.3, 0.6), 0.8, 1.0);
@@ -407,6 +488,66 @@ mod tests {
         again.load(0.0, &saved);
         assert_eq!(again.save(), saved);
         assert!((again.at(200.0, 304.0) - marks.at(200.0, 304.0)).abs() < 0.04);
-        assert!(unpack("999999999999999999999p").count() <= N * N);
+        assert_eq!(unpack("999999999999999999999p").unwrap().len(), N * N);
+        assert!(unpack("16384a").is_none());
+        assert_eq!(&unpack("2abp").unwrap()[..4], &[0, 0, 17, 255]);
+    }
+}
+
+#[cfg(test)]
+mod endurance {
+    use super::*;
+    use std::time::Instant;
+
+    // cargo test --lib long_routes -- --ignored --nocapture
+    #[test]
+    #[ignore = "track storage and timing probe"]
+    fn long_routes() {
+        let world = World::bench(Surface::Grass, 0.0, 0.0);
+        let marks = &world.marks;
+        let sample = |phase: &str| {
+            let start = Instant::now();
+            let saved = marks.save();
+            let bytes = serde_json::to_vec(&saved).unwrap().len();
+            let elapsed = start.elapsed();
+            let queued = marks.marked.lock().unwrap().len();
+            let allocated = marks.chunks.iter().filter(|slot| slot.chunk.lock().unwrap().is_some()).count();
+            assert_eq!(allocated, queued);
+            assert_eq!(queued, saved.len());
+            eprintln!("{phase}: {queued} queued, {} KiB cells, {} saved, {bytes} bytes in {elapsed:?}", queued * N * N / 1024, saved.len());
+            saved
+        };
+        for lap in 0..3 {
+            let start = Instant::now();
+            for row in 0..4 {
+                let z = 1004.0 + (lap * 4 + row) as f32 * CHUNK;
+                for x in 0..4096 {
+                    for offset in [-0.25, 0.25] {
+                        let p = Vec2::new(x as f32, z + offset);
+                        marks.stroke(p, p + Vec2::X, 0.07, 0.16, 1.0);
+                    }
+                }
+            }
+            eprintln!("16 km {:?}", start.elapsed());
+            let saved = sample("travel");
+            assert_eq!(saved.len(), 2048);
+            let clock = lap as f64 * 86400.0 * 3.0;
+            let start = Instant::now();
+            marks.load(clock, &saved);
+            eprintln!("reload {:?}", start.elapsed());
+            assert_eq!(sample("reload"), saved);
+            let start = Instant::now();
+            for _ in 0..360 {
+                marks.tend(&world, clock + 86400.0 * 3.0, |_| 0.0);
+            }
+            eprintln!("heal and idle {:?}", start.elapsed());
+            assert!(sample("healed").is_empty());
+            marks.dab(Vec2::new(4.0, 1004.0), Vec2::Y, Vec2::splat(0.2), 0.7, 1.0);
+            assert_eq!(sample("revisit").len(), 1);
+            let start = Instant::now();
+            marks.clear();
+            eprintln!("restart {:?}", start.elapsed());
+            assert!(sample("restart").is_empty());
+        }
     }
 }
