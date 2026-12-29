@@ -22,11 +22,11 @@ Driving:
   H                      switch headlights until dawn or dusk
   B                      tyre pump if fitted (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
-                         move the rover's parts (W / S choose, A / D change it, Enter picks
+                         move the rover's parts (W / S next part, A / D off / on, Enter picks
                          up a crane, winch, blower or pack: W A S D slide it over the lid,
                          or push the winch off either end onto the bumper,
                          Z / X turn it, Enter bolts it down, Escape puts it back; or do it
-                         by pointing and clicking; V cycles lid, wheels, power
+                         by pointing and clicking; V cycles lid, settings, power
                          wiring, panel and overview, Alt + mouse looks round, wheel
                          zooms; U when done). In power wiring click a part, then the
                          battery, converter or second pack to feed it from

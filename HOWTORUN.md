@@ -36,8 +36,9 @@ drive out.
 
 Run `cargo run --locked -p tango_game -- --workshop` to start at Tern Holm
 with the spanners out. All loose fittings are laid out beside the rover.
-Select a row with W/S and fit or remove with D/A, or click a part. Press U
-to drive out between the rows. On a controller use the D-pad and B.
+Go from part to part with W/S and fit or remove with D/A, or click a part.
+V changes the view; the low one has the settings. Press U to drive out between
+the rows. On a controller use the D-pad, Y for the view and B.
 Relaunch for a fresh supply. Saves and settings for this mode live under
 `workshop/` in the save folder. Use Load there to revisit a build.
 

@@ -6,8 +6,8 @@
 //! on it or lying near it, pick it up, and put it down where it goes, or on
 //! the ground. A part that can stand anywhere on the lid is held over the
 //! holes, a quarter turn at a time, until it is bolted down. Out past either
-//! end the winch goes to the bumper there. The keys do all of the same from
-//! the list beside it.
+//! end the winch goes to the bumper there. The keys go from part to part
+//! where they lie, or in the low view over the settings.
 //! Where there is a welder the frame itself can be cut to another size: chosen
 //! first, drawn round the rover, and paid for when it is done.
 //! What may go where is the game's business (`tango_core::game::bench`).
@@ -43,11 +43,17 @@ const REPEAT: f32 = 0.07;
 pub struct Hand {
     pub camera: crate::chase::Chase,
     pub angle: Angle,
+    /// How far the camera has gone over from the rover to a part, m.
+    pub lean: Vec3,
+    /// It goes to a part that is stepped to, and back to the rover for a view.
+    seek: bool,
     from_mount: bool,
     /// The pointer, in screen heights from the centre, down positive.
     pub cursor: Vec2,
-    /// The pointer was the last thing used, not the list.
+    /// The pointer was the last thing used, not the keys.
     pub pointing: bool,
+    /// Which setting is chosen, counted down the card of the low view.
+    pub setting: usize,
     /// The part that has been picked up.
     pub part: Option<usize>,
     /// Which hole it is held over, if it is one that goes anywhere.
@@ -75,6 +81,7 @@ pub enum Angle {
     #[default]
     Quarter,
     Lid,
+    /// Low down, with the settings beside it.
     Wheels,
     /// The diagram of what feeds what, beside the rover.
     Supplies,
@@ -84,27 +91,32 @@ pub enum Angle {
 
 impl Hand {
     pub fn change_view(&mut self) {
-        self.angle = match self.angle {
+        self.look(match self.angle {
             Angle::Quarter => Angle::Lid,
             Angle::Lid => Angle::Wheels,
             Angle::Wheels => Angle::Supplies,
             Angle::Supplies => Angle::Wiring,
             Angle::Wiring => Angle::Quarter,
-        };
-        (self.wire, self.strand) = (None, None);
+        });
+    }
+
+    pub fn look(&mut self, angle: Angle) {
+        self.angle = angle;
+        (self.wire, self.strand, self.marked) = (None, None, None);
         if matches!(self.angle, Angle::Supplies | Angle::Wiring) {
             self.part = None;
         }
         self.frame();
-        self.pointing = false;
+        (self.pointing, self.seek) = (false, false);
     }
 
     fn frame(&mut self) {
-        // Nose up over the bolt pattern. Look across the axles for ride height.
+        // Nose up over the bolt pattern. Low enough to see the ride height, and
+        // high enough to see a wider frame marked out.
         let (yaw, pitch, distance) = match self.angle {
             Angle::Quarter | Angle::Supplies | Angle::Wiring => (-0.94, 0.68, 1.32),
             Angle::Lid => (0.0, 1.55, 1.08),
-            Angle::Wheels => (-std::f32::consts::FRAC_PI_2, 0.12, 1.22),
+            Angle::Wheels => (-1.15, 0.3, 1.4),
         };
         self.camera.orbit = Vec2::new(yaw, pitch);
         self.camera.distance = distance * self.size.max(1.0);
@@ -195,19 +207,25 @@ impl Play {
         self.game.rover.spec.rolls().then(|| self.bench_dials().len() + self.bench_cuts().len())
     }
 
-    /// Which row of the list the parts start on.
-    pub fn bench_first(&self) -> usize {
-        self.bench_pressure().map_or_else(|| self.bench_cuts().len(), |hose| hose + 1)
+    /// The keys are on the settings, not on the parts.
+    pub fn bench_setting(&self) -> bool {
+        matches!(self.hand.angle, Angle::Wheels)
     }
 
-    /// The settings and the frame, then the parts within reach.
+    /// How many settings there are in the low view, or parts within reach in
+    /// the others.
     pub fn bench_rows(&self) -> usize {
-        self.bench_first() + self.game.bench_parts().len()
+        if self.bench_setting() {
+            self.bench_dials().len() + self.bench_cuts().len() + usize::from(self.bench_pressure().is_some())
+        } else {
+            self.game.bench_parts().len()
+        }
     }
 
-    /// Which way of cutting the frame the list is on.
+    /// Which way of cutting the frame is chosen.
     pub fn bench_cut(&self) -> Option<Cut> {
-        self.bench_cuts().get(self.bench?.checked_sub(self.bench_dials().len())?).copied()
+        let row = self.hand.setting.checked_sub(self.bench_dials().len()).filter(|_| self.bench_setting())?;
+        self.bench_cuts().get(row).copied()
     }
 
     /// The frame as it is marked out, or as it stands.
@@ -239,17 +257,23 @@ impl Play {
         }
     }
 
-    /// Which row of the list a part is on.
+    /// Where a part comes among those within reach.
     fn bench_row(&self, item: usize) -> Option<usize> {
-        self.game.bench_parts().iter().position(|i| *i == item).map(|k| self.bench_first() + k)
+        self.game.bench_parts().iter().position(|i| *i == item)
     }
 
-    /// The part the list is on, if it is on one.
+    /// The chosen part, in the views that have the keys on the parts.
     pub fn bench_part(&self) -> Option<usize> {
-        self.game.bench_parts().get(self.bench?.checked_sub(self.bench_first())?).copied()
+        self.game.bench_parts().get(self.bench.filter(|_| !self.bench_setting())?).copied()
     }
 
-    /// Whether the list is on the part with this tag.
+    /// Where the part just stepped to lies, if it is loose.
+    pub fn bench_loose(&self) -> Option<Vec3> {
+        let i = self.bench_part().filter(|_| self.hand.seek && self.hand.part.is_none() && !self.wiring())?;
+        (self.game.spot_of(i) == Spot::Ground).then(|| self.game.items[i].pos)
+    }
+
+    /// Whether the part with this tag is chosen.
     #[cfg(test)]
     pub fn bench_on(&self, tag: &str) -> bool {
         self.bench_part().is_some_and(|i| self.game.items[i].tag == tag)
@@ -261,11 +285,14 @@ impl Play {
         Fitting::of(self.game.items[i].kind).filter(|f| f.movable()).map(|f| (i, f))
     }
 
-    /// Move down the list, or up it.
+    /// On to the next part or setting, or back.
     pub fn bench_step(&mut self, by: i32) {
-        if let Some(row) = self.bench {
-            self.bench = Some((row as i32 + by).rem_euclid(self.bench_rows() as i32) as usize);
-            (self.hand.pointing, self.hand.part) = (false, None);
+        if let Some(part) = self.bench {
+            let setting = self.bench_setting();
+            let was = if setting { self.hand.setting } else { part };
+            let to = (was as i32 + by).rem_euclid(self.bench_rows().max(1) as i32) as usize;
+            if setting { self.hand.setting = to } else { self.bench = Some(to) }
+            (self.hand.pointing, self.hand.part, self.hand.seek) = (false, None, true);
             if self.bench_cut().is_none() {
                 self.hand.marked = None;
             }
@@ -301,19 +328,22 @@ impl Play {
         }
     }
 
-    /// Turn the setting the list is on by a hole, or take its part off or
-    /// put it back on. Says whether anything moved.
+    /// Turn the chosen setting by a hole, or take the chosen part off or put
+    /// it back on. Says whether anything moved.
     pub fn bench_turn(&mut self, by: i8) -> bool {
         self.hand.pointing = false;
-        let Some(row) = self.bench else { return false };
-        if let Some(dial) = self.bench_dials().get(row) {
-            return self.game.turn_dial(*dial, by);
+        if self.bench.is_none() {
+            return false;
         }
-        if let Some(cut) = self.bench_cut() {
-            return self.bench_mark(cut, by);
-        }
-        if Some(row) == self.bench_pressure() && self.game.at_post() && by != 0 {
-            return self.game.rover.tyres.service(by < 0);
+        if self.bench_setting() {
+            let row = self.hand.setting;
+            if let Some(dial) = self.bench_dials().get(row) {
+                return self.game.turn_dial(*dial, by);
+            }
+            if let Some(cut) = self.bench_cut() {
+                return self.bench_mark(cut, by);
+            }
+            return Some(row) == self.bench_pressure() && self.game.at_post() && by != 0 && self.game.rover.tyres.service(by < 0);
         }
         let Some(i) = self.bench_part() else { return false };
         self.hand.part = None;
@@ -323,7 +353,7 @@ impl Play {
         to != at && self.bench_put(i, spots[to as usize])
     }
 
-    /// Where the list can put a part: on the ground, then on the rover.
+    /// Where the keys can put a part: on the ground, then on the rover.
     fn spots(&self, i: usize) -> Vec<Spot> {
         match Fitting::of(self.game.items[i].kind) {
             Some(f @ Fitting::Winch) => {
@@ -345,7 +375,7 @@ impl Play {
         f.nearest(last, spec).unwrap_or(last)
     }
 
-    /// The part the list is on: picked up, or put down, if it goes anywhere
+    /// The chosen part: picked up, or put down, if it goes anywhere
     /// on the lid; on to its next place if not.
     pub fn bench_cycle(&mut self) {
         self.hand.pointing = false;
@@ -479,11 +509,10 @@ impl Play {
     /// Put a part somewhere, or say what is in the way.
     pub fn bench_put(&mut self, i: usize, spot: Spot) -> bool {
         self.hand.part = None;
-        let chosen = self.bench_part();
+        let chosen = self.bench.and_then(|row| self.game.bench_parts().get(row).copied());
         match self.game.bench_put(i, spot) {
             Ok(()) => {
-                // The settings come and go with the axles, and the list
-                // stays on the part it was on.
+                // Whatever else is now in reach, the same part stays chosen.
                 self.bench = chosen.and_then(|p| self.bench_row(p)).or(self.bench);
                 true
             }
@@ -601,8 +630,6 @@ pub fn opening(play: &mut Play) {
     play.game.begin_in_workshop();
     settle(&mut play.game);
     play.toggle_bench();
-    // The first thing to do is bolt something on.
-    play.bench = Some(play.bench_first());
     // Back far enough to have the parts on the floor in view.
     play.hand.camera.orbit = Vec2::new(-0.5, 0.8);
     play.hand.camera.distance = 2.3;
@@ -679,11 +706,11 @@ mod tests {
         tap(&mut app, &[KeyB]);
         assert!(!play(&app).game.rover.tyres.soft && reading(&app).is_none());
         tap(&mut app, &[KeyU]);
-        for _ in 1..play(&app).bench_first() {
-            tap(&mut app, &[KeyS]);
-        }
+        for _ in 0..2 { tap(&mut app, &[KeyV]); }
+        tap(&mut app, &[KeyW]);
         tap(&mut app, &[KeyA]);
         assert_eq!(play(&app).game.rover.tyres.pressure(), 30.0);
+        for _ in 0..3 { tap(&mut app, &[KeyV]); }
         choose(&mut app, "kit-gauge", KeyD);
         tap(&mut app, &[KeyU]);
         tap(&mut app, &[KeyB]);
@@ -711,7 +738,7 @@ mod tests {
         assert!(reading(&app).unwrap() < start - 5.0);
     }
 
-    /// Down the list to a part.
+    /// On from part to part to this one.
     fn go_to(play: &mut Play, tag: &str) {
         for _ in 0..play.bench_rows() {
             if play.bench_on(tag) {
@@ -719,11 +746,11 @@ mod tests {
             }
             play.bench_step(1);
         }
-        panic!("no {tag} in the list");
+        panic!("no {tag} within reach");
     }
 
     #[test]
-    fn a_new_game_is_built_with_the_pointer_and_the_list_keeps_its_place() {
+    fn a_new_game_is_built_with_the_pointer_and_the_part_stays_chosen() {
         let mut play = Play::fresh(42);
         play.go(crate::play::Exit::Game(None));
         assert!(play.bench.is_some() && play.game.kit.fitted.is_empty());
@@ -738,7 +765,7 @@ mod tests {
             assert!(play.hand.part.is_some(), "{tag} is picked up off the floor");
             point_at(&mut play, tag, spot);
             play.bench_click();
-            assert!(play.bench_on(tag), "the list went somewhere else after {tag}");
+            assert!(play.bench_on(tag), "something else is chosen after {tag}");
         }
         assert!(play.game.kit.wanting().is_empty() && !play.bench_dials().is_empty());
         // Round to the other axle, by the pointer again.
@@ -878,7 +905,7 @@ mod tests {
         // By the keys, up onto the lid from there and off it again. Seen from
         // the right, the nose is to the right.
         let winch = play.game.bench_parts().into_iter().position(|i| play.game.items[i].tag == "kit-winch").unwrap();
-        play.bench = Some(play.bench_first() + winch);
+        play.bench = Some(winch);
         play.bench_cycle();
         play.bench_slide(Vec2::X, true, 0.0);
         assert!(!play.hand.over.low && play.hand.over.z > 0);
@@ -888,14 +915,14 @@ mod tests {
         assert_eq!(play.hand.over, front);
         play.bench_cycle();
         assert_eq!(play.game.kit.layout.winch, front);
-        // And by the list: off, front, rear, then the lid.
+        // And on along its places: off, front, rear, then the lid.
         assert!(play.bench_turn(1) && play.game.kit.layout.winch == rear);
         assert!(play.bench_turn(1) && !play.game.kit.layout.winch.low);
         assert!(play.bench_turn(-1) && play.game.kit.layout.winch == rear);
     }
 
     #[test]
-    fn the_axle_can_be_unlocked_by_hand_and_pinned_from_the_list() {
+    fn the_axle_can_be_unlocked_by_hand_and_pinned_with_the_keys() {
         let mut play = bench();
         play.game.fit(Fitting::Axle);
         point_at(&mut play, "kit-axle", Spot::On);
@@ -925,6 +952,7 @@ mod tests {
         play.game.place_rover(hall.centre, hall.yaw);
         settle(&mut play.game);
         play.toggle_bench();
+        play.hand.angle = Angle::Wheels;
         while play.bench_cut() != Some(Cut::Length) {
             play.bench_step(1);
         }
@@ -942,25 +970,29 @@ mod tests {
         play.bench_cycle();
         assert_eq!((play.hand.marked, play.game.setup.frame), (None, want));
         assert!(play.game.stores.credit < 40 && play.hand.camera.distance > distance);
-        // Marked back, and left for the parts: it is rubbed out again.
+        // Marked back, and left for the hose or another view: it is rubbed out again.
         assert!(play.bench_turn(-1) && play.hand.marked.is_some());
         play.bench_step(1);
-        assert_eq!(play.bench, play.bench_pressure());
+        assert_eq!(Some(play.hand.setting), play.bench_pressure());
         assert!(play.hand.marked.is_none());
-        play.bench_step(1);
-        assert!(play.bench_part().is_some() && play.hand.marked.is_none());
+        play.bench_step(-1);
+        assert!(play.bench_turn(-1) && play.hand.marked.is_some());
+        play.hand.change_view();
+        assert!(play.hand.marked.is_none());
     }
 
     #[test]
-    fn the_list_moves_parts_as_well_as_settings() {
+    fn the_keys_turn_settings_in_the_low_view_and_move_parts_in_the_others() {
         let mut play = bench();
-        assert!(play.bench_turn(1) && play.game.setup.ride == 1);
+        play.hand.angle = Angle::Wheels;
+        assert!(play.bench_part().is_none() && play.bench_turn(1) && play.game.setup.ride == 1);
+        play.hand.angle = Angle::Lid;
         go_to(&mut play, "kit-crane");
         let crane = play.bench_part().unwrap();
         assert!(!play.bench_turn(1), "it is on already");
         assert!(play.bench_turn(-1) && play.game.spot_of(crane) == Spot::Ground);
         assert!(play.bench_turn(1) && play.game.spot_of(crane) == Spot::At(CRANE_HOME));
-        // Up from the top is the bottom of the list.
+        // Back from the first is the last.
         play.bench = Some(0);
         play.bench_step(-1);
         assert_eq!(play.bench, Some(play.bench_rows() - 1));

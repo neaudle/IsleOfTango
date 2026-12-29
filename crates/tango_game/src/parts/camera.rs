@@ -191,6 +191,7 @@ fn place(
         fov = crate::workbench::FOV;
         near = 0.015;
         let wiring = play.wiring();
+        let loose = play.bench_loose();
         let camera = &mut play.hand.camera;
         let yaw = nose.x.atan2(-nose.z) + camera.orbit.x;
         let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
@@ -203,6 +204,15 @@ fn place(
         let card = card.min(size.x * 0.66);
         let distance = camera.distance * (0.92 * height / (size.x - card).max(1.0)).clamp(1.0, 2.5);
         let pivot = centre + right * distance * (fov * 0.5).tan() * card / height;
+        // Go over to a part that lies out of the picture.
+        let sight = back * camera.orbit.y.cos() + Vec3::Y * camera.orbit.y.sin();
+        let edge = Vec2::new(size.x / height * 0.5, 0.5) - 0.08;
+        let away = loose.filter(|p| {
+            crate::workbench::project((pivot + sight * distance, -sight), *p).is_none_or(|(q, _)| q.abs().cmpgt(edge).any())
+        });
+        let lean = &mut play.hand.lean;
+        *lean = lean.lerp(away.map_or(Vec3::ZERO, |p| p - centre), 1.0 - (-9.0 * dt).exp());
+        let pivot = pivot + *lean;
         let mut eye = camera.eye(world, pivot, back, camera.orbit.y, distance, dt);
         eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.12);
         (toward(eye, pivot), pivot)

@@ -888,11 +888,39 @@ fn workshop_views_keep_the_crane_in_hand_and_return_to_the_mounted_camera() {
     tap(&mut app, &[KeyD]);
     assert_eq!(play(&app).hand.over.x, home.x + 1);
     tap(&mut app, &[KeyV]);
-    assert!(play(&app).view.1.y.abs() < 0.2);
+    assert!(play(&app).view.1.y.abs() < 0.4);
     tap(&mut app, &[Enter]);
     assert_eq!(play(&app).game.arm.foot.unwrap().x, home.x + 1);
     tap(&mut app, &[KeyU]);
     assert_eq!(play(&app).cam, CamMode::Mount);
+}
+
+#[test]
+fn the_workshop_camera_goes_to_every_part_and_back_to_the_rover_for_a_view() {
+    use KeyCode::*;
+    let mut app = driving_desk();
+    app.init_resource::<crate::focus::Focus>()
+        .configure_sets(Update, crate::Stage::Simulate.before(crate::Stage::Camera));
+    crate::camera::plugin(&mut app);
+    app.world_mut().resource_mut::<Play>().go(crate::play::Exit::Game(None));
+    let offset = |app: &App, at: Vec3| crate::workbench::project(play(app).view, at).map_or(9.0, |(p, _)| p.y.abs());
+    for _ in 0..play(&app).bench_rows() {
+        tap(&mut app, &[KeyS]);
+        for _ in 0..60 {
+            app.update();
+        }
+        let part = play(&app).bench_part().unwrap();
+        let it = &play(&app).game.items[part];
+        assert!(offset(&app, it.pos) < 0.5, "{} is out of the picture", it.tag);
+    }
+    while !play(&app).bench_on("pennant-yellow") {
+        tap(&mut app, &[KeyS]);
+    }
+    tap(&mut app, &[KeyV]);
+    for _ in 0..60 {
+        app.update();
+    }
+    assert!(offset(&app, play(&app).game.rover.pos) < 0.2);
 }
 
 #[test]

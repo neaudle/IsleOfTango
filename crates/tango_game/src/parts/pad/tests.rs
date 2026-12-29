@@ -548,6 +548,8 @@ fn fit_oversize_flotation_tyres_and_drive_out_of_the_depot() {
     let start = play(&app).game.rover.pos;
     app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
     press(&mut app, Btn::Up);
+    press(&mut app, Btn::Y);
+    press(&mut app, Btn::Y);
     for _ in Dial::ALL.into_iter().take_while(|d| *d != Dial::Width) {
         press(&mut app, Btn::Down);
     }

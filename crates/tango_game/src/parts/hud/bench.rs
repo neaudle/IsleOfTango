@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The setup card shown while the spanners are out, and the pointer that
-//! picks parts up off the rover and the ground (`workbench.rs`).
+//! What is said of each part where it lies while the spanners are out, the
+//! card of settings, and the pointer that picks parts up (`workbench.rs`).
 
 use super::*;
 use crate::workbench::{Mark, project};
@@ -13,12 +13,16 @@ use tango_core::kit::{End, Fitting, Mount, Spot, pennant_colour};
 use tango_core::setup::{Dial, REACH};
 
 const DARK: Color32 = Color32::from_rgb(34, 34, 32);
+/// How wide a note on a part runs before it wraps.
+const NOTE: f32 = 340.0;
 
-/// The spanners are out: settings of five holes each, the parts within
-/// reach, and what the machine measures at with them. It says what changed,
-/// not what to choose.
+/// The spanners are out. The parts are told of where they lie
+/// ([`outlines`]). Do not list them here. This is only for what has no place
+/// on the machine to say it: what keeps it from driving, and the settings.
 pub(super) fn bench(ctx: &egui::Context, play: &Play) {
-    let Some(row) = play.bench else { return };
+    if play.bench.is_none() {
+        return;
+    }
     if play.stringing() {
         return super::loom::loom(ctx, play);
     }
@@ -27,108 +31,81 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     }
     let game = &play.game;
     outlines(ctx, play);
-    let here = game.rover.pos.xz();
-    let post = game.world.places.iter().filter(|p| p.charger || p.name == JETTY).min_by(|a, b| a.pos.distance(here).total_cmp(&b.pos.distance(here)));
     egui::Area::new(egui::Id::new("bench")).anchor(Align2::RIGHT_BOTTOM, [-18.0, -18.0]).show(ctx, |ui| {
         case().show(ui, |ui| {
             ui.set_width(372.0);
             ui.spacing_mut().item_spacing.y = 5.0;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("WORKSHOP").font(mono(16.0)).color(GLOW));
-                if let Some(p) = post {
-                    ui.label(RichText::new(p.name.to_uppercase()).font(mono(13.0)).color(DIM));
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("STORES BOOK {}", game.stores.credit)).font(mono(13.0)).color(PAPER));
-                });
-            });
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
-                crate::workbench::Angle::Lid => "wheels",
+                crate::workbench::Angle::Lid => "settings",
                 crate::workbench::Angle::Wheels => "power wiring",
                 crate::workbench::Angle::Supplies => "panel",
                 crate::workbench::Angle::Wiring => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");
-            let orbit = play.pad.say("Alt + mouse orbit   wheel zoom", "right stick orbit   {LT} {RT} zoom");
-            ui.label(RichText::new(format!("{key} {next}    {orbit}")).font(mono(12.0)).color(PAPER));
-            let dials = play.bench_dials();
-            for (k, dial) in dials.iter().enumerate() {
-                setting(ui, game, *dial, k == row);
-            }
-            let cuts = play.bench_cuts();
-            for (k, cut) in cuts.iter().enumerate() {
-                size(ui, play, *cut, dials.len() + k == row);
-            }
-            if let Some(hose) = play.bench_pressure() {
-                let selected = row == hose;
-                let pressure = game.rover.tyres.pressure();
-                let mark = if selected { ">" } else { " " };
-                let line = format!("{mark} PRESSURE      SOFT  <   >  ROAD   {pressure:>3.0} kPa");
-                ui.label(RichText::new(line).font(mono(13.0)).color(if selected { GLOW } else { DIM }));
-            }
-            ui.add_space(3.0);
-            // Keep the selected fitting and its instructions together even
-            // when every loose part in the yard is within reach.
-            let parts = game.bench_parts();
-            let room = (ctx.content_rect().height() - 320.0) / 21.0;
-            let count = (room as usize).saturating_sub(play.bench_first()).max(3);
-            let index = row.saturating_sub(play.bench_first());
-            let first = index.saturating_sub(count / 2).min(parts.len().saturating_sub(count));
-            if parts.len() > count {
-                let last = first + count;
-                let line = format!("PARTS   {}–{} / {}", first + 1, last, parts.len());
-                ui.label(RichText::new(line).font(mono(12.0)).color(DIM));
-            }
-            for (k, i) in parts.into_iter().enumerate().skip(first).take(count) {
-                part(ui, game, i, play.bench_first() + k == row);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{key} {next}")).font(mono(13.0)).color(GLOW));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(format!("STORES BOOK {}", game.stores.credit)).font(mono(13.0)).color(PAPER));
+                });
+            });
+            if play.bench_setting() {
+                settings(ui, play);
             }
             let wanting = game.kit.wanting();
-            if wanting.is_empty() {
-                balance(ui, game);
-            } else {
+            if !wanting.is_empty() {
                 let names: Vec<_> = wanting.iter().map(|f| f.name()).collect();
                 ui.label(RichText::new(format!("To drive it, bolt on: {}.", names.join(", "))).font(mono(13.0)).color(AMBER));
             }
             let chosen = play.bench_part().and_then(|i| Fitting::of(game.items[i].kind));
-            if let Some(does) = play.bench_part().and_then(|i| Fitting::does_with(game.items[i].kind)) {
-                ui.label(RichText::new(does).font(mono(12.0)).color(PAPER));
-                if let Some(price) = play.bench_part().and_then(|i| game.owing(i)) {
-                    let short = price.saturating_sub(game.stores.credit);
-                    let (words, ink) = if short > 0 { (format!("Costs {price} from the stores book, {short} more than you have. Jobs off the boards pay in."), AMBER) } else { (format!("Costs {price} from the stores book, paid as it goes on."), GLOW) };
-                    ui.label(RichText::new(words).font(mono(12.0)).color(ink));
-                }
-            }
-            if let Some(cut) = play.bench_cut() {
-                ui.label(RichText::new(cut.does()).font(mono(12.0)).color(PAPER));
-                if let Some(to) = play.hand.marked {
-                    let (words, ink) = quote(game, to);
-                    ui.label(RichText::new(words).font(mono(12.0)).color(ink));
-                }
-            }
             let instructions = if play.hand.marked.is_some() {
                 play.pad.say("<A> <D> mark out  <ENTER> cut and weld  ESC leave it", "D-pad mark out  {A} cut and weld")
-            } else if play.bench_cut().is_some() {
-                play.pad.say("<W> <S> choose  <A> <D> mark out a new size  <U> done", "D-pad choose / mark out a new size  {B} done")
             } else if play.bench_held().is_some() {
                 play.pad.say("<W> <A> <S> <D> slide  <Z> <X> turn  <ENTER> bolt down\nor point and click  ESC put it back", "D-pad slide  {LB} {RB} turn\n{A} bolt down  {B} put it back")
+            } else if play.bench_setting() {
+                play.pad.say("<W> <S> choose  <A> <D> change  <U> done", "D-pad choose / change  {B} done")
             } else if chosen.is_some_and(Fitting::movable) {
-                play.pad.say("<ENTER> pick up  <A> take off  <D> put on\n<W> <S> choose  or click a part  <U> done", "{A} pick up  D-pad left off / right on\nD-pad choose  {B} done")
+                play.pad.say("<W> <S> next part  <ENTER> pick up\n<A> take off  <D> put on  <U> done", "D-pad next part, left off / right on\n{A} pick up  {B} done")
             } else {
-                play.pad.say("<W> <S> choose  <A> <D> move  or click a part  <U> done", "D-pad choose / move  {A} cycle part  {B} done")
+                play.pad.say("<W> <S> next part  <A> <D> move\nor click a part  <U> done", "D-pad next part / move\n{A} cycle part  {B} done")
             };
             let (text, colour) = if game.fitting {
                 ("WINDING...", AMBER)
-            } else if play.bench_held().is_some() || play.hand.marked.is_some() {
-                (instructions.as_str(), GLOW)
-            } else if play.hand.part.is_some() {
+            } else if play.bench_held().is_none() && play.hand.part.is_some() {
                 ("click a place to bolt it on, or the ground", GLOW)
             } else {
-                (instructions.as_str(), DIM)
+                (instructions.as_str(), PAPER)
             };
             ui.label(RichText::new(text).font(mono(12.0)).color(colour));
         });
     });
+}
+
+/// Five holes each, the size of the frame where there is a welder, the hose,
+/// and what the wheels weigh at with all that.
+fn settings(ui: &mut egui::Ui, play: &Play) {
+    let (game, row) = (&play.game, play.hand.setting);
+    let dials = play.bench_dials();
+    for (k, dial) in dials.iter().enumerate() {
+        setting(ui, game, *dial, k == row);
+    }
+    for (k, cut) in play.bench_cuts().iter().enumerate() {
+        size(ui, play, *cut, dials.len() + k == row);
+    }
+    if let Some(hose) = play.bench_pressure() {
+        let selected = row == hose;
+        let mark = if selected { ">" } else { " " };
+        let line = format!("{mark} PRESSURE      SOFT  <   >  ROAD   {:>3.0} kPa", game.rover.tyres.pressure());
+        ui.label(RichText::new(line).font(mono(13.0)).color(if selected { GLOW } else { DIM }));
+    }
+    balance(ui, game);
+    if let Some(cut) = play.bench_cut() {
+        ui.label(RichText::new(cut.does()).font(mono(12.0)).color(PAPER));
+        if let Some(to) = play.hand.marked {
+            let (words, ink) = quote(game, to);
+            ui.label(RichText::new(words).font(mono(12.0)).color(ink));
+        }
+    }
 }
 
 fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
@@ -221,81 +198,25 @@ fn title(game: &Game, i: usize) -> String {
     }
 }
 
-/// A part, and the rover from above with its nose to the right, as the
-/// camera beside it has it: a lit block where the part is on it, or a lit
-/// pip beside it for one on the ground.
-fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
-    let spot = game.spot_of(i);
-    let on = spot != Spot::Ground;
-    let colour = if chosen { GLOW } else if on { Color32::from_rgb(200, 202, 194) } else { DIM };
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
-        ui.label(RichText::new(format!("{:<15}", title(game, i))).font(mono(13.0)).color(colour));
-        let (rect, _) = ui.allocate_exact_size(V2::new(78.0, 15.0), egui::Sense::hover());
-        let p = ui.painter();
-        let ground = Rect::from_center_size(Pos2::new(rect.left() + 7.0, rect.center().y), V2::splat(8.0));
-        p.rect_filled(ground, 1.0, if on { DARK } else { colour });
-        let body = Rect::from_min_max(Pos2::new(rect.left() + 24.0, rect.top() + 2.0), Pos2::new(rect.right() - 4.0, rect.bottom() - 2.0));
-        for x in [body.left() + 9.0, body.right() - 9.0] {
-            for y in [body.top() - 1.0, body.bottom() + 1.0] {
-                p.rect_filled(Rect::from_center_size(Pos2::new(x, y), V2::new(10.0, 3.0)), 1.0, Color32::from_rgb(56, 56, 54));
-            }
-        }
-        p.rect_filled(body, 2.0, DARK);
-        let third = body.width() / 3.0;
-        let cell = |a: f32, b: f32| Rect::from_min_max(Pos2::new(body.left() + a * third, body.top()), Pos2::new(body.left() + b * third, body.bottom())).shrink(1.5);
-        let fitting = Fitting::of(game.items[i].kind);
-        let spec = &game.rover.spec;
-        let (rack, long, short) = (spec.rack(), spec.end(End::Tail), spec.body_half.z);
-        let along = |z: f32| (long - z) / (long + short) * 3.0;
-        // One that goes anywhere is drawn the size it is, where it stands.
-        let movable = fitting.filter(|f| f.movable());
-        if let Some(f) = movable.filter(|_| on) {
-            let ((c, half), wide) = (f.room(spec), spec.body_half.x);
-            // One on a bumper sticks out past the end.
-            let x = (body.left() + along(c.z) * third).clamp(body.left() - 1.0, body.right() + 1.0);
-            let at = Pos2::new(x,body.center().y + c.x / wide * body.height() * 0.5);
-            let size = V2::new(half.z * 2.0 / (long + short) * body.width(), half.x / wide * body.height());
-            p.rect_filled(Rect::from_center_size(at, size), 1.0, colour);
-        }
-        let places = fitting.filter(|_| movable.is_none()).map_or(&[][..], Fitting::spots);
-        for s in places.iter().filter(|s| **s != Spot::Ground) {
-            let at = match (s, fitting) {
-                (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
-                (Spot::On, Some(Fitting::Axle)) => cell(0.0, 0.5),
-                (Spot::On, Some(Fitting::Motors | Fitting::Pump | Fitting::Gauge)) => cell(0.0, 0.5),
-                (Spot::On, Some(Fitting::Rear)) => cell(0.2, 1.0),
-                (Spot::On, Some(Fitting::Locks)) => cell(2.1, 2.8),
-                (Spot::On, Some(Fitting::Meters | Fitting::Controller)) => cell(1.1, 1.9),
-                (Spot::On, Some(Fitting::Gearbox)) if spec.layout.drive == End::Nose => cell(1.5, 2.2),
-                (Spot::On, Some(Fitting::Gearbox)) => cell(0.8, 1.5),
-                (Spot::On, Some(Fitting::Front)) => cell(2.3, 2.9),
-                (Spot::On, Some(Fitting::Back)) => cell(0.1, 0.7),
-                (Spot::On, Some(Fitting::Battery)) => cell(1.1, 1.9),
-                (Spot::Front, _) => cell(2.0, 3.0),
-                (Spot::Back, _) => cell(0.0, 1.0),
-                (Spot::Steer, _) => cell(0.5, 1.0),
-                (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),
-                _ => cell(along(rack.1), along(rack.0)),
-            };
-            if *s == spot {
-                p.rect_filled(at, 1.0, colour);
-            } else {
-                p.rect_stroke(at, 1.0, Stroke::new(1.0_f32, Color32::from_rgb(52, 66, 42)), egui::StrokeKind::Inside);
-            }
-        }
-        let price = game.owing(i).map(|p| format!("pay {p}"));
-        let place = match spot {
-            Spot::Ground => price.as_deref().unwrap_or("off"),
-            Spot::On if fitting == Some(Fitting::Axle) => "fixed",
-            Spot::Steer => "steer",
-            Spot::Front => "front",
-            Spot::Back => "back",
-            Spot::On => "on",
-            Spot::At(m) => m.on_bumper().map_or(m.turn.name(), |end| if end == End::Nose { "front" } else { "rear" }),
-        };
-        ui.label(RichText::new(format!("{place:<6}{:>4.1} kg", game.items[i].mass)).font(mono(13.0)).color(colour));
-    });
+/// What there is to know of a part, beside it: where it is, what it weighs,
+/// what it costs and what it is for.
+fn about(game: &Game, i: usize) -> (String, Color32) {
+    let kind = game.items[i].kind;
+    let place = match game.spot_of(i) {
+        Spot::Ground => "off".to_owned(),
+        Spot::On if Fitting::of(kind) == Some(Fitting::Axle) => "fixed".to_owned(),
+        Spot::At(m) => m.name().to_owned(),
+        spot => spot.name().to_lowercase(),
+    };
+    let head = format!("{}  {place}  {:.1} kg", title(game, i), game.items[i].mass);
+    let does = Fitting::does_with(kind).unwrap_or_default();
+    let Some(price) = game.owing(i) else { return (format!("{head}\n{does}"), GLOW) };
+    let short = price.saturating_sub(game.stores.credit);
+    if short > 0 {
+        (format!("{head}\nFor sale at {price}, {short} more than you have. Jobs off the boards pay in.\n{does}"), AMBER)
+    } else {
+        (format!("{head}\nFor sale at {price}, paid as it goes on.\n{does}"), GLOW)
+    }
 }
 
 /// How the weight sits on the wheels, as scales under them read it: the
@@ -347,6 +268,12 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         }
     }
     if !play.hand.pointing {
+        if let Some(m) = marks.iter().find(|m| play.bench_part() == Some(m.item)) {
+            // One out of the picture is still told of, at the edge.
+            let at = on_screen(play, rect, m.centre).unwrap_or(rect.center_bottom());
+            let (words, ink) = about(game, m.item);
+            say(&paint, rect, at, words, ink);
+        }
         return;
     }
     let at = rect.center() + V2::new(play.hand.cursor.x, play.hand.cursor.y) * rect.height();
@@ -363,11 +290,11 @@ fn outlines(ctx: &egui::Context, play: &Play) {
             (format!("{}\n{place}", title(game, i)), GLOW)
         }
         (Some(i), None) => (format!("{}\nput it on the ground", title(game, i)), AMBER),
-        (None, Some(m)) => (title(game, m.item), GLOW),
+        (None, Some(m)) => about(game, m.item),
         (None, None) => (String::new(), PAPER),
     };
     pointer(&paint, at, play.hand.part.is_some(), ink);
-    say(&paint, at, words, ink);
+    say(&paint, rect, at, words, ink);
 }
 
 fn on_screen(play: &Play, rect: Rect, p: Vec3) -> Option<Pos2> {
@@ -436,7 +363,7 @@ fn held(play: &Play, paint: &egui::Painter, rect: Rect, i: usize, f: Fitting, ma
         return;
     };
     // Clear of the part and its arrow.
-    say(paint, at + V2::new(50.0, -80.0),format!("{}\n{what}", title(game, i)), colour);
+    say(paint, rect, at + V2::new(50.0, -80.0), format!("{}\n{what}", title(game, i)), colour);
 }
 
 pub(super) fn pointer(paint: &egui::Painter, at: Pos2, full: bool, colour: Color32) {
@@ -447,17 +374,19 @@ pub(super) fn pointer(paint: &egui::Painter, at: Pos2, full: bool, colour: Color
     }
 }
 
-fn say(paint: &egui::Painter, at: Pos2, text: String, colour: Color32) {
+/// Words beside a point, kept on the screen and clear of the card below.
+fn say(paint: &egui::Painter, screen: Rect, at: Pos2, text: String, colour: Color32) {
     if !text.is_empty() {
-        let words = paint.layout_no_wrap(text, mono(14.0), colour);
-        let bubble = Rect::from_min_size(at + V2::new(16.0, -words.size().y - 10.0), words.size());
+        let words = paint.layout(text, mono(14.0), colour, NOTE);
+        let room = Rect::from_min_max(screen.min + V2::splat(14.0), screen.max - words.size() - V2::new(14.0, 130.0));
+        let bubble = Rect::from_min_size(room.clamp(at + V2::new(16.0, -words.size().y - 10.0)), words.size());
         paint.rect_filled(bubble.expand(5.0), 4.0, CASE);
         paint.galley(bubble.min, words, colour);
     }
 }
 
 #[test]
-fn a_full_workshop_keeps_the_selected_air_equipment_in_view() {
+fn every_part_in_a_full_workshop_is_named_on_the_screen_when_it_is_chosen() {
     let mut play = Play::fresh(42);
     crate::workbench::test_yard(&mut play);
     let ctx = egui::Context::default();
@@ -466,19 +395,13 @@ fn a_full_workshop_keeps_the_selected_air_equipment_in_view() {
         let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
         ctx.run(input, |ctx| bench(ctx, play))
     };
-    for (tag, name) in [("kit-pump", "TYRE PUMP"), ("kit-gauge", "AIR GAUGE")] {
-        for _ in 0..play.bench_rows() {
-            if play.bench_on(tag) { break; }
-            play.bench_step(1);
-        }
-        assert!(play.bench_on(tag));
-        frame(&play);
+    for _ in 0..play.bench_rows() {
+        let name = title(&play.game, play.bench_part().unwrap());
         let output = frame(&play);
-        let visible = |words: &str| output.shapes.iter().any(|s| {
+        assert!(output.shapes.iter().any(|s| {
             let egui::Shape::Text(t) = &s.shape else { return false };
-            let bounds = Rect::from_min_size(t.pos, t.galley.size());
-            t.galley.text().trim() == words && s.clip_rect.intersect(screen).contains_rect(bounds)
-        });
-        assert!(visible("WORKSHOP") && visible(name), "{name}");
+            t.galley.text().starts_with(&name) && screen.contains_rect(Rect::from_min_size(t.pos, t.galley.size()))
+        }), "{name}");
+        play.bench_step(1);
     }
 }

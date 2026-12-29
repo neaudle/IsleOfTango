@@ -117,6 +117,7 @@ fn steer(play: &mut Play, cmd: &Cmd) -> Reply {
 /// `setup` is the U key. `setup ride|springs|wheelbase|gearing|width|diameter N` turns one N holes.
 /// `setup frame LONG WIDE` marks the frame out that many notches from stock and cuts it.
 fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
+    use crate::workbench::Angle;
     use tango_core::setup::Dial;
     let dial = match cmd.word(1) {
         None => {
@@ -138,7 +139,8 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     if play.bench.is_none() {
         return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
     }
-    play.bench = Some(play.bench_dials().iter().position(|d| *d == dial).ok_or("there is nothing to set until both axles are on")?);
+    play.hand.setting = play.bench_dials().iter().position(|d| *d == dial).ok_or("there is nothing to set until both axles are on")?;
+    play.hand.look(Angle::Wheels);
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
     let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();
     Ok((format!("{} moved {moved} holes: {}.", dial.name(), play.game.setup.word(dial)), 0.2))
@@ -147,6 +149,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
 /// `setup frame LONG WIDE` has the frame cut to that many notches from stock,
 /// paid for like any other. `setup mark LONG WIDE` only marks it out.
 fn frame(play: &mut Play, cmd: &Cmd, cut: bool) -> Reply {
+    use crate::workbench::Angle;
     use tango_core::frame::{Cut, Frame};
     let (long, wide) = cmd.number(2).zip(cmd.number(3)).ok_or("the frame needs LONG WIDE, in notches from stock")?;
     if play.bench.is_none() {
@@ -159,7 +162,8 @@ fn frame(play: &mut Play, cmd: &Cmd, cut: bool) -> Reply {
     let Some(row) = play.bench_cuts().iter().position(|c| *c == Cut::Length) else {
         return Err("only a workshop has a welder".into());
     };
-    play.bench = Some(play.bench_dials().len() + row);
+    play.hand.setting = play.bench_dials().len() + row;
+    play.hand.look(Angle::Wheels);
     play.hand.marked = Some(to);
     let (price, size) = (play.game.weld_price(to), |c| to.size(c) * 100.0);
     let size = format!("{:.0} by {:.0} cm", size(Cut::Length), size(Cut::Width));
