@@ -154,6 +154,19 @@ pub fn install(
                 piece(commands, t, block(0.01, 0.02, 0.003), &red, Transform::from_xyz(-0.09, -0.014, 0.0));
                 piece(commands, t, block(0.008, 0.014, 0.003), &red, Transform::from_xyz(0.03, -0.012, 0.0));
             }
+            Keepsake::BathToken => {
+                // A disc of cedar as big as a biscuit, with a wave cut in it.
+                let cedar = paint(materials, 0xd8a468, 0.8);
+                let burnt = paint(materials, 0x4a2c1a, 0.9);
+                let red = paint(materials, 0xc23b2e, 0.8);
+                let t = token(commands, k, root, at);
+                piece(commands, t, Cylinder::new(0.003, 0.06).into(), &red, Transform::from_xyz(0.018, -0.012, 0.0).with_rotation(Quat::from_rotation_z(0.6)));
+                let face = Quat::from_rotation_z(FRAC_PI_2);
+                piece(commands, t, Cylinder::new(0.036, 0.009).into(), &cedar, Transform::from_xyz(0.034, -0.072, 0.0).with_rotation(face));
+                for (y, z) in [(-0.066, -0.014), (-0.074, 0.0), (-0.066, 0.014)] {
+                    piece(commands, t, block(0.011, 0.005, 0.017), &burnt, Transform::from_xyz(0.034, y, z).with_rotation(Quat::from_rotation_x(if z == 0.0 { 0.0 } else { z.signum() * -0.5 })));
+                }
+            }
             Keepsake::CorkFloat => {
                 // On a short cord: it has to clear the tyre when the spring is right down.
                 let cork = paint(materials, 0xc58a4e, 0.9);

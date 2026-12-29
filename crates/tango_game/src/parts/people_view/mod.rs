@@ -120,7 +120,7 @@ fn head_scale(young: bool) -> f32 {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (sync, bodies::change).in_set(crate::Stage::Show));
 }
 
 fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>, mut inks: ResMut<Assets<crate::faces::Inked>>, mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>) {
@@ -128,18 +128,19 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
     // Sculpting takes a moment, so everybody is done at once.
     let people = &play.game.people;
-    let bodies: Vec<bodies::Body> = std::thread::scope(|s| {
-        let at_work: Vec<_> = people.iter().map(|p| s.spawn(|| bodies::sculpt(&p.build, p.young))).collect();
+    let bathes = |p: &Resident| p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Soak)));
+    let bodies: Vec<(bodies::Body, Option<bodies::Body>)> = std::thread::scope(|s| {
+        let at_work: Vec<_> = people.iter().map(|p| s.spawn(move || (bodies::sculpt(&p.build, p.young), bathes(p).then(|| bodies::sculpt(&bodies::for_the_bath(&p.build), p.young))))).collect();
         at_work.into_iter().map(|w| w.join().expect("a body to be sculpted")).collect()
     });
-    for ((who, p), body) in people.iter().enumerate().zip(bodies) {
+    for ((who, p), (body, bath)) in people.iter().enumerate().zip(bodies) {
         let b = p.build;
         let h = b.height;
         let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false, loose: false, left: 0.0 }, Transform::from_translation(p.pos), Visibility::Visible)).id();
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
-        bodies::build(m.commands, m.meshes, &mut binds, &plain, root, &b, body);
+        bodies::build(m.commands, m.meshes, &mut binds, &plain, root, who, &b, body, bath);
 
         // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);

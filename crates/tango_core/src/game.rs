@@ -423,6 +423,7 @@ impl Game {
         let round = self.plan_chores();
         self.plan_runs();
         self.plan_walls();
+        self.plan_spring();
         self.plan_wrack();
         self.move_rovers_and_cargo(input, round);
 
@@ -436,6 +437,7 @@ impl Game {
         self.step_skiff();
         self.step_otters();
         self.step_drift();
+        self.step_spring();
         self.leave_tracks();
 
         let r = &self.rover;

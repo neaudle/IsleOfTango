@@ -21,8 +21,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(9.0, 0.0), 60.0, vec![home.step(1.0, "counting chimneys")]),
                 (hm(12.0, 30.0), 60.0, vec![home.step(1.0, "seeing who goes by")]),
+                bath(world, hm(15.0, 45.0), 5),
                 (hm(16.0, 40.0), 70.0, vec![signe.call(-1.0, "asking after the leeks")]),
-                indoors(hm(18.0, 30.0)),
+                indoors(hm(19.0, 10.0)),
             ],
         ),
         home.person(

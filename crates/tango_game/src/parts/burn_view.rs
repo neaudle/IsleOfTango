@@ -40,7 +40,7 @@ fn hash(x: i32, y: i32) -> f32 {
 }
 
 /// Smooth noise that repeats every `px` by `py` cells.
-fn tiled(x: f32, y: f32, px: i32, py: i32) -> f32 {
+pub fn tiled(x: f32, y: f32, px: i32, py: i32) -> f32 {
     let (ix, iy) = (x.floor() as i32, y.floor() as i32);
     let (fx, fy) = (x - ix as f32, y - iy as f32);
     let (sx, sy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
@@ -51,7 +51,7 @@ fn tiled(x: f32, y: f32, px: i32, py: i32) -> f32 {
 }
 
 /// Clear brown-green water with broken white drawn out along the current.
-fn streaks() -> Image {
+pub fn streaks() -> Image {
     let (w, h) = (64usize, 256usize);
     let mut data = Vec::with_capacity(w * h * 4);
     for j in 0..h {

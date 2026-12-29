@@ -192,11 +192,12 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Tell => "telling a story",
                 Act::Football => "waiting for a game",
                 Act::Shop => "choosing a cabbage",
+                Act::Soak => "getting into the bath",
                 Act::Nibble => "having some pie",
             });
-            let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line.into());
+            let line = crate::walls::line(game, i).or(crate::spring::line(game, i)).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
-                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Nibble => 0.22,
+                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak | Act::Nibble => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Paint => 0.4,
@@ -325,6 +326,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.9, "leading the rover somewhere".into())
         }
         Doing::Showing(_) => (0.86, "showing the rover something".into()),
+        Doing::Soaking(_) => (0.62, if p.soaking() { "in the hot spring, up to the shoulders".into() } else { "minding the step at the hot spring".into() }),
         Doing::Football | Doing::Kicking(_) => {
             scene = Scene::Pair;
             // A ball hoofed down the hill is somebody else's shot: stay with the player.

@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 pub mod cover;
 pub mod paving;
 pub mod plots;
+pub mod spring;
 mod tint;
 pub mod trials;
 
@@ -284,6 +285,23 @@ pub struct Road {
     pub flaws: Vec<Vec<paving::Flaw>>,
 }
 
+impl Road {
+    /// How high the road stands beside a point whose nearest stretch is
+    /// `seg`. Each stretch is measured between the lines that halve its two
+    /// corners, so a climbing road turns smoothly: square to the stretch,
+    /// the inside of every steep bend would have a stair across it.
+    fn height_beside(&self, seg: usize, p: Vec2) -> f32 {
+        let way = |i: usize| (self.pts[i + 1].xz() - self.pts[i].xz()).normalize_or_zero();
+        let here = way(seg);
+        let back = if seg > 0 { way(seg - 1) } else { here };
+        let on = if seg + 2 < self.pts.len() { way(seg + 1) } else { here };
+        let (a, b) = (self.pts[seg], self.pts[seg + 1]);
+        let from = (p - a.xz()).dot((back + here).normalize_or(here)).max(0.0);
+        let left = (b.xz() - p).dot((here + on).normalize_or(here)).max(0.0);
+        mix(a.y, b.y, if from + left > 1e-4 { from / (from + left) } else { 0.5 })
+    }
+}
+
 /// How a road is described before it is laid on the ground.
 pub struct RoadPlan {
     pub name: &'static str,
@@ -399,6 +417,8 @@ struct Core {
     /// How far in from the edge of the nearest carriageway, m; below 0 off it.
     rim: f32,
     burn: Option<BurnHit>,
+    /// How much of it is stone a hot spring has laid down, 0..1.
+    sinter: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -607,6 +627,8 @@ pub struct Layout {
     pub pads: Vec<(Vec2, f32)>,
     /// Where the try-out yard is laid, if there is one.
     pub yard: Option<trials::Yard>,
+    /// Where the hot spring comes out, if there is one.
+    pub spring: Option<spring::Plan>,
 }
 
 /// Where on a road a point is.
@@ -667,6 +689,7 @@ pub struct World {
     pub trials: Arc<trials::Trials>,
     /// The ground dug out for the houses, their steps and their paths.
     pub plots: Arc<plots::Plots>,
+    pub spring: Option<Arc<spring::Spring>>,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -785,6 +808,7 @@ impl World {
             marks: Arc::default(),
             trials: Arc::default(),
             plots: Arc::default(),
+            spring: None,
         };
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
@@ -801,6 +825,7 @@ impl World {
         if let Some(yard) = layout.yard {
             world.trials = Arc::new(trials::Trials::lay(yard, &world.roads));
         }
+        world.spring = layout.spring.map(|plan| Arc::new(spring::Spring::dig(plan, |p| world.core(p.x, p.y).h)));
         // A depth staff in the water at the downstream edge of each ford.
         let staffs: Vec<Obstacle> = world
             .burns
@@ -876,12 +901,13 @@ impl World {
             marks: Arc::default(),
             trials: Arc::default(),
             plots: Arc::default(),
+            spring: None,
         }
     }
 
     /// The same island with nobody's marks on it, and a sea of its own.
     pub fn trackless(&self) -> World {
-        World { marks: Arc::default(), tide: Arc::default(), ..self.clone() }
+        World { marks: Arc::default(), tide: Arc::default(), spring: self.spring.as_ref().map(|s| Arc::new(s.apart())), ..self.clone() }
     }
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
@@ -1078,6 +1104,9 @@ impl World {
                 out[slot] = Some(hit);
             }
         }
+        for hit in out.iter_mut().flatten() {
+            hit.h = self.roads[hit.road].height_beside(hit.seg, p);
+        }
     }
 
     /// The ground before fine detail: its height, the road over it and the
@@ -1154,7 +1183,11 @@ impl World {
         if on.is_none() {
             h = self.plots.dug(Vec2::new(x, z), h);
         }
-        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn }
+        let mut sinter = 0.0;
+        if let Some(spring) = &self.spring {
+            (h, sinter) = spring.dug(Vec2::new(x, z), h);
+        }
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn, sinter }
     }
 
     /// Where the water stands at one point down a burn's bed, and how far
@@ -1271,7 +1304,8 @@ impl World {
     /// How high the lake here stands, if there is one.
     fn lake(&self, x: f32, z: f32) -> Option<f32> {
         let p = Vec2::new(x, z);
-        self.lakes.iter().find(|l| l.centre.distance(p) < l.radius).map(|l| l.level)
+        let pool = || self.spring.as_ref().filter(|s| s.pooled(p)).map(|s| s.level);
+        self.lakes.iter().find(|l| l.centre.distance(p) < l.radius).map(|l| l.level).or_else(pool)
     }
 
     /// How high the water here stands just now, lake or sea.
@@ -1322,6 +1356,9 @@ impl World {
         let lake = self.lake(x, z);
         if h < lake.unwrap_or_else(|| self.tide()) - 0.12 {
             return Surface::Water;
+        }
+        if core.sinter > 0.5 {
+            return Surface::Gravel;
         }
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
         let slope = self.slope_at(x, z);
@@ -1389,9 +1426,9 @@ impl World {
             let slope = self.slope_at(x, z);
             let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
             let wild = noise(x / 1.4, z / 1.4, s ^ 41) * rough + noise(x / 4.7, z / 4.7, s ^ 42) * rough * 1.8;
-            d += wild * (1.0 - blend);
+            d += wild * (1.0 - blend) * (1.0 - core.sinter);
             // Rock stands a little out of the turf, in ledges.
-            let stone = self.stone(x, z, core);
+            let stone = self.stone(x, z, core) * (1.0 - core.sinter);
             if stone > 0.0 {
                 d += stone * (0.07 + 0.05 * smoothstep(-0.1, 0.1, noise(x / 2.3, z / 1.6, s ^ 49)));
             }
@@ -1471,7 +1508,7 @@ impl World {
         let stone = match beside {
             // The same rock whether or not the sea is over it just now.
             _ if self.shore(x, z, core.h) => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
-            Surface::Rock | Surface::Grass => self.stone(x, z, &core),
+            Surface::Rock | Surface::Grass => self.stone(x, z, &core) * (1.0 - core.sinter),
             _ => 0.0,
         };
         let tread = core.road.filter(|on| !self.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.tread(x, z, on));
@@ -1487,6 +1524,9 @@ impl World {
                 // Quickest in the middle, and quicker the fuller it runs.
                 flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
             }
+        }
+        if let Some((top, runs)) = self.spring.as_ref().and_then(|s| s.water(Vec2::new(x, z), height)) {
+            (water, flow) = (Some(top), runs);
         }
         Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn, stone, tread }
     }

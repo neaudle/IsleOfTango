@@ -102,13 +102,15 @@ fn tove_walks_a_rover_that_brought_her_paint_down_to_the_otters() {
     assert!(there, "she never got there: {:?} at {}, rover at {}", p.doing, p.at(), game.rover.pos);
     assert!(seen.contains(&Event::People(Showed(island::TOVE, cove))));
     assert!(!seen.iter().any(|e| matches!(e, Event::People(Bumped(_)))), "it ran into her");
-    assert!(game.found[cove].is_some(), "the rover is not at the cove: {}", game.rover.pos);
     assert_eq!(game.ledger.count(|d| matches!(d, Deed::Showed(..))), 1);
     // Dry, upright, and close enough to see what she is pointing at.
     assert!(!game.rover.flooded && !game.rover.tipped());
     let raft = game.otters.as_ref().unwrap();
     assert!(raft.met && game.rover.pos.xz().distance(raft.cove.middle) < 25.0);
     assert!(p.arm_out() > 0.9 && p.forward().xz().dot((raft.cove.middle - p.at()).normalize()) > 0.8);
+    // It has come up behind her, and the cove goes in the logbook.
+    until(&mut game, 2.0, follow(), |g| g.found[cove].is_some());
+    assert!(game.found[cove].is_some(), "the rover is not at the cove: {}", game.rover.pos);
 
     // Then she goes back to her boat, and does not ask twice.
     let (back, _) = until(&mut game, 200.0, |_| IDLE, |g| matches!(tove(g), Doing::At(_)) && g.people[island::TOVE].at().distance(island::SKIFF) < 6.0);

@@ -100,8 +100,9 @@ fn ledge(world: &World, from: Vec2, up: Vec2, half_width: f32) -> Option<Vec2> {
 fn sites(world: &World) -> Vec<Site> {
     let mut found = Vec::new();
     for road in &world.roads {
-        // Sealed roads are kept, and a yard is not a cutting.
-        if road.kind == Surface::Asphalt || road.half_width > 3.0 || road.pts.len() < 3 {
+        // Sealed roads are kept, and so is the way up to a bath. A yard is
+        // not a cutting.
+        if road.kind == Surface::Asphalt || road.name == crate::island::SPRING_TRACK || road.half_width > 3.0 || road.pts.len() < 3 {
             continue;
         }
         for i in 1..road.pts.len() - 1 {
