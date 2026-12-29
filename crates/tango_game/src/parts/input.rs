@@ -205,6 +205,15 @@ pub fn hands(
     // From here on the keyboard, the mouse and the controller are one pair of hands.
     let mouse_delta = motion.delta;
     let keys = play.pad.with_keys(&keys);
+    // The title screen is all menu: nothing to drive, fly or open yet.
+    if play.title {
+        if keys.just_pressed(KeyCode::Escape) {
+            play.back();
+        }
+        play.held = Controls::default();
+        play.rate = 1;
+        return;
+    }
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
     let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyI);
     let mut motion = motion.delta + play.pad.look * dt * match (play.cam, &play.assist) {
@@ -230,8 +239,11 @@ pub fn hands(
             // Put the card away first.
             play.look = None;
         } else {
-            play.panel = if play.panel == Panel::None { Panel::Menu } else { Panel::None };
-            play.paused = play.panel == Panel::Menu;
+            match play.panel {
+                Panel::None => (play.panel, play.paused) = (Panel::Menu, true),
+                Panel::Menu => play.back(),
+                Panel::Map | Panel::Log => (play.panel, play.paused) = (Panel::None, false),
+            }
         }
     }
     if keys.just_pressed(KeyCode::KeyP) {
@@ -323,7 +335,7 @@ pub fn hands(
         play.save();
     }
     if keys.just_pressed(KeyCode::F9) {
-        play.load(false);
+        play.load();
     }
     if play.cam == CamMode::Free || keys.just_pressed(KeyCode::KeyV) || keys.just_pressed(KeyCode::F9) {
         play.assist = None;
@@ -384,8 +396,9 @@ pub fn hands(
     if play.cam == CamMode::Free {
         play.cruise = None;
         if looking {
-            rig.free_yaw += motion.x * 0.004;
-            rig.free_pitch = (rig.free_pitch - motion.y * 0.004).clamp(-1.5, 1.5);
+            let turn = play.settings.look(motion);
+            rig.free_yaw += turn.x * 0.004;
+            rig.free_pitch = (rig.free_pitch - turn.y * 0.004).clamp(-1.5, 1.5);
         }
         let speed = if keys.pressed(KeyCode::ShiftLeft) { 60.0 } else { 8.0 };
         let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
@@ -429,7 +442,8 @@ pub fn hands(
         if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
             play.bench_turn(-1);
         }
-        play.chase.adjust(orbiting, motion, scroll);
+        let turn = play.settings.look(motion);
+        play.chase.adjust(orbiting, turn, scroll);
         play.held = Controls::default();
         play.rate = 1;
         play.recover_hold = 0.0;
@@ -472,11 +486,12 @@ pub fn hands(
     if working && keys.just_pressed(KeyCode::Digit3) {
         play.game.winch_lever(tango_core::winch::Lever::Out);
     }
+    let turn = play.settings.look(motion);
     if let Some(a) = &mut play.assist {
         if !working || looking {
             a.active = false;
             if working {
-                a.orbit += motion * Vec2::new(0.005, 0.004);
+                a.orbit += turn * Vec2::new(0.005, 0.004);
                 a.orbit.y = a.orbit.y.clamp(-0.53, 0.36);
             }
         } else if motion != Vec2::ZERO {
@@ -486,13 +501,13 @@ pub fn hands(
         }
     } else if mounted {
         if working && looking {
-            play.mount.look(motion, scroll);
+            play.mount.look(turn, scroll);
         }
     } else {
         if working && play.game.arm.end.is_some() && mouse.just_pressed(MouseButton::Middle) {
             play.chase.close = !play.chase.close;
         }
-        play.chase.adjust(working && looking, motion, if working { scroll } else { 0.0 });
+        play.chase.adjust(working && looking, turn, if working { scroll } else { 0.0 });
     }
     // In a panel the sticks are busy with the panel.
     let (steer, gas, brake) = if working { (play.pad.steer, play.pad.gas, play.pad.brake) } else { (0.0, 0.0, 0.0) };

@@ -15,20 +15,25 @@ pub(super) fn show_cinema(ctx: &egui::Context, play: &Play) {
     let white = Color32::from_rgb(244, 240, 228);
     let shade = Color32::from_black_alpha(150);
     let plate = |fill: Color32| egui::Frame::new().fill(fill).corner_radius(3.0).inner_margin(egui::Margin::symmetric(10, 5));
-    egui::Area::new(egui::Id::new("cinema-mark")).anchor(Align2::LEFT_TOP, [22.0, 20.0]).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            plate(Color32::from_rgb(196, 58, 44)).show(ui, |ui| {
-                ui.label(RichText::new("CINEMA TANGO").font(mono(15.0)).color(white).strong());
-            });
-            plate(shade).show(ui, |ui| {
-                let state = if play.paused { "PAUSED" } else if play.rate > 1 { "LIVE  \u{00bb}" } else { "LIVE" };
-                ui.label(RichText::new(format!("{state}  \u{00b7}  {}", clock_text(play))).font(mono(15.0)).color(white));
+    // The menu has the left of the picture and the keys to itself.
+    let menu = play.panel == Panel::Menu;
+    if !menu {
+        egui::Area::new(egui::Id::new("cinema-mark")).anchor(Align2::LEFT_TOP, [22.0, 20.0]).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                plate(Color32::from_rgb(196, 58, 44)).show(ui, |ui| {
+                    ui.label(RichText::new("CINEMA TANGO").font(mono(15.0)).color(white).strong());
+                });
+                plate(shade).show(ui, |ui| {
+                    let state = if play.paused { "PAUSED" } else if play.rate > 1 { "LIVE  \u{00bb}" } else { "LIVE" };
+                    ui.label(RichText::new(format!("{state}  \u{00b7}  {}", clock_text(play))).font(mono(15.0)).color(white));
+                });
             });
         });
-    });
+    }
     if let Some(story) = &cinema.now {
-        egui::Area::new(egui::Id::new("cinema-third")).anchor(Align2::LEFT_BOTTOM, [22.0, -26.0]).show(ctx, |ui| {
+        let (corner, inset) = if menu { (Align2::RIGHT_BOTTOM, -22.0) } else { (Align2::LEFT_BOTTOM, 22.0) };
+        egui::Area::new(egui::Id::new("cinema-third")).anchor(corner, [inset, -26.0]).show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             // A change of subject fades its name in.
             let fade = (cinema.with_for / 0.5).clamp(0.0, 1.0);
@@ -48,6 +53,9 @@ pub(super) fn show_cinema(ctx: &egui::Context, play: &Play) {
                 ui.label(RichText::new(&story.line).font(mono(16.0)).color(white.gamma_multiply(fade)));
             });
         });
+    }
+    if menu {
+        return;
     }
     egui::Area::new(egui::Id::new("cinema-keys")).anchor(Align2::RIGHT_BOTTOM, [-22.0, -26.0]).show(ctx, |ui| {
         plate(shade).show(ui, |ui| {

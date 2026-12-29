@@ -155,7 +155,7 @@ fn draw(
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover, &play.pad);
     }
-    if play.panel == Panel::None && play.bench.is_none() {
+    if (play.title || play.panel == Panel::None) && play.bench.is_none() {
         let (camera, pose) = *cam;
         let scale = camera.logical_viewport_size().map_or(1.0, |v| ctx.content_rect().width() / v.x);
         let look = |at: Vec3| camera.world_to_viewport(pose, at).ok().map(|p| Pos2::new(p.x, p.y) * scale);
@@ -164,7 +164,7 @@ fn draw(
     let cinema = play.cam == crate::CamMode::Cinema && play.shot.is_none();
     if cinema {
         show_cinema(ctx, &play);
-    } else {
+    } else if play.panel != Panel::Menu {
         console::switches(ctx, &play);
         console::cluster(ctx, &play);
         instrument(ctx, &play);

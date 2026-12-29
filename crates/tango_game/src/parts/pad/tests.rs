@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use super::*;
+use crate::Page;
 use crate::input::tests::{driving_desk, hold, play, readouts, tap};
 use bevy_egui::egui;
 use bevy::input::mouse::AccumulatedMouseMotion;
@@ -313,35 +314,86 @@ fn start_another_game_and_return_by_controller() {
     let mut app = driving_desk();
     app.world_mut().resource_mut::<Play>().slot = Some(Slot::new(dir.clone()));
     let (shown, push) = menu_controls();
+    let settle = |app: &mut App| for _ in 0..3 { shown(app) };
     let games = |app: &mut App| {
         push(app, Menu);
-        shown(app);
-        for _ in 0..4 { push(app, Right); }
+        settle(app);
+        // RESUME, SAVE, LOAD.
+        for _ in 0..2 { push(app, Down); }
         push(app, A);
-        shown(app);
-        shown(app);
-        assert!(play(app).games.is_some());
+        settle(app);
+        assert!(matches!(play(app).page, Page::Games(_)));
     };
     for _ in 0..90 { hold(&mut app, &[KeyCode::KeyW]); }
     let parked = play(&app).game.rover.pos;
     games(&mut app);
     let at = play(&app).game.rover.pos;
     assert!(parked.distance(at) < 0.5);
-    push(&mut app, Down);
+    // Nothing saved: NEW GAME is all there is, and it asks about this one.
     push(&mut app, A);
+    settle(&mut app);
+    assert!(matches!(play(&app).page, Page::Leaving(_)));
+    push(&mut app, A);
+    settle(&mut app);
     assert_eq!(play(&app).slot.as_ref().unwrap().number, 2);
     assert!(play(&app).game.kit.fitted.is_empty());
     assert!(play(&app).game.rover.pos.distance(at) > 0.5);
     let old = std::fs::read(dir.join("save.json")).unwrap();
-    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 2);
+    // Not saved yet, so the first is still the one to continue.
+    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 1);
     games(&mut app);
-    push(&mut app, Down);
+    push(&mut app, A);
+    settle(&mut app);
+    // SAVE AND LEAVE, then LEAVE WITHOUT SAVING.
     push(&mut app, Down);
     push(&mut app, A);
+    settle(&mut app);
     assert_eq!(play(&app).slot.as_ref().unwrap().number, 1);
     assert!(play(&app).game.rover.pos.distance(at) < 0.5);
-    assert_eq!(Slot::new(dir.clone()).current().unwrap().number, 1);
+    assert!(!dir.join("game-2").exists());
     assert_eq!(std::fs::read(dir.join("save.json")).unwrap(), old);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn from_the_title_to_the_wheel_leaves_the_save_as_it_was() {
+    use crate::storage::Slot;
+    use Btn::*;
+    let dir = std::env::temp_dir().join(format!("tango-title-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut app = driving_desk();
+    {
+        let mut session = app.world_mut().resource_mut::<Play>();
+        session.slot = Some(Slot::new(dir.clone()));
+        assert!(session.save());
+        session.open_title();
+    }
+    let saved = play(&app).game.clock;
+    let (shown, push) = menu_controls();
+    // The island goes on behind it, the keys drive nothing and Escape stays.
+    for _ in 0..30 { hold(&mut app, &[KeyCode::KeyW, KeyCode::KeyM]); }
+    tap(&mut app, &[KeyCode::Escape]);
+    assert!(play(&app).title && play(&app).panel == Panel::Menu);
+    assert_eq!(play(&app).held.throttle, 0.0);
+    assert!(play(&app).game.clock > saved);
+    for _ in 0..3 { shown(&mut app); }
+    // The first press takes hold of CONTINUE. A look at the settings and
+    // back, then on with it.
+    for _ in 0..4 { push(&mut app, Down); }
+    push(&mut app, A);
+    assert!(matches!(play(&app).page, Page::Settings));
+    for _ in 0..3 { shown(&mut app); }
+    push(&mut app, A);
+    assert!(play(&app).settings.autosave);
+    push(&mut app, B);
+    for _ in 0..3 { shown(&mut app); }
+    assert!(matches!(play(&app).page, Page::Top));
+    push(&mut app, A);
+    let session = play(&app);
+    assert_eq!(session.saved, Some(saved), "picked up where it was left");
+    assert!(!session.title && !session.paused && session.panel == Panel::None);
+    assert!(session.cam == crate::CamMode::Chase && session.settings.autosave);
+    assert!(session.game.clock - saved < 3.0);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -358,7 +410,7 @@ fn walk_the_menu_to_a_button_and_press_it() {
     // SAVE is next along, and says there is nowhere to save to at this desk.
     push(&mut app, Btn::Menu);
     shown(&mut app);
-    push(&mut app, Btn::Right);
+    push(&mut app, Btn::Down);
     push(&mut app, Btn::A);
     assert!(play(&app).storage_error.is_some() && play(&app).panel == Panel::Menu);
 

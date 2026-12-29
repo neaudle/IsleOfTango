@@ -76,7 +76,11 @@ pub(super) fn walk(ctx: &egui::Context, play: &mut Play) {
     let moves = std::mem::take(&mut play.pad.nav);
     // Focus can also sit on the panel's own background, which is no use.
     let was = ctx.data(|d| d.get_temp::<Hand>(hand())).unwrap_or_default();
-    ctx.data_mut(|d| d.insert_temp(hand(), if play.pad.active && was != Hand::OnButton { Hand::Looking } else { Hand::Away }));
+    // An arrow key takes hold of the first button too. From there the arrows
+    // and Enter are egui's own.
+    let arrows = [egui::Key::ArrowUp, egui::Key::ArrowDown, egui::Key::ArrowLeft, egui::Key::ArrowRight];
+    let reaching = play.pad.active || ctx.input(|i| arrows.into_iter().any(|k| i.key_pressed(k)));
+    ctx.data_mut(|d| d.insert_temp(hand(), if reaching && was != Hand::OnButton { Hand::Looking } else { Hand::Away }));
     if !play.pad.active || was != Hand::OnButton {
         return;
     }
@@ -114,6 +118,11 @@ fn hand() -> egui::Id {
 /// Offer a button to a controller: every button on a panel goes through
 /// here. The one it is on is ringed and kept in sight.
 pub(super) fn mark(ui: &egui::Ui, button: &egui::Response) {
+    mark_at(ui, button, button.rect);
+}
+
+/// The same for a button drawn a little away from where it is pressed.
+pub(super) fn mark_at(ui: &egui::Ui, button: &egui::Response, drawn: Rect) {
     let looking = ui.ctx().data(|d| d.get_temp::<Hand>(hand())) == Some(Hand::Looking);
     if looking && button.enabled() {
         button.request_focus();
@@ -122,7 +131,7 @@ pub(super) fn mark(ui: &egui::Ui, button: &egui::Response) {
     // window is behind another, or there is no window, as in a playtest.
     if ui.memory(|m| m.has_focus(button.id)) {
         ui.ctx().data_mut(|d| d.insert_temp(hand(), Hand::OnButton));
-        ui.painter().rect_stroke(button.rect.expand(3.0), 3.0, Stroke::new(2.5_f32, AMBER), StrokeKind::Outside);
+        ui.painter().rect_stroke(drawn.expand(3.0), 3.0, Stroke::new(2.5_f32, AMBER), StrokeKind::Outside);
         if button.gained_focus() {
             button.scroll_to_me(Some(egui::Align::Center));
         }

@@ -18,22 +18,25 @@ optimized build. With dependencies already cached or vendored, use
 
 **Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
 are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
-a panel or opens the menu. On a controller, Menu lists the buttons. Windows
+a panel or opens the menu. On a controller, Menu does the same, and its
+Controls page lists the buttons. Windows
 uses XInput. Linux needs read access to `/dev/input/js*`.
 
 ## Saves
 
-The game continues the last selected slot. Choose **Games** in the pause menu
-to switch or start another game, or run `cargo run -p tango_game -- --new`.
-For an isolated session, set `TANGO_SAVE_DIR` to a separate directory before
+The game opens on a title screen. **Continue** goes on with the last game
+saved or opened. **Load**, there and in the pause menu, lists every saved game
+to open or delete. `cargo run -p tango_game -- --new` goes straight into a new
+game. A new game is kept only once it is saved. Leaving a game with unsaved
+progress asks first, unless Autosave is on in **Settings**. For an isolated session, set `TANGO_SAVE_DIR` to a separate directory before
 launching. The default is `.isle-of-tango/tango2` under your home directory.
 The first slot uses `save.json`, later slots use folders such as `game-2/`,
-and `current-game` records the selection.
+`current-game` records the selection, and `settings` holds the player's
+settings.
 
 F6 saves and F9 reloads. If loading fails, the game protects the existing
-file. Check the seed or restore a backup before retrying. Switching away
-from a protected game discards unsaved changes. If saving fails, retry
-before choosing Quit Unsaved.
+file. Check the seed or restore a backup before retrying. If saving fails on
+the way out, the game stays open so you can try again.
 
 ## Test
 

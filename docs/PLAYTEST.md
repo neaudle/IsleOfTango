@@ -187,6 +187,9 @@ testing whether a player can actually reach or perform it.
   and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
   immediately reloads in `MAILBOX/session/`, separate from player saves.
+- `title` opens the title screen, dropping unsaved progress. `menu` opens the
+  menu, and `menu load`, `menu settings` or `menu controls` one of its pages.
+  Work the buttons with `pad tap up|down|left|right|a|b`.
 
 ### People, cargo and travel
 

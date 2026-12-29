@@ -4,8 +4,9 @@
 
 //! The original save stays in place. Additional games get numbered folders. The simulation owns the format and migrations.
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use tango_core::game::Game;
 
 pub struct Slot {
@@ -27,7 +28,8 @@ impl Slot {
             .map(Self::new)
     }
 
-    fn root(&self) -> &Path {
+    /// The folder every game is under.
+    pub fn root(&self) -> &Path {
         let dir = self.path.parent().unwrap();
         if self.number == 1 { dir } else { dir.parent().unwrap() }
     }
@@ -51,11 +53,10 @@ impl Slot {
         }
     }
 
-    /// Only stat the files when opening the picker. A long history can
-    /// make a whole island expensive to deserialize.
-    pub fn games(&self) -> io::Result<Vec<(u32, String)>> {
-        let mut games = Vec::new();
-        if self.number != 1 && self.numbered(1).path.try_exists()? { games.push(1); }
+    /// Every saved game, the latest first.
+    pub fn games(&self) -> io::Result<Vec<Saved>> {
+        let mut numbers = Vec::new();
+        if self.numbered(1).path.try_exists()? { numbers.push(1); }
         let entries = match fs::read_dir(self.root()) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             result => result?,
@@ -64,61 +65,68 @@ impl Slot {
             let entry = entry?;
             if let Some(n) = entry.file_name().to_string_lossy().strip_prefix("game-")
                 .and_then(|name| name.parse::<u32>().ok())
-                && n > 1 && n != self.number && entry.file_name() == format!("game-{n}").as_str()
+                && n > 1 && entry.file_name() == format!("game-{n}").as_str()
                 && entry.file_type()?.is_dir() && entry.path().join("save.json").try_exists()?
             {
-                games.push(n);
+                numbers.push(n);
             }
         }
-        games.sort_unstable();
-        Ok(games.into_iter().map(|n| {
-            let age = fs::metadata(self.numbered(n).path).and_then(|m| m.modified()).ok()
-                .and_then(|t| t.elapsed().ok()).map(|elapsed| match elapsed.as_secs() {
-                    0..60 => "just now".into(),
-                    s @ 60..3600 => format!("{} min ago", s / 60),
-                    s @ 3600..86400 => format!("{} h ago", s / 3600),
-                    s => format!("{} d ago", s / 86400),
-                }).unwrap_or_default();
-            (n, age)
-        }).collect())
+        let mut games: Vec<Saved> = numbers.into_iter().map(|n| Saved::read(n, &self.numbered(n).path)).collect();
+        games.sort_by_key(|g| (std::cmp::Reverse(g.written), g.number));
+        Ok(games)
     }
 
+    /// Make this the game to continue.
     fn select(&self) -> io::Result<()> {
         replace(&self.root().join("current-game"), |file| writeln!(file, "{}", self.number))
     }
 
-    pub fn create(&self, game: &Game) -> Result<Self, String> {
-        fs::create_dir_all(self.root()).map_err(|e| e.to_string())?;
+    /// Somewhere to keep another game. Nothing is written there until it is
+    /// first saved, so one that is given up leaves the last journey current.
+    pub fn another(&self) -> io::Result<Self> {
+        let first = self.numbered(1);
+        if self.games()?.is_empty() && !first.path.is_symlink() {
+            return Ok(first);
+        }
         // Reserve a fresh directory even when another instance starts at once.
         for number in 2..=u32::MAX {
             let next = self.numbered(number);
-            let dir = next.path.parent().unwrap();
-            match fs::create_dir(dir) {
+            match fs::create_dir(next.path.parent().unwrap()) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(e) => return Err(e.to_string()),
-                Ok(()) => {}
+                result => return result.map(|_| next),
             }
-            if let Err(e) = next.save(game) {
-                let _ = fs::remove_dir(dir);
-                return Err(e);
-            }
-            next.select().map_err(|e| e.to_string())?;
-            return Ok(next);
         }
-        Err("No free game number".into())
+        Err(io::Error::other("no free game number"))
     }
 
-    pub fn switch(&self, game: &Game, number: Option<u32>, next: &mut Game) -> Result<Self, String> {
-        if !self.protected {
-            self.save(game)?;
+    /// Give back a folder that was reserved and never saved to.
+    pub fn release(&self) {
+        if self.number > 1 {
+            // Fails, as it should, while there is anything in it.
+            let _ = fs::remove_dir(self.path.parent().unwrap());
         }
-        let Some(number) = number else { return self.create(next) };
+    }
+
+    pub fn open(&self, number: u32, game: &mut Game) -> Result<Self, String> {
         let mut slot = self.numbered(number);
-        if !slot.load(next)? {
+        if !slot.load(game)? {
             return Err("Save missing".into());
         }
         slot.select().map_err(|e| e.to_string())?;
         Ok(slot)
+    }
+
+    /// Remove one saved game for good. If it was the one to continue, the
+    /// latest of the others is from now on.
+    pub fn delete(&self, number: u32) -> io::Result<()> {
+        let gone = self.numbered(number);
+        fs::remove_file(&gone.path)?;
+        gone.release();
+        if self.current().is_ok_and(|current| current.number != number) {
+            return Ok(());
+        }
+        let next = self.games()?.first().map_or(1, |g| g.number);
+        self.numbered(next).select()
     }
 
     /// An absent first save is normal. Only a successful retry unlocks a
@@ -136,15 +144,56 @@ impl Slot {
 
     pub fn save(&self, game: &Game) -> Result<(), String> {
         if self.protected {
-            return Err("Existing save protected. Retry Load or restart with --new.".into());
+            return Err("Existing save protected. Retry Load or start a new game.".into());
         }
-        replace(&self.path, |file| file.write_all(game.save().as_bytes())).map_err(|e| e.to_string())
+        replace(&self.path, |file| file.write_all(game.save().as_bytes()))
+            .and_then(|_| self.select())
+            .map_err(|e| e.to_string())
     }
+}
+
+/// One line of the list of saved games.
+pub struct Saved {
+    pub number: u32,
+    written: Option<SystemTime>,
+    /// The island's clock when it was saved, s.
+    clock: Option<f64>,
+}
+
+impl Saved {
+    /// Only the top of the file, where the clock is, gets read: a long
+    /// history makes a whole island expensive to deserialize.
+    fn read(number: u32, path: &Path) -> Self {
+        let mut top = Vec::new();
+        if let Ok(file) = File::open(path) {
+            let _ = file.take(200).read_to_end(&mut top);
+        }
+        let top = String::from_utf8_lossy(&top);
+        let clock = top.split_once("\"clock\":").and_then(|(_, rest)| rest.split(',').next()?.trim().parse().ok());
+        Self { number, written: fs::metadata(path).and_then(|m| m.modified()).ok(), clock }
+    }
+
+    /// The island day it had got to, and how long ago that was here.
+    pub fn about(&self) -> String {
+        let day = self.clock.map(island_time);
+        let ago = self.written.and_then(|t| t.elapsed().ok()).map(|t| match t.as_secs() {
+            0..60 => "just now".into(),
+            s @ 60..3600 => format!("{} min ago", s / 60),
+            s @ 3600..86400 => format!("{} h ago", s / 3600),
+            s => format!("{} d ago", s / 86400),
+        });
+        day.into_iter().chain(ago).collect::<Vec<_>>().join("  \u{b7}  ")
+    }
+}
+
+pub fn island_time(clock: f64) -> String {
+    let minutes = (clock / 60.0) as u64;
+    format!("day {}, {:02}:{:02}", minutes / 1440, minutes / 60 % 24, minutes % 60)
 }
 
 // Stage beside the destination so the final rename stays on one filesystem.
 // Never truncate the last good save, even on a short write or failed sync.
-fn replace(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+pub fn replace(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
     fs::create_dir_all(path.parent().unwrap())?;
     let mut attempt = 0;
     let (temp, mut file) = loop {
@@ -217,29 +266,90 @@ mod tests {
     }
 
     #[test]
-    fn failed_switch_keeps_the_current_game_and_protects_the_other_save() {
-        let dir = scratch("switch");
+    fn a_game_given_up_leaves_the_last_journey_current() {
+        let dir = scratch("give-up");
         let first = Slot::new(dir.clone());
-        let game = Game::new(42);
+        let mut game = Game::new(42);
+        // The very first game needs no folder of its own.
+        assert_eq!(first.another().unwrap().number, 1);
         first.save(&game).unwrap();
-        let second = first.create(&game).unwrap();
+        let second = first.another().unwrap();
+        assert_eq!((second.number, first.current().unwrap().number), (2, 1));
+        assert_eq!(first.games().unwrap().len(), 1);
+        second.release();
+        assert!(!dir.join("game-2").exists());
+
+        let second = first.another().unwrap();
+        second.save(&game).unwrap();
+        second.release();
+        assert_eq!(first.current().unwrap().number, 2, "a saved game is not given back");
+        // A damaged save is left alone and does not become current.
         fs::write(&first.path, "damaged").unwrap();
-        let mut next = Game::new(42);
-        assert!(second.switch(&game, Some(1), &mut next).is_err());
+        assert!(second.open(1, &mut game).is_err());
         assert_eq!(first.current().unwrap().number, 2);
         assert_eq!(fs::read_to_string(&first.path).unwrap(), "damaged");
-
-        // A failed save must also stop the switch before a new game is made.
-        fs::remove_file(&second.path).unwrap();
-        fs::create_dir(&second.path).unwrap();
-        assert!(second.switch(&game, None, &mut next).is_err());
-        assert_eq!(first.current().unwrap().number, 2);
-        assert!(!dir.join("game-3").exists());
         fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn window_close_waits_for_a_successful_save() {
+    fn deleting_the_current_game_continues_the_latest_other() {
+        let dir = scratch("delete");
+        let first = Slot::new(dir.clone());
+        let mut game = Game::new(42);
+        first.save(&game).unwrap();
+        let kept = fs::read(&first.path).unwrap();
+        for number in [2, 3] {
+            game.clock += 86400.0;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let slot = first.another().unwrap();
+            assert_eq!(slot.number, number);
+            slot.save(&game).unwrap();
+        }
+        let listed = first.games().unwrap();
+        assert_eq!(listed.iter().map(|g| g.number).collect::<Vec<_>>(), [3, 2, 1]);
+        assert!(listed[0].about().starts_with("day 5, 12:20"), "{}", listed[0].about());
+        first.delete(3).unwrap();
+        assert_eq!(first.current().unwrap().number, 2);
+        assert!(!dir.join("game-3").exists());
+        first.numbered(1).select().unwrap();
+        first.delete(2).unwrap();
+        assert_eq!(first.current().unwrap().number, 1);
+        assert_eq!(fs::read(&first.path).unwrap(), kept);
+        first.delete(1).unwrap();
+        assert!(first.games().unwrap().is_empty());
+        assert_eq!(first.another().unwrap().number, 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn closing_the_window_asks_before_touching_the_save() {
+        use crate::play::{Exit, leave};
+        use crate::{Page, Panel, Play};
+        use bevy::prelude::*;
+        use bevy::window::WindowCloseRequested;
+
+        let dir = scratch("ask");
+        let path = dir.join("save.json");
+        let mut play = Play::new(Game::new(42), Some(Slot::new(dir.clone())), false);
+        assert!(play.save());
+        let kept = fs::read(&path).unwrap();
+        play.game.clock += 600.0;
+        let mut app = App::new();
+        app.add_message::<WindowCloseRequested>().insert_resource(play).add_systems(Update, leave);
+        app.world_mut().write_message(WindowCloseRequested { window: Entity::PLACEHOLDER });
+        app.update();
+        assert!(app.should_exit().is_none());
+        let mut play = app.world_mut().resource_mut::<Play>();
+        assert!(play.paused && play.panel == Panel::Menu && matches!(play.page, Page::Leaving(Exit::Quit)));
+        play.go(Exit::Quit);
+        app.update();
+        assert!(app.should_exit().is_some());
+        assert_eq!(fs::read(&path).unwrap(), kept, "nothing was saved over");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn window_close_waits_for_a_successful_autosave() {
         use crate::play::leave;
         use crate::{Panel, Play};
         use bevy::prelude::*;
@@ -249,7 +359,8 @@ mod tests {
         let path = dir.join("save.json");
         fs::write(&path, "broken").unwrap();
         let mut play = Play::new(Game::new(42), Some(Slot::new(dir.clone())), false);
-        play.load(true);
+        play.settings.autosave = true;
+        play.load();
         assert!(play.storage_error.is_some());
         assert!(play.banner.is_none());
 
@@ -267,7 +378,7 @@ mod tests {
         let mut play = app.world_mut().resource_mut::<Play>();
         assert!(play.paused && play.panel == Panel::Menu);
         fs::write(&path, play.game.save()).unwrap();
-        play.load(false);
+        play.load();
         assert!(play.storage_error.is_none());
         play.game.clock += 60.0;
         let expected = play.game.save();

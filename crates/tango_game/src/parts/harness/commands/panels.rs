@@ -5,7 +5,7 @@
 //! The map, the pause and the save.
 
 use super::{Cmd, Reply};
-use crate::{Panel, Play};
+use crate::{Page, Panel, Play};
 use bevy::prelude::*;
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
@@ -32,8 +32,30 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("Resumed.".into(), 0.2))
         }
         "save" => save(play),
+        // Work the menu itself with the pad.
+        "title" => {
+            play.open_title();
+            Ok(("The title screen.".into(), 1.0))
+        }
+        "menu" => menu(play, cmd),
         _ => return None,
     })
+}
+
+fn menu(play: &mut Play, cmd: &Cmd) -> Reply {
+    play.page = match cmd.rest.as_str() {
+        "" => Page::Top,
+        "settings" => Page::Settings,
+        "controls" => Page::Controls,
+        "load" => {
+            play.list_games();
+            std::mem::take(&mut play.page)
+        }
+        _ => return Err("menu [load|settings|controls]".into()),
+    };
+    play.paused = !play.title;
+    play.panel = Panel::Menu;
+    Ok(("Menu open.".into(), 0.5))
 }
 
 fn pin(play: &mut Play, cmd: &Cmd) -> Reply {
@@ -51,6 +73,7 @@ fn save(play: &mut Play) -> Reply {
     if !slot.load(&mut play.game)? {
         return Err("Playtest save disappeared".into());
     }
+    play.saved = Some(play.game.clock);
     play.tape.resume(&play.game);
     Ok(("Saved and reloaded in place.".into(), 0.5))
 }

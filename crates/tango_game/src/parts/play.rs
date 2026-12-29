@@ -6,10 +6,12 @@
 //! and what the hands are holding. Keys, playtest commands and the interface
 //! all work through this, so they cannot disagree about what a press does.
 
+use crate::settings::Settings;
 use crate::{assist, chase, hud, mount, notices, spray, storage};
 use bevy::prelude::*;
 use std::sync::Arc;
 use tango_core::game::{Driver, Game};
+use tango_core::island::{START, START_HEADING};
 use tango_core::rover::Controls;
 use tango_core::world::World;
 
@@ -34,6 +36,29 @@ pub enum Panel {
     Map,
     Log,
     Menu,
+}
+
+/// What the menu is open at.
+#[derive(Default)]
+pub enum Page {
+    #[default]
+    Top,
+    Games(Vec<storage::Saved>),
+    /// Asked to delete this one: is the player sure?
+    Deleting(storage::Saved),
+    Settings,
+    Controls,
+    /// On the way out of a game with something unsaved.
+    Leaving(Exit),
+}
+
+/// Ways out of the game that is up.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Exit {
+    Quit,
+    Title,
+    /// Into this saved game, or a new one.
+    Game(Option<u32>),
 }
 
 /// A fixed camera for a capture: eye, target, vertical field of view.
@@ -79,7 +104,13 @@ pub struct Play {
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
     pub slot: Option<storage::Slot>,
-    pub games: Option<Vec<(u32, String)>>,
+    pub page: Page,
+    /// The title screen: the island goes about its day behind the menu. What
+    /// it shows is only watched. Going on with a game reads its save again.
+    pub title: bool,
+    pub settings: Settings,
+    /// The island's clock when this game was last saved or loaded.
+    pub saved: Option<f64>,
     pub storage_error: Option<String>,
     pub recover_hold: f32,
     pub quit: bool,
@@ -145,7 +176,10 @@ impl Play {
             gps: false,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             slot,
-            games: None,
+            page: Page::Top,
+            title: false,
+            settings: Settings::default(),
+            saved: None,
             storage_error: None,
             recover_hold: 0.0,
             quit: false,
@@ -247,34 +281,146 @@ impl Play {
 
     pub fn start_kit(&mut self) {
         self.game.strip_kit();
-        self.kit_intro();
-    }
-
-    fn kit_intro(&mut self) {
         self.say("YOUR COOLER  ·  its rack, screen, lamps and a pennant lie on the tarp just ahead: set each on the lid");
     }
 
-    pub fn change_game(&mut self, number: Option<u32>) {
-        use tango_core::island::{START, START_HEADING};
-        let Some(slot) = &self.slot else { return };
+    /// Put up `game` in place of this one, in the same hands.
+    fn replace(&mut self, game: Game, slot: Option<storage::Slot>) {
+        let mut next = Self::new(game, slot, self.fixed_dt.is_some());
+        next.game.connect_terrain(&self.game);
+        next.pad = std::mem::take(&mut self.pad);
+        next.settings = self.settings;
+        *self = next;
+    }
+
+    /// The title screen, over the island as the current save has it.
+    pub fn open_title(&mut self) {
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
-        if number.is_none() {
-            game.strip_kit();
-        }
-        match slot.switch(&self.game, number, &mut game) {
-            Err(e) => self.storage_error = Some(format!("COULD NOT SWITCH: {e}")),
-            Ok(slot) => {
-                let mut next = Self::new(game, Some(slot), self.fixed_dt.is_some());
-                next.game.connect_terrain(&self.game);
-                next.pad = std::mem::take(&mut self.pad);
-                if let Some(n) = number {
-                    next.tape.resume(&next.game);
-                    next.say(format!("GAME {n}  ·  WELCOME BACK"));
-                } else {
-                    next.kit_intro();
-                }
-                *self = next;
+        let (mut error, mut saved) = (None, None);
+        let slot = self.slot.take().and_then(|old| {
+            old.release();
+            let mut slot = old.current().map_err(|e| error = Some(format!("COULD NOT FIND THE CURRENT GAME: {e}"))).ok()
+                .or_else(|| Some(storage::Slot::new(old.root().to_owned())))?;
+            match slot.load(&mut game) {
+                Ok(found) => saved = found.then_some(game.clock),
+                Err(e) => error = Some(format!("SAVE PROTECTED · GAME {} WOULD NOT LOAD: {e}", slot.number)),
             }
+            Some(slot)
+        });
+        if slot.is_none() {
+            error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
+        }
+        self.replace(game, slot);
+        self.storage_error = error;
+        self.saved = saved;
+        self.title = true;
+        self.panel = Panel::Menu;
+        self.toggle_cinema();
+    }
+
+    /// Whether leaving now would lose anything.
+    pub fn unsaved(&self) -> bool {
+        !self.title && self.saved != Some(self.game.clock)
+    }
+
+    /// Whether this way out goes back to the save of the very game that is up.
+    pub fn reverting(&self, to: Exit) -> bool {
+        self.slot.as_ref().is_some_and(|slot| to == Exit::Game(Some(slot.number)))
+    }
+
+    /// Leave the game that is up, asking first if that would lose anything.
+    pub fn depart(&mut self, to: Exit) {
+        if !self.unsaved() || (self.settings.autosave && !self.reverting(to) && self.save()) {
+            return self.go(to);
+        }
+        self.paused = true;
+        self.panel = Panel::Menu;
+        self.page = Page::Leaving(to);
+    }
+
+    /// Leave with things as they are, saved or not.
+    pub fn go(&mut self, to: Exit) {
+        match to {
+            Exit::Quit => {
+                if let Some(slot) = &self.slot {
+                    slot.release();
+                }
+                self.quit = true;
+            }
+            Exit::Title => self.open_title(),
+            Exit::Game(number) => self.begin(number),
+        }
+    }
+
+    /// Take the wheel in a saved game, or a new one.
+    fn begin(&mut self, number: Option<u32>) {
+        let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
+        let slot = match (&self.slot, number) {
+            (None, _) => Ok(None),
+            (Some(slot), Some(n)) => slot.open(n, &mut game).map(Some),
+            (Some(slot), None) => slot.another().map(Some).map_err(|e| e.to_string()),
+        };
+        let slot = match slot {
+            Ok(slot) => slot,
+            Err(e) => {
+                self.storage_error = Some(match number {
+                    Some(n) => format!("COULD NOT LOAD GAME {n}: {e}"),
+                    None => format!("COULD NOT START A GAME: {e}"),
+                });
+                self.page = Page::Top;
+                return;
+            }
+        };
+        if let Some(old) = &self.slot {
+            old.release();
+        }
+        self.replace(game, slot);
+        if let Some(n) = number {
+            self.saved = Some(self.game.clock);
+            self.tape.resume(&self.game);
+            self.say(format!("GAME {n}  ·  WELCOME BACK"));
+        } else {
+            self.start_kit();
+        }
+    }
+
+    pub fn list_games(&mut self) {
+        let Some(slot) = &self.slot else { return };
+        match slot.games() {
+            Ok(games) => self.page = Page::Games(games),
+            Err(e) => self.storage_error = Some(format!("COULD NOT LIST GAMES: {e}")),
+        }
+    }
+
+    pub fn delete_game(&mut self, number: u32) {
+        let Some(slot) = &self.slot else { return };
+        let behind = self.title && slot.number == number;
+        if let Err(e) = slot.delete(number) {
+            self.storage_error = Some(format!("COULD NOT DELETE GAME {number}: {e}"));
+        } else if behind {
+            // Its island should not go on behind the menu.
+            self.open_title();
+        }
+        self.list_games();
+    }
+
+    /// Change how things are set, and keep it so.
+    pub fn set(&mut self, settings: Settings) {
+        self.settings = settings;
+        if let Some(Err(e)) = self.slot.as_ref().map(|slot| settings.write(slot)) {
+            self.storage_error = Some(format!("COULD NOT KEEP THE SETTINGS: {e}"));
+        }
+    }
+
+    /// Back a page, or out of the menu. The title has nothing behind it.
+    pub fn back(&mut self) {
+        match std::mem::take(&mut self.page) {
+            Page::Deleting(_) => self.list_games(),
+            Page::Top if !self.title => {
+                self.panel = Panel::None;
+                self.paused = false;
+            }
+            _ => {}
         }
     }
 
@@ -286,6 +432,7 @@ impl Play {
         match slot.save(&self.game) {
             Ok(()) => {
                 self.storage_error = None;
+                self.saved = Some(self.game.clock);
                 self.say("SAVED");
                 true
             }
@@ -296,32 +443,30 @@ impl Play {
         }
     }
 
-    /// Whether there was no save to read: a first visit.
-    pub fn load(&mut self, opening: bool) -> bool {
-        let Some(slot) = &mut self.slot else { return false };
+    pub fn load(&mut self) {
+        let Some(slot) = &mut self.slot else { return };
         match slot.load(&mut self.game) {
             Ok(true) => {
+                self.saved = Some(self.game.clock);
                 self.tape.resume(&self.game);
                 self.storage_error = None;
-                self.say(if opening { "WELCOME BACK" } else { "LOADED" });
+                self.say("LOADED");
             }
-            Ok(false) if !opening => self.say("NO SAVE YET"),
-            Ok(false) => return true,
+            Ok(false) => self.say("NO SAVE YET"),
             Err(e) => self.storage_error = Some(format!("SAVE PROTECTED · LOAD FAILED: {e}")),
         }
-        false
     }
 }
 
 pub fn plugin(app: &mut App) {
     use crate::Stage;
-    app.add_systems(Update, (simulate.in_set(Stage::Simulate), leave.after(crate::harness::capture).in_set(Stage::Report)));
+    app.add_systems(Update, (simulate.in_set(Stage::Simulate), fill_the_screen.in_set(Stage::Show), leave.after(crate::harness::capture).in_set(Stage::Report)));
 }
 
 fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(time.delta_secs());
     play.age += dt;
-    if play.panel != Panel::Menu { play.games = None; }
+    if play.panel != Panel::Menu { play.page = Page::Top; }
     if let Some((_, left)) = &mut play.banner {
         *left -= dt;
         if *left <= 0.0 {
@@ -385,21 +530,32 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
         };
         play.tape.step(&mut play.game, hands, dt);
     }
-    for event in std::mem::take(&mut play.game.events) {
+    let events = std::mem::take(&mut play.game.events);
+    if play.title {
+        // Nobody is at the wheel to be told about it.
+        return;
+    }
+    for event in events {
         notices::announce(&mut play, event);
     }
 }
 
-/// Closing the window saves first, and stays open if that fails.
+fn fill_the_screen(play: Res<Play>, mut window: Query<&mut Window, With<bevy::window::PrimaryWindow>>) {
+    use bevy::window::{MonitorSelection, WindowMode};
+    let Ok(mut window) = window.single_mut() else { return };
+    let mode = if play.settings.fullscreen { WindowMode::BorderlessFullscreen(MonitorSelection::Current) } else { WindowMode::Windowed };
+    if window.mode != mode {
+        window.mode = mode;
+    }
+}
+
+/// Closing the window is one more way out: it asks, or saves and goes, and
+/// stays open if the save fails.
 pub fn leave(mut play: ResMut<Play>, mut close: MessageReader<bevy::window::WindowCloseRequested>, mut exit: MessageWriter<AppExit>) {
+    if close.read().count() > 0 && !play.quit {
+        play.depart(Exit::Quit);
+    }
     if play.quit {
         exit.write(AppExit::Success);
-    } else if close.read().count() > 0 {
-        if play.save() {
-            exit.write(AppExit::Success);
-        } else {
-            play.paused = true;
-            play.panel = Panel::Menu;
-        }
     }
 }

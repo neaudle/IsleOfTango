@@ -75,13 +75,13 @@ Controller (alone, or along with the keys and mouse):
   RB                     hold speed, then LB slower / RB faster
   A / B / X / Y          claw / handbrake / inspect (hold + right stick to point) / arm mode
   D-pad                  left and right choose a switch, up and down throw it
-  View / Menu            map / pause, which lists every button
+  View / Menu            map / pause; Controls there lists every button
 
 Flags:
   -h, --help                 print this help and exit
-  --new                      start a separate game (switch back in Games)
-  --minute M                 start at island minute M (default 5060: day 3, 12:20)
-  --at X Z [HEADING]         start with the rover at X,Z facing HEADING degrees
+  --new                      start a separate game at once, past the title screen
+  --minute M                 the same, at island minute M (default 5060: day 3, 12:20)
+  --at X Z [HEADING]         the same, with the rover at X,Z facing HEADING degrees
   --window-size W H          window or capture size (default 1440 900)
 
 Capture (render one or more PNGs under target/ without a window, then exit):

@@ -24,6 +24,7 @@ mod notices;
 mod pictures;
 mod rest;
 mod roadside;
+mod settings;
 mod storage;
 mod switchbox;
 mod workbench;
@@ -34,7 +35,7 @@ use tango_core::game::Game;
 use tango_core::rover::Controls;
 
 pub use help::HELP;
-pub use play::{CamMode, Island, MainCam, Panel, Play, Shot};
+pub use play::{CamMode, Island, MainCam, Page, Panel, Play, Shot};
 
 /// The order of a frame. Systems in one stage do not depend on each other
 /// unless they say so themselves.
@@ -97,15 +98,10 @@ fn main() {
     let mut game = Game::new(seed);
     let world = game.world.clone();
     let ordinary = matches!(launch, harness::Launch::Play);
-    let fresh = args.iter().any(|a| a == "--new");
+    // Asked for a place, an hour or a new game: straight to the wheel in one.
+    let fresh = args.iter().any(|a| matches!(a.as_str(), "--new" | "--minute" | "--at"));
     let slot = match &launch {
-        harness::Launch::Play => storage::Slot::player().map(|root| {
-            if fresh { return root; }
-            root.current().unwrap_or_else(|e| {
-                eprintln!("Could not read current game: {e}");
-                std::process::exit(1);
-            })
-        }),
+        harness::Launch::Play => storage::Slot::player(),
         harness::Launch::Mailbox { root, .. } => Some(storage::Slot::new(root.join("session"))),
         harness::Launch::Capture { .. } => None,
     };
@@ -132,15 +128,16 @@ fn main() {
     let mut play = Play::new(game, slot, windowless);
     play.paused = still;
     play.still = still;
-    if ordinary && play.slot.is_none() {
-        play.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
-    } else if ordinary && (fresh || play.load(true)) {
-        play.start_kit();
+    if ordinary {
+        play.settings = play.slot.as_ref().map(settings::Settings::read).unwrap_or_default();
         if fresh {
-            play.slot = Some(play.slot.as_ref().unwrap().create(&play.game).unwrap_or_else(|e| {
+            play.slot = play.slot.as_ref().map(storage::Slot::another).transpose().unwrap_or_else(|e| {
                 eprintln!("Could not start a separate game: {e}");
                 std::process::exit(1);
-            }));
+            });
+            play.start_kit();
+        } else {
+            play.open_title();
         }
     }
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);

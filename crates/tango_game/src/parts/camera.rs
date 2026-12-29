@@ -167,7 +167,12 @@ fn place(
     play.chase.follow(moving, dt);
     let want = at + Vec3::Y * 0.28;
     let snap = 1.0 - (-14.0 * dt).exp();
-    rig.focus = if rig.focus.distance(want) > 5.0 { want } else { rig.focus.lerp(want, snap) };
+    // Set down somewhere else: be behind it already.
+    if rig.focus.distance(want) > 5.0 {
+        rig.focus = want;
+        rig.yaw = nose.x.atan2(-nose.z);
+    }
+    rig.focus = rig.focus.lerp(want, snap);
 
     let (eye, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
@@ -246,6 +251,10 @@ fn place(
         }
     };
     *cam.0 = Transform::from_translation(eye).looking_at(look, Vec3::Y);
+    if play.title {
+        // The menu has the left of the picture, so they take the right.
+        cam.0.rotate_local_y(((fov * 0.5).tan() * 0.45).atan());
+    }
     set_lens(&mut cam.1, fov, 0.05);
 }
 
