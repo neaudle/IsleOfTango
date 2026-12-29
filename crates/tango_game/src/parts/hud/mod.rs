@@ -33,7 +33,7 @@ pub use tape::{Hands, Tape};
 use bench::bench;
 use card::closer;
 use glass::glass;
-use instrument::instrument;
+use instrument::{instrument, paused};
 use log::log_panel;
 pub use map::Chart;
 pub(crate) use map::{chart_focus, pin_at};
@@ -129,6 +129,7 @@ fn controls(ctx: &egui::Context, play: &Play) {
 }
 
 fn draw(
+    mut cinema_start: Local<Option<f64>>,
     mut placement: Local<banner::Placement>,
     heads: Query<(&GlobalTransform, &InheritedVisibility, &crate::people_view::FaceRadius)>,
     mut contexts: EguiContexts,
@@ -175,8 +176,14 @@ fn draw(
     }
     let cinema = play.cam == crate::CamMode::Cinema && play.shot.is_none();
     if cinema {
-        show_cinema(ctx, &play);
-    } else if play.panel != Panel::Menu {
+        let now = ctx.input(|i| i.time);
+        let start = *cinema_start.get_or_insert(now);
+        show_cinema(ctx, &play, (now - start) as f32);
+        paused(ctx, &play);
+    } else {
+        *cinema_start = None;
+    }
+    if !cinema && play.panel != Panel::Menu {
         if play.bench.is_none() {
             osd(ctx, &play);
             panel::panel(ctx, &play);
@@ -211,7 +218,7 @@ fn draw(
             let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
             Some(Rect::from_center_size(Pos2::new(center.x, center.y) * scale, V2::splat(2.0 * center.distance(edge) * scale)))
         });
-        placement.show(ctx, text, left, faces, cinema, mini || play.look.is_some());
+        placement.show(ctx, text, left, faces, mini || play.look.is_some());
     } else {
         *placement = Default::default();
     }

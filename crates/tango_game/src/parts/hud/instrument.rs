@@ -92,6 +92,10 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         super::osd::letter(&p, Pos2::new(space.left(), foot), 15.0, s, text, *ink);
         foot -= 20.0 * s * text.lines().count() as f32;
     }
+    paused(ctx, play);
+}
+
+pub(super) fn paused(ctx: &egui::Context, play: &Play) {
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
             case().show(ui, |ui| {

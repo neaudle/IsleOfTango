@@ -11,12 +11,11 @@
 //! and room ahead of anybody who is going somewhere. It only looks. Watching
 //! changes nothing on the island.
 
-use crate::bot::{self, Leg};
-use crate::cargo::ItemKind;
+use crate::bot::Leg;
 use crate::flock;
 use crate::game::{Game, TIME_RATE, sun_height};
 use crate::island;
-use crate::people::{Act, Doing, Resident, Stage, rooms, taproom};
+use crate::people::{Act, Doing, Resident, Stage, rooms};
 use crate::world::{Obstacle, World};
 use glam::{Vec2, Vec3};
 
@@ -54,17 +53,12 @@ pub enum Scene {
     Vista,
 }
 
-/// One thing going on, as a viewer would have it described.
+/// One thing going on.
 #[derive(Clone, Debug)]
 pub struct Story {
     pub subject: Subject,
     /// How much it is worth watching, 0 to 1.
     pub pull: f32,
-    pub name: String,
-    /// What a neighbour would say they do.
-    pub role: String,
-    /// What they are doing this minute.
-    pub line: String,
     pub scene: Scene,
     /// The middle of what should be in frame.
     pub at: Vec3,
@@ -81,37 +75,17 @@ fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0.0, v.z).normalize_or_zero()
 }
 
-/// How to speak of a loose thing somebody has to do with.
-fn thing(game: &Game, item: usize) -> String {
-    if let Some(t) = game.tins.iter().find(|t| t.item == item) {
-        return if t.full { "Renn's dinner".into() } else { "the empty dinner tin".into() };
-    }
-    if let Some(e) = game.errands.iter().find(|e| e.item == item) {
-        return e.what.into();
-    }
-    game.items.get(item).map_or("something".into(), |it| format!("the {}", it.kind.name().to_lowercase()))
-}
-
-fn place_near(world: &World, at: Vec2) -> Option<&'static str> {
-    world.places.iter().filter(|p| p.pos.distance(at) < p.radius + 30.0).min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at))).map(|p| p.name)
-}
-
 fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let minute = game.minute_of_day();
     let item = p.busy_with(&game.errands);
-    let what = item.map_or("something".into(), |(it, _)| thing(game, it));
     let item_at = item.and_then(|(it, _)| game.items.get(it)).map(|it| it.pos);
     let bot_at = game.bot.as_ref().map(|b| b.rover.pos);
     let near_bot = bot_at.is_some_and(|b| b.distance(p.pos) < 6.0);
     let machine = if near_bot { bot_at } else { Some(game.rover.pos) };
-    let whose = if near_bot { bot::NAME } else { "the rover" };
     let working = game.errands.iter().any(|e| e.who == i && e.stage == Stage::Working);
     let mut with = None;
     let mut scene = Scene::Still;
-    // Whichever sort of thing it is that has got away from them.
-    let umbrella = p.brolly.is_some() || p.basket.and_then(|b| game.items.get(b.item)).is_some_and(|it| it.kind == ItemKind::Umbrella);
-    let after = if umbrella { "an umbrella" } else { "a cabbage" };
-    let (pull, line): (f32, String) = match p.doing {
+    let mut pull: f32 = match p.doing {
         Doing::Indoors if p.in_sight() => {
             scene = Scene::Room;
             let pull: f32 = match p.act() {
@@ -143,61 +117,17 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             let evening = if sun_height(minute) < 0.05 { 0.08 } else { -0.1 };
             // And anybody up when nobody is, whatever it is they are up to.
             let least = if (rooms::NIGHT.1..rooms::NIGHT.0).contains(&minute) { 0.0 } else { 0.55 };
-            ((pull + evening).max(least), p.home_line().unwrap_or("at home").into())
+            (pull + evening).max(least)
         }
         Doing::Indoors => {
             scene = Scene::Home;
-            if p.sheltering {
-                (0.04, "indoors, out of the rain".into())
-            } else if !(5.0 * 60.0..23.5 * 60.0).contains(&minute) {
-                (0.02, "asleep".into())
-            } else {
-                (0.03, "at home".into())
-            }
+            if p.sheltering { 0.04 } else if !(5.0 * 60.0..23.5 * 60.0).contains(&minute) { 0.02 } else { 0.03 }
         }
         Doing::Walking => {
             scene = Scene::Travel;
-            let line = match p.bound_for() {
-                Some((_, None)) => "walking home".into(),
-                Some((_, Some(Act::Drink))) => format!("off to {}", taproom::NAME),
-                Some((to, Some(act))) => match place_near(&game.world, to) {
-                    // A real journey is named for where it ends.
-                    Some(name) if p.at().distance(to) > 60.0 && place_near(&game.world, p.at()) != Some(name) => format!("walking to {name}"),
-                    // A few steps between jobs is named for the next job.
-                    _ => p.work_line(i, act, to, false).map_or("walking over to the next job".into(), |next| format!("walking over: {next} next")),
-                },
-                None => "out walking".into(),
-            };
-            let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line);
-            (if p.travelling() { 0.6 } else { 0.5 }, line)
+            if p.travelling() { 0.6 } else { 0.5 }
         }
         Doing::At(act) => {
-            let line = p.work_line(i, act, p.at(), game.ferry.way > 0.0).unwrap_or(match act {
-                Act::Stand => "standing a while",
-                Act::Sort => "sorting things out",
-                Act::Sand => "rubbing down a hull",
-                Act::Paint => "painting",
-                Act::Fish => "fishing",
-                Act::Tinker => "mending something",
-                Act::Listen => "listening to it run",
-                Act::Mend => "nailing boards up",
-                Act::Sit => "having a sit down",
-                Act::Warm => "warming their hands",
-                Act::Hang => "pegging things out",
-                Act::Cook => "cooking",
-                Act::Eat => "having something to eat",
-                Act::Read => "reading",
-                Act::Dance => "dancing",
-                Act::Play => "playing",
-                Act::Drink => "having something to drink",
-                Act::Serve => "looking after the bar",
-                Act::Tell => "telling a story",
-                Act::Football => "waiting for a game",
-                Act::Shop => "choosing a cabbage",
-                Act::Soak => "getting into the bath",
-                Act::Nibble => "having some pie",
-            });
-            let line = crate::walls::line(game, i).or(crate::spring::line(game, i)).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak | Act::Nibble => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
@@ -206,209 +136,193 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Mend => 0.7,
             };
             // Work the rover's delivery made possible is the thing to come back and see.
-            (if working { pull + 0.25 } else { pull }, line)
+            if working { pull + 0.25 } else { pull }
         }
         Doing::Fetching => {
             scene = Scene::Pair;
             with = item_at;
-            (0.75, format!("going over for {what}"))
+            0.75
         }
         Doing::Lifting(_) => {
             scene = Scene::Pair;
             with = item_at;
-            (0.8, format!("picking up {what}"))
+            0.8
         }
         Doing::Carrying => {
             scene = Scene::Travel;
-            let to = if item.is_some_and(|(_, rack)| rack) { format!(" out to {}", bot::NAME) } else { String::new() };
-            (0.8, format!("carrying {what}{to}"))
+            0.8
         }
         Doing::Setting(_) => {
             scene = Scene::Pair;
             with = if item.is_some_and(|(_, rack)| rack) { bot_at } else { item_at };
-            (0.85, format!("setting {what} down"))
-        }
-        Doing::Asking(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.9, "having a word with the rover about a pie".into())
+            0.85
         }
         Doing::Thanking(_) => {
             scene = Scene::Pair;
             with = machine;
-            (0.7, format!("thanking {whose}"))
+            0.7
         }
         Doing::ToRover => {
             scene = Scene::Travel;
-            (0.9, "going to help a cooler that has gone over".into())
+            0.9
         }
         Doing::Righting(_) => {
             scene = Scene::Pair;
             with = machine;
-            (0.92, "setting a cooler back on its wheels".into())
+            0.92
         }
-        Doing::Pause(_) => (0.45, "stopped to look".into()),
+        Doing::Pause(_) => 0.45,
         Doing::Rowing => {
             scene = Scene::Travel;
-            (0.8, if game.skiff.speed > 0.2 { "out on the bay in the skiff, paddling".into() } else { "getting the skiff under way".into() })
+            0.8
         }
-        Doing::Reeling(_) => (0.97, "trying to keep their feet".into()),
-        Doing::Sprawled(_) => (0.99, "on the ground, thinking about it".into()),
-        Doing::Rising(_) => (0.97, "getting up again".into()),
+        Doing::Reeling(_) => 0.97,
+        Doing::Sprawled(_) => 0.99,
+        Doing::Rising(_) => 0.97,
         Doing::Answering(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            if p.snub > 0.0 { (0.85, "having nothing to say to the rover".into()) } else { (0.7, "answering the rover".into()) }
-        }
-        Doing::ToGift => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.85, "bringing the rover something".into())
+            if p.snub > 0.0 { 0.85 } else { 0.7 }
         }
         Doing::Boarding(_) | Doing::Aboard | Doing::Alighting(_) => {
             scene = Scene::Travel;
-            (if p.climbing() { 0.55 } else { 0.4 }, p.lift_line().unwrap_or("on the truck".into()))
+            if p.climbing() { 0.55 } else { 0.4 }
         }
         Doing::ToRope | Doing::Roping(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.9, "seeing the rover onto a rope".into())
+            0.9
         }
         Doing::Gifting(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.93, "fixing a keepsake onto the rover".into())
-        }
-        Doing::ToCharge => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.85, "bringing a crank pack to the rover".into())
+            0.93
         }
         Doing::Charging(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.93, "winding charge into the rover".into())
-        }
-        Doing::ToPush => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.88, "going to push a stuck rover".into())
+            0.93
         }
         Doing::Pushing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.96, "pushing the rover out".into())
-        }
-        Doing::ToPeer => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            (0.86, "running over to a parked rover".into())
+            0.96
         }
         Doing::Peering(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.94, "pulling faces at the rover's camera".into())
+            0.94
         }
         Doing::Scattering(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.95, "getting clear of the rover".into())
+            0.95
         }
         Doing::Racing(_) => {
             scene = Scene::Travel;
-            (0.9, "racing the rover".into())
+            0.9
         }
         Doing::ToInvite | Doing::Inviting(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.88, "asking the rover along to see something".into())
+            0.88
         }
         Doing::Leading(_) => {
             scene = Scene::Travel;
-            (0.9, "leading the rover somewhere".into())
+            0.9
         }
-        Doing::Showing(_) => (0.86, "showing the rover something".into()),
-        Doing::Soaking(_) => (0.62, if p.soaking() { "in the hot spring, up to the shoulders".into() } else { "minding the step at the hot spring".into() }),
+        Doing::Showing(_) => 0.86,
+        Doing::Soaking(_) => 0.62,
         Doing::Football | Doing::Kicking(_) => {
             scene = Scene::Pair;
             // A ball hoofed down the hill is somebody else's shot: stay with the player.
             with = game.kickabouts.round(p.at()).and_then(|m| m.ball(&game.items)).filter(|b| b.distance(p.pos) < 11.0);
-            (0.9, "playing football".into())
+            0.9
         }
         Doing::Cheering(_) => {
             scene = Scene::Pair;
             with = if p.wave > 0.0 { Some(game.rover.pos) } else { None };
-            (0.95, "celebrating a goal".into())
+            0.95
         }
-        Doing::Wrestling(_) => (0.97, "hanging on to an umbrella".into()),
+        Doing::Wrestling(_) => 0.97,
         Doing::Shielding(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.95, "holding an umbrella over the rover".into())
+            0.95
         }
-        Doing::Choosing(_) => (0.5, "choosing a cabbage".into()),
+        Doing::Choosing(_) => 0.5,
         Doing::Lugging => {
             scene = Scene::Travel;
-            (0.62, "taking a cabbage home".into())
+            0.62
         }
         Doing::Fumbling(_) | Doing::Chasing => {
             scene = Scene::Pair;
             // Once it is a long way down the hill the one to watch is whoever is after it.
             with = p.basket.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
-            (0.98, format!("running after {after}"))
+            0.98
         }
-        Doing::Scooping(_) => (0.96, format!("getting {after} back")),
+        Doing::Scooping(_) => 0.96,
         Doing::Puffing(_) if p.wave > 0.0 => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.95, format!("thanking the rover for {after}"))
+            0.95
         }
-        Doing::Puffing(_) if p.brolly.is_some() => (0.9, "out of breath, with an umbrella".into()),
-        Doing::Puffing(_) => (0.9, if p.basket.is_some() { "out of breath, with a cabbage".into() } else { "out of breath, with nothing to show for it".into() }),
+        Doing::Puffing(_) => 0.9,
         Doing::Confronting | Doing::Bracing(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.96, "having it out with the rover".into())
+            0.96
         }
         Doing::Hoisting(_) | Doing::Dumping(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.99, "dealing with the rover".into())
+            0.99
         }
         Doing::SeeingOff(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos).filter(|r| r.distance(p.pos) < 13.0);
-            (0.99, "seeing the rover off".into())
+            0.99
         }
         Doing::Hauling(_) => {
             scene = Scene::Travel;
-            (0.99, "carrying the rover off".into())
+            0.99
+        }
+        // On their way over to the rover, or stood at it, about something.
+        Doing::Asking(_) | Doing::ToGift | Doing::ToCharge | Doing::ToPush | Doing::ToPeer => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            match p.doing {
+                Doing::Asking(_) => 0.9,
+                Doing::ToPush => 0.88,
+                Doing::ToPeer => 0.86,
+                _ => 0.85,
+            }
         }
     };
     // Company is better than either of them alone.
     let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
     // Better still when one of them has a story to tell.
     let story = matches!(p.talk.and_then(|t| t.topic()), Some(crate::gossip::Topic::News(_)));
-    let (pull, line, scene, with) = match friend {
-        Some(q) if scene == Scene::Room => (pull.max(if story { 0.8 } else { 0.66 }), format!("at home, talking with {}", q.name), scene, Some(q.pos + Vec3::Y * q.build.height * (0.62 - 0.2 * q.seat))),
-        Some(q) => (pull.max(if story { 0.8 } else { 0.68 }),format!("talking with {}", q.name), Scene::Pair, Some(q.pos + Vec3::Y * q.build.height * 0.62)),
-        None => (pull, line, scene, with),
-    };
+    if let Some(q) = friend {
+        let indoors = scene == Scene::Room;
+        pull = pull.max(if story { 0.8 } else if indoors { 0.66 } else { 0.68 });
+        with = Some(q.pos + Vec3::Y * q.build.height * if indoors { 0.62 - 0.2 * q.seat } else { 0.62 });
+        if !indoors {
+            scene = Scene::Pair;
+        }
+    }
     // A wave is for somebody: keep them both in the picture.
-    let (pull, line, scene, with) = if p.wave > 0.0 && scene == Scene::Still {
-        (pull.max(0.55), format!("waving to {whose}"), Scene::Pair, machine)
-    } else {
-        (pull, line, scene, with)
-    };
+    if p.wave > 0.0 && scene == Scene::Still {
+        pull = pull.max(0.55);
+        scene = Scene::Pair;
+        with = machine;
+    }
     let h = p.build.height;
     let low = if scene == Scene::Room { 0.2 * p.seat } else { 0.0 };
     let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch - low)) };
     Story {
         subject: Subject::Person(i),
         pull,
-        name: p.name.into(),
-        role: p.role.into(),
-        line,
         scene,
         at,
         vel: if scene == Scene::Travel { p.forward() * p.speed } else { Vec3::ZERO },
@@ -431,21 +345,21 @@ fn cooler(game: &Game) -> Option<Story> {
     let upright = b.rover.rot * Vec3::Y;
     let moving = b.rover.vel.length() > 0.25;
     let mut with = None;
-    let (pull, line): (f32, String) = if upright.y < 0.5 {
-        (0.9, "on its side, waiting for somebody".into())
+    let pull: f32 = if upright.y < 0.5 {
+        0.9
     } else {
         match b.leg {
             Leg::Depot if b.loading(minute, day) => {
                 with = maro.filter(|m| m.outdoors() && m.pos.distance(b.rover.pos) < 12.0).map(|m| m.pos + Vec3::Y * m.build.height * 0.6);
-                (0.6, "waiting in the yard for Renn's dinner".into())
+                0.6
             }
-            Leg::Depot => (0.1, "parked in its bay in the depot yard".into()),
-            Leg::Up => (0.55, "taking Renn's dinner up the Saddle Road".into()),
+            Leg::Depot => 0.1,
+            Leg::Up => 0.55,
             Leg::Mast => {
                 with = renn.filter(|r| r.outdoors() && r.pos.distance(b.rover.pos) < 12.0).map(|r| r.pos + Vec3::Y * r.build.height * 0.6);
-                (0.75, "at the relay while the tins change over".into())
+                0.75
             }
-            Leg::Down => (0.5, "coming home down the Saddle Road with the empty tin".into()),
+            Leg::Down => 0.5,
         }
     };
     let scene = if with.is_some() {
@@ -458,9 +372,6 @@ fn cooler(game: &Game) -> Option<Story> {
     Some(Story {
         subject: Subject::Bot,
         pull,
-        name: bot::NAME.into(),
-        role: "the depot's cooler, with a round of its own".into(),
-        line,
         scene,
         at: b.rover.pos + Vec3::Y * 0.2,
         vel: if moving { b.rover.vel } else { Vec3::ZERO },
@@ -477,17 +388,16 @@ fn sheep(game: &Game) -> Option<Story> {
     let (running, walking, following, lying) = (count(flock::Doing::Running), count(flock::Doing::Walking), count(flock::Doing::Following), count(flock::Doing::Lying));
     let centre = f.centre();
     let spread = f.sheep.iter().map(|s| s.pos.distance(centre)).fold(0.0, f32::max);
-    let minute = game.minute_of_day();
-    let (pull, line): (f32, &str) = if running > 0 {
-        (0.85, "bunching and running from something")
+    let pull: f32 = if running > 0 {
+        0.85
     } else if following > 0 {
-        (0.7, "the dark ewe is trailing after a rover")
+        0.7
     } else if walking * 2 >= n {
-        if minute < 12.0 * 60.0 { (0.65, "filing out of the pen for the day") } else { (0.65, "coming home to the pen") }
+        0.65
     } else if f.penned() * 2 >= n {
-        (if lying * 2 >= n { 0.1 } else { 0.2 }, "in the pen for the night")
+        if lying * 2 >= n { 0.1 } else { 0.2 }
     } else {
-        (0.3, "grazing the brow above the sea")
+        0.3
     };
     let vel = if walking * 2 >= n || running > 0 {
         let v: Vec3 = f.sheep.iter().map(|s| Vec3::new(s.heading.sin(), 0.0, -s.heading.cos()) * s.speed).sum::<Vec3>() / n as f32;
@@ -498,9 +408,6 @@ fn sheep(game: &Game) -> Option<Story> {
     Some(Story {
         subject: Subject::Flock,
         pull,
-        name: "Sorrel's flock".into(),
-        role: "eight ewes and two lambs".into(),
-        line: line.into(),
         // Gathering round her is not a journey: only a flock in file is travelling.
         scene: if vel.length() > 0.55 { Scene::Travel } else { Scene::Still },
         at: centre + Vec3::Y * 0.5,
@@ -524,21 +431,18 @@ fn raft(game: &Game) -> Option<Story> {
         Doing::Diving => 0,
     };
     let i = (0..o.all.len()).max_by_key(|&i| (score(o.all[i].doing), std::cmp::Reverse(i)))?;
-    let (pull, line): (f32, &str) = match o.all[i].doing {
-        Doing::Watching => (0.6, "one of them is looking at something on the beach"),
-        Doing::Eating => (0.42, "one is eating a sea urchin off its own chest"),
-        Doing::Rolling => (0.34, "washing, over and over"),
-        Doing::Swimming => (0.34, "one is on its way back to the others"),
-        Doing::Resting => (0.24, "asleep in the kelp"),
-        Doing::Diving => (0.2, "all of them under"),
+    let pull: f32 = match o.all[i].doing {
+        Doing::Watching => 0.6,
+        Doing::Eating => 0.42,
+        Doing::Rolling => 0.34,
+        Doing::Swimming => 0.34,
+        Doing::Resting => 0.24,
+        Doing::Diving => 0.2,
     };
     let night = sun_height(game.minute_of_day()) < 0.0;
     Some(Story {
         subject: Subject::Otters,
         pull: if night { 0.12 } else { pull },
-        name: "The otters".into(),
-        role: "wild, and nobody's".into(),
-        line: line.into(),
         scene: Scene::Still,
         at: o.at(i) + Vec3::Y * 0.12,
         vel: Vec3::ZERO,
@@ -553,17 +457,16 @@ fn boat(game: &Game) -> Option<Story> {
     let deck = game.world.deck.as_ref()?;
     let f = &game.ferry;
     let (c, axis) = (deck.centre(), deck.axis());
-    let slip = |east: bool| if east { island::EAST_SLIP } else { island::WEST_SLIP };
     let ramping = f.ramps.iter().any(|r| (0.02..0.98).contains(r));
-    let (pull, line): (f32, String) = if f.warning() {
-        (0.65, format!("about to leave {}", slip(!f.eastbound)))
+    let pull: f32 = if f.warning() {
+        0.65
     } else if f.way > 0.0 {
-        (if ramping { 0.6 } else { 0.4 }, format!("crossing to {}", slip(f.eastbound)))
+        if ramping { 0.6 } else { 0.4 }
     } else if ramping {
-        (0.6, format!("ramp coming down at {}", slip(f.eastbound)))
+        0.6
     } else {
         let night = sun_height(game.minute_of_day()) < 0.0;
-        (if night { 0.1 } else { 0.15 }, format!("lying at {} until {}", slip(f.berth.unwrap_or(f.eastbound)), crate::ferry::hhmm(f.next.1)))
+        if night { 0.1 } else { 0.15 }
     };
     // Metres a real second: the timetable runs on the island's clock.
     let speed = deck.run() / (crate::ferry::CROSSING * 60.0 / TIME_RATE as f32) * f.way;
@@ -571,9 +474,6 @@ fn boat(game: &Game) -> Option<Story> {
     Some(Story {
         subject: Subject::Ferry,
         pull,
-        name: "The Narrows ferry".into(),
-        role: "Halla's boat, four crossings a day".into(),
-        line,
         scene: if f.way > 0.02 { Scene::Travel } else { Scene::Still },
         at: Vec3::new(c.x, deck.height + 1.0, c.y),
         vel: dir * speed,
@@ -587,21 +487,18 @@ fn truck(game: &Game) -> Option<Story> {
     let t = game.truck.as_ref()?;
     let riders = t.seats.iter().skip(1).flatten().count();
     let moving = t.speed > 0.3;
-    let (pull, line) = if t.rope.is_some() {
-        (0.7, "giving your rover a tow".into())
+    let pull = if t.rope.is_some() {
+        0.7
     } else if t.pause.is_some() {
-        (0.6, "stopped for a rover".into())
+        0.6
     } else if moving {
-        (0.4 + 0.05 * riders as f32, crate::truck::line(game))
+        0.4 + 0.05 * riders as f32
     } else {
-        (0.12, crate::truck::line(game))
+        0.12
     };
     Some(Story {
         subject: Subject::Truck,
         pull,
-        name: "The island truck".into(),
-        role: "meets every boat".into(),
-        line,
         scene: if moving { Scene::Travel } else { Scene::Still },
         at: t.to_world(Vec3::new(0.0, 1.2, -1.0)),
         vel: if moving { Vec3::new(t.vel.x, 0.0, t.vel.z) } else { Vec3::ZERO },
@@ -615,21 +512,18 @@ fn rover(game: &Game) -> Story {
     let r = &game.rover;
     let moving = r.vel.length() > 0.3;
     let over = (r.rot * Vec3::Y).y < 0.5;
-    let (pull, line) = if over {
-        (0.6, "on its side")
+    let pull = if over {
+        0.6
     } else if moving {
-        (0.45, "on the move")
+        0.45
     } else if game.charging {
-        (0.12, "on charge")
+        0.12
     } else {
-        (0.1, "parked where you left it")
+        0.1
     };
     Story {
         subject: Subject::Rover,
         pull,
-        name: "Your rover".into(),
-        role: "a scuffed cooler on wheels".into(),
-        line: line.into(),
         scene: if moving { Scene::Travel } else { Scene::Still },
         at: r.pos + Vec3::Y * 0.2,
         vel: if moving { r.vel } else { Vec3::ZERO },
@@ -644,25 +538,9 @@ fn place(game: &Game, i: usize) -> Option<Story> {
     // Low sun is worth a look for its own sake.
     let sun = sun_height(game.minute_of_day());
     let golden = (1.0 - (sun - 0.08).abs() / 0.16).clamp(0.0, 1.0);
-    let minute = game.minute_of_day();
-    let sky = game.sky_at(p.pos);
-    let line = if sky.rain > 0.3 {
-        "rain coming over"
-    } else if sky.fog > 0.5 {
-        "fog on the low ground"
-    } else if sun < -0.04 {
-        "the night going by"
-    } else if golden > 0.3 {
-        if minute < 12.0 * 60.0 { "first light" } else { "the light going" }
-    } else {
-        "a quiet hour"
-    };
     Some(Story {
         subject: Subject::Place(i),
         pull: 0.16 + 0.2 * golden,
-        name: p.name.into(),
-        role: String::new(),
-        line: line.into(),
         scene: Scene::Vista,
         at: Vec3::new(p.pos.x, game.world.height(p.pos.x, p.pos.y).max(game.world.water_level(p.pos.x, p.pos.y)) + 2.0, p.pos.y),
         vel: Vec3::ZERO,
@@ -672,7 +550,7 @@ fn place(game: &Game, i: usize) -> Option<Story> {
     })
 }
 
-/// What the island would say of one subject right now.
+/// What there is to see of one subject right now.
 pub fn story(game: &Game, subject: Subject) -> Option<Story> {
     match subject {
         Subject::Person(i) => game.people.get(i).map(|p| person(game, i, p)),
@@ -823,7 +701,7 @@ pub struct Director {
     on_for: f32,
     /// When each subject was last on screen.
     shown: Vec<(Subject, f32)>,
-    /// What the lower third says just now.
+    /// What is on just now.
     pub now: Option<Story>,
     view: View,
 }
@@ -1203,8 +1081,7 @@ mod tests {
         let top = &all[0];
         assert!(top.pull >= 0.5, "something is worth watching at lunchtime: {top:?}");
         let quiet = all.iter().find(|s| s.subject == Subject::Person(island::TOVE)).unwrap();
-        assert!(quiet.line.contains("skiff"), "Tove's line says what she is at: {}", quiet.line);
-        assert!(top.pull > quiet.pull, "the round or a handoff outranks sanding: {} vs {}", top.line, quiet.line);
+        assert!(top.pull > quiet.pull, "the round or a handoff outranks sanding: {top:?} vs {quiet:?}");
     }
 
     #[test]
@@ -1270,7 +1147,7 @@ mod tests {
                 subjects.push(cinema.subject);
             }
             if let Some(s) = &cinema.now {
-                assert_ne!(s.scene, Scene::Home, "nobody chose to watch a door: {}", s.name);
+                assert_ne!(s.scene, Scene::Home, "nobody chose to watch a door: {:?}", s.subject);
             }
         });
         subjects.sort_by_key(|s| format!("{s:?}"));

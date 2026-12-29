@@ -790,13 +790,27 @@ fn driving_hints_follow_the_saved_trip() {
 
 #[test]
 fn cinema_tango_takes_the_hands_off_the_rover_and_gives_them_back() {
-    let mut app = desk();
+    let mut app = driving_desk();
+    app.init_resource::<crate::focus::Focus>()
+        .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+    crate::camera::plugin(&mut app);
     tap(&mut app, &[KeyCode::KeyN]);
     assert_eq!(play(&app).cam, CamMode::Cinema);
     // The driving keys choose who to watch instead.
     hold(&mut app, &[KeyCode::KeyD]);
     assert_eq!(play(&app).held.steer, 0.0);
     assert!(play(&app).cinema.as_ref().is_some_and(|cinema| cinema.pinned));
+    for _ in 0..tango_core::cinema::channels(&play(&app).game).len() {
+        if matches!(play(&app).cinema.as_ref().unwrap().subject, tango_core::cinema::Subject::Person(_)) { break; }
+        tap(&mut app, &[KeyCode::KeyD]);
+    }
+    tap(&mut app, &[KeyCode::KeyP]);
+    assert!(play(&app).paused);
+    tap(&mut app, &[KeyCode::KeyI]);
+    assert!(matches!(play(&app).look, Some(tango_core::inspect::Subject::Person(_))), "{:?}", play(&app).look);
+    tap(&mut app, &[KeyCode::KeyI]);
+    assert!(play(&app).look.is_none());
+    tap(&mut app, &[KeyCode::KeyP]);
     tap(&mut app, &[KeyCode::KeyV]);
     assert_eq!(play(&app).cam, CamMode::Chase);
     hold(&mut app, &[KeyCode::KeyD]);

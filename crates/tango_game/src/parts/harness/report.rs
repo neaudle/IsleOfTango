@@ -350,9 +350,8 @@ fn ferry(play: &Play) -> Value {
 fn cinema(play: &Play) -> Value {
     json!((play.cam == CamMode::Cinema).then(|| play.cinema.as_ref()).flatten().map(|cinema| json!({
         "subject": format!("{:?}", cinema.subject), "chosen_by_viewer": cinema.pinned, "framing": cinema.framing().map(|f| format!("{f:?}")),
-        "name": cinema.now.as_ref().map(|s| s.name.clone()), "line": cinema.now.as_ref().map(|s| s.line.clone()),
         "scene": cinema.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": cinema.with_for,
-        "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
+        "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"subject": format!("{:?}", s.subject), "pull": s.pull})).collect::<Vec<_>>(),
     })))
 }
 
