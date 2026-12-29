@@ -144,8 +144,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 },
                 None => "out walking".into(),
             };
-            let line = crate::walls::line(game, i).unwrap_or(line);
-            (0.5, line)
+            let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line);
+            (if p.travelling() { 0.6 } else { 0.5 }, line)
         }
         Doing::At(act) => {
             let line = p.work_line(i, act, p.at(), game.ferry.way > 0.0).unwrap_or(match act {
@@ -166,7 +166,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Dance => "dancing",
                 Act::Play => "playing",
             });
-            let line = crate::walls::line(game, i).unwrap_or(line.into());
+            let line = crate::walls::line(game, i).or(p.passage_line()).unwrap_or(line.into());
             let pull = match act {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play => 0.3,

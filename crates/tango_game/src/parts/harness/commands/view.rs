@@ -64,6 +64,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "relay" => fixture(Look::Relay),
         "signpost" => fixture(Look::Signpost),
         "timetable" => fixture(Look::Timetable),
+        "shelter" => fixture(Look::Shelter),
         "board" => fixture(Look::JobBoard),
         "store" => fixture(Look::Store),
         "engine" => fixture(Look::Engine),

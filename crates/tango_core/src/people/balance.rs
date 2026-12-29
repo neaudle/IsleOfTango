@@ -86,6 +86,25 @@ pub struct Body {
 }
 
 impl Body {
+    /// The ground under them has moved this far, and them with it. On a deck
+    /// at sea nothing of them goes out over the side.
+    pub(crate) fn carry(&mut self, by: Vec3, deck: &crate::world::Deck) {
+        let room = deck.half - Vec2::splat(0.3);
+        for (at, vel) in self.at.iter_mut().zip(&mut self.vel) {
+            *at += by;
+            let l = deck.local(at.xz());
+            let kept = l.clamp(-room, room);
+            if kept != l {
+                let to = deck.to_world(kept);
+                *at = Vec3::new(to.x, at.y, to.y);
+                *vel = Vec3::new(0.0, vel.y, 0.0);
+            }
+        }
+        self.weight += by.xz();
+        if let Some((_, from, _)) = &mut self.swing {
+            *from += by.xz();
+        }
+    }
     pub fn pelvis(&self) -> Vec3 {
         self.at[PELVIS]
     }

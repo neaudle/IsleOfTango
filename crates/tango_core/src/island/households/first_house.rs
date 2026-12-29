@@ -3,13 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Hedda's is the first house you come to from the boat, and she knows
-//! it. Rafi is hers, and Kesi's best friend.
+//! it. Some afternoons that is not enough, and she goes over to see who is
+//! getting on. Rafi is hers, and Kesi's best friend.
 
 use super::*;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::at(world, 5330.4, 2429.5);
-    let elke = Home::at(world, 5352.0, 2428.8);
     let kesi = Home::at(world, 5394.2, 2429.2);
     vec![
         home.person(
@@ -21,9 +21,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 0.0), 45.0, home.chores(&[Look::Line, Look::Barrel, Look::Tank])),
                 (hm(12.0, 20.0), 60.0, vec![home.step(1.0, "looking out for the boat")]),
-                (hm(14.0, 0.0), 45.0, home.chores(&[Look::Line, Look::Tank])),
-                (hm(17.0, 30.0), 70.0, vec![elke.call(1.0, "saying who came over today")]),
-                indoors(hm(20.0, 0.0)),
+                // Over on the 16.00, all the news, and back on the 18.00.
+                (hm(13.0, 40.0), 240.0, vec![slip(false, 1, "hearing the news from the west side")]),
+                indoors(hm(17.0, 38.0)),
             ],
         ),
         home.person(

@@ -446,6 +446,9 @@ pub enum Look {
     /// A rescue hut.
     Hut,
     Bench,
+    /// The back wall of a three-sided shelter by a slip. Its roof comes
+    /// forward over a bench, and there is nothing under that to run into.
+    Shelter,
     /// A board with the ferry's times on it.
     Timetable,
     /// One run of post-and-rail fence.

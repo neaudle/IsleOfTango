@@ -254,7 +254,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Timetable => {}
+        Look::Rock | Look::Willow | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
         // Drawn by `runs_view.rs`, which keeps them up to date.
         Look::JobBoard | Look::Store => {}
         Look::Fence => {

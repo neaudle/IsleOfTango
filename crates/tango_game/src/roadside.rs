@@ -235,6 +235,33 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 }
             }
         }
+        Look::Shelter => {
+            // Tarred boards for the back, half-height cheeks to break the
+            // wind, two posts, and a turf roof sloping back off the front.
+            let (tar, wood) = (paint(materials, 0x4a4038, 0.95), paint(materials, 0x8a7a62, 0.9));
+            let (turf, trim) = (paint(materials, 0x6a7a42, 1.0), paint(materials, 0xeee8d5, 0.8));
+            // The ground is this far under the top of the wall.
+            let (deep, top, tall) = (1.75, h.y, 2.3);
+            let boards = 9;
+            let wide = h.x * 2.0 / boards as f32;
+            for k in 0..boards {
+                let x = -h.x + wide * (k as f32 + 0.5);
+                let proud = if k % 2 == 0 { 0.0 } else { 0.015 };
+                part(commands, meshes, root, block(wide - 0.012, h.y * 2.0, h.z * 1.4), tar.clone(), Transform::from_xyz(x, 0.0, proud));
+            }
+            for sx in [-1.0, 1.0] {
+                let x = sx * (h.x - 0.03);
+                part(commands, meshes, root, block(0.05, 1.35, 1.0), tar.clone(), Transform::from_xyz(x, top - tall + 0.6, 0.53));
+                part(commands, meshes, root, block(0.07, 0.06, 1.06), trim.clone(), Transform::from_xyz(x, top - tall + 1.3, 0.55));
+                part(commands, meshes, root, block(0.09, tall + 0.6, 0.09), wood.clone(), Transform::from_xyz(x, top - 0.5 * tall - 0.05, deep - 0.2));
+            }
+            part(commands, meshes, root, block(h.x * 2.0, 0.1, 0.09), wood.clone(), Transform::from_xyz(0.0, top + 0.2, deep - 0.2));
+            let slope = Quat::from_rotation_x(-0.13);
+            let middle = 0.5 * deep - 0.05;
+            part(commands, meshes, root, block(h.x * 2.0 + 0.4, 0.06, deep + 0.5), wood, Transform::from_xyz(0.0, top + 0.16, middle).with_rotation(slope));
+            part(commands, meshes, root, block(h.x * 2.0 + 0.34, 0.1, deep + 0.44), turf, Transform::from_xyz(0.0, top + 0.24, middle).with_rotation(slope));
+            part(commands, meshes, root, block(h.x * 2.0 + 0.42, 0.16, 0.04), trim, Transform::from_xyz(0.0, top + 0.33, middle + 0.5 * deep + 0.25).with_rotation(slope));
+        }
         Look::Bench => {
             let wood = paint(materials, 0x8a7a62, 0.9);
             let seat = h.y - 0.05;

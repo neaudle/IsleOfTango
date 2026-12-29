@@ -486,7 +486,7 @@ away. If the rover ends up on its side near somebody, they come over and set
 it back on its wheels.
 
 Most of the houses in Saltgrass and Ramsfold have somebody living in them,
-forty-seven more neighbours with crab pots, firewood, washing and fish racks
+forty-nine more neighbours with crab pots, firewood, washing and fish racks
 to see to. The boarded-up ones stay empty. Some streets keep their own company
 of an evening, and the children of the east street go about in a gang: park
 near them and all three get down in front of the lens, until it moves. They know each other. Two who pass on the road nod or stop for a
@@ -559,6 +559,17 @@ island minutes. Stay and watch the crossing, or hold TAB while parked (on the
 deck or anywhere else) and the island's time runs ten times as fast. Halla is
 the skipper and rides every crossing. The map shows the ferry's line and
 where the boat is once you have found or heard of a slip.
+
+You will have company on it. There is a shelter with a bench by each slip, and
+neighbours with a rucksack on wait there for the boat, walk on when the ramp
+is down, stand along the rail for the crossing and get off at the other side.
+People ashore wave the boat off and wave it in. Mattis goes west for the
+letters on the 08:00 and is back on the 10:00 with them; Lusa has somebody to
+measure for a jumper on the 12:00; Hedda goes over on the 16:00 for the news.
+Odde minds the west slip from the cottage across the road from Halla's. Pia
+is his: she takes the 10:00 to play with Kesi and Rafi, and he goes over on
+the 18:00 to bring her home on the last boat. Look at a shelter (I) to see who
+is waiting.
 
 Four more people live on the east island. Ramsfold, up the road from the
 landing, has a sheep pen that Sorrel keeps (she walks down to meet the
@@ -776,6 +787,14 @@ already standing in their yard (`home.chores`) and a place at the fire
 (`fire`, 0 to 6, one person to a place at a time). `tests/neighbours.rs`
 walks everybody through a day and says who gets stuck or shares a spot.
 `home.call` is a place at somebody else's step and `knot` one in a huddle.
+`slip` is a place at one of the ferry's slips.
+
+Anybody given a place on the other island goes there by the ferry
+(`people/passage.rs`); nothing else has to be said. Start that stretch of
+their day early enough to walk to the slip (a couple of hundred metres takes
+an island hour and a half) and start the next one while the boat home still
+has its ramp down. With no boat that gets them there in time to be any use
+they stay at home. `tests/passage.rs` follows them over and back.
 
 How often a person gets a turn is `people/pace.rs`: every physics step with a
 rover beside them or something in their hands, every eighth otherwise, a few
@@ -978,7 +997,7 @@ its pointer in screen heights from centre (right and down are positive,
 `glance off` releases Alt, `wipe` runs the wiper and `damping` cycles the mount setting; `pause`, `resume`, `save`. The last command saves and reloads in
 `MAILBOX/session/`, separate from your regular island.
 `look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
-`look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
+`look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|shelter|engine|hut|mast` opens the card for
 that one (the nearest of its sort); the report's `look` entry carries the card's lines.
 Use `cinema` or the `watch-now` action to enter Cinema Tango. `cinema NAME`, `cinema auklet`, `cinema flock`,
 `cinema ferry` and `cinema rover` stay with one subject, `cinema next` and `cinema prev` step a channel, `cinema auto` lets
@@ -1061,6 +1080,6 @@ open, boarded or mended, and whether the keeper is sore at the rover.
 
 Sound (no audio library is available to this build yet), talking with the islanders beyond the four signs on the screen (you can listen, not join in),
 looking back at something Cinema Tango missed (it is live only),
-a gate on the Ramsfold pen, anybody but the rover and the skipper taking
-the ferry, and houses that break (only lean-tos and sheds do, and a hole is
+a gate on the Ramsfold pen, anybody from Saltgrass taking the ferry (it is
+too far to walk to the slip), and houses that break (only lean-tos and sheds do, and a hole is
 mended with boards, never argued or paid for).

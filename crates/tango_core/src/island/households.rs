@@ -12,14 +12,16 @@
 //! Most jobs come from the house itself: [`Home::chore`] finds the washing
 //! line, woodpile or upturned boat that really stands in that yard and
 //! somewhere clear beside it to work from. The rest are places where people
-//! run into each other: the fire, a neighbour's step, the jetty.
+//! run into each other: the fire, a neighbour's step, the jetty, a slip
+//! ([`slip`]). One on the other island is reached by the ferry: start that
+//! stretch an hour or two before the boat (see `people::passage`).
 //! [`Home::hand`] is the far side of a thing somebody else is working at,
 //! and [`Home::call`] is in front of somebody's step, facing whoever is on it.
 //!
 //! Give two people the same place at the same hour and they will talk
 //! without being told to (see `people::company`).
 
-use super::{EAST_SLIP, JETTY, JOB_BOARDS, LAMP_ROOMS, build, clear_of_things, on_slip};
+use super::{at_shelter, EAST_SLIP, JETTY, JOB_BOARDS, LAMP_ROOMS, build, clear_of_things, on_slip};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Plan, Resident, Spot, heading_to};
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -209,6 +211,21 @@ fn fire(world: &World, east: bool, place: usize) -> Job {
         _ => turn(-local),
     };
     (Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }, line)
+}
+
+/// At one of the slips: 0 and 1 are two people face to face on its verge,
+/// near enough to the ramp to come over, have a word and catch the same
+/// boat back. 2 is beside the shelter, on its landward side.
+fn slip(east: bool, place: usize, line: &'static str) -> Job {
+    let (at, to) = match place {
+        0 => (on_slip(east, 15.5, 3.4), on_slip(east, 14.0, 3.4)),
+        1 => (on_slip(east, 14.0, 3.4), on_slip(east, 15.5, 3.4)),
+        _ => {
+            let inland = if east { 1.0 } else { -1.0 };
+            (at_shelter(east, Vec2::new(3.6 * inland, 1.2)), at_shelter(east, Vec2::new(0.0, 1.4)))
+        }
+    };
+    (Spot { at, face: heading_to(to - at), act: Act::Stand }, line)
 }
 
 /// In front of a settlement's job board, `side` metres along it.

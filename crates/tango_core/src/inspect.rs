@@ -158,7 +158,7 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
     )
 }
 
@@ -359,6 +359,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
         Doing::Indoors => "Indoors.".into(),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
+        Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
         Doing::At(_) if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
         Doing::At(act) => p.work_line(i, act, p.at(), under_way).map_or("Standing about.".to_string(), |l| format!("{}.", cap(l))),
@@ -915,6 +916,17 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.kind = "A board beside the slip".into();
             card.now.push(sailing(game));
             card.about.push("Leaves the west side at 06:00, 10:00, 14:00 and 18:00, and comes back two hours later each time.".into());
+        }
+        Look::Shelter => {
+            card.title = "Ferry shelter".into();
+            card.kind = "Three walls, a roof and a bench, for whoever is waiting".into();
+            let waiting: Vec<String> = (0..game.people.len()).filter(|&i| game.people[i].waiting_at(east)).map(|i| who(game, i)).collect();
+            card.now.push(sailing(game));
+            card.now.push(match waiting.len() {
+                0 => "Nobody waiting just now.".into(),
+                _ => format!("Waiting here: {}.", waiting.join(", ")),
+            });
+            card.about.push("People go over to see friends, fetch the letters and hear the news, and come home on a later boat.".into());
         }
         Look::Hut => {
             card.title = island::HUT.into();

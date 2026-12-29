@@ -130,7 +130,7 @@ pub(super) fn cool(p: &mut Resident, dt: f32) {
 
 /// Grown, on their own feet with their hands free, and on dry land.
 fn able(p: &Resident) -> bool {
-    !p.young && p.station.is_none() && p.carrying.is_none() && (p.free() || matches!(p.doing, Doing::Pause(_) | Doing::Confronting))
+    !p.young && p.station.is_none() && !p.riding() && p.carrying.is_none() && (p.free() || matches!(p.doing, Doing::Pause(_) | Doing::Confronting))
 }
 
 /// Everybody within sight of a child being knocked over minds about it.

@@ -37,8 +37,10 @@ fn news_belongs_to_who_saw_it_and_travels_by_being_told() {
     }
     assert!(saw.len() < game.people.len() / 2, "the whole island cannot have seen it");
 
+    // Who gets round to it, and when, is the luck of the afternoon: from one
+    // start or another it has been seen to take three minutes, or eight.
     let mut told = false;
-    for _ in 0..(420.0 / DT) as u32 {
+    for _ in 0..(600.0 / DT) as u32 {
         game.tick(&Controls::default(), DT);
         let now = known(&game);
         for (who, from) in &now {
@@ -51,7 +53,7 @@ fn news_belongs_to_who_saw_it_and_travels_by_being_told() {
             break;
         }
     }
-    assert!(told, "nobody passed it on in seven minutes");
+    assert!(told, "nobody passed it on in ten minutes");
 
     let mut again = Game::new(42);
     again.load(&game.save()).unwrap();

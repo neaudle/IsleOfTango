@@ -73,6 +73,24 @@ pub fn on_slip(east: bool, back: f32, side: f32) -> Vec2 {
     let south = Vec2::new(-axis.y, axis.x);
     if east { SLIP_EAST + axis * back + south * side } else { SLIP_WEST - axis * back + south * side }
 }
+/// The shelters by the slips, west and east: how far inland of the end of
+/// the slip each stands, and how far off its centreline.
+const SHELTERS: [(f32, f32); 2] = [(58.0, -8.5), (17.0, -8.5)];
+
+/// A point in the shelter's own frame at one of the slips: x along its back
+/// wall, y out through its open front. That looks across the slip and half
+/// round to the sea, so that the boat is seen coming.
+pub fn at_shelter(east: bool, p: Vec2) -> Vec2 {
+    let (back, side) = SHELTERS[east as usize];
+    let out = shelter_front(east);
+    on_slip(east, back, side) + Vec2::new(out.y, -out.x) * p.x + out * p.y
+}
+
+fn shelter_front(east: bool) -> Vec2 {
+    let (back, side) = SHELTERS[east as usize];
+    let o = on_slip(east, back, side);
+    ((on_slip(east, back, side + 1.0) - o) * 0.8 + (on_slip(east, back - 1.0, side) - o) * 0.6).normalize()
+}
 /// The job boards: at the edge of the depot yard, and across the yard from
 /// the wool shed in Ramsfold.
 pub const JOB_BOARDS: [Vec2; 2] = [Vec2::new(2605.2, 2379.4), Vec2::new(5417.4, 2413.6)];
@@ -80,6 +98,8 @@ pub const JOB_BOARDS: [Vec2; 2] = [Vec2::new(2605.2, 2379.4), Vec2::new(5417.4, 
 /// barrel the benches stand, m.
 const HEARTHS: [Vec2; 2] = [Vec2::new(2612.0, 2372.0), Vec2::new(5432.0, 2432.0)];
 const HEARTH: f32 = 1.8;
+/// The cottage across the road from the skipper's, above the west slip.
+const SLIP_HOUSE: Vec2 = Vec2::new(3537.0, 2491.5);
 pub const HUT: &str = "Halfway Hut";
 /// The two dinner tins in [`stock()`], by tag: one goes up the hill full each
 /// afternoon, the other comes down empty.
@@ -688,7 +708,19 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             let at = on_slip(east, 22.0, 4.9);
             stand(Look::Timetable, at.x, at.y, Vec3::new(0.55, 0.95, 0.05), heading_to(on_slip(east, 30.0, 0.0) - on_slip(east, 0.0, 0.0)), east as u8);
         }
+        // Somewhere to wait for it out of the wind, with a bench along the back.
+        for east in [false, true] {
+            let out = shelter_front(east);
+            let yaw = out.x.atan2(out.y);
+            let (wall, seat) = (at_shelter(east, Vec2::ZERO), at_shelter(east, Vec2::new(0.0, crate::people::BENCH_OUT)));
+            stand(Look::Shelter, wall.x, wall.y, Vec3::new(1.55, 1.15, 0.06), yaw, east as u8);
+            stand(Look::Bench, seat.x, seat.y, Vec3::new(1.15, 0.5 * crate::people::SEAT, 0.21), yaw, 1);
+        }
         stand(Look::House, 3527.3, 2511.5, Vec3::new(3.3, 1.5, 2.8), 0.35, 3);
+        // And over the road from the skipper, whoever minds the slip.
+        stand(Look::House, SLIP_HOUSE.x, SLIP_HOUSE.y, Vec3::new(3.2, 1.5, 2.7), 0.12, 4);
+        stand(Look::Woodpile, SLIP_HOUSE.x - 3.7, SLIP_HOUSE.y + 0.2, Vec3::new(0.32, 0.5, 1.2), 0.12, 90);
+        stand(Look::Barrel, SLIP_HOUSE.x + 3.75, SLIP_HOUSE.y + 1.6, Vec3::new(0.3, 0.45, 0.3), 0.12, 40);
         // Ramsfold: the wool shed with its door to the yard, the carding
         // engine by the door, a crate for the fleeces and a charging post.
         let door_wall = shed_at - FOLD_ALONG * 5.0;

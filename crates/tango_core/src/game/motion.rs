@@ -122,6 +122,9 @@ impl Game {
         for (p, on) in self.people.iter_mut().zip(people) {
             if on {
                 p.pos += by;
+                if let Some(body) = &mut p.body {
+                    body.carry(by, deck);
+                }
             }
             p.man_station(&world);
         }

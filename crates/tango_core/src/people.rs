@@ -30,10 +30,12 @@ mod way;
 mod lead;
 mod pace;
 pub mod rooms;
+mod passage;
 mod young;
 pub use company::Talk;
 pub use lead::{LOOK, Sight};
 pub use pace::Bearing;
+pub(crate) use passage::BENCH_OUT;
 pub use young::{BLOCK, lens};
 
 /// What somebody does with their hands at a place.
@@ -507,6 +509,10 @@ pub struct Resident {
     pub lines: Vec<(Vec2, &'static str)>,
     /// Places they like to walk out to, favourite first.
     pub outings: &'static [&'static str],
+    /// Their way over to the other island, or back (see `passage`).
+    trip: Option<passage::Trip>,
+    /// Who they are waving to across the water, as the boat comes or goes.
+    hail: Option<Vec3>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -665,6 +671,8 @@ impl Resident {
             room: None,
             lines: Vec::new(),
             outings: &[],
+            trip: None,
+            hail: None,
             turn: Default::default(),
         }
     }
@@ -866,8 +874,15 @@ impl Resident {
     /// theirs has them elsewhere. That keeps to their working hours and
     /// out of the rain unless it will not wait.
     fn wanted(&self, minute: f32, stage: Option<Stage>, task: Option<(Spot, bool)>) -> Target {
-        let usual = self.usual(minute, stage);
-        match task {
+        if let Some(trip) = self.trip {
+            return Target::Spot(trip.spot);
+        }
+        let usual = match self.usual(minute, stage) {
+            // Over the water, and no boat to it that is worth taking.
+            Target::Spot(s) if self.station.is_none() && passage::east(s.at) != passage::east(self.at()) => Target::Home,
+            usual => usual,
+        };
+        match task.filter(|_| !self.travelling()) {
             Some((spot, urgent)) if urgent || usual != Target::Home => Target::Spot(spot),
             _ => usual,
         }
@@ -876,7 +891,7 @@ impl Resident {
     fn usual(&self, minute: f32, stage: Option<Stage>) -> Target {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
-            _ if self.sheltering && !self.called_out => Target::Home,
+            _ if self.sheltering && !self.called_out && !self.travelling() => Target::Home,
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
@@ -949,6 +964,7 @@ impl Resident {
             at += Vec2::new(out.x, out.z);
             against = Some(Vec2::new(ob.centre.x, ob.centre.z));
         }
+        at = passage::rail(world, self.pos, at);
         self.stride += (at - self.at()).length();
         self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
         against
@@ -1045,6 +1061,7 @@ fn past_pen(from: Vec2, corners: Vec<Vec2>) -> Vec<Vec2> {
 /// Stand everybody where their day has them at this hour.
 pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock: f64) {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
+    passage::settle(people, world, minute);
     for (i, p) in people.iter_mut().enumerate() {
         let stage = errands.iter().find(|e| e.who == i && !e.find).map(|e| e.stage);
         let want = p.wanted(minute, stage, None);
@@ -1080,7 +1097,9 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
         p.cranked = s.cranked;
         p.temper = if s.temper.is_finite() { s.temper.clamp(0.0, 10.0) } else { 0.0 };
         let at = Vec2::from(s.pos);
-        if p.outdoors() && at.is_finite() && s.heading.is_finite() {
+        // Somebody left on the far side of the water is out there still.
+        let over = p.station.is_none() && (passage::east(at) != passage::east(p.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
+        if (p.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
             p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
             p.heading = s.heading;
             // Somebody with a station on the ferry is already standing at
@@ -1089,6 +1108,12 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
             if p.station.is_none() {
                 p.doing = Doing::Walking;
                 p.target = None;
+                // The timetable may have put a late passenger in a chair at home.
+                p.room = None;
+                p.seat = 0.0;
+                p.crouch = 0.0;
+                // How far along they are with a crossing is where they stand.
+                p.trip = None;
             }
         }
     }
@@ -1243,6 +1268,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     let at_home = rooms::plans(people, a.clock);
+    passage::step(people, a.world, a.clock);
     company::step(people, a.world, a.clock);
     enough::witness(people);
     let mut handled = people.iter().any(enough::roused);
@@ -1324,7 +1350,16 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             }
             continue;
         }
-        p.gaze = (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15);
+        // Shoulder to shoulder with it for a whole crossing, nobody stares at a
+        // rover all the way: a look now and then, and the rest is for the sea.
+        let looking = !p.riding() || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
+        p.gaze = (near < 12.0 && same_level && looking).then(|| a.rover.pos + Vec3::Y * 0.15);
+        if let Some(at) = p.hail.filter(|_| p.free()) {
+            p.gaze = Some(at);
+            if p.doing == Doing::At(Act::Stand) {
+                p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
+            }
+        }
         if let Some(&spill) = spills.iter().find(|s| s.distance(p.pos) < 16.0).filter(|_| p.free()) {
             p.gaze = Some(spill);
             if p.doing == Doing::At(Act::Stand) {
@@ -1473,7 +1508,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // Or, with nothing to give it, somewhere to take it.
         if let Some(sight) = a.sights.iter().find(|s| s.who == i)
             && gift.is_none() && sore.is_none() && task.is_none() && p.free() && p.job.is_none() && !coming && standing && !a.arm.busy()
-            && near < lead::ASK && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none()
+            && near < lead::ASK && same_level && !p.travelling() && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none()
         {
             p.lead = Some(*sight);
             p.doing = Doing::ToInvite;
@@ -1503,7 +1538,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 let want = p.wanted(minute, stage, task);
                 let unsure = p.target != Some(want) && planned;
                 if p.target != Some(want) && !unsure {
-                    planned = p.station.is_none();
+                    planned = p.station.is_none() && !p.riding();
                     p.target = Some(want);
                     let to = match want {
                         Target::Home => p.door,
@@ -1511,7 +1546,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     };
                     // Somebody whose place is on the ferry's deck walks straight to it:
                     // it moves under them, and there is no road to plan along out there.
-                    p.path = if p.station.is_some() { vec![to] } else { path(a.world, p.at(), to, p.radius()) };
+                    p.path = if p.station.is_some() { vec![to] } else { passage::way(p, a.world, to) };
                 }
                 if let Some(job) = in_reach(p, 14.0) {
                     p.job = Some(job);
@@ -1527,7 +1562,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     if p.stuck > 6.0 && p.station.is_none() {
                         p.stuck = 0.0;
                         let to = if let Target::Spot(s) = want { s.at } else { p.door };
-                        p.path = path(a.world, p.at(), to, p.radius());
+                        p.path = passage::way(p, a.world, to);
                     }
                 } else {
                     p.speed = 0.0;
@@ -1552,7 +1587,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         p.doing = Doing::Fetching;
                     }
                     // Still their spot, though the work there may have moved on.
-                    Target::Spot(s) if p.station.is_some() || p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at)) => {
+                    Target::Spot(s) if p.station.is_some() || p.riding() || p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at)) => {
                         p.target = Some(want);
                         p.doing = Doing::At(s.act);
                         if p.at().distance(s.at) > 0.4 && near > 1.8 {
@@ -1562,7 +1597,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         } else if s.act != Act::Sit && company::hold(p, other, dt) {
                             // Up from the work, and turned to them.
                             crouch = 0.0;
-                        } else if (coming || s.act == Act::Stand) && near < 8.0 && same_level {
+                        } else if (coming || s.act == Act::Stand) && near < 8.0 && same_level && looking {
                             // Nothing in their hands: turn and watch it go by.
                             p.turn(heading_to(to_rover), dt * 0.6);
                         } else {

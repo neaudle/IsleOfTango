@@ -112,7 +112,7 @@ fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.at_ease_indoors() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.station.is_none() && p.body.is_none() && p.cross == 0.0
+    p.at_ease_indoors() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.station.is_none() && p.body.is_none() && p.cross == 0.0 && !p.boarding()
 }
 
 /// Somewhere to be for a while, rather than on the way there.
