@@ -272,7 +272,7 @@ fn follow(
     let off = |at: &At| (corner(*at) + CHUNK * 0.5).distance(focus.0);
     patches.all.retain(|at, patch| {
         patch.age += time.delta_secs();
-        let keep = off(at) < FAR + 2.0 * CHUNK;
+        let keep = off(at) < FAR + 2.0 * CHUNK && world.0.marks.turn(at.0, at.1).is_some();
         if !keep {
             commands.entity(patch.entity).despawn();
         }
