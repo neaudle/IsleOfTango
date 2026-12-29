@@ -203,6 +203,11 @@ fn able(p: &Resident) -> bool {
     !p.young && p.station.is_none() && !p.riding() && p.carrying.is_none() && (p.free() || matches!(p.doing, Doing::Pause(_) | Doing::Confronting))
 }
 
+/// Sore enough to stand their ground when it comes at them again.
+pub(super) fn set_on_stopping(p: &Resident) -> bool {
+    p.temper >= WARY && able(p)
+}
+
 /// Everybody within sight of a child being knocked over minds about it.
 pub(super) fn witness(people: &mut [Resident]) {
     let down = |p: &&Resident| p.young && p.doing == Doing::Sprawled(0.0) && p.body.is_some_and(|b| b.floored_by_player());
@@ -218,7 +223,7 @@ pub(super) fn witness(people: &mut [Resident]) {
 /// See whether this is the moment somebody does something about it.
 /// `taken` is somebody else already seeing to the machine.
 pub(super) fn notice(p: &mut Resident, rover: &Rover, taken: bool) {
-    if p.temper < WARY || !able(p) || (rover.pos.y - p.pos.y).abs() > 2.0 {
+    if !set_on_stopping(p) || (rover.pos.y - p.pos.y).abs() > 2.0 {
         return;
     }
     // Here it comes again.

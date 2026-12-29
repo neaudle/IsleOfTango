@@ -200,14 +200,16 @@ fn line_up(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("Lined up on {}.", tango_core::tries::called(t.tag)), 1.0))
 }
 
-/// A tool: `charge NAME KMH [DEGREES]` has the rover already going that fast
-/// at somebody's shins, from that many degrees round from in front of them.
+/// A tool: `charge NAME KMH [DEGREES] [METRES]` has the rover already going
+/// that fast at somebody's shins, from that many degrees round from in front of
+/// them. Left at its 1.3 m they have no time to do anything about it.
 fn charge(play: &mut Play, cmd: &Cmd) -> Reply {
     let name = cmd.word(1).unwrap_or_default();
     let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("charge needs a resident's name, KMH and DEGREES")?;
     let pace = cmd.number(2).unwrap_or(15.0).clamp(0.0, 40.0) / 3.6;
     let round = p.heading + cmd.number(3).unwrap_or(0.0).to_radians();
-    let (at, name) = (p.at() + Vec2::new(round.sin(), -round.cos()) * 1.3, p.name);
+    let off = cmd.number(4).unwrap_or(1.3).clamp(1.0, 20.0);
+    let (at, name) = (p.at() + Vec2::new(round.sin(), -round.cos()) * off, p.name);
     play.driver = None;
     play.game.place_rover(at, round + std::f32::consts::PI);
     let rover = &mut play.game.rover;

@@ -207,8 +207,11 @@ fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     assert!(card.about.iter().any(|l| l.contains("You brought the boards")), "{card:?}");
     // A wave again, now, once he is back at his own work.
     assert!(run_until(&mut game, 120.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_none()));
-    game.place_rover(game.people[island::MARO].at() + Vec2::new(0.0, 3.0), 0.0);
     run(&mut game, IDLE, 4.5);
+    assert!(run_until(&mut game, 60.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_))));
+    // Close by him, and stopped there: walking off, he would have his back to it.
+    game.place_rover(game.people[island::MARO].at() + Vec2::new(0.0, 3.0), 0.0);
+    run(&mut game, IDLE, 0.5);
     game.face.set(Sign::Hello);
     let seen = run(&mut game, IDLE, 3.0);
     assert!(seen.contains(&Event::People(Answered(island::MARO, Answer::Wave))), "{seen:?}");

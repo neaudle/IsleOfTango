@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Finding a way on foot round whatever stands between two spots: out of a
-//! back yard past the oil tank and the washing, along a wall to a gate.
-//! Roads take care of distance; this takes care of the last few yards.
+//! Finding a way on foot: along the roads for the distance, and for the last
+//! few yards round whatever stands between two spots, out of a back yard
+//! past the oil tank and the washing, along a wall to a gate.
 
 use super::*;
 use std::cmp::Reverse;
@@ -181,4 +181,98 @@ fn taut(world: &World, corners: &[Vec2], girth: f32) -> Vec<Vec2> {
         i = good;
     }
     out
+}
+
+/// Whether the straight way there goes over the rail of a porch.
+pub(super) fn over_rail(world: &World, from: Vec2, to: Vec2) -> bool {
+    let strides = (from.distance(to) / 0.4).ceil();
+    let at = |k: f32| from.lerp(to, k / strides);
+    (0..strides as usize).any(|k| world.plots.rail_between(at(k as f32), at(k as f32 + 1.0)))
+}
+
+/// Nothing to walk into and nothing to wade through, straight across.
+/// Either end may be close in against whatever somebody is working on.
+pub(super) fn open(world: &World, from: Vec2, to: Vec2) -> bool {
+    let steps = from.distance(to).ceil() as usize;
+    !over_rail(world, from, to) && (0..=steps).all(|k| {
+        let p = from.lerp(to, k as f32 / steps.max(1) as f32);
+        let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
+        world.ground(p.x, p.y).water.is_none()
+            && !world.plots.railing(p, room)
+            && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
+                let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
+                ob.look == crate::world::Look::Fence || q.x > ob.half.x + room || q.z > ob.half.z + room
+            })
+    })
+}
+
+/// A way on foot from one spot to another: straight there if it is close,
+/// otherwise along the right-hand verge of the roads.
+pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2> {
+    let mut out: Vec<Vec2> = Vec::new();
+    let route = if from.distance(to) < 16.0 || world.roads.is_empty() { Vec::new() } else { world.route(from, to) };
+    // Nobody goes down to the road and back to cross a field.
+    let by_road: f32 = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+    let far_round = by_road > from.distance(to) * 1.2 + 5.0;
+    let across = far_round && open(world, from, to);
+    if let Some(corners) = (far_round && !across).then(|| round(world, from, to, girth)).flatten() {
+        return past_pen(from, corners);
+    }
+    if !across {
+        let n = route.len().saturating_sub(1);
+        for k in 0..n {
+            let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
+            let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
+            if out.last().is_none_or(|last| last.distance(p) > 2.5) {
+                out.push(p);
+            }
+        }
+        // No doubling back to a road when the way there is already behind us.
+        while out.len() > 1 && out[1].distance(from) < out[0].distance(out[1]) {
+            out.remove(0);
+        }
+        // Nobody wades to save a few steps: leave the road, and join it,
+        // where the ground between is dry.
+        let wet = |a: Vec2, b: Vec2| {
+            let steps = a.distance(b).ceil() as usize;
+            (1..steps).any(|k| {
+                let p = a.lerp(b, k as f32 / steps as f32);
+                world.ground(p.x, p.y).water.is_some()
+            })
+        };
+        while out.len() > 1 && wet(out[out.len() - 1], to) {
+            out.pop();
+        }
+        while out.len() > 1 && wet(from, out[0]) {
+            out.remove(0);
+        }
+    }
+    out.push(to);
+    // Off the road and through a yard, there may be things in the way.
+    let mut at = from;
+    let mut turns = Vec::new();
+    for p in out {
+        match (!clear(world, at, p, girth)).then(|| round(world, at, p, girth)).flatten() {
+            Some(corners) => turns.extend(corners),
+            None => turns.push(p),
+        }
+        at = p;
+    }
+    past_pen(from, turns)
+}
+
+/// The way people would wear between two spots that are not far apart.
+pub(crate) fn footway(world: &World, from: Vec2, to: Vec2) -> Option<Vec<Vec2>> {
+    round(world, from, to, 0.6)
+}
+
+/// The same way, but round the sheep pen and never through its rails.
+fn past_pen(from: Vec2, corners: Vec<Vec2>) -> Vec<Vec2> {
+    let mut at = from;
+    let mut clear = Vec::new();
+    for p in corners {
+        clear.extend(crate::flock::round_pen(at, p));
+        at = p;
+    }
+    clear
 }

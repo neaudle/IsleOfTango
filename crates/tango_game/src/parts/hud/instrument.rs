@@ -223,7 +223,7 @@ fn weather(ui: &mut egui::Ui, play: &Play) {
 fn push_help(game: &tango_core::game::Game) -> Option<String> {
     use tango_core::people::Doing;
     game.people.iter().find_map(|p| {
-        let way = if p.push_way < 0.0 { "reverse" } else { "throttle" };
+        let way = if p.push.way < 0.0 { "reverse" } else { "throttle" };
         match p.doing {
             Doing::ToPush => Some(format!("{} · coming to push", p.name)),
             Doing::Pushing(_) => Some(format!("{} · pushing\nKeep the {way} on", p.name)),

@@ -197,7 +197,8 @@ testing whether a player can actually reach or perform it.
   `provoke NAME` exhausts an outdoor resident's patience. The report gives
   each resident's `temper`, `grudge` and how much a sorry has already
   `excused`; `wiggle` near them afterwards should not get a wave.
-  `charge NAME KMH [DEGREES]` sets up a moving impact. Use `watch NAME`
+  `charge NAME KMH [DEGREES] [METRES]` sets up a moving impact. From 2 m or
+  more they should step out of the way. Use `watch NAME` first to see it, or
   afterwards to check recovery. Inspect speech, gestures and reactions.
 - `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
   to 22:00 (`clock 21`), with a story to the whole room every half hour or so.

@@ -83,6 +83,19 @@ pub struct Body {
     /// Seconds since they were last thrown about.
     still: f32,
     by: Culprit,
+    /// They are doing this on purpose.
+    aside: Option<Aside>,
+}
+
+/// A step to one side: the near foot out, the weight across onto it, and the
+/// other foot in after. Where the weight and the feet set out from, where
+/// the weight is going, and seconds since.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Aside {
+    from: Vec2,
+    feet: [Vec2; 2],
+    to: Vec2,
+    t: f32,
 }
 
 impl Body {
@@ -103,6 +116,11 @@ impl Body {
         self.weight += by.xz();
         if let Some((_, from, _)) = &mut self.swing {
             *from += by.xz();
+        }
+        if let Some(aside) = &mut self.aside {
+            for at in aside.feet.iter_mut().chain([&mut aside.from, &mut aside.to]) {
+                *at += by.xz();
+            }
         }
     }
     pub fn pelvis(&self) -> Vec3 {
@@ -181,6 +199,7 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
         shoved: 0.0,
         still: 0.0,
         by,
+        aside: None,
     });
     p.doing = Doing::Reeling(0.0);
     p.speed = 0.0;
@@ -191,6 +210,19 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
     p.wave = 0.0;
     p.nod = 0.0;
     p.shrug = 0.0;
+}
+
+/// Step off to one side, by as much as one stride allows, and go on with
+/// whatever they were about. Caught by something on the way, they are off
+/// balance like anybody else with a foot in the air.
+pub(super) fn sidestep(p: &mut Resident, world: &World, by: Vec2, from: Vec3) {
+    let (after, path, target) = (p.doing, std::mem::take(&mut p.path), p.target);
+    unbalance(p, world, Vec2::ZERO, Vec2::ZERO, Culprit::Thing(from));
+    (p.after, p.path, p.target) = (Some(after), path, target);
+    if let Some(b) = &mut p.body {
+        let feet = [b.at[FEET].xz(), b.at[FEET + 1].xz()];
+        b.aside = Some(Aside { from: b.weight, feet, to: b.weight + by.clamp_length_max(LUNGE * p.build.height), t: 0.0 });
+    }
 }
 
 /// The solid lumps of a rover worth falling over: the box, what stands on
@@ -392,6 +424,7 @@ fn reel(p: &Resident, b: &mut Body, world: &World, movers: &mut [&mut Rover], t:
             let slid = depth.min(closing.max(0.6) * dt + 0.25 * depth);
             b.at[i] += flat(out) * slid;
             b.shoved += slid;
+            b.aside = None;
             held |= closing > 0.2;
         }
         // Nor does it go through their legs: whatever part of them is level
@@ -412,10 +445,102 @@ fn reel(p: &Resident, b: &mut Body, world: &World, movers: &mut [&mut Rover], t:
             r.shove(Vec3::new(shin.x, r.pos.y, shin.z) - flat(out) * depth, -flat(out) * f);
             b.drift += out * f / m * dt;
             b.weight += out * depth * (6.0 * square * dt);
+            b.aside = None;
         }
     }
+    let sole = 0.055 * h;
+    let planned = b.aside.is_some();
+    let (ahead, base) = if planned { cross(p, b, world, dt) } else { catch(p, b, world, movers, t, dt) };
+
+    // Now the rest of them, hung between the feet and the weight.
+    let old = b.at;
+    let (left, other) = (b.at[FEET], b.at[FEET + 1]);
+    let mid = (left + other) * 0.5;
+    let lean = b.weight - mid.xz();
+    let spread = left.xz().distance(other.xz()) * 0.5;
+    let drop = (0.09 * h).min(0.35 * spread + 0.22 * lean.length()) + 0.02 * h;
+    let hips = Vec3::new(b.weight.x, left.y.min(other.y) + 0.5 * h - drop, b.weight.y) - flat(lean) * 0.22;
+    // The back bends against the fall, late and a bit too far.
+    let save = (ahead - base).clamp_length_max(0.35 * h);
+    let up = (Vec3::Y + flat(lean) * (0.9 / h) - flat(save) * (0.75 / h) - flat(b.drift) * 0.05).normalize_or(Vec3::Y);
+    let ease = 1.0 - (-14.0 * dt).exp();
+    b.at[PELVIS] = old[PELVIS].lerp(hips, 1.0 - (-30.0 * dt).exp());
+    let spine = (old[CHEST] - old[PELVIS]).normalize_or(Vec3::Y).lerp(up, ease).normalize_or(Vec3::Y);
+    b.at[CHEST] = b.at[PELVIS] + spine * SPINE * h;
+    b.at[HEAD] = b.at[CHEST] + (spine + Vec3::Y).normalize_or(Vec3::Y) * NECK * h;
+    // Arms go out, up and round, the wilder the nearer they are to going.
+    let wild = ((ahead - base).length() / (0.3 * h)).clamp(if held { 0.4 } else { 0.0 }, 1.0);
+    for (n, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let shoulder = b.at[CHEST] + flat(right) * side * 0.11 * h * p.build.bulk;
+        let round = t * 11.0 + 2.2 * n as f32;
+        let to = if p.carrying.is_some() {
+            b.at[CHEST] + (b.front * 0.2 + flat(right) * side * 0.07 - Vec3::Y * 0.12) * h
+        } else {
+            let easy = flat(right) * side * 0.08 - Vec3::Y * 0.3 + b.front * 0.03;
+            let thrown = flat(right) * side * (0.24 + 0.04 * round.cos()) + Vec3::Y * (0.02 + 0.17 * round.sin()) + b.front * (0.05 + 0.12 * round.cos()) - flat(save) * (0.25 / h);
+            shoulder + easy.lerp(thrown, wild) * h
+        };
+        b.at[HANDS + n] = old[HANDS + n].lerp(to, ease);
+    }
+    for (vel, (now, was)) in b.vel.iter_mut().zip(b.at.iter().zip(&old)) {
+        *vel = vel.lerp((*now - *was) / dt, 0.25).clamp_length_max(8.0);
+    }
+    let settled = !planned && b.swing.is_none() && b.drift.length() < 0.16 && (ahead - base).length() < sole && !held;
+    b.still = if settled { b.still + dt } else { 0.0 };
+    if planned {
+        return false;
+    }
+
+    // Tipped out over the lid of it, there is nowhere left to put a foot.
+    let scooped = movers.iter().any(|r| underfoot(r, Vec3::new(b.weight.x, left.y, b.weight.y), -0.11).is_some());
+    let (left, other) = (left.xz(), other.xz());
+    let under = left.distance(b.weight).min(other.distance(b.weight));
+    // Nothing under them, or nine steps on and still going.
+    scooped || under > GONE * h || (b.steps > 9 && b.drift.length() > 0.5) || b.steps > 16 || left.distance(other) > 0.75 * h
+}
+
+/// On purpose: one foot, the weight, and then the other. Where their weight
+/// is taking them and what is under it, as for `catch`.
+fn cross(p: &Resident, b: &mut Body, world: &World, dt: f32) -> (Vec2, Vec2) {
+    let Some(mut a) = b.aside else { return (b.weight, b.weight) };
+    let h = p.build.height;
+    let right = b.front.xz().perp().normalize_or(Vec2::X);
+    let way = a.to - a.from;
+    let lasts = 0.34 + 0.34 * way.length();
+    a.t += dt;
+    let k = (a.t / lasts).min(1.0);
+    let ease = |k: f32| k * k * (3.0 - 2.0 * k);
+    let was = b.weight;
+    b.weight = a.from + way * ease(k);
+    b.drift = (b.weight - was) / dt;
+    let lead = (way.dot(right) > 0.0) as usize;
+    b.steps = 1 + (k > 0.5) as u32;
+    for n in 0..2 {
+        let side = if n == 0 { -1.0 } else { 1.0 };
+        let to = a.to + right * side * 0.085 * h * p.build.bulk;
+        // Up off the ground before the weight has gone far, and the other
+        // only once this one is down.
+        let (off, down) = if n == lead { (0.0, 0.5) } else { (0.5, 1.0) };
+        let k = ((k - off) / (down - off)).clamp(0.0, 1.0);
+        let at = a.feet[n].lerp(to, ease(k));
+        b.at[FEET + n] = Vec3::new(at.x, world.height(at.x, at.y) + (k * std::f32::consts::PI).sin().max(0.0) * 0.06 * h, at.y);
+    }
+    b.aside = (k < 1.0).then_some(a);
+    if b.aside.is_none() {
+        b.drift = Vec2::ZERO;
+    }
+    // Arms a little way out for it.
+    (b.weight + b.drift * 0.09, b.weight)
+}
+
+/// Save it, if it can be saved: throw a foot out to where the weight is
+/// going. Where that is, and what is under them.
+fn catch(p: &Resident, b: &mut Body, world: &World, movers: &[&mut Rover], t: f32, dt: f32) -> (Vec2, Vec2) {
+    let h = p.build.height;
+    let right = b.front.xz().perp().normalize_or(Vec2::X);
+    let room = 0.05 * h;
     // The weight tips away from whatever is holding it up.
-    let w = (GRAVITY / (MIDDLE * h)).sqrt();
+    let w =(GRAVITY / (MIDDLE * h)).sqrt();
     let ahead = b.weight + b.drift / w;
     let (left, other) = (b.at[FEET].xz(), b.at[FEET + 1].xz());
     let base = match b.swing {
@@ -505,49 +630,7 @@ fn reel(p: &Resident, b: &mut Body, world: &World, movers: &mut [&mut Rover], t:
             }
         }
     }
-
-    // Now the rest of them, hung between the feet and the weight.
-    let old = b.at;
-    let (left, other) = (b.at[FEET], b.at[FEET + 1]);
-    let mid = (left + other) * 0.5;
-    let lean = b.weight - mid.xz();
-    let spread = left.xz().distance(other.xz()) * 0.5;
-    let drop = (0.09 * h).min(0.35 * spread + 0.22 * lean.length()) + 0.02 * h;
-    let hips = Vec3::new(b.weight.x, left.y.min(other.y) + 0.5 * h - drop, b.weight.y) - flat(lean) * 0.22;
-    // The back bends against the fall, late and a bit too far.
-    let save = (ahead - base).clamp_length_max(0.35 * h);
-    let up = (Vec3::Y + flat(lean) * (0.9 / h) - flat(save) * (0.75 / h) - flat(b.drift) * 0.05).normalize_or(Vec3::Y);
-    let ease = 1.0 - (-14.0 * dt).exp();
-    b.at[PELVIS] = old[PELVIS].lerp(hips, 1.0 - (-30.0 * dt).exp());
-    let spine = (old[CHEST] - old[PELVIS]).normalize_or(Vec3::Y).lerp(up, ease).normalize_or(Vec3::Y);
-    b.at[CHEST] = b.at[PELVIS] + spine * SPINE * h;
-    b.at[HEAD] = b.at[CHEST] + (spine + Vec3::Y).normalize_or(Vec3::Y) * NECK * h;
-    // Arms go out, up and round, the wilder the nearer they are to going.
-    let wild = ((ahead - base).length() / (0.3 * h)).clamp(if held { 0.4 } else { 0.0 }, 1.0);
-    for (n, side) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let shoulder = b.at[CHEST] + flat(right) * side * 0.11 * h * p.build.bulk;
-        let round = t * 11.0 + 2.2 * n as f32;
-        let to = if p.carrying.is_some() {
-            b.at[CHEST] + (b.front * 0.2 + flat(right) * side * 0.07 - Vec3::Y * 0.12) * h
-        } else {
-            let easy = flat(right) * side * 0.08 - Vec3::Y * 0.3 + b.front * 0.03;
-            let thrown = flat(right) * side * (0.24 + 0.04 * round.cos()) + Vec3::Y * (0.02 + 0.17 * round.sin()) + b.front * (0.05 + 0.12 * round.cos()) - flat(save) * (0.25 / h);
-            shoulder + easy.lerp(thrown, wild) * h
-        };
-        b.at[HANDS + n] = old[HANDS + n].lerp(to, ease);
-    }
-    for (vel, (now, was)) in b.vel.iter_mut().zip(b.at.iter().zip(&old)) {
-        *vel = vel.lerp((*now - *was) / dt, 0.25).clamp_length_max(8.0);
-    }
-    let settled = b.swing.is_none() && b.drift.length() < 0.16 && (ahead - base).length() < sole && !held;
-    b.still = if settled { b.still + dt } else { 0.0 };
-
-    // Tipped out over the lid of it, there is nowhere left to put a foot.
-    let scooped = movers.iter().any(|r| underfoot(r, Vec3::new(b.weight.x, left.y, b.weight.y), -0.11).is_some());
-    let (left, other) = (left.xz(), other.xz());
-    let under = left.distance(b.weight).min(other.distance(b.weight));
-    // Nothing under them, or nine steps on and still going.
-    scooped || under > GONE * h || (b.steps > 9 && b.drift.length() > 0.5) || b.steps > 16 || left.distance(other) > 0.75 * h
+    (ahead, base)
 }
 
 /// Off their feet: seven weights on strings, some of which are trying.
