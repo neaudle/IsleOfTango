@@ -24,7 +24,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     } else if rover.flooded && rover.draining {
         Some("DRIVE DRAINING")
     } else if rover.flooded {
-        Some(if game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() {
+        Some(if game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()) {
             "DRIVE DROWNED  hold <BACKSPACE> for a tow"
         } else {
             "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
@@ -66,7 +66,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD, WAIT to pass the time"), DIM));
     }
     // The shoulders belong to the arm even if cruise is already engaged.
-    let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some());
+    let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() || (play.chomping() && game.arm.held.is_some()));
     let device = usize::from(pad.active);
     // On a controller the gear lever has the shoulders, or the player has put
     // something else there, and the menu has the speed.
@@ -78,12 +78,24 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     if play.shifts() && !(taken && pad.active) && !game.hints.shifted[device] {
         lines.push((pad.say("<Z>/<X> gear down / up", "{LB}/{RB} gear down / up"), GLOW));
     }
-    if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
-        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", if lever { "D-PAD, HOLD SPEED   {LT} off" } else { "{LB}/{RB} speed   {LT} off" }), GLOW));
+    if !busy && play.cruise.as_ref().is_some_and(|c| c.kmh().is_none()) {
+        let resume = play.last_speed.filter(|&speed| speed > rover.speed());
+        let hint = if pad.active && lever {
+            pad.say("", "D-PAD, CRUISE   {LT} off")
+        } else if let Some(speed) = resume {
+            let action = pad.say("<S> set speed   <W> resume", "{LB} set speed   {RB} resume");
+            let digits = usize::from(rover.drive.mode == tango_core::rover::DriveMode::Crawl);
+            format!("{action} {:.digits$} km/h", speed * 3.6)
+        } else {
+            pad.say("<S>/<W> set speed   SHIFT off", "{LB}/{RB} set speed   {LT} off")
+        };
+        lines.push((hint, GLOW));
+    } else if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
+        lines.push((pad.say("<W>/<S> speed   SHIFT off   <SPACE> brake", if lever { "D-PAD, CRUISE   {LT} off" } else { "{LB}/{RB} speed   {LT} off" }), GLOW));
     } else if !busy && play.cruise.is_none() && !game.hints.held_speed[device] && crate::input::Cruise::available(rover)
         && play.held.throttle >= 0.0 && !play.held.handbrake
     {
-        lines.push((pad.say("[SHIFT] hold speed", &Tool::Speed.cap(play).map_or_else(|| on(Tool::Speed), |cap| format!("[{cap}] hold speed"))), DIM));
+        lines.push((pad.say("[SHIFT] hold throttle", &Tool::Speed.cap(play).map_or_else(|| on(Tool::Speed), |cap| format!("[{cap}] hold throttle"))), DIM));
     }
 
     // Stacked up from the readings, with the way to the pin nearest them.

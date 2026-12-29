@@ -268,8 +268,9 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     // Shift+M and typing a shifted plus must never toggle cruise.
     let shift = desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight);
     let tap = working && !desk.tapped(KeyCode::KeyM) && !keys.pressed(KeyCode::Equal) && !desk.tapped(KeyCode::Equal)
-        && (desk.shift || desk.tapped(KeyCode::ShiftLeft) || desk.tapped(KeyCode::ShiftRight));
-    habit.shift = tap && shift;
+        && (desk.shift.is_some() || desk.tapped(KeyCode::ShiftLeft) || desk.tapped(KeyCode::ShiftRight));
+    let pedal = desk.shift.unwrap_or(play.held.throttle);
+    habit.shift = (tap && shift).then_some(pedal);
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
     // A paused menu, or the map over the road, freezes the regulator too, including its trim for the
@@ -286,7 +287,7 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
     if braking || desk.tapped(KeyCode::F9) || rover.tipped() || rover.flooded {
         play.cruise = None;
     } else if toggle {
-        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_speed(rover.speed()));
+        play.cruise = (play.cruise.is_none() && Cruise::available(rover)).then(|| Cruise::at_throttle(pedal));
         if play.cruise.is_some() {
             play.game.hints.held_speed[usize::from(!desk.toggled)] = true;
         }
@@ -303,14 +304,30 @@ fn hold_speed(play: &mut Play, desk: &Desk, working: bool, habit: &mut Habit) {
             keys.any_pressed(FASTER) || desk.mouse.pressed(MouseButton::Forward),
             keys.any_pressed(SLOWER) || desk.mouse.pressed(MouseButton::Back),
         );
-        cruise.adjust(pressed, held, desk.dt);
+        if cruise.target.is_some() {
+            cruise.adjust(pressed, held, desk.dt);
+        } else if pressed != 0.0 && Cruise::available(rover) {
+            // The first click selects a speed. Require a fresh press to trim it.
+            cruise.capture(rover.speed(), if pressed > 0.0 { play.last_speed } else { None });
+        }
     } else {
         cruise.stop_repeating();
     }
-    if cruise.target != previous {
+    play.last_speed = cruise.target.or(play.last_speed);
+    if previous.is_some() && cruise.target != previous {
         play.game.hints.adjusted_speed[usize::from(!desk.adjusted)] = true;
     }
-    play.held.throttle = cruise.step(play.game.rover.speed(), desk.dt);
+    apply_cruise(play, desk.dt);
+}
+
+// Automatic pedal control continues even when the window loses focus.
+pub(super) fn apply_cruise(play: &mut Play, dt: f32) {
+    let rover = &play.game.rover;
+    if rover.tipped() || rover.flooded {
+        play.cruise = None;
+    } else if let Some(cruise) = &mut play.cruise {
+        play.held.throttle = cruise.step(rover.speed(), dt);
+    }
 }
 
 /// Recovery is a deliberate, held request.

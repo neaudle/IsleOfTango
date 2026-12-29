@@ -73,7 +73,8 @@ fn pad(play: &Play) -> Value {
         "chart": play.pad.chart.map(|p| p.to_array()),
         "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,
-        "holding_kmh": play.cruise.as_ref().map(|c| c.display()),
+        "holding_kmh": play.cruise.as_ref().filter(|c| c.kmh().is_some()).map(|c| c.display()),
+        "holding_throttle": play.cruise.as_ref().filter(|c| c.kmh().is_none()).map(|c| c.display()),
     })
 }
 

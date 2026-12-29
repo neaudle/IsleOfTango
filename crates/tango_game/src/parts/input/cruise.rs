@@ -7,7 +7,8 @@
 /// A forward speed governor. Only moves the pedal, leaving traction,
 /// motor limits and the actual braking effort to the wheels.
 pub struct Cruise {
-    pub(super) target: f32,
+    /// None holds the forward pedal at its original position.
+    pub(super) target: Option<f32>,
     pedal: f32,
     pub(super) crawl: bool,
     repeat: f32,
@@ -20,17 +21,27 @@ impl Cruise {
         rover.speed() >= threshold && !rover.tipped() && !rover.flooded
     }
 
-    pub(super) fn at_speed(target: f32) -> Self {
-        Self { target, pedal: 0.0, crawl: false, repeat: 0.0, direction: 0.0 }
+    pub(super) fn at_throttle(pedal: f32) -> Self {
+        Self { target: None, pedal: pedal.clamp(0.0, 1.0), crawl: false, repeat: 0.0, direction: 0.0 }
     }
 
-    pub fn kmh(&self) -> f32 {
-        self.target * 3.6
+    pub fn kmh(&self) -> Option<f32> {
+        self.target.map(|speed| speed * 3.6)
     }
 
     pub fn display(&self) -> String {
         let digits = usize::from(self.crawl);
-        format!("{:.*}", digits, self.target * 3.6)
+        match self.kmh() {
+            Some(speed) => format!("{speed:.digits$}"),
+            None => format!("{:.0}%", self.pedal * 100.0),
+        }
+    }
+
+    // Start with neutral trim. The pedal the driver held to accelerate
+    // can be far more than it takes to maintain this speed.
+    pub(super) fn capture(&mut self, speed: f32, resume: Option<f32>) {
+        self.target = Some(resume.unwrap_or(speed).max(speed));
+        self.pedal = 0.0;
     }
 
     // Only repeat a deliberate adjustment. The accelerator may still
@@ -59,17 +70,19 @@ impl Cruise {
         if clicks == 0.0 { return; }
         // Count clicks from the indicated speed, with finer control in low gear.
         let unit = if self.crawl { 0.1 } else { 1.0 };
-        let current = self.target * 3.6 / unit;
+        let Some(speed) = self.kmh() else { return };
+        let current = speed / unit;
         let minimum = (if self.crawl { 1.2 } else { 2.0 }) / unit;
         let next = (current.round() + clicks).max(minimum.min(current));
-        self.target = next * unit / 3.6;
+        self.target = Some(next * unit / 3.6);
     }
 
     pub(super) fn step(&mut self, speed: f32, dt: f32) -> f32 {
         // Negative pedal brakes a moving rover. Ease it out at low
         // speed so the governor can't command a powered reverse.
         let brake = ((speed - 0.2) / 0.35).clamp(0.0, 1.0);
-        let error = self.target - speed;
+        let Some(target) = self.target else { return self.pedal };
+        let error = target - speed;
         let demand = self.pedal + 1.65 * error;
         // Stop accumulating trim against either limit. On a slippery
         // descent we want to ease off as soon as the tyres bite again.

@@ -60,7 +60,7 @@ pub struct Habit {
     /// Seconds a glance aside has left before the view follows the road again.
     glance: f32,
     /// Shift has gone down on its own, and may yet turn out to be a tap.
-    shift: bool,
+    shift: Option<f32>,
 }
 
 /// One frame of the keyboard, the mouse and the controller together.
@@ -73,8 +73,8 @@ struct Desk {
     /// The picture in pixels.
     size: Vec2,
     dt: f32,
-    /// Shift went down on its own last frame.
-    shift: bool,
+    /// Pedal position when Shift went down, before the driver lifted off.
+    shift: Option<f32>,
     /// The keyboard or mouse, not the controller, worked the held speed.
     toggled: bool,
     adjusted: bool,
@@ -160,7 +160,7 @@ pub fn hands(
     }
     if !focused {
         habit.glance = 0.0;
-        return let_go(play);
+        return let_go(play, dt);
     }
     if name_a_key(play, &keys) {
         return;
@@ -253,7 +253,7 @@ pub fn hands(
 /// The window is behind another one: everything is let go. Releases are
 /// drained without turning a lost key-up into a tap, or letting desktop
 /// mouse motion steer the camera or crane.
-fn let_go(play: &mut Play) {
+fn let_go(play: &mut Play, dt: f32) {
     play.chase.held = false;
     play.aim = None;
     play.preview = None;
@@ -265,6 +265,9 @@ fn let_go(play: &mut Play) {
     crate::chomp::let_go(play);
     if let Some(cruise) = &mut play.cruise {
         cruise.stop_repeating();
+    }
+    if !play.paused && play.panel != Panel::Map {
+        driving::apply_cruise(play, dt);
     }
     play.recover_hold = 0.0;
     play.rate = 1;

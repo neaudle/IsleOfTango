@@ -236,7 +236,7 @@ impl Tool {
     fn name(self) -> &'static str {
         match self {
             Tool::Drive => "DRIVE",
-            Tool::Speed => "HOLD SPEED",
+            Tool::Speed => "CRUISE",
             Tool::Gears => "GEARS",
             Tool::Lamps => "LAMPS",
             Tool::Crane => "CRANE",
@@ -268,7 +268,7 @@ impl Tool {
     pub fn does(self) -> &'static str {
         match self {
             Tool::Drive => "Crawl is slow and steady. Boost pulls harder, and heats the drive and empties the battery for it.",
-            Tool::Speed => "Keeps the speed you are doing. Braking lets go of it.",
+            Tool::Speed => "Holds throttle. Minus sets speed, plus resumes a higher setting. Then adjust speed. Brake to cancel.",
             Tool::Gears => "Low pulls, high runs. It minds itself while the crane is in hand.",
             Tool::Lamps => "Lights the road ahead.",
             Tool::Crane => "Chompy fetches what you look at. Or point the claw, or swing it by hand.",
@@ -362,7 +362,10 @@ impl Tool {
                 DriveMode::Normal => "DRIVE",
                 DriveMode::Boost => "BOOST",
             }.into(),
-            Tool::Speed => play.cruise.as_ref().map_or("OFF".into(), |c| format!("{} km/h", c.display())),
+            Tool::Speed => play.cruise.as_ref().map_or("OFF".into(), |c| match c.kmh() {
+                Some(_) => format!("{} km/h", c.display()),
+                None => format!("THR {}", c.display()),
+            }),
             Tool::Gears => format!("{}", rover.gears.gear + 1),
             Tool::Lamps if dead && game.lights_asked() => return ("NO POWER".into(), true),
             Tool::Lamps => on(game.lights_asked()),
@@ -659,7 +662,7 @@ pub fn usual(play: &Play, b: Btn) -> (Option<Tool>, &'static str) {
         Btn::Lb if play.cruise.is_none() && Tool::Drone.fitted(play) => (Some(Tool::Drone), "HELPER DRONE"),
         Btn::Lb => (None, "SLOWER"),
         Btn::Rb if gears => (Some(Tool::Gears), "GEAR UP"),
-        Btn::Rb => (Some(Tool::Speed), "HOLD SPEED"),
+        Btn::Rb => (Some(Tool::Speed), "CRUISE"),
         Btn::View => (Some(Tool::Map), "MAP"),
         Btn::L3 => (Some(Tool::View), "CAMERA"),
         _ => (Some(Tool::ClawView), "CLAW VIEW"),

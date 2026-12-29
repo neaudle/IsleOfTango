@@ -191,11 +191,54 @@ fn chompy_loads_unloads_misses_and_throws_on_one_button() {
 }
 
 #[test]
+fn cruise_downhill_switches_from_acceleration_to_braking() {
+    use tango_core::{game::Game, world::{Surface, World}};
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().game = Game::in_world(
+        std::sync::Arc::new(World::bench(Surface::Asphalt, 0.0, 0.36)),
+        Vec2::splat(1000.0), 0.0,
+    );
+    with(&mut app, 35, |raw| raw.rt = 0.5);
+    press(&mut app, Btn::Rb);
+    let before = play(&app).game.rover.speed();
+    with(&mut app, 15, |raw| raw.rt = 0.0);
+    assert!(play(&app).game.rover.speed() > before);
+    press(&mut app, Btn::Lb);
+    let target = play(&app).last_speed.unwrap();
+    with(&mut app, 150, |_| {});
+    let rover = &play(&app).game.rover;
+    assert!((rover.speed() - target).abs() < 0.06 && rover.brake_lights());
+}
+
+#[test]
+fn partial_trigger_cruise_remembers_speed_after_braking() {
+    let mut app = driving_desk();
+    with(&mut app, 70, |raw| raw.rt = 0.6);
+    let pedal = play(&app).held.throttle;
+    press(&mut app, Btn::Rb);
+    with(&mut app, 15, |raw| raw.rt = 0.0);
+    assert_eq!(play(&app).held.throttle, pedal);
+    press(&mut app, Btn::Lb);
+    press(&mut app, Btn::Rb);
+    let target = play(&app).last_speed.unwrap();
+    with(&mut app, 6, |raw| raw.lt = 0.5);
+    assert!(play(&app).cruise.is_none());
+    with(&mut app, 1, |raw| raw.lt = 0.0);
+    press(&mut app, Btn::Rb);
+    assert_eq!(play(&app).held.throttle, 0.0);
+    press(&mut app, Btn::Rb);
+    assert_eq!(play(&app).cruise.as_ref().unwrap().kmh(), Some(target * 3.6));
+}
+
+#[test]
 fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     let mut app = driving_desk();
     with(&mut app, 90, |raw| raw.rt = 1.0);
     press(&mut app, Btn::Rb);
     with(&mut app, 30, |raw| raw.rt = 0.0);
+    assert_eq!(play(&app).held.throttle, 1.0);
+    assert_eq!(play(&app).cruise.as_ref().unwrap().display(), "100%");
+    press(&mut app, Btn::Lb);
     let target = |app: &App| play(app).cruise.as_ref().unwrap().display().parse::<i32>().unwrap();
     let set = target(&app);
     press(&mut app, Btn::Menu);

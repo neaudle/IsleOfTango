@@ -369,9 +369,10 @@ fn hold_speed_from_the_dash_then_steer_and_brake() {
         hold(&mut app, &[KeyW]);
         if play(&app).game.rover.speed() > 2.5 { break; }
     }
-    assert!(frame(&app).iter().any(|(s, ..)| s == "[SHIFT] hold speed"));
-    let target = play(&app).game.rover.speed();
+    assert!(frame(&app).iter().any(|(s, ..)| s == "[SHIFT] hold throttle"));
     tap(&mut app, &[ShiftLeft]);
+    let target = play(&app).game.rover.speed();
+    tap(&mut app, &[Minus]);
     for i in 0..240 {
         tap(&mut app, if i < 12 { &[KeyA] } else { &[] });
         let rover = &play(&app).game.rover;
@@ -383,6 +384,60 @@ fn hold_speed_from_the_dash_then_steer_and_brake() {
     tap(&mut app, &[Space]);
     assert!(play(&app).cruise.is_none());
     assert!(play(&app).held.handbrake);
+}
+
+#[test]
+fn throttle_hold_keeps_driving_until_a_deliberate_speed_capture_or_resume() {
+    use KeyCode::*;
+    let mut app = driving_desk();
+    let frame = readouts();
+    frame(&app);
+    for _ in 0..42 { hold(&mut app, &[KeyW]); }
+    tap(&mut app, &[ShiftLeft]);
+    let speed = |app: &App| play(app).game.rover.speed();
+    let start = speed(&app);
+    let clock = play(&app).game.clock;
+    let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
+    hold(&mut app, &[KeyA]);
+    app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+    for _ in 0..30 { tap(&mut app, &[]); }
+    assert_eq!(play(&app).held.steer, 0.0);
+    assert_eq!(play(&app).held.throttle, 1.0);
+    assert!(play(&app).game.clock > clock && speed(&app) > start);
+    app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+    assert!(frame(&app).iter().any(|(s, ..)| s == "100%"));
+    tap(&mut app, &[KeyP]);
+    let paused = play(&app).game.clock;
+    for _ in 0..10 { tap(&mut app, &[]); }
+    assert_eq!(play(&app).game.clock, paused);
+    tap(&mut app, &[KeyP]);
+    let captured = speed(&app);
+    for _ in 0..40 { hold(&mut app, &[KeyS]); }
+    assert_eq!(play(&app).last_speed, Some(captured));
+    assert!(frame(&app).iter().any(|(s, ..)| s == "SET"));
+    tap(&mut app, &[]);
+    for _ in 0..4 { tap(&mut app, &[Equal]); }
+    let high = play(&app).last_speed.unwrap();
+    tap(&mut app, &[ShiftLeft]);
+    assert!(play(&app).cruise.is_none());
+    tap(&mut app, &[ShiftLeft]);
+    assert_eq!(play(&app).held.throttle, 0.0);
+    assert!(frame(&app).iter().any(|(s, ..)| s.contains("resume") && s.contains("km/h")));
+    tap(&mut app, &[KeyW]);
+    assert_eq!(play(&app).cruise.as_ref().unwrap().target, Some(high));
+    tap(&mut app, &[Space]);
+    tap(&mut app, &[ShiftLeft]);
+    let lower = speed(&app);
+    assert!(lower < high);
+    tap(&mut app, &[Minus]);
+    assert_eq!(play(&app).last_speed, Some(lower));
+    tap(&mut app, &[ShiftLeft]);
+    for _ in 0..20 { hold(&mut app, &[KeyW]); }
+    tap(&mut app, &[ShiftLeft]);
+    let faster = speed(&app);
+    assert!(faster > lower);
+    tap(&mut app, &[Equal]);
+    assert_eq!(play(&app).last_speed, Some(faster));
 }
 
 #[test]
@@ -400,7 +455,8 @@ fn hold_then_reduce_speed_on_a_descent_too_steep_to_coast() {
         if play(&app).game.rover.speed() > 1.4 { break; }
     }
     tap(&mut app, &[ShiftLeft]);
-    let initial = play(&app).cruise.as_ref().unwrap().kmh();
+    tap(&mut app, &[Minus]);
+    let initial = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
     for target in [initial, initial.round() - 1.0] {
         if target < initial { tap(&mut app, &[KeyS]); }
         for _ in 0..150 { tap(&mut app, &[]); }
@@ -425,22 +481,23 @@ fn hold_speed_setting_through_a_climb_in_crawl() {
         if play(&app).game.rover.speed() > 2.5 { break; }
     }
     tap(&mut app, &[ShiftLeft]);
-    let road = play(&app).cruise.as_ref().unwrap().kmh();
+    tap(&mut app, &[Minus]);
+    let road = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
     assert!(road > 7.0);
     // One up from the road gear is Boost.
     tap(&mut app, &[KeyY]);
-    let boost = play(&app).cruise.as_ref().unwrap().kmh();
+    let boost = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
     assert_eq!(boost, road);
     for _ in 0..150 { tap(&mut app, &[]); }
     let speed = |app: &App| play(app).game.rover.speed() * 3.6;
     assert!((speed(&app) - boost).abs() < 0.25, "{} from {boost}", speed(&app));
     // And round to the bottom.
     tap(&mut app, &[KeyY, Minus]);
-    let setting = play(&app).cruise.as_ref().unwrap().kmh();
+    let setting = play(&app).cruise.as_ref().unwrap().kmh().unwrap();
     assert!((boost - setting - 0.1).abs() < 0.051);
     for _ in 0..150 { tap(&mut app, &[]); }
     assert!((1.2..2.2).contains(&speed(&app)), "{}", speed(&app));
-    assert_eq!(play(&app).cruise.as_ref().unwrap().kmh(), setting);
+    assert_eq!(play(&app).cruise.as_ref().unwrap().kmh().unwrap(), setting);
     tap(&mut app, &[Equal]);
     tap(&mut app, &[KeyY]);
     for _ in 0..150 { tap(&mut app, &[]); }
@@ -457,7 +514,8 @@ fn adjust_speed_by_mouse_in_crawl() {
     tap(&mut app, &[KeyY]);
     for _ in 0..90 { hold(&mut app, &[KeyW]); }
     tap(&mut app, &[ShiftLeft]);
-    let target = |app: &App| play(app).cruise.as_ref().unwrap().target * 3.6;
+    tap(&mut app, &[Minus]);
+    let target = |app: &App| play(app).cruise.as_ref().unwrap().kmh().unwrap();
     let initial = target(&app);
     let frame = readouts();
     frame(&app);
@@ -483,7 +541,8 @@ fn adjust_speed_while_steering() {
         if play(&app).game.rover.speed() > 2.5 { break; }
     }
     tap(&mut app, &[ShiftLeft]);
-    let initial = (play(&app).cruise.as_ref().unwrap().target * 3.6).round() as i32;
+    tap(&mut app, &[Minus]);
+    let initial = (play(&app).cruise.as_ref().unwrap().kmh().unwrap()).round() as i32;
     tap(&mut app, &[Minus, KeyA]);
     assert!(frame(&app).iter().any(|(s, ..)| s == &(initial - 1).to_string()));
     assert_eq!(play(&app).game.hints.adjusted_speed, [true, false]);
@@ -499,7 +558,7 @@ fn adjust_speed_while_steering() {
     assert!((play(&app).game.rover.speed() * 3.6 - (low + 2) as f32).abs() < 0.5);
     tap(&mut app, &[ShiftLeft]);
     assert!(play(&app).cruise.is_none());
-    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("hold speed")));
+    assert!(!frame(&app).iter().any(|(s, ..)| s.contains("hold throttle")));
     tap(&mut app, &[ShiftLeft]);
     assert!(play(&app).cruise.is_some());
     assert!(!frame(&app).iter().any(|(s, ..)| s.contains("W/S")));
@@ -513,7 +572,8 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
     hold(&mut app, &[ShiftLeft]);
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ShiftLeft);
     app.update();
-    let setting = |app: &App| play(app).cruise.as_ref().unwrap().kmh();
+    hold(&mut app, &[Minus]);
+    let setting = |app: &App| play(app).cruise.as_ref().unwrap().kmh().unwrap();
     let start = setting(&app);
     for _ in 0..45 { hold(&mut app, &[KeyW]); }
     assert_eq!(setting(&app), start);
@@ -529,9 +589,13 @@ fn hold_speed_through_a_map_check_and_pause_then_trim_with_drive_keys() {
     }
     let window = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
     app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
-    for _ in 0..600 { tap(&mut app, &[]); }
-    assert_eq!(play(&app).held.throttle, 0.0);
-    assert!(play(&app).game.rover.speed().abs() < 0.2);
+    let before = play(&app).game.rover.pos;
+    let clock = play(&app).game.clock;
+    for _ in 0..60 { tap(&mut app, &[]); }
+    assert!(play(&app).game.clock > clock);
+    assert!(play(&app).game.rover.pos.distance(before) > 1.0);
+    assert_eq!(setting(&app), start);
+    assert!((play(&app).game.rover.speed() * 3.6 - start).abs() < 0.6);
     app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
     for _ in 0..120 { tap(&mut app, &[]); }
     assert_eq!(setting(&app), start);
@@ -582,6 +646,7 @@ fn glance_aside_with_speed_held_and_hands_off_the_pedal() {
     let target = play(&app).game.rover.speed();
     let arm = play(&app).game.arm.want_swing;
     tap(&mut app, &[ShiftLeft]);
+    tap(&mut app, &[Minus]);
     app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * 200.0;
     tap(&mut app, &[]);
     app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;

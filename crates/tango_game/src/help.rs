@@ -11,8 +11,8 @@ usage: tango_game [SEED] [FLAGS...]
 Keys are given as they are to begin with. Controls, in the menu, moves them.
 
 Driving:
-  Tap Shift              hold forward speed / release, braking cancels
-  - / + or mouse sides   adjust held speed, hold to repeat
+  Tap Shift              hold throttle / release, braking cancels
+  - / + or mouse sides   down sets speed, up resumes if faster, then adjust (also S/W)
   W / S                  throttle forward / brake and reverse
   A / D                  steer
   Space                  handbrake
@@ -102,7 +102,7 @@ Looking:
 Controller (alone, or along with the keys and mouse):
   RT / LT, left stick    go / brake and reverse, steer
   Right stick            look, or aim the arm; click it for the claw view
-  RB                     hold speed, then LB slower / RB faster
+  RB                     hold throttle, LB set speed / RB resume, then LB slower / RB faster
                          With a manual gearbox: LB gear down, RB gear up, and the speed
                          is held from the rover's menu
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode

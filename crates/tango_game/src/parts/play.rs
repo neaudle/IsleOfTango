@@ -93,6 +93,7 @@ pub struct Play {
     /// What the player's hands (or a harness) are holding.
     pub held: Controls,
     pub cruise: Option<crate::input::Cruise>,
+    pub last_speed: Option<f32>,
     /// A stand-in driver working the controls, for playtests.
     pub driver: Option<Driver>,
     /// A playtest's hands part-way through a gesture, and how many seconds in.
@@ -179,6 +180,7 @@ impl Play {
             osd: Default::default(),
             held: Controls::default(),
             cruise: None,
+            last_speed: None,
             driver: None,
             acting: None,
             rate: 1,
@@ -555,6 +557,8 @@ impl Play {
             Ok(true) => {
                 self.saved = Some(self.game.clock);
                 self.storage_error = None;
+                self.cruise = None;
+                self.last_speed = None;
                 self.say("LOADED");
             }
             Ok(false) => self.say("NO SAVE YET"),

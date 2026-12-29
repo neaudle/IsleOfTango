@@ -75,7 +75,8 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     // Clear of three figures, so it never moves.
     word(66.0, 36.0, 15.0, "km/h", false);
     if let Some(cruise) = &play.cruise {
-        let x = word(126.0,36.0, 15.0, "HOLD", false);
+        let mode = if cruise.kmh().is_some() { "SET" } else { "THR" };
+        let x = word(126.0, 36.0, 15.0, mode, false);
         word(x + 8.0, 36.0, 15.0, &cruise.display(), false);
     }
 
