@@ -521,6 +521,9 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     if play.bench.is_some() && !play.game.at_post() {
         play.hang_up();
     }
+    if play.bench.is_some() {
+        play.game.true_wheels(dt);
+    }
     // Bound the work even on slow frames. Keep the normal physics steps,
     // checking the parking spot between batches in case something nudges us.
     let timed = play.wait_until.is_some();

@@ -94,15 +94,8 @@ fn driven_at_again_and_again_he_puts_a_stop_to_it() {
     let mut game = yard("Maro", 5.0);
     let (mut knocks, mut before, mut caught, mut back) = (0, 0.0, false, false);
     for _ in 0..60 * 90 {
-        // Straight at him, and after him when he steps out of the way: then
-        // off, round and at him again.
-        let to = game.people[0].at() - game.rover.pos.xz();
-        let (ahead, right) = (game.rover.forward().xz(), (game.rover.rot * Vec3::X).xz());
-        let off = to.dot(right).atan2(to.dot(ahead));
-        back = if back { to.length() < 4.0 || off.abs() > 0.5 } else { to.length() < 3.0 && off.abs() > 0.9 };
-        back &= to.length() < 8.0;
-        let way = if back { -1.0 } else { 1.0 };
-        let tale = watch(&mut game, Controls { steer: (off * way).clamp(-1.0, 1.0), throttle: way, ..IDLE }, 1.0 / 60.0);
+        let input = at_him(&game, &mut back);
+        let tale = watch(&mut game, input, 1.0 / 60.0);
         caught |= tale.caught;
         if tale.how.is_some() {
             assert!(knocks > 1 && caught, "he let some go first: {knocks}");
@@ -124,7 +117,7 @@ fn each_of_them_gets_rid_of_it_their_own_way() {
         // Wheels turning the whole time: it makes no odds.
         let tale = watch(&mut game, Controls { throttle: 0.15, ..IDLE }, 25.0);
         assert_eq!(tale.how, Some(how), "{name}: {tale:?} {:?}", game.people[0].doing);
-        assert!(tale.highest > 0.75 && tale.fastest < 7.0, "{name}: {tale:?}");
+        assert!(tale.highest > 0.75 && (how == Manner::Throw || tale.fastest < 7.0), "{name}: {tale:?}");
         watch(&mut game, IDLE, 2.0);
         match how {
             Manner::Upend => assert!(game.rover.up().y < 0.0, "left on its back: {}", game.rover.up()),
@@ -134,6 +127,154 @@ fn each_of_them_gets_rid_of_it_their_own_way() {
             assert!(game.rover.up().y > 0.95 && game.rover.vel.length() < 0.5);
         }
     }
+}
+
+/// Somebody who has already had to get rid of it `strikes` times today and
+/// has just had enough again: how far it goes, and how it ends up.
+fn thrown(name: &str, strikes: f32) -> (f32, Tale, Game) {
+    let mut game = yard(name, 3.0);
+    (game.people[0].temper, game.people[0].strikes) = (4.0, strikes);
+    let mut tale = Tale::default();
+    for _ in 0..60 * 20 {
+        let next = watch(&mut game, IDLE, 1.0 / 60.0);
+        tale.how = tale.how.or(next.how);
+        tale.highest = tale.highest.max(next.highest);
+        tale.fastest = tale.fastest.max(next.fastest);
+        tale.fell |= next.fell;
+        if tale.how.is_some() {
+            break;
+        }
+    }
+    let after = watch_on(&mut game, 8.0);
+    tale.highest = tale.highest.max(after);
+    (game.rover.pos.xz().distance(HERE), tale, game)
+}
+
+/// Let it come down and lie there. The highest it got.
+fn watch_on(game: &mut Game, seconds: f32) -> f32 {
+    let mut highest = 0.0f32;
+    for _ in 0..(seconds * 60.0) as usize {
+        game.tick(&IDLE, 1.0 / 60.0);
+        highest = highest.max(game.rover.pos.y - game.world.height(game.rover.pos.x, game.rover.pos.z));
+        assert!(game.rover.pos.is_finite() && game.rover.rot.is_finite());
+    }
+    highest
+}
+
+#[test]
+fn whoever_has_to_do_it_again_throws_it_and_further_every_time() {
+    for name in ["Maro", "Hedda", "Hesper", "Tamsin", "Sorrel", "Bram", "Jory"] {
+        let (once, first, game) = thrown(name, 1.0);
+        let (often, last, _) = thrown(name, 3.0);
+        println!("{name}: {once:.1} m {:.1} up, then {often:.1} m {:.1} up, bent {:?}", first.highest, last.highest, game.rover.wheels.iter().map(|w| w.bent).collect::<Vec<_>>());
+        assert_eq!((first.how, last.how), (Some(Manner::Throw), Some(Manner::Throw)), "{name}");
+        assert!(!first.fell && !last.fell, "{name} fell over it");
+        assert!(once > 5.0 && often > once + 8.0 && often < 90.0, "{name}: {once} then {often}");
+        assert!(game.rover.vel.length() < 1.0, "{name}: still going");
+    }
+}
+
+#[test]
+fn ramming_him_all_morning_ends_in_the_air() {
+    let mut game = yard("Maro", 5.0);
+    let (mut back, mut ways) = (false, Vec::new());
+    for _ in 0..60 * 240 {
+        let input = at_him(&game, &mut back);
+        ways.extend(watch(&mut game, input, 1.0 / 60.0).how);
+        if ways.len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(ways, [Manner::March, Manner::Throw]);
+}
+
+/// Straight at him, and after him when he steps out of the way: then off,
+/// round and at him again.
+fn at_him(game: &Game, back: &mut bool) -> Controls {
+    let to = game.people[0].at() - game.rover.pos.xz();
+    let (ahead, right) = (game.rover.forward().xz(), (game.rover.rot * Vec3::X).xz());
+    let off = to.dot(right).atan2(to.dot(ahead));
+    *back = if *back { to.length() < 4.0 || off.abs() > 0.5 } else { to.length() < 3.0 && off.abs() > 0.9 };
+    *back &= to.length() < 8.0;
+    let way = if *back { -1.0 } else { 1.0 };
+    Controls { steer: (off * way).clamp(-1.0, 1.0), throttle: way, ..IDLE }
+}
+
+#[test]
+fn an_errand_does_not_come_before_having_it_out() {
+    let mut game = yard("Maro", 3.0);
+    game.people[0].temper = 4.0;
+    game.people[0].doing = Doing::Fetching;
+    game.tick(&IDLE, 1.0 / 60.0);
+    assert_eq!(game.people[0].doing, Doing::Confronting);
+}
+
+#[test]
+fn a_neighbour_looking_on_finds_it_funny() {
+    let mut game = yard("Maro", 3.0);
+    join(&mut game, "Bram", HERE + Vec2::new(9.0, 3.0));
+    (game.people[0].temper, game.people[0].strikes) = (4.0, 2.0);
+    let mut laughed = false;
+    for _ in 0..60 * 20 {
+        game.tick(&IDLE, 1.0 / 60.0);
+        laughed |= game.people[1].merry();
+        assert!(!game.people[0].merry());
+    }
+    assert!(laughed && !game.people[1].merry());
+}
+
+#[test]
+fn a_wheel_landed_on_hard_is_bent_until_somebody_trues_it() {
+    let mut game = yard("Maro", 60.0);
+    let ground = game.rover.pos.y;
+    let drop = |game: &mut Game, high: f32| {
+        game.rover.pos.y = ground + high;
+        game.rover.vel = Vec3::ZERO;
+        watch_on(game, 3.0);
+    };
+    drop(&mut game, 0.8);
+    assert_eq!(game.rover.worst_wheel(), None, "an ordinary bump");
+    drop(&mut game, 5.0);
+    let bent = game.rover.worst_wheel().expect("five metres straight down");
+    let was = game.rover.wheels[bent].bent;
+    let save = game.rover.save();
+    game.rover.wheels[bent].bent = 0.0;
+    game.rover.restore(&save);
+    assert_eq!(game.rover.wheels[bent].bent, was, "it is still bent after a reload");
+    game.true_wheels(60.0);
+    assert!(game.rover.worst_wheel().is_some(), "there are no spanners out here");
+    for _ in 0..200 {
+        game.rover.true_wheel(0.01);
+    }
+    assert_eq!(game.rover.worst_wheel(), None);
+}
+
+#[test]
+fn a_bent_front_wheel_pulls_to_one_side() {
+    let drift = |bent: f32| {
+        let mut game = yard("Maro", 200.0);
+        game.rover.wheels[0].bent = bent;
+        let was = game.rover.pos;
+        watch(&mut game, GO, 5.0);
+        let gone = game.rover.pos - was;
+        println!("bent {bent}: {:.1} m on, {:.1} m aside", gone.z, gone.x);
+        assert!(gone.z > 10.0, "it still drives");
+        gone.x.abs()
+    };
+    let (straight, bent) = (drift(0.0), drift(0.08));
+    assert!(straight < 0.5 && bent > 1.5, "{straight} against {bent}");
+}
+
+#[test]
+fn spanners_at_a_post_true_it() {
+    let world = crate::shared_island();
+    let post = world.places.iter().find(|p| p.charger).unwrap().pos;
+    let mut game = Game::in_world(world, post, 0.0);
+    watch(&mut game, IDLE, 1.0);
+    game.rover.wheels[2].bent = 0.1;
+    assert!(game.at_post());
+    game.true_wheels(2.0);
+    assert_eq!(game.rover.worst_wheel(), None);
 }
 
 #[test]

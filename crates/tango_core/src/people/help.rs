@@ -258,6 +258,8 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
     p.doing = Doing::Righting(t + dt);
     let up = r.up();
     if up.y > 0.9 {
+        // And a boot to the worst of its wheels, while they are down there.
+        r.true_wheel(0.09);
         events.push(if p.helps_bot { Event::Bot(SetUp(me)) } else { Event::People(Righted(me)) });
         p.doing = Doing::Pause(-1.0);
     } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {

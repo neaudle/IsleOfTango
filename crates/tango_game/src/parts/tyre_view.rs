@@ -141,7 +141,9 @@ fn sync(
         }
         // Compression measures from the contact point at nominal radius.
         let hub = crate::chassis_view::hub(rover, wheel.index);
-        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer)).with_scale(Vec3::new(spec.tyre_scale, radial, radial)));
+        // Knocked out of true it leans, and wobbles as it goes round.
+        let lean = w.bent * (1.0 + 0.7 * w.angle.cos());
+        at.settle(Transform::from_translation(hub).with_rotation(Quat::from_rotation_y(-w.steer - 0.5 * w.bent * w.angle.sin()) * Quat::from_rotation_z(lean)).with_scale(Vec3::new(spec.tyre_scale, radial, radial)));
         let mut parts = rolling.iter_many_mut(children);
         while let Some((part, mut t)) = parts.fetch_next() {
             t.settle(match part {

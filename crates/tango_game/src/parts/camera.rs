@@ -116,7 +116,7 @@ impl Handoff {
                 let to = tango_core::tow::ring(it) - hook;
                 tango_core::tow::towable(it.kind) && !it.carried && to.length() < 2.5 && to.dot(rover.forward()) < 0.0
             });
-        let carried = game.people.iter().any(|p| p.holding_rover());
+        let carried = game.people.iter().any(|p| p.holding_rover() || matches!(p.doing, SeeingOff(_)));
         let towing = if game.towing().is_some() || backing_up_to || carried { 1.0 } else { 0.0 };
         self.towing += (towing - self.towing) * (1.0 - (-1.6 * dt).exp());
     }
@@ -163,7 +163,13 @@ fn place(
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
-    rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
+    // In somebody's hands, or out of them and turning over in the air, the
+    // nose is no guide to anything: hold still and watch it go.
+    use tango_core::people::Doing;
+    let flung = play.game.people.iter().any(|p| matches!(p.doing, Doing::Dumping(_)) || matches!(p.doing, Doing::SeeingOff(t) if t < 3.0));
+    if !flung {
+        rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
+    }
     if play.cam != CamMode::Chase || play.assist.is_some() {
         play.chase.held = false;
     }

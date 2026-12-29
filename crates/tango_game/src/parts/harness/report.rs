@@ -140,6 +140,7 @@ fn rover(play: &Play) -> Value {
         "speed_kmh": r.vel.length() * 3.6,
         "surface": r.wheels.iter().find(|w| w.grounded).map(|w| w.surface.name()),
         "wheels_down": r.grounded_wheels(),
+        "bent": r.wheels.iter().map(|w| w.bent).collect::<Vec<_>>(),
         "sliding_wheels": r.wheels.iter().filter(|w| w.slip > 0.35).count(),
         "upright": !r.tipped(),
         "flooded": r.flooded,
@@ -239,7 +240,7 @@ fn people(play: &Play) -> Value {
             json!({
                 "says": play.game.words(i),
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
-                "temper": p.temper, "grudge": p.grudge, "excused": p.excused,
+                "temper": p.temper, "strikes": p.strikes, "grudge": p.grudge, "excused": p.excused,
                 "carrying": p.carrying.is_some(), "metres_away": away,
                 "sheltering": p.sheltering,
                 "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.pointing_at().map(|at| [at.x, at.z]),

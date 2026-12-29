@@ -102,7 +102,7 @@ pub struct RoverSpec {
 }
 
 impl RoverSpec {
-    const STOCK_KG: f32 = 26.0;
+    pub(crate) const STOCK_KG: f32 = 26.0;
 
     /// Optical centre of the wide-angle lens on the right cheek, in the
     /// rover's own frame.
@@ -340,7 +340,29 @@ pub struct Wheel {
     pub skid: Option<Skid>,
     pub grounded: bool,
     pub surface: Surface,
+    /// How far a hard landing has knocked it out of true, radians. It
+    /// steers that much to one side whatever the driver wants.
+    #[serde(default)]
+    pub bent: f32,
     tread: Vec2,
+}
+
+/// Coming down on a wheel faster than this bends it, m/s, and the worst it
+/// could ever get.
+const BENDS: f32 = 6.0;
+const BENT: f32 = 0.16;
+
+impl Wheel {
+    /// The ground came up at it this hard while it was going `aside`, m/s,
+    /// with this many others down to share it. The corner that lands alone
+    /// comes off worst.
+    fn take(&mut self, hard: f32, aside: f32, others: usize) {
+        let over = hard * (1.0 - 0.06 * others as f32) - BENDS;
+        let by = BENT * (1.0 - (-over / 7.0).exp());
+        if by > self.bent.abs() {
+            self.bent = by.copysign(aside);
+        }
+    }
 }
 
 impl Default for Wheel {
@@ -355,6 +377,7 @@ impl Default for Wheel {
             skid: None,
             grounded: false,
             surface: Surface::Asphalt,
+            bent: 0.0,
             tread: Vec2::ZERO,
         }
     }
@@ -750,6 +773,23 @@ impl Rover {
     pub fn tipped(&self) -> bool {
         self.up().y < 0.35
     }
+    /// The wheel furthest out of true, if any is enough to notice.
+    pub fn worst_wheel(&self) -> Option<usize> {
+        let bent = |i: usize| self.wheels[i].bent.abs();
+        (0..self.spec.wheels.len()).filter(|&i| bent(i) > 0.01).max_by(|&a, &b| bent(a).total_cmp(&bent(b)))
+    }
+    /// Bend the worst of the wheels back by this much, radians. True if that
+    /// was the last of what was wrong with it.
+    pub fn true_wheel(&mut self, by: f32) -> bool {
+        let Some(i) = self.worst_wheel() else { return false };
+        let w = &mut self.wheels[i];
+        w.bent = w.bent.signum() * (w.bent.abs() - by).max(0.0);
+        let done = w.bent.abs() <= 0.01;
+        if done {
+            w.bent = 0.0;
+        }
+        done
+    }
     /// World position of a wheel hub, for drawing.
     pub fn hub(&self, i: usize) -> Vec3 {
         let s = &self.spec;
@@ -960,7 +1000,7 @@ impl Rover {
         };
         for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
-            w.steer = if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
+            w.steer = w.bent + if !ws.steers { 0.0 } else if i >= 4 { rear_lock } else { self.steer };
             let top = self.pos + self.rot * ws.attach;
             // Find where the strut's line meets firm ground.
             let gap = |t: f32| {
@@ -1045,6 +1085,8 @@ impl Rover {
                     .clamp(0.0, spec.mass * GRAVITY * 12.0);
                 if squeeze > comp && vn < -1.2 {
                     knock = knock.max(-vn * 0.5);
+                    let others = (0..spec.wheels.len()).filter(|&j| j != i && self.wheels[j].grounded).count();
+                    w.take(-vn, v.dot(self.rot * Vec3::X), others);
                 }
                 // The tyre's own axes on the ground.
                 let aim = self.rot * (Quat::from_rotation_y(-w.steer) * Vec3::NEG_Z);
@@ -1185,6 +1227,9 @@ impl Rover {
                         if vn < -1.2 {
                             if !is_wheel && -vn > knock {
                                 knock_at = Some(local - self.rot.inverse() * n * 0.5);
+                            }
+                            if is_wheel {
+                                self.wheels[k - 10].take(-vn, v.dot(self.rot * Vec3::X), 0);
                             }
                             knock = knock.max(-vn);
                         }

@@ -384,6 +384,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = Some(game.rover.pos);
             (0.99, "dealing with the rover".into())
         }
+        Doing::SeeingOff(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos).filter(|r| r.distance(p.pos) < 13.0);
+            (0.99, "seeing the rover off".into())
+        }
         Doing::Hauling(_) => {
             scene = Scene::Travel;
             (0.99, "carrying the rover off".into())

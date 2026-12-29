@@ -471,6 +471,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
         Doing::Bracing(_) => "Feet set. Not again.".into(),
         Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
+        Doing::SeeingOff(_) => "Seeing your rover off.".into(),
         Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
 }
@@ -527,6 +528,13 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             if r.tipped() {
                 card.now.push("On its side.".into());
+            }
+            if let Some(i) = r.worst_wheel() {
+                let at = r.spec.wheels[i].attach;
+                let end = if at.z < -0.1 { "front" } else if i >= 4 { "back" } else { "rear" };
+                let side = if at.x < 0.0 { "left" } else { "right" };
+                let pulls = if r.wheels[i].bent > 0.0 { "right" } else { "left" };
+                card.now.push(format!("The {end} {side} wheel is bent and pulls to the {pulls}. Spanners at a charging post will true it."));
             }
             let load: Vec<String> = (0..game.items.len()).filter(|&i| game.aboard(i)).map(|i| format!("{} ({:.1} kg)", thing(game, i), game.items[i].mass)).collect();
             card.now.push(if load.is_empty() { "Nothing aboard.".into() } else { format!("Aboard: {}.", load.join(", ")) });
