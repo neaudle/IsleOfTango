@@ -912,9 +912,9 @@ its pointer in screen heights from centre (right and down are positive,
 `look` presses I, `look off` puts the card away, and `look rover|auklet|ferry|ewe|NAME|KIND` or
 `look house|depot|bunker|charger|jetty charger|skiff|relay|signpost|timetable|engine|hut|mast` opens the card for
 that one (the nearest of its sort); the report's `look` entry carries the card's lines.
-The `watch-now` action, or the typed command `tv`, switches Cinema Tango on; `tv NAME`, `tv auklet`, `tv flock`,
-`tv ferry` and `tv rover` stay with one subject, `tv next` and `tv prev` step a channel, `tv auto` lets
-the island choose and `tv off` goes back to the rover. While it is on, the report's `tv` entry says who
+Use `cinema` or the `watch-now` action to enter Cinema Tango. `cinema NAME`, `cinema auklet`, `cinema flock`,
+`cinema ferry` and `cinema rover` stay with one subject, `cinema next` and `cinema prev` step a channel, `cinema auto` lets
+the island choose and `cinema off` goes back to the rover. While it is on, the report's `cinema` entry says who
 is on, the line under their name, how the shot is framed and what else is on offer.
 The report lists `signposted` places (named by a signpost or a local, not yet visited) beside `logged`.
 An islander's name sets the rover down beside them and `drive NAME` drives to
@@ -949,7 +949,7 @@ For being shown somewhere: `favour NAME` settles the errand that earns it and
 parks the rover near them, `follow` has the stand-in driver go along behind
 whoever is leading (say it once they have set off), `otters [METRES]` sets the
 rover on the sand that far from the water at Raft Cove, and `watch otters
-[DISTANCE]` and `tv otters` look at them. The report's `otters` entry says
+[DISTANCE]` and `cinema otters` look at them. The report's `otters` entry says
 what each is doing.
 For regular work: `board` and `board east` park in front of a job board,
 `run fish|fuel|feed|wool aboard` sets that load on the rack, `run fish there`

@@ -11,7 +11,7 @@ use bevy::prelude::*;
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "look" => look(play, cmd),
-        "tv" => tv(play, cmd),
+        "cinema" => cinema(play, cmd),
         "glance" | "damping" | "wipe" => glance(play, cmd),
         "clawcam" if play.cam == CamMode::Chase && play.assist.is_none() => {
             play.chase.close = !play.chase.close;
@@ -86,37 +86,37 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((said, 0.3))
 }
 
-/// Cinema Tango: `tv` switches it on, `tv off` goes back to the rover,
-/// `tv next|prev` steps a channel, `tv auto` lets the island choose,
-/// `tv NAME|auklet|flock|otters|ferry|rover` stays with one subject.
-fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::tv::Subject;
+/// Cinema Tango: `cinema` switches it on, `cinema off` goes back to the rover,
+/// `cinema next|prev` steps a channel, `cinema auto` lets the island choose,
+/// `cinema NAME|auklet|flock|otters|ferry|rover` stays with one subject.
+fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::cinema::Subject;
     let arg = cmd.word(1).map(|w| w.to_lowercase());
     if arg.as_deref() == Some("off") {
-        if play.cam == CamMode::Tv {
-            play.toggle_tv();
+        if play.cam == CamMode::Cinema {
+            play.toggle_cinema();
         }
         return Ok(("Cinema Tango off: back with the rover.".into(), 0.5));
     }
     play.shot = None;
-    if play.cam != CamMode::Tv {
-        play.toggle_tv();
+    if play.cam != CamMode::Cinema {
+        play.toggle_cinema();
     }
     let game = &play.game;
-    let tv = play.tv.as_mut().ok_or("no set")?;
+    let cinema = play.cinema.as_mut().ok_or("no set")?;
     match arg.as_deref() {
         None => {}
-        Some("auto") => tv.release(),
-        Some("next") => tv.step_channel(game, 1),
-        Some("prev") => tv.step_channel(game, -1),
-        Some("flock") => tv.follow(Subject::Flock),
-        Some("otters") => tv.follow(Subject::Otters),
-        Some("ferry") => tv.follow(Subject::Ferry),
-        Some("rover") => tv.follow(Subject::Rover),
-        Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => tv.follow(Subject::Bot),
+        Some("auto") => cinema.release(),
+        Some("next") => cinema.step_channel(game, 1),
+        Some("prev") => cinema.step_channel(game, -1),
+        Some("flock") => cinema.follow(Subject::Flock),
+        Some("otters") => cinema.follow(Subject::Otters),
+        Some("ferry") => cinema.follow(Subject::Ferry),
+        Some("rover") => cinema.follow(Subject::Rover),
+        Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => cinema.follow(Subject::Bot),
         Some(name) => {
-            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("tv takes off, auto, next, prev, a resident's name, auklet, flock, otters, ferry or rover")?;
-            tv.follow(Subject::Person(i));
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, auklet, flock, otters, ferry or rover")?;
+            cinema.follow(Subject::Person(i));
         }
     }
     Ok(("Cinema Tango is on.".into(), 1.5))

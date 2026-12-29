@@ -34,7 +34,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("sky", sky),
     ("tins", tins),
     ("tow", tow),
-    ("tv", tv),
+    ("cinema", cinema),
     ("wear", wear),
     ("winch", winch),
 ];
@@ -42,15 +42,10 @@ const SECTIONS: &[(&str, Section)] = &[
 /// The controller: which switch the D-pad has hold of and what is on the row.
 fn pad(play: &Play) -> Value {
     let row = crate::pad::row(play);
-    // Keep the original switch identifiers in saved automation scripts.
-    let id = |s: crate::pad::Switch| match s {
-        crate::pad::Switch::Tv => "TANGO TV",
-        _ => s.name(),
-    };
     json!({
         "in_hand": play.pad.active,
-        "switch": id(play.pad.switch),
-        "row": row.iter().copied().map(id).collect::<Vec<_>>(),
+        "switch": play.pad.switch.name(),
+        "row": row.iter().map(|s| s.name()).collect::<Vec<_>>(),
         "chart": play.pad.chart.map(|p| p.to_array()),
         "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,
@@ -288,12 +283,12 @@ fn ferry(play: &Play) -> Value {
     })
 }
 
-fn tv(play: &Play) -> Value {
-    json!((play.cam == CamMode::Tv).then(|| play.tv.as_ref()).flatten().map(|tv| json!({
-        "subject": format!("{:?}", tv.subject), "chosen_by_viewer": tv.pinned, "framing": tv.framing().map(|f| format!("{f:?}")),
-        "name": tv.now.as_ref().map(|s| s.name.clone()), "line": tv.now.as_ref().map(|s| s.line.clone()),
-        "scene": tv.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": tv.with_for,
-        "on_offer": tango_core::tv::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
+fn cinema(play: &Play) -> Value {
+    json!((play.cam == CamMode::Cinema).then(|| play.cinema.as_ref()).flatten().map(|cinema| json!({
+        "subject": format!("{:?}", cinema.subject), "chosen_by_viewer": cinema.pinned, "framing": cinema.framing().map(|f| format!("{f:?}")),
+        "name": cinema.now.as_ref().map(|s| s.name.clone()), "line": cinema.now.as_ref().map(|s| s.line.clone()),
+        "scene": cinema.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": cinema.with_for,
+        "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"name": s.name, "line": s.line, "pull": s.pull})).collect::<Vec<_>>(),
     })))
 }
 

@@ -219,11 +219,11 @@ fn place(
                 set_lens(&mut cam.1, fov, 0.009);
                 return;
             }
-            CamMode::Tv => {
+            CamMode::Cinema => {
                 // The director's clock stops with the island's.
                 let held = play.paused || play.waiting || play.still;
-                let tv = play.tv.get_or_insert_with(|| tango_core::tv::Director::new(&play.game));
-                let view = tv.step(&play.game, if held { 0.0 } else { dt });
+                let cinema = play.cinema.get_or_insert_with(|| tango_core::cinema::Director::new(&play.game));
+                let view = cinema.step(&play.game, if held { 0.0 } else { dt });
                 fov = view.fov;
                 focus.0 = view.look.xz();
                 // Leaving the set, free flight starts from where it was looking.

@@ -606,7 +606,7 @@ pub fn sync(
     cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Puppet>, Without<Bone>)>,
 ) {
     // The set can cut to anybody, and a posed picture can be of anybody.
-    let everybody = play.cam == crate::CamMode::Tv || play.shot.is_some();
+    let everybody = play.cam == crate::CamMode::Cinema || play.shot.is_some();
     let frozen = play.paused || play.waiting;
     let dt = if frozen { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1) };
     for (mut puppet, mut root, mut seen, children) in &mut roots {
