@@ -36,7 +36,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 }
 
 fn assist(play: &mut Play) -> Reply {
-    if matches!(play.cam, CamMode::Free | CamMode::Tv) {
+    if matches!(play.cam, CamMode::Free | CamMode::Cinema) {
         return Err("return to the rover first".into());
     }
     play.toggle_assist();

@@ -113,13 +113,13 @@ impl Keepsake {
         let h = spec.body_half;
         spec.body_offset
             + match self {
-                Keepsake::RedStripe => Vec3::new(0.0, 0.03, h.z),
+                Keepsake::RedStripe => Vec3::new(0.0, h.y - 0.066, h.z),
                 Keepsake::CorkFloat => Vec3::new(h.x, h.y + 0.03, h.z - 0.03),
                 Keepsake::Ribbon => Vec3::new(-h.x + 0.03, h.y + 0.3, h.z - 0.04),
                 Keepsake::StoresTag => Vec3::new(-0.08, h.y + 0.04, -h.z + 0.13),
                 Keepsake::WoolTuft => Vec3::new(-h.x, h.y + 0.05, 0.02),
-                Keepsake::Raddle => Vec3::new(h.x * 0.45, -0.1, h.z),
-                Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.105, -h.z),
+                Keepsake::Raddle => Vec3::new(h.x * 0.68, h.y - 0.0225, h.z + 0.01),
+                Keepsake::GooglyEye => Vec3::new(-h.x + 0.055, h.y - 0.045, -h.z),
                 Keepsake::DeckMat => Vec3::new(-h.x, h.y + 0.02, 0.07),
             }
     }

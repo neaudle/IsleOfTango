@@ -34,7 +34,7 @@ pub enum Switch {
     Dash,
     Log,
     Chart,
-    Tv,
+    Cinema,
     Fly,
     Tow,
 }
@@ -43,7 +43,7 @@ pub enum Switch {
 const ROW: [Switch; 17] = [
     Switch::Right, Switch::Drive, Switch::Tyres, Switch::Lamps, Switch::Sign, Switch::Winch,
     Switch::Sled, Switch::Spanners, Switch::Time, Switch::Wiper, Switch::Zoom, Switch::Dash,
-    Switch::Log, Switch::Chart, Switch::Tv, Switch::Fly, Switch::Tow,
+    Switch::Log, Switch::Chart, Switch::Cinema, Switch::Fly, Switch::Tow,
 ];
 
 impl Switch {
@@ -63,7 +63,7 @@ impl Switch {
             Switch::Dash => "DASH",
             Switch::Log => "LOGBOOK",
             Switch::Chart => "MINI MAP",
-            Switch::Tv => "CINEMA TANGO",
+            Switch::Cinema => "CINEMA TANGO",
             Switch::Fly => "FREE CAM",
             Switch::Tow => "TOW",
         }
@@ -89,7 +89,7 @@ impl Switch {
             Switch::Wiper => ("wipe", "damping"),
             Switch::Zoom => ("in", "out"),
             Switch::Dash => ("next", ""),
-            Switch::Log | Switch::Tv | Switch::Fly => ("open", ""),
+            Switch::Log | Switch::Cinema | Switch::Fly => ("open", ""),
             Switch::Chart => ("show", "hide"),
             Switch::Tow => ("hold to call", ""),
         }
@@ -149,7 +149,7 @@ impl Switch {
                 }
                 Act::None
             }
-            Switch::Tv => key(up, KeyCode::KeyN),
+            Switch::Cinema => key(up, KeyCode::KeyN),
             Switch::Fly => key(up, KeyCode::KeyC),
             Switch::Tow => key(up, KeyCode::Backspace),
         }

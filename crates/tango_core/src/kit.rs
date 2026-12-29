@@ -149,6 +149,9 @@ pub const SEAT: f32 = 0.6;
 /// How much lid the crane or the winch keeps clear at its end, m.
 pub const STAND: f32 = RACK_FRONT;
 
+/// How far the middle of the nose screen is above the middle of the body, m.
+pub const SCREEN_Y: f32 = 0.022;
+
 /// How far in from the end of the body the crane and the winch stand, m.
 pub const INSET: f32 = 0.06;
 
@@ -245,7 +248,7 @@ impl Fitting {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
             }
-            Fitting::Screen => (o - Vec3::Z * (h.z + 0.01), Vec3::new(0.08, 0.08, 0.02)),
+            Fitting::Screen => (o + Vec3::new(0.0, SCREEN_Y, -h.z - 0.01), Vec3::new(0.08, 0.08, 0.02)),
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(0.185, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Crane => {

@@ -479,7 +479,11 @@ impl Arm {
                     // The ground gives: the fingers rake through it and
                     // keep what resistance it has.
                     f *= hold / f.length();
-                    bite.at = (tip + gap.normalize_or_zero() * (hold / BITE_K)).to_array();
+                    let mut at = tip + gap.normalize_or_zero() * (hold / BITE_K);
+                    // They plough along it. Hauling straight up does not
+                    // bring the turf with it: the arm is taut and waits.
+                    at.y = at.y.min(world.ground(at.x, at.z).height);
+                    bite.at = at.to_array();
                     self.strain = 1.0;
                 }
                 _ if gap.length() > BITE_TEAR || !gap.is_finite() => {

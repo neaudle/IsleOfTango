@@ -361,11 +361,15 @@ pub fn rack_centre(rover: &Rover) -> Vec3 {
     rover.pos + rover.rot * Vec3::new(o.x, o.y + h.y, (front + back) * 0.5)
 }
 
+/// Where the points along the two cross rails start in `rover_points`. There
+/// are seven to a rail, and between them they are as stiff as three.
+const CROSS_RAILS: usize = 24;
+
 /// The points of the rover that can knock into a loose thing: body corners,
-/// the middle of each bumper, and the wheels.
-pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
+/// the middle of each bumper, the wheels, and the tops of the rails.
+pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 38] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    let mut out = [(Vec3::ZERO, 0.0); 30];
+    let mut out = [(Vec3::ZERO, 0.0); 38];
     // The top edge of the rack's rails: what a box leans on when it slides.
     let top = o.y + h.y + RAIL_H;
     let (front, back) = rover.spec.rack();
@@ -374,17 +378,19 @@ pub(crate) fn rover_points(rover: &Rover) -> [(Vec3, f32); 30] {
         out[14 + k] = (Vec3::new(o.x - h.x + RAIL_T, top, z), 0.0);
         out[19 + k] = (Vec3::new(o.x + h.x - RAIL_T, top, z), 0.0);
     }
-    for k in 0..3 {
-        let x = o.x + h.x * (k as f32 - 1.0) * 0.6;
-        out[24 + k] = (Vec3::new(x, top, front + RAIL_T), 0.0);
-        out[27 + k] = (Vec3::new(x, top, back - RAIL_T), 0.0);
+    // Close enough together that a paddle laid along the rover lies flat
+    // on both cross rails, not balanced on the middle of each.
+    for k in 0..7 {
+        let x = o.x + h.x * (k as f32 - 3.0) * 0.21;
+        out[CROSS_RAILS + k] = (Vec3::new(x, top, front + RAIL_T), 0.0);
+        out[CROSS_RAILS + 7 + k] = (Vec3::new(x, top, back - RAIL_T), 0.0);
     }
     for (i, slot) in out.iter_mut().take(8).enumerate() {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
         *slot = (o + h * Vec3::new(s(1), s(2), s(4)), 0.0);
     }
     if !rover.spec.rails {
-        for i in 14..30 {
+        for i in 14..38 {
             out[i] = out[i % 8];
         }
     }
@@ -542,12 +548,13 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
             }
             let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
-            for &(local, radius) in points {
+            for (at, &(local, radius)) in points.iter().enumerate() {
+                let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
                 let p = rover.pos + rover.rot * local;
                 if let Some((n, depth)) = me.hit(p, radius, rover.pos) {
                     // `n` points out of the item: the rover is pushed that way.
                     let rel = rover.point_vel(p) - it.point_vel(p);
-                    let f = press(k * 2.0, c, 0.5, depth, n, rel, cap, None);
+                    let f = press(k * 2.0 * give, c * give, 0.5, depth, n, rel, cap, None);
                     rover.shove(p, f);
                     force -= f;
                     torque -= (p - it.pos).cross(f);
@@ -610,7 +617,15 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             let share = (2.0 / touching.len() as f32).min(1.0);
             for (p, n, depth) in touching {
                 let rel = ia.point_vel(p) - ib.point_vel(p);
-                let f = press(m * 2000.0 * share, m * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
+                // Off to one side a box turns out of the way, and there is
+                // less of it to stop. Damped as if it were all there, the
+                // contact overshoots every step and the box chatters.
+                let yields = |it: &Item| {
+                    let arm = it.rot.inverse() * (p - it.pos).cross(n);
+                    1.0 / it.mass + (arm * arm / it.inertia()).element_sum()
+                };
+                let bears = (2.0 / (yields(&ia) + yields(&ib))).min(m);
+                let f = press(m * 2000.0 * share, bears * 34.0 * share, 0.5, depth, n, rel, m * GRAVITY * 20.0, None);
                 items[a].shove(p, f);
                 items[b].shove(p, -f);
             }

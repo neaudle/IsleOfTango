@@ -7,7 +7,7 @@
 //! things people have fixed to it. All of it is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
-use crate::chassis_view::{BAY, DECK, LID, tub_front};
+use crate::chassis_view::{BAY, COWL, DECK, FLANK, LID, WAIST, tub_front};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -20,7 +20,7 @@ use tango_core::wear::{KEEPSAKES, Keepsake};
 
 const MUD: [f32; 3] = [0.33, 0.27, 0.2];
 
-/// The sheets of mud over the four sides of the tub.
+/// The sheets of mud over the sides of the hull.
 #[derive(Component)]
 pub struct MudSkin;
 /// Where the scrapes hang: its children are redrawn when a new one lands.
@@ -99,7 +99,8 @@ pub fn install(
         perceptual_roughness: 0.97,
         ..default()
     });
-    // One sheet a hair off each side of the tub, below the lid.
+    // One sheet a hair off each panel below the lid: the tray, the cowl
+    // and the flanks between the wheels, right down to the sills.
     let tall = h.y * 2.0 - LID - DECK;
     let y = o.y + (DECK - LID) * 0.5;
     let front = tub_front(spec);
@@ -108,9 +109,21 @@ pub fn install(
         (h.z - front, Vec3::new(h.x + off, y, BAY * 0.5), FRAC_PI_2),
         (h.z - front, Vec3::new(-h.x - off, y, BAY * 0.5), -FRAC_PI_2),
         (h.x * 2.0, Vec3::new(0.0, y, h.z + off), 0.0),
-        (h.x * 2.0, Vec3::new(0.0, y, front - off), PI),
     ];
-    for (wide, at, turn) in sheets {
+    let cowl = h.y * 2.0 - DECK - 0.006;
+    let up = o.y - h.y + DECK + cowl * 0.5;
+    let (nose, middle) = (front + h.z - 0.016, (WAIST[0] + WAIST[1]) * 0.5);
+    let flank = DECK - 0.012;
+    let low = o.y - h.y + 0.012 + flank * 0.5;
+    let sheets = sheets.map(|(wide, at, turn)| (wide, tall, at, turn)).into_iter().chain([
+        (COWL * 2.0, cowl, Vec3::new(0.0, up, -h.z - 0.001), PI),
+        (nose, cowl, Vec3::new(COWL + off, up, front - 0.012 - nose * 0.5), FRAC_PI_2),
+        (nose, cowl, Vec3::new(-COWL - off, up, front - 0.012 - nose * 0.5), -FRAC_PI_2),
+        // On the right it lies on the battery, inside its niche.
+        (WAIST[1] - WAIST[0] - 0.032, flank - 0.022, Vec3::new(FLANK - 0.0055, low, middle), FRAC_PI_2),
+        (WAIST[1] - WAIST[0], flank, Vec3::new(-FLANK - 0.0065, low, middle), -FRAC_PI_2),
+    ]);
+    for (wide, tall, at, turn) in sheets {
         commands.spawn((
             ChildOf(root),
             MudSkin,
@@ -135,19 +148,20 @@ pub fn install(
             Keepsake::RedStripe => {
                 // One pass of a loaded brush, running out to the right, and two runs.
                 let red = materials.add(StandardMaterial { base_color: srgb(crate::scene::SKIFF_RED), perceptual_roughness: 0.35, ..default() });
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.032, 0.006));
-                piece(commands, t, block(h.x * 1.5, 0.04, 0.003), &red, Transform::from_xyz(-0.02, 0.0, 0.0).with_rotation(Quat::from_rotation_z(0.035)));
-                piece(commands, t, block(h.x * 0.5, 0.026, 0.003), &red, Transform::from_xyz(h.x * 0.72, 0.012, 0.0).with_rotation(Quat::from_rotation_z(0.07)));
-                piece(commands, t, block(0.01, 0.05, 0.003), &red, Transform::from_xyz(-0.09, -0.04, 0.0));
-                piece(commands, t, block(0.008, 0.028, 0.003), &red, Transform::from_xyz(0.03, -0.03, 0.0));
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, 0.006));
+                piece(commands, t, block(h.x * 1.5, 0.028, 0.003), &red, Transform::from_xyz(-0.02, 0.0, 0.0).with_rotation(Quat::from_rotation_z(0.035)));
+                piece(commands, t, block(h.x * 0.4, 0.018, 0.003), &red, Transform::from_xyz(h.x * 0.76, 0.008, 0.0).with_rotation(Quat::from_rotation_z(0.07)));
+                piece(commands, t, block(0.01, 0.02, 0.003), &red, Transform::from_xyz(-0.09, -0.014, 0.0));
+                piece(commands, t, block(0.008, 0.014, 0.003), &red, Transform::from_xyz(0.03, -0.012, 0.0));
             }
             Keepsake::CorkFloat => {
+                // On a short cord: it has to clear the tyre when the spring is right down.
                 let cork = paint(materials, 0xc58a4e, 0.9);
                 let band = paint(materials, 0x1f7a78, 0.6);
                 let t = token(commands, k, root, at);
-                piece(commands, t, Cylinder::new(0.003, 0.07).into(), &cord, Transform::from_xyz(0.018, -0.03, 0.0).with_rotation(Quat::from_rotation_z(0.3)));
-                piece(commands, t, Sphere::new(0.034).into(), &cork, Transform::from_xyz(0.03, -0.085, 0.0).with_scale(Vec3::new(1.0, 1.35, 1.0)));
-                piece(commands, t, Cylinder::new(0.0352, 0.012).into(), &band, Transform::from_xyz(0.03, -0.085, 0.0));
+                piece(commands, t, Cylinder::new(0.003, 0.045).into(), &cord, Transform::from_xyz(0.02, -0.005, 0.0).with_rotation(Quat::from_rotation_z(0.75)));
+                piece(commands, t, Sphere::new(0.034).into(), &cork, Transform::from_xyz(0.038, -0.06, 0.0).with_scale(Vec3::new(1.0, 1.35, 1.0)));
+                piece(commands, t, Cylinder::new(0.0352, 0.012).into(), &band, Transform::from_xyz(0.038, -0.06, 0.0));
             }
             Keepsake::Ribbon => {
                 // On the whip itself, so it swings with it.
@@ -198,12 +212,12 @@ pub fn install(
             }
             Keepsake::Raddle => {
                 let raddle = paint(materials, 0xa6402f, 0.95);
-                // On the tub, above the machinery across the tail.
-                let t = token(commands, k, root, at + Vec3::new(0.0, 0.09, 0.0062));
+                // On the end of the lid, beside the stop lamp.
+                let t = token(commands, k, root, at + Vec3::new(0.0, 0.0, 0.0022));
                 let flat = Quat::from_rotation_x(FRAC_PI_2);
-                piece(commands, t, Cylinder::new(0.045, 0.003).into(), &raddle, Transform::from_rotation(flat).with_scale(Vec3::new(1.0, 1.0, 0.8)));
-                piece(commands, t, Cylinder::new(0.02, 0.003).into(), &raddle, Transform::from_xyz(0.04, 0.03, 0.0).with_rotation(flat));
-                piece(commands, t, Cylinder::new(0.012, 0.003).into(), &raddle, Transform::from_xyz(-0.05, -0.02, 0.0).with_rotation(flat));
+                piece(commands, t, Cylinder::new(0.026, 0.003).into(), &raddle, Transform::from_rotation(flat).with_scale(Vec3::new(1.2, 1.0, 0.75)));
+                piece(commands, t, Cylinder::new(0.01, 0.003).into(), &raddle, Transform::from_xyz(0.032, 0.01, 0.0).with_rotation(flat));
+                piece(commands, t, Cylinder::new(0.007, 0.003).into(), &raddle, Transform::from_xyz(-0.034, -0.012, 0.0).with_rotation(flat));
             }
         }
     }
@@ -313,8 +327,8 @@ fn sync(
             let tilt = (r(2) - 0.5) * 0.5;
             let dir = (along * tilt.cos() + across * tilt.sin()).normalize();
             let centre = at + normal * 0.0056 + across * ((k as f32 - 1.0) * 0.014 + (r(3) - 0.5) * 0.006) + along * (r(4) - 0.5) * 0.03;
-            // Keep it on the panel it belongs to. There is no tub at the
-            // nose: what gets hit there is the bumper across the rails.
+            // Keep it on the panel it belongs to. At the nose what gets
+            // hit first is the bumper across the rails.
             let centre = if normal.z < 0.0 {
                 Vec3::new(centre.x.clamp(o.x - h.x, o.x + h.x), o.y - h.y + 0.02 + (k as f32 - 1.0) * 0.01, o.z - h.z - 0.051)
             } else {

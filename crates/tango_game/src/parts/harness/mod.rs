@@ -297,7 +297,7 @@ fn act(play: &mut Play, request: &Value) -> Result<(String, f32), String> {
             Ok(("Logbook toggled.".into(), 0.5))
         }
         Some("visit-town") | Some("command") => command(play, &text("town").or(text("text")).ok_or("missing command text")?),
-        Some("watch-now") => command(play, "tv"),
+        Some("watch-now") => command(play, "cinema"),
         _ => Err("Unsupported action.".into()),
     }
 }

@@ -13,7 +13,7 @@ pub(super) struct Placement {
 }
 
 impl Placement {
-    fn choose(&mut self, screen: Rect, size: V2, faces: &[Rect], tv: bool, right_busy: bool) -> Align2 {
+    fn choose(&mut self, screen: Rect, size: V2, faces: &[Rect], cinema: bool, right_busy: bool) -> Align2 {
         let clearance = |anchor: Align2| {
             let plate = anchor.align_size_within_rect(size, screen);
             faces.iter().map(|face| {
@@ -23,7 +23,7 @@ impl Placement {
         };
         // Stay put as the recipient walks away. Only move again if another
         // face enters the same corner or a panel takes that space.
-        let available = |a| !(tv && a == Align2::LEFT_TOP || right_busy && a == Align2::RIGHT_TOP);
+        let available = |a| !(cinema && a == Align2::LEFT_TOP || right_busy && a == Align2::RIGHT_TOP);
         let center = Align2::CENTER_TOP;
         let anchor = if let Some(a) = self.corner.filter(|&a| available(a) && clearance(a) > 8.0) {
             a
@@ -40,7 +40,7 @@ impl Placement {
         anchor
     }
 
-    pub(super) fn show(&mut self, ctx: &egui::Context, text: &str, left: f32, faces: impl Iterator<Item = Rect>, tv: bool, right_busy: bool) {
+    pub(super) fn show(&mut self, ctx: &egui::Context, text: &str, left: f32, faces: impl Iterator<Item = Rect>, cinema: bool, right_busy: bool) {
         if self.text != text {
             self.text = text.to_owned();
             self.corner = None;
@@ -49,7 +49,7 @@ impl Placement {
         let width = (screen.width() * 0.38).clamp(220.0, 420.0);
         let font = mono(17.0);
         let size = ctx.fonts_mut(|f| f.layout(text.to_owned(), font.clone(), GLOW, width).size()) + V2::splat(28.0);
-        let anchor = self.choose(screen, size, &faces.collect::<Vec<_>>(), tv, right_busy);
+        let anchor = self.choose(screen, size, &faces.collect::<Vec<_>>(), cinema, right_busy);
         let offset = match anchor {
             Align2::LEFT_TOP => 18.0,
             Align2::RIGHT_TOP => -18.0,

@@ -82,10 +82,11 @@ impl RoverSpec {
     /// rover's own frame.
     pub fn lens(&self) -> Vec3 {
         let h = self.body_half;
-        self.body_offset + Vec3::new(h.x - 0.038, h.y - 0.105, -h.z - 0.063)
+        self.body_offset + Vec3::new(h.x - 0.038, h.y - 0.045, -h.z - 0.063)
     }
 
-    /// The stock machine: a picnic cooler on an old four-wheel logistics frame.
+    /// The stock machine: a flat cooler let down between the rails of an old
+    /// four-wheel logistics frame.
     pub fn cooler() -> RoverSpec {
         let wheel = |x: f32, z: f32, steers: bool| WheelSpec {
             attach: Vec3::new(x, -0.02, z),
@@ -94,13 +95,16 @@ impl RoverSpec {
         };
         RoverSpec {
             mass: 26.0,
-            body_half: Vec3::new(0.20, 0.18, 0.31),
-            body_offset: Vec3::new(0.0, 0.07, 0.0),
+            // Low and long: the lid is a hand above the tyres, and what is
+            // heavy (batteries, drive, pump) is down between them, so the
+            // centre of mass is in the middle of the box, not up in it.
+            body_half: Vec3::new(0.20, 0.11, 0.32),
+            body_offset: Vec3::ZERO,
             wheels: [
-                wheel(-0.25, -0.21, true),
-                wheel(0.25, -0.21, true),
-                wheel(-0.25, 0.21, false),
-                wheel(0.25, 0.21, false),
+                wheel(-0.25, -0.22, true),
+                wheel(0.25, -0.22, true),
+                wheel(-0.25, 0.22, false),
+                wheel(0.25, 0.22, false),
             ],
             rails: true,
             matting: false,
@@ -117,7 +121,7 @@ impl RoverSpec {
             stall_torque: 3.4,
             free_speed: 68.0,
             drag_brake: 0.45,
-            max_steer: 0.6,
+            max_steer: 0.62,
             battery_wh: 240.0,
             sealed: 0.22,
         }
@@ -135,8 +139,9 @@ impl RoverSpec {
     }
 
     fn inertia(&self) -> Vec3 {
-        // A solid box, a little heavier at the ends for wheels and motors.
-        let (w, h, l) = (self.body_half.x * 2.4, self.body_half.y * 2.0, self.body_half.z * 2.2);
+        // A flat box with its weight out at the edges: the batteries hang
+        // on the flanks and the hub motors stand outside them.
+        let (w, h, l) = (self.body_half.x * 2.75, self.body_half.y * 2.0, self.body_half.z * 2.3);
         let k = self.mass / 12.0;
         Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h))
     }
@@ -900,7 +905,9 @@ impl Rover {
                         let side = h.y * h.z;
                         let shove = if current == Vec3::ZERO { Vec3::ZERO } else { past * (0.5 * WATER_DENSITY * 1.05 * side * under * past.length()) };
                         let v = v - current;
-                        let lift = Vec3::Y * (WATER_DENSITY * GRAVITY * volume * spec.sealed / 8.0 * under) - v * (22.0 * under) + shove;
+                        // The deeper the hull, the more of it there is to drag.
+                        let cling = 122.0 * h.y * under;
+                        let lift = Vec3::Y * (WATER_DENSITY * GRAVITY * volume * spec.sealed / 8.0 * under) - v * cling + shove;
                         force += lift;
                         torque += r.cross(lift);
                     }

@@ -125,7 +125,7 @@ enum Place {
     Sheet,
     Map,
     Paused,
-    Tv,
+    Cinema,
     Free,
     Bench,
     Wheel,
@@ -137,7 +137,7 @@ fn place(play: &Play) -> Place {
         Panel::Log | Panel::Menu => Place::Sheet,
         Panel::None if play.paused => Place::Paused,
         Panel::None => match play.cam {
-            CamMode::Tv => Place::Tv,
+            CamMode::Cinema => Place::Cinema,
             CamMode::Free => Place::Free,
             _ if play.bench.is_some() => Place::Bench,
             _ => Place::Wheel,
@@ -193,7 +193,7 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::A | Btn::B => Act::Key(KeyP),
             _ => Act::None,
         },
-        Place::Tv => match b {
+        Place::Cinema => match b {
             Btn::Left | Btn::Lb => Act::Key(KeyA),
             Btn::Right | Btn::Rb => Act::Key(KeyD),
             Btn::A | Btn::Up => Act::Key(KeyW),
@@ -388,7 +388,7 @@ impl Pad {
         self.taps.retain(|(_, left)| *left > 0.0);
         raw.set(Btn::Lt, raw.lt > if self.was.down(Btn::Lt) { 0.3 } else { 0.5 });
         raw.set(Btn::Rt, raw.rt > if self.was.down(Btn::Rt) { 0.3 } else { 0.5 });
-        if matches!(here, Place::Sheet | Place::Bench | Place::Tv) {
+        if matches!(here, Place::Sheet | Place::Bench | Place::Cinema) {
             let tilt = raw.left;
             let across = tilt.x.abs() > tilt.y.abs();
             for (b, push) in [

@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The rover you can see: an old olive logistics frame carrying a scuffed
-//! picnic cooler, its arm on a mast in the open bay at the nose. It is assembled from the same `RoverSpec` the physics uses, so the
-//! wheels sit where the forces act, and each wheel shows its own spin, steer
-//! and suspension travel.
+//! The rover you can see: a scuffed, flat picnic cooler let down into an old
+//! olive logistics frame, with its arm on the steel cowl at the nose. It is
+//! assembled from the same `RoverSpec` the physics uses, so the wheels sit
+//! where the forces act, and each wheel shows its own spin, steer and
+//! suspension travel.
 
 use crate::scene::srgb;
 use crate::rest::Settle;
@@ -14,7 +15,7 @@ use bevy::image::ImageSampler;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use tango_core::face::{GRID, Glyph};
-use tango_core::kit::Fitting;
+use tango_core::kit::{Fitting, SCREEN_Y};
 use tango_core::rover::RoverSpec;
 
 #[derive(Component)]
@@ -141,9 +142,10 @@ struct Rails(f32, f32);
 /// Where the crane is bolted down: its housing and everything it swings.
 #[derive(Component)]
 struct CraneFoot;
-/// What carries the crane on the tail.
+/// What carries the crane at one end: there only while the crane is, so the
+/// rack and its load can have the place.
 #[derive(Component)]
-struct TailBracket;
+struct Bracket(tango_core::kit::End);
 
 /// The crane stands at its end and the rails close up or open out to
 /// whatever lid is left (`RoverSpec::rack`).
@@ -151,7 +153,7 @@ fn layout(
     play: Res<crate::Play>,
     mut rails: Query<(&Rails, &mut Transform), Without<CraneFoot>>,
     mut feet: Query<&mut Transform, With<CraneFoot>>,
-    mut brackets: Query<&mut Visibility, With<TailBracket>>,
+    mut brackets: Query<(&Bracket, &mut Visibility)>,
 ) {
     let game = &play.game;
     let (front, back) = game.rover.spec.rack();
@@ -164,9 +166,8 @@ fn layout(
             at.settle(Transform::from_translation(game.arm.spec.base));
         }
     }
-    let tail = game.arm.end == Some(tango_core::kit::End::Tail);
-    for mut seen in &mut brackets {
-        seen.set_if_neq(if tail { Visibility::Inherited } else { Visibility::Hidden });
+    for (bracket, mut seen) in &mut brackets {
+        seen.set_if_neq(if game.arm.end == Some(bracket.0) { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 
@@ -188,8 +189,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     let at = |x: f32, y: f32, z: f32| Transform::from_xyz(o.x + x, o.y + y, o.z + z);
 
-    // The cooler: teal tub and cream lid, on the deck over the machinery
-    // and behind the open bay (`chassis_view.rs`).
+    // The hull: teal, with a cream lid, behind an olive cowl (`chassis_view.rs`).
     let lid = crate::chassis_view::LID;
     let mid = crate::chassis_view::BAY * 0.5;
     let deck = crate::chassis_view::DECK;
@@ -199,14 +199,15 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &teal, &cream);
     // Lid hinges down the left side, a latch on the right, a drain bung on the tail.
     for z in [-0.15, 0.15] {
-        part(&mut commands, &mut meshes, root, block(0.01, 0.036, 0.05), &steel, at(-(h.x + 0.011), h.y - lid, mid + z));
+        part(&mut commands, &mut meshes, root, block(0.01, 0.03, 0.05), &steel, at(-(h.x + 0.011), h.y - lid, mid + z));
     }
-    part(&mut commands, &mut meshes, root, block(0.016, 0.05, 0.04), &cream, at(h.x + 0.01, h.y - lid - 0.005, mid));
-    part(&mut commands, &mut meshes, root, block(0.014, 0.012, 0.05), &steel, at(h.x + 0.014, h.y - lid + 0.012, mid));
-    part(&mut commands, &mut meshes, root, Cylinder::new(0.012, 0.012).into(), &cream, at(-0.11, -h.y + deck + 0.026, h.z + 0.005).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
-    // Moulded side grips.
-    for sx in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &teal_worn, at(sx * (h.x + 0.008), 0.02, 0.0));
+    part(&mut commands, &mut meshes, root, block(0.016, 0.036, 0.04), &cream, at(h.x + 0.01, h.y - lid, mid));
+    part(&mut commands, &mut meshes, root, block(0.014, 0.012, 0.05), &steel, at(h.x + 0.014, h.y - lid + 0.01, mid));
+    part(&mut commands, &mut meshes, root, Cylinder::new(0.012, 0.012).into(), &cream, at(-0.11, -h.y + deck + 0.018, h.z + 0.005).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+    // Moulded grips to lift it by, over the wheels.
+    let edge = -h.y + deck + 0.018;
+    for (sx, z) in [(-1.0, -0.12), (1.0, -0.12), (1.0, 0.24)] {
+        part(&mut commands, &mut meshes, root, block(0.02, 0.022, 0.08), &teal_worn, at(sx * (h.x + 0.007), edge, z));
     }
     // The lid rack: a low welded rail that keeps a load from sliding off.
     {
@@ -239,9 +240,15 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     {
         let arm = &play.game.arm.spec;
         let yellow = paint(&mut materials, 0xd9a520, 0.55, 0.1);
-        // On the tail there is no mast to stand it on: a plate over the end
-        // of the lid, held by two straps down to the frame.
-        let strap = commands.spawn((TailBracket, Transform::IDENTITY, Visibility::Hidden)).id();
+        // On the nose a foot through the cowl, with a plate on it.
+        use tango_core::kit::End;
+        let foot = commands.spawn((Bracket(End::Nose), Transform::IDENTITY, Visibility::Hidden)).id();
+        commands.entity(root).add_child(foot);
+        part(&mut commands, &mut meshes, foot, block(0.05, 0.03, 0.05), &olive, at(0.0, h.y + 0.004, -h.z + tango_core::kit::INSET));
+        part(&mut commands, &mut meshes, foot, block(0.11, 0.012, 0.1), &steel, at(0.0, h.y + 0.02, -h.z + tango_core::kit::INSET));
+        // On the tail a plate over the end of the lid, held by two straps
+        // down to the frame.
+        let strap = commands.spawn((Bracket(End::Tail), Transform::IDENTITY, Visibility::Hidden)).id();
         commands.entity(root).add_child(strap);
         part(&mut commands, &mut meshes, strap, block(0.23, 0.012, 0.126), &steel, at(0.0, h.y + 0.006, h.z - 0.043));
         part(&mut commands, &mut meshes, strap, block(0.07, 0.014, 0.07), &olive, at(0.0, h.y + 0.019, h.z - tango_core::kit::INSET));
@@ -250,7 +257,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         }
         let foot = commands.spawn((Fitted(Fitting::Crane), CraneFoot, Transform::from_translation(arm.base), Visibility::Inherited)).id();
         commands.entity(root).add_child(foot);
-        // The slew ring's housing, bolted down to the mast's head plate.
+        // The slew ring's housing, bolted down to the plate.
         part(&mut commands, &mut meshes, foot, block(0.09, 0.03, 0.09), &olive, Transform::from_xyz(0.0, -0.05, 0.0));
         let swing = commands.spawn((ArmSwing, Transform::IDENTITY, Visibility::Inherited)).id();
         commands.entity(foot).add_child(swing);
@@ -287,10 +294,12 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             part(&mut commands, &mut meshes, finger, block(0.005, 0.03, 0.032), &rubber, Transform::from_xyz(-side * 0.008, -0.03, 0.0));
         }
     }
-    // Years of use: a taped corner, a faded panel, a sticker somebody chose.
-    part(&mut commands, &mut meshes, root, block(0.09, 0.012, 0.12), &tape, at(h.x - 0.05, h.y + 0.004, h.z - 0.07).with_rotation(Quat::from_rotation_y(0.3)));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.09, 0.15), &teal_worn, at(-(h.x + 0.001), 0.028, 0.2));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.06, 0.06), &sticker, at(h.x + 0.002, 0.03, -0.115).with_rotation(Quat::from_rotation_x(0.2)));
+    // Years of use: tape folded over a split in the lid's edge, a faded
+    // panel, a sticker somebody chose.
+    part(&mut commands, &mut meshes, root, block(0.054, 0.003, 0.05), &tape, at(h.x - 0.015, h.y + 0.0045, h.z - 0.1));
+    part(&mut commands, &mut meshes, root, block(0.003, 0.034, 0.05), &tape, at(h.x + 0.0115, h.y - 0.011, h.z - 0.1));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.034, 0.15), &teal_worn, at(-(h.x + 0.001), edge, 0.2));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.034, 0.034), &sticker, at(h.x + 0.011, h.y - 0.0225, -0.12).with_rotation(Quat::from_rotation_x(0.2)));
 
     // Bumpers across the ends of the old logistics frame's rails.
     let belly = -h.y;
@@ -347,11 +356,11 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // The face: a small round screen on the nose, tilted up to be read by
     // someone standing over it.
     // Where it plugs in: a round socket plate with a dangling lead.
-    let socket = at(0.0, 0.0, -(h.z + 0.003)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+    let socket = at(0.0, SCREEN_Y, -(h.z + 0.003)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
     part(&mut commands, &mut meshes, root, Cylinder::new(0.05, 0.006).into(), &steel, socket);
     part(&mut commands, &mut meshes, root, Cylinder::new(0.02, 0.01).into(), &rubber, socket);
     let screen = commands
-        .spawn((Fitted(Fitting::Screen), at(0.0, 0.0, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Inherited))
+        .spawn((Fitted(Fitting::Screen), at(0.0, SCREEN_Y, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Inherited))
         .id();
     commands.entity(root).add_child(screen);
     let bezel = commands
@@ -564,8 +573,8 @@ impl RearLenses {
             fit([0.026, 0.034, 0.012], &clear, x - sx * 0.023, y, 0.058);
         }
         // A separate stop strip stays legible over the running lights at night.
-        fit([0.164, 0.042, 0.016], trim, 0.0, h.y - 0.05, 0.016);
-        fit([0.146, 0.026, 0.012], &stop, 0.0, h.y - 0.05, 0.023);
+        fit([0.164, 0.038, 0.016], trim, 0.0, h.y - 0.0225, 0.02);
+        fit([0.146, 0.026, 0.012], &stop, 0.0, h.y - 0.0225, 0.027);
         Self { red, clear, stop }
     }
 

@@ -5,16 +5,16 @@
 //! The rover's fittings: what it can do without them, and how they go on.
 
 use std::sync::{Arc, OnceLock};
-use tango_core::cargo::{self, ItemKind};
+use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::face::Sign;
 use tango_core::game::events::KitEvent;
 use tango_core::game::{Event, Game};
-use tango_core::glam::Vec3;
+use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
 use tango_core::kit::Fitting;
 use tango_core::rover::Controls;
-use tango_core::world::World;
+use tango_core::world::{Surface, World};
 
 fn game() -> Game {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
@@ -115,22 +115,24 @@ fn something_in_the_claw_is_not_fitted_yet() {
 #[test]
 fn the_rack_is_what_keeps_a_load_aboard() {
     let ride = |racked: bool| {
-        let mut game = game();
+        // Dry road and nothing on it: only the ride itself can shift the load.
+        let mut game = Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::new(1000.0, 1000.0), 0.0);
+        game.items.push(Item::at(ItemKind::LidRack, Vec3::new(1010.0, 51.0, 1010.0), Quat::IDENTITY).tagged("kit-rack"));
         game.strip_kit();
         if racked {
             game.fit(Fitting::Rack);
         }
-        let tote = island::tagged(&game.items, "jetty-tote").unwrap();
-        game.items[tote].pos = cargo::rack_centre(&game.rover) + game.rover.up() * 0.09;
-        game.items[tote].rot = game.rover.rot;
-        game.items[tote].wake();
+        let at = cargo::rack_centre(&game.rover) + game.rover.up() * 0.09;
+        let tote = game.items.len();
+        game.items.push(Item::at(ItemKind::Tote, at, game.rover.rot));
         run(&mut game, Controls::default(), 1.0);
         assert!(game.aboard(tote));
         // Away hard, then a swerve, then hard on the brake.
-        run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 2.0);
-        run(&mut game, Controls { throttle: 1.0, steer: 1.0, ..Default::default() }, 1.2);
-        run(&mut game, Controls { throttle: 1.0, steer: -1.0, ..Default::default() }, 1.2);
-        run(&mut game, Controls { handbrake: true, ..Default::default() }, 2.0);
+        run(&mut game, Controls { throttle: 1.0, ..Default::default() }, 3.0);
+        run(&mut game, Controls { throttle: 1.0, steer: 1.0, ..Default::default() }, 1.5);
+        run(&mut game, Controls { throttle: 1.0, steer: -1.0, ..Default::default() }, 1.5);
+        run(&mut game, Controls { throttle: -1.0, handbrake: true, ..Default::default() }, 1.0);
+        run(&mut game, Controls { handbrake: true, ..Default::default() }, 1.0);
         game.aboard(tote)
     };
     assert!(ride(true), "the rails hold the tote through a hard start and a swerve");

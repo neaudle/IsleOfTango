@@ -95,8 +95,11 @@ fn a_tall_rover_wades_deeper_and_rolls_in_a_swerve_the_stock_one_only_slides_thr
         let mut game = bench(surface, 0.0, 0.0, setup);
         run(&mut game, IDLE, 1.0);
         run(&mut game, GO, 3.0);
-        run(&mut game, Controls { steer: 1.0, ..GO }, 2.0);
-        game.rover.tipped()
+        // A flat machine that goes over can roll right round onto its wheels.
+        (0..120).any(|_| {
+            game.tick(&Controls { steer: 1.0, ..GO }, 1.0 / 60.0);
+            game.rover.tipped()
+        })
     };
     let tall = Setup { ride: 2, ..STOCK };
     assert!(!swerve(STOCK, Surface::Asphalt), "the stock cooler stays up");

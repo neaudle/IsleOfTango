@@ -24,7 +24,7 @@ mod rail;
 mod switches;
 mod tape;
 mod traction;
-mod tv;
+mod cinema;
 
 pub use dash::Dash;
 pub use switches::Switches;
@@ -41,7 +41,7 @@ use map::{Chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
 use tape::tape;
-use tv::television;
+use cinema::show_cinema;
 
 use crate::{Panel, Play};
 use bevy::prelude::*;
@@ -153,9 +153,9 @@ fn draw(
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
         glass(ctx, &play.game.rover, &play.pad);
     }
-    let tv = play.cam == crate::CamMode::Tv && play.shot.is_none();
-    if tv {
-        television(ctx, &play);
+    let cinema = play.cam == crate::CamMode::Cinema && play.shot.is_none();
+    if cinema {
+        show_cinema(ctx, &play);
     } else {
         console::switches(ctx, &play);
         console::cluster(ctx, &play);
@@ -184,7 +184,7 @@ fn draw(
             let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
             Some(Rect::from_center_size(Pos2::new(center.x, center.y) * scale, V2::splat(2.0 * center.distance(edge) * scale)))
         });
-        placement.show(ctx, text, left, faces, tv, mini || play.look.is_some());
+        placement.show(ctx, text, left, faces, cinema, mini || play.look.is_some());
     } else {
         *placement = Default::default();
     }

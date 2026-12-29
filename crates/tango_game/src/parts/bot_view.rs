@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Auklet, the depot's cooler, as you see it on the road: the same tub on
+//! Auklet, the depot's cooler, as you see it on the road: the same low hull on
 //! the same frame as the player's rover, in the depot's slate and white
 //! with an orange nose, a plain rack and an amber beacon where an arm
 //! would go. Built from its own `RoverSpec`, so it sits where its physics is.
@@ -12,6 +12,7 @@ use crate::scene::srgb;
 use crate::rest::Settle;
 use bevy::prelude::*;
 use tango_core::face::Glyph;
+use tango_core::kit::SCREEN_Y;
 
 #[derive(Component)]
 pub struct BotBody;
@@ -78,14 +79,14 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     crate::chassis_view::tub(&mut commands, &mut meshes, root, &spec, &gear, &slate, &white);
     let (long, mid) = (h.z - crate::chassis_view::tub_front(&spec), crate::chassis_view::BAY * 0.5);
     for sx in [-1.0, 1.0] {
-        part(&mut commands, &mut meshes, root, block(0.004, 0.036, long * 0.9), &white, at(sx * (h.x + 0.001), -h.y + deck + 0.034, mid).with_rotation(Quat::from_rotation_x(sx * 0.012)));
-        part(&mut commands, &mut meshes, root, block(0.02, 0.05, 0.18), &slate_worn, at(sx * (h.x + 0.008), 0.03, 0.0));
+        part(&mut commands, &mut meshes, root, block(0.004, 0.016, long * 0.94), &white, at(sx * (h.x + 0.001), -h.y + deck + 0.018, mid).with_rotation(Quat::from_rotation_x(sx * 0.012)));
+        part(&mut commands, &mut meshes, root, block(0.02, 0.022, 0.08), &slate_worn, at(sx * (h.x + 0.007), -h.y + deck + 0.018, -0.12));
     }
     // A stores plate on the back and a patch where the paint has gone.
-    part(&mut commands, &mut meshes, root, block(0.11, 0.07, 0.004), &white, at(-0.06, 0.025, h.z + 0.002));
-    part(&mut commands, &mut meshes, root, block(0.06, 0.012, 0.005), &steel, at(-0.06, 0.037, h.z + 0.003));
-    part(&mut commands, &mut meshes, root, block(0.04, 0.012, 0.005), &steel, at(-0.07, 0.013, h.z + 0.003));
-    part(&mut commands, &mut meshes, root, block(0.004, 0.05, 0.13), &slate_worn, at(h.x + 0.001, 0.06, 0.2));
+    part(&mut commands, &mut meshes, root, block(0.11, 0.032, 0.004), &white, at(-0.06, 0.044, h.z + 0.002));
+    part(&mut commands, &mut meshes, root, block(0.06, 0.007, 0.005), &steel, at(-0.06, 0.05, h.z + 0.003));
+    part(&mut commands, &mut meshes, root, block(0.04, 0.006, 0.005), &steel, at(-0.07, 0.036, h.z + 0.003));
+    part(&mut commands, &mut meshes, root, block(0.004, 0.03, 0.1), &slate_worn, at(h.x + 0.0015, 0.044, 0.22));
     // The rack: the same low welded rail, with a rope mat for the tins.
     {
         use tango_core::cargo::{RACK_FRONT, RAIL_H, RAIL_T};
@@ -108,6 +109,8 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // Where the player's rover has an arm, this one has a stub post with an
     // amber beacon: it goes about its round with nobody watching it.
     let amber = materials.add(StandardMaterial { base_color: srgb(0xe8a020), perceptual_roughness: 0.3, ..default() });
+    part(&mut commands, &mut meshes, root, block(0.05, 0.03, 0.05), &frame, at(0.0, h.y + 0.004, -h.z + 0.06));
+    part(&mut commands, &mut meshes, root, block(0.11, 0.012, 0.1), &steel, at(0.0, h.y + 0.02, -h.z + 0.06));
     part(&mut commands, &mut meshes, root, block(0.07, 0.03, 0.07), &frame, at(0.0, h.y + 0.043, -h.z + 0.06));
     part(&mut commands, &mut meshes, root, Mesh::from(Cylinder::new(0.012, 0.07)), &steel, at(0.0, h.y + 0.095, -h.z + 0.06));
     part(&mut commands, &mut meshes, root, Mesh::from(Cylinder::new(0.03, 0.035)), &amber, at(0.0, h.y + 0.145, -h.z + 0.06));
@@ -117,24 +120,24 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let belly = -h.y;
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.035, 0.03), &frame, at(0.0, belly + 0.02, h.z + 0.035));
     part(&mut commands, &mut meshes, root, block(h.x * 2.0 + 0.1, 0.05, 0.036), &orange, at(0.0, belly + 0.025, -(h.z + 0.036)));
-    part(&mut commands, &mut meshes, root, block(h.x * 1.5, 0.03, 0.02), &orange, at(0.0, belly + 0.075, -(h.z + 0.012)));
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &frame, h, o);
     commands.insert_resource(BotLenses { warm: warm.clone(), rear, beacon: amber });
     for sx in [-1.0, 1.0] {
         let x = sx * h.x * 0.7;
-        part(&mut commands, &mut meshes, root, Mesh::from(Cylinder::new(0.026, 0.014)), &warm, at(x, belly + 0.085, -(h.z + 0.006)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+        part(&mut commands, &mut meshes, root, block(0.075, 0.03, 0.02), &orange, at(x, belly + 0.158, -(h.z + 0.004)));
+        part(&mut commands, &mut meshes, root, Mesh::from(Cylinder::new(0.022, 0.014)), &warm, at(x, belly + 0.185, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
     }
     // One lamp's worth of light on the road ahead after dark.
     commands.spawn((
         ChildOf(root),
         BotBeam,
         SpotLight { color: srgb(0xffdfac), intensity: 0.0, range: 14.0, inner_angle: 0.14, outer_angle: 0.5, shadows_enabled: false, ..default() },
-        at(0.0, belly + 0.085, -(h.z + 0.03)).looking_to(Vec3::new(0.0, 0.03, -1.0), Vec3::Y),
+        at(0.0, belly + 0.185, -(h.z + 0.03)).looking_to(Vec3::new(0.0, 0.03, -1.0), Vec3::Y),
     ));
 
     // The same round screen on the nose.
-    let screen = commands.spawn((at(0.0, 0.0, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Visible)).id();
+    let screen = commands.spawn((at(0.0, SCREEN_Y, -(h.z + 0.008)).with_rotation(Quat::from_rotation_x(0.22)), Visibility::Visible)).id();
     commands.entity(root).add_child(screen);
     let turned = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
     let bezel = commands.spawn((Mesh3d(meshes.add(Cylinder::new(0.078, 0.02))), MeshMaterial3d(white.clone()), Transform::from_rotation(turned))).id();

@@ -827,7 +827,7 @@ pub fn breeze(
     mut things: Query<(&Sway, &mut Transform, &GlobalTransform)>,
     cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Sway>)>,
 ) {
-    let everything = play.cam == crate::CamMode::Tv || play.shot.is_some();
+    let everything = play.cam == crate::CamMode::Cinema || play.shot.is_some();
     let t = time.elapsed_secs();
     // A stiff wind stands the washing out from the line and works the boats.
     let blow = (play.game.sky.wind.length() / 5.5).clamp(0.25, 2.2);
