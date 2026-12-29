@@ -26,6 +26,8 @@ pub enum Subject {
     /// The depot's cooler on its round.
     Bot,
     Flock,
+    /// The sea otters in the crook of the bay.
+    Otters,
     Ferry,
     /// The player's own rover, seen from outside.
     Rover,
@@ -247,6 +249,16 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             (0.9, "racing the rover".into())
         }
+        Doing::ToInvite | Doing::Inviting(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.88, "asking the rover along to see something".into())
+        }
+        Doing::Leading(_) => {
+            scene = Scene::Travel;
+            (0.9, "leading the rover somewhere".into())
+        }
+        Doing::Showing(_) => (0.86, "showing the rover something".into()),
     };
     // A wave is for somebody: keep them both in the picture.
     let (pull, line, scene, with) = if p.wave > 0.0 && scene == Scene::Still {
@@ -359,6 +371,44 @@ fn sheep(game: &Game) -> Option<Story> {
     })
 }
 
+fn raft(game: &Game) -> Option<Story> {
+    use crate::otters::Doing;
+    let o = game.otters.as_ref()?;
+    // Whoever is up to the most.
+    let score = |d: Doing| match d {
+        Doing::Watching => 5,
+        Doing::Eating => 4,
+        Doing::Rolling => 3,
+        Doing::Swimming => 2,
+        Doing::Resting => 1,
+        Doing::Diving => 0,
+    };
+    let i = (0..o.all.len()).max_by_key(|&i| (score(o.all[i].doing), std::cmp::Reverse(i)))?;
+    let (pull, line): (f32, &str) = match o.all[i].doing {
+        Doing::Watching => (0.6, "one of them is looking at something on the beach"),
+        Doing::Eating => (0.42, "one is eating a sea urchin off its own chest"),
+        Doing::Rolling => (0.34, "washing, over and over"),
+        Doing::Swimming => (0.34, "one is on its way back to the others"),
+        Doing::Resting => (0.24, "asleep in the kelp"),
+        Doing::Diving => (0.2, "all of them under"),
+    };
+    let night = sun_height(game.minute_of_day()) < 0.0;
+    Some(Story {
+        subject: Subject::Otters,
+        pull: if night { 0.12 } else { pull },
+        name: "The otters".into(),
+        role: "wild, and nobody's".into(),
+        line: line.into(),
+        scene: Scene::Still,
+        at: o.at(i) + Vec3::Y * 0.12,
+        vel: Vec3::ZERO,
+        // Towards the beach: that is where there is to stand.
+        facing: Vec3::NEG_Z,
+        size: 1.3,
+        with: None,
+    })
+}
+
 fn boat(game: &Game) -> Option<Story> {
     let deck = game.world.deck.as_ref()?;
     let f = &game.ferry;
@@ -460,6 +510,7 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
         Subject::Person(i) => game.people.get(i).map(|p| person(game, i, p)),
         Subject::Bot => cooler(game),
         Subject::Flock => sheep(game),
+        Subject::Otters => raft(game),
         Subject::Ferry => boat(game),
         Subject::Rover => Some(rover(game)),
         Subject::Place(i) => place(game, i),
@@ -474,6 +525,9 @@ pub fn channels(game: &Game) -> Vec<Subject> {
     }
     if game.flock.is_some() {
         all.push(Subject::Flock);
+    }
+    if game.otters.is_some() {
+        all.push(Subject::Otters);
     }
     if game.world.deck.is_some() {
         all.push(Subject::Ferry);

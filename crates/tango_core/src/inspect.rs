@@ -10,6 +10,7 @@ use crate::bot::{self, Leg};
 use crate::cargo::ItemKind;
 use crate::ferry;
 use crate::flock;
+use crate::otters;
 use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
@@ -28,6 +29,7 @@ pub enum Subject {
     Person(usize),
     Item(usize),
     Sheep(usize),
+    Otter(usize),
     Ferry,
     /// Something standing on the ground: an index into the world's obstacles.
     Fixture(usize),
@@ -162,6 +164,8 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
         Subject::Person(i) => game.people.get(i).filter(|p| p.outdoors()).map(|p| (p.pos + Vec3::Y * p.build.height * 0.55, p.build.height * 0.5)),
         Subject::Item(i) => game.items.get(i).map(|it| (it.pos, it.half.max_element() + 0.1)),
         Subject::Sheep(i) => game.flock.as_ref().and_then(|f| f.sheep.get(i)).map(|s| (s.pos + Vec3::Y * 0.4 * s.size, 0.55 * s.size)),
+        // One that is under is nowhere to be seen.
+        Subject::Otter(i) => game.otters.as_ref().filter(|o| o.all.get(i).is_some_and(|a| a.doing != otters::Doing::Diving)).map(|o| (o.at(i) + Vec3::Y * 0.1, 0.6)),
         Subject::Ferry => game.world.deck.as_ref().map(|d| {
             let c = d.centre();
             (Vec3::new(c.x, d.height + 1.0, c.y), 9.0)
@@ -186,6 +190,7 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
     // A fitting on the rover is part of the rover.
     all.extend((0..game.items.len()).filter(|&i| !game.kit.wears(game.items[i].tag)).map(Subject::Item));
     all.extend((0..game.flock.as_ref().map_or(0, |f| f.sheep.len())).map(Subject::Sheep));
+    all.extend((0..game.otters.as_ref().map_or(0, |o| o.all.len())).map(Subject::Otter));
     all.extend(game.world.obstacles.iter().enumerate().filter(|(_, o)| worth_a_look(o.look) && if o.look == Look::Skiff { game.skiff_at().unwrap_or(o.centre) } else { o.centre }.distance(eye) < range + 8.0).map(|(k, _)| Subject::Fixture(k)));
     let forward = forward.normalize_or_zero();
     let mut scored: Vec<(f32, Subject)> = all
@@ -311,6 +316,9 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Peering(_) => "Down in front of your lens, pulling faces at it.".into(),
         Doing::Scattering(_) => "Getting out of the way, fast.".into(),
         Doing::Racing(_) => "Racing your rover.".into(),
+        Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
+        Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
+        Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
 }
 
@@ -591,6 +599,27 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if f.met {
                 card.about.push("Sorrel lets them out a little before seven and calls them in after six.".into());
             }
+        }
+        Subject::Otter(i) => {
+            let Some(raft) = &game.otters else { return card };
+            let otter = &raft.all[i];
+            card.title = if otter.bold { "A young sea otter".into() } else if otter.pup { "A sea otter and her pup".into() } else { "A sea otter".into() };
+            card.kind = "One of the raft in the kelp".into();
+            card.now.push(
+                match otter.doing {
+                    otters::Doing::Resting => "On its back in the weed, paws up out of the cold.",
+                    otters::Doing::Rolling => "Rolling over and over, seeing to its fur.",
+                    otters::Doing::Diving => "Under.",
+                    otters::Doing::Eating => "Eating a sea urchin off its own chest.",
+                    otters::Doing::Swimming => "On its way somewhere.",
+                    otters::Doing::Watching => "Head up, looking straight at you.",
+                }
+                .into(),
+            );
+            if otter.pup {
+                card.about.push("The pup rides on her chest. It floats like a cork and cannot dive yet.".into());
+            }
+            card.about.push(if raft.came { "They mind hurry, splashing and lamps in the face. They do not mind a machine that stands still, and one of them likes it best when it wiggles its wheels.".into() } else { "They mind hurry, splashing and lamps in the face.".into() });
         }
         Subject::Ferry => {
             card.title = "The Narrows ferry".into();

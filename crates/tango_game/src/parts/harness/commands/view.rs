@@ -88,7 +88,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
 
 /// Tango TV: `tv` switches it on, `tv off` goes back to the rover,
 /// `tv next|prev` steps a channel, `tv auto` lets the island choose,
-/// `tv NAME|auklet|flock|ferry|rover` stays with one subject.
+/// `tv NAME|auklet|flock|otters|ferry|rover` stays with one subject.
 fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::tv::Subject;
     let arg = cmd.word(1).map(|w| w.to_lowercase());
@@ -110,11 +110,12 @@ fn tv(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("next") => tv.step_channel(game, 1),
         Some("prev") => tv.step_channel(game, -1),
         Some("flock") => tv.follow(Subject::Flock),
+        Some("otters") => tv.follow(Subject::Otters),
         Some("ferry") => tv.follow(Subject::Ferry),
         Some("rover") => tv.follow(Subject::Rover),
         Some(name) if name.eq_ignore_ascii_case(tango_core::bot::NAME) => tv.follow(Subject::Bot),
         Some(name) => {
-            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("tv takes off, auto, next, prev, a resident's name, auklet, flock, ferry or rover")?;
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("tv takes off, auto, next, prev, a resident's name, auklet, flock, otters, ferry or rover")?;
             tv.follow(Subject::Person(i));
         }
     }
@@ -239,6 +240,15 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         let eye = Vec3::new(c.x, deck.height, c.y) + out * dist + Vec3::Y * (2.0 + 0.3 * dist);
         play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
         return Ok(("Watching the ferry from off its beam.".into(), 0.5));
+    }
+    if name == "otters" {
+        // From the beach side, low over the water.
+        let raft = play.game.otters.as_ref().ok_or("no otters here")?;
+        let c = raft.cove.middle;
+        let (target, dist) = (Vec3::new(c.x, raft.cove.level + 0.1, c.y), cmd.number(2).unwrap_or(6.0));
+        let out = Quat::from_rotation_y(-round) * Vec3::NEG_Z;
+        play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.3 + 0.28 * dist), target, fov: 0.7 });
+        return Ok(("Watching the otters.".into(), 0.5));
     }
     if name == "flock" || name == "ewe" {
         // The whole flock from a little above, or the dark ewe from close by.

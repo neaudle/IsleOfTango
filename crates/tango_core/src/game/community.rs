@@ -4,7 +4,8 @@
 
 use crate::game::events::BotEvent::{BotAnswered, Loaded, MetBot, SetUp};
 use crate::game::events::FlockEvent::{Followed, Herded};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Peered, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Gifted, Handed, Met, Peered, Righted, Showed};
+use crate::game::events::OttersEvent::Came;
 use super::{Event, Game};
 use crate::cargo::ItemKind;
 use crate::island;
@@ -102,6 +103,7 @@ impl Game {
             clock: self.clock,
             over: self.over,
             bogged: self.bogged,
+            sights: &self.open_sights,
         };
         people::step(&mut self.people, &mut self.errands, around, STEP, &mut self.events);
         self.work_walls(STEP);
@@ -148,8 +150,9 @@ impl Game {
     fn react(&mut self, start: usize) {
         for event in &self.events[start..] {
             match event {
-                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
+                Event::People(Handed(..) | Righted(_) | Met(_) | Gifted(_) | Charged(_) | Peered(_) | Showed(..) | Answered(_, Answer::Wave | Answer::Nod | Answer::Charge))
                 | Event::Bot(BotAnswered)
+                | Event::Otters(Came)
                 | Event::Flock(Herded(_) | Followed) => self.face.glad = 2.5,
                 Event::Bot(Loaded(..) | SetUp(_)) => {
                     if let Some(bot) = &mut self.bot {
@@ -171,6 +174,24 @@ impl Game {
         self.mind_runs();
         self.mind_walls();
         self.owe();
+        self.open_sights();
+    }
+
+    /// Who would take the rover somewhere if it stood beside them now: it
+    /// has brought them what they were waiting for, it has not been there,
+    /// and there is light to see by.
+    fn open_sights(&mut self) {
+        let day = self.light() > super::DUSK + 0.05 && self.sky.fog < 0.5;
+        let due = |s: &&people::Sight| day && self.found[s.place].is_none() && self.errands.get(s.errand).is_some_and(|e| e.delivered.is_some());
+        self.open_sights = self.sights.iter().filter(due).copied().collect();
+    }
+
+    pub(super) fn step_otters(&mut self) {
+        let Some(otters) = &mut self.otters else { return };
+        let start = self.events.len();
+        let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
+        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP, &mut self.events);
+        self.react(start);
     }
 
     /// Work out who has a keepsake for the rover that it does not wear yet.

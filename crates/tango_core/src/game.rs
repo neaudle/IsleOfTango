@@ -120,6 +120,10 @@ macro_rules! sections {
             pub fitting: bool,
             /// How it was set up when the spanners last came off the post.
             bench_from: Option<Setup>,
+            /// Everything anybody has to show, and what of it they would show
+            /// the rover right now.
+            pub sights: Vec<people::Sight>,
+            open_sights: Vec<people::Sight>,
             /// Who has a keepsake to give the rover and has not given it yet.
             owed: Vec<(usize, Keepsake)>,
             was_over: bool,
@@ -176,6 +180,8 @@ macro_rules! sections {
                     setup: Setup::default(),
                     fitting: false,
                     bench_from: None,
+                    sights: island::sights(&world),
+                    open_sights: Vec::new(),
                     owed: Vec::new(),
                     was_over: false,
                     ferry,
@@ -419,6 +425,7 @@ impl Game {
         self.track_tip();
         self.step_community(minute);
         self.step_skiff();
+        self.step_otters();
         self.leave_tracks();
 
         let r = &self.rover;

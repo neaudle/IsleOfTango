@@ -13,10 +13,12 @@
 mod errands;
 mod residents;
 mod runs;
+mod sights;
 mod stock;
 pub use errands::*;
 pub use residents::*;
 pub use runs::*;
+pub use sights::sights;
 
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
@@ -355,7 +357,7 @@ fn places() -> Vec<Place> {
         note,
         charger: false,
     };
-    vec![
+    let mut all = vec![
         Place {
             name: "Saltgrass Depot",
             kind: PlaceKind::Depot,
@@ -452,7 +454,9 @@ fn places() -> Vec<Place> {
             15.0,
             "An old gun bunker dug into the Table, turned into grow rooms: salad under pink lamps the whole year round. The yard has its back to the hill and looks east over nothing but open sea; the bench is there for that.",
         ),
-    ]
+    ];
+    all.extend(sights::places());
+    all
 }
 
 /// Houses, sheds and other solid things, stood on the finished ground.

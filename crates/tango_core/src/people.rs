@@ -23,7 +23,9 @@ use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
+mod lead;
 mod young;
+pub use lead::{LOOK, Sight};
 pub use young::{BLOCK, lens};
 
 /// What somebody does with their hands at a place.
@@ -235,6 +237,14 @@ pub enum Doing {
     Scattering(f32),
     /// Running along beside a rover that is going somewhere: seconds at it.
     Racing(f32),
+    /// Going over to a rover that has done right by them (see `lead`).
+    ToInvite,
+    /// Waving it along, then an arm out the way they mean: seconds at it.
+    Inviting(f32),
+    /// Walking there with the rover behind: seconds under way.
+    Leading(f32),
+    /// There: pointing, then getting down to look too. Seconds since.
+    Showing(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -413,6 +423,8 @@ pub struct Resident {
     parked: f32,
     /// Metres run beside it this time.
     raced: f32,
+    /// What they are taking the rover to see.
+    lead: Option<Sight>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -551,6 +563,7 @@ impl Resident {
             keen: 0.0,
             parked: 0.0,
             raced: 0.0,
+            lead: None,
         }
     }
 
@@ -568,6 +581,11 @@ impl Resident {
 
     pub fn at(&self) -> Vec2 {
         self.pos.xz()
+    }
+
+    /// The corners still ahead of them on the way they are walking.
+    pub fn way(&self) -> &[Vec2] {
+        &self.path
     }
 
     /// Give them a place on the ferry's deck to work from.
@@ -694,8 +712,9 @@ impl Resident {
 
     /// How far the pointing arm is up while they answer, 0 to 1.
     pub fn arm_out(&self) -> f32 {
-        match (self.doing, self.point) {
-            (Doing::Answering(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
+        let since = lead::pointing(self.doing).or(if let Doing::Answering(t) = self.doing { Some(t) } else { None });
+        match (since, self.point) {
+            (Some(t), Some(_)) => ((t - 0.5) / 0.3).min((POINT - 0.5 - t) / 0.3).clamp(0.0, 1.0),
             _ => 0.0,
         }
     }
@@ -803,6 +822,32 @@ impl Resident {
     }
 }
 
+/// Nothing to walk into and nothing to wade through, straight across.
+/// Either end may be close in against whatever somebody is working on.
+fn open(world: &World, from: Vec2, to: Vec2) -> bool {
+    let steps = from.distance(to).ceil() as usize;
+    (0..=steps).all(|k| {
+        let p = from.lerp(to, k as f32 / steps.max(1) as f32);
+        let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
+        world.ground(p.x, p.y).water.is_none()
+            && world.obstacles_near(p.x, p.y).all(|ob| {
+                let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
+                ob.look == crate::world::Look::Fence || q.x > ob.half.x + room || q.z > ob.half.z + room
+            })
+    })
+}
+
+/// One turn that gets round whatever stands between two spots, close by
+/// one of them: the boat they are working on, a corner of the house.
+fn round(world: &World, from: Vec2, to: Vec2) -> Option<Vec2> {
+    let on = (to - from).normalize_or_zero();
+    let near = |end: Vec2, on: Vec2, far: f32| [0.5f32, -0.5, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0].map(|turn| end + Vec2::from_angle(turn).rotate(on) * far);
+    [4.0, 7.0, 11.0]
+        .into_iter()
+        .flat_map(|far| near(from, on, far).into_iter().chain(near(to, -on, far)))
+        .find(|&via| open(world, from, via) && open(world, via, to))
+}
+
 /// A way on foot from one spot to another: straight there if it is close,
 /// otherwise along the right-hand verge of the roads.
 fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
@@ -810,18 +855,11 @@ fn path(world: &World, from: Vec2, to: Vec2) -> Vec<Vec2> {
     let route = if from.distance(to) < 16.0 || world.roads.is_empty() { Vec::new() } else { world.route(from, to) };
     // Nobody goes down to the road and back to cross a field.
     let by_road: f32 = route.first().map_or(0.0, |first| from.distance(*first)) + route.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
-    let open = || {
-        let steps = from.distance(to).ceil() as usize;
-        (0..=steps).all(|k| {
-            let p = from.lerp(to, k as f32 / steps.max(1) as f32);
-            world.ground(p.x, p.y).water.is_none()
-                && world.obstacles_near(p.x, p.y).all(|ob| {
-                    let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
-                    ob.look == crate::world::Look::Fence || q.x > ob.half.x + 0.7 || q.z > ob.half.z + 0.7
-                })
-        })
-    };
-    if by_road <= from.distance(to) * 1.2 + 5.0 || !open() {
+    let far_round = by_road > from.distance(to) * 1.2 + 5.0;
+    let across = far_round && open(world, from, to);
+    if let Some(via) = (far_round && !across).then(|| round(world, from, to)).flatten() {
+        out.push(via);
+    } else if !across {
         let n = route.len().saturating_sub(1);
         for k in 0..n {
             let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
@@ -941,6 +979,8 @@ pub struct Around<'a> {
     pub sore: &'a [Option<Vec3>],
     /// Seconds the rover has spent spinning its wheels and getting nowhere.
     pub bogged: f32,
+    /// What there is to show it, by somebody with reason to, at this hour.
+    pub sights: &'a [Sight],
 }
 
 /// The middle of whichever end of the rover a push from `way` lands on,
@@ -971,7 +1011,7 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool
 fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) -> bool {
     let rover_at = rover.pos.xz();
     let v = rover.vel.xz();
-    if v.length() > 0.8 && (p.free() || young::afoot(p)) {
+    if v.length() > 0.8 && (p.free() || young::afoot(p) || lead::afoot(p)) {
         let rel = p.at() - rover_at;
         let t = (rel.dot(v) / v.length_squared()).clamp(0.0, 1.2);
         let miss = rel - v * t;
@@ -1230,6 +1270,15 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             p.doing = Doing::ToGift;
             p.on_way = 0.0;
         }
+        // Or, with nothing to give it, somewhere to take it.
+        if let Some(sight) = a.sights.iter().find(|s| s.who == i)
+            && gift.is_none() && sore.is_none() && task.is_none() && p.free() && p.job.is_none() && !coming && standing && !a.arm.busy()
+            && near < lead::ASK && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none()
+        {
+            p.lead = Some(*sight);
+            p.doing = Doing::ToInvite;
+            p.on_way = 0.0;
+        }
         let mut crouch = 0.0;
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
@@ -1241,6 +1290,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::Indoors | Doing::Rowing => {}
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => {
                 crouch = young::step(p, i, &mut a, dt, events);
+            }
+            Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => {
+                crouch = lead::step(p, i, &mut a, dt, events);
             }
             Doing::Walking => {
                 let want = p.wanted(minute, stage, task);

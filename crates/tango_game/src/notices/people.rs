@@ -36,6 +36,8 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
         PeopleEvent::Finished(_) | PeopleEvent::Launched(_) => {}
         // A face in the lens is plain enough.
         PeopleEvent::Peered(_) => {}
+        // An arm out at it says the rest.
+        PeopleEvent::Showed(..) => {}
         // An answer is a wave, a nod, an arm or a shrug: something to see, not to read.
         PeopleEvent::Answered(i, tango_core::people::Answer::Directions(j)) => {
             let who = play.game.people[i].name;
