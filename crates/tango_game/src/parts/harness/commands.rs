@@ -113,9 +113,13 @@ mod tests {
         assert!(command(&mut play, "arm 20 10").is_ok());
         assert!(command(&mut play, "cam mount").is_ok());
         assert_eq!(play.cam, CamMode::Mount);
-        assert!(command(&mut play, "tv").is_ok());
-        assert_eq!(play.cam, CamMode::Tv);
-        assert!(command(&mut play, "tv off").is_ok());
+        assert!(command(&mut play, "cinema").is_ok());
+        assert_eq!(play.cam, CamMode::Cinema);
+        let report = crate::harness::report::state(&play);
+        assert!(report["cinema"].is_object());
+        assert!(report.get("tv").is_none());
+        assert!(command(&mut play, "tv").is_err());
+        assert!(command(&mut play, "cinema off").is_ok());
         assert!(command(&mut play, "look rover").is_ok());
         assert!(play.look.is_some());
         assert!(command(&mut play, "weather rain").is_ok());

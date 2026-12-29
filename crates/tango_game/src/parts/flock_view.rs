@@ -109,7 +109,7 @@ pub fn sync(
     mut parts: Query<(&Part, &mut Transform, Option<&Children>), Without<Woolly>>,
     cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Woolly>, Without<Part>)>,
 ) {
-    let everybody = play.cam == crate::CamMode::Tv || play.shot.is_some();
+    let everybody = play.cam == crate::CamMode::Cinema || play.shot.is_some();
     let Some(flock) = &play.game.flock else {
         return;
     };

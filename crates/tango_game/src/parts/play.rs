@@ -25,7 +25,7 @@ pub enum CamMode {
     Mount,
     Free,
     /// Cinema Tango: a director's camera on whatever the islanders are up to.
-    Tv,
+    Cinema,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -96,7 +96,7 @@ pub struct Play {
     pub reach: Option<Vec3>,
     pub assist: Option<assist::Assist>,
     /// Cinema Tango's director. It keeps its subject while the set is off.
-    pub tv: Option<tango_core::tv::Director>,
+    pub cinema: Option<tango_core::cinema::Director>,
     /// The spanners are out at a charging post: which row of the list they
     /// are on, the settings first and then the parts (`workbench.rs`).
     pub bench: Option<usize>,
@@ -155,7 +155,7 @@ impl Play {
             age: 0.0,
             reach: None,
             assist: None,
-            tv: None,
+            cinema: None,
             bench: None,
             hand: Default::default(),
             look: None,
@@ -204,7 +204,7 @@ impl Play {
 
     /// How far off something can be looked at closely, m.
     pub fn look_range(&self) -> f32 {
-        if matches!(self.cam, CamMode::Free | CamMode::Tv) || self.shot.is_some() { 160.0 } else { 45.0 }
+        if matches!(self.cam, CamMode::Free | CamMode::Cinema) || self.shot.is_some() { 160.0 } else { 45.0 }
     }
 
     pub fn pick(&self, eye: Vec3, ray: Vec3) -> Option<tango_core::inspect::Subject> {
@@ -223,19 +223,19 @@ impl Play {
     }
 
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
-    pub fn toggle_tv(&mut self) {
-        if self.cam == CamMode::Tv {
+    pub fn toggle_cinema(&mut self) {
+        if self.cam == CamMode::Cinema {
             self.cam = CamMode::Chase;
             return;
         }
-        self.cam = CamMode::Tv;
+        self.cam = CamMode::Cinema;
         self.assist = None;
         self.mount.release();
         self.held = Controls::default();
-        match &mut self.tv {
+        match &mut self.cinema {
             // Somebody the viewer chose is still theirs; otherwise look afresh.
-            Some(tv) if tv.pinned => {}
-            _ => self.tv = Some(tango_core::tv::Director::new(&self.game)),
+            Some(cinema) if cinema.pinned => {}
+            _ => self.cinema = Some(tango_core::cinema::Director::new(&self.game)),
         }
     }
 

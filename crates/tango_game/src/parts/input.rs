@@ -102,7 +102,7 @@ pub fn plugin(app: &mut App) {
 #[path = "../mouse_clip.rs"]
 mod mouse_clip;
 
-// Apply the final panel state once for every camera, including Tango TV.
+// Apply the final panel state once for every camera, including Cinema Tango.
 // The OS can reject a grab, so reconcile visibility independently.
 fn capture_mouse(
     window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
@@ -150,7 +150,7 @@ pub fn hands(
         MouseScrollUnit::Pixel => event.y / (40.0 * scale),
     }).sum::<f32>() + pinch.read().map(|gesture| gesture.0 * 10.0).sum::<f32>();
     // Only a Shift tap in the driving context counts. Early returns
-    // (free camera, TV, workbench) discard a pending tap.
+    // (free camera, Cinema Tango, workbench) discard a pending tap.
     let pending = std::mem::take(&mut *shift_pending);
     let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(time.delta_secs());
     let focused = window.as_ref().is_none_or(|w| w.focused);
@@ -228,7 +228,7 @@ pub fn hands(
         play.cam = if play.cam == CamMode::Chase { CamMode::Mount } else { CamMode::Chase };
     }
     if keys.just_pressed(KeyCode::KeyN) {
-        play.toggle_tv();
+        play.toggle_cinema();
     }
     // Borrow only the pointing hand. Leave steering and travel alone,
     // and never swing the camera or the crane to inspect something.
@@ -255,7 +255,7 @@ pub fn hands(
             }
         }
     }
-    if play.cam == CamMode::Tv {
+    if play.cam == CamMode::Cinema {
         play.cruise = None;
         let working = play.panel == Panel::None && !play.paused;
         play.held = Controls::default();
@@ -269,15 +269,15 @@ pub fn hands(
                 play.cam = CamMode::Free;
             }
             let play = &mut *play;
-            if let Some(tv) = &mut play.tv {
+            if let Some(cinema) = &mut play.cinema {
                 if keys.just_pressed(KeyCode::KeyD) || keys.just_pressed(KeyCode::ArrowRight) {
-                    tv.step_channel(&play.game, 1);
+                    cinema.step_channel(&play.game, 1);
                 }
                 if keys.just_pressed(KeyCode::KeyA) || keys.just_pressed(KeyCode::ArrowLeft) {
-                    tv.step_channel(&play.game, -1);
+                    cinema.step_channel(&play.game, -1);
                 }
                 if keys.just_pressed(KeyCode::KeyW) || keys.just_pressed(KeyCode::ArrowUp) {
-                    tv.release();
+                    cinema.release();
                 }
             }
             // Nobody is driving: the island can be let run on.
@@ -605,7 +605,7 @@ pub(crate) mod tests {
             (None, CamMode::Chase),
             (Some(KeyCode::KeyV), CamMode::Mount),
             (Some(KeyCode::KeyC), CamMode::Free),
-            (Some(KeyCode::KeyN), CamMode::Tv),
+            (Some(KeyCode::KeyN), CamMode::Cinema),
         ] {
             tap(&mut app, key.as_slice());
             assert_eq!(play(&app).cam, camera);
@@ -1178,11 +1178,11 @@ pub(crate) mod tests {
     fn cinema_tango_takes_the_hands_off_the_rover_and_gives_them_back() {
         let mut app = desk();
         tap(&mut app, &[KeyCode::KeyN]);
-        assert_eq!(play(&app).cam, CamMode::Tv);
+        assert_eq!(play(&app).cam, CamMode::Cinema);
         // The driving keys choose who to watch instead.
         hold(&mut app, &[KeyCode::KeyD]);
         assert_eq!(play(&app).held.steer, 0.0);
-        assert!(play(&app).tv.as_ref().is_some_and(|tv| tv.pinned));
+        assert!(play(&app).cinema.as_ref().is_some_and(|cinema| cinema.pinned));
         tap(&mut app, &[KeyCode::KeyV]);
         assert_eq!(play(&app).cam, CamMode::Chase);
         hold(&mut app, &[KeyCode::KeyD]);

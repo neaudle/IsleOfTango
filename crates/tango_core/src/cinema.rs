@@ -904,11 +904,11 @@ mod tests {
         game
     }
 
-    fn run(game: &mut Game, tv: &mut Director, seconds: f32, mut each: impl FnMut(&Game, &Director, View)) {
+    fn run(game: &mut Game, cinema: &mut Director, seconds: f32, mut each: impl FnMut(&Game, &Director, View)) {
         for _ in 0..(seconds * 60.0) as usize {
             game.tick(&Controls::default(), 1.0 / 60.0);
-            let view = tv.step(game, 1.0 / 60.0);
-            each(game, tv, view);
+            let view = cinema.step(game, 1.0 / 60.0);
+            each(game, cinema, view);
         }
     }
 
@@ -931,12 +931,12 @@ mod tests {
     fn a_followed_islander_stays_in_clear_view_all_the_way_home() {
         // Maro knocks off at half past six and walks home: the camera has to keep up through the village.
         let mut game = island_at(18.0, 24.0);
-        let mut tv = Director::new(&game);
-        tv.follow(Subject::Person(island::MARO));
+        let mut cinema = Director::new(&game);
+        cinema.follow(Subject::Person(island::MARO));
         let (mut frames, mut seen, mut walked, mut cuts, mut last) = (0, 0, false, 0, None);
-        run(&mut game, &mut tv, 75.0, |game, tv, view| {
+        run(&mut game, &mut cinema, 75.0, |game, cinema, view| {
             let p = &game.people[island::MARO];
-            assert_eq!(tv.subject, Subject::Person(island::MARO), "a pinned subject is kept");
+            assert_eq!(cinema.subject, Subject::Person(island::MARO), "a pinned subject is kept");
             assert!(view.eye.y > game.world.height(view.eye.x, view.eye.z) + 0.2, "camera above ground");
             walked |= p.doing == Doing::Walking;
             if p.outdoors() {
@@ -948,27 +948,27 @@ mod tests {
                     seen += 1;
                 }
             }
-            if tv.framing() != last {
+            if cinema.framing() != last {
                 cuts += 1;
-                last = tv.framing();
+                last = cinema.framing();
             }
         });
         assert!(walked, "Maro set off for home");
         assert!(seen as f32 > frames as f32 * 0.93, "in clear view {seen} of {frames} frames");
         assert!(cuts >= 2, "more than one kind of shot along the way");
-        assert_eq!(tv.now.as_ref().map(|s| s.scene), Some(Scene::Home), "it ends on the house once the door shuts");
+        assert_eq!(cinema.now.as_ref().map(|s| s.scene), Some(Scene::Home), "it ends on the house once the door shuts");
     }
 
     #[test]
     fn left_alone_the_director_moves_round_the_island_and_never_shows_a_shut_door_by_choice() {
         let mut game = island_at(9.0, 0.0);
-        let mut tv = Director::new(&game);
+        let mut cinema = Director::new(&game);
         let mut subjects = Vec::new();
-        run(&mut game, &mut tv, 150.0, |_, tv, _| {
-            if subjects.last() != Some(&tv.subject) {
-                subjects.push(tv.subject);
+        run(&mut game, &mut cinema, 150.0, |_, cinema, _| {
+            if subjects.last() != Some(&cinema.subject) {
+                subjects.push(cinema.subject);
             }
-            if let Some(s) = &tv.now {
+            if let Some(s) = &cinema.now {
                 assert_ne!(s.scene, Scene::Home, "nobody chose to watch a door: {}", s.name);
             }
         });
@@ -987,13 +987,13 @@ mod tests {
     #[test]
     fn watching_changes_nothing() {
         let (mut a, mut b) = (island_at(12.0, 20.0), island_at(12.0, 20.0));
-        let mut tv = Director::new(&b);
+        let mut cinema = Director::new(&b);
         for k in 0..(60 * 20) {
             a.tick(&Controls::default(), 1.0 / 60.0);
             b.tick(&Controls::default(), 1.0 / 60.0);
-            tv.step(&b, 1.0 / 60.0);
+            cinema.step(&b, 1.0 / 60.0);
             if k % 300 == 0 {
-                tv.step_channel(&b, 1);
+                cinema.step_channel(&b, 1);
             }
         }
         assert_eq!(a.save(), b.save(), "the island is the same watched or not");
