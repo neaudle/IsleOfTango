@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use super::{AMBER, DIM, GLOW, Play, RichText, V2, clock_text, egui, mono, traction, visibility_text};
+use super::{AMBER, DIM, GLOW, console::Board};
 use bevy::prelude::{Quat, Vec3};
-use tango_core::rover::Drive;
+use bevy_egui::egui::{Align2, Color32};
 
 #[derive(Default, Debug, PartialEq, Clone, Copy)]
 pub enum Dash {
@@ -22,50 +22,6 @@ impl Dash {
             Self::Quiet => Self::Drive,
         };
     }
-
-    pub(super) fn draw(self, ui: &mut egui::Ui, play: &Play) {
-        let rover = &play.game.rover;
-        let sky = play.game.sky;
-        let soaked = sky.wet > 0.35 && rover.wheels.iter().any(|w| w.grounded && w.surface.wet().0 != 0.0);
-        ui.horizontal(|ui| {
-            let page = match self {
-                Self::Drive => "DRIVE",
-                Self::Trail => "TRAIL",
-                Self::Quiet => "QUIET",
-            };
-            let page = play.pad.say(&format!("[O] {page}"), page);
-            ui.label(RichText::new(page).font(mono(13.0)).color(DIM));
-            if soaked {
-                ui.label(RichText::new("WET").font(mono(13.0)).color(AMBER));
-            }
-            ui.label(RichText::new(traction::footing(rover)).font(mono(13.0)).color(GLOW));
-        });
-        if self == Self::Trail {
-            trail(ui, rover.rot, rover.heading());
-        }
-        if let Some(word) = sky.word() {
-            ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(sky.visibility()))).font(mono(13.0)).color(DIM));
-        }
-
-        // The switch box carries the drive and the tyres. Only what needs
-        // acting on is spelled out here, where the driver reads speed.
-        let temp = rover.drive.temperature();
-        if temp >= 65.0 {
-            let status = if rover.drive.limited() {
-                format!("BOOST OFF {temp:.0}°C  reset <{}°C", Drive::RESET)
-            } else {
-                format!("DRIVE HOT {temp:.0}°C  ease off")
-            };
-            ui.label(RichText::new(status).font(mono(13.0)).color(AMBER));
-        }
-        let tyres = rover.tyres;
-        if !tyres.soft && tyres.pressure() < tyres.target() && (rover.flooded || rover.battery_wh <= 0.0) {
-            ui.label(RichText::new(format!("PUMP OFF  {:.0} kPa", tyres.pressure())).font(mono(13.0)).color(AMBER));
-        }
-        if self == Self::Drive {
-            ui.label(RichText::new(format!("{}    {:>4.0} W", clock_text(play), rover.power_w.max(0.0))).font(mono(13.0)).color(DIM));
-        }
-    }
 }
 
 // Read gravity in chassis coordinates, independent of camera damping and yaw.
@@ -81,38 +37,40 @@ fn compass(heading: f32) -> (i32, &'static str) {
     (deg, point)
 }
 
-fn trail(ui: &mut egui::Ui, rot: Quat, heading: f32) {
+/// How the rover lies: the horizon beyond its own back axle, the slope on a
+/// ladder of ten degrees, and the compass running along the top.
+pub(super) fn trail(b: &Board, rot: Quat, heading: f32) {
     let (pitch, roll) = attitude(rot);
+    let c = (300.0, 80.0);
+    // Nose up shows more sky. Right wheel down lifts the ground on that side.
+    let (sin, cos) = (-roll.to_radians()).sin_cos();
+    let drop = pitch.clamp(-40.0, 40.0) * 0.75;
+    let turn = |x: f32, y: f32| (c.0 + x * cos - (y + drop) * sin, c.1 + x * sin + (y + drop) * cos);
+    b.fill(&[turn(-90.0, 0.0), turn(90.0, 0.0), turn(90.0, 130.0), turn(-90.0, 130.0)], Color32::from_rgb(30, 54, 24));
+    b.line(turn(-90.0, 0.0), turn(90.0, 0.0), 1.8, GLOW);
+    for step in [-30.0, -20.0, -10.0, 10.0, 20.0, 30.0_f32] {
+        let half = if step.abs() == 20.0 { 11.0 } else { 7.0 };
+        b.line(turn(-half, -step * 0.75), turn(half, -step * 0.75), 1.0, DIM);
+    }
+    // The rover from behind, which is how the driver sees it.
+    let ink = if roll.abs() > 25.0 || pitch.abs() > 30.0 { AMBER } else { GLOW };
+    b.path(&[(c.0 - 11.0, c.1), (c.0 - 11.0, c.1 - 8.0), (c.0 + 11.0, c.1 - 8.0), (c.0 + 11.0, c.1), (c.0 - 12.0, c.1)], 2.0, ink);
+    for x in [-15.0, 15.0] {
+        b.line((c.0 + x, c.1 - 5.0), (c.0 + x, c.1 + 6.0), 4.5, ink);
+    }
     let (deg, point) = compass(heading);
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.label(RichText::new(format!("{deg:03}°")).font(mono(16.0)).color(GLOW));
-            ui.label(RichText::new(point).font(mono(13.0)).color(GLOW));
-        });
-        ui.vertical(|ui| {
-            for (axis, angle, negative, positive) in [("NOSE", pitch, "DN", "UP"), ("LEAN", roll, "L", "R")] {
-                let degrees = angle.round() as i32;
-                let side = match degrees.signum() {
-                    -1 => negative,
-                    1 => positive,
-                    _ => "--",
-                };
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(axis).font(mono(13.0)).color(DIM));
-                    let (r, _) = ui.allocate_exact_size(V2::new(66.0, 12.0), egui::Sense::hover());
-                    let p = ui.painter();
-                    let c = r.center();
-                    p.hline(r.x_range(), c.y, (1.0, DIM));
-                    for x in [-30., -15., 0., 15., 30.] {
-                        let h = if x == 0. { 5. } else { 3. };
-                        p.vline(c.x + x, c.y - h..=c.y + h, (1.0, DIM));
-                    }
-                    p.circle_filled(c + V2::new(angle.clamp(-30., 30.), 0.), 3.0, GLOW);
-                    ui.label(RichText::new(format!("{:>2}° {side}", degrees.abs())).font(mono(13.0)).color(GLOW));
-                });
+    b.p.rect_filled(b.rect(262.0, 42.0, 338.0, 57.0), 0.0, Color32::from_rgb(9, 19, 11));
+    for mark in (0..360).step_by(15) {
+        let off = (mark - deg + 540).rem_euclid(360) - 180;
+        let x = c.0 + off as f32 * 0.6;
+        if (19..60).contains(&off.abs()) {
+            match mark % 90 {
+                0 => b.word((x, 49.5), Align2::CENTER_CENTER, ["N", "E", "S", "W"][mark as usize / 90], 9.5, GLOW),
+                _ => b.line((x, 47.0), (x, 52.0), 1.0, DIM),
             }
-        });
-    });
+        }
+    }
+    b.word((c.0, 49.5), Align2::CENTER_CENTER, point, 12.0, GLOW);
 }
 
 #[cfg(test)]

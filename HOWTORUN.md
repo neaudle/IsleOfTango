@@ -109,13 +109,13 @@ handoff, the camera eases aside if the rover and visitor line up. Use Alt
 to take over the view for the rest of that stop. The camera moves in and
 up beside walls and pulls back out when there is room again.
 
-Press O in chase or mounted view to change the dashboard. Drive shows
-the ground under the wheels, power and island time. Trail gives you a
-compass and two levels. NOSE tells you how far the nose points up or
-down. LEAN tells you which side is low. Both follow the rover even when
-the camera stays level. Each tick is 15 degrees. Quiet hides routine
-readings and puts the switch box away until something on it moves.
-All three keep the grip display, battery, warnings and directions.
+Press O in chase or mounted view to change what the little screen on the
+dashboard shows. Drive shows the four wheels and the ground under them.
+Trail shows how the rover lies: the horizon tips with a side slope and
+drops as the nose climbs, each rung of the ladder is ten degrees, and the
+compass runs along the top. Both follow the rover even when the camera
+stays level. Quiet keeps the wheels and slides the switch box out of
+sight until something on it moves.
 Each session starts in Drive.
 
 The drive breathes through the louvred vent on the tail. When the air
@@ -204,21 +204,31 @@ Backspace for a tow still works at any point. In a playtest, `at X Z` sets
 the rover down in the sea and the report's `drive_damp` (1 full .. 0 dry)
 and `flooded` say how it is getting on.
 
-The four tyres beside the speedometer steer with the rover. More green bars
-mean more weight on that wheel. Amber bars show a skid, an empty amber
-outline means the wheel is off the ground. Watch for GRIP as you ease off.
-The surface readout shows up to two materials when you straddle a verge.
+The dashboard is a set of real dials in the lower left. The big one is
+speed, with the island clock in a slot in its face and a green clip on the
+rim where a held speed is set. The brass one is what is left in the
+battery, red for the last fifth, and the small one under it is how hard the
+battery is being drawn on. Five windows under the screen light up only when
+something needs doing: battery, drive heat, water, the arm at its limit,
+and a green one while charging. A blinking window is one to act on now.
+The faces are lit from behind after dark.
 
-The painted plate beside the screen is the rover's switch box: the
-drive selector (Y), the tyre valve (B) and the lamp switch (H), each with
-its key on a strip of tape. A knob or lever is where you put it and goes
-there at once. The gauge and the jewel lamp beside it are what the machine
-has done about it. Throw the valve up to ROAD and the amber lamp burns
-while the compressor runs and the needle climbs back to its mark; with
+The four tyres on the screen steer with the rover. More green bars mean
+more weight on that wheel. A glowing amber tyre is skidding, a hollow amber
+one is off the ground, and an amber drop means the ground is wet. The word
+under them names up to two surfaces when you straddle a verge.
+
+The painted plate beside the dials is the rover's switch box: the drive
+selector (Y) between a tortoise for Crawl and a hare for Boost, the tyre
+valve (B) between a round tyre for the road and a flat one for soft ground,
+and the lamp switch (H). A knob or lever is where you put it and goes there
+at once. The gauge and the jewel lamp beside it are what the machine has
+done about it. Throw the valve up for the road and the amber lamp burns
+while the compressor runs and the needle climbs back to its blue mark; with
 water in the electrics or a flat pack the lever still goes up, the lamp
 only blinks and the needle stays where it was. The green lamp is lit only
-while the headlamps really are. The small gauge beside the drive knob is
-the drive's temperature, with an amber band from 65°C and a red one from
+while the headlamps really are. The gauge beside the drive knob is the
+drive's temperature, with an amber band from 65°C and a red one from
 80°C, and the red lamp under it means Boost is unavailable.
 
 Press Y once from Normal to creep at about 2 km/h on level ground, forward
@@ -718,7 +728,10 @@ those files as they are. When the format changes, write the next one with
   place on the D-pad row in `parts/pad/rail.rs`, and word its hint with
   `play.pad.say`. A button on a panel goes through `mark` in `parts/hud/rail.rs`.
 - **A panel or instrument** is a file under `parts/hud/`; `hud/mod.rs` only
-  decides which ones are up.
+  decides which ones are up. The dashboard's metal is printed from a Blender
+  model by `assets/console/console.py`; `console.rs` paints the needles,
+  scales and lamps over it, measuring in the same points, and `icon.rs` has
+  its pictures. To move a dial, move it in both and print again.
 - **A playtest command** goes in the file for its part of the game under
   `parts/harness/commands/`, and anything it should report in a function in
   `parts/harness/report.rs`.

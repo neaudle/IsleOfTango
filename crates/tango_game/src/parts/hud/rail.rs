@@ -9,7 +9,7 @@
 
 use super::{AMBER, EMBOSS, Play, TAPE, mono};
 use crate::pad::{Btn, Nav, Switch, row};
-use bevy_egui::egui::{self, Align2, Color32, Pos2, Rect, Stroke, StrokeKind, Vec2 as V2};
+use bevy_egui::egui::{self, Color32, Pos2, Rect, Stroke, StrokeKind, Vec2 as V2};
 
 const HEIGHT: f32 = 22.0;
 /// How many labels either side of the one in hand.
@@ -21,7 +21,7 @@ pub(super) fn rail(ctx: &egui::Context, play: &Play) {
     if !spread && play.mouse_arm {
         return;
     }
-    egui::Area::new(egui::Id::new("rail")).anchor(Align2::LEFT_BOTTOM, [366.0, -146.0]).interactable(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::new("rail")).fixed_pos(super::console::stand(ctx).switches + V2::new(6.0, -(HEIGHT * 2.0 + 6.0))).interactable(false).show(ctx, |ui| {
         let (rect, _) = ui.allocate_exact_size(V2::new(420.0, HEIGHT * 2.0 + 4.0), egui::Sense::hover());
         let p = ui.painter();
         let chosen = play.pad.switch;

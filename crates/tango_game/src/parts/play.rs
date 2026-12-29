@@ -115,6 +115,7 @@ impl Play {
 
     pub fn new(game: Game, slot: Option<storage::Slot>, windowless: bool) -> Self {
         Self {
+            switches: hud::Switches::found(&game),
             game,
             paused: false,
             panel: Panel::None,
@@ -124,7 +125,6 @@ impl Play {
             mouse_arm: false,
             dash: Default::default(),
             traction: Default::default(),
-            switches: Default::default(),
             tape: Default::default(),
             pad: Default::default(),
             held: Controls::default(),
@@ -329,6 +329,9 @@ fn simulate(time: Res<Time>, mut play: ResMut<Play>, mut spray: ResMut<spray::Sp
     {
         let play = &mut *play;
         play.switches.step(&play.game, dt);
+        // Quiet keeps the box out of sight until something on it is moving.
+        let up = play.bench.is_none() && (play.dash != hud::Dash::Quiet || play.switches.busy());
+        play.switches.raise(up, dt);
         let hands = hud::Hands {
             hidden: !hud::tape_visible(play),
             throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,

@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The instrument panel and the repeater for the screen on the nose.
+//! The message slip over the console: a line when something needs doing or
+//! somebody is involved, and no slip at all the rest of the time.
 
 use super::*;
 
@@ -18,8 +19,11 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         .anchor(Align2::LEFT_TOP, [18.0, 0.0]);
     let layer = area.layer();
     let panel = area.show(ctx, |ui| {
-        case().show(ui, |ui| {
-            ui.set_width(214.0);
+        let mut slip = case().begin(ui);
+        {
+            let ui = &mut slip.content_ui;
+            // The slip is as wide as its longest line, whatever it held before.
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.spacing_mut().item_spacing.y = 5.0;
             // Warnings only when there is something to act on.
             let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
@@ -164,47 +168,18 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             {
                 ui.label(RichText::new(play.pad.say("[SHIFT] hold speed", "[{RB}] hold speed")).font(mono(13.0)).color(DIM));
             }
-            play.dash.draw(ui, play);
-            let kmh = rover.vel.length() * 3.6;
-            ui.horizontal(|ui| {
-                let speed = if rover.drive.mode == tango_core::rover::DriveMode::Crawl && kmh < 9.95 {
-                    format!("{kmh:.1}")
-                } else {
-                    format!("{kmh:>3.0}")
-                };
-                ui.label(RichText::new(speed).font(mono(40.0)).color(GLOW));
-                ui.vertical(|ui| {
-                    ui.add_space(8.0);
-                    ui.label(RichText::new("km/h").font(mono(13.0)).color(DIM));
-                    let gear = if rover.throttle < -0.05 && rover.speed() < 0.3 { "REV" } else { "" };
-                    ui.label(RichText::new(gear).font(mono(13.0)).color(AMBER));
-                });
-                play.traction.draw(ui, rover);
-            });
-            // Charge as a row of segments.
-            let charge = rover.charge();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("BATT").font(mono(13.0)).color(DIM));
-                let (rect, _) = ui.allocate_exact_size(V2::new(112.0, 14.0), egui::Sense::hover());
-                let painter = ui.painter();
-                for k in 0..12 {
-                    let lit = (k as f32 + 0.5) / 12.0 <= charge;
-                    let colour = if !lit {
-                        Color32::from_rgb(24, 30, 24)
-                    } else if charge < AMBER_CHARGE {
-                        AMBER
-                    } else {
-                        GLOW
-                    };
-                    painter.rect_filled(Rect::from_min_size(rect.min + V2::new(k as f32 * 9.4, 1.0), V2::new(7.4, 12.0)), 1.0, colour);
-                }
-                ui.label(RichText::new(format!("{:>3.0}%", charge * 100.0)).font(mono(13.0)).color(GLOW));
-            });
-        });
+            weather(ui, play);
+        }
+        // Nothing to say, no slip.
+        if slip.content_ui.min_rect().height() > 1.0 {
+            slip.end(ui);
+        }
     });
-    let dy = (ctx.content_rect().bottom() - 18.0 - panel.response.rect.bottom()).max(0.0);
-    ctx.transform_layer_shapes(layer, egui::emath::TSTransform::from_translation(V2::new(0.0, dy)));
-    screen_mirror(ctx, play);
+    // Stood on the console, and grown with it.
+    let stand = super::console::stand(ctx);
+    let (slip, scale) = (panel.response.rect, stand.scale.max(1.0));
+    let to = V2::new(slip.left() * (1.0 - scale), stand.cluster.y - 4.0 - slip.bottom() * scale);
+    ctx.transform_layer_shapes(layer, egui::emath::TSTransform::new(to, scale));
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
             case().show(ui, |ui| {
@@ -214,51 +189,15 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     }
 }
 
-/// What the screen on the nose is showing, since the driver sits behind it:
-/// a small round repeater beside the instrument, with the dial's five
-/// detents round its rim.
-fn screen_mirror(ctx: &egui::Context, play: &Play) {
-    use tango_core::face::{DIAL, GRID, Sign};
-    // No screen on the nose, nothing to repeat.
-    if !play.game.kit.has(tango_core::kit::Fitting::Screen) {
-        return;
+/// Weather that has a name, and Boost cut off with what brings it back. The
+/// needles carry everything that only wants keeping an eye on.
+fn weather(ui: &mut egui::Ui, play: &Play) {
+    if let Some(word) = play.game.sky.word() {
+        ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(play.game.sky.visibility()))).font(mono(13.0)).color(DIM));
     }
-    let face = &play.game.face;
-    egui::Area::new(egui::Id::new("face")).anchor(Align2::LEFT_BOTTOM, [270.0, -18.0]).show(ctx, |ui| {
-        let (rect, _) = ui.allocate_exact_size(V2::new(84.0, 118.0), egui::Sense::hover());
-        let painter = ui.painter();
-        let c = rect.center_top() + V2::new(0.0, 42.0);
-        painter.circle_filled(c, 41.0, Color32::from_rgb(52, 58, 50));
-        painter.circle_filled(c, 37.0, CASE);
-        // A sign glows full once it has been up long enough to be read.
-        let read = face.sign == Sign::Eyes || face.showing().is_some();
-        let colour = if read { GLOW } else { DIM };
-        let pitch = 4.6;
-        let origin = c - V2::splat(pitch * (GRID as f32 - 1.0) * 0.5);
-        for (y, row) in play.game.face_glyph().iter().enumerate() {
-            for x in 0..GRID {
-                let at = origin + V2::new(x as f32, y as f32) * pitch;
-                if (at - c).length() > 33.0 {
-                    continue;
-                }
-                let lit = row >> (GRID - 1 - x) & 1 == 1;
-                painter.circle_filled(at, if lit { 2.1 } else { 0.9 }, if lit { colour } else { Color32::from_rgb(24, 30, 24) });
-            }
-        }
-        // The dial: a notch for each detent, the lit one where it rests.
-        let at = DIAL.iter().position(|s| *s == face.sign).unwrap_or(0);
-        for k in 0..DIAL.len() {
-            let x = c.x + (k as f32 - (DIAL.len() as f32 - 1.0) * 0.5) * 13.0;
-            let notch = Rect::from_center_size(Pos2::new(x, c.y + 51.0), V2::new(9.0, 5.0));
-            painter.rect_filled(notch, 1.0, if k == at { GLOW } else { Color32::from_rgb(52, 58, 50) });
-        }
-        // The switch row says so when there is a pad.
-        if !play.pad.active && (face.sign != Sign::Eyes || play.age < 20.0) {
-            let keys = Rect::from_center_size(Pos2::new(c.x, c.y + 67.0), V2::new(74.0, 17.0));
-            painter.rect_filled(keys, 3.0, CASE);
-            painter.text(keys.center(), Align2::CENTER_CENTER, "G <  > E", mono(13.0), GLOW);
-        }
-    });
+    if play.game.rover.drive.limited() {
+        ui.label(RichText::new(format!("BOOST OFF  cooling to {:.0}°C", tango_core::rover::Drive::RESET)).font(mono(13.0)).color(AMBER));
+    }
 }
 
 /// Somebody is coming to push, or has their hands on: they only push a

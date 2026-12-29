@@ -2,9 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the rover tells its driver: one small phosphor instrument in the
-//! corner, and the map, logbook and menu on demand. The view of the world
-//! stays clear; warnings appear on the instrument only when they matter.
+//! What the rover tells its driver: a console of real dials in the corner, and the map, logbook and menu on demand. The view of the world
+//! stays clear; warnings light up on it only when they matter.
 //!
 //! This file holds the look they share and decides which of them are up.
 //! Each one draws itself from a file of its own.
@@ -12,8 +11,10 @@
 mod banner;
 mod bench;
 mod card;
+mod console;
 mod dash;
 mod glass;
+mod icon;
 mod instrument;
 mod log;
 mod map;
@@ -39,7 +40,6 @@ pub(crate) use map::chart_focus;
 use map::{chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
-use switches::switches;
 use tape::tape;
 use tv::television;
 
@@ -103,6 +103,8 @@ pub fn tape_visible(play: &Play) -> bool {
 
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
+    console::switches(ctx, play);
+    console::cluster(ctx, play);
     instrument(ctx, play);
     controls(ctx, play);
 }
@@ -149,11 +151,9 @@ fn draw(
     if tv {
         television(ctx, &play);
     } else {
+        console::switches(ctx, &play);
+        console::cluster(ctx, &play);
         instrument(ctx, &play);
-        // Quiet keeps the plate out of sight until something on it is moving.
-        if play.bench.is_none() && (play.dash != Dash::Quiet || play.switches.busy()) {
-            switches(ctx, &play);
-        }
         let driving = play.panel == Panel::None && !play.paused && play.bench.is_none() && play.cam != crate::CamMode::Free;
         if play.pad.active && driving && (play.dash != Dash::Quiet || play.pad.spread > 0.0) {
             rail::rail(ctx, &play);

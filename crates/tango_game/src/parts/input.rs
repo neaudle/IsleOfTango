@@ -37,6 +37,10 @@ impl Cruise {
         Self { target, pedal, crawl, top_speed, adjusted: false, repeat: 0.0 }
     }
 
+    pub fn kmh(&self) -> f32 {
+        self.target * 3.6
+    }
+
     pub fn display(&self) -> String {
         let digits = usize::from(self.crawl);
         format!("{:.*}", digits, self.target * 3.6)
@@ -640,8 +644,6 @@ pub(crate) mod tests {
         for _ in 0..100 { tap(&mut app, &[]); }
         let dash = frame(&app);
         assert!(dash.iter().any(|(s, ..)| s == "HOLD 1.2 km/h"));
-        let actual = format!("{:.1}", play(&app).game.rover.vel.length() * 3.6);
-        assert!(dash.iter().any(|(s, ..)| s == &actual));
         assert!((play(&app).game.rover.speed() * 3.6 - 1.2).abs() < 0.15);
     }
 
@@ -764,7 +766,7 @@ pub(crate) mod tests {
         for keys in [&[][..], &[KeyO], &[KeyO], &[KeyO], &[Backspace], &[]] {
             tap(&mut app, keys);
             let labels = frame(&app);
-            let positions = ["km/h", "BATT"].map(|word| {
+            let positions = ["km/h", "20"].map(|word| {
                 let (_, pos, clip) = labels.iter().find(|(s, ..)| s == word).unwrap();
                 assert!(clip.contains(*pos));
                 *pos

@@ -2,10 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use super::{AMBER, CASE, DIM, GLOW, mono};
+use super::{AMBER, CASE, DIM, GLOW, console::Board};
 #[cfg(test)]
 use bevy::prelude::Vec2;
-use bevy_egui::egui::{self, Align2, Stroke, Vec2 as V2};
 use tango_core::rover::{GRAVITY, Rover, STEP};
 
 #[derive(Default)]
@@ -32,47 +31,34 @@ impl Traction {
         }
     }
 
-    pub(super) fn draw(&self, ui: &mut egui::Ui, rover: &Rover) {
-        let (rect, _) = ui.allocate_exact_size(V2::new(88.0, 46.0), egui::Sense::hover());
-        let paint = ui.painter();
-        let centre = rect.min + V2::new(62.0, 23.0);
-        let axle = V2::new(13.0, 0.0);
-        let spine = V2::new(0.0, 11.5);
-        let line = Stroke::new(2.0_f32, DIM);
-        paint.line_segment([centre - spine, centre + spine], line);
-        for mid in [centre - spine, centre + spine] {
-            paint.line_segment([mid - axle, mid + axle], line);
+    /// The rover from above, nose up, about `centre`. A tyre fills with
+    /// the load on it, goes amber as it skids and hollow off the ground.
+    pub(super) fn draw(&self, b: &Board, centre: (f32, f32), rover: &Rover) {
+        let (axle, spine) = (17.0, 14.0);
+        b.path(&[(centre.0, centre.1 - spine), (centre.0, centre.1 + spine)], 2.0, DIM);
+        for y in [-spine, spine] {
+            b.line((centre.0 - axle, centre.1 + y), (centre.0 + axle, centre.1 + y), 2.0, DIM);
         }
-        let mut lift = false;
+        b.fill(&[(centre.0 - 4.0, centre.1 - 4.0), (centre.0, centre.1 - 10.0), (centre.0 + 4.0, centre.1 - 4.0)], DIM);
         for (i, w) in rover.wheels.iter().enumerate() {
-            let hub = centre + if i < 2 { -spine } else { spine }
-                + if i % 2 == 0 { -axle } else { axle };
+            let hub = (centre.0 + if i % 2 == 0 { -axle } else { axle }, centre.1 + if i < 2 { -spine } else { spine });
             let (sin, cos) = w.steer.sin_cos();
-            let down = V2::new(-sin, cos);
-            let side = V2::new(cos, sin);
-            let loose = !w.grounded;
-            lift |= loose;
-            let edge = if loose { AMBER } else { DIM };
-            // Hollow tyre off the ground. Five tread bars show load.
-            let x = side * 6.0;
-            let y = down * 9.0;
-            paint.add(egui::Shape::convex_polygon(
-                vec![hub - x - y, hub + x - y, hub + x + y, hub - x + y],
-                CASE, Stroke::new(1.5_f32, edge),
-            ));
-            if !loose {
+            let turn = |x: f32, y: f32| (hub.0 + x * cos - y * sin, hub.1 + x * sin + y * cos);
+            let tyre = |x: f32, y: f32| [turn(-x, -y), turn(x, -y), turn(x, y), turn(-x, y)];
+            let skid = self.skid[i] > 0.0;
+            if skid {
+                b.fill(&tyre(10.0, 13.5), AMBER.gamma_multiply(0.22));
+            }
+            b.fill(&tyre(7.0, 10.5), if skid || !w.grounded { AMBER } else { DIM });
+            b.fill(&tyre(5.4, 8.9), CASE);
+            if w.grounded {
                 let bars = (self.load[i] * 3.0).round().clamp(1.0, 5.0) as i32;
-                let ink = if self.skid[i] > 0.0 { AMBER } else { GLOW };
                 for k in 0..bars {
-                    let row = hub + down * (6.0 - k as f32 * 3.0);
-                    paint.line_segment([row - side * 4.0, row + side * 4.0], Stroke::new(2.0_f32, ink));
+                    let y = 6.6 - k as f32 * 3.3;
+                    b.line(turn(-4.0, y), turn(4.0, y), 2.2, if skid { AMBER } else { GLOW });
                 }
             }
         }
-        let slip = self.skid.iter().any(|&s| s > 0.0);
-        let label = if slip { "SLIP" } else if lift { "LIFT" } else { "GRIP" };
-        paint.text(rect.left_center(), Align2::LEFT_CENTER, label, mono(13.0),
-            if lift || slip { AMBER } else { GLOW });
     }
 }
 
