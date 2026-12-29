@@ -4,7 +4,8 @@
 
 //! What everybody costs to run, for as many people as the islands might
 //! have one day: `cargo run -p tango_core --example crowd [HOUR]`.
-//! The extra people are today's over again, a few metres to one side.
+//! Extra people share existing homes and follow slightly offset rounds.
+//! This stresses the simulation, not housing capacity or rendering.
 
 use std::time::Instant;
 use tango_core::game::{Game, TIME_RATE};
@@ -24,13 +25,19 @@ fn main() {
         for i in today..n {
             let mut p = game.people[ashore[(i - today) % ashore.len()]].clone();
             let a = i as f32 * 2.4;
-            let off = Vec2::new(a.cos(), a.sin()) * (1.0 + (i / today) as f32);
-            p.door += off;
-            for (_, plan) in &mut p.day {
+            let radius = 1.0 + (i / today) as f32;
+            p.keeps_bar = false;
+            let mut day = std::mem::take(&mut p.day);
+            for (_, plan) in &mut day {
                 if let Plan::Round { spots, .. } = plan {
-                    spots.iter_mut().for_each(|s| s.at += off);
+                    for s in spots {
+                        // An arbitrary offset can start a walker inside a building.
+                        let options = (0..16).map(|k| s.at + Vec2::from_angle(a + k as f32 * 2.4) * radius);
+                        s.at = options.into_iter().find(|&at| p.can_stand(&game.world, at)).unwrap_or(s.at);
+                    }
                 }
             }
+            p.day = day;
             game.people.push(p);
         }
         game.clock = hour * 3600.0;
@@ -42,7 +49,13 @@ fn main() {
         println!("{} passengers, {shared} sharing a place", riders.len());
         let world = game.world.clone();
         let deck = world.deck.as_ref().unwrap();
-        let mut previous: Vec<_> = game.people.iter().map(|p| deck.local(game.shown_person(p).pos.xz())).collect();
+        let sample = |game: &Game, p: &people::Resident| {
+            let pos = game.shown_person(p).pos;
+            (pos, deck.local(pos.xz()), p.room.is_none(), p.riding())
+        };
+        let mut previous: Vec<_> = game.people.iter().map(|p| sample(&game, p)).collect();
+        let mut ashore = [0.0f32; 2];
+        let mut doors = 0;
         let mut longest = 0.0f32;
         let mut events = Vec::new();
         let mut took = Vec::new();
@@ -56,15 +69,23 @@ fn main() {
             // Sample the picture at 60 Hz, outside the timed section.
             if k % 4 == 3 {
                 for (p, last) in game.people.iter().zip(&mut previous) {
-                    let now = deck.local(game.shown_person(p).pos.xz());
-                    if p.riding() && game.ferry.berth.is_none() {
-                        longest = longest.max(now.distance(*last));
+                    let now = sample(&game, p);
+                    let (pos, local, outside, aboard) = std::mem::replace(last, now);
+                    if outside != now.2 {
+                        // The closed door separates two distinct positions.
+                        doors += 1;
+                    } else if aboard && p.riding() && game.ferry.berth.is_none() {
+                        longest = longest.max(now.1.distance(local));
+                    } else if !aboard && !p.riding() && p.station.is_none() {
+                        let max = &mut ashore[outside as usize];
+                        *max = max.max(now.0.distance(pos));
                     }
-                    *last = now;
                 }
             }
         }
         println!("longest passenger movement relative to the deck in a 60 Hz frame: {:.1} cm", longest * 100.0);
+        let frame = took.chunks_exact(4).map(|steps| steps.iter().sum::<f64>()).fold(0.0, f64::max);
+        println!("longest 60 Hz movement indoors {:.1} cm, outside {:.1} cm, door crossings {doors}, worst frame {frame:.2} ms", ashore[0] * 100.0, ashore[1] * 100.0);
         let all: f64 = took.iter().sum();
         took.sort_by(f64::total_cmp);
         let most = |k: usize| took[took.len() - k];

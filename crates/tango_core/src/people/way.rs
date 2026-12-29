@@ -41,6 +41,13 @@ fn fits(world: &World, p: Vec2, room: f32) -> bool {
     free(world, p, room) && world.ground(p.x, p.y).water.is_none()
 }
 
+impl Resident {
+    /// Can they stand here on dry ground without touching a wall or rail?
+    pub fn can_stand(&self, world: &World, at: Vec2) -> bool {
+        fits(world, at, self.radius())
+    }
+}
+
 /// Whether somebody this far round can walk straight from one spot to the other.
 pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
     let steps = (from.distance(to) / 0.12).ceil().max(1.0) as usize;
@@ -75,6 +82,20 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
     let (start, goal) = (near(from), near(to));
     // The first square and the last stand for where the two ends really are.
     let spot = |i: i32| if i == start { from } else if i == goal { to } else { at(i) };
+    // Both ends are MARGIN inside the grid. Before searching the whole
+    // neighbourhood for a way into a blocked yard, check the last step.
+    // Use the same clearance as the forward search at both ends.
+    let open = |j| {
+        let p = at(j);
+        let ends = p.distance(from).min(p.distance(to)) < 0.9;
+        fits(world, p, if ends { close(girth) } else { girth + ROOM })
+    };
+    if start != goal && ![-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1].into_iter().any(|offset| {
+        let j = goal + offset;
+        (j == start || open(j)) && !world.plots.rail_between(spot(j), to)
+    }) {
+        return None;
+    }
     let n = (w * d) as usize;
     let mut cost = vec![f32::MAX; n];
     let mut came = vec![-1i32; n];
@@ -119,10 +140,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
             }
             let j = nz * w + nx;
             if seen[j as usize] == 0 {
-                let p = at(j);
-                // Either end may be in close against what they are working on.
-                let ends = p.distance(from).min(p.distance(to)) < 0.9;
-                seen[j as usize] = if j == goal || fits(world, p, if ends { close(girth) } else { girth + ROOM }) { 1 } else { 2 };
+                seen[j as usize] = if j == goal || open(j) { 1 } else { 2 };
             }
             if seen[j as usize] != 1 || world.plots.rail_between(spot(i), spot(j)) {
                 continue;
@@ -146,12 +164,16 @@ fn taut(world: &World, corners: &[Vec2], girth: f32) -> Vec<Vec2> {
     let mut i = 0;
     while i + 1 < corners.len() {
         let (mut good, mut leap) = (i + 1, 1);
+        // Once a leg fails, narrow the gap without testing that same
+        // stretch of ground again after every successful shorter leg.
+        let mut limit = corners.len();
         while leap > 0 {
             let k = good + leap;
-            if k < corners.len() && clear(world, corners[i], corners[k], girth) {
+            if k < limit && clear(world, corners[i], corners[k], girth) {
                 good = k;
                 leap *= 2;
             } else {
+                limit = limit.min(k);
                 leap /= 2;
             }
         }
