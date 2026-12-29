@@ -22,8 +22,8 @@ const PAPER: Rgb = [0.925, 0.878, 0.776];
 const INK: Rgb = [0.17, 0.15, 0.14];
 const SEPIA: Rgb = [0.36, 0.25, 0.17];
 const BLUE: Rgb = [0.2, 0.37, 0.45];
-/// What the depot has in tins, for the roofs.
-const ROOFS: [Rgb; 6] = [[0.68, 0.24, 0.19], [0.2, 0.44, 0.45], [0.27, 0.46, 0.3], [0.78, 0.58, 0.22], [0.52, 0.5, 0.46], [0.24, 0.38, 0.56]];
+/// A roof nobody has painted.
+const TIN: u32 = 0x857f75;
 
 /// Metres between soundings.
 const STEP: f32 = 4.0;
@@ -365,11 +365,11 @@ fn roofs(f: &Frame, world: &World, pen: &mut Pen, sheet: &mut [Rgb]) {
     let close = f.scale > 0.8;
     let built: Vec<_> = world.obstacles.iter().filter_map(|ob| {
         let (least, tin) = match ob.look {
-            Look::House => (1.5, ob.tint as usize % ROOFS.len()),
-            Look::Depot => (2.0, 0),
-            Look::Hut | Look::Bunker => (1.6, 4),
-            Look::Pier => (0.7, 4),
-            Look::Shed | Look::Leanto if close => (0.8, 4),
+            Look::House => (1.5, tango_core::homes::Home::of(world, ob).tin),
+            Look::Depot => (2.0, 0x8c3a2d),
+            Look::Hut | Look::Bunker => (1.6, TIN),
+            Look::Pier => (0.7, TIN),
+            Look::Shed | Look::Leanto if close => (0.8, TIN),
             _ => return None,
         };
         let half = (Vec2::new(ob.half.x, ob.half.z) * f.scale).max(Vec2::splat(least));
@@ -379,11 +379,17 @@ fn roofs(f: &Frame, world: &World, pen: &mut Pen, sheet: &mut [Rgb]) {
         pen.block(at, half + 0.8, long);
     }
     pen.blot(sheet, INK);
-    for (n, colour) in ROOFS.into_iter().enumerate() {
-        for &(at, half, long, _) in built.iter().filter(|b| b.3 == n) {
+    // One pass of the pen for each colour there is.
+    let mut tins: Vec<u32> = built.iter().map(|b| b.3).collect();
+    tins.sort_unstable();
+    tins.dedup();
+    for tin in tins {
+        for &(at, half, long, _) in built.iter().filter(|b| b.3 == tin) {
             pen.block(at, half, long);
         }
-        pen.blot(sheet, colour);
+        // Printed a shade warmer and paler than it is, like the rest of the sheet.
+        let ink = [(16, 0.12), (8, 0.09), (0, 0.05)].map(|(shift, warm)| (tin >> shift & 255) as f32 / 255.0 * 0.85 + warm);
+        pen.blot(sheet, ink);
     }
 }
 

@@ -30,7 +30,8 @@ fn close(girth: f32) -> f32 {
 
 /// Nothing standing here that they would have to go round.
 fn free(world: &World, p: Vec2, room: f32) -> bool {
-    world.obstacles_near(p.x, p.y).all(|ob| {
+    // A porch is walked up onto, and only its sides are in the way.
+    !world.plots.railing(p, room) && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
         let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
         q.x > ob.half.x + room || q.z > ob.half.z + room || ob.centre.y + ob.half.y < world.height(p.x, p.y) + 0.2
     })
@@ -43,8 +44,12 @@ fn fits(world: &World, p: Vec2, room: f32) -> bool {
 /// Whether somebody this far round can walk straight from one spot to the other.
 pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
     let steps = (from.distance(to) / 0.12).ceil().max(1.0) as usize;
+    let mut was = from;
     (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps as f32);
+        if world.plots.rail_between(std::mem::replace(&mut was, p), p) {
+            return false;
+        }
         // They are stood at one end already, and mean to be at the other.
         let end = p.distance(from).min(p.distance(to));
         // A post is narrower than any water: the ground itself is slower to
@@ -68,6 +73,8 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
         c.y as i32 * w + c.x as i32
     };
     let (start, goal) = (near(from), near(to));
+    // The first square and the last stand for where the two ends really are.
+    let spot = |i: i32| if i == start { from } else if i == goal { to } else { at(i) };
     let n = (w * d) as usize;
     let mut cost = vec![f32::MAX; n];
     let mut came = vec![-1i32; n];
@@ -117,7 +124,7 @@ pub(super) fn round(world: &World, from: Vec2, to: Vec2, girth: f32) -> Option<V
                 let ends = p.distance(from).min(p.distance(to)) < 0.9;
                 seen[j as usize] = if j == goal || fits(world, p, if ends { close(girth) } else { girth + ROOM }) { 1 } else { 2 };
             }
-            if seen[j as usize] != 1 {
+            if seen[j as usize] != 1 || world.plots.rail_between(spot(i), spot(j)) {
                 continue;
             }
             let on = here + CELL * if dx != 0 && dz != 0 { std::f32::consts::SQRT_2 } else { 1.0 };

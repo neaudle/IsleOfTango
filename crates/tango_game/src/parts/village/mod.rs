@@ -8,26 +8,27 @@
 //! list, so each is as solid to the rover as it looks. A window is lit
 //! only when whoever lives behind it is indoors and still up.
 
+mod houses;
+mod shape;
+mod skin;
+
+pub(crate) use shape::{Bag, pierced};
+
 use crate::roadside::{board_image, board_width, face};
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail};
-use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
-use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use shape::{Shape, Wall, edging, hull, roof, shell, window};
+use skin::texture;
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::game::{sun_height, DUSK};
 use tango_core::people::Resident;
-use tango_core::people::rooms::{self, Pane};
 use tango_core::world::{Look, Obstacle, World};
 
-/// House paints: the strong colours a small harbour buys by the drum.
-const PAINTS: [u32; 9] = [0xa63b30, 0x2f6fa8, 0x3b8a5a, 0xdba628, 0x1f807c, 0xd26a2c, 0x7b2d35, 0x6c8799, 0xd8cfb6];
-const ROOFS: [u32; 5] = [0x2c2e31, 0x8c3a2d, 0x3e5d4c, 0x8f989b, 0x33414f];
-const DOORS: [u32; 5] = [0xe9e4d6, 0x243b53, 0xa63b30, 0x2c5a48, 0xdba628];
+/// Bare sheet, as it comes.
+const SHEET: u32 = 0x8f989b;
 const TRIM: u32 = 0xe9e4d6;
 const BARE: u32 = 0x8f897c;
 const CONCRETE: u32 = 0x77756f;
@@ -43,6 +44,8 @@ pub(crate) enum Skin {
     Planks,
     /// Corrugated sheet.
     Tin,
+    /// Field stones, laid as they came.
+    Stone,
 }
 
 /// Paints and sheet shared between buildings, and the lights that come on
@@ -115,321 +118,6 @@ pub fn plank_paint(world: &World, ob: &Obstacle) -> u32 {
     [BARE, 0x7d5a48, 0x5f6b63, 0x8c3a2d][(world.scatter(ob.centre.x as i32, ob.centre.z as i32, 501) * 4.0) as usize % 4]
 }
 
-fn hash(x: i32, y: i32, salt: u32) -> f32 {
-    let mut n = (x as u32).wrapping_mul(374_761_393) ^ (y as u32).wrapping_mul(668_265_263) ^ salt.wrapping_mul(2_246_822_519);
-    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
-    ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
-}
-
-/// Smooth noise that repeats every `px` by `py` cells, so a sheet of it tiles.
-fn noise(x: f32, y: f32, px: i32, py: i32, salt: u32) -> f32 {
-    let (x0, y0) = (x.floor(), y.floor());
-    let (fx, fy) = (x - x0, y - y0);
-    let (fx, fy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
-    let g = |i: i32, j: i32| hash((x0 as i32 + i).rem_euclid(px), (y0 as i32 + j).rem_euclid(py), salt);
-    let (a, b) = (g(0, 0) + (g(1, 0) - g(0, 0)) * fx, g(0, 1) + (g(1, 1) - g(0, 1)) * fx);
-    a + (b - a) * fy
-}
-
-/// A square of painted boards or sheet that tiles, with its smaller
-/// copies so it does not shimmer far off. `wear` is how much of the paint
-/// has gone, 0..1.
-fn texture(skin: Skin, hex: u32, wear: f32) -> Image {
-    const N: usize = 256;
-    let paint = [(hex >> 16 & 255) as f32 / 255.0, (hex >> 8 & 255) as f32 / 255.0, (hex & 255) as f32 / 255.0];
-    let (wood, rust) = ([0.55, 0.52, 0.47], [0.47, 0.28, 0.19]);
-    let step = |t: f32| {
-        let t = t.clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    };
-    let mut level: Vec<[f32; 3]> = Vec::with_capacity(N * N);
-    for y in 0..N {
-        for x in 0..N {
-            // Along the board, and across it.
-            let (bx, by) = if skin == Skin::Planks { (y, x) } else { (x, y) };
-            let (fx, fy) = (bx as f32, by as f32);
-            let (under, gone, shade) = match skin {
-                Skin::Boards | Skin::Planks => {
-                    let (board, within) = ((by / 32) as i32, by % 32);
-                    let tone = 0.94 + 0.14 * (hash(board, 3, 7) - 0.5) + 0.06 * (noise(fx / 32.0, fy / 2.0, 8, 128, 11) - 0.5);
-                    let lap = match within {
-                        30.. => 0.5,
-                        29 => 0.78,
-                        0..=1 => 1.07,
-                        _ => 1.0,
-                    };
-                    let butt = if bx.abs_diff((hash(board, 9, 5) * 256.0) as usize) < 1 { 0.62 } else { 1.0 };
-                    let w = noise(fx / 32.0, fy / 16.0, 8, 16, 21) + 0.35 * noise(fx / 8.0, fy / 4.0, 32, 64, 22);
-                    (wood, step((w - (1.22 - wear * 0.95)) / 0.08), tone * lap * butt)
-                }
-                Skin::Tin => {
-                    let rib = 0.83 + 0.17 * (fx / 32.0 * TAU).cos();
-                    let lap = if y % 128 < 2 { 0.7 } else { 1.0 };
-                    let w = noise(fx / 16.0, fy / 64.0, 16, 4, 31) + 0.4 * noise(fx / 8.0, fy / 8.0, 32, 32, 32);
-                    (rust, step((w - (1.3 - wear * 0.9)) / 0.1), rib * lap * (0.96 + 0.08 * noise(fx / 4.0, fy / 4.0, 64, 64, 33)))
-                }
-            };
-            level.push([0, 1, 2].map(|k| ((paint[k] + (under[k] - paint[k]) * gone) * shade).clamp(0.0, 1.0)));
-        }
-    }
-    let mut data: Vec<u8> = Vec::with_capacity(N * N * 4 * 4 / 3 + 16);
-    let (mut size, mut levels) = (N, 0);
-    loop {
-        for p in &level {
-            data.extend([(p[0] * 255.0) as u8, (p[1] * 255.0) as u8, (p[2] * 255.0) as u8, 255]);
-        }
-        levels += 1;
-        if size == 1 {
-            break;
-        }
-        let half = size / 2;
-        let mut next = Vec::with_capacity(half * half);
-        for y in 0..half {
-            for x in 0..half {
-                let at = |dx: usize, dy: usize| level[(y * 2 + dy) * size + x * 2 + dx];
-                let (a, b, c, d) = (at(0, 0), at(1, 0), at(0, 1), at(1, 1));
-                next.push([0, 1, 2].map(|k| (a[k] + b[k] + c[k] + d[k]) * 0.25));
-            }
-        }
-        level = next;
-        size = half;
-    }
-    let first = data[..N * N * 4].to_vec();
-    let mut image = Image::new(Extent3d { width: N as u32, height: N as u32, depth_or_array_layers: 1 }, TextureDimension::D2, first, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default());
-    image.texture_descriptor.mip_level_count = levels;
-    image.data = Some(data);
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-        address_mode_u: ImageAddressMode::Repeat,
-        address_mode_v: ImageAddressMode::Repeat,
-        mag_filter: ImageFilterMode::Linear,
-        min_filter: ImageFilterMode::Linear,
-        mipmap_filter: ImageFilterMode::Linear,
-        anisotropy_clamp: 8,
-        ..default()
-    });
-    image
-}
-
-/// Flat faces with their boards measured out in metres.
-#[derive(Default)]
-struct Shape {
-    pos: Vec<[f32; 3]>,
-    nor: Vec<[f32; 3]>,
-    uv: Vec<[f32; 2]>,
-    idx: Vec<u32>,
-}
-
-impl Shape {
-    /// A flat face, its corners anticlockwise seen from outside. The sheet
-    /// runs `tile.x` metres along `u` and `tile.y` along `v` before it repeats.
-    fn face(&mut self, pts: &[Vec3], u: Vec3, v: Vec3, tile: Vec2) {
-        let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize_or_zero();
-        let base = self.pos.len() as u32;
-        for p in pts {
-            self.pos.push(p.to_array());
-            self.nor.push(n.to_array());
-            self.uv.push([p.dot(u) / tile.x, p.dot(v) / tile.y]);
-        }
-        for k in 1..pts.len() as u32 - 1 {
-            self.idx.extend([base, base + k, base + k + 1]);
-        }
-    }
-
-    fn mesh(self) -> Mesh {
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.nor)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
-            .with_inserted_indices(Indices::U32(self.idx))
-    }
-}
-
-/// Four walls from `y0` up to `y1`, with a gable `rise` high on each z end.
-fn shell(hx: f32, hz: f32, y0: f32, y1: f32, rise: f32, tile: Vec2) -> Mesh {
-    let mut s = Shape::default();
-    let p = Vec3::new;
-    s.face(&[p(-hx, y0, hz), p(hx, y0, hz), p(hx, y1, hz), p(-hx, y1, hz)], Vec3::X, Vec3::NEG_Y, tile);
-    s.face(&[p(hx, y0, -hz), p(-hx, y0, -hz), p(-hx, y1, -hz), p(hx, y1, -hz)], Vec3::NEG_X, Vec3::NEG_Y, tile);
-    s.face(&[p(hx, y0, hz), p(hx, y0, -hz), p(hx, y1, -hz), p(hx, y1, hz)], Vec3::NEG_Z, Vec3::NEG_Y, tile);
-    s.face(&[p(-hx, y0, -hz), p(-hx, y0, hz), p(-hx, y1, hz), p(-hx, y1, -hz)], Vec3::Z, Vec3::NEG_Y, tile);
-    if rise > 0.0 {
-        s.face(&[p(-hx, y1, hz), p(hx, y1, hz), p(0.0, y1 + rise, hz)], Vec3::X, Vec3::NEG_Y, tile);
-        s.face(&[p(hx, y1, -hz), p(-hx, y1, -hz), p(0.0, y1 + rise, -hz)], Vec3::NEG_X, Vec3::NEG_Y, tile);
-    }
-    s.mesh()
-}
-
-/// Four walls with the windows of a lived-in house cut out of them. The
-/// house's floor is at `floor`.
-pub(crate) fn pierced(ob: &Obstacle, hx: f32, hz: f32, y0: f32, y1: f32, floor: f32, tile: Vec2) -> Mesh {
-    let mut s = Shape::default();
-    let panes = rooms::panes(ob);
-    for out in [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X] {
-        // Along the wall, left to right seen from outside.
-        let u = Vec3::Y.cross(out);
-        let (wide, deep) = if out.x == 0.0 { (hx, hz) } else { (hz, hx) };
-        let holes: Vec<Rect> = panes.iter().filter(|p| p.out == out).map(|p| Rect::from_center_size(Vec2::new(p.along * (u.x + u.z), floor + p.y), p.size)).collect();
-        let cuts = |ends: [f32; 2], more: Vec<f32>| {
-            let mut all: Vec<f32> = ends.into_iter().chain(more).collect();
-            all.sort_by(f32::total_cmp);
-            all
-        };
-        let xs = cuts([-wide, wide], holes.iter().flat_map(|r| [r.min.x, r.max.x]).collect());
-        let ys = cuts([y0, y1], holes.iter().flat_map(|r| [r.min.y, r.max.y]).collect());
-        for x in xs.windows(2) {
-            for y in ys.windows(2) {
-                let mid = Vec2::new(x[0] + x[1], y[0] + y[1]) * 0.5;
-                if x[1] - x[0] < 1e-4 || y[1] - y[0] < 1e-4 || holes.iter().any(|r| r.contains(mid)) {
-                    continue;
-                }
-                let at = |x: f32, y: f32| out * deep + u * x + Vec3::Y * y;
-                s.face(&[at(x[0], y[0]), at(x[1], y[0]), at(x[1], y[1]), at(x[0], y[1])], u, Vec3::NEG_Y, tile);
-            }
-        }
-    }
-    s.mesh()
-}
-
-/// The frame, bars and sill of a window somebody lives behind. The glass
-/// is let in separately, as it can be seen through.
-fn casement(bag: &mut Bag, trim: &Handle<StandardMaterial>, pane: &Pane, half: Vec3, floor: f32) {
-    let c = pane.centre(half) + Vec3::Y * floor - pane.out * 0.05;
-    let side = if pane.out.x == 0.0 { Vec3::X } else { Vec3::Z };
-    let (w, t) = (pane.size.x, pane.size.y);
-    let mut put = |long: f32, tall: f32, deep: f32, at: Vec3| bag.block(trim, side * long + Vec3::Y * tall + pane.out.abs() * deep, c + at);
-    for s in [-1.0, 1.0] {
-        put(0.1, t + 0.2, 0.2, side * s * (w * 0.5 + 0.05));
-        put(w, 0.1, 0.2, Vec3::Y * s * (t * 0.5 + 0.05));
-    }
-    put(w + 0.34, 0.05, 0.2, pane.out * 0.1 - Vec3::Y * (t * 0.5 + 0.1));
-    put(0.035, t, 0.05, Vec3::ZERO);
-    put(w, 0.035, 0.05, Vec3::Y * t * 0.14);
-}
-
-/// Two slopes of sheet from a ridge at `ridge` down past the walls to `a`
-/// either side, `b` to each end.
-fn roof(a: f32, b: f32, ridge: f32, slope: f32) -> Mesh {
-    let mut s = Shape::default();
-    let p = Vec3::new;
-    let eave = ridge - slope * a;
-    let tile = Vec2::new(1.28, 2.56);
-    s.face(&[p(a, eave, b), p(a, eave, -b), p(0.0, ridge, -b), p(0.0, ridge, b)], Vec3::Z, Vec3::new(1.0, -slope, 0.0).normalize(), tile);
-    s.face(&[p(-a, eave, -b), p(-a, eave, b), p(0.0, ridge, b), p(0.0, ridge, -b)], Vec3::Z, Vec3::new(-1.0, -slope, 0.0).normalize(), tile);
-    s.mesh()
-}
-
-/// A small open boat, bow at -z.
-fn hull(h: Vec3) -> Mesh {
-    let frames: [[f32; 4]; 7] = [
-        [-h.z, 0.03, 0.34, 0.16],
-        [-h.z * 0.72, h.x * 0.5, 0.5, 0.07],
-        [-h.z * 0.38, h.x * 0.84, 0.56, 0.01],
-        [0.0, h.x, 0.58, 0.0],
-        [h.z * 0.36, h.x * 0.98, 0.57, 0.0],
-        [h.z * 0.7, h.x * 0.88, 0.52, 0.02],
-        [h.z * 0.97, h.x * 0.76, 0.46, 0.04],
-    ];
-    let ring = |f: [f32; 4]| {
-        let [z, beam, depth, sheer] = f;
-        let depth = depth * h.y / 0.42;
-        [Vec3::new(-beam, sheer, z), Vec3::new(-beam * 0.74, sheer - depth * 0.62, z), Vec3::new(0.0, sheer - depth, z), Vec3::new(beam * 0.74, sheer - depth * 0.62, z), Vec3::new(beam, sheer, z)]
-    };
-    let mut s = Shape::default();
-    for w in frames.windows(2) {
-        let (a, b) = (ring(w[0]), ring(w[1]));
-        for k in 0..4 {
-            s.face(&[a[k], a[k + 1], b[k + 1], b[k]], Vec3::Z, Vec3::Y, Vec2::ONE);
-        }
-    }
-    let last = ring(frames[6]);
-    s.face(&[last[0], last[1], last[2], last[3], last[4]], Vec3::X, Vec3::Y, Vec2::ONE);
-    s.mesh()
-}
-
-/// Parts gathered by paint, so a whole house is a handful of meshes.
-#[derive(Default)]
-pub(crate) struct Bag(Vec<(Handle<StandardMaterial>, Mesh)>);
-
-impl Bag {
-    pub(crate) fn add(&mut self, paint: &Handle<StandardMaterial>, mesh: Mesh, at: Transform) {
-        let mesh = mesh.transformed_by(at);
-        match self.0.iter_mut().find(|(h, _)| h == paint) {
-            Some((_, all)) => all.merge(&mesh).expect("parts of one building share a layout"),
-            None => self.0.push((paint.clone(), mesh)),
-        }
-    }
-
-    pub(crate) fn block(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Vec3) {
-        self.add(paint, Mesh::from(Cuboid::new(size.x, size.y, size.z)), Transform::from_translation(at));
-    }
-
-    pub(crate) fn turned(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Transform) {
-        self.add(paint, Mesh::from(Cuboid::new(size.x, size.y, size.z)), at);
-    }
-
-    pub(crate) fn round(&mut self, paint: &Handle<StandardMaterial>, radius: f32, long: f32, at: Transform) {
-        self.add(paint, Cylinder::new(radius, long).mesh().resolution(10).build(), at);
-    }
-
-    pub(crate) fn into_parts(self) -> Vec<(Handle<StandardMaterial>, Mesh)> {
-        self.0
-    }
-
-    pub(crate) fn spawn(self, commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity) {
-        for (paint, mesh) in self.0 {
-            commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(paint), Transform::IDENTITY, ChildOf(root)));
-        }
-    }
-}
-
-/// Which wall a window is let into.
-#[derive(Clone, Copy)]
-enum Wall {
-    Front(f32),
-    Back(f32),
-    Side(f32),
-}
-
-/// A window `w` by `t`: white frame and sill, glass, glazing bars, or
-/// boards nailed across it.
-fn window(bag: &mut Bag, trim: &Handle<StandardMaterial>, glass: &Handle<StandardMaterial>, boards: Option<&Handle<StandardMaterial>>, wall: Wall, along: f32, y: f32, w: f32, t: f32) {
-    // Laid out as if in the front wall, then turned to its own.
-    let turn = match wall {
-        Wall::Front(z) => Transform::from_xyz(along, y, z),
-        Wall::Back(z) => Transform::from_xyz(along, y, z).with_rotation(Quat::from_rotation_y(std::f32::consts::PI)),
-        Wall::Side(x) => Transform::from_xyz(x, y, along).with_rotation(Quat::from_rotation_y(FRAC_PI_2 * x.signum())),
-    };
-    let mut put = |paint: &Handle<StandardMaterial>, size: Vec3, at: Vec3| bag.turned(paint, size, turn * Transform::from_translation(at));
-    put(trim, Vec3::new(w + 0.2, t + 0.2, 0.06), Vec3::ZERO);
-    put(trim, Vec3::new(w + 0.34, 0.05, 0.16), Vec3::new(0.0, -t * 0.5 - 0.1, 0.05));
-    put(glass, Vec3::new(w, t, 0.08), Vec3::ZERO);
-    match boards {
-        Some(grey) => {
-            for (k, dy) in [-0.3, 0.0, 0.3].into_iter().enumerate() {
-                put(grey, Vec3::new(w + 0.3, t * 0.26, 0.03), Vec3::new(0.02 * k as f32 - 0.02, dy * t, 0.06));
-            }
-        }
-        None => {
-            put(trim, Vec3::new(0.04, t, 0.1), Vec3::ZERO);
-            put(trim, Vec3::new(w, 0.04, 0.1), Vec3::new(0.0, t * 0.12, 0.0));
-        }
-    }
-}
-
-/// Bargeboards up both rakes of each gable and a fascia along each eave.
-fn edging(bag: &mut Bag, trim: &Handle<StandardMaterial>, a: f32, b: f32, ridge: f32, slope: f32) {
-    let long = a * (1.0 + slope * slope).sqrt();
-    for end in [-1.0, 1.0] {
-        for side in [-1.0f32, 1.0] {
-            let at = Transform::from_xyz(side * a * 0.5, ridge - slope * a * 0.5 - 0.06, end * b).with_rotation(Quat::from_rotation_z(-side * slope.atan()));
-            bag.turned(trim, Vec3::new(long, 0.15, 0.05), at);
-        }
-    }
-    for side in [-1.0, 1.0] {
-        bag.block(trim, Vec3::new(0.05, 0.13, b * 2.0), Vec3::new(side * a, ridge - slope * a - 0.04, 0.0));
-    }
-}
-
 /// Draws a building or one of the things that stand round it. Returns
 /// false for anything else.
 #[allow(clippy::too_many_arguments)]
@@ -442,101 +130,16 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
     let v = Vec3::new;
     match ob.look {
         Look::House => {
-            let (top, floor) = (h.y, h.y - 3.0);
-            // Whoever's door this is.
-            let step = ob.centre.xz() + ob.dir_to_world(Vec3::Z).xz() * (h.z + 0.9);
-            let who = people.iter().position(|p| p.door.distance(step) < 0.6);
-            let derelict = who.is_none() && r(2) < 0.22;
-            let wall_paint = if derelict { BARE } else { PAINTS[(ob.tint as usize * 4 + (r(1) * 2.0) as usize) % PAINTS.len()] };
-            let wear = match (who.is_some(), derelict) {
-                (true, _) => 1,
-                (_, true) => 3,
-                _ => 1 + (r(5) * 2.0) as u8,
-            };
-            let walls = kit.skin(materials, images, Skin::Boards, wall_paint, wear);
-            let sheet = kit.skin(materials, images, Skin::Tin, ROOFS[(r(3) * ROOFS.len() as f32) as usize % ROOFS.len()], wear);
-            let trim = kit.flat(materials, if derelict { 0xa9a394 } else { TRIM });
-            let footing = kit.flat(materials, CONCRETE);
-            let grey = kit.flat(materials, BARE);
-            let home = who.and_then(|_| rooms::house_at(world, step));
-            let glass = match home {
-                Some(house) => crate::rooms_view::furnish(commands, meshes, materials, images, kit, root, ob, house, r),
-                None => kit.flat(materials, 0x26323c),
-            };
-            let boards = derelict.then_some(&grey);
-            let rise = h.x * (0.72 + 0.22 * r(6));
-            let slope = rise / h.x;
-            bag.block(&footing, v(h.x * 2.0 - 0.1, floor + h.y + 0.05, h.z * 2.0 - 0.1), v(0.0, (floor - h.y) * 0.5 - 0.05, 0.0));
-            let tile = Vec2::new(2.56, 1.28);
-            // With nobody in, the walls are whole and the glass is only on them.
-            let low = if home.is_some() {
-                bag.add(&walls, pierced(ob, h.x, h.z, floor - 0.12, top, floor, tile), Transform::IDENTITY);
-                top
-            } else {
-                floor - 0.12
-            };
-            bag.add(&walls, shell(h.x, h.z, low, top, rise, tile), Transform::IDENTITY);
-            let (a, b) = (h.x + 0.38, h.z + 0.42);
-            bag.add(&sheet, roof(a, b, top + rise + 0.02, slope), Transform::IDENTITY);
-            edging(&mut bag, &trim, a, b, top + rise + 0.02, slope);
-            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                bag.block(&trim, v(0.13, top - floor + 0.1, 0.13), v(sx * h.x, (top + floor) * 0.5 - 0.05, sz * h.z));
-            }
-            // Windows either side of the door, down both sides, one at
-            // the back and a small one up in the gable.
-            let sill = floor + 1.62;
-            if home.is_some() {
-                for pane in rooms::panes(ob) {
-                    casement(&mut bag, &trim, &pane, h, floor);
-                }
-            } else {
-                for sx in [-1.0, 1.0] {
-                    window(&mut bag, &trim, &glass, boards, Wall::Front(h.z), sx * h.x * 0.6, sill, 0.8, 0.95);
-                    for sz in [-0.45, 0.45] {
-                        window(&mut bag, &trim, &glass, boards, Wall::Side(sx * h.x), sz * h.z, sill, 0.8, 0.95);
-                    }
-                }
-                window(&mut bag, &trim, &glass, boards, Wall::Back(-h.z), h.x * 0.4, sill, 1.1, 0.8);
-            }
-            window(&mut bag, &trim, &glass, boards, Wall::Front(h.z), 0.0, top + rise * 0.36, 0.5, 0.5);
-            // The door in its frame, a step, and for some a canopy.
-            let door = kit.flat(materials, if derelict { 0x6b655a } else { DOORS[(r(4) * DOORS.len() as f32) as usize % DOORS.len()] });
-            bag.block(&trim, v(1.14, 2.12, 0.06), v(0.0, floor + 1.03, h.z));
-            bag.block(&door, v(0.94, 2.0, 0.09), v(0.0, floor + 1.0, h.z));
-            if !derelict {
-                bag.block(&glass, v(0.4, 0.4, 0.1), v(0.0, floor + 1.5, h.z + 0.005));
-            }
-            bag.block(&footing, v(1.5, 0.12, 0.8), v(0.0, floor - 0.03, h.z + 0.4));
-            if r(7) < 0.55 {
-                let iron = kit.flat(materials, TIMBER);
-                bag.turned(&sheet, v(1.7, 0.05, 0.95), Transform::from_xyz(0.0, floor + 2.38, h.z + 0.45).with_rotation(Quat::from_rotation_x(0.26)));
-                for sx in [-0.78, 0.78] {
-                    bag.turned(&iron, v(0.05, 0.05, 0.9), Transform::from_xyz(sx, floor + 2.12, h.z + 0.36).with_rotation(Quat::from_rotation_x(-0.6)));
-                }
-            }
-            // A stovepipe through the roof, or the old brick stack.
-            let flue = v(h.x * 0.42, top + rise * 0.58, -h.z * 0.4);
-            if r(8) < 0.6 {
-                let pipe = kit.flat(materials, IRON);
-                bag.round(&pipe, 0.085, 1.5, Transform::from_translation(flue + Vec3::Y * 0.35));
-                bag.round(&pipe, 0.16, 0.05, Transform::from_translation(flue + Vec3::Y * 1.14));
-            } else {
-                let brick = kit.flat(materials, 0x6a4a40);
-                bag.block(&brick, v(0.46, 1.5, 0.46), flue + Vec3::Y * 0.25);
-                bag.block(&footing, v(0.56, 0.08, 0.56), flue + Vec3::Y * 1.02);
-            }
-            if who.is_some() {
-                // A lamp by the door, left on for whoever is still out.
-                let lens = kit.lens(materials);
-                bag.block(&lens, v(0.12, 0.16, 0.1), v(0.78, floor + 2.0, h.z + 0.06));
-                commands.spawn((NightLight(55_000.0), PointLight { color: Color::srgb(1.0, 0.78, 0.5), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.78, floor + 1.95, h.z + 0.5), ChildOf(root)));
-            }
+            houses::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, people, root, ob);
+            return true;
         }
+        // Drawn with the house it belongs to.
+        Look::Porch => {}
         Look::Shed | Look::Leanto => {
             let lean = ob.look == Look::Leanto;
             let (top, floor) = (h.y, h.y - if lean { 2.0 } else { 2.2 });
             let walls = kit.skin(materials, images, Skin::Planks, plank_paint(world, ob), 2);
-            let sheet = kit.skin(materials, images, Skin::Tin, ROOFS[3], 2);
+            let sheet = kit.skin(materials, images, Skin::Tin, SHEET, 2);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x3a342e);
             bag.block(&footing, v(h.x * 2.0 - 0.08, floor + h.y, h.z * 2.0 - 0.08), v(0.0, (floor - h.y) * 0.5, 0.0));
@@ -573,7 +176,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let wool = ob.tint == 1;
             let (top, floor) = (h.y, h.y - if wool { 4.0 } else { 4.4 });
             let walls = if wool { kit.skin(materials, images, Skin::Planks, 0x4b4038, 0) } else { kit.skin(materials, images, Skin::Tin, 0x8d9496, 1) };
-            let sheet = kit.skin(materials, images, Skin::Tin, if wool { ROOFS[1] } else { 0x4a5a63 }, 1);
+            let sheet = kit.skin(materials, images, Skin::Tin, if wool { 0x8c3a2d } else { 0x4a5a63 }, 1);
             let trim = kit.flat(materials, TRIM);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x23262b);

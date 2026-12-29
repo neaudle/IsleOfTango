@@ -27,6 +27,7 @@ use bevy::render::storage::ShaderStorageBuffer;
 use bevy::shader::ShaderRef;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use tango_core::world::plots::TROD;
 use tango_core::world::{Ground as Land, Surface, WORLD_D, WORLD_W, World};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("d5b81f36-2c9e-4a75-b1d8-7e30a94c5f12");
@@ -149,6 +150,22 @@ impl Roads {
     fn of(world: &World) -> Roads {
         let (mut stretches, mut holes) = (Vec::new(), Vec::new());
         let mut sorted: Vec<Vec<u32>> = vec![Vec::new(); ACROSS * DOWN];
+        let mut sort = |a: Vec2, b: Vec2, reach: f32, id: u32| {
+            let (lo, hi) = ((a.min(b) - reach) / PLOT, (a.max(b) + reach) / PLOT);
+            for z in lo.y.max(0.0) as usize..=(hi.y as usize).min(DOWN - 1) {
+                for x in lo.x.max(0.0) as usize..=(hi.x as usize).min(ACROSS - 1) {
+                    sorted[z * ACROSS + x].push(id);
+                }
+            }
+        };
+        // Trodden paths are the narrowest sort of dirt road.
+        for path in &world.plots.paths {
+            for leg in path.windows(2) {
+                let half_width = TROD + 0.2;
+                sort(leg[0], leg[1], half_width + 1.5, stretches.len() as u32);
+                stretches.push(Stretch { a: leg[0], b: leg[1], worn: Vec2::ZERO, half_width, along: 0.0, kind: 0, first: 0, last: 0, yard: 0 });
+            }
+        }
         for road in &world.roads {
             let mut from = vec![holes.len() as u32];
             for found in &road.flaws {
@@ -158,12 +175,7 @@ impl Roads {
             let reach = road.half_width + 1.5;
             for (s, pair) in road.pts.windows(2).enumerate() {
                 let (a, b) = (pair[0].xz(), pair[1].xz());
-                let (lo, hi) = ((a.min(b) - reach) / PLOT, (a.max(b) + reach) / PLOT);
-                for z in lo.y.max(0.0) as usize..=(hi.y as usize).min(DOWN - 1) {
-                    for x in lo.x.max(0.0) as usize..=(hi.x as usize).min(ACROSS - 1) {
-                        sorted[z * ACROSS + x].push(stretches.len() as u32);
-                    }
-                }
+                sort(a, b, reach, stretches.len() as u32);
                 stretches.push(Stretch {
                     a,
                     b,

@@ -1,0 +1,140 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Who gets which piece of ground, settled before any of it is dug. Each
+//! house then stands on the plot that was dug for it (`world::plots`).
+
+use super::{FOLD_ALONG, FOLD_SOUTH, PEN, RAMSFOLD, SLIP_HOUSE, VILLAGE};
+use crate::people::rooms::TALL;
+use crate::world::plots::Plot;
+use crate::world::{Look, Obstacle, Road, World};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+
+/// Is there room here for something this far across, off every road?
+pub(super) fn clear_of_roads(world: &World, c: Vec2, reach: f32) -> bool {
+    world.roads.iter().all(|r| r.pts.iter().all(|p| p.xz().distance(c) > reach + r.half_width + 1.0))
+}
+
+/// The streets people live on: the road, the middle of the settlement and
+/// how far from it the houses go.
+pub(super) fn streets(world: &World) -> Vec<(&Road, Vec2, f32)> {
+    let fold = world.roads.iter().find(|r| r.name == "Fold Road");
+    [(world.roads.first(), VILLAGE, 175.0), (fold, RAMSFOLD, 96.0)].into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))).collect()
+}
+
+/// Where the middle of the wool shed is.
+pub(super) fn wool_shed() -> Vec2 {
+    RAMSFOLD + FOLD_ALONG * 16.5 + FOLD_SOUTH * 14.0
+}
+
+/// A house to be built: where, half its footprint, which way its door faces.
+#[derive(Clone, Copy)]
+pub(super) struct House {
+    pub centre: Vec2,
+    pub half: Vec2,
+    pub yaw: f32,
+    pub tint: u8,
+    /// Its people have to do with the fishing.
+    pub harbour: bool,
+    /// Has the usual things standing round it.
+    pub yard: bool,
+}
+
+impl House {
+    /// The house and its porch, on the ground that has been dug for them.
+    pub fn stood(&self, world: &World) -> Vec<Obstacle> {
+        let Some(plot) = world.plots.all.iter().find(|p| p.centre == self.centre) else {
+            return Vec::new();
+        };
+        // Down past the lowest corner, so nothing shows under it.
+        let low = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .map(|(x, z)| plot.out(self.half * Vec2::new(x, z)))
+            .into_iter()
+            .map(|p| world.untrodden(p.x, p.y))
+            .fold(plot.floor, f32::min);
+        let (top, bottom) = (plot.floor + TALL, low - 0.6);
+        let house = Obstacle {
+            look: Look::House,
+            centre: Vec3::new(self.centre.x, (top + bottom) * 0.5, self.centre.y),
+            half: Vec3::new(self.half.x, (top - bottom) * 0.5, self.half.y),
+            yaw: self.yaw,
+            tint: self.tint,
+        };
+        std::iter::once(house).chain(plot.boxes()).collect()
+    }
+}
+
+pub struct Lots {
+    pub(super) houses: Vec<House>,
+    /// Sheds out the back: where, which way they face, which paint.
+    pub(super) sheds: Vec<(Vec2, f32, u8)>,
+    /// All the ground that is spoken for: centre, radius.
+    pub(super) taken: Vec<(Vec2, f32)>,
+}
+
+impl Lots {
+    /// Work out how each house's ground is to be dug.
+    pub fn plots(&self, world: &World) -> Vec<Plot> {
+        self.houses.iter().map(|h| Plot::new(world, h.centre, h.half, h.yaw)).collect()
+    }
+}
+
+/// Houses line the street through each settlement, doors to the road, with
+/// a second row climbing the slope behind.
+pub fn lots(world: &World) -> Lots {
+    // What already has its ground: the depot, and in Ramsfold the wool
+    // shed, its yard and the sheep pen.
+    let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (wool_shed(), 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
+    let (mut houses, mut sheds) = (Vec::new(), Vec::new());
+    let mut tint = 0u8;
+    for (street, middle, within) in streets(world) {
+        let mut since = 0.0;
+        for pair in street.pts.windows(2) {
+            let (a, b) = (pair[0].xz(), pair[1].xz());
+            since += a.distance(b);
+            if a.distance(middle) > within || since < 17.0 {
+                continue;
+            }
+            since = 0.0;
+            let along = (b - a).normalize();
+            let uphill = Vec2::new(along.y, -along.x) * if along.x < 0.0 { 1.0 } else { -1.0 };
+            for (side, back) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 15.0)] {
+                tint = tint.wrapping_add(1);
+                let pick = |salt: u32| world.scatter(a.x as i32, a.y as i32 + back as i32, salt + side as u32);
+                if pick(71) < 0.28 {
+                    continue;
+                }
+                let half = Vec2::new(3.1 + pick(72) * 1.3, 2.6 + pick(73) * 0.7);
+                let out = uphill * side;
+                let centre = a + out * (street.half_width + 3.2 + half.y + back);
+                let reach = half.length();
+                if world.ground(centre.x, centre.y).height < 3.0 || world.slope_at(centre.x, centre.y) > 0.4 || !clear_of_roads(world, centre, reach) {
+                    continue;
+                }
+                if taken.iter().any(|(c, r)| c.distance(centre) < r + reach + 1.5) {
+                    continue;
+                }
+                taken.push((centre, reach));
+                // The door is on the local +z wall: turn it to face the street.
+                let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
+                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: middle == VILLAGE, yard: true });
+                // Some yards have a shed out the back.
+                if back == 0.0 && pick(75) > 0.62 {
+                    let spot = centre + out * (half.y + 3.4) + along * (half.x * 0.5);
+                    if clear_of_roads(world, spot, 2.8) && taken.iter().all(|(c, r)| c.distance(spot) > r + 3.2) {
+                        taken.push((spot, 2.8));
+                        sheds.push((spot, yaw + 0.3, (tint + 3) % 6));
+                    }
+                }
+            }
+        }
+    }
+    if world.deck.is_some() {
+        // The skipper's house above the west slip, and over the road from
+        // it whoever minds the slip.
+        houses.push(House { centre: Vec2::new(3527.3, 2511.5), half: Vec2::new(3.3, 2.8), yaw: 0.35, tint: 3, harbour: true, yard: false });
+        houses.push(House { centre: SLIP_HOUSE, half: Vec2::new(3.2, 2.7), yaw: 0.12, tint: 4, harbour: true, yard: false });
+    }
+    Lots { houses, sheds, taken }
+}

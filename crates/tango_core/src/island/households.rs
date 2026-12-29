@@ -23,6 +23,7 @@
 
 use super::{at_shelter, EAST_SLIP, JETTY, JOB_BOARDS, LAMP_ROOMS, build, clear_of_things, on_slip};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Plan, Resident, Spot, heading_to};
+use crate::world::plots::{LANDING, Plot};
 use crate::world::{Look, Obstacle, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::FRAC_PI_2;
@@ -85,11 +86,17 @@ impl<'a> Home<'a> {
         Home { world, house, door: step(&house) }
     }
 
+    fn porch(&self) -> Option<&Plot> {
+        self.world.plot_of(&self.house).filter(|p| p.railed())
+    }
+
     /// Out in front, to one side of the door (-1 or 1), watching the street.
     fn step(&self, side: f32, line: &'static str) -> Job {
         let out = self.house.dir_to_world(Vec3::Z).xz();
         let along = self.house.dir_to_world(Vec3::X).xz();
-        (Spot { at: self.door + along * side * 0.95 + out * 0.5, face: heading_to(out - along * side * 0.5), act: Act::Stand }, line)
+        // Up on a porch they keep off its rail.
+        let (aside, ahead) = if self.porch().is_some() { (0.9, 0.15) } else { (0.95, 0.5) };
+        (Spot { at: self.door + along * side * aside + out * ahead, face: heading_to(out - along * side * 0.5), act: Act::Stand }, line)
     }
 
     /// Come to see somebody: out in front of their step, to one side or the
@@ -97,7 +104,9 @@ impl<'a> Home<'a> {
     fn call(&self, side: f32, line: &'static str) -> Job {
         let out = self.house.dir_to_world(Vec3::Z).xz();
         let along = self.house.dir_to_world(Vec3::X).xz();
-        (Spot { at: self.door + along * side * 0.7 + out * 2.1, face: heading_to(-out - along * side * 0.3), act: Act::Stand }, line)
+        // Clear of the foot of the steps, where there are any.
+        let ahead = self.porch().map_or(2.1, |p| LANDING + p.run - 0.4);
+        (Spot { at: self.door + along * side * 0.7 + out * ahead, face: heading_to(-out - along * side * 0.3), act: Act::Stand }, line)
     }
 
     /// Beside one of the things in this yard, facing it, if it has one.

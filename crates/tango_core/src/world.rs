@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod paving;
+pub mod plots;
 pub mod trials;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
@@ -456,6 +457,8 @@ pub enum Look {
     Fence,
     /// A small stationary engine with a flywheel.
     Engine,
+    /// The solid part of a landing or its steps at a front door (`plots`).
+    Porch,
     /// A lean-to built onto the side of a house.
     Leanto,
     /// A heating-oil tank on a timber cradle.
@@ -635,6 +638,8 @@ pub struct World {
     pub marks: Arc<Marks>,
     /// What has been put up in the try-out yard.
     pub trials: Arc<trials::Trials>,
+    /// The ground dug out for the houses, their steps and their paths.
+    pub plots: Arc<plots::Plots>,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -750,6 +755,7 @@ impl World {
             skiff_away: Arc::default(),
             marks: Arc::default(),
             trials: Arc::default(),
+            plots: Arc::default(),
         };
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
@@ -794,7 +800,9 @@ impl World {
         if let (Some(west), Some(east)) = (slip_end("Narrows Slip"), slip_end("Ramsfold Slip")) {
             world.deck = Some(Arc::new(Deck::new(west, east, SLIP_HEIGHT + 0.04)));
         }
-        for o in crate::island::furnish(&world) {
+        let lots = crate::island::lots(&world);
+        world.plots = Arc::new(plots::Plots::new(lots.plots(&world)));
+        for o in crate::island::furnish(&world, lots) {
             world.add_obstacle(o);
         }
         let (signs, posts) = crate::island::signs(&world);
@@ -802,6 +810,8 @@ impl World {
             world.add_obstacle(o);
         }
         world.signs = signs;
+        // Paths are worn round whatever is in the way by now.
+        world.plots = Arc::new(plots::Plots::tread(&world));
         // Last, what nobody put there: it grows and lies around whatever
         // has been built.
         for o in crate::island::wild(&world) {
@@ -833,6 +843,7 @@ impl World {
             skiff_away: Arc::default(),
             marks: Arc::default(),
             trials: Arc::default(),
+            plots: Arc::default(),
         }
     }
 
@@ -1120,6 +1131,10 @@ impl World {
             // the water runs beside it.
             h = (1.0 - kept) * cut + near * through + (kept - near) * h;
         }
+        // Nobody digs up the road to put a house beside it.
+        if on.is_none() {
+            h = self.plots.dug(Vec2::new(x, z), h);
+        }
         Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn }
     }
 
@@ -1272,6 +1287,9 @@ impl World {
         if blend == 0.0 && slope < 0.12 && h > 2.5 && h < 170.0 && fbm(x / 70.0, z / 70.0, 3, self.seed ^ 32) > 0.34 && !self.dry.iter().any(|(c, r)| c.distance(Vec2::new(x, z)) < *r) {
             return Surface::Mud;
         }
+        if on_road && let Some(trodden) = self.path_here(x, z) {
+            return trodden;
+        }
         Surface::Grass
     }
 
@@ -1382,6 +1400,9 @@ impl World {
             let height = core.h + self.detail(x, z, &core) + up.rise;
             return Ground { height, hard: height, surface: up.surface, water: None, beside: up.surface, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
+        if let Some(height) = self.doorstep(x, z).filter(|&top| top > core.h) {
+            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
+        }
         let surface = self.classify(x, z, &core, true);
         let (flat, dug, worn) = self.pressed(x, z, || surface);
         let firm = core.h + self.detail(x, z, &core) - dug;
@@ -1393,6 +1414,7 @@ impl World {
                 let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
                 (self.classify(x, z, &core, false), smoothstep(-fray, 0.55 - fray, core.rim))
             }
+            None if surface == Surface::Dirt => (self.classify(x, z, &core, false), self.plots.bare(Vec2::new(x, z))),
             None => (surface, 1.0),
         };
         let stone = if matches!(beside, Surface::Rock | Surface::Grass) { self.stone(x, z, &core) } else { 0.0 };
@@ -1432,6 +1454,9 @@ impl World {
         if let Some(up) = self.raised(x, z) {
             return core.h + self.detail(x, z, &core) + up.rise;
         }
+        if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
+            return top;
+        }
         let (flat, dug, _) = self.pressed(x, z, || self.classify(x, z, &core, true));
         core.h + self.detail(x, z, &core) - flat - dug
     }
@@ -1469,6 +1494,9 @@ impl World {
                 return height;
             }
             let core = self.core(x, z);
+            if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
+                return top;
+            }
             core.h + self.detail(x, z, &core) - self.pressed(x, z, || self.classify(x, z, &core, true)).1
         };
         let h = firm(x, z);

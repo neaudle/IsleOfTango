@@ -15,7 +15,7 @@ use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::people::{self, Act, Doing, Stage};
 use tango_core::rover::Controls;
-use tango_core::world::World;
+use tango_core::world::{Look, World};
 
 fn island() -> Arc<World> {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
@@ -90,6 +90,11 @@ fn everybody_keeps_their_own_day_without_the_rover() {
             }
             assert!(game.world.ground(p.pos.x, p.pos.z).water.is_none(), "{} walked into the water at {}", p.name, p.at());
             for ob in game.world.obstacles_near(p.pos.x, p.pos.z) {
+                // A porch is under them when they come out, and the lowest of
+                // its steps can be stepped onto from beside them.
+                if ob.look == Look::Porch && ob.centre.y + ob.half.y < p.pos.y + 0.2 {
+                    continue;
+                }
                 let q = ob.to_local(Vec3::new(p.pos.x, ob.centre.y, p.pos.z)).abs();
                 assert!(q.x > ob.half.x + 0.05 || q.z > ob.half.z + 0.05, "{} is inside a {:?} at {}", p.name, ob.look, p.at());
             }
