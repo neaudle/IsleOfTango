@@ -145,6 +145,8 @@ fn nobody_offers_before_the_rover_has_done_anything_for_them() {
 fn on_the_beach() -> Game {
     let mut game = game();
     let shore = game.otters.as_ref().unwrap().cove.shore;
+    // Wherever the tide has left the edge of the water.
+    let shore = (0..200).map(|k| shore + Vec2::Y * (k as f32 * 0.1)).find(|p| game.world.ground(p.x, p.y).water.is_some()).unwrap();
     game.place_rover(shore - Vec2::Y * 3.0, std::f32::consts::PI);
     game
 }

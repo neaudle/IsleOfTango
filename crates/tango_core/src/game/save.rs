@@ -122,6 +122,7 @@ impl Game {
         let fresh = island::stock(&self.world);
         let mut now = self.remap(&save, &fresh);
         self.clock = save.clock;
+        self.world.set_tide(crate::tide::level(self.clock));
         self.carry = save.carry.clamp(0.0, super::STEP);
         // The ferry is wherever that hour has it; a rover saved on its deck
         // is already standing there.

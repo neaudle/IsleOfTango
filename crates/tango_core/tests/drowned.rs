@@ -47,6 +47,8 @@ fn sunk() -> (Game, Vec2) {
     let at = shelf(&world, BEACH, Vec2::Y, 0.75);
     let mut game = Game::in_world(world, island::START, island::START_HEADING);
     game.force_sky(Some(Sky::FAIR));
+    // At the top of the tide, so the sea does not go out from over it.
+    game.clock = 3.0 * tango_core::game::DAY + 9.2 * 3600.0;
     game.place_rover(at, 0.0);
     run(&mut game, Controls::default(), 6.0);
     (game, at)

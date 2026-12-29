@@ -50,7 +50,9 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
     let dark = paint(&mut materials, 0x1c2024, 0.4);
     // Hull: navy below, a cream band under the rail, an oxide rubbing strake.
     let beam = hx * 2.0 + 0.3;
+    // Below the navy, red lead: what low water shows of her.
     part(&mut commands, &mut meshes, root, block(beam, 1.9, hz * 2.0), navy.clone(), Transform::from_xyz(0.0, -1.0, 0.0));
+    part(&mut commands, &mut meshes, root, block(beam - 0.1, 2.2, hz * 2.0 - 0.3), oxide.clone(), Transform::from_xyz(0.0, -2.9, 0.0));
     part(&mut commands, &mut meshes, root, block(beam + 0.04, 0.42, hz * 2.0 + 0.04), cream.clone(), Transform::from_xyz(0.0, -0.26, 0.0));
     part(&mut commands, &mut meshes, root, block(beam + 0.12, 0.1, hz * 2.0 + 0.06), oxide.clone(), Transform::from_xyz(0.0, -0.5, 0.0));
     // The floor, with a worn yellow line down each side of the lane.
@@ -150,7 +152,7 @@ pub fn sync(
     for (mut t, mut visible) in &mut wake {
         let astern = if ferry.eastbound { 1.0 } else { -1.0 };
         let long = 22.0 * ferry.way;
-        t.settle(Transform::from_xyz(0.0, -deck.height + 0.06, astern * (deck.half.y + long * 0.5)).with_scale(Vec3::new(1.0, 1.0, long.max(0.01))));
+        t.settle(Transform::from_xyz(0.0, -deck.height + play.game.world.tide() + 0.06, astern * (deck.half.y + long * 0.5)).with_scale(Vec3::new(1.0, 1.0, long.max(0.01))));
         visible.set_if_neq(if ferry.way > 0.05 { Visibility::Inherited } else { Visibility::Hidden });
     }
     // The lamp flashes amber before sailing and burns white after dark.

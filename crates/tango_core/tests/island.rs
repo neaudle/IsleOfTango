@@ -32,7 +32,8 @@ fn roads_have_no_steps_and_stay_above_the_tide() {
                 }
                 let g = world.ground(p.x, p.y);
                 // Standing water never; a burn running through a ford is allowed.
-                assert!(g.water.is_none() || g.flow != Vec2::ZERO, "{} is under water at {p}", road.name);
+                // (The one over the sands is laid for low water: see `tests/tides.rs`.)
+                assert!(g.water.is_none() || g.flow != Vec2::ZERO || road.name == tango_core::world::STRAND, "{} is under water at {p}", road.name);
                 // At a junction the better road's surface wins, but it is always a road.
                 assert!(
                     matches!(g.surface, Surface::Asphalt | Surface::Gravel | Surface::Dirt),

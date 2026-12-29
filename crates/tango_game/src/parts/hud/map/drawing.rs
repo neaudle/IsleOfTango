@@ -65,7 +65,7 @@ impl Survey {
     pub fn new(world: &World) -> Survey {
         let rise = by_rows(SW, SD, 0.0, |i, k| {
             let (x, z) = (i as f32 * STEP, k as f32 * STEP);
-            world.untrodden(x, z) - world.water_level(x, z)
+            world.untrodden(x, z) - world.high_water(x, z)
         });
         // Out from the shore and back again: near enough to a ruler.
         let mut off: Vec<f32> = rise.iter().map(|h| if *h > 0.0 { 0.0 } else { 1e6 }).collect();
@@ -369,6 +369,7 @@ fn roofs(f: &Frame, world: &World, pen: &mut Pen, sheet: &mut [Rgb]) {
             Look::Depot => (2.0, 0x8c3a2d),
             Look::Hut | Look::Bunker => (1.6, TIN),
             Look::Pier => (0.7, TIN),
+            Look::Light => (1.8, 0xb03a2c),
             Look::Shed | Look::Leanto if close => (0.8, TIN),
             _ => return None,
         };

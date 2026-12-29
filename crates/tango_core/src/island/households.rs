@@ -152,7 +152,7 @@ impl<'a> Home<'a> {
         let stood = |(way, half): (Vec3, f32), open: bool| {
             let way = thing.dir_to_world(way).xz();
             let at = thing.centre.xz() + way * (half + 0.55);
-            let dry = self.world.ground(at.x, at.y).water.is_none();
+            let dry = self.world.dry(at.x, at.y);
             let room = clear_of_things(self.world, at, 0.42) && (!open || clear_of_things(self.world, at + way * 0.5, 0.85));
             (dry && room).then_some((Spot { at, face: heading_to(-way), act }, line))
         };

@@ -42,7 +42,7 @@ pub struct Air {
     pub drift: Vec4,
     /// Corner of the cover picture x z, one over its width, how wet the ground is.
     pub cover: Vec4,
-    /// Wind x z, m/s.
+    /// Wind x z, m/s, and how high the sea stands, m.
     pub wind: Vec4,
 }
 

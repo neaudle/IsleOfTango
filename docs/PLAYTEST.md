@@ -17,6 +17,7 @@ cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18
 cargo run -p tango_core --example forecast -- 3
+cargo run -p tango_core --example tides -- 3
 cargo run -p tango_core --example burns
 cargo run -p tango_core --example lead -- 0
 cargo run -p tango_core --example story
@@ -26,7 +27,7 @@ cargo run -p tango_core --example same -- 120 > before.txt
 [Examples](../crates/tango_core/examples) include a whole or cropped map
 (output, X, Z, span), a road drive, Auklet's round in hours, households,
 a resident's day, crowd timing at an island hour, a forecast in days,
-streams and fords, a guided walk by sight index, a save printed to stdout, and
+high and low water with the hours Holm Strand lies bare, streams and fords, a guided walk by sight index, a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them.
@@ -184,8 +185,8 @@ testing whether a player can actually reach or perform it.
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
   `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
-  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`
-  or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
+  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
+  `light`, `tide clock` or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
   tag. The `look` report contains the card text.
 - `minimap` toggles the small chart. With the map open, `gps` toggles tracking
   and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
@@ -218,9 +219,12 @@ testing whether a player can actually reach or perform it.
   `skiff` supplies the paint and paddle.
 - `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
   views. Check `flock` and `otters` for individual activity.
-- `board` and `board east` visit job boards. For `fish`, `fuel`, `feed` or
-  `wool`, use `run fish aboard` to load, `run fish there` to visit the
+- `board` and `board east` visit job boards. For `fish`, `fuel`, `feed`,
+  `wool` or `oil`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
+- `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
+  water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
+  finds it gone. `run oil 1` fills the light. See it from the jetty after dark.
 - `try TAG` lines up a metre short of something in the try-out yard: `logs`,
   `humps`, `lean`, `beams`, `goat`, `table`, `saddle` or `back`. Drive it by
   hand from there. `look slate` counts what has been done.

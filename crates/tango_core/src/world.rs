@@ -30,6 +30,10 @@ const HW: usize = (WORLD_W / HASH_CELL) as usize;
 const HD: usize = (WORLD_D / HASH_CELL) as usize;
 /// Height of a ferry slip's end, and of the deck that lies against it.
 pub const SLIP_HEIGHT: f32 = 1.3;
+/// The road over the sands to the holm, and how high its crown lies: under
+/// the sea from half tide up.
+pub const STRAND: &str = "Holm Strand";
+pub const STRAND_CROWN: f32 = -0.85;
 /// How far beyond its edge a road still shapes the ground (cut and fill).
 const SHOULDER: f32 = 5.0;
 /// The widest a cut or fill bank may spread from the road's edge.
@@ -496,6 +500,10 @@ pub enum Look {
     /// A staff standing in a burn just below a ford, banded every ten
     /// centimetres from the bed up, to read the depth off.
     Gauge,
+    /// The lighthouse on Tern Holm.
+    Light,
+    /// A clock with one hand that goes round once a tide.
+    TideClock,
 }
 
 /// One board on a signpost.
@@ -634,6 +642,8 @@ pub struct World {
     /// The skiff has gone from its trestles on the green: it is in the
     /// water, and whoever keeps the boat says where (see `skiff`).
     skiff_away: Arc<AtomicBool>,
+    /// How high the sea stands (see `tide`): never above 0.
+    tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
     pub marks: Arc<Marks>,
     /// What has been put up in the try-out yard.
@@ -753,6 +763,7 @@ impl World {
             bench: None,
             deck: None,
             skiff_away: Arc::default(),
+            tide: Arc::default(),
             marks: Arc::default(),
             trials: Arc::default(),
             plots: Arc::default(),
@@ -841,15 +852,16 @@ impl World {
             bench: Some((surface, grade_x, grade_z)),
             deck: None,
             skiff_away: Arc::default(),
+            tide: Arc::default(),
             marks: Arc::default(),
             trials: Arc::default(),
             plots: Arc::default(),
         }
     }
 
-    /// The same island with nobody's marks on it.
+    /// The same island with nobody's marks on it, and a sea of its own.
     pub fn trackless(&self) -> World {
-        World { marks: Arc::default(), ..self.clone() }
+        World { marks: Arc::default(), tide: Arc::default(), ..self.clone() }
     }
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
@@ -910,7 +922,9 @@ impl World {
     fn lay_road(&mut self, plan: RoadPlan) {
         let flat = course(&plan.through, 4.0);
         // Follow the ground, never below the tide, then ease the grades.
-        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(1.2)).collect();
+        // Only the road to the holm was laid for low water.
+        let least = if plan.name == STRAND { STRAND_CROWN } else { 1.2 };
+        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(least)).collect();
         // Where this road crosses or joins one already built, it takes that
         // road's height exactly, so the crossing is flush.
         let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).road.is_some()).collect();
@@ -1249,14 +1263,46 @@ impl World {
         self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: Arc::default() });
     }
 
-    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+    /// How high the lake here stands, if there is one.
+    fn lake(&self, x: f32, z: f32) -> Option<f32> {
         let p = Vec2::new(x, z);
-        for l in &self.lakes {
-            if l.centre.distance(p) < l.radius {
-                return l.level;
-            }
-        }
-        0.0
+        self.lakes.iter().find(|l| l.centre.distance(p) < l.radius).map(|l| l.level)
+    }
+
+    /// How high the water here stands just now, lake or sea.
+    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+        self.lake(x, z).unwrap_or_else(|| self.tide())
+    }
+
+    /// How high it ever stands: what everything by the shore is built to.
+    pub fn high_water(&self, x: f32, z: f32) -> f32 {
+        self.lake(x, z).unwrap_or(0.0)
+    }
+
+    pub fn tide(&self) -> f32 {
+        f32::from_bits(self.tide.load(Ordering::Relaxed))
+    }
+
+    /// Whoever keeps the clock says how high the sea stands.
+    pub fn set_tide(&self, level: f32) {
+        self.tide.store(level.min(0.0).to_bits(), Ordering::Relaxed);
+    }
+
+    /// Ground that no water ever reaches. People and sheep keep to it: what
+    /// the tide has only lent is no place to be caught on.
+    pub fn dry(&self, x: f32, z: f32) -> bool {
+        let g = self.ground(x, z);
+        g.water.is_none() && (self.bench.is_some() || g.height >= self.high_water(x, z))
+    }
+
+    /// How much of the ground below high water is ledges of bare rock.
+    fn skerry(&self, x: f32, z: f32, h: f32) -> f32 {
+        smoothstep(-0.05, 0.05, fbm(x / 26.0, z / 26.0, 3, self.seed ^ 35) - 0.12 - 0.5 * smoothstep(-0.7, 0.4, h))
+    }
+
+    /// Whether a height here is one the sea comes up to.
+    fn shore(&self, x: f32, z: f32, h: f32) -> bool {
+        h < 0.5 && self.lake(x, z).is_none()
     }
 
     fn classify(&self, x: f32, z: f32, core: &Core, on_road: bool) -> Surface {
@@ -1268,14 +1314,14 @@ impl World {
         if core.burn.is_some_and(|b| b.stony() > 0.3) && h > 0.3 {
             return Surface::Gravel;
         }
-        let level = self.water_level(x, z);
-        if h < level - 0.12 {
+        let lake = self.lake(x, z);
+        if h < lake.unwrap_or_else(|| self.tide()) - 0.12 {
             return Surface::Water;
         }
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
         let slope = self.slope_at(x, z);
-        if level == 0.0 && h < 2.3 + n * 0.9 {
-            return Surface::Sand;
+        if lake.is_none() && h < 2.3 + n * 0.9 {
+            return if h < 0.5 && blend < 0.4 && self.skerry(x, z, h) > 0.5 { Surface::Rock } else { Surface::Sand };
         }
         if self.stone(x, z, core) > 0.5 {
             return Surface::Rock;
@@ -1417,7 +1463,12 @@ impl World {
             None if surface == Surface::Dirt => (self.classify(x, z, &core, false), self.plots.bare(Vec2::new(x, z))),
             None => (surface, 1.0),
         };
-        let stone = if matches!(beside, Surface::Rock | Surface::Grass) { self.stone(x, z, &core) } else { 0.0 };
+        let stone = match beside {
+            // The same rock whether or not the sea is over it just now.
+            _ if self.shore(x, z, core.h) => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
+            Surface::Rock | Surface::Grass => self.stone(x, z, &core),
+            _ => 0.0,
+        };
         let tread = core.road.filter(|on| !self.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.tread(x, z, on));
         let mut water = (height < level).then_some(level);
         let mut flow = Vec2::ZERO;
@@ -1523,6 +1574,7 @@ impl World {
     /// and tread, and not at all where there is no turf.
     pub fn mats(&self, x: f32, z: f32, g: &Ground) -> f32 {
         match g.beside {
+            Surface::Rock if self.shore(x, z, g.height) => 0.0,
             Surface::Grass | Surface::Rock if self.settled(Vec2::new(x, z)) => 0.35,
             Surface::Grass | Surface::Rock => 1.0,
             _ => 0.0,
@@ -1550,7 +1602,12 @@ impl World {
     /// The colour of the land with its mats, its roads and its bare rock
     /// taken off: `soil.wgsl` lays those over it itself, sharp at any distance.
     pub fn under(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
-        self.surface_colour(x, z, g, if g.beside == Surface::Rock { Surface::Grass } else { g.beside })
+        let ground = match g.beside {
+            Surface::Rock if self.shore(x, z, g.height) => Surface::Sand,
+            Surface::Rock => Surface::Grass,
+            other => other,
+        };
+        self.surface_colour(x, z, g, ground)
     }
 
     fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
@@ -1585,16 +1642,21 @@ impl World {
             }
             Surface::Sand => {
                 let wet = 1.0 - smoothstep(0.2, 1.6, g.height);
-                // A pale line of foam where the water meets the shore.
-                let foam = (1.0 - smoothstep(0.0, 0.22, (g.height - 0.08).abs())) * (0.6 + 0.4 * noise(x / 1.7, z / 1.7, s ^ 58));
+                // (`soil.wgsl` lays on the foam, wherever the sea has got to.)
                 let v = 0.23 - 0.07 * wet + 0.02 * n2 + 0.03 * speck;
-                [mix(v, 0.9, foam), mix(v - 0.005, 0.93, foam), mix(v + 0.01, 0.93, foam)]
+                [v, v - 0.005, v + 0.01]
             }
             Surface::Rock => {
                 let v = 0.28 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
                 [v + 0.025, v + 0.005, v - 0.02]
             }
             Surface::Snow => [0.93, 0.95, 0.97],
+            // Sand still, as far down as the sea ever goes, and then the deep.
+            Surface::Water if self.lake(x, z).is_none() => {
+                let deep = smoothstep(-1.5, -6.0, g.height);
+                let v = 0.16 + 0.02 * n2 + 0.03 * speck;
+                [mix(v, 0.13, deep), mix(v - 0.005, 0.2, deep), mix(v + 0.01, 0.22, deep)]
+            }
             Surface::Water => [0.13, 0.2, 0.22],
             Surface::Deck => [0.33, 0.36, 0.37],
             Surface::Grass => {

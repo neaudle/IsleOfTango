@@ -25,8 +25,9 @@ use serde::{Deserialize, Serialize};
 pub const COVE: &str = "Raft Cove";
 /// The sand above the raft, and the way down the beach from it is south.
 pub const BEACH: Vec2 = Vec2::new(2744.0, 2497.0);
-/// How far out from the water's edge the middle of the raft lies, m.
-const OUT: f32 = 8.5;
+/// How far out from the edge of high water the middle of the raft lies, m.
+/// The lowest tide still leaves them a metre to dive in.
+const OUT: f32 = 12.0;
 /// Closing on them faster than this, m/s, from nearer than this, m, is alarming.
 const FAST: f32 = 2.6;
 const HEARD: f32 = 24.0;
@@ -52,7 +53,7 @@ impl Cove {
     /// Where it is, if this is the island that has one.
     pub fn find(world: &World) -> Option<Cove> {
         world.place_named(COVE)?;
-        let depth = |p: Vec2| world.water_level(p.x, p.y) - world.land_height(p.x, p.y);
+        let depth = |p: Vec2| world.high_water(p.x, p.y) - world.land_height(p.x, p.y);
         let shore = (0..400).map(|k| BEACH + Vec2::Y * (k as f32 * 0.1 - 10.0)).find(|p| depth(*p) > 0.0)?;
         let middle = shore + Vec2::Y * OUT;
         let kelp = [(0.0, 0.0, 2.6), (-3.6, 1.4, 1.9), (3.4, -0.6, 2.1), (1.4, 3.4, 2.4), (-2.2, 4.8, 1.7), (6.6, 2.6, 1.6), (-6.8, 0.2, 1.4), (5.2, 6.0, 1.9)]
@@ -166,6 +167,7 @@ impl Otters {
     }
 
     pub fn step(&mut self, world: &World, rover: &Rover, gesture: Option<(Gesture, u32)>, night: bool, dt: f32, events: &mut Vec<Event>) {
+        self.cove.level = world.tide();
         let rover_at = rover.pos.xz();
         let gap = rover_at.distance(self.cove.middle);
         let pace = rover.vel.xz().length();
@@ -231,7 +233,7 @@ impl Otters {
                 }
                 Doing::Watching => {
                     o.turn(heading_to(rover_at - o.pos), dt);
-                    if said.is_some() && !o.wary && o.pos.distance(rover_at) < 12.0 {
+                    if said.is_some() && !o.wary && o.pos.distance(rover_at) < 16.0 {
                         // It moved! Over and over with the thrill of it, and up again for more.
                         (o.doing, o.left) = (Doing::Rolling, 2.6);
                         o.to = o.pos;

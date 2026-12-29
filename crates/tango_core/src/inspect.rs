@@ -159,6 +159,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier | Look::TrialPost | Look::TrialSlate
+            | Look::Light | Look::TideClock
     )
 }
 
@@ -970,6 +971,8 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 None => card.now.push("You have not been up to it yet.".into()),
             }
         }
+        Look::Light => crate::light::tower_card(game, card),
+        Look::TideClock => crate::light::clock_card(game, card),
         Look::TrialPost => crate::tries::post(game, ob.tint as usize, card),
         Look::TrialSlate => crate::tries::slate(game, card),
         Look::Leanto | Look::Shed => walls::card(game, k, card),

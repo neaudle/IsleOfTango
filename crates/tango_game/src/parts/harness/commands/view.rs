@@ -73,6 +73,8 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "engine" => fixture(Look::Engine),
         "hut" => fixture(Look::Hut),
         "mast" => fixture(Look::Mast),
+        "light" => fixture(Look::Light),
+        "tide clock" => fixture(Look::TideClock),
         "lean-to" | "leanto" => fixture(Look::Leanto),
         name => {
             let items = &play.game.items;

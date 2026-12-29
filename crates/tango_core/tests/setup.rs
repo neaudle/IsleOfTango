@@ -116,7 +116,7 @@ fn a_tall_rover_wades_deeper_and_rolls_in_a_swerve_the_stock_one_only_slides_thr
         let mut deep = 0.0f32;
         for _ in 0..(90 * 60) {
             game.tick(&Controls { throttle: 0.4, ..IDLE }, 1.0 / 60.0);
-            let ground = world.ground(game.rover.pos.x, game.rover.pos.z);
+            let ground = game.world.ground(game.rover.pos.x, game.rover.pos.z);
             if let Some(level) = ground.water {
                 deep = deep.max(level - ground.hard);
             }

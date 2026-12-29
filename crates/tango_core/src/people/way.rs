@@ -38,7 +38,7 @@ fn free(world: &World, p: Vec2, room: f32) -> bool {
 }
 
 fn fits(world: &World, p: Vec2, room: f32) -> bool {
-    free(world, p, room) && world.ground(p.x, p.y).water.is_none()
+    free(world, p, room) && world.dry(p.x, p.y)
 }
 
 impl Resident {
@@ -61,7 +61,7 @@ pub(super) fn clear(world: &World, from: Vec2, to: Vec2, girth: f32) -> bool {
         let end = p.distance(from).min(p.distance(to));
         // A post is narrower than any water: the ground itself is slower to
         // ask about, and needs asking less often.
-        end < 0.12 || (free(world, p, if end < 0.9 { close(girth) } else { girth + 0.1 }) && (k % 4 != 0 || world.ground(p.x, p.y).water.is_none()))
+        end < 0.12 || (free(world, p, if end < 0.9 { close(girth) } else { girth + 0.1 }) && (k % 4 != 0 || world.dry(p.x, p.y)))
     })
 }
 
@@ -197,7 +197,7 @@ pub(super) fn open(world: &World, from: Vec2, to: Vec2) -> bool {
     !over_rail(world, from, to) && (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps.max(1) as f32);
         let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
-        world.ground(p.x, p.y).water.is_none()
+        world.dry(p.x, p.y)
             && !world.plots.railing(p, room)
             && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
                 let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
@@ -237,7 +237,7 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
             let steps = a.distance(b).ceil() as usize;
             (1..steps).any(|k| {
                 let p = a.lerp(b, k as f32 / steps as f32);
-                world.ground(p.x, p.y).water.is_some()
+                !world.dry(p.x, p.y)
             })
         };
         while out.len() > 1 && wet(out[out.len() - 1], to) {

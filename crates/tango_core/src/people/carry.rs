@@ -54,7 +54,7 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool
         && it.vel.length() < 0.35
         && it.pos.xz().distance(p.at()) < range
         && (it.pos.y - p.pos.y).abs() < 2.5
-        && a.world.water_level(it.pos.x, it.pos.z) < it.pos.y
+        && a.world.high_water(it.pos.x, it.pos.z) < it.pos.y
         && (!riding(item, a) || a.rover.vel.length() < 0.35)
 }
 

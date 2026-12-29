@@ -377,7 +377,7 @@ impl Flock {
         self.followed = save.followed;
         for (s, was) in self.sheep.iter_mut().zip(&save.sheep) {
             let at = Vec2::from(was.pos);
-            if at.is_finite() && was.heading.is_finite() && world.ground(at.x, at.y).water.is_none() {
+            if at.is_finite() && was.heading.is_finite() && world.dry(at.x, at.y) {
                 s.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
                 s.heading = was.heading;
                 s.wander = at;

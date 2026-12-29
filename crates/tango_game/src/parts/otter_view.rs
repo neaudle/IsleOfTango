@@ -311,7 +311,8 @@ fn sway(play: Res<crate::Play>, mut weed: Query<(&Weed, &mut Transform)>, cam: S
     for (w, mut tf) in &mut weed {
         let slack = if in_detail(cam.0, cam.1, w.1, 3.0) { 0.0 } else { 0.2 };
         let (x, z) = ((t * 0.45 + w.0).sin() * 0.09, (t * 0.6 + w.0 * 1.7).sin() * 0.12);
-        let to = Transform::from_translation(w.1 + Vec3::new(x, 0.006 * (t * 1.1 + w.0).sin(), z)).with_rotation(Quat::from_rotation_y(0.03 * (t * 0.3 + w.0).sin()));
+        let mat = Vec3::new(w.1.x, play.game.world.tide(), w.1.z);
+        let to = Transform::from_translation(mat + Vec3::new(x, 0.006 * (t * 1.1 + w.0).sin(), z)).with_rotation(Quat::from_rotation_y(0.03 * (t * 0.3 + w.0).sin()));
         tf.settle_within(to, slack);
     }
 }

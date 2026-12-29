@@ -28,7 +28,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 }
 
 fn run(play: &mut Play, cmd: &Cmd) -> Reply {
-    const HOW: &str = "run needs fish, fuel, feed or wool, then aboard, there or an amount from 0 to 1";
+    const HOW: &str = "run needs fish, fuel, feed, oil or wool, then aboard, there or an amount from 0 to 1";
     let name = cmd.word(1).ok_or(HOW)?;
     let k = play.game.runs.all.iter().position(|r| r.route.tag.split('-').next() == Some(name)).ok_or(HOW)?;
     if let Some(left) = cmd.number(2) {

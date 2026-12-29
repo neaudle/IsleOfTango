@@ -90,7 +90,11 @@ fn with_both_it_goes_in_and_she_paddles_it_round_the_bay() {
         if tove.doing == Doing::Rowing {
             out = true;
             far = far.max(g.skiff.pos.xz().distance(w.berth));
-            assert!(tove.pos.distance(g.skiff.pos) < 2.2, "she is where the boat is");
+            // (Or on her way down the beach to it, when the sea is out.)
+            let walk = w.ebb(g.world.tide()).length() + 0.2;
+            assert!(tove.pos.distance(g.skiff.pos) < 2.2 + if tove.crouch < 0.01 { walk } else { 0.0 }, "she is where the boat is");
+            let deep = g.world.tide() - g.world.land_height(g.skiff.pos.x, g.skiff.pos.z);
+            assert!(deep > 0.45, "aground with {deep} m under it");
             if let Some([top, low]) = g.skiff.grips {
                 gripped = true;
                 let sat = tove.pos.y - g.skiff.pos.y;
@@ -105,7 +109,7 @@ fn with_both_it_goes_in_and_she_paddles_it_round_the_bay() {
     assert!(out && gripped, "she went out with the paddle");
     assert!(far > 100.0, "right out into the bay: {far} m");
     assert!(!wet_feet, "and never walked on the sea bed");
-    assert!(!game.skiff.crewed && game.skiff.pos.xz().distance(w.berth) < 0.5, "the boat is back at the beach by one o'clock");
+    assert!(!game.skiff.crewed && game.skiff.pos.xz().distance(w.berth + w.ebb(game.world.tide())) < 0.5, "the boat is back at the beach by one o'clock");
     assert!(game.people[TOVE].doing != Doing::Rowing);
 }
 

@@ -19,7 +19,9 @@ use crate::game::events::PeopleEvent::Launched;
 use crate::game::{Event, Game};
 use crate::island;
 use crate::people::{Act, Doing, heading_to};
+use crate::noise::smoothstep;
 use crate::rover::STEP;
+use crate::tide::RANGE;
 use crate::world::{Look, World};
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
@@ -37,8 +39,10 @@ pub const OUTINGS: [(f32, f32); 2] = [(8.25 * 60.0, 11.0 * 60.0), (14.25 * 60.0,
 /// Her cruising pace, m per real second, and how long one stroke takes.
 const PACE: f32 = 1.5;
 const STROKE: f32 = 1.7;
-/// Real seconds to step aboard or back onto the sand.
+/// Real seconds to step aboard or back onto the sand, and how fast she goes
+/// down over the wet of it to wherever the sea has left the boat, m/s.
 const STEP_OVER: f32 = 1.5;
+const DOWN: f32 = 1.2;
 /// Where she sits, in the boat's own frame: the after thwart, feet on the boards.
 const SEAT: Vec3 = Vec3::new(0.0, 0.06, 0.77);
 /// A rover this close is a reason to do it when nobody is looking, m.
@@ -57,17 +61,25 @@ pub struct Waters {
     pub watch: Vec2,
     /// Once round the bay and back to the berth, a point every metre or so.
     pub route: Vec<Vec2>,
+    /// How much further down the beach it lies as the sea goes out, m: at
+    /// high water, and at each tenth of the fall below it.
+    ebb: Vec<f32>,
 }
+
+/// How deep she wants it to float the boat with herself in it.
+const AFLOAT: f32 = 0.65;
+/// How far from the beach the line round the bay stops shifting with the tide, m.
+const OFFING: f32 = 45.0;
 
 impl Waters {
     /// The beach west of the jetty's root, if this is the island that has one.
     pub fn find(world: &World) -> Option<Waters> {
         let jetty = world.roads.iter().find(|r| r.name == "Jetty")?;
-        let depth = |p: Vec2| world.water_level(p.x, p.y) - world.land_height(p.x, p.y);
-        // Walk down the beach until the sea is deep enough to float her.
+        // Walk down the beach until the sea at high water is deep enough to float her.
         let x = 2598.0;
-        let down = |deep: f32| (0..500).map(|k| Vec2::new(x, 2530.0 + k as f32 * 0.1)).find(|p| depth(*p) >= deep);
-        let (shore, berth) = (down(0.0)?, down(0.65)?);
+        let down = |deep: f32| (0..500).map(|k| Vec2::new(x, 2530.0 + k as f32 * 0.1)).find(|p| world.high_water(p.x, p.y) - world.land_height(p.x, p.y) >= deep);
+        let (shore, berth) = (down(0.0)?, down(AFLOAT)?);
+        let ebb = (0..=10).map(|k| down(AFLOAT + RANGE * k as f32 / 10.0).map(|p| p.y - berth.y)).collect::<Option<Vec<f32>>>()?;
         // Out past the moored boats, a wide turn in the middle of the bay
         // and back in along the beach.
         let through = [
@@ -103,7 +115,21 @@ impl Waters {
         // She steps in at the stern, which lies nearest the jetty.
         let fwd = Vec2::new(berth_heading.sin(), -berth_heading.cos());
         let stand = Vec2::new((berth - fwd * SEAT.z).x, shore.y - 0.3);
-        Some(Waters { berth, berth_heading, stand, watch, route })
+        Some(Waters { berth, berth_heading, stand, watch, route, ebb })
+    }
+
+    /// How far down the beach from its berth it lies when the sea stands at `level`.
+    pub fn ebb(&self, level: f32) -> Vec2 {
+        let f = (-level / RANGE * 10.0).clamp(0.0, 9.999);
+        Vec2::Y * (self.ebb[f as usize] + (self.ebb[f as usize + 1] - self.ebb[f as usize]) * f.fract())
+    }
+
+    /// The line with the sea at `level`: by the beach it keeps to the depth
+    /// the boat wants, and out in the bay it is the same whatever the tide.
+    pub fn afloat(&self, along: f32, level: f32) -> (Vec2, f32) {
+        let (at, heading) = self.at(along);
+        let in_shore = 1.0 - smoothstep(0.0, OFFING, along.min(self.length() - along));
+        (at + self.ebb(level) * in_shore, heading)
     }
 
     pub fn length(&self) -> f32 {
@@ -128,10 +154,11 @@ impl Waters {
 enum Leg {
     #[default]
     Lying,
-    /// Stepping aboard: how far over, 0..1.
+    /// Stepping aboard: how far over, 0..1. Below 0 she is still on her way
+    /// down the beach to it.
     Boarding(f32),
     UnderWay,
-    /// Back at the berth and stepping out.
+    /// Back at the berth and stepping out. Past 1 she is walking up the beach.
     Landing(f32),
 }
 
@@ -305,6 +332,13 @@ impl Game {
         }
         let window = OUTINGS.iter().position(|(from, to)| (*from..*to).contains(&minute)).map(|k| (day, k as u8));
         let stand = Vec3::new(w.stand.x, self.world.height(w.stand.x, w.stand.y), w.stand.y);
+        // At low water the boat lies further down, and so does the edge she
+        // steps in from.
+        let sea = self.world.tide();
+        let ebb = w.ebb(sea);
+        let edge = w.stand + ebb;
+        let edge = Vec3::new(edge.x, self.world.height(edge.x, edge.y), edge.y);
+        let walk = ebb.length() / (DOWN * STEP_OVER);
         let mut target_speed = 0.0;
         match skiff.leg {
             Leg::Lying => {
@@ -315,7 +349,7 @@ impl Game {
                     skiff.outing = window;
                     skiff.homeward = false;
                     skiff.crewed = true;
-                    skiff.leg = Leg::Boarding(0.0);
+                    skiff.leg = Leg::Boarding(-walk);
                     tove.board();
                 }
             }
@@ -338,7 +372,7 @@ impl Game {
             }
             Leg::Landing(t) => {
                 let t = t + STEP / STEP_OVER;
-                if t >= 1.0 {
+                if t >= 1.0 + walk {
                     skiff.leg = Leg::Lying;
                     skiff.crewed = false;
                     tove.land(stand, heading_to(w.berth - w.stand));
@@ -367,13 +401,12 @@ impl Game {
         let want = if paddling { target_speed * (0.8 + 0.4 * power) } else { 0.0 };
         skiff.speed += ((want - skiff.speed) * 1.6 * STEP).clamp(-0.8 * STEP, 0.8 * STEP);
         skiff.along = (skiff.along + if skiff.homeward { -skiff.speed } else { skiff.speed } * STEP).clamp(0.0, w.length());
-        let (at, line) = if skiff.leg == Leg::UnderWay { w.at(skiff.along) } else { (w.berth, w.berth_heading) };
+        let (at, line) = if skiff.leg == Leg::UnderWay { w.afloat(skiff.along, sea) } else { (w.berth + ebb, w.berth_heading) };
         let heading = if skiff.homeward { line + PI } else { line };
         let off = (heading - skiff.heading + PI).rem_euclid(TAU) - PI;
         skiff.heading += off.clamp(-0.5 * STEP, 0.5 * STEP);
         skiff.roll += ((0.035 * power + 0.012 * (skiff.clock * 1.1).sin()) - skiff.roll) * 4.0 * STEP;
-        let level = self.world.water_level(at.x, at.y);
-        skiff.pos = Vec3::new(at.x, level + 0.012 * (skiff.clock * 1.7).sin(), at.y);
+        skiff.pos = Vec3::new(at.x, sea +0.012 * (skiff.clock * 1.7).sin(), at.y);
         // She goes where the boat goes, and the paddle where her hands are.
         let seat = skiff.to_world(SEAT);
         let aboard = match skiff.leg {
@@ -383,10 +416,21 @@ impl Game {
             Leg::Landing(t) => Some(1.0 - t),
         };
         skiff.grips = None;
-        if let Some(t) = aboard {
+        if let Some(t) = aboard.filter(|t| *t < 0.0) {
+            // On foot between the dry sand and the edge of the water.
+            let at = edge.xz().lerp(stand.xz(), (-t / walk.max(1e-3)).min(1.0));
+            let going = at - tove.pos.xz();
+            if going.length() > 1e-4 {
+                tove.heading = heading_to(going);
+            }
+            tove.stride += going.length().min(0.05);
+            tove.pos = Vec3::new(at.x, self.world.height(at.x, at.y), at.y);
+            tove.crouch = 0.0;
+            tove.speed = DOWN;
+        } else if let Some(t) = aboard {
             let ease = t * t * (3.0 - 2.0 * t);
             // Up and over the gunwale, not through it.
-            tove.pos = stand.lerp(seat, ease) + Vec3::Y * 0.35 * (t * PI).sin();
+            tove.pos = edge.lerp(seat, ease) + Vec3::Y * 0.35 * (t * PI).sin();
             tove.heading = skiff.heading;
             tove.crouch = ease;
             tove.speed = 0.0;

@@ -7,6 +7,7 @@
 //! drawn straight from the world's obstacle list, so a wall the rover can
 //! bump into is exactly the wall on screen.
 
+use crate::rest::Settle;
 use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
@@ -26,7 +27,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (works, engine, float_skiff).in_set(Stage::Show))
+        .add_systems(Update, (works, engine, float_skiff, tide).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
 }
@@ -49,13 +50,16 @@ fn setup(
 
     // The sea, and the tarn.
     let sea = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.03, 0.17, 0.28, 0.9),
+        // Clear enough to see the bottom through where it is shallow. The
+        // deep is dark because the bottom is (`World::under`).
+        base_color: Color::srgba(0.03, 0.17, 0.28, 0.84),
         perceptual_roughness: 0.12,
         reflectance: 0.6,
         alpha_mode: AlphaMode::Blend,
         ..default()
     });
     commands.spawn((
+        Sea,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(60000.0, 60000.0))),
         MeshMaterial3d(sea.clone()),
         Transform::from_xyz(WORLD_W / 2.0, 0.0, WORLD_D / 2.0),
@@ -79,6 +83,17 @@ fn setup(
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
     tarp(&mut commands, &mut meshes, &mut materials, &world.0);
     drift(&mut commands, &mut meshes, &mut materials, &world.0);
+}
+
+/// The sea, which stands wherever the tide has it.
+#[derive(Component)]
+struct Sea;
+
+fn tide(play: Res<crate::Play>, mut sea: Query<&mut Transform, With<Sea>>) {
+    for mut at in &mut sea {
+        let to = Transform { translation: Vec3 { y: play.game.world.tide(), ..at.translation }, ..*at };
+        at.settle(to);
+    }
 }
 
 /// The flywheel of the carding engine at Ramsfold.
@@ -259,6 +274,8 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::JobBoard | Look::Store => {}
         // Drawn by `trials_view.rs`, with what they stand beside.
         Look::TrialPost | Look::TrialSlate => {}
+        // Drawn by `light_view.rs`.
+        Look::Light | Look::TideClock => {}
         Look::Fence => {
             // Posts every couple of metres and two grey rails between them.
             let wood = paint(materials, 0x8f8676, 0.95);
