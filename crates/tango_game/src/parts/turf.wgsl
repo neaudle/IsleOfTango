@@ -2,11 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// Standing grass and flowers. They lie down where the ground has been
+// Standing grass, flowers and tufts. They lie down where the ground has been
 // pressed, part round the rovers, and run before the wind.
 //
 // `uv` is height above the root and a number of the plant's own, 0..1.
-// `uv_b` is where the root is, in the square it grows in.
+// `uv_b` is where the root is, in the square it grows in. The colour's
+// fourth number is how readily it gives: 1 for a blade of grass, next to
+// nothing for a cushion of heather.
 
 #import bevy_pbr::{
     mesh_functions,
@@ -26,11 +28,12 @@
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var cloud_s: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var cover: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var cover_s: sampler;
+// How far off the last of this sort stands, m.
+@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> far: f32;
 
-// How much ground the picture of pressed turf goes round, and how far off
-// the last blade stands, m (`WINDOW` and `FAR` in `turf.rs`).
+// How much ground the picture of pressed turf goes round, m (`SQUARES` in
+// `turf.rs`).
 const WINDOW: f32 = 64.0;
-const FAR: f32 = 27.0;
 
 @vertex
 fn vertex(v: Vertex) -> VertexOutput {
@@ -46,13 +49,17 @@ fn vertex(v: Vertex) -> VertexOutput {
 
     // Each plant has its own distance to sink out of sight at, and none
     // stands right against the lens.
-    let reach = FAR * (0.45 + 0.55 * own);
+    let reach = far * (0.45 + 0.55 * own);
     let grown = (1.0 - smoothstep(reach * 0.72, reach, off)) * smoothstep(0.25, 0.8, off);
     let spin = own * 251.0;
     let side = vec2<f32>(cos(spin), sin(spin));
 
+    let limp = v.color.a;
+    // Past the edge of the picture it only comes round again.
+    let from_eye = abs(root - eye.xz);
+    let known = 1.0 - smoothstep(WINDOW * 0.38, WINDOW * 0.43, max(from_eye.x, from_eye.y));
     let press = textureSampleLevel(pressed, pressed_s, root / WINDOW, 0.0).r;
-    var flat = smoothstep(0.015, 0.11, press) * 0.9;
+    var flat = smoothstep(0.015, 0.11, press) * 0.9 * known;
     var lean = side * flat;
     for (var i = 0; i < 2; i++) {
         if bodies[i].w == 0.0 {
@@ -65,6 +72,8 @@ fn vertex(v: Vertex) -> VertexOutput {
         lean += away / max(near, 0.05) * push * 0.9;
     }
 
+    flat *= mix(0.4, 1.0, limp);
+
     // Gusts come across the field one after another.
     let blow = length(air.wind.xy);
     let way = air.wind.xy / max(blow, 0.1);
@@ -72,7 +81,7 @@ fn vertex(v: Vertex) -> VertexOutput {
     let gust = sin(dot(root, way) * 0.55 - t * 2.1 + sin(dot(root, vec2<f32>(-way.y, way.x)) * 0.31) * 1.3);
     let flutter = sin(t * 7.0 + spin) * 0.25;
     let sway = (0.25 + 0.55 * max(gust, 0.0) + flutter * 0.5) * min(blow / 9.0, 1.2);
-    lean += way * sway * (1.0 - flat);
+    lean = (lean + way * sway * (1.0 - flat)) * limp;
 
     let from_root = (at.xz - root) * grown;
     let h = tall * grown;

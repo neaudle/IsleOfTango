@@ -12,7 +12,7 @@
 mod commands;
 mod report;
 
-use crate::{Panel, Play, Shot, terrain};
+use crate::{Panel, Play, Shot};
 use bevy::asset::uuid_handle;
 use commands::command;
 use report::{state, summary};
@@ -370,8 +370,7 @@ pub fn capture(
     mut commands: Commands,
     mut session: ResMut<Session>,
     mut play: ResMut<Play>,
-    ground: Res<terrain::Ground>,
-    turf: Res<crate::turf::Turf>,
+    focus: Res<crate::focus::Focus>,
     target: Res<Target>,
     adapter: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
     cam: Single<&Transform, With<crate::MainCam>>,
@@ -381,8 +380,7 @@ pub fn capture(
     if matches!(session.launch, Launch::Play) {
         return;
     }
-    let settled = terrain::all_ready(&ground) && !ground.busy && !turf.busy();
-    session.steady = if settled { session.steady + 1 } else { 0 };
+    session.steady = if focus.settled() { session.steady + 1 } else { 0 };
     if session.frames > 60 * 60 * 3 && matches!(session.phase, Phase::Opening) {
         eprintln!("The ground never finished drawing.");
         exit.write(AppExit::error());

@@ -18,6 +18,7 @@
 
 mod assist;
 mod chase;
+mod focus;
 mod help;
 mod mount;
 mod notices;
@@ -159,7 +160,6 @@ fn main() {
             .set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let focus = play.game.rover.pos.xz();
     let rig = camera::Rig::behind(&play.game.rover);
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.7, 0.8, 0.9)))
@@ -173,7 +173,7 @@ fn main() {
         .insert_resource(Island(world))
         .insert_resource(play)
         .insert_resource(rig)
-        .insert_resource(terrain::Focus(focus))
+        .init_resource::<focus::Focus>()
         .insert_resource(harness::Target { windowless, size })
         .insert_resource(harness::Session::new(launch));
     for part in PARTS {

@@ -142,8 +142,21 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `notes.rs`.
 - Ground color comes from `World::surface_colour`. See `grain.rs` for
   textures and shared air conditions, `soil.wgsl` for ground shading,
-  `turf.rs` and `turf.wgsl` for grass, `wild.rs` for shrubs and rocks,
+  `turf.rs` and `turf.wgsl` for everything that stands in the wind,
+  `wild.rs` for the shapes of low growth, thickets and rocks,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
+- Scenery made round the camera follows `Focus` in
+  [focus.rs](../crates/tango_game/src/focus.rs). The camera asks
+  `Focus::show` before it moves. A jump of over 20 m is a cut, and holds
+  the old picture for up to 1.5 s while the next place is made ready.
+  So make things for `coming()`, off the main thread, and call `owe()`
+  every frame that something near is missing. Growth that comes in squares gets
+  all this from `Squares::tend`. For another sort of plant, add a row to
+  `SORTS` in `turf.rs`.
+- The ground is rings of squares, each four times as coarse as the last
+  (`terrain.rs`). `rings.wgsl` turns the edge of each into the next, so
+  no seam or step shows. What lies on the ground must bend with it: see
+  `Draped`, which the wheel tracks use.
 - Add typed commands to the relevant module in `harness/commands/`.
   Register new modules in [HANDLERS](../crates/tango_game/src/parts/harness/commands.rs)
   before the name and place fallback. Add observations to

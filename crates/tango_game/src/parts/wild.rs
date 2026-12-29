@@ -4,12 +4,12 @@
 
 //! What nobody built: rock, willow and the low growth on the turf. Rocks and
 //! thickets are drawn from the same obstacle list the rover collides with,
-//! so the boulder on screen is the boulder under the wheel. Everything is
-//! gathered into one mesh per 256 m square so a whole hillside costs a
-//! handful of draws.
+//! so the boulder on screen is the boulder under the wheel. They are
+//! gathered into one mesh per 256 m square, so a whole hillside costs a
+//! handful of draws. The low growth is only shaped here. `turf` grows it
+//! round the camera and keeps it moving.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use std::collections::HashMap;
@@ -23,6 +23,20 @@ struct Batch {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     colours: Vec<[f32; 4]>,
+    /// The plant being drawn, and for every corner what `turf.wgsl` wants to
+    /// know of it: height above the root and the plant's own number, then
+    /// where the root is. Rocks have none.
+    root: Option<Root>,
+    own: Vec<[f32; 2]>,
+    roots: Vec<[f32; 2]>,
+}
+
+#[derive(Clone, Copy)]
+struct Root {
+    at: Vec3,
+    own: f32,
+    /// How readily it gives, where a blade of grass is 1.
+    limp: f32,
 }
 
 fn lin(c: [f32; 3]) -> [f32; 4] {
@@ -49,18 +63,29 @@ impl Batch {
         for p in [a, b, c] {
             self.positions.push(p.to_array());
             self.normals.push(shade.to_array());
-            self.colours.push(lin(colour));
+            let mut colour = lin(colour);
+            if let Some(root) = self.root {
+                self.own.push([p.y - root.at.y, root.own]);
+                self.roots.push([root.at.x, root.at.z]);
+                colour[3] = root.limp;
+            }
+            self.colours.push(colour);
         }
         n
     }
 
     fn mesh(self) -> Mesh {
         let n = self.positions.len() as u32;
-        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        let rooted = self.root.is_some();
+        let mesh = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.positions)
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.colours)
-            .with_inserted_indices(Indices::U32((0..n).collect()))
+            .with_inserted_indices(Indices::U32((0..n).collect()));
+        if !rooted {
+            return mesh;
+        }
+        mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.own).with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, self.roots)
     }
 }
 
@@ -268,20 +293,33 @@ fn tuft(batch: &mut Batch, world: &World, id: i32, t: &Tuft, shape: &Ball) {
     }
 }
 
-/// How far from where the camera is looking the low growth is drawn, and
-/// the size of the squares it is grown in.
-const NEAR: f32 = 230.0;
-const PATCH: f32 = 64.0;
+/// The squares the low growth is grown in, m.
+pub const PATCH: f32 = 64.0;
 
-#[derive(Resource)]
-pub struct Cover {
-    material: Handle<StandardMaterial>,
-    shape: Ball,
-    grown: HashMap<(i32, i32), Entity>,
+/// All the low growth in one square, measured from its corner.
+pub fn tufts(world: &World, at: (i32, i32)) -> Option<Mesh> {
+    let min = Vec2::new(at.0 as f32, at.1 as f32) * PATCH;
+    let from = Vec3::new(min.x, 0.0, min.y);
+    let shape = ball(false);
+    let mut batch = Batch::default();
+    for (n, t) in island::cover_in(world, min, min + Vec2::splat(PATCH)).iter().enumerate() {
+        let id = (t.pos.x * 7.0) as i32 ^ ((t.pos.z * 7.0) as i32).wrapping_mul(31) ^ n as i32;
+        let limp = match t.kind {
+            Growth::Tussock => 0.45,
+            Growth::Lupine => 0.35,
+            Growth::Heath => 0.12,
+        };
+        // Big enough to be missed, so none of it goes until a fair way off.
+        batch.root = Some(Root { at: t.pos, own: 0.35 + 0.65 * world.scatter(0, id, 249), limp });
+        tuft(&mut batch, world, id, t, &shape);
+    }
+    batch.positions.iter_mut().for_each(|p| *p = (Vec3::from_array(*p) - from).to_array());
+    batch.roots.iter_mut().for_each(|r| *r = (Vec2::from_array(*r) - min).to_array());
+    (!batch.positions.is_empty()).then(|| batch.mesh())
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings));
+    app.add_systems(Startup, setup);
 }
 
 fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
@@ -311,45 +349,28 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, mut meshes: ResMut<A
     for (_, batch) in solid {
         commands.spawn((Mesh3d(meshes.add(batch.mesh())), MeshMaterial3d(material.clone()), Transform::IDENTITY));
     }
-    commands.insert_resource(Cover { material, shape: plain, grown: HashMap::new() });
 }
 
-/// Grows the low cover in the squares around where the camera is looking
-/// and lets it go behind. The ground's own colour carries the distance.
-pub fn follow(mut commands: Commands, world: Res<crate::Island>, focus: Res<crate::terrain::Focus>, mut cover: ResMut<Cover>, mut meshes: ResMut<Assets<Mesh>>) {
-    let world = &world.0;
-    let centre = focus.0;
-    let reach = (NEAR / PATCH).ceil() as i32;
-    let (cx, cz) = ((centre.x / PATCH).floor() as i32, (centre.y / PATCH).floor() as i32);
-    let middle = |k: (i32, i32)| Vec2::new((k.0 as f32 + 0.5) * PATCH, (k.1 as f32 + 0.5) * PATCH);
-    let mut wanted: Vec<(i32, i32)> = Vec::new();
-    for dz in -reach..=reach {
-        for dx in -reach..=reach {
-            let k = (cx + dx, cz + dz);
-            if middle(k).distance(centre) < NEAR && !cover.grown.contains_key(&k) {
-                wanted.push(k);
-            }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tufts_stand_on_the_ground_in_their_own_square() {
+        let world = World::new(42);
+        let at = (44, 26);
+        let mesh = tufts(&world, at).unwrap();
+        let read = |id: bevy::mesh::MeshVertexAttribute| match mesh.attribute(id).cloned() {
+            Some(bevy::mesh::VertexAttributeValues::Float32x3(v)) => v.iter().map(|p| Vec3::from_array(*p)).collect::<Vec<_>>(),
+            Some(bevy::mesh::VertexAttributeValues::Float32x2(v)) => v.iter().map(|p| Vec3::new(p[0], 0.0, p[1])).collect(),
+            _ => panic!(),
+        };
+        let (points, roots, own) = (read(Mesh::ATTRIBUTE_POSITION), read(Mesh::ATTRIBUTE_UV_1), read(Mesh::ATTRIBUTE_UV_0));
+        assert!(points.len() > 3000);
+        for ((p, root), own) in points.iter().zip(&roots).zip(&own).step_by(97) {
+            assert!((0.0..=PATCH).contains(&root.x) && (0.0..=PATCH).contains(&root.z) && p.distance(Vec3::new(root.x, p.y, root.z)) < 2.0);
+            let ground = world.height(at.0 as f32 * PATCH + root.x, at.1 as f32 * PATCH + root.z);
+            assert!((p.y - own.x - ground).abs() < 0.05, "rooted in the ground");
         }
     }
-    // Arriving somewhere new, grow it all at once. On the move, a square or
-    // two a frame, nearest first, keeps ahead of any rover.
-    wanted.sort_by(|a, b| middle(*a).distance(centre).total_cmp(&middle(*b).distance(centre)));
-    let quota = if wanted.len() > 16 { wanted.len() } else { 2 };
-    for k in wanted.into_iter().take(quota) {
-        let min = Vec2::new(k.0 as f32 * PATCH, k.1 as f32 * PATCH);
-        let mut batch = Batch::default();
-        for (n, t) in island::cover_in(world, min, min + Vec2::splat(PATCH)).iter().enumerate() {
-            let id = (t.pos.x * 7.0) as i32 ^ ((t.pos.z * 7.0) as i32).wrapping_mul(31) ^ n as i32;
-            tuft(&mut batch, world, id, t, &cover.shape);
-        }
-        let entity = commands.spawn((Mesh3d(meshes.add(batch.mesh())), MeshMaterial3d(cover.material.clone()), Transform::IDENTITY, NotShadowCaster)).id();
-        cover.grown.insert(k, entity);
-    }
-    cover.grown.retain(|k, entity| {
-        let keep = middle(*k).distance(centre) < NEAR + PATCH * 1.5;
-        if !keep {
-            commands.entity(*entity).despawn();
-        }
-        keep
-    });
 }

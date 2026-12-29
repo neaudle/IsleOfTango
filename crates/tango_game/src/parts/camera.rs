@@ -4,7 +4,8 @@
 
 //! Where the one camera stands for each way of looking at the island.
 
-use crate::{CamMode, MainCam, Play, assist, harness, mount, scene, terrain};
+use crate::focus::{Focus, Spot};
+use crate::{CamMode, MainCam, Play, assist, harness, mount, scene};
 use bevy::prelude::*;
 
 #[derive(Resource)]
@@ -142,11 +143,12 @@ pub fn wrap(a: f32) -> f32 {
 }
 
 /// Places the camera for whichever way the player is looking at the world.
+/// One that goes further than it could travel waits for `Focus` to say so.
 fn place(
     time: Res<Time>,
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
-    mut focus: ResMut<terrain::Focus>,
+    mut focus: ResMut<Focus>,
     mut cam: Single<(&mut Transform, &mut Projection), With<MainCam>>,
 ) {
     let play = &mut *play;
@@ -156,7 +158,7 @@ fn place(
     let (at, facing) = play.game.shown_rover();
     let nose = facing * Vec3::NEG_Z;
     let world = &play.game.world;
-    let mut fov = 1.05;
+    let (mut fov, mut near) = (1.05, 0.05);
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
@@ -174,15 +176,13 @@ fn place(
     }
     rig.focus = rig.focus.lerp(want, snap);
 
-    let (eye, look) = if let Some(shot) = play.shot {
+    let toward = |eye: Vec3, look: Vec3| Transform::from_translation(eye).looking_at(look, Vec3::Y);
+    let (mut to, look) = if let Some(shot) = play.shot {
         fov = shot.fov;
-        focus.0 = Vec2::new(shot.target.x, shot.target.z);
-        (shot.eye, shot.target)
+        (toward(shot.eye, shot.target), shot.target)
     } else if let Some(a) = &play.assist {
-        focus.0 = at.xz();
-        *cam.0 = a.camera(&play.game);
-        set_lens(&mut cam.1, assist::FOV, 0.05);
-        return;
+        fov = assist::FOV;
+        (a.camera(&play.game), at)
     } else {
         match play.cam {
             CamMode::Chase => {
@@ -209,53 +209,52 @@ fn place(
                 }
                 // Never under the ground.
                 eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
-                focus.0 = at.xz();
                 // Look a little past the rover so the way ahead is in frame.
                 // At the bench the rover itself is the subject.
                 let on_rover = play.chase.on_rover();
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0) * (1.0 - on_rover);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close) - Vec3::Y * 0.2 * on_rover;
-                (eye, road + rig.handoff.pan * room * (1.0 - close))
+                let look = road + rig.handoff.pan * room * (1.0 - close);
+                (toward(eye, look), look)
             }
             CamMode::Mount => {
-                let (aim, fov) = play.mount.view(facing, dt);
+                let aim;
+                (aim, fov) = play.mount.view(facing, dt);
+                near = 0.009;
                 let eye = at + facing * mount::lens(&rover.spec);
-                focus.0 = at.xz();
-                cam.0.translation = eye;
-                cam.0.rotation = aim;
-                set_lens(&mut cam.1, fov, 0.009);
-                return;
+                (Transform::from_translation(eye).with_rotation(aim), eye + aim * Vec3::NEG_Z)
             }
             CamMode::Cinema => {
-                // The director's clock stops with the island's.
-                let held = play.paused || play.waiting || play.still;
+                // The director's clock stops with the island's, and until
+                // the next place is ready to be seen.
+                let held = play.paused || play.waiting || play.still || focus.waiting();
                 let cinema = play.cinema.get_or_insert_with(|| tango_core::cinema::Director::new(&play.game));
                 let view = cinema.step(&play.game, if held { 0.0 } else { dt });
                 fov = view.fov;
-                focus.0 = view.look.xz();
                 // Leaving the set, free flight starts from where it was looking.
                 rig.free_eye = view.eye;
                 let to = view.look - view.eye;
                 rig.free_yaw = to.x.atan2(-to.z);
                 rig.free_pitch = to.y.atan2(to.xz().length());
-                (view.eye, view.look)
+                (toward(view.eye, view.look), view.look)
             }
             CamMode::Free => {
                 let mut eye = rig.free_eye;
                 eye.y = eye.y.max(world.height(eye.x, eye.z) + 0.2);
                 rig.free_eye = eye;
-                focus.0 = Vec2::new(eye.x, eye.z);
                 let turn = Quat::from_rotation_y(-rig.free_yaw) * Quat::from_rotation_x(rig.free_pitch);
-                (eye, eye + turn * Vec3::NEG_Z)
+                (toward(eye, eye + turn * Vec3::NEG_Z), eye + turn * Vec3::NEG_Z)
             }
         }
     };
-    *cam.0 = Transform::from_translation(eye).looking_at(look, Vec3::Y);
     if play.title {
         // The menu has the left of the picture, so they take the right.
-        cam.0.rotate_local_y(((fov * 0.5).tan() * 0.45).atan());
+        to.rotate_local_y(((fov * 0.5).tan() * 0.45).atan());
     }
-    set_lens(&mut cam.1, fov, 0.05);
+    if focus.show(Spot::of(world, to.translation, look), dt) {
+        *cam.0 = to;
+        set_lens(&mut cam.1, fov, near);
+    }
 }
 
 /// Remember where the camera is for the next look, and put the card away

@@ -161,7 +161,7 @@ fn switch_windows_in_each_camera_and_return_to_a_menu() {
 #[test]
 fn point_at_rover_without_turning_the_free_camera() {
     let mut app = driving_desk();
-    app.init_resource::<crate::terrain::Focus>()
+    app.init_resource::<crate::focus::Focus>()
         .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
     crate::camera::plugin(&mut app);
     app.update();
@@ -188,7 +188,7 @@ fn point_at_rover_without_turning_the_free_camera() {
 #[test]
 fn trackpad_zoom_is_fine_reversible_and_stays_out_of_menus() {
     let mut app = driving_desk();
-    app.init_resource::<crate::terrain::Focus>()
+    app.init_resource::<crate::focus::Focus>()
         .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
     crate::camera::plugin(&mut app);
     app.update();

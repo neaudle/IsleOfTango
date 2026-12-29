@@ -11,11 +11,13 @@
 //! in them have changed.
 
 use crate::grain::picture;
-use crate::terrain::Ground;
+use crate::focus::{At, Focus};
+use crate::terrain::{COARSE, Draped, Ground, Lie, Stood};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageAddressMode;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::pbr::ExtendedMaterial;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
@@ -28,14 +30,18 @@ use tango_core::world::{Surface, World};
 
 /// How far off marks are still drawn, m.
 const FAR: f32 = 92.0;
-/// Pictures asked for at once.
+/// Pictures asked for at once, and when a cut is waiting for them.
 const BATCH: usize = 8;
+const RUSH: usize = 32;
+/// Within this a cut does wait for them, m.
+const NEAR: f32 = 30.0;
 /// Points to a side at which the look of the bare ground is sampled.
 const TAPS: usize = 17;
 /// Seconds between two pictures of ground that keeps changing.
 const PACE: f32 = 0.06;
 
-type At = (i32, i32);
+/// A picture lying on the ground, on whatever the rings make of it.
+type Lain = ExtendedMaterial<StandardMaterial, Draped>;
 
 struct Wanted {
     at: At,
@@ -55,7 +61,7 @@ struct Painted {
 struct Patch {
     entity: Entity,
     mesh: Handle<Mesh>,
-    material: Handle<StandardMaterial>,
+    material: Handle<Lain>,
     tone: Handle<Image>,
     relief: Handle<Image>,
     level: usize,
@@ -73,6 +79,7 @@ pub struct Patches {
 }
 
 pub fn plugin(app: &mut App) {
+    app.add_plugins(MaterialPlugin::<Lain>::default());
     app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings).after(crate::terrain::follow));
 }
 
@@ -111,18 +118,19 @@ fn corner(at: At) -> Vec2 {
 fn drape(world: &World, at: At, level: usize) -> Mesh {
     let s = crate::terrain::cell(level);
     let n = (CHUNK / s).round() as usize;
-    let from = corner(at);
+    let lie = Lie::of(world, corner(at), s, n);
     // Coarse ground is seen from farther off, where depth is coarser too.
     let lift = if level == 0 { 0.005 } else { 0.03 };
-    let m = n + 3;
-    let height: Vec<f32> = (0..m * m).map(|k| world.untrodden(from.x + ((k % m) as f32 - 1.0) * s, from.y + ((k / m) as f32 - 1.0) * s)).collect();
-    let (mut positions, mut normals, mut uvs) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut positions, mut normals, mut uvs, mut coarse) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for j in 0..=n {
         for i in 0..=n {
-            let h = |di: usize, dj: usize| height[(j + dj) * m + i + di];
-            positions.push([from.x + i as f32 * s, h(1, 1) + lift, from.y + j as f32 * s]);
-            normals.push(Vec3::new(h(0, 1) - h(2, 1), 2.0 * s, h(1, 0) - h(1, 2)).normalize().to_array());
+            let p = lie.spot(i, j);
+            positions.push([p.x, lie.height(i, j) + lift, p.y]);
+            normals.push(lie.normal(i, j).to_array());
             uvs.push([i as f32 / n as f32, j as f32 / n as f32]);
+            let mut far = lie.coarse(i, j, level, 0.0);
+            far[0] += lift;
+            coarse.push(far);
         }
     }
     let v = |i: usize, j: usize| (j * (n + 1) + i) as u32;
@@ -135,6 +143,7 @@ fn drape(world: &World, at: At, level: usize) -> Mesh {
         .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, vec![[1.0f32, 0.0, 0.0, 1.0]; positions.len()])
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+        .with_inserted_attribute(COARSE, coarse)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
 }
 
@@ -210,14 +219,14 @@ fn soak(material: &mut StandardMaterial, wet: f32) {
 fn follow(
     time: Res<Time>,
     world: Res<crate::Island>,
-    focus: Res<crate::terrain::Focus>,
+    mut focus: ResMut<Focus>,
     ground: Res<Ground>,
     seen: Res<crate::sky::Seen>,
     mut patches: ResMut<Patches>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut materials: ResMut<Assets<Lain>>,
 ) {
     let patches = &mut *patches;
     let wet = seen.0.wet;
@@ -241,7 +250,7 @@ fn follow(
             let _ = images.insert(&old.relief, relief);
             // Only a changed material looks at its pictures again.
             if let Some(material) = materials.get_mut(&old.material) {
-                soak(material, wet);
+                soak(&mut material.base, wet);
             }
             (old.turn, old.age) = (new.turn, 0.0);
             commands.entity(old.entity).insert(Visibility::Visible);
@@ -255,8 +264,8 @@ fn follow(
                 ..default()
             };
             soak(&mut material, wet);
-            let material = materials.add(material);
-            let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Visibility::Visible, NotShadowCaster)).id();
+            let material = materials.add(Lain { base: material, extension: default() });
+            let entity = commands.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Visibility::Visible, NotShadowCaster, Stood)).id();
             patches.all.insert(new.at, Patch { entity, mesh, material, tone, relief, level, turn: new.turn, age: 0.0 });
         }
     }
@@ -264,24 +273,22 @@ fn follow(
         patches.wet = wet;
         for patch in patches.all.values() {
             if let Some(material) = materials.get_mut(&patch.material) {
-                soak(material, wet);
+                soak(&mut material.base, wet);
             }
         }
     }
     // Let go of what has been left behind.
-    let off = |at: &At| (corner(*at) + CHUNK * 0.5).distance(focus.0);
+    let (now, spot) = (focus.now().at, focus.coming().at);
+    let off = |at: &At| (corner(*at) + CHUNK * 0.5).distance(spot);
     patches.all.retain(|at, patch| {
         patch.age += time.delta_secs();
-        let keep = off(at) < FAR + 2.0 * CHUNK && world.0.marks.turn(at.0, at.1).is_some();
+        let keep = off(at).min((corner(*at) + CHUNK * 0.5).distance(now)) < FAR + 2.0 * CHUNK && world.0.marks.turn(at.0, at.1).is_some();
         if !keep {
             commands.entity(patch.entity).despawn();
         }
         keep
     });
-    if patches.busy {
-        return;
-    }
-    let (cx, cz) = marks::chunk_of(focus.0);
+    let (cx, cz) = marks::chunk_of(spot);
     let reach = (FAR / CHUNK) as i32;
     let mut wanted: Vec<(f32, Wanted)> = Vec::new();
     for z in cz - reach..=cz + reach {
@@ -299,11 +306,15 @@ fn follow(
             wanted.push((off(&at), Wanted { at, shape, turn }));
         }
     }
-    if wanted.is_empty() {
+    // Only what has never been drawn is worth holding a picture for.
+    if focus.waiting() && (patches.busy || wanted.iter().any(|(away, w)| *away < NEAR && !patches.all.contains_key(&w.at))) {
+        focus.owe();
+    }
+    if patches.busy || wanted.is_empty() {
         return;
     }
     wanted.sort_by(|a, b| a.0.total_cmp(&b.0));
-    wanted.truncate(BATCH);
+    wanted.truncate(if focus.waiting() { RUSH } else { BATCH });
     patches.busy = patches.ask.send(wanted.into_iter().map(|(_, w)| w).collect()).is_ok();
 }
 

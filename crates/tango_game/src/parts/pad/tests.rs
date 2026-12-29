@@ -26,7 +26,7 @@ fn press(app: &mut App, b: Btn) {
 fn inspect_depot_board_from_the_driving_seat() {
     use tango_core::{inspect::Subject, world::Look};
     let mut app = driving_desk();
-    app.init_resource::<crate::terrain::Focus>()
+    app.init_resource::<crate::focus::Focus>()
         .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
     crate::camera::plugin(&mut app);
     with(&mut app, 8, |_| {});
