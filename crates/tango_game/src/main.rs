@@ -28,10 +28,8 @@ mod workbench;
 
 use bevy::prelude::*;
 use bevy_egui::EguiPlugin;
-use std::sync::Arc;
 use tango_core::game::Game;
 use tango_core::rover::Controls;
-use tango_core::world::World;
 
 pub use help::HELP;
 pub use play::{CamMode, Island, MainCam, Panel, Play, Shot};
@@ -94,8 +92,8 @@ fn main() {
         .filter(|(w, h)| (640..=4096).contains(w) && (480..=4096).contains(h))
         .unwrap_or((1440, 900));
 
-    let world = Arc::new(World::new(seed));
-    let mut game = Game::in_world(world.clone(), tango_core::island::START, tango_core::island::START_HEADING);
+    let mut game = Game::new(seed);
+    let world = game.world.clone();
     let ordinary = matches!(launch, harness::Launch::Play);
     let slot = match &launch {
         harness::Launch::Play => storage::Slot::player(),

@@ -13,6 +13,7 @@ use crate::flock;
 use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
+use crate::marks::{self, Maker};
 use crate::people::{Doing, Extra, Kind, Stage};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
@@ -30,6 +31,8 @@ pub enum Subject {
     Ferry,
     /// Something standing on the ground: an index into the world's obstacles.
     Fixture(usize),
+    /// Marks on the ground: the cell they are in (`marks.rs`).
+    Track(i32, i32),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -166,6 +169,12 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
         // The skiff is wherever it floats, once it has left the green.
         Subject::Fixture(k) if game.skiff.afloat() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Skiff) => game.skiff_at().map(|at| (at, 2.4)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
+        Subject::Track(x, z) => {
+            let at = track_at(x, z);
+            // Gone once they have mended.
+            game.world.marks.near(at, 0.3)?;
+            Some((Vec3::new(at.x, game.world.height(at.x, at.y), at.y), 0.4))
+        }
     }
 }
 
@@ -205,6 +214,14 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
             Some((off + backdrop + far * 0.0008, s))
         })
         .collect();
+    // Whatever is on the ground being looked at. Anything standing in the
+    // very middle of the view comes before it.
+    let seen = (1..=120).map(|k| eye + forward * (range.min(40.0) * k as f32 / 120.0)).find(|p| p.y < game.world.height(p.x, p.z));
+    if let Some((at, press)) = seen.and_then(|p| game.world.marks.near(p.xz(), 0.7))
+        && press > 0.06
+    {
+        scored.push((0.1, Subject::Track((at.x / marks::CELL) as i32, (at.y / marks::CELL) as i32)));
+    }
     scored.sort_by(|a, b| a.0.total_cmp(&b.0));
     scored.into_iter().take(6).map(|(_, s)| s).collect()
 }
@@ -586,9 +603,85 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.push("Leaves the west side at 06:00, 10:00, 14:00 and 18:00, comes back two hours later each time, and lies at the west slip overnight.".into());
         }
         Subject::Fixture(k) => fixture(game, k, &mut card),
+        Subject::Track(x, z) => {
+            track(game, track_at(x, z), &mut card);
+            return card;
+        }
     }
     past(game, s, &mut card);
     card
+}
+
+fn track_at(x: i32, z: i32) -> Vec2 {
+    Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * marks::CELL
+}
+
+/// What the ground says about who has been over it.
+fn track(game: &Game, at: Vec2, card: &mut Card) {
+    let world = &game.world;
+    let press = world.marks.near(at, 0.3).map_or(0.0, |m| m.1);
+    let ground = world.land(at.x, at.y).surface;
+    let (cx, cz) = marks::chunk_of(at);
+    let passes = world.marks.passes(cx, cz);
+    let sort = |who: Maker| match who {
+        Maker::Rover | Maker::Bot => "Wheel tracks",
+        Maker::Sled => "Runner tracks",
+        Maker::Person(_) => "Footprints",
+        Maker::Sheep => "Hoofprints",
+    };
+    let sorts: Vec<&str> = passes.iter().map(|p| sort(p.who)).collect();
+    let worn = ground == Surface::Grass && press > 0.4;
+    card.title = match sorts.first() {
+        _ if worn => "A worn path",
+        Some(one) if sorts.iter().all(|s| s == one) => one,
+        Some(_) => "Tracks",
+        None => "Old tracks",
+    }
+    .into();
+    card.kind = match ground {
+        Surface::Grass if worn => "Turf rubbed down to the earth",
+        Surface::Grass => "Pressed into the turf",
+        Surface::Mud => "Pressed into the bog",
+        Surface::Sand => "Pressed into the sand",
+        Surface::Snow => "Pressed into the snow",
+        _ => "Marks on loose ground",
+    }
+    .into();
+    let wet = game.sky_at(at).wet > 0.45;
+    if press > 0.8 {
+        card.now.push("Dug out by wheels going round and not along.".into());
+    }
+    card.now.push(
+        match ground {
+            Surface::Grass if worn && wet => "Bare earth, and the wet has made grease of it. The grass beside it holds better.",
+            Surface::Grass if worn => "Bare earth, dry and quick to roll on.",
+            Surface::Grass => "The grass is only bent. Left alone it stands up again in a day or so.",
+            Surface::Snow => "Packed firm: easier going than the snow beside it.",
+            Surface::Sand if wet => "Wet and packed firm.",
+            Surface::Sand => "Loose and dry.",
+            Surface::Mud => "Churned up. There is better ground to either side.",
+            _ => "Rain will take them out.",
+        }
+        .into(),
+    );
+    card.past = passes
+        .iter()
+        .rev()
+        .map(|p| {
+            let who = match p.who {
+                Maker::Rover => "you".into(),
+                Maker::Bot if game.bot.as_ref().is_some_and(|b| b.met) => bot::NAME.into(),
+                Maker::Bot => "another cooler".into(),
+                Maker::Sled => "the sled".into(),
+                Maker::Person(i) if i < game.people.len() => who(game, i),
+                Maker::Person(_) => "somebody".into(),
+                Maker::Sheep => "a sheep".into(),
+            };
+            let mut who = who.chars();
+            let who: String = who.next().into_iter().flat_map(char::to_uppercase).chain(who).collect();
+            (stamp(p.t), format!("{who} came by, heading {}.", compass(Vec2::ZERO, Vec2::new(p.way.sin(), -p.way.cos()))))
+        })
+        .collect();
 }
 
 fn errand_at(game: &Game, e: usize, card: &mut Card) {

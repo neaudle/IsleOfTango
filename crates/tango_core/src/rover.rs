@@ -250,7 +250,7 @@ impl Tyres {
 
     // A wider footprint floats on loose soil. On hard ground the extra
     // sidewall flex just costs energy. Water drag is independent of flotation.
-    fn contact(self, surface: Surface, wet: f32) -> (f32, f32, f32) {
+    fn contact(self, surface: Surface, wet: f32, worn: f32) -> (f32, f32, f32) {
         let low = (Self::ROAD - self.kpa) / (Self::ROAD - Self::SOFT);
         let loose = match surface {
             Surface::Mud | Surface::Sand | Surface::Snow => low,
@@ -258,9 +258,10 @@ impl Tyres {
             _ => 0.0,
         };
         let (slick, heavy) = surface.wet();
+        let (firmer, heavier) = surface.worn(worn, wet);
         let lift = surface.sink() * 0.55 * loose;
-        let grip = surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
-        let rolling = surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low;
+        let grip = firmer * surface.grip() * (1.0 + 0.35 * loose) * (1.0 - slick * wet);
+        let rolling = heavier * surface.rolling() * (1.0 - 0.5 * loose) * (1.0 + heavy * wet) + 0.016 * low;
         (lift, grip, rolling)
     }
 }
@@ -662,7 +663,7 @@ impl Rover {
             let gap = |t: f32| {
                 let p = top - up * t;
                 let ground = world.ground(p.x, p.z);
-                let (lift, _, _) = self.tyres.contact(ground.surface, air.wet);
+                let (lift, _, _) = self.tyres.contact(ground.surface, air.wet, ground.worn);
                 (p.y - ground.hard - lift, p)
             };
             let (g0, _) = gap(0.0);
@@ -728,7 +729,7 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet);
+                let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet, ground.worn);
                 let limit = grip * load;
                 // Braking unloads the trailing axle. If it locks, even a
                 // slight camber can swing the tail right round. Share the
@@ -864,6 +865,7 @@ impl Rover {
                         torque += r.cross(push);
                     } else {
                         // Ploughing through the soft top layer.
+                        // Wheels following in a track are spared it.
                         let drag = -v * 70.0 * (depth / ground.surface.sink().max(0.01)).min(1.0);
                         force += drag;
                         torque += r.cross(drag);

@@ -124,6 +124,15 @@ ground or a stall. It pours off near the limiter and comes off as steam
 when the rover is wet from rain or a ford. Ease off or park and watch it
 thin out as the drive cools. The depot's cooler shows the same.
 
+Soft ground keeps the marks of whatever crossed it: your wheels, the sled,
+the depot's cooler, neighbours' boots and the flock. Snow and wet sand
+pack down, so your own tracks are the easy way back. Turf that is driven
+over again and again wears to bare earth, which rolls fast when dry and
+turns to grease in the rain. Spinning the wheels digs a hole; back out of
+it before it gets deep. Soft tyres press more lightly. Marks fade in a day
+or so, sooner in rain, and a worn path takes weeks to grow over. Look at a
+track and press I to read who came by and which way they were going.
+
 Where a gravel road or a track is cut under a steep bank, loose stones
 sit on the bank above it, and a good soaking brings some of them down. A
 few are already lying in the road on the first day. A stone the size of
