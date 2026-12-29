@@ -42,10 +42,15 @@ const SECTIONS: &[(&str, Section)] = &[
 /// The controller: which switch the D-pad has hold of and what is on the row.
 fn pad(play: &Play) -> Value {
     let row = crate::pad::row(play);
+    // Keep the original switch identifiers in saved automation scripts.
+    let id = |s: crate::pad::Switch| match s {
+        crate::pad::Switch::Tv => "TANGO TV",
+        _ => s.name(),
+    };
     json!({
         "in_hand": play.pad.active,
-        "switch": play.pad.switch.name(),
-        "row": row.iter().map(|s| s.name()).collect::<Vec<_>>(),
+        "switch": id(play.pad.switch),
+        "row": row.iter().copied().map(id).collect::<Vec<_>>(),
         "chart": play.pad.chart.map(|p| p.to_array()),
         "aiming": play.assist.as_ref().map(|a| a.cursor.to_array()),
         "manual_arm": play.mouse_arm,

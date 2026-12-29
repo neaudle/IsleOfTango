@@ -89,7 +89,7 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                 ("ALT + mouse", "hold view"),
                 ("Scroll or Mac pinch", "zoom"),
                 ("I", "inspect / close, hold + mouse to point"),
-                ("N", "Tango TV: watch the island"),
+                ("N", "Cinema Tango: watch the island"),
                 ("M / L", "map / logbook    Shift+M mini map"),
                 ("P", "pause"),
                 ("F6 / F9", "save / load"),

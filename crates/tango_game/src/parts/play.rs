@@ -24,7 +24,7 @@ pub enum CamMode {
     Chase,
     Mount,
     Free,
-    /// Tango TV: a director's camera on whatever the islanders are up to.
+    /// Cinema Tango: a director's camera on whatever the islanders are up to.
     Tv,
 }
 
@@ -95,7 +95,7 @@ pub struct Play {
     /// A point a stand-in operator is working the claw towards.
     pub reach: Option<Vec3>,
     pub assist: Option<assist::Assist>,
-    /// Tango TV's director. It keeps its subject while the set is off.
+    /// Cinema Tango's director. It keeps its subject while the set is off.
     pub tv: Option<tango_core::tv::Director>,
     /// The spanners are out at a charging post: which row of the list they
     /// are on, the settings first and then the parts (`workbench.rs`).
@@ -222,7 +222,7 @@ impl Play {
         }
     }
 
-    /// Switch Tango TV on or off. The rover stays where it is, hands off.
+    /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
     pub fn toggle_tv(&mut self) {
         if self.cam == CamMode::Tv {
             self.cam = CamMode::Chase;

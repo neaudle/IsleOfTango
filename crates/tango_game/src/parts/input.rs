@@ -10,6 +10,7 @@ use crate::{CamMode, Panel, Play, harness};
 use bevy::input::gestures::PinchGesture;
 use bevy::input::mouse::{AccumulatedMouseMotion, MouseScrollUnit, MouseWheel};
 use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use tango_core::rover::Controls;
 
 /// A forward speed governor. Only moves the pedal, leaving traction,
@@ -93,13 +94,38 @@ impl Cruise {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, hands.in_set(crate::Stage::Input));
+    app.add_systems(Update, hands.in_set(crate::Stage::Input))
+        .add_systems(PostUpdate, capture_mouse);
+}
+
+#[cfg(any(windows, test))]
+#[path = "../mouse_clip.rs"]
+mod mouse_clip;
+
+// Apply the final panel state once for every camera, including Tango TV.
+// The OS can reject a grab, so reconcile visibility independently.
+fn capture_mouse(
+    window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
+    play: Res<Play>,
+    #[cfg(windows)] mut clip: Local<mouse_clip::Lock>,
+) {
+    let (window, mut cursor) = window.into_inner();
+    #[cfg(windows)]
+    clip.check(window.focused, cursor.grab_mode == CursorGrabMode::Locked);
+    let capture = window.focused && play.panel == Panel::None && !play.paused;
+    let grab = if capture { CursorGrabMode::Locked } else { CursorGrabMode::None };
+    if cursor.grab_mode != grab {
+        cursor.grab_mode = grab;
+    }
+    let visible = !capture;
+    if cursor.visible != visible {
+        cursor.visible = visible;
+    }
 }
 
 /// The player's hands on the keyboard and mouse.
 pub fn hands(
-    window: Option<Single<&Window, With<bevy::window::PrimaryWindow>>>,
-    mut cursor: Option<Single<&mut bevy::window::CursorOptions, With<bevy::window::PrimaryWindow>>>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
@@ -127,10 +153,28 @@ pub fn hands(
     // (free camera, TV, workbench) discard a pending tap.
     let pending = std::mem::take(&mut *shift_pending);
     let dt = play.fixed_dt.filter(|_| target.windowless).unwrap_or(time.delta_secs());
-    if keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 || motion.delta.length() > 8.0 {
+    let focused = window.as_ref().is_none_or(|w| w.focused);
+    if focused && (keys.get_just_pressed().len() + mouse.get_just_pressed().len() > 0 || motion.delta.length() > 8.0) {
         play.pad.active = false;
     }
-    crate::pad::step(&mut play, window.as_ref().is_none_or(|w| w.focused), dt);
+    crate::pad::step(&mut play, focused, dt);
+    if !focused {
+        // Drain releases without turning a lost key-up into a tap or
+        // letting desktop mouse motion steer the camera or crane.
+        play.chase.held = false;
+        *glance = 0.0;
+        play.aim = None;
+        play.preview = None;
+        play.mount.release();
+        if let Some(assist) = &mut play.assist {
+            assist.active = false;
+        }
+        play.held = Controls::default();
+        play.cruise = None;
+        play.recover_hold = 0.0;
+        play.rate = 1;
+        return;
+    }
     // Steering on a stick can keep pad hints active during a keyboard tap.
     // Credit the hand that actually worked the speed control.
     let keyboard_toggle = keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight);
@@ -188,7 +232,7 @@ pub fn hands(
     }
     // Borrow only the pointing hand. Leave steering and travel alone,
     // and never swing the camera or the crane to inspect something.
-    if play.panel != Panel::None || window.as_ref().is_some_and(|w| !w.focused) {
+    if play.panel != Panel::None {
         play.aim = None;
         play.preview = None;
     } else if keys.just_pressed(KeyCode::KeyI) && !keys.pressed(KeyCode::KeyI) {
@@ -214,13 +258,6 @@ pub fn hands(
     if play.cam == CamMode::Tv {
         play.cruise = None;
         let working = play.panel == Panel::None && !play.paused;
-        if let Some(cursor) = &mut cursor {
-            let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
-            if cursor.grab_mode != grab {
-                cursor.grab_mode = grab;
-                cursor.visible = !working;
-            }
-        }
         play.held = Controls::default();
         play.recover_hold = 0.0;
         play.rate = 1;
@@ -279,13 +316,6 @@ pub fn hands(
     // The mouse belongs to the arm while driving, and to the pointer
     // whenever a panel is open.
     let working = play.panel == Panel::None && !play.paused;
-    if let Some(cursor) = &mut cursor {
-        let grab = if working { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
-        if cursor.grab_mode != grab {
-            cursor.grab_mode = grab;
-            cursor.visible = !working;
-        }
-    }
     let free = play.cam == CamMode::Free;
     let alt = down(KeyCode::AltLeft, KeyCode::AltRight);
     if working && !free && play.bench.is_none() && play.assist.is_none()
@@ -448,7 +478,7 @@ pub fn hands(
     *shift_pending = tap && shift;
     let toggle = tap && !shift && (keys.just_released(KeyCode::ShiftLeft) || keys.just_released(KeyCode::ShiftRight));
     let rover = &play.game.rover;
-    if !working || window.as_ref().is_some_and(|w| !w.focused)
+    if !working
         || keys.just_pressed(KeyCode::F9) || keys.just_pressed(KeyCode::KeyY)
         || down(KeyCode::KeyS, KeyCode::ArrowDown) || brake > 0.1 || play.held.handbrake
         || play.held.right || keys.pressed(KeyCode::Backspace)
@@ -520,7 +550,8 @@ pub(crate) mod tests {
             .add_message::<MouseWheel>()
             .add_message::<PinchGesture>()
             .init_resource::<Time>()
-            .add_systems(Update, hands.before(crate::Stage::Simulate));
+            .configure_sets(Update, crate::Stage::Input.before(crate::Stage::Simulate));
+        plugin(&mut app);
         app
     }
 
@@ -555,6 +586,55 @@ pub(crate) mod tests {
         crate::play::plugin(&mut app);
         app.world_mut().resource_mut::<Time>().advance_by(std::time::Duration::from_secs_f32(1.0 / 60.0));
         app
+    }
+
+    #[test]
+    fn switch_windows_in_each_camera_and_return_to_a_menu() {
+        let mut app = driving_desk();
+        let id = app.world_mut().spawn((Window::default(), PrimaryWindow)).id();
+        let focus = |app: &mut App, focused| {
+            app.world_mut().get_mut::<Window>(id).unwrap().focused = focused;
+        };
+        let check = |app: &App, captured| {
+            let cursor = app.world().get::<CursorOptions>(id).unwrap();
+            assert_eq!(cursor.grab_mode, if captured { CursorGrabMode::Locked } else { CursorGrabMode::None });
+            assert_ne!(cursor.visible, captured);
+        };
+
+        for (key, camera) in [
+            (None, CamMode::Chase),
+            (Some(KeyCode::KeyV), CamMode::Mount),
+            (Some(KeyCode::KeyC), CamMode::Free),
+            (Some(KeyCode::KeyN), CamMode::Tv),
+        ] {
+            tap(&mut app, key.as_slice());
+            assert_eq!(play(&app).cam, camera);
+            check(&app, true);
+            let yaw = app.world().resource::<Rig>().free_yaw;
+            let distance = play(&app).chase.distance;
+            focus(&mut app, false);
+            app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::splat(100.);
+            app.world_mut().write_message(PinchGesture(0.4));
+            tap(&mut app, &[KeyCode::KeyW, KeyCode::Escape]);
+            check(&app, false);
+            assert_eq!(play(&app).held.throttle, 0.);
+            assert_eq!(play(&app).panel, Panel::None);
+            assert_eq!(app.world().resource::<Rig>().free_yaw, yaw);
+            app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
+            focus(&mut app, true);
+            app.update();
+            check(&app, true);
+            assert_eq!(play(&app).chase.distance, distance);
+        }
+        tap(&mut app, &[KeyCode::Escape]);
+        check(&app, false);
+        focus(&mut app, false);
+        app.update();
+        focus(&mut app, true);
+        app.update();
+        check(&app, false);
+        tap(&mut app, &[KeyCode::Escape]);
+        check(&app, true);
     }
 
     #[test]
@@ -1095,7 +1175,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn tango_tv_takes_the_hands_off_the_rover_and_gives_them_back() {
+    fn cinema_tango_takes_the_hands_off_the_rover_and_gives_them_back() {
         let mut app = desk();
         tap(&mut app, &[KeyCode::KeyN]);
         assert_eq!(play(&app).cam, CamMode::Tv);
