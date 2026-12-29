@@ -7,8 +7,10 @@
 //! map and the rover physics all ask the same questions here, so what the
 //! player sees and what the wheels feel cannot drift apart.
 
+use crate::marks::{DUG, Marks};
 use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
@@ -101,6 +103,37 @@ impl Surface {
             _ => 0.0,
         }
     }
+    /// How much lower the ground lies once it is trodden flat, and how much
+    /// deeper again where wheels have dug it out, metres. Flattening only
+    /// takes out the soft top: a wheel had sunk through that anyway.
+    pub fn gives(self) -> (f32, f32) {
+        match self {
+            Surface::Mud => (0.055, 0.018),
+            Surface::Sand => (0.028, 0.03),
+            Surface::Snow => (0.05, 0.035),
+            Surface::Grass => (0.012, 0.03),
+            Surface::Dirt => (0.0, 0.03),
+            Surface::Gravel => (0.0, 0.012),
+            _ => (0.0, 0.0),
+        }
+    }
+    /// What `worn` (0..1) ground does to a tyre: how much of its grip and
+    /// of its rolling resistance it has next to the same ground untouched.
+    /// Snow packs into a road, and so does sand while it is wet. Turf worn
+    /// to the earth rolls easily when dry and turns to grease in the rain.
+    /// Bog only gets worse.
+    pub fn worn(self, worn: f32, wet: f32) -> (f32, f32) {
+        let (grip, rolling) = match self {
+            Surface::Snow => (0.3, -0.5),
+            Surface::Sand => (0.12 * wet, mix(0.08, -0.35, wet)),
+            Surface::Grass => (mix(0.1, -0.32, wet), mix(-0.4, 0.9, wet)),
+            Surface::Dirt => (-0.2 * wet, 0.5 * wet),
+            // Only a little: the claw or a neighbour still has to get it out.
+            Surface::Mud => (-0.04, 0.15),
+            _ => (0.0, 0.0),
+        };
+        (1.0 + grip * worn, 1.0 + rolling * worn)
+    }
     pub fn name(self) -> &'static str {
         match self {
             Surface::Asphalt => "ASPHALT",
@@ -133,6 +166,8 @@ pub struct Ground {
     /// Which way the water here is going and how fast, m/s. Still water
     /// and dry ground have none.
     pub flow: Vec2,
+    /// How hard it has been pressed by whatever has gone over it, 0..1.
+    pub worn: f32,
 }
 
 /// The ferry's deck: a level steel floor that is somewhere along a straight
@@ -213,6 +248,7 @@ impl Deck {
     }
 }
 
+#[derive(Clone)]
 pub struct Road {
     pub name: &'static str,
     pub kind: Surface,
@@ -255,6 +291,7 @@ const BURN_REACH: f32 = 18.0;
 /// Running water: a stony channel cut downhill to the sea. It is ground
 /// like the rest, with water in it that rises after rain and pushes on
 /// whatever stands in it.
+#[derive(Clone)]
 pub struct Burn {
     pub name: &'static str,
     /// Down the middle of the bed, about 3 m apart: x, bed height, z.
@@ -267,7 +304,7 @@ pub struct Burn {
     /// How high the bed lies at each ford.
     ford_beds: Vec<f32>,
     /// How full it is running, 0 a dry spell .. 1 a cloudburst.
-    spate: AtomicU32,
+    spate: Arc<AtomicU32>,
 }
 
 impl Burn {
@@ -348,6 +385,7 @@ pub enum PlaceKind {
     Water,
 }
 
+#[derive(Clone)]
 pub struct Place {
     pub name: &'static str,
     pub kind: PlaceKind,
@@ -484,6 +522,7 @@ impl Obstacle {
     }
 }
 
+#[derive(Clone)]
 pub struct Lake {
     pub centre: Vec2,
     pub radius: f32,
@@ -520,10 +559,13 @@ struct RoadHit {
     road: usize,
 }
 
+/// Copying one is cheap: the copies share the shape of the land and
+/// everything that moves on it.
+#[derive(Clone)]
 pub struct World {
     pub seed: u32,
-    base: Vec<f32>,
-    slope: Vec<f32>,
+    base: Arc<Vec<f32>>,
+    slope: Arc<Vec<f32>>,
     pub roads: Vec<Road>,
     road_hash: Vec<Vec<(u16, u16)>>,
     pub burns: Vec<Burn>,
@@ -538,10 +580,12 @@ pub struct World {
     /// A test bench: one endless tilted plane of one surface.
     bench: Option<(Surface, f32, f32)>,
     /// The ferry's deck, wherever it is just now.
-    pub deck: Option<Deck>,
+    pub deck: Option<Arc<Deck>>,
     /// The skiff has gone from its trestles on the green: it is in the
     /// water, and whoever keeps the boat says where (see `skiff`).
-    skiff_away: AtomicBool,
+    skiff_away: Arc<AtomicBool>,
+    /// Where wheels and feet have pressed the ground.
+    pub marks: Arc<Marks>,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -629,10 +673,18 @@ impl World {
             }
             lake.level = level;
         }
+        let mut slope = vec![0.0f32; GW * GD];
+        for iz in 1..GD - 1 {
+            for ix in 1..GW - 1 {
+                let dx = base[iz * GW + ix + 1] - base[iz * GW + ix - 1];
+                let dz = base[(iz + 1) * GW + ix] - base[(iz - 1) * GW + ix];
+                slope[iz * GW + ix] = (dx * dx + dz * dz).sqrt() / (2.0 * CELL);
+            }
+        }
         let mut world = World {
             seed,
-            slope: vec![0.0; GW * GD],
-            base,
+            slope: Arc::new(slope),
+            base: Arc::new(base),
             roads: Vec::new(),
             road_hash: vec![Vec::new(); HW * HD],
             burns: Vec::new(),
@@ -645,15 +697,9 @@ impl World {
             dry: layout.pads.clone(),
             bench: None,
             deck: None,
-            skiff_away: AtomicBool::new(false),
+            skiff_away: Arc::default(),
+            marks: Arc::default(),
         };
-        for iz in 1..GD - 1 {
-            for ix in 1..GW - 1 {
-                let dx = world.base[iz * GW + ix + 1] - world.base[iz * GW + ix - 1];
-                let dz = world.base[(iz + 1) * GW + ix] - world.base[(iz - 1) * GW + ix];
-                world.slope[iz * GW + ix] = (dx * dx + dz * dz).sqrt() / (2.0 * CELL);
-            }
-        }
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
         for plan in layout.roads {
@@ -691,7 +737,7 @@ impl World {
         // The ferry runs between the ends of the two slips, if both were built.
         let slip_end = |name: &str| world.roads.iter().find(|r| r.name == name).and_then(|r| r.pts.last()).map(|p| Vec2::new(p.x, p.z));
         if let (Some(west), Some(east)) = (slip_end("Narrows Slip"), slip_end("Ramsfold Slip")) {
-            world.deck = Some(Deck::new(west, east, SLIP_HEIGHT + 0.04));
+            world.deck = Some(Arc::new(Deck::new(west, east, SLIP_HEIGHT + 0.04)));
         }
         for o in crate::island::furnish(&world) {
             world.add_obstacle(o);
@@ -714,8 +760,8 @@ impl World {
     pub fn bench(surface: Surface, grade_x: f32, grade_z: f32) -> World {
         World {
             seed: 0,
-            base: Vec::new(),
-            slope: Vec::new(),
+            base: Arc::default(),
+            slope: Arc::default(),
             roads: Vec::new(),
             road_hash: vec![Vec::new(); HW * HD],
             burns: Vec::new(),
@@ -728,8 +774,14 @@ impl World {
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
             deck: None,
-            skiff_away: AtomicBool::new(false),
+            skiff_away: Arc::default(),
+            marks: Arc::default(),
         }
+    }
+
+    /// The same island with nobody's marks on it.
+    pub fn trackless(&self) -> World {
+        World { marks: Arc::default(), ..self.clone() }
     }
 
     fn base_at(&self, x: f32, z: f32) -> f32 {
@@ -1106,7 +1158,7 @@ impl World {
                 }
             }
         }
-        self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: AtomicU32::new(0) });
+        self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: Arc::default() });
     }
 
     pub fn water_level(&self, x: f32, z: f32) -> f32 {
@@ -1196,7 +1248,7 @@ impl World {
     /// deck if that is over it just now.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
         if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
-            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO };
+            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0 };
         }
         self.land(x, z)
     }
@@ -1205,11 +1257,14 @@ impl World {
     pub fn land(&self, x: f32, z: f32) -> Ground {
         if let Some((surface, gx, gz)) = self.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
-            return Ground { height, hard: height - surface.sink(), surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO };
+            let (flat, dug, worn) = self.pressed(x, z, || surface);
+            return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn };
         }
         let core = self.core(x, z);
         let surface = self.classify(x, z, &core, true);
-        let height = core.h + self.detail(x, z, &core);
+        let (flat, dug, worn) = self.pressed(x, z, || surface);
+        let firm = core.h + self.detail(x, z, &core) - dug;
+        let height = firm - flat;
         let level = self.water_level(x, z);
         let (beside, paved) = match core.road {
             Some((r, lateral)) => {
@@ -1233,7 +1288,7 @@ impl World {
                 flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
             }
         }
-        Ground { height, hard: height - surface.sink(), surface, water, beside, paved, flow }
+        Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn }
     }
 
     pub fn height(&self, x: f32, z: f32) -> f32 {
@@ -1252,14 +1307,46 @@ impl World {
             return self.land(x, z).height;
         }
         let core = self.core(x, z);
+        let (flat, dug, _) = self.pressed(x, z, || self.classify(x, z, &core, true));
+        core.h + self.detail(x, z, &core) - flat - dug
+    }
+
+    /// Height of the land as it was before anything went over it.
+    pub fn untrodden(&self, x: f32, z: f32) -> f32 {
+        if let Some((_, gx, gz)) = self.bench {
+            return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
+        }
+        let core = self.core(x, z);
         core.h + self.detail(x, z, &core)
     }
 
-    /// Upward normal of the ground at a point.
+    /// What going over it has done to the ground at a point: how far the
+    /// soft top is flattened, how much deeper it is dug, and how worn it is.
+    fn pressed(&self, x: f32, z: f32, surface: impl Fn() -> Surface) -> (f32, f32, f32) {
+        let press = self.marks.at(x, z);
+        if press <= 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
+        let (flat, dug) = surface().gives();
+        (flat * (press / DUG).min(1.0), dug * smoothstep(DUG, 1.0, press), press)
+    }
+
+    /// Upward normal at a point of what a wheel or a foot stands on. The
+    /// edge of a mark in the soft top holds nothing up, so it tips nothing.
     pub fn normal(&self, x: f32, z: f32) -> Vec3 {
         let e = 0.07;
-        let h = self.height(x, z);
-        Vec3::new(h - self.height(x + e, z), e, h - self.height(x, z + e)).normalize()
+        let firm = |x: f32, z: f32| {
+            if let Some((surface, gx, gz)) = self.bench {
+                return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0) - self.pressed(x, z, || surface).1;
+            }
+            if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+                return height;
+            }
+            let core = self.core(x, z);
+            core.h + self.detail(x, z, &core) - self.pressed(x, z, || self.classify(x, z, &core, true)).1
+        };
+        let h = firm(x, z);
+        Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
     }
 
     /// Ground colour in sRGB, shared by the terrain mesh and the map.

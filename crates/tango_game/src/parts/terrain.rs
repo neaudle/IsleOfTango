@@ -25,7 +25,7 @@ const HALF: i32 = 96;
 const LEVELS: usize = 5;
 const SIDE: usize = (HALF * 2 + 1) as usize;
 
-fn cell(level: usize) -> f32 {
+pub fn cell(level: usize) -> f32 {
     0.25 * 4f32.powi(level as i32)
 }
 
@@ -62,6 +62,18 @@ pub struct Ground {
     pub busy: bool,
 }
 
+impl Ground {
+    /// The finest of the first two rings that covers all of a square.
+    pub fn level_over(&self, corner: Vec2, side: f32) -> Option<usize> {
+        let plan = self.plan?;
+        (0..2).find(|&level| {
+            let reach = cell(level) * HALF as f32;
+            let from = corner - plan[level];
+            from.min_element() >= -reach && from.max_element() + side <= reach
+        })
+    }
+}
+
 fn to_linear(c: f32) -> f32 {
     c.max(0.0).powf(2.2)
 }
@@ -74,7 +86,8 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
     for j in 0..m {
         for i in 0..m {
             let (x, z) = at(i, j);
-            heights[j * m + i] = world.land_height(x, z);
+            // Marks are narrower than a cell: `marks_view` lays them on top.
+            heights[j * m + i] = world.untrodden(x, z);
         }
     }
     let mut positions = Vec::with_capacity(SIDE * SIDE);

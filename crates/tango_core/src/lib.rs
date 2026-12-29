@@ -18,6 +18,7 @@ pub mod inspect;
 pub mod island;
 pub mod kit;
 pub mod ledger;
+pub mod marks;
 pub mod noise;
 pub mod people;
 pub mod roster;

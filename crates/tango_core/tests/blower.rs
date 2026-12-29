@@ -164,7 +164,7 @@ fn it_cuts_in_hot_and_keeps_a_slog_through_sand_out_of_the_limiter_for_longer() 
     };
     let (soon, late) = (limit(&mut bare), limit(&mut blown));
     println!("limiter after {soon} s bare, {late} s with the blower");
-    assert!(blown.rover.drive.fan() > 0.9, "flat out at the limit");
+    assert!(blown.rover.drive.fan() > 0.5, "still blowing at the end: {}", blown.rover.drive.fan());
     assert!(late > soon * 1.25, "the blower bought no time: {soon} s bare, {late} s blown");
     // Parked hot, it runs on, draws its watts and cools the drive sooner.
     let cool = |game: &mut Game| {

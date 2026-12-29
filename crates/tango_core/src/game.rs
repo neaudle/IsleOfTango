@@ -18,6 +18,7 @@ mod motion;
 mod save;
 mod service;
 mod tow;
+mod tracks;
 mod winch;
 
 use crate::game::events::CargoEvent::{PickedUp, Released, Took};
@@ -142,7 +143,10 @@ macro_rules! sections {
                 Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
             }
 
+            /// A game on this island. The ground it marks is its own, so two
+            /// games on one island do not drive in each other's ruts.
             pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
+                let world = Arc::new(world.trackless());
                 let rover = Rover::parked(RoverSpec::cooler(), &world, at, heading);
                 // Day 3, 12:20.
                 let clock: f64 = 5060.0 * 60.0;
@@ -415,6 +419,7 @@ impl Game {
         self.track_tip();
         self.step_community(minute);
         self.step_skiff();
+        self.leave_tracks();
 
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {
@@ -439,6 +444,7 @@ impl Game {
             self.check_jetty_power();
             self.step_scree();
             self.survey();
+            self.mend_ground();
         }
         self.service_rover();
         self.keep_kit();
