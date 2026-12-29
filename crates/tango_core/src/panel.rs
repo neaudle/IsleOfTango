@@ -111,7 +111,7 @@ impl Lead {
             Lead::Crawl => "On is crawl: slow and steady.",
             Lead::Lock => "On holds each driven pair together once neither is spinning wildly. Unwired, it goes in with crawl.",
             Lead::Volts => "Falls under load. Low, the motors weaken and the lamps dim.",
-            Lead::Watts => "What everything on the rover is drawing between it.",
+            Lead::Watts => "What is being drawn from the battery that turns the wheels.",
             Lead::Heat => "In the red, the drive is close to cutting itself back.",
             Lead::Air => "Low floats on mud and sand. High rolls easily on the road.",
             Lead::Line => "How hard the winch line is pulling.",

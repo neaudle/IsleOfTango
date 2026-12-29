@@ -783,17 +783,19 @@ pub struct Kit {
     pub fitted: Vec<String>,
     /// Where each movable fitting stands, and whether the crane is on.
     pub layout: Layout,
-    /// What is in the second pack while it is off the rover, Wh. Bolted on,
-    /// the two are one battery and this is nothing.
+    /// What is in the second pack while it is off the rover, or on it and
+    /// wired apart, Wh. Joined, the two are one battery and this is nothing.
     pub pack_wh: f32,
-    /// The same for the rover's own battery.
+    /// What is in the rover's own battery while that is off, Wh.
     pub own_wh: f32,
+    /// What feeds what.
+    pub loom: crate::loom::Loom,
 }
 
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0 }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0, loom: Default::default() }
     }
 
     pub fn wears(&self, tag: &str) -> bool {

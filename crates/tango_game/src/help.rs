@@ -24,9 +24,11 @@ Driving:
                          up a crane, winch, blower or pack: W A S D slide it over the lid,
                          or push the winch off either end onto the bumper,
                          Z / X turn it, Enter bolts it down, Escape puts it back; or do it
-                         by pointing and clicking; V cycles lid, wheels, wiring
-                         and overview, Alt + mouse looks round, wheel zooms; U when done)
-  4 5 6 7                the switches on your own panel. Wire it in the workshop's wiring
+                         by pointing and clicking; V cycles lid, wheels, power
+                         wiring, panel and overview, Alt + mouse looks round, wheel
+                         zooms; U when done). In power wiring click a part, then the
+                         battery, converter or second pack to feed it from
+  4 5 6 7                the switches on your own panel. Wire it in the workshop's panel
                          view: click a lead, then a hole of the panel (or W / S choose a
                          lead, A / D move its wire). What can be switched gets a switch
                          and what can be measured a meter

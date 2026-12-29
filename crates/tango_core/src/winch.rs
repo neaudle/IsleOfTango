@@ -29,6 +29,7 @@
 //! With nothing to pull the drum spins, so slack and an empty hook come in
 //! at a brisk walk. With a load on the line it crawls.
 
+use crate::loom::Wire;
 use crate::rover::{GRAVITY, Rover};
 use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -295,7 +296,7 @@ impl Winch {
             _ => {}
         }
         match self.lever {
-            Lever::In if rover.battery_wh <= 0.0 => {
+            Lever::In if !rover.powered(Wire::Winch) => {
                 self.lever = Lever::Hold;
                 change = Some(Change::Spent);
             }
@@ -310,12 +311,15 @@ impl Winch {
                     Hook::Set { hold, fast: false, .. } => ((0.8 - pulled / hold) / 0.4).max(0.0),
                     _ => 1.0,
                 };
-                // On sagging batteries it weakens like the wheels.
-                let speed = (REEL * (1.0 - load).min(feed) + (SPIN - REEL) * free(pulled)) * crate::power::vigour(rover.volts);
+                // On sagging batteries it weakens like the wheels. With the
+                // converter's breaker out it stops and holds until that is in.
+                let vigour = rover.vigour(Wire::Winch);
+                let speed = (REEL * (1.0 - load).min(feed) + (SPIN - REEL) * free(pulled)) * vigour;
                 self.out = (self.out - speed * dt).max(0.0);
                 self.turning = -speed;
-                self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;
-                rover.battery_wh = (rover.battery_wh - self.draw_w * dt / 3600.0).max(0.0);
+                if vigour > 0.0 {
+                    self.draw_w = IDLE_W + pulled * speed / EFFICIENCY + STALL_W * load * load;
+                }
             }
             Lever::Out => {
                 // It keeps pace with a rover backing away from a set hook,

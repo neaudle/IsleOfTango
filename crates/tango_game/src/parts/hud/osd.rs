@@ -93,6 +93,9 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         (format!("{:.0}%", rover.charge() * 100.0), rover.charge() < 0.2),
         (tango_core::ferry::hhmm(play.game.minute_of_day()), false),
     ];
+    if rover.tripped() {
+        state.push(("BREAKER OUT".to_owned(), true));
+    }
     // The screen is on the nose and the driver behind it.
     let sign = match play.game.face.sign {
         Sign::Eyes => None,

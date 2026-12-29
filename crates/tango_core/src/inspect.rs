@@ -509,6 +509,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if r.volts < crate::power::WEAK {
                 card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
             }
+            card.now.extend(crate::loom::Wire::ALL.into_iter().filter_map(|w| game.wire_trouble(w)));
             if r.drive.limited() {
                 card.now.push(format!("Boost is off until the drive cools below {}°C. Ease off or park.", crate::rover::Drive::RESET));
                 if !r.spec.blower {
@@ -559,7 +560,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if game.stores.credit > 0 {
                 card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
             }
-            if r.spec.pack {
+            if r.spec.pack_apart() {
+                card.now.push(format!("The old jetty pack on the lid is wired apart, at {:.0}%.", game.kit.pack_wh / crate::power::PACK_WH * 100.0));
+            } else if r.spec.pack {
                 card.now.push("The old jetty pack on the lid shares the load.".into());
             }
             let wear = &game.wear;
@@ -762,7 +765,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push(format!("It is {:.1} kg with {:.0} m of cord, which runs out the way it faces from a bumper or the lid. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, and a steady pull beds it deeper. It holds less in gravel, little in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
                             card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Pack {
-                            card.now.push(if game.kit.has(fitting) { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });
+                            card.now.push(if game.kit.has(fitting) && game.kit.loom.joined() { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });
                             card.about.push(format!("It ran the jetty charger until it was too tired for the job. It will still do for a rover. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg, more than anything else that goes on the lid, so mind where it stands. A post fills it while it is on, and it keeps what it has when it comes off.", it.mass));
                             card.about.push(BOLTS_ON.into());

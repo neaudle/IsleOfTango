@@ -34,6 +34,7 @@ mod halls;
 mod inspect;
 mod island;
 mod kit;
+mod loom;
 mod mounts;
 mod neighbours;
 mod notice;

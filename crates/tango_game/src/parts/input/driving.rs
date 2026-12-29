@@ -108,7 +108,7 @@ fn spanners(play: &mut Play, desk: &Desk) {
         if wiring { play.wiring_move(1) } else { play.bench_cycle() }
     }
     let orbiting = play.pad.look != Vec2::ZERO || desk.alt() || desk.mouse.pressed(MouseButton::Middle)
-        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none() && play.hand.wire.is_none());
+        || (desk.mouse.pressed(MouseButton::Right) && play.hand.part.is_none() && !play.wire_held());
     if !orbiting && desk.motion != Vec2::ZERO {
         let bounds = desk.size * 0.48 / desk.size.y;
         play.bench_point((play.hand.cursor + desk.motion / desk.size.y).clamp(-bounds, bounds));
@@ -116,7 +116,8 @@ fn spanners(play: &mut Play, desk: &Desk) {
     if desk.mouse.just_pressed(MouseButton::Left) {
         play.bench_click();
     } else if desk.mouse.just_pressed(MouseButton::Right) {
-        (play.hand.part, play.hand.wire, play.hand.marked) = (None, None, None);
+        (play.hand.part, play.hand.marked) = (None, None);
+        play.wire_drop();
     }
     if wiring && desk.step_across() != 0 {
         play.wiring_move(desk.step_across());

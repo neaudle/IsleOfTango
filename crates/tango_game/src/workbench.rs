@@ -12,15 +12,18 @@
 //! first, drawn round the rover, and paid for when it is done.
 //! What may go where is the game's business (`tango_core::game::bench`).
 
+mod loom;
 mod wiring;
 
 use crate::{CamMode, Play};
 use bevy::prelude::*;
 use tango_core::frame::{Cut, Frame, STOCK};
 use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
+use tango_core::loom::Wire;
 use tango_core::panel::Lead;
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
+pub use loom::{End as LoomEnd, SUPPLY};
 pub use wiring::{CARD, PLATE, Tip};
 
 /// Shared by the workshop camera, pointer rays and fitting outlines.
@@ -58,6 +61,9 @@ pub struct Hand {
     /// The lead chosen in the wiring diagram, and the one whose wire is in hand.
     pub lead: Lead,
     pub wire: Option<Lead>,
+    /// The same in the diagram of the supplies.
+    pub tail: Wire,
+    pub strand: Option<Wire>,
     /// How many times as wide as it is high the screen was, last drawn.
     pub aspect: f32,
     /// How long until a held key moves it again, s.
@@ -70,7 +76,9 @@ pub enum Angle {
     Quarter,
     Lid,
     Wheels,
-    /// The panel's wiring diagram, beside the rover.
+    /// The diagram of what feeds what, beside the rover.
+    Supplies,
+    /// And the panel's wiring.
     Wiring,
 }
 
@@ -79,11 +87,12 @@ impl Hand {
         self.angle = match self.angle {
             Angle::Quarter => Angle::Lid,
             Angle::Lid => Angle::Wheels,
-            Angle::Wheels => Angle::Wiring,
+            Angle::Wheels => Angle::Supplies,
+            Angle::Supplies => Angle::Wiring,
             Angle::Wiring => Angle::Quarter,
         };
-        self.wire = None;
-        if matches!(self.angle, Angle::Wiring) {
+        (self.wire, self.strand) = (None, None);
+        if matches!(self.angle, Angle::Supplies | Angle::Wiring) {
             self.part = None;
         }
         self.frame();
@@ -93,7 +102,7 @@ impl Hand {
     fn frame(&mut self) {
         // Nose up over the bolt pattern. Look across the axles for ride height.
         let (yaw, pitch, distance) = match self.angle {
-            Angle::Quarter | Angle::Wiring => (-0.94, 0.68, 1.32),
+            Angle::Quarter | Angle::Supplies | Angle::Wiring => (-0.94, 0.68, 1.32),
             Angle::Lid => (0.0, 1.55, 1.08),
             Angle::Wheels => (-std::f32::consts::FRAC_PI_2, 0.12, 1.22),
         };

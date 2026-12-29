@@ -33,6 +33,21 @@ fn colour(lead: Lead) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// The way a wire hangs from one end to the other: with slack enough to
+/// sag, but not to curl up when the ends are close.
+pub(super) fn hang(start: Pos2, end: Pos2, u: f32) -> [Pos2; 4] {
+    let reach = V2::new((end.x - start.x).abs() * 0.5, 0.0);
+    let sag = V2::new(0.0, (start.distance(end) * 0.2).min(26.0 * u));
+    [start, start + reach + sag, end - reach + sag, end]
+}
+
+pub(super) fn cable(p: &egui::Painter, points: [Pos2; 4], ink: Color32, u: f32) {
+    for (wide, ink) in [(7.0, Color32::BLACK), (3.5, ink)] {
+        p.add(CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, Stroke::new(wide * u, ink)));
+    }
+    p.circle(points[3], 4.5 * u, ink, Stroke::new(1.5 * u, Color32::BLACK));
+}
+
 pub(super) fn wiring(ctx: &egui::Context, play: &Play) {
     let (game, hand, d) = (&play.game, &play.hand, play.diagram());
     let screen = ctx.content_rect();
@@ -62,7 +77,7 @@ pub(super) fn wiring(ctx: &egui::Context, play: &Play) {
 
     p.rect(card, 5.0, CASE, Stroke::new(2.0_f32, Color32::from_rgb(56, 56, 54)), egui::StrokeKind::Inside);
     let left = card.left() + 18.0 * u;
-    text(Pos2::new(left, card.top() + 16.0 * u), Align2::LEFT_TOP, 16.0, "WIRING", GLOW);
+    text(Pos2::new(left, card.top() + 16.0 * u), Align2::LEFT_TOP, 16.0, "PANEL WIRING", GLOW);
     let view = play.pad.say("<V> overview   Alt + mouse orbit", "{Y} overview   right stick orbit");
     text(Pos2::new(left, card.top() + 40.0 * u), Align2::LEFT_TOP, 12.0, &view, PAPER);
     let heading = |lead: Lead, words: &str| text(on(d.row(lead)) - V2::new(0.0, 25.0 * u), Align2::LEFT_CENTER, 11.0, words, DIM);
@@ -124,18 +139,12 @@ pub(super) fn wiring(ctx: &egui::Context, play: &Play) {
             continue;
         };
         let ink = if lead == chosen || hand.wire.is_none() { colour(lead) } else { colour(lead).gamma_multiply(0.6) };
-        // Slack enough to hang, but not to curl up when the ends are close.
-        let reach = V2::new((end.x - start.x).abs() * 0.5, 0.0);
-        let sag = V2::new(0.0, (start.distance(end) * 0.2).min(26.0 * u));
-        for (wide, ink) in [(7.0, Color32::BLACK), (3.5, ink)] {
-            let points = if over {
-                [start, start + V2::new(reach.x.max(70.0 * u), 0.0) + sag, end - V2::new(0.0, (end.y - start.y) * 0.5), end]
-            } else {
-                [start, start + reach + sag, end - reach + sag, end]
-            };
-            p.add(CubicBezierShape::from_points_stroke(points, false, Color32::TRANSPARENT, Stroke::new(wide * u, ink)));
+        let mut points = hang(start, end, u);
+        if over {
+            let reach = V2::new(((end.x - start.x).abs() * 0.5).max(70.0 * u), points[1].y - start.y);
+            (points[1], points[2]) = (start + reach, end - V2::new(0.0, (end.y - start.y) * 0.5));
         }
-        p.circle(end, 4.5 * u, ink, Stroke::new(1.5 * u, Color32::BLACK));
+        cable(&p, points, ink, u);
     }
 
     let does = p.layout(chosen.does().to_owned(), mono(13.0 * u), PAPER, card.width() - 36.0 * u);

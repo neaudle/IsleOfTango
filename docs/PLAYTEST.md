@@ -195,10 +195,16 @@ testing whether a player can actually reach or perform it.
   `bumper rear`. `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts. `bench view` cycles through the
-  lid, wheels, wiring and overview.
+  lid, wheels, power wiring, panel wiring and overview.
+- `feed PART SUPPLY` wires a part to its supply anywhere, without spanners: `camera`, `lamps`,
+  `blower`, `pump`, `winch`, `converter` or `pack` to `battery`, `converter`, `pack` or
+  `off`. `feed depot` puts the wiring back. Inspect `loom` for how well each part is
+  fed, the breaker and any trouble. For a breaker that drops, try `clock 22.6`,
+  `climb Goat Track`, `winch front`, `feed winch converter`, `winch throw`, `winch in`.
+  For noise in the picture, `feed camera battery`, `cam mount` and `throttle 1`.
 - `wire LEAD HOLE` or `wire LEAD off` wires the panel at a charging post,
   holes counted from 1. An unknown lead lists them all. `flip HOLE` throws
-  a switch anywhere. Inspect `panel`. In the wiring view, `bench point` and
+  a switch anywhere. Inspect `panel`. In either wiring view, `bench point` and
   `bench click` work the diagram.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water

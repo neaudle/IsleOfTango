@@ -183,7 +183,10 @@ impl Game {
             Some(t) => self.rover.step_on(t, input, STEP, air),
             None => self.rover.step(&self.world, input, STEP, air),
         }
-        // The drum's motor runs off the same battery and shows on the same meter.
+        // A second pack wired apart is the kit's to keep count of.
+        if self.rover.spec.pack_apart() {
+            self.kit.pack_wh = self.rover.apart_wh;
+        }
         self.rover.also_draw(self.winch.draw_w);
         if met > self.rover.knock
             && let Some(bot) = &self.bot

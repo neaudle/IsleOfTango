@@ -35,9 +35,15 @@ limits both. The diff locks tie each pair. Do not assume a rover can climb what
 four driven wheels can: every made road must suit the standard one, with its
 drive at either end.
 
-Anything electrical shares one supply, [`power.rs`](../crates/tango_core/src/power.rs).
-Add a new load's watts to the rover's draw, and scale what it does by
-`rover.rail` (electronics) or `power::vigour(rover.volts)` (motors).
+Each electrical part has one wire of its own to a supply, which the driver chooses:
+[`loom.rs`](../crates/tango_core/src/loom.rs) says what may hang on what, and
+[`power.rs`](../crates/tango_core/src/power.rs) what the supplies can give. A new part
+that draws current needs a `Wire`: put its watts in `rover.draws[Wire::X as usize]`,
+let it work only while `rover.powered(Wire::X)`, and scale what it does by
+`rover.fed(Wire::X)` (electronics) or `rover.vigour(Wire::X)` (motors), never by
+the battery's own volts. `Game::wire_trouble` puts a fault into words. The workshop
+diagram, the cables on the rover (`parts/loom_view.rs`) and saves go by `Wire::ALL`.
+The drive motors are bolted straight to the battery and have no wire yet.
 
 The crane, winch, blower and second pack bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
@@ -251,6 +257,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   measurable, add a `Lead` in `tango_core/src/panel.rs` and answer for it
   in `game/panel.rs`. `hud/panel.rs` draws the gauges, `hud/wiring.rs` the
   workshop diagram, and `workbench/wiring.rs` holds its layout and clicks.
+  Power wiring is a page of its own: `hud/loom.rs` and `workbench/loom.rs`.
   The panel has `HOLES`, and `EXTRA` for meters alone while the meter box is on.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings that are always there. The map is

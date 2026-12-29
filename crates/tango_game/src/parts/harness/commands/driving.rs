@@ -52,6 +52,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
         "wire" => wire(play, cmd),
+        "feed" => feed(play, cmd),
         "flip" => flip(play, cmd),
         "dial" => dial(play, cmd),
         "battery" => {
@@ -191,6 +192,9 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("point") => {
             let (x, y) = (cmd.number(2).ok_or("bench point needs X Y")?, cmd.number(3).ok_or("bench point needs X Y")?);
             play.bench_point(Vec2::new(x, y));
+            if play.stringing() {
+                return Ok((format!("Pointing at {:?}.", play.loom_tip()), 0.2));
+            }
             if play.wiring() {
                 return Ok((format!("Pointing at {:?}.", play.wiring_tip()), 0.2));
             }
@@ -199,6 +203,9 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         }
         Some("click") => {
             play.bench_click();
+            if play.stringing() {
+                return Ok((format!("Wire in hand: {:?}.", play.hand.strand), 0.4));
+            }
             if play.wiring() {
                 return Ok((format!("Wire in hand: {:?}.", play.hand.wire), 0.4));
             }
@@ -255,6 +262,25 @@ fn wire(play: &mut Play, cmd: &Cmd) -> Reply {
     }
     let place = hole.map_or("off the panel".into(), |h| format!("in hole {}", h + 1));
     Ok((format!("The {} wire is {place}.", lead.key()), 0.2))
+}
+
+/// `feed PART SUPPLY` wires a part to what is to feed it, `feed PART off`
+/// to nothing, and `feed depot` puts the lot back as the depot has it.
+fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::loom::{Feed, Loom, Wire};
+    if cmd.word(1) == Some("depot") {
+        play.game.kit.loom = Loom::default();
+        return Ok(("Wired as the depot has it.".into(), 0.2));
+    }
+    let wire = cmd.word(1).and_then(Wire::of).ok_or_else(|| format!("feed needs depot or one of {}", Wire::ALL.map(Wire::key).join(", ")))?;
+    let to = match cmd.word(2) {
+        Some("off") => None,
+        Some(key) => Some(Feed::of(key).ok_or("feed PART needs battery, converter, pack or off")?),
+        None => return Err("feed PART needs battery, converter, pack or off".into()),
+    };
+    // A tool: it does not ask for spanners.
+    play.game.kit.loom.wire(wire, to)?;
+    Ok((format!("The {} is on {}.", wire.name(), to.map_or("nothing", Feed::key)), 0.2))
 }
 
 /// `flip HOLE` is the key for that switch on the panel, counted from 1.

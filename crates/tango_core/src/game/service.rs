@@ -75,15 +75,21 @@ impl Game {
 
     pub(super) fn service_rover(&mut self) {
         let r = &self.rover;
-        let at_charger = self.parked_at_charger()
-            && (r.battery_wh < r.spec.battery_wh * 0.985 || self.charging && r.battery_wh < r.spec.battery_wh);
+        // A second pack wired apart has its turn once the battery is full.
+        let apart = if r.spec.pack_apart() { crate::power::PACK_WH } else { 0.0 };
+        let below = |full: f32| r.battery_wh < r.spec.battery_wh * full || self.kit.pack_wh < apart * full;
+        let at_charger = self.parked_at_charger() && (below(0.985) || self.charging && below(1.0));
         if at_charger != self.charging {
             self.charging = at_charger;
             self.events.push(if at_charger { Event::Service(ChargerOn) } else { Event::Service(ChargerOff) });
         }
         if self.charging {
-            let cap = self.rover.spec.battery_wh;
-            self.rover.battery_wh = (self.rover.battery_wh + CHARGER_W * STEP / 3600.0).min(cap);
+            let (cap, gives) = (self.rover.spec.battery_wh, CHARGER_W * STEP / 3600.0);
+            if self.rover.battery_wh < cap {
+                self.rover.battery_wh = (self.rover.battery_wh + gives).min(cap);
+            } else if apart > 0.0 {
+                self.kit.pack_wh = (self.kit.pack_wh + gives).min(apart);
+            }
         }
         // Struts and axles creep to where the spanner left them.
         if self.fitting {

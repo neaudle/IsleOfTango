@@ -125,6 +125,8 @@ pub struct Body {
     /// Where the lurching began.
     origin: Vec3,
     lit: bool,
+    /// Where the lamp switch stood.
+    asked: bool,
     /// Seconds since the lamps last changed.
     flicked: Option<f32>,
     /// The last gesture made and how long ago.
@@ -151,9 +153,9 @@ impl Body {
     }
 
     /// Look at the rover after a physics step. `lit` is whether its
-    /// headlamps are really burning. Returns a gesture the moment it is
-    /// complete.
-    pub fn step(&mut self, rover: &Rover, lit: bool, dt: f32) -> Option<Gesture> {
+    /// headlamps are really burning, `asked` whether they are switched on.
+    /// Returns a gesture the moment it is complete.
+    pub fn step(&mut self, rover: &Rover, lit: bool, asked: bool, dt: f32) -> Option<Gesture> {
         if let Some((_, age)) = &mut self.made {
             *age += dt;
         }
@@ -184,9 +186,15 @@ impl Body {
         if let Some(age) = &mut self.flicked {
             *age += dt;
         }
+        let switched = asked != self.asked;
+        self.asked = asked;
         if lit != self.lit {
             self.lit = lit;
-            if self.flicked.take().is_some_and(|age| age < FLASH_GAP) {
+            if !switched {
+                // They went out or came back by themselves, as when a breaker
+                // drops: nothing was said.
+                self.flicked = None;
+            } else if self.flicked.take().is_some_and(|age| age < FLASH_GAP) {
                 made = Some(Gesture::Flash);
             } else {
                 self.flicked = Some(0.0);

@@ -70,8 +70,21 @@ impl Diagram {
 }
 
 impl Play {
+    /// Either of the wiring diagrams is up: this one, or `loom.rs`.
     pub fn wiring(&self) -> bool {
-        self.bench.is_some() && matches!(self.hand.angle, super::Angle::Wiring)
+        self.stringing() || self.bench.is_some() && matches!(self.hand.angle, super::Angle::Wiring)
+    }
+
+    /// There is a wire in hand, in one or the other.
+    pub fn wire_held(&self) -> bool {
+        self.hand.wire.is_some() || self.hand.strand.is_some()
+    }
+
+    /// Leave the wire in hand as it was. False if there was none.
+    pub fn wire_drop(&mut self) -> bool {
+        let held = self.wire_held();
+        (self.hand.wire, self.hand.strand) = (None, None);
+        held
     }
 
     pub fn diagram(&self) -> Diagram {
@@ -86,6 +99,9 @@ impl Play {
 
     /// The keys: down the leads, or up them.
     pub fn wiring_step(&mut self, by: i32) {
+        if self.stringing() {
+            return self.loom_step(by);
+        }
         let at = Lead::ALL.iter().position(|l| *l == self.hand.lead).unwrap_or(0) as i32;
         self.hand.lead = Lead::ALL[(at + by).rem_euclid(Lead::ALL.len() as i32) as usize];
         (self.hand.pointing, self.hand.wire) = (false, None);
@@ -94,6 +110,9 @@ impl Play {
     /// The keys: this lead's wire to the next hole it can go in, round by
     /// way of none at all. It never pushes another meter out.
     pub fn wiring_move(&mut self, by: i32) {
+        if self.stringing() {
+            return self.loom_move(by);
+        }
         let lead = self.hand.lead;
         (self.hand.pointing, self.hand.wire) = (false, None);
         let panel = &self.game.panel;
@@ -111,6 +130,9 @@ impl Play {
     /// Pick up the wire pointed at, or put down the end of the one in hand.
     /// Put down on nothing, it comes off the panel.
     pub(super) fn wiring_click(&mut self) {
+        if self.stringing() {
+            return self.loom_click();
+        }
         let tip = self.wiring_tip();
         match (self.hand.wire.take(), tip) {
             (Some(lead), Some(Tip::Hole(hole))) => {
@@ -178,7 +200,7 @@ mod tests {
             play.game.tick(&Default::default(), 1.0 / 60.0);
         }
         play.toggle_bench();
-        while !play.wiring() {
+        while !play.wiring() || play.stringing() {
             play.hand.change_view();
         }
         play

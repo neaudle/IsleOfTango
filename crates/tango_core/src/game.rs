@@ -16,6 +16,7 @@ mod exploration;
 mod hitch;
 mod history;
 mod kit;
+mod loom;
 mod motion;
 mod panel;
 mod save;

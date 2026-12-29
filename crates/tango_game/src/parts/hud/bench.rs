@@ -19,6 +19,9 @@ const DARK: Color32 = Color32::from_rgb(34, 34, 32);
 /// not what to choose.
 pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     let Some(row) = play.bench else { return };
+    if play.stringing() {
+        return super::loom::loom(ctx, play);
+    }
     if play.wiring() {
         return super::wiring::wiring(ctx, play);
     }
@@ -42,7 +45,8 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
                 crate::workbench::Angle::Lid => "wheels",
-                crate::workbench::Angle::Wheels => "wiring",
+                crate::workbench::Angle::Wheels => "power wiring",
+                crate::workbench::Angle::Supplies => "panel",
                 crate::workbench::Angle::Wiring => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");

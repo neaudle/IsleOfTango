@@ -25,6 +25,7 @@ pub mod island;
 pub mod kit;
 pub mod ledger;
 pub mod light;
+pub mod loom;
 pub mod marks;
 mod net;
 pub mod noise;
