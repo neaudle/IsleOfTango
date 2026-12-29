@@ -72,6 +72,11 @@ See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox par
 
 ## Mailbox
 
+The typed command `workshop` starts a fresh game at Tern Holm with every fitting in reach
+and the spanners out. This replaces the current unsaved mailbox session.
+Try `bench axle steer`, then `setup` to drive. Pass `--workshop` at
+launch for the same start.
+
 Create an empty directory and pass its **absolute path** as `MAILBOX`.
 Use a fresh folder for each session. Omit the final flag for a visible window.
 

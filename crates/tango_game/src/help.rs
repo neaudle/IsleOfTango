@@ -95,6 +95,9 @@ Capture (render one or more PNGs under target/ without a window, then exit):
   --capture-views JSON       several of the above: [[x,z,span], null, ...] where null is
                              the harbor view (target/view-N.png)
 
+Playtest:
+  --workshop                 fresh Tern Holm workshop with all parts and separate saves
+
 Playtest (drive the real game from files in a mailbox folder):
   --isolated-playtester-v1 MAILBOX SHA [--windowless]
                              see HOWTORUN.md for the request format
