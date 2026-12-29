@@ -336,10 +336,19 @@ fn abed(p: &Resident, minute: f32) -> bool {
 /// What everybody who is home means to be doing. `None` for the rest.
 pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>> {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
+    // A place at the table depends on how many are up and their order
+    // in the household. Count once, then deal out places in roster order.
+    let mut homes = std::collections::BTreeMap::new();
+    for p in people {
+        if let Some(house) = p.house
+            && p.doing == Doing::Indoors && p.visiting.is_none() && !abed(p, minute)
+        {
+            homes.entry(house).or_insert((0, 0)).0 += 1;
+        }
+    }
     people
         .iter()
-        .enumerate()
-        .map(|(i, p)| {
+        .map(|p| {
             let house = p.under().filter(|_| p.doing == Doing::Indoors)?;
             if p.visiting.is_some() {
                 return Some(taproom::visit(p));
@@ -347,17 +356,13 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             if abed(p, minute) {
                 return Some((Place::Stair, Act::Stand));
             }
+            let (n, next) = homes.get_mut(&house)?;
+            let k = *next;
+            *next += 1;
             if p.keeps_bar && let Some(plan) = taproom::keep(people, house, clock) {
                 return Some(plan);
             }
-            let (mut n, mut k) = (0, 0);
-            for (j, q) in people.iter().enumerate() {
-                if q.house == Some(house) && q.visiting.is_none() && q.doing == Doing::Indoors && !abed(q, minute) {
-                    n += 1;
-                    k += (j < i) as usize;
-                }
-            }
-            Some(pastime(house, clock, p.young, k, n))
+            Some(pastime(house, clock, p.young, k, *n))
         })
         .collect()
 }
