@@ -57,7 +57,27 @@ fn travellers_cross_on_the_deck_visit_and_are_home_by_night() {
     let mut crossings: Vec<Vec<(bool, f64)>> = vec![Vec::new(); game.people.len()];
     let mut was: Vec<bool> = vec![false; game.people.len()];
     let (mut waited, mut together, mut waved) = (0, 0, false);
+    let mut resumed = false;
+    let mut walking_home = false;
+    let pia = named(&game, "Pia");
     while hour(&game) < 23.5 {
+        if !resumed && hour(&game) >= 10.5 {
+            let seats = |game: &Game| game.people.iter().filter(|p| p.riding()).map(|p| (p.name, deck.local(p.at()))).collect::<Vec<_>>();
+            let before = seats(&game);
+            assert!(before.len() >= 2);
+            game.load(&game.save()).unwrap();
+            assert_eq!(seats(&game), before);
+            resumed = true;
+        }
+        // Back on her own island, but still walking home from the last boat.
+        let p = &game.people[pia];
+        if !walking_home && hour(&game) > 21.0 && !p.travelling() && p.doing == Doing::Walking && !deck.covers(p.at()) {
+            let at = p.at();
+            game.load(&game.save()).unwrap();
+            assert_eq!(game.people[pia].at(), at);
+            assert!(game.people[pia].outdoors() && game.people[pia].room.is_none());
+            walking_home = true;
+        }
         step(&mut game);
         let now = hour(&game);
         let sailing = game.ferry.berth.is_none();
@@ -91,6 +111,7 @@ fn travellers_cross_on_the_deck_visit_and_are_home_by_night() {
         assert_eq!(p.doing, Doing::Indoors, "{name} is home by night, not at {}", p.at());
         assert!(!p.travelling());
     }
+    assert!(walking_home);
     assert!(together >= 2, "somebody has company on the way over");
     assert!(waited > 0, "somebody waits at a slip");
     assert!(waved, "and is waved to");
@@ -138,6 +159,7 @@ fn a_save_in_mid_crossing_keeps_passengers_aboard() {
         game.tick(&Controls::default(), 1.0 / 60.0);
     }
     game.load(&text).unwrap();
+    assert!(game.people[lusa].riding(), "still aboard before the first frame");
     for _ in 0..200 {
         game.tick(&Controls::default(), 1.0 / 60.0);
     }
@@ -184,8 +206,33 @@ fn a_late_passenger_does_not_resume_in_two_places() {
     // She missed the last boat and is still at the west slip.
     let mut saved = game.people[lusa].save();
     saved.pos = island::at_shelter(false, Vec2::new(0.0, 2.0)).to_array();
-    people::restore(&mut game.people, &game.world, &[saved]);
+    people::restore(&mut game.people, &game.world, &game.ferry, &[saved]);
     step(&mut game);
     let p = &game.people[lusa];
     assert!(p.outdoors() && p.travelling() && p.room.is_none());
+}
+
+#[test]
+fn a_full_ferry_leaves_room_for_wheels_and_the_overflow_waits_ashore() {
+    let mut game = at(10.5);
+    let pia = named(&game, "Pia");
+    // A group making the same trip, more than the rails can hold.
+    game.people.extend(vec![game.people[pia].clone(); 15]);
+    people::settle(&mut game.people, &game.errands, &game.world, game.clock);
+    let deck = game.world.deck.as_ref().unwrap();
+    let mut aboard = Vec::new();
+    let mut waiting = Vec::new();
+    for p in game.people.iter().filter(|p| p.riding() || p.waiting_at(false)) {
+        let places = if p.riding() {
+            assert!(deck.local(p.at()).x.abs() > 1.5);
+            &mut aboard
+        } else {
+            assert!(!east(p.at()) && !deck.covers(p.at()));
+            &mut waiting
+        };
+        assert!(places.iter().all(|at: &Vec2| at.distance(p.at()) > 0.9));
+        places.push(p.at());
+    }
+    assert_eq!(aboard.len(), 12);
+    assert!(waiting.len() >= 5);
 }

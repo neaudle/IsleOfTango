@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 use tango_core::game::{Game, TIME_RATE};
-use tango_core::glam::Vec2;
+use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::people::{self, Plan};
 use tango_core::rover::STEP;
 
@@ -19,8 +19,10 @@ fn main() {
     for n in [today, 100, 300] {
         let mut game = Game::new(42);
         game.bot = None;
+        // Only one skipper can stand at the wheel.
+        let ashore: Vec<_> = (0..today).filter(|&i| game.people[i].station.is_none()).collect();
         for i in today..n {
-            let mut p = game.people[i % today].clone();
+            let mut p = game.people[ashore[(i - today) % ashore.len()]].clone();
             let a = i as f32 * 2.4;
             let off = Vec2::new(a.cos(), a.sin()) * (1.0 + (i / today) as f32);
             p.door += off;
@@ -35,18 +37,37 @@ fn main() {
         game.sail();
         people::settle(&mut game.people, &game.errands, &game.world, game.clock);
         let out = game.people.iter().filter(|p| p.outdoors()).count();
+        let riders: Vec<_> = game.people.iter().filter(|p| p.riding()).collect();
+        let shared = riders.iter().enumerate().filter(|(i, p)| riders[..*i].iter().any(|q| p.at().distance(q.at()) < 0.4)).count();
+        println!("{} passengers, {shared} sharing a place", riders.len());
+        let world = game.world.clone();
+        let deck = world.deck.as_ref().unwrap();
+        let mut previous: Vec<_> = game.people.iter().map(|p| deck.local(game.shown_person(p).pos.xz())).collect();
+        let mut longest = 0.0f32;
         let mut events = Vec::new();
         let mut took = Vec::new();
-        for _ in 0..(60.0 / STEP) as u32 {
+        for k in 0..(60.0 / STEP) as u32 {
             game.clock += STEP as f64 * TIME_RATE;
+            game.sail();
             let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, shown: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
             let start = Instant::now();
             people::step(&mut game.people, &mut game.errands, around, STEP, &mut events);
             took.push(start.elapsed().as_secs_f64() * 1000.0);
+            // Sample the picture at 60 Hz, outside the timed section.
+            if k % 4 == 3 {
+                for (p, last) in game.people.iter().zip(&mut previous) {
+                    let now = deck.local(game.shown_person(p).pos.xz());
+                    if p.riding() && game.ferry.berth.is_none() {
+                        longest = longest.max(now.distance(*last));
+                    }
+                    *last = now;
+                }
+            }
         }
+        println!("longest passenger movement relative to the deck in a 60 Hz frame: {:.1} cm", longest * 100.0);
         let all: f64 = took.iter().sum();
         took.sort_by(f64::total_cmp);
         let most = |k: usize| took[took.len() - k];
-        println!("{n:4} people, {out:3} out: {all:7.1}, of which the slowest hundred steps {:7.1}, the slowest {:.2}, a usual one {:.4}", (1..=100).map(most).sum::<f64>(), most(1), most(took.len() / 2));
+        println!("{n:4} people, {out:3} out: {all:7.1}, of which the slowest hundred steps {:7.1}, the slowest {:.2}, p99 {:.4}, median {:.4}", (1..=100).map(most).sum::<f64>(), most(1), most(took.len() / 100), most(took.len() / 2));
     }
 }

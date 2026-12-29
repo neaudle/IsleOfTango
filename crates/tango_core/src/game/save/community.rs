@@ -68,6 +68,6 @@ impl Game {
             }
         }
         people::settle(&mut self.people, &self.errands, &self.world, self.clock);
-        people::restore(&mut self.people, &self.world, &saved.people);
+        people::restore(&mut self.people, &self.world, &self.ferry, &saved.people);
     }
 }

@@ -21,7 +21,11 @@ use crate::island::{EAST_SLIP, WEST_SLIP, at_shelter, on_slip};
 /// Where passengers stand on the deck, in its own frame: along the rail on
 /// the side away from the wheelhouse, and then behind and before it. The
 /// middle is left for wheels.
-const PLACES: [Vec2; 6] = [Vec2::new(1.85, 1.0), Vec2::new(1.85, -1.2), Vec2::new(1.85, 3.2), Vec2::new(1.85, -3.4), Vec2::new(-1.85, 3.4), Vec2::new(-1.85, -3.2)];
+const PLACES: [Vec2; 12] = [
+    Vec2::new(1.85, 1.0), Vec2::new(1.85, -1.2), Vec2::new(1.85, 3.2), Vec2::new(1.85, -3.4), Vec2::new(-1.85, 3.4), Vec2::new(-1.85, -3.2),
+    Vec2::new(1.85, 5.1), Vec2::new(1.85, -5.1), Vec2::new(-1.85, 5.1), Vec2::new(-1.85, -5.1),
+    Vec2::new(-1.85, 1.9), Vec2::new(-1.85, -1.6),
+];
 /// The bench inside a shelter: how far out from the back wall its middle is.
 pub(crate) const BENCH_OUT: f32 = 0.62;
 /// Where they wait, in the shelter's frame: two on the bench, then on their
@@ -39,7 +43,7 @@ const QUAY: f32 = 80.0;
 /// Somebody's journey over the Narrows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Trip {
-    /// Which place they have, on the bench ashore and by the rail aboard.
+    /// Which place they have at their shelter or on deck.
     place: usize,
     /// They are going aboard or are aboard, rather than waiting.
     aboard: bool,
@@ -47,6 +51,33 @@ pub struct Trip {
     on: bool,
     eastward: bool,
     pub(super) spot: Spot,
+}
+
+/// Keep the reservation, not the world coordinates of a moving rail.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub(super) struct Reservation {
+    place: usize,
+    aboard: bool,
+    eastward: bool,
+}
+
+impl Trip {
+    pub(super) fn reservation(self) -> Reservation {
+        Reservation { place: self.place, aboard: self.aboard, eastward: self.eastward }
+    }
+}
+
+impl Reservation {
+    pub(super) fn resume(self, world: &World, ferry: &Ferry, pos: Vec3, population: usize) -> Option<Trip> {
+        let deck = world.deck.as_ref()?;
+        let Self { place, aboard, eastward } = self;
+        if place >= (if aboard { PLACES.len() } else { population }) {
+            return None;
+        }
+        let on = ferry::aboard(deck, pos);
+        let spot = if aboard { by_rail(deck, ferry, place) } else { by_slip(!eastward, place) };
+        Some(Trip { place, aboard, on, eastward, spot })
+    }
 }
 
 /// Which island this is: true for the low one in the east.
@@ -140,9 +171,14 @@ fn by_rail(deck: &crate::world::Deck, ferry: &Ferry, k: usize) -> Spot {
 }
 
 fn by_slip(e: bool, k: usize) -> Spot {
-    let at = at_shelter(e, WAITS[k]);
+    // When the shelter fills, queue in rows outside its open front.
+    let wait = WAITS.get(k).copied().unwrap_or_else(|| {
+        let n = k - WAITS.len();
+        Vec2::new((n % 4) as f32 * 1.3 - 1.95, 3.9 + (n / 4) as f32 * 1.3)
+    });
+    let at = at_shelter(e, wait);
     if k < 2 {
-        let out = at_shelter(e, WAITS[k] + Vec2::Y) - at;
+        let out = at_shelter(e, wait + Vec2::Y) - at;
         return Spot { at, face: heading_to(out), act: Act::Sit };
     }
     Spot { at, face: heading_to(on_slip(e, 0.0, 0.0) - at), act: Act::Stand }
@@ -153,9 +189,24 @@ fn foot(e: bool) -> Vec2 {
     on_slip(e, 1.6, 1.3)
 }
 
-/// A place nobody else travelling has.
-fn free_place(people: &[Resident]) -> usize {
-    (0..PLACES.len()).find(|k| people.iter().all(|p| p.trip.is_none_or(|t| t.place != *k))).unwrap_or(PLACES.len() - 1)
+/// Each shelter has its own queue. Only people actually boarding or
+/// riding need a place on deck. A full boat leaves the next person ashore.
+fn reserve(people: &[Resident], i: usize, deck: &crate::world::Deck, ferry: &Ferry, board: bool, eastward: bool, on: bool) -> Trip {
+    let was = people[i].trip;
+    let free = |aboard: bool, k: usize| {
+        people.iter().all(|p| p.trip.is_none_or(|t| t.aboard != aboard || t.place != k || (!aboard && t.eastward != eastward)))
+    };
+    if board {
+        let place = was.filter(|t| t.aboard).map(|t| t.place).or_else(|| (0..PLACES.len()).find(|&k| free(true, k)));
+        if let Some(place) = place {
+            return Trip { place, aboard: true, on, eastward, spot: by_rail(deck, ferry, place) };
+        }
+    }
+    let place = was.filter(|t| !t.aboard && t.eastward == eastward).map_or_else(
+        || (0..=people.len()).find(|&k| free(false, k)).unwrap(),
+        |t| t.place,
+    );
+    Trip { place, aboard: false, on: false, eastward, spot: by_slip(!eastward, place) }
 }
 
 /// See who is off to the other island, and how far along they are with it.
@@ -198,10 +249,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             let in_time = down == Some(here) && (going || ferry.leaves_in > p.walk_to(at, deck.to_world(PLACES[0])) + SPARE);
             Some((in_time, !here))
         };
-        let next = next.map(|(aboard, eastward)| {
-            let place = was.map_or_else(|| free_place(people), |t| t.place);
-            Trip { place, aboard, on, eastward, spot: if aboard { by_rail(deck, &ferry, place) } else { by_slip(here, place) } }
-        });
+        let next = next.map(|(aboard, eastward)| reserve(people, i, deck, &ferry, aboard, eastward, on));
         let hail = if hailing && (people[i].riding() || ashore(&people[i])) { quay } else { None };
         let p = &mut people[i];
         if going && !on && next.is_none_or(|t| !t.aboard) {
@@ -318,12 +366,7 @@ pub(super) fn settle(people: &mut [Resident], world: &World, minute: f32) {
         if p.sheltering && side == Some(home) {
             continue;
         }
-        let place = free_place(people);
-        let spot = match side {
-            Some(side) if !aboard => by_slip(side, place),
-            _ => by_rail(deck, &ferry, place),
-        };
         let eastward = side.map_or(ferry.eastbound, |s| !s);
-        people[i].trip = Some(Trip { place, aboard, on: aboard, eastward, spot });
+        people[i].trip = Some(reserve(people, i, deck, &ferry, aboard, eastward, aboard));
     }
 }

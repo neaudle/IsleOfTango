@@ -570,6 +570,10 @@ pub struct Errand {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PersonSave {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reservation: Option<passage::Reservation>,
+    #[serde(default)]
+    outdoors: bool,
     pub name: String,
     pub pos: [f32; 2],
     pub heading: f32,
@@ -1001,7 +1005,18 @@ impl Resident {
     pub fn save(&self) -> PersonSave {
         // Home is home, whichever chair they are in.
         let (at, heading) = if self.outdoors() { (self.at(), self.heading) } else { (self.door, 0.0) };
-        PersonSave { name: self.name.to_string(), pos: at.to_array(), heading, met: self.met, cranked: self.cranked, temper: self.temper, grudge: self.grudge, excused: self.excused }
+        PersonSave {
+            reservation: self.trip.map(passage::Trip::reservation),
+            outdoors: self.outdoors(),
+            name: self.name.to_string(),
+            pos: at.to_array(),
+            heading,
+            met: self.met,
+            cranked: self.cranked,
+            temper: self.temper,
+            grudge: self.grudge,
+            excused: self.excused,
+        }
     }
 }
 
@@ -1129,7 +1144,8 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
 }
 
 /// Put somebody back where a save left them. They pick their day up from there.
-pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
+pub fn restore(people: &mut [Resident], world: &World, ferry: &crate::ferry::Ferry, saved: &[PersonSave]) {
+    let population = people.len();
     for s in saved {
         let Some(p) = people.iter_mut().find(|p| p.name == s.name) else {
             continue;
@@ -1141,7 +1157,7 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = p.station.is_none() && (passage::east(at) != passage::east(p.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
-        if (p.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
+        if (s.outdoors || p.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
             p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
             p.heading = s.heading;
             // Somebody with a station on the ferry is already standing at
@@ -1154,8 +1170,14 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
                 p.room = None;
                 p.seat = 0.0;
                 p.crouch = 0.0;
-                // How far along they are with a crossing is where they stand.
-                p.trip = None;
+                // The order in which people took their places need not match
+                // the order in which they get their first turn after loading.
+                p.trip = s.reservation.and_then(|r| r.resume(world, ferry, p.pos, population));
+                if let Some(t) = p.trip.filter(|t| at.distance(t.spot.at) < 0.15) {
+                    p.target = Some(Target::Spot(t.spot));
+                    p.doing = Doing::At(t.spot.act);
+                    p.seat = if t.spot.act == Act::Sit { 1.0 } else { 0.0 };
+                }
             }
         }
     }
