@@ -210,7 +210,9 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
     // How readily grass takes here, and how much of it is sedge in a bog.
     let takes = |g: &tango_core::world::Ground| {
         let share = |s: Surface| if g.surface == s { g.paved } else { 0.0 } + if g.beside == s { 1.0 - g.paved } else { 0.0 };
-        if g.water.is_some() { (0.0, 0.0) } else { (share(Surface::Grass), share(Surface::Mud)) }
+        // Rock shows sharp-edged from about a half: nothing grows out of it.
+        let soil = 1.0 - smoothstep(0.3, 0.5, g.stone);
+        if g.water.is_some() { (0.0, 0.0) } else { (share(Surface::Grass) * soil, share(Surface::Mud)) }
     };
     let taps: Vec<_> = (0..TAPS * TAPS)
         .map(|k| {

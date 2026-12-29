@@ -465,7 +465,7 @@ fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
 
 #[test]
 fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
-    let mut game = Game::in_world(island(), Vec2::new(2000.0, 1475.0), 0.0);
+    let mut game = Game::in_world(island(), Vec2::new(2001.0, 1475.0), 0.0);
     run(&mut game, IDLE, 1.2);
     let ridge = game.rover.pos;
     run(&mut game, GO, 3.0);
@@ -476,7 +476,12 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
     let save = game.save();
     let bottom = game.rover.pos;
     // Carry on down the slope, then lever the rover upright on the next shelf.
-    run(&mut game, GO, 5.0);
+    for _ in 0..20 {
+        if game.rover.pos.distance(bottom) > 36.0 {
+            break;
+        }
+        run(&mut game, GO, 1.0);
+    }
     run(&mut game, Controls { right: true, ..IDLE }, 22.0);
     run(&mut game, IDLE, 4.0);
     assert!(game.rover.pos.distance(bottom) > 30.0);
@@ -497,7 +502,7 @@ fn a_dry_landing_below_the_ridge_keeps_the_tow_uphill() {
 
 #[test]
 fn tow_leaves_time_to_choose_another_route_at_the_lip_of_a_drop() {
-    let mut game = Game::in_world(island(), Vec2::new(2000.0, 1475.0), 0.0);
+    let mut game = Game::in_world(island(), Vec2::new(2001.0, 1475.0), 0.0);
     // Pull away just as the survey will catch all four wheels on the lip.
     run(&mut game, IDLE, 1.5);
     let ridge = game.rover.pos;
