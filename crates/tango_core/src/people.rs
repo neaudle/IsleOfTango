@@ -11,7 +11,7 @@
 //! and takes it when it comes within reach, however it got there.
 
 use crate::game::events::BotEvent::{Loaded, SetUp};
-use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Finished, Gifted, Handed, Met, Pushed, Righted};
+use crate::game::events::PeopleEvent::{Answered, Bumped, Charged, Finished, Gifted, Handed, MadeUp, Met, Pushed, Righted};
 use crate::arm::Arm;
 use crate::cargo::{self, Item};
 use crate::face::Sign;
@@ -309,6 +309,8 @@ pub enum Answer {
     Directions(usize),
     /// No idea.
     Shrug,
+    /// Heard it, and turned the other way. They have not got over it.
+    Snub,
     /// An arm out at the hole in their wall, and a look back at the rover.
     Blame,
     /// A nod, and over they come with their crank pack.
@@ -427,6 +429,13 @@ pub struct Resident {
     pub cross: f32,
     /// How much knocking about by the rover they have not got over yet (see `enough`).
     pub temper: f32,
+    /// What is left of it once the heat has gone out of them: it wears off
+    /// over a day, or is made up for (see `enough`).
+    pub grudge: f32,
+    /// How much of that they have lately let go for nothing but a word.
+    pub excused: f32,
+    /// Seconds more of looking anywhere but at the rover.
+    pub snub: f32,
     /// Seconds until they would take a nod or a wiggle for an apology.
     pub stung: f32,
     /// The rover, while they have their hands on it over that.
@@ -569,6 +578,10 @@ pub struct PersonSave {
     pub cranked: Option<u32>,
     #[serde(default)]
     pub temper: f32,
+    #[serde(default)]
+    pub grudge: f32,
+    #[serde(default)]
+    pub excused: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -628,6 +641,9 @@ impl Resident {
             wave: 0.0,
             cross: 0.0,
             temper: 0.0,
+            grudge: 0.0,
+            excused: 0.0,
+            snub: 0.0,
             stung: 0.0,
             hold: Default::default(),
             nod: 0.0,
@@ -797,12 +813,11 @@ impl Resident {
             Answer::Nod | Answer::Charge => self.nod = 1.4,
             Answer::Shrug => self.shrug = 1.9,
             Answer::Blame => self.cross = CROSS,
+            Answer::Snub => {
+                self.snub = ANSWER;
+                self.cross = self.cross.max(ANSWER);
+            }
             Answer::Point | Answer::Directions(_) | Answer::Post(_) => {}
-        }
-        // A word, or a wiggle, about whatever just happened. All right, then.
-        if matches!(answer, Answer::Wave | Answer::Nod) {
-            self.cross = 0.0;
-            self.temper = 0.0;
         }
         if !self.met {
             self.met = true;
@@ -973,7 +988,7 @@ impl Resident {
     pub fn save(&self) -> PersonSave {
         // Home is home, whichever chair they are in.
         let (at, heading) = if self.outdoors() { (self.at(), self.heading) } else { (self.door, 0.0) };
-        PersonSave { name: self.name.to_string(), pos: at.to_array(), heading, met: self.met, cranked: self.cranked, temper: self.temper }
+        PersonSave { name: self.name.to_string(), pos: at.to_array(), heading, met: self.met, cranked: self.cranked, temper: self.temper, grudge: self.grudge, excused: self.excused }
     }
 }
 
@@ -1095,7 +1110,8 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
         };
         p.met = s.met;
         p.cranked = s.cranked;
-        p.temper = if s.temper.is_finite() { s.temper.clamp(0.0, 10.0) } else { 0.0 };
+        let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
+        (p.temper, p.grudge, p.excused) = (sane(s.temper), sane(s.grudge), sane(s.excused));
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
         let over = p.station.is_none() && (passage::east(at) != passage::east(p.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
@@ -1226,7 +1242,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let helper = people
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.free() && p.cross == 0.0 && near(p) < 30.0 && (p.pos.y - at.y).abs() < 6.0)
+            .filter(|(_, p)| p.free() && p.cross == 0.0 && (bot || !p.sour()) && near(p) < 30.0 && (p.pos.y - at.y).abs() < 6.0)
             .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
             .map(|(i, _)| i);
         if let Some(i) = helper {
@@ -1244,7 +1260,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let helper = people
             .iter()
             .enumerate()
-            .filter(|(i, p)| p.free() && p.cross == 0.0 && !p.sheltering && p.put_off == 0.0 && near(p) < PUSH_RANGE && (p.pos.y - at.y).abs() < 4.0 && sore.get(*i).copied().flatten().is_none())
+            .filter(|(i, p)| p.free() && p.cross == 0.0 && !p.sour() && !p.sheltering && p.put_off == 0.0 && near(p) < PUSH_RANGE && (p.pos.y - at.y).abs() < 4.0 && sore.get(*i).copied().flatten().is_none())
             .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
             .map(|(i, _)| i);
         if let Some(i) = helper {
@@ -1311,6 +1327,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         };
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);
+        p.snub = (p.snub - dt).max(0.0);
         enough::cool(p, dt);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
@@ -1386,7 +1403,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     events.push(Event::People(Answered(i, Answer::Blame)));
                 }
                 // Nor for one that has been running into them.
-                None if p.temper >= enough::WARY => {}
+                None if p.sour() => {}
                 None => p.wave = 2.0,
             }
         }
@@ -1410,9 +1427,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.point = sore;
                     Some(Answer::Blame)
                 }
-                (Sign::Hello, _) if on_job => Some(Answer::Nod),
-                (Sign::Hello, _) => Some(Answer::Wave),
-                (Sign::Thanks, _) => Some(Answer::Nod),
+                (Sign::Hello, _) if on_job => p.hear(Answer::Nod),
+                (Sign::Hello, _) => p.hear(Answer::Wave),
+                (Sign::Thanks, _) => p.hear(Answer::Nod),
+                // It can ask somebody else.
+                _ if p.sour() && !theirs => Some(Answer::Snub),
                 // Their own: a nod, and they will have it off the rack as soon as it stops.
                 (Sign::Ask, Some(e)) if errands[e].who == i => Some(Answer::Nod),
                 (Sign::Ask, Some(e)) if p.knows(i, &errands[e]) => {
@@ -1471,10 +1490,13 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.point = sore;
                     Some(Answer::Blame)
                 }
-                Gesture::Wiggle | Gesture::Flash if on_job => Some(Answer::Nod),
-                Gesture::Wiggle | Gesture::Flash => Some(Answer::Wave),
+                // Lamps blinked from down the road are no way to say sorry.
+                Gesture::Flash if p.sour() && near > crate::gesture::BODY_RANGE => None,
+                Gesture::Wiggle | Gesture::Flash if on_job => p.hear(Answer::Nod),
+                Gesture::Wiggle | Gesture::Flash => p.hear(Answer::Wave),
                 // A nod back is for a machine they know. A stranger only watches it rock.
-                Gesture::Nod => p.met.then_some(Answer::Nod),
+                Gesture::Nod if p.met => p.hear(Answer::Nod),
+                Gesture::Nod => None,
             };
             match answer {
                 // Lamps blinked from down the road: a wave, and back to work.
@@ -1501,13 +1523,13 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let gift = a.owed.iter().find(|(who, _)| *who == i).map(|(_, k)| *k);
         let standing = a.rover.vel.length() < 0.3 && !a.rover.tipped() && !a.rover.flooded && a.over == 0.0;
         p.put_off = (p.put_off - dt).max(0.0);
-        if gift.is_some() && sore.is_none() && p.free() && p.job.is_none() && !coming && standing && near < 9.0 && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none() {
+        if gift.is_some() && sore.is_none() && !p.sour() && p.free() && p.job.is_none() && !coming && standing && near < 9.0 && same_level && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none() {
             p.doing = Doing::ToGift;
             p.on_way = 0.0;
         }
         // Or, with nothing to give it, somewhere to take it.
         if let Some(sight) = a.sights.iter().find(|s| s.who == i)
-            && gift.is_none() && sore.is_none() && task.is_none() && p.free() && p.job.is_none() && !coming && standing && !a.arm.busy()
+            && gift.is_none() && sore.is_none() && !p.sour() && task.is_none() && p.free() && p.job.is_none() && !coming && standing && !a.arm.busy()
             && near < lead::ASK && same_level && !p.travelling() && !p.sheltering && p.put_off == 0.0 && in_reach(p, 14.0).is_none()
         {
             p.lead = Some(*sight);
@@ -1521,7 +1543,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
         if p.young {
-            young::notice(p, &a, sore.is_some() || coming || gift.is_some(), &mut taken, dt);
+            let busy = sore.is_some() || p.sour() || coming || gift.is_some();
+            young::notice(p, &a, busy, &mut taken, dt);
         }
         match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => {}
@@ -1640,6 +1663,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         p.path.clear();
                         if told {
                             events.push(Event::People(Handed(i, item)));
+                            if p.make_up() {
+                                events.push(Event::People(MadeUp(i)));
+                            }
                         }
                     }
                 }
@@ -1786,6 +1812,15 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 p.target = None;
                 p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
                 match p.point {
+                    // A look at it, and then a shoulder.
+                    _ if p.snub > 0.0 => {
+                        if t > 0.35 {
+                            let side = if to_rover.dot(dir(p.heading).perp()) > 0.0 { -1.0 } else { 1.0 };
+                            let off = p.at() - to_rover.normalize_or_zero() * 3.0 + to_rover.perp().normalize_or_zero() * side * 3.0;
+                            p.gaze = Some(Vec3::new(off.x, p.pos.y + 1.05 * p.build.height, off.y));
+                            p.turn(heading_to(off - p.at()), dt);
+                        }
+                    }
                     // Turn to it, look where the arm goes, then back to see it was understood.
                     Some(at) if t > 0.4 => {
                         p.turn(heading_to(at.xz() - p.at()), dt);

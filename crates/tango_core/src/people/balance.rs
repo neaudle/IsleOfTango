@@ -245,7 +245,7 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         return false;
     }
     if by == Culprit::Player {
-        p.temper += enough::KNOCKED * (closing / KNOCK).min(1.0);
+        p.hurt(enough::KNOCKED * (closing / KNOCK).min(1.0));
         p.stung = enough::STUNG;
     }
     if by == Culprit::Player && closing > KNOCK {
@@ -316,7 +316,7 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 b.still = 0.0;
                 if b.by == Culprit::Player {
                     p.cross = SORE;
-                    p.temper += enough::KNOCKED;
+                    p.hurt(enough::KNOCKED);
                     events.push(Event::People(Floored(me)));
                 }
                 Doing::Sprawled(0.0)

@@ -182,6 +182,7 @@ fn people(play: &Play) -> Value {
             json!({
                 "says": play.game.words(i),
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
+                "temper": p.temper, "grudge": p.grudge, "excused": p.excused,
                 "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
                 "sheltering": p.sheltering,
                 "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.pointing_at().map(|at| [at.x, at.z]),

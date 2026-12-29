@@ -469,7 +469,7 @@ pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64)
     if p.talk.is_none_or(|t| !t.speaking()) {
         p.gaze = Some(lens);
     }
-    if clock - p.greeted < 3.0 * 3600.0 || p.temper >= enough::WARY {
+    if clock - p.greeted < 3.0 * 3600.0 || p.sour() {
         return false;
     }
     p.greeted = clock;

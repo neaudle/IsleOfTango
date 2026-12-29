@@ -71,7 +71,8 @@ pub fn mood(p: &Resident) -> Mood {
     if p.cross > 0.0 {
         return Mood::Cross;
     }
-    if p.shrug > 0.0 {
+    // Not cross any more, and not friends either.
+    if p.shrug > 0.0 || p.sour() && p.gaze.is_some() && p.talk.is_none() {
         return Mood::Doubtful;
     }
     if let Some(talk) = p.talk.filter(|t| !t.passing) {

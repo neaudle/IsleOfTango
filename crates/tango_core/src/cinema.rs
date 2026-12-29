@@ -222,7 +222,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         Doing::Answering(_) => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            (0.7, "answering the rover".into())
+            if p.snub > 0.0 { (0.85, "having nothing to say to the rover".into()) } else { (0.7, "answering the rover".into()) }
         }
         Doing::ToGift => {
             scene = Scene::Pair;

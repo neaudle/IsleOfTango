@@ -20,6 +20,8 @@ pub enum PeopleEvent {
     Floored(usize),
     /// A resident had had enough, picked the rover up and got rid of it: who, how.
     PutOut(usize, Manner),
+    /// A resident got over what the rover had done to them, for something it brought: who.
+    MadeUp(usize),
     /// A resident tipped the rover back onto its wheels.
     Righted(usize),
     /// The work an errand was holding up is finished.
@@ -52,6 +54,7 @@ impl PeopleEvent {
             Self::PutOut(p, Manner::March) => (Deed::Marched(p), here),
             Self::PutOut(p, Manner::Throw) => (Deed::Threw(p), here),
             Self::PutOut(p, Manner::Upend) => (Deed::Upended(p), here),
+            Self::MadeUp(p) => (Deed::MadeUp(p), person_at(p)),
             Self::Righted(p) => (Deed::Righted(p), here),
             Self::Answered(p, Answer::Point) => match game.in_question() {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),

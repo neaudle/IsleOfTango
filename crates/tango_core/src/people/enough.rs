@@ -13,8 +13,15 @@
 //!
 //! They are strong, not magic. The rover hangs from forces no bigger than
 //! an islander's arms, so one that is quick enough gets away, and one that
-//! is quick enough bowls them over. A word from its screen settles
-//! the matter at any point, and so does a wiggle, once it has stopped.
+//! is quick enough bowls them over.
+//!
+//! Temper goes in a minute or two and leaves a grudge: no wave, no
+//! directions, no hand when the rover is stuck. A word from its screen, or a
+//! wiggle once it has stopped, covers an accident and gets it put down
+//! gently, but there is only so much of that to be had in a day, and having
+//! to carry the thing off uses it up. After that they turn their back. Time wears a grudge away, bringing them something
+//! they wanted ends it, and seeing or hearing of a good turn done to a
+//! neighbour brings them round by halves.
 
 use super::*;
 use crate::game::events::PeopleEvent::PutOut;
@@ -73,6 +80,10 @@ pub(super) const WARY: f32 = 0.5;
 pub(super) const STUNG: f32 = 4.0;
 /// Seconds for one knock's worth to wear off.
 const COOLS: f32 = 90.0;
+/// Seconds for as much of a grudge to go: six hours of the island's time.
+const FORGETS: f32 = 720.0;
+/// How much of their patience' worth they will let go for a word alone.
+const WORD: f32 = 0.5;
 /// How far they will go to have it out with a rover, m, and for how long, s.
 const RANGE: f32 = 14.0;
 const CHASE: f32 = 12.0;
@@ -112,6 +123,63 @@ impl Resident {
         matches!(self.doing, Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_))
     }
 
+    /// The rover did them some harm.
+    pub(super) fn hurt(&mut self, by: f32) {
+        self.temper += by;
+        self.grudge = (self.grudge + by).min(10.0);
+    }
+
+    /// Cool towards the rover, and not about to do it any favours.
+    pub fn sour(&self) -> bool {
+        self.grudge >= WARY
+    }
+
+    /// How much more they would let go for a word.
+    fn goodwill(&self) -> f32 {
+        (WORD * nature(self.name).patience - self.excused).max(0.0)
+    }
+
+    /// Whether it is still any use saying sorry to them.
+    pub fn open_to_a_word(&self) -> bool {
+        self.goodwill() > 0.1
+    }
+
+    /// The rover says hello, or sorry: with a face like that it is all one.
+    /// `answer` is what they do about it with nothing between them.
+    pub(super) fn hear(&mut self, answer: Answer) -> Option<Answer> {
+        let ease = if self.open_to_a_word() { self.goodwill().min(self.grudge) } else { 0.0 };
+        self.grudge -= ease;
+        self.excused += ease;
+        if !self.sour() {
+            (self.grudge, self.temper, self.cross) = (0.0, 0.0, 0.0);
+            Some(answer)
+        } else if ease > 0.0 {
+            // Heard. That is as far as it goes.
+            self.temper = self.temper.min(0.5 * nature(self.name).patience);
+            self.cross = 0.0;
+            Some(Answer::Nod)
+        } else {
+            // They have heard that one. With their hands full of rover they do not even look round.
+            (!roused(self)).then_some(Answer::Snub)
+        }
+    }
+
+    /// It has done right by them. True if there was anything to put right.
+    pub(crate) fn make_up(&mut self) -> bool {
+        let was = self.sour();
+        (self.grudge, self.excused, self.temper, self.cross) = (0.0, 0.0, 0.0, 0.0);
+        was
+    }
+
+    /// They saw it do somebody else a good turn, or heard about one. True if
+    /// that was enough to bring them round.
+    pub(crate) fn think_better(&mut self) -> bool {
+        let was = self.sour();
+        self.grudge *= 0.5;
+        self.excused *= 0.5;
+        was && !self.sour()
+    }
+
     /// Past putting up with it.
     pub fn had_enough(&self) -> bool {
         self.temper >= nature(self.name).patience
@@ -125,6 +193,8 @@ pub(super) fn roused(p: &Resident) -> bool {
 
 pub(super) fn cool(p: &mut Resident, dt: f32) {
     p.temper = (p.temper - dt / COOLS).max(0.0);
+    p.grudge = (p.grudge - dt / FORGETS).max(0.0);
+    p.excused = (p.excused - dt / FORGETS).max(0.0);
     p.stung = (p.stung - dt).max(0.0);
 }
 
@@ -140,7 +210,7 @@ pub(super) fn witness(people: &mut [Resident]) {
         return;
     };
     for p in people.iter_mut().filter(|p| able(p) && p.at().distance(at) < RANGE) {
-        p.temper += 2.0 * KNOCKED;
+        p.hurt(2.0 * KNOCKED);
         p.cross = p.cross.max(balance::SORE);
     }
 }
@@ -327,7 +397,7 @@ fn brace(p: &mut Resident, a: &mut Around, t: f32, dt: f32) {
     }
     p.doing = Doing::Bracing(t + dt);
     if p.on_way > 0.4 {
-        p.temper += KNOCKED;
+        p.hurt(KNOCKED);
         p.stung = STUNG;
         p.cross = p.cross.max(balance::SORE);
         if p.had_enough() && !a.rover.tipped() {
@@ -440,6 +510,9 @@ fn dump(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
         events.push(Event::People(PutOut(me, manner)));
         // That is that. Not that it is forgotten.
         p.temper = 0.5 * nature.patience;
+        p.grudge *= 0.7;
+        // Nor is there a word for it, until they have had some time.
+        p.excused = p.excused.max(WORD * nature.patience);
         p.cross = p.cross.max(12.0);
     }
     p.put_off = 12.0;
@@ -450,6 +523,23 @@ fn dump(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_good_turn_done_where_they_can_see_it_brings_them_round() {
+        use crate::ledger::Deed;
+        let mut game = crate::game::Game::new(42);
+        let who = game.people.iter().position(|p| p.outdoors() && !p.riding()).unwrap();
+        let far = game.people.iter().position(|p| p.at().distance(game.people[who].at()) > 400.0).unwrap();
+        for i in [who, far] {
+            game.people[i].grudge = 0.9;
+        }
+        let at = game.people[who].at();
+        game.write_down(at, Deed::Bumped(who));
+        assert!(game.people[who].sour(), "that was no good turn");
+        game.write_down(at, Deed::StoneCleared(0));
+        assert!(!game.people[who].sour() && game.people[far].sour(), "only for somebody who knows of it");
+        assert!(game.ledger.entries.iter().any(|e| e.deed == Deed::MadeUp(who)));
+    }
 
     #[test]
     fn everybody_with_a_nature_of_their_own_lives_here() {

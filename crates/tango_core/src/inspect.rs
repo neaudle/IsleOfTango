@@ -373,6 +373,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Reeling(_) => "Trying to keep their feet.".into(),
         Doing::Sprawled(_) => "On the ground, thinking about it.".into(),
         Doing::Rising(_) => "Getting up.".into(),
+        Doing::Answering(_) if p.snub > 0.0 => "Turning their back on you.".into(),
         Doing::Answering(_) => "Answering the screen on your nose.".into(),
         Doing::ToGift | Doing::Gifting(_) => "Fixing something of theirs onto your rover.".into(),
         Doing::ToCharge => "Bringing a crank pack over to your rover.".into(),
@@ -525,6 +526,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if !p.met {
                 card.about.push("Come up slowly and stop where they can see your screen.".into());
             } else {
+                if p.sour() {
+                    card.now.push("Has not forgiven your driving.".into());
+                    card.about.push(if p.open_to_a_word() { "They might still take a sorry." } else { "Saying sorry has worn thin. They would think better of you for bringing something they need, or for a good turn to somebody they talk to." }.into());
+                }
                 for e in game.errands.iter().filter(|e| e.who == i && (!e.find || e.stage == Stage::Done) && (e.known || e.stage != Stage::Waiting)) {
                     errand_lines(game, e, &mut card);
                 }

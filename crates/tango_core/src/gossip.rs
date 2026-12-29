@@ -113,6 +113,11 @@ fn party(game: &Game, deed: &Deed) -> Option<usize> {
     }
 }
 
+/// Whether it was the rover's doing, and does it credit.
+fn credit(deed: &Deed) -> bool {
+    matches!(deed, Deed::Supplied(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true))
+}
+
 /// Whether the rover is what it is about, so that one standing by gets a look.
 fn about_rover(deed: &Deed) -> bool {
     !matches!(deed, Deed::BotBroke(..) | Deed::SetUp(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::StoneFell(_) | Deed::Cradle(_))
@@ -147,8 +152,11 @@ impl Game {
         if knows.is_empty() {
             return;
         }
+        for &(who, _) in &knows {
+            self.hears_well_of_it(who, &deed);
+        }
         let entry = Entry { t: self.clock, at: at.to_array(), deed };
-        let news = &mut self.gossip.news;
+        let news =&mut self.gossip.news;
         // The same thing again within the hour is one story, told as it last went.
         let same = |n: &News| same_kind(&n.entry.deed, &deed) && entry.t - n.entry.t < 3600.0 && Vec2::from(n.entry.at).distance(at) < BESIDE;
         if let Some(old) = news.iter_mut().find(|n| same(n)) {
@@ -164,6 +172,21 @@ impl Game {
             news.remove(0);
         }
         news.push(News { entry, knows });
+    }
+
+    /// A good turn, to them or to a neighbour, counts for something with
+    /// somebody who has a grudge against the rover.
+    fn hears_well_of_it(&mut self, who: usize, deed: &Deed) {
+        if !credit(deed) {
+            return;
+        }
+        let theirs = party(self, deed) == Some(who);
+        let Some(p) = self.people.get_mut(who) else { return };
+        let over_it = if theirs { p.make_up() } else { p.think_better() };
+        if over_it {
+            let at = p.at();
+            self.ledger.write(self.clock, at, Deed::MadeUp(who));
+        }
     }
 
     /// Find a subject for everybody who is stuck for one, pass on what is

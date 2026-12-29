@@ -33,6 +33,10 @@
     Upended(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
         format!("{} had had enough and turned you on your back like a ewe", name(p));
+    /// Somebody let go of what they had against the rover, for a good turn: who.
+    MadeUp(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p),
+        format!("{} let bygones be bygones", name(p));
     /// Somebody set the rover back on its wheels.
     Righted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),

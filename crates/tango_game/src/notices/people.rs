@@ -30,6 +30,8 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             let name = play.game.people[i].name.to_uppercase();
             play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));
         }
+        // They wave again. That is how anybody can tell.
+        PeopleEvent::MadeUp(_) => {}
         // Finished work is something to come back and find.
         PeopleEvent::Finished(_) | PeopleEvent::Launched(_) => {}
         // A face in the lens is plain enough.

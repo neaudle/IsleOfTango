@@ -7,12 +7,12 @@
 
 use std::sync::{Arc, OnceLock};
 use tango_core::face::Sign;
-use tango_core::game::events::PeopleEvent::{Floored, PutOut};
+use tango_core::game::events::PeopleEvent::{Answered, Floored, PutOut};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::people::enough::Manner;
-use tango_core::people::{Act, Doing, Plan, Resident, Spot};
+use tango_core::people::enough::{nature, Manner};
+use tango_core::people::{Act, Answer, Doing, Plan, Resident, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -150,10 +150,106 @@ fn set_for_it_they_stop_it_with_their_hands_unless_it_is_really_going() {
     assert!(beaten.fell, "{beaten:?}");
 }
 
+/// The rover puts this up on its screen, right in front of them.
+fn say(game: &mut Game, sign: Sign) {
+    game.face.set(sign);
+    for _ in 0..60 * 5 {
+        game.tick(&IDLE, 1.0 / 60.0);
+    }
+    game.face.set(Sign::Eyes);
+}
+
 #[test]
-fn a_word_settles_it_even_in_mid_air() {
+fn sorry_covers_an_accident_and_not_a_habit() {
+    let mut game = yard("Maro", 2.5);
+    let gone_down = |game: &mut Game| game.people[0].grudge += 2.0;
+    gone_down(&mut game);
+    say(&mut game, Sign::Hello);
+    assert!(!game.people[0].sour(), "the once: {}", game.people[0].grudge);
+    gone_down(&mut game);
+    say(&mut game, Sign::Hello);
+    assert!(game.people[0].sour(), "twice in a morning: {}", game.people[0].grudge);
+    let left = game.people[0].grudge;
+    game.events.clear();
+    say(&mut game, Sign::Hello);
+    assert!(game.events.contains(&Event::People(Answered(0, Answer::Snub))), "{:?}", game.events);
+    assert!((game.people[0].grudge - left).abs() < 0.05, "waving away at them does nothing more");
+}
+
+#[test]
+fn nobody_who_had_to_carry_it_off_is_won_round_by_a_wave() {
+    for name in ["Maro", "Hesper", "Toma"] {
+        let mut game = yard(name, 3.0);
+        let enough = nature(name).patience + 0.1;
+        (game.people[0].temper, game.people[0].grudge) = (enough, enough);
+        let tale = watch(&mut game, IDLE, 25.0);
+        assert!(tale.how.is_some(), "{name}: {tale:?}");
+        // Right up to them again, all smiles.
+        let at = game.people[0].at() - Vec2::Y * 2.5;
+        game.place_rover(at, std::f32::consts::PI);
+        game.events.clear();
+        say(&mut game, Sign::Hello);
+        assert!(game.people[0].sour(), "{name}: {}", game.people[0].grudge);
+        assert!(game.events.contains(&Event::People(Answered(0, Answer::Snub))), "{name}: {:?}", game.events);
+    }
+}
+
+#[test]
+fn some_take_a_fall_harder_than_others() {
+    let after = |name: &str| {
+        let mut game = yard(name, 2.5);
+        game.people[0].grudge = 2.0;
+        say(&mut game, Sign::Hello);
+        game.people[0].sour()
+    };
+    assert!(after("Hedda") && !after("Maro"));
+}
+
+#[test]
+fn a_neighbour_with_a_grudge_does_not_push() {
+    let helped = |grudge: f32| {
+        let mut game = yard("Maro", 4.0);
+        game.people[0].grudge = grudge;
+        game.bogged = 60.0;
+        (0..60 * 4).any(|_| {
+            game.bogged = 60.0;
+            // Too little to pull away, enough to be seen trying.
+            game.rover.vel = Vec3::ZERO;
+            game.tick(&Controls { throttle: 0.4, ..IDLE }, 1.0 / 60.0);
+            matches!(game.people[0].doing, Doing::ToPush | Doing::Pushing(_))
+        })
+    };
+    assert!(helped(0.0) && !helped(2.0));
+}
+
+#[test]
+fn bringing_what_they_wanted_mends_it_and_so_does_time() {
+    let mut game = Game::new(42);
+    let errand = game.errands.iter().position(|e| !e.find && game.people[e.who].outdoors()).unwrap();
+    let (who, item) = (game.errands[errand].who, game.errands[errand].item);
+    (game.people[who].grudge, game.people[who].excused) = (6.0, 2.0);
+    let at = game.people[who].at() + Vec2::new(1.5, 0.0);
+    game.items[item].pos = Vec3::new(at.x, game.world.height(at.x, at.y) + 0.2, at.y);
+    game.items[item].wake();
+    let mended = (0..60 * 40).any(|_| {
+        game.tick(&IDLE, 1.0 / 60.0);
+        !game.people[who].sour()
+    });
+    assert!(mended, "{:?}", game.people[who].doing);
+
+    let mut game = yard("Maro", 30.0);
+    game.people[0].grudge = 2.0;
+    for _ in 0..60 * 60 * 20 {
+        game.tick(&IDLE, 1.0 / 60.0);
+    }
+    assert!(!game.people[0].sour(), "{}", game.people[0].grudge);
+}
+
+#[test]
+fn a_first_word_gets_it_put_down_gently_and_no_more_than_that() {
     let mut game = yard("Maro", 3.0);
     game.people[0].temper = 4.0;
+    game.people[0].grudge = 4.0;
     for _ in 0..60 * 12 {
         game.tick(&IDLE, 1.0 / 60.0);
         if matches!(game.people[0].doing, Doing::Hauling(_)) {
@@ -166,7 +262,8 @@ fn a_word_settles_it_even_in_mid_air() {
     let tale = watch(&mut game, IDLE, 6.0);
     assert!(tale.how.is_none(), "{tale:?}");
     let p = &game.people[0];
-    assert!(p.temper == 0.0 && p.cross == 0.0 && game.rover.up().y > 0.95 && tale.fastest < 2.5, "{tale:?}");
+    assert!(!p.had_enough() && p.cross == 0.0 && p.sour(), "{} {}", p.temper, p.grudge);
+    assert!(game.rover.up().y > 0.95 && tale.fastest < 2.5, "{tale:?}");
 }
 
 #[test]

@@ -41,6 +41,7 @@ fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
     let (at, heading) = (spot.ok_or("there is no room beside them")?, p.heading + 2.0);
     let p = &mut play.game.people[who];
     p.temper = tango_core::people::enough::nature(p.name).patience + 1.0;
+    p.grudge = p.temper;
     let name = p.name;
     hands_off(play);
     play.game.place_rover(at, heading);

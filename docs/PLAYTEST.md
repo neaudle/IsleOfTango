@@ -186,7 +186,9 @@ testing whether a player can actually reach or perform it.
 ### People, cargo and travel
 
 - `listen` parks near a conversation. `listen NAME` visits that person.
-  `provoke NAME` exhausts an outdoor resident's patience.
+  `provoke NAME` exhausts an outdoor resident's patience. The report gives
+  each resident's `temper`, `grudge` and how much a sorry has already
+  `excused`; `wiggle` near them afterwards should not get a wave.
   `charge NAME KMH [DEGREES]` sets up a moving impact. Use `watch NAME`
   afterwards to check recovery. Inspect speech, gestures and reactions.
 - `favour NAME` settles the qualifying errand and moves near the guide.
