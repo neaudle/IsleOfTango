@@ -11,6 +11,7 @@
 //! Landings and steps are floor like the ferry's deck is, for feet and for
 //! wheels; `Look::Porch` boxes under them are what a wheel meets from the side.
 
+use super::halls::Hall;
 use super::near::Near;
 use super::{Look, Obstacle, Surface, World};
 use crate::noise::smoothstep;
@@ -196,6 +197,8 @@ impl Plot {
 #[derive(Clone, Default)]
 pub struct Plots {
     pub all: Vec<Plot>,
+    /// The buildings that can be driven into.
+    pub halls: Vec<Hall>,
     near: Near<u16, 4>,
     /// Each a line of points from a house's steps to where it comes out.
     pub paths: Vec<Vec<Vec2>>,
@@ -204,23 +207,29 @@ pub struct Plots {
 }
 
 impl Plots {
-    pub fn new(all: Vec<Plot>) -> Plots {
+    pub fn new(all: Vec<Plot>, halls: Vec<Hall>) -> Plots {
         let mut near = Near::default();
         for (k, plot) in all.iter().enumerate() {
             let r = plot.half.length() + APRON.x + REACH;
             near.add(plot.centre - r, plot.centre + r, k as u16);
         }
-        Plots { all, near, ..Default::default() }
+        Plots { all, halls, near, ..Default::default() }
     }
 
     /// The ground here once whatever is too high for a house has been dug away.
     pub(super) fn dug(&self, p: Vec2, h: f32) -> f32 {
+        let h = self.halls.iter().fold(h, |h, hall| h.min(hall.ceiling(p)));
         self.near.at(p).iter().fold(h, |h, &k| h.min(self.all[k as usize].ceiling(p)))
     }
 
     /// The landing or the step somebody stands on here.
     pub(super) fn deck(&self, p: Vec2) -> Option<f32> {
-        self.near.at(p).iter().find_map(|&k| self.all[k as usize].deck(p))
+        self.slab(p).or_else(|| self.near.at(p).iter().find_map(|&k| self.all[k as usize].deck(p)))
+    }
+
+    /// The floor of a hall, if this is on one.
+    pub fn slab(&self, p: Vec2) -> Option<f32> {
+        self.halls.iter().find_map(|h| h.slab(p))
     }
 
     /// The way out from against the rail of a porch, for somebody on foot.

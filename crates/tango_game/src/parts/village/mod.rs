@@ -8,6 +8,7 @@
 //! list, so each is as solid to the rover as it looks. A window is lit
 //! only when whoever lives behind it is indoors and still up.
 
+mod hall;
 mod houses;
 mod shape;
 mod skin;
@@ -172,11 +173,20 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 bag.block(&dark, v(1.0, 1.8, 0.06), v(0.0, floor + 0.9, h.z));
             }
         }
+        Look::Depot if ob.hollow() => {
+            hall::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, root, ob);
+            return true;
+        }
+        // Drawn with the hall they are part of.
+        Look::Wall | Look::Vault => {}
+        Look::Workbench => {
+            hall::bench(&mut houses::Shop { commands, meshes, materials, images, kit }, root, ob);
+            return true;
+        }
         Look::Depot => {
-            let wool = ob.tint == 1;
-            let (top, floor) = (h.y, h.y - if wool { 4.0 } else { 4.4 });
-            let walls = if wool { kit.skin(materials, images, Skin::Planks, 0x4b4038, 0) } else { kit.skin(materials, images, Skin::Tin, 0x8d9496, 1) };
-            let sheet = kit.skin(materials, images, Skin::Tin, if wool { 0x8c3a2d } else { 0x4a5a63 }, 1);
+            let (top, floor) = (h.y, h.y - 4.0);
+            let walls = kit.skin(materials, images, Skin::Planks, 0x4b4038, 0);
+            let sheet = kit.skin(materials, images, Skin::Tin, 0x8c3a2d, 1);
             let trim = kit.flat(materials, TRIM);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x23262b);
@@ -195,7 +205,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                     window(&mut bag, &trim, &glass, None, Wall::Side(sx * h.x), k * h.z, floor + 3.0, 0.9, 0.6);
                 }
             }
-            let text = if wool { "RAMSFOLD WOOL" } else { "SALTGRASS DEPOT" };
+            let text = "RAMSFOLD WOOL";
             let (wide, tall) = (board_width(text) as f32 * 0.034, 13.0 * 0.034);
             let board = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(text, 0xe9e4d6, 0x243b53))), perceptual_roughness: 0.85, ..default() });
             commands.spawn((Mesh3d(meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(0.0, floor + 3.55, h.z + 0.04), ChildOf(root)));

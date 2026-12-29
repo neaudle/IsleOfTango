@@ -150,7 +150,8 @@ impl Game {
         let air = |sky: &Sky| Air { light: sun - sky.gloom(), wet: sky.wet, rain: sky.rain };
         let (mut air, bot_air) = (air(&self.sky), air(&self.bot_sky));
         // Under an umbrella, whoever has hold of it.
-        if self.umbrellas.over_lens {
+        let indoors = self.world.hall_at(self.rover.pos.xz()).is_some();
+        if self.umbrellas.over_lens || indoors {
             air.rain = 0.0;
         }
         let (minute, day) = (self.minute_of_day(), self.day());
@@ -192,7 +193,7 @@ impl Game {
         }
         self.rover.knock = self.rover.knock.max(met);
         self.strike();
-        self.wear.step(&self.rover, self.sky.rain, self.sky.wet, STEP);
+        self.wear.step(&self.rover, if indoors { 0.0 } else { self.sky.rain }, self.sky.wet, STEP);
         cargo::integrate(&mut self.items, STEP);
         self.hitch.trundle(&self.items, &self.world);
     }

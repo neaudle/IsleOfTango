@@ -169,7 +169,8 @@ testing whether a player can actually reach or perform it.
   for the parts that cost credit, `kit locks` for the diff locks and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - `credit N` sets what is in the stores book. Inspect `stores` for what has been
   bought and what is for sale. To see a job paid, bring one with `run`.
-- At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
+- At a charging post or in the depot workshop (`at 2590.5 2365.7 276` faces its
+  door, `at 2582 2365 276` parks inside), `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
   `winch`, `blower`, `pack`, `rear`, `locks`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.

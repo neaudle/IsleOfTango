@@ -93,7 +93,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
         it.force += Vec3::Y * (1000.0 * GRAVITY * volume * under).min(4.0 * m * GRAVITY) - it.vel * (m * 3.0 * under);
     }
     let mut wall = Vec3::ZERO;
-    for ob in world.obstacles_near(c.x, c.z) {
+    for ob in world.solids_near(c.x, c.z) {
         let (gap, n) = crate::touch::outside(ob, c);
         if gap < radius {
             let touch = (c - n * gap.max(0.0), n, (radius - gap).min(2.0 * radius));

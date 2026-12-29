@@ -1051,7 +1051,7 @@ impl Rover {
         let reach = spec.strut + spec.wheel_radius;
         // What stands close enough for any part of it to touch.
         let near: Vec<_> = world.island()
-            .obstacles_near(self.pos.x, self.pos.z)
+            .solids_near(self.pos.x, self.pos.z)
             .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
             .collect();
         let rot = self.rot;

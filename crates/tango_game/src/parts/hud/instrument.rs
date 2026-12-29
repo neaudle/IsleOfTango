@@ -48,7 +48,9 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
         lines.push((pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}")), AMBER));
     }
     if play.bench.is_none() && !game.hints.fitted && game.at_post() {
-        lines.push((pad.say("[<U>] spanners on the post", "D-PAD: SPANNERS on the post"), DIM));
+        let indoors = game.world.hall_at(Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some();
+        let (key, row) = if indoors { ("[<U>] spanners on the bench", "D-PAD: SPANNERS on the bench") } else { ("[<U>] spanners on the post", "D-PAD: SPANNERS on the post") };
+        lines.push((pad.say(key, row), DIM));
     }
     if game.on_ferry() && game.parked() && play.rate <= 1 {
         lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD: WAIT to pass the time"), DIM));

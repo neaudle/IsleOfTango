@@ -29,6 +29,7 @@ use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
+use crate::world::halls::Hall;
 use crate::world::{BurnPlan, Bump, Cliff, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Spine, Surface, Trough, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
@@ -773,9 +774,39 @@ fn places() -> Vec<Place> {
     all
 }
 
+/// The buildings that can be driven into: the depot, a round-roofed tin hut
+/// off the old airfield, with its door to the yard.
+pub fn halls(world: &World) -> Vec<Hall> {
+    vec![Hall::new(world, Vec2::new(2586.9, 2366.2), 1.706, Vec2::new(4.6, 5.8))]
+}
+
+/// Where the two benches in the depot are, in its own frame: the one Maro
+/// works at, and the low one the parts for sale stand on.
+const BENCH: Vec2 = Vec2::new(-3.45, -1.4);
+const COUNTER: Vec2 = Vec2::new(3.4, -1.0);
+
+/// In front of the depot's workbench, facing it.
+fn at_bench(world: &World, along: f32) -> Option<Spot> {
+    let hall = world.plots.halls.first()?;
+    let at = hall.out(BENCH + Vec2::new(0.85, along));
+    Some(Spot { at, face: heading_to(hall.out(BENCH + Vec2::new(0.0, along)) - at), act: Act::Sort })
+}
+
+/// A part standing on the counter, this far along it.
+fn on_counter(world: &World, kind: ItemKind, along: f32) -> Item {
+    let at = world.plots.halls.first().map_or(START, |h| h.out(COUNTER + Vec2::new(0.0, along)));
+    let yaw = world.plots.halls.first().map_or(0.0, |h| h.yaw - PI / 2.0);
+    let mut it = on(world, kind, at.x, at.y, yaw);
+    let top = world.obstacles.iter().find(|o| o.look == Look::Workbench && o.tint == 1).map(|o| o.centre.y + o.half.y);
+    it.pos.y = top.map_or(it.pos.y, |top| top + it.half.y + 0.002);
+    it.home.0 = it.pos;
+    it
+}
+
 /// Houses, sheds and other solid things, stood on the finished ground.
 pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let mut out: Vec<Obstacle> = lots.houses.iter().flat_map(|h| h.stood(world)).collect();
+    out.extend(world.plots.halls.iter().flat_map(Hall::boxes));
     let mut stand = |look, x: f32, z: f32, half: Vec3, yaw: f32, tint: u8| {
         // Sit each box on its lowest corner's ground so nothing floats.
         let (s, c) = yaw.sin_cos();
@@ -798,8 +829,17 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             tint,
         });
     };
-    // The depot shed and its charger post, beside the yard.
-    stand(Look::Depot, 2583.0, 2366.0, Vec3::new(4.5, 2.2, 7.0), 0.13, 0);
+    // What is in the depot, and the charger post beside the yard.
+    for hall in &world.plots.halls {
+        let mut put = |look, at: Vec2, half: Vec3, tint| {
+            let p = hall.out(at);
+            stand(look, p.x, p.y, half, hall.yaw, tint);
+        };
+        put(Look::Workbench, BENCH, Vec3::new(0.4, 0.43, 1.7), 0);
+        put(Look::Workbench, COUNTER, Vec3::new(0.38, 0.22, 1.7), 1);
+        put(Look::Barrel, Vec2::new(3.4, -4.7), Vec3::new(0.3, 0.45, 0.3), 1);
+        put(Look::Barrel, Vec2::new(2.7, -5.05), Vec3::new(0.3, 0.45, 0.3), 40);
+    }
     stand(Look::Charger, 2590.6, 2358.0, Vec3::new(0.22, 0.6, 0.22), 0.13, 0);
     stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
     stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);

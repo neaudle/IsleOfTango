@@ -21,7 +21,8 @@ impl Game {
 
     fn parked_at_charger(&self) -> bool {
         let here = self.rover.pos.xz();
-        self.parked() && self.world.places.iter().any(|p| (p.charger || (p.name == island::JETTY && self.jetty_power)) && p.pos.distance(here) < p.radius)
+        // A hall has a lead and the spanners wherever in it you stop.
+        self.parked() && (self.world.hall_at(here).is_some() || self.world.places.iter().any(|p| (p.charger || (p.name == island::JETTY && self.jetty_power)) && p.pos.distance(here) < p.radius))
     }
 
     /// Put a spanner on one of the rover's settings and move it a hole.

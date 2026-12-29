@@ -7,6 +7,7 @@
 //! tools feed it the same controls with no window at all.
 
 mod bench;
+pub use bench::NO_SPANNERS;
 mod community;
 mod deliveries;
 pub mod events;
@@ -371,7 +372,9 @@ impl Game {
         }
         for i in 0..self.people.len() {
             let p = &self.people[i];
-            let rain = self.sky_at(if p.outdoors() { p.at() } else { p.threshold() }).rain;
+            let at = if p.outdoors() { p.at() } else { p.threshold() };
+            // It rains on nobody who is under the depot's roof.
+            let rain = if self.world.hall_at(at).is_some() { 0.0 } else { self.sky_at(at).rain };
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             // Anybody with an umbrella can stand a good deal more of it.

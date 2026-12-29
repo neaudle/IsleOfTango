@@ -166,6 +166,8 @@ fn both_parts_are_there_to_be_had() {
     let locks = find(&game, "kit-locks");
     assert!(game.owing(locks).is_none());
     assert!(game.items[locks].pos.xz().distance(island::RAMSFOLD) < 80.0);
+    let hall = game.world.plots.halls[0];
+    game.place_rover(hall.centre, hall.yaw);
     run(&mut game, IDLE, 1.0);
     game.stores.credit = price;
     game.bench_put(rear, Spot::On).unwrap();

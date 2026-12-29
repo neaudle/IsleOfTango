@@ -661,7 +661,7 @@ pub fn sees(world: &World, a: Vec3, b: Vec3) -> bool {
         if p.y < world.height(p.x, p.z).max(world.water_level(p.x, p.z)) + 0.05 {
             return false;
         }
-        for o in world.obstacles_near(p.x, p.z) {
+        for o in world.solids_near(p.x, p.z) {
             let l = o.to_local(p).abs();
             if l.x < o.half.x && l.y < o.half.y && l.z < o.half.z {
                 return false;
@@ -672,7 +672,7 @@ pub fn sees(world: &World, a: Vec3, b: Vec3) -> bool {
 }
 
 fn inside(world: &World, p: Vec3, margin: f32) -> bool {
-    world.obstacles_near(p.x, p.z).any(|o| {
+    world.solids_near(p.x, p.z).any(|o| {
         let l = o.to_local(p).abs();
         l.x < o.half.x + margin && l.y < o.half.y + margin && l.z < o.half.z + margin
     })

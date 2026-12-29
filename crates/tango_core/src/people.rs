@@ -1207,6 +1207,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     // Up from the work, if they were at any.
                     let crouch = if let Doing::At(act) = p.doing { p.speed = 0.0; act.crouch() } else { 0.0 };
                     p.job = Some(job);
+                    p.path.clear();
                     p.doing = Doing::Fetching;
                     crouch
                 } else if p.doing == Doing::Walking {
@@ -1366,8 +1367,9 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
     }
     let slack = if s.act == Act::Football { ON_THE_GREEN + 0.5 } else { 0.4 };
     if p.at().distance(s.at) > slack && rover.pos.xz().distance(p.at()) > 1.8 {
-        // Shoved or stepped off their spot: go back to it.
-        p.path = vec![s.at];
+        // Shoved or stepped off their spot: go back to it, by the door if
+        // there is a wall between.
+        p.target = None;
         p.doing = Doing::Walking;
     } else if s.act != Act::Sit && company::hold(p, other, dt) {
         // Up from the work, and turned to them.

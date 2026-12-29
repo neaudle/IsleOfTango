@@ -131,7 +131,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
         play.toggle_bench();
     }
     if play.bench.is_none() {
-        return Err("the spanners hang on charging posts: park beside one".into());
+        return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
     }
     play.bench = Dial::ALL.iter().position(|d| *d == dial);
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
@@ -149,7 +149,7 @@ fn bench(play: &mut Play, cmd: &Cmd) -> Reply {
         play.toggle_bench();
     }
     if play.bench.is_none() {
-        return Err("the spanners hang on charging posts: park beside one".into());
+        return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
     }
     let named = |play: &Play, i: usize| play.game.items[i].tag.trim_start_matches("kit-").to_owned();
     match cmd.word(1) {

@@ -28,6 +28,16 @@ fn yard() -> Game {
     game
 }
 
+/// Parked in the depot, where what it sells stands on the counter.
+fn shop() -> Game {
+    let mut game = crate::new_game();
+    let hall = game.world.plots.halls[0];
+    game.place_rover(hall.centre, hall.yaw);
+    run(&mut game, 1.5);
+    assert!(game.at_post());
+    game
+}
+
 fn tagged(game: &Game, tag: &str) -> usize {
     island::tagged(&game.items, tag).unwrap()
 }
@@ -79,9 +89,9 @@ fn whoever_pays_says_so_if_the_rover_is_there_to_hear() {
 
 #[test]
 fn a_part_is_paid_for_as_it_goes_on_and_only_once() {
-    let mut game = yard();
+    let mut game = shop();
     let i = tagged(&game, "kit-meters");
-    assert!(game.bench_parts().contains(&i), "the spanners reach it from where the cooler starts");
+    assert!(game.bench_parts().contains(&i), "the spanners reach the counter");
     let price = game.owing(i).unwrap();
     game.stores.credit = price - 1;
     assert!(game.bench_put(i, Spot::On).is_err());
@@ -97,7 +107,7 @@ fn a_part_is_paid_for_as_it_goes_on_and_only_once() {
 
 #[test]
 fn a_meter_box_holds_three_more_meters_and_gives_them_up_with_it() {
-    let mut game = yard();
+    let mut game = shop();
     game.own_all();
     let i = tagged(&game, "kit-meters");
     assert!(game.wire(Lead::Watts, Some(HOLES)).is_err());

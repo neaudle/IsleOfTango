@@ -29,6 +29,7 @@ mod flock;
 mod football;
 mod gesture;
 mod gossip;
+mod halls;
 mod inspect;
 mod island;
 mod kit;

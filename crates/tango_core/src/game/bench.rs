@@ -16,6 +16,9 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 /// How far from the rover a loose part can lie and still be fetched, m.
 pub const FETCH: f32 = 7.0;
 
+/// What the spanners say anywhere they are not to be had.
+pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in the depot workshop";
+
 /// In the order the bench lists them.
 const ORDER: [Fitting; 13] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Rear, Fitting::Locks, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
@@ -24,9 +27,10 @@ impl Game {
     /// rover and what lies near it, always in the same order.
     pub fn bench_parts(&self) -> Vec<usize> {
         let here = self.rover.pos;
+        let hall = self.world.hall_at(here.xz());
         let near = |i: usize| {
             let it = &self.items[i];
-            !it.carried && self.arm.held.is_none_or(|h| h.item != i) && it.pos.xz().distance(here.xz()) < FETCH && (it.pos.y - here.y).abs() < 2.0
+            !it.carried && self.arm.held.is_none_or(|h| h.item != i) && (it.pos.xz().distance(here.xz()) < FETCH || hall.is_some_and(|h| h.covers(it.pos.xz()))) && (it.pos.y - here.y).abs() < 2.0
         };
         let mut parts: Vec<(usize, usize)> = (0..self.items.len())
             .filter_map(|i| {
@@ -53,7 +57,7 @@ impl Game {
     /// if it will not go.
     pub fn bench_put(&mut self, i: usize, spot: Spot) -> Result<(), &'static str> {
         if !self.at_post() {
-            return Err("NO SPANNERS HERE  park beside a charging post");
+            return Err(NO_SPANNERS);
         }
         if !self.bench_parts().contains(&i) {
             return Err("THAT PART IS TOO FAR OFF");

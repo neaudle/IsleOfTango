@@ -295,7 +295,7 @@ impl Arm {
                 worst = worst.max(depth + 0.03);
             }
         }
-        for ob in world.obstacles_near(p.x, p.z) {
+        for ob in world.solids_near(p.x, p.z) {
             let s = Solid { centre: ob.centre, rot: Quat::from_rotation_y(ob.yaw), half: ob.half, rail: None };
             if let Some((_, depth)) = s.hit(p, 0.02, p + Vec3::Y) {
                 worst = worst.max(depth + 0.03);

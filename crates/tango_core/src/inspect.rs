@@ -1024,14 +1024,14 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         }
         Look::Depot => {
             card.title = "Saltgrass Depot".into();
-            card.kind = "The island's sorting shed".into();
+            card.kind = "The island's sorting shed and workshop".into();
             let waiting = game.errands.iter().filter(|e| !e.find && e.stage == Stage::Waiting && game.items[e.item].pos.xz().distance(at) < 40.0 && !game.aboard(e.item)).count();
             card.now.push(match waiting {
                 0 => "Nothing waiting in the yard.".into(),
                 1 => "One parcel waiting in the yard.".into(),
                 n => format!("{n} parcels waiting in the yard."),
             });
-            card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way.", cap(&who(game, island::MARO))));
+            card.about.push(format!("{} keeps the yard. Parcels wait on the asphalt until somebody is going their way. The hut came off the old airfield; drive in and the spanners, the charging lead and the parts for sale are all in reach.", cap(&who(game, island::MARO))));
         }
         Look::Charger => {
             card.title = "Charging post".into();

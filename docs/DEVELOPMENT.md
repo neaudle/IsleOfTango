@@ -108,6 +108,18 @@ before editing generated registrations.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with
   `cargo test -p tango_core plots::`.
+- `world/halls.rs` is a building to drive into: a `Hall` is a level slab with
+  walls and a roof round it and a doorway the rover fits through. The depot is
+  the first. To add another, list it in `island::halls`, furnish it in
+  `island::furnish` from `Hall::boxes`, and draw it in
+  `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
+  `Look::Vault`, which has an underside. Indoors no rain falls, the charging
+  lead reaches, and the spanners reach every part in the building.
+  Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
+  arm, cameras) and `obstacles_near` for what stands on the ground.
+  Check with `cargo test -p tango_core halls::`.
+- People fetching something walk by `way::path`, so there may be a wall
+  between them and it. Don't walk anybody straight at a thing they noticed.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
   routes residents to places on the other island. Allow time to walk to the
   slip and catch the return boat or they may stay home. Check both crossings

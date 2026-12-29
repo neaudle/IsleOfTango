@@ -114,19 +114,47 @@ fn fetch(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, dt: f32) {
     match waiting_for(p, me, errands) {
         Some((item, shelved)) if within_reach(p, item, a, 18.0, shelved) => {
             let at = a.items[item].pos.xz();
-            if p.walk(a.world, at, if shelved { 1.0 } else { 0.8 }, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
+            // There may be a wall between them and it, with a door in it.
+            if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) {
+                p.path = path(a.world, p.at(), beside(p, a.world, at), p.radius());
+            }
+            if p.path.len() > 1 {
+                if p.walk(a.world, p.path[0], p.corner(a.world), dt) {
+                    p.path.remove(0);
+                }
+            } else if p.walk(a.world, at, if shelved { 1.0 } else { 0.8 }, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
                 p.doing = Doing::Lifting(0.0);
             }
         }
         // It drove off, or somebody else has it.
-        _ => p.doing = Doing::Pause(0.0),
+        _ => give_up(p),
     }
+}
+
+/// How far off a thing somebody stands who cannot stand where it is, m.
+const BESIDE: f32 = 0.85;
+
+/// Where to make for to pick up something there: the spot itself, or the
+/// nearest side of whatever it is standing on.
+fn beside(p: &Resident, world: &World, at: Vec2) -> Vec2 {
+    if p.can_stand(world, at) {
+        return at;
+    }
+    let sides = (0..8).map(|k| at + dir(k as f32 * std::f32::consts::FRAC_PI_4) * BESIDE);
+    sides.filter(|s| p.can_stand(world, *s)).min_by(|a, b| a.distance(p.at()).total_cmp(&b.distance(p.at()))).unwrap_or(at)
+}
+
+/// Leave it, and think again about the way to wherever they should be.
+fn give_up(p: &mut Resident) {
+    p.path.clear();
+    p.target = None;
+    p.doing = Doing::Pause(0.0);
 }
 
 fn lift(p: &mut Resident, me: usize, errands: &[Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
     let near = |item: usize, shelved: bool| (shelved || !a.items[item].carried) && a.items[item].pos.xz().distance(p.at()) < if shelved { 1.3 } else { 1.05 };
     let Some((item, _)) = waiting_for(p, me, errands).filter(|&(item, shelved)| near(item, shelved)) else {
-        p.doing = Doing::Pause(0.0);
+        give_up(p);
         return 0.0;
     };
     // Off the player's rack, or their own errand: worth telling.

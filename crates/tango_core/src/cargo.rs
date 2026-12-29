@@ -602,7 +602,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 add(Vec3::Y * (1000.0 * GRAVITY * volume * float / 8.0 * under).min(it.mass * GRAVITY * float.max(1.0) / 4.0) - v * (it.mass * 1.2 * under));
             }
             // Houses, posts and crates.
-            for ob in world.obstacles_near(p.x, p.z) {
+            for ob in world.solids_near(p.x, p.z) {
                 let (gap, n) = crate::touch::outside(ob, p);
                 if gap < 0.0 && !it.planted {
                     // A whole face can rub against the wall under pressure.

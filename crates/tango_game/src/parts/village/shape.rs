@@ -37,6 +37,20 @@ impl Shape {
         }
     }
 
+    /// A flat face whose sheet has been measured already, for one that bends.
+    pub(super) fn sheet(&mut self, pts: &[(Vec3, Vec2)]) {
+        let n = (pts[1].0 - pts[0].0).cross(pts[2].0 - pts[0].0).normalize_or_zero();
+        let base = self.pos.len() as u32;
+        for (p, uv) in pts {
+            self.pos.push(p.to_array());
+            self.nor.push(n.to_array());
+            self.uv.push(uv.to_array());
+        }
+        for k in 1..pts.len() as u32 - 1 {
+            self.idx.extend([base, base + k, base + k + 1]);
+        }
+    }
+
     pub(super) fn mesh(self) -> Mesh {
         Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)

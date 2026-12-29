@@ -9,8 +9,8 @@ use super::*;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     vec![
-        on(world, ItemKind::Boards, 2588.75, 2368.2, 0.13).tagged("depot-boards-a"),
-        on(world, ItemKind::Boards, 2589.05, 2368.3, 0.13).tagged("depot-boards-b"),
+        on(world, ItemKind::Boards, 2588.6, 2370.6, 0.13).tagged("depot-boards-a"),
+        on(world, ItemKind::Boards, 2588.9, 2370.7, 0.13).tagged("depot-boards-b"),
         on(world, ItemKind::Boards, 5431.0, 2412.0, 0.3).tagged("ramsfold-boards-a"),
         on(world, ItemKind::Boards, 5431.3, 2412.1, 0.3).tagged("ramsfold-boards-b"),
     ]

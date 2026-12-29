@@ -195,7 +195,8 @@ fn rain(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, paint: Res<Rain>
     let fall = Vec3::new(sky.wind.x * 0.55, -10.5, sky.wind.y * 0.55);
     let lean = Quat::from_rotation_arc(Vec3::NEG_Y, fall.normalize());
     let t = (play.game.clock / 30.0).rem_euclid(3600.0) as f32;
-    let shown = (smoothstep(0.0, 0.9, sky.rain) * STREAKS as f32) as u32;
+    let indoors = play.game.world.hall_at(eye.xz()).is_some();
+    let shown = if indoors { 0 } else { (smoothstep(0.0, 0.9, sky.rain) * STREAKS as f32) as u32 };
     let size = Vec3::new(26.0, 15.0, 26.0);
     for (streak, mut at, mut visible) in &mut streaks {
         if streak.0 >= shown {

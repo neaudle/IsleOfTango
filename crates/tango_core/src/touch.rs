@@ -20,7 +20,11 @@ const ROUND: f32 = 1.08;
 /// into the ground: there is no way out underneath.
 pub fn outside(ob: &Obstacle, p: Vec3) -> (f32, Vec3) {
     let q = ob.to_local(p);
-    let (far, way) = if ob.look == Look::Rock { stone(ob.half * ROUND, q) } else { block(ob.half, q) };
+    let (far, way) = match ob.look {
+        Look::Rock => stone(ob.half * ROUND, q),
+        Look::Vault => hung(ob.half, q),
+        _ => block(ob.half, q),
+    };
     (far, ob.dir_to_world(way))
 }
 
@@ -50,6 +54,18 @@ fn block(half: Vec3, q: Vec3) -> (f32, Vec3) {
     } else {
         (d.z, Vec3::Z * sign.z)
     }
+}
+
+/// A roof has an underneath, and that is a way out like any other.
+fn hung(half: Vec3, q: Vec3) -> (f32, Vec3) {
+    let (d, sign) = (q.abs() - half, Vec3::ONE.copysign(q));
+    let out = d.max(Vec3::ZERO);
+    let far = out.length();
+    if far > 0.0 {
+        return (far, out * sign / far);
+    }
+    let way = if d.y >= d.x && d.y >= d.z { Vec3::Y } else if d.x > d.z { Vec3::X } else { Vec3::Z };
+    (d.max_element(), way * sign)
 }
 
 /// A wheel as something else meets it: round about its axle, and a good

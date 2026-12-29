@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod cover;
+pub mod halls;
 mod landform;
 mod near;
 pub mod paving;
@@ -550,6 +551,14 @@ pub enum Look {
     Light,
     /// A clock with one hand that goes round once a tide.
     TideClock,
+    /// A length of wall of a building that can be driven into (`halls`).
+    Wall,
+    /// A piece of the roof over one. There is a way under it, which
+    /// nothing else that stands on the island has.
+    Vault,
+    /// A bench along the wall of one: with `tint` 0 for working at, with 1 a
+    /// low one that parts are stood on.
+    Workbench,
 }
 
 /// One board on a signpost.
@@ -602,6 +611,11 @@ pub struct Obstacle {
 }
 
 impl Obstacle {
+    /// The whole of a building that can be driven into: its walls are what
+    /// is solid.
+    pub fn hollow(&self) -> bool {
+        self.look == Look::Depot && self.tint == 0
+    }
     pub fn to_local(&self, p: Vec3) -> Vec3 {
         let d = p - self.centre;
         let (s, c) = self.yaw.sin_cos();
@@ -819,7 +833,7 @@ impl World {
             world.deck = Some(Arc::new(Deck::new(west, east, SLIP_HEIGHT + 0.04)));
         }
         let lots = crate::island::lots(&world);
-        world.plots = Arc::new(plots::Plots::new(lots.plots(&world)));
+        world.plots = Arc::new(plots::Plots::new(lots.plots(&world), crate::island::halls(&world)));
         for o in crate::island::furnish(&world, lots) {
             world.add_obstacle(o);
         }
@@ -1005,18 +1019,23 @@ impl World {
         self.obstacles.push(o);
     }
 
-    /// Obstacles that might touch a point near `(x, z)`.
+    /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
+        self.solids_near(x, z).filter(|o| o.look != Look::Vault)
+    }
+
+    /// The same and any roof overhead, for whatever goes by height as well.
+    pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
         let away = self.skiff_away();
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff))
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff) && !o.hollow())
     }
 
     /// Is this spot under a house, or within `margin` of its walls? Nothing
     /// grows up through somebody's floor.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
-        self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+        self.plots.slab(Vec2::new(x, z)).is_some() || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })
@@ -1502,7 +1521,9 @@ impl<'a> Terrain<'a> {
         }
         let (core, detail) = self.relief(x, z);
         if let Some(height) = self.world.doorstep(x, z).filter(|&top| top > core.h) {
-            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
+            // Boards at a front door, concrete in a hall.
+            let surface = if self.world.plots.slab(Vec2::new(x, z)).is_some() { Surface::Asphalt } else { Surface::Deck };
+            return Ground { height, hard: height, surface, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
         let surface = self.world.classify(x, z, &core, true);
         let (flat, dug, worn) = self.world.pressed(x, z, || surface);

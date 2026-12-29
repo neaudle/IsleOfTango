@@ -190,7 +190,7 @@ impl Play {
             self.cam = CamMode::Chase;
             self.bench = Some(0);
         } else {
-            self.say("NO SPANNERS HERE  park beside a charging post");
+            self.say(tango_core::game::NO_SPANNERS);
         }
     }
 

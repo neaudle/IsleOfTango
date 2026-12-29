@@ -25,7 +25,7 @@ impl Game {
     /// Run a wire with the tools off a charging post, or take one off.
     pub fn wire(&mut self, lead: Lead, hole: Option<usize>) -> Result<(), &'static str> {
         if !self.at_post() {
-            return Err("NO SPANNERS HERE  park beside a charging post");
+            return Err(super::bench::NO_SPANNERS);
         }
         let wired = self.panel.hole_of(lead).is_some();
         self.panel.wire(lead, hole)?;
