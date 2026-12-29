@@ -66,6 +66,12 @@ fn indoors(at: f32) -> Stretch {
     (at, 0.0, Vec::new())
 }
 
+/// At the Slack Tide from this time, in whichever place is free. At home,
+/// on an island without one.
+fn inn(world: &World, at: f32) -> Stretch {
+    (at, 600.0, super::inn_step(world).map(|spot| (spot, "having an evening at the Slack Tide")).into_iter().collect())
+}
+
 struct Home<'a> {
     world: &'a World,
     house: Obstacle,

@@ -21,7 +21,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(12.0, 0.0), 60.0, vec![home.step(1.0, "looking across the road")]),
                 (hm(14.0, 0.0), 55.0, vec![petra.hand(Look::Dinghy).unwrap_or(petra.call(-1.0, "offering advice")), petra.call(-1.0, "offering advice")]),
                 (hm(17.0, 30.0), 60.0, vec![petra.call(-1.0, "still there")]),
-                indoors(hm(20.0, 50.0)),
+                inn(world, hm(20.0, 5.0)),
+                indoors(hm(22.0, 15.0)),
             ],
         ),
     ]

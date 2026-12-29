@@ -8,6 +8,8 @@
 //! glass is real, so whoever is at the table can be seen from the street.
 //! From far off it is only a lit window, and the room behind it is put away.
 
+mod taproom;
+
 use crate::scene::srgb;
 use crate::village::{Bag, Kit, Skin};
 use bevy::light::NotShadowCaster;
@@ -37,6 +39,8 @@ pub struct Lived {
     /// The small window up in the gable, where the beds are.
     loft: Handle<StandardMaterial>,
     shade: Handle<StandardMaterial>,
+    /// How far the light of it goes. A big room takes more.
+    reach: f32,
     /// How the glass was last left: lamp lit, loft lit, how clear in tenths.
     was: Option<(bool, bool, u8)>,
 }
@@ -45,8 +49,9 @@ pub struct Lived {
 #[derive(Component)]
 pub struct Inside;
 
+/// Whether it is the one that throws the shadows.
 #[derive(Component)]
-pub struct RoomLamp;
+pub struct RoomLamp(bool);
 
 /// Put the glass in and the furniture round the room. `root` is the house,
 /// whose own middle is `ob`'s, with the floor at `h.y - TALL`. Returns what
@@ -118,52 +123,59 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     }
 
     // The table and its stools, and what is always on it.
-    let t = lay.table;
-    bag.block(&deal, v(TABLE.x * 2.0, 0.05, TABLE.z * 2.0), at(t, TABLE.y - 0.025));
-    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        bag.block(&dark, v(0.07, TABLE.y - 0.05, 0.07), at(t + Vec2::new(sx * (TABLE.x - 0.08), sz * (TABLE.z - 0.07)), (TABLE.y - 0.05) * 0.5));
-    }
-    for n in 0..4 {
-        let s = lay.stool(n);
-        bag.round(&dark, 0.21, 0.05, Transform::from_translation(at(s, SEAT - 0.025)));
+    let turned = |x: f32, z: f32| if lay.public { Vec2::new(z, x) } else { Vec2::new(x, z) };
+    let slab = |x: f32, y: f32, z: f32| turned(x, z).extend(y).xzy();
+    for (k, t) in lay.tables().into_iter().enumerate() {
+        bag.block(&deal, slab(TABLE.x * 2.0, 0.05, TABLE.z * 2.0), at(t, TABLE.y - 0.025));
         for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-            bag.block(&dark, v(0.04, SEAT - 0.05, 0.04), at(s + Vec2::new(sx, sz) * 0.12, (SEAT - 0.05) * 0.5));
+            bag.block(&dark, v(0.07, TABLE.y - 0.05, 0.07), at(t + turned(sx * (TABLE.x - 0.08), sz * (TABLE.z - 0.07)), (TABLE.y - 0.05) * 0.5));
         }
+        for n in 0..4 {
+            let s = lay.stool(k as u8 * 4 + n);
+            bag.round(&dark, 0.21, 0.05, Transform::from_translation(at(s, SEAT - 0.025)));
+            for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                bag.block(&dark, v(0.04, SEAT - 0.05, 0.04), at(s + Vec2::new(sx, sz) * 0.12, (SEAT - 0.05) * 0.5));
+            }
+        }
+        bag.block(&cloth, slab(0.42, 0.012, TABLE.z * 2.0 + 0.02), at(t, TABLE.y + 0.004));
+        bag.round(&steel, 0.13, 0.17, Transform::from_translation(at(t + turned(-0.05, 0.02), TABLE.y + 0.09)));
+        bag.round(&iron, 0.135, 0.02, Transform::from_translation(at(t + turned(-0.05, 0.02), TABLE.y + 0.18)));
+        bag.block(&kit.flat(materials, 0xb5793a), slab(0.24, 0.1, 0.13), at(t + turned(0.42, 0.05), TABLE.y + 0.05));
+        for (dx, dz) in [(-0.45, -0.2), (0.45, -0.24), (-0.4, 0.22)] {
+            bag.round(&pale, 0.1, 0.015, Transform::from_translation(at(t + turned(dx, dz), TABLE.y + 0.01)));
+        }
+        // The lamp hung low over it.
+        bag.round(&iron, 0.008, 0.62, Transform::from_translation(at(t, TALL - 0.33)));
+        bag.add(&shade, Cone::new(0.24, 0.2).mesh().resolution(14).build(), Transform::from_translation(at(t, TALL - 0.72)));
     }
-    bag.block(&cloth, v(0.42, 0.012, TABLE.z * 2.0 + 0.02), at(t, TABLE.y + 0.004));
-    bag.round(&steel, 0.13, 0.17, Transform::from_translation(at(t + Vec2::new(-0.05, 0.02), TABLE.y + 0.09)));
-    bag.round(&iron, 0.135, 0.02, Transform::from_translation(at(t + Vec2::new(-0.05, 0.02), TABLE.y + 0.18)));
-    bag.block(&kit.flat(materials, 0xb5793a), v(0.24, 0.1, 0.13), at(t + Vec2::new(0.42, 0.05), TABLE.y + 0.05));
-    for (dx, dz) in [(-0.45, -0.2), (0.45, -0.24), (-0.4, 0.22)] {
-        bag.round(&pale, 0.1, 0.015, Transform::from_translation(at(t + Vec2::new(dx, dz), TABLE.y + 0.01)));
-    }
-    // The lamp hung low over it.
-    bag.round(&iron, 0.008, 0.62, Transform::from_translation(at(t, TALL - 0.33)));
-    bag.add(&shade, Cone::new(0.24, 0.2).mesh().resolution(14).build(), Transform::from_translation(at(t, TALL - 0.72)));
 
-    // Along the back wall: cupboards, a worktop with a ring on it, a shelf.
-    let c = lay.counter;
-    let long = (c.x + 0.3 + lay.half.x).max(1.2) - 0.05;
-    let mid = Vec2::new(-lay.half.x + long * 0.5 + 0.03, -lay.half.y + 0.27);
-    bag.block(&painted, v(long, 0.86, 0.5), at(mid, 0.45));
-    bag.block(&deal, v(long + 0.04, 0.05, 0.56), at(mid + Vec2::new(0.0, 0.02), 0.91));
-    for k in 0..4 {
-        let x = mid.x - long * 0.5 + long * (k as f32 + 0.5) / 4.0;
-        bag.block(&pale, v(long / 4.0 - 0.08, 0.62, 0.02), at(Vec2::new(x, mid.y + 0.255), 0.45));
-        bag.block(&iron, v(0.05, 0.03, 0.03), at(Vec2::new(x + 0.12, mid.y + 0.275), 0.68));
-    }
-    bag.round(&iron, 0.15, 0.03, Transform::from_translation(at(Vec2::new(c.x + 0.1, mid.y + 0.04), 0.95)));
-    bag.round(&steel, 0.14, 0.12, Transform::from_translation(at(Vec2::new(c.x + 0.1, mid.y + 0.04), 1.02)));
-    for (k, x) in [-0.62, -0.42, 0.5].into_iter().enumerate() {
-        let jar = [&weave, &pale, &cloth][k];
-        bag.round(jar, 0.07, 0.2, Transform::from_translation(at(Vec2::new(c.x + x, mid.y - 0.12), 1.03)));
-    }
-    for y in [2.32, 2.62] {
-        bag.block(&deal, v(1.5, 0.03, 0.2), at(Vec2::new(c.x, -lay.half.y + 0.11), y));
-        for k in 0..6 {
-            let paint = [&cloth, &pale, &weave, &throw, &steel, &painted][(k + (y * 10.0) as usize) % 6];
-            let tall = 0.1 + 0.08 * r(70 + k as u32);
-            bag.round(paint, 0.055, tall, Transform::from_translation(at(Vec2::new(c.x - 0.6 + k as f32 * 0.24, -lay.half.y + 0.12), y + 0.015 + tall * 0.5)));
+    if lay.public {
+        taproom::fit(&mut bag, materials, kit, &shade, &lay, base);
+    } else {
+        // Along the back wall: cupboards, a worktop with a ring on it, a shelf.
+        let c = lay.counter;
+        let long = (c.x + 0.3 + lay.half.x).max(1.2) - 0.05;
+        let mid = Vec2::new(-lay.half.x + long * 0.5 + 0.03, -lay.half.y + 0.27);
+        bag.block(&painted, v(long, 0.86, 0.5), at(mid, 0.45));
+        bag.block(&deal, v(long + 0.04, 0.05, 0.56), at(mid + Vec2::new(0.0, 0.02), 0.91));
+        for k in 0..4 {
+            let x = mid.x - long * 0.5 + long * (k as f32 + 0.5) / 4.0;
+            bag.block(&pale, v(long / 4.0 - 0.08, 0.62, 0.02), at(Vec2::new(x, mid.y + 0.255), 0.45));
+            bag.block(&iron, v(0.05, 0.03, 0.03), at(Vec2::new(x + 0.12, mid.y + 0.275), 0.68));
+        }
+        bag.round(&iron, 0.15, 0.03, Transform::from_translation(at(Vec2::new(c.x + 0.1, mid.y + 0.04), 0.95)));
+        bag.round(&steel, 0.14, 0.12, Transform::from_translation(at(Vec2::new(c.x + 0.1, mid.y + 0.04), 1.02)));
+        for (k, x) in [-0.62, -0.42, 0.5].into_iter().enumerate() {
+            let jar = [&weave, &pale, &cloth][k];
+            bag.round(jar, 0.07, 0.2, Transform::from_translation(at(Vec2::new(c.x + x, mid.y - 0.12), 1.03)));
+        }
+        for y in [2.32, 2.62] {
+            bag.block(&deal, v(1.5, 0.03, 0.2), at(Vec2::new(c.x, -lay.half.y + 0.11), y));
+            for k in 0..6 {
+                let paint = [&cloth, &pale, &weave, &throw, &steel, &painted][(k + (y * 10.0) as usize) % 6];
+                let tall = 0.1 + 0.08 * r(70 + k as u32);
+                bag.round(paint, 0.055, tall, Transform::from_translation(at(Vec2::new(c.x - 0.6 + k as f32 * 0.24, -lay.half.y + 0.12), y + 0.015 + tall * 0.5)));
+            }
         }
     }
 
@@ -199,16 +211,18 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     bag.block(&throw, v(0.76, 0.32, 0.18), at(e + Vec2::new(0.05, 1.02), SEAT + 0.13));
     bag.turned(&cloth, v(0.12, 0.34, 0.34), Transform::from_translation(at(e + Vec2::new(0.25, -0.78), SEAT + 0.17)).with_rotation(Quat::from_rotation_z(-0.25)));
 
-    // The rug, in bands, and a little boat somebody left on it.
-    let g = lay.rug;
-    bag.block(&throw, v(2.3, 0.012, 1.6), at(g, 0.006));
-    bag.block(&cloth, v(2.0, 0.014, 1.32), at(g, 0.008));
-    bag.block(&pale, v(1.66, 0.016, 1.0), at(g, 0.01));
-    bag.block(&weave, v(1.5, 0.018, 0.86), at(g, 0.012));
-    let boat = g + Vec2::new(-0.12, 0.12);
-    bag.block(&painted, v(0.2, 0.05, 0.08), at(boat, 0.045));
-    bag.block(&pale, v(0.012, 0.14, 0.012), at(boat, 0.13));
-    bag.block(&pale, v(0.08, 0.08, 0.006), at(boat + Vec2::X * 0.045, 0.14));
+    if !lay.public {
+        // The rug, in bands, and a little boat somebody left on it.
+        let g = lay.rug;
+        bag.block(&throw, v(2.3, 0.012, 1.6), at(g, 0.006));
+        bag.block(&cloth, v(2.0, 0.014, 1.32), at(g, 0.008));
+        bag.block(&pale, v(1.66, 0.016, 1.0), at(g, 0.01));
+        bag.block(&weave, v(1.5, 0.018, 0.86), at(g, 0.012));
+        let boat = g + Vec2::new(-0.12, 0.12);
+        bag.block(&painted, v(0.2, 0.05, 0.08), at(boat, 0.045));
+        bag.block(&pale, v(0.012, 0.14, 0.012), at(boat, 0.13));
+        bag.block(&pale, v(0.08, 0.08, 0.006), at(boat + Vec2::X * 0.045, 0.14));
+    }
 
     // The stair: two rails and treads, near enough a ladder.
     for sx in [-0.3, 0.3] {
@@ -251,13 +265,21 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
 
     let inside = commands.spawn((Inside, Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
     bag.spawn(commands, meshes, inside);
-    commands.spawn((
-        RoomLamp,
-        PointLight { color: Color::srgb(1.0, 0.8, 0.54), intensity: 0.0, range: 11.0, radius: 0.05, shadows_enabled: false, shadow_normal_bias: 1.0, ..default() },
-        Transform::from_translation(at(t.lerp(lay.rug, 0.3), TALL - 0.86)),
-        ChildOf(root),
-    ));
-    commands.entity(root).insert(Lived { house, glass, loft: loft.clone(), shade, was: None });
+    let mut hung: Vec<Vec2> = lay.tables().into_iter().map(|t| t.lerp(lay.rug, 0.3)).collect();
+    if lay.public {
+        hung.push(taproom::OVER_BAR[1]);
+        // The one by whoever is telling a story throws their shadow.
+        hung.swap(0, 1);
+    }
+    for (k, lamp) in hung.into_iter().enumerate() {
+        commands.spawn((
+            RoomLamp(k == 0),
+            PointLight { color: Color::srgb(1.0, 0.8, 0.54), intensity: 0.0, range: 11.0, radius: 0.05, shadows_enabled: false, shadow_normal_bias: 1.0, ..default() },
+            Transform::from_translation(at(lamp, TALL - 0.86)),
+            ChildOf(root),
+        ));
+    }
+    commands.entity(root).insert(Lived { house, glass, loft: loft.clone(), shade, reach: if lay.public { 14.0 } else { 11.0 }, was: None });
     loft
 }
 
@@ -272,7 +294,7 @@ fn windows(
     play: Res<crate::Play>,
     mut homes: Query<(Entity, &mut Lived, &GlobalTransform, &Children)>,
     mut insides: Query<&mut Visibility, With<Inside>>,
-    mut lamps: Query<&mut PointLight, With<RoomLamp>>,
+    mut lamps: Query<(&mut PointLight, &RoomLamp)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     cam: Single<&Transform, With<crate::MainCam>>,
 ) {
@@ -292,14 +314,14 @@ fn windows(
             if let Ok(mut seen) = insides.get_mut(child) {
                 seen.set_if_neq(if away < FAR && (lit || !dark || now.2 == 20) { Visibility::Inherited } else { Visibility::Hidden });
             }
-            if let Ok(mut lamp) = lamps.get_mut(child) {
+            if let Ok((mut lamp, first)) = lamps.get_mut(child) {
                 let power = if lit { LAMP * clear } else { 0.0 };
-                let shadows = lit && nearest == Some(e);
+                let shadows = lit && first.0 && nearest == Some(e);
                 if lamp.intensity != power || lamp.shadows_enabled != shadows {
                     lamp.intensity = power;
                     lamp.shadows_enabled = shadows;
                     // Without shadows the walls would not hold it in.
-                    lamp.range = if shadows { 11.0 } else { 5.0 };
+                    lamp.range = if shadows { home.reach } else { 5.0 };
                 }
             }
         }

@@ -30,9 +30,11 @@ mod way;
 mod lead;
 mod pace;
 pub mod rooms;
+pub mod taproom;
 mod passage;
 mod young;
 pub use company::Talk;
+pub use taproom::Tale;
 pub use lead::{LOOK, Sight};
 pub use pace::Bearing;
 pub(crate) use passage::BENCH_OUT;
@@ -70,6 +72,13 @@ pub enum Act {
     Dance,
     /// Down on a rug with something small.
     Play,
+    /// On their feet with a mug. As a stop in somebody's day it is on a
+    /// doorstep, and they go in there and stay a while (see `taproom`).
+    Drink,
+    /// Behind a bar with a cloth, going over the top of it.
+    Serve,
+    /// Up in front of a room, telling it something with both hands.
+    Tell,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -81,7 +90,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell => 0.0,
             Act::Sand | Act::Paint => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
@@ -514,6 +523,17 @@ pub struct Resident {
     /// where in it they are while they are home (see `rooms`).
     pub house: Option<usize>,
     pub room: Option<rooms::Room>,
+    /// Theirs is the house everybody goes to of an evening.
+    pub keeps_bar: bool,
+    /// Somebody else's house they are in for the evening and the step
+    /// outside it, and their place in there (see `taproom`).
+    visiting: Option<(usize, Vec2)>,
+    place: Option<rooms::Place>,
+    /// What they are up to tell everybody in there; whom they are looking
+    /// at while somebody tells one; and that it was a good one.
+    pub(crate) tale: Option<Tale>,
+    heed: Option<Vec3>,
+    merry: bool,
     /// What a neighbour would say they are doing at each of their spots.
     pub lines: Vec<(Vec2, &'static str)>,
     /// Places they like to walk out to, favourite first.
@@ -689,6 +709,12 @@ impl Resident {
             seat: 0.0,
             house: None,
             room: None,
+            keeps_bar: false,
+            visiting: None,
+            place: None,
+            tale: None,
+            heed: None,
+            merry: false,
             lines: Vec::new(),
             outings: &[],
             trip: None,
@@ -901,8 +927,10 @@ impl Resident {
             Target::Spot(s) if self.station.is_none() && passage::east(s.at) != passage::east(self.at()) => Target::Home,
             usual => usual,
         };
+        // An evening out is as much their own time as one at home.
+        let off = matches!(usual, Target::Home | Target::Spot(Spot { act: Act::Drink, .. }));
         match task.filter(|_| !self.travelling()) {
-            Some((spot, urgent)) if urgent || usual != Target::Home => Target::Spot(spot),
+            Some((spot, urgent)) if urgent || !off => Target::Spot(spot),
             _ => usual,
         }
     }
@@ -910,7 +938,7 @@ impl Resident {
     fn usual(&self, minute: f32, stage: Option<Stage>) -> Target {
         let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
-            _ if self.sheltering && !self.called_out && !self.travelling() => Target::Home,
+            _ if self.sheltering && self.visiting.is_none() && !self.called_out && !self.travelling() => Target::Home,
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
@@ -1139,6 +1167,10 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
         p.point = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
+        p.take_leave();
+        if doing == Doing::At(Act::Drink) {
+            p.go_in(world, at);
+        }
     }
     rooms::settle(people, world, clock);
 }
@@ -1168,6 +1200,7 @@ pub fn restore(people: &mut [Resident], world: &World, ferry: &crate::ferry::Fer
                 p.target = None;
                 // The timetable may have put a late passenger in a chair at home.
                 p.room = None;
+                p.take_leave();
                 p.seat = 0.0;
                 p.crouch = 0.0;
                 // The order in which people took their places need not match
@@ -1323,7 +1356,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let whereabouts: Vec<Vec3> = people
         .iter()
         .filter(|_| a.shown.is_some())
-        .map(|p| if p.outdoors() { p.pos } else { Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y) } + Vec3::Y * p.build.height * 0.6)
+        .map(|p| {
+            let step = p.threshold();
+            let at = if p.outdoors() { p.pos } else { Vec3::new(step.x, a.world.height(step.x, step.y), step.y) };
+            at + Vec3::Y * p.build.height * 0.6
+        })
         .collect();
     let mut told: Vec<(usize, usize, Vec2)> = Vec::new();
     let today = (a.clock / 86_400.0) as u32;
@@ -1331,8 +1368,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
+    taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
     passage::step(people, a.world, a.clock);
+    taproom::hush(people);
+    // They leave the pub one at a time, as there is one door.
+    let mut going = people.iter().any(Resident::seeing_themself_out);
     company::step(people, a.world, a.clock);
     enough::witness(people);
     let mut handled = people.iter().any(enough::roused);
@@ -1392,12 +1433,27 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             if rooms::notice(p, a.rover, a.world, a.clock) {
                 events.push(Event::People(Met(i)));
             }
-            let leaving = p.wanted(minute, stage, task) != Target::Home;
+            if p.heed.is_some() {
+                p.gaze = p.heed;
+            }
+            p.tell(dt);
+            let want = p.wanted(minute, stage, task);
+            let leaving = match p.visiting {
+                Some((_, step)) => {
+                    let done = !matches!(want, Target::Spot(s) if s.act == Act::Drink && s.at == step);
+                    let out = done && (!going || p.seeing_themself_out());
+                    going |= out;
+                    out
+                }
+                None => want != Target::Home,
+            };
             if rooms::live(p, at_home[i], leaving, a.world, a.clock, dt) {
                 p.room = None;
                 p.seat = 0.0;
                 p.crouch = 0.0;
-                p.pos = Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y);
+                let step = p.threshold();
+                p.take_leave();
+                p.pos = Vec3::new(step.x, a.world.height(step.x, step.y), step.y);
                 p.doing = Doing::Walking;
                 p.target = None;
             }
@@ -1636,6 +1692,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.speed = 0.0;
                     match want {
                         Target::Home => p.doing = Doing::Indoors,
+                        Target::Spot(s) if s.act == Act::Drink && p.go_in(a.world, s.at) => {}
                         Target::Spot(s) => {
                             if p.turn(s.face, dt).abs() < 0.1 {
                                 p.doing = Doing::At(s.act);

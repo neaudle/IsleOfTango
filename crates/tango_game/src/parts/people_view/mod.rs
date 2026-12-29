@@ -17,7 +17,9 @@ use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_radius};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::people::balance::Body;
+use tango_core::people::Tale;
 use tango_core::people::rooms::Place;
+use tango_core::people::taproom::COUNTER;
 use tango_core::people::{Act, Doing, PERCH, Resident, SEAT};
 
 const THIGH: f32 = 0.22;
@@ -432,8 +434,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let sway = (t * 0.9).sin() * (1.0 - walk);
     // Having a word with somebody, on their feet or off them.
     let chat = p.talk.filter(|t| !t.passing);
-    let telling = chat.is_some_and(|t| t.speaking());
-    let laughing = chat.is_some_and(|t| t.laughing());
+    // Or up in front of a whole room of them.
+    let tale = p.tale().filter(|t| p.telling() && !t.laughing() && t.beat() != Tale::ANSWER);
+    let telling = tale.is_some() || chat.is_some_and(|t| t.speaking());
+    let laughing = p.merry() || chat.is_some_and(|t| t.laughing());
 
     let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 }, 0.05 * h * c);
     // On a bench: back over the seat and down onto it, leaning out over
@@ -478,6 +482,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
     // Sat with a wall close behind, it goes round to the side nobody is on.
     let tuck = match p.room.as_ref().map(|r| r.place) {
+        // The pub's tables stand the other way about.
+        Some(Place::Table(n)) if p.out_for_the_evening() => if matches!(n % 4, 0 | 3) { -1.45 * seat } else { 1.45 * seat },
         Some(Place::Table(1 | 2) | Place::Settee(1)) => -1.45 * seat,
         Some(Place::Table(_) | Place::Settee(_)) => 1.45 * seat,
         _ => 0.0,
@@ -531,7 +537,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         let up = ((at - 0.55) / 0.12).min((0.95 - at) / 0.12).clamp(0.0, 1.0);
         up * up * (3.0 - 2.0 * up)
     };
-    let mug = stood.lerp(skull + Vec3::new(0.0, -0.045 * h, -0.17 * h), if act == Some(Act::Eat) { sip } else { 0.0 });
+    // On their feet it stays in the hand, talking or not.
+    let standing = p.act() == Some(Act::Drink);
+    let stood = if standing { chest + Vec3::new(0.1 * h, -0.12 * h, -0.19 * h) } else { stood };
+    let sip = if matches!(act, Some(Act::Eat | Act::Drink)) && !laughing { sip } else { 0.0 };
+    let mug = stood.lerp(skull + Vec3::new(0.0, -0.045 * h, -0.17 * h), sip);
     let book = chest + Vec3::new(0.0, -0.07 * h, -0.23 * h);
     // The pan on the hob, and the spoon going round in it.
     let stir = Vec3::new(0.1 + 0.05 * (t * 3.1).sin(), 1.06, -0.7 + 0.05 * (t * 3.1).cos());
@@ -598,6 +608,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
+        } else if standing && s > 0 {
+            pole = Vec3::new(0.8, -0.9, 0.2);
+            grip = Grip::new(inwards, 0.9);
+            mug + Vec3::new(0.045, 0.0, 0.01)
         } else if telling {
             // Both hands help tell it: up from the sides, palms open, never quite together.
             let beat = t * 2.6 + sf * 0.9 + p.pos.x;
@@ -640,6 +654,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 Some(Act::Cook) => Grip::new(inwards, 1.2),
                 Some(Act::Dance) => Grip::new(Vec3::new(inwards.x * 0.4, if s > 0 { -1.0 } else { 1.0 }, 0.0), 0.6),
                 Some(Act::Play) => Grip::new(Vec3::new(inwards.x, -0.8, 0.0), 0.5),
+                Some(Act::Serve) => Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.2, 0.0, -1.0)),
                 _ => grip,
             };
             match act {
@@ -669,6 +684,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 // One paw steadies the boat, the other sails it.
                 Some(Act::Play) if s > 0 => Vec3::new((0.03 + 0.1 * (t * 1.3).sin()) * h, 0.08 * h, (-0.3 + 0.05 * (t * 2.1).sin()) * h),
                 Some(Act::Play) => Vec3::new(-0.13 * h, 0.05 * h, -0.24 * h),
+                // One going round on the top of the bar, the other leant on it.
+                Some(Act::Serve) if s > 0 => Vec3::new(0.2 + 0.13 * (t * 2.4).sin(), COUNTER.y + 0.03, -0.62 + 0.06 * (t * 2.4).cos()),
+                Some(Act::Serve) => Vec3::new(-0.24, COUNTER.y + 0.03, -0.58),
                 _ => hang,
             }
         };
@@ -704,7 +722,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     out.push((Bone::Pack, held));
     out.push((Bone::Crank, handle));
     // The mug keeps its place on the table while they talk.
-    let supper = p.act() == Some(Act::Eat);
+    let supper = matches!(p.act(), Some(Act::Eat | Act::Drink));
     out.push((Bone::Mug, if supper { Transform::from_translation(mug).with_rotation(Quat::from_rotation_x(0.5 * sip * (act.is_some() as u8 as f32))) } else { gone }));
     out.push((Bone::Book, if act == Some(Act::Read) && seat > 0.6 { Transform::from_translation(book).with_rotation(Quat::from_rotation_x(-0.55)) } else { gone }));
     out.push((Bone::Spoon, if act == Some(Act::Cook) { seg(stir, hands[1] + (hands[1] - stir) * 0.15) } else { gone }));

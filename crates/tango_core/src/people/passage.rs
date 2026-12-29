@@ -232,7 +232,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         if p.turn.lives == 0.0 || p.station.is_some() || p.doing == Doing::Rowing {
             continue;
         }
-        let at = if p.outdoors() { p.at() } else { p.door };
+        let at = if p.outdoors() { p.at() } else { p.threshold() };
         let on = p.outdoors() && ferry::aboard(deck, p.pos);
         let (here, home, was) = (east(at), east(p.door), p.trip);
         // Rain keeps people in, but turns nobody back.

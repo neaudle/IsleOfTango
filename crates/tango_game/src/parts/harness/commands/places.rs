@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A resident's name or a place's sets the rover down there. Asked last.
+//! A resident's name or a place's sets the rover down there, and `pub` at a
+//! window of the Slack Tide. Asked last.
 
 use super::{Cmd, Reply};
 use crate::Play;
@@ -30,6 +31,16 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         play.driver = None;
         play.game.place_rover(at, tango_core::people::heading_to(-off));
         return Some(Ok((format!("Rover set down near {name}."), 1.0)));
+    }
+    if text.eq_ignore_ascii_case("pub") {
+        use tango_core::people::{heading_to, rooms, taproom};
+        let Some(k) = taproom::find(&play.game.world) else { return Some(Err("there is no pub here".into())) };
+        let ob = play.game.world.obstacles[k];
+        let by = rooms::out(&ob, Vec2::X, 0.0);
+        let at = rooms::outside(&ob, by, 3.2);
+        play.driver = None;
+        play.game.place_rover(at, heading_to(rooms::outside(&ob, by, 0.0) - at));
+        return Some(Ok(("Rover set down at the pub window.".into(), 1.0)));
     }
     let i = play.game.world.place_named(cmd.text)?;
     let pos = play.game.world.places[i].pos;

@@ -15,7 +15,7 @@ use crate::game::Game;
 use crate::island;
 use crate::ledger::{Deed, Entry};
 use crate::marks::{self, Maker};
-use crate::people::{Doing, Extra, Kind, Stage};
+use crate::people::{Act, Doing, Extra, Kind, Stage, taproom};
 use crate::walls;
 use crate::world::{Look, Obstacle, Surface};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -355,7 +355,12 @@ fn doing(game: &Game, i: usize) -> String {
         let says = game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}"));
         return format!("{} with {who}.{says}", if p.seat > 0.5 { "Sat talking" } else { "Stopped to talk" });
     }
+    if p.telling() {
+        return format!("Telling the whole pub a story.{}", game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}")));
+    }
     match p.doing {
+        Doing::Indoors if p.out_for_the_evening() => format!("{}.", cap(p.home_line().unwrap_or("at the Slack Tide"))),
+        Doing::Walking if matches!(p.bound_for(), Some((_, Some(Act::Drink)))) => format!("Off to {}.", taproom::NAME),
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
         Doing::Indoors => "Indoors.".into(),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
@@ -799,6 +804,21 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
     let at = ob.centre.xz();
     let east = at.x > 4500.0;
     match ob.look {
+        Look::House if taproom::is(ob) => {
+            card.title = cap(taproom::NAME);
+            card.kind = "The village pub".into();
+            let inside = game.people.iter().filter(|p| p.out_for_the_evening() && p.under() == Some(k)).count();
+            card.now.push(match inside {
+                0 => "Nobody in yet. It fills up once the fire has burned down, about eight.".into(),
+                1 => "One in.".into(),
+                n => format!("{n} in."),
+            });
+            if let Some(i) = tenant(game, ob) {
+                let p = &game.people[i];
+                card.now.push(format!("{} keeps it, and is {}.", cap(&who(game, i)), if p.doing == Doing::Indoors { p.home_line().unwrap_or("in") } else { "out in front" }));
+            }
+            card.about.push("Pull up at a window of an evening and listen. Whatever gets told to the room goes home with everybody in it.".into());
+        }
         Look::House | Look::Bunker => {
             let lamp_rooms = ob.look == Look::Bunker && east;
             match tenant(game, ob) {

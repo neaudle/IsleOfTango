@@ -83,7 +83,14 @@ pub fn mood(p: &Resident) -> Mood {
             _ => Mood::Warm,
         };
     }
-    if p.wave > 0.0 || p.nod > 0.0 {
+    // Up telling the whole pub something, or laughing at it.
+    if p.merry() {
+        return Mood::Delighted;
+    }
+    if let Some(tale) = p.tale().filter(|_| p.telling()) {
+        return if (tale.t * 6.3).sin() + (tale.t * 3.7).sin() > 0.0 { Mood::Telling } else { Mood::Warm };
+    }
+    if p.wave > 0.0 || p.nod > 0.0 || p.out_for_the_evening() && p.act().is_some() {
         return Mood::Warm;
     }
     match p.act().filter(|_| p.room.is_some()) {

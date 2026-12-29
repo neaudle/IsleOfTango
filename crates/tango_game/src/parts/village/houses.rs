@@ -10,7 +10,7 @@ use super::shape::{Bag, Shape, Wall, casement, edging, pierced, roof, shell, win
 use super::{BARE, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
 use bevy::prelude::*;
 use tango_core::homes::{EAVES, Home, Roof, Skirt, Walls};
-use tango_core::people::Resident;
+use tango_core::people::{Resident, taproom};
 use tango_core::people::rooms::{self, TALL};
 use tango_core::world::plots::{LANDING, Plot, STEPS};
 use tango_core::world::{Obstacle, World};
@@ -53,7 +53,8 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     let derelict = !lived && r(2) < 0.22;
     let home = Home::of(world, ob);
     let wear = match (lived, derelict) {
-        (true, _) => 1,
+        // Somebody keeps the front of the pub painted.
+        (true, _) => !taproom::is(ob) as u8,
         (_, true) => 3,
         _ => 1 + (r(5) * 2.0) as u8,
     };
@@ -125,7 +126,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     }
 
     // A stovepipe through the roof, or the old brick stack.
-    let at = Vec2::new(h.x * 0.42, -h.z * 0.4);
+    let at = rooms::Layout::of(ob).stove;
     let flue = v(at.x, top + home.over(Vec2::new(h.x, h.z), at), at.y);
     if home.roof == Roof::Round || r(8) < 0.5 {
         let pipe = shop.flat(IRON);
@@ -142,7 +143,52 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
         bag.block(&lens, v(0.12, 0.16, 0.1), v(0.78, floor + 2.0, h.z + 0.06));
         shop.commands.spawn((NightLight(55_000.0), PointLight { color: Color::srgb(1.0, 0.78, 0.5), intensity: 0.0, range: 9.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.78, floor + 1.95, h.z + 0.5), ChildOf(root)));
     }
+    if taproom::is(ob) {
+        sign(shop, &mut bag, root, h, floor);
+    }
     bag.spawn(shop.commands, shop.meshes, root);
+}
+
+/// The pub's sign: a mug painted on a board that hangs out by the door for
+/// both ends of the road to see, with a lamp either side of it.
+fn sign(shop: &mut Shop, bag: &mut Bag, root: Entity, h: Vec3, floor: f32) {
+    use crate::pictures::{TALL as ROWS, WIDE, picture};
+    let v = Vec3::new;
+    let (iron, board, gold) = (shop.flat(IRON), shop.flat(0x243b53), shop.flat(0xf0c24a));
+    // Out on an iron arm, clear of the eaves and of heads.
+    let (x, mid, out) = (-1.15, floor + 2.55, h.z + 1.05);
+    bag.block(&iron, v(0.05, 0.05, 1.6), v(x, mid + 0.56, h.z + 0.8));
+    for s in [-0.4, 0.4] {
+        bag.block(&iron, v(0.02, 0.12, 0.02), v(x, mid + 0.5, out + s));
+    }
+    bag.block(&board, v(0.07, 0.9, 1.04), v(x, mid, out));
+    let dot = 0.058;
+    for (row, dots) in picture(tango_core::icon::Icon::Mug).iter().enumerate() {
+        for (k, _) in dots.bytes().enumerate().filter(|(_, c)| *c == b'#') {
+            let y = mid + ((ROWS as f32 - 1.0) * 0.5 - row as f32) * dot;
+            // The right way round from either side.
+            let z = (k as f32 - (WIDE as f32 - 1.0) * 0.5) * dot;
+            bag.block(&gold, v(0.012, dot, dot), v(x + 0.04, y, out - z));
+            bag.block(&gold, v(0.012, dot, dot), v(x - 0.04, y, out + z));
+            // And again over the door, for whoever is across the road.
+            bag.block(&gold, v(dot * 0.8, dot * 0.8, 0.012), v(z * 0.8, floor + 2.6 + (y - mid) * 0.8, h.z + 0.095));
+        }
+    }
+    let edge = shop.flat(0xe9e4d6);
+    bag.block(&edge, v(2.0, 0.84, 0.05), v(0.0, floor + 2.6, h.z + 0.04));
+    bag.block(&board, v(1.88, 0.72, 0.05), v(0.0, floor + 2.6, h.z + 0.065));
+    for s in [-0.68, 0.68] {
+        bag.turned(&gold, v(0.16, 0.16, 0.012), Transform::from_xyz(s, floor + 2.6, h.z + 0.095).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)));
+    }
+    let lens = shop.kit.lens(shop.materials);
+    for s in [-1.0, 1.0] {
+        let lamp = v(x + s * 0.34, mid + 0.44, out);
+        bag.block(&iron, v(0.34, 0.03, 0.03), lamp + v(-s * 0.17, 0.12, 0.0));
+        bag.block(&iron, v(0.16, 0.04, 0.16), lamp + Vec3::Y * 0.1);
+        bag.block(&lens, v(0.09, 0.13, 0.09), lamp);
+        let light = PointLight { color: Color::srgb(1.0, 0.76, 0.46), intensity: 0.0, range: 8.0, shadows_enabled: false, ..default() };
+        shop.commands.spawn((NightLight(38_000.0), light, Transform::from_translation(lamp + v(s * 0.12, -0.05, 0.2)), ChildOf(root)));
+    }
 }
 
 /// A length of timber from one point to another, `deep` standing up from it.

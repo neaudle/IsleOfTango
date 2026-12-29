@@ -30,6 +30,9 @@ impl Game {
 
     /// What somebody is saying this moment, in pictures.
     pub fn pictures(&self, i: usize) -> Vec<Icon> {
+        if let Some((_, tale)) = self.voice(i) {
+            return self.tale_pictures(tale);
+        }
         let Some((talk, topic)) = self.saying(i) else { return Vec::new() };
         let object = |e: usize| match self.items[self.errands[e].item].kind {
             ItemKind::Lamp => Icon::Lamp,
@@ -57,7 +60,7 @@ impl Game {
         }
     }
 
-    fn news_pictures(&self, deed: &Deed) -> Vec<Icon> {
+    pub(super) fn news_pictures(&self, deed: &Deed) -> Vec<Icon> {
         match *deed {
             Deed::Tipped => vec![Icon::Over],
             Deed::Knock(_) | Deed::Bumped(_) | Deed::Floored(_) => vec![Icon::Rover, Icon::Bang],
@@ -97,6 +100,9 @@ impl Game {
 
     /// What somebody is saying this moment, in words.
     pub fn words(&self, i: usize) -> Option<String> {
+        if let Some((teller, tale)) = self.voice(i) {
+            return self.tale_words(teller, tale);
+        }
         let (talk, topic) = self.saying(i)?;
         let k = talk.with;
         let name = |p: usize| self.people.get(p).map_or("somebody", |p| p.name);
@@ -168,7 +174,7 @@ impl Game {
     }
 
     /// News, the way `i` would put it to `k`.
-    fn headline(&self, i: usize, k: usize, deed: &Deed) -> Option<String> {
+    pub(super) fn headline(&self, i: usize, k: usize, deed: &Deed) -> Option<String> {
         let name = |p: usize| self.people.get(p).map_or("somebody", |p| p.name);
         // Somebody as the one doing a thing, and as the one it is done to.
         let does = |p: usize| if p == i { "I" } else if p == k { "You" } else { name(p) };
@@ -205,7 +211,7 @@ impl Game {
     }
 
     /// Where it was, and how they come to know.
-    fn source(&self, i: usize, e: &Entry) -> String {
+    pub(super) fn source(&self, i: usize, e: &Entry) -> String {
         // Stood where it happened, nobody names the place.
         let near = self.people[i].at().distance(e.at.into()) < BESIDE;
         let place = if near { "just here".to_string() } else { whereabouts(self, e.at.into()) };
