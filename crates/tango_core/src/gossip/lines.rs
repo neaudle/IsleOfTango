@@ -73,6 +73,7 @@ impl Game {
             Deed::Herded(_) => vec![Icon::Rover, Icon::Sheep],
             Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
+            Deed::TriedOut(_) => vec![Icon::Rover, Icon::Peak],
             Deed::Cradle(_) => vec![Icon::Jetty, Icon::Bolt],
             _ => vec![Icon::Exclaim],
         }
@@ -196,6 +197,7 @@ impl Game {
             Deed::Herded(_) => format!("{ROVER} walked a stray sheep home."),
             Deed::StoneFell(_) => "There's a rock down on the road.".into(),
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
+            Deed::TriedOut(n) => format!("{ROVER} got over {}.", crate::tries::numbered(n)),
             Deed::Cradle(_) => "The charger on the jetty is working again.".into(),
             _ => return None,
         };

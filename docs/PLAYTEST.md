@@ -177,7 +177,8 @@ testing whether a player can actually reach or perform it.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
   `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `engine`, `hut`, `mast`
-  or `lean-to` (also `leanto`). The `look` report contains the card text.
+  or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
+  tag. The `look` report contains the card text.
 - `minimap` toggles the small chart. With the map open, `gps` toggles tracking
   and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
@@ -202,6 +203,9 @@ testing whether a player can actually reach or perform it.
 - `board` and `board east` visit job boards. For `fish`, `fuel`, `feed` or
   `wool`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
+- `try TAG` lines up a metre short of something in the try-out yard: `logs`,
+  `humps`, `lean`, `beams`, `goat`, `table`, `saddle` or `back`. Drive it by
+  hand from there. `look slate` counts what has been done.
 - `ram NAME` lines up with a wall for a forward drive. `hole NAME` creates
   a breach directly. Use `load boards`, `watch hole` and `look lean-to` to
   investigate repairs. The `holes` report includes witnesses and repair state.

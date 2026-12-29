@@ -24,7 +24,9 @@ fn roads_have_no_steps_and_stay_above_the_tide() {
             let (a, b) = (Vec2::new(pair[0].x, pair[0].z), Vec2::new(pair[1].x, pair[1].z));
             for k in 0..8 {
                 let (p, q) = (a.lerp(b, k as f32 / 8.0), a.lerp(b, (k + 1) as f32 / 8.0));
-                let step = (world.height(q.x, q.y) - world.height(p.x, p.y)).abs();
+                // What is put up in the try-out yard is meant to be a step.
+                let bed = |p: Vec2| world.height(p.x, p.y) - world.raised(p.x, p.y).map_or(0.0, |up| up.rise);
+                let step = (bed(q) - bed(p)).abs();
                 if step > worst.0 {
                     worst = (step, p);
                 }

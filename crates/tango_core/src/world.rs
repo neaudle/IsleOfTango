@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod paving;
+pub mod trials;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -480,6 +481,10 @@ pub enum Look {
     Boat,
     /// A board with a card pinned up for every load that wants carrying.
     JobBoard,
+    /// The post at the foot of something to try, `tint` being which.
+    TrialPost,
+    /// The slate that says who has been over what in the try-out yard.
+    TrialSlate,
     /// What a regular load fills, `tint` being which run: a drying rack, a
     /// wool bin, a trough.
     Store,
@@ -574,6 +579,8 @@ pub struct Layout {
     pub places: Vec<Place>,
     /// Flat pads to level under settlements: centre, radius.
     pub pads: Vec<(Vec2, f32)>,
+    /// Where the try-out yard is laid, if there is one.
+    pub yard: Option<trials::Yard>,
 }
 
 /// Where on a road a point is.
@@ -626,6 +633,8 @@ pub struct World {
     skiff_away: Arc<AtomicBool>,
     /// Where wheels and feet have pressed the ground.
     pub marks: Arc<Marks>,
+    /// What has been put up in the try-out yard.
+    pub trials: Arc<trials::Trials>,
 }
 
 fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
@@ -740,6 +749,7 @@ impl World {
             deck: None,
             skiff_away: Arc::default(),
             marks: Arc::default(),
+            trials: Arc::default(),
         };
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
@@ -752,6 +762,9 @@ impl World {
             world.lay_burn(plan);
         }
         world.wear_roads();
+        if let Some(yard) = layout.yard {
+            world.trials = Arc::new(trials::Trials::lay(yard, &world.roads));
+        }
         // A depth staff in the water at the downstream edge of each ford.
         let staffs: Vec<Obstacle> = world
             .burns
@@ -819,6 +832,7 @@ impl World {
             deck: None,
             skiff_away: Arc::default(),
             marks: Arc::default(),
+            trials: Arc::default(),
         }
     }
 
@@ -1363,6 +1377,11 @@ impl World {
             return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn, stone: 0.0, tread: 0.0 };
         }
         let core = self.core(x, z);
+        if let Some(up) = self.raised(x, z) {
+            // Rammed earth and timber: it takes no marks and holds no water.
+            let height = core.h + self.detail(x, z, &core) + up.rise;
+            return Ground { height, hard: height, surface: up.surface, water: None, beside: up.surface, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
+        }
         let surface = self.classify(x, z, &core, true);
         let (flat, dug, worn) = self.pressed(x, z, || surface);
         let firm = core.h + self.detail(x, z, &core) - dug;
@@ -1410,11 +1429,15 @@ impl World {
             return self.land(x, z).height;
         }
         let core = self.core(x, z);
+        if let Some(up) = self.raised(x, z) {
+            return core.h + self.detail(x, z, &core) + up.rise;
+        }
         let (flat, dug, _) = self.pressed(x, z, || self.classify(x, z, &core, true));
         core.h + self.detail(x, z, &core) - flat - dug
     }
 
-    /// Height of the land as it was before anything went over it.
+    /// Height of the land as it was before anything went over it or was put
+    /// up on it.
     pub fn untrodden(&self, x: f32, z: f32) -> f32 {
         if let Some((_, gx, gz)) = self.bench {
             return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
@@ -1449,7 +1472,8 @@ impl World {
             core.h + self.detail(x, z, &core) - self.pressed(x, z, || self.classify(x, z, &core, true)).1
         };
         let h = firm(x, z);
-        Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
+        let up = self.raised(x, z).map_or(Vec2::ZERO, |up| up.slope) * e;
+        Vec3::new(h - firm(x + e, z) - up.x, e, h - firm(x, z + e) - up.y).normalize()
     }
 
     /// Ground colour in sRGB, shared by the terrain mesh and the map.
