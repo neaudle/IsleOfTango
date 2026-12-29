@@ -4,7 +4,7 @@
 
 //! Towing: a short rope from the hook under the rover's tail to the ring
 //! on a sled's nose. A rope only pulls. It does nothing while it is slack,
-//! so a sled runs up behind a rover that brakes, swings wide on a bend,
+//! so a sled runs up behind a rover that brakes, trails round a bend,
 //! slides down a bank sideways and has to be shoved, not steered, when the
 //! rover backs up. What rides on the sled is loose and stays loose.
 //!
@@ -16,8 +16,9 @@ use crate::cargo::{Item, ItemKind};
 use crate::rover::Rover;
 use glam::Vec3;
 
-/// Length of the rope, hook to ring, m.
-pub const ROPE: f32 = 0.42;
+/// Length of the rope, hook to ring, m. Keep the pull near level at
+/// this short reach so taking up slack does not lift the runners.
+pub const ROPE: f32 = 0.28;
 /// How near the hook has to come to the ring to take it, m.
 pub const CATCH: f32 = 0.17;
 /// The ring has to come this far clear of the hook before it can catch again.
@@ -64,12 +65,12 @@ pub fn hook(rover: &Rover) -> Vec3 {
 /// The same in the rover's own frame.
 pub fn hook_local(rover: &Rover) -> Vec3 {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    o + Vec3::new(0.0, -h.y + 0.07, h.z + 0.035)
+    o + Vec3::new(0.0, -h.y + 0.025, h.z + 0.035)
 }
 
 /// The ring on the nose of a towable thing, in its own frame.
 pub fn ring_local(item: &Item) -> Vec3 {
-    Vec3::new(0.0, 0.03, -item.half.z - 0.02)
+    Vec3::new(0.0, 0.09, -item.half.z - 0.02)
 }
 
 /// The ring in the world.

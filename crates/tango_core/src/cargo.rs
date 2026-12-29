@@ -435,7 +435,7 @@ fn runner(anchor: &mut Vec3, v: Vec3, n: Vec3, side: Vec3, heel: bool, kt: f32, 
     *anchor += v * dt;
     let mut glide = along * anchor.dot(along);
     let mut edge = side * anchor.dot(side);
-    let drag = footing(&mut glide, along * v.dot(along), kt, limit * 0.35);
+    let drag = footing(&mut glide, along * v.dot(along), kt, limit * 0.48);
     let bite = footing(&mut edge, side * v.dot(side), kt, limit * if heel { 1.3 } else { 0.4 });
     *anchor = glide + edge;
     drag + bite
