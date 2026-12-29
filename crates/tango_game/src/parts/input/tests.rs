@@ -924,16 +924,29 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     let mut app = driving_desk();
     let frame = readouts();
     let lit = |app: &App| play(app).game.lights_asked();
-    let choose = |app: &mut App, tool: Tool| {
-        for _ in 0..30 {
-            if play(app).osd.open && play(app).osd.at == tool { return; }
-            hold(app, &[KeyW]);
-            hold(app, &[KeyW, ArrowDown]);
-            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(ArrowDown);
-        }
-        panic!("{tool:?} is not in the menu");
+    let arrow = |app: &mut App, key| {
+        hold(app, &[KeyW]);
+        hold(app, &[KeyW, key]);
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(key);
     };
-    choose(&mut app, Tool::Lamps);
+    arrow(&mut app, ArrowDown);
+    frame(&app);
+    let cells = frame(&app);
+    let pos = |tool: Tool| cells.iter().find(|(s, ..)| *s == tool.label(play(&app))).unwrap().1;
+    let (drive, speed, sign) = (pos(Tool::Drive), pos(Tool::Speed), pos(Tool::Sign));
+    arrow(&mut app, ArrowRight);
+    assert_eq!(play(&app).osd.at, Tool::Speed);
+    assert!(speed.x > drive.x);
+    arrow(&mut app, ArrowDown);
+    assert_eq!(play(&app).osd.at, Tool::Sign);
+    assert!(sign.y > speed.y);
+    for key in [ArrowUp, ArrowRight] { arrow(&mut app, key); }
+    assert_eq!(play(&app).osd.at, Tool::Lamps);
+    arrow(&mut app, Backslash);
+    arrow(&mut app, ArrowRight);
+    assert!(play(&app).game.panel.no_dusk);
+    arrow(&mut app, Backspace);
+    assert_eq!((play(&app).osd.leaf, play(&app).osd.at), (Leaf::Grid, Tool::Lamps));
     assert_eq!(play(&app).held.throttle, 1.0, "the arrows are the menu's, and W still drives");
     frame(&app);
     assert!(frame(&app).iter().any(|(s, ..)| s == "LAMPS"));
@@ -941,7 +954,7 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     tap(&mut app, &[Enter]);
     app.update();
     assert_ne!(lit(&app), was);
-    // Onto a key that has something on it already, in two presses, then a free one.
+    // Confirm a conflict, try the reassigned key and move the shortcut again.
     tap(&mut app, &[Slash]);
     app.update();
     tap(&mut app, &[KeyV]);
@@ -949,9 +962,14 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     assert_eq!((play(&app).cam, lit(&app)), (CamMode::Chase, !was));
     assert!(matches!(play(&app).osd.leaf, Leaf::Bind(Some(_))));
     assert!(frame(&app).iter().any(|(s, ..)| s.contains("CAMERA")), "it says what V is for");
-    tap(&mut app, &[KeyL]);
-    app.update();
-    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::List, !was));
+    arrow(&mut app, KeyV);
+    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::Grid, !was));
+    arrow(&mut app, KeyV);
+    assert_eq!((play(&app).cam, lit(&app)), (CamMode::Chase, was));
+    arrow(&mut app, Enter);
+    arrow(&mut app, Slash);
+    arrow(&mut app, KeyL);
+    assert_eq!((play(&app).osd.leaf, lit(&app)), (Leaf::Grid, !was));
     tap(&mut app, &[KeyL]);
     app.update();
     assert_eq!(lit(&app), was);
@@ -965,7 +983,10 @@ fn work_the_menu_with_the_arrows_while_driving_with_the_other_hand() {
     tap(&mut app, &[]);
     app.update();
     // From the menu the tow is held too, and let go with the key.
-    choose(&mut app, Tool::Tow);
+    arrow(&mut app, ArrowDown);
+    assert_eq!(play(&app).osd.at, Tool::Lamps);
+    arrow(&mut app, ArrowDown);
+    assert_eq!(play(&app).osd.at, Tool::Tow);
     for _ in 0..5 { hold(&mut app, &[Enter]); }
     assert!(play(&app).recover_hold > 0.0);
     tap(&mut app, &[]);

@@ -24,14 +24,20 @@ fn press(app: &mut App, b: Btn) {
     with(app, 2, |raw| raw.set(b, false));
 }
 
-/// Open the operating menu if it is shut, and go down it to this tool.
+/// Move down or up to the tool's row, then across to its cell.
 fn choose(app: &mut App, tool: Tool) {
     if !play(app).osd.open {
         press(app, Btn::Down);
     }
     for _ in osd::ALL {
-        if play(app).osd.at == tool { return; }
-        press(app, Btn::Down);
+        let at = play(app).osd.at;
+        if at == tool { return; }
+        let pos = |t| osd::rows(play(app)).enumerate().find_map(|(y, row)| {
+            row.iter().position(|cell| *cell == Some(t)).map(|x| (x, y))
+        }).unwrap();
+        let ((x, y), (tx, ty)) = (pos(at), pos(tool));
+        press(app, if y < ty { Btn::Down } else if y > ty { Btn::Up }
+            else if x < tx { Btn::Right } else { Btn::Left });
     }
     panic!("{tool:?} is not in the menu");
 }
@@ -254,6 +260,7 @@ fn hold_a_speed_with_the_shoulders_and_let_it_go_with_the_brake() {
     assert_eq!(target(&app), set);
     assert_eq!(play(&app).game.hints.held_speed, [false, true]);
     choose(&mut app, Tool::Drive);
+    press(&mut app, Btn::X);
     press(&mut app, Btn::Right);
     assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Boost);
     assert_eq!(target(&app), set);
@@ -313,6 +320,7 @@ fn the_menu_works_what_the_rover_has_while_it_is_driven() {
         raw.left.x = 0.4;
     });
     choose(&mut app, Tool::Tyres);
+    press(&mut app, Btn::X);
     press(&mut app, Btn::Left);
     press(&mut app, Btn::Left);
     assert!(play(&app).game.rover.tyres.soft, "it stays where it was pushed");
@@ -321,6 +329,7 @@ fn the_menu_works_what_the_rover_has_while_it_is_driven() {
     let held = play(&app).held;
     assert!(held.throttle > 0.3 && held.steer > 0.1 && !held.handbrake, "{held:?}");
     assert!(!play(&app).game.arm.closed, "the menu has the A button, not the claw");
+    press(&mut app, Btn::B);
     // Something new on the rover is in the menu, and works from it.
     assert!(!osd::list(play(&app)).contains(&Tool::Winch));
     app.world_mut().resource_mut::<Play>().game.fit(Fitting::Winch);
@@ -362,9 +371,22 @@ fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     let mut app = driving_desk();
     let lit = |app: &App| play(app).game.lights_asked();
     let on = |app: &App, b| play(app).settings.binds.on(Slot::Pad(b));
-    choose(&mut app, Tool::Lamps);
-    // Its one setting, on the page about it.
+    with(&mut app, 40, |raw| raw.rt = 0.4);
+    let was = lit(&app);
+    for (button, tool) in [(Btn::Down, Tool::Drive), (Btn::Right, Tool::Speed),
+        (Btn::Down, Tool::Sign), (Btn::Up, Tool::Speed), (Btn::Right, Tool::Lamps)] {
+        press(&mut app, button);
+        assert_eq!(play(&app).osd.at, tool);
+        assert!(play(&app).held.throttle > 0.2);
+        assert_eq!(lit(&app), was);
+    }
+    with(&mut app, 1, |raw| raw.rt = 0.0);
+    // Holding the direction at the edge must not set the relay on entry.
+    with(&mut app, 2, |raw| raw.set(Btn::Right, true));
     press(&mut app, Btn::X);
+    with(&mut app, 45, |_| {});
+    assert!(!play(&app).game.panel.no_dusk);
+    with(&mut app, 2, |raw| raw.set(Btn::Right, false));
     press(&mut app, Btn::Right);
     assert!(play(&app).game.panel.no_dusk);
     press(&mut app, Btn::Y);
@@ -377,7 +399,7 @@ fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     assert_eq!((play(&app).cam, on(&app, Btn::Rb), on(&app, Btn::L3)), (CamMode::Chase, None, None));
     press(&mut app, Btn::Rb);
     press(&mut app, Btn::Rb);
-    assert_eq!((play(&app).osd.leaf, on(&app, Btn::Rb)), (Leaf::List, Some(Tool::Lamps)));
+    assert_eq!((play(&app).osd.leaf, on(&app, Btn::Rb)), (Leaf::Grid, Some(Tool::Lamps)));
     let was = lit(&app);
     press(&mut app, Btn::B);
     press(&mut app, Btn::Rb);
@@ -404,6 +426,11 @@ fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     press(&mut app, Btn::X);
     assert_eq!(lit(&app), was);
     assert!(play(&app).banner.as_ref().unwrap().0.contains("not on the rover"));
+    press(&mut app, Btn::Down);
+    assert_eq!(play(&app).osd.at, Tool::Drive);
+    press(&mut app, Btn::Right);
+    press(&mut app, Btn::Right);
+    assert_eq!(play(&app).osd.at, Tool::Speed);
 }
 
 #[test]

@@ -3,18 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The operating menu (`crate::osd`), in the same lettering as the readings
-//! under it: a line for each tool with how it stands and the button it is
-//! on, and the line in hand turned dark on light. It keeps to the left, off
-//! the road.
+//! under it. Each fitted control gets a cell. The strip below shows the
+//! selected control's live state and shortcut.
 
 use super::super::*;
 use super::{letter, scale, space};
-use crate::osd::{Leaf, Slot, Tool, at_the_wheel, list};
+use crate::osd::{Leaf, Slot, Tool, at_the_wheel, rows};
 
 const WIDE: f32 = 372.0;
 const LINE: f32 = 22.0;
-/// How many tools show at once.
-const ROWS: usize = 9;
 /// Letters across the menu, at the size words are set in.
 const SIZE: f32 = 15.0;
 
@@ -57,24 +54,19 @@ fn page(play: &Play) -> (Vec<Line>, String) {
     let (tool, pad) = (play.osd.at, &play.pad);
     let mut out = Vec::new();
     match play.osd.leaf {
-        Leaf::List => {
-            let list = list(play);
-            let at = list.iter().position(|t| *t == tool).unwrap_or(0);
-            let from = at.saturating_sub(ROWS / 2).min(list.len().saturating_sub(ROWS));
-            out.extend(list.iter().enumerate().skip(from).take(ROWS).map(|(k, t)| tool_line(play, *t, k == at, t.steps(play))));
-            // Which of them these are.
-            let count = format!("{}/{}", at + 1, list.len());
-            (out, pad.say("<ENTER> work  <\\> about  </> rebind  <BACKSPACE> close", "{A} work  {X} about  {Y} rebind  {B} close") + "  " + &count)
+        Leaf::Grid => {
+            out.push(tool_line(play, tool, false, false));
+            (out, pad.say("<ENTER> work  <\\> details  </> bind  <BACKSPACE> close", "{A} work  {X} details  {Y} bind  {B} close"))
         }
         Leaf::About => {
             let setting = tool.setting(play);
-            out.push(tool_line(play, tool, setting.is_none(), tool.steps(play)));
+            out.push(tool_line(play, tool, !play.osd.setting, tool.steps(play)));
             wrapped(tool.does(), DIM, &mut out);
             for (text, bad) in tool.about(play) {
                 wrapped(&text, if bad { AMBER } else { GLOW }, &mut out);
             }
             if let Some((name, value)) = setting {
-                out.push(Line { state: format!("< {value} >"), chosen: true, ..line(name, GLOW) });
+                out.push(Line { state: format!("< {value} >"), chosen: play.osd.setting, ..line(name, GLOW) });
             }
             (out, pad.say("<ENTER> work  </> rebind  <BACKSPACE> back", "{A} work  {Y} rebind  {B} back"))
         }
@@ -112,8 +104,8 @@ pub(in super::super) fn top(ctx: &egui::Context, play: &Play) -> Option<f32> {
     if !play.osd.open || !at_the_wheel(play) {
         return None;
     }
-    let rows = page(play).0.len() as f32 + 1.0;
-    Some(space(ctx, play).top() - (rows * LINE + 26.0) * scale(ctx))
+    let count = if play.osd.leaf == Leaf::Grid { rows(play).count() + 1 } else { page(play).0.len() };
+    Some(space(ctx, play).top() - ((count + 1) as f32 * LINE + 26.0) * scale(ctx))
 }
 
 pub(in super::super) fn menu(ctx: &egui::Context, play: &Play) {
@@ -122,11 +114,38 @@ pub(in super::super) fn menu(ctx: &egui::Context, play: &Play) {
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("osd-menu")));
     let (lines, keys) = page(play);
     let left = space(ctx, play).left();
-    let size = V2::new(WIDE, (lines.len() as f32 + 1.0) * LINE + 12.0) * s;
+    let size = V2::new(WIDE * s, space(ctx, play).top() - top - 14.0 * s);
     let back = Rect::from_min_size(Pos2::new(left - 8.0 * s, top), size + V2::new(16.0 * s, 0.0));
     // Enough of a shade to read by over snow, and the road still shows through.
     p.rect_filled(back, 0.0, Color32::from_black_alpha(175));
     let mut foot = top + (LINE + 3.0) * s;
+    if play.osd.leaf == Leaf::Grid {
+        let pitch = WIDE * s / 3.0;
+        for row in rows(play) {
+            for (col, tool) in row.into_iter().enumerate() {
+                let Some(tool) = tool else { continue };
+                let cell = Rect::from_min_size(
+                    Pos2::new(left + pitch * col as f32, foot - (LINE - 2.0) * s),
+                    V2::new(pitch - 3.0 * s, (LINE - 2.0) * s),
+                );
+                let selected = tool == play.osd.at;
+                let (state, fault) = tool.state(play);
+                let ink = if fault { AMBER } else { GLOW };
+                p.rect_filled(cell, 1.0, if selected { ink } else { Color32::from_black_alpha(150) });
+                let label = match tool {
+                    Tool::Panel(i) => format!("SWITCH {}", i + 1),
+                    Tool::Relay(i) => format!("RELAY {}", i + 1),
+                    _ => tool.label(play),
+                };
+                let text = if selected { Color32::BLACK } else { ink };
+                p.text(cell.center(), Align2::CENTER_CENTER, label, mono(SIZE * s), text);
+                if fault || state == "ON" {
+                    p.circle_filled(cell.left_center() + V2::X * 5.0 * s, 2.5 * s, text);
+                }
+            }
+            foot += LINE * s;
+        }
+    }
     let wide = |text: &str| p.layout_no_wrap(text.to_owned(), mono(SIZE * s), GLOW).size().x;
     for l in &lines {
         let bar = Rect::from_min_max(Pos2::new(back.left(), foot - (LINE - 2.0) * s), Pos2::new(back.right(), foot + 2.0 * s));
@@ -147,5 +166,6 @@ pub(in super::super) fn menu(ctx: &egui::Context, play: &Play) {
         }
         foot += LINE * s;
     }
-    letter(&p, Pos2::new(left, foot + 2.0 * s), 11.0, s, &keys, DIM);
+    let key_size = (WIDE * 1.6 / keys.chars().count() as f32).min(14.0);
+    letter(&p, Pos2::new(left, foot + 2.0 * s), key_size, s, &keys, DIM);
 }

@@ -20,7 +20,8 @@ Driving:
   Z / X                  with a manual gearbox on and the crane not in hand: gear down / up.
                          It changes by itself while you work the crane
   Arrows                 open the rover's menu on its display and go through it while W A S D
-                         still drive: up / down choose a tool, left / right set it
+                         still drive. Move in any direction to choose. In details, up / down
+                         select a row and left / right adjust it
   Enter  \\  /  Backspace  in that menu: work the tool, show its details and settings, put
                          it on a key of your own, go back or close
   H                      switch headlights until dawn or dusk. With the dusk relay off, in
@@ -108,7 +109,8 @@ Controller (alone, or along with the keys and mouse):
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
   D-pad                  open the rover's menu and go through it while you drive. In it, A
                          works a tool, X shows its details and settings, Y puts it on a
-                         button of your own, B goes back or closes
+                         button of your own, B goes back or closes. In details use up / down
+                         to choose a row and left / right to adjust it
   LB                     send up the helper drone, if there is one and LB has nothing else
                          to do. Then: sticks fly and turn, RT / LT up / down, A claw,
                          B call it in, Y back to the rover
