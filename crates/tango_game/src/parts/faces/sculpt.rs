@@ -10,6 +10,7 @@
 use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
+use tango_core::noise::rand01;
 
 pub type Rgb = Vec3;
 
@@ -47,6 +48,25 @@ pub fn taper(p: Vec3, a: Vec3, b: Vec3, ra: f32, rb: f32, flat: f32) -> f32 {
     let (p, a, b) = (p * squash, a * squash, b * squash);
     let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
     (p.distance(a.lerp(b, t)) - (ra + (rb - ra) * t)) * flat.min(1.0)
+}
+
+/// How far from the middle of its own lock of wool a point is, 0 at the
+/// middle to about 1 in the parting, for locks as big as `size`; and a number
+/// from 0 to 1 that belongs to that lock alone.
+pub fn tuft(p: Vec3, size: Vec3) -> (f32, f32) {
+    let q = p / size;
+    let low = (q - 0.5).floor();
+    let (mut near, mut own) = (f32::MAX, 0.0);
+    for k in 0..8 {
+        let cell = low + Vec3::new((k & 1) as f32, (k >> 1 & 1) as f32, (k >> 2 & 1) as f32);
+        let (x, y) = (cell.x as i32 + 57 * cell.z as i32, cell.y as i32);
+        let own_ = Vec3::new(rand01(x, y, 71), rand01(x, y, 72), rand01(x, y, 73));
+        let d = q.distance(cell + 0.25 + own_ * 0.5);
+        if d < near {
+            (near, own) = (d, own_.x);
+        }
+    }
+    (near / 0.8, own)
 }
 
 #[derive(Default)]
@@ -87,6 +107,22 @@ impl Skin {
             }
         }
         left
+    }
+
+    /// The same shape in other colours.
+    pub fn dyed(&self, colour: impl Fn(Vec3, Vec3) -> Rgb) -> Skin {
+        let mut skin = self.copy();
+        for (c, (p, n)) in skin.colours.iter_mut().zip(self.points.iter().zip(&self.normals)) {
+            *c = colour(*p, *n);
+        }
+        skin
+    }
+
+    /// Picked up, turned and set down somewhere else.
+    pub fn moved(mut self, at: Vec3, turn: Quat) -> Skin {
+        self.points.iter_mut().for_each(|p| *p = at + turn * *p);
+        self.normals.iter_mut().for_each(|n| *n = turn * *n);
+        self
     }
 
     /// The same on the other side of the face.

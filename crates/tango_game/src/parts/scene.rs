@@ -2,19 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Sun, sea and everything that stands on the island. (What lies
+//! The sun and everything that stands on the island. (What lies
 //! loose on it is drawn by `things`.) Buildings are
 //! drawn straight from the world's obstacle list, so a wall the rover can
 //! bump into is exactly the wall on screen.
 
-use crate::rest::Settle;
-use bevy::light::{CascadeShadowConfigBuilder, NotShadowCaster};
+use bevy::light::CascadeShadowConfigBuilder;
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
 use tango_core::game::sun_height;
 use tango_core::noise::smoothstep;
 use tango_core::weather::Sky;
-use tango_core::world::{Look, Obstacle, WORLD_D, WORLD_W};
+use tango_core::world::{Look, Obstacle};
 
 #[derive(Component)]
 pub struct Sun;
@@ -27,7 +26,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (works, engine, float_skiff, tide).in_set(Stage::Show))
+        .add_systems(Update, (works, engine, float_skiff).in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), jetty_power).in_set(Stage::Surroundings));
 }
@@ -48,32 +47,6 @@ fn setup(
     ));
     commands.insert_resource(GlobalAmbientLight { color: srgb(0xf2f1ea), brightness: 520.0, ..default() });
 
-    // The sea, and the tarn.
-    let sea = materials.add(StandardMaterial {
-        // Clear enough to see the bottom through where it is shallow. The
-        // deep is dark because the bottom is (`World::under`).
-        base_color: Color::srgba(0.03, 0.17, 0.28, 0.84),
-        perceptual_roughness: 0.12,
-        reflectance: 0.6,
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    commands.spawn((
-        Sea,
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(60000.0, 60000.0))),
-        MeshMaterial3d(sea.clone()),
-        Transform::from_xyz(WORLD_W / 2.0, 0.0, WORLD_D / 2.0),
-        NotShadowCaster,
-    ));
-    for lake in &world.0.lakes {
-        commands.spawn((
-            Mesh3d(meshes.add(Circle::new(lake.radius))),
-            MeshMaterial3d(sea.clone()),
-            Transform::from_xyz(lake.centre.x, lake.level, lake.centre.y).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
-            NotShadowCaster,
-        ));
-    }
-
     let mut kit = crate::village::Kit::default();
     // Rock and willow are drawn by the hillside, in `wild`.
     for ob in world.0.obstacles.iter().filter(|o| !matches!(o.look, Look::Rock | Look::Willow | Look::Spruce | Look::Alder)) {
@@ -82,17 +55,6 @@ fn setup(
     commands.insert_resource(kit);
     cradle(&mut commands, &mut meshes, &mut materials, &world.0);
     drift(&mut commands, &mut meshes, &mut materials, &world.0);
-}
-
-/// The sea, which stands wherever the tide has it.
-#[derive(Component)]
-struct Sea;
-
-fn tide(play: Res<crate::Play>, mut sea: Query<&mut Transform, With<Sea>>) {
-    for mut at in &mut sea {
-        let to = Transform { translation: Vec3 { y: play.game.world.tide(), ..at.translation }, ..*at };
-        at.settle(to);
-    }
 }
 
 /// The flywheel of the carding engine at Ramsfold.

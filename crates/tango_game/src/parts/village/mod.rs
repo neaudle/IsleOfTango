@@ -10,7 +10,7 @@
 
 mod hall;
 mod houses;
-mod shape;
+pub(crate) mod shape;
 mod skin;
 
 pub(crate) use shape::{Bag, pierced};

@@ -6,7 +6,7 @@
 //! field the game's rain comes out of, so a dark bank on the horizon is a
 //! shower on its way, and the streaks fall only where the road is getting
 //! wet. `sky.wgsl` paints it; what is decided here goes to it, and to the
-//! land under it, as one `Air`.
+//! land and sea under it, as one `Air`.
 
 use crate::grain::{Air, Grain};
 use bevy::light::NotShadowCaster;
@@ -33,8 +33,8 @@ const STALE: f64 = 600.0;
 const AROUND: f64 = 7200.0;
 const STREAKS: u32 = 900;
 
-/// The colours of the hour, for `sky.wgsl`.
-#[derive(Clone, Copy, Debug, Default, Reflect, ShaderType)]
+/// The colours of the hour, for `sky.wgsl` and the sea that mirrors it.
+#[derive(Clone, Copy, Debug, Default, Reflect, ShaderType, Resource)]
 pub struct Paint {
     zenith: Vec4,
     horizon: Vec4,
@@ -85,7 +85,7 @@ pub struct Mapped {
 pub fn plugin(app: &mut App) {
     app.add_plugins(MaterialPlugin::<Firmament>::default());
     let _ = app.world_mut().resource_mut::<Assets<Shader>>().insert(SHADER.id(), Shader::from_wgsl(include_str!("sky.wgsl"), "sky.wgsl"));
-    app.add_systems(Startup, setup).add_systems(Update, (sync, paint, rain).chain().in_set(crate::Stage::Surroundings));
+    app.init_resource::<Paint>().add_systems(Startup, setup).add_systems(Update, (sync, paint, rain).chain().in_set(crate::Stage::Surroundings));
 }
 
 fn setup(mut commands: Commands, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut skies: ResMut<Assets<Firmament>>, mut materials: ResMut<Assets<StandardMaterial>>) {
@@ -169,18 +169,19 @@ fn light(c: [f32; 3], w: f32) -> Vec4 {
     Vec4::new(c.red, c.green, c.blue, w)
 }
 
-fn paint(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, mut dome: Single<(&mut Transform, &MeshMaterial3d<Firmament>), (With<Dome>, Without<crate::MainCam>)>, cam: Single<&Transform, With<crate::MainCam>>, mut skies: ResMut<Assets<Firmament>>) {
+pub fn paint(play: Res<crate::Play>, seen: Res<Seen>, air: Res<Air>, mut paint: ResMut<Paint>, mut dome: Single<(&mut Transform, &MeshMaterial3d<Firmament>), (With<Dome>, Without<crate::MainCam>)>, cam: Single<&Transform, With<crate::MainCam>>, mut skies: ResMut<Assets<Firmament>>) {
     let sky = seen.0;
     let d = crate::scene::daylight(play.game.minute_of_day());
     dome.0.translation = cam.translation;
+    *paint = Paint {
+        zenith: light(d.sky, 0.0),
+        horizon: light(d.horizon, sky.fog),
+        haze: light(crate::scene::haze(&d, &sky), sky.rain),
+        glow: light(d.sun_colour, d.dusk),
+    };
     if let Some(m) = skies.get_mut(&dome.1.0) {
         m.extension.air = *air;
-        m.extension.paint = Paint {
-            zenith: light(d.sky, 0.0),
-            horizon: light(d.horizon, sky.fog),
-            haze: light(crate::scene::haze(&d, &sky), sky.rain),
-            glow: light(d.sun_colour, d.dusk),
-        };
+        m.extension.paint = *paint;
     }
 }
 
