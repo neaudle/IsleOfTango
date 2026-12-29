@@ -12,7 +12,7 @@ use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
-use tango_core::kit::Fitting;
+use tango_core::kit::{Fitting, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -77,42 +77,6 @@ fn a_stripped_cooler_does_without() {
 }
 
 #[test]
-fn a_fitting_set_on_the_lid_seats_and_works() {
-    let mut game = game();
-    game.strip_kit();
-    let lamps = set_on_lid(&mut game, "kit-lamps");
-    run(&mut game, Controls::default(), 2.0);
-    assert!(game.kit.has(Fitting::Lamps) && game.items[lamps].carried);
-    assert!(game.events.contains(&Event::Kit(KitEvent::Fitted(lamps))));
-    assert!(game.rover.lamps(-1.0).0, "the lamps light at night once the bar is on");
-    assert!(!game.kit.has(Fitting::Rack) && !game.rover.spec.rails, "nothing else came with it");
-    let card = inspect::card(&game, Subject::Rover);
-    assert!(card.past.iter().any(|(_, l)| l.contains("ou fitted the lamp bar")), "{:?}", card.past);
-
-    let screen = set_on_lid(&mut game, "kit-screen");
-    run(&mut game, Controls::default(), 2.0);
-    assert!(game.kit.has(Fitting::Screen) && game.items[screen].carried);
-    assert!(game.face_glyph().iter().any(|row| *row != 0));
-    game.face.turn(1);
-    run(&mut game, Controls::default(), 0.1);
-    assert_eq!(game.face.sign, Sign::Hello);
-}
-
-#[test]
-fn something_in_the_claw_is_not_fitted_yet() {
-    let mut game = game();
-    game.strip_kit();
-    let rack = island::tagged(&game.items, "kit-rack").unwrap();
-    // Ordinary cargo on the lid is only cargo.
-    let tote = island::tagged(&game.items, "jetty-tote").unwrap();
-    let at = cargo::rack_centre(&game.rover) + game.rover.up() * 0.09;
-    game.items[tote].pos = at;
-    game.items[tote].wake();
-    run(&mut game, Controls::default(), 2.0);
-    assert!(game.kit.fitted.is_empty() && game.aboard(tote) && !game.items[rack].carried);
-}
-
-#[test]
 fn the_rack_is_what_keeps_a_load_aboard() {
     let ride = |racked: bool| {
         // Dry road and nothing on it: only the ride itself can shift the load.
@@ -143,8 +107,10 @@ fn the_rack_is_what_keeps_a_load_aboard() {
 fn one_pennant_at_a_time() {
     let mut game = game();
     let orange = island::tagged(&game.items, "pennant-orange").unwrap();
-    let blue = set_on_lid(&mut game, "pennant-blue");
-    run(&mut game, Controls::default(), 2.5);
+    let blue = island::tagged(&game.items, "pennant-blue").unwrap();
+    run(&mut game, Controls::default(), 1.5);
+    game.bench_put(blue, Spot::On).unwrap();
+    run(&mut game, Controls::default(), 1.0);
     assert_eq!(game.kit.pennant(), Some("blue"));
     assert!(game.items[blue].carried && !game.items[orange].carried);
     assert!(game.events.contains(&Event::Kit(KitEvent::Shed(orange))));
@@ -158,8 +124,9 @@ fn the_kit_is_kept_in_the_save() {
     let mut game = game();
     game.strip_kit();
     game.fit(Fitting::Screen);
-    let yellow = set_on_lid(&mut game, "pennant-yellow");
-    run(&mut game, Controls::default(), 2.0);
+    let yellow = island::tagged(&game.items, "pennant-yellow").unwrap();
+    run(&mut game, Controls::default(), 1.5);
+    game.bench_put(yellow, Spot::On).unwrap();
     let text = game.save();
     let mut again = self::game();
     again.load(&text).unwrap();
@@ -184,28 +151,25 @@ fn reach(game: &mut Game, target: Vec3) -> bool {
 }
 
 #[test]
-fn the_claw_lifts_each_fitting_off_the_asphalt_and_seats_it() {
-    for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-blue"] {
+fn a_part_dropped_on_the_lid_is_only_cargo() {
+    // Even parked at the post, where the spanners would put it on.
+    for tag in ["kit-rack", "kit-screen", "kit-lamps", "pennant-blue", "kit-winch", "kit-blower", "kit-pack"] {
         let mut game = game();
         game.strip_kit();
-        run(&mut game, Controls::default(), 1.0);
-        // Pulled up with the part just off the nose, lying as the yard has it.
-        let i = island::tagged(&game.items, tag).unwrap();
-        let spot = game.rover.pos + game.rover.rot * Vec3::new(0.1, 0.0, -0.75);
-        let it = &mut game.items[i];
-        it.pos = Vec3::new(spot.x, game.world.height(spot.x, spot.z) + it.half.y + 0.01, spot.z);
-        it.vel = Vec3::ZERO;
-        it.wake();
-        run(&mut game, Controls::default(), 1.0);
-        let target = game.items[i].pos;
-        assert!(reach(&mut game, target), "{tag}: the claw cannot get down to it");
-        assert_eq!(game.claw_close(), Some(i), "{tag}: the jaws do not take it");
-        let over = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + 0.06);
-        assert!(reach(&mut game, over), "{tag}: could not swing it over the lid");
-        run(&mut game, Controls::default(), 0.5);
-        assert!(game.kit.fitted.is_empty(), "{tag}: seated while still in the claw");
-        game.claw_open();
-        run(&mut game, Controls::default(), 3.0);
-        assert!(game.kit.wears(tag), "{tag} did not seat: it lies at {:?}", game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos));
+        let i = set_on_lid(&mut game, tag);
+        run(&mut game, Controls::default(), 2.0);
+        assert!(game.at_post() && game.kit.fitted.is_empty() && !game.items[i].carried, "{tag} fitted itself");
+        assert!(game.aboard(i), "{tag} is not lying on the lid");
     }
+}
+
+#[test]
+fn the_claw_cannot_pull_a_bolted_part_off() {
+    let mut game = game();
+    game.fit(Fitting::Blower);
+    run(&mut game, Controls::default(), 1.0);
+    let fan = game.items[island::tagged(&game.items, "kit-blower").unwrap()].pos + game.rover.up() * 0.02;
+    assert!(reach(&mut game, fan), "the claw should get to the blower");
+    game.claw_close();
+    assert!(game.arm.held.is_none() && game.kit.has(Fitting::Blower));
 }

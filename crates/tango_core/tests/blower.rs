@@ -7,8 +7,7 @@
 
 use std::sync::{Arc, OnceLock};
 use tango_core::cargo::{self, Item, ItemKind};
-use tango_core::game::events::KitEvent;
-use tango_core::game::{Event, Game};
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::inspect::{self, Subject};
 use tango_core::island;
@@ -62,74 +61,7 @@ fn it_lies_by_the_post_at_the_halfway_hut_and_is_nobodys_stock_fitting() {
     assert!(game.world.obstacles.iter().all(|o| o.to_local(it.pos).abs().cmpgt(o.half + it.half).any()));
     let card = inspect::card(&game, Subject::Item(i));
     assert_eq!(card.title, "Drive blower");
-    assert!(card.about.iter().any(|l| l.contains("Halfway Hut")) && card.about.iter().any(|l| l.contains("lifts it off")));
-}
-
-#[test]
-fn it_seats_on_the_lid_and_the_claw_lifts_it_off_again() {
-    let mut game = island_game();
-    let i = island::tagged(&game.items, "kit-blower").unwrap();
-    let at = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + 0.01);
-    let rot = game.rover.rot;
-    let it = &mut game.items[i];
-    (it.pos, it.rot, it.vel, it.ang) = (at, rot, Vec3::ZERO, Vec3::ZERO);
-    it.wake();
-    run(&mut game, IDLE, 2.0);
-    assert!(game.kit.has(Fitting::Blower) && game.rover.spec.blower);
-    assert!(game.events.contains(&Event::Kit(KitEvent::Fitted(i))));
-    // It rides at the back of the lid, and a save keeps it there.
-    let mount = game.rover.pos + game.rover.rot * Fitting::Blower.mount(&game.rover.spec).unwrap();
-    assert!(game.items[i].carried && game.items[i].pos.distance(mount) < 0.01);
-    let save = game.save();
-    let mut later = island_game();
-    later.load(&save).unwrap();
-    assert!(later.kit.has(Fitting::Blower) && later.rover.spec.blower);
-    assert!(inspect::card(&game, Subject::Rover).now.iter().any(|l| l.contains("blower")));
-
-    // The operator reaches back over the rack and takes it by the shroud.
-    let mut there = false;
-    for _ in 0..60 * 30 {
-        let Some(boom) = game.arm.steer_to(&game.rover, mount + game.rover.up() * 0.02) else { break };
-        game.tick(&Controls { reach: boom, ..IDLE }, 1.0 / 60.0);
-        if game.arm.at(&game.rover, mount + game.rover.up() * 0.02, 0.03) {
-            there = true;
-            break;
-        }
-    }
-    assert!(there, "the claw cannot reach the blower on the lid");
-    assert_eq!(game.claw_close(), Some(i));
-    assert!(!game.kit.has(Fitting::Blower) && !game.rover.spec.blower && !game.items[i].carried);
-    assert!(game.events.contains(&Event::Kit(KitEvent::Unfitted(i))));
-    assert!(game.kit.complete(), "lifting the blower off took something else with it");
-    // Held in the claw it does not seat again.
-    run(&mut game, IDLE, 2.0);
-    assert!(!game.kit.has(Fitting::Blower) && game.arm.held.is_some_and(|h| h.item == i));
-}
-
-#[test]
-fn it_seats_beside_a_parcel_but_not_on_one() {
-    let mut game = island_game();
-    run(&mut game, IDLE, 1.0);
-    let fan = game.item_of(ItemKind::Blower).unwrap();
-    let parcel = game.item_of(ItemKind::Parcel).unwrap();
-    let start = game.save();
-    let mut set_down = |on_top: bool| {
-        game.load(&start).unwrap();
-        let lid = game.rover.spec.body_half.y + 0.005;
-        let over = if on_top { 2.0 * game.items[parcel].half.y } else { 0.0 };
-        for (i, up, z) in [(parcel, 0.0, 0.15), (fan, over, if on_top { 0.15 } else { -0.065 })] {
-            let it = &mut game.items[i];
-            it.rot = game.rover.rot;
-            it.pos = game.rover.pos + it.rot * Vec3::new(0.0, lid + up + it.half.y, z);
-            it.wake();
-        }
-        run(&mut game, IDLE, 2.0);
-        assert!(game.aboard(parcel));
-        (game.rover.spec.blower, game.kit.layout.blower)
-    };
-    // It is bolted down where it was put, facing the way it lay.
-    assert_eq!(set_down(false), (true, tango_core::kit::Mount { x: 0, z: -3, turn: Default::default() }));
-    assert!(!set_down(true).0, "it seated through the parcel under it");
+    assert!(card.about.iter().any(|l| l.contains("Halfway Hut")) && card.about.iter().any(|l| l.contains("spanners")));
 }
 
 #[test]

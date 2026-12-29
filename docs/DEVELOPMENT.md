@@ -23,6 +23,7 @@ The crane, winch, blower and second pack bolt over any hole in the lid, facing a
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. `Fitting::clash` says what is in the way. For another part that goes
 anywhere, add it to `MOVABLE` and `Layout`, and give it a size in `Fitting::body`.
+Parts go on and off only through `Game::bench_put`. To the crane a loose one is cargo.
 
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time

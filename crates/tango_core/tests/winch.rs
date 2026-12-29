@@ -251,38 +251,6 @@ fn a_throw_survives_reload_and_a_released_hook_trails_home_over_turf() {
 }
 
 #[test]
-fn the_winch_seats_clear_of_the_arm_and_can_be_lifted_by_its_outside_edge() {
-    use tango_core::cargo::{rack_centre, rover_solids};
-    let mut game = Game::in_world(island_world(), island::START, island::START_HEADING);
-    let i = island::tagged(&game.items, "kit-winch").unwrap();
-    let it = &mut game.items[i];
-    it.pos = rack_centre(&game.rover) + game.rover.up() * (it.half.y + 0.01);
-    it.rot = game.rover.rot;
-    it.wake();
-    run(&mut game, IDLE, 2.0);
-    assert!(game.rover.spec.winch);
-    let solids = rover_solids(&game.rover);
-    let drum = solids[7];
-    assert_eq!(drum.half, game.items[i].half);
-    assert!(drum.centre.distance(game.items[i].pos) < 0.01);
-    let offset = game.rover.rot.inverse() * (drum.centre - solids[1].centre);
-    assert!(offset.x.abs() > drum.half.x + solids[1].half.x || offset.z.abs() > drum.half.z + solids[1].half.z);
-    // Its cord passes the crane on the way to the nose.
-    assert!(offset.x.abs() > solids[1].half.x + 0.03);
-    for _ in 0..600 {
-        let edge = game.items[i].pos + game.rover.rot * Vec3::new(-0.055, 0.02, 0.0);
-        if game.arm.at(&game.rover, edge, 0.02) {
-            break;
-        }
-        let reach = game.arm.steer_to(&game.rover, edge).unwrap();
-        game.tick(&Controls { reach, ..IDLE }, 1.0 / 60.0);
-    }
-    assert_eq!(game.claw_close(), Some(i));
-    assert!(!game.rover.spec.winch);
-    assert_eq!(rover_solids(&game.rover)[7].half, Vec3::ZERO);
-}
-
-#[test]
 fn tension_the_line_before_releasing_the_brake() {
     for surface in [Surface::Gravel, Surface::Sand, Surface::Mud] {
         let mut game = slope(surface, 0.0);

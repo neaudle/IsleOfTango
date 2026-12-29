@@ -4,8 +4,8 @@
 
 //! The spanners off a charging post, used on what bolts to the rover: any
 //! fitting on it or lying near it goes on, comes off or moves about the lid
-//! by hand, the crane like the rest. Away from a post the claw can still seat
-//! a fitting on the lid (`game/kit.rs`).
+//! by hand, the crane like the rest. Anywhere else a part is only cargo,
+//! and has to be hauled to a post.
 
 use super::{Event, Game};
 use crate::game::events::KitEvent;
@@ -102,7 +102,6 @@ impl Game {
         {
             return Err(why);
         }
-        self.kit.seating = None;
         let before = self.kit.clone();
         self.kit.layout = self.kit.layout.with(fitting, spot);
         if spot == Spot::Ground {

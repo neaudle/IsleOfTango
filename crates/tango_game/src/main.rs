@@ -137,7 +137,7 @@ fn main() {
                 eprintln!("Could not start a separate game: {e}");
                 std::process::exit(1);
             });
-            play.start_kit();
+            play.game.strip_kit();
         } else {
             play.open_title();
         }

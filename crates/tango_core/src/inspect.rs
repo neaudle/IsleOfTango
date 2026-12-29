@@ -485,7 +485,7 @@ fn sailing(game: &Game) -> String {
     }
 }
 
-const SEATS_ITSELF: &str = "The spanners on a charging post can bolt it anywhere on the lid, facing any side. Set down there by the claw it seats itself, and the claw lifts it off again.";
+const BOLTS_ON: &str = "Haul it to a charging post, and the spanners there bolt it anywhere on the lid, facing any side.";
 
 /// Everything there is to say about a subject, as things stand.
 pub fn card(game: &Game, s: Subject) -> Card {
@@ -740,28 +740,28 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         if fitting == crate::kit::Fitting::Blower {
                             card.about.push(format!("Pulled off a dead generator and left at the Halfway Hut for whoever the climb is cooking. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg on the lid, takes up rack floor and draws up to {:.0} W while it turns. The drive is in the tail: the nearer it stands to that, the better it cools.", it.mass, crate::kit::blower::DRAW_W));
-                            card.about.push(SEATS_ITSELF.into());
+                            card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Winch {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg on the lid with {:.0} m of cord, which runs out over the side it faces. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
-                            card.about.push(SEATS_ITSELF.into());
+                            card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Pack {
                             card.now.push(if game.kit.has(fitting) { "It is wired in with the rover's own.".into() } else { format!("{:.0} Wh in it.", game.kit.pack_wh) });
                             card.about.push(format!("It ran the jetty charger until it was too tired for the job. It will still do for a rover. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg, more than anything else that goes on the lid, so mind where it stands. A post fills it while it is on, and it keeps what it has when it comes off.", it.mass));
-                            card.about.push(SEATS_ITSELF.into());
+                            card.about.push(BOLTS_ON.into());
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
-                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Too big to seat itself: get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
+                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
                         } else if fitting == crate::kit::Fitting::Crane {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts down anywhere on the lid.".into());
                         } else {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push(if fitting == crate::kit::Fitting::Pennant && game.kit.has(fitting) {
-                                "Set it down on the lid and it goes up in place of the one flying now.".into()
+                                "The spanners on a charging post put it up in place of the one flying now.".into()
                             } else {
-                                "The spanners on a charging post put it on. So does the claw: set it down on the rover's lid and it seats itself.".into()
+                                "The spanners on a charging post put it on.".into()
                             });
                         }
                     }

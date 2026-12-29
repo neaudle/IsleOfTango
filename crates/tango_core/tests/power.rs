@@ -5,7 +5,7 @@
 //! The voltage under load, what it does to the rover, and the second pack.
 
 use std::sync::Arc;
-use tango_core::cargo::{self, Item, ItemKind};
+use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
@@ -113,17 +113,14 @@ fn the_pack_stands_by_the_jetty_and_brings_and_takes_its_own_charge() {
     assert!((it.pos.y - it.half.y - game.world.height(it.pos.x, it.pos.z)).abs() < 0.05);
     assert!(game.world.obstacles.iter().all(|o| o.to_local(it.pos).abs().cmpgt(o.half + it.half).any()));
 
-    // Set down on the lid it wires itself in.
+    // Hauled to the yard and bolted on, it is wired in with the rover's own.
     run(&mut game, IDLE, 1.5);
     game.rover.battery_wh = 100.0;
-    let at = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + 0.01);
-    let (rot, post) = (game.rover.rot, game.at_post());
-    let it = &mut game.items[i];
-    (it.pos, it.rot, it.vel, it.ang) = (at, rot, Vec3::ZERO, Vec3::ZERO);
-    it.wake();
+    game.items[i].pos = game.rover.pos + Vec3::X * 1.5;
     let before = game.rover.battery_wh;
+    game.bench_put(i, Spot::At(Mount::new(0, 0, Turn::Nose))).unwrap();
     run(&mut game, IDLE, 1.5);
-    assert!(post && game.kit.has(Fitting::Pack));
+    assert!(game.kit.has(Fitting::Pack));
     assert_eq!(game.rover.spec.battery_wh, OWN_WH + PACK_WH);
     // The yard's post puts a little in meanwhile.
     let brought = game.rover.battery_wh - before;

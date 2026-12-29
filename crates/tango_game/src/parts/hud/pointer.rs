@@ -32,8 +32,7 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
     if submerged {
         sounding::draw(&paint, rect, game, a);
     }
-    let fitting = arm.held.and_then(|h| Fitting::of(game.items[h.item].kind));
-    let mut detail = fitting.map(|f| format!("Set {} on the lid", f.name()));
+    let mut detail = None;
     let (label, colour) = if let Some(bite) = arm.bite {
         // Closing the jaws stops aiming. Keep the callout on the actual
         // hold as the rover moves, even if the fingers start to drag.
@@ -68,19 +67,13 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
                 paint.add(egui::Shape::closed_line(outline.to_vec(), stroke));
             }
         }
-        // Follow the same part from the ground to the lid. Keep the
-        // clearance and grip warnings even when we know what it does.
+        // Keep the clearance and grip warnings even when we know what it does.
         let part = aim.item.and_then(|i| {
             let it = &game.items[i];
             Fitting::of(it.kind).map(|f| (f, it.tag))
         });
-        let fit = aim.landing.and_then(|l| l.fitting);
         if let Some((f, tag)) = part {
             detail = Some(part_label(f, tag, pad));
-        } else if let Some(f) = fit {
-            detail = Some(f.name().to_uppercase());
-        } else if aim.name == "MOUNT BLOCKED" {
-            detail = Some("No room to bolt it on here".to_owned());
         }
         // A parcel says who it is for.
         let name = match aim.item.and_then(|i| game.addressed(i)) {
@@ -98,8 +91,6 @@ pub(super) fn pointer(ctx: &egui::Context, game: &tango_core::game::Game, a: &cr
             (format!("{name}   Too wide   {} to turn", pad.say("<Z> / <X>", "{LB} / {RB}")), AMBER)
         } else if aim.item.is_some() {
             (format!("{name}   {} to grab", pad.say("Click", "{A}")), GLOW)
-        } else if fit.is_some() {
-            (format!("{name}   {} to fit", pad.say("Right click", "{A}")), GLOW)
         } else if arm.held.is_some() {
             (format!("{name}   {} to drop", pad.say("Right click", "{A}")), if aim.landing.is_some_and(|l| l.caution) { AMBER } else { GLOW })
         } else if arm.contact(&game.world, &game.rover).is_some() {
