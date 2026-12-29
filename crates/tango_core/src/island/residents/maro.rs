@@ -21,7 +21,9 @@ pub(in crate::island) fn day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
         Some(w) => Spot { at: w.watch, face: heading_to(w.route[w.route.len() / 8] - w.watch), act: Act::Stand },
         None => Spot { at: tove::beside_skiff(world, -2.3, -0.6), face: tove::hull(world), act: Act::Stand },
     };
-    vec![(hm(6.0, 30.0), round(yard.clone(), 25.0)), (hm(15.0, 0.0), round(vec![look_in], 60.0)), (hm(15.0, 40.0), round(yard, 25.0)), (hm(18.0, 30.0), Plan::Home)]
+    let mut day = vec![(hm(6.0, 30.0), round(yard.clone(), 25.0)), (hm(15.0, 0.0), round(vec![look_in], 60.0)), (hm(15.0, 40.0), round(yard, 25.0)), (hm(18.0, 30.0), Plan::Home)];
+    day.extend(evening(world, hm(19.0, 50.0), hm(22.0, 30.0)));
+    day
 }
 
 pub(super) fn resident(world: &World) -> Resident {
@@ -42,6 +44,7 @@ pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
         Act::Stand if at.distance(Vec2::new(2642.0, 2541.0)) < 6.0 => "looking out over the bay for Tove's skiff",
         Act::Stand => "keeping an eye on the depot yard",
         Act::Sort => "going through the sorting crate",
+        Act::Drink => "having an evening at the Slack Tide",
         _ => return None,
     })
 }

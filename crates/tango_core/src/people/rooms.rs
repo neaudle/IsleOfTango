@@ -45,6 +45,11 @@ pub enum Place {
     Floor(u8),
     /// The foot of the stair. Whoever gets there goes up.
     Stair,
+    /// On their feet at the bar, how far along it, and behind it.
+    Bar(u8),
+    Tap(u8),
+    /// By the stove with the room in front of them.
+    Hearth,
 }
 
 /// Where somebody has got to in their own house.
@@ -64,6 +69,8 @@ pub struct Room {
 /// Where things stand in a house of this size.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
+    /// The village's house rather than anybody's own (see `taproom`).
+    pub public: bool,
     /// Half the inside, wall to wall.
     pub half: Vec2,
     pub table: Vec2,
@@ -87,7 +94,20 @@ const PANE: f32 = 0.6;
 impl Layout {
     pub fn of(ob: &Obstacle) -> Layout {
         let h = ob.half;
+        if taproom::is(ob) {
+            return Layout {
+                public: true,
+                half: Vec2::new(h.x - 0.1, h.z - 0.1),
+                table: Vec2::new(-3.1, 1.75),
+                stove: Vec2::new(3.1, -h.z + 0.75),
+                settee: Vec2::new(h.x - 0.62, -1.1),
+                counter: Vec2::new(-2.4, -h.z + 0.42),
+                stair: Vec2::new(1.55, -h.z + 0.5),
+                rug: Vec2::new(0.0, 0.6),
+            };
+        }
         Layout {
+            public: false,
             half: Vec2::new(h.x - 0.1, h.z - 0.1),
             table: Vec2::new(-0.5 * h.x, 0.25 * h.z),
             stove: Vec2::new(0.42 * h.x, -0.4 * h.z),
@@ -98,19 +118,48 @@ impl Layout {
         }
     }
 
-    /// The middle of each stool round the table.
+    /// The middle of every table there is.
+    pub fn tables(&self) -> Vec<Vec2> {
+        if self.public { vec![self.board(0), self.board(4)] } else { vec![self.table] }
+    }
+
+    /// The table that stool is at.
+    fn board(&self, n: u8) -> Vec2 {
+        if self.public && n >= 4 { self.table * Vec2::new(-1.0, 1.0) } else { self.table }
+    }
+
+    /// Half a table's top as it stands. The pub's are end on to the windows,
+    /// so that nobody sits with their back to one.
+    pub fn top(&self) -> Vec2 {
+        if self.public { Vec2::new(TABLE.z, TABLE.x) } else { Vec2::new(TABLE.x, TABLE.z) }
+    }
+
+    /// The middle of each stool, four to a table.
     pub fn stool(&self, n: u8) -> Vec2 {
-        self.table + STOOL * Vec2::new(if n % 4 < 2 { -1.0 } else { 1.0 }, if n.is_multiple_of(2) { -1.0 } else { 1.0 })
+        if self.public {
+            return self.board(n) + Vec2::new(STOOL.y, STOOL.x) * Vec2::new(if n.is_multiple_of(2) { -1.0 } else { 1.0 }, if n % 4 < 2 { -1.0 } else { 1.0 });
+        }
+        self.board(n) + STOOL * Vec2::new(if n % 4 < 2 { -1.0 } else { 1.0 }, if n.is_multiple_of(2) { -1.0 } else { 1.0 })
     }
 
     /// Where their feet go, which way they face, and where to come at it from.
     fn spot(&self, place: Place) -> (Vec2, Vec2, Vec2) {
         let v = Vec2::new;
+        if self.public && let Some(spot) = taproom::spot(place) {
+            return spot;
+        }
         match place {
             Place::Door => (v(0.0, self.half.y - 0.45), Vec2::Y, v(0.0, self.half.y - 0.6)),
-            Place::Counter => (self.counter + v(0.0, 0.72), Vec2::NEG_Y, v(-0.2, self.counter.y + 0.8)),
+            Place::Counter | Place::Bar(_) | Place::Tap(_) => (self.counter + v(0.0, 0.72), Vec2::NEG_Y, v(-0.2, self.counter.y + 0.8)),
             Place::Table(n) => {
                 let seat = self.stool(n);
+                if self.public {
+                    // In from the end of the table that is nearer the bar.
+                    let table = self.board(n);
+                    let way = v((table.x - seat.x).signum(), 0.0);
+                    let at = seat + way * PERCH;
+                    return (at, way, v(at.x - way.x * 0.1, table.y - TABLE.x - 0.4));
+                }
                 let way = v(0.0, (self.table.y - seat.y).signum());
                 let at = seat + way * PERCH;
                 (at, way, v(self.table.x + TABLE.x + 0.4, at.y))
@@ -119,7 +168,7 @@ impl Layout {
                 let at = self.settee + v(-PERCH, if n == 0 { -0.5 } else { 0.5 });
                 (at, Vec2::NEG_X, at + v(-0.25, 0.0))
             }
-            Place::Stove => (self.stove + v(0.0, 0.78), Vec2::NEG_Y, self.stove + v(-0.2, 0.95)),
+            Place::Stove | Place::Hearth => (self.stove + v(0.0, 0.78), Vec2::NEG_Y, self.stove + v(-0.2, 0.95)),
             Place::Window => (v(PANE * (self.half.x + 0.1), self.half.y - 0.5), Vec2::Y, v(1.1, self.half.y - 0.6)),
             Place::Rug => (self.rug + v(0.1, -0.35), v(-0.5, 1.0).normalize(), self.rug),
             Place::Floor(0) => (self.rug - v(REEL, 0.0), Vec2::X, self.rug),
@@ -144,7 +193,9 @@ pub struct Pane {
 pub fn panes(ob: &Obstacle) -> [Pane; 7] {
     let h = ob.half;
     let pane = |out, along, size: Vec2| Pane { out, along, y: 2.16 - size.y * 0.5, size };
-    let (front, side) = (Vec2::new(1.3, 1.36), Vec2::new(0.9, 1.1));
+    let public = taproom::is(ob);
+    // Anybody going by the pub is meant to see who is in.
+    let (front, side) = (Vec2::new(if public { 2.5 } else { 1.3 }, if public { 1.5 } else { 1.36 }), Vec2::new(0.9, 1.1));
     [
         pane(Vec3::Z, -PANE * h.x, front),
         pane(Vec3::Z, PANE * h.x, front),
@@ -153,7 +204,7 @@ pub fn panes(ob: &Obstacle) -> [Pane; 7] {
         pane(Vec3::NEG_X, -0.45 * h.z, side),
         pane(Vec3::NEG_X, 0.45 * h.z, side),
         // Over the kitchen counter, so it is wide and high.
-        pane(Vec3::NEG_Z, -0.5 * h.x, Vec2::new(1.1, 0.7)),
+        pane(Vec3::NEG_Z, if public { 0.82 } else { -0.5 } * h.x, Vec2::new(1.1, 0.7)),
     ]
 }
 
@@ -289,13 +340,19 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let house = p.house.filter(|_| p.doing == Doing::Indoors)?;
+            let house = p.under().filter(|_| p.doing == Doing::Indoors)?;
+            if p.visiting.is_some() {
+                return Some(taproom::visit(p));
+            }
             if abed(p, minute) {
                 return Some((Place::Stair, Act::Stand));
             }
+            if p.keeps_bar && let Some(plan) = taproom::keep(people, house, clock) {
+                return Some(plan);
+            }
             let (mut n, mut k) = (0, 0);
             for (j, q) in people.iter().enumerate() {
-                if q.house == Some(house) && q.doing == Doing::Indoors && !abed(q, minute) {
+                if q.house == Some(house) && q.visiting.is_none() && q.doing == Doing::Indoors && !abed(q, minute) {
                     n += 1;
                     k += (j < i) as usize;
                 }
@@ -307,10 +364,11 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
 
 /// Put everybody who is home straight where they would be at this hour.
 pub(super) fn settle(people: &mut [Resident], world: &World, clock: f64) {
+    taproom::seat(people);
     let plans = plans(people, clock);
     for (p, plan) in people.iter_mut().zip(plans) {
         p.room = None;
-        let (Some(house), Some((place, act))) = (p.house, plan) else { continue };
+        let (Some(house), Some((place, act))) = (p.under(), plan) else { continue };
         let ob = &world.obstacles[house];
         let (at, way, _) = Layout::of(ob).spot(place);
         let upstairs = place == Place::Stair;
@@ -330,7 +388,7 @@ fn bearing(ob: &Obstacle, way: Vec2) -> f32 {
 /// Get on with it. True once they are stood at the door to go out, if
 /// `leaving`, or if there is no room round them to cross first.
 pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, world: &World, clock: f64, dt: f32) -> bool {
-    let Some(house) = p.house else { return leaving };
+    let Some(house) = p.under() else { return leaving };
     let ob = &world.obstacles[house];
     let lay = Layout::of(ob);
     let (place, act) = plan.filter(|_| !leaving).unwrap_or((Place::Door, Act::Stand));
@@ -345,9 +403,17 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
     };
     if room.place != place {
         // Round by the middle of the floor, which is kept clear.
-        let hub = Vec2::new(0.15, 0.3 * ob.half.z);
+        let hub = if lay.public { lay.rug } else { Vec2::new(0.15, 0.3 * ob.half.z) };
         let (at, _, by) = lay.spot(place);
-        room.path = vec![at, by, hub, lay.spot(room.place).2];
+        let from = lay.spot(room.place).2;
+        // Clear of the end of a bar before turning down the room.
+        let end = |gate: Vec2| Vec2::new(gate.x, -1.2);
+        room.path = match (lay.public && taproom::behind(room.place), lay.public && taproom::behind(place)) {
+            (true, true) => vec![at],
+            (true, false) => vec![at, by, hub, end(from), from],
+            (false, true) => vec![at, by, end(by), hub, from],
+            (false, false) => vec![at, by, hub, from],
+        };
         room.place = place;
         room.act = None;
         room.upstairs = false;
@@ -396,8 +462,9 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
     } else {
         p.speed = 0.0;
         // Stood idle, they turn from the window to whoever is talking to them.
-        let to = match p.talk.filter(|t| !t.passing).and(p.gaze) {
-            Some(at) if room.act.is_some_and(|a| matches!(a, Act::Stand | Act::Warm)) => heading_to((at - p.pos).xz()),
+        let listening = p.heed.is_some() && p.tale.is_none() || p.talk.is_some_and(|t| !t.passing);
+        let to = match p.gaze.filter(|_| listening) {
+            Some(at) if room.act.is_some_and(|a| matches!(a, Act::Stand | Act::Warm | Act::Drink | Act::Serve)) => heading_to((at - p.pos).xz()),
             _ => bearing(ob, lay.spot(place).1),
         };
         if p.turn(to, dt).abs() < 0.1 {
@@ -442,13 +509,16 @@ impl Resident {
         if room.upstairs {
             return Some("upstairs in bed");
         }
+        if let Some(line) = self.taproom_line(room.place) {
+            return Some(line);
+        }
         Some(match (room.place, room.act) {
             (_, None) => "pottering about at home",
-            (Place::Counter, _) => "getting something to eat together",
+            (Place::Counter | Place::Bar(_) | Place::Tap(_), _) => "getting something to eat together",
             (Place::Table(_), _) => "sat at the kitchen table",
             (Place::Settee(_), Some(Act::Read)) => "reading on the settee",
             (Place::Settee(_), _) => "sat on the settee",
-            (Place::Stove, _) => "warming their hands at the stove",
+            (Place::Stove | Place::Hearth, _) => "warming their hands at the stove",
             (Place::Window, _) => "looking out of the window",
             (Place::Rug, _) => "playing on the rug",
             (Place::Floor(_), _) => "dancing in the front room",
@@ -506,8 +576,14 @@ mod tests {
                 let (lay, at) = (Layout::of(ob), within(ob, p.pos));
                 assert!(at.x.abs() < lay.half.x && at.z.abs() < lay.half.y, "{} is in the wall at {at}", p.name);
                 assert!(at.y.abs() < 0.01 || (at.xz() - lay.stair).length() < 1.0,"{} is off the floor", p.name);
-                let table = (at.xz() - lay.table).abs();
-                assert!(table.x > TABLE.x || table.y > TABLE.z, "{} is in the table at {at} by {:?}", p.name, room.place);
+                for table in lay.tables() {
+                    let table = (at.xz() - table).abs();
+                    assert!(table.x > lay.top().x || table.y > lay.top().y, "{} is in the table at {at} by {:?}", p.name, room.place);
+                }
+                if lay.public {
+                    let bar = (at.xz() - taproom::COUNTER_AT).abs();
+                    assert!(bar.x > taproom::COUNTER.x || bar.y > taproom::COUNTER.z, "{} is in the bar at {at} by {:?}", p.name, room.place);
+                }
                 assert!((at.xz() - lay.stove).abs().max_element() > 0.3, "{} is in the stove", p.name);
                 if let Some(act) = room.act
                     && !acts.contains(&act)
@@ -564,7 +640,7 @@ mod tests {
             let at = outside(ob, p.pos, 2.6);
             sees_in(ob, Vec3::new(at.x, game.world.height(at.x, at.y) + 0.45, at.y), p.face_at())
         };
-        let (house, who) = game.people.iter().find(supper).and_then(|p| Some((p.house?, p.pos))).expect("somebody at supper");
+        let (house, who) = game.people.iter().find(supper).and_then(|p| Some((p.under()?, p.pos))).expect("somebody at supper");
         let ob = game.world.obstacles[house];
         game.place_rover(outside(&ob, who, 2.6), 0.0);
         let mut waved = false;

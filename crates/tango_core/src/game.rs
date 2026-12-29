@@ -365,7 +365,7 @@ impl Game {
         }
         for i in 0..self.people.len() {
             let p = &self.people[i];
-            let rain = self.sky_at(if p.outdoors() { p.at() } else { p.door }).rain;
+            let rain = self.sky_at(if p.outdoors() { p.at() } else { p.threshold() }).rain;
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { weather::SHELTER * 0.4 } else { weather::SHELTER };

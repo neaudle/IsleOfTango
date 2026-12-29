@@ -56,6 +56,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "ferry" => Some(Subject::Ferry),
         "ewe" => play.game.flock.as_ref().and_then(|f| f.sheep.iter().position(|s| s.bold)).map(Subject::Sheep),
         "house" => fixture(Look::House),
+        "pub" => tango_core::people::taproom::find(&play.game.world).map(Subject::Fixture),
         "depot" => fixture(Look::Depot),
         "bunker" => fixture(Look::Bunker),
         "charger" => fixture(Look::Charger),
@@ -78,7 +79,7 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
             let person = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).map(Subject::Person);
             // Or the nearest thing of that kind.
             let item = (0..items.len()).filter(|&i| items[i].kind.name().eq_ignore_ascii_case(name)).min_by(|&a, &b| items[a].pos.distance(near).total_cmp(&items[b].pos.distance(near))).map(Subject::Item);
-            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
+            Some(person.or(item).ok_or("look takes nothing, off, rover, auklet, ferry, ewe, a resident's name, a kind of cargo, or house, pub, depot, bunker, charger, jetty charger, skiff, relay, signpost, timetable, board, store, engine, hut, mast")?)
         }
     };
     play.look = chosen;

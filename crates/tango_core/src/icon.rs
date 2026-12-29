@@ -34,4 +34,6 @@ pub enum Icon {
     Laugh,
     Exclaim,
     Question,
+    /// Hung over the door of the pub.
+    Mug,
 }

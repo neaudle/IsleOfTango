@@ -21,7 +21,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(9.0, 30.0), 60.0, vec![fire(world, false, 0)]),
                 (hm(13.0, 40.0), 60.0, vec![home.step(1.0, "watching the road go by")]),
                 (hm(16.0, 10.0), 60.0, vec![fire(world, false, 0)]),
-                indoors(hm(20.0, 30.0)),
+                inn(world, hm(20.0, 30.0)),
+                indoors(hm(22.0, 35.0)),
             ],
         ),
         home.person(
@@ -35,7 +36,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(10.0, 40.0), 45.0, vec![(jetty(2641.7, 2549.0), "looking over the moorings"), (jetty(2641.6, 2566.5), "watching Ibuki's float")]),
                 (hm(14.0, 0.0), 30.0, home.chores(&[Look::Woodpile])),
                 (hm(17.0, 20.0), 60.0, vec![fire(world, false, 1)]),
-                indoors(hm(21.0, 40.0)),
+                inn(world, hm(20.0, 36.0)),
+                indoors(hm(22.0, 40.0)),
             ],
         ),
     ]

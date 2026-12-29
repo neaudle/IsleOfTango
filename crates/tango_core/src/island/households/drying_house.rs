@@ -21,7 +21,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(12.0, 10.0), 60.0, vec![home.step(1.0, "reckoning up the fish")]),
                 (hm(14.0, 0.0), 50.0, home.chores(&[Look::DryRack])),
                 (hm(17.0, 20.0), 70.0, vec![home.step(1.0, "putting the evening to rights")]),
-                indoors(hm(21.0, 0.0)),
+                inn(world, hm(20.0, 0.0)),
+                indoors(hm(22.0, 10.0)),
             ],
         ),
         home.person(

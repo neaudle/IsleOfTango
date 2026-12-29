@@ -11,9 +11,9 @@
 use super::*;
 use crate::pictures::{TALL, WIDE, picture};
 use tango_core::cinema::Subject;
-use tango_core::gossip::EARSHOT;
+use tango_core::gossip::{CARRIES, EARSHOT};
 use tango_core::icon::Icon;
-use tango_core::people::{PERCH, Resident, rooms};
+use tango_core::people::{PERCH, Resident, Tale, rooms};
 
 const CARD: Color32 = Color32::from_rgb(238, 232, 213);
 /// The map's pencil, for somewhere it has only heard of.
@@ -45,7 +45,7 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
     let r = &game.rover;
     // The rover has to have pulled up to hear over its own wheels.
     let stopped = r.vel.length() < 1.0;
-    let hears = |p: &Resident, face: f32| if driving { stopped && p.pos.distance(r.pos) < EARSHOT } else { face > CLOSE };
+    let hears = |p: &Resident, face: f32, carries: f32| if driving { stopped && p.pos.distance(r.pos) < carries } else { face > CLOSE };
     // Whichever pair is nearest whoever is listening has the ear.
     let ear = if driving { r.pos } else { eye };
     // Indoors it is through the glass, or from in there with them.
@@ -69,10 +69,13 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
         .iter()
         .enumerate()
         .filter_map(|(i, p)| {
-            let talk = p.talk?;
+            // A story told to a whole room, or a word between two.
+            let tale = game.voice(i).map(|(_, tale)| tale);
+            let talk = p.talk.filter(|t| t.speaking() && t.topic().is_some());
+            let (t, lasts) = tale.map(|t| (t.into_line(), Tale::LINE)).or(talk.map(|t| (t.into_turn(), 3.2)))?;
             let head = p.face_at();
             let away = head.distance(eye);
-            if away > RANGE || !p.in_sight() || !talk.speaking() || talk.topic().is_none() {
+            if away > RANGE || !p.in_sight() {
                 return None;
             }
             let size = 0.1 * p.build.height;
@@ -80,14 +83,14 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             if face < FAINT || !sees(p, head) {
                 return None;
             }
-            let words = if hears(p, face) && nearest(p) <= ear + 0.01 { game.words(i) } else { None };
+            let heard = if tale.is_some() { hears(p, face, CARRIES) } else { hears(p, face, EARSHOT) && nearest(p) <= ear + 0.01 };
+            let words = if heard { game.words(i) } else { None };
             let pictures = game.pictures(i);
             if pictures.is_empty() && words.is_none() {
                 return None;
             }
-            let t = talk.into_turn();
-            let shown = ((t - 0.1) / 0.18).min((3.1 - t) / 0.2).clamp(0.0, 1.0);
-            let noted = driving && talk.noted() && talk.beat() == 2;
+            let shown = ((t - 0.1) / 0.18).min((lasts - 0.1 - t) / 0.2).clamp(0.0, 1.0);
+            let noted = driving && (tale.is_some_and(|t| t.noted) || talk.is_some_and(|t| t.noted() && t.beat() == 2));
             // Sat down they are back over the bench, and taller in the back than a bent knee allows.
             let crown = head + Vec3::Y * (0.17 + 0.1 * p.seat) * p.build.height - p.forward() * (PERCH * p.seat);
             Some(Said { away, noted, tip: look(crown)?, pictures, words, shown })

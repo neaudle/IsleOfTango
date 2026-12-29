@@ -180,7 +180,7 @@ testing whether a player can actually reach or perform it.
 - `look` inspects the current target. `look off` clears the card.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
   `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
-  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `engine`, `hut`, `mast`
+  `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`
   or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
   tag. The `look` report contains the card text.
 - `minimap` toggles the small chart. With the map open, `gps` toggles tracking
@@ -199,6 +199,8 @@ testing whether a player can actually reach or perform it.
   `excused`; `wiggle` near them afterwards should not get a wave.
   `charge NAME KMH [DEGREES]` sets up a moving impact. Use `watch NAME`
   afterwards to check recovery. Inspect speech, gestures and reactions.
+- `pub` parks at a window of the Slack Tide. It is busiest from about 20:40
+  to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
 - `favour NAME` settles the qualifying errand and moves near the guide.
   Once they set off, `follow` hands driving to the stand-in.
 - `auklet` moves alongside. `auklet ahead N` and `auklet behind N` position

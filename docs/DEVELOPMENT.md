@@ -31,6 +31,11 @@ before editing generated registrations.
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
   (0–6, one occupant per seat). `cargo test -p tango_core --test neighbours`
   checks a day of movement.
+- `people/taproom.rs` is the pub. Give a resident an evening there with
+  `evening(world, from, to)` in their schedule. It has 14 places, filled in
+  the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
+  somebody has heard, or one of the `YARNS`, whose place goes on the player's
+  map. Check with `cargo test -p tango_core --test slack_tide`.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
   and worn path. `homes.rs` picks a roof, walls and footing for each village.

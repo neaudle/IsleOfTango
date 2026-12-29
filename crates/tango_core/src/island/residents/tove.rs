@@ -36,20 +36,23 @@ pub(in crate::island) fn keel(world: &World) -> (f32, Vec2) {
 pub(in crate::island) fn day(world: &World, afloat: bool) -> Vec<(f32, Plan)> {
     let at_hull = |along: f32| Spot { at: beside_skiff(world, -1.28, along), face: hull(world), act: Act::Sand };
     let waters = if afloat { crate::skiff::Waters::find(world) } else { None };
+    let night = evening(world, hm(19.0, 58.0), hm(22.0, 15.0));
     let Some(waters) = waters else {
-        return vec![(hm(7.0, 0.0), round(vec![at_hull(-1.25), at_hull(0.0), at_hull(1.25)], 20.0)), (hm(19.0, 0.0), Plan::Home)];
+        let day = vec![(hm(7.0, 0.0), round(vec![at_hull(-1.25), at_hull(0.0), at_hull(1.25)], 20.0)), (hm(19.0, 0.0), Plan::Home)];
+        return day.into_iter().chain(night).collect();
     };
     let gear = vec![spot(TOOL_BOX.x - 0.85, TOOL_BOX.y, FRAC_PI_2, Act::Sort)];
     let by_boat = vec![Spot { at: waters.stand, face: heading_to(waters.berth - waters.stand), act: Act::Stand }];
     let [morning, afternoon] = crate::skiff::OUTINGS;
-    vec![
+    let day = vec![
         (hm(7.0, 0.0), round(gear.clone(), 30.0)),
         (morning.0, round(by_boat.clone(), 60.0)),
         (hm(11.0, 45.0), round(gear.clone(), 30.0)),
         (afternoon.0, round(by_boat, 60.0)),
         (hm(17.0, 45.0), round(gear, 30.0)),
         (hm(19.0, 0.0), Plan::Home),
-    ]
+    ];
+    day.into_iter().chain(night).collect()
 }
 
 pub(super) fn resident(world: &World) -> Resident {
@@ -71,6 +74,7 @@ pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
         Act::Stand if at.distance(SKIFF) < 8.0 => "looking her skiff over",
         Act::Stand => "down on the beach by her skiff",
         Act::Sort => "going through her boat gear",
+        Act::Drink => "having an evening at the Slack Tide",
         _ => return None,
     })
 }

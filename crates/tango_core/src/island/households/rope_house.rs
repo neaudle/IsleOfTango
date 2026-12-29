@@ -23,7 +23,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 (hm(10.0, 30.0), 60.0, vec![home.step(1.0, "splicing an eye into a mooring line")]),
                 (hm(14.0, 20.0), 60.0, vec![home.step(1.0, "splicing an eye into a mooring line")]),
                 (hm(17.0, 40.0), 70.0, vec![drying.call(-1.0, "leaning on Osk's wall")]),
-                indoors(hm(20.0, 40.0)),
+                inn(world, hm(20.0, 2.0)),
+                indoors(hm(22.0, 5.0)),
             ],
         ),
         home.person(

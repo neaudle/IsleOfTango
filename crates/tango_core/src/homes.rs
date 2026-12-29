@@ -11,6 +11,7 @@
 //! its roofs low out of the wind, and its walls are limewash, tar and bare wood.
 
 use crate::noise::mix;
+use crate::people::taproom;
 use crate::world::{Obstacle, World};
 use glam::Vec2;
 
@@ -70,6 +71,10 @@ pub const EAVES: Vec2 = Vec2::new(0.38, 0.42);
 
 impl Home {
     pub fn of(world: &World, ob: &Obstacle) -> Home {
+        if taproom::is(ob) {
+            // Dark green and pale, and wider than anything else on the road.
+            return Home { roof: Roof::Long, rise: ob.half.z * 0.72, walls: Walls::Upright, paint: 0x2c5a48, skirt: Skirt::Stone, skirting: 0x4a4f50, tin: 0x33414f, trim: PALE };
+        }
         let r = |salt: u32| world.scatter(ob.centre.x as i32, ob.centre.z as i32, 500 + salt);
         let pick = |salt: u32, from: &[u32]| from[(r(salt) * from.len() as f32) as usize % from.len()];
         let fold = ob.centre.x > 5000.0;

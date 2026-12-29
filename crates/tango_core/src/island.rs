@@ -25,7 +25,7 @@ pub use sights::sights;
 use crate::cargo::{Item, ItemKind};
 use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
-use crate::people::{Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
+use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::noise::{fbm, smoothstep};
 use crate::world::trials::Yard;
 use crate::world::{BurnPlan, Bump, Finger, Growth, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Tuft, WORLD_D, WORLD_W, World};
@@ -55,6 +55,14 @@ pub const FLOAT_AT: Vec2 = Vec2::new(2622.0, 596.0);
 pub const LAMP_AT: Vec2 = Vec2::new(1259.6, 2695.2);
 pub const PADDLE_AT: Vec2 = Vec2::new(2150.0, 2262.0);
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
+
+/// The pub's front step, as a stop in somebody's day: they go in from it.
+fn inn_step(world: &World) -> Option<Spot> {
+    let ob = &world.obstacles[taproom::find(world)?];
+    let out = ob.dir_to_world(Vec3::Z).xz();
+    Some(Spot { at: ob.centre.xz() + out * (ob.half.z + 0.9), face: heading_to(-out), act: Act::Drink })
+}
+
 /// The hamlet above the east landing, where the Fold Road passes the wool shed.
 pub const RAMSFOLD: Vec2 = Vec2::new(5420.0, 2400.0);
 /// The seaward ends of the two ferry slips. The ferry runs straight between them.

@@ -6,7 +6,7 @@
 //! house then stands on the plot that was dug for it (`world::plots`).
 
 use super::{FOLD_ALONG, FOLD_SOUTH, PEN, RAMSFOLD, SLIP_HOUSE, VILLAGE};
-use crate::people::rooms::TALL;
+use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
@@ -87,6 +87,9 @@ pub fn lots(world: &World) -> Lots {
     // shed, its yard and the sheep pen.
     let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (wool_shed(), 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
     let (mut houses, mut sheds) = (Vec::new(), Vec::new());
+    // The pub has the best place on the road, and had it first.
+    let inn = streets(world).first().and_then(|(street, ..)| pub_lot(street));
+    taken.extend(inn.map(|h| (h.centre, h.half.length())));
     let mut tint = 0u8;
     for (street, middle, within) in streets(world) {
         let mut since = 0.0;
@@ -136,5 +139,20 @@ pub fn lots(world: &World) -> Lots {
         houses.push(House { centre: Vec2::new(3527.3, 2511.5), half: Vec2::new(3.3, 2.8), yaw: 0.35, tint: 3, harbour: true, yard: false });
         houses.push(House { centre: SLIP_HOUSE, half: Vec2::new(3.2, 2.7), yaw: 0.12, tint: 4, harbour: true, yard: false });
     }
+    houses.extend(inn);
     Lots { houses, sheds, taken }
+}
+
+/// Across the road from the depot yard, door to the road like the rest.
+fn pub_lot(street: &Road) -> Option<House> {
+    const HALF: Vec2 = Vec2::new(5.2, 3.8);
+    let over = super::START + Vec2::new(-1.5, 38.0);
+    let near = |p: &Vec3| p.xz().distance(over);
+    let k = (1..street.pts.len()).min_by(|&a, &b| near(&street.pts[a]).total_cmp(&near(&street.pts[b])))?;
+    let (a, b) = (street.pts[k - 1].xz(), street.pts[k].xz());
+    let along = (b - a).normalize();
+    let out = along.perp() * along.perp().dot(over - b).signum();
+    let centre = b + along * (over - b).dot(along) + out * (street.half_width + 3.2 + HALF.y);
+    // Nowhere near the depot on an island laid out some other way.
+    (centre.distance(over) < 12.0).then_some(House { centre, half: HALF, yaw: (-out.x).atan2(-out.y), tint: taproom::TINT, harbour: false, yard: false })
 }

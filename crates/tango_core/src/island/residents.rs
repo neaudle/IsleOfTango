@@ -73,6 +73,11 @@ fn spot(x: f32, z: f32, face: f32, act: Act) -> Spot {
     Spot { at: Vec2::new(x, z), face, act }
 }
 
+/// At the Slack Tide from one time to another, on an island that has it.
+fn evening(world: &World, from: f32, to: f32) -> Vec<(f32, Plan)> {
+    super::inn_step(world).map(|step| vec![(from, round(vec![step], 600.0)), (to, Plan::Home)]).unwrap_or_default()
+}
+
 /// Go round these spots in turn, so many island minutes at each.
 fn round(spots: Vec<Spot>, dwell: f32) -> Plan {
     Plan::Round { spots, dwell }

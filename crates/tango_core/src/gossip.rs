@@ -15,7 +15,9 @@
 //! reads, in pictures and in words, is in `gossip/lines.rs`.
 
 mod lines;
+mod tale;
 
+pub use tale::{CARRIES, Telling};
 use crate::game::events::ExplorationEvent::Overheard;
 use crate::game::{DAY, Event, Game};
 use crate::ledger::{Deed, Entry};
@@ -66,6 +68,10 @@ pub struct Gossip {
     pub news: Vec<News>,
     /// Who has talked about what lately, the newest last.
     pub(crate) lately: Vec<(usize, Topic)>,
+    /// What has been told to a whole room and by whom, the newest last, and
+    /// when somebody last got up to.
+    pub(crate) told: Vec<(usize, Telling)>,
+    pub(crate) round: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -192,6 +198,7 @@ impl Game {
     /// Find a subject for everybody who is stuck for one, pass on what is
     /// being told, and let the rover hear what is said beside it.
     pub(crate) fn step_gossip(&mut self) {
+        self.step_tales();
         for i in 0..self.people.len() {
             let Some(talk) = self.people[i].talk.filter(|t| !t.passing) else { continue };
             let k = talk.with;
