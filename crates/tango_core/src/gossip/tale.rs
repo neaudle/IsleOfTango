@@ -45,7 +45,22 @@ struct Yarn {
     icons: [Icon; Tale::LINES as usize],
 }
 
-const YARNS: [Yarn; 9] = [
+const YARNS: [Yarn; 12] = [
+    Yarn {
+        place: Some(island::SOUND),
+        lines: ["I shouted my own name up the Long Sound.", "It came back off the mountain, clear as you like.", "They always do that.", "It said, \"She's not in.\"", "I left a message."],
+        icons: [Icon::Water, Icon::Peak, Icon::Laugh, Icon::Exclaim, Icon::Heart],
+    },
+    Yarn {
+        place: Some(island::GANNET_NECK),
+        lines: ["I had my sandwiches on Gannet Neck.", "One boot in the sound and one in the ocean.", "Nobody's legs are that long!", "They were by the time I'd finished.", "I've had to let my trousers down."],
+        icons: [Icon::Water, Icon::Exclaim, Icon::Bang, Icon::Laugh, Icon::Heart],
+    },
+    Yarn {
+        place: Some(island::LONG_BAR),
+        lines: ["You know the Long Bar, over past Ramsfold?", "I walked out there all day. Dying for a pint.", "Oh, you never.", "Four hundred metres of sand, and not a stool on it.", "Lovely view, mind. Terrible service."],
+        icons: [Icon::Water, Icon::Question, Icon::Laugh, Icon::Bang, Icon::Heart],
+    },
     Yarn {
         place: Some("Mirror Tarn"),
         lines: ["I dropped my good spoon in Mirror Tarn once.", "So I leaned right out to look for it.", "You never went in!", "I'd say the tarn came up and got me.", "And I climbed out with two spoons."],

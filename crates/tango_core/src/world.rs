@@ -10,7 +10,7 @@
 use crate::marks::{DUG, Marks};
 use crate::net::Net;
 use near::Lines;
-use crate::noise::{fbm, mix, noise, rand01, ridged, smoothstep};
+use crate::noise::{fbm, mix, noise, rand01, smoothstep};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::cell::OnceCell;
 use std::sync::{Arc, OnceLock};
@@ -18,12 +18,15 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 pub mod cover;
+mod landform;
 mod near;
 pub mod paving;
 pub mod plots;
 pub mod spring;
 mod survey;
 mod tint;
+
+pub use landform::{Bump, Cliff, Spine, Trough};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -44,6 +47,8 @@ pub const STRAND_CROWN: f32 = -0.85;
 const SHOULDER: f32 = 5.0;
 /// The widest a cut or fill bank may spread from the road's edge.
 const BANK: f32 = 32.0;
+/// Anything with more than this to each side of its middle is a yard, m.
+const YARD: f32 = 3.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum Surface {
@@ -615,19 +620,12 @@ pub struct Lake {
     pub level: f32,
 }
 
-/// One rounded landform added to the island: a lowland lobe, a peak, a bay.
-#[derive(Clone, Copy)]
-pub struct Bump {
-    pub x: f32,
-    pub z: f32,
-    pub r: f32,
-    pub h: f32,
-    /// 0 = broad dome, 1 = cone with concave flanks.
-    pub cone: f32,
-}
-
+/// The plan of the islands. `landform.rs` makes the ground from the first four.
 pub struct Layout {
     pub bumps: Vec<Bump>,
+    pub spines: Vec<Spine>,
+    pub troughs: Vec<Trough>,
+    pub cliffs: Vec<Cliff>,
     pub lakes: Vec<Lake>,
     pub roads: Vec<RoadPlan>,
     pub burns: Vec<BurnPlan>,
@@ -697,57 +695,13 @@ pub struct World {
     pub spring: Option<Arc<spring::Spring>>,
 }
 
-fn bump_height(b: &Bump, x: f32, z: f32) -> f32 {
-    let d = ((x - b.x).powi(2) + (z - b.z).powi(2)).sqrt() / b.r;
-    if d >= 1.0 {
-        return 0.0;
-    }
-    let dome = (1.0 - d * d).powi(2);
-    let cone = (1.0 - d).powf(1.7);
-    b.h * mix(dome, cone, b.cone)
-}
-
-fn raw_height(layout: &Layout, seed: u32, x: f32, z: f32) -> f32 {
-    // Warp the plan so coasts and ridges wander instead of following circles.
-    let wx = x + 110.0 * fbm(x / 520.0, z / 520.0, 3, seed ^ 11);
-    let wz = z + 110.0 * fbm(x / 520.0 + 40.0, z / 520.0 - 17.0, 3, seed ^ 12);
-    let wx = wx + 34.0 * fbm(x / 170.0, z / 170.0, 3, seed ^ 13);
-    let wz = wz + 34.0 * fbm(x / 170.0 - 9.0, z / 170.0 + 31.0, 3, seed ^ 14);
-    let mut e = -38.0;
-    for b in &layout.bumps {
-        e += bump_height(b, wx, wz);
-    }
-    let land = smoothstep(-4.0, 22.0, e);
-    let high = e.max(0.0);
-    e += (ridged(x / 420.0, z / 420.0, 5, seed ^ 21) - 0.5) * (14.0 + 0.42 * high) * land;
-    e += fbm(x / 150.0, z / 150.0, 4, seed ^ 22) * 7.0 * land;
-    // A gentle shelf at the shore: beaches you can drive onto, shallows beyond.
-    if e < 9.0 {
-        let t = smoothstep(-14.0, 9.0, e);
-        e *= mix(0.55, 1.0, t * t);
-    }
-    e
-}
-
 impl World {
     pub fn new(seed: u32) -> World {
         Self::build(seed, crate::island::layout())
     }
 
     pub fn build(seed: u32, layout: Layout) -> World {
-        let mut base = vec![0.0f32; GW * GD];
-        // Each row stands by itself, so they are shared out.
-        let hands = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
-        std::thread::scope(|all| {
-            for (part, rows) in base.chunks_mut(GD.div_ceil(hands) * GW).enumerate() {
-                let (layout, first) = (&layout, part * GD.div_ceil(hands));
-                all.spawn(move || {
-                    for (k, h) in rows.iter_mut().enumerate() {
-                        *h = raw_height(layout, seed, (k % GW) as f32 * CELL, (first + k / GW) as f32 * CELL);
-                    }
-                });
-            }
-        });
+        let mut base = landform::raise(&layout, seed);
         // Level a pad under each settlement so buildings have somewhere to stand.
         for &(c, r) in &layout.pads {
             let centre_h = sample_grid(&base, c.x, c.y).max(2.5);
@@ -789,17 +743,9 @@ impl World {
             }
             lake.level = level;
         }
-        let mut slope = vec![0.0f32; GW * GD];
-        for iz in 1..GD - 1 {
-            for ix in 1..GW - 1 {
-                let dx = base[iz * GW + ix + 1] - base[iz * GW + ix - 1];
-                let dz = base[(iz + 1) * GW + ix] - base[(iz - 1) * GW + ix];
-                slope[iz * GW + ix] = (dx * dx + dz * dz).sqrt() / (2.0 * CELL);
-            }
-        }
         let mut world = World {
             seed,
-            slope: Arc::new(slope),
+            slope: Arc::default(),
             base: Arc::new(base),
             cover: Arc::default(),
             roads: Vec::new(),
@@ -826,6 +772,15 @@ impl World {
         for plan in layout.roads {
             world.lay_road(plan);
         }
+        let mut slope = vec![0.0f32; GW * GD];
+        for iz in 1..GD - 1 {
+            for ix in 1..GW - 1 {
+                let dx = world.base[iz * GW + ix + 1] - world.base[iz * GW + ix - 1];
+                let dz = world.base[(iz + 1) * GW + ix] - world.base[(iz - 1) * GW + ix];
+                slope[iz * GW + ix] = (dx * dx + dz * dz).sqrt() / (2.0 * CELL);
+            }
+        }
+        world.slope = Arc::new(slope);
         // Water finds its way down after the roads are in, and goes
         // straight through any that lie across it.
         for plan in layout.burns {
@@ -1023,6 +978,7 @@ impl World {
             }
         }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
+        landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts);
         let road = self.roads.len() as u16;
         Arc::make_mut(&mut self.road_hash).lay(road, &pts, plan.half_width + BANK);
         self.net = OnceLock::new();
@@ -1129,8 +1085,11 @@ impl World {
         let mut rim = f32::MIN;
         for hit in hits.iter().flatten() {
             let hw = self.roads[hit.road].half_width;
-            // Deep cuts and high fills get long banks, never walls.
-            let shoulder = ((b - hit.h).abs() * 1.8).clamp(SHOULDER, BANK);
+            // Deep cuts and high fills get long banks, never walls. A level
+            // yard beside a climbing road eases into it at a grade that
+            // wheels can manage.
+            let step = if hw > YARD { hits.iter().flatten().map(|o| (o.h - hit.h).abs()).fold(0.0, f32::max) } else { 0.0 };
+            let shoulder = ((b - hit.h).abs() * 1.8).max(step * 12.0).clamp(SHOULDER, BANK);
             let t = 1.0 - smoothstep(hw, hw + shoulder, hit.d);
             let w = t * t + 1e-4;
             wsum += w;

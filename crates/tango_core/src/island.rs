@@ -29,7 +29,7 @@ use lots::{House, clear_of_roads, streets, wool_shed};
 pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
-use crate::world::{BurnPlan, Bump, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Surface, World};
+use crate::world::{BurnPlan, Bump, Cliff, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, STRAND, Sign, Spine, Surface, Trough, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
 
@@ -167,12 +167,30 @@ pub fn tin_shelf(world: &World, mast: bool, slot: usize) -> (Vec3, Vec2) {
 /// The rescue hut on the first shelf of the Saddle Road, and the way its door faces.
 const HUT_AT: Vec2 = Vec2::new(2810.2, 2054.5);
 const HUT_YAW: f32 = -0.29;
+/// The far places of either island: the head of the sea loch behind the
+/// volcano, the neck of the arm that shelters it, and the bar of the lagoon.
+pub const SOUND: &str = "Long Sound";
+const SOUND_HEAD: Vec2 = Vec2::new(1692.0, 1844.0);
+pub const GANNET_NECK: &str = "Gannet Neck";
+pub const LONG_BAR: &str = "Long Bar";
 
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
     Bump { x, z, r, h, cone: 0.0 }
 }
 fn cone(x: f32, z: f32, r: f32, h: f32) -> Bump {
     Bump { x, z, r, h, cone: 1.0 }
+}
+/// A ridge or a headland through points of x, z, height, and how far out its
+/// foot is either side.
+fn spine(crest: &[(f32, f32, f32, f32)]) -> Spine {
+    Spine { crest: crest.iter().map(|&(x, z, h, _)| Vec3::new(x, h, z)).collect(), reach: crest.iter().map(|c| c.3).collect() }
+}
+/// A valley or a sound through points of x, z and floor height.
+fn trough(half: f32, wall: f32, floor: &[(f32, f32, f32)]) -> Trough {
+    Trough { half, wall, floor: floor.iter().map(|&(x, z, h)| Vec3::new(x, h, z)).collect() }
+}
+fn cliff(x: f32, z: f32, reach: f32, height: f32) -> Cliff {
+    Cliff { centre: Vec2::new(x, z), reach, height }
 }
 
 pub fn layout() -> Layout {
@@ -202,11 +220,70 @@ pub fn layout() -> Layout {
         dome(5500.0, 2700.0, 800.0, 48.0),
         dome(6350.0, 1600.0, 520.0, 110.0),
         dome(6350.0, 2900.0, 450.0, -50.0),
+        // Stacks: what the sea has left of the headlands.
+        dome(330.0, 1330.0, 62.0, 78.0),
+        dome(255.0, 1235.0, 46.0, 64.0),
+        dome(1235.0, 545.0, 60.0, 74.0),
+        dome(2440.0, 215.0, 48.0, 62.0),
+        dome(4440.0, 760.0, 66.0, 82.0),
+        dome(4545.0, 690.0, 44.0, 60.0),
+        dome(6720.0, 760.0, 70.0, 70.0),
+        dome(6840.0, 3680.0, 60.0, 66.0),
     ];
     let lakes = vec![
         Lake { centre: Vec2::new(2080.0, 2200.0), radius: 115.0, level: 4.0 },
+        // The lochans behind the Table, strung along one old channel.
+        Lake { centre: Vec2::new(6640.0, 1980.0), radius: 88.0, level: 3.0 },
+        Lake { centre: Vec2::new(6790.0, 2180.0), radius: 120.0, level: 3.5 },
+        Lake { centre: Vec2::new(6700.0, 2430.0), radius: 78.0, level: 2.5 },
     ];
-    Layout { bumps, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], spring: Some(SPRING) }
+    let spines = vec![
+        // Gannet Arm: the west ridge carried on out to sea, sheltering the
+        // Long Sound from the south. It thins to a neck and then rises again
+        // to a hill that is all but an island.
+        spine(&[(1560.0, 2230.0, 190.0, 420.0), (1230.0, 2130.0, 120.0, 330.0), (930.0, 1960.0, 30.0, 170.0), (700.0, 1720.0, 165.0, 400.0), (560.0, 1450.0, 95.0, 300.0)]),
+        // The sound's north wall, and Skua Head beyond it.
+        spine(&[(2000.0, 1300.0, 260.0, 480.0), (1640.0, 1080.0, 165.0, 430.0), (1440.0, 850.0, 120.0, 330.0)]),
+        // The arm between Skua Bay and the black sand.
+        spine(&[(2250.0, 1050.0, 210.0, 380.0), (2330.0, 740.0, 110.0, 270.0), (2390.0, 470.0, 62.0, 200.0)]),
+        // From the eastern peak over a low neck to the cape.
+        spine(&[(3420.0, 1780.0, 260.0, 480.0), (3690.0, 1510.0, 62.0, 260.0), (3980.0, 1230.0, 150.0, 430.0), (4230.0, 960.0, 60.0, 230.0)]),
+        // East island: a bar of sand out to a green hill in the ocean.
+        spine(&[(7100.0, 2440.0, 30.0, 300.0), (7360.0, 2270.0, 5.0, 95.0), (7530.0, 2110.0, 5.0, 95.0), (7720.0, 1880.0, 64.0, 330.0), (7800.0, 1640.0, 34.0, 210.0)]),
+        // The north-west horn, on the far side of the voe.
+        spine(&[(5480.0, 2060.0, 36.0, 420.0), (5270.0, 1690.0, 58.0, 380.0), (5380.0, 1380.0, 36.0, 210.0)]),
+        // The south hill, with the lagoon behind it.
+        spine(&[(6900.0, 2750.0, 44.0, 480.0), (6960.0, 3080.0, 96.0, 450.0), (6830.0, 3380.0, 48.0, 260.0)]),
+        // What the lagoon has silted up to: sands at low water.
+        spine(&[(6190.0, 2760.0, -2.0, 620.0), (6120.0, 2990.0, -2.0, 620.0), (6440.0, 3010.0, -3.2, 560.0)]),
+        // The Long Bar that keeps the ocean out of it, all but the gap at
+        // its east end.
+        spine(&[(5700.0, 3060.0, 20.0, 260.0), (5960.0, 3190.0, 6.0, 110.0), (6230.0, 3250.0, 6.0, 105.0), (6440.0, 3230.0, 5.0, 95.0)]),
+    ];
+    let troughs = vec![
+        // The Long Sound, and the valley the same ice cut on up to the pass.
+        trough(95.0, 85.0, &[(900.0, 1050.0, -46.0), (1250.0, 1400.0, -34.0), (1560.0, 1680.0, -20.0), (1700.0, 1810.0, 1.0), (1790.0, 1930.0, 20.0)]),
+        // The low pass at the top of that valley, right through to the south.
+        trough(38.0, 60.0, &[(1790.0, 1930.0, 20.0), (1840.0, 2050.0, 40.0), (1850.0, 2160.0, 52.0), (1855.0, 2290.0, 54.0), (1890.0, 2420.0, 44.0)]),
+        // Skua Bay, and the hanging valley above it under the crater.
+        trough(110.0, 70.0, &[(1960.0, 350.0, -40.0), (2030.0, 620.0, -18.0), (2090.0, 800.0, 6.0), (2130.0, 1000.0, 120.0), (2160.0, 1190.0, 215.0)]),
+        // The drowned valley between the saddle and the cape.
+        trough(85.0, 60.0, &[(3750.0, 850.0, -40.0), (3500.0, 1120.0, -20.0), (3400.0, 1300.0, 4.0), (3370.0, 1450.0, 60.0)]),
+        // Cape Bay, under the eastern peak.
+        trough(150.0, 60.0, &[(4250.0, 1850.0, -40.0), (3880.0, 1900.0, -24.0), (3740.0, 1930.0, 3.0)]),
+        // East island: the voe, shallow and nearly through to the road.
+        trough(100.0, 26.0, &[(5600.0, 900.0, -36.0), (5720.0, 1400.0, -9.0), (5690.0, 1700.0, -3.0), (5790.0, 1940.0, 3.0)]),
+    ];
+    let cliffs = vec![
+        cliff(560.0, 1520.0, 420.0, 52.0),
+        cliff(1430.0, 830.0, 330.0, 66.0),
+        cliff(2390.0, 470.0, 200.0, 44.0),
+        cliff(4120.0, 1050.0, 380.0, 58.0),
+        // The north side of the Table falls straight into the sea.
+        cliff(6480.0, 1300.0, 430.0, 46.0),
+        cliff(6920.0, 3320.0, 300.0, 38.0),
+    ];
+    Layout { bumps, spines, troughs, cliffs, lakes, roads: roads(), burns: burns(), places: places(), pads: vec![(VILLAGE, 190.0), (RAMSFOLD, 120.0), (SPRING.pool, 33.0)], spring: Some(SPRING) }
 }
 
 fn roads() -> Vec<RoadPlan> {
@@ -322,6 +399,54 @@ fn roads() -> Vec<RoadPlan> {
                 (1262.0, 2700.0),
             ],
         },
+        // Off the Point Road, over the pass the ice left between the ridge
+        // and the volcano, and down its valley to the head of the sound.
+        RoadPlan {
+            name: "Sound Road",
+            kind: Surface::Gravel,
+            half_width: 1.8,
+            max_grade: 0.14,
+            through: vec![
+                (1950.0, 2600.0),
+                (1925.0, 2500.0),
+                (1885.0, 2400.0),
+                (1850.0, 2290.0),
+                (1862.0, 2170.0),
+                (1838.0, 2060.0),
+                (1812.0, 1985.0),
+                (1772.0, 1912.0),
+                (1725.0, 1862.0),
+                (1688.0, 1842.0),
+            ],
+        },
+        // Round Gannet Arm the hard way: along under the ridge beside the
+        // sound, over the neck and down the ocean shore to the Point.
+        RoadPlan {
+            name: "Neck Track",
+            kind: Surface::Dirt,
+            half_width: 1.3,
+            max_grade: 0.24,
+            through: vec![
+                (1688.0, 1842.0),
+                (1630.0, 1896.0),
+                (1572.0, 1892.0),
+                (1500.0, 1868.0),
+                (1420.0, 1885.0),
+                (1330.0, 1925.0),
+                (1220.0, 1945.0),
+                (1110.0, 1985.0),
+                (1030.0, 1985.0),
+                (985.0, 2030.0),
+                (1010.0, 2110.0),
+                (1055.0, 2210.0),
+                (1100.0, 2310.0),
+                (1165.0, 2380.0),
+                (1195.0, 2480.0),
+                (1210.0, 2580.0),
+                (1240.0, 2660.0),
+                (1275.0, 2701.0),
+            ],
+        },
         // Up to the tarn.
         RoadPlan {
             name: "Tarn Track",
@@ -369,6 +494,28 @@ fn roads() -> Vec<RoadPlan> {
                 (5850.0, 2150.0),
                 (5980.0, 2062.0),
                 (6080.0, 1985.0),
+            ],
+        },
+        // South over the sheep walks and out along the bar, as far as there
+        // is anything to stand on.
+        RoadPlan {
+            name: "Bar Track",
+            kind: Surface::Dirt,
+            half_width: 1.4,
+            max_grade: 0.2,
+            through: vec![
+                (5500.0, 2372.0),
+                (5525.0, 2470.0),
+                (5560.0, 2610.0),
+                (5590.0, 2750.0),
+                (5660.0, 2890.0),
+                (5720.0, 2990.0),
+                (5800.0, 3080.0),
+                (5900.0, 3145.0),
+                (6015.0, 3188.0),
+                (6120.0, 3218.0),
+                (6218.0, 3244.0),
+                (6310.0, 3238.0),
             ],
         },
         // The yard in front of the wool shed.
@@ -446,7 +593,7 @@ fn burns() -> Vec<BurnPlan> {
         // Round the foot of the Table and away south to the long bay.
         BurnPlan {
             name: "Fold Water",
-            through: vec![(6062.0, 1878.0), (6042.0, 1955.0), (6030.0, 2024.0), (6052.0, 2095.0), (6125.0, 2150.0), (6150.0, 2215.0), (6128.0, 2290.0), (6148.0, 2350.0), (6150.0, 2450.0), (6152.0, 2520.0), (6158.0, 2600.0)],
+            through: vec![(6062.0, 1878.0), (6042.0, 1955.0), (6030.0, 2024.0), (6052.0, 2095.0), (6125.0, 2150.0), (6150.0, 2215.0), (6128.0, 2290.0), (6148.0, 2350.0), (6150.0, 2450.0), (6152.0, 2520.0), (6158.0, 2600.0), (6163.0, 2700.0)],
             ford: Some((
                 "Fold Wath",
                 "The slow water round the foot of the Table lies across the Fold Road on its way to the grow rooms. Sheep will not cross it. The staff in the stream shows whether a cooler should.",
@@ -532,6 +679,30 @@ fn places() -> Vec<Place> {
             2700.0,
             14.0,
             "The western tip. The Point Road ends at the old signal mast and the sea takes over.",
+        ),
+        Place {
+            name: SOUND,
+            kind: PlaceKind::Shore,
+            pos: SOUND_HEAD,
+            radius: 14.0,
+            note: "The head of the Long Sound. Ice came down off the volcano, cut this as deep as the mountain is high, and let the sea in when it left. It is always quieter here than on the other side of the pass. Whoever put up the charging post runs it off the stream. A dirt track goes on round the shore to Gannet Neck, and it is too steep for front wheels alone.",
+            charger: true,
+        },
+        place(
+            GANNET_NECK,
+            PlaceKind::Lookout,
+            1030.0,
+            1985.0,
+            16.0,
+            "Hardly wider than a road, with the sound on one hand and the whole ocean on the other. The hill beyond would be an island if the sea tried a little harder. There is no made road out there, only the hill.",
+        ),
+        place(
+            LONG_BAR,
+            PlaceKind::Shore,
+            6300.0,
+            3238.0,
+            16.0,
+            "Four hundred metres of black sand between the ocean and the lagoon. The waves break on one side and you could float a paper boat on the other. The track gives out here; at the gap past the end the tide goes in and out like breath.",
         ),
         place(
             "Mirror Tarn",
@@ -832,6 +1003,14 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     let (post, seat) = (by_hut(3.4, 2.3), by_hut(-3.9, 1.6));
     stand(Look::Charger, post.x, post.y, Vec3::new(0.22, 0.6, 0.22), HUT_YAW, 0);
     stand(Look::Bench, seat.x, seat.y, Vec3::new(0.75, 0.24, 0.2), HUT_YAW, 0);
+    // The far places: a post at the head of the sound for whoever has to get
+    // back over the pass, and somewhere to sit and look at each of them.
+    if world.place_named(SOUND).is_some() {
+        stand(Look::Charger, 1688.5, 1849.5, Vec3::new(0.22, 0.6, 0.22), 0.6, 0);
+        for (seat, view) in [(Vec2::new(1696.0, 1836.0), Vec2::new(1500.0, 1600.0)), (Vec2::new(1030.0, 1991.0), Vec2::new(1150.0, 1500.0)), (Vec2::new(6306.0, 3243.5), Vec2::new(6500.0, 3600.0))] {
+            stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
+        }
+    }
     // What stands of the whale on Wrack Sands whatever the sea has had off
     // it: the two feet of its jaw and the root of its tail. The rest is
     // loose things (`drift`).
@@ -988,7 +1167,7 @@ fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 11] = [
+    let wanted: [(f32, f32, &[&str]); 15] = [
         (2611.0, 2392.0, &["Saltgrass Jetty", "Windy Saddle", "Lantern Point", WEST_SLIP]),
         (2646.0, 2399.0, &[HUT, "Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
@@ -1001,6 +1180,11 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (5240.0, 2470.0, &["Ramsfold", LAMP_ROOMS]),
         (5408.0, 2396.0, &[LAMP_ROOMS, EAST_SLIP]),
         (6074.0, 1994.0, &[LAMP_ROOMS, "Ramsfold", EAST_SLIP]),
+        // The far ends.
+        (1955.0, 2592.0, &[SOUND, "Lantern Point", "Saltgrass Depot"]),
+        (1696.0, 1852.0, &[GANNET_NECK, "Saltgrass Depot"]),
+        (1270.0, 2690.0, &[GANNET_NECK, "Saltgrass Depot"]),
+        (5506.0, 2380.0, &[LONG_BAR, "Ramsfold", LAMP_ROOMS]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

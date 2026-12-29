@@ -88,18 +88,17 @@ impl Cover {
 
 const ROUND: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)];
 
-fn beside(k: usize) -> impl Iterator<Item = (usize, f32)> + Clone {
+pub(super) fn beside(k: usize) -> impl Iterator<Item = (usize, f32)> + Clone {
     let (x, z) = ((k % GW) as i32, (k / GW) as i32);
     ROUND.iter().filter(move |(dx, dz)| (0..GW as i32).contains(&(x + dx)) && (0..GD as i32).contains(&(z + dz))).map(move |(dx, dz)| {
         (((z + dz) as usize) * GW + (x + dx) as usize, if dx * dz == 0 { CELL } else { CELL * std::f32::consts::SQRT_2 })
     })
 }
 
-/// Rain falls everywhere alike and runs downhill to the sea. How much passes
-/// through a cell, and how slowly, is how wet it is.
-fn drainage(base: &[f32], slope: &[f32]) -> Vec<f32> {
-    // Up from the shore, lowest first. Water in a hollow stands until it is
-    // level with the lip, so each cell is at least as high as its way out.
+/// How high water would stand on every cell of land, and those cells in order
+/// up from the shore. Water in a hollow stands until it is level with the
+/// lip, so each cell is at least as high as its way out.
+pub(super) fn flood(base: &[f32]) -> (Vec<f32>, Vec<usize>) {
     let mut level = vec![f32::NAN; GW * GD];
     let mut next: BinaryHeap<Reverse<(i32, usize)>> = BinaryHeap::new();
     let mm = |h: f32| (h * 1000.0) as i32;
@@ -121,7 +120,14 @@ fn drainage(base: &[f32], slope: &[f32]) -> Vec<f32> {
             }
         }
     }
-    // Then down again from the tops, shared out among the ways down.
+    (level, order)
+}
+
+/// Rain falls everywhere alike and runs downhill to the sea. How much passes
+/// through a cell, and how slowly, is how wet it is.
+fn drainage(base: &[f32], slope: &[f32]) -> Vec<f32> {
+    let (level, order) = flood(base);
+    // Down from the tops, shared out among the ways down.
     let mut through = vec![1.0f32; GW * GD];
     for &k in order.iter().rev().filter(|&&k| base[k] > 0.0) {
         let falls = beside(k).map(|(n, far)| (n, ((level[k] - level[n]) / far).max(0.0).powf(1.3)));

@@ -126,7 +126,7 @@ fn a_tree_is_as_solid_as_it_looks_and_no_wider() {
     // One with a clear run to its south that does not steer you off it.
     let clear = |at: Vec2| {
         (world.landform(at.x + 1.0, at.y) - world.landform(at.x - 1.0, at.y)).abs() < 0.06
-            && world.slope_at(at.x, at.y) < 0.2
+            && world.slope_at(at.x, at.y) < 0.1
             && world.obstacles_near(at.x, at.y).filter(|o| o.centre.xz().distance(at) < 1.5).count() == 0
     };
     let tree = world
@@ -145,12 +145,15 @@ fn a_tree_is_as_solid_as_it_looks_and_no_wider() {
             run(&mut game, GO, 0.1);
             jolt = jolt.max(before - game.rover.vel.length());
         }
-        (jolt, game.rover.pos.z - at.y)
+        // How far ahead the trunk is along the rover's own nose, for it may
+        // have swung round against the bark.
+        let nose = (game.rover.rot * Vec3::NEG_Z).xz().normalize();
+        (jolt, (at - game.rover.pos.xz()).dot(nose))
     };
     // The nose stops at the bark. A slim thing between the corners of the
     // tub used to be let in as far as the middle of the belly.
     let (jolt, past) = drive(0.0);
-    assert!(jolt > 1.0 && past > 0.3 + tree.half.z, "a trunk in the bonnet: {jolt} {past}");
+    assert!(jolt > 1.0 && past > 0.3 + tree.half.z, "a trunk in the bonnet: {jolt} {past}, trunk {} at {at}", tree.half.z);
     let (jolt, past) = drive(1.0);
     assert!(jolt < 1.0 && past < -0.5, "the boughs stopped the rover: {jolt} {past}");
 }

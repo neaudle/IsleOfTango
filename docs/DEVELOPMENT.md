@@ -229,6 +229,15 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   its own, at five scales, and `view.rs` rules and letters over it. New roads,
   burns and houses appear by themselves. A new kind of building needs a colour
   in `paint` there.
+- The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
+  broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
+  cliffs for steep coast. `world/landform.rs` puts them together in that order
+  and then rains on them, which cuts the gullies. Prefer spines and troughs to
+  more bumps. A road pulls the hillside toward itself (`meet`), so give its
+  line in `roads` a height near the land's and expect the ground beside it to
+  move a little. After a change run `cargo test -p tango_core island::` and
+  drive the road with the `roads` example. The Neck Track is meant to need the
+  rear drive.
 - What grows where comes from `World::habitat` in `world/cover.rs`: water
   running downhill, shelter from the west wind, height and slope. Read it
   for anything that depends on bog, meadow, heath, fell or wood; do not

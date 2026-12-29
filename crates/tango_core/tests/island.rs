@@ -7,7 +7,7 @@
 //! carriageway, and a road to every place that claims one.
 
 use crate::shared_island as world;
-use tango_core::glam::Vec2;
+use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::world::{PlaceKind, Surface};
 
@@ -42,6 +42,33 @@ fn roads_have_no_steps_and_stay_above_the_tide() {
         let limit = if road.kind == Surface::Dirt { 0.45 } else { 0.2 };
         assert!(worst.0 < limit, "{} has a {:.2} m step at {}", road.name, worst.0, worst.1);
     }
+}
+
+/// A road goes where the land lets it. One that has to be held up on a wall
+/// of rubble, or sunk in a trench, has been planned without looking.
+#[test]
+fn a_made_road_climbs_evenly_even_where_a_yard_opens_off_it() {
+    let world = world();
+    let height = |p: Vec3| world.ground(p.x, p.z).height;
+    let mut steps = Vec::new();
+    for road in world.roads.iter().filter(|r| matches!(r.kind, Surface::Gravel | Surface::Asphalt)) {
+        for (i, w) in road.pts.windows(2).enumerate() {
+            let grade = (height(w[1]) - height(w[0])).abs() / w[0].xz().distance(w[1].xz()).max(0.1);
+            if grade > 0.26 {
+                steps.push(format!("{} at {} (point {i}): {grade:.2}", road.name, w[0].xz()));
+            }
+        }
+    }
+    assert!(steps.is_empty(), "too steep for the front wheels: {steps:#?}");
+}
+
+#[test]
+fn every_road_lies_on_the_land_it_crosses() {
+    let world = world();
+    let off = |p: &tango_core::glam::Vec3| p.y - world.landform(p.x, p.z).max(0.0);
+    let worst = world.roads.iter().map(|road| (road.name, *road.pts.iter().max_by(|a, b| off(a).abs().total_cmp(&off(b).abs())).unwrap()));
+    let bad: Vec<String> = worst.filter(|(_, p)| off(p).abs() > 16.0).map(|(name, p)| format!("{name} is {:.1} m off the land at {:.0},{:.0}", off(&p), p.x, p.z)).collect();
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 #[test]

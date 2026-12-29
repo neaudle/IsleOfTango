@@ -9,5 +9,5 @@
 use super::*;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
-    vec![on(world, ItemKind::Axle, 2734.0, 1984.0, 0.7).tagged("kit-axle")]
+    vec![on(world, ItemKind::Axle, 2724.0, 1976.0, 0.7).tagged("kit-axle")]
 }
