@@ -71,7 +71,7 @@ pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i
     let level = (r.pos.y - p.pos.y).abs() < 4.0;
     let fit = !r.tipped() && !r.flooded && a.over == 0.0;
     let pace = r.vel.length();
-    let quiet = fit && level && near < SEE && pace < 0.3 && !a.arm.busy();
+    let quiet = fit && level && p.noticed() && near < SEE && pace < 0.3 && !a.arm.busy();
     p.parked = if quiet { p.parked + dt } else { 0.0 };
     if busy || !p.free() || p.job.is_some() || p.sheltering || p.keen > 0.0 || !fit || !level {
         return;
@@ -84,7 +84,7 @@ pub(super) fn notice(p: &mut Resident, a: &Around, busy: bool, taken: &mut Vec<i
         taken.push(lane);
         p.doing = Doing::ToPeer;
         p.on_way = 0.0;
-    } else if passing(pace) && near < 9.0 {
+    } else if p.noticed() && passing(pace) && near < 9.0 {
         p.lane = lane;
         taken.push(lane);
         p.doing = Doing::Racing(0.0);
@@ -124,14 +124,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
                 p.keen = 30.0;
                 p.doing = Doing::Pause(0.0);
             } else {
-                // Round to the nose, and not through the machine.
-                let me_from = p.at() - rover_at;
-                let across = Vec2::new(-fwd.y, fwd.x);
-                let side = if me_from.dot(across) < 0.0 { -1.0 } else { 1.0 };
-                let round = rover_at + across * side * (p.radius() + 0.75) + fwd * 0.35;
-                if me_from.dot(fwd) < 0.2 {
-                    p.walk(a.world, round, 0.15, dt);
-                } else if p.walk(a.world, stand, 0.15, dt) && p.turn(heading_to(glass.xz() - p.at()), dt).abs() < 0.25 {
+                if help::round_to(p, a.world, r, stand, fwd, |me| glass.xz() - me, dt) {
                     p.doing = Doing::Peering(0.0);
                 }
             }
