@@ -15,8 +15,8 @@ use tango_core::kit::{End, Fitting, HOLE, Mount, Spot, Turn};
 use tango_core::rover::RoverSpec;
 use tango_core::setup::Dial;
 
-/// The chase camera's lens, which the bench is always seen through.
-const FOV: f32 = 1.05;
+/// Shared by the workshop camera, pointer rays and fitting outlines.
+pub const FOV: f32 = 1.05;
 /// How far past the edge of the lid the pointer still means the lid, m.
 const EDGE: f32 = 0.06;
 /// How many holes a part follows the pointer over to a place that is free.
@@ -28,6 +28,9 @@ const REPEAT: f32 = 0.07;
 
 #[derive(Default)]
 pub struct Hand {
+    pub camera: crate::chase::Chase,
+    pub angle: Angle,
+    from_mount: bool,
     /// The pointer, in screen heights from the centre, down positive.
     pub cursor: Vec2,
     /// The pointer was the last thing used, not the list.
@@ -40,6 +43,45 @@ pub struct Hand {
     pub off: bool,
     /// How long until a held key moves it again, s.
     wait: f32,
+}
+
+#[derive(Default, Clone, Copy)]
+pub enum Angle {
+    #[default]
+    Quarter,
+    Lid,
+    Wheels,
+}
+
+impl Hand {
+    pub fn change_view(&mut self) {
+        self.angle = match self.angle {
+            Angle::Quarter => Angle::Lid,
+            Angle::Lid => Angle::Wheels,
+            Angle::Wheels => Angle::Quarter,
+        };
+        self.frame();
+        self.pointing = false;
+    }
+
+    fn frame(&mut self) {
+        // Nose up over the bolt pattern. Look across the axles for ride height.
+        let (yaw, pitch, distance) = match self.angle {
+            Angle::Quarter => (-0.94, 0.68, 1.32),
+            Angle::Lid => (0.0, 1.55, 1.08),
+            Angle::Wheels => (-std::f32::consts::FRAC_PI_2, 0.12, 1.22),
+        };
+        self.camera.orbit = Vec2::new(yaw, pitch);
+        self.camera.distance = distance;
+    }
+
+    pub fn adjust(&mut self, orbiting: bool, motion: Vec2, scroll: f32) {
+        if orbiting {
+            self.camera.orbit.x = crate::camera::wrap(self.camera.orbit.x + motion.x * 0.005);
+            self.camera.orbit.y = (self.camera.orbit.y + motion.y * 0.004).clamp(0.04, 1.55);
+        }
+        self.camera.distance = (self.camera.distance * (-scroll * 0.1).exp()).clamp(0.72, 5.0);
+    }
 }
 
 /// A part where it is, or a place the part in hand could go.
@@ -127,12 +169,9 @@ impl Play {
             self.reach = None;
             self.driver = None;
             self.held = Default::default();
-            // Stand off to one side, where both ends of the machine show.
-            if self.cam == CamMode::Mount {
-                self.cam = CamMode::Chase;
-            }
-            self.chase.stand_back();
-            self.hand = Hand::default();
+            self.hand = Hand { from_mount: self.cam == CamMode::Mount, ..default() };
+            self.hand.frame();
+            self.cam = CamMode::Chase;
             self.bench = Some(0);
         } else {
             self.say("NO SPANNERS HERE  park beside a charging post");
@@ -141,8 +180,10 @@ impl Play {
 
     pub fn hang_up(&mut self) {
         if self.bench.take().is_some() {
+            if self.hand.from_mount && self.cam == CamMode::Chase {
+                self.cam = CamMode::Mount;
+            }
             self.hand = Hand::default();
-            self.chase.back_to_driving();
         }
     }
 
@@ -254,7 +295,8 @@ impl Play {
         let spec = &self.game.rover.spec;
         // The first push brings one off the ground over to the rover.
         if !std::mem::take(&mut self.hand.off) {
-            let ahead = self.game.shown_rover().1.inverse() * self.view.1;
+            let (_, up) = across(self.view);
+            let ahead = self.game.shown_rover().1.inverse() * (self.view.1 + up);
             let side = Turn::ALL.into_iter().max_by(|a, b| a.out().dot(ahead).total_cmp(&b.out().dot(ahead))).unwrap_or_default();
             let by = side.out() * push.y + side.by(1).out() * push.x;
             let over = &mut self.hand.over;

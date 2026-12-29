@@ -526,6 +526,25 @@ fn walk_the_menu_to_a_button_and_press_it() {
 }
 
 #[test]
+fn workshop_zoom_never_turns_into_throttle_on_exit() {
+    let mut app = driving_desk();
+    with(&mut app, 90, |_| {});
+    app.world_mut().resource_mut::<Play>().pad.switch = Switch::Spanners;
+    press(&mut app, Btn::Up);
+    press(&mut app, Btn::Y);
+    assert!(matches!(play(&app).hand.angle, crate::workbench::Angle::Lid));
+    let distance = play(&app).hand.camera.distance;
+    with(&mut app, 8, |raw| raw.rt = 0.9);
+    assert!(play(&app).hand.camera.distance < distance);
+    press(&mut app, Btn::B);
+    assert!(play(&app).bench.is_none());
+    assert_eq!(play(&app).held.throttle, 0.0);
+    with(&mut app, 2, |raw| raw.rt = 0.0);
+    with(&mut app, 2, |raw| raw.rt = 0.9);
+    assert!(play(&app).held.throttle > 0.5);
+}
+
+#[test]
 fn move_and_remove_the_crane_then_reopen_the_spanners_without_an_arm() {
     let mut app = driving_desk();
     with(&mut app, 90, |_| {});

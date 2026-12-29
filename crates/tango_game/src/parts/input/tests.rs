@@ -857,6 +857,37 @@ fn cameras_stay_put_behind_an_open_map() {
 }
 
 #[test]
+fn workshop_views_keep_the_crane_in_hand_and_return_to_the_mounted_camera() {
+    use KeyCode::*;
+    let mut app = driving_desk();
+    app.init_resource::<crate::focus::Focus>()
+        .configure_sets(Update, crate::Stage::Simulate.before(crate::Stage::Camera));
+    crate::camera::plugin(&mut app);
+    for _ in 0..90 {
+        app.update();
+    }
+    tap(&mut app, &[KeyV]);
+    assert_eq!(play(&app).cam, CamMode::Mount);
+    tap(&mut app, &[KeyU]);
+    assert!(play(&app).bench.is_some());
+    for _ in tango_core::setup::Dial::ALL {
+        tap(&mut app, &[KeyS]);
+    }
+    tap(&mut app, &[Enter]);
+    let home = play(&app).game.arm.foot.unwrap();
+    tap(&mut app, &[KeyV]);
+    assert!(play(&app).view.1.y < -0.99);
+    tap(&mut app, &[KeyD]);
+    assert_eq!(play(&app).hand.over.x, home.x + 1);
+    tap(&mut app, &[KeyV]);
+    assert!(play(&app).view.1.y.abs() < 0.2);
+    tap(&mut app, &[Enter]);
+    assert_eq!(play(&app).game.arm.foot.unwrap().x, home.x + 1);
+    tap(&mut app, &[KeyU]);
+    assert_eq!(play(&app).cam, CamMode::Mount);
+}
+
+#[test]
 fn escape_puts_things_away_before_it_opens_the_menu() {
     let mut app = desk();
     // The game opens beside the depot's charging post; let the rover settle there.

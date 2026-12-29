@@ -137,7 +137,7 @@ fn spanners(play: &mut Play, desk: &Desk) {
         play.bench_turn(desk.step_across() as i8);
     }
     let turn = play.settings.look(desk.motion);
-    play.chase.adjust(orbiting, turn, desk.scroll);
+    play.hand.adjust(orbiting, turn, desk.scroll);
     play.held = Controls::default();
     play.rate = 1;
     play.recover_hold = 0.0;

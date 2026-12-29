@@ -27,11 +27,19 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             ui.set_width(372.0);
             ui.spacing_mut().item_spacing.y = 5.0;
             ui.horizontal(|ui| {
-                ui.label(RichText::new("SETUP").font(mono(16.0)).color(GLOW));
+                ui.label(RichText::new("WORKSHOP").font(mono(16.0)).color(GLOW));
                 if let Some(p) = post {
                     ui.label(RichText::new(p.name.to_uppercase()).font(mono(13.0)).color(DIM));
                 }
             });
+            let next = match play.hand.angle {
+                crate::workbench::Angle::Quarter => "lid",
+                crate::workbench::Angle::Lid => "wheels",
+                crate::workbench::Angle::Wheels => "overview",
+            };
+            let key = play.pad.say("<V>", "{Y}");
+            let orbit = play.pad.say("Alt + mouse orbit   wheel zoom", "right stick orbit   {LT} {RT} zoom");
+            ui.label(RichText::new(format!("{key} {next}    {orbit}")).font(mono(12.0)).color(PAPER));
             for (k, dial) in Dial::ALL.into_iter().enumerate() {
                 setting(ui, game, dial, k == row);
             }

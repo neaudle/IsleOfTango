@@ -164,7 +164,8 @@ testing whether a player can actually reach or perform it.
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
-  layout, rack bounds and reachable parts.
+  layout, rack bounds and reachable parts. `bench view` cycles through the
+  lid, wheels and overview cameras.
 - `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
