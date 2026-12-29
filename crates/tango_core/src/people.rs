@@ -23,6 +23,7 @@ use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
+pub mod balance;
 mod lead;
 mod young;
 pub use lead::{LOOK, Sight};
@@ -211,8 +212,12 @@ pub enum Doing {
     Righting(f32),
     /// Stopped to look, for this many seconds.
     Pause(f32),
-    /// Just been run into.
-    Startled(f32),
+    /// Off balance and stepping to save it: seconds since (see `balance`).
+    Reeling(f32),
+    /// Off their feet: seconds since they went.
+    Sprawled(f32),
+    /// Getting their feet back under them.
+    Rising(f32),
     /// Turned to the rover to answer what its screen is showing.
     Answering(f32),
     /// Out on the water in a boat, which takes them where it goes (see `skiff`).
@@ -425,6 +430,10 @@ pub struct Resident {
     raced: f32,
     /// What they are taking the rover to see.
     lead: Option<Sight>,
+    /// Where all of them has got to, while they are not in charge of it.
+    pub body: Option<balance::Body>,
+    /// What they go on with if they keep their feet.
+    after: Option<Doing>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -564,6 +573,8 @@ impl Resident {
             parked: 0.0,
             raced: 0.0,
             lead: None,
+            body: None,
+            after: None,
         }
     }
 
@@ -681,6 +692,10 @@ impl Resident {
             Answer::Shrug => self.shrug = 1.9,
             Answer::Blame => self.cross = CROSS,
             Answer::Point | Answer::Directions(_) | Answer::Post(_) => {}
+        }
+        // A word, or a wiggle, about whatever just happened. All right, then.
+        if matches!(answer, Answer::Wave | Answer::Nod) {
+            self.cross = 0.0;
         }
         if !self.met {
             self.met = true;
@@ -917,6 +932,8 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.speed = 0.0;
         p.carrying = None;
         p.job = None;
+        p.body = None;
+        p.after = None;
         p.point = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
     }
@@ -1006,9 +1023,9 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool
         && (!riding(item, a) || a.rover.vel.length() < 0.35)
 }
 
-/// Step out of the way of a rover coming straight at them, and stop it if
-/// it arrives anyway. True if it hit them hard enough to matter.
-fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) -> bool {
+/// Step out of the way of a rover coming straight at them, and lean on one
+/// that creeps up against them. Anything quicker is for `balance`.
+fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) {
     let rover_at = rover.pos.xz();
     let v = rover.vel.xz();
     if v.length() > 0.8 && (p.free() || young::afoot(p) || lead::afoot(p)) {
@@ -1020,22 +1037,21 @@ fn meet(p: &mut Resident, world: &World, rover: &mut Rover, dt: f32) -> bool {
             p.shift(world, side * 1.5 * dt);
         }
     }
-    // And the two of them are solid: a big islander stops a cooler.
-    let h = rover.spec.body_half + Vec3::new(0.08, 0.0, 0.03);
-    let local = rover.rot.inverse() * (Vec3::new(p.pos.x, rover.pos.y, p.pos.z) - rover.pos);
-    let q = Vec3::new(local.x.clamp(-h.x, h.x), 0.0, local.z.clamp(-h.z, h.z));
-    let gap = Vec3::new(local.x - q.x, 0.0, local.z - q.z);
+    // And the two of them are solid.
+    let (fwd, side, half) = balance::footprint(rover);
+    let off = p.at() - rover_at;
+    let near = Vec2::new(off.dot(side), off.dot(fwd)).clamp(-half, half);
+    let near = side * near.x + fwd * near.y;
+    let gap = off - near;
     let depth = p.radius() - gap.length();
     if depth > 0.0 && rover.pos.y - p.pos.y < p.build.height {
-        let n = rover.rot * if gap.length() > 1e-4 { gap.normalize() } else { Vec3::NEG_Z };
-        let n = Vec3::new(n.x, 0.0, n.z).normalize_or_zero();
-        let contact = rover.pos + rover.rot * q;
+        let n = if gap.length() > 1e-4 { gap.normalize() } else { fwd };
+        let n = Vec3::new(n.x, 0.0, n.y);
+        let contact = rover.pos + Vec3::new(near.x, 0.0, near.y);
         let closing = rover.point_vel(contact).dot(n);
         rover.shove(contact, -n * (12_000.0 * depth + 300.0 * closing.max(0.0)).min(5000.0));
         p.shift(world, Vec2::new(n.x, n.z) * depth.min(0.8 * dt));
-        return closing > 2.2 && p.free();
     }
-    false
 }
 
 pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: f32, events: &mut Vec<Event>) {
@@ -1090,6 +1106,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let today = (a.clock / 86_400.0) as u32;
     // One crank pack at a time is plenty.
     let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
+    // Somebody on the ground is worth looking up for.
+    let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     for (i, p) in people.iter_mut().enumerate() {
         let errand = errands.iter().position(|e| e.who == i && !e.find);
         let stage = errand.map(|e| errands[e].stage);
@@ -1138,7 +1156,21 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if p.doing == Doing::Rowing {
             continue;
         }
+        if balance::loose(p) {
+            p.reach = None;
+            match a.bot.as_deref_mut() {
+                Some(bot) => balance::step(p, i, a.world, &mut [&mut *a.rover, bot], a.items, dt, events),
+                None => balance::step(p, i, a.world, &mut [&mut *a.rover], a.items, dt, events),
+            }
+            continue;
+        }
         p.gaze = (near < 12.0 && same_level).then(|| a.rover.pos + Vec3::Y * 0.15);
+        if let Some(&spill) = spills.iter().find(|s| s.distance(p.pos) < 16.0).filter(|_| p.free()) {
+            p.gaze = Some(spill);
+            if p.doing == Doing::At(Act::Stand) {
+                p.turn(heading_to(spill.xz() - p.at()), dt * 1.2);
+            }
+        }
         // A wave for a rover that comes by, once every few hours.
         if near < 8.5 && same_level && p.free() && a.clock - p.greeted > 3.0 * 3600.0 {
             p.greeted = a.clock;
@@ -1287,7 +1319,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             young::notice(p, &a, sore.is_some() || coming || gift.is_some(), dt);
         }
         match p.doing {
-            Doing::Indoors | Doing::Rowing => {}
+            Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => {}
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => {
                 crouch = young::step(p, i, &mut a, dt, events);
             }
@@ -1551,13 +1583,6 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.doing = Doing::Answering(t + dt);
                 }
             }
-            Doing::Startled(t) => {
-                p.speed = 0.0;
-                p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
-                p.turn(heading_to(to_rover), dt);
-                p.doing = if t > 1.6 { Doing::Walking } else { Doing::Startled(t + dt) };
-                p.target = None;
-            }
             Doing::ToGift => {
                 p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
                 p.target = None;
@@ -1705,6 +1730,12 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     events.push(Event::People(Pushed(i)));
                     p.put_off = 6.0;
                     p.doing = Doing::Thanking(0.0);
+                    // All their weight was on it, and it is not there any more.
+                    if along > 0.5 {
+                        balance::unbalance(p, a.world, fwd * 0.07 * p.build.height, fwd * along, balance::Culprit::Nobody);
+                        p.after = Some(Doing::Thanking(0.0));
+                        continue;
+                    }
                 } else if t > 14.0 {
                     // It is not coming out this way. Enough.
                     if moved > 1.0 {
@@ -1744,16 +1775,16 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_)) {
             continue;
         }
-        if same_level && meet(p, a.world, a.rover, dt) {
-            p.doing = Doing::Startled(0.0);
-            events.push(Event::People(Bumped(i)));
+        if same_level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
+            meet(p, a.world, a.rover, dt);
         }
         if let Some(bot) = a.bot.as_deref_mut()
             && (bot.pos.y - p.pos.y).abs() < 4.0
-            && meet(p, a.world, bot, dt)
+            && !balance::strike(p, i, a.world, bot, balance::Culprit::Bot, events)
         {
-            p.doing = Doing::Startled(0.0);
+            meet(p, a.world, bot, dt);
         }
+        balance::pelted(p, a.world, a.items);
     }
     for (e, by, at) in told {
         errands[e].told = Some((by, at));

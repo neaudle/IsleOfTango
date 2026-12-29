@@ -15,6 +15,8 @@ pub enum PeopleEvent {
     Handed(usize, usize),
     /// The rover ran into somebody hard enough to matter.
     Bumped(usize),
+    /// And knocked them off their feet.
+    Floored(usize),
     /// A resident tipped the rover back onto its wheels.
     Righted(usize),
     /// The work an errand was holding up is finished.
@@ -43,6 +45,7 @@ impl PeopleEvent {
             Self::Finished(e) => (Deed::Finished(e), person_at(game.errands[e].who)),
             Self::Met(p) => (Deed::Met(p), person_at(p)),
             Self::Bumped(p) => (Deed::Bumped(p), person_at(p)),
+            Self::Floored(p) => (Deed::Floored(p), person_at(p)),
             Self::Righted(p) => (Deed::Righted(p), here),
             Self::Answered(p, Answer::Point) => match game.in_question() {
                 Some(i) => (Deed::Pointed(p, i), person_at(p)),

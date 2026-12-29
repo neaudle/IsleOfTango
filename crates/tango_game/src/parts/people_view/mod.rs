@@ -16,6 +16,7 @@ use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_radius};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use tango_core::people::balance::Body;
 use tango_core::people::{Act, Doing, Resident};
 
 const THIGH: f32 = 0.22;
@@ -39,6 +40,10 @@ pub struct Puppet {
     pub clock: f32,
     /// Near enough for the camera to make out a face.
     pub near: bool,
+    /// Off balance when last seen, and how much of the pose they were in
+    /// before is left, 1 .. 0: one runs into the other.
+    loose: bool,
+    left: f32,
 }
 
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
@@ -120,7 +125,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     for ((who, p), body) in people.iter().enumerate().zip(bodies) {
         let b = p.build;
         let h = b.height;
-        let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false }, Transform::from_translation(p.pos), Visibility::Visible)).id();
+        let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false, loose: false, left: 0.0 }, Transform::from_translation(p.pos), Visibility::Visible)).id();
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
@@ -228,9 +233,158 @@ fn seg(a: Vec3, b: Vec3) -> Transform {
     Transform::from_translation((a + b) * 0.5).with_rotation(Quat::from_rotation_arc(Vec3::Y, (b - a).normalize_or(Vec3::Y)))
 }
 
+/// Put one leg where its joints are: hip, knee, hock and toe.
+fn leg(rest: &Rest, s: i8, [hip, knee, hock, toe]: [Vec3; 4], foot: Quat, out: &mut Vec<(Bone, Transform)>) {
+    let mirror = |v: Vec3| v * Vec3::new(s as f32, 1.0, 1.0);
+    let bone = |from: Vec3, to: Vec3, a: Vec3, b: Vec3| Transform::from_translation(a).with_rotation(turned(mirror(to - from), b - a));
+    out.push((Bone::Thigh(s), bone(rest.hip, rest.knee, hip, knee)));
+    out.push((Bone::Shin(s), bone(rest.knee, rest.hock, knee, hock)));
+    out.push((Bone::Meta(s), bone(rest.hock, rest.toe, hock, toe)));
+    out.push((Bone::Foot(s), Transform::from_translation(toe).with_rotation(foot)));
+}
+
+/// Put one arm out from its shoulder towards where the hand is wanted.
+/// Returns where the hand got to.
+#[allow(clippy::too_many_arguments)]
+fn arm(rest: &Rest, h: f32, torso: Quat, shoulder: Vec3, want: Vec3, pole: Vec3, grip: Grip, s: i8, out: &mut Vec<(Bone, Transform)>) -> Vec3 {
+    let sf = s as f32;
+    let fingers = grip.flat.map(Vec3::normalize);
+    let (elbow, along, wrist, hand) = match fingers {
+        Some(way) => {
+            let (elbow, wrist) = reach(shoulder, want - way * PALM * h, UPPER * h, FORE * h, pole);
+            (elbow, (wrist - elbow).normalize_or(Vec3::NEG_Y), wrist, wrist + way * PALM * h)
+        }
+        None => {
+            let (elbow, hand) = reach(shoulder, want, UPPER * h, (FORE + PALM) * h, pole);
+            let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
+            (elbow, along, hand - along * PALM * h, hand)
+        }
+    };
+    // Each part swings from the last by the shortest way round, then the
+    // forearm rolls to bring the palm about.
+    let (down, palm) = (rest.arm * Vec3::new(sf, 1.0, 1.0), rest.palm * Vec3::new(sf, 1.0, 1.0));
+    let upper = torso * Quat::from_rotation_arc(down, torso.inverse() * (elbow - shoulder).normalize_or(Vec3::NEG_Y));
+    let fore = Quat::from_rotation_arc(upper * down, along) * upper;
+    let (is, to) = (fore * palm, grip.palm.reject_from_normalized(along));
+    let roll = if to.length() < 0.2 { 0.0 } else { is.cross(to).dot(along).atan2(is.dot(to)) };
+    let mut turn = Quat::from_axis_angle(along, roll) * fore;
+    if let Some(way) = fingers {
+        let basis = |a: Vec3, n: Vec3| Quat::from_mat3(&Mat3::from_cols(a, n, a.cross(n)));
+        turn = basis(way, grip.palm.reject_from_normalized(way).normalize_or(Vec3::Y)) * basis(down, palm).inverse();
+    }
+    let ahead = turn * down;
+    let wrap = turn * down.cross(palm).normalize();
+    out.push((Bone::Upper(s), Transform::from_translation(shoulder).with_rotation(upper)));
+    out.push((Bone::Fore(s), Transform::from_translation(elbow).with_rotation(Quat::from_axis_angle(along, roll * 0.5) * fore)));
+    out.push((Bone::Hand(s), Transform::from_translation(wrist).with_rotation(turn)));
+    out.push((Bone::Fingers(s), Transform::from_translation(wrist + ahead * rest.knuckle.distance(rest.wrist) * 0.1 * h).with_rotation(Quat::from_axis_angle(wrap, grip.curl) * turn)));
+    hand
+}
+
+/// Which way somebody is lying, sitting or leaning: up their back, and out of their chest.
+fn frame(up: Vec3, front: Vec3) -> Quat {
+    let y = up.normalize_or(Vec3::Y);
+    let z = -(front - y * front.dot(y)).normalize_or(y.any_orthonormal_vector());
+    Quat::from_mat3(&Mat3::from_cols(y.cross(z), y, z))
+}
+
+/// How the head sits before it looks at anything, in the figure's own
+/// space: partway back to level from however the rest of them has ended up.
+fn head_frame(p: &Resident, body: &Body) -> Quat {
+    let to_local = Quat::from_rotation_y(p.heading);
+    let neck = (body.head() - body.chest()).normalize_or(Vec3::Y) + (body.chest() - body.pelvis()).normalize_or(Vec3::Y);
+    let torso = frame(to_local * neck, to_local * body.front);
+    torso.slerp(Quat::IDENTITY, if torso.angle_between(Quat::IDENTITY) < 1.9 { 0.55 } else { 0.2 })
+}
+
+/// The pose of somebody who is not in charge of themselves: `body` says
+/// where hips, chest, hands and feet have been thrown, and the rest of
+/// them is hung on that.
+fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Transform)>) {
+    let b = &p.build;
+    let (h, k) = (b.height, b.bulk);
+    let rest = Rest::new(b);
+    let to_local = Quat::from_rotation_y(p.heading);
+    let local = |world: Vec3| to_local * (world - p.pos);
+    let upright = matches!(p.doing, Doing::Reeling(_));
+    let pelvis = local(body.pelvis());
+    let up = (local(body.chest()) - pelvis).normalize_or(Vec3::Y);
+    let front = to_local * body.front;
+    let torso = frame(up, front);
+    let spine = pelvis + up * 0.03 * h;
+    let chest = spine + up * 0.29 * h;
+    let feet = body.feet().map(local);
+    // On their feet the hips stay over them; down, they go with the back.
+    let hips = if upright { Quat::IDENTITY.slerp(torso, 0.35) } else { torso };
+    out.push((Bone::Pelvis, Transform::from_translation(pelvis).with_rotation(hips)));
+    out.push((Bone::Torso, Transform::from_translation(spine).with_rotation(torso)));
+
+    for (n, s) in [-1i8, 1].into_iter().enumerate() {
+        let sf = s as f32;
+        let hip = pelvis + hips * Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
+        // Stood on it, a foot is flat. Thrown out in front, it is on its heel with the toes up.
+        let along = (hip - feet[n]).normalize_or(Vec3::Y);
+        let stood = ((along.y - 0.45) / 0.35).clamp(0.0, 1.0);
+        let easy = Vec3::new(0.0, 0.125, 0.08).normalize();
+        let shank = (along + Vec3::Y * 0.55).normalize_or(Vec3::Y).lerp(easy, stood).normalize_or(easy);
+        let toe = feet[n] + Vec3::Y * 0.012 * h * (1.0 - stood);
+        let bend = (front + Vec3::Y * (1.3 * (1.0 - stood)) + hips * Vec3::X * sf * 0.3).normalize_or(Vec3::Y);
+        let (knee, hock) = reach(hip, toe + shank * META * h, THIGH * h, SHIN * h, bend);
+        leg(&rest, s, [hip, knee, hock, hock - shank * META * h], Quat::from_rotation_arc(easy, shank), out);
+    }
+
+    // The tail goes out against the fall, drags behind the rest of them,
+    // and lies along the ground once it gets there.
+    let pace = to_local * body.pace();
+    let lean = Vec3::new(up.x, 0.0, up.z);
+    let mut at = pelvis + hips * Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
+    for i in 0..TAIL {
+        let f = i as f32 / TAIL as f32;
+        let lash = if upright { (t * 9.0 - f * 3.0).sin() * 0.35 * f } else { (t * 0.9 - f * 2.0).sin() * 0.06 * f };
+        let away = hips * Vec3::new(lash, -0.5 + f, 1.0) - lean * (0.9 * f) - pace * (0.12 * f) - Vec3::Y * if upright { 0.0 } else { 0.5 };
+        let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
+        next.y = next.y.max(tail_radius(b, (i + 1) as f32 / TAIL as f32) * 0.1 * h + 0.02);
+        out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));
+        at = next;
+    }
+
+    let neck = chest + torso * Vec3::new(0.0, 0.05 * h, -0.008 * h);
+    let level = head_frame(p, body);
+    let skull = neck + level * Vec3::new(0.0, 0.085 * h, -0.02 * h);
+    out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(torso.slerp(level, 0.5) * Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
+    // Sat there a moment, they shake their head clear.
+    let shake = match p.doing {
+        Doing::Sprawled(t) if (1.2..2.0).contains(&t) => ((t - 1.2) * TAU * 3.0).sin() * 0.28,
+        _ => 0.0,
+    };
+    let look = level * Quat::from_rotation_y(-head.x - shake) * Quat::from_rotation_x(head.y);
+    out.push((Bone::Head, Transform::from_translation(skull).with_rotation(look).with_scale(Vec3::splat(head_scale(p.young)))));
+
+    for (n, s) in [-1i8, 1].into_iter().enumerate() {
+        let sf = s as f32;
+        let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, -0.025 * h, 0.0);
+        let want = local(body.hands()[n]);
+        // Fingers spread in the air, flat on whatever stops them.
+        let low = !upright && want.y < 0.07 * h;
+        let ahead = torso * Vec3::new(sf * 0.5, 0.0, -1.0);
+        let (want, grip) = if low {
+            (want + Vec3::Y * 0.02 * h, Grip::flat(Vec3::NEG_Y, Vec3::new(ahead.x, 0.0, ahead.z).normalize_or(Vec3::NEG_Z)))
+        } else {
+            (want, Grip::new(torso * Vec3::NEG_Z, if p.carrying.is_some() { 0.3 } else { 0.0 }))
+        };
+        arm(&rest, h, torso, shoulder, want, torso * Vec3::new(sf * 0.6, -0.3, 0.7), grip, s, out);
+    }
+    // Whatever tool they were using is not what they are thinking about.
+    let gone = Transform::from_scale(Vec3::ZERO);
+    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Pack, Bone::Crank, Bone::Tongue].map(|tool| (tool, gone)));
+}
+
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
 fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: Option<[Vec3; 2]>, sea: f32, out: &mut Vec<(Bone, Transform)>) {
+    if let Some(body) = &p.body {
+        return thrown(p, body, t, head, out);
+    }
     let b = &p.build;
     let (h, k) = (b.height, b.bulk);
     let rest = Rest::new(b);
@@ -241,7 +395,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let rowing = p.doing == Doing::Rowing;
     let (c, sit) = if rowing { (0.0, p.crouch) } else { (p.crouch, 0.0) };
     let act = if let Doing::At(act) = p.doing { Some(act) } else { None };
-    let startled = matches!(p.doing, Doing::Startled(_));
     // A child at a rover's lens is down on all fours, then up on their
     // haunches with a thumb in each ear and their tongue out, and down again.
     let peer = p.peering();
@@ -258,7 +411,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
     let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
-    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } - if startled { 0.22 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run;
+    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run;
     let twist = 0.1 * walk * ph.sin();
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -284,12 +437,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         // Sat down, the knees come up in front, not out through the planking.
         let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0).lerp(Vec3::new(sf * 0.1, 1.0, -0.2), sit));
         let toe = hock - shank;
-        let mirror = |v: Vec3| v * Vec3::new(sf, 1.0, 1.0);
-        let bone = |from: Vec3, to: Vec3, a: Vec3, b: Vec3| Transform::from_translation(a).with_rotation(turned(mirror(to - from), b - a));
-        out.push((Bone::Thigh(s), bone(rest.hip, rest.knee, hip, knee)));
-        out.push((Bone::Shin(s), bone(rest.knee, rest.hock, knee, hock)));
-        out.push((Bone::Meta(s), bone(rest.hock, rest.toe, hock, toe)));
-        out.push((Bone::Foot(s), Transform::from_translation(toe).with_rotation(Quat::from_rotation_x(-0.5 * lift * walk))));
+        leg(&rest, s, [hip, knee, hock, toe], Quat::from_rotation_x(-0.5 * lift * walk), out);
     }
 
     // The tail hangs off the hips, swings against the stride, and comes up
@@ -378,9 +526,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf, -0.2, 0.2);
             grip = Grip::new(Vec3::NEG_Z, 0.0);
             shoulder + Vec3::new(sf * 0.13 * h, (0.27 + 0.04 * (t * 15.0 + sf * 1.3).sin()) * h, -0.03 * h)
-        } else if startled {
-            grip = Grip::new(Vec3::NEG_Z, 0.0);
-            shoulder + Vec3::new(sf * 0.07 * h, -0.06 * h, -0.13 * h)
         } else if let (Some(at), true) = (p.point, pointing > 0.0 && s > 0) {
             // The whole arm out straight at it, a little above level so it reads from behind.
             let to = local(at) - shoulder;
@@ -419,37 +564,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 _ => hang,
             }
         };
-        let fingers = grip.flat.map(Vec3::normalize);
-        let (elbow, along, wrist, hand) = match fingers {
-            Some(way) => {
-                let (elbow, wrist) = reach(shoulder, want - way * PALM * h, UPPER * h, FORE * h, pole);
-                (elbow, (wrist - elbow).normalize_or(Vec3::NEG_Y), wrist, wrist + way * PALM * h)
-            }
-            None => {
-                let (elbow, hand) = reach(shoulder, want, UPPER * h, (FORE + PALM) * h, pole);
-                let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
-                (elbow, along, hand - along * PALM * h, hand)
-            }
-        };
-        // Each part swings from the last by the shortest way round, then the
-        // forearm rolls to bring the palm about.
-        let (arm, palm) = (rest.arm * Vec3::new(sf, 1.0, 1.0), rest.palm * Vec3::new(sf, 1.0, 1.0));
-        let upper = torso * Quat::from_rotation_arc(arm, torso.inverse() * (elbow - shoulder).normalize_or(Vec3::NEG_Y));
-        let fore = Quat::from_rotation_arc(upper * arm, along) * upper;
-        let (is, to) = (fore * palm, grip.palm.reject_from_normalized(along));
-        let roll = if to.length() < 0.2 { 0.0 } else { is.cross(to).dot(along).atan2(is.dot(to)) };
-        let mut turn = Quat::from_axis_angle(along, roll) * fore;
-        if let Some(way) = fingers {
-            let basis = |a: Vec3, n: Vec3| Quat::from_mat3(&Mat3::from_cols(a, n, a.cross(n)));
-            turn = basis(way, grip.palm.reject_from_normalized(way).normalize_or(Vec3::Y)) * basis(arm, palm).inverse();
-        }
-        let ahead = turn * arm;
-        let wrap = turn * arm.cross(palm).normalize();
-        out.push((Bone::Upper(s), Transform::from_translation(shoulder).with_rotation(upper)));
-        out.push((Bone::Fore(s), Transform::from_translation(elbow).with_rotation(Quat::from_axis_angle(along, roll * 0.5) * fore)));
-        out.push((Bone::Hand(s), Transform::from_translation(wrist).with_rotation(turn)));
-        out.push((Bone::Fingers(s), Transform::from_translation(wrist + ahead * rest.knuckle.distance(rest.wrist) * 0.1 * h).with_rotation(Quat::from_axis_angle(wrap, grip.curl) * turn)));
-        hands[n] = hand;
+        hands[n] = arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
     }
 
     // Tools sit in the right hand, or go away.
@@ -522,6 +637,11 @@ pub fn sync(
         let want = match p.gaze {
             // Nose to the glass: the head is already down where the lens is.
             Some(_) if p.peering().is_some() => Vec2::new(0.0, -0.32),
+            // From however their neck has ended up.
+            Some(at) if let Some(body) = &p.body => {
+                let d = head_frame(p, body).inverse() * (to_local * (at - body.head()));
+                Vec2::new(d.x.atan2(-d.z).clamp(-1.1, 1.1), d.y.atan2(d.xz().length()).clamp(-0.8, 0.5))
+            }
             Some(at) => {
                 let d = to_local * (at - (p.pos + Vec3::Y * p.build.height * (0.92 - 0.2 * p.crouch)));
                 Vec2::new(d.x.atan2(-d.z).clamp(-1.3, 1.3), d.y.atan2(d.xz().length()).clamp(-1.0, 0.5))
@@ -535,11 +655,26 @@ pub fn sync(
         scratch.clear();
         let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { None };
         pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);
+        if puppet.loose != p.body.is_some() {
+            puppet.loose = p.body.is_some();
+            puppet.left = 1.0;
+        }
+        // Knocked, it is quick. Getting up, there is no hurry.
+        let mut share = 1.0;
+        if puppet.left > 0.0 && !frozen {
+            let done = dt / if puppet.loose { 0.1 } else { 0.28 };
+            share = (done / puppet.left).min(1.0);
+            puppet.left = (puppet.left - done).max(0.0);
+        }
         for child in children.iter() {
             if let Ok((bone, mut t)) = bones.get_mut(child)
                 && let Some((_, to)) = scratch.iter().find(|(b, _)| b == bone)
             {
-                t.settle(*to);
+                let mut to = *to;
+                if share < 1.0 && t.scale.x > 0.0 && to.scale.x > 0.0 {
+                    to = Transform { translation: t.translation.lerp(to.translation, share), rotation: t.rotation.slerp(to.rotation, share), ..to };
+                }
+                t.settle(to);
             }
         }
     }

@@ -62,6 +62,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok((format!("Battery at {percent:.0}%."), 0.2))
         }
         "at" => at(play, cmd),
+        "charge" => charge(play, cmd),
         "tip" => {
             // A tool: the rover rolled onto its side where it stands.
             hands_off(play);
@@ -186,6 +187,24 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     play.driver = None;
     play.game.place_rover(Vec2::new(x, z), cmd.number(3).unwrap_or(0.0).to_radians());
     Ok((format!("Rover set down at {x:.0},{z:.0}."), 1.0))
+}
+
+/// A tool: `charge NAME KMH [DEGREES]` has the rover already going that fast
+/// at somebody's shins, from that many degrees round from in front of them.
+fn charge(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).unwrap_or_default();
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("charge needs a resident's name, KMH and DEGREES")?;
+    let pace = cmd.number(2).unwrap_or(15.0).clamp(0.0, 40.0) / 3.6;
+    let round = p.heading + cmd.number(3).unwrap_or(0.0).to_radians();
+    let (at, name) = (p.at() + Vec2::new(round.sin(), -round.cos()) * 1.3, p.name);
+    play.driver = None;
+    play.game.place_rover(at, round + std::f32::consts::PI);
+    let rover = &mut play.game.rover;
+    rover.vel = rover.forward() * pace;
+    for w in &mut rover.wheels {
+        w.spin = pace / rover.spec.wheel_radius;
+    }
+    Ok((format!("At {name}, {:.0} km/h.", pace * 3.6), 0.2))
 }
 
 fn creep(play: &mut Play, cmd: &Cmd) -> Reply {

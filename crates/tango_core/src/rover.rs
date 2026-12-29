@@ -518,6 +518,15 @@ impl Rover {
     pub fn point_vel(&self, p: Vec3) -> Vec3 {
         self.vel + self.ang.cross(p - self.pos)
     }
+    /// How much of the machine a push at `p` has to shift, kg, at the least:
+    /// off to one side it turns out of the way instead.
+    pub fn heft(&self, p: Vec3) -> f32 {
+        1.0 / (1.0 / self.spec.mass + (p - self.pos).length_squared() / self.spec.inertia().min_element())
+    }
+    /// How fast its turning changes under a twist of so much, rad/s².
+    pub fn turned_by(&self, twist: Vec3) -> Vec3 {
+        self.rot * (self.rot.inverse() * twist / self.spec.inertia())
+    }
     /// Something outside the rover pushes on it at `p`.
     pub fn shove(&mut self, p: Vec3, force: Vec3) {
         self.push += force;

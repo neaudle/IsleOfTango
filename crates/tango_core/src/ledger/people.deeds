@@ -17,6 +17,10 @@
     Bumped(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
         format!("you ran into {}", name(p));
+    /// The rover knocked somebody off their feet.
+    Floored(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("you knocked {} off their feet", name(p));
     /// Somebody set the rover back on its wheels.
     Righted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),

@@ -55,7 +55,9 @@ pub const ALL: [(&str, Mood); 12] = [
 
 pub fn mood(p: &Resident) -> Mood {
     match p.doing {
-        Doing::Startled(_) => return Mood::Shocked,
+        Doing::Reeling(_) => return Mood::Shocked,
+        // The landing knocks the breath out of them; then they think about it.
+        Doing::Sprawled(t) if t < 1.1 => return Mood::Shocked,
         Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
         Doing::Thanking(_) | Doing::Inviting(_) => return Mood::Delighted,
         Doing::Showing(_) => return Mood::Warm,
@@ -191,7 +193,7 @@ mod tests {
         // A shove outranks a wave, and so does a hole in the wall.
         p.cross = 1.0;
         assert_eq!(mood(&p), Mood::Cross);
-        p.doing = Doing::Startled(0.1);
+        p.doing = Doing::Reeling(0.1);
         assert_eq!(mood(&p), Mood::Shocked);
 
         let own = Look::own(&p.build);
