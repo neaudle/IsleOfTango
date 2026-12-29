@@ -452,7 +452,13 @@ pub(crate) fn press(k: f32, c: f32, mu: f32, depth: f32, n: Vec3, rel: Vec3, cap
             *anchor -= n * anchor.dot(n);
             footing(anchor, vt, kt, mu * load)
         }
-        None => -vt * (mu * load / vt.length().max(0.08)),
+        None => {
+            // Keep the grip of a resting load or gentle shove. Above walking
+            // speed, ease into sliding friction in proportion to the closing
+            // speed so a tiny vertical slip cannot turn a ram into a launch.
+            let slip_scale = (mu * (-vn - 2.0)).max(0.08);
+            -vt * (mu * load / vt.length().max(slip_scale))
+        }
     };
     n * load + rub
 }

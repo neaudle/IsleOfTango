@@ -162,6 +162,27 @@ fn the_bumper_shoves_a_parcel_along_the_ground() {
 }
 
 #[test]
+fn at_road_speed_the_bumper_catches_a_parcel_even_across_a_corner() {
+    for yaw in [0.3, std::f32::consts::FRAC_PI_2] {
+        let mut game = bench(Surface::Asphalt, 0.0, 0.0);
+        let i = beside(&mut game, ItemKind::Parcel, 0.0, 8.0);
+        game.items[i].rot = Quat::from_rotation_y(yaw);
+        run(&mut game, idle(), 0.8);
+        let start = game.items[i].pos;
+        let mut rise = 0.0f32;
+        for _ in 0..165 {
+            game.tick(&Controls { throttle: 1.0, ..idle() }, 1.0 / 60.0);
+            let parcel = &game.items[i];
+            rise = rise.max(parcel.pos.y - start.y);
+            let gap = game.rover.pos - parcel.pos;
+            assert!(gap.z > 0.32 || gap.x.abs() > 0.2, "parcel went under bumper at {yaw}: {gap}");
+        }
+        let ahead = start.z - game.items[i].pos.z;
+        assert!(ahead > 1.0 && rise < 0.12, "at {yaw}: {ahead} m forward, {rise} m up");
+    }
+}
+
+#[test]
 fn a_close_pass_clears_the_battery_or_brushes_it_aside() {
     // The straight tyre reaches 30 cm across and the battery is 16 cm wide.
     for right in [0.39, 0.37] {
