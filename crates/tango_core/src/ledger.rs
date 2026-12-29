@@ -23,6 +23,13 @@ pub struct Entry {
     pub deed: Deed,
 }
 
+impl Entry {
+    /// The line as the rover's own driver would read it back.
+    pub fn told(&self, game: &crate::game::Game) -> String {
+        self.tell(game, crate::inspect::Subject::Rover)
+    }
+}
+
 /// Where a loose thing was when it was last looked at.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Whereabouts {

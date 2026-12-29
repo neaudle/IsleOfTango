@@ -37,7 +37,7 @@ use glass::glass;
 use instrument::instrument;
 use log::log_panel;
 pub(crate) use map::chart_focus;
-use map::{chart, map_panel};
+use map::{Chart, map_panel};
 use menu::menu_panel;
 use pointer::pointer;
 use tape::tape;
@@ -188,54 +188,18 @@ fn draw(
     } else {
         *placement = Default::default();
     }
-    // The chart is printed while the driver is busy with other things.
-    map.print(&play.game.world);
-    map.printed(ctx, false);
+    // The chart is drawn while the driver is busy with other things.
+    map.start(&play.game.world);
+    map.sheets(ctx, false);
     match play.panel {
         Panel::Log | Panel::Menu => panels(ctx, &mut play),
         Panel::None if !mini => {}
         Panel::Map | Panel::None => {
-            let id = map.printed(ctx, true).expect("the chart is printed when asked for");
-            map_panel(ctx, &mut play, id);
+            let sheets = map.sheets(ctx, true).expect("the chart is drawn when asked for");
+            map_panel(ctx, &mut play, sheets);
         }
     }
     Ok(())
-}
-
-/// The island chart, printed once on a thread of its own from the moment
-/// the game opens: painting it takes about half a second, which used to
-/// be spent in one frame the first time the map came up.
-#[derive(Default)]
-enum Chart {
-    #[default]
-    Unasked,
-    Printing(std::sync::mpsc::Receiver<egui::ColorImage>),
-    Printed(egui::TextureHandle),
-}
-
-impl Chart {
-    fn print(&mut self, world: &std::sync::Arc<World>) {
-        if matches!(self, Chart::Unasked) {
-            let (done, wait) = std::sync::mpsc::channel();
-            let world = world.clone();
-            std::thread::spawn(move || {
-                let _ = done.send(chart(&world));
-            });
-            *self = Chart::Printing(wait);
-        }
-    }
-
-    /// The finished chart, if it is ready. `now` waits for it.
-    fn printed(&mut self, ctx: &egui::Context, now: bool) -> Option<egui::TextureId> {
-        if let Chart::Printing(wait) = self {
-            let image = if now { wait.recv().ok() } else { wait.try_recv().ok() }?;
-            *self = Chart::Printed(ctx.load_texture("chart", image, egui::TextureOptions::LINEAR));
-        }
-        match self {
-            Chart::Printed(texture) => Some(texture.id()),
-            _ => None,
-        }
-    }
 }
 
 fn visibility_text(metres: f32) -> String {

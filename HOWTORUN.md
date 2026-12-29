@@ -91,7 +91,14 @@ presses it. On Tango TV, LB and RB change channel and A lets the island choose.
 Windows reads Xbox-type controllers. A PlayStation pad there needs Steam
 Input or a similar layer. Linux needs read access to `/dev/input/js*`.
 
-Press M to plan a trip. Click to drop a pin or click near it to lift it.
+Press M to unfold the depot's chart and plan a trip. Click to drop a pin or
+click near it to lift it. The way there by road is dashed in red with its
+length, from the last place in your logbook, or from the rover with GPS on.
+Places you have been to are drawn in ink. Ones you have only heard of are a
+pencil ring. Saltgrass is drawn again larger in the corner, and you can pin
+things there too. Spills, soakings, helping hands and the like are scribbled
+where they happened. Point at a place or a scribble to read about it.
+
 Shift + M puts a north-up map in the corner while you drive. It shows
 800 m across, centred on your pin or the last place you discovered.
 Tick GPS on the planning map to see your rover on both maps and have
@@ -783,7 +790,7 @@ those files as they are. When the format changes, write the next one with
   the frame (`Input`, `Simulate`, `Show`, `Camera`, `Surroundings`,
   `Report`). The build finds it; nothing lists the parts.
 - **How the land and sky look**: `World::surface_colour` in the core gives
-  each point of ground its colour, on the chart too. In `src/parts/`,
+  each point of ground its colour (the chart mixes its own). In `src/parts/`,
   `grain.rs` paints the close-up pictures and holds `Air`, the sun, wind and
   cloud the ground, grass and sky all share. `soil.wgsl` lays the grain on the
   ground, `turf.rs` and `turf.wgsl` grow the grass, `sky.wgsl` paints the
@@ -802,6 +809,10 @@ those files as they are. When the format changes, write the next one with
   model by `assets/console/console.py`; `console.rs` paints the needles,
   scales and lamps over it, measuring in the same points, and `icon.rs` has
   its pictures. To move a dial, move it in both and print again.
+- **The chart** is `parts/hud/map/`. `drawing.rs` inks the sheets from the
+  world once, on a thread of its own as the game opens. `hand.rs` has the
+  alphabet and the small pictures, and `notes.rs` picks what in the ledger is
+  worth a scribble. A new kind of deed gets its picture in `drawn` there.
 - **A playtest command** goes in the file for its part of the game under
   `parts/harness/commands/`, and anything it should report in a function in
   `parts/harness/report.rs`.
