@@ -89,6 +89,21 @@ impl Assist {
         };
         let half = game.items[held.item].half;
         let inside = floor - Vec2::splat(rim.x);
+        // The blower takes nearly the full width at one end. Keep the
+        // pointer on the deck, but fit the load between its case and the
+        // opposite rail. Use the same box the parcel will land against.
+        let blower = (sled.is_none() && r.spec.blower).then(|| {
+            let (mount, size) = Fitting::Blower.room(&r.spec);
+            (mount - r.rot.inverse() * (centre - r.pos), size)
+        });
+        let (low, high) = match blower {
+            Some((p, size)) if p.z > 0.0 => (-inside.y, p.z - size.z),
+            Some((p, size)) => (p.z + size.z, inside.y),
+            None => (-inside.y, inside.y),
+        };
+        let middle = Vec2::new(0.0, (low + high) * 0.5);
+        let available = Vec2::new(inside.x, (high - low) * 0.5);
+        let margin = Vec2::splat(0.006);
         let cursor = (frame.inverse() * (hit - centre)).xz();
         // A little play at centre makes a balanced load easy to pick.
         let wanted = cursor.map(|v| v.signum() * (v.abs() - 0.02).max(0.0));
@@ -109,8 +124,11 @@ impl Assist {
         let mut grip = Vec3::new(wanted.x, half.y + 0.035, wanted.y);
         for _ in 0..10 {
             let (_, span, offset) = pose(grip);
-            let room = (inside - span.xz() - Vec2::splat(0.006)).max(Vec2::ZERO);
-            let at = wanted.clamp(-room, room);
+            let room = (available - span.xz() - margin).max(Vec2::ZERO);
+            let mut at = wanted.clamp(middle - room, middle + room);
+            // Even if the case is in the way, stay between the rails.
+            let limit = (inside.y - span.z).max(0.0);
+            at.y = at.y.clamp(-limit, limit);
             grip = grip.lerp(Vec3::new(at.x, span.y + 0.035, at.y) + offset, 0.55);
         }
         let (rot, span, offset) = pose(grip);
@@ -122,6 +140,12 @@ impl Assist {
             (true, true) => "OVER RAIL",
             (true, false) => "OVER EDGE",
         };
+        if let Some((p, size)) = blower
+            && p.y + size.y > height && overlap(p.xz() - at, rot, half, Quat::IDENTITY, size)
+        {
+            height = p.y + size.y;
+            name = "OVER BLOWER";
+        }
         for &i in load {
             let other = &game.items[i];
             let p = frame.inverse() * (other.pos - centre);
@@ -144,7 +168,11 @@ impl Assist {
         if fitting.is_some() {
             name = lid;
         }
-        let caution = !supported || (over && fitting.is_none());
+        // A parcel with only a couple of millimetres to spare can catch
+        // on the rail as it drops. Turning the wrist can free up room.
+        let tight = supported && !over && fitting.is_none() && (span.xz() + margin).cmpgt(available).any();
+        if tight { name = "TIGHT FIT"; }
+        let caution = tight || !supported || (over && fitting.is_none());
         Aim { point, name, item: None, landing: Some(Landing { corners, caution, fitting }) }
     }
 
@@ -202,6 +230,16 @@ impl Assist {
         };
         let mut aim = deck.map(|d| self.place(game, d, eye + dir * best, &load));
         for (i, item) in game.items.iter().enumerate() {
+            // Bolted parts have no loose box to grab. The blower can be
+            // lifted, but while loading it is part of the deck above.
+            if item.carried && game.kit.wears(item.tag) {
+                let fitting = Fitting::of(item.kind);
+                if fitting.and_then(|f| f.mount(&r.spec)).is_none()
+                    || (held.is_some() && fitting == Some(Fitting::Blower) && sled.is_none() && aim.is_some())
+                {
+                    continue;
+                }
+            }
             if let Some(h) = held && (h.item == i || sled == Some(i) || load.contains(&i)) {
                 continue;
             }
@@ -342,6 +380,61 @@ mod tests {
         assert_eq!(rails.name, "OVER RAIL");
         assert!(rails.landing.unwrap().caution);
         assert!(((rails.point - bare.point).dot(game.rover.up()) - cargo::RAIL_H).abs() < 0.001);
+    }
+
+    #[test]
+    fn aim_past_the_blower_and_land_on_the_remaining_floor() {
+        let mut game = Game::new(42);
+        let idle = Assist::default();
+        run(&mut game, &idle, 1);
+        game.fit(Fitting::Blower);
+        game.fit(Fitting::Winch);
+        let blower = game.item_of(ItemKind::Blower).unwrap();
+        let winch = game.item_of(ItemKind::Winch).unwrap();
+        use tango_core::kit::Spot;
+        let crane = game.item_of(ItemKind::Crane).unwrap();
+        let start = game.save();
+        for (arm, fan_end) in [(Spot::Nose, Spot::Tail), (Spot::Tail, Spot::Nose)] {
+            game.load(&start).unwrap();
+            run(&mut game, &idle, 1);
+            for part in [crane, blower, winch] {
+                game.bench_put(part, Spot::Ground).unwrap();
+            }
+            game.bench_put(crane, arm).unwrap();
+            game.bench_put(winch, fan_end).unwrap();
+            game.bench_put(blower, fan_end).unwrap();
+            // Opposite ends leave just 4 mm to spare along the parcel.
+            let saved = game.save();
+            game.load(&saved).unwrap();
+            let i = game.item_of(ItemKind::Parcel).unwrap();
+            game.items[i].pos = game.arm.grip(&game.rover);
+            game.items[i].rot = game.rover.rot;
+            assert_eq!(game.claw_close(), Some(i));
+            let a = Assist { cursor: Vec2::new(0.0, 0.15), active: true, ..default() };
+            let tight = a.pick(&game).unwrap();
+            assert_eq!(tight.name, "TIGHT FIT");
+            assert!(tight.landing.unwrap().caution);
+            let mut blocked = false;
+            for _ in 0..180 {
+                if game.arm.wrist >= std::f32::consts::FRAC_PI_2 { break; }
+                game.tick(&Controls { wrist: 1.0, ..default() }, 1.0 / 60.0);
+                let turning = a.pick(&game).unwrap();
+                blocked |= turning.name == "OVER BLOWER" && turning.landing.unwrap().caution;
+            }
+            assert!(blocked);
+            let aim = a.pick(&game).unwrap();
+            assert!(!aim.landing.unwrap().caution, "{}", aim.name);
+            let fan = &game.items[blower];
+            let clear = |p| game.rover.rot.inverse() * (fan.pos - p);
+            assert_eq!(aim.name, "RACK");
+            assert!(aim.landing.unwrap().corners.iter().all(|&p| clear(p).z.abs() > fan.half.z));
+            run(&mut game, &a, 4);
+            assert_eq!(game.claw_open(), Some(i));
+            run(&mut game, &idle, 2);
+            let local = game.rover.rot.inverse() * (game.items[i].pos - cargo::rack_centre(&game.rover));
+            assert!((local.y - game.items[i].half.y).abs() < 0.005, "{local:?}");
+            assert!(game.bench_put(winch, arm).is_err());
+        }
     }
 
     #[test]
