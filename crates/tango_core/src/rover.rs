@@ -12,7 +12,8 @@
 //! a terrible idea is a different spec, not different code.
 
 use crate::game::DUSK;
-use crate::world::{Surface, World};
+use crate::touch::{Tread, outside};
+use crate::world::{Look, Surface, World};
 use glam::{Mat3, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,14 @@ const RELAX: f32 = 0.08;
 const BODY_K: f32 = 30_000.0;
 const BODY_D: f32 = 260.0;
 const WATER_DENSITY: f32 = 1000.0;
+/// Half the width of a tyre, m.
+const TYRE_HALF: f32 = 0.05;
+/// The steepest edge a wheel will be lifted over: how much of the way it
+/// pushes has to be up along the strut.
+const CLIMBABLE: f32 = 0.15;
+/// A steep edge lifts a wheel in no time at all. This is as much of that as
+/// the tyre passes on to the strut.
+const STEEPEST: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug)]
 pub struct WheelSpec {
@@ -741,6 +750,13 @@ impl Rover {
         let mut struck: Option<(Vec3, Vec3, f32)> = None;
         let mut scraping = false;
         let reach = spec.strut + spec.wheel_radius;
+        // What stands close enough for any part of it to touch.
+        let near: Vec<_> = world
+            .obstacles_near(self.pos.x, self.pos.z)
+            .filter(|ob| ob.to_local(self.pos).abs().cmple(ob.half * 1.1 + Vec3::splat(1.0)).all())
+            .collect();
+        let rot = self.rot;
+        let tread = |steer: f32| Tread { radius: spec.wheel_radius, half: TYRE_HALF, axle: rot * (Quat::from_rotation_y(-steer) * Vec3::X) };
 
         for i in 0..4 {
             let ws = spec.wheels[i];
@@ -773,6 +789,20 @@ impl Rover {
                 }
                 Some(a + (b - a) * ga / (ga - gb))
             };
+            // Or on something standing there, if the spring lets the wheel
+            // up over it. What it cannot get over is met further down.
+            let round = tread(w.steer);
+            let hub = |t: f32| top - up * (t - spec.wheel_radius);
+            let mut hit = hit.map(|t| (t, None));
+            for ob in &near {
+                let (high, low) = (reach - spec.travel, hit.map_or(reach, |h| h.0));
+                if low > high
+                    && let Some((t, n)) = round.rests(ob, hub(high), hub(low))
+                    && n.dot(up) > CLIMBABLE
+                {
+                    hit = Some((high + (low - high) * t, Some((n, ob.look))));
+                }
+            }
             let motor = |spin: f32| {
                 if !ws.driven {
                     return 0.0;
@@ -794,17 +824,25 @@ impl Rover {
 
             let mut ground_torque = 0.0;
             w.skid = None;
-            if let Some(t) = hit {
+            if let Some((t, on)) = hit {
                 let squeeze = reach - t;
                 let comp = squeeze.min(spec.travel);
-                let p = top - up * t;
+                let p = match on {
+                    Some((n, _)) => hub(t) - n * round.reach(n),
+                    None => top - up * t,
+                };
                 let ground = world.ground(p.x, p.z);
-                let n = world.normal(p.x, p.z);
+                let n = on.map_or_else(|| world.normal(p.x, p.z), |on| on.0);
+                let surface = if on.is_some_and(|on| on.1 == Look::Rock) { Surface::Rock } else { ground.surface };
+                // The spring only pushes along its strut. The edge of a step
+                // pushes back square to itself, so partly against the way
+                // the wheel is going, and harder the steeper it is.
+                let lean = if on.is_some() { n.dot(up).max(STEEPEST) } else { 1.0 };
                 let r = p - self.pos;
                 let v = self.vel + self.ang.cross(r);
                 let vn = v.dot(n);
                 // Spring, damper, and a hard stop when the travel runs out.
-                let load = (spec.spring * comp + 60_000.0 * (squeeze - comp) - spec.damper * vn - if squeeze > comp { 300.0 * vn } else { 0.0 })
+                let load = ((spec.spring * comp + 60_000.0 * (squeeze - comp) - spec.damper * vn - if squeeze > comp { 300.0 * vn } else { 0.0 }) / lean)
                     .clamp(0.0, spec.mass * GRAVITY * 12.0);
                 if squeeze > comp && vn < -1.2 {
                     knock = knock.max(-vn * 0.5);
@@ -817,8 +855,8 @@ impl Rover {
                 let slide = Vec2::new(v.dot(along) - roll, v.dot(across));
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
-                let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet, ground.worn);
-                let (firm, heavy) = ground.footing();
+                let (_, grip, rolling) = self.tyres.contact(surface, air.wet, if on.is_some() { 0.0 } else { ground.worn });
+                let (firm, heavy) = if on.is_some() { (1.0, 1.0) } else { ground.footing() };
                 let (grip, rolling) = (grip * firm, rolling * heavy);
                 let limit = grip * load;
                 // Braking unloads the trailing axle. If it locks, even a
@@ -840,7 +878,7 @@ impl Rover {
                     f *= limit * 0.92 / len.max(1e-6);
                     w.tread = -f / TREAD_K;
                     w.slip = slide.length();
-                    w.skid = Some(Skid { surface_point: Vec3::new(p.x, ground.height, p.z), normal: n, velocity: along * slide.x + across * slide.y });
+                    w.skid = Some(Skid { surface_point: Vec3::new(p.x, if on.is_some() { p.y } else { ground.height }, p.z), normal: n, velocity: along * slide.x + across * slide.y });
                 }
                 // Rolling resistance drags on the machine itself: soft ground
                 // has to be pushed aside whether or not the wheel is turning.
@@ -853,7 +891,7 @@ impl Rover {
                 w.compression = comp;
                 w.load = load;
                 w.grounded = true;
-                w.surface = ground.surface;
+                w.surface = surface;
             } else {
                 w.compression = (w.compression - 1.5 * dt).max(0.0);
                 w.load = 0.0;
@@ -924,7 +962,7 @@ impl Rover {
             );
         }
         let mut wet = 0.0;
-        for (local, radius) in points {
+        for (k, (local, radius)) in points.into_iter().enumerate() {
             let r = self.rot * local;
             let p = self.pos + r;
             let v = self.vel + self.ang.cross(r);
@@ -984,24 +1022,17 @@ impl Rover {
                     }
                 }
             }
-            for ob in world.obstacles_near(p.x, p.z) {
-                let q = ob.to_local(p);
-                let inside = q.abs().cmple(ob.half + Vec3::splat(radius)).all();
-                if !inside {
+            for ob in &near {
+                // A wheel its spring has lifted over something only just
+                // touches it: that is dealt with, and not to be paid twice.
+                let (gap, n) = if is_wheel { tread(self.wheels[k - 10].steer).gap(ob, p) } else { outside(ob, p) };
+                let gap = if is_wheel { gap + 0.004 } else { gap };
+                let depth = -gap;
+                if depth <= 0.0 {
                     continue;
                 }
-                // Out through the nearest face: a wall, or the top.
-                let room = ob.half + Vec3::splat(radius) - q.abs();
-                let (axis, depth) = if room.y < room.x && room.y < room.z && q.y > 0.0 {
-                    (Vec3::Y, room.y)
-                } else if room.x < room.z {
-                    (Vec3::X * q.x.signum(), room.x)
-                } else {
-                    (Vec3::Z * q.z.signum(), room.z)
-                };
-                let n = ob.dir_to_world(axis);
                 let vn = v.dot(n);
-                let load = (40_000.0 * depth - 320.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
+                let load = (40_000.0 * depth - 900.0 * vn).clamp(0.0, spec.mass * GRAVITY * 25.0);
                 if vn < -1.2 {
                     // A wheel against a wall takes the corner of the tub with it.
                     if -vn > knock {
@@ -1009,7 +1040,7 @@ impl Rover {
                         knock_at = Some(local - self.rot.inverse() * n * 0.5);
                     }
                     knock = knock.max(-vn);
-                    if axis.y == 0.0 && struck.is_none_or(|s| -vn > s.2) {
+                    if n.y < 0.5 && struck.is_none_or(|s| -vn > s.2) {
                         struck = Some((p, n, -vn));
                     }
                 }

@@ -31,6 +31,7 @@ pub mod runs;
 pub mod scree;
 pub mod setup;
 pub mod skiff;
+pub mod touch;
 pub mod tow;
 pub mod tries;
 pub mod cinema;

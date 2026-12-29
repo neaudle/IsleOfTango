@@ -1,0 +1,124 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Running into things. Low ones go under the wheels, tall ones stop the
+//! rover without slinging it back, and a loose one goes the way it was hit.
+
+use std::sync::Arc;
+use tango_core::cargo::{Item, ItemKind};
+use tango_core::game::Game;
+use tango_core::glam::{Vec2, Vec3};
+use tango_core::rover::Controls;
+use tango_core::world::{Look, Obstacle, Surface, World};
+
+const START: Vec2 = Vec2::new(1000.0, 1000.0);
+/// How far ahead of the rover's middle the near face of it stands, m.
+const AHEAD: f32 = 1.4;
+
+/// What came of one run north at something.
+#[derive(Debug, Default)]
+struct Run {
+    /// The highest the rover's middle got above where it rides, m.
+    rose: f32,
+    /// The fastest it was sent back the way it came, m/s.
+    back: f32,
+    /// How far it got, m, and how fast it was going as it got that far.
+    made: f32,
+    left: f32,
+    over: bool,
+    /// How high the loose thing went, m, and its best speed up and along, m/s.
+    item_rose: f32,
+    item_up: f32,
+    item_along: f32,
+}
+
+fn run(fixed: Option<Obstacle>, loose: Option<(ItemKind, f32, f32)>, speed: f32) -> Run {
+    let mut world = World::bench(Surface::Asphalt, 0.0, 0.0);
+    if let Some(ob) = fixed {
+        world.add_obstacle(ob);
+    }
+    let world = Arc::new(world);
+    let mut game = Game::in_world(world.clone(), START, 0.0);
+    game.items.clear();
+    if let Some((kind, side, yaw)) = loose {
+        game.items.push(Item::on_ground(kind, &world, START.x + side, START.y - AHEAD, yaw));
+    }
+    for _ in 0..40 {
+        game.tick(&Controls::default(), 1.0 / 60.0);
+    }
+    let (level, lay) = (game.rover.pos.y, game.items.first().map(|it| it.pos.y));
+    game.rover.vel = Vec3::NEG_Z * speed;
+    for w in &mut game.rover.wheels {
+        w.spin = speed / game.rover.spec.wheel_radius;
+    }
+    let mut out = Run::default();
+    for _ in 0..90 {
+        game.tick(&Controls { throttle: 0.4, ..Default::default() }, 1.0 / 60.0);
+        let r = &game.rover;
+        out.rose = out.rose.max(r.pos.y - level);
+        out.back = out.back.max(r.vel.z);
+        out.over |= r.up().y < 0.3;
+        if START.y - r.pos.z > out.made {
+            (out.made, out.left) = (START.y - r.pos.z, -r.vel.z);
+        }
+        if let (Some(it), Some(lay)) = (game.items.first(), lay) {
+            out.item_rose = out.item_rose.max(it.pos.y - lay);
+            out.item_up = out.item_up.max(it.vel.y);
+            out.item_along = out.item_along.max(-it.vel.z);
+        }
+    }
+    out
+}
+
+/// Something `tall` over the ground and straight-sided.
+fn slab(tall: f32, half: Vec2, side: f32) -> Option<Obstacle> {
+    let high = 0.3;
+    Some(Obstacle { look: Look::Crate, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - half.y), half: Vec3::new(half.x, high, half.y), yaw: 0.0, tint: 0 })
+}
+
+/// A stone lying as the island's do, a little under half of it in the ground.
+fn stone(tall: f32, side: f32) -> Option<Obstacle> {
+    let high = tall * 0.69;
+    Some(Obstacle { look: Look::Rock, centre: Vec3::new(START.x + side, 50.0 + tall - high, START.y - AHEAD - tall), half: Vec3::new(tall, high, tall), yaw: 0.4, tint: 0 })
+}
+
+#[test]
+fn a_kerb_is_a_bump() {
+    for speed in [2.5, 6.0] {
+        for (half, side) in [(Vec2::new(1.5, 0.1), 0.0), (Vec2::new(0.05, 0.05), 0.25)] {
+            let r = run(slab(0.04, half, side), None, speed);
+            assert!(r.made > 2.4 && r.left > speed * 0.6, "{speed} m/s at a 4 cm kerb: {r:?}");
+            assert!(r.rose < 0.09 && !r.over && r.back <= 0.0, "it was thrown by a 4 cm kerb at {speed} m/s: {r:?}");
+        }
+    }
+}
+
+#[test]
+fn a_stone_lower_than_the_hubs_can_be_driven_over_at_a_walk() {
+    for tall in [0.06, 0.1] {
+        for side in [0.25, -0.25] {
+            let r = run(stone(tall, side), None, 1.5);
+            assert!(r.made > 2.0 && !r.over, "a {tall} m stone under one wheel: {r:?}");
+            assert!(r.rose > 0.005 && r.rose < 0.12, "it should feel the stone and no more: {r:?}");
+        }
+    }
+}
+
+#[test]
+fn a_wall_stops_it_dead() {
+    let r = run(slab(0.8, Vec2::new(1.5, 0.1), 0.0), None, 6.0);
+    assert!(r.made < AHEAD, "it went into the wall: {r:?}");
+    assert!(r.back < 0.9 && r.rose < 0.06 && !r.over, "it was slung back off the wall: {r:?}");
+}
+
+#[test]
+fn loose_things_go_the_way_they_are_hit() {
+    for kind in [ItemKind::Parcel, ItemKind::FuelCan, ItemKind::Battery, ItemKind::Tin] {
+        for (side, yaw) in [(0.0, 0.0), (0.15, 0.6)] {
+            let r = run(None, Some((kind, side, yaw)), 6.0);
+            assert!(r.item_along > 1.5 && r.item_along > r.item_up * 1.5, "{kind:?} went up, not along: {r:?}");
+            assert!(r.item_rose < 0.2, "{kind:?} was launched: {r:?}");
+        }
+    }
+}

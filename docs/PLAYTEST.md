@@ -94,6 +94,8 @@ object. For example, send these as three separate requests.
 Time waits between requests. Check `status` (`observed` or `unavailable`) and
 `summary`. On success, inspect `images` and `frame-N-1.png` alongside
 `presentation` and [the rover report](../crates/tango_game/src/parts/harness/report.rs).
+Residents, cargo and sheep more than 60 m from the rover get a short entry or
+none, so go to them for the full details.
 To end a raw session, rename the mailbox directory after the last response.
 The game exits when the original directory disappears. The typed command
 `close` dismisses a panel.

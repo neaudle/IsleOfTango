@@ -7,10 +7,17 @@
 //! The rover's own readings sit at the top of the report. Everything else is
 //! a named section with a function of its own: a new feature adds a function
 //! and one line to `SECTIONS`.
+//!
+//! Whatever is close to the rover is told in full. Everybody and everything
+//! further off than `CLOSE` gets a short line saying what and where, so that
+//! the report stays readable however many people come to live here.
 
 use crate::{CamMode, Play};
 use serde_json::{Value, json};
 use tango_core::game::Game;
+
+/// How far off somebody or something is still worth every detail, m.
+const CLOSE: f32 = 60.0;
 
 type Section = fn(&Play) -> Value;
 
@@ -58,7 +65,22 @@ pub fn state(play: &Play) -> Value {
     for (name, section) in SECTIONS {
         state[*name] = section(play);
     }
+    tidy(&mut state);
     state
+}
+
+/// Thousandths are as fine as anybody reads.
+fn tidy(value: &mut Value) {
+    match value {
+        Value::Number(n) if n.is_f64() => {
+            if let Some(v) = n.as_f64() {
+                *value = json!((v * 1000.0).round() / 1000.0);
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(tidy),
+        Value::Object(all) => all.values_mut().for_each(tidy),
+        _ => {}
+    }
 }
 
 pub fn summary(play: &Play, did: &str) -> String {
@@ -164,6 +186,9 @@ fn cargo(play: &Play) -> Value {
         // The hill's stones are only worth a line while the rover is among them.
         .filter(|(_, it)| !it.tag.starts_with("scree-") || it.pos.distance(r.pos) < 60.0)
         .map(|(i, it)| {
+            if it.pos.distance(r.pos) > CLOSE {
+                return json!({"kind": it.kind.name(), "position": it.pos.to_array()});
+            }
             json!({
                 "kind": it.kind.name(), "kg": it.mass, "position": [it.pos.x, it.pos.y, it.pos.z], "aboard": game.aboard(i),
                 "reach": game.arm.solve(r, it.pos).map(|s| s.2),
@@ -179,11 +204,15 @@ fn people(play: &Play) -> Value {
         .iter()
         .enumerate()
         .map(|(i, p)| {
+            let away = p.pos.distance(r.pos);
+            if away > CLOSE {
+                return json!({"name": p.name, "doing": format!("{:?}", p.doing), "metres_away": away.round()});
+            }
             json!({
                 "says": play.game.words(i),
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing), "met": p.met,
                 "temper": p.temper, "grudge": p.grudge, "excused": p.excused,
-                "carrying": p.carrying.is_some(), "metres_away": p.pos.distance(r.pos),
+                "carrying": p.carrying.is_some(), "metres_away": away,
                 "sheltering": p.sheltering,
                 "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.pointing_at().map(|at| [at.x, at.z]),
             })
@@ -252,7 +281,7 @@ fn flock(play: &Play) -> Value {
     json!(play.game.flock.as_ref().map(|f| json!({
         "met": f.met, "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
         "centre": f.centre().to_array(), "metres_away": f.centre().distance(r.pos),
-        "sheep": f.sheep.iter().map(|s| json!({
+        "sheep": f.sheep.iter().filter(|s| s.astray || s.pos.distance(r.pos) < CLOSE).map(|s| json!({
             "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
             "astray": s.astray, "metres_away": s.pos.distance(r.pos),
         })).collect::<Vec<_>>(),
