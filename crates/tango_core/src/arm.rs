@@ -196,12 +196,14 @@ impl Arm {
 
     /// Keep it standing where the kit has it.
     pub fn stand(&mut self, rover: &Rover, end: Option<End>) {
-        if self.end == end {
+        // The tail is further back with the trailing axle on.
+        let base = end.map(|end| ArmSpec::shoulder(rover, end));
+        if self.end == end && base.is_none_or(|base| base == self.spec.base) {
             return;
         }
         self.end = end;
-        match end {
-            Some(end) => self.spec.base = ArmSpec::shoulder(rover, end),
+        match base {
+            Some(base) => self.spec.base = base,
             None => {
                 self.open();
             }

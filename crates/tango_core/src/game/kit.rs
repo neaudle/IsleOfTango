@@ -123,7 +123,8 @@ impl Game {
     pub(super) fn keep_kit(&mut self) {
         let resting = (0..self.items.len()).find(|&i| {
             let it = &self.items[i];
-            Fitting::of(it.kind).is_some() && !self.kit.wears(it.tag)
+            // An axle on the lid is only a load: it wants spanners.
+            Fitting::of(it.kind).is_some_and(|f| f != Fitting::Axle) && !self.kit.wears(it.tag)
                 && self.arm.held.is_none_or(|h| h.item != i)
                 && self.aboard(i)
                 && it.vel.distance(self.rover.point_vel(it.pos)) < 0.12
@@ -146,7 +147,7 @@ impl Game {
             self.seat(i);
         }
         // Seating can shorten the rack and move another fitting too.
-        self.rover.spec.fit_kit(&self.kit);
+        self.rover.fit_kit(&self.kit);
         for it in &mut self.items {
             let Some(fitting) = Fitting::of(it.kind) else { continue };
             if !self.kit.wears(it.tag) { continue; }

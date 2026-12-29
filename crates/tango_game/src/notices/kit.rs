@@ -22,6 +22,7 @@ pub(super) fn announce(play: &mut Play, event: KitEvent) {
         Fitting::Blower => "DRIVE BLOWER ON  \u{00b7}  it cuts in when the drive runs hot".to_string(),
         Fitting::Winch => "LINE WINCH ON  \u{00b7}  <2> throws the hook where you look".to_string(),
         Fitting::Crane => "CRANE ON  \u{00b7}  <Q> works the claw".to_string(),
+        Fitting::Axle => "TRAILING AXLE ON  \u{00b7}  six wheels, a longer lid and a wider turn".to_string(),
         Fitting::Pennant => format!("{} PENNANT UP", play.game.kit.pennant().unwrap_or("").to_uppercase()),
     });
 }

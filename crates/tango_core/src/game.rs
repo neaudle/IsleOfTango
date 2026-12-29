@@ -238,9 +238,8 @@ impl Game {
     pub fn aboard(&self, item: usize) -> bool {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
-        let h = self.rover.spec.body_half;
         self.arm.held.is_some_and(|held| held.item == item)
-            || (!it.carried && local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5 && it.vel.distance(self.rover.vel) < 1.0)
+            || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
     }
 
     /// Close the claw on whatever it is around.

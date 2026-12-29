@@ -10,6 +10,10 @@ the session, input, cameras, interface, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
 
+The rover has four wheels, or six with the trailing axle on, so go by
+`wheels.len()`. Ask `RoverSpec` where the tail is: `end`, `hull` and `over_lid`
+take in the deck behind it, `body_half` is only the tub.
+
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
 of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)

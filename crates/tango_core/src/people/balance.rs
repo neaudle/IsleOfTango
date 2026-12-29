@@ -247,22 +247,24 @@ pub(super) fn sidestep(p: &mut Resident, world: &World, by: Vec2, from: Vec3) {
 
 /// The solid lumps of a rover worth falling over: the box, what stands on
 /// it, and the wheels and frame under it.
-fn hull(rover: &Rover) -> [Solid; 9] {
+fn hull(rover: &Rover) -> [Solid; 10] {
     let s = rover_solids(rover);
-    let h = rover.spec.body_half;
-    let drop = Vec3::new(0.0, rover.spec.body_offset.y - h.y - 0.05, 0.0);
+    let (o, h) = rover.spec.hull();
+    let drop = Vec3::new(0.0, o.y - h.y - 0.05, o.z);
     let wheels = Solid { centre: rover.pos + rover.rot * drop, rot: rover.rot, half: Vec3::new(h.x + 0.08, 0.12, h.z + 0.03), rail: None };
-    [wheels, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]
+    [wheels, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]]
 }
 
-/// The patch of ground a rover covers, whichever way up it is: its nose and
-/// its side as seen from above, and half its width and length along them.
-pub(super) fn footprint(rover: &Rover) -> (Vec2, Vec2, Vec2) {
+/// The patch of ground a rover covers, whichever way up it is: the middle
+/// of it, its nose and its side as seen from above, and half its width and
+/// length along them.
+pub(super) fn footprint(rover: &Rover) -> (Vec2, Vec2, Vec2, Vec2) {
     let fwd = rover.forward().xz().normalize_or(Vec2::NEG_Y);
     let side = fwd.perp();
-    let half = rover.spec.body_half + Vec3::new(0.08, 0.0, 0.03);
+    let (middle, half) = rover.spec.hull();
+    let half = half + Vec3::new(0.08, 0.0, 0.03);
     let along = |way: Vec2| (rover.rot.inverse() * flat(way)).abs().dot(half);
-    (fwd, side, Vec2::new(along(side), along(fwd)))
+    ((rover.pos + rover.rot * middle).xz(), fwd, side, Vec2::new(along(side), along(fwd)))
 }
 
 /// Which way out of a rover's footprint a foot is, and how far.
@@ -270,8 +272,8 @@ fn underfoot(rover: &Rover, foot: Vec3, room: f32) -> Option<(Vec2, f32)> {
     if rover.pos.y - foot.y > 0.9 || foot.y - rover.pos.y > 0.35 {
         return None;
     }
-    let (fwd, side, half) = footprint(rover);
-    let off = foot.xz() - rover.pos.xz();
+    let (middle, fwd, side, half) = footprint(rover);
+    let off = foot.xz() - middle;
     let (x, z) = (off.dot(side), off.dot(fwd));
     let clear = Vec2::new(half.x + room - x.abs(), half.y + room - z.abs());
     if clear.min_element() <= 0.0 {

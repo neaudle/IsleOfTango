@@ -45,7 +45,7 @@ struct Yarn {
     icons: [Icon; Tale::LINES as usize],
 }
 
-const YARNS: [Yarn; 8] = [
+const YARNS: [Yarn; 9] = [
     Yarn {
         place: Some("Mirror Tarn"),
         lines: ["I dropped my good spoon in Mirror Tarn once.", "So I leaned right out to look for it.", "You never went in!", "I'd say the tarn came up and got me.", "And I climbed out with two spoons."],
@@ -85,6 +85,11 @@ const YARNS: [Yarn; 8] = [
         place: None,
         lines: ["I gave up my seat on the ferry for a ewe.", "She sat down in it. I swear to you, she sat.", "What did they say on deck?", "\"Evening, madam.\" To her, mind, not me.", "I stood the whole way over."],
         icons: [Icon::Boat, Icon::Sheep, Icon::Question, Icon::Heart, Icon::Laugh],
+    },
+    Yarn {
+        place: Some("Windy Saddle"),
+        lines: ["My cousin built a cooler with six wheels.", "Up Windy Saddle, loaded like a cart. Never even slowed.", "And down again?", "Down the Goat Track it came home on four.", "The other two are lying under the steep bit yet."],
+        icons: [Icon::Rover, Icon::Peak, Icon::Question, Icon::Bang, Icon::Laugh],
     },
 ];
 

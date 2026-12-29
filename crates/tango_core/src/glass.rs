@@ -39,7 +39,7 @@ impl Glass {
         self.stroke.map(|t| PI * 0.5 * (1.0 - (t * 2.0 * PI).cos()))
     }
 
-    pub(crate) fn step(&mut self, wheels: &[Wheel; 4], powered: bool, dt: f32, rain: f32, speed: f32) -> f32 {
+    pub(crate) fn step(&mut self, wheels: &[Wheel], powered: bool, dt: f32, rain: f32, speed: f32) -> f32 {
         // Rain beads on the glass, faster the harder the rover drives into
         // it, and dries off again once the shower has passed.
         if rain > 0.02 {

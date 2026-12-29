@@ -195,8 +195,11 @@ impl Assist {
         };
         let mut best = 5.0;
         let mut deck = None;
-        let body = cargo::rover_solids(r)[0];
-        if let Some(t) = hit(body.centre, body.rot, body.half) {
+        // The lid, or the deck behind it that carries it on.
+        let solids = cargo::rover_solids(r);
+        let body = solids[0];
+        let floors = cargo::FLOORS.map(|k| solids[k]).into_iter().filter(|s| s.half != Vec3::ZERO);
+        if let Some(t) = floors.filter_map(|s| hit(s.centre, s.rot, s.half)).min_by(f32::total_cmp) {
             best = t;
             let local = body.rot.inverse() * (eye + dir * t - body.centre);
             let (front, back) = r.spec.rack();

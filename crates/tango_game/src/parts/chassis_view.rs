@@ -21,7 +21,8 @@
 //! closes up under a load and the rack runs across as the wheels turn; the
 //! pump's flywheel spins while the tyres are being filled. Both coolers
 //! are built on it, and the guard, tray and tail stand where the body box
-//! of the physics does.
+//! of the physics does. The trailing axle (`axle`) is the same running gear
+//! again on a longer pair of rails, with boards laid over it.
 
 use crate::rest::Settle;
 use crate::scene::srgb;
@@ -150,7 +151,7 @@ fn steer_tip(rover: &Rover, i: usize) -> Vec3 {
 
 /// How far the servo has pushed the rack to one side.
 fn rack_shift(rover: &Rover) -> f32 {
-    let fronts = (0..4).filter(|&i| rover.spec.wheels[i].steers);
+    let fronts = (0..rover.spec.wheels.len()).filter(|&i| rover.spec.wheels[i].steers);
     let (mut sum, mut n) = (0.0, 0.0);
     for i in fronts {
         let sx = rover.spec.wheels[i].attach.x.signum();
@@ -318,28 +319,84 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity,
 
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
+    for (i, w) in spec.wheels.iter().enumerate().take(4) {
+        corner(commands, root, i, w.steers, bot, look, &bar, &rod);
+    }
+    if let Some(wheel) = spec.wheels.iter().position(|w| w.steers) {
+        let link = Link { wheel, bot, piece: Piece::Rack, girth: Vec2::new(0.012, 0.012) };
+        commands.spawn((ChildOf(root), Mesh3d(bar), MeshMaterial3d(look.steel.clone()), Transform::IDENTITY, link));
+    }
+}
+
+/// The links that hold one wheel. `sync` lays them where they belong.
+#[allow(clippy::too_many_arguments)]
+fn corner(commands: &mut Commands, root: Entity, i: usize, steers: bool, bot: bool, look: &Look, bar: &Handle<Mesh>, rod: &Handle<Mesh>) {
     let mut link = |wheel: usize, piece: Piece, mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, girth: Vec2| {
-        let link = Link { wheel, bot, piece, girth };
-        let (a, z) = ends(rover, &link);
-        commands.spawn((ChildOf(root), Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), between(a, z, girth), link));
+        commands.spawn((ChildOf(root), Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, bot, piece, girth }));
     };
-    for (i, w) in spec.wheels.iter().enumerate() {
-        link(i, Piece::Tower, &bar, &look.steel, Vec2::new(0.012, 0.1));
+    {
+        link(i, Piece::Tower, bar, &look.steel, Vec2::new(0.012, 0.1));
         for leg in [-1.0, 1.0] {
-            link(i, Piece::Lower(leg), &bar, &look.frame, Vec2::new(0.016, 0.014));
+            link(i, Piece::Lower(leg), bar, &look.frame, Vec2::new(0.016, 0.014));
         }
-        link(i, Piece::Upper, &bar, &look.frame, Vec2::new(0.014, 0.02));
-        link(i, Piece::Damper, &rod, &look.steel, Vec2::splat(0.012));
+        link(i, Piece::Upper, bar, &look.frame, Vec2::new(0.014, 0.02));
+        link(i, Piece::Damper, rod, &look.steel, Vec2::splat(0.012));
         for k in 0..COILS {
-            link(i, Piece::Coil(k), &rod, &look.spring, Vec2::splat(0.034));
+            link(i, Piece::Coil(k), rod, &look.spring, Vec2::splat(0.034));
         }
-        link(i, Piece::Lead, &rod, &look.rubber, Vec2::splat(0.007));
-        if w.steers {
-            link(i, Piece::TieRod, &rod, &look.steel, Vec2::splat(0.008));
+        link(i, Piece::Lead, rod, &look.rubber, Vec2::splat(0.007));
+        if steers {
+            link(i, Piece::TieRod, rod, &look.steel, Vec2::splat(0.008));
         }
     }
-    if let Some(i) = spec.wheels.iter().position(|w| w.steers) {
-        link(i, Piece::Rack, &bar, &look.steel, Vec2::new(0.012, 0.012));
+}
+
+/// The trailing axle under `root`: rails that carry the frame's on past the
+/// bumper, boards at the height of the lid and the running gear of its two
+/// wheels. It came off another machine and nobody has painted it to match.
+pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, look: &Look, boards: &[Handle<StandardMaterial>; 2]) {
+    use tango_core::kit::axle::{DECK as LONG, Z};
+    let (h, o) = (spec.body_half, spec.body_offset);
+    let tail = h.z + LONG;
+    let at = |x: f32, y: f32, z: f32| Vec3::new(o.x + x, floor(spec) + y, o.z + z);
+    let top = h.y * 2.0;
+    let mut fit = Fitter { commands, meshes, root };
+    for sx in [-1.0, 1.0] {
+        // The rails lap over the ends of the old ones, on two bolts each.
+        fit.block([0.022, 0.036, LONG + 0.06], &look.frame, at(sx * (RAIL_X - 0.026), 0.02, h.z + LONG * 0.5));
+        for z in [h.z - 0.012, h.z + 0.012] {
+            fit.block([0.012, 0.014, 0.014], &look.alloy, at(sx * (RAIL_X - 0.04), 0.02, z));
+        }
+        // Legs up to the boards, clear of the springs, and a brace on each.
+        for z in [h.z + 0.045, tail - 0.012] {
+            fit.block([0.018, top - 0.05, 0.018], &look.frame, at(sx * (RAIL_X - 0.026), 0.036 + (top - 0.05) * 0.5, z));
+        }
+        fit.tube(at(sx * (RAIL_X - 0.026), 0.05, h.z + 0.05), at(sx * (RAIL_X - 0.026), top - 0.03, tail - 0.02), 0.005, &look.steel);
+        // A mudguard of bent sheet over the inside of each wheel.
+        fit.block([0.012, 0.03, 0.2], &look.frame, at(sx * (h.x - 0.008), top - 0.036, Z));
+    }
+    for z in [h.z + 0.045, tail - 0.012] {
+        fit.block([h.x * 2.0 - 0.02, 0.014, 0.024], &look.frame, at(0.0, top - 0.022, z));
+    }
+    // Four boards, no two off the same crate, with gaps between.
+    let wide = (h.x * 2.0) / 4.0;
+    for k in 0..4 {
+        let long = LONG - 0.012 - [0.0, 0.006, 0.002, 0.009][k];
+        let mid = at((k as f32 - 1.5) * wide, top - 0.0075, h.z + 0.012 + long * 0.5);
+        fit.block([wide - 0.007, 0.015, long], &boards[k % 2], mid);
+        for z in [h.z + 0.045, tail - 0.022] {
+            fit.block([0.009, 0.002, 0.009], &look.steel, Vec3::new(mid.x, o.y + h.y + 0.0005, o.z + z));
+        }
+    }
+    // The bumper and the tow post, out at the new tail.
+    fit.block([h.x * 2.0 + 0.1, 0.035, 0.03], &look.frame, at(0.0, 0.02, tail + 0.035));
+    fit.block([0.016, 0.06, 0.012], &look.steel, at(0.0, 0.04, tail + 0.055));
+    // Its motors' lead, strapped along a rail to the drive.
+    fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, Z), 0.006, &look.strap);
+    let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
+    let rod = meshes.add(Cylinder::new(0.5, 1.0));
+    for i in [4, 5] {
+        corner(commands, root, i, false, false, look, &bar, &rod);
     }
 }
 
@@ -445,6 +502,10 @@ fn sync(play: Res<crate::Play>, mut links: Query<(&Link, &mut Transform)>) {
         } else {
             &play.game.rover
         };
+        // The trailing axle is off, and its links with it.
+        if link.wheel >= rover.wheels.len() {
+            continue;
+        }
         let (a, b) = ends(rover, link);
         at.settle(between(a, b, link.girth));
     }

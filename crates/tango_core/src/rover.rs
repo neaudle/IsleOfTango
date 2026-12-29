@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The rover as a physical machine: one rigid body on four sprung, driven
-//! wheels. Each wheel finds the ground under it, pushes on it through a tyre
+//! wheels, or six with the trailing axle on (`kit.rs`). Each wheel finds the ground under it, pushes on it through a tyre
 //! that can grip, slide or spin, and is turned by its own hub motor fed from
 //! one battery. Nothing here knows about roads or missions: handling comes
 //! out of mass, geometry, the motors and whatever ground is underneath.
@@ -58,7 +58,10 @@ pub struct RoverSpec {
     pub body_half: Vec3,
     /// Centre of the body box relative to the chassis origin.
     pub body_offset: Vec3,
-    pub wheels: [WheelSpec; 4],
+    /// Front pair, rear pair, then the trailing axle's when it is on.
+    pub wheels: Vec<WheelSpec>,
+    /// The trailing axle is bolted on behind, and the lid runs on over it.
+    pub axle: bool,
     /// The lid rack is on: rails round the lid (`kit.rs`).
     pub rails: bool,
     /// Ribbed matting covers the lid (`wear.rs`): loads slide less.
@@ -119,12 +122,13 @@ impl RoverSpec {
             // centre of mass is in the middle of the box, not up in it.
             body_half: Vec3::new(0.20, 0.11, 0.32),
             body_offset: Vec3::ZERO,
-            wheels: [
+            wheels: vec![
                 wheel(-0.25, -0.22, true),
                 wheel(0.25, -0.22, true),
                 wheel(-0.25, 0.22, false),
                 wheel(0.25, 0.22, false),
             ],
+            axle: false,
             rails: true,
             matting: false,
             blower: false,
@@ -149,7 +153,36 @@ impl RoverSpec {
     /// Centre of the mounting pad on the lid, shared by the arm,
     /// the pedestal collider and the workbench.
     pub fn crane_foot(&self, end: crate::kit::End) -> Vec3 {
-        self.body_offset + Vec3::new(0.0, self.body_half.y, end.sign() * (self.body_half.z - crate::kit::INSET))
+        self.body_offset + Vec3::new(0.0, self.body_half.y, self.end(end) - end.sign() * crate::kit::INSET)
+    }
+
+    /// How far along the rover it ends, from the middle of the body: the
+    /// nose is at negative z, and the trailing axle carries the tail back.
+    pub fn end(&self, end: crate::kit::End) -> f32 {
+        match end {
+            crate::kit::End::Nose => -self.body_half.z,
+            crate::kit::End::Tail => self.body_half.z + if self.axle { crate::kit::axle::DECK } else { 0.0 },
+        }
+    }
+
+    /// The box round the body and whatever deck stands out behind it: its
+    /// middle, in the rover's own frame, and half its size.
+    pub fn hull(&self) -> (Vec3, Vec3) {
+        let (nose, tail) = (self.end(crate::kit::End::Nose), self.end(crate::kit::End::Tail));
+        (self.body_offset + Vec3::Z * (nose + tail) * 0.5, Vec3::new(self.body_half.x, self.body_half.y, (tail - nose) * 0.5))
+    }
+
+    /// Nothing of it reaches further than this from the chassis origin, but
+    /// for the wheels.
+    pub fn reach(&self) -> f32 {
+        self.body_half.length() + self.end(crate::kit::End::Tail) - self.body_half.z
+    }
+
+    /// Whether a point in the rover's own frame is on the lid or in the
+    /// stack a load makes on it.
+    pub fn over_lid(&self, p: Vec3) -> bool {
+        let (o, h) = self.hull();
+        (p.x - o.x).abs() < h.x + 0.05 && (p.z - o.z).abs() < h.z + 0.05 && p.y > 0.0 && p.y < h.y + 0.5
     }
 
     /// Where the lid rack starts and stops along the rover: it has all of
@@ -158,7 +191,7 @@ impl RoverSpec {
         use crate::kit::{End, STAND};
         let reach = |end: End| {
             let taken = self.layout.crane == Some(end) || (self.winch && self.layout.winch == end);
-            end.sign() * (self.body_half.z - if taken { STAND } else { 0.0 })
+            self.end(end) - if taken { end.sign() * STAND } else { 0.0 }
         };
         (reach(End::Nose), reach(End::Tail))
     }
@@ -169,7 +202,7 @@ impl RoverSpec {
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::cargo::ItemKind;
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower);
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.axle);
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -178,6 +211,11 @@ impl RoverSpec {
         self.pennant = kit.has(Fitting::Pennant);
         self.winch = kit.has(Fitting::Winch);
         self.blower = kit.has(Fitting::Blower);
+        self.axle = kit.has(Fitting::Axle);
+        self.wheels.truncate(4);
+        if self.axle {
+            self.wheels.extend(crate::kit::axle::wheels());
+        }
         if old == flags(self) { return; }
 
         let stock = Self::cooler();
@@ -193,6 +231,7 @@ impl RoverSpec {
             (ItemKind::Pennant, stock.pennant, self.pennant),
             (ItemKind::Winch, stock.winch, self.winch),
             (ItemKind::Blower, stock.blower, self.blower),
+            (ItemKind::Axle, stock.axle, self.axle),
         ] {
             let fitting = Fitting::of(kind).unwrap();
             let kg = kind.build().1;
@@ -219,7 +258,7 @@ impl RoverSpec {
 
     /// Height of the chassis origin above flat ground when parked.
     pub fn ride_height(&self) -> f32 {
-        let sag = self.mass * GRAVITY / 4.0 / self.spring;
+        let sag = self.mass * GRAVITY / self.wheels.len() as f32 / self.spring;
         -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
     }
 }
@@ -284,7 +323,7 @@ impl Default for Wheel {
     }
 }
 
-/// One air circuit feeds all four tyres. The valve can reverse mid-cycle.
+/// One air circuit feeds all the tyres. The valve can reverse mid-cycle.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Tyres {
     kpa: f32,
@@ -471,7 +510,7 @@ pub struct Rover {
     pub rot: Quat,
     pub vel: Vec3,
     pub ang: Vec3,
-    pub wheels: [Wheel; 4],
+    pub wheels: Vec<Wheel>,
     /// Smoothed controls: what the machine is actually doing.
     pub throttle: f32,
     pub steer: f32,
@@ -542,7 +581,7 @@ pub struct RoverSave {
 // steering rack and motors also take time to follow the driver's hands.
 #[derive(Default, Serialize, Deserialize)]
 struct Motion {
-    wheels: [Wheel; 4],
+    wheels: Vec<Wheel>,
     throttle: f32,
     steer: f32,
     braking: bool,
@@ -580,12 +619,11 @@ impl Rover {
             glass: Default::default(),
             head_override: None,
             battery_wh: spec.battery_wh,
-            spec,
             pos,
             rot,
             vel: Vec3::ZERO,
             ang: Vec3::ZERO,
-            wheels: [Wheel::default(); 4],
+            wheels: vec![Wheel::default(); spec.wheels.len()],
             braking: false,
             throttle: 0.0,
             steer: 0.0,
@@ -604,6 +642,7 @@ impl Rover {
             cough: 0.0,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
+            spec,
         }
     }
 
@@ -660,6 +699,12 @@ impl Rover {
         self.pos + self.rot * (s.wheels[i].attach - Vec3::Y * (s.strut - self.wheels[i].compression))
     }
 
+    /// Be the machine this kit makes of it, with a wheel for every hub.
+    pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
+        self.spec.fit_kit(kit);
+        self.wheels.resize(self.spec.wheels.len(), Wheel::default());
+    }
+
     pub fn save(&self) -> RoverSave {
         RoverSave {
             pos: self.pos.to_array(),
@@ -675,7 +720,7 @@ impl Rover {
             flooded: self.flooded,
             damp: self.damp,
             motion: Motion {
-                wheels: self.wheels,
+                wheels: self.wheels.clone(),
                 throttle: self.throttle,
                 steer: self.steer,
                 braking: self.braking,
@@ -706,7 +751,11 @@ impl Rover {
         self.draining = false;
         // A save from before the drive could dry out was simply drowned.
         self.damp = if s.flooded { s.damp.max(Rover::WAKES + 0.01) } else { s.damp.clamp(0.0, Rover::WAKES) };
-        self.wheels = s.motion.wheels;
+        // Whatever is bolted on is settled after this (`fit_kit`).
+        self.wheels = s.motion.wheels.clone();
+        if self.wheels.len() < self.spec.wheels.len() {
+            self.wheels.resize(self.spec.wheels.len(), Wheel::default());
+        }
         self.throttle = s.motion.throttle;
         self.steer = s.motion.steer;
         self.braking = s.motion.braking;
@@ -737,7 +786,7 @@ impl Rover {
     /// Something upright and slimmer than the tub, standing in the side of
     /// it: where on the tub that is, how deep in, and the way out.
     fn meets_post(&self, ob: &Obstacle) -> Option<(Vec3, f32, Vec3)> {
-        let (h, o) = (self.spec.body_half, self.spec.body_offset);
+        let (o, h) = self.spec.hull();
         let stout = ob.half.x.max(ob.half.z);
         // (Stones are for climbing, and the wheels and belly do that.)
         if stout > h.x || ob.half.y < 2.0 * stout {
@@ -811,8 +860,7 @@ impl Rover {
         let rot = self.rot;
         let tread = |steer: f32| Tread { radius: spec.wheel_radius, half: TYRE_HALF, axle: rot * (Quat::from_rotation_y(-steer) * Vec3::X) };
 
-        for i in 0..4 {
-            let ws = spec.wheels[i];
+        for (i, ws) in spec.wheels.iter().copied().enumerate() {
             let mut w = self.wheels[i];
             w.steer = if ws.steers { self.steer } else { 0.0 };
             let top = self.pos + self.rot * ws.attach;
@@ -996,21 +1044,24 @@ impl Rover {
         let h = spec.body_half;
         let o = spec.body_offset;
         let volume = h.x * h.y * h.z * 8.0;
-        let mut points = [(Vec3::ZERO, 0.0f32); 14];
+        // The top of the tail is the end of the deck, when there is one.
+        let tail = spec.end(crate::kit::End::Tail);
+        let mut points = [(Vec3::ZERO, 0.0f32); 16];
         let mut k = 0;
         for sx in [-1.0, 1.0] {
             for sy in [-1.0, 1.0] {
                 for sz in [-1.0, 1.0] {
-                    points[k] = (o + Vec3::new(sx * h.x, sy * h.y, sz * h.z), 0.0);
+                    let z = if sy > 0.0 && sz > 0.0 { tail } else { sz * h.z };
+                    points[k] = (o + Vec3::new(sx * h.x, sy * h.y, z), 0.0);
                     k += 1;
                 }
             }
         }
         points[8] = (o - Vec3::Y * h.y, 0.0);
         points[9] = (o + Vec3::Y * h.y, 0.0);
-        for i in 0..4 {
+        for (i, ws) in spec.wheels.iter().enumerate() {
             points[10 + i] = (
-                spec.wheels[i].attach - Vec3::Y * (spec.strut - self.wheels[i].compression),
+                ws.attach - Vec3::Y * (spec.strut - self.wheels[i].compression),
                 spec.wheel_radius,
             );
         }
@@ -1018,7 +1069,7 @@ impl Rover {
         // Where it meets what stands there: the point on the rover, how deep
         // in that is and the way out.
         let mut met: Vec<(Vec3, f32, Vec3)> = Vec::new();
-        for (k, (local, radius)) in points.into_iter().enumerate() {
+        for (k, (local, radius)) in points.into_iter().take(10 + spec.wheels.len()).enumerate() {
             let r = self.rot * local;
             let p = self.pos + r;
             let v = self.vel + self.ang.cross(r);

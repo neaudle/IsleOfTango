@@ -17,7 +17,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const FETCH: f32 = 7.0;
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 7] = [Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 8] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
@@ -74,8 +74,17 @@ impl Game {
         if fitting == Fitting::Winch && !self.winch.stowed() {
             return Err("THE HOOK IS OUT  wind it home first");
         }
+        if fitting == Fitting::Axle {
+            // The tail hook moves with it, and so does a crane on the tail.
+            if self.towing().is_some() {
+                return Err("THE SLED IS ON THE HOOK  let it go first");
+            }
+            if held.is_some() {
+                return Err("THE CLAW IS FULL  put that down first");
+            }
+        }
         // These change what there is of the lid to stand a load on.
-        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower);
+        let lid = matches!(fitting, Fitting::Crane | Fitting::Rack | Fitting::Winch | Fitting::Blower | Fitting::Axle);
         if lid && (0..self.items.len()).any(|k| k != i && held != Some(k) && self.aboard(k)) {
             return Err("THERE IS A LOAD ON THE LID  take it off first");
         }
@@ -92,7 +101,7 @@ impl Game {
             self.note_since(start);
         }
         self.keep_kit();
-        if fitting == Fitting::Crane {
+        if matches!(fitting, Fitting::Crane | Fitting::Axle) {
             self.arm.stow();
         }
         Ok(())
@@ -103,7 +112,7 @@ impl Game {
         let half = self.items[i].half;
         let wide = |half: Vec3| half.xz().max_element();
         let yaw = Quat::from_rotation_y(-self.rover.heading());
-        let out = self.rover.spec.body_half.x + 0.36;
+        let out = self.rover.spec.body_half.x + 0.36 + (wide(half) - 0.2).max(0.0);
         let row = [0.0, -0.4, 0.4, -0.8, 0.8];
         let stand = |x: f32, z: f32| {
             let at = (self.rover.pos + yaw * Vec3::new(x, 0.0, z)).xz();

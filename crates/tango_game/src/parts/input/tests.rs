@@ -66,7 +66,7 @@ fn quicksave_and_resume_mid_turn_follow_the_uninterrupted_drive() {
     app.world_mut().resource_mut::<Play>().slot = Some(crate::storage::Slot::new(dir.clone()));
     let motion = |app: &App| {
         let r = &play(app).game.rover;
-        (r.pos, r.vel, r.rot, r.ang, r.steer, r.wheels.map(|w| (w.spin, w.compression)))
+        (r.pos, r.vel, r.rot, r.ang, r.steer, r.wheels.iter().map(|w| (w.spin, w.compression)).collect::<Vec<_>>())
     };
     let drive = |app: &mut App, key: Option<KeyCode>| {
         let mut frames = Vec::new();

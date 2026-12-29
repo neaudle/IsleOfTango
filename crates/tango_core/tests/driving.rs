@@ -160,7 +160,7 @@ fn the_drive_to_the_jetty_logs_it_and_a_save_brings_the_moment_back() {
         game.rover.up(),
         game.rover.speed(),
         game.rover.throttle,
-        game.rover.wheels.map(|w| (w.grounded, w.surface, w.spin)),
+        game.rover.wheels.iter().map(|w| (w.grounded, w.surface, w.spin)).collect::<Vec<_>>(),
         driver.path.get(driver.next)
     );
     assert!(game.found[jetty].is_some(), "the jetty should be in the logbook");

@@ -9,15 +9,15 @@ use tango_core::rover::{GRAVITY, Rover, STEP};
 
 #[derive(Default)]
 pub struct Traction {
-    load: [f32; 4],
-    skid: [f32; 4],
+    load: [f32; 6],
+    skid: [f32; 6],
 }
 
 impl Traction {
     // Read every suspension tick. Damp the springs and hold brief skids
     // long enough to see even when they start and end between frames.
     pub fn sample(&mut self, rover: &Rover) {
-        let static_load = rover.spec.mass * GRAVITY / 4.0;
+        let static_load = rover.spec.mass * GRAVITY / rover.wheels.len() as f32;
         for (i, w) in rover.wheels.iter().enumerate() {
             let weight = (w.load / static_load).min(2.0);
             self.load[i] += (weight - self.load[i]) * (STEP / 0.065);
@@ -36,14 +36,21 @@ impl Traction {
     pub(super) fn draw(&self, b: &Board, centre: (f32, f32), rover: &Rover) {
         let (axle, spine) = (17.0, 14.0);
         b.path(&[(centre.0, centre.1 - spine), (centre.0, centre.1 + spine)], 2.0, DIM);
-        for y in [-spine, spine] {
+        // Three axles share the height of two, on smaller tyres.
+        let axles = rover.wheels.len() / 2;
+        let small: f32 = if axles > 2 { 0.72 } else { 1.0 };
+        let row = |k: usize| spine * small.recip().min(1.2) * (2.0 * k as f32 / (axles - 1) as f32 - 1.0);
+        for y in (0..axles).map(row) {
             b.line((centre.0 - axle, centre.1 + y), (centre.0 + axle, centre.1 + y), 2.0, DIM);
         }
         b.fill(&[(centre.0 - 4.0, centre.1 - 4.0), (centre.0, centre.1 - 10.0), (centre.0 + 4.0, centre.1 - 4.0)], DIM);
         for (i, w) in rover.wheels.iter().enumerate() {
-            let hub = (centre.0 + if i % 2 == 0 { -axle } else { axle }, centre.1 + if i < 2 { -spine } else { spine });
+            let hub = (centre.0 + if i % 2 == 0 { -axle } else { axle }, centre.1 + row(i / 2));
             let (sin, cos) = w.steer.sin_cos();
-            let turn = |x: f32, y: f32| (hub.0 + x * cos - y * sin, hub.1 + x * sin + y * cos);
+            let turn = |x: f32, y: f32| {
+                let y = y * small;
+                (hub.0 + x * cos - y * sin, hub.1 + x * sin + y * cos)
+            };
             let tyre = |x: f32, y: f32| [turn(-x, -y), turn(x, -y), turn(x, y), turn(-x, y)];
             let skid = self.skid[i] > 0.0;
             if skid {

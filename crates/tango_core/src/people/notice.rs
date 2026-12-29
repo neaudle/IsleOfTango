@@ -125,7 +125,8 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
         }
     }
     // And the two of them are solid.
-    let (fwd, side, half) = balance::footprint(rover);
+    let (middle, fwd, side, half) = balance::footprint(rover);
+    let rel = p.at() - middle;
     let near = Vec2::new(rel.dot(side), rel.dot(fwd)).clamp(-half, half);
     let near = side * near.x + fwd * near.y;
     let gap = rel - near;
@@ -133,7 +134,7 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     if depth > 0.0 && rover.pos.y - p.pos.y < p.build.height {
         let n = gap.normalize_or(fwd);
         let out = Vec3::new(n.x, 0.0, n.y);
-        let contact = rover.pos + Vec3::new(near.x, 0.0, near.y);
+        let contact = Vec3::new(middle.x + near.x, rover.pos.y, middle.y + near.y);
         let closing = rover.point_vel(contact).dot(out);
         rover.shove(contact, -out * (12_000.0 * depth + 300.0 * closing.max(0.0)).min(5000.0));
         if on_foot && closing > 0.2 && p.speed < 0.1 && p.can_stand(world, p.at() + n * 0.3) {

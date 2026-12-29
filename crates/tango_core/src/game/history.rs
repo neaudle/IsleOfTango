@@ -40,13 +40,12 @@ impl Game {
         self.ledger.last.resize(n, Whereabouts::Loose);
         let moved = if quietly { 0.0 } else { (self.rover.odometer - self.ledger.odometer).clamp(0.0, 60.0) };
         self.ledger.odometer = self.rover.odometer;
-        let h = self.rover.spec.body_half;
         for i in 0..n {
             let it = &self.items[i];
             let was = self.ledger.last[i];
             let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
             // A bounce on a rough road is not a fall.
-            let over_rack = !it.carried && local.x.abs() < h.x + 0.05 && local.z.abs() < h.z + 0.05 && local.y > 0.0 && local.y < h.y + 0.5;
+            let over_rack = !it.carried && self.rover.spec.over_lid(local);
             let now = if self.arm.held.is_some_and(|held| held.item == i) {
                 Whereabouts::Held
             } else if it.carried {

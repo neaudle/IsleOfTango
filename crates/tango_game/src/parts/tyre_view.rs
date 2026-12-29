@@ -70,7 +70,7 @@ impl Tyres {
 
 // Revolve a rounded shoulder and a recessed bead around the axle. Spread
 // the lower sidewall out as the crown flattens, keeping the bead on the rim.
-fn casing(r: f32, sag: f32) -> Mesh {
+pub fn casing(r: f32, sag: f32) -> Mesh {
     let profile = [
         (-0.032, 0.47), (-0.036, 0.54), (-0.036, 0.59), (-0.041, 0.74),
         (-0.040, 0.86), (-0.033, 0.94), (0.033, 0.94), (0.040, 0.86),
@@ -101,7 +101,7 @@ fn casing(r: f32, sag: f32) -> Mesh {
         .with_computed_smooth_normals()
 }
 
-fn tread(angle: f32, r: f32, sag: f32) -> Transform {
+pub fn tread(angle: f32, r: f32, sag: f32) -> Transform {
     let (z, y) = angle.sin_cos();
     let height = y * (r - 0.006);
     let floor = -r + sag + 0.006;
@@ -125,7 +125,7 @@ fn sync(
             &play.game.rover
         };
         let spec = &rover.spec;
-        let w = &rover.wheels[wheel.index];
+        let Some(w) = rover.wheels.get(wheel.index) else { continue };
         let step = squash(w.load, rover.tyres.pressure());
         let sag = step as f32 * 0.001;
         if mesh.0 != wheel.shapes[step] {

@@ -23,6 +23,10 @@
 //! ground. Either end can take the crane, the winch or both, and the rack
 //! has whatever length of lid they leave (`Layout`, `RoverSpec::rack`).
 //!
+//! The trailing axle (`axle`) is the biggest of them: a third pair of
+//! driven wheels behind the tail with a deck over it, so the lid is longer
+//! and there is more to turn. Only the spanners can put it on.
+//!
 //! The kit is a list of the tags of the things that are on, so a later
 //! fitting is one more kind of thing and one more line here.
 
@@ -135,6 +139,7 @@ pub enum Fitting {
     Blower,
     Winch,
     Crane,
+    Axle,
 }
 
 /// What a new driver finds off the cooler. A found fitting is not one of these.
@@ -165,6 +170,7 @@ impl Fitting {
             ItemKind::Blower => Some(Fitting::Blower),
             ItemKind::Winch => Some(Fitting::Winch),
             ItemKind::Crane => Some(Fitting::Crane),
+            ItemKind::Axle => Some(Fitting::Axle),
             _ => None,
         }
     }
@@ -178,6 +184,7 @@ impl Fitting {
             Fitting::Blower => "drive blower",
             Fitting::Winch => "line winch",
             Fitting::Crane => "crane",
+            Fitting::Axle => "trailing axle",
         }
     }
 
@@ -191,6 +198,7 @@ impl Fitting {
             Fitting::Blower => "A fan that cuts in when the drive runs hot and sheds the heat about twice as fast.",
             Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
             Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
+            Fitting::Axle => "Two more driven wheels and a longer lid. It climbs and carries, and it does not like corners.",
         }
     }
 
@@ -204,6 +212,7 @@ impl Fitting {
             Fitting::Blower => "Nothing but the wind cools the drive.",
             Fitting::Winch => "Nothing to haul on but its own wheels and the claw.",
             Fitting::Crane => "No crane: a longer lid and less to carry, but it cannot lift a thing.",
+            Fitting::Axle => "Four wheels, and the lid stops at the tail.",
         }
     }
 
@@ -224,8 +233,8 @@ impl Fitting {
             // side of the tail from the aerial.
             Fitting::Winch => {
                 let half = ItemKind::Winch.build().0;
-                let s = spec.layout.winch.sign();
-                Some(Vec3::new(o.x + s * 0.14, o.y + h.y + half.y, s * (h.z - INSET)))
+                let end = spec.layout.winch;
+                Some(Vec3::new(o.x + end.sign() * 0.14, o.y + h.y + half.y, spec.end(end) - end.sign() * INSET))
             }
             _ => None,
         }
@@ -257,7 +266,26 @@ impl Fitting {
             }
             Fitting::Blower => (self.mount(spec).unwrap_or(o), ItemKind::Blower.build().0),
             Fitting::Winch => (self.mount(spec).unwrap_or(o), ItemKind::Winch.build().0),
+            Fitting::Axle => (o + Vec3::new(0.0, -0.02, axle::Z), Vec3::new(0.30, 0.13, 0.13)),
         }
+    }
+}
+
+/// The trailing axle: where it goes behind the tail.
+pub mod axle {
+    use crate::rover::WheelSpec;
+    use glam::Vec3;
+
+    /// How far behind the middle of the body its wheels are, m. They keep
+    /// clear of the pair in front with the wheelbase let right out.
+    pub const Z: f32 = 0.51;
+    /// How far back past the tail its deck carries the lid, m.
+    pub const DECK: f32 = 0.30;
+
+    /// Its two wheels, driven like the others. They do not steer, so every
+    /// turn drags them round.
+    pub fn wheels() -> [WheelSpec; 2] {
+        [-0.25, 0.25].map(|x| WheelSpec { attach: Vec3::new(x, -0.02, Z), steers: false, driven: true })
     }
 }
 
@@ -292,6 +320,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-blower" => Some(Fitting::Blower),
         "kit-winch" => Some(Fitting::Winch),
         "kit-crane" => Some(Fitting::Crane),
+        "kit-axle" => Some(Fitting::Axle),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }

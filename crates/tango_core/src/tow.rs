@@ -65,7 +65,7 @@ pub fn hook(rover: &Rover) -> Vec3 {
 /// The same in the rover's own frame.
 pub fn hook_local(rover: &Rover) -> Vec3 {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
-    o + Vec3::new(0.0, -h.y + 0.025, h.z + 0.035)
+    o + Vec3::new(0.0, -h.y + 0.025, rover.spec.end(crate::kit::End::Tail) + 0.035)
 }
 
 /// The ring on the nose of a towable thing, in its own frame.

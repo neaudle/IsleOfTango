@@ -253,7 +253,8 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
                     let rover = if s == Subject::Rover { &game.rover } else { &game.bot.as_ref()?.rover };
                     let local = rover.rot.inverse();
                     // Include wheels and bumpers, leave the rack contents free.
-                    (local * -to, local * forward, rover.spec.body_half + Vec3::new(0.07, 0.0, 0.04))
+                    let (middle, half) = rover.spec.hull();
+                    (local * -to - middle, local * forward, half + Vec3::new(0.07, 0.0, 0.04))
                 }
                 Subject::Fixture(k) => {
                     let ob = &game.world.obstacles[k];
@@ -450,7 +451,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                 Some(crate::kit::End::Tail) => "A cooler on four wheels with a small arm on its tail",
                 None => "A cooler on four wheels, its arm left off",
             }
-            .into();
+            .replace("four", if r.spec.axle { "six" } else { "four" });
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C.", r.tyres.pressure(), r.drive.temperature()));
             if r.drive.limited() {
@@ -672,6 +673,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
                             card.about.push(format!("Rescue gear, kept at the Halfway Hut for whoever needs it. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg on one end of the lid with {:.0} m of cord. The hook holds fast round a fixed boulder, a post or a fence. Dug into turf it holds about what a cooler weighs, less in gravel, next to nothing in sand or bog, and it skates on bare rock and tar.", it.mass, crate::winch::LINE));
                             card.about.push(SEATS_ITSELF.into());
+                        } else if fitting == crate::kit::Fitting::Axle {
+                            card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
+                            card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Too big to seat itself: get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
                         } else if fitting == crate::kit::Fitting::Crane {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts to the nose or the tail.".into());

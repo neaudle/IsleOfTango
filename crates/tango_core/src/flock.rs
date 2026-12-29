@@ -636,9 +636,11 @@ impl Flock {
 
 /// A sheep and a rover are both solid. True if it ran into her hard.
 fn touch(s: &mut Sheep, world: &World, rover: &mut Rover, dt: f32) -> bool {
-    let h = rover.spec.body_half + Vec3::new(0.08, 0.0, 0.03);
+    let (o, h) = rover.spec.hull();
+    let (nose, tail) = (o.z - h.z - 0.03, o.z + h.z + 0.03);
+    let wide = h.x + 0.08;
     let local = rover.rot.inverse() * (Vec3::new(s.pos.x, rover.pos.y, s.pos.z) - rover.pos);
-    let q = Vec3::new(local.x.clamp(-h.x, h.x), 0.0, local.z.clamp(-h.z, h.z));
+    let q = Vec3::new(local.x.clamp(-wide, wide), 0.0, local.z.clamp(nose, tail));
     let gap = Vec3::new(local.x - q.x, 0.0, local.z - q.z);
     let depth = s.radius() - gap.length();
     if depth <= 0.0 || rover.pos.y - s.pos.y > 0.9 * s.size + 0.4 {

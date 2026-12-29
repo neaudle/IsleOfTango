@@ -161,6 +161,7 @@ impl Play {
                     let mut spec = game.rover.spec.clone();
                     spec.layout = spec.layout.with(f, spot);
                     spec.winch |= f == Fitting::Winch;
+                    spec.axle |= f == Fitting::Axle;
                     on_rover(i, f, spot, &spec)
                 })
                 .collect();

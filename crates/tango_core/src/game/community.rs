@@ -78,7 +78,7 @@ impl Game {
         // Up against something solid it is not stuck, it is being stopped:
         // nobody helps a machine through a wall, a ewe or a neighbour.
         let way = r.throttle.signum();
-        let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::NEG_Z * way * (r.spec.body_half.z + 0.3));
+        let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::Z * (r.spec.end(if way > 0.0 { crate::kit::End::Nose } else { crate::kit::End::Tail }) - way * 0.3));
         let wall = self.world.obstacles_near(lead.x, lead.z).any(|ob| {
             let q = ob.to_local(lead).abs();
             q.x < ob.half.x + 0.3 && q.z < ob.half.z + 0.3 && q.y < ob.half.y + 0.4
@@ -118,8 +118,7 @@ impl Game {
         let r = &self.rover;
         let aboard = |items: &[crate::cargo::Item], i: usize| {
             let q = r.rot.inverse() * (items[i].pos - r.pos);
-            let h = r.spec.body_half;
-            held == Some(i) || q.x.abs() < h.x + 0.05 && q.z.abs() < h.z + 0.05 && (0.0..h.y + 0.5).contains(&q.y) && items[i].vel.distance(r.vel) < 1.0
+            held == Some(i) || r.spec.over_lid(q) && items[i].vel.distance(r.vel) < 1.0
         };
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, STEP, &mut self.events);
     }

@@ -151,12 +151,12 @@ testing whether a player can actually reach or perform it.
 ### Equipment and test conditions
 
 - Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
-  the yard, `kit full` to refit, `kit blower` for the blower and `load KIND`
-  for loose cargo on the rack. Check `wear.fitted`.
+  the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
+  for six wheels and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase` or `gearing` by N holes (negative for back).
-  `bench` opens setup. `bench PART POSITION` takes `crane`, `rack`, `winch`,
-  `blower`, `screen` or `lamps`. Use `ground` to remove, `nose` or `tail`
+  `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
+  `winch`, `blower`, `screen` or `lamps`. Use `ground` to remove, `nose` or `tail`
   for the crane, winch or blower and `on` for the others. `bench point X Y`
   and `bench click` use the pointer coordinates above. Inspect `setup` for
   layout, rack bounds and reachable parts.

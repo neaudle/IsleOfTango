@@ -297,9 +297,10 @@ fn held(p: &Resident, up: f32, roll: f32) -> (Vec3, Quat) {
 
 /// Where their hands go: under either end of it, whichever way up it is.
 fn hands(p: &Resident, rover: &Rover) -> [Vec3; 2] {
-    let long = rover.rot * Vec3::Z * (rover.spec.body_half.z + 0.02);
+    let (middle, half) = rover.spec.hull();
+    let long = rover.rot * Vec3::Z * (half.z + 0.02);
     let long = if long.xz().dot(dir(p.heading).perp()) > 0.0 { long } else { -long };
-    let low = rover.pos - Vec3::Y * 0.1;
+    let low = rover.pos + rover.rot * middle - Vec3::Y * 0.1;
     [low - long, low + long]
 }
 
@@ -379,14 +380,14 @@ fn confront(p: &mut Resident, a: &mut Around, near: f32, forgiven: bool, dt: f32
 /// Feet set and both hands out.
 fn brace(p: &mut Resident, a: &mut Around, t: f32, dt: f32) {
     p.speed = 0.0;
-    let to = a.rover.pos.xz() - p.at();
-    p.turn(heading_to(to), dt * 1.6);
-    let (fwd, side, half) = balance::footprint(a.rover);
+    p.turn(heading_to(a.rover.pos.xz() - p.at()), dt * 1.6);
+    let (middle, fwd, side, half) = balance::footprint(a.rover);
+    let to = middle - p.at();
     let near = Vec2::new(-to.dot(side), -to.dot(fwd)).clamp(-half, half);
     let hull = side * near.x + fwd * near.y;
     let gap = -to - hull;
     let out = gap.normalize_or(-fwd);
-    let contact = a.rover.pos + Vec3::new(hull.x, 0.02, hull.y);
+    let contact = Vec3::new(middle.x + hull.x, a.rover.pos.y + 0.02, middle.y + hull.y);
     let closing = a.rover.point_vel(contact).xz().dot(out);
     let depth = (1.0 - gap.length() / (0.3 * p.build.height + p.radius())).clamp(0.0, 1.0);
     // Left and right as they see it, facing it.

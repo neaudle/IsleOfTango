@@ -41,6 +41,9 @@ pub struct Fitted(Fitting);
 #[derive(Component)]
 pub struct PennantCloth(Option<&'static str>);
 
+/// What is left of the paint on the trailing axle.
+pub const AXLE_RED: u32 = 0x93452f;
+
 /// Dots of this many pixels, with a dark pixel between neighbours.
 const DOT: usize = 4;
 
@@ -153,10 +156,11 @@ fn layout(
     play: Res<crate::Play>,
     mut rails: Query<(&Rails, &mut Transform), Without<CraneFoot>>,
     mut feet: Query<&mut Transform, With<CraneFoot>>,
-    mut brackets: Query<(&Bracket, &mut Visibility)>,
+    mut brackets: Query<(&Bracket, &mut Visibility, &mut Transform), (Without<Rails>, Without<CraneFoot>)>,
 ) {
     let game = &play.game;
-    let (front, back) = game.rover.spec.rack();
+    let spec = &game.rover.spec;
+    let (front, back) = spec.rack();
     for (built, mut at) in &mut rails {
         let stretch = (back - front) / (built.1 - built.0);
         at.settle(Transform::from_xyz(0.0, 0.0, front - built.0 * stretch).with_scale(Vec3::new(1.0, 1.0, stretch)));
@@ -166,7 +170,11 @@ fn layout(
             at.settle(Transform::from_translation(game.arm.spec.base));
         }
     }
-    for (bracket, mut seen) in &mut brackets {
+    for (bracket, mut seen, mut at) in &mut brackets {
+        // Built for the tail of the tub: it goes back with the tail.
+        if bracket.0 == tango_core::kit::End::Tail {
+            at.settle(Transform::from_xyz(0.0, 0.0, spec.end(bracket.0) - spec.body_half.z));
+        }
         seen.set_if_neq(if game.arm.end == Some(bracket.0) { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
@@ -310,6 +318,13 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     // A pair of low driving lights and split red/clear rear lenses.
     let warm = paint(&mut materials, 0xffefc4, 0.25, 0.1);
     let rear = RearLenses::install(&mut commands, &mut meshes, &mut materials, root, &rubber, h, o);
+    // The trailing axle, in its own faded red, with lamps of its own.
+    let axle = commands.spawn((Fitted(Fitting::Axle), Transform::IDENTITY, Visibility::Inherited)).id();
+    commands.entity(root).add_child(axle);
+    let red = crate::chassis_view::Look::new(&mut materials, AXLE_RED, 0x8f9a96, 0xc9622f);
+    let boards = [paint(&mut materials, 0x9a8a6c, 0.95, 0.0), paint(&mut materials, 0x7f7058, 0.95, 0.0)];
+    crate::chassis_view::axle(&mut commands, &mut meshes, axle, &spec, &red, &boards);
+    rear.mount(&mut commands, &mut meshes, axle, &rubber, Vec3::new(h.x, h.y, h.z + tango_core::kit::axle::DECK), o);
     commands.insert_resource(Lenses { warm: warm.clone(), rear });
     let lamp_bar = commands.spawn((Fitted(Fitting::Lamps), Transform::IDENTITY, Visibility::Inherited)).id();
     commands.entity(root).add_child(lamp_bar);
@@ -426,9 +441,11 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let tyres = crate::tyre_view::Tyres::new(&mut meshes, r);
     let cap = meshes.add(Cylinder::new(r * 0.5, 0.076));
     let bolt = meshes.add(block(0.012, 0.03, 0.03));
-    for (i, w) in spec.wheels.iter().enumerate() {
-        let (wheel, hub) = tyres.install(&mut commands, root, i, false, &tyre_paint);
-        crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, &gear);
+    let trailing = tango_core::kit::axle::wheels();
+    for (i, w) in spec.wheels.iter().take(4).chain(&trailing).enumerate() {
+        let (from, gear) = if i < 4 { (root, &gear) } else { (axle, &red) };
+        let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);
+        crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, gear);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
         let mut kids = vec![
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),
@@ -562,6 +579,13 @@ impl RearLenses {
         let red = paint(materials, 0xab1814, 0.25, 0.1);
         let clear = paint(materials, 0xdce6e8, 0.25, 0.1);
         let stop = paint(materials, 0x651813, 0.25, 0.1);
+        let lenses = Self { red, clear, stop };
+        lenses.mount(commands, meshes, root, trim, h, o);
+        lenses
+    }
+
+    /// A set of them across a tail `h.z` back from the middle.
+    pub fn mount(&self, commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, trim: &Handle<StandardMaterial>, h: Vec3, o: Vec3) {
         let mut fit = |size: [f32; 3], material, x, y, z| {
             let mesh = Mesh::from(Cuboid::from_size(size.into()));
             part(commands, meshes, root, mesh, material, Transform::from_translation(o + Vec3::new(x, y, h.z + z)));
@@ -570,13 +594,12 @@ impl RearLenses {
             let x = sx * h.x * 0.7;
             let y = -h.y + 0.02;
             fit([0.086, 0.046, 0.018], trim, x, y, 0.053);
-            fit([0.042, 0.034, 0.012], &red, x + sx * 0.015, y, 0.058);
-            fit([0.026, 0.034, 0.012], &clear, x - sx * 0.023, y, 0.058);
+            fit([0.042, 0.034, 0.012], &self.red, x + sx * 0.015, y, 0.058);
+            fit([0.026, 0.034, 0.012], &self.clear, x - sx * 0.023, y, 0.058);
         }
         // A separate stop strip stays legible over the running lights at night.
         fit([0.164, 0.038, 0.016], trim, 0.0, h.y - 0.0225, 0.02);
-        fit([0.146, 0.026, 0.012], &stop, 0.0, h.y - 0.0225, 0.027);
-        Self { red, clear, stop }
+        fit([0.146, 0.026, 0.012], &self.stop, 0.0, h.y - 0.0225, 0.027);
     }
 
     pub fn update(&self, materials: &mut Assets<StandardMaterial>, head: bool, reverse: bool, braking: bool) {

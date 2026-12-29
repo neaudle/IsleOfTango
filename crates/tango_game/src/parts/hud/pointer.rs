@@ -15,6 +15,7 @@ fn part_label(part: Fitting, tag: &str, pad: &crate::pad::Pad) -> String {
         Fitting::Screen => pad.say("NOSE SCREEN   <E> / <G> show signs", "NOSE SCREEN   Shows signs"),
         Fitting::Lamps => pad.say("LAMP BAR   <H> lights the road", "LAMP BAR   Lights the road"),
         Fitting::Pennant => format!("{} PENNANT   Flies on the aerial", pennant_colour(tag).to_uppercase()),
+        Fitting::Axle => "TRAILING AXLE   Two more driven wheels".into(),
         Fitting::Blower => "BLOWER   Cools a hot drive".into(),
         Fitting::Winch => pad.say("LINE WINCH   <2> throws its hook", "LINE WINCH   Throws a hook"),
         Fitting::Crane => "CRANE   Bolts on at a charging post".into(),

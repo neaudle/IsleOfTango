@@ -66,7 +66,7 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Ride => format!("{:>3.0} cm belly", (spec.ride_height() + spec.body_offset.y - spec.body_half.y) * 100.0),
         Dial::Springs => format!("{:>3.1} N/mm", spec.spring / 1000.0),
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
-        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", spec.stall_torque * 4.0 / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
+        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", spec.stall_torque * spec.wheels.len() as f32 / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
@@ -124,13 +124,14 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
         let third = body.width() / 3.0;
         let cell = |a: f32, b: f32| Rect::from_min_max(Pos2::new(body.left() + a * third, body.top()), Pos2::new(body.left() + b * third, body.bottom())).shrink(1.5);
         let fitting = Fitting::of(game.items[i].kind);
-        let (rack, long) = (game.rover.spec.rack(), game.rover.spec.body_half.z);
-        let along = |z: f32| (long - z) / long * 1.5;
+        let (rack, long) = (game.rover.spec.rack(), game.rover.spec.end(tango_core::kit::End::Tail));
+        let short = game.rover.spec.body_half.z;
+        let along = |z: f32| (long - z) / (long + short) * 3.0;
         let places = fitting.map_or(&[][..], Fitting::spots);
         for s in places.iter().filter(|s| **s != Spot::Ground) {
             let at = match (s, fitting) {
                 (Spot::Nose, _) | (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
-                (Spot::Tail, _) | (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),
+                (Spot::Tail, _) | (Spot::On, Some(Fitting::Pennant | Fitting::Axle)) => cell(0.0, 1.0),
                 _ => cell(along(rack.1), along(rack.0)),
             };
             if *s == spot {
@@ -149,10 +150,12 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
     });
 }
 
-/// How the weight sits on the axles, as four scales under the wheels read it.
+/// How the weight sits on the axles, as scales under the wheels read it: the
+/// front pair against whatever is behind them.
 fn balance(ui: &mut egui::Ui, game: &Game) {
-    let load = |k: usize| game.rover.wheels[k].load + game.rover.wheels[k + 1].load;
-    let (nose, tail) = (load(0), load(2));
+    let load = |wheels: &[tango_core::rover::Wheel]| wheels.iter().map(|w| w.load).sum::<f32>();
+    let (front, behind) = game.rover.wheels.split_at(2);
+    let (nose, tail) = (load(front), load(behind));
     if nose + tail < 1.0 {
         return;
     }

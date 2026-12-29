@@ -100,11 +100,11 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
         }
     }
     for rover in rovers {
-        if c.distance(rover.pos) > rover.spec.body_half.length() + 0.35 + radius {
+        if c.distance(rover.pos) > rover.spec.reach() + 0.35 + radius {
             continue;
         }
         let solids = rover_solids(rover).into_iter().filter_map(|s| s.meets(c, radius));
-        let wheels = (0..4).filter_map(|i| {
+        let wheels = (0..rover.wheels.len()).filter_map(|i| {
             let (fit, wheel) = (&rover.spec.wheels[i], &rover.wheels[i]);
             let hub = rover.pos + rover.rot * (fit.attach - Vec3::Y * (rover.spec.strut - wheel.compression));
             let axle = rover.rot * (glam::Quat::from_rotation_y(-wheel.steer) * Vec3::X);

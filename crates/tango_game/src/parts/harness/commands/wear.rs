@@ -20,7 +20,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "mud" => Some(mud(play, cmd)),
         // `kit bare` is how a new game starts; `kit full` puts everything back on;
-        // `kit blower` adds the found fitting.
+        // `kit blower` and `kit axle` add the found fittings.
         "kit" => Some(match cmd.rest.as_str() {
             "bare" => {
                 play.game.strip_kit();
@@ -37,7 +37,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(tango_core::kit::Fitting::Blower);
                 Ok(("The drive blower is on the back of the lid.".into(), 0.2))
             }
-            _ => Err("kit bare, kit full or kit blower".into()),
+            // The trailing axle from below the Goat Track, the same way.
+            "axle" => {
+                play.game.fit(tango_core::kit::Fitting::Axle);
+                Ok(("The trailing axle is on: six wheels.".into(), 0.6))
+            }
+            _ => Err("kit bare, kit full, kit blower or kit axle".into()),
         }),
         _ => None,
     }

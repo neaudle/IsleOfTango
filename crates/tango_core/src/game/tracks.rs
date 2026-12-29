@@ -26,10 +26,11 @@ const EMPTY: f32 = 64.0;
 /// Where each thing that marks the ground last did.
 pub struct Tracks {
     pub(super) marks: Arc<Marks>,
-    /// Four wheels of the player's rover, four of the depot's, two runners.
-    rolling: [Option<Vec2>; 10],
+    /// Six wheels of the player's rover, six of the depot's, two runners.
+    /// Those a rover has not got stay empty.
+    rolling: [Option<Vec2>; 14],
     /// How much digging each wheel has done that does not show yet.
-    digging: [f32; 8],
+    digging: [f32; 12],
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
     hooves: Vec<(Vec2, bool)>,
@@ -37,7 +38,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 10], digging: [0.0; 8], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 14], digging: [0.0; 12], feet: Vec::new(), hooves: Vec::new() }
     }
 }
 
@@ -77,7 +78,10 @@ fn heading(d: Vec2) -> f32 {
 fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut [f32], wet: f32, pass: Pass) {
     let up = rover.up();
     for (i, (last, digging)) in last.iter_mut().zip(digging).enumerate() {
-        let w = &rover.wheels[i];
+        let Some(w) = rover.wheels.get(i) else {
+            *last = None;
+            continue;
+        };
         let at = (rover.hub(i) - up * rover.spec.wheel_radius).xz();
         let Some((gain, most)) = rolled(w.surface, wet).filter(|_| w.grounded) else {
             *last = None;
@@ -160,9 +164,9 @@ impl Game {
         let pass = |who| Pass { who, t: self.clock, way: 0.0 };
         let (wet, bot_wet) = (self.sky.wet, self.bot_sky.wet);
         let tracks = &mut self.tracks;
-        let (mine, rest) = tracks.rolling.split_at_mut(4);
-        let (bots, runners) = rest.split_at_mut(4);
-        let (my_digging, bots_digging) = tracks.digging.split_at_mut(4);
+        let (mine, rest) = tracks.rolling.split_at_mut(6);
+        let (bots, runners) = rest.split_at_mut(6);
+        let (my_digging, bots_digging) = tracks.digging.split_at_mut(6);
         wheels(marks, &self.rover, mine, my_digging, wet, pass(Maker::Rover));
         if let Some(bot) = &self.bot {
             wheels(marks, &bot.rover, bots, bots_digging, bot_wet, pass(Maker::Bot));

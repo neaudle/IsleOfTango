@@ -390,7 +390,7 @@ impl Bot {
 /// The outside of a cooler as another one meets it: the tub and the wheels
 /// that stand out beside it.
 fn hull(r: &Rover) -> Solid {
-    let (h, o) = (r.spec.body_half, r.spec.body_offset);
+    let (o, h) = r.spec.hull();
     let low = r.spec.wheels[0].attach.y - r.spec.strut - r.spec.wheel_radius * 0.6;
     let top = o.y + h.y;
     let wide = r.spec.wheels[0].attach.x.abs() + 0.035;
@@ -400,14 +400,14 @@ fn hull(r: &Rover) -> Solid {
 /// Two coolers are solid to each other: each one's corners and wheels
 /// against the other's hull. Returns how hard they came together, m/s.
 pub fn collide(a: &mut Rover, b: &mut Rover) -> f32 {
-    if a.pos.distance(b.pos) > 1.6 {
+    if a.pos.distance(b.pos) > 2.2 {
         return 0.0;
     }
     let mut hardest = 0.0f32;
     let m = a.spec.mass.min(b.spec.mass);
     let mut dig = |a: &mut Rover, b: &mut Rover| {
         let other = hull(b);
-        for (at, &point) in cargo::rover_points(a).iter().take(14).enumerate() {
+        for (at, &point) in cargo::rover_points(a).iter().take(cargo::WHEELS.end).enumerate() {
             if let Some((p, n, depth)) = cargo::rover_contact(a, at, point, &other) {
                 let rel = a.point_vel(p) - b.point_vel(p);
                 hardest = hardest.max(-rel.dot(n));
