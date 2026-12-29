@@ -9,7 +9,19 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use tango_core::game::Game;
 
+/// Only the session that created an empty directory may give it back.
+/// Once a save exists the directory stays with the file until deletion.
+struct Reservation(PathBuf);
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        // Never remove contents, even after a failed save.
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
 pub struct Slot {
+    reservation: Option<Reservation>,
     path: PathBuf,
     pub number: u32,
     pub protected: bool,
@@ -17,7 +29,7 @@ pub struct Slot {
 
 impl Slot {
     pub fn new(dir: PathBuf) -> Self {
-        Self { path: dir.join("save.json"), number: 1, protected: false }
+        Self { path: dir.join("save.json"), number: 1, protected: false, reservation: None }
     }
 
     pub fn player() -> Option<Self> {
@@ -81,30 +93,31 @@ impl Slot {
         replace(&self.root().join("current-game"), |file| writeln!(file, "{}", self.number))
     }
 
-    /// Somewhere to keep another game. Nothing is written there until it is
-    /// first saved, so one that is given up leaves the last journey current.
+    /// Claim a number without reading any other island. The original
+    /// save lives at the root, so game-1 is only a temporary reservation.
     pub fn another(&self) -> io::Result<Self> {
-        let first = self.numbered(1);
-        if self.games()?.is_empty() && !first.path.is_symlink() {
-            return Ok(first);
-        }
-        // Reserve a fresh directory even when another instance starts at once.
-        for number in 2..=u32::MAX {
-            let next = self.numbered(number);
-            match fs::create_dir(next.path.parent().unwrap()) {
+        fs::create_dir_all(self.root())?;
+        for number in 1..=u32::MAX {
+            let dir = self.root().join(format!("game-{number}"));
+            match fs::create_dir(&dir) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-                result => return result.map(|_| next),
+                result => result?,
             }
+            let reservation = Reservation(dir);
+            let mut next = self.numbered(number);
+            // Check under the reservation. A previous holder could have
+            // finished saving just before we claimed the directory.
+            if number == 1 {
+                match next.path.symlink_metadata() {
+                    Ok(_) => continue, // Includes dangling links.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            next.reservation = Some(reservation);
+            return Ok(next);
         }
         Err(io::Error::other("no free game number"))
-    }
-
-    /// Give back a folder that was reserved and never saved to.
-    pub fn release(&self) {
-        if self.number > 1 {
-            // Fails, as it should, while there is anything in it.
-            let _ = fs::remove_dir(self.path.parent().unwrap());
-        }
     }
 
     pub fn open(&self, number: u32, game: &mut Game) -> Result<Self, String> {
@@ -121,7 +134,9 @@ impl Slot {
     pub fn delete(&self, number: u32) -> io::Result<()> {
         let gone = self.numbered(number);
         fs::remove_file(&gone.path)?;
-        gone.release();
+        if number > 1 {
+            let _ = fs::remove_dir(gone.path.parent().unwrap());
+        }
         if self.current().is_ok_and(|current| current.number != number) {
             return Ok(());
         }
@@ -142,13 +157,14 @@ impl Slot {
         Ok(true)
     }
 
-    pub fn save(&self, game: &Game) -> Result<(), String> {
+    pub fn save(&mut self, game: &Game) -> Result<(), String> {
         if self.protected {
             return Err("Existing save protected. Retry Load or start a new game.".into());
         }
         replace(&self.path, |file| file.write_all(game.save().as_bytes()))
-            .and_then(|_| self.select())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.reservation = None;
+        self.select().map_err(|e| e.to_string())
     }
 }
 
@@ -266,26 +282,51 @@ mod tests {
     }
 
     #[test]
+    fn two_new_sessions_can_save_in_reverse_order() {
+        let dir = scratch("simultaneous");
+        let root = Slot::new(dir.clone());
+        let mut first = root.another().unwrap();
+        let mut second = root.another().unwrap();
+        assert_eq!((first.number, second.number), (1, 2));
+        assert!(root.games().unwrap().is_empty());
+        let mut game = Game::new(42);
+        let start = game.clock;
+        second.save(&game).unwrap();
+        assert_eq!(root.current().unwrap().number, 2);
+        game.clock += 60.0;
+        first.save(&game).unwrap();
+        assert_eq!(root.current().unwrap().number, 1);
+        assert_eq!(root.games().unwrap().len(), 2);
+        root.open(2, &mut game).unwrap();
+        assert_eq!(game.clock, start);
+        root.open(1, &mut game).unwrap();
+        assert_eq!(game.clock, start + 60.0);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn a_game_given_up_leaves_the_last_journey_current() {
         let dir = scratch("give-up");
-        let first = Slot::new(dir.clone());
+        let root = Slot::new(dir.clone());
         let mut game = Game::new(42);
-        // The very first game needs no folder of its own.
-        assert_eq!(first.another().unwrap().number, 1);
+        drop(root.another().unwrap());
+        let mut first = root.another().unwrap();
+        assert_eq!(first.number, 1);
         first.save(&game).unwrap();
+        assert!(!dir.join("game-1").exists());
         let second = first.another().unwrap();
         assert_eq!((second.number, first.current().unwrap().number), (2, 1));
         assert_eq!(first.games().unwrap().len(), 1);
-        second.release();
+        drop(second);
         assert!(!dir.join("game-2").exists());
 
-        let second = first.another().unwrap();
+        let mut second = first.another().unwrap();
         second.save(&game).unwrap();
-        second.release();
+        drop(second);
         assert_eq!(first.current().unwrap().number, 2, "a saved game is not given back");
         // A damaged save is left alone and does not become current.
         fs::write(&first.path, "damaged").unwrap();
-        assert!(second.open(1, &mut game).is_err());
+        assert!(first.open(1, &mut game).is_err());
         assert_eq!(first.current().unwrap().number, 2);
         assert_eq!(fs::read_to_string(&first.path).unwrap(), "damaged");
         fs::remove_dir_all(dir).unwrap();
@@ -294,16 +335,21 @@ mod tests {
     #[test]
     fn deleting_the_current_game_continues_the_latest_other() {
         let dir = scratch("delete");
-        let first = Slot::new(dir.clone());
+        let mut first = Slot::new(dir.clone());
         let mut game = Game::new(42);
         first.save(&game).unwrap();
         let kept = fs::read(&first.path).unwrap();
         for number in [2, 3] {
             game.clock += 86400.0;
-            std::thread::sleep(std::time::Duration::from_millis(20));
-            let slot = first.another().unwrap();
+            let mut slot = first.another().unwrap();
             assert_eq!(slot.number, number);
             slot.save(&game).unwrap();
+        }
+        // Give the saves distinct times even on coarse filesystems.
+        let now = SystemTime::now();
+        for number in 1..=3 {
+            let file = File::options().write(true).open(first.numbered(number).path).unwrap();
+            file.set_modified(now - std::time::Duration::from_secs(10 * (3 - number as u64))).unwrap();
         }
         let listed = first.games().unwrap();
         assert_eq!(listed.iter().map(|g| g.number).collect::<Vec<_>>(), [3, 2, 1]);
