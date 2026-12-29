@@ -72,6 +72,10 @@ pub struct RoverSpec {
     pub winch: bool,
     /// The second battery is on the lid (`power.rs`).
     pub pack: bool,
+    /// The four main wheels have the haul motors (`kit::motors`).
+    pub motors: bool,
+    /// The meter box is on the flank.
+    meters: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
     /// The lamp bar is on: without it there is nothing to light ahead.
@@ -138,6 +142,8 @@ impl RoverSpec {
             blower: false,
             winch: false,
             pack: false,
+            motors: false,
+            meters: false,
             layout: Default::default(),
             headlamps: true,
             tyre_scale: 1.0,
@@ -217,7 +223,7 @@ impl RoverSpec {
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::cargo::ItemKind;
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle);
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, s.meters);
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -227,6 +233,8 @@ impl RoverSpec {
         self.winch = kit.has(Fitting::Winch);
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
+        self.motors = kit.has(Fitting::Motors);
+        self.meters = kit.has(Fitting::Meters);
         self.battery_wh = power::OWN_WH + if self.pack { power::PACK_WH } else { 0.0 };
         let had_axle = self.axle;
         self.axle = kit.has(Fitting::Axle);
@@ -254,6 +262,8 @@ impl RoverSpec {
             (ItemKind::Blower, stock.blower, self.blower),
             (ItemKind::SparePack, stock.pack, self.pack),
             (ItemKind::Axle, stock.axle, self.axle),
+            (ItemKind::HaulMotors, stock.motors, self.motors),
+            (ItemKind::MeterBox, stock.meters, self.meters),
         ] {
             let fitting = Fitting::of(kind).unwrap();
             let kg = kind.build().1;
@@ -276,6 +286,11 @@ impl RoverSpec {
         let (w, h, l) = (self.body_half.x * 2.75, self.body_half.y * 2.0, self.body_half.z * 2.3);
         let k = Self::STOCK_KG / 12.0;
         Vec3::new(k * (h * h + l * l), k * (w * w + l * l), k * (w * w + h * h)) + self.inertia_delta
+    }
+
+    /// The torque one wheel's motor has at standstill, N m.
+    pub fn pull(&self, wheel: usize) -> f32 {
+        self.stall_torque * if self.motors && wheel < 4 { crate::kit::motors::PULL } else { 1.0 }
     }
 
     /// Height of the chassis origin above flat ground when parked.
@@ -993,7 +1008,7 @@ impl Rover {
                 }
                 let rel = spin / free_speed;
                 let t = if self.throttle.abs() > 0.02 {
-                    spec.stall_torque * self.drive.torque(self.throttle, rel)
+                    spec.pull(i) * self.drive.torque(self.throttle, rel)
                 } else {
                     -spec.drag_brake * spec.stall_torque * (spin / 5.0).clamp(-1.0, 1.0)
                 };

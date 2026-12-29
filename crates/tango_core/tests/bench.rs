@@ -46,7 +46,8 @@ fn a_new_driver_builds_the_cooler_without_touching_the_crane() {
     run(&mut game, 0.5);
     let arm = (game.arm.swing, game.arm.elev);
     for i in game.bench_parts() {
-        if game.spot_of(i) == Spot::Ground && !game.items[i].tag.starts_with("pennant-") {
+        // With nothing in the stores book, the parts for sale stay where they are.
+        if game.spot_of(i) == Spot::Ground && !game.items[i].tag.starts_with("pennant-") && game.owing(i).is_none() {
             game.bench_put(i, Spot::On).unwrap();
         }
     }

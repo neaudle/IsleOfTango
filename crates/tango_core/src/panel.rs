@@ -17,6 +17,8 @@
 
 /// How many holes the cooler's own panel has.
 pub const HOLES: usize = 4;
+/// How many more a meter box adds (`kit.rs`). They take no switch.
+pub const EXTRA: usize = 3;
 
 /// The end of a wire on the rover.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -162,6 +164,9 @@ impl Panel {
     /// takes the place of another meter, and a switch takes one more wire.
     pub fn clash(&self, lead: Lead, hole: usize) -> Option<&'static str> {
         let Some(there) = self.holes.get(hole) else { return Some("THERE IS NO SUCH HOLE") };
+        if hole >= HOLES && lead.switched() {
+            return Some("THE METER BOX TAKES NO SWITCHES");
+        }
         if there.iter().any(|l| l.switched() != lead.switched()) {
             return Some(if lead.switched() { "THERE IS A METER IN THAT HOLE" } else { "THERE IS A SWITCH IN THAT HOLE" });
         }
@@ -171,6 +176,12 @@ impl Panel {
             _ => return None,
         };
         there.contains(&against).then_some("ONE SWITCH CANNOT ASK FOR BOOST AND CRAWL")
+    }
+
+    /// The holes there are with a meter box on, or without. Whatever was
+    /// wired to one that goes comes off the panel.
+    pub fn fit(&mut self, box_on: bool) {
+        self.holes.resize(HOLES + if box_on { EXTRA } else { 0 }, Vec::new());
     }
 
     /// Run a lead's wire to a hole, or take it off the panel.

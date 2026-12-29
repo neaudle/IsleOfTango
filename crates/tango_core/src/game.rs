@@ -18,6 +18,7 @@ mod motion;
 mod panel;
 mod save;
 mod service;
+pub mod stores;
 mod tow;
 mod tracks;
 mod winch;

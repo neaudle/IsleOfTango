@@ -393,7 +393,7 @@ impl Play {
         if self.bench_held().is_some() {
             return self.bench_marks().pop();
         }
-        let round = |m: &Mark| Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Rack);
+        let round = |m: &Mark| Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Rack) || Fitting::of(self.game.items[m.item].kind) == Some(Fitting::Motors);
         self.bench_marks()
             .into_iter()
             .filter_map(|m| {
@@ -432,6 +432,7 @@ pub fn test_yard(play: &mut Play) {
     use tango_core::cargo::Item;
 
     let game = &mut play.game;
+    game.own_all();
     let centre = Vec2::new(3136.0, 3202.0);
     game.place_rover(centre, 0.0);
     for (n, it) in game.items.iter_mut().filter(|it| {

@@ -14,7 +14,7 @@ pub(super) fn log_panel(ctx: &egui::Context, play: &mut Play) {
             ui.set_width((screen.width() - 58.0).clamp(180.0, 620.0));
             ui.label(RichText::new("Logbook").font(FontId::proportional(26.0)).color(INK));
             ui.label(
-                RichText::new(format!("{:.1} km on the clock", play.game.rover.odometer / 1000.0))
+                RichText::new(format!("{:.1} km on the clock, {} in the stores book", play.game.rover.odometer / 1000.0, play.game.stores.credit))
                     .font(FontId::proportional(13.0))
                     .color(INK.gamma_multiply(0.7)),
             );

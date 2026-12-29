@@ -10,10 +10,10 @@
 use crate::Play;
 use bevy::prelude::*;
 use tango_core::kit::Fitting;
-use tango_core::panel::Lead;
+use tango_core::panel::{HOLES, Lead};
 
 /// The card the diagram is on, in screen heights.
-pub const CARD: Vec2 = Vec2::new(0.6, 0.86);
+pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
 const MARGIN: f32 = 0.02;
 /// From one lead to the next down the card.
 const PITCH: f32 = 0.05;
@@ -52,7 +52,9 @@ impl Diagram {
     }
 
     pub fn hole(&self, hole: usize) -> Vec2 {
-        self.corner + Vec2::new(CARD.x - 0.085, 0.165 + hole as f32 * 0.135)
+        // The meter box's stand in a row of their own under the rest.
+        let at = if hole < HOLES { Vec2::new(0.0, 0.165 + hole as f32 * 0.135) } else { Vec2::new((hole - HOLES) as f32 * 0.135 - 0.27, 0.72) };
+        self.corner + Vec2::new(CARD.x - 0.085, 0.0) + at
     }
 
     pub fn tip(&self, cursor: Vec2, holes: usize) -> Option<Tip> {
@@ -241,10 +243,10 @@ mod tests {
     fn nothing_in_the_diagram_is_on_top_of_anything_else() {
         let d = Diagram::new(1.6);
         for lead in Lead::ALL {
-            assert_eq!(d.tip(d.terminal(lead), 4), Some(Tip::Lead(lead)));
+            assert_eq!(d.tip(d.terminal(lead), 7), Some(Tip::Lead(lead)));
         }
-        for hole in 0..4 {
-            assert_eq!(d.tip(d.hole(hole), 4), Some(Tip::Hole(hole)));
+        for hole in 0..7 {
+            assert_eq!(d.tip(d.hole(hole), 7), Some(Tip::Hole(hole)));
             assert!(d.hole(hole).y + PLATE.y < d.corner.y + CARD.y);
         }
     }

@@ -117,6 +117,11 @@ before editing generated registrations.
   card. An errand gets one from its `sign` (from, to), and a thank-you once it
   is done. The west board holds 8 cards, the east 4: widen `columns` for more.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
+- `game/stores.rs` is the stores book. `pay` works out what a posted job is
+  worth from how far, how high and how awkward it is, and the card shows the
+  same figure. To sell a part, put it out in `island/stock/sales.rs` and give
+  its tag a `price`. `bench_put` takes the credit the first time it is bolted on.
+  Check with `cargo test -p tango_core stores::`.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,
   which never change. High water is 0. Boats and other floating things follow
@@ -207,6 +212,7 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   measurable, add a `Lead` in `tango_core/src/panel.rs` and answer for it
   in `game/panel.rs`. `hud/panel.rs` draws the gauges, `hud/wiring.rs` the
   workshop diagram, and `workbench/wiring.rs` holds its layout and clicks.
+  The panel has `HOLES`, and `EXTRA` for meters alone while the meter box is on.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings that are always there. The map is
   in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of

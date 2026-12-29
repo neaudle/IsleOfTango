@@ -199,8 +199,12 @@ fn wanted(sheet: &mut Sheet, game: &Game, job: Job, who: usize, icon: Icon, colo
     if let Some(snag) = snag(trip) {
         sheet.draw(66, 25, snag, 1, RED);
     }
-    let x = sheet.write(4, 42, "FROM", FAINT);
-    sheet.write(x + 2, 42, from, INK);
+    sheet.write(4, 42, from, INK);
+    // What it pays, on a brass tag.
+    let pay = game.pay(job).to_string();
+    let wide = pay.len() * 6 + 3;
+    sheet.fill(WIDE - 3 - wide, 41, wide, 9, 0xe0b040);
+    sheet.write(WIDE - 1 - wide, 42, &pay, INK);
     let x = sheet.write(4, 51, "TO", FAINT);
     sheet.write(x + 2, 51, to, INK);
 }
@@ -219,7 +223,7 @@ mod tests {
             };
             let room = |text: &str, from: usize| from + text.len() * 6 <= WIDE;
             assert!(room(what, 4), "{what}");
-            assert!(room(sign[0], 30) && room(sign[1], 18), "{sign:?}");
+            assert!(sign[0].len() <= 9 && game.pay(job) < 100 && room(sign[1], 18), "{sign:?}");
             assert!(room(game.people[who].name, 39), "{}", game.people[who].name);
             assert!(card(&game, job, Pinned::Wanted).is_some());
         }

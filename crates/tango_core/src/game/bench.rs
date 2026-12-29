@@ -17,7 +17,7 @@ use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 pub const FETCH: f32 = 7.0;
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 9] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Pack,Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 11] = [Fitting::Axle, Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Motors, Fitting::Pack, Fitting::Meters, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 impl Game {
     /// The fittings the spanners can work on from here: what is on the
@@ -101,6 +101,13 @@ impl Game {
             && let Some(why) = fitting.clash(m, &self.rover.spec)
         {
             return Err(why);
+        }
+        // One the depot sells is paid for as it goes on.
+        if let Some(price) = self.owing(i) {
+            if self.stores.credit < price {
+                return Err("NOT ENOUGH IN THE STORES BOOK  jobs off the boards pay into it");
+            }
+            self.buy(i);
         }
         let before = self.kit.clone();
         self.kit.layout = self.kit.layout.with(fitting, spot);

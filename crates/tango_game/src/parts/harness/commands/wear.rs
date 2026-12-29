@@ -19,6 +19,11 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Some(Ok(("The rover wears every keepsake.".into(), 0.2)))
         }
         "mud" => Some(mud(play, cmd)),
+        // So much in the depot's stores book.
+        "credit" => Some(cmd.number(1).ok_or("credit needs an amount".into()).map(|n| {
+            play.game.stores.credit = n.max(0.0) as u32;
+            (format!("{} in the stores book.", play.game.stores.credit), 0.1)
+        })),
         // `kit bare` is how a new game starts; `kit full` puts everything back on;
         // `kit blower`, `kit axle` and `kit pack` add the found fittings.
         "kit" => Some(match cmd.rest.as_str() {
@@ -47,7 +52,13 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
                 play.game.fit(tango_core::kit::Fitting::Pack);
                 Ok(("The second pack is on the lid.".into(), 0.3))
             }
-            _ => Err("kit bare, kit full, kit blower, kit axle or kit pack".into()),
+            // What the depot sells, as if it had been paid for.
+            "motors" | "meters" => {
+                play.game.own_all();
+                play.game.fit(if cmd.rest == "motors" { tango_core::kit::Fitting::Motors } else { tango_core::kit::Fitting::Meters });
+                Ok((format!("The {} are on.", cmd.rest), 0.3))
+            }
+            _ => Err("kit bare, kit full, kit blower, kit axle, kit pack, kit motors or kit meters".into()),
         }),
         _ => None,
     }

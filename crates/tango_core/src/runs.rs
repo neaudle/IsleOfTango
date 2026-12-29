@@ -11,7 +11,7 @@
 //! has to take it. After a couple of nights a neighbour sees to it, and
 //! the card comes down without the rover having had anything to do with it.
 
-use crate::board::Trip;
+use crate::board::{Job, Trip};
 use crate::cargo::ItemKind;
 use crate::game::events::RunsEvent::{Covered, Supplied};
 use crate::game::{DAY, Event, Game};
@@ -202,6 +202,7 @@ impl Game {
         self.runs.at = clock;
         let minute = self.minute_of_day();
         let rover = self.rover.pos.xz();
+        let mut brought = Vec::new();
         for k in 0..self.runs.all.len() {
             let i = self.runs.all[k].item;
             let aboard = self.aboard(i);
@@ -225,7 +226,11 @@ impl Game {
                     if let Some(p) = self.people.get_mut(r.route.to).filter(|p| r.rode && p.at().distance(rover) < 20.0) {
                         p.wave = 1.8;
                     }
-                    self.events.push(Event::Runs(if r.rode { Supplied(k) } else { Covered(k) }));
+                    let (rode, to) = (r.rode, r.route.to);
+                    self.events.push(Event::Runs(if rode { Supplied(k) } else { Covered(k) }));
+                    if rode {
+                        brought.push((k, to));
+                    }
                 }
             }
             // Overnight a load nobody took goes with a neighbour, and a box
@@ -251,6 +256,9 @@ impl Game {
                 r.rode = false;
             }
             it.mass = if r.packed { r.route.kind.build().1 } else { r.route.empty_kg };
+        }
+        for (k, to) in brought {
+            self.settle_up(Job::Run(k), to);
         }
     }
 

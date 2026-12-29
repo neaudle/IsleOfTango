@@ -199,7 +199,10 @@ pub(crate) fn at(game: &Game, board: usize, nail: usize) -> Option<Vec3> {
 pub fn trip_lines(game: &Game, job: Job) -> Vec<String> {
     let trip = game.trip(job);
     let climb = if trip.climb > STEEP { format!(", with {:.0} m of climb", trip.climb) } else { String::new() };
-    let mut lines = vec![format!("{} by road{climb}. It weighs {:.1} kg.", metres(trip.metres), game.items[game.job_item(job)].mass)];
+    let mut lines = vec![
+        format!("{} by road{climb}. It weighs {:.1} kg.", metres(trip.metres), game.items[game.job_item(job)].mass),
+        format!("It pays {} into the stores book at the depot.", game.pay(job)),
+    ];
     if trip.ferry {
         lines.push(format!("Over on the ferry. Next away {}.", crate::ferry::hhmm(game.ferry.next.1)));
     }

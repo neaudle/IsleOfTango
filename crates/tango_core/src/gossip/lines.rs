@@ -44,6 +44,9 @@ impl Game {
 
     /// What somebody is saying this moment to the rover itself.
     pub fn aside(&self, i: usize) -> Option<Aside> {
+        if let Some((pay, t, lasts)) = self.telling(i) {
+            return Some(Aside { words: format!("That's {pay} in the stores book for you."), icons: vec![Icon::Depot, Icon::Heart], t, lasts, asks: false, noted: false });
+        }
         let p = self.people.get(i)?;
         let (Doing::Asking(t), Some(word)) = (p.doing, p.word) else { return None };
         if t == 0.0 {

@@ -543,6 +543,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
             if game.kit.has(crate::kit::Fitting::Blower) {
                 card.now.push(if r.drive.fan() > 0.05 { "The blower on the lid is running to cool the drive.".into() } else if r.blower_switch.is_some() { "A drive blower on the lid, switched off at the panel.".into() } else { format!("A drive blower on the lid, still until the drive passes {:.0}\u{00b0}C.", crate::kit::blower::ON) });
             }
+            if game.stores.credit > 0 {
+                card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
+            }
             if r.spec.pack {
                 card.now.push("The old jetty pack on the lid shares the load.".into());
             }
@@ -753,6 +756,12 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or the sled, and take the spanners down.", it.mass));
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Meters) {
+                            if let Some(price) = game.owing(i) {
+                                card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
+                            }
+                            card.about.push(format!("Off the mainland freighter. {}", fitting.does()));
+                            card.about.push("The spanners on a charging post put it on, and that is when it is paid for. Jobs off the boards pay into the book.".into());
                         } else if fitting == crate::kit::Fitting::Crane {
                             card.about.push(format!("Off your rover. {}", fitting.does()));
                             card.about.push("It cannot lift itself. Park beside it at a charging post and take the spanners down: it bolts down anywhere on the lid.".into());

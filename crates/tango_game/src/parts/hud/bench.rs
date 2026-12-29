@@ -34,6 +34,9 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
                 if let Some(p) = post {
                     ui.label(RichText::new(p.name.to_uppercase()).font(mono(13.0)).color(DIM));
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(format!("STORES BOOK {}", game.stores.credit)).font(mono(13.0)).color(PAPER));
+                });
             });
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
@@ -55,6 +58,11 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let chosen = play.bench_part().and_then(|i| Fitting::of(game.items[i].kind));
             if let Some(f) = chosen {
                 ui.label(RichText::new(f.does()).font(mono(12.0)).color(PAPER));
+                if let Some(price) = play.bench_part().and_then(|i| game.owing(i)) {
+                    let short = price.saturating_sub(game.stores.credit);
+                    let (words, ink) = if short > 0 { (format!("Costs {price} from the stores book, {short} more than you have. Jobs off the boards pay in."), AMBER) } else { (format!("Costs {price} from the stores book, paid as it goes on."), GLOW) };
+                    ui.label(RichText::new(words).font(mono(12.0)).color(ink));
+                }
             }
             let instructions = if play.bench_held().is_some() {
                 play.pad.say("<W> <A> <S> <D> slide  <Z> <X> turn  <ENTER> bolt down\nor point and click  ESC put it back", "D-pad slide  {LB} {RB} turn\n{A} bolt down  {B} put it back")
@@ -89,7 +97,7 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
         Dial::Width => format!("{:>3.0} mm tread", 74.0 * spec.tyre_scale),
         Dial::Diameter => format!("{:>3.0} mm wheel", 2000.0 * spec.wheel_radius),
-        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", spec.stall_torque * spec.wheels.len() as f32 / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
+        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", (0..spec.wheels.len()).map(|i| spec.pull(i)).sum::<f32>() / spec.wheel_radius, spec.free_speed * spec.wheel_radius * 3.6 * 0.91),
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
@@ -163,6 +171,8 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
             let at = match (s, fitting) {
                 (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
                 (Spot::On, Some(Fitting::Axle)) => cell(0.0, 0.5),
+                (Spot::On, Some(Fitting::Motors)) => cell(0.0, 3.0),
+                (Spot::On, Some(Fitting::Meters)) => cell(1.1, 1.9),
                 (Spot::Steer, _) => cell(0.5, 1.0),
                 (Spot::On, Some(Fitting::Pennant)) => cell(0.0, 1.0),
                 _ => cell(along(rack.1), along(rack.0)),
@@ -173,8 +183,9 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
                 p.rect_stroke(at, 1.0, Stroke::new(1.0_f32, Color32::from_rgb(52, 66, 42)), egui::StrokeKind::Inside);
             }
         }
+        let price = game.owing(i).map(|p| format!("pay {p}"));
         let place = match spot {
-            Spot::Ground => "off",
+            Spot::Ground => price.as_deref().unwrap_or("off"),
             Spot::On if fitting == Some(Fitting::Axle) => "fixed",
             Spot::Steer => "steer",
             Spot::On => "on",

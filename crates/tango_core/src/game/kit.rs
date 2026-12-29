@@ -101,6 +101,7 @@ impl Game {
             self.kit.pack_wh = self.rover.battery_wh * PACK_WH / (OWN_WH + PACK_WH);
             self.rover.battery_wh -= self.kit.pack_wh;
         }
+        self.panel.fit(self.kit.has(Fitting::Meters));
         for it in &mut self.items {
             let Some(fitting) = Fitting::of(it.kind) else { continue };
             if !self.kit.wears(it.tag) { continue; }

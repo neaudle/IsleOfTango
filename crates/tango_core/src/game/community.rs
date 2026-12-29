@@ -196,6 +196,7 @@ impl Game {
         }
         self.turn_tins();
         self.mind_runs();
+        self.mind_stores();
         self.mind_walls();
         self.owe();
         self.pantry.forget(self.clock);

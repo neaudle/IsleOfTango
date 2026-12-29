@@ -163,11 +163,14 @@ testing whether a player can actually reach or perform it.
 
 - Mailbox play starts fitted. Use `kit bare` for the new-game fittings in
   the yard, `kit full` to refit, `kit blower` for the blower, `kit axle`
-  for six wheels, `kit pack` for the second battery and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
+  for six wheels, `kit pack` for the second battery, `kit motors` and `kit meters` for the parts that
+  cost credit and `load KIND` for loose cargo on the rack. Check `wear.fitted`.
+- `credit N` sets what is in the stores book. Inspect `stores` for what has been
+  bought and what is for sale. To see a job paid, bring one with `run`.
 - At a charging post, `setup` toggles the spanners. `setup SETTING N` moves
   `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
   `bench` opens setup. `bench PART POSITION` takes `axle`, `crane`, `rack`,
-  `winch`, `blower`, `pack`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
+  `winch`, `blower`, `pack`, `motors`, `meters`, `screen` or `lamps`. Use `ground` to remove and `on` to fit.
   The crane, winch, blower and pack instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the
   middle of the lid (`bench winch at 4 3 right`). `bench point X Y`

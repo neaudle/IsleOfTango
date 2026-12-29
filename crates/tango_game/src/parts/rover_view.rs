@@ -27,6 +27,9 @@ pub struct Whip {
     rate: Vec2,
     last_vel: Vec3,
 }
+/// What the haul motors' maker painted them.
+pub const OCHRE: u32 = 0xc98a2e;
+
 /// The lamps behind the glass of the screen on the nose.
 #[derive(Component)]
 pub struct Face {
@@ -408,6 +411,18 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         ))
         .id();
     commands.entity(whip).add_children(&[rod, pennant]);
+    // The meter box stands on edge on the right flank, its sockets outward.
+    let (at_flank, _) = Fitting::Meters.room(&spec);
+    let flank = commands
+        .spawn((Fitted(Fitting::Meters), Transform::from_translation(at_flank).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)), Visibility::Hidden))
+        .id();
+    commands.entity(root).add_child(flank);
+    crate::things::meter_case(&mut commands, &mut meshes, &mut materials, flank);
+    // The haul motors: a fatter finned can inboard of each main wheel, and
+    // their ochre collars showing round the hub caps.
+    let ochre = paint(&mut materials, OCHRE, 0.7, 0.0);
+    let can = meshes.add(Cylinder::new(0.056, 0.03));
+    let collar = meshes.add(Cylinder::new(0.064, 0.074));
     let (tyre_paint, hub_paint) = crate::wear_view::wheel_paint(&mut materials);
     crate::wear_view::install(&mut commands, &mut meshes, &mut materials, &mut images, root, whip, &spec, tyre_paint.clone(), hub_paint.clone());
 
@@ -423,6 +438,11 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         let (wheel, hub) = tyres.install(&mut commands, from, i, false, &tyre_paint);
         crate::chassis_view::carrier(&mut commands, &mut meshes, wheel, w.attach.x.signum(), w.steers, gear);
         let side = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        if i < 4 {
+            let inboard = Transform::from_xyz(-w.attach.x.signum() * 0.052, 0.0, 0.0).with_rotation(side);
+            commands.spawn((ChildOf(wheel), Fitted(Fitting::Motors), Mesh3d(can.clone()), MeshMaterial3d(steel.clone()), inboard, Visibility::Hidden));
+            commands.spawn((ChildOf(hub), Fitted(Fitting::Motors), Mesh3d(collar.clone()), MeshMaterial3d(ochre.clone()), Transform::from_rotation(side), Visibility::Hidden));
+        }
         let mut kids = vec![
             commands.spawn((Mesh3d(cap.clone()), MeshMaterial3d(hub_paint.clone()), Transform::from_rotation(side))).id(),
         ];

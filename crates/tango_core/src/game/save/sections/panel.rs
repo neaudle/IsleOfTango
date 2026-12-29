@@ -32,6 +32,7 @@ pub(super) fn load(world: &World, clock: f64, saved: Saved, _: &Remap) -> State 
     let Some(saved) = saved else { return panel };
     panel.holes.iter_mut().for_each(Vec::clear);
     panel.blower = saved.blower;
+    panel.fit(saved.holes.len() > crate::panel::HOLES);
     for (k, hole) in saved.holes.iter().enumerate() {
         for lead in hole.iter().filter_map(|key| Lead::of(key)) {
             // One that no longer goes there is left off.

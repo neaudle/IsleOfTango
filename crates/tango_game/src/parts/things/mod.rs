@@ -44,6 +44,27 @@ fn block(x: f32, y: f32, z: f32) -> Mesh {
     Mesh::from(Cuboid::new(x, y, z))
 }
 
+pub use meter_box::case as meter_case;
+
+/// The buff label on a part the depot has for sale, gone once it is paid for.
+#[derive(Component)]
+struct ForSale(usize);
+
+fn tag(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing, at: Vec3) {
+    let label = commands.spawn((ForSale(thing.index), Transform::from_translation(at).with_rotation(Quat::from_rotation_y(0.35)), Visibility::Inherited)).id();
+    commands.entity(root).add_child(label);
+    part(commands, meshes, label, block(0.05, 0.003, 0.028), paint(materials, 0xe8d28a, 0.95), Transform::from_xyz(0.0, 0.002, 0.0));
+    part(commands, meshes, label, block(0.022, 0.001, 0.004), paint(materials, 0xb8372b, 0.9), Transform::from_xyz(0.004, 0.004, 0.0));
+    part(commands, meshes, label, block(0.005, 0.001, 0.005), paint(materials, 0x3a3428, 0.9), Transform::from_xyz(-0.019, 0.004, 0.0));
+}
+
+fn sold(play: Res<crate::Play>, mut tags: Query<(&ForSale, &mut Visibility)>) {
+    for (tag, mut visibility) in &mut tags {
+        let unpaid = tag.0 < play.game.items.len() && play.game.owing(tag.0).is_some();
+        visibility.set_if_neq(if unpaid { Visibility::Inherited } else { Visibility::Hidden });
+    }
+}
+
 /// A kind nobody has drawn yet: bare board the size of the real thing.
 fn plain(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
     let h = thing.half;
@@ -74,7 +95,7 @@ macro_rules! things {
 include!(concat!(env!("OUT_DIR"), "/things.rs"));
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Show));
+    app.add_systems(Startup, setup).add_systems(Update, (follow, sold).in_set(crate::Stage::Show));
     behaviours(app);
 }
 

@@ -54,6 +54,7 @@ mod skiff;
 mod slack_tide;
 mod sledge;
 mod spring;
+mod stores;
 mod tides;
 mod tow;
 mod tracks;
