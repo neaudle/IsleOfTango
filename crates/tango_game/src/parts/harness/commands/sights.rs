@@ -13,10 +13,38 @@ use tango_core::people::Stage;
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "favour" => favour(play, cmd),
+        "provoke" => provoke(play, cmd),
         "follow" => follow(play),
         "otters" => otters(play, cmd),
         _ => return None,
     })
+}
+
+/// They have had all they are going to take from the rover, which is set
+/// down a few metres in front of them. What they do about it is up to them.
+fn provoke(play: &mut Play, cmd: &Cmd) -> Reply {
+    let who = play.game.people.iter().position(|p| p.name.eq_ignore_ascii_case(&cmd.rest)).ok_or("provoke NAME")?;
+    if !play.game.people[who].outdoors() {
+        return Err("they are indoors at this hour".into());
+    }
+    // In front of them, or as near to that as there is open ground.
+    let world = &play.game.world;
+    let clear = |at: Vec2| {
+        world.obstacles_near(at.x, at.y).all(|ob| {
+            let q = ob.to_local(Vec3::new(at.x, ob.centre.y, at.y)).abs();
+            q.x > ob.half.x + 0.9 || q.z > ob.half.z + 0.9
+        })
+    };
+    let p = &play.game.people[who];
+    let ways = [0.0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, 3.0];
+    let spot = ways.into_iter().map(|a| p.at() + Vec2::from_angle(a).rotate(p.forward().xz()) * 3.5).find(|&at| clear(at));
+    let (at, heading) = (spot.ok_or("there is no room beside them")?, p.heading + 2.0);
+    let p = &mut play.game.people[who];
+    p.temper = tango_core::people::enough::nature(p.name).patience + 1.0;
+    let name = p.name;
+    hands_off(play);
+    play.game.place_rover(at, heading);
+    Ok((format!("{name} has had enough."), 0.2))
 }
 
 /// What they were waiting for has reached them, and the rover stands beside

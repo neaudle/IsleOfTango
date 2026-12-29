@@ -21,6 +21,18 @@
     Floored(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),
         format!("you knocked {} off their feet", name(p));
+    /// Somebody had had enough of the rover and got it out of their way: who.
+    Marched(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} had had enough, picked you up and put you out of the way", name(p));
+    /// The same, less gently.
+    Threw(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} had had enough, picked you up and threw you", name(p));
+    /// The same, like a sheep.
+    Upended(p: usize => people)
+        => about == Subject::Rover || about == Subject::Person(p) || near(),
+        format!("{} had had enough and turned you on your back like a ewe", name(p));
     /// Somebody set the rover back on its wheels.
     Righted(p: usize => people)
         => about == Subject::Rover || about == Subject::Person(p) || near(),

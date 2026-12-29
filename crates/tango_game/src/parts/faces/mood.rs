@@ -64,7 +64,7 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
         Doing::Thanking(_) | Doing::Inviting(_) => return Mood::Delighted,
         Doing::Showing(_) => return Mood::Warm,
-        Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
+        Doing::Righting(_) | Doing::Pushing(_) | Doing::Bracing(_) | Doing::Hoisting(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
     }

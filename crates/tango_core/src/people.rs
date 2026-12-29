@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod balance;
 mod company;
+pub mod enough;
 mod way;
 mod lead;
 mod pace;
@@ -266,6 +267,16 @@ pub enum Doing {
     Leading(f32),
     /// There: pointing, then getting down to look too. Seconds since.
     Showing(f32),
+    /// Had enough: going over to have it out with the rover (see `enough`).
+    Confronting,
+    /// Feet set and hands out for a rover coming at them again: seconds since.
+    Bracing(f32),
+    /// Down with both hands under it, and up it comes: seconds since.
+    Hoisting(f32),
+    /// Walking off with it: seconds so far.
+    Hauling(f32),
+    /// Getting rid of it, in their own way: seconds since they stopped.
+    Dumping(f32),
 }
 
 /// What somebody does about a sign on the rover's screen.
@@ -395,6 +406,12 @@ pub struct Resident {
     pub wave: f32,
     /// Seconds of being cross with the rover left.
     pub cross: f32,
+    /// How much knocking about by the rover they have not got over yet (see `enough`).
+    pub temper: f32,
+    /// Seconds until they would take a nod or a wiggle for an apology.
+    pub stung: f32,
+    /// The rover, while they have their hands on it over that.
+    pub hold: enough::Hold,
     /// Seconds of nodding and of shrugging left.
     pub nod: f32,
     pub shrug: f32,
@@ -521,6 +538,8 @@ pub struct PersonSave {
     pub met: bool,
     #[serde(default)]
     pub cranked: Option<u32>,
+    #[serde(default)]
+    pub temper: f32,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -579,6 +598,9 @@ impl Resident {
             gaze: None,
             wave: 0.0,
             cross: 0.0,
+            temper: 0.0,
+            stung: 0.0,
+            hold: Default::default(),
             nod: 0.0,
             shrug: 0.0,
             point: None,
@@ -746,6 +768,7 @@ impl Resident {
         // A word, or a wiggle, about whatever just happened. All right, then.
         if matches!(answer, Answer::Wave | Answer::Nod) {
             self.cross = 0.0;
+            self.temper = 0.0;
         }
         if !self.met {
             self.met = true;
@@ -891,7 +914,7 @@ impl Resident {
     }
 
     pub fn save(&self) -> PersonSave {
-        PersonSave { name: self.name.to_string(), pos: self.at().to_array(), heading: self.heading, met: self.met, cranked: self.cranked }
+        PersonSave { name: self.name.to_string(), pos: self.at().to_array(), heading: self.heading, met: self.met, cranked: self.cranked, temper: self.temper }
     }
 }
 
@@ -1011,6 +1034,7 @@ pub fn restore(people: &mut [Resident], world: &World, saved: &[PersonSave]) {
         };
         p.met = s.met;
         p.cranked = s.cranked;
+        p.temper = if s.temper.is_finite() { s.temper.clamp(0.0, 10.0) } else { 0.0 };
         let at = Vec2::from(s.pos);
         if p.outdoors() && at.is_finite() && s.heading.is_finite() {
             p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
@@ -1133,7 +1157,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let helper = people
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.free() && near(p) < 30.0 && (p.pos.y - at.y).abs() < 6.0)
+            .filter(|(_, p)| p.free() && p.cross == 0.0 && near(p) < 30.0 && (p.pos.y - at.y).abs() < 6.0)
             .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
             .map(|(i, _)| i);
         if let Some(i) = helper {
@@ -1151,7 +1175,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let helper = people
             .iter()
             .enumerate()
-            .filter(|(i, p)| p.free() && !p.sheltering && p.put_off == 0.0 && near(p) < PUSH_RANGE && (p.pos.y - at.y).abs() < 4.0 && sore.get(*i).copied().flatten().is_none())
+            .filter(|(i, p)| p.free() && p.cross == 0.0 && !p.sheltering && p.put_off == 0.0 && near(p) < PUSH_RANGE && (p.pos.y - at.y).abs() < 4.0 && sore.get(*i).copied().flatten().is_none())
             .min_by(|x, y| near(x.1).total_cmp(&near(y.1)))
             .map(|(i, _)| i);
         if let Some(i) = helper {
@@ -1175,6 +1199,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
     company::step(people, a.world, a.clock);
+    enough::witness(people);
+    let mut handled = people.iter().any(enough::roused);
     // Where the children already round the rover have put themselves.
     let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
     // Somebody has worked out a way to somewhere this step. It is the one
@@ -1214,6 +1240,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         };
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);
+        enough::cool(p, dt);
         p.nod = (p.nod - dt).max(0.0);
         p.shrug = (p.shrug - dt).max(0.0);
         let to_rover = rover_at - p.at();
@@ -1269,16 +1296,19 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     p.doing = Doing::Answering(0.0);
                     events.push(Event::People(Answered(i, Answer::Blame)));
                 }
+                // Nor for one that has been running into them.
+                None if p.temper >= enough::WARY => {}
                 None => p.wave = 2.0,
             }
         }
         // The screen on its nose is saying something, and they can see the glass.
         let nose = a.rover.forward().xz().normalize_or_zero();
-        let legible = near < READ_RANGE && same_level && !a.rover.tipped() && a.rover.vel.length() < 3.0 && nose.dot(-to_rover) > 0.3 * near;
+        // Held up in front of them there is no missing it, whichever way it faces.
+        let legible = p.holding_rover() || near < READ_RANGE && same_level && !a.rover.tipped() && a.rover.vel.length() < 3.0 && nose.dot(-to_rover) > 0.3 * near;
         // Acknowledge a greeting on the way to or from a handoff. Leave
         // the hands and the route alone, and concentrate during the lift.
         let on_job = sore.is_none() && matches!(p.doing,
-            Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover);
+            Doing::Fetching | Doing::Carrying | Doing::ToGift | Doing::ToRover | Doing::Confronting | Doing::Hoisting(_) | Doing::Hauling(_));
         if let Some(s) = a.shown.filter(|s| s.serial != p.answered && legible &&
             (p.free() || (on_job && matches!(s.sign, Sign::Hello | Sign::Thanks)))) {
             p.answered = s.serial;
@@ -1347,6 +1377,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             && (p.free() || (on_job && near < crate::gesture::BODY_RANGE))) {
             p.gestured = serial;
             let answer = match gesture {
+                _ if p.stung > 0.0 => None,
                 _ if sore.is_some() => {
                     p.point = sore;
                     Some(Answer::Blame)
@@ -1394,6 +1425,8 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             p.doing = Doing::ToInvite;
             p.on_way = 0.0;
         }
+        enough::notice(p, a.rover, handled);
+        handled |= enough::roused(p);
         let mut crouch = 0.0;
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
@@ -1405,6 +1438,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => {}
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => {
                 crouch = young::step(p, i, &mut a, dt, events);
+            }
+            Doing::Confronting | Doing::Bracing(_) | Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => {
+                crouch = enough::step(p, i, &mut a, dt, events);
             }
             Doing::ToInvite | Doing::Inviting(_) | Doing::Leading(_) | Doing::Showing(_) => {
                 crouch = lead::step(p, i, &mut a, dt, events);
@@ -1868,7 +1904,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_)) {
+        if p.holding_rover() || matches!(p.doing, Doing::Lifting(_) | Doing::Righting(_) | Doing::ToRover | Doing::Gifting(_) | Doing::Charging(_) | Doing::Pushing(_)) {
             continue;
         }
         if same_level && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {

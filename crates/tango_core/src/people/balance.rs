@@ -109,6 +109,10 @@ impl Body {
     pub fn steps(&self) -> u32 {
         self.steps
     }
+    /// It was the player's rover that did it.
+    pub fn floored_by_player(&self) -> bool {
+        self.by == Culprit::Player
+    }
     pub fn is_finite(&self) -> bool {
         self.at.iter().chain(&self.vel).all(|v| v.is_finite()) && self.front.is_finite()
     }
@@ -217,8 +221,13 @@ pub(super) fn strike(p: &mut Resident, me: usize, world: &World, rover: &Rover, 
         return false;
     };
     let closing = rover.vel.xz().dot(out);
-    if closing < NUDGE {
+    // Set for it, they are not so easily moved.
+    if closing < if matches!(p.doing, Doing::Bracing(_)) { enough::SET } else { NUDGE } {
         return false;
+    }
+    if by == Culprit::Player {
+        p.temper += enough::KNOCKED * (closing / KNOCK).min(1.0);
+        p.stung = enough::STUNG;
     }
     if by == Culprit::Player && closing > KNOCK {
         events.push(Event::People(Bumped(me)));
@@ -288,6 +297,7 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
                 b.still = 0.0;
                 if b.by == Culprit::Player {
                     p.cross = SORE;
+                    p.temper += enough::KNOCKED;
                     events.push(Event::People(Floored(me)));
                 }
                 Doing::Sprawled(0.0)

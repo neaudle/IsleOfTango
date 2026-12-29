@@ -383,6 +383,9 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Racing(_) => "Racing your rover.".into(),
         Doing::ToInvite | Doing::Inviting(_) => "Has something to show you. Follow along.".into(),
         Doing::Leading(_) => "Showing you the way somewhere, and looking back to see that you are coming.".into(),
+        Doing::Confronting => "Had enough of your rover, and coming over about it.".into(),
+        Doing::Bracing(_) => "Feet set. Not again.".into(),
+        Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_) => "Has your rover, and is putting it somewhere else.".into(),
         Doing::Showing(_) => "Down on their haunches, looking at what they brought you to see.".into(),
     }
 }

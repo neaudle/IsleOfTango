@@ -1,0 +1,461 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Having had enough of a rover.
+//!
+//! Everybody puts up with some knocking about, and nobody with much. Each
+//! knock adds to somebody's temper and time takes it off again. Once bitten
+//! they see the next one coming and set their feet for it: up to a point
+//! they simply stop the machine with their hands. Past their patience they
+//! go over, pick it up, wheels turning or not, and put it where they would
+//! sooner have it, each in their own way.
+//!
+//! They are strong, not magic. The rover hangs from forces no bigger than
+//! an islander's arms, so one that is quick enough gets away, and one that
+//! is quick enough bowls them over. A word from its screen settles
+//! the matter at any point, and so does a wiggle, once it has stopped.
+
+use super::*;
+use crate::game::events::PeopleEvent::PutOut;
+use crate::rover::GRAVITY;
+use crate::world::Surface;
+
+/// How somebody gets rid of a machine they are holding.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Manner {
+    /// Carried off out of the way and set down on its wheels.
+    March,
+    /// Thrown, as they would a bale or a pot.
+    Throw,
+    /// Turned over on its back like a ewe for shearing, and left.
+    Upend,
+}
+
+/// How hard it is to get a rise out of somebody, and what they do then.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Nature {
+    pub manner: Manner,
+    /// How much temper it takes. Being put on the ground is worth 2.
+    pub patience: f32,
+}
+
+/// Whoever is not named here is an ordinary islander about it.
+const NATURES: &[(&str, Manner, f32)] = &[
+    // Bales wool all day. A cooler weighs less.
+    ("Bram", Manner::Throw, 3.0),
+    // Shears, or keeps sheep: they know one way of settling an animal.
+    ("Tamsin", Manner::Upend, 2.0),
+    ("Sorrel", Manner::Upend, 3.5),
+    // Has a yard to run, and has seen worse driving.
+    ("Maro", Manner::March, 3.5),
+    // Hers is the first house, and that is the least of it.
+    ("Hedda", Manner::March, 1.5),
+    ("Hesper", Manner::March, 1.5),
+    // Sets pots, over the side, a hundred at a time.
+    ("Jory", Manner::Throw, 1.5),
+    // Moved up the hill for some peace.
+    ("Solveig", Manner::Throw, 1.5),
+    ("Gorm", Manner::Throw, 3.0),
+];
+
+pub fn nature(name: &str) -> Nature {
+    let (manner, patience) = NATURES.iter().find(|n| n.0 == name).map_or((Manner::March, 2.5), |n| (n.1, n.2));
+    Nature { manner, patience }
+}
+
+/// What a knock, and landing on the ground, are each worth.
+pub(super) const KNOCKED: f32 = 1.0;
+/// Still sore enough about the last one to look out for the next.
+pub(super) const WARY: f32 = 0.5;
+/// Seconds after a knock before a nod or a wiggle can pass for sorry. Until
+/// then it is only a machine bouncing off their shins or lining up again.
+pub(super) const STUNG: f32 = 4.0;
+/// Seconds for one knock's worth to wear off.
+const COOLS: f32 = 90.0;
+/// How far they will go to have it out with a rover, m, and for how long, s.
+const RANGE: f32 = 14.0;
+const CHASE: f32 = 12.0;
+/// What an islander of ordinary build can hold up or hold back, N: a
+/// hundred and fifty kilos off the ground, and as much as their feet will
+/// take along it.
+const LIFT: f32 = 1500.0;
+const HOLD: f32 = 950.0;
+/// Coming at somebody who is set for it slower than this, it is stopped, m/s.
+pub(super) const SET: f32 = 2.4;
+/// Seconds from getting down to it to having it up at the chest.
+const DOWN: f32 = 0.45;
+const UP: f32 = 1.5;
+/// How high they carry it, as a share of their height.
+const CHEST: f32 = 0.47;
+/// Seconds to put it down again, and to turn it over.
+const SETTLE: f32 = 1.1;
+
+/// What they are doing with a rover they have hold of.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Hold {
+    /// Which way round it is across them: its nose to their right or left.
+    side: f32,
+    /// Where they are taking it.
+    to: Vec2,
+    /// It said sorry: it is to be put down nicely.
+    gently: bool,
+    /// There is nowhere here to throw it that is not the sea or a wall.
+    cramped: bool,
+    /// Their hands, left and right.
+    pub hands: [Vec3; 2],
+}
+
+impl Resident {
+    /// They have the rover up off the ground, or are getting it there.
+    pub fn holding_rover(&self) -> bool {
+        matches!(self.doing, Doing::Hoisting(_) | Doing::Hauling(_) | Doing::Dumping(_))
+    }
+
+    /// Past putting up with it.
+    pub fn had_enough(&self) -> bool {
+        self.temper >= nature(self.name).patience
+    }
+}
+
+/// Busy with a rover that has gone too far.
+pub(super) fn roused(p: &Resident) -> bool {
+    p.holding_rover() || matches!(p.doing, Doing::Confronting | Doing::Bracing(_))
+}
+
+pub(super) fn cool(p: &mut Resident, dt: f32) {
+    p.temper = (p.temper - dt / COOLS).max(0.0);
+    p.stung = (p.stung - dt).max(0.0);
+}
+
+/// Grown, on their own feet with their hands free, and on dry land.
+fn able(p: &Resident) -> bool {
+    !p.young && p.station.is_none() && p.carrying.is_none() && (p.free() || matches!(p.doing, Doing::Pause(_) | Doing::Confronting))
+}
+
+/// Everybody within sight of a child being knocked over minds about it.
+pub(super) fn witness(people: &mut [Resident]) {
+    let down = |p: &&Resident| p.young && p.doing == Doing::Sprawled(0.0) && p.body.is_some_and(|b| b.floored_by_player());
+    let Some(at) = people.iter().find(down).map(Resident::at) else {
+        return;
+    };
+    for p in people.iter_mut().filter(|p| able(p) && p.at().distance(at) < RANGE) {
+        p.temper += 2.0 * KNOCKED;
+        p.cross = p.cross.max(balance::SORE);
+    }
+}
+
+/// See whether this is the moment somebody does something about it.
+/// `taken` is somebody else already seeing to the machine.
+pub(super) fn notice(p: &mut Resident, rover: &Rover, taken: bool) {
+    if p.temper < WARY || !able(p) || (rover.pos.y - p.pos.y).abs() > 2.0 {
+        return;
+    }
+    // Here it comes again.
+    let (rel, v) = (p.at() - rover.pos.xz(), rover.vel.xz());
+    let t = rel.dot(v) / v.length_squared().max(0.01);
+    if v.length() > balance::NUDGE && (0.0..0.75).contains(&t) && (rel - v * t).length() < 0.4 + p.radius() {
+        p.doing = Doing::Bracing(0.0);
+        p.on_way = 0.0;
+        p.speed = 0.0;
+        p.target = None;
+        return;
+    }
+    if !taken && p.had_enough() && p.put_off == 0.0 && rel.length() < RANGE && !rover.tipped() && !rover.flooded {
+        p.doing = Doing::Confronting;
+        p.on_way = 0.0;
+        p.target = None;
+        p.cross = p.cross.max(balance::SORE);
+    }
+}
+
+/// Somewhere to be rid of it: clear, level and dry all the way, with no bank
+/// beyond for it to roll down, off the road for choice, and the way they are
+/// facing if it is all the same.
+fn away(p: &Resident, world: &World, manner: Manner) -> Option<Vec2> {
+    let from = p.at();
+    let (walks, beyond): (&[f32], f32) = if manner == Manner::Throw { (&[2.0, 1.0], 4.5) } else { (&[8.0, 6.0, 4.0, 2.5], 1.3) };
+    for &walk in walks {
+        let end = |d: Vec2| from + d * (walk + beyond);
+        let fit = |d: &Vec2| {
+            let on = |far: f32| {
+                let at = end(*d) + *d * far;
+                (world.height(at.x, at.y) - p.pos.y).abs() < 1.2 && world.ground(at.x, at.y).water.is_none()
+            };
+            super::open(world, from, end(*d)) && on(0.0) && on(3.0) && on(6.0)
+        };
+        let worth = |d: Vec2| {
+            let road = matches!(world.ground(end(d).x, end(d).y).surface, Surface::Asphalt | Surface::Gravel | Surface::Dirt);
+            d.dot(dir(p.heading)) - if road { 1.5 } else { 0.0 }
+        };
+        let ways = (0..16).map(|k| dir(p.heading + k as f32 * std::f32::consts::TAU / 16.0));
+        if let Some(d) = ways.filter(fit).max_by(|&a, &b| worth(a).total_cmp(&worth(b))) {
+            return Some(from + d * walk);
+        }
+    }
+    None
+}
+
+/// Bear up a rover so that its middle is at `at` and it lies as `rot`, moving
+/// along at `with`, with no more than their arms have in them.
+fn bear(p: &Resident, rover: &mut Rover, (at, rot): (Vec3, Quat), with: Vec3) {
+    let m = rover.spec.mass;
+    let want = ((at - rover.pos) * 130.0 + (with - rover.vel) * 21.0 + Vec3::Y * GRAVITY) * m;
+    rover.push += want.clamp_length_max(LIFT * p.build.bulk);
+    let mut off = rot * rover.rot.inverse();
+    if off.w < 0.0 {
+        off = -off;
+    }
+    let (axis, angle) = off.to_axis_angle();
+    let turn = (axis * angle * 90.0 - rover.ang * 17.0).clamp_length_max(220.0);
+    // A flat box of its weight, near enough the same whichever way it turns.
+    rover.twist += turn * (0.045 * m);
+}
+
+/// How they hold it: square across them, `up` off the ground and rolled over
+/// by `roll`.
+fn held(p: &Resident, up: f32, roll: f32) -> (Vec3, Quat) {
+    let at = p.pos + p.forward() * (0.32 + 0.12 * p.build.height) + Vec3::Y * up;
+    let rot = Quat::from_rotation_y(-(p.heading + p.hold.side * std::f32::consts::FRAC_PI_2)) * Quat::from_rotation_z(roll);
+    (at, rot)
+}
+
+/// Where their hands go: under either end of it, whichever way up it is.
+fn hands(p: &Resident, rover: &Rover) -> [Vec3; 2] {
+    let long = rover.rot * Vec3::Z * (rover.spec.body_half.z + 0.02);
+    let long = if long.xz().dot(dir(p.heading).perp()) > 0.0 { long } else { -long };
+    let low = rover.pos - Vec3::Y * 0.1;
+    [low - long, low + long]
+}
+
+/// Get down to it and take hold.
+fn grab(p: &mut Resident, rover: &Rover) {
+    let right = dir(p.heading).perp();
+    p.hold = Hold {
+        side: if rover.forward().xz().dot(right) < 0.0 { -1.0 } else { 1.0 },
+        to: p.at(),
+        gently: false,
+        cramped: false,
+        hands: hands(p, rover),
+    };
+    p.speed = 0.0;
+    p.doing = Doing::Hoisting(0.0);
+}
+
+/// One step of having it out with the rover. How far down they are.
+pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events: &mut Vec<Event>) -> f32 {
+    let near = a.rover.pos.xz().distance(p.at());
+    // Said sorry. All right, then.
+    let forgiven = p.cross == 0.0;
+    p.gaze = Some(a.rover.pos + Vec3::Y * 0.1);
+    p.target = None;
+    if !forgiven {
+        p.cross = p.cross.max(4.0);
+    }
+    match p.doing {
+        Doing::Confronting => {
+            confront(p, a, near, forgiven, dt);
+            0.0
+        }
+        Doing::Bracing(t) => {
+            brace(p, a, t, dt);
+            0.42
+        }
+        Doing::Hoisting(t) => hoist(p, a, near, forgiven, t, dt),
+        Doing::Hauling(t) => {
+            haul(p, a, near, forgiven, t, dt);
+            0.0
+        }
+        Doing::Dumping(t) => dump(p, me, a, t, dt, events),
+        _ => 0.0,
+    }
+}
+
+/// Over there, at a run, and round to the side of it.
+fn confront(p: &mut Resident, a: &mut Around, near: f32, forgiven: bool, dt: f32) {
+    p.on_way += dt;
+    if forgiven || p.on_way > CHASE || near > RANGE + 6.0 || a.rover.tipped() || a.rover.flooded || (a.rover.pos.y - p.pos.y).abs() > 2.0 {
+        // It got away, or it is in no state to be told.
+        p.put_off = if forgiven { 0.0 } else { 6.0 };
+        p.doing = Doing::Pause(0.0);
+        return;
+    }
+    p.hurry = 2.0;
+    if p.seat > 0.1 {
+        // Up off the bench first.
+        p.speed = 0.0;
+        return;
+    }
+    let at = a.rover.pos.xz();
+    let flank = (a.rover.rot * Vec3::X).xz().normalize_or_zero();
+    let across = (p.at() - at).dot(flank);
+    let ready = 0.42 + 0.12 * p.build.height;
+    // Side on to it, if it will stand still for that.
+    if a.rover.vel.length() < 0.8 && across.abs() < 0.8 * near {
+        p.walk(a.world, at + flank * across.signum() * (ready + 0.25), 0.15, dt);
+        return;
+    }
+    let there = p.walk(a.world, at, ready + 0.15, dt);
+    if there && p.turn(heading_to(at - p.at()), dt).abs() < 0.3 && (a.rover.vel.xz() - dir(p.heading) * p.speed).length() < 2.2 {
+        grab(p, a.rover);
+    }
+}
+
+/// Feet set and both hands out.
+fn brace(p: &mut Resident, a: &mut Around, t: f32, dt: f32) {
+    p.speed = 0.0;
+    let to = a.rover.pos.xz() - p.at();
+    p.turn(heading_to(to), dt * 1.6);
+    let (fwd, side, half) = balance::footprint(a.rover);
+    let near = Vec2::new(-to.dot(side), -to.dot(fwd)).clamp(-half, half);
+    let hull = side * near.x + fwd * near.y;
+    let gap = -to - hull;
+    let out = gap.normalize_or(-fwd);
+    let contact = a.rover.pos + Vec3::new(hull.x, 0.02, hull.y);
+    let closing = a.rover.point_vel(contact).xz().dot(out);
+    let depth = (1.0 - gap.length() / (0.3 * p.build.height + p.radius())).clamp(0.0, 1.0);
+    // Left and right as they see it, facing it.
+    let across = Vec3::new(out.y, 0.0, -out.x) * 0.13;
+    p.hold.hands = [contact - across, contact + across];
+    if depth > 0.0 {
+        let f = (900.0 * depth + 330.0 * closing.max(0.0)).min(HOLD * p.build.bulk);
+        a.rover.shove(contact, -Vec3::new(out.x, 0.0, out.y) * f);
+        // Stopped dead, and in their hands.
+        if closing < 0.4 {
+            p.on_way += dt;
+        }
+    }
+    p.doing = Doing::Bracing(t + dt);
+    if p.on_way > 0.4 {
+        p.temper += KNOCKED;
+        p.stung = STUNG;
+        p.cross = p.cross.max(balance::SORE);
+        if p.had_enough() && !a.rover.tipped() {
+            grab(p, a.rover);
+        } else {
+            // Off you go, then.
+            a.rover.vel -= Vec3::new(out.x, 0.0, out.y) * (45.0 * p.build.bulk / a.rover.spec.mass);
+            p.doing = Doing::Pause(0.0);
+        }
+    } else if t > 1.2 && (depth == 0.0 || t > 3.0) {
+        p.doing = Doing::Pause(0.0);
+    }
+}
+
+/// Down with a straight back, both hands under it, and up.
+fn hoist(p: &mut Resident, a: &mut Around, near: f32, forgiven: bool, t: f32, dt: f32) -> f32 {
+    p.speed = 0.0;
+    p.hold.gently |= forgiven;
+    p.hold.hands = hands(p, a.rover);
+    // Held by the nose, its middle is well over a metre off.
+    if near > 1.4 {
+        // It was off before they had a proper hold of it.
+        p.doing = Doing::Confronting;
+        return 0.4;
+    }
+    p.doing = Doing::Hoisting(t + dt);
+    if t < DOWN {
+        p.turn(heading_to(a.rover.pos.xz() - p.at()), dt);
+        return 0.9;
+    }
+    let k = ((t - DOWN) / (UP - DOWN)).clamp(0.0, 1.0);
+    let k = k * k * (3.0 - 2.0 * k);
+    let (ground, chest) = (a.rover.spec.ride_height(), CHEST * p.build.height);
+    let at = held(p, ground + (chest - ground) * k, 0.0);
+    bear(p, a.rover, at, Vec3::ZERO);
+    if t > UP && (at.0.y - a.rover.pos.y).abs() < 0.12 {
+        let clear = away(p, a.world, nature(p.name).manner);
+        p.hold.cramped = clear.is_none();
+        p.hold.to = clear.or_else(|| away(p, a.world, Manner::March)).unwrap_or(p.at());
+        p.stuck = 0.0;
+        p.doing = Doing::Hauling(0.0);
+    } else if t > UP + 2.5 {
+        // Something else has hold of it, and is stronger.
+        p.temper = 0.0;
+        p.put_off = 30.0;
+        p.shrug = 1.9;
+        p.doing = Doing::Pause(0.0);
+    }
+    0.9 * (1.0 - k)
+}
+
+/// Off with it, at arm's length from their shirt.
+fn haul(p: &mut Resident, a: &mut Around, near: f32, forgiven: bool, t: f32, dt: f32) {
+    p.hold.gently |= forgiven;
+    p.hurry = 0.85;
+    let there = p.hold.gently || p.walk(a.world, p.hold.to, 0.2, dt);
+    if there {
+        p.speed = (p.speed - 5.0 * dt).max(0.0);
+    }
+    let at = held(p, CHEST * p.build.height, 0.0);
+    bear(p, a.rover, at, p.forward() * p.speed);
+    p.hold.hands = hands(p, a.rover);
+    p.doing = if near > 1.6 {
+        // Out of their hands: it caught on something.
+        p.temper *= 0.5;
+        Doing::Pause(0.0)
+    } else if (there && p.speed == 0.0) || p.stuck > 2.0 || t > 14.0 {
+        Doing::Dumping(0.0)
+    } else {
+        Doing::Hauling(t + dt)
+    };
+}
+
+/// And that is where it can stay.
+fn dump(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+    p.speed = 0.0;
+    p.hold.hands = hands(p, a.rover);
+    let nature = nature(p.name);
+    let manner = if p.hold.gently || (p.hold.cramped && nature.manner == Manner::Throw) { Manner::March } else { nature.manner };
+    let chest = CHEST * p.build.height;
+    let ground = a.rover.spec.ride_height() + 0.02;
+    let part = |t: f32| (t / SETTLE).clamp(0.0, 1.0);
+    let (at, crouch, lasts) = match manner {
+        Manner::March => {
+            let down = part(t);
+            (held(p, chest + (ground - chest) * down, 0.0), 0.9 * down, SETTLE + 0.25)
+        }
+        Manner::Upend => {
+            // Over first, where there is room for it, and then down.
+            let (turned, down) = (part(t), part(t - 0.8 * SETTLE));
+            (held(p, chest + (0.24 - chest) * down, std::f32::consts::PI * turned), 0.85 * down, 1.9 * SETTLE)
+        }
+        Manner::Throw => {
+            // Back, and through.
+            let back = (t / 0.55).min(1.0);
+            let (at, rot) = held(p, chest - 0.1 * p.build.height * back, 0.0);
+            ((at - p.forward() * 0.08 * back, rot), 0.3 * back, 0.7)
+        }
+    };
+    if t < lasts {
+        bear(p, a.rover, at, Vec3::ZERO);
+        p.doing = Doing::Dumping(t + dt);
+        return crouch;
+    }
+    if manner == Manner::Throw {
+        a.rover.vel = p.forward() * 4.0 + Vec3::Y * 2.6;
+        a.rover.ang = p.forward().cross(Vec3::Y) * -0.7;
+    }
+    if !p.hold.gently {
+        events.push(Event::People(PutOut(me, manner)));
+        // That is that. Not that it is forgotten.
+        p.temper = 0.5 * nature.patience;
+        p.cross = p.cross.max(12.0);
+    }
+    p.put_off = 12.0;
+    p.doing = Doing::Pause(-0.8);
+    crouch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everybody_with_a_nature_of_their_own_lives_here() {
+        let (people, _) = crate::island::people(&World::new(42));
+        for (name, ..) in NATURES {
+            assert!(people.iter().any(|p| p.name == *name && !p.young && p.station.is_none()), "{name}");
+        }
+    }
+}

@@ -25,7 +25,7 @@ pub(super) fn announce(play: &mut Play, event: PeopleEvent) {
             }
         }
         // Nobody needs telling: there they go.
-        PeopleEvent::Bumped(_) | PeopleEvent::Floored(_) => {}
+        PeopleEvent::Bumped(_) | PeopleEvent::Floored(_) | PeopleEvent::PutOut(..) => {}
         PeopleEvent::Righted(i) => {
             let name = play.game.people[i].name.to_uppercase();
             play.say(format!("{name} SET YOU BACK ON YOUR WHEELS"));

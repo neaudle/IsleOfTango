@@ -423,7 +423,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
     let pull = if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
-    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 };
+    let lean = 0.05 + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Hauling(_) | Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 };
     let twist = 0.1 * walk * ph.sin();
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -442,7 +442,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             (step - 2.0 * step * v, (v * PI).sin())
         };
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
-        let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
+        let brace = if matches!(p.doing, Doing::Pushing(_) | Doing::Bracing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
         let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
         let hip = pelvis + Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
@@ -509,6 +509,15 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             // Left hand over the top of the shaft, right hand low by the blade.
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.6), 1.3);
             local(grips[if s < 0 { 0 } else { 1 }])
+        } else if p.holding_rover() {
+            // Under either end of it, with the elbows in.
+            pole = Vec3::new(sf * 0.35, -0.8, 0.5);
+            grip = Grip::new(Vec3::new(inwards.x, 0.5, 0.0), 0.45);
+            local(p.hold.hands[n])
+        } else if matches!(p.doing, Doing::Bracing(_)) {
+            // Both palms out flat to meet it.
+            grip = Grip::flat(Vec3::NEG_Z, Vec3::new(sf * 0.15, 1.0, 0.0));
+            local(p.hold.hands[n])
         } else if let Some((at, half)) = carried {
             grip.curl = 0.25;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)

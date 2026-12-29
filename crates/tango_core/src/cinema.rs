@@ -260,6 +260,20 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             (0.9, "leading the rover somewhere".into())
         }
         Doing::Showing(_) => (0.86, "showing the rover something".into()),
+        Doing::Confronting | Doing::Bracing(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.96, "having it out with the rover".into())
+        }
+        Doing::Hoisting(_) | Doing::Dumping(_) => {
+            scene = Scene::Pair;
+            with = Some(game.rover.pos);
+            (0.99, "dealing with the rover".into())
+        }
+        Doing::Hauling(_) => {
+            scene = Scene::Travel;
+            (0.99, "carrying the rover off".into())
+        }
     };
     // Company is better than either of them alone.
     let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
