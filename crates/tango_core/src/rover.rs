@@ -589,7 +589,10 @@ impl Rover {
     pub fn restore(&mut self, s: &RoverSave) {
         self.braking = false;
         self.pos = Vec3::from(s.pos);
-        self.rot = Quat::from_array(s.rot).normalize();
+        // Like cargo, keep the exact orientation physics wrote. A second
+        // normalization can round even a unit quaternion differently.
+        let rot = Quat::from_array(s.rot);
+        self.rot = if rot.is_normalized() { rot } else { rot.normalize() };
         self.vel = Vec3::from(s.vel);
         self.ang = Vec3::from(s.ang);
         self.drive = s.drive;

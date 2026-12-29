@@ -72,6 +72,9 @@ struct Save {
     version: u32,
     seed: u32,
     clock: f64,
+    // Time since the ledger last sampled cargo and the rover odometer.
+    #[serde(default)]
+    survey_timer: f32,
     #[serde(flatten)]
     exploration: exploration::Saved,
     #[serde(flatten)]
@@ -92,6 +95,7 @@ impl Game {
             version: VERSION,
             seed: self.world.seed,
             clock: self.clock,
+            survey_timer: self.survey_timer,
             exploration: self.save_exploration(),
             machine: self.save_machine(),
             cargo: self.save_cargo(),
@@ -132,11 +136,18 @@ impl Game {
         self.events.clear();
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);
+        let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.tow.restore_ring(&self.items);
         self.owe();
         self.keep_kit();
-        self.take_stock(true);
+        // Keep the last observation until the next survey. Taking a new
+        // one here silently discards distance and changes of custody since
+        // that observation. Saves without a survey need a baseline.
+        self.survey_timer = save.survey_timer.clamp(0.0, 1.0);
+        if !surveyed {
+            self.take_stock(true);
+        }
         self.look_up();
         Ok(())
     }

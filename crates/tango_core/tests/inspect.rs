@@ -76,6 +76,28 @@ fn a_parcel_remembers_its_ride_and_who_took_it() {
 }
 
 #[test]
+fn reloading_between_surveys_keeps_the_last_stretch_and_the_fall() {
+    let mut game = game_at(island::START, island::START_HEADING);
+    let pack = island::tagged(&game.items, "jetty-battery").unwrap();
+    game.items[pack].pos = cargo::rack_centre(&game.rover) + Vec3::Y * 0.09;
+    game.items[pack].rot = game.rover.rot;
+    game.items[pack].wake();
+    run(&mut game, Controls::default(), 2.0);
+    let drive = Controls { throttle: 1.0, ..Default::default() };
+    run(&mut game, drive, 1.8);
+    let ridden = game.ledger.rides[pack];
+    game.items[pack].pos -= game.rover.forward() * 1.8;
+    game.items[pack].wake();
+    let save = game.save();
+    let mut later = game_at(island::START, 0.0);
+    later.load(&save).unwrap();
+    assert_eq!(later.ledger, game.ledger);
+    run(&mut later, drive, 0.4);
+    assert!(later.ledger.rides[pack] > ridden + 0.5);
+    assert!(later.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Fell(i, _) if i == pack)));
+}
+
+#[test]
 fn what_falls_off_on_the_road_says_so() {
     let mut game = game_at(island::START, island::START_HEADING);
     let pack = game.item_of(ItemKind::Battery).unwrap();
