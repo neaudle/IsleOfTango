@@ -411,12 +411,15 @@ fn wait_to_a_chosen_time_and_take_the_wheel_early() {
     let end = start(&mut app);
     assert_eq!(end % 300.0, 0.0);
     let at = play(&app).game.rover.pos;
-    for _ in 0..100 {
+    // At most ten island minutes, one per scripted frame. A high
+    // refresh rate must not slow the wait down.
+    app.world_mut().resource_mut::<Play>().fixed_dt = Some(1.0 / 144.0);
+    for _ in 0..10 {
         if play(&app).wait_until.is_none() { break; }
         app.update();
     }
     assert!(play(&app).wait_until.is_none());
-    assert!((0.0..1.0).contains(&(play(&app).game.clock - end)));
+    assert!((0.0..0.126).contains(&(play(&app).game.clock - end)));
     assert!(play(&app).game.rover.pos.distance(at) < 0.3);
     start(&mut app);
     let before = play(&app).game.clock;

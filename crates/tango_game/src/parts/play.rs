@@ -556,13 +556,45 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     if play.bench.is_some() {
         play.game.true_wheels(dt);
     }
-    // Bound the work even on slow frames. Keep the normal physics steps,
-    // checking the parking spot between batches in case something nudges us.
-    let timed = play.wait_until.is_some();
-    let (ticks, tick_dt) = if timed { (16, dt.min(1.0 / 40.0)) } else { (play.rate, dt) };
-    for _ in 0..ticks {
-        let dt = tick_dt;
+    if let Some(end) = play.wait_until {
+        wait(&mut play, &mut spray, end);
+    } else {
+        drive(&mut play, &mut spray, dt);
+    }
+    {
         let play = &mut *play;
+        play.supply.step(&play.game, dt);
+        let hands = hud::Hands {
+            hidden: !hud::tape_visible(play),
+            throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,
+            looking: play.look.is_some(),
+            map: play.panel == Panel::Map,
+        };
+        play.tape.step(&mut play.game, hands, dt);
+    }
+    // What happens is there to be seen, and the ledger has kept it already.
+    play.game.events.clear();
+}
+
+// Spend a bounded slice of wall time on the island, independent of
+// display refresh. Cap each slice at one island minute. Scripted runs
+// use the cap alone so that their inputs land on reproducible steps.
+fn wait(play: &mut Play, spray: &mut spray::Spray, end: f64) {
+    use std::time::{Duration, Instant};
+    use tango_core::{game::TIME_RATE, rover::STEP};
+
+    let deadline = play.fixed_dt.is_none().then(|| Instant::now() + Duration::from_millis(24));
+    let mut steps = (60.0 / (TIME_RATE * STEP as f64)).round() as u32;
+    play.wait_until = play.game.wait_parked(&play.held, end, |rover| {
+        spray.step(rover);
+        play.mount.step(rover.rot);
+        steps -= 1;
+        steps == 0 || deadline.is_some_and(|at| Instant::now() >= at)
+    });
+}
+
+fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
+    for _ in 0..play.rate {
         let mut input = match &mut play.driver {
             Some(driver) => driver.controls(&play.game.rover),
             None => play.held,
@@ -595,26 +627,7 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
             spray.step(rover);
             play.mount.step(rover.rot);
         });
-        if let Some(end) = play.wait_until {
-            if !play.game.parked() || play.game.clock >= end {
-                play.wait_until = None;
-                break;
-            }
-        }
     }
-    {
-        let play = &mut *play;
-        play.supply.step(&play.game, dt);
-        let hands = hud::Hands {
-            hidden: !hud::tape_visible(play),
-            throttle: play.driver.is_none() && play.held.throttle.abs() > 0.1,
-            looking: play.look.is_some(),
-            map: play.panel == Panel::Map,
-        };
-        play.tape.step(&mut play.game, hands, dt);
-    }
-    // What happens is there to be seen, and the ledger has kept it already.
-    play.game.events.clear();
 }
 
 fn fill_the_screen(play: Res<Play>, mut window: Query<&mut Window, With<bevy::window::PrimaryWindow>>) {

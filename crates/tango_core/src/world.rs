@@ -411,6 +411,7 @@ impl BurnHit {
 }
 
 /// What the ground is before fine detail.
+#[derive(Clone)]
 struct Core {
     h: f32,
     /// How strongly a road shapes this point, 0..1.
@@ -1460,53 +1461,110 @@ impl World {
         d
     }
 
+    pub fn ground(&self, x: f32, z: f32) -> Ground {
+        Terrain::new(self).ground(x, z)
+    }
+
+    /// The land and sea bed alone.
+    pub fn land(&self, x: f32, z: f32) -> Ground {
+        Terrain::new(self).land(x, z)
+    }
+
+    pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
+        Terrain::new(self).footing(x, z)
+    }
+
+    pub fn normal(&self, x: f32, z: f32) -> Vec3 {
+        Terrain::new(self).normal(x, z)
+    }
+}
+
+/// A short-lived view of one island. Standing wheels ask about the same
+/// points hundreds of times. Remember only the fixed relief at exact
+/// coordinates. Tracks, tide, runoff and the moving deck stay live.
+pub(crate) struct Terrain<'a> {
+    world: &'a World,
+    samples: Vec<Option<(Vec2, Core, f32)>>,
+}
+
+impl<'a> Terrain<'a> {
+    pub(crate) fn new(world: &'a World) -> Self {
+        Self { world, samples: Vec::new() }
+    }
+
+    pub(crate) fn stationary(world: &'a World) -> Self {
+        Self { world, samples: vec![None; 256] }
+    }
+
+    pub(crate) fn island(&self) -> &'a World {
+        self.world
+    }
+
+    fn relief(&mut self, x: f32, z: f32) -> (Core, f32) {
+        let key = Vec2::new(x, z);
+        // One slot per hash. Collisions only cost a fresh sample.
+        let hash = x.to_bits().wrapping_mul(0x9e3779b9) ^ z.to_bits().wrapping_mul(0x85ebca6b);
+        let slot = self.samples.get_mut((hash >> 24) as usize);
+        if let Some(Some((at, core, detail))) = slot.as_deref()
+            && *at == key
+        {
+            return (core.clone(), *detail);
+        }
+        let core = self.world.core(x, z);
+        let detail = self.world.detail(x, z, &core);
+        if let Some(entry) = slot {
+            *entry = Some((key, core.clone(), detail));
+        }
+        (core, detail)
+    }
+
     /// Everything about the ground at a point: the land, or the ferry's
     /// deck if that is over it just now.
-    pub fn ground(&self, x: f32, z: f32) -> Ground {
-        if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+    pub(crate) fn ground(&mut self, x: f32, z: f32) -> Ground {
+        if let Some(height) = self.world.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
             return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
         self.land(x, z)
     }
 
     /// The land and sea bed alone, which never move.
-    pub fn land(&self, x: f32, z: f32) -> Ground {
-        if let Some((surface, gx, gz)) = self.bench {
+    fn land(&mut self, x: f32, z: f32) -> Ground {
+        if let Some((surface, gx, gz)) = self.world.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
-            let (flat, dug, worn) = self.pressed(x, z, || surface);
+            let (flat, dug, worn) = self.world.pressed(x, z, || surface);
             return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn, stone: 0.0, tread: 0.0 };
         }
-        let core = self.core(x, z);
-        if let Some(height) = self.doorstep(x, z).filter(|&top| top > core.h) {
+        let (core, detail) = self.relief(x, z);
+        if let Some(height) = self.world.doorstep(x, z).filter(|&top| top > core.h) {
             return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
-        let surface = self.classify(x, z, &core, true);
-        let (flat, dug, worn) = self.pressed(x, z, || surface);
-        let firm = core.h + self.detail(x, z, &core) - dug;
+        let surface = self.world.classify(x, z, &core, true);
+        let (flat, dug, worn) = self.world.pressed(x, z, || surface);
+        let firm = core.h + detail - dug;
         let height = firm - flat;
-        let level = self.water_level(x, z);
+        let level = self.world.water_level(x, z);
         let (beside, paved) = match core.road {
             Some(_) => {
                 // The edge frays: grass and grit creep in over the last half metre.
-                let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
-                (self.classify(x, z, &core, false), smoothstep(-fray, 0.55 - fray, core.rim))
+                let fray = 0.2 * noise(x / 0.9, z / 0.9, self.world.seed ^ 61);
+                (self.world.classify(x, z, &core, false), smoothstep(-fray, 0.55 - fray, core.rim))
             }
-            None if surface == Surface::Dirt => (self.classify(x, z, &core, false), self.plots.bare(Vec2::new(x, z))),
+            None if surface == Surface::Dirt => (self.world.classify(x, z, &core, false), self.world.plots.bare(Vec2::new(x, z))),
             None => (surface, 1.0),
         };
         let stone = match beside {
             // The same rock whether or not the sea is over it just now.
-            _ if self.shore(x, z, core.h) => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
-            Surface::Rock | Surface::Grass => self.stone(x, z, &core) * (1.0 - core.sinter),
+            _ if self.world.shore(x, z, core.h) => self.world.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
+            Surface::Rock | Surface::Grass => self.world.stone(x, z, &core) * (1.0 - core.sinter),
             _ => 0.0,
         };
-        let tread = core.road.filter(|on| !self.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.tread(x, z, on));
+        let tread = core.road.filter(|on| !self.world.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.world.tread(x, z, on));
         let mut water = (height < level).then_some(level);
         let mut flow = Vec2::ZERO;
         if let Some(hit) = &core.burn {
             // Running water stands level across its bed and never over its banks.
             let (flat, bank) = hit.shape();
-            let deep = self.burns[hit.burn].depth(hit.along);
+            let deep = self.world.burns[hit.burn].depth(hit.along);
             let top = hit.bed + deep;
             if hit.d < flat + bank && height < top && water.is_none_or(|still| top > still) {
                 water = Some(top);
@@ -1514,7 +1572,7 @@ impl World {
                 flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
             }
         }
-        if let Some((top, runs)) = self.spring.as_ref().and_then(|s| s.water(Vec2::new(x, z), height)) {
+        if let Some((top, runs)) = self.world.spring.as_ref().and_then(|s| s.water(Vec2::new(x, z), height)) {
             (water, flow) = (Some(top), runs);
         }
         Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn, stone, tread }
@@ -1522,18 +1580,41 @@ impl World {
 
     /// What a wheel feels for on its way down: where the ground is firm, what
     /// it is and how worn. The same as `ground` says, for less work.
-    pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
+    pub(crate) fn footing(&mut self, x: f32, z: f32) -> (f32, Surface, f32) {
         let p = Vec2::new(x, z);
-        if self.bench.is_none() && self.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.doorstep(x, z).is_none() {
-            let core = self.core(x, z);
-            let surface = self.classify(x, z, &core, true);
-            let (_, dug, worn) = self.pressed(x, z, || surface);
-            return (core.h + self.detail(x, z, &core) - dug - surface.sink(), surface, worn);
+        if self.world.bench.is_none() && self.world.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.world.doorstep(x, z).is_none() {
+            let (core, detail) = self.relief(x, z);
+            let surface = self.world.classify(x, z, &core, true);
+            let (_, dug, worn) = self.world.pressed(x, z, || surface);
+            return (core.h + detail - dug - surface.sink(), surface, worn);
         }
         let g = self.ground(x, z);
         (g.hard, g.surface, g.worn)
     }
 
+    /// Upward normal at a point of what a wheel or a foot stands on. The
+    /// edge of a mark in the soft top holds nothing up, so it tips nothing.
+    pub(crate) fn normal(&mut self, x: f32, z: f32) -> Vec3 {
+        let e = 0.07;
+        let mut firm = |x: f32, z: f32| {
+            if let Some((surface, gx, gz)) = self.world.bench {
+                return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0) - self.world.pressed(x, z, || surface).1;
+            }
+            if let Some(height) = self.world.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
+                return height;
+            }
+            let (core, detail) = self.relief(x, z);
+            if let Some(top) = self.world.doorstep(x, z).filter(|&top| top > core.h) {
+                return top;
+            }
+            core.h + detail - self.world.pressed(x, z, || self.world.classify(x, z, &core, true)).1
+        };
+        let h = firm(x, z);
+        Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
+    }
+}
+
+impl World {
     pub fn height(&self, x: f32, z: f32) -> f32 {
         if self.bench.is_some() {
             return self.ground(x, z).height;
@@ -1576,27 +1657,6 @@ impl World {
         }
         let (flat, dug) = surface().gives();
         (flat * (press / DUG).min(1.0), dug * smoothstep(DUG, 1.0, press), press)
-    }
-
-    /// Upward normal at a point of what a wheel or a foot stands on. The
-    /// edge of a mark in the soft top holds nothing up, so it tips nothing.
-    pub fn normal(&self, x: f32, z: f32) -> Vec3 {
-        let e = 0.07;
-        let firm = |x: f32, z: f32| {
-            if let Some((surface, gx, gz)) = self.bench {
-                return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0) - self.pressed(x, z, || surface).1;
-            }
-            if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
-                return height;
-            }
-            let core = self.core(x, z);
-            if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
-                return top;
-            }
-            core.h + self.detail(x, z, &core) - self.pressed(x, z, || self.classify(x, z, &core, true)).1
-        };
-        let h = firm(x, z);
-        Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
     }
 
     /// The first place within reach of a point, if any.
