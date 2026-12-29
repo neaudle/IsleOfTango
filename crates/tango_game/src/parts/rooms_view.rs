@@ -87,7 +87,7 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     let ember = materials.add(StandardMaterial { base_color: srgb(0xff8a3a), emissive: LinearRgba::rgb(2.2, 0.55, 0.06), ..default() });
 
     // Boarded walls, a plank floor, and a ceiling with a hatch in it.
-    bag.add(&wall, crate::village::pierced(ob, lay.half.x, lay.half.y, base, h.y, base, Vec2::new(2.56, 1.28)), Transform::IDENTITY);
+    bag.add(&wall, crate::village::pierced(ob, &[Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X], lay.half.x, lay.half.y, base, h.y, base, Vec2::new(2.56, 1.28)), Transform::IDENTITY);
     bag.block(&boards, v(lay.half.x * 2.0, 0.02, lay.half.y * 2.0), at(Vec2::ZERO, -0.01));
     let (top, hatch) = (TALL - 0.02, 0.46);
     let (left, right) = (lay.stair.x - hatch + lay.half.x, lay.half.x - lay.stair.x - hatch);

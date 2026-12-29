@@ -223,7 +223,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
 /// deck and the shore there is only the ramp.
 pub(super) fn way(p: &Resident, world: &World, to: Vec2) -> Vec<Vec2> {
     let from = p.at();
-    let Some(deck) = world.deck.as_ref().filter(|_| p.station.is_none()) else {
+    let Some(deck) = &world.deck else {
         return path(world, from, to, p.radius());
     };
     match (deck.covers(from), deck.covers(to)) {

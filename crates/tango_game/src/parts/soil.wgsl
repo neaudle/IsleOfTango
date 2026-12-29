@@ -253,8 +253,9 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             var c: vec3<f32>;
             var w: vec4<f32>;
             if k == 0u {
-                // Two ruts, with what will grow holding on between them.
-                let rut = 1.0 - smoothstep(0.1, 0.34, abs(off - 0.62));
+                // Two ruts, with what will grow holding on between them. A path
+                // is narrower than a cart, and bare down the middle.
+                let rut = 1.0 - smoothstep(0.1, 0.34, select(abs(off - 0.62), off, s.half_width < 1.0));
                 c = DIRT * mix(1.18, 0.72, rut) * (0.8 + 0.4 * slow);
                 let crown = (1.0 - rut) * (0.25 + 0.5 * smoothstep(0.4, 0.65, b.r + (a.r - 0.5) * 0.4));
                 c = mix(c, m.c * 0.9, crown);

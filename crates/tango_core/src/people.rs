@@ -929,6 +929,15 @@ impl Resident {
         off
     }
 
+    /// How near they need come to the next turn in their way before taking
+    /// it: right up to it, if there is a rail across the corner.
+    fn corner(&self, world: &World) -> f32 {
+        match self.path.get(1) {
+            Some(&then) if !over_rail(world, self.at(), then) => CORNER,
+            _ => 0.12,
+        }
+    }
+
     /// One step towards a point. True once they are standing on it.
     fn walk(&mut self, world: &World, to: Vec2, close: f32, dt: f32) -> bool {
         let gap = to - self.at();
@@ -966,7 +975,7 @@ impl Resident {
         let mut against = None;
         let margin = self.radius();
         for ob in world.obstacles_near(at.x, at.y) {
-            if ob.centre.y + ob.half.y < self.pos.y + 0.2 {
+            if ob.look == crate::world::Look::Porch || ob.centre.y + ob.half.y < self.pos.y + 0.2 {
                 continue;
             }
             let q = ob.to_local(Vec3::new(at.x, ob.centre.y, at.y));
@@ -978,6 +987,10 @@ impl Resident {
             let out = ob.dir_to_world(out);
             at += Vec2::new(out.x, out.z);
             against = Some(Vec2::new(ob.centre.x, ob.centre.z));
+        }
+        if let Some(out) = world.plots.aside(at, margin) {
+            against = Some(at - out);
+            at += out;
         }
         at = passage::rail(world, self.pos, at);
         self.stride += (at - self.at()).length();
@@ -992,15 +1005,23 @@ impl Resident {
     }
 }
 
+/// Whether the straight way there goes over the rail of a porch.
+fn over_rail(world: &World, from: Vec2, to: Vec2) -> bool {
+    let strides = (from.distance(to) / 0.4).ceil();
+    let at = |k: f32| from.lerp(to, k / strides);
+    (0..strides as usize).any(|k| world.plots.rail_between(at(k as f32), at(k as f32 + 1.0)))
+}
+
 /// Nothing to walk into and nothing to wade through, straight across.
 /// Either end may be close in against whatever somebody is working on.
 fn open(world: &World, from: Vec2, to: Vec2) -> bool {
     let steps = from.distance(to).ceil() as usize;
-    (0..=steps).all(|k| {
+    !over_rail(world, from, to) && (0..=steps).all(|k| {
         let p = from.lerp(to, k as f32 / steps.max(1) as f32);
         let room = if p.distance(from).min(p.distance(to)) < 1.2 { 0.3 } else { 0.7 };
         world.ground(p.x, p.y).water.is_none()
-            && world.obstacles_near(p.x, p.y).all(|ob| {
+            && !world.plots.railing(p, room)
+            && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
                 let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
                 ob.look == crate::world::Look::Fence || q.x > ob.half.x + room || q.z > ob.half.z + room
             })
@@ -1060,6 +1081,11 @@ fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2> {
         at = p;
     }
     past_pen(from, clear)
+}
+
+/// The way people would wear between two spots that are not far apart.
+pub(crate) fn footway(world: &World, from: Vec2, to: Vec2) -> Option<Vec<Vec2>> {
+    way::round(world, from, to, 0.6)
 }
 
 /// The same way, but round the sheep pen and never through its rails.
@@ -1567,9 +1593,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                         Target::Home => p.door,
                         Target::Spot(s) => s.at,
                     };
-                    // Somebody whose place is on the ferry's deck walks straight to it:
-                    // it moves under them, and there is no road to plan along out there.
-                    p.path = if p.station.is_some() { vec![to] } else { passage::way(p, a.world, to) };
+                    p.path = passage::way(p, a.world, to);
                 }
                 if let Some(job) = in_reach(p, 14.0) {
                     p.job = Some(job);
@@ -1577,12 +1601,11 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 } else if unsure || p.seat > 0.1 || company::hold(p, other, dt) {
                     // Getting up, or stopped for a word.
                 } else if let Some(&next) = p.path.first() {
-                    let last = p.path.len() == 1;
-                    if p.walk(a.world, next, if last { 0.12 } else { CORNER }, dt) {
+                    if p.walk(a.world, next, p.corner(a.world), dt) {
                         p.path.remove(0);
                     }
                     // Getting nowhere: think again from here, and round it.
-                    if p.stuck > 6.0 && p.station.is_none() {
+                    if p.stuck > 6.0 {
                         p.stuck = 0.0;
                         let to = if let Target::Spot(s) = want { s.at } else { p.door };
                         p.path = passage::way(p, a.world, to);
@@ -1693,7 +1716,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                 }
                 let next = p.path[0];
                 let last = p.path.len() == 1;
-                if p.walk(a.world, next, if last { 0.12 } else { CORNER }, dt) {
+                if p.walk(a.world, next, p.corner(a.world), dt) {
                     if !last {
                         p.path.remove(0);
                     } else if p.turn(heading_to(towards - p.at()), dt).abs() < 0.15 {

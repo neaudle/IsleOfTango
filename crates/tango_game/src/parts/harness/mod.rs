@@ -453,7 +453,8 @@ pub fn capture(
                             "fov_deg": play.shot.map_or(1.05f32, |s| s.fov).to_degrees(),
                         },
                         "adapter": adapter.as_ref().map(|a| json!({"name": a.name, "backend": format!("{:?}", a.backend), "device_type": format!("{:?}", a.device_type)})),
-                        "rover": state(&play),
+                        // The picture is what was asked for. The mailbox tells the whole state.
+                        "rover": {"position": play.game.rover.pos.to_array()}, "sky": play.game.sky.word(),
                     });
                     println!("Windowless capture: {report}");
                     session.index += 1;

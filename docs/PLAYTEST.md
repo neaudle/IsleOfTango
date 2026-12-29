@@ -42,7 +42,9 @@ tango_game 42 --capture-views '[null,[2600,2400,160]]' --windowless-capture LABE
 ```
 
 Use the build SHA as `LABEL` to identify the run. The game echoes it in
-`Windowless capture: {...}`. Keep `--windowless-capture LABEL` last.
+`Windowless capture: {...}`, along with the camera, the rover's position and
+the weather. For people, cargo and the rest of the state, use the mailbox.
+Keep `--windowless-capture LABEL` last.
 Files under the working directory's `target/` use fixed names and can be overwritten.
 
 - `--capture-harbor` gives the starting rover view in `harbor.png`.

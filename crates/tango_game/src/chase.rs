@@ -4,6 +4,7 @@
 
 //! Orbit controls and clearance for the external driving camera.
 use bevy::prelude::*;
+use tango_core::homes::Home;
 use tango_core::world::{Look, World};
 
 pub struct Chase {
@@ -121,13 +122,13 @@ impl Chase {
         let blocked = |step: f32| {
             let p = at + (back + Vec3::Y * slope) * step;
             world.obstacles_near(p.x, p.z).any(|o| {
+                let q = o.to_local(p);
                 let (margin, roof) = match o.look {
-                    Look::House => (0.48, o.half.x),
+                    Look::House => (0.48, Home::of(world, o).over(Vec2::new(o.half.x, o.half.z), Vec2::new(q.x, q.z))),
                     Look::Depot | Look::Shed | Look::Hut => (0.5, o.half.x * 0.6),
                     Look::Line | Look::StreetLamp | Look::Post | Look::Gauge | Look::Signpost | Look::TrialPost => return false,
                     _ => (0.16, 0.0),
                 };
-                let q = o.to_local(p);
                 q.x.abs() < o.half.x + margin && q.z.abs() < o.half.z + margin
                     && q.y < o.half.y + roof + 0.12
             })

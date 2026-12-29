@@ -12,6 +12,7 @@
 
 mod errands;
 mod households;
+mod lots;
 mod residents;
 mod runs;
 mod sights;
@@ -22,6 +23,8 @@ pub use runs::*;
 pub use sights::sights;
 
 use crate::cargo::{Item, ItemKind};
+use lots::{House, clear_of_roads, streets, wool_shed};
+pub use lots::{Lots, lots};
 use crate::people::{Build, Cut, Errand, Extra, Features, Hair, Kind, Marking, Resident, heading_to};
 use crate::noise::{fbm, smoothstep};
 use crate::world::trials::Yard;
@@ -498,8 +501,8 @@ fn places() -> Vec<Place> {
 }
 
 /// Houses, sheds and other solid things, stood on the finished ground.
-pub fn furnish(world: &World) -> Vec<Obstacle> {
-    let mut out = Vec::new();
+pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
+    let mut out: Vec<Obstacle> = lots.houses.iter().flat_map(|h| h.stood(world)).collect();
     let mut stand = |look, x: f32, z: f32, half: Vec3, yaw: f32, tint: u8| {
         // Sit each box on its lowest corner's ground so nothing floats.
         let (s, c) = yaw.sin_cos();
@@ -527,67 +530,11 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     stand(Look::Charger, 2590.6, 2358.0, Vec3::new(0.22, 0.6, 0.22), 0.13, 0);
     stand(Look::Crate, 2589.5, 2374.5, Vec3::new(0.45, 0.4, 0.6), 0.5, 1);
     stand(Look::Crate, 2589.2, 2376.2, Vec3::new(0.4, 0.3, 0.4), 1.1, 2);
-    // Houses line the Bay Road through the village, doors to the street,
-    // with a second row climbing the slope behind.
-    let bay = &world.roads[0];
-    let clear_of_roads = |c: Vec2, reach: f32| {
-        world.roads.iter().all(|r| r.pts.iter().all(|p| Vec2::new(p.x, p.z).distance(c) > reach + r.half_width + 1.0))
-    };
-    // What already has its ground: the depot, and in Ramsfold the wool
-    // shed, its yard and the sheep pen.
-    let shed_at = RAMSFOLD + FOLD_ALONG * 16.5 + FOLD_SOUTH * 14.0;
-    let mut plots: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (shed_at, 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
-    let mut tint = 0u8;
-    // Every house that gets built: where, half its footprint, which way
-    // its door faces and whether it is one of the harbour's.
-    let mut houses: Vec<(Vec2, Vec2, f32, bool)> = Vec::new();
+    let clear_of_roads = |c: Vec2, reach: f32| clear_of_roads(world, c, reach);
+    let Lots { houses, sheds, taken: mut plots } = lots;
     let mut afloat: Vec<Obstacle> = Vec::new();
-    let fold = world.roads.iter().find(|r| r.name == "Fold Road");
-    let streets = [(Some(bay), VILLAGE, 175.0), (fold, RAMSFOLD, 96.0)];
-    for (street, middle, within) in streets.into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))) {
-    let bay = street;
-    let mut since = 0.0;
-    for pair in bay.pts.windows(2) {
-        let (a, b) = (Vec2::new(pair[0].x, pair[0].z), Vec2::new(pair[1].x, pair[1].z));
-        since += a.distance(b);
-        if a.distance(middle) > within || since < 17.0 {
-            continue;
-        }
-        since = 0.0;
-        let along = (b - a).normalize();
-        let uphill = Vec2::new(along.y, -along.x) * if along.x < 0.0 { 1.0 } else { -1.0 };
-        for (side, back) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 15.0)] {
-            tint = tint.wrapping_add(1);
-            let pick = |salt: u32| world.scatter(a.x as i32, a.y as i32 + back as i32, salt + side as u32);
-            if pick(71) < 0.28 {
-                continue;
-            }
-            let (hx, hz) = (3.1 + pick(72) * 1.3, 2.6 + pick(73) * 0.7);
-            let out = uphill * side;
-            let centre = a + out * (bay.half_width + 3.2 + hz + back);
-            let reach = hx.hypot(hz);
-            let g = world.ground(centre.x, centre.y);
-            if g.height < 3.0 || world.slope_at(centre.x, centre.y) > 0.4 || !clear_of_roads(centre, reach) {
-                continue;
-            }
-            if plots.iter().any(|(c, r)| c.distance(centre) < r + reach + 1.5) {
-                continue;
-            }
-            plots.push((centre, reach));
-            // The door is on the local +z wall: turn it to face the street.
-            let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
-            stand(Look::House, centre.x, centre.y, Vec3::new(hx, 1.5, hz), yaw, tint % 6);
-            houses.push((centre, Vec2::new(hx, hz), yaw, middle == VILLAGE));
-            // Some yards have a shed out the back.
-            if back == 0.0 && pick(75) > 0.62 {
-                let spot = centre + out * (hz + 3.4) + along * (hx * 0.5);
-                if clear_of_roads(spot, 2.8) && plots.iter().all(|(c, r)| c.distance(spot) > r + 3.2) {
-                    plots.push((spot, 2.8));
-                    stand(Look::Shed, spot.x, spot.y, Vec3::new(2.0, 1.1, 1.5), yaw + 0.3, (tint + 3) % 6);
-                }
-            }
-        }
-    }
+    for (spot, yaw, tint) in sheds {
+        stand(Look::Shed, spot.x, spot.y, Vec3::new(2.0, 1.1, 1.5), yaw, tint);
     }
     // A fire barrel for each settlement, on the nearest level bit of green
     // to where people work, and two benches round it open to the street.
@@ -617,7 +564,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
     // fishing. Each stands close in against its own walls, clear of the
     // door, the roads and the neighbours.
     plots.push((SKIFF, 6.0));
-    for &(centre, half, yaw, harbour) in &houses {
+    for House { centre, half, yaw, harbour, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();
         let at = |lx: f32, lz: f32| centre + Vec2::new(c * lx + s * lz, -s * lx + c * lz);
@@ -654,7 +601,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
         }
     }
     // Lamps on poles down the village streets, one side then the other.
-    for (street, middle, within) in streets.into_iter().filter_map(|(r, m, w)| r.map(|r| (r, m, w))) {
+    for (street, middle, within) in streets(world) {
         let (mut since, mut n) = (20.0, 0);
         for pair in street.pts.windows(2) {
             let (a, b) = (pair[0].xz(), pair[1].xz());
@@ -712,8 +659,7 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
         let more = end - along * 10.6 - across * 4.9;
         stand(Look::Pots, more.x, more.y, Vec3::new(0.62, 0.32, 0.62), yaw - 0.3, 3);
     }
-    // The ferry: a board with the times at each slip, and the skipper's
-    // house above the west one.
+    // The ferry: a board with the times at each slip.
     if world.deck.is_some() {
         for east in [false, true] {
             let at = on_slip(east, 22.0, 4.9);
@@ -727,15 +673,12 @@ pub fn furnish(world: &World) -> Vec<Obstacle> {
             stand(Look::Shelter, wall.x, wall.y, Vec3::new(1.55, 1.15, 0.06), yaw, east as u8);
             stand(Look::Bench, seat.x, seat.y, Vec3::new(1.15, 0.5 * crate::people::SEAT, 0.21), yaw, 1);
         }
-        stand(Look::House, 3527.3, 2511.5, Vec3::new(3.3, 1.5, 2.8), 0.35, 3);
-        // And over the road from the skipper, whoever minds the slip.
-        stand(Look::House, SLIP_HOUSE.x, SLIP_HOUSE.y, Vec3::new(3.2, 1.5, 2.7), 0.12, 4);
         stand(Look::Woodpile, SLIP_HOUSE.x - 3.7, SLIP_HOUSE.y + 0.2, Vec3::new(0.32, 0.5, 1.2), 0.12, 90);
         stand(Look::Barrel, SLIP_HOUSE.x + 3.75, SLIP_HOUSE.y + 1.6, Vec3::new(0.3, 0.45, 0.3), 0.12, 40);
         // Ramsfold: the wool shed with its door to the yard, the carding
         // engine by the door, a crate for the fleeces and a charging post.
-        let door_wall = shed_at - FOLD_ALONG * 5.0;
-        stand(Look::Depot, shed_at.x, shed_at.y, Vec3::new(4.0, 2.0, 5.0), (-FOLD_ALONG.x).atan2(-FOLD_ALONG.y), 1);
+        let door_wall = wool_shed() - FOLD_ALONG * 5.0;
+        stand(Look::Depot, wool_shed().x, wool_shed().y, Vec3::new(4.0, 2.0, 5.0), (-FOLD_ALONG.x).atan2(-FOLD_ALONG.y), 1);
         let (engine, fleeces, post) = (door_wall + FOLD_SOUTH * 3.3 - FOLD_ALONG * 0.6, door_wall - FOLD_SOUTH * 3.1 - FOLD_ALONG * 0.5, RAMSFOLD + FOLD_SOUTH * 22.0 + FOLD_ALONG * 5.0);
         stand(Look::Engine, engine.x, engine.y, Vec3::new(0.3, 0.42, 0.45), heading_to(FOLD_ALONG), 0);
         stand(Look::Crate, fleeces.x, fleeces.y, Vec3::new(0.42, 0.34, 0.5), 0.3, 1);

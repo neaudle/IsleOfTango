@@ -31,6 +31,14 @@ before editing generated registrations.
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
   (0–6, one occupant per seat). `cargo test -p tango_core --test neighbours`
   checks a day of movement.
+- `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
+  set each floor height, dig the hill out round it and lay the landing, steps
+  and worn path. `homes.rs` picks a roof, walls and footing for each village.
+  `tango_game/src/parts/village/houses.rs` builds what those describe. A new
+  roof needs a `Roof` variant, its height in `Home::over` and a shape in `Loft`.
+  On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
+  Skip `Look::Porch` boxes in walking code. Check with
+  `cargo test -p tango_core --test plots`.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
   routes residents to places on the other island. Allow time to walk to the
   slip and catch the return boat or they may stay home. Check both crossings

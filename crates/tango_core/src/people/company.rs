@@ -215,7 +215,9 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
                             // Aside, never back the way they came: a knot of
                             // people is something to get through, not a wall.
                             let on = dir(people[who].heading);
-                            people[who].shift(world, by - on * by.dot(on).min(0.0));
+                            // Nor is anybody in file hurried on from behind.
+                            let along = by.dot(on);
+                            people[who].shift(world, by - on * if file { along } else { along.min(0.0) });
                         }
                     }
                 }

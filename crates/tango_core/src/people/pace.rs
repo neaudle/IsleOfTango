@@ -104,7 +104,11 @@ pub(super) fn share(people: &mut [Resident], a: &Around, dt: f32) {
 pub(super) fn note(people: &mut [Resident]) {
     for p in people.iter_mut().filter(|p| p.turn.lives > 0.0) {
         let (was, now, t) = (p.turn.from, p.bearing(), p.turn.lives);
-        let pos = (now.pos - was.pos) / t;
+        let mut pos = (now.pos - was.pos) / t;
+        // One step up or down is not the start of a climb.
+        if pos.y.abs() > 2.5 {
+            pos.y = 0.0;
+        }
         // Out of a door or up off the ground is not a way of moving.
         let slip = p.turn.seen - now.pos;
         p.turn.slip = if p.body.is_some() || slip.length() > SLIP { Vec3::ZERO } else { slip };

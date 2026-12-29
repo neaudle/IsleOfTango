@@ -809,7 +809,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                         (true, _) => format!("{}'s {}", p.name, if ob.look == Look::Bunker { "bunker" } else { "house" }),
                         (false, _) => "Somebody's house".into(),
                     };
-                    card.kind = if ob.look == Look::Bunker { "An old bunker, lived in".into() } else { "A board house under a tin roof".into() };
+                    card.kind = if ob.look == Look::Bunker { "An old bunker, lived in".into() } else { crate::homes::Home::of(&game.world, ob).called().into() };
                     let name = cap(&who(game, i));
                     if p.doing == Doing::Indoors {
                         let late = game.minute_of_day() >= 23.5 * 60.0 || game.minute_of_day() < 5.0 * 60.0;
@@ -825,7 +825,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 }
                 None => {
                     card.title = "An empty house".into();
-                    card.kind = "Boards gone grey in the weather".into();
+                    card.kind = crate::homes::Home::of(&game.world, ob).called().into();
                     card.now.push("Nobody lives here.".into());
                     card.about.push("There are more houses than people on the island.".into());
                 }
