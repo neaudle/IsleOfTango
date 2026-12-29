@@ -138,6 +138,8 @@ pub struct Play {
     pub age: f32,
     /// A point a stand-in operator is working the claw towards.
     pub reach: Option<Vec3>,
+    /// What Chompy is being pointed at, when nobody is working the arm.
+    pub chomp: crate::chomp::Chomp,
     pub assist: Option<assist::Assist>,
     /// Cinema Tango's director. It keeps its subject while the set is off.
     pub cinema: Option<tango_core::cinema::Director>,
@@ -205,6 +207,7 @@ impl Play {
             still: false,
             age: 0.0,
             reach: None,
+            chomp: Default::default(),
             assist: None,
             cinema: None,
             bench: None,

@@ -195,7 +195,12 @@ impl Assist {
     }
 
     pub fn pick(&self, game: &Game) -> Option<Aim> {
-        let (eye, dir) = self.ray(game);
+        self.sight(game, self.ray(game))
+    }
+
+    /// What a line of sight from anywhere comes to first, and where the claw
+    /// would go for it.
+    pub fn sight(&self, game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
         let r = &game.rover;
         let held = game.arm.held;
         // Intersect the three pairs of faces in each object's local frame.
@@ -260,21 +265,7 @@ impl Assist {
             if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
                 best = t;
                 aim = held.is_none().then(|| {
-                    // Beside the pedestal the boom cannot retract all the
-                    // way to the centre. Follow the same swing and lift to
-                    // a grip on the outer half, still inside the case.
-                    let spec = &game.arm.spec;
-                    let pivot = r.pos + r.rot * (spec.base - Vec3::Y * spec.drop);
-                    let d = item.pos - pivot;
-                    let mut point = item.pos;
-                    if d.length() < spec.min_len {
-                        let edge = pivot + d.normalize_or_zero() * (spec.min_len + 0.004);
-                        let local = item.rot.inverse() * (edge - item.pos);
-                        let grip = item.pos + item.rot * local.clamp(-item.half, item.half);
-                        if game.arm.solve(r, grip).is_some() {
-                            point = grip;
-                        }
-                    }
+                    let point = tango_core::chompy::grip_on(&game.arm, r, item);
                     Aim { landing: None, point, name: item.kind.name(), item: Some(i) }
                 });
             }

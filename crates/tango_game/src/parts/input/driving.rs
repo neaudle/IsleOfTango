@@ -49,10 +49,17 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
     pedals(play, &desk, working);
     hold_speed(play, &desk, working, habit);
     if working {
+        if play.game.arm.quick && !play.chomping() {
+            play.game.arm.hand_over();
+            play.game.arm.chompy.on = false;
+        }
         if play.mouse_arm && !looking && play.assist.is_none() {
             play.game.arm.nudge(desk.motion.x * 0.004, -desk.motion.y * 0.004);
         }
-        if desk.mouse.just_pressed(MouseButton::Left) {
+        if play.chomping() {
+            let left = MouseButton::Left;
+            crate::chomp::hands(play, desk.mouse.just_pressed(left), desk.mouse.pressed(left), desk.dt);
+        } else if desk.mouse.just_pressed(MouseButton::Left) {
             play.claw(true);
         }
         if desk.mouse.just_pressed(MouseButton::Right) {
@@ -67,7 +74,7 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
 impl Play {
     /// The driver's hands are on the crane, or something else is driving.
     pub fn craning(&self) -> bool {
-        self.assist.is_some() || self.mouse_arm || self.game.arm.bite.is_some() || self.driver.is_some()
+        self.assist.is_some() || self.mouse_arm || self.game.arm.bite.is_some() || self.game.arm.held.is_some() || self.driver.is_some()
     }
 
     /// There is a gear lever, and a hand free for it.

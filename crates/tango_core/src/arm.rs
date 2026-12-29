@@ -17,8 +17,11 @@
 //! against the island instead of a parcel, and running the boom in hauls
 //! the rover towards its claw. Soft ground only holds so much before the
 //! fingers rake through it; a post does not give at all.
+//!
+//! With `quick` set the joints are aimed by `chompy.rs` instead of a hand.
 
 use crate::cargo::{Item, Solid, rover_solids};
+use crate::chompy::{Chompy, bowed};
 use crate::kit::{CRANE_HOME, Mount};
 use crate::rover::{Controls, Rover};
 use crate::world::{Look, Obstacle, Surface, World};
@@ -47,7 +50,7 @@ impl ArmSpec {
         ArmSpec {
             base: Self::shoulder(rover, CRANE_HOME),
             min_len: 0.19,
-            max_len: 0.80,
+            max_len: 1.0,
             drop: 0.10,
             strength: 150.0,
             torque: 48.0,
@@ -103,6 +106,18 @@ const SWING_SPEED: f32 = 2.4;
 const LIFT_SPEED: f32 = 1.6;
 const JOINT_ACCEL: f32 = 16.0;
 const BRAKE_MARGIN: f32 = 0.92;
+// The same when Chompy has them, with the boom's own in m/s.
+const SNAP_SWING: f32 = 9.0;
+const SNAP_LIFT: f32 = 6.5;
+const SNAP_ACCEL: f32 = 95.0;
+const SNAP_BOOM: f32 = 4.0;
+const SNAP_BOOM_ACCEL: f32 = 55.0;
+/// The most the flexing segment bends the boom aside, m, and what share of
+/// the way along it that is.
+pub const FLEX: f32 = 0.14;
+pub const APEX: f32 = 0.6;
+/// Half the thickness of the boom, m.
+const BOOM: f32 = 0.02;
 
 /// Spring and damper between the claw and what it has bitten, N/m, N s/m.
 const BITE_K: f32 = 4000.0;
@@ -141,6 +156,24 @@ pub struct Arm {
     /// How fast the swing and lift joints are turning, rad/s.
     rates: [f32; 2],
     last_grip: Vec3,
+    pub chompy: Chompy,
+    /// Chompy has the joints, and aims the boom and wrist as well.
+    pub quick: bool,
+    pub want_len: Option<f32>,
+    pub want_wrist: Option<f32>,
+    len_rate: f32,
+    /// How far the flexing segment holds the boom to the right of straight,
+    /// and over it, m.
+    pub bow: [f32; 2],
+    pub want_bow: [f32; 2],
+    /// What the boom must not go through while it is quick.
+    pub wary: Vec<Solid>,
+    /// How far open the jaws are with nothing in them, while it is quick, m.
+    pub mouth: f32,
+    /// 1 with the head up and looking along `regard` (in the rover's frame),
+    /// 0 with it hanging to take hold. Only for drawing.
+    pub gaze: f32,
+    pub regard: Vec3,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -195,6 +228,17 @@ impl Arm {
             rates: [0.0; 2],
             last_grip: Vec3::ZERO,
             foot: Some(CRANE_HOME),
+            chompy: Chompy::default(),
+            quick: false,
+            want_len: None,
+            want_wrist: None,
+            len_rate: 0.0,
+            bow: [0.0; 2],
+            want_bow: [0.0; 2],
+            wary: Vec::new(),
+            mouth: spec.jaw,
+            gaze: 0.0,
+            regard: Vec3::NEG_Z,
             spec,
         };
         arm.last_grip = arm.grip_local();
@@ -217,12 +261,38 @@ impl Arm {
         self.last_grip = self.grip_local();
     }
 
+    /// Back to waiting for a hand.
+    pub fn hand_over(&mut self) {
+        (self.quick, self.want_len, self.want_wrist, self.len_rate) = (false, None, None, 0.0);
+        (self.want_bow, self.gaze, self.mouth) = ([0.0; 2], 0.0, self.spec.jaw);
+        (self.want_swing, self.want_elev) = (self.swing, self.elev);
+        self.wary.clear();
+        self.chompy.start(Default::default());
+    }
+
+    /// The middle of the boom this share of the way out, in the rover's frame,
+    /// for a swing, elevation and length and a bend in it.
+    pub fn along(&self, (swing, elev, len): (f32, f32, f32), bow: [f32; 2], t: f32) -> Vec3 {
+        let (sin, cos) = elev.sin_cos();
+        let aside = Vec3::new(bow[0], bow[1] * cos, bow[1] * sin) * bowed(t);
+        self.spec.base + Quat::from_rotation_y(-swing) * (Vec3::new(0.0, sin, -cos) * (len * t) + aside)
+    }
+
+    /// Would the boom, held like this, be in something it is wary of?
+    pub fn boom_meets(&self, rover: &Rover, pose: (f32, f32, f32), bow: [f32; 2]) -> bool {
+        !self.wary.is_empty() && (3..=10).any(|k| {
+            let p = rover.pos + rover.rot * self.along(pose, bow, k as f32 * 0.1);
+            self.wary.iter().any(|s| s.hit(p, BOOM, p + Vec3::Y).is_some())
+        })
+    }
+
     /// Fold it up towards the side it faces.
     pub fn stow(&mut self) {
         self.open();
         self.swing = STOW.0 + self.foot.unwrap_or_default().turn.angle();
         (self.elev, self.len, self.wrist) = (STOW.1, self.spec.min_len, 0.0);
-        (self.want_swing, self.want_elev, self.rates) = (self.swing, self.elev, [0.0; 2]);
+        (self.want_swing, self.want_elev, self.rates, self.len_rate) = (self.swing, self.elev, [0.0; 2], 0.0);
+        self.bow = [0.0; 2];
         self.last_grip = self.grip_local();
     }
 
@@ -334,14 +404,22 @@ impl Arm {
         let now = self.jam(world, rover, &solids, self.grip_local()).max(limit);
         // A loaded arm is a slow arm.
         let strain = self.strain.clamp(0.0, 1.0);
-        let ease = (1.0 - 0.9 * strain * strain).min(1.0 / (1.0 + load_kg / 4.0));
+        let ease = if self.quick {
+            (1.0 - 0.75 * strain * strain) / (1.0 + load_kg / 9.0)
+        } else {
+            (1.0 - 0.9 * strain * strain).min(1.0 / (1.0 + load_kg / 4.0))
+        };
         // A full turn takes three seconds unloaded. Keep small taps precise.
-        self.wrist += input.wrist.clamp(-1.0, 1.0) * (std::f32::consts::TAU / 3.0) * ease * dt;
+        self.wrist += match self.want_wrist {
+            Some(want) if input.wrist == 0.0 => (want - self.wrist).clamp(-14.0 * ease * dt, 14.0 * ease * dt),
+            _ => input.wrist.clamp(-1.0, 1.0) * (std::f32::consts::TAU / 3.0) * ease * dt,
+        };
         self.wrist %= std::f32::consts::TAU;
+        let (top_swing, top_lift, joint_accel) = if self.quick { (SNAP_SWING, SNAP_LIFT, SNAP_ACCEL) } else { (SWING_SPEED, LIFT_SPEED, JOINT_ACCEL) };
         // Each joint gathers speed and slows into its mark.
-        let servo = |from: f32, rate: &mut f32, to: f32, top: f32| {
+        let servo = |from: f32, rate: &mut f32, to: f32, top: f32, accel: f32| {
             let gap = to - from;
-            let accel = JOINT_ACCEL * ease;
+            let accel = accel * ease;
             let braking_speed = (2.0 * accel * gap.abs()).sqrt() * BRAKE_MARGIN;
             let want = gap.signum() * (top * ease).min(braking_speed).min(gap.abs() / dt);
             *rate += (want - *rate).clamp(-accel * dt, accel * dt);
@@ -353,24 +431,47 @@ impl Arm {
         let bite = self.bite.map(|b| Vec3::from(b.at));
         let off = |g: Vec3| bite.map_or(0.0, |a| (rover.pos + rover.rot * (g - Vec3::Y * 0.03)).distance(a));
         let taut = off(self.grip_local()).max(BITE_STRETCH);
-        let free = |arm: &Arm, g: Vec3| if bite.is_some() { off(g) <= taut } else { arm.jam(world, rover, &solids, g) <= now };
-        let swing = servo(self.swing, &mut self.rates[0], self.want_swing, SWING_SPEED);
-        if free(self, self.local(swing, self.elev, self.len)) {
+        // Already in something, as when the rover was driven against it, the
+        // boom may move any way that gets it out.
+        let caught = self.boom_meets(rover, (self.swing, self.elev, self.len), self.bow);
+        let free = |arm: &Arm, swing: f32, elev: f32, len: f32| {
+            let g = arm.local(swing, elev, len);
+            if bite.is_some() {
+                return off(g) <= taut;
+            }
+            arm.jam(world, rover, &solids, g) <= now && (caught || !arm.boom_meets(rover, (swing, elev, len), arm.bow))
+        };
+        // The flexing segment gives as it goes, never into anything.
+        for k in 0..2 {
+            let mut bow = self.bow;
+            bow[k] += (self.want_bow[k] - bow[k]).clamp(-1.4 * dt, 1.4 * dt);
+            if bow != self.bow && (caught || !self.boom_meets(rover, (self.swing, self.elev, self.len), bow)) {
+                self.bow = bow;
+            }
+        }
+        let swing = servo(self.swing, &mut self.rates[0], self.want_swing, top_swing, joint_accel);
+        if free(self, swing, self.elev, self.len) {
             self.swing = swing;
         } else {
             self.want_swing = self.swing;
             self.rates[0] = 0.0;
         }
-        let elev = servo(self.elev, &mut self.rates[1], self.want_elev, LIFT_SPEED);
-        if free(self, self.local(self.swing, elev, self.len)) {
+        let elev = servo(self.elev, &mut self.rates[1], self.want_elev, top_lift, joint_accel);
+        if free(self, self.swing, elev, self.len) {
             self.elev = elev;
         } else {
             self.want_elev = self.elev;
             self.rates[1] = 0.0;
         }
-        let len = (self.len + input.reach.clamp(-1.0, 1.0) * 0.42 * ease * dt).clamp(self.spec.min_len, self.spec.max_len);
-        if free(self, self.local(self.swing, self.elev, len)) {
+        let len = match self.want_len {
+            Some(want) => servo(self.len, &mut self.len_rate, want, SNAP_BOOM, SNAP_BOOM_ACCEL),
+            None => self.len + input.reach.clamp(-1.0, 1.0) * 0.42 * ease * dt,
+        };
+        let len = len.clamp(self.spec.min_len, self.spec.max_len);
+        if free(self, self.swing, self.elev, len) {
             self.len = len;
+        } else {
+            self.len_rate = 0.0;
         }
         let want = if self.held.is_some() {
             self.grasp
@@ -378,10 +479,13 @@ impl Arm {
             0.05
         } else if self.closed {
             0.012
+        } else if self.quick {
+            self.mouth
         } else {
             self.spec.jaw
         };
-        self.gap += (want - self.gap).clamp(-0.9 * dt, 0.9 * dt);
+        let snap = if self.quick { 3.0 } else { 0.9 };
+        self.gap += (want - self.gap).clamp(-snap * dt, snap * dt);
     }
 
     /// Width across the fingers, if the jaws can span this load.
@@ -399,7 +503,7 @@ impl Arm {
             return None;
         }
         // The joints pause as the fingers close.
-        self.rates = [0.0; 2];
+        (self.rates, self.len_rate) = ([0.0; 2], 0.0);
         (self.want_swing, self.want_elev) = (self.swing, self.elev);
         let g = self.grip(rover);
         let claw = self.claw_rot(rover);

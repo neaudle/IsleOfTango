@@ -254,6 +254,12 @@ impl Game {
 
     /// Close the claw on whatever it is around.
     pub fn claw_close(&mut self) -> Option<usize> {
+        let grip = self.arm.grip(&self.rover);
+        for item in self.tins.iter().map(|t| t.item).collect::<Vec<_>>() {
+            if self.items[item].pos.distance(grip) < 0.15 {
+                self.reach_for(item);
+            }
+        }
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
             self.took(i);

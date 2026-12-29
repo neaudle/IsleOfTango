@@ -156,8 +156,12 @@ testing whether a player can actually reach or perform it.
   gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   `reach rack`, `reach cradle`, `reach KIND` (e.g. `reach battery`) or
-  `reach X Y Z` aim at a target. Turn pointer assist off for arm, boom and
-  reach. `grip` closes the claw and `release` opens it.
+  `reach X Y Z` aim at a target. These take the arm in hand, away from
+  Chompy; `assist` twice gives it back. `grip` closes the claw and `release` opens it.
+- `chomp KIND` (e.g. `chomp cabbage`) puts one in front of the rover for Chompy.
+  Work it with the player's button: `pad tap a` fetches and sets down, `pad hold a`
+  then `pad let a` swings and throws. `arm.chompy` reports the task, what it
+  would go for and what stops it, where the load would go and the bend.
 - `assist` toggles pointer assist. `point X Y` uses screen heights from the
   center, right and down positive. Try `point 0 0.13` for the rack.
 - `drone` fits the helper drone. `drone up` flies it, `drone over TAG [METRES]`

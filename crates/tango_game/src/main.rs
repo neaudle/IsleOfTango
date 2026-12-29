@@ -18,6 +18,7 @@
 
 mod assist;
 mod chase;
+mod chomp;
 mod focus;
 mod help;
 mod mount;

@@ -10,6 +10,7 @@ pub mod belts;
 pub mod board;
 pub mod bot;
 pub mod cargo;
+pub mod chompy;
 pub mod drift;
 pub mod drone;
 pub mod engine;

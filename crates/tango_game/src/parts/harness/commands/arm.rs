@@ -13,6 +13,12 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "assist" => assist(play),
         "point" => point(play, cmd),
         "arm" | "boom" | "reach" if play.assist.is_some() => Err("toggle assist off for manual control".into()),
+        "chomp" => chomp(play, cmd),
+        // By hand, or Chompy would have it back.
+        "arm" | "wrist" | "boom" | "reach" if !play.mouse_arm && play.game.arm.foot.is_some() => {
+            play.mouse_arm = true;
+            return command(play, cmd);
+        }
         "arm" => aim(play, cmd),
         "wrist" => wrist(play, cmd),
         "boom" => boom(play, cmd),
@@ -33,6 +39,26 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "load" => load(play, cmd),
         _ => return None,
     })
+}
+
+/// Lay something in front of the rover, a little to one side, for Chompy to
+/// go for. Its button is the player's own: `pad tap a`, `pad hold a`.
+fn chomp(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::cargo::{Item, ItemKind};
+    let word = cmd.rest.to_lowercase();
+    let kind = *ItemKind::ALL.iter().find(|k| k.name().to_lowercase() == word).ok_or("chomp takes a kind of cargo")?;
+    let r = &play.game.rover;
+    let at = r.pos + r.rot * Vec3::new(0.35, 0.0, -r.spec.body_half.z - 0.3);
+    let i = play.game.items.iter().position(|it| it.kind == kind && !play.game.kit.wears(it.tag)).ok_or("there is none on the island")?;
+    let Item { pos, rot, .. } = Item::on_ground(kind, &play.game.world, at.x, at.z, r.heading() + 0.5);
+    // Off the stall, if that is where it was, and not to be put back.
+    if let Some(c) = play.game.shopping.all.iter_mut().find(|c| c.item == Some(i)) {
+        c.at = tango_core::people::shopping::Whereabouts::Loose;
+    }
+    play.game.items[i].carried = false;
+    play.game.items[i].stand(pos, rot);
+    (play.mouse_arm, play.assist, play.reach) = (false, None, None);
+    Ok((format!("A {word} is in front of the rover."), 0.5))
 }
 
 fn assist(play: &mut Play) -> Reply {

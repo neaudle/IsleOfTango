@@ -20,6 +20,7 @@ mod bot;
 mod bump;
 mod burns;
 mod cargo;
+mod chompy;
 mod drift;
 mod drivetrain;
 mod drone;

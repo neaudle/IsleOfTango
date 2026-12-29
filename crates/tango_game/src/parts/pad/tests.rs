@@ -7,6 +7,8 @@ use crate::Page;
 use crate::input::tests::{driving_desk, hold, play, tap};
 use crate::osd::{Leaf, Slot, Tool};
 use bevy_egui::egui;
+use tango_core::cargo::{Item, ItemKind};
+use tango_core::chompy::Task;
 
 /// The controller put into this state, and a number of frames.
 fn with(app: &mut App, frames: usize, change: impl Fn(&mut Raw)) {
@@ -81,9 +83,13 @@ fn drive_look_and_work_the_claw_all_at_once() {
     assert!(p.game.rover.speed() > 0.5 && p.chase.held && p.chase.orbit.x > 1.0);
     assert!(!p.game.arm.closed);
     press(&mut app, Btn::A);
-    assert!(play(&app).game.arm.closed && play(&app).held.throttle > 0.3);
-    press(&mut app, Btn::A);
-    assert!(!play(&app).game.arm.closed);
+    assert!(play(&app).game.arm.chompy.task != Task::Rest && play(&app).held.throttle > 0.3);
+    // With Chompy off, the same button shuts the claw and opens it.
+    app.world_mut().resource_mut::<Play>().settings.chompy = false;
+    for shut in [true, false] {
+        press(&mut app, Btn::A);
+        assert_eq!(play(&app).game.arm.closed, shut);
+    }
     // One hand on each: the keys steer while the trigger drives.
     with(&mut app, 1, |raw| raw.left.x = 0.0);
     hold(&mut app, &[KeyCode::KeyA]);
@@ -93,6 +99,95 @@ fn drive_look_and_work_the_claw_all_at_once() {
     tap(&mut app, &[]);
     with(&mut app, 1, |raw| *raw = Raw { left: Vec2::new(0.09, -0.05), rt: 0.03, ..Raw::default() });
     assert_eq!((play(&app).held.steer, play(&app).held.throttle), (0.0, 0.0));
+}
+
+/// Chompy's one button, on the controller or the mouse.
+fn button(app: &mut App, pad: bool, down: bool, frames: usize) {
+    if pad {
+        return with(app, frames, |raw| raw.set(Btn::A, down));
+    }
+    let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+    if down { mouse.press(MouseButton::Left) } else { mouse.release(MouseButton::Left) }
+    app.update();
+    app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+    for _ in 1..frames {
+        app.update();
+    }
+}
+
+/// Something on the ground, this far to the right of the crane and ahead of it.
+fn lay(app: &mut App, kind: ItemKind, right: f32, ahead: f32) -> usize {
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let at = game.rover.pos + game.rover.rot * (game.arm.spec.base + Vec3::new(right, 0.0, -ahead));
+    let i = game.items.iter().position(|it| it.kind == kind).unwrap();
+    let Item { pos, rot, .. } = Item::on_ground(kind, &game.world, at.x, at.z, 0.4);
+    if let Some(c) = game.shopping.all.iter_mut().find(|c| c.item == Some(i)) {
+        c.at = tango_core::people::shopping::Whereabouts::Loose;
+    }
+    game.items[i].carried = false;
+    game.items[i].stand(pos, rot);
+    i
+}
+
+#[test]
+fn chompy_loads_unloads_misses_and_throws_on_one_button() {
+    for pad in [false, true] {
+        let mut app = driving_desk();
+        app.init_resource::<crate::focus::Focus>()
+            .configure_sets(Update, crate::Stage::Camera.after(crate::Stage::Simulate));
+        crate::camera::plugin(&mut app);
+        button(&mut app, pad, false, 60);
+        let tap = |app: &mut App| {
+            button(app, pad, true, 3);
+            button(app, pad, false, 100);
+        };
+        let holding = |app: &App| play(app).game.arm.held.map(|h| h.item);
+        let i = lay(&mut app, ItemKind::Parcel, 0.3, 0.55);
+        tap(&mut app);
+        assert_eq!(holding(&app), Some(i), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        tap(&mut app);
+        assert!(holding(&app).is_none() && play(&app).game.aboard(i), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        // What comes off the rack goes on the ground.
+        tap(&mut app);
+        assert_eq!(holding(&app), Some(i), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        tap(&mut app);
+        let p = play(&app);
+        assert!(holding(&app).is_none() && !p.game.aboard(i), "pad {pad}: {:?}", p.game.arm.chompy);
+        assert!(p.game.items[i].pos.y < p.game.rover.pos.y);
+
+        // Too far: it snaps at the air, and nothing moves.
+        lay(&mut app, ItemKind::Parcel, 0.0, 1.45);
+        button(&mut app, pad, false, 30);
+        let was = play(&app).game.items[i].pos;
+        button(&mut app, pad, true, 3);
+        let chompy = &play(&app).game.arm.chompy;
+        assert!(matches!(chompy.task, Task::Miss(_)) && chompy.balked, "pad {pad}: {chompy:?}");
+        button(&mut app, pad, false, 90);
+        assert!(holding(&app).is_none() && play(&app).game.items[i].pos.distance(was) < 0.05);
+
+        // Held, it swings, and the load goes as the button comes up.
+        let i = lay(&mut app, ItemKind::Cabbage, 0.3, 0.55);
+        tap(&mut app);
+        assert_eq!(holding(&app), Some(i), "pad {pad}: {:?}", play(&app).game.arm.chompy);
+        // Let go on the way up, as it flies out.
+        let flung = |app: &App| {
+            let game = &play(app).game;
+            let speed = game.items[i].vel - game.rover.vel;
+            matches!(game.arm.chompy.task, Task::Swing(_)) && game.arm.elev > 0.3 && speed.xz().length() > 1.5 && speed.y > 0.5
+        };
+        button(&mut app, pad, true, 1);
+        let up = (0..240).position(|_| {
+            app.update();
+            flung(&app)
+        });
+        assert!(up.is_some(), "pad {pad}: never flung, {:?}", play(&app).game.arm.chompy);
+        button(&mut app, pad, false, 2);
+        let cabbage = &play(&app).game.items[i];
+        let (from, speed) = (cabbage.pos, cabbage.vel.length());
+        assert!(holding(&app).is_none() && speed > 1.0, "pad {pad}: let go at {speed} m/s, {:?}", play(&app).game.arm.swing);
+        button(&mut app, pad, false, 60);
+        assert!(play(&app).game.items[i].pos.xz().distance(from.xz()) > 0.5);
+    }
 }
 
 #[test]
@@ -205,7 +300,7 @@ fn the_menu_works_what_the_rover_has_while_it_is_driven() {
     assert!(!play(&app).osd.open && !play(&app).held.handbrake);
     with(&mut app, 2, |raw| raw.set(Btn::B, false));
     press(&mut app, Btn::A);
-    assert!(play(&app).game.arm.closed);
+    assert_ne!(play(&app).game.arm.chompy.task, Task::Rest);
     // On its side the menu rests on the tow, for when the crane is no help.
     let mut session = app.world_mut().resource_mut::<Play>();
     let rover = &mut session.game.rover;

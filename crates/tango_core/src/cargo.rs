@@ -274,7 +274,7 @@ impl Item {
 }
 
 /// A solid box, somewhere in the world.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Solid {
     pub centre: Vec3,
     pub rot: Quat,

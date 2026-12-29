@@ -15,6 +15,9 @@ pub struct State {
     pub shifted: [bool; 2],
     /// They have had the display's operating menu open.
     pub menu: [bool; 2],
+    /// They have had Chompy fetch something, and put it down again.
+    pub chomped: [bool; 2],
+    pub laid: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;
