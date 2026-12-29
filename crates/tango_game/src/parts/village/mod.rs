@@ -260,23 +260,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let buoy = kit.flat(materials, 0xe2622b);
             bag.add(&buoy, Sphere::new(0.13).mesh().ico(1).unwrap(), Transform::from_xyz(-0.18, top + 0.12, 0.14));
         }
-        Look::Woodpile => {
-            let logs = kit.flat(materials, 0x8a6a4a);
-            let ends = kit.flat(materials, 0xb9976a);
-            let rows = ((h.y - ground) / 0.17).floor().max(1.0) as i32;
-            let per = (h.z * 2.0 / 0.19).floor() as i32;
-            for row in 0..rows {
-                for k in 0..per {
-                    let jig = (r(40 + (row * 31 + k) as u32) - 0.5) * 0.05;
-                    let z = -h.z + 0.1 + (k as f32 + 0.5 * (row % 2) as f32) * 0.19;
-                    if z > h.z - 0.08 {
-                        continue;
-                    }
-                    let at = Transform::from_xyz(jig, ground + 0.09 + row as f32 * 0.165, z).with_rotation(Quat::from_rotation_z(FRAC_PI_2));
-                    bag.round(if (row + k) % 3 == 0 { &ends } else { &logs }, 0.09, h.x * 2.0, at);
-                }
-            }
-        }
         Look::Barrel => {
             let blue = ob.tint % 2 == 0;
             let body = if blue { kit.flat(materials, 0x2f5f8f) } else { kit.skin(materials, images, Skin::Tin, 0x7a3b2e, 2) };

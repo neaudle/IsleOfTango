@@ -21,6 +21,7 @@ pub mod gearing;
 pub mod gesture;
 pub mod glass;
 pub mod gossip;
+pub mod hearth;
 pub mod homes;
 pub mod icon;
 pub mod inspect;

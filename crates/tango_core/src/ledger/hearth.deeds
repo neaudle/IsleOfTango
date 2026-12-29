@@ -1,0 +1,18 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+|game, about, it, name, near| {
+    /// The rover brought somebody firewood.
+    BroughtWood(p: usize => people)
+        => about == Subject::Person(p) || about == Subject::Rover || near(),
+        format!("you brought {} firewood", name(p));
+    /// Somebody burned the last of theirs.
+    OutOfWood(p: usize => people)
+        => about == Subject::Person(p) || near(),
+        format!("{} ran out of firewood", name(p));
+    /// A neighbour sent some round.
+    LentWood(from: usize => people, to: usize => people)
+        => about == Subject::Person(from) || about == Subject::Person(to) || near(),
+        format!("{} sent some firewood round to {}", name(from), name(to));
+}

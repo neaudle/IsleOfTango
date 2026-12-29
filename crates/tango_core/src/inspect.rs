@@ -175,7 +175,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
-            | Look::Light | Look::TideClock | Look::Stall | Look::Whale
+            | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile
     )
 }
 
@@ -430,6 +430,7 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Indoors => "Indoors.".into(),
         Doing::Asking(_) => format!("Has something to say to you about a pie.{}", game.words(i).map_or(String::new(), |w| format!(" \u{201c}{w}\u{201d}"))),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
+        Doing::Walking | Doing::At(_) if crate::hearth::line(game, i).is_some() => format!("{}.", cap(&crate::hearth::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
         Doing::Walking => "On the way somewhere.".into(),
         Doing::At(_) if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
@@ -738,6 +739,14 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     card.about.push("Keeps the rain off whatever is under it. In a gust it has ideas of its own.".into());
                 }
                 ItemKind::Tote => card.about.push("It lives at the end of the jetty with Ibuki's gear.".into()),
+                ItemKind::Firewood => {
+                    card.about.push("Set it down by a woodpile that has run low and somebody from the house puts it on.".into());
+                    let short: Vec<String> = island::Town::ALL.into_iter().filter_map(|t| Some(format!("{}, {}", t.name(), uncap(&game.wood_line(t)?)))).collect();
+                    if short.is_empty() {
+                        card.about.push("Nobody is short of any just now.".into());
+                    }
+                    card.about.extend(short);
+                }
                 ItemKind::Boards => {
                     card.about.push("Off the timber stack. Three of them close a hole in a board wall.".into());
                     match game.wants_boards().map(|h| game.holes[h]) {
@@ -1032,6 +1041,9 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                     } else {
                         card.now.push(format!("{name} is out, {} to the {}.", metres(p.at().distance(at)), compass(at, p.at())));
                     }
+                    if ob.look == Look::House {
+                        card.now.push(game.stove_line(k).into());
+                    }
                     if let Some(left) = pantry::pie(&pantry::raids(&game.people, game.clock), k, game.clock) {
                         card.now.push(if left == pantry::WHOLE { "There is a pie out on the kitchen counter.".into() } else { "There is a pie out on the kitchen counter, and somebody has been at it.".into() });
                     }
@@ -1191,6 +1203,19 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::TideClock => crate::light::clock_card(game, card),
         Look::Whale => crate::drift::whale_card(game, card),
         Look::Leanto | Look::Shed => walls::card(game, k, card),
+        Look::Woodpile => {
+            card.kind = "Split spruce, stacked against the wall to stay dry".into();
+            let pile = game.hearths.piles.iter().position(|p| p.ob == k);
+            let Some((p, keeper)) = pile.and_then(|p| Some((p, game.keeps_fire(p)?))) else {
+                card.title = "A woodpile".into();
+                card.now.push("Nobody lives here to burn it.".into());
+                return;
+            };
+            card.title = if game.people[keeper].met { format!("{}'s woodpile", game.people[keeper].name) } else { "Somebody's woodpile".into() };
+            card.now = game.pile_lines(p);
+            card.now.push(game.stove_line(game.hearths.piles[p].house).into());
+            card.about.push("The stove burns a little of it morning and evening, and more in the wet. There are bundles at the depot and outside Stavewick mill for anybody who runs short.".into());
+        }
         Look::Brazier => {
             card.title = "The fire barrel".into();
             card.kind = "Half an oil drum with holes punched in it, and benches with no backs".into();
@@ -1219,8 +1244,9 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.kind = "A card for everything that wants carrying".into();
             card.now = game.board_lines(town);
             if card.now.is_empty() {
-                card.now.push("Nothing pinned up. Nobody is short of anything today.".into());
+                card.now.push("Nothing pinned up. Nobody is waiting on a load today.".into());
             }
+            card.now.extend(game.wood_line(town));
             card.about.push("For whoever is going that way. Point at a card to read it. If nobody takes a regular load, a neighbour sees to it after a couple of nights.".into());
             if game.runs.trips() > 0 {
                 card.about.push(format!("The chalk marks count the loads you have brought: {}.", game.runs.trips()));

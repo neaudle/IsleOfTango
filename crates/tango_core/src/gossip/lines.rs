@@ -100,6 +100,8 @@ impl Game {
             (2, Topic::Load(r)) if self.aboard(self.runs.all[r].item) => vec![Icon::Rover, self.runs.all[r].route.icons[1]],
             (0, Topic::Wants(e)) => vec![object(e), Icon::Question],
             (2, Topic::Wants(e)) if self.aboard(self.errands[e].item) => vec![Icon::Rover, object(e)],
+            (0, Topic::Cold(_)) => vec![Icon::Timber, Icon::Question],
+            (2, Topic::Cold(_)) => vec![Icon::Timber, Icon::Flame],
             (0 | 2, Topic::Rain(_)) => vec![Icon::Rain],
             (0 | 2, Topic::Fair) => vec![Icon::Sun],
             (1, Topic::Load(_) | Topic::Wants(_) | Topic::Lost(..)) => vec![Icon::Question],
@@ -127,6 +129,7 @@ impl Game {
             Deed::SpringStopped => vec![Icon::Water, Icon::Exclaim],
             Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
             Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
+            Deed::BroughtWood(_) => vec![Icon::Rover, Icon::Timber, Icon::Flame],
             Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
             Deed::ToldOn(..) => vec![Icon::Pie, Icon::Exclaim],
             Deed::Cradle(_) => vec![Icon::Jetty, Icon::Bolt],
@@ -227,6 +230,18 @@ impl Game {
             (1, Topic::Wants(_)) => "Did it ever come in?".into(),
             (2, Topic::Wants(e)) => lying(self.errands[e].item),
             (_, Topic::Load(_) | Topic::Wants(_)) => one_of(&["Somebody ought to take it.", "It'll get there."]),
+            (0, Topic::Cold(p)) => {
+                let (house, out) = (self.hearths.piles[p].house, self.hearths.piles[p].wood <= 0.0);
+                let state = if out { "out of firewood" } else { "nearly out of firewood" };
+                match self.keeps_fire(p)? {
+                    _ if self.people[i].house == Some(house) => format!("We're {state}."),
+                    _ if self.people[k].house == Some(house) => format!("I hear you're {state}."),
+                    who => format!("{} is {state}.", name(who)),
+                }
+            }
+            (1, Topic::Cold(_)) => one_of(&["It goes fast in the wet.", "Already?"]),
+            (2, Topic::Cold(_)) => "There's always the village fire.".into(),
+            (_, Topic::Cold(_)) => one_of(&["Somebody'll have a bundle to spare.", "There's split wood at the depot."]),
             (0, Topic::Rain(1)) => "Rain within the hour.".into(),
             (0, Topic::Rain(h)) => format!("Rain in {h} hours, I'd say."),
             (1, Topic::Rain(_)) => one_of(&["Just when it was nice.", "It always does."]),
@@ -266,6 +281,7 @@ impl Game {
             Deed::Launched(p) => format!("{} put the skiff back in the water.", does(p)),
             Deed::Supplied(p, item) => format!("{ROVER} brought {} {}.", done(p), load(item)),
             Deed::BroughtWrack(p, _) => format!("{ROVER} brought {} a piece for the whale.", done(p)),
+            Deed::BroughtWood(p) => format!("{ROVER} brought {} some firewood.", done(p)),
             Deed::WhaleWhole(p) => format!("{} got the whale finished.", does(p)),
             Deed::Dislodged(_) => format!("{ROVER} knocked a bit off the whale."),
             Deed::Broke(h, _) => format!("{ROVER} went clean through {}.", wall(h)),

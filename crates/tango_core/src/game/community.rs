@@ -198,6 +198,7 @@ impl Game {
         self.mind_stores();
         self.mind_shelves();
         self.mind_walls();
+        self.mind_hearths();
         self.owe();
         self.pantry.forget(self.clock);
         self.open_sights();

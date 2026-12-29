@@ -121,9 +121,13 @@ fn main() {
     }
     let still = matches!(launch, harness::Launch::Capture { .. });
     if still && !workshop {
-        // A still is one paused moment: let the rover settle on its springs,
-        // then hold the island at the requested minute for every view.
+        // A still is one paused moment: stand everybody where that minute has
+        // them, let the rover settle on its springs, then hold the island
+        // there for every view.
         let minute = game.clock;
+        game.sail();
+        tango_core::people::settle(&mut game.people, &game.errands, &game.world, minute);
+        game.look_up();
         for _ in 0..120 {
             game.tick(&Controls::default(), 1.0 / 60.0);
         }

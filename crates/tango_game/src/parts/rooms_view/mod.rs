@@ -25,6 +25,8 @@ pub const FAR: f32 = 75.0;
 const NEAR: f32 = 45.0;
 /// Near enough for the shape of the window to be thrown on the grass, m.
 const THROWN: f32 = 26.0;
+/// A stove with a fire in it, between the bars.
+const GLOW: LinearRgba = LinearRgba::rgb(2.2, 0.55, 0.06);
 /// How bright the lamp over the table is.
 const LAMP: f32 = 190_000.0;
 
@@ -44,6 +46,14 @@ pub struct Lived {
     reach: f32,
     /// How the glass was last left: lamp lit, loft lit, how clear in tenths.
     was: Option<(bool, bool, bool, u8)>,
+}
+
+/// What shows between the bars of a house's stove.
+#[derive(Component)]
+struct Ember {
+    house: usize,
+    paint: Handle<StandardMaterial>,
+    lit: bool,
 }
 
 /// What is left of a pie on the counter: the dish it is in, which is 0, and
@@ -119,7 +129,8 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     let cloth = kit.flat(materials, pick(63, &CLOTHS));
     let throw = kit.flat(materials, pick(64, &CLOTHS));
     let weave = kit.flat(materials, pick(65, &CLOTHS));
-    let ember = materials.add(StandardMaterial { base_color: srgb(0xff8a3a), emissive: LinearRgba::rgb(2.2, 0.55, 0.06), ..default() });
+    let ember = materials.add(StandardMaterial { base_color: srgb(0xff8a3a), emissive: GLOW, ..default() });
+    commands.spawn((Ember { house, paint: ember.clone(), lit: true }, ChildOf(root)));
 
     // Boarded walls, a plank floor, and a ceiling with a hatch in it.
     bag.add(&wall, crate::village::pierced(ob, &[Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X], lay.half.x, lay.half.y, base, h.y, base, Vec2::new(2.56, 1.28)), Transform::IDENTITY);
@@ -336,10 +347,22 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (windows, pies).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (windows, pies, embers).in_set(crate::Stage::Surroundings));
 }
 
 /// Set out what there is of each pie.
+fn embers(play: Res<crate::Play>, mut materials: ResMut<Assets<StandardMaterial>>, mut all: Query<&mut Ember>) {
+    for mut ember in &mut all {
+        let lit = play.game.hearths.lit.contains(&ember.house);
+        if lit != ember.lit
+            && let Some(paint) = materials.get_mut(&ember.paint)
+        {
+            (paint.base_color, paint.emissive) = if lit { (srgb(0xff8a3a), GLOW) } else { (srgb(0x1c1a19), LinearRgba::BLACK) };
+            ember.lit = lit;
+        }
+    }
+}
+
 fn pies(play: Res<crate::Play>, mut all: Query<(&Pie, &mut Visibility)>, mut minute: Local<Option<i64>>) {
     let now = (play.game.clock / 60.0) as i64;
     if minute.replace(now) == Some(now) {

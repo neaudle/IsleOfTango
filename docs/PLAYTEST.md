@@ -336,6 +336,9 @@ testing whether a player can actually reach or perform it.
   reads a single card on the nearest one, counted from 1 along the rows. For
   `fish`, `fuel`, `feed`, `wool`, `oil`, `planks` or `flour`, use `run fish aboard` to load, `run fish there` to visit the
   destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
+- `wood NAME` parks beside somebody's woodpile, `wood NAME 0` empties it first
+  and `wood aboard` puts a bundle of firewood on the rack. `clock 6.5` has a
+  fire in at most houses.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
   water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
   finds it gone. `run oil 1` fills the light. See it from the jetty after dark.

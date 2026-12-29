@@ -89,6 +89,8 @@ pub enum Topic {
     Load(usize),
     /// Something somebody is still waiting for: which errand.
     Wants(usize),
+    /// Somebody nearly out of firewood: whose pile.
+    Cold(usize),
     /// Rain on its way, in this many hours.
     Rain(u32),
     Fair,
@@ -106,7 +108,7 @@ enum Take {
 fn take(deed: &Deed) -> Option<Take> {
     Some(match deed {
         Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::BotBroke(..) | Deed::Dislodged(_) | Deed::ToldOn(..) => Take::Funny,
-        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) => Take::Good,
+        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) => Take::Good,
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
         Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
@@ -118,7 +120,7 @@ fn take(deed: &Deed) -> Option<Take> {
 /// Whoever a thing happened to, or who did it.
 fn party(game: &Game, deed: &Deed) -> Option<usize> {
     match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) => Some(p),
+        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::SetUp(p) | Deed::Pushed(p) | Deed::Charged(p) | Deed::Launched(p) | Deed::Supplied(p, _) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) => Some(p),
         Deed::Finished(e) => game.errands.get(e).map(|e| e.who),
         _ => None,
     }
@@ -126,7 +128,7 @@ fn party(game: &Game, deed: &Deed) -> Option<usize> {
 
 /// Whether it was the rover's doing, and does it credit.
 fn credit(deed: &Deed) -> bool {
-    matches!(deed, Deed::Supplied(..) | Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::SpringFreed | Deed::Cradle(true))
+    matches!(deed, Deed::Supplied(..) | Deed::BroughtWood(_) |Deed::BroughtWrack(..) | Deed::Finished(_) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::SpringFreed | Deed::Cradle(true))
 }
 
 /// Whether the rover is what it is about, so that one standing by gets a look.
@@ -311,6 +313,11 @@ impl Game {
                 all.push((0.8, Topic::Load(r)));
             }
         }
+        for pile in (0..self.hearths.piles.len()).filter(|&k| side(self.hearths.piles[k].at) && self.short_of_wood(k)) {
+            // Their own trouble first, and then a neighbour's.
+            let [own, yours] = [s, l].map(|w| self.people[w].house == Some(self.hearths.piles[pile].house));
+            all.push((if own { 2.5 } else if yours { 1.5 } else { 0.5 }, Topic::Cold(pile)));
+        }
         for (j, place) in self.world.places.iter().enumerate() {
             // What somebody keeps to themselves is theirs to show.
             let secret = self.sights.iter().any(|s| s.place == j);
@@ -378,6 +385,7 @@ impl Game {
             Topic::Place(j) | Topic::Lost(_, j) | Topic::Wrack(_, j) => Some(ground(self.world.places[j].pos)),
             Topic::Load(r) => lies(self.runs.all[r].item),
             Topic::Wants(e) => lies(self.errands[e].item),
+            Topic::Cold(p) => by(self.hearths.piles[p].at),
             // Weather comes from upwind.
             Topic::Rain(_) => Some(teller.pos + Vec3::new(-weather::DRIFT.x, 0.15, -weather::DRIFT.y) * 900.0),
             Topic::Fair => None,

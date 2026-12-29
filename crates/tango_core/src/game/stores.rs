@@ -107,7 +107,11 @@ impl Game {
 
     /// Somebody the rover brought a posted load puts it in the book.
     pub(crate) fn settle_up(&mut self, job: Job, who: usize) {
-        let pay = self.pay(job);
+        self.put_in_book(who, self.pay(job));
+    }
+
+    /// Somebody the rover did a good turn puts that much in the book.
+    pub(crate) fn put_in_book(&mut self, who: usize, pay: u32) {
         self.stores.credit = self.stores.credit.saturating_add(pay);
         if self.people[who].at().distance(self.rover.pos.xz()) < NEAR {
             self.stores.told = Some((who, self.clock, pay));

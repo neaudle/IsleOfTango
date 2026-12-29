@@ -73,6 +73,7 @@ pub enum Bone {
     Block,
     Brush,
     Hammer,
+    Axe,
     /// The crank pack anybody keeps by the door for a flat battery.
     Pack,
     Crank,
@@ -153,6 +154,13 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             let hammer = m.bone(Bone::Hammer);
             m.shape(hammer, Cuboid::new(0.028, 0.26, 0.028), &ash, at(0.0, 0.07, 0.0));
             m.shape(hammer, Cuboid::new(0.05, 0.05, 0.12), &iron, at(0.0, 0.2, -0.015));
+            // Or some logs to split.
+            if !p.young {
+                let axe = m.bone(Bone::Axe);
+                for (mesh, hex, at) in crate::hearth_view::axe() {
+                    m.shape(axe, mesh, &paint(&mut materials, hex), at);
+                }
+            }
             // And a crank pack for a flat battery: a yellow tin box with a
             // webbing strap, and a cranked handle on its right-hand end.
             let (tin, web) = (paint(&mut materials, 0xd9a52b), paint(&mut materials, 0x3a3d36));
@@ -409,7 +417,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
     }
     // Whatever tool they were using is not what they are thinking about.
     let gone = Transform::from_scale(Vec3::ZERO);
-    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon, Bone::Slice].map(|tool| (tool, gone)));
+    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Brush, Bone::Hammer, Bone::Axe, Bone::Pack, Bone::Crank, Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon, Bone::Slice].map(|tool| (tool, gone)));
 }
 
 /// A swing of the right foot at a ball.
@@ -456,6 +464,9 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
     let rowing = p.doing == Doing::Rowing;
     let (c, sit) = if rowing { (0.0, now.crouch) } else { (now.crouch, 0.0) };
+    // The knees and the back go down with an axe, or it stops short of the block.
+    let strike = grips.filter(|_| p.act() == Some(Act::Split)).map_or(0.0, |g| 1.0 - (g[1] - g[0]).normalize_or(Vec3::Y).y.max(0.0));
+    let c = c + 0.32 * strike;
     // Stopped for a word, the work waits.
     let busy = p.talk.is_none_or(|t| t.passing);
     let act = p.act().filter(|_| busy);
@@ -485,7 +496,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     let at_hull = matches!(act, Some(Act::Sand | Act::Paint));
     // The back goes into each stroke.
-    let pull = if let (Some(g), Some(Act::Saw)) = (grips, act) { 0.55 * (-local(g[0]).z - 0.36) } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
+    let pull = if let (Some(g), Some(Act::Saw)) = (grips, act) { 0.55 * (-local(g[0]).z - 0.36) } else if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
     let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat - if matches!(p.doing, Doing::Hauling(_) | Doing::Dumping(_)) { 0.16 * (1.0 - c) } else { 0.0 } + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
@@ -804,6 +815,8 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
     let hammer = Transform::from_translation(hands[1]).with_rotation(Quat::from_rotation_x(-FRAC_PI_2 + 1.1 * swing));
     out.push((Bone::Hammer, if act == Some(Act::Mend) { hammer } else { gone }));
+    let axe = grips.filter(|_| act == Some(Act::Split)).map(|g| Transform::from_translation(hands[0]).with_rotation(lie(local(g[1]) - local(g[0]))));
+    out.push((Bone::Axe, axe.unwrap_or(gone)));
     // The pack swings from the right hand on the way over, then sits against the rover.
     let (held, handle) = match (pack, p.doing) {
         (Some(at), _) => (Transform::from_translation(at), Transform::from_translation(at + Vec3::X * 0.11).with_rotation(Quat::from_rotation_x(wind))),
@@ -873,7 +886,7 @@ pub fn sync(
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
-            Some(Act::Sand | Act::Saw | Act::Paint | Act::Sort | Act::Warm) => 0.25,
+            Some(Act::Sand | Act::Saw | Act::Split | Act::Paint | Act::Sort | Act::Warm) => 0.25,
             Some(Act::Cook | Act::Read) => 0.42,
             Some(Act::Eat) => 0.1,
             _ => 0.0,
@@ -897,7 +910,7 @@ pub fn sync(
         puppet.head = puppet.head.lerp(want, ease);
         let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - now.pos), it.half.x));
         scratch.clear();
-        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { stroke.hands(&play.game.world, p) };
+        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { stroke.hands(&play.game.world, p).or_else(|| crate::hearth_view::hands(&play.game, p)) };
         pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);
         if puppet.loose != p.body.is_some() {
             puppet.loose = p.body.is_some();

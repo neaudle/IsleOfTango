@@ -219,6 +219,13 @@ fn stall(world: &World, name: &str, at: f32) -> Stretch {
     (at, 600.0, place.and_then(|s| super::stall_front(world, s.2, s.3)).map(|spot| (spot, "choosing a cabbage")).into_iter().collect())
 }
 
+/// Everywhere there is to be at a settlement's fire, on their feet first.
+/// Nowhere, if it has none.
+pub(crate) fn by_fire(world: &World, town: Town) -> Vec<Spot> {
+    let has_one = world.obstacles.iter().any(|o| o.look == Look::Brazier && Town::at(o.centre.xz()) == town);
+    if has_one { [4, 5, 6, 0, 1, 2, 3].map(|n| fire(world, town, n).0).to_vec() } else { Vec::new() }
+}
+
 /// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
 fn fire(world: &World, town: Town, place: usize) -> Job {

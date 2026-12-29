@@ -108,6 +108,8 @@ pub enum Act {
     Football,
     /// At a stall, for something to take home (see `shopping`).
     Shop,
+    /// Splitting logs on a block with an axe (see `hearth`).
+    Split,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -120,6 +122,7 @@ impl Act {
     pub fn crouch(self) -> f32 {
         match self {
             Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Nibble | Act::Soak | Act::Football | Act::Shop => 0.0,
+            Act::Split => 0.1,
             Act::Sand | Act::Paint | Act::Saw => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
@@ -403,6 +406,8 @@ pub struct Resident {
     /// where in it they are while they are home (see `rooms`).
     pub house: Option<usize>,
     pub room: Option<rooms::Room>,
+    /// There is nothing to burn in the house they are in (see `hearth`).
+    pub(crate) cold_stove: bool,
     /// Theirs is the house everybody goes to of an evening.
     pub keeps_bar: bool,
     /// Somebody else's house they are in for the evening and the step
@@ -614,6 +619,7 @@ impl Resident {
             seat: 0.0,
             house: None,
             room: None,
+            cold_stove: false,
             keeps_bar: false,
             visiting: None,
             place: None,
@@ -737,6 +743,16 @@ impl Resident {
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
+    }
+
+    /// Nothing they have on would be let down by their doing something else.
+    pub(crate) fn spare(&self) -> bool {
+        self.station.is_none() && !self.drives && !self.keeps_bar && !self.travelling() && self.lift.is_none() && self.carrying.is_none() && self.job.is_none()
+    }
+
+    /// It is their time for the stall, and they have not been yet.
+    pub(crate) fn shopping_now(&self, minute: f32) -> bool {
+        !self.shopped && matches!(self.usual(minute, None), Target::Spot(Spot { act: Act::Shop, .. }))
     }
 
     pub fn outdoors(&self) -> bool {

@@ -22,6 +22,7 @@ mod stock;
 mod towns;
 pub use errands::*;
 pub use growth::{cover_in, wild};
+pub(crate) use households::by_fire;
 pub use residents::*;
 pub use runs::*;
 pub use sights::sights;
@@ -948,6 +949,12 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             // A lean-to remembers which side its house is on.
             let tint = if look == Look::Leanto { (side > 0.0) as u8 } else { (pick(40 + k as u32) * 255.0) as u8 };
             stand(look, spot.x, spot.y, size, yaw + turn, tint);
+            // And past the end of the firewood, what it is split on: in line
+            // with it, or there is no way through by the drying rack.
+            let block = at(-side * (hx + 0.5), lz - 1.75);
+            if look == Look::Woodpile && free(block, 0.3) {
+                stand(Look::Block, block.x, block.y, Vec3::new(0.2, 0.21, 0.2), yaw, tint);
+            }
         }
     }
     // Lamps on poles down the village streets, one side then the other.
@@ -1030,6 +1037,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(Look::Bench, seat.x, seat.y, Vec3::new(1.15, 0.5 * crate::people::SEAT, 0.21), yaw, 1);
         }
         stand(Look::Woodpile, SLIP_HOUSE.x - 3.7, SLIP_HOUSE.y + 0.2, Vec3::new(0.32, 0.5, 1.2), 0.12, 90);
+        stand(Look::Block, SLIP_HOUSE.x - 4.2, SLIP_HOUSE.y - 1.55, Vec3::new(0.2, 0.21, 0.2), 0.12, 90);
         stand(Look::Barrel, SLIP_HOUSE.x + 3.75, SLIP_HOUSE.y + 1.6, Vec3::new(0.3, 0.45, 0.3), 0.12, 40);
         // Ramsfold: the wool shed with its door to the yard, the carding
         // engine by the door, a crate for the fleeces and a charging post.
@@ -1240,7 +1248,7 @@ fn kick_off(world: &World, town: Town, place: usize) -> Option<Spot> {
 }
 
 /// Whether a spot is clear of everything already standing, by `room` metres.
-fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
+pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
     world.obstacles_near(at.x, at.y).all(|o| {
         let q = o.to_local(Vec3::new(at.x, o.centre.y, at.y)).abs();
         q.x > o.half.x + room || q.z > o.half.z + room

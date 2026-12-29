@@ -368,7 +368,11 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             if p.keeps_bar && let Some(plan) = taproom::keep(people, house, clock) {
                 return Some(plan);
             }
-            Some(pastime(house, clock, p.young, k, *n))
+            Some(match pastime(house, clock, p.young, k, *n) {
+                // Nobody holds their hands out to a cold stove.
+                (Place::Stove, Act::Warm) if p.cold_stove => (Place::Window, Act::Stand),
+                plan => plan,
+            })
         })
         .collect();
     pantry::rouse(people, clock, &mut plans);

@@ -392,6 +392,7 @@ impl Game {
             p.rain = rain;
             p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { most * ease } else { most };
         }
+        self.see_fires();
     }
 
     /// Put one sky over the whole map, or hand it back to the weather.
@@ -457,6 +458,7 @@ impl Game {
         self.plan_walls();
         self.plan_spring();
         self.plan_wrack();
+        self.plan_hearths();
         self.move_rovers_and_cargo(input, round, terrain);
 
         // Residents see the result of the move. The flock follows the same

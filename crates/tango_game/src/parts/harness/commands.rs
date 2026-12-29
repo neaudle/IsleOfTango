@@ -15,6 +15,7 @@ mod drone;
 mod driving;
 mod ferry;
 mod gesture;
+mod hearth;
 mod herd;
 mod island;
 mod pad;
@@ -47,6 +48,7 @@ const HANDLERS: &[Handler] = &[
     driving::command,
     ferry::command,
     gesture::command,
+    hearth::command,
     herd::command,
     island::command,
     pad::command,

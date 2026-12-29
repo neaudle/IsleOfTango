@@ -132,7 +132,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak | Act::Nibble => 0.22,
                 Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sand | Act::Tinker | Act::Listen => 0.35,
-                Act::Saw => 0.6,
+                Act::Saw | Act::Split => 0.6,
                 Act::Paint => 0.4,
                 Act::Mend => 0.7,
             };
@@ -1089,6 +1089,10 @@ mod tests {
     fn a_followed_islander_stays_in_clear_view_all_the_way_home() {
         // Maro knocks off at half past six and walks home: the camera has to keep up through the village.
         let mut game = island_at(18.0, 24.0);
+        // With plenty of firewood in, or he would stop at the block first.
+        for p in &mut game.hearths.piles {
+            p.wood = crate::hearth::FULL;
+        }
         let mut cinema = Director::new(&game);
         cinema.follow(Subject::Person(island::MARO));
         let (mut frames, mut seen, mut walked, mut cuts, mut last) = (0, 0, false, 0, None);

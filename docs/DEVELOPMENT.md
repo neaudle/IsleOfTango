@@ -227,6 +227,15 @@ before editing generated registrations.
   water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
   somebody up only while the pool is warm; otherwise they do as they usually
   would. Check with `cargo test -p tango_core spring::`.
+- `hearth.rs` is firewood. Every `Look::Woodpile` belongs to the nearest house
+  and is measured in evenings. A fire burns it while somebody is home in the
+  morning, the evening or the rain; somebody from the house splits the rounds
+  that arrive; an empty pile means no smoke and an evening at the village fire.
+  `Hearths::lit` is which houses have a fire in. To put bundles somewhere else,
+  add a tag to `BUNDLES` and a place in `island/stock/firewood.rs`.
+  `hearth_view.rs` draws it all. Watch the balance over some days with
+  `cargo run -p tango_core --example hearths 2`. Check with
+  `cargo test -p tango_core hearths::`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through their

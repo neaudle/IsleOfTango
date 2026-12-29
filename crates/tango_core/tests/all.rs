@@ -34,6 +34,7 @@ mod gearing;
 mod gesture;
 mod gossip;
 mod halls;
+mod hearths;
 mod inspect;
 mod island;
 mod kit;
