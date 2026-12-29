@@ -339,7 +339,12 @@ fn charge(b: &Board, play: &Play) {
         let a = angle(k as f32 / 4.0);
         b.line(spoke(c, r - 6.0, a), spoke(c, r - 2.0, a), 1.2, INK);
     }
-    b.arc(c, r - 2.5, angle(0.8), angle(1.0), 2.5, Color32::from_rgb(196, 44, 28));
+    // Past the red the motors go weak. A thumb-set hand, not paint: it comes
+    // down as the pack empties, and a second pack sends it off the scale.
+    if let Some(budget) = play.switches.now().map(|now| now.budget).filter(|b| *b < 1.0) {
+        b.arc(c, r - 2.5, angle(budget), angle(1.0), 2.5, Color32::from_rgb(196, 44, 28));
+        b.line(spoke(c, r - 8.0, angle(budget)), spoke(c, r - 1.0, angle(budget)), 1.8, Color32::from_rgb(196, 44, 28));
+    }
     icon::bolt(b, (c.0, c.1 + 10.5), 5.0, INK);
     b.needle(c, r - 4.0, angle(play.switches.draw()), 2.6, INK);
     b.glass(c, r);
@@ -385,7 +390,7 @@ fn warnings(b: &Board, play: &Play) {
     let temp = rover.drive.temperature();
     let wet = rover.damp > 0.0 && (rover.flooded || rover.drying());
     let lamps: [(fn(&Board, (f32, f32), f32, Color32), Color32, f32); 5] = [
-        (icon::battery, if flat { RED } else { AMBER }, if flat { blink(true) } else { steady(rover.charge() < 0.2) }),
+        (icon::battery, if flat { RED } else { AMBER }, if flat || play.switches.sagging() { blink(true) } else { steady(rover.charge() < 0.2) }),
         (icon::heat, if rover.drive.limited() { RED } else { AMBER }, if temp >= Drive::TRIP { blink(true) } else { steady(temp >= 65.0 || rover.drive.limited()) }),
         (icon::drop, if rover.flooded { RED } else { AMBER }, if rover.flooded { blink(true) } else { steady(wet) }),
         (icon::claw, AMBER, steady(play.game.arm.strain > 0.9)),

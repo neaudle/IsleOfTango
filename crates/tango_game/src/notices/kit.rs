@@ -24,6 +24,7 @@ pub(super) fn announce(play: &mut Play, event: KitEvent) {
         Fitting::Crane => "CRANE ON  \u{00b7}  <Q> works the claw".to_string(),
         Fitting::Axle if play.game.kit.layout.rear_steer => "TRAILING AXLE ON  ·  rear steering, watch the tail swing".to_string(),
         Fitting::Axle => "TRAILING AXLE ON  \u{00b7}  six wheels, a longer lid and a wider turn".to_string(),
+        Fitting::Pack => format!("SECOND PACK ON  \u{00b7}  {:.0} Wh between the two", play.game.rover.battery_wh),
         Fitting::Pennant => format!("{} PENNANT UP", play.game.kit.pennant().unwrap_or("").to_uppercase()),
     });
 }

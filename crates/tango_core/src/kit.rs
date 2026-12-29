@@ -17,7 +17,11 @@
 //! draws and the rack floor it sits on. The line winch is kept at the same
 //! hut (`winch.rs`).
 //!
-//! The crane, the winch and the blower stand anywhere on the lid. It is
+//! The second pack came out of the jetty's charger. It holds more, and lets
+//! the rover work harder before its electrics sag (`power.rs`), for a good
+//! deal of weight wherever it stands. Its charge goes on and off with it.
+//!
+//! The crane, winch, blower and pack stand anywhere on the lid. It is
 //! drilled every two centimetres, and a `Mount` is the hole one is bolted
 //! over and which way it faces. Everything else follows from that: what it
 //! does to the balance, what the arm can reach, which side the line runs
@@ -150,6 +154,7 @@ pub struct Layout {
     pub crane: Option<Mount>,
     pub winch: Mount,
     pub blower: Mount,
+    pub pack: Mount,
     pub rear_steer: bool,
 }
 
@@ -160,7 +165,7 @@ impl Default for Layout {
     /// The crane as the cooler left the depot, the winch beside it, and the
     /// blower over the drive.
     fn default() -> Self {
-        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), rear_steer: false }
+        Layout { crane: Some(CRANE_HOME), winch: Mount::new(-7, -13, Turn::Nose), blower: Mount::new(0, 12, Turn::Nose), pack: Mount::new(6, 1, Turn::Nose), rear_steer: false }
     }
 }
 
@@ -173,6 +178,7 @@ impl Layout {
             (Fitting::Crane, _) => self.crane = None,
             (Fitting::Winch, Spot::At(m)) => self.winch = m,
             (Fitting::Blower, Spot::At(m)) => self.blower = m,
+            (Fitting::Pack, Spot::At(m)) => self.pack = m,
             _ => {}
         }
         self
@@ -185,6 +191,7 @@ impl Layout {
             Fitting::Crane => Some(self.crane.unwrap_or(CRANE_HOME)),
             Fitting::Winch => Some(self.winch),
             Fitting::Blower => Some(self.blower),
+            Fitting::Pack => Some(self.pack),
             _ => None,
         }
     }
@@ -224,13 +231,14 @@ pub enum Fitting {
     Winch,
     Crane,
     Axle,
+    Pack,
 }
 
 /// What a new driver finds off the cooler. A found fitting is not one of these.
 pub const FITTINGS: [Fitting; 4] = [Fitting::Rack, Fitting::Screen, Fitting::Lamps, Fitting::Pennant];
 
 /// The fittings that can stand anywhere on the lid.
-pub const MOVABLE: [Fitting; 3] = [Fitting::Crane, Fitting::Winch, Fitting::Blower];
+pub const MOVABLE: [Fitting; 4] = [Fitting::Crane, Fitting::Winch, Fitting::Blower, Fitting::Pack];
 
 /// How the cooler left the depot before anybody could take it apart.
 pub const STOCK: [&str; 4] = ["kit-rack", "kit-screen", "kit-lamps", "pennant-orange"];
@@ -263,6 +271,7 @@ impl Fitting {
             ItemKind::Winch => Some(Fitting::Winch),
             ItemKind::Crane => Some(Fitting::Crane),
             ItemKind::Axle => Some(Fitting::Axle),
+            ItemKind::SparePack => Some(Fitting::Pack),
             _ => None,
         }
     }
@@ -277,6 +286,7 @@ impl Fitting {
             Fitting::Winch => "line winch",
             Fitting::Crane => "crane",
             Fitting::Axle => "trailing axle",
+            Fitting::Pack => "second pack",
         }
     }
 
@@ -291,6 +301,7 @@ impl Fitting {
             Fitting::Winch => "Throws a grapnel on a cord and winds it in: a way up a bank the wheels cannot climb, or out of a bog.",
             Fitting::Crane => "An arm and a claw: lifts, loads and hauls the rover along.",
             Fitting::Axle => "Two more driven wheels and a longer lid. FIXED tracks straight. STEER turns tighter but swings the tail out.",
+            Fitting::Pack => "A second battery: further on a charge, and the voltage holds up under boost, a winch or six wheels.",
         }
     }
 
@@ -305,6 +316,7 @@ impl Fitting {
             Fitting::Winch => "Nothing to haul on but its own wheels and the claw.",
             Fitting::Crane => "No crane: a longer lid and less to carry, but it cannot lift a thing.",
             Fitting::Axle => "Four wheels, and the lid stops at the tail.",
+            Fitting::Pack => "One battery, which sags when it is low and worked hard.",
         }
     }
 
@@ -316,7 +328,7 @@ impl Fitting {
     /// Where on the rover the claw can lift it off again: the middle of the
     /// fitting, in the rover's own frame. `None` for what is bolted down.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack).then(|| self.room(spec).0)
     }
 
     /// The places the spanners can put one that is not `movable`.
@@ -332,6 +344,7 @@ impl Fitting {
         match self {
             Fitting::Winch => ItemKind::Winch.build().0,
             Fitting::Blower => ItemKind::Blower.build().0,
+            Fitting::Pack => ItemKind::SparePack.build().0,
             _ => Vec3::new(0.055, 0.08, 0.055),
         }
     }
@@ -346,7 +359,7 @@ impl Fitting {
             (m.at(spec) + Vec3::Y * half.y, half)
         };
         match self {
-            Fitting::Crane | Fitting::Winch | Fitting::Blower => standing(spec.layout.mount(self)),
+            Fitting::Crane | Fitting::Winch | Fitting::Blower | Fitting::Pack => standing(spec.layout.mount(self)),
             Fitting::Rack => {
                 let (front, back) = spec.rack();
                 (Vec3::new(o.x, o.y + h.y + RAIL_H * 0.5, (front + back) * 0.5), Vec3::new(h.x, RAIL_H * 0.5, (back - front) * 0.5))
@@ -364,6 +377,7 @@ impl Fitting {
         spec.layout = spec.layout.with(self, Spot::At(at));
         spec.winch |= self == Fitting::Winch;
         spec.blower |= self == Fitting::Blower;
+        spec.pack |= self == Fitting::Pack;
         spec
     }
 
@@ -439,6 +453,7 @@ impl Fitting {
                 return Some(match other {
                     Fitting::Crane => "THE CRANE IS THERE",
                     Fitting::Winch => "THE WINCH IS THERE",
+                    Fitting::Pack => "THE PACK IS THERE",
                     _ => "THE BLOWER IS THERE",
                 });
             }
@@ -478,6 +493,7 @@ impl RoverSpec {
             Fitting::Crane => self.layout.crane.is_some(),
             Fitting::Winch => self.winch,
             Fitting::Blower => self.blower,
+            Fitting::Pack => self.pack,
             _ => false,
         }
     }
@@ -581,6 +597,7 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-winch" => Some(Fitting::Winch),
         "kit-crane" => Some(Fitting::Crane),
         "kit-axle" => Some(Fitting::Axle),
+        "kit-pack" => Some(Fitting::Pack),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),
         _ => None,
     }
@@ -592,6 +609,9 @@ pub struct Kit {
     pub fitted: Vec<String>,
     /// Where each movable fitting stands, and whether the crane is on.
     pub layout: Layout,
+    /// What is in the second pack while it is off the rover, Wh. Bolted on,
+    /// the two are one battery and this is nothing.
+    pub pack_wh: f32,
     /// The thing settling on the lid, and for how long.
     pub(crate) seating: Option<(usize, f32)>,
 }
@@ -599,7 +619,7 @@ pub struct Kit {
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), seating: None }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, seating: None }
     }
 
     pub fn wears(&self, tag: &str) -> bool {

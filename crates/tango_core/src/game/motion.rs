@@ -180,7 +180,7 @@ impl Game {
         }
         self.rover.step(&self.world, input, STEP, air);
         // The drum's motor runs off the same battery and shows on the same meter.
-        self.rover.power_w += self.winch.draw_w;
+        self.rover.also_draw(self.winch.draw_w);
         if met > self.rover.knock
             && let Some(bot) = &self.bot
         {

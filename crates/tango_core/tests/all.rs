@@ -40,6 +40,7 @@ mod passage;
 mod paving;
 mod people;
 mod plots;
+mod power;
 mod push;
 mod roster;
 mod runs;

@@ -21,6 +21,7 @@ mod map;
 mod menu;
 mod pointer;
 mod rail;
+mod signal;
 mod speech;
 mod switches;
 mod tape;
@@ -163,6 +164,7 @@ fn draw(
         }
     }
     if play.cam == crate::CamMode::Mount && play.assist.is_none() && play.shot.is_none() {
+        signal::signal(ctx, play.game.rover.rail, play.switches.time());
         glass(ctx, &play.game.rover, &play.pad);
     }
     if (play.title || play.panel == Panel::None) && play.bench.is_none() {

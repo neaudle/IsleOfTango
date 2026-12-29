@@ -247,12 +247,12 @@ pub(super) fn sidestep(p: &mut Resident, world: &World, by: Vec2, from: Vec3) {
 
 /// The solid lumps of a rover worth falling over: the box, what stands on
 /// it, and the wheels and frame under it.
-fn hull(rover: &Rover) -> [Solid; 10] {
+fn hull(rover: &Rover) -> [Solid; 11] {
     let s = rover_solids(rover);
     let (o, h) = rover.spec.hull();
     let drop = Vec3::new(0.0, o.y - h.y - 0.05, o.z);
     let wheels = Solid { centre: rover.pos + rover.rot * drop, rot: rover.rot, half: Vec3::new(h.x + 0.08, 0.12, h.z + 0.03), rail: None };
-    [wheels, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8]]
+    [wheels, s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9]]
 }
 
 /// The patch of ground a rover covers, whichever way up it is: the middle

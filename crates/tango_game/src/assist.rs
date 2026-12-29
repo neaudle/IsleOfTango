@@ -162,6 +162,7 @@ impl Assist {
                 name = match f {
                     Fitting::Crane => "OVER CRANE",
                     Fitting::Winch => "OVER WINCH",
+                    Fitting::Pack => "OVER PACK",
                     _ => "OVER BLOWER",
                 };
             }

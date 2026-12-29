@@ -120,7 +120,7 @@ fn rover(play: &Play) -> Value {
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
         "battery": r.charge(),
-        "power_w": r.power_w,
+        "power_w": r.power_w, "budget_w": r.budget(), "volts": r.volts, "rail": r.rail,
         "tyre_kpa": r.tyres.pressure(),
         "target_kpa": r.tyres.target(),
         "odometer_m": r.odometer,
