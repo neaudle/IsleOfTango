@@ -30,9 +30,9 @@ impl Map {
 
     /// The saved list held these names, in this order. An empty name stands
     /// for something that never had one and is taken to be where it was.
-    pub fn named<S: AsRef<str>>(saved: &[S], len: usize, find: impl Fn(&str) -> Option<usize>) -> Map {
+    pub fn named<S: AsRef<str>>(saved: impl IntoIterator<Item = S>, len: usize, find: impl Fn(&str) -> Option<usize>) -> Map {
         let to = saved
-            .iter()
+            .into_iter()
             .enumerate()
             .map(|(i, name)| match name.as_ref() {
                 "" => (i < len).then_some(i),

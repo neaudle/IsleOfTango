@@ -5,11 +5,11 @@
 //! Residents and their errands.
 
 use crate::game::Game;
-use crate::island;
 use crate::people::{self, ErrandSave, PersonSave, Resident, Stage};
 use crate::roster::Remap;
 use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Saved {
@@ -40,9 +40,7 @@ impl Game {
     }
 
     /// The clock, the ferry and every loose thing are already back.
-    pub(super) fn load_community(&mut self, saved: &Saved, now: &Remap) {
-        // Everybody goes back to their day, and to whatever they had got on with.
-        (self.people, self.errands) = island::people(&self.world);
+    pub(super) fn load_community(&mut self, saved: &Saved, now: &Remap, residents: &HashMap<&str, usize>) {
         // The ferry is already where this hour has it, and its hand on it.
         for p in &mut self.people {
             p.man_station(&self.world);
@@ -56,7 +54,7 @@ impl Game {
             errand.delivered = saved.delivered;
             errand.finished = saved.finished;
             errand.known |= saved.known;
-            errand.told = saved.told.as_ref().and_then(|(name, at)| Some((self.people.iter().position(|p| p.name == name)?, Vec2::from(*at))));
+            errand.told = saved.told.as_ref().and_then(|(name, at)| Some((*residents.get(name.as_str())?, Vec2::from(*at))));
             if errand.stage != Stage::Waiting
                 && let Some(item) = self.items.get_mut(errand.item)
             {
@@ -68,6 +66,11 @@ impl Game {
             }
         }
         people::settle(&mut self.people, &self.errands, &self.world, self.clock);
-        people::restore(&mut self.people, &self.world, &self.ferry, &saved.people);
+        let population = self.people.len();
+        for (was, person) in saved.people.iter().enumerate() {
+            if let Some(i) = now.people.get(was) {
+                self.people[i].restore(&self.world, &self.ferry, population, person);
+            }
+        }
     }
 }

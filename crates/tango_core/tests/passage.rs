@@ -206,7 +206,8 @@ fn a_late_passenger_does_not_resume_in_two_places() {
     // She missed the last boat and is still at the west slip.
     let mut saved = game.people[lusa].save();
     saved.pos = island::at_shelter(false, Vec2::new(0.0, 2.0)).to_array();
-    people::restore(&mut game.people, &game.world, &game.ferry, &[saved]);
+    let population = game.people.len();
+    game.people[lusa].restore(&game.world, &game.ferry, population, &saved);
     step(&mut game);
     let p = &game.people[lusa];
     assert!(p.outdoors() && p.travelling() && p.room.is_none());

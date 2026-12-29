@@ -71,6 +71,10 @@ fn told() -> Told {
 
 fn same_story(was: &Told, text: &str) {
     let mut later = Game::in_world(island(), island::START, island::START_HEADING);
+    // The outgoing session may have reordered jobs or retired residents.
+    // Its indices must never decide who inherits this story.
+    later.errands.reverse();
+    later.people.clear();
     later.load(text).unwrap();
     assert_eq!(later.ledger.entries, was.game.ledger.entries, "every line still names who and what it did");
     assert!(later.items[was.lamp].pos.distance(was.lamp_at) < 1e-3, "the lamp is where it was left");

@@ -831,41 +831,37 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
     rooms::settle(people, world, clock);
 }
 
-/// Put somebody back where a save left them. They pick their day up from there.
-pub fn restore(people: &mut [Resident], world: &World, ferry: &crate::ferry::Ferry, saved: &[PersonSave]) {
-    let population = people.len();
-    for s in saved {
-        let Some(p) = people.iter_mut().find(|p| p.name == s.name) else {
-            continue;
-        };
-        p.met = s.met;
-        p.cranked = s.cranked;
+impl Resident {
+    /// Pick up the day where the save left this resident.
+    pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
+        self.met = s.met;
+        self.cranked = s.cranked;
         let sane = |v: f32| if v.is_finite() { v.clamp(0.0, 10.0) } else { 0.0 };
-        (p.temper, p.grudge, p.excused) = (sane(s.temper), sane(s.grudge), sane(s.excused));
+        (self.temper, self.grudge, self.excused) = (sane(s.temper), sane(s.grudge), sane(s.excused));
         let at = Vec2::from(s.pos);
         // Somebody left on the far side of the water is out there still.
-        let over = p.station.is_none() && (passage::east(at) != passage::east(p.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
-        if (s.outdoors || p.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
-            p.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
-            p.heading = s.heading;
+        let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
+        if (s.outdoors || self.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
+            self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
+            self.heading = s.heading;
             // Somebody with a station on the ferry is already standing at
             // it: the ferry is wherever this hour has it. Walking after a
             // moving deck, they would never catch it up.
-            if p.station.is_none() {
-                p.doing = Doing::Walking;
-                p.target = None;
+            if self.station.is_none() {
+                self.doing = Doing::Walking;
+                self.target = None;
                 // The timetable may have put a late passenger in a chair at home.
-                p.room = None;
-                p.take_leave();
-                p.seat = 0.0;
-                p.crouch = 0.0;
+                self.room = None;
+                self.take_leave();
+                self.seat = 0.0;
+                self.crouch = 0.0;
                 // The order in which people took their places need not match
                 // the order in which they get their first turn after loading.
-                p.trip = s.reservation.and_then(|r| r.resume(world, ferry, p.pos, population));
-                if let Some(t) = p.trip.filter(|t| at.distance(t.spot.at) < 0.15) {
-                    p.target = Some(Target::Spot(t.spot));
-                    p.doing = Doing::At(t.spot.act);
-                    p.seat = if t.spot.act == Act::Sit { 1.0 } else { 0.0 };
+                self.trip = s.reservation.and_then(|r| r.resume(world, ferry, self.pos, population));
+                if let Some(t) = self.trip.filter(|t| at.distance(t.spot.at) < 0.15) {
+                    self.target = Some(Target::Spot(t.spot));
+                    self.doing = Doing::At(t.spot.act);
+                    self.seat = if t.spot.act == Act::Sit { 1.0 } else { 0.0 };
                 }
             }
         }

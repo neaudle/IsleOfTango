@@ -21,11 +21,11 @@ mod walls;
 use super::Game;
 use crate::face::Face;
 use crate::ferry::Ferry;
-use crate::cargo::Item;
 use crate::island;
 use crate::roster::{self, Map, Remap};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// Carry sections from other builds through a session without interpreting
 /// them. Read this map last, after serde has consumed the known flat fields.
@@ -119,8 +119,6 @@ impl Game {
         if !Vec3::from(save.machine.rover.pos).is_finite() {
             return Err("the save is damaged".into());
         }
-        let fresh = island::stock(&self.world);
-        let mut now = self.remap(&save, &fresh);
         self.clock = save.clock;
         self.world.set_tide(crate::tide::level(self.clock));
         self.carry = save.carry.clamp(0.0, super::STEP);
@@ -130,10 +128,25 @@ impl Game {
         if let Some(deck) = &self.world.deck {
             self.ferry.moor(deck);
         }
-        self.load_exploration(&save.exploration);
+        // Resolve every reference against the rosters we are about to
+        // populate, never those of the session being replaced.
+        let fresh = island::stock(&self.world);
+        (self.people, self.errands) = island::people(&self.world);
+        let residents = index(self.people.iter().map(|p| p.name));
+        let jobs = index(self.errands.iter().map(|e| fresh[e.item].tag));
+        let stock = index(fresh.iter().map(|i| i.tag));
+        let old = save.version < 5;
+        let unnamed_people = old && save.community.people.is_empty();
+        let mut now = Remap {
+            people: remap(&residents, self.people.len(), &save.community.people, |p| &p.name, unnamed_people.then_some(&roster::v4::PEOPLE)),
+            errands: remap(&jobs, self.errands.len(), &save.community.errands, |e| &e.key, old.then_some(&roster::v4::ERRANDS)),
+            items: remap(&stock, fresh.len(), &save.cargo.items, |i| &i.tag, old.then_some(&roster::v4::ITEMS)),
+            places: self.load_exploration(&save.exploration),
+            holes: Map::same(0),
+        };
         self.load_machine(save.machine);
         self.load_cargo(fresh, &save.cargo, save.version, &now);
-        self.load_community(&save.community, &now);
+        self.load_community(&save.community, &now, &residents);
         self.lift_off_the_old_jetty(save.version);
         self.over = 0.0;
         self.charging = false;
@@ -156,22 +169,28 @@ impl Game {
         self.look_up();
         Ok(())
     }
+}
 
-    /// Where everything the save counted is in today's lists. Saves from
-    /// before they named things are read against the island as it was.
-    fn remap(&self, save: &Save, fresh: &[Item]) -> Remap {
-        let old = save.version < 5;
-        let names = |named: Vec<String>, was: &[&str]| if old && named.is_empty() { was.iter().map(|s| s.to_string()).collect() } else { named };
-        let people = names(save.community.people.iter().map(|p| p.name.clone()).collect(), &roster::v4::PEOPLE);
-        let items = names(save.cargo.items.iter().map(|i| i.tag.clone()).filter(|_| !old).collect(), &roster::v4::ITEMS);
-        let errands = names(save.community.errands.iter().map(|e| e.key.clone()).filter(|_| !old).collect(), &roster::v4::ERRANDS);
-        let places = &save.exploration.places;
-        Remap {
-            people: Map::named(&people, self.people.len(), |name| self.people.iter().position(|p| p.name == name)),
-            errands: Map::named(&errands, self.errands.len(), |key| self.errands.iter().position(|e| fresh.get(e.item).is_some_and(|i| i.tag == key))),
-            places: if places.is_empty() { Map::same(self.world.places.len()) } else { Map::named(places, self.world.places.len(), |name| self.world.place_named(name)) },
-            items: Map::named(&items, fresh.len(), |tag| island::tagged(fresh, tag)),
-            holes: Map::same(0),
-        }
+/// Names are unique on the island. Keep the first match as in a linear search.
+fn index<K: Eq + std::hash::Hash>(names: impl Iterator<Item = K>) -> HashMap<K, usize> {
+    let mut by_name = HashMap::with_capacity(names.size_hint().0);
+    for (i, name) in names.enumerate() {
+        by_name.entry(name).or_insert(i);
+    }
+    by_name
+}
+
+/// Early saves counted some lists without recording their names.
+fn remap<T>(
+    current: &HashMap<&str, usize>,
+    len: usize,
+    saved: &[T],
+    name: impl Fn(&T) -> &str,
+    legacy: Option<&[&str]>,
+) -> Map {
+    let find = |key: &str| current.get(key).copied();
+    match legacy {
+        Some(names) => Map::named(names, len, find),
+        None => Map::named(saved.iter().map(name), len, find),
     }
 }
