@@ -29,6 +29,7 @@ pub mod enough;
 mod way;
 mod lead;
 mod pace;
+pub mod rooms;
 mod young;
 pub use company::Talk;
 pub use lead::{LOOK, Sight};
@@ -57,6 +58,16 @@ pub enum Act {
     Warm,
     /// Both arms up, pegging something out on a line or a rack.
     Hang,
+    /// On their feet at a counter, with something in a pan.
+    Cook,
+    /// Sat at a table with a mug.
+    Eat,
+    /// Sat with a book.
+    Read,
+    /// With somebody, round and round.
+    Dance,
+    /// Down on a rug with something small.
+    Play,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -68,12 +79,18 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance => 0.0,
             Act::Sand | Act::Paint => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
             Act::Tinker => 0.9,
+            Act::Play => 0.95,
         }
+    }
+
+    /// Whether they do it sat down.
+    pub fn seated(self) -> bool {
+        matches!(self, Act::Sit | Act::Eat | Act::Read)
     }
 }
 
@@ -482,6 +499,10 @@ pub struct Resident {
     held_up: f64,
     /// How far down onto a seat they are: 0 on their feet .. 1 sat.
     pub seat: f32,
+    /// The house they live in, if it is one with a room to be seen in, and
+    /// where in it they are while they are home (see `rooms`).
+    pub house: Option<usize>,
+    pub room: Option<rooms::Room>,
     /// What a neighbour would say they are doing at each of their spots.
     pub lines: Vec<(Vec2, &'static str)>,
     /// Places they like to walk out to, favourite first.
@@ -640,6 +661,8 @@ impl Resident {
             spoke: Vec::new(),
             held_up: 0.0,
             seat: 0.0,
+            house: None,
+            room: None,
             lines: Vec::new(),
             outings: &[],
             turn: Default::default(),
@@ -932,7 +955,9 @@ impl Resident {
     }
 
     pub fn save(&self) -> PersonSave {
-        PersonSave { name: self.name.to_string(), pos: self.at().to_array(), heading: self.heading, met: self.met, cranked: self.cranked, temper: self.temper }
+        // Home is home, whichever chair they are in.
+        let (at, heading) = if self.outdoors() { (self.at(), self.heading) } else { (self.door, 0.0) };
+        PersonSave { name: self.name.to_string(), pos: at.to_array(), heading, met: self.met, cranked: self.cranked, temper: self.temper }
     }
 }
 
@@ -1042,6 +1067,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         p.point = None;
         p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
     }
+    rooms::settle(people, world, clock);
 }
 
 /// Put somebody back where a save left them. They pick their day up from there.
@@ -1216,6 +1242,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
     let mut charging = people.iter().any(|p| matches!(p.doing, Doing::ToCharge | Doing::Charging(_)));
     // Somebody on the ground is worth looking up for.
     let spills: Vec<Vec3> = people.iter().filter(|p| matches!(p.doing, Doing::Sprawled(_) | Doing::Rising(_))).filter_map(|p| p.body.map(|b| b.head())).collect();
+    let at_home = rooms::plans(people, a.clock);
     company::step(people, a.world, a.clock);
     enough::witness(people);
     let mut handled = people.iter().any(enough::roused);
@@ -1269,7 +1296,16 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         // That, or a job that will not wait, is worth getting wet for.
         p.called_out = coming || task.is_some_and(|t| t.1) || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && in_reach(p, 14.0).is_some());
         if p.doing == Doing::Indoors {
-            if p.wanted(minute, stage, task) != Target::Home {
+            p.gaze = None;
+            company::attend(p, other, None);
+            if rooms::notice(p, a.rover, a.world, a.clock) {
+                events.push(Event::People(Met(i)));
+            }
+            let leaving = p.wanted(minute, stage, task) != Target::Home;
+            if rooms::live(p, at_home[i], leaving, a.world, a.clock, dt) {
+                p.room = None;
+                p.seat = 0.0;
+                p.crouch = 0.0;
                 p.pos = Vec3::new(p.door.x, a.world.height(p.door.x, p.door.y), p.door.y);
                 p.doing = Doing::Walking;
                 p.target = None;

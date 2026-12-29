@@ -85,6 +85,12 @@ pub fn mood(p: &Resident) -> Mood {
     if p.wave > 0.0 || p.nod > 0.0 {
         return Mood::Warm;
     }
+    match p.act().filter(|_| p.room.is_some()) {
+        Some(Act::Dance | Act::Play) => return Mood::Delighted,
+        Some(Act::Cook | Act::Read) if p.gaze.is_none() => return Mood::Intent,
+        Some(_) if p.gaze.is_none() => return Mood::Warm,
+        _ => {}
+    }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) | Doing::Gifting(_) | Doing::Charging(_) => Mood::Intent,
         Doing::At(Act::Tinker | Act::Mend | Act::Paint | Act::Sand | Act::Listen) if p.gaze.is_none() => Mood::Intent,

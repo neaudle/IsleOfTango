@@ -976,6 +976,15 @@ impl World {
         self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(move |o| !(away && o.look == Look::Skiff))
     }
 
+    /// Is this spot under a house, or within `margin` of its walls? Nothing
+    /// grows up through somebody's floor.
+    pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
+        self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+            let at = o.to_local(Vec3::new(x, o.centre.y, z));
+            at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
+        })
+    }
+
     /// Has the skiff gone from the green? Then nothing stands there to run into.
     pub fn skiff_away(&self) -> bool {
         self.skiff_away.load(Ordering::Relaxed)

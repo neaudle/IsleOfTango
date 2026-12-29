@@ -13,7 +13,7 @@ use crate::pictures::{TALL, WIDE, picture};
 use tango_core::cinema::Subject;
 use tango_core::gossip::EARSHOT;
 use tango_core::icon::Icon;
-use tango_core::people::{PERCH, Resident};
+use tango_core::people::{PERCH, Resident, rooms};
 
 const CARD: Color32 = Color32::from_rgb(238, 232, 213);
 /// The map's pencil, for somewhere it has only heard of.
@@ -48,7 +48,12 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
     let hears = |p: &Resident, face: f32| if driving { stopped && p.pos.distance(r.pos) < EARSHOT } else { face > CLOSE };
     // Whichever pair is nearest whoever is listening has the ear.
     let ear = if driving { r.pos } else { eye };
-    let talking = |p: &&Resident| p.outdoors() && p.talk.is_some_and(|t| t.topic().is_some());
+    // Indoors it is through the glass, or from in there with them.
+    let sees = |p: &Resident, head: Vec3| match &p.room {
+        Some(room) => rooms::sees_in(&game.world.obstacles[room.house], eye, head),
+        None => tango_core::cinema::sees(&game.world, eye, head),
+    };
+    let talking = |p: &&Resident| p.in_sight() && p.talk.is_some_and(|t| t.topic().is_some());
     // Cinema Tango listens to whoever it is there to film, and anybody standing nearer waits.
     let filmed = play.cinema.as_ref().filter(|_| play.cam == crate::CamMode::Cinema).and_then(|c| match c.subject {
         Subject::Person(i) => game.people.get(i),
@@ -67,12 +72,12 @@ pub(super) fn speech(ctx: &egui::Context, play: &Play, eye: Vec3, look: impl Fn(
             let talk = p.talk?;
             let head = p.face_at();
             let away = head.distance(eye);
-            if away > RANGE || !p.outdoors() || !talk.speaking() || talk.topic().is_none() {
+            if away > RANGE || !p.in_sight() || !talk.speaking() || talk.topic().is_none() {
                 return None;
             }
             let size = 0.1 * p.build.height;
             let face = look(head)?.distance(look(head + up * size)?);
-            if face < FAINT || !tango_core::cinema::sees(&game.world, eye, head) {
+            if face < FAINT || !sees(p, head) {
                 return None;
             }
             let words = if hears(p, face) && nearest(p) <= ear + 0.01 { game.words(i) } else { None };

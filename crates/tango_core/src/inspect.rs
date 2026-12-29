@@ -807,11 +807,15 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                     let name = cap(&who(game, i));
                     if p.doing == Doing::Indoors {
                         let late = game.minute_of_day() >= 23.5 * 60.0 || game.minute_of_day() < 5.0 * 60.0;
-                        card.now.push(if late { format!("{name} is in, and asleep.") } else { format!("{name} is in.") });
+                        card.now.push(match p.home_line().filter(|_| !late) {
+                            Some(line) => format!("{name} is in, {line}."),
+                            None if late => format!("{name} is in, and asleep."),
+                            None => format!("{name} is in."),
+                        });
                     } else {
                         card.now.push(format!("{name} is out, {} to the {}.", metres(p.at().distance(at)), compass(at, p.at())));
                     }
-                    card.about.push("The lamp by the door stays lit all night. The windows are lit only while whoever lives here is in and still up.".into());
+                    card.about.push("The lamp by the door stays lit all night. The windows are lit only while somebody who lives here is in and still up.".into());
                 }
                 None => {
                     card.title = "An empty house".into();

@@ -933,7 +933,7 @@ pub fn cover_in(world: &World, min: Vec2, max: Vec2) -> Vec<Tuft> {
                 continue;
             }
             let g = world.ground(x, z);
-            if g.surface != Surface::Grass || g.water.is_some() {
+            if g.surface != Surface::Grass || g.water.is_some() || world.under_house(x, z, 0.3) {
                 continue;
             }
             let slope = world.slope_at(x, z);
@@ -1011,5 +1011,6 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 pub fn people(world: &World) -> (Vec<Resident>, Vec<Errand>) {
     let mut all = residents::residents(world);
     all.extend(households::everybody(world));
+    crate::people::rooms::move_in(&mut all, world);
     (all, errands::errands(world))
 }

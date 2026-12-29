@@ -172,8 +172,9 @@ bottom names who is on and what they are doing. Each subject gets a wide
 shot to say where they are, then closer ones; somebody on the move is met
 from ahead with room to walk into, and a thing changing hands is shown side
 on with both parties in frame. Left alone, the set moves on when something
-better starts or a quiet subject has had its turn, and at night it falls
-back on the landscape. A and D step through everybody by hand and stay
+better starts or a quiet subject has had its turn. In the evening it looks in
+through people's windows, and once everybody is in bed it falls back on the
+landscape. A and D step through everybody by hand and stay
 with whoever you pick, across whatever they do next, until you press W to
 let the island choose again. Hold Tab to run the island faster while you
 watch. N or V goes back to the rover, and C leaves you flying free from
@@ -540,7 +541,9 @@ dinghies. All of it is solid; none of it is in a road or a doorway. Lamps on
 poles down the streets, over the depot door and at the head of the jetty come
 on at dusk. A house somebody lives in keeps a lamp lit by its door all
 night, and its windows are lit only while that person is indoors and still up
-(until half past eleven), so a dark window means they are out or asleep. Two
+(until half past eleven), so a dark window means they are out or asleep. Pull
+up outside and look in: there is a real room behind the glass, and whoever is
+home may be cooking, eating, reading, dancing or talking by the stove. Two
 boats lie on moorings off the jetty, with bollards and timber piles round
 its head.
 
@@ -982,8 +985,8 @@ Use `cinema` or the `watch-now` action to enter Cinema Tango. `cinema NAME`, `ci
 the island choose and `cinema off` goes back to the rover. While it is on, the report's `cinema` entry says who
 is on, the line under their name, how the shot is framed and what else is on offer.
 The report lists `signposted` places (named by a signpost or a local, not yet visited) beside `logged`.
-An islander's name sets the rover down beside them and `drive NAME` drives to
-them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
+An islander's name sets the rover down beside them, or outside their nearer
+front window if they are at home, and `drive NAME` drives to them. Tools for looking at their day: `clock HOUR [MINUTE]` moves the island
 clock on and stands everybody where that hour has them, `weather
 fair|overcast|drizzle|rain|wet|fog` puts one sky over the whole map and
 `weather auto` hands it back (the report's `sky` entry says what is over the

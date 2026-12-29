@@ -80,6 +80,14 @@ fn rock_and_willow_keep_clear_of_roads_and_yards() {
     let mid = Vec2::new(2750.0, max.y);
     assert_eq!(island::cover_in(&world, min, mid).len() + island::cover_in(&world, Vec2::new(mid.x, min.y), max).len(), cover.len());
     assert!(cover.iter().any(|t| t.kind == Growth::Lupine) && cover.iter().any(|t| t.kind == Growth::Heath));
+    // Nor does any of it come up through a floor.
+    for o in world.obstacles.iter().filter(|o| o.look == Look::House) {
+        let at = o.centre.xz();
+        for t in island::cover_in(&world, at - 8.0, at + 8.0) {
+            let p = o.to_local(t.pos).abs();
+            assert!(p.x > o.half.x || p.z > o.half.z, "{:?} growing indoors at {}", t.kind, t.pos);
+        }
+    }
     for t in cover.iter().step_by(7) {
         assert!(world.off_road(t.pos.x, t.pos.z, 0.0), "{:?} growing on a road at {}", t.kind, t.pos);
     }

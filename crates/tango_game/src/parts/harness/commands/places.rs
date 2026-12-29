@@ -12,7 +12,17 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     let text = cmd.text.trim();
     if let Some(p) = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(text)) {
         if !p.outdoors() {
-            return Some(Err(format!("{} is indoors.", p.name)));
+            let Some(room) = p.room.as_ref().filter(|r| !r.upstairs) else {
+                return Some(Err(format!("{} is indoors.", p.name)));
+            };
+            // Out in front of the nearer window to them, nose to it.
+            let ob = &play.game.world.obstacles[room.house];
+            let at = tango_core::people::rooms::outside(ob, p.pos, 3.0);
+            let heading = tango_core::people::heading_to(tango_core::people::rooms::outside(ob, p.pos, 0.0) - at);
+            let name = p.name;
+            play.driver = None;
+            play.game.place_rover(at, heading);
+            return Some(Ok((format!("Rover set down outside {name}'s window."), 1.0)));
         }
         // Three metres off, to the side they are not facing, nose towards them.
         let off = Vec2::new(-p.forward().z, p.forward().x) * 2.2 - Vec2::new(p.forward().x, p.forward().z) * 2.0;

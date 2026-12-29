@@ -249,6 +249,9 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
         let normal = Vec3::new(a - b, step, a - c).normalize();
         let (x, z) = (gx * step, gz * step);
         let (wx, wz) = (from.x + x, from.y + z);
+        if world.under_house(wx, wz, 0.03) {
+            continue;
+        }
         // Bare on the high scree, thin on the tops, deep in the hollows.
         let high = smoothstep(140.0, 330.0, y);
         if r(3) < high * 0.85 {

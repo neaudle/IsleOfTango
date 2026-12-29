@@ -20,7 +20,8 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::game::{sun_height, DUSK};
-use tango_core::people::{Doing, Resident};
+use tango_core::people::Resident;
+use tango_core::people::rooms::{self, Pane};
 use tango_core::world::{Look, Obstacle, World};
 
 /// House paints: the strong colours a small harbour buys by the drum.
@@ -35,7 +36,7 @@ const TIMBER: u32 = 0x5b5046;
 const CLOTHS: [u32; 6] = [0xe9e4d6, 0x9fb7c9, 0xc96a5a, 0xe3c66a, 0x6f8f7a, 0x394a63];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Skin {
+pub(crate) enum Skin {
     /// Boards laid along the wall, each lapped over the one below.
     Boards,
     /// Boards stood on end.
@@ -44,18 +45,12 @@ enum Skin {
     Tin,
 }
 
-struct Home {
-    who: usize,
-    glass: Handle<StandardMaterial>,
-}
-
 /// Paints and sheet shared between buildings, and the lights that come on
 /// when the day goes.
 #[derive(Resource, Default)]
 pub struct Kit {
     skins: HashMap<(Skin, u32, u8), Handle<StandardMaterial>>,
     flats: HashMap<u32, Handle<StandardMaterial>>,
-    homes: Vec<Home>,
     /// The lens of every lamp that burns from dusk to dawn.
     lens: Option<Handle<StandardMaterial>>,
     was: Option<bool>,
@@ -87,14 +82,14 @@ pub struct Sway {
 }
 
 impl Kit {
-    fn flat(&mut self, materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
+    pub(crate) fn flat(&mut self, materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
         self.flats
             .entry(hex)
             .or_insert_with(|| materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.85, cull_mode: None, double_sided: true, ..default() }))
             .clone()
     }
 
-    fn skin(&mut self, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, skin: Skin, hex: u32, wear: u8) -> Handle<StandardMaterial> {
+    pub(crate) fn skin(&mut self, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, skin: Skin, hex: u32, wear: u8) -> Handle<StandardMaterial> {
         self.skins
             .entry((skin, hex, wear))
             .or_insert_with(|| {
@@ -264,6 +259,53 @@ fn shell(hx: f32, hz: f32, y0: f32, y1: f32, rise: f32, tile: Vec2) -> Mesh {
     s.mesh()
 }
 
+/// Four walls with the windows of a lived-in house cut out of them. The
+/// house's floor is at `floor`.
+pub(crate) fn pierced(ob: &Obstacle, hx: f32, hz: f32, y0: f32, y1: f32, floor: f32, tile: Vec2) -> Mesh {
+    let mut s = Shape::default();
+    let panes = rooms::panes(ob);
+    for out in [Vec3::Z, Vec3::NEG_Z, Vec3::X, Vec3::NEG_X] {
+        // Along the wall, left to right seen from outside.
+        let u = Vec3::Y.cross(out);
+        let (wide, deep) = if out.x == 0.0 { (hx, hz) } else { (hz, hx) };
+        let holes: Vec<Rect> = panes.iter().filter(|p| p.out == out).map(|p| Rect::from_center_size(Vec2::new(p.along * (u.x + u.z), floor + p.y), p.size)).collect();
+        let cuts = |ends: [f32; 2], more: Vec<f32>| {
+            let mut all: Vec<f32> = ends.into_iter().chain(more).collect();
+            all.sort_by(f32::total_cmp);
+            all
+        };
+        let xs = cuts([-wide, wide], holes.iter().flat_map(|r| [r.min.x, r.max.x]).collect());
+        let ys = cuts([y0, y1], holes.iter().flat_map(|r| [r.min.y, r.max.y]).collect());
+        for x in xs.windows(2) {
+            for y in ys.windows(2) {
+                let mid = Vec2::new(x[0] + x[1], y[0] + y[1]) * 0.5;
+                if x[1] - x[0] < 1e-4 || y[1] - y[0] < 1e-4 || holes.iter().any(|r| r.contains(mid)) {
+                    continue;
+                }
+                let at = |x: f32, y: f32| out * deep + u * x + Vec3::Y * y;
+                s.face(&[at(x[0], y[0]), at(x[1], y[0]), at(x[1], y[1]), at(x[0], y[1])], u, Vec3::NEG_Y, tile);
+            }
+        }
+    }
+    s.mesh()
+}
+
+/// The frame, bars and sill of a window somebody lives behind. The glass
+/// is let in separately, as it can be seen through.
+fn casement(bag: &mut Bag, trim: &Handle<StandardMaterial>, pane: &Pane, half: Vec3, floor: f32) {
+    let c = pane.centre(half) + Vec3::Y * floor - pane.out * 0.05;
+    let side = if pane.out.x == 0.0 { Vec3::X } else { Vec3::Z };
+    let (w, t) = (pane.size.x, pane.size.y);
+    let mut put = |long: f32, tall: f32, deep: f32, at: Vec3| bag.block(trim, side * long + Vec3::Y * tall + pane.out.abs() * deep, c + at);
+    for s in [-1.0, 1.0] {
+        put(0.1, t + 0.2, 0.2, side * s * (w * 0.5 + 0.05));
+        put(w, 0.1, 0.2, Vec3::Y * s * (t * 0.5 + 0.05));
+    }
+    put(w + 0.34, 0.05, 0.2, pane.out * 0.1 - Vec3::Y * (t * 0.5 + 0.1));
+    put(0.035, t, 0.05, Vec3::ZERO);
+    put(w, 0.035, 0.05, Vec3::Y * t * 0.14);
+}
+
 /// Two slopes of sheet from a ridge at `ridge` down past the walls to `a`
 /// either side, `b` to each end.
 fn roof(a: f32, b: f32, ridge: f32, slope: f32) -> Mesh {
@@ -306,10 +348,10 @@ fn hull(h: Vec3) -> Mesh {
 
 /// Parts gathered by paint, so a whole house is a handful of meshes.
 #[derive(Default)]
-struct Bag(Vec<(Handle<StandardMaterial>, Mesh)>);
+pub(crate) struct Bag(Vec<(Handle<StandardMaterial>, Mesh)>);
 
 impl Bag {
-    fn add(&mut self, paint: &Handle<StandardMaterial>, mesh: Mesh, at: Transform) {
+    pub(crate) fn add(&mut self, paint: &Handle<StandardMaterial>, mesh: Mesh, at: Transform) {
         let mesh = mesh.transformed_by(at);
         match self.0.iter_mut().find(|(h, _)| h == paint) {
             Some((_, all)) => all.merge(&mesh).expect("parts of one building share a layout"),
@@ -317,19 +359,23 @@ impl Bag {
         }
     }
 
-    fn block(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Vec3) {
+    pub(crate) fn block(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Vec3) {
         self.add(paint, Mesh::from(Cuboid::new(size.x, size.y, size.z)), Transform::from_translation(at));
     }
 
-    fn turned(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Transform) {
+    pub(crate) fn turned(&mut self, paint: &Handle<StandardMaterial>, size: Vec3, at: Transform) {
         self.add(paint, Mesh::from(Cuboid::new(size.x, size.y, size.z)), at);
     }
 
-    fn round(&mut self, paint: &Handle<StandardMaterial>, radius: f32, long: f32, at: Transform) {
+    pub(crate) fn round(&mut self, paint: &Handle<StandardMaterial>, radius: f32, long: f32, at: Transform) {
         self.add(paint, Cylinder::new(radius, long).mesh().resolution(10).build(), at);
     }
 
-    fn spawn(self, commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity) {
+    pub(crate) fn into_parts(self) -> Vec<(Handle<StandardMaterial>, Mesh)> {
+        self.0
+    }
+
+    pub(crate) fn spawn(self, commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity) {
         for (paint, mesh) in self.0 {
             commands.spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(paint), Transform::IDENTITY, ChildOf(root)));
         }
@@ -412,19 +458,24 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             let trim = kit.flat(materials, if derelict { 0xa9a394 } else { TRIM });
             let footing = kit.flat(materials, CONCRETE);
             let grey = kit.flat(materials, BARE);
-            let glass = match who {
-                Some(who) => {
-                    let glass = materials.add(StandardMaterial { base_color: srgb(0x26323c), perceptual_roughness: 0.25, ..default() });
-                    kit.homes.push(Home { who, glass: glass.clone() });
-                    glass
-                }
+            let home = who.and_then(|_| rooms::house_at(world, step));
+            let glass = match home {
+                Some(house) => crate::rooms_view::furnish(commands, meshes, materials, images, kit, root, ob, house, r),
                 None => kit.flat(materials, 0x26323c),
             };
             let boards = derelict.then_some(&grey);
             let rise = h.x * (0.72 + 0.22 * r(6));
             let slope = rise / h.x;
             bag.block(&footing, v(h.x * 2.0 - 0.1, floor + h.y + 0.05, h.z * 2.0 - 0.1), v(0.0, (floor - h.y) * 0.5 - 0.05, 0.0));
-            bag.add(&walls, shell(h.x, h.z, floor - 0.12, top, rise, Vec2::new(2.56, 1.28)), Transform::IDENTITY);
+            let tile = Vec2::new(2.56, 1.28);
+            // With nobody in, the walls are whole and the glass is only on them.
+            let low = if home.is_some() {
+                bag.add(&walls, pierced(ob, h.x, h.z, floor - 0.12, top, floor, tile), Transform::IDENTITY);
+                top
+            } else {
+                floor - 0.12
+            };
+            bag.add(&walls, shell(h.x, h.z, low, top, rise, tile), Transform::IDENTITY);
             let (a, b) = (h.x + 0.38, h.z + 0.42);
             bag.add(&sheet, roof(a, b, top + rise + 0.02, slope), Transform::IDENTITY);
             edging(&mut bag, &trim, a, b, top + rise + 0.02, slope);
@@ -434,13 +485,19 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             // Windows either side of the door, down both sides, one at
             // the back and a small one up in the gable.
             let sill = floor + 1.62;
-            for sx in [-1.0, 1.0] {
-                window(&mut bag, &trim, &glass, boards, Wall::Front(h.z), sx * h.x * 0.6, sill, 0.8, 0.95);
-                for sz in [-0.45, 0.45] {
-                    window(&mut bag, &trim, &glass, boards, Wall::Side(sx * h.x), sz * h.z, sill, 0.8, 0.95);
+            if home.is_some() {
+                for pane in rooms::panes(ob) {
+                    casement(&mut bag, &trim, &pane, h, floor);
                 }
+            } else {
+                for sx in [-1.0, 1.0] {
+                    window(&mut bag, &trim, &glass, boards, Wall::Front(h.z), sx * h.x * 0.6, sill, 0.8, 0.95);
+                    for sz in [-0.45, 0.45] {
+                        window(&mut bag, &trim, &glass, boards, Wall::Side(sx * h.x), sz * h.z, sill, 0.8, 0.95);
+                    }
+                }
+                window(&mut bag, &trim, &glass, boards, Wall::Back(-h.z), h.x * 0.4, sill, 1.1, 0.8);
             }
-            window(&mut bag, &trim, &glass, boards, Wall::Back(-h.z), h.x * 0.4, sill, 1.1, 0.8);
             window(&mut bag, &trim, &glass, boards, Wall::Front(h.z), 0.0, top + rise * 0.36, 0.5, 0.5);
             // The door in its frame, a step, and for some a canopy.
             let door = kit.flat(materials, if derelict { 0x6b655a } else { DOORS[(r(4) * DOORS.len() as f32) as usize % DOORS.len()] });
@@ -758,9 +815,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Update, (lights, breeze, fires).in_set(crate::Stage::Surroundings));
 }
 
-/// Lamps come on at dusk. A window is lit while whoever lives there is
-/// indoors, until they go to bed.
-fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>, mut windows: Local<Vec<bool>>) {
+/// Lamps come on at dusk. The windows see to themselves, in `rooms_view`.
+fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let minute = play.game.minute_of_day();
     // Fog and heavy rain bring them on in the daytime too.
     let dark = sun_height(minute) - play.game.sky.gloom() < DUSK;
@@ -772,18 +828,6 @@ fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&Night
         if let Some(lens) = kit.lens.as_ref().and_then(|h| materials.get_mut(h)) {
             lens.base_color = srgb(if dark { 0xffe2a8 } else { 0x6a6250 });
             lens.emissive = if dark { LinearRgba::rgb(9.0, 5.6, 2.2) } else { LinearRgba::BLACK };
-        }
-    }
-    let up = (5.5 * 60.0..23.5 * 60.0).contains(&minute);
-    windows.resize(kit.homes.len(), false);
-    for (k, home) in kit.homes.iter().enumerate() {
-        let lit = dark && up && play.game.people.get(home.who).is_some_and(|p| p.doing == Doing::Indoors);
-        if windows[k] != lit {
-            windows[k] = lit;
-            if let Some(glass) = materials.get_mut(&home.glass) {
-                glass.base_color = srgb(if lit { 0xffd890 } else { 0x26323c });
-                glass.emissive = if lit { LinearRgba::rgb(5.0, 3.0, 1.1) } else { LinearRgba::BLACK };
-            }
         }
     }
 }
