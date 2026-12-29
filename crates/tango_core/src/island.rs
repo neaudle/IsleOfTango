@@ -164,7 +164,9 @@ fn roads() -> Vec<RoadPlan> {
             kind: Surface::Asphalt,
             half_width: 7.0,
             max_grade: 0.03,
-            through: vec![(2600.0, 2398.0), (2597.0, 2384.0), (2594.0, 2362.0)],
+            // From the near edge of the road: any closer and its round end
+            // comes out on the far side.
+            through: vec![(2599.0, 2393.6), (2597.0, 2384.0), (2594.0, 2362.0)],
         },
         // A stone jetty out into the bay.
         RoadPlan {
@@ -287,7 +289,7 @@ fn roads() -> Vec<RoadPlan> {
             kind: Surface::Gravel,
             half_width: 6.0,
             max_grade: 0.03,
-            through: vec![(5420.3, 2400.9), (5424.0, 2411.3), (5427.3, 2420.7)],
+            through: vec![(5421.7, 2404.8), (5424.0, 2411.3), (5427.3, 2420.7)],
         },
         // Up the hill to the grow rooms: steep, rutted and worth the view.
         RoadPlan {

@@ -749,6 +749,8 @@ impl Rover {
                 w.tread += (slide - w.tread * (roll.abs() / RELAX)) * dt;
                 let mut f = -(w.tread * TREAD_K + slide * TREAD_D);
                 let (_, grip, rolling) = self.tyres.contact(ground.surface, air.wet, ground.worn);
+                let (firm, heavy) = ground.footing();
+                let (grip, rolling) = (grip * firm, rolling * heavy);
                 let limit = grip * load;
                 // Braking unloads the trailing axle. If it locks, even a
                 // slight camber can swing the tail right round. Share the

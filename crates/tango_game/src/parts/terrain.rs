@@ -7,6 +7,8 @@
 //! island. Every vertex is asked of the same `World` the wheels roll on, so
 //! a rut you can see is a rut you can feel. Each also says what the ground
 //! there is made of, and `soil.wgsl` lays that stuff's texture over it.
+//! The roads are finer than any cell, so the shader is handed every stretch
+//! and every hole of them and works out for itself where it is on one.
 //!
 //! Rings are rebuilt on a worker thread as the focus moves, heights and
 //! triangles both, so driving never waits on the ground being meshed. The
@@ -19,11 +21,13 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bevy::render::render_resource::AsBindGroup;
+use bevy::math::Vec3Swizzles;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::render::storage::ShaderStorageBuffer;
 use bevy::shader::ShaderRef;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use tango_core::world::{Ground as Land, Surface, World};
+use tango_core::world::{Ground as Land, Surface, WORLD_D, WORLD_W, World};
 
 const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("d5b81f36-2c9e-4a75-b1d8-7e30a94c5f12");
 
@@ -46,8 +50,8 @@ pub struct RingData {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     colours: Vec<[f32; 4]>,
-    /// Turf and gravel, dirt and sand. Rock is the colour's fourth number
-    /// and what is still missing from one is tar.
+    /// Turf and stones, then sand and how freely the mats grow. Rock is the colour's fourth number. The
+    /// roads are not in it: the shader has those from `Roads`.
     stuff: [Vec<[f32; 2]>; 2],
 }
 
@@ -88,22 +92,110 @@ fn to_linear(c: f32) -> f32 {
     c.max(0.0).powf(2.2)
 }
 
-/// What a spot is made of: turf, gravel, dirt, sand, rock.
-pub fn made_of(g: &Land) -> [f32; 5] {
-    let mut out = [0.0; 5];
-    for (surface, share) in [(g.surface, g.paved), (g.beside, 1.0 - g.paved)] {
-        let of = match surface {
-            Surface::Grass => [1.0, 0.0, 0.0, 0.0, 0.0],
-            Surface::Mud => [0.6, 0.0, 0.0, 0.3, 0.1],
-            Surface::Gravel => [0.0, 1.0, 0.0, 0.0, 0.0],
-            Surface::Dirt => [0.0, 0.0, 1.0, 0.0, 0.0],
-            Surface::Sand | Surface::Snow => [0.0, 0.0, 0.0, 1.0, 0.0],
-            Surface::Rock | Surface::Water => [0.0, 0.0, 0.0, 0.0, 1.0],
-            Surface::Asphalt | Surface::Deck => [0.0; 5],
-        };
-        out.iter_mut().zip(of).for_each(|(sum, k)| *sum += k * share);
+/// What a spot is made of with any road taken off it: turf, stones, sand,
+/// and how much rock comes through.
+fn made_of(g: &Land) -> [f32; 4] {
+    match g.beside {
+        Surface::Grass | Surface::Rock => [1.0, 0.0, 0.0, g.stone],
+        Surface::Mud => [0.7, 0.0, 0.3, 0.0],
+        Surface::Gravel => [0.0, 1.0, 0.0, 0.0],
+        _ => [0.0, 0.0, 1.0, 0.0],
     }
-    out
+}
+
+/// One straight stretch of road, as `soil.wgsl` reads it.
+#[derive(Clone, Copy, Debug, ShaderType)]
+struct Stretch {
+    a: Vec2,
+    b: Vec2,
+    /// How far gone it is at each end.
+    worn: Vec2,
+    half_width: f32,
+    /// Metres down the road to `a`.
+    along: f32,
+    /// 0 dirt, 1 gravel, 2 tar.
+    kind: u32,
+    /// The holes and patches on it and on its neighbours.
+    first: u32,
+    last: u32,
+    /// An open yard, with no wheel lines and nothing painted on it.
+    yard: u32,
+}
+
+#[derive(Clone, Copy, Debug, ShaderType)]
+struct Hole {
+    at: Vec2,
+    way: Vec2,
+    half: Vec2,
+    depth: f32,
+    turn: f32,
+}
+
+/// Squares the roads are sorted into (`PLOT` and `ACROSS` in `soil.wgsl`), m.
+const PLOT: f32 = 32.0;
+const ACROSS: usize = (WORLD_W / PLOT) as usize;
+const DOWN: usize = (WORLD_D / PLOT) as usize;
+
+/// Every road there is, for drawing them point by point: which stretches
+/// come near each plot, the stretches, and what is wrong with them.
+struct Roads {
+    plots: Vec<UVec2>,
+    near: Vec<u32>,
+    stretches: Vec<Stretch>,
+    holes: Vec<Hole>,
+}
+
+impl Roads {
+    fn of(world: &World) -> Roads {
+        let (mut stretches, mut holes) = (Vec::new(), Vec::new());
+        let mut sorted: Vec<Vec<u32>> = vec![Vec::new(); ACROSS * DOWN];
+        for road in &world.roads {
+            let mut from = vec![holes.len() as u32];
+            for found in &road.flaws {
+                holes.extend(found.iter().map(|f| Hole { at: f.at, way: f.way, half: f.half, depth: f.depth, turn: f.turn }));
+                from.push(holes.len() as u32);
+            }
+            let reach = road.half_width + 1.5;
+            for (s, pair) in road.pts.windows(2).enumerate() {
+                let (a, b) = (pair[0].xz(), pair[1].xz());
+                let (lo, hi) = ((a.min(b) - reach) / PLOT, (a.max(b) + reach) / PLOT);
+                for z in lo.y.max(0.0) as usize..=(hi.y as usize).min(DOWN - 1) {
+                    for x in lo.x.max(0.0) as usize..=(hi.x as usize).min(ACROSS - 1) {
+                        sorted[z * ACROSS + x].push(stretches.len() as u32);
+                    }
+                }
+                stretches.push(Stretch {
+                    a,
+                    b,
+                    worn: Vec2::new(road.worn[s], road.worn[s + 1]),
+                    half_width: road.half_width,
+                    along: s as f32 * 4.0,
+                    kind: match road.kind {
+                        Surface::Asphalt => 2,
+                        Surface::Gravel => 1,
+                        _ => 0,
+                    },
+                    first: from[s.saturating_sub(1)],
+                    last: from[(s + 2).min(from.len() - 1)],
+                    yard: (road.half_width > 3.0) as u32,
+                });
+            }
+        }
+        let mut near = Vec::new();
+        let plots = sorted
+            .into_iter()
+            .map(|list| {
+                let at = near.len() as u32;
+                near.extend(list);
+                UVec2::new(at, near.len() as u32)
+            })
+            .collect();
+        // A buffer has to have something in it.
+        if holes.is_empty() {
+            holes.push(Hole { at: Vec2::ZERO, way: Vec2::X, half: Vec2::ONE, depth: 0.0, turn: 0.0 });
+        }
+        Roads { plots, near, stretches, holes }
+    }
 }
 
 fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
@@ -129,23 +221,24 @@ fn build_ring(world: &World, level: usize, centre: Vec2) -> RingData {
             positions.push([x, h, z]);
             let n = Vec3::new(heights[j * m + i - 1] - heights[j * m + i + 1], 2.0 * s, heights[(j - 1) * m + i] - heights[(j + 1) * m + i]).normalize();
             normals.push(n.to_array());
-            // Far cells are wider than a road: average a few points so a
-            // road reads as a steady line instead of a dotted one.
+            // Far cells are wider than most patches of anything: average a
+            // few points so that the far hills do not come out speckled.
             let mut c = [0.0f32; 3];
-            let mut of = [0.0f32; 5];
+            let mut of = [0.0f32; 4];
+            let mats = world.mats(x, z, &world.land(x, z));
             let taps: &[(f32, f32)] = if level >= 2 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
             for (dx, dz) in taps {
                 let (px, pz) = (x + dx * s, z + dz * s);
                 let g = world.land(px, pz);
-                let k = world.colour(px, pz, &g);
+                let k = world.under(px, pz, &g);
                 for a in 0..3 {
                     c[a] += k[a] / taps.len() as f32;
                 }
                 of.iter_mut().zip(made_of(&g)).for_each(|(sum, k)| *sum += k / taps.len() as f32);
             }
-            colours.push([to_linear(c[0]), to_linear(c[1]), to_linear(c[2]), of[4]]);
+            colours.push([to_linear(c[0]), to_linear(c[1]), to_linear(c[2]), of[3]]);
             stuff[0].push([of[0], of[1]]);
-            stuff[1].push([of[2], of[3]]);
+            stuff[1].push([of[2], mats]);
         }
     }
     RingData { level, centre, positions, normals, colours, stuff }
@@ -165,6 +258,16 @@ pub struct Texture {
     #[texture(105)]
     #[sampler(106)]
     cover: Handle<Image>,
+    #[storage(107, read_only)]
+    plots: Handle<ShaderStorageBuffer>,
+    #[storage(108, read_only)]
+    near: Handle<ShaderStorageBuffer>,
+    #[storage(109, read_only)]
+    stretches: Handle<ShaderStorageBuffer>,
+    #[storage(110, read_only)]
+    holes: Handle<ShaderStorageBuffer>,
+    #[uniform(111)]
+    seed: u32,
 }
 
 impl MaterialExtension for Texture {
@@ -185,7 +288,14 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, follow.in_set(crate::Stage::Surroundings));
 }
 
-fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<Earth>>) {
+fn setup(
+    mut commands: Commands,
+    world: Res<crate::Island>,
+    grain: Res<Grain>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<Earth>>,
+    mut buffers: ResMut<Assets<ShaderStorageBuffer>>,
+) {
     let (ask, asked) = channel::<Plan>();
     let (send, done) = channel();
     let shared: Arc<World> = world.0.clone();
@@ -211,9 +321,20 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, m
             }
         }
     });
+    let roads = Roads::of(&world.0);
     let material = materials.add(Earth {
         base: StandardMaterial { base_color: Color::WHITE, perceptual_roughness: 0.95, reflectance: 0.12, double_sided: true, cull_mode: None, ..default() },
-        extension: Texture { air: default(), grain: grain.ground.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
+        extension: Texture {
+            air: default(),
+            grain: grain.ground.clone(),
+            cloud: grain.cloud.clone(),
+            cover: grain.cover.clone(),
+            plots: buffers.add(ShaderStorageBuffer::from(roads.plots)),
+            near: buffers.add(ShaderStorageBuffer::from(roads.near)),
+            stretches: buffers.add(ShaderStorageBuffer::from(roads.stretches)),
+            holes: buffers.add(ShaderStorageBuffer::from(roads.holes)),
+            seed: world.0.seed,
+        },
     });
     commands.insert_resource(Soil(material.clone()));
     for level in 0..LEVELS {

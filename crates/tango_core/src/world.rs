@@ -14,6 +14,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
+pub mod paving;
+
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
 pub const WORLD_D: f32 = 4096.0;
@@ -168,6 +170,18 @@ pub struct Ground {
     pub flow: Vec2,
     /// How hard it has been pressed by whatever has gone over it, 0..1.
     pub worn: f32,
+    /// How much bare rock comes through here, 0..1. It is `Rock` from a half.
+    pub stone: f32,
+    /// How a road's own stones lie: 1 rolled firm .. -1 loose. 0 elsewhere.
+    pub tread: f32,
+}
+
+impl Ground {
+    /// What the lie of a road's stones does to a tyre: how much of its grip
+    /// and of its rolling resistance it has next to ordinary gravel.
+    pub fn footing(&self) -> (f32, f32) {
+        (1.0 + 0.1 * self.tread, 1.0 - 0.38 * self.tread)
+    }
 }
 
 /// The ferry's deck: a level steel floor that is somewhere along a straight
@@ -255,6 +269,10 @@ pub struct Road {
     pub half_width: f32,
     /// Centreline, about 4 m apart: x, road height, z.
     pub pts: Vec<Vec3>,
+    /// How far gone it is at each of those points: 0 looked after .. 1.
+    pub worn: Vec<f32>,
+    /// Holes and patches, by the stretch between two points they lie in.
+    pub flaws: Vec<Vec<paving::Flaw>>,
 }
 
 /// How a road is described before it is laid on the ground.
@@ -367,8 +385,10 @@ struct Core {
     h: f32,
     /// How strongly a road shapes this point, 0..1.
     blend: f32,
-    /// The road under it, if any: (road index, lateral offset).
-    road: Option<(usize, f32)>,
+    /// The road under it, if any.
+    road: Option<On>,
+    /// How far in from the edge of the nearest carriageway, m; below 0 off it.
+    rim: f32,
     burn: Option<BurnHit>,
 }
 
@@ -552,7 +572,19 @@ pub struct Layout {
     pub pads: Vec<(Vec2, f32)>,
 }
 
+/// Where on a road a point is.
+#[derive(Clone, Copy)]
+struct On {
+    road: usize,
+    lateral: f32,
+    /// The stretch it is beside and how far along that, 0..1.
+    seg: usize,
+    t: f32,
+}
+
 struct RoadHit {
+    seg: usize,
+    t: f32,
     /// Distance from the centreline.
     d: f32,
     /// Signed offset to the right of the road's direction.
@@ -712,6 +744,7 @@ impl World {
         for plan in layout.burns {
             world.lay_burn(plan);
         }
+        world.wear_roads();
         // A depth staff in the water at the downstream edge of each ford.
         let staffs: Vec<Obstacle> = world
             .burns
@@ -911,6 +944,8 @@ impl World {
             kind: plan.kind,
             half_width: plan.half_width,
             pts,
+            worn: Vec::new(),
+            flaws: Vec::new(),
         });
     }
 
@@ -963,6 +998,8 @@ impl World {
                 continue;
             }
             let hit = RoadHit {
+                seg: s as usize,
+                t,
                 d,
                 lateral: ab.perp_dot(p - a2) / ab.length(),
                 h: mix(a.y, b.y, t),
@@ -990,7 +1027,8 @@ impl World {
         let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
         // How much of a carriageway or its verge this is.
         let mut kept = 0.0f32;
-        let mut on: Option<(usize, f32, f32)> = None;
+        let mut on: Option<On> = None;
+        let mut rim = f32::MIN;
         for hit in hits.iter().flatten() {
             let hw = self.roads[hit.road].half_width;
             // Deep cuts and high fills get long banks, never walls.
@@ -1001,9 +1039,10 @@ impl World {
             hsum += hit.h * w;
             blend = blend.max(t);
             kept = kept.max(1.0 - smoothstep(hw, hw + 4.0, hit.d));
+            rim = rim.max(hw - hit.d);
             // The better-surfaced road wins where two overlap.
-            if hit.d <= hw && on.is_none_or(|(r, _, _)| self.roads[hit.road].kind.grip() > self.roads[r].kind.grip()) {
-                on = Some((hit.road, hit.lateral, hit.d));
+            if hit.d <= hw && on.is_none_or(|o| self.roads[hit.road].kind.grip() > self.roads[o.road].kind.grip()) {
+                on = Some(On { road: hit.road, lateral: hit.lateral, seg: hit.seg, t: hit.t });
             }
         }
         let mut h = if wsum == 0.0 { b } else { mix(b, hsum / wsum, blend) };
@@ -1049,7 +1088,7 @@ impl World {
             // the water runs beside it.
             h = (1.0 - kept) * cut + near * through + (kept - near) * h;
         }
-        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on.map(|(r, l, _)| (r, l)), burn }
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn }
     }
 
     /// Where the water stands at one point down a burn's bed, and how far
@@ -1132,9 +1171,9 @@ impl World {
         let mut ford_beds = Vec::new();
         let mut i = 0;
         while i < n {
-            if let Some((road, _)) = cores[i].road {
+            if let Some(On { road, .. }) = cores[i].road {
                 let start = i;
-                while i + 1 < n && cores[i + 1].road.is_some_and(|(r, _)| r == road) {
+                while i + 1 < n && cores[i + 1].road.is_some_and(|on| on.road == road) {
                     i += 1;
                 }
                 fords.push((flat[(start + i) / 2], road));
@@ -1175,8 +1214,8 @@ impl World {
 
     fn classify(&self, x: f32, z: f32, core: &Core, on_road: bool) -> Surface {
         let (h, blend) = (core.h, core.blend);
-        if let (true, Some((r, _))) = (on_road, core.road) {
-            return self.roads[r].kind;
+        if let (true, Some(on)) = (on_road, core.road) {
+            return self.roads[on.road].kind;
         }
         // The stones of a burn's bed, and the bars beside it.
         if core.burn.is_some_and(|b| b.stony() > 0.3) && h > 0.3 {
@@ -1191,7 +1230,7 @@ impl World {
         if level == 0.0 && h < 2.3 + n * 0.9 {
             return Surface::Sand;
         }
-        if slope > 0.78 + n * 0.14 {
+        if self.stone(x, z, core) > 0.5 {
             return Surface::Rock;
         }
         if h > 395.0 + n * 30.0 - slope * 40.0 {
@@ -1202,6 +1241,37 @@ impl World {
             return Surface::Mud;
         }
         Surface::Grass
+    }
+
+    /// How much bare rock shows through the turf: all of it on a cliff, and
+    /// ribs and slabs where a hillside is too steep or too high for the
+    /// soil to stay on.
+    fn stone(&self, x: f32, z: f32, core: &Core) -> f32 {
+        let slope = self.slope_at(x, z);
+        let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
+        let cliff = smoothstep(-0.05, 0.05, slope - 0.78 - n * 0.14);
+        if cliff >= 1.0 || slope < 0.16 && core.h < 110.0 || core.blend > 0.35 || core.h < 3.5 {
+            return cliff;
+        }
+        let bare = 0.75 * smoothstep(0.16, 0.62, slope) + 0.25 * smoothstep(110.0, 300.0, core.h);
+        // Big bare shoulders first, broken up by finer ribs.
+        let rib = fbm(x / 13.0, z / 13.0, 3, self.seed ^ 33) + 0.35 * fbm(x / 85.0, z / 85.0, 2, self.seed ^ 34);
+        let clear = 1.0 - smoothstep(0.1, 0.35, core.blend);
+        cliff.max(smoothstep(-0.05, 0.05, rib - mix(0.62, 0.1, bare)) * clear)
+    }
+
+    /// How the stones of a road lie at a point on it.
+    fn tread(&self, x: f32, z: f32, on: On) -> f32 {
+        let road = &self.roads[on.road];
+        let age = mix(road.worn[on.seg], road.worn[on.seg + 1], on.t);
+        let lie = match road.kind {
+            Surface::Gravel if road.half_width < 3.0 => paving::packed(on.lateral, age),
+            Surface::Gravel => 0.3,
+            _ => 0.0,
+        };
+        // A hole is full of what has been kicked out of it.
+        let hole = self.flaws_near(on.road, on.seg).filter(|f| f.depth > 0.0).map(|f| f.inside(Vec2::new(x, z))).fold(0.0, f32::max);
+        mix(lie, -0.8, hole)
     }
 
     /// Small-scale relief: tussocks, stones, potholes and ruts.
@@ -1219,9 +1289,16 @@ impl World {
             let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
             let wild = noise(x / 1.4, z / 1.4, s ^ 41) * rough + noise(x / 4.7, z / 4.7, s ^ 42) * rough * 1.8;
             d += wild * (1.0 - blend);
+            // Rock stands a little out of the turf, in ledges.
+            let stone = self.stone(x, z, core);
+            if stone > 0.0 {
+                d += stone * (0.07 + 0.05 * smoothstep(-0.1, 0.1, noise(x / 2.3, z / 1.6, s ^ 49)));
+            }
         }
-        if let Some((r, lateral)) = road {
+        // (While the roads are still being laid none of them has aged.)
+        if let Some(On { road: r, lateral, seg, t }) = road.filter(|on| !self.roads[on.road].worn.is_empty()) {
             let road = &self.roads[r];
+            let age = mix(road.worn[seg], road.worn[seg + 1], t);
             // Fade the road's own texture in from its edge.
             let edge = smoothstep(road.half_width, road.half_width - 0.5, lateral.abs());
             let wear = fbm(x / 17.0, z / 17.0, 2, s ^ 43);
@@ -1229,12 +1306,15 @@ impl World {
                 * match road.kind {
                     // Worn asphalt: mostly smooth, with the odd settled patch.
                     Surface::Asphalt => {
-                        noise(x / 0.9, z / 0.9, s ^ 44) * 0.004 - smoothstep(0.32, 0.5, wear) * 0.025 * (0.5 + 0.5 * noise(x / 1.1, z / 1.1, s ^ 45))
+                        noise(x / 0.9, z / 0.9, s ^ 44) * (0.002 + 0.005 * age) - smoothstep(0.32, 0.5, wear) * age * 0.025 * (0.5 + 0.5 * noise(x / 1.1, z / 1.1, s ^ 45))
                     }
-                    // Gravel: washboard and potholes where it is most worn.
+                    // Gravel: smooth in the wheel lines, heaped between them, and
+                    // shaken into ripples across the lines where it is worst.
                     Surface::Gravel => {
-                        let pot = smoothstep(0.55, 0.8, noise(x / 1.3, z / 1.3, s ^ 46)) * smoothstep(0.05, 0.3, wear);
-                        noise(x / 0.45, z / 0.45, s ^ 47) * 0.012 - pot * 0.07
+                        let firm = if road.half_width < 3.0 { paving::packed(lateral, age) } else { 0.3 };
+                        let along = (seg as f32 + t) * 4.0;
+                        let ripple = (along * std::f32::consts::TAU / 0.6).sin() * 0.0045 * smoothstep(0.6, 0.9, age) * firm.max(0.0);
+                        noise(x / 0.45, z / 0.45, s ^ 47) * (0.009 - 0.006 * firm) - 0.012 * firm + ripple
                     }
                     // A dirt track: two ruts and a crown between them.
                     _ => {
@@ -1242,6 +1322,8 @@ impl World {
                         noise(x / 0.7, z / 0.7, s ^ 48) * 0.02 - rut
                     }
                 };
+            let here = Vec2::new(x, z);
+            d -= self.flaws_near(r, seg).map(|f| f.depth * f.inside(here)).sum::<f32>();
         }
         d
     }
@@ -1250,7 +1332,7 @@ impl World {
     /// deck if that is over it just now.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
         if let Some(height) = self.deck.as_ref().and_then(|d| d.floor(Vec2::new(x, z))) {
-            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0 };
+            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
         self.land(x, z)
     }
@@ -1260,7 +1342,7 @@ impl World {
         if let Some((surface, gx, gz)) = self.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
             let (flat, dug, worn) = self.pressed(x, z, || surface);
-            return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn };
+            return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn, stone: 0.0, tread: 0.0 };
         }
         let core = self.core(x, z);
         let surface = self.classify(x, z, &core, true);
@@ -1269,14 +1351,15 @@ impl World {
         let height = firm - flat;
         let level = self.water_level(x, z);
         let (beside, paved) = match core.road {
-            Some((r, lateral)) => {
-                let hw = self.roads[r].half_width;
+            Some(_) => {
                 // The edge frays: grass and grit creep in over the last half metre.
                 let fray = 0.2 * noise(x / 0.9, z / 0.9, self.seed ^ 61);
-                (self.classify(x, z, &core, false), smoothstep(hw + fray, hw - 0.55 + fray, lateral.abs()))
+                (self.classify(x, z, &core, false), smoothstep(-fray, 0.55 - fray, core.rim))
             }
             None => (surface, 1.0),
         };
+        let stone = if matches!(beside, Surface::Rock | Surface::Grass) { self.stone(x, z, &core) } else { 0.0 };
+        let tread = core.road.filter(|on| !self.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.tread(x, z, on));
         let mut water = (height < level).then_some(level);
         let mut flow = Vec2::ZERO;
         if let Some(hit) = &core.burn {
@@ -1290,7 +1373,7 @@ impl World {
                 flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
             }
         }
-        Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn }
+        Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn, stone, tread }
     }
 
     pub fn height(&self, x: f32, z: f32) -> f32 {
@@ -1353,12 +1436,51 @@ impl World {
 
     /// Ground colour in sRGB, shared by the terrain mesh and the map.
     pub fn colour(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
-        let on = self.surface_colour(x, z, g, g.surface);
-        if g.paved >= 1.0 {
-            return on;
+        let blend = |a: [f32; 3], b: [f32; 3], t: f32| [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+        let off = || match g.stone {
+            0.0 => self.planted(x, z, g),
+            stone => blend(self.planted(x, z, g), self.surface_colour(x, z, g, Surface::Rock), stone),
+        };
+        // Off the roads what is there and what is beside it are one thing.
+        if g.paved >= 1.0 && g.surface == g.beside {
+            return off();
         }
-        let off = self.surface_colour(x, z, g, g.beside);
-        [mix(off[0], on[0], g.paved), mix(off[1], on[1], g.paved), mix(off[2], on[2], g.paved)]
+        let on = self.surface_colour(x, z, g, g.surface);
+        if g.paved >= 1.0 { on } else { blend(off(), on, g.paved) }
+    }
+
+    /// How freely the wild mats of the tundra grow: less where people mow
+    /// and tread, and not at all where there is no turf.
+    pub fn mats(&self, x: f32, z: f32, g: &Ground) -> f32 {
+        match g.beside {
+            Surface::Grass | Surface::Rock if self.settled(Vec2::new(x, z)) => 0.35,
+            Surface::Grass | Surface::Rock => 1.0,
+            _ => 0.0,
+        }
+    }
+
+    /// The land with what grows on it. Nothing on a tundra is one plant for
+    /// long: mats of dark crowberry, rusty bilberry on the drier rises and
+    /// pale lichen between. `soil.wgsl` does the same sum at every pixel.
+    fn planted(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
+        let mut c = self.under(x, z, g);
+        let own = self.mats(x, z, g);
+        if own == 0.0 {
+            return c;
+        }
+        let mat = fbm(x / 9.0, z / 9.0, 3, self.seed ^ 62) + 0.3 * noise(x / 61.0, z / 61.0, self.seed ^ 53);
+        let rust = fbm(x / 21.0, z / 21.0, 3, self.seed ^ 63) + 0.2 * smoothstep(40.0, 230.0, g.height);
+        let shares = [smoothstep(0.16, 0.52, -mat) * 0.4, smoothstep(0.08, 0.46, rust) * 0.45, smoothstep(0.03, 0.36, mat) * 0.6];
+        for (tone, share) in [[0.53, 0.52, 0.37], [0.44, 0.325, 0.185], [0.24, 0.25, 0.135]].iter().zip(shares) {
+            c = std::array::from_fn(|i| mix(c[i], tone[i], share * own));
+        }
+        c
+    }
+
+    /// The colour of the land with its mats, its roads and its bare rock
+    /// taken off: `soil.wgsl` lays those over it itself, sharp at any distance.
+    pub fn under(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
+        self.surface_colour(x, z, g, if g.beside == Surface::Rock { Surface::Grass } else { g.beside })
     }
 
     fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
@@ -1378,6 +1500,8 @@ impl World {
             }
             Surface::Gravel => {
                 let v = 0.07 * speck + 0.04 * grain + 0.03 * n2;
+                // Rolled stones are pale with dust, loose ones dark between.
+                let v = v + 0.05 * g.tread;
                 [0.5 + v, 0.47 + v, 0.42 + v * 0.8]
             }
             Surface::Dirt => {
@@ -1397,8 +1521,8 @@ impl World {
                 [mix(v, 0.9, foam), mix(v - 0.005, 0.93, foam), mix(v + 0.01, 0.93, foam)]
             }
             Surface::Rock => {
-                let v = 0.25 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
-                [v + 0.02, v + 0.005, v - 0.01]
+                let v = 0.28 + 0.05 * n1 + 0.04 * n2 + 0.04 * grain;
+                [v + 0.025, v + 0.005, v - 0.02]
             }
             Surface::Snow => [0.93, 0.95, 0.97],
             Surface::Water => [0.13, 0.2, 0.22],
@@ -1408,7 +1532,7 @@ impl World {
                 let gold = smoothstep(40.0, 230.0, g.height + n1 * 60.0);
                 let scree = smoothstep(250.0, 390.0, g.height + n1 * 50.0);
                 let heath = smoothstep(0.15, 0.5, noise(x / 61.0, z / 61.0, s ^ 53));
-                let mut c = [mix(0.335, 0.57, gold), mix(0.405, 0.51, gold), mix(0.185, 0.27, gold)];
+                let mut c = [mix(0.35, 0.56, gold), mix(0.395, 0.49, gold), mix(0.195, 0.26, gold)];
                 // Dry, straw-coloured sweeps even down low, where the wind gets in.
                 let straw = smoothstep(0.1, 0.55, fbm(x / 140.0, z / 140.0, 3, s ^ 59)) * (1.0 - gold);
                 c = [mix(c[0], 0.56, straw * 0.7), mix(c[1], 0.53, straw * 0.7), mix(c[2], 0.27, straw * 0.7)];

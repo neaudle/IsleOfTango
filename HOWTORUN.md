@@ -180,6 +180,14 @@ buttercups, clover and daisies where it grows thick and dry straw higher
 up. It leans with the wind, parts around the rover and stays down in
 wheel tracks for as long as the marks last.
 
+Roads are worn, and it pays to look ahead. Gravel packs hard and pale in
+two wheel lines, which roll easier than the loose stones between them.
+Potholes keep to one side for a stretch before they change over, so there
+is always a way past; they stand full of water in the wet, and a wheel that
+drops into one finds loose stones at the bottom. Tarmac is cracked and
+patched with darker tar. Slabs of bare rock break through the turf on the
+steeper hills, and grip better than the grass around them.
+
 The island has weather. Banks of cloud drift in from the south-west and
 cross both islands in a couple of island hours, so the east shore can be
 dry while Saltgrass is under a shower, and a dark bank down the bay is rain
