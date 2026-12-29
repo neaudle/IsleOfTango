@@ -11,7 +11,7 @@ use tango_core::game::Game;
 use tango_core::kit::{End, Fitting, Spot, pennant_colour};
 use tango_core::setup::{Dial, REACH};
 
-const DARK: Color32 = Color32::from_rgb(24, 30, 24);
+const DARK: Color32 = Color32::from_rgb(34, 34, 32);
 
 /// The spanners are out: settings of five holes each, the parts within
 /// reach, and what the machine measures at with them. It says what changed,
@@ -125,7 +125,7 @@ fn title(game: &Game, i: usize) -> String {
 fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
     let spot = game.spot_of(i);
     let on = spot != Spot::Ground;
-    let colour = if chosen { GLOW } else if on { Color32::from_rgb(142, 186, 70) } else { DIM };
+    let colour = if chosen { GLOW } else if on { Color32::from_rgb(200, 202, 194) } else { DIM };
     ui.horizontal(|ui| {
         ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
         ui.label(RichText::new(format!("{:<15}", title(game, i))).font(mono(13.0)).color(colour));
@@ -136,7 +136,7 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
         let body = Rect::from_min_max(Pos2::new(rect.left() + 24.0, rect.top() + 2.0), Pos2::new(rect.right() - 4.0, rect.bottom() - 2.0));
         for x in [body.left() + 9.0, body.right() - 9.0] {
             for y in [body.top() - 1.0, body.bottom() + 1.0] {
-                p.rect_filled(Rect::from_center_size(Pos2::new(x, y), V2::new(10.0, 3.0)), 1.0, Color32::from_rgb(52, 58, 50));
+                p.rect_filled(Rect::from_center_size(Pos2::new(x, y), V2::new(10.0, 3.0)), 1.0, Color32::from_rgb(56, 56, 54));
             }
         }
         p.rect_filled(body, 2.0, DARK);

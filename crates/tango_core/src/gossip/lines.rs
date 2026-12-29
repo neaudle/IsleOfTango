@@ -122,7 +122,6 @@ impl Game {
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
             Deed::SpringFreed => vec![Icon::Rover, Icon::Water, Icon::Heart],
             Deed::SpringStopped => vec![Icon::Water, Icon::Exclaim],
-            Deed::TriedOut(_) => vec![Icon::Rover, Icon::Peak],
             Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
             Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
             Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
@@ -273,7 +272,6 @@ impl Game {
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
             Deed::SpringFreed => format!("{ROVER} got the hot water running up at Kettle Spring."),
             Deed::SpringStopped => "The hot water's stopped, up at Kettle Spring.".into(),
-            Deed::TriedOut(n) => format!("{ROVER} got over {}.", crate::tries::numbered(n)),
             Deed::ToldOn(p, q) => {
                 let whose = if q == i { "my".into() } else if q == k { "your".into() } else { format!("{}'s", name(q)) };
                 format!("{} got up in the night and ate {whose} pie.", does(p))

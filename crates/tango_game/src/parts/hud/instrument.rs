@@ -2,192 +2,96 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The message slip over the readings: a line when something needs doing or
-//! somebody is involved, and no slip at all the rest of the time.
+//! Lines over the readings for what needs doing now. What the claw has, what
+//! is aboard, the ferry and the weather are all there to be seen, or looked
+//! at closely, so nothing is said about them here.
 
 use super::*;
 
 const AMBER_CHARGE: f32 = 0.2;
 
 pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
-    let rover = &play.game.rover;
-    // A bottom-anchored Area positions itself using last frame's height.
-    // Lay out from the top so new rows are never clipped, then slide the
-    // finished, display-only layer down to the lip in the same frame.
-    let area = egui::Area::new(egui::Id::new("instrument"))
-        .interactable(false)
-        .anchor(Align2::LEFT_TOP, [18.0, 0.0]);
-    let layer = area.layer();
-    let panel = area.show(ctx, |ui| {
-        let mut slip = case().begin(ui);
-        {
-            let ui = &mut slip.content_ui;
-            // The slip is as wide as its longest line, whatever it held before.
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            ui.spacing_mut().item_spacing.y = 5.0;
-            // Warnings only when there is something to act on.
-            let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
-            let warning = if calling {
-                Some("TOW  30 min  ·  rover only")
-            } else if rover.flooded && rover.draining {
-                Some("DRIVE DRAINING")
-            } else if rover.flooded {
-                Some(if play.game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || play.game.arm.bite.is_some() {
-                    "DRIVE DROWNED  hold <BACKSPACE> for a tow"
-                } else {
-                    "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
-                })
-            } else if rover.tipped() {
-                Some("OVER  hold <T> to right")
-            } else if rover.battery_wh <= 0.0 {
-                Some("BATTERY FLAT  limping")
-            } else if play.game.charging {
-                Some("CHARGING")
-            } else if rover.drying() {
-                Some("DRIVE DAMP  running rough")
-            } else {
-                None
-            };
-            // The D-pad takes hold of the right switch by itself for these two.
-            let warning = warning.map(|text| {
-                let pad = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP").replace("<T>", "D-PAD UP");
-                play.pad.say(text, &pad)
-            });
-            if let Some(text) = warning {
-                ui.label(RichText::new(text).font(mono(13.0)).color(AMBER));
-            }
-            if calling {
-                ui.add(egui::ProgressBar::new(play.recover_hold).fill(AMBER).desired_height(5.0));
-            } else if play.game.uphill_recovery() && !rover.flooded {
-                ui.label(RichText::new(play.pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD: TOW")).font(mono(13.0)).color(AMBER));
-            }
-            if play.bench.is_none() && play.game.at_post() {
-                ui.label(RichText::new(play.pad.say("[<U>] spanners on the post", "D-PAD: SPANNERS on the post")).font(mono(13.0)).color(DIM));
-            }
-            // The arm: what the claw has, and when the shoulder is at its limit.
-            let arm = &play.game.arm;
-            if let Some(item) = arm.held.and_then(|h| play.game.items.get(h.item)) {
-                let colour = if arm.strain > 0.9 { AMBER } else { GLOW };
-                ui.label(RichText::new(format!("CLAW  {} {:.0} kg", item.kind.name(), item.mass)).font(mono(13.0)).color(colour));
-            }
-            if let Some(bite) = arm.bite {
-                let (text, colour) = match bite.hold {
-                    Some(_) if arm.strain >= 1.0 => ("CLAW  raking through", AMBER),
-                    Some(_) => ("CLAW  dug in", GLOW),
-                    None => ("CLAW  holding fast", GLOW),
-                };
-                ui.label(RichText::new(text).font(mono(13.0)).color(colour));
-            }
-            // Whose things are aboard, and which way they are.
-            let mut drops: Vec<(Vec2, String)> = Vec::new();
-            for i in (0..play.game.items.len()).filter(|&i| play.game.aboard(i)) {
-                if let Some(e) = play.game.addressed(i).filter(|e| e.find) {
-                    // Nothing on it says whose it is.
-                    ui.label(RichText::new(format!("ABOARD  {}", e.what)).font(mono(13.0)).color(GLOW));
-                } else if let Some(e) = play.game.addressed(i) {
-                    let p = &play.game.people[e.who];
-                    ui.label(RichText::new(format!("ABOARD  {} for {}", e.what, p.name.to_uppercase())).font(mono(13.0)).color(GLOW));
-                    drops.push((p.at(), p.name.to_uppercase()));
-                } else if let Some(hole) = play.game.wants_boards().map(|h| play.game.holes[h]).filter(|_| play.game.items[i].kind == ItemKind::Boards) {
-                    let what = tango_core::walls::name(&play.game, hole.ob);
-                    ui.label(RichText::new(format!("ABOARD  boards for {}", what.to_uppercase())).font(mono(13.0)).color(GLOW));
-                    drops.push((hole.foot(&play.game.world).xz(), what.to_uppercase()));
-                }
-            }
-            if arm.strain > 0.9 && arm.bite.is_none() {
-                ui.label(RichText::new("ARM AT ITS LIMIT  draw it in").font(mono(13.0)).color(AMBER));
-            }
-            let pack = play.game.item_of(ItemKind::Battery);
-            let loaded = pack.is_some_and(|i| play.game.aboard(i));
-            let jetty = play.game.world.places.iter().find(|p| p.name == JETTY);
-            let here = Vec2::new(rover.pos.x, rover.pos.z);
-            if jetty.is_some_and(|p| p.pos.distance(here) < p.radius) {
-                let (text, colour) = if play.game.jetty_powered() {
-                    ("JETTY CHARGER ONLINE", GLOW)
-                } else if loaded {
-                    ("CHARGER DEAD  set the battery in its cradle", AMBER)
-                } else {
-                    ("CHARGER DEAD  its cradle is empty", AMBER)
-                };
-                ui.label(RichText::new(text).font(mono(13.0)).color(colour));
-            }
-            // The ferry, while the rover is on it or waiting at a slip.
-            let ferry = play.game.ferry;
-            let slip = [false, true].into_iter().find(|&east| tango_core::island::on_slip(east, 20.0, 0.0).distance(here) < 45.0);
-            let minute = play.game.minute_of_day();
-            let line = if play.game.on_ferry() {
-                Some(match ferry.berth {
-                    Some(_) => format!("FERRY  sails {}", tango_core::ferry::hhmm(ferry.next.1)),
-                    None => {
-                        let left = (if ferry.eastbound { 1.0 - ferry.across } else { ferry.across }) * tango_core::ferry::CROSSING;
-                        format!("FERRY  under way  {:.0} min", left.ceil())
-                    }
-                })
-            } else {
-                slip.map(|east| match ferry.berth {
-                    Some(side) if side == east => format!("FERRY IN  sails {}", tango_core::ferry::hhmm(ferry.next.1)),
-                    _ => format!("FERRY AWAY  next from here {}", tango_core::ferry::hhmm(tango_core::ferry::next_from(east, minute))),
-                })
-            };
-            if let Some(text) = line {
-                ui.label(RichText::new(text).font(mono(13.0)).color(if ferry.warning() { AMBER } else { GLOW }));
-                if play.game.parked() {
-                    let text = if play.rate > 1 {
-                        play.pad.say("[<TAB>] time passing...", "time passing...")
-                    } else {
-                        play.pad.say("[<TAB>] hold to pass the time", "D-PAD: WAIT to pass the time")
-                    };
-                    ui.label(RichText::new(text).font(mono(13.0)).color(DIM));
-                }
-            }
-            let delivery = jetty.filter(|_| loaded && !play.game.jetty_powered()).map(|p| (p.pos, "JETTY".to_owned()));
-            for (pin, label) in delivery.into_iter().chain(drops).chain(play.pin.map(|p| (p, "PIN".to_owned()))) {
-                let to = pin - here;
-                let bearing = to.x.atan2(-to.y) - rover.heading();
-                ui.horizontal(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(V2::splat(18.0), egui::Sense::hover());
-                    let c = rect.center();
-                    let dir = V2::new(bearing.sin(), -bearing.cos());
-                    let side = V2::new(-dir.y, dir.x);
-                    ui.painter().add(egui::Shape::convex_polygon(
-                        vec![c + dir * 8.0, c - dir * 6.0 + side * 5.0, c - dir * 6.0 - side * 5.0],
-                        GLOW,
-                        Stroke::NONE,
-                    ));
-                    ui.label(RichText::new(format!("{label} {:.0} m", to.length())).font(mono(13.0)).color(GLOW));
-                });
-            }
-            if !calling && let Some(line) = charge_help(&play.game).or_else(|| push_help(&play.game)) {
-                let line = play.pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}"));
-                ui.label(RichText::new(line).font(mono(13.0)).color(AMBER));
-            }
-            let device = usize::from(play.pad.active);
-            let hints = &play.game.hints;
-            // The shoulders belong to the arm even if cruise is already engaged.
-            let busy = play.pad.active && (play.assist.is_some() || play.mouse_arm || arm.bite.is_some());
-            if !busy {
-                if play.cruise.is_some() {
-                    if !hints.adjusted_speed[device] {
-                        let text = play.pad.say("<->/<+> speed   SHIFT off", "{LB}/{RB} speed   {LT} off");
-                        ui.label(RichText::new(text).font(mono(13.0)).color(GLOW));
-                    }
-                } else if !hints.held_speed[device] && crate::input::Cruise::available(rover)
-                    && play.held.throttle >= 0.0 && !play.held.handbrake
-                {
-                    ui.label(RichText::new(play.pad.say("[SHIFT] hold speed", "[{RB}] hold speed")).font(mono(13.0)).color(DIM));
-                }
-            }
-            weather(ui, play);
-        }
-        // Nothing to say, no slip.
-        if slip.content_ui.min_rect().height() > 1.0 {
-            slip.end(ui);
-        }
-    });
-    // Stood on the readings, and grown with them.
-    let (slip, scale) = (panel.response.rect, super::osd::scale(ctx).max(1.0));
-    let to = V2::new(slip.left() * (1.0 - scale), super::osd::space(ctx).top() - 8.0 - slip.bottom() * scale);
-    ctx.transform_layer_shapes(layer, egui::emath::TSTransform::new(to, scale));
+    let (game, pad) = (&play.game, &play.pad);
+    let rover = &game.rover;
+    let mut lines: Vec<(String, Color32)> = Vec::new();
+    let calling = play.recover_hold > 0.0 && play.recover_hold < 1.0;
+    let warning = if calling {
+        Some("TOW  30 min  ·  rover only")
+    } else if rover.flooded && rover.draining {
+        Some("DRIVE DRAINING")
+    } else if rover.flooded {
+        Some(if game.arm.foot.is_none() || play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some() {
+            "DRIVE DROWNED  hold <BACKSPACE> for a tow"
+        } else {
+            "DRIVE DROWNED  [<Q>] claw view\nor hold <BACKSPACE> for a tow"
+        })
+    } else if rover.tipped() {
+        Some("OVER  hold <T> to right")
+    } else if rover.battery_wh <= 0.0 {
+        Some("BATTERY FLAT  limping")
+    } else if game.charging {
+        Some("CHARGING")
+    } else if rover.drying() {
+        Some("DRIVE DAMP  running rough")
+    } else {
+        None
+    };
+    if let Some(text) = warning {
+        // The D-pad takes hold of the right switch by itself for these two.
+        let other = text.replace("[<Q>]", "{Y}").replace("<BACKSPACE>", "D-PAD UP").replace("<T>", "D-PAD UP");
+        lines.push((pad.say(text, &other), AMBER));
+    }
+    if !calling && !rover.flooded && game.uphill_recovery() {
+        lines.push((pad.say("TOW UP  hold <BACKSPACE>", "TOW UP  D-PAD: TOW"), AMBER));
+    }
+    if !calling && let Some(line) = charge_help(game) {
+        lines.push((pad.say(&line, &line.replace("[<E>]", "SIGN \u{25b2}").replace("[<G>]", "SIGN \u{25bc}")), AMBER));
+    }
+    if play.bench.is_none() && !game.hints.fitted && game.at_post() {
+        lines.push((pad.say("[<U>] spanners on the post", "D-PAD: SPANNERS on the post"), DIM));
+    }
+    if game.on_ferry() && game.parked() && play.rate <= 1 {
+        lines.push((pad.say("[<TAB>] hold to pass the time", "D-PAD: WAIT to pass the time"), DIM));
+    }
+    // The shoulders belong to the arm even if cruise is already engaged.
+    let busy = pad.active && (play.assist.is_some() || play.mouse_arm || game.arm.bite.is_some());
+    let device = usize::from(pad.active);
+    if !busy && play.cruise.is_some() && !game.hints.adjusted_speed[device] {
+        lines.push((pad.say("<->/<+> speed   SHIFT off", "{LB}/{RB} speed   {LT} off"), GLOW));
+    } else if !busy && play.cruise.is_none() && !game.hints.held_speed[device] && crate::input::Cruise::available(rover)
+        && play.held.throttle >= 0.0 && !play.held.handbrake
+    {
+        lines.push((pad.say("[SHIFT] hold speed", "[{RB}] hold speed"), DIM));
+    }
+
+    // Stacked up from the readings, with the way to the pin nearest them.
+    let (space, s) = (super::osd::space(ctx), super::osd::scale(ctx));
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("instrument")));
+    let mut foot = space.top() - 6.0 * s;
+    if let Some(pin) = play.pin {
+        let to = pin - Vec2::new(rover.pos.x, rover.pos.z);
+        let bearing = to.x.atan2(-to.y) - rover.heading();
+        let dir = V2::new(bearing.sin(), -bearing.cos()) * s;
+        let side = V2::new(-dir.y, dir.x);
+        let c = Pos2::new(space.left() + 9.0 * s, foot - 9.0 * s);
+        p.add(egui::Shape::convex_polygon(
+            vec![c + dir * 8.0, c - dir * 6.0 + side * 5.0, c - dir * 6.0 - side * 5.0],
+            GLOW,
+            Stroke::new(1.5_f32, Color32::BLACK),
+        ));
+        super::osd::letter(&p, Pos2::new(space.left() + 24.0 * s, foot), 15.0, s, &format!("PIN {:.0} m", to.length()), GLOW);
+        foot -= 20.0 * s;
+    }
+    if calling {
+        let bar = Rect::from_min_size(Pos2::new(space.left(), foot - 5.0 * s), V2::new(200.0, 5.0) * s);
+        p.rect_filled(bar, 0.0, CASE);
+        p.rect_filled(bar.with_max_x(bar.left() + bar.width() * play.recover_hold), 0.0, AMBER);
+        foot -= 10.0 * s;
+    }
+    for (text, ink) in lines.iter().rev() {
+        super::osd::letter(&p, Pos2::new(space.left(), foot), 15.0, s, text, *ink);
+        foot -= 20.0 * s * text.lines().count() as f32;
+    }
     if play.paused && play.panel != Panel::Menu && !play.still {
         egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
             case().show(ui, |ui| {
@@ -195,37 +99,6 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
             });
         });
     }
-}
-
-/// Weather that has a name, and Boost cut off with what brings it back. The
-/// readings carry everything that only wants keeping an eye on.
-fn weather(ui: &mut egui::Ui, play: &Play) {
-    if let Some(word) = play.game.sky.word() {
-        ui.label(RichText::new(format!("{word}  VIS {}", visibility_text(play.game.sky.visibility()))).font(mono(13.0)).color(DIM));
-    }
-    if play.supply.sagging() {
-        let rover = &play.game.rover;
-        let lit = rover.rail < 0.97 && rover.lamps(play.game.light()).0;
-        let cure = if lit { "ease off, or put the lamps out" } else { "ease off" };
-        ui.label(RichText::new(format!("LOW VOLTS {:.1}  {cure}", rover.volts)).font(mono(13.0)).color(AMBER));
-    }
-    if play.game.rover.drive.limited() {
-        ui.label(RichText::new(format!("BOOST OFF  cooling to {:.0}°C", tango_core::rover::Drive::RESET)).font(mono(13.0)).color(AMBER));
-    }
-}
-
-/// Somebody is coming to push, or has their hands on: they only push a
-/// machine that is trying, so say which way to hold the throttle.
-fn push_help(game: &tango_core::game::Game) -> Option<String> {
-    use tango_core::people::Doing;
-    game.people.iter().find_map(|p| {
-        let way = if p.push.way < 0.0 { "reverse" } else { "throttle" };
-        match p.doing {
-            Doing::ToPush => Some(format!("{} · coming to push", p.name)),
-            Doing::Pushing(_) => Some(format!("{} · pushing\nKeep the {way} on", p.name)),
-            _ => None,
-        }
-    })
 }
 
 /// Follow the person once they answer. The sign times out before a full

@@ -293,7 +293,7 @@ impl Assist {
                     let name = match ob.look {
                         Look::Rock => "ROCK",
                         Look::Spruce | Look::Alder => "TREE",
-                        Look::Post | Look::Signpost | Look::TrialPost | Look::GoalPost => "POST",
+                        Look::Post | Look::Signpost | Look::GoalPost => "POST",
                         Look::Stall => "STALL",
                         Look::Fence => "FENCE",
                         _ => "HOLD",

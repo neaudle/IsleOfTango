@@ -203,8 +203,7 @@ testing whether a player can actually reach or perform it.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
-  `light`, `tide clock` or `lean-to` (also `leanto`), and in the try-out yard `slate` or a trial's
-  tag. The `look` report contains the card text.
+  `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
 - `minimap` toggles the small chart. With the map open, `gps` toggles tracking
   and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
@@ -282,9 +281,6 @@ testing whether a player can actually reach or perform it.
 - `at 3100 2960 174` stands at the shore end of Holm Strand. The first low
   water is at 15:20 on day 3, so `clock 14` finds the road bare and `clock 21`
   finds it gone. `run oil 1` fills the light. See it from the jetty after dark.
-- `try TAG` lines up a metre short of something in the try-out yard: `logs`,
-  `humps`, `lean`, `beams`, `goat`, `table`, `saddle` or `back`. Drive it by
-  hand from there. `look slate` counts what has been done.
 - `ram NAME` lines up with a wall for a forward drive. `hole NAME` creates
   a breach directly. Use `load boards`, `watch hole` and `look lean-to` to
   investigate repairs. The `holes` report includes witnesses and repair state.

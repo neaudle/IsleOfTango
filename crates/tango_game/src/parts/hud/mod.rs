@@ -49,10 +49,10 @@ use tango_core::island::JETTY;
 use tango_core::people::Stage;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
-const GLOW: Color32 = Color32::from_rgb(200, 255, 90);
-const DIM: Color32 = Color32::from_rgb(86, 120, 44);
+const GLOW: Color32 = Color32::from_rgb(236, 238, 230);
+const DIM: Color32 = Color32::from_rgb(168, 170, 162);
 const AMBER: Color32 = Color32::from_rgb(255, 176, 40);
-const CASE: Color32 = Color32::from_rgb(10, 14, 12);
+const CASE: Color32 = Color32::from_rgb(14, 14, 13);
 const PAPER: Color32 = Color32::from_rgb(236, 228, 208);
 const INK: Color32 = Color32::from_rgb(40, 38, 34);
 /// Embossing tape, and the letters pressed up out of it.
@@ -75,7 +75,7 @@ fn island_clock(clock: f64) -> String {
 fn case() -> egui::Frame {
     egui::Frame::new()
         .fill(CASE)
-        .stroke(Stroke::new(2.0_f32, Color32::from_rgb(52, 58, 50)))
+        .stroke(Stroke::new(2.0_f32, Color32::from_rgb(56, 56, 54)))
         .corner_radius(5.0)
         .inner_margin(12.0)
 }
@@ -220,8 +220,3 @@ fn draw(
     }
     Ok(())
 }
-
-fn visibility_text(metres: f32) -> String {
-    if metres >= 950.0 { format!("{:.0} km", metres / 1000.0) } else { format!("{:.0} m", (metres / 50.0).round() * 50.0) }
-}
-

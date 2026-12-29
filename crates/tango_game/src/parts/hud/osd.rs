@@ -10,7 +10,6 @@ use super::*;
 use tango_core::face::Sign;
 use tango_core::rover::{Drive, DriveMode, Rover};
 
-const WHITE: Color32 = Color32::from_rgb(236, 238, 230);
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(400.0, 84.0);
 
@@ -37,18 +36,22 @@ fn footing(rover: &Rover) -> String {
     }
 }
 
+/// Letters standing on `pos`, giving back how wide they are. A black edge
+/// keeps them legible over snow and sky alike.
+pub(super) fn letter(p: &egui::Painter, pos: Pos2, size: f32, s: f32, text: &str, ink: Color32) -> f32 {
+    for (dx, dy) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2), (0.0, 1.6), (0.0, -1.6)] {
+        p.text(pos + V2::new(dx, dy) * s, Align2::LEFT_BOTTOM, text, mono(size * s), Color32::BLACK);
+    }
+    p.text(pos, Align2::LEFT_BOTTOM, text, mono(size * s), ink).width()
+}
+
 pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     let rover = &play.game.rover;
     let (at, s) = (space(ctx).min, scale(ctx));
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("osd")));
-    // Lettered at `x`, giving back where the word ends. A black edge keeps it
-    // legible over snow and sky alike.
+    // Lettered at `x`, giving back where the word ends.
     let word = |x: f32, y: f32, size: f32, text: &str, warn: bool| {
-        let pos = at + V2::new(x, y) * s;
-        for (dx, dy) in [(-1.2, -1.2), (1.2, -1.2), (-1.2, 1.2), (1.2, 1.2), (0.0, 1.6), (0.0, -1.6)] {
-            p.text(pos + V2::new(dx, dy) * s, Align2::LEFT_BOTTOM, text, mono(size * s), Color32::BLACK);
-        }
-        x + p.text(pos, Align2::LEFT_BOTTOM, text, mono(size * s), if warn { AMBER } else { WHITE }).width() / s
+        x + letter(&p, at + V2::new(x, y) * s, size, s, text, if warn { AMBER } else { GLOW }) / s
     };
     let row = |y: f32, items: &[(String, bool)]| {
         items.iter().fold(0.0, |x, (text, warn)| word(x, y, 15.0, text, *warn) + 16.0);

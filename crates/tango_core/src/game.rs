@@ -466,7 +466,6 @@ impl Game {
             self.survey();
             self.mend_ground();
         }
-        self.step_tries();
         self.service_rover();
         self.keep_kit();
         self.note_since(start);

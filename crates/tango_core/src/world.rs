@@ -23,7 +23,6 @@ pub mod paving;
 pub mod plots;
 pub mod spring;
 mod tint;
-pub mod trials;
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 8192.0;
@@ -518,8 +517,6 @@ pub enum Look {
     Boat,
     /// A board with a card pinned up for every load that wants carrying.
     JobBoard,
-    /// The post at the foot of something to try, `tint` being which.
-    TrialPost,
     /// The whale on Wrack Sands: a foot of its jaw, or with `tint` 1 the
     /// root of its tail.
     Whale,
@@ -527,8 +524,6 @@ pub enum Look {
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.
     Stall,
-    /// The slate that says who has been over what in the try-out yard.
-    TrialSlate,
     /// What a regular load fills, `tint` being which run: a drying rack, a
     /// wool bin, a trough.
     Store,
@@ -630,8 +625,6 @@ pub struct Layout {
     pub places: Vec<Place>,
     /// Flat pads to level under settlements: centre, radius.
     pub pads: Vec<(Vec2, f32)>,
-    /// Where the try-out yard is laid, if there is one.
-    pub yard: Option<trials::Yard>,
     /// Where the hot spring comes out, if there is one.
     pub spring: Option<spring::Plan>,
 }
@@ -690,8 +683,6 @@ pub struct World {
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
     pub marks: Arc<Marks>,
-    /// What has been put up in the try-out yard.
-    pub trials: Arc<trials::Trials>,
     /// The ground dug out for the houses, their steps and their paths.
     pub plots: Arc<plots::Plots>,
     pub spring: Option<Arc<spring::Spring>>,
@@ -818,7 +809,6 @@ impl World {
             skiff_away: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
-            trials: Arc::default(),
             plots: Arc::default(),
             spring: None,
         };
@@ -834,9 +824,6 @@ impl World {
         }
         world.cover = Arc::new(cover::Cover::survey(&world.base, &world.slope, &world.lakes, &world.burns));
         world.wear_roads();
-        if let Some(yard) = layout.yard {
-            world.trials = Arc::new(trials::Trials::lay(yard, &world.roads));
-        }
         world.spring = layout.spring.map(|plan| Arc::new(spring::Spring::dig(plan, |p| world.core(p.x, p.y).h)));
         // A depth staff in the water at the downstream edge of each ford.
         let staffs: Vec<Obstacle> = world
@@ -911,7 +898,6 @@ impl World {
             skiff_away: Arc::default(),
             tide: Arc::default(),
             marks: Arc::default(),
-            trials: Arc::default(),
             plots: Arc::default(),
             spring: None,
         }
@@ -1490,11 +1476,6 @@ impl World {
             return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn, stone: 0.0, tread: 0.0 };
         }
         let core = self.core(x, z);
-        if let Some(up) = self.raised(x, z) {
-            // Rammed earth and timber: it takes no marks and holds no water.
-            let height = core.h + self.detail(x, z, &core) + up.rise;
-            return Ground { height, hard: height, surface: up.surface, water: None, beside: up.surface, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
-        }
         if let Some(height) = self.doorstep(x, z).filter(|&top| top > core.h) {
             return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
@@ -1542,7 +1523,7 @@ impl World {
     /// it is and how worn. The same as `ground` says, for less work.
     pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
         let p = Vec2::new(x, z);
-        if self.bench.is_none() && self.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.raised(x, z).is_none() && self.doorstep(x, z).is_none() {
+        if self.bench.is_none() && self.deck.as_ref().is_none_or(|d| !d.covers(p)) && self.doorstep(x, z).is_none() {
             let core = self.core(x, z);
             let surface = self.classify(x, z, &core, true);
             let (_, dug, worn) = self.pressed(x, z, || surface);
@@ -1568,9 +1549,6 @@ impl World {
             return self.land(x, z).height;
         }
         let core = self.core(x, z);
-        if let Some(up) = self.raised(x, z) {
-            return core.h + self.detail(x, z, &core) + up.rise;
-        }
         if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
             return top;
         }
@@ -1617,8 +1595,7 @@ impl World {
             core.h + self.detail(x, z, &core) - self.pressed(x, z, || self.classify(x, z, &core, true)).1
         };
         let h = firm(x, z);
-        let up = self.raised(x, z).map_or(Vec2::ZERO, |up| up.slope) * e;
-        Vec3::new(h - firm(x + e, z) - up.x, e, h - firm(x, z + e) - up.y).normalize()
+        Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
     }
 
     /// The first place within reach of a point, if any.

@@ -272,8 +272,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
         // Drawn by `runs_view.rs`, which keeps them up to date.
         Look::JobBoard | Look::Store => {}
-        // Drawn by `trials_view.rs`, with what they stand beside.
-        Look::TrialPost | Look::TrialSlate => {}
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
         // Drawn by `whale_view.rs`.

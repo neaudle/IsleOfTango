@@ -56,7 +56,6 @@ mod spring;
 mod tides;
 mod tow;
 mod tracks;
-mod tries;
 mod truck;
 mod turns;
 mod umbrellas;
@@ -80,13 +79,13 @@ fn new_game() -> Game {
 }
 
 /// The short way of asking what is underfoot is the same ground: on a road,
-/// a porch, the sands, the ferry and the try-out yard as on the open hill.
+/// a porch, the sands and the ferry as on the open hill.
 #[test]
 fn a_wheel_feels_the_ground_that_is_there() {
     let world = shared_island();
     let around = |at: tango_core::glam::Vec2| (0..400).map(move |k| at + tango_core::glam::Vec2::new((k % 20) as f32, (k / 20) as f32) * 1.7 - 16.0);
     let places = world.places.iter().map(|p| p.pos).chain(world.deck.iter().map(|d| d.centre())).chain(world.plots.all.iter().take(20).map(|p| p.centre));
-    for p in places.chain([world.trials.middle]).flat_map(around) {
+    for p in places.flat_map(around) {
         let g = world.ground(p.x, p.y);
         assert_eq!(world.footing(p.x, p.y), (g.hard, g.surface, g.worn), "at {p}");
     }

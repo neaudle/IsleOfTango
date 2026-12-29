@@ -165,7 +165,7 @@ pub fn at_fire(p: &crate::people::Resident, fire: Vec2) -> bool {
 fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
-        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier | Look::TrialPost | Look::TrialSlate
+        Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
             | Look::Light | Look::TideClock | Look::Stall | Look::Whale
     )
 }
@@ -1022,9 +1022,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             let here = game.rover.pos.xz().distance(at) < 9.0;
             card.now.push(if game.charging && here { "Charging you now.".into() } else { "Live. Park close and it tops you up.".into() });
             card.about.push("A roll of spanners hangs on the post. Parked beside it, take them down to change the rover's setup: ride height, springs, wheelbase, gearing.".into());
-            if game.world.trials.near(at + (game.world.trials.middle - at).clamp_length_max(30.0)) {
-                card.about.push("The try-out yard is just behind, to see what a turn of a spanner does.".into());
-            }
         }
         Look::JettyCharger => {
             card.title = "Saltgrass Jetty charger".into();
@@ -1120,8 +1117,6 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
         Look::Light => crate::light::tower_card(game, card),
         Look::TideClock => crate::light::clock_card(game, card),
         Look::Whale => crate::drift::whale_card(game, card),
-        Look::TrialPost => crate::tries::post(game, ob.tint as usize, card),
-        Look::TrialSlate => crate::tries::slate(game, card),
         Look::Leanto | Look::Shed => walls::card(game, k, card),
         Look::Brazier => {
             card.title = "The fire barrel".into();

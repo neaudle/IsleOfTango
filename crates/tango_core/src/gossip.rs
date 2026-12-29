@@ -110,7 +110,7 @@ fn take(deed: &Deed) -> Option<Take> {
         Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
         Deed::Knock(v) if *v > 14.0 => Take::Bad,
         Deed::Flooded | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
-        Deed::SpringFreed | Deed::Righted(_) | Deed::SetUp(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) | Deed::TriedOut(_) => Take::Good,
+        Deed::SpringFreed | Deed::Righted(_) | Deed::SetUp(_) | Deed::Pushed(_) | Deed::Charged(_) | Deed::Finished(_) | Deed::Launched(_) | Deed::Supplied(..) | Deed::Herded(_) | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
         _ => return None,
     })
 }
