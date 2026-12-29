@@ -12,6 +12,7 @@ pub enum Dash {
     Drive,
     Trail,
     Quiet,
+    Remote,
 }
 
 impl Dash {
@@ -19,7 +20,8 @@ impl Dash {
         *self = match self {
             Self::Drive => Self::Trail,
             Self::Trail => Self::Quiet,
-            Self::Quiet => Self::Drive,
+            Self::Quiet => Self::Remote,
+            Self::Remote => Self::Drive,
         };
     }
 }

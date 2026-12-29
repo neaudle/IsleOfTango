@@ -576,8 +576,11 @@ fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     {
         let play = &mut *play;
         play.switches.step(&play.game, dt);
-        // Quiet keeps the box out of sight until something on it is moving.
-        let up = play.bench.is_none() && (play.dash != hud::Dash::Quiet || play.dashboard.is_some() || play.switches.busy());
+        let up = play.bench.is_none() && match play.dash {
+            hud::Dash::Remote => play.dashboard.is_some(),
+            hud::Dash::Quiet => play.dashboard.is_some() || play.switches.busy(),
+            _ => true,
+        };
         play.switches.raise(up, dt);
         let hands = hud::Hands {
             hidden: !hud::tape_visible(play),

@@ -238,8 +238,18 @@ fn speed_angle(kmh: f32) -> f32 {
     (-135.0 + 270.0 * (kmh.max(0.0) / 40.0).powf(0.8)).min(142.0)
 }
 
-pub(super) fn cluster(ctx: &egui::Context, play: &Play) {
+mod remote;
+
+pub(super) fn remote_origin(ctx: &egui::Context, play: &Play, scale: f32) -> Option<Pos2> {
+    (play.dash == Dash::Remote && play.dashboard.is_none())
+        .then(|| ctx.content_rect().left_bottom() + V2::new(12., -12. - 104. * scale))
+}
+
+pub(super) fn cluster(ctx: &egui::Context, play: &Play, view: bevy::prelude::Vec3) {
     let place = stand(ctx);
+    if let Some(origin) = remote_origin(ctx, play, place.scale) {
+        return board(ctx, play, "remote", origin, place.scale, |b| remote::draw(b, play, view));
+    }
     board(ctx, play, "cluster", place.cluster, place.scale, |b| {
         b.print(CLUSTER, 0, 0.0, 0.0);
         speedometer(b, play);
