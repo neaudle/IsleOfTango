@@ -37,7 +37,8 @@ impl Control {
                 0 => DriveMode::Normal,
                 _ => DriveMode::Boost,
             },
-            Self::Tyres => game.rover.tyres.toggle(),
+            Self::Tyres if game.rover.spec.pump => game.rover.tyres.toggle(),
+            Self::Tyres => {}
             Self::Lamps => game.toggle_lights(),
         }
     }

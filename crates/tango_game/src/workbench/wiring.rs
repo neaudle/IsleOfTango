@@ -160,7 +160,8 @@ impl Play {
             Lead::Blower if self.game.lead_live(lead) => part(Fitting::Blower),
             Lead::Lock if self.game.lead_live(lead) => part(Fitting::Locks),
             Lead::Line if self.game.lead_live(lead) => part(Fitting::Winch),
-            Lead::Soft | Lead::Air => spec.wheels[1].attach - Vec3::Y * 0.1,
+            Lead::Soft => part(Fitting::Pump),
+            Lead::Air => part(Fitting::Gauge),
             Lead::Volts | Lead::Watts => spec.body_offset + Vec3::Z * spec.body_half.z * 0.5,
             _ => spec.body_offset - Vec3::Z * spec.body_half.z * 0.4,
         }

@@ -285,6 +285,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
         part
     };
     let pairs = [off(Fitting::Front), off(Fitting::Back)];
+    let (compressor, gauge) = (off(Fitting::Pump), off(Fitting::Gauge));
     let (drive, battery) = (off(Fitting::Drive), off(Fitting::Battery));
     let (h, o) = (spec.body_half, spec.body_offset);
     let (b, rail, grown) = (floor(spec), rail_x(spec), spec.frame.out());
@@ -368,17 +369,22 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     fit.block([0.05, 0.07, 0.04], &look.case, at(0.018, 0.036, back - 0.045));
     let shaft = |z: f32| at(0.0, SHAFT - 0.004, z);
     fit.tube(shaft(back - 0.05), shaft(spec.wheels[2].attach.z - o.z + 0.02), 0.008, &look.alloy);
-    fit.root = root;
-    let pump = at(-0.066, y - 0.004, back);
+    if !bot {
+        fit.commands.entity(gauge).insert(Transform::from_translation(Fitting::Gauge.room(spec).0));
+        crate::things::air_gauge(fit.commands, fit.meshes, materials, gauge);
+    }
+    fit.root = compressor;
+    let pump = Fitting::Pump.room(spec).0 + Vec3::Z * 0.05;
     fit.put(Cylinder::new(0.028, 0.075), &look.case, Transform::from_translation(pump - Vec3::Z * 0.052).with_rotation(lie));
     fit.block([0.024, 0.03, 0.03], &look.alloy, pump + Vec3::new(0.0, 0.028, -0.045));
     fit.block([0.05, 0.012, 0.07], &look.frame, pump + Vec3::new(0.0, -0.032, -0.05));
+    fit.root = root;
     // The steering servo, hung off the front bearer with its label still on.
     let axle = front_axle(spec) - o.z;
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, axle + STEER_ARM + 0.032));
     fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, axle + STEER_ARM + 0.053));
     // The pump's flywheel, with one painted bar across it to show it turn.
-    let wheel = fit.commands.spawn((ChildOf(root), Flywheel { bot }, Transform::from_translation(pump + Vec3::Z * 0.004), Visibility::Inherited)).id();
+    let wheel = fit.commands.spawn((ChildOf(compressor), Flywheel { bot }, Transform::from_translation(pump + Vec3::Z * 0.004), Visibility::Inherited)).id();
     fit.root = wheel;
     fit.put(Cylinder::new(0.036, 0.01), &look.steel, Transform::from_rotation(lie));
     fit.block([0.062, 0.012, 0.006], &look.spring, Vec3::Z * 0.006);

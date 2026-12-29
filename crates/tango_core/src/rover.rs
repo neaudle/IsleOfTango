@@ -94,6 +94,8 @@ pub struct RoverSpec {
     second: bool,
     /// The differentials can be locked (`kit.rs`).
     pub locks: bool,
+    pub gauge: bool,
+    pub pump: bool,
     /// The meter box is on the flank.
     meters: bool,
     /// Where on the lid the crane, winch, blower and pack stand.
@@ -186,6 +188,8 @@ impl RoverSpec {
             motor_on: true,
             second: false,
             locks: false,
+            gauge: false,
+            pump: false,
             meters: false,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             headlamps: true,
@@ -272,7 +276,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.locks, s.second, s.own_pack, s.axles, s.motor_on));
+        let flags = |s: &Self| (s.layout, s.rails, s.screen, s.headlamps, s.pennant, s.winch, s.blower, s.pack, s.axle, s.motors, (s.meters, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on));
         let old = flags(self);
         self.layout = kit.layout;
         self.rails = kit.has(Fitting::Rack);
@@ -283,6 +287,8 @@ impl RoverSpec {
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
         self.motors = kit.has(Fitting::Motors);
+        self.pump = kit.has(Fitting::Pump);
+        self.gauge = kit.has(Fitting::Gauge);
         self.locks = kit.has(Fitting::Locks);
         self.couple(kit.has(Fitting::Drive), kit.has(Fitting::Rear));
         self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
@@ -331,6 +337,8 @@ impl RoverSpec {
             (ItemKind::BackAxle, stock.axles[1], self.axles[1]),
             (ItemKind::MainDrive, stock.motor_on, self.motor_on),
             (ItemKind::MainPack, stock.own_pack, self.own_pack),
+            (ItemKind::TyrePump, stock.pump, self.pump),
+            (ItemKind::AirGauge, stock.gauge, self.gauge),
             (ItemKind::DiffLocks, stock.locks, self.locks),
         ] {
             let fitting = Fitting::of(kind).unwrap();
@@ -546,6 +554,14 @@ impl Tyres {
 
     pub fn toggle(&mut self) {
         self.soft = !self.soft;
+    }
+
+    /// The workshop hose has its own compressor and gauge.
+    pub fn service(&mut self, soft: bool) -> bool {
+        let before = (self.soft, self.kpa);
+        self.soft = soft;
+        self.kpa = self.target();
+        before != (self.soft, self.kpa)
     }
 
     pub fn pressure(self) -> f32 {
@@ -1044,7 +1060,7 @@ impl Rover {
 
     /// The tyre pump is running: it has air to put in and power to do it with.
     pub fn pumping(&self) -> bool {
-        !self.flooded && self.battery_wh > 0.0 && self.tyres.kpa < self.tyres.target()
+        self.spec.pump && !self.flooded && self.battery_wh > 0.0 && self.tyres.kpa < self.tyres.target()
     }
 
     /// Dusk switch and reverse contact. Opposite throttle first brakes
@@ -1131,7 +1147,9 @@ impl Rover {
         let volume = spec.tyre_scale * spec.wheels.len() as f32 / 4.0;
         // What runs off the converter. A pump that is short of power is slower.
         let mut small_w = if live && !self.coughing { 9.0 } else { 0.0 };
-        small_w += self.tyres.step(dt * self.rail / volume, live && self.battery_wh > 0.0);
+        if spec.pump {
+            small_w += self.tyres.step(dt * self.rail / volume, live && self.battery_wh > 0.0);
+        }
         let mut power_w = 0.0;
         let mut hub_torque = 0.0;
         let mut knock = 0.0f32;

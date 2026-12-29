@@ -43,6 +43,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             drive.cycle();
             Ok((format!("Drive set to {:?}.", drive.mode), 0.2))
         }
+        "tyres" if !play.game.rover.spec.pump => Err("fit the tyre pump first".into()),
         "tyres" => {
             let tyres = &mut play.game.rover.tyres;
             tyres.toggle();

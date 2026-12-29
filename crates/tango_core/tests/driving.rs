@@ -247,7 +247,7 @@ fn tyre_pressure_trades_mud_climbing_for_road_range() {
     let drive = |surface, grade: f32, soft| {
         let mut game = crate::all_wheels(bench(surface, 0.0, -grade));
         if soft {
-            game.rover.tyres.toggle();
+            game.rover.tyres.service(true);
         }
         run(&mut game, IDLE, 3.2);
         let start = game.rover.pos;
@@ -267,6 +267,7 @@ fn tyre_pressure_trades_mud_climbing_for_road_range() {
 #[test]
 fn tyre_pump_resumes_after_save_and_recovery() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
+    game.fit(tango_core::kit::Fitting::Pump);
     game.rover.tyres.toggle();
     run(&mut game, IDLE, 3.2);
     let low = game.rover.tyres.pressure();

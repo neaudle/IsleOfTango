@@ -56,9 +56,28 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             for (k, cut) in cuts.iter().enumerate() {
                 size(ui, play, *cut, dials.len() + k == row);
             }
+            if let Some(hose) = play.bench_pressure() {
+                let selected = row == hose;
+                let pressure = game.rover.tyres.pressure();
+                let mark = if selected { ">" } else { " " };
+                let line = format!("{mark} PRESSURE      SOFT  <   >  ROAD   {pressure:>3.0} kPa");
+                ui.label(RichText::new(line).font(mono(13.0)).color(if selected { GLOW } else { DIM }));
+            }
             ui.add_space(3.0);
-            for (k, i) in game.bench_parts().into_iter().enumerate() {
-                part(ui, game, i, dials.len() + cuts.len() + k == row);
+            // Keep the selected fitting and its instructions together even
+            // when every loose part in the yard is within reach.
+            let parts = game.bench_parts();
+            let room = (ctx.content_rect().height() - 320.0) / 21.0;
+            let count = (room as usize).saturating_sub(play.bench_first()).max(3);
+            let index = row.saturating_sub(play.bench_first());
+            let first = index.saturating_sub(count / 2).min(parts.len().saturating_sub(count));
+            if parts.len() > count {
+                let last = first + count;
+                let line = format!("PARTS   {}–{} / {}", first + 1, last, parts.len());
+                ui.label(RichText::new(line).font(mono(12.0)).color(DIM));
+            }
+            for (k, i) in parts.into_iter().enumerate().skip(first).take(count) {
+                part(ui, game, i, play.bench_first() + k == row);
             }
             let wanting = game.kit.wanting();
             if wanting.is_empty() {
@@ -238,7 +257,7 @@ fn part(ui: &mut egui::Ui, game: &Game, i: usize, chosen: bool) {
             let at = match (s, fitting) {
                 (Spot::On, Some(Fitting::Screen | Fitting::Lamps)) => cell(2.0, 3.0),
                 (Spot::On, Some(Fitting::Axle)) => cell(0.0, 0.5),
-                (Spot::On, Some(Fitting::Motors)) => cell(0.0, 0.5),
+                (Spot::On, Some(Fitting::Motors | Fitting::Pump | Fitting::Gauge)) => cell(0.0, 0.5),
                 (Spot::On, Some(Fitting::Rear)) => cell(0.2, 1.0),
                 (Spot::On, Some(Fitting::Locks)) => cell(2.1, 2.8),
                 (Spot::On, Some(Fitting::Meters)) => cell(1.1, 1.9),
@@ -426,5 +445,32 @@ fn say(paint: &egui::Painter, at: Pos2, text: String, colour: Color32) {
         let bubble = Rect::from_min_size(at + V2::new(16.0, -words.size().y - 10.0), words.size());
         paint.rect_filled(bubble.expand(5.0), 4.0, CASE);
         paint.galley(bubble.min, words, colour);
+    }
+}
+
+#[test]
+fn a_full_workshop_keeps_the_selected_air_equipment_in_view() {
+    let mut play = Play::fresh(42);
+    crate::workbench::test_yard(&mut play);
+    let ctx = egui::Context::default();
+    let screen = Rect::from_min_size(Pos2::ZERO, V2::new(1280.0, 720.0));
+    let frame = |play: &Play| {
+        let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+        ctx.run(input, |ctx| bench(ctx, play))
+    };
+    for (tag, name) in [("kit-pump", "TYRE PUMP"), ("kit-gauge", "AIR GAUGE")] {
+        for _ in 0..play.bench_rows() {
+            if play.bench_on(tag) { break; }
+            play.bench_step(1);
+        }
+        assert!(play.bench_on(tag));
+        frame(&play);
+        let output = frame(&play);
+        let visible = |words: &str| output.shapes.iter().any(|s| {
+            let egui::Shape::Text(t) = &s.shape else { return false };
+            let bounds = Rect::from_min_size(t.pos, t.galley.size());
+            t.galley.text().trim() == words && s.clip_rect.intersect(screen).contains_rect(bounds)
+        });
+        assert!(visible("WORKSHOP") && visible(name), "{name}");
     }
 }

@@ -113,6 +113,7 @@ impl Switch {
             Switch::Sign => game.kit.has(tango_core::kit::Fitting::Screen),
             Switch::Winch => game.kit.has(tango_core::kit::Fitting::Winch),
             Switch::Hitch => game.towing().is_some() || tango_core::wagon::Hitch::in_reach(&game.rover, &game.items).is_some(),
+            Switch::Tyres => game.rover.spec.pump,
             Switch::Spanners => game.at_post(),
             Switch::Time => game.parked(),
             Switch::Wiper => play.cam == CamMode::Mount && play.assist.is_none(),

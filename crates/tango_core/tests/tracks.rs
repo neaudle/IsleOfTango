@@ -91,7 +91,7 @@ fn soft_tyres_go_easier_on_the_ground() {
     let pressed = |soft: bool| {
         let mut game = bench(Surface::Grass, 0.0);
         if soft {
-            game.rover.tyres.toggle();
+            game.rover.tyres.service(true);
             drive(&mut game, 0.0, 4.0);
         }
         drive(&mut game, 0.6, 3.0);

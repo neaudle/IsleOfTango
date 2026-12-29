@@ -17,6 +17,8 @@ impl Game {
             Lead::Lamps => self.kit.has(Fitting::Lamps),
             Lead::Blower => self.kit.has(Fitting::Blower),
             Lead::Lock => self.kit.has(Fitting::Locks),
+            Lead::Soft => self.rover.spec.pump,
+            Lead::Air => self.rover.spec.gauge,
             Lead::Line => self.kit.has(Fitting::Winch),
             _ => true,
         }

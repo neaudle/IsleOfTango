@@ -502,7 +502,10 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             .replace("four", if r.spec.axle { "six" } else { "four" });
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
-            card.now.push(format!("Tyres {:.0} kPa. Drive {:.0}\u{00b0}C. {:.1} V.", r.tyres.pressure(), r.drive.temperature(), r.volts));
+            if r.spec.gauge {
+                card.now.push(format!("Tyres {:.0} kPa.", r.tyres.pressure()));
+            }
+            card.now.push(format!("Drive {:.0}\u{00b0}C. {:.1} V.", r.drive.temperature(), r.volts));
             if r.volts < crate::power::WEAK {
                 card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
             }

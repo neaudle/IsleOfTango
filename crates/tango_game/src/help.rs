@@ -18,7 +18,7 @@ Driving:
   Space                  handbrake
   Y                      crawl / drive / boost, one up at a time
   H                      switch headlights until dawn or dusk
-  B                      switch tyre pressure (road / soft ground)
+  B                      tyre pump if fitted (road / soft ground)
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S choose, A / D change it, Enter picks
                          up a crane, winch, blower or pack: W A S D slide it over the lid,
