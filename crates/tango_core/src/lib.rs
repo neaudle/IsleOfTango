@@ -10,6 +10,7 @@ pub mod board;
 pub mod cargo;
 pub mod chompy;
 pub mod drift;
+pub mod drops;
 pub mod ferry;
 pub mod flock;
 pub mod game;

@@ -300,16 +300,15 @@ impl View<'_> {
         self.name(at, 11.0, &word, 13.0, WATER_INK, true);
     }
 
-    /// Whoever is waiting for something the rover has aboard.
+    /// Where the things the rover has aboard are wanted.
     fn errands(&mut self) {
         let game = &self.play.game;
         for i in (0..game.items.len()).filter(|&i| game.aboard(i)) {
-            let Some(e) = game.addressed(i).filter(|e| !e.find) else { continue };
-            let p = &game.people[e.who];
-            let at = self.on(e.collection.as_ref().map_or(p.at(), |(spot, _)| spot.at));
+            let Some((who, what, spot)) = game.wanted_at(i) else { continue };
+            let at = self.on(Vec2::new(spot.x, spot.z));
             self.painter.circle_stroke(at, 7.0, Stroke::new(4.5_f32, HALO));
             self.painter.circle_stroke(at, 7.0, Stroke::new(2.0_f32, RED));
-            self.name(at, 10.0, &format!("{}, {}", p.name, e.what), 13.0, RED, false);
+            self.name(at, 10.0, &format!("{}, {what}", game.people[who].name), 13.0, RED, false);
         }
     }
 

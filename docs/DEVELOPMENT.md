@@ -178,6 +178,12 @@ before editing generated registrations.
   card, unless its `needs` names an errand that has to be done first. An errand gets one from its `sign` (from, to), and a thank-you once it
   is done. `Town::columns` is how wide each board is, with two cards to a column.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
+- `drops.rs` says where every posted load goes, who it is for and how things
+  stand (`Out`, `Coming`, `There`). The flags and mats (`parts/drops_view.rs`),
+  the map and Chompy's labels all ask it, so ask it too: `Game::wanted_at`. A new
+  run or errand gets its mat and flag without being told. A load left on its
+  mat is delivered even if nobody is in. Check with
+  `cargo test -p tango_core --test all -- drops::`.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
   worth from how far, how high and how awkward it is, and the card shows the
   same figure. There is nothing to spend it on at present.

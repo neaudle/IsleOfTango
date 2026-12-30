@@ -34,8 +34,8 @@ pub(super) fn marks(ctx: &egui::Context, play: &Play, look: impl Fn(Vec3) -> Opt
         for (corner, x, y) in [(bounds.left_top(), 1.0, 1.0), (bounds.right_top(), -1.0, 1.0), (bounds.right_bottom(), -1.0, -1.0), (bounds.left_bottom(), 1.0, -1.0)] {
             lines(vec![corner + V2::new(x * tick, 0.0), corner, corner + V2::new(0.0, y * tick)], ink, false);
         }
-        let mut name = match game.addressed(i) {
-            Some(e) => format!("{} for {}", it.kind.name(), game.people[e.who].name.to_uppercase()),
+        let mut name = match game.wanted_at(i).map(|w| w.0).or(game.addressed(i).map(|e| e.who)) {
+            Some(who) => format!("{} for {}", it.kind.name(), game.people[who].name.to_uppercase()),
             None => it.kind.name().to_owned(),
         };
         match balk {
@@ -54,6 +54,14 @@ pub(super) fn marks(ctx: &egui::Context, play: &Play, look: impl Fn(Vec3) -> Opt
         } else if let Some(at) = look(spot.point) {
             p.circle_stroke(at, 9.0 * s, Stroke::new(3.5_f32, CASE));
             p.circle_stroke(at, 9.0 * s, Stroke::new(1.5_f32, ink));
+        }
+        // Over the mat it is wanted on, say whose it will be.
+        let wanted = game.arm.held.and_then(|h| game.wanted_at(h.item));
+        if let Some((who, _, mat)) = wanted.filter(|w| Vec2::new(w.2.x - spot.point.x, w.2.z - spot.point.z).length() < tango_core::drops::MAT)
+            && let Some(at) = look(mat)
+        {
+            let text = format!("for {}", game.people[who].name.to_uppercase());
+            super::osd::letter(&p, at + V2::new(16.0, 26.0) * s, 14.0, s, &text, ink);
         }
     }
     if game.arm.chompy.task == Task::Carry && !taught(game.hints.laid) && let Some(at) = look(game.arm.grip(&game.rover)) {

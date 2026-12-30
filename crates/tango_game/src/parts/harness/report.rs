@@ -25,6 +25,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
     ("drift", drift),
+    ("drops", drops),
     ("errands", errands),
     ("face", face),
     ("ferry", ferry),
@@ -265,6 +266,14 @@ fn runs(play: &Play) -> Value {
                 "position": game.items[r.item].pos.to_array(),
             })
         })
+        .collect()
+}
+
+fn drops(play: &Play) -> Value {
+    let game = &play.game;
+    game.drops()
+        .iter()
+        .map(|d| json!({"load": d.what, "for": game.people[d.who].name, "mat": d.at.to_array(), "want": format!("{:?}", game.want(d))}))
         .collect()
 }
 

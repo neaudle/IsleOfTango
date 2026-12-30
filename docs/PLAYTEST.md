@@ -294,7 +294,10 @@ testing whether a player can actually reach or perform it.
 - `board`, `board east` and `board stavewick` visit job boards. `look card N`
   reads a single card on the nearest one, counted from 1 along the rows. For
   `fish`, `fuel`, `feed`, `wool`, `oil`, `planks` or `flour`, use `run fish aboard` to load, `run fish there` to visit the
-  destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`.
+  destination or `run fish 0.4` to set stock remaining (0–1). Inspect `runs`,
+  and `drops` for each mat, who it is for and whether its flag is up (`Out` or
+  `Coming`) or down (`There` or `Nothing`). `at` leaves behind whatever is
+  aboard, so park first and load second.
 - `wood NAME` parks beside somebody's woodpile, `wood NAME 0` empties it first
   and `wood aboard` puts a bundle of firewood on the rack. `clock 6.5` has a
   fire in at most houses.

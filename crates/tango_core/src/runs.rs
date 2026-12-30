@@ -13,6 +13,7 @@
 
 use crate::board::{Job, Trip};
 use crate::cargo::ItemKind;
+use crate::drops::Want;
 use crate::game::events::RunsEvent::{Covered, Supplied};
 use crate::game::{DAY, Event, Game};
 use crate::island;
@@ -67,6 +68,8 @@ pub struct Run {
     pub since: f64,
     /// It has been on the rover since it was packed.
     pub rode: bool,
+    /// Since when it has been lying where it is wanted, island seconds.
+    pub left: Option<f64>,
     /// How much they have left of the last one, 1 full .. 0 none.
     pub store: f32,
     /// Loads the rover has brought.
@@ -92,6 +95,8 @@ pub struct RunSave {
     #[serde(default)]
     pub rode: bool,
     #[serde(default)]
+    pub left: Option<f64>,
+    #[serde(default)]
     pub store: f32,
     #[serde(default)]
     pub trips: u32,
@@ -109,6 +114,8 @@ const PATIENCE: f64 = 1.6 * DAY;
 const NIGHT: std::ops::Range<f32> = 120.0..300.0;
 const UNSEEN: f32 = 70.0;
 const REACH: f32 = 4.0;
+/// How long a load lies on its mat, at the most, before they find it, s.
+const FOUND: f64 = 3600.0;
 /// Hours when somebody would pack one.
 const PACKING: std::ops::Range<f32> = 390.0..1200.0;
 /// A load this near whoever wants it is on their mind, m.
@@ -127,6 +134,7 @@ impl Runs {
                 packed: route.needs.is_none(),
                 since: clock,
                 rode: false,
+                left: None,
                 store: route.store,
                 trips: 0,
                 trip: OnceLock::new(),
@@ -139,14 +147,14 @@ impl Runs {
     pub fn save(&self) -> Vec<RunSave> {
         self.all
             .iter()
-            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, store: r.store, trips: r.trips })
+            .map(|r| RunSave { key: r.route.tag.into(), packed: r.packed, since: r.since, rode: r.rode, left: r.left, store: r.store, trips: r.trips })
             .collect()
     }
 
     pub fn restore(&mut self, saved: &[RunSave]) {
         for s in saved {
             if let Some(r) = self.all.iter_mut().find(|r| r.route.tag == s.key) {
-                (r.packed, r.since, r.rode, r.trips) = (s.packed, s.since, s.rode, s.trips);
+                (r.packed, r.since, r.rode, r.left, r.trips) = (s.packed, s.since, s.rode, s.left, s.trips);
                 r.store = if s.store.is_finite() { s.store.clamp(0.0, 1.0) } else { 0.0 };
             }
         }
@@ -181,9 +189,10 @@ impl Game {
             let (who, to) = if r.packed { (r.route.to, r.route.into) } else { (r.route.from, r.route.out) };
             let holding = self.people[who].carrying == Some(r.item);
             let away = it.pos.xz().distance(to.at.xz());
-            // It is where it goes, somebody else has it, or it is too far off
-            // to be any business of theirs yet.
-            if !holding && (away < 0.3 || it.carried || away > NOTICE || self.people[who].at().distance(it.pos.xz()) > NOTICE) {
+            // The empty is back where it goes, somebody else has it, or it is
+            // too far off to be any business of theirs yet. A full one on the
+            // very spot still wants unpacking.
+            if !holding && (!r.packed && away < 0.3 || it.carried || away > NOTICE || self.people[who].at().distance(it.pos.xz()) > NOTICE) {
                 continue;
             }
             self.chores.push(Chore { who, item: r.item, to: Put { at: to.at, stand: to.stand, lie: glam::Quat::IDENTITY } });
@@ -198,6 +207,7 @@ impl Game {
         let minute = self.minute_of_day();
         let rover = self.rover.pos.xz();
         let mut brought = Vec::new();
+        let there: Vec<bool> = self.drops().iter().take(self.runs.all.len()).map(|d| self.want(d) == Want::There).collect();
         for k in 0..self.runs.all.len() {
             let i = self.runs.all[k].item;
             let aboard = self.aboard(i);
@@ -230,11 +240,23 @@ impl Game {
             // Overnight a load nobody took goes with a neighbour, and a box
             // that is not at home comes back with whoever is going that way.
             let patience = if r.packed { PATIENCE } else { 0.0 };
+            r.left = if there[k] { r.left.or(Some(clock)) } else { None };
             let late = clock - r.since - patience;
             let room = if late > DAY { REACH } else { UNSEEN };
             let at = it.pos.xz();
             let quiet = !held && !aboard && NIGHT.contains(&minute) && [at, out, into].iter().all(|p| p.distance(rover) > room);
-            if quiet && r.packed && late > 0.0 {
+            // On the mat, and whoever it is for has come by since: they have
+            // seen to it themselves, and know who brought it.
+            let found = r.rode && r.left.is_some_and(|t| clock - t > FOUND) && (quiet || at.distance(rover) > UNSEEN);
+            if found {
+                r.packed = false;
+                r.since = clock;
+                r.store = 1.0;
+                r.left = None;
+                r.trips += 1;
+                self.events.push(Event::Runs(Supplied(k)));
+                brought.push((k, r.route.to));
+            } else if quiet && r.packed && late > 0.0 {
                 r.packed = false;
                 r.since = clock;
                 r.store = 1.0;

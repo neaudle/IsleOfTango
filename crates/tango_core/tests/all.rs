@@ -17,6 +17,7 @@ mod cargo;
 mod chompy;
 mod drift;
 mod drivetrain;
+mod drops;
 mod driving;
 mod drowned;
 mod enough;

@@ -8,6 +8,7 @@
 
 use crate::board;
 use crate::cargo::ItemKind;
+use crate::drops::{self, Want};
 use crate::ferry;
 use crate::flock;
 use crate::otters;
@@ -37,6 +38,8 @@ pub enum Subject {
     Fixture(usize),
     /// One card on a job board: the board's index as a fixture, and which nail.
     Notice(usize, usize),
+    /// The flag where a load is wanted (`drops.rs`).
+    Flag(board::Job),
     /// Marks on the ground: the cell they are in (`marks.rs`).
     Track(i32, i32),
 }
@@ -190,6 +193,11 @@ pub fn place_of(game: &Game, s: Subject) -> Option<(Vec3, f32)> {
         Subject::Fixture(k) if game.drift.yard.is_some() && game.world.obstacles.get(k).is_some_and(|o| o.look == Look::Whale) => game.drift.yard.map(|yard| (yard.middle(&game.world), 2.6)),
         Subject::Fixture(k) => game.world.obstacles.get(k).map(|o| (o.centre, o.half.length().clamp(0.6, 6.0))),
         Subject::Notice(board, nail) => board::at(game, board, nail).map(|at| (at, board::CARD.y * 0.55)),
+        Subject::Flag(job) => {
+            let d = game.drops().into_iter().find(|d| d.job == job)?;
+            let up = matches!(game.want(&d), Want::Out | Want::Coming);
+            Some((d.cane(game) + Vec3::Y * if up { drops::TALL - 0.3 } else { 0.3 }, 0.4))
+        }
         Subject::Track(x, z) => {
             let at = track_at(x, z);
             // Gone once they have mended.
@@ -238,6 +246,7 @@ pub fn rank(game: &Game, eye: Vec3, forward: Vec3, range: f32) -> Vec<Subject> {
         .flat_map(|k| (0..board::room(island::Town::numbered(game.world.obstacles[k].tint))).map(move |n| Subject::Notice(k, n)))
         .collect();
     all.extend(cards);
+    all.extend(game.drops().into_iter().filter(|d| d.at.distance(eye) < range + 2.0).map(|d| Subject::Flag(d.job)));
     let forward = forward.normalize_or_zero();
     let mut scored: Vec<(f32, Subject)> = all
         .into_iter()
@@ -770,6 +779,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
         }
         Subject::Fixture(k) => fixture(game, k, &mut card),
         Subject::Notice(k, nail) => board::card(game, k, nail, &mut card),
+        Subject::Flag(job) => drops::card(game, job, &mut card),
         Subject::Track(x, z) => {
             track(game, track_at(x, z), &mut card);
             return card;
@@ -778,6 +788,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
     // A card is about the load it asks for, so it has that load's past.
     let s = match s {
         Subject::Notice(k, nail) => board::job(game, k, nail).map_or(s, |job| Subject::Item(game.job_item(job))),
+        Subject::Flag(job) => Subject::Item(game.job_item(job)),
         s => s,
     };
     past(game, s, &mut card);
