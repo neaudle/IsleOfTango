@@ -22,6 +22,12 @@ pub enum Mood {
     Delighted,
     /// Just been hit by a small vehicle.
     Shocked,
+    /// The ground, all at once: eyes screwed up.
+    Winded,
+    /// Sat there while the island stops going round.
+    Dazed,
+    /// On their feet again, and they know whose fault it was.
+    Cross,
     /// All their weight in it.
     Straining,
     /// Close work.
@@ -40,9 +46,16 @@ pub enum Mood {
 
 pub fn mood(p: &Resident) -> Mood {
     match p.doing {
+        // Making way is a start, and then a look.
+        Doing::Reeling(t) if t > 0.3 && p.stepping_aside() => return Mood::Doubtful,
         Doing::Reeling(_) => return Mood::Shocked,
         // The landing knocks the breath out of them; then they think about it.
-        Doing::Sprawled(t) if t < 1.1 => return Mood::Shocked,
+        Doing::Sprawled(t) if t < 0.45 => return Mood::Winded,
+        Doing::Sprawled(t) if t < 2.2 => return Mood::Dazed,
+        // Children bounce. With nobody to blame there is only the embarrassment.
+        Doing::Sprawled(_) | Doing::Rising(_) if p.young => return Mood::Warm,
+        Doing::Sprawled(_) | Doing::Rising(_) if p.body.as_ref().is_some_and(|b| b.blames()) => return Mood::Cross,
+        Doing::Sprawled(_) | Doing::Rising(_) => return Mood::Doubtful,
         Doing::Scattering(_) | Doing::Racing(_) => return Mood::Wild,
         Doing::Thanking(_) => return Mood::Delighted,
         Doing::Cheering(_) => return Mood::Delighted,
@@ -100,7 +113,8 @@ pub struct Look {
     pub squint: f32,
     /// Brows down to the nose (positive, cross) or up in the middle (worried).
     pub slant: f32,
-    /// Which way shut eyes curve: 0 asleep, 1 laughing.
+    /// Which way shut eyes curve: 0 asleep, 1 laughing. `SCREWED`, they are
+    /// not lids any more but two strokes drawn to a point.
     pub joy: f32,
     pub brow: f32,
     /// How much further one brow is up than the other.
@@ -129,12 +143,16 @@ impl Look {
             Mood::Warm => Look { squint: 0.45, slant: -0.12, brow: 0.3, wry: own.wry * 0.4, pupil: 1.2, jaw: 0.1, curl: 0.55 + 0.45 * own.curl.max(0.0), ears: 0.5, ..own },
             Mood::Telling => Look { squint: 0.25, slant: -0.1, brow: 0.5, wry: own.wry * 0.6, pupil: 1.1, jaw: 0.34, curl: 0.35 + 0.4 * own.curl.max(0.0), ears: 0.7, ..own },
             Mood::Delighted => Look { open: 0.0, squint: 1.0, slant: -0.1, joy: 1.0, brow: 0.6, wry: 0.0, jaw: 0.3, curl: 1.0, ears: 0.7, ..own },
-            Mood::Shocked => Look { open: 1.25, squint: 0.0, slant: -0.35, joy: 0.0, brow: 1.0, wry: 0.0, pupil: 0.45, jaw: 0.42, curl: -0.35, ears: -0.8 },
+            Mood::Shocked => Look { open: 1.25, squint: 0.0, slant: -0.35, joy: 0.0, brow: 1.0, wry: 0.0, pupil: 0.2, jaw: 0.42, curl: -0.35, ears: -0.8 },
+            Mood::Winded => Look { open: 0.0, squint: 1.0, slant: 0.5, joy: SCREWED, brow: -0.3, wry: 0.0, pupil: 0.45, jaw: 0.34, curl: -0.6, ears: -1.0 },
+            // One eye further open than the other, and neither on anything.
+            Mood::Dazed => Look { open: 0.62, squint: 0.1, slant: -0.3, joy: 0.0, brow: 0.3, wry: 2.6, pupil: 0.45, jaw: 0.2, curl: -0.15, ears: -0.6 },
+            Mood::Cross => Look { open: 0.42, squint: 0.35, slant: 0.75, joy: 0.0, brow: -0.35, wry: 0.3, pupil: 0.75, jaw: 0.0, curl: -0.8, ears: -0.5 },
             Mood::Straining => Look { open: 0.3, squint: 0.6, slant: 0.6, joy: 0.3, brow: -0.3, wry: 0.0, jaw: 0.12, curl: -0.4, ears: -0.6, ..own },
             Mood::Intent => Look { open: own.open * 0.82, squint: 0.35, slant: 0.3, brow: -0.15, curl: own.curl * 0.4 - 0.1, ears: 0.35, ..own },
             Mood::Doubtful => Look { open: own.open * 0.75, squint: 0.2, slant: -0.2, brow: 0.45, wry: own.wry.max(0.9), curl: -0.45, ears: -0.35, ..own },
             Mood::Glum => Look { open: own.open * 0.7, squint: 0.3, slant: -0.4, brow: 0.0, curl: -0.4, ears: -0.75, ..own },
-            Mood::Gurning => Look { open: 0.0, squint: 1.0, slant: 0.7, joy: 0.75, brow: -0.2, wry: 0.0, jaw: 0.4, curl: 0.8, ears: -0.4, ..own },
+            Mood::Gurning => Look { open: 0.0, squint: 1.0, slant: 0.7, joy: SCREWED, brow: -0.2, wry: 0.0, jaw: 0.4, curl: 0.8, ears: -0.4, ..own },
             Mood::Wild => Look { open: 1.15, squint: 0.15, slant: 0.1, brow: 0.7, wry: 0.0, pupil: 1.1, jaw: 0.36, curl: 1.0, ears: -0.2, ..own },
         }
     }
@@ -146,7 +164,7 @@ impl Look {
             if (next - b).abs() < 2e-3 { b } else { next }
         };
         Look {
-            open: ease(self.open, to.open, 16.0),
+            open: ease(self.open, to.open, 24.0),
             squint: ease(self.squint, to.squint, 13.0),
             slant: ease(self.slant, to.slant, 11.0),
             // Shut eyes only ever turn over while they are shut or opening.
@@ -159,6 +177,21 @@ impl Look {
             ears: ease(self.ears, to.ears, 7.0),
         }
     }
+}
+
+/// `joy` for eyes screwed right up.
+const SCREWED: f32 = 2.0;
+
+/// What the lids do on top of everything else in the first moment of a new
+/// `mood`, `t` seconds in: something sudden shuts them for a frame or two,
+/// and they come open further than they mean to stay.
+pub fn take(mood: Mood, t: f32) -> f32 {
+    let far = match mood {
+        Mood::Shocked => 0.35,
+        Mood::Dazed | Mood::Cross => 0.2,
+        _ => return 1.0,
+    };
+    if t < 0.05 { 0.0 } else { 1.0 + far * (-(t - 0.05) * 7.0).exp() * ((t - 0.05) * 16.0).cos() }
 }
 
 /// How far a blink has the lids down at `t` seconds, 0 to 1. Everybody
@@ -213,6 +246,25 @@ mod tests {
             now = now.towards(own, 1.0 / 60.0);
         }
         assert_eq!(now, own);
+    }
+
+    #[test]
+    fn a_fall_is_a_story_told_in_the_face() {
+        let game = tango_core::game::Game::new(42);
+        let mut p = game.people[tango_core::island::MARO].clone();
+        p.body = None;
+        let mut told = vec![];
+        for step in 0..30 {
+            p.doing = Doing::Sprawled(step as f32 * 0.1);
+            told.push(mood(&p));
+        }
+        told.dedup();
+        // Nobody is to blame for this one.
+        assert_eq!(told, [Mood::Winded, Mood::Dazed, Mood::Doubtful]);
+        // A start shuts the eyes, throws them wide and lets them settle.
+        assert_eq!(take(Mood::Shocked, 0.02), 0.0);
+        assert!(take(Mood::Shocked, 0.06) > 1.2 && (take(Mood::Shocked, 1.2) - 1.0).abs() < 0.01);
+        assert_eq!(take(Mood::Rest, 0.02), 1.0);
     }
 
     #[test]

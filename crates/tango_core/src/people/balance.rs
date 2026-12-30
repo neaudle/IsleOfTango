@@ -97,6 +97,14 @@ struct Aside {
     t: f32,
 }
 
+impl Resident {
+    /// Include the settling time after both feet land. A real hit changes
+    /// the culprit to the player, even if they were already making room.
+    pub fn stepping_aside(&self) -> bool {
+        self.after.is_some() && self.body.as_ref().is_some_and(|b| matches!(b.by, Culprit::Thing(_)))
+    }
+}
+
 impl Body {
     pub fn pelvis(&self) -> Vec3 {
         self.at[PELVIS]
@@ -120,6 +128,10 @@ impl Body {
     /// How many steps they have thrown out to save it.
     pub fn steps(&self) -> u32 {
         self.steps
+    }
+    /// Somebody or something did this to them.
+    pub fn blames(&self) -> bool {
+        self.by != Culprit::Nobody
     }
     pub fn is_finite(&self) -> bool {
         self.at.iter().chain(&self.vel).all(|v| v.is_finite()) && self.front.is_finite()
@@ -873,4 +885,27 @@ fn gather(p: &Resident, b: &mut Body, world: &World, dt: f32) {
     let up = (b.at[CHEST] - b.at[PELVIS]).normalize_or(Vec3::Y);
     let turned = b.front.lerp((front - Vec3::Y * 0.7).normalize(), 1.0 - (-6.0 * dt).exp());
     b.front = (turned - up * turned.dot(up)).normalize_or(front);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn making_room_includes_settling_after_the_last_step() {
+        let game = crate::game::Game::new(42);
+        let mut p = game.people[crate::island::MARO].clone();
+        p.doing = Doing::Walking;
+        p.pos = game.rover.pos;
+        let from = p.pos + Vec3::Z;
+        let across = p.forward().xz().perp() * 0.2;
+        sidestep(&mut p, &game.world, across, from);
+        for _ in 0..60 {
+            step(&mut p, &game.world, &mut [], &mut [], 1.0 / 120.0);
+        }
+        assert!(p.body.as_ref().unwrap().aside.is_none());
+        assert!(p.stepping_aside(), "{:?} {:?}", p.doing, p.body);
+        p.body.as_mut().unwrap().by = Culprit::Player;
+        assert!(!p.stepping_aside());
+    }
 }

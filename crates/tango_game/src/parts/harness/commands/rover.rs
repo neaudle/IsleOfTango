@@ -12,6 +12,7 @@ use tango_core::weather::Sky;
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "at" => at(play, cmd),
+        "charge" => charge(play, cmd),
         "bring" => bring(play, cmd),
         "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
@@ -29,6 +30,20 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     let heading = cmd.number(3).map_or(play.game.rover.heading(), f32::to_radians);
     play.game.place_rover(spot, heading);
     Ok((format!("Rover at {:.0},{:.0}.", spot.x, spot.y), 1.0))
+}
+
+/// `charge NAME [SPEED]` sends the rover at somebody's back from just behind them.
+fn charge(play: &mut Play, cmd: &Cmd) -> Reply {
+    let name = cmd.word(1).ok_or("charge NAME [SPEED]")?;
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("nobody is called that")?;
+    if !p.outdoors() {
+        return Err(format!("{name} is indoors"));
+    }
+    let (at, way) = (p.pos.xz(), p.forward().xz());
+    let speed = cmd.number(2).unwrap_or(6.0).clamp(0.5, 15.0);
+    play.game.place_rover(at - way * 1.8, tango_core::people::heading_to(way));
+    play.game.rover.vel = play.game.rover.forward() * speed;
+    Ok((format!("At {name}, {speed:.0} m/s."), 0.5))
 }
 
 /// `weather rain`, `weather fair` everywhere from now on, or `weather auto`.

@@ -10,6 +10,7 @@
 //!
 //! Lengths are in skulls: 1 is half the width of the head. -z is the nose.
 
+mod marks;
 mod mood;
 pub mod sculpt;
 
@@ -21,7 +22,7 @@ use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
 use bevy::render::render_resource::AsBindGroup;
 use bevy::shader::ShaderRef;
-use mood::{Look, blink, glance};
+use mood::{Look, Mood, blink, glance, take};
 use sculpt::{Leaf, Rgb, Skin, ball, carve, ease, hex, join, leaf, lock, meet, scoop, taper};
 use tango_core::people::{Build, Extra, Hair, Kind, Marking};
 
@@ -58,21 +59,32 @@ pub type Inked = ExtendedMaterial<StandardMaterial, Ink>;
 /// The moving parts of one head. Sits on the figure it belongs to.
 #[derive(Component)]
 pub struct Head {
+    /// The bone it is all fixed to.
+    bone: Entity,
     eyes: [Handle<Inked>; 2],
     mouth: Handle<Inked>,
     jaw: Entity,
     ears: [Entity; 2],
     ear_at: Transform,
     now: Look,
+    /// What it is showing, and for how many seconds it has.
+    mood: Mood,
+    since: f32,
+    /// Seconds more of holding it against whatever knocked them down.
+    sore: f32,
     /// What was last sent to the renderer.
     sent: Option<[Vec4; 3]>,
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_plugins(MaterialPlugin::<Inked>::default());
+    app.add_plugins((MaterialPlugin::<Inked>::default(), marks::plugin));
     let _ = app.world_mut().resource_mut::<Assets<Shader>>().insert(SHADER.id(), Shader::from_wgsl(include_str!("face.wgsl"), "face.wgsl"));
     app.add_systems(Update, animate.after(crate::people_view::sync).in_set(crate::Stage::Show));
 }
+
+/// How long somebody who has been knocked down goes on looking like it once
+/// they are up, s.
+const SORE: f32 = 4.0;
 
 /// The numbers a head is sculpted from.
 struct Cast {
@@ -594,7 +606,7 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, plain: &Handle<
         let id = commands.spawn((Mesh3d(meshes.add(sheet)), MeshMaterial3d(ink.clone()), Transform::IDENTITY, NotShadowCaster)).id();
         commands.entity(head).add_child(id);
     }
-    commands.entity(root).insert(Head { eyes, mouth, jaw, ears, ear_at, now: Look::own(b), sent: None });
+    commands.entity(root).insert(Head { bone: head, eyes, mouth, jaw, ears, ear_at, now: Look::own(b), mood: Mood::Rest, since: 1.0, sore: 0.0, sent: None });
     [top, jaw]
 }
 
@@ -607,14 +619,31 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
             continue;
         };
         let b = &p.build;
-        let want = Look::wearing(b, mood::mood(p));
+        let mut mood = mood::mood(p);
+        if mood == Mood::Cross {
+            head.sore = SORE;
+        } else if !frozen {
+            head.sore = (head.sore - dt).max(0.0);
+        }
+        // Up and about again, but not over it.
+        if head.sore > 0.0 && matches!(mood, Mood::Rest | Mood::Curious) {
+            mood = Mood::Cross;
+        }
+        if mood != head.mood {
+            (head.mood, head.since) = (mood, 0.0);
+        } else if !frozen {
+            head.since += dt;
+        }
+        let want = Look::wearing(b, mood);
         let now = if frozen && head.sent.is_none() { want } else { head.now.towards(want, if frozen { 0.0 } else { dt }) };
         let (t, who) = (puppet.clock, puppet.who);
         // By where the head is being taken.
         let blown = puppet.momentum.ears;
         let shut = blink(t, who);
         let eyes = glance(p, t, who, puppet.want - puppet.head);
-        let open = now.open * (1.0 - shut);
+        // A still picture opens on the look and not on the flinch before it.
+        let start = if head.sent.is_some() { take(mood, head.since) } else { 1.0 };
+        let open = now.open * (1.0 - shut) * start;
         let sent = [Vec4::new(open, now.squint, now.slant, now.joy), Vec4::new(eyes.x, eyes.y, now.pupil, now.brow), Vec4::new(now.curl, now.wry, 0.0, 0.0)];
         // Only a face that has moved is sent to the renderer again.
         if head.sent.is_none_or(|was| was.iter().zip(&sent).any(|(a, b)| (*a - *b).abs().max_element() > 1e-3)) {
