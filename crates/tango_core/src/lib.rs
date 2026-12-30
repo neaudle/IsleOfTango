@@ -6,6 +6,7 @@
 //! renderer. The windowed game draws this; tests and tools drive it directly.
 
 pub mod arm;
+pub mod atlas;
 pub mod cargo;
 pub mod chompy;
 mod errand;
@@ -18,6 +19,7 @@ pub mod hearth;
 pub mod hold;
 pub mod homes;
 pub mod island;
+pub mod journey;
 pub mod marks;
 mod net;
 pub mod noise;

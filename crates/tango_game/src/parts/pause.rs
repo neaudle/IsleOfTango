@@ -17,7 +17,7 @@ pub fn plugin(app: &mut App) {
 }
 
 fn display(play: Res<Play>, mut camera: Single<&mut Camera, With<PauseDisplay>>) {
-    camera.is_active = play.paused && !play.still;
+    camera.is_active = play.paused && !play.still && !play.chart.open;
 }
 
 fn setup(
@@ -32,7 +32,7 @@ fn setup(
         PauseDisplay,
         layer.clone(),
         Camera3d::default(),
-        Camera { order: 1, clear_color: ClearColorConfig::None, is_active: false, ..default() },
+        Camera { order: 3, clear_color: ClearColorConfig::None, is_active: false, ..default() },
         harness::camera_target(target.windowless),
         Tonemapping::None,
         Projection::Orthographic(OrthographicProjection {

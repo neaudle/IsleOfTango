@@ -293,6 +293,7 @@ fn keys(fingers: &mut Fingers, text: &str) -> Result<(String, f32), String> {
 /// Back in the driver's seat, whatever was being looked at.
 fn sit_down(play: &mut Play) {
     play.shot = None;
+    play.chart.put_away();
     if play.cam == CamMode::Cinema {
         play.toggle_cinema();
     } else if play.cam == CamMode::Free {
@@ -320,7 +321,11 @@ fn act(play: &mut Play, fingers: &mut Fingers, request: &Value) -> Result<(Strin
                 None => command(play, &text),
             }
         }
-        Some("watch-now") => command(play, "cinema"),
+        Some("watch-now") => {
+            play.chart.put_away();
+            command(play, "cinema")
+        }
+        Some("map") => command(play, "map"),
         _ => Err("Unsupported action.".into()),
     }
 }

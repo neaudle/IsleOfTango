@@ -18,6 +18,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "glance" => glance(play, cmd),
         "cam" => cam(play, cmd),
         "watch" => watch(play, cmd),
+        "map" => map(play, cmd),
         // A measuring tool: `rest off` re-places everything every frame.
         "rest" => {
             let off = cmd.rest == "off";
@@ -94,6 +95,33 @@ fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
         _ => return Err("cam takes chase, mount or free".into()),
     };
     Ok((format!("Camera: {:?}.", play.cam), 0.5))
+}
+
+/// The map: `map` spreads it out, `map off` puts it away, `map at X Z SPAN`
+/// looks at a part of it, `map to PLACE` marks a stop there and `map clear`
+/// rubs them all out.
+fn map(play: &mut Play, cmd: &Cmd) -> Reply {
+    let numbers: Vec<f32> = cmd.words.iter().skip(2).filter_map(|w| w.parse().ok()).filter(|v: &f32| v.is_finite()).collect();
+    let (game, chart) = (&mut play.game, &mut play.chart);
+    match cmd.word(1) {
+        Some("off") => {
+            chart.put_away();
+            return Ok(("Put the map away.".into(), 0.3));
+        }
+        Some("at") if numbers.len() == 3 => {
+            chart.unfold(game);
+            chart.look_at(&game.world, Vec2::new(numbers[0], numbers[1]), numbers[2]);
+        }
+        Some("to") => {
+            let place = game.world.place_named(&cmd.words[2..].join(" ")).ok_or("no such place")?;
+            game.atlas.stops.push(game.world.places[place].pos);
+            chart.unfold(game);
+        }
+        Some("clear") => game.atlas.stops.clear(),
+        None => chart.unfold(game),
+        _ => return Err("map takes off, at X Z SPAN, to PLACE or clear".into()),
+    }
+    Ok(("Looking at the map.".into(), 0.8))
 }
 
 /// A tool: stand a camera in front of somebody, a little to one side.

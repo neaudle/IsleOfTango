@@ -133,6 +133,11 @@ impl Bridge {
         (self.first() as f32 * PITCH, (self.first() + MISSING) as f32 * PITCH)
     }
 
+    /// How many boards it is short of being whole.
+    pub fn short(&self, world: &World) -> usize {
+        MISSING - world.laid()
+    }
+
     /// How far along each pair of legs is.
     pub fn legs(&self) -> impl Iterator<Item = f32> + use<> {
         let n = (self.long / BENT) as usize;

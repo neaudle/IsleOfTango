@@ -11,7 +11,7 @@
 
 use crate::camera::{Rig, wrap};
 use crate::pad::{Btn, Pad};
-use crate::{CamMode, Play, Stage, chomp};
+use crate::{CamMode, Play, Stage, chart, chomp};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollUnit};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
@@ -23,6 +23,8 @@ const STICK: f32 = 620.0;
 const GLANCE: f32 = 1.4;
 /// Held this long, the tow button sends for a tow, s.
 const TOW: f32 = 0.7;
+/// Held this long, the controller's map button folds the map into the corner, s.
+const FOLD: f32 = 0.35;
 /// The free camera: how fast it flies, m/s, and how much faster in a hurry.
 const FLIES: f32 = 9.0;
 const HURRY: f32 = 6.0;
@@ -35,6 +37,8 @@ pub struct Habit {
     /// How long the tow button has been down.
     tow: f32,
     was_paused: bool,
+    /// How long the controller's map button has been down.
+    map: Option<f32>,
 }
 
 /// Keys a playtest is holding, one handful after another, and for how long, s.
@@ -72,10 +76,13 @@ impl Finger {
             "C" => KeyC,
             "E" => KeyE,
             "F" => KeyF,
+            "M" => KeyM,
             "N" => KeyN,
             "Q" => KeyQ,
             "R" => KeyR,
             "V" => KeyV,
+            "X" => KeyX,
+            "TAB" => Tab,
             "UP" => ArrowUp,
             "DOWN" => ArrowDown,
             "LEFT" => ArrowLeft,
@@ -129,7 +136,7 @@ fn press(mut fingers: ResMut<Fingers>, play: Res<Play>, mut keys: ResMut<ButtonI
 fn hold_mouse(window: Option<Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>>, play: Res<Play>) {
     let Some(window) = window else { return };
     let (window, mut cursor) = window.into_inner();
-    let hold = window.focused && !play.paused && play.cam != CamMode::Cinema;
+    let hold = window.focused && !play.paused && !play.chart.open && play.cam != CamMode::Cinema;
     let grab = if hold { CursorGrabMode::Locked } else { CursorGrabMode::None };
     if cursor.grab_mode != grab {
         cursor.grab_mode = grab;
@@ -151,6 +158,7 @@ pub fn hands(
     wheel: Res<AccumulatedMouseScroll>,
     pad: Res<Pad>,
     time: Res<Time>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
     mut play: ResMut<Play>,
     mut rig: ResMut<Rig>,
     mut habit: Local<Habit>,
@@ -174,6 +182,36 @@ pub fn hands(
         MouseScrollUnit::Line => wheel.delta.y,
         MouseScrollUnit::Pixel => wheel.delta.y / 40.0,
     };
+    // The map can be spread out at any time, and the island waits for it.
+    if play.chart.open {
+        let fold = tapped(Tab, Btn::Y);
+        if fold || tapped(KeyM, Btn::Right) || tapped(Escape, Btn::B) || pad.tapped(Btn::Menu) {
+            play.chart.folded |= fold;
+            play.chart.put_away();
+        } else {
+            let cursor = window.and_then(|w| Some((w.cursor_position()? / w.size() * 2.0 - 1.0) * Vec2::new(1.0, -1.0)));
+            chart::hands(play, chart::Hands { keys: &keys, mouse: &mouse, pad: &pad, turn: motion.delta, scroll, cursor, dt });
+        }
+        return;
+    }
+    let was = habit.map;
+    habit.map = match was {
+        _ if pad.tapped(Btn::Right) => Some(0.0),
+        Some(t) if pad.down(Btn::Right) => Some(t + dt),
+        _ => None,
+    };
+    let kept = was.zip(habit.map).is_some_and(|(a, b)| a < FOLD && b >= FOLD);
+    if kept || keys.just_pressed(Tab) {
+        play.chart.folded = !play.chart.folded;
+    }
+    if keys.just_pressed(KeyM) || was.is_some_and(|t| t < FOLD) && habit.map.is_none() {
+        // Hands off everything, as for a pause.
+        habit.was_paused = true;
+        (habit.tow, habit.map) = (0.0, None);
+        play.mount.release();
+        crate::hurry::ask(play, false, dt.max(1.0));
+        return play.chart.unfold(&play.game);
+    }
     // A click to focus the window must never set a moving rover loose.
     if tapped(Escape, Btn::Menu) {
         habit.was_paused = play.paused;
@@ -204,8 +242,8 @@ pub fn hands(
     match play.cam {
         CamMode::Cinema => {
             let Some(cinema) = &mut play.cinema else { return };
-            let next = keys.any_just_pressed([KeyD, ArrowRight]) || pad.tapped(Btn::Right) || pad.tapped(Btn::Rb);
-            let last = keys.any_just_pressed([KeyA, ArrowLeft]) || pad.tapped(Btn::Left) || pad.tapped(Btn::Lb);
+            let next = keys.any_just_pressed([KeyD, ArrowRight]) || pad.tapped(Btn::Rb);
+            let last = keys.any_just_pressed([KeyA, ArrowLeft]) || pad.tapped(Btn::Lb);
             if next != last {
                 cinema.step_channel(&play.game, if next { 1 } else { -1 });
             }
@@ -481,6 +519,63 @@ mod tests {
         hold(&mut app, "ESC", 0.1);
         hold(&mut app, "W", 0.3);
         assert!(play(&app).paused && play(&app).controls.throttle == 0.0);
+    }
+
+    #[test]
+    fn the_island_waits_while_the_map_is_read() {
+        let mut app = desk();
+        hold(&mut app, "W", 1.5);
+        hold(&mut app, "M", 0.1);
+        let (clock, vel) = (play(&app).game.clock, play(&app).game.rover.vel);
+        assert!(play(&app).chart.open && !play(&app).paused && vel.length() > 3.0);
+        hold(&mut app, "D", 0.5);
+        hold(&mut app, "SPACE", 0.1);
+        hold(&mut app, "W", 0.3);
+        // It counts when the button comes up.
+        hold(&mut app, "CLICK", 0.1);
+        frames(&mut app, 1);
+        assert_eq!(play(&app).game.atlas.stops.len(), 2);
+        hold(&mut app, "X", 0.1);
+        assert_eq!(play(&app).game.atlas.stops.len(), 1);
+        assert!(play(&app).game.clock == clock && play(&app).game.rover.vel == vel);
+        hold(&mut app, "ESC W", 0.4);
+        assert!(!play(&app).chart.open && !play(&app).paused, "Escape only puts the map away");
+        assert!(play(&app).game.clock > clock && play(&app).game.rover.speed() > 3.0, "and the drive goes on");
+        hold(&mut app, "M", 0.1);
+        hold(&mut app, "TAB", 0.1);
+        assert!(play(&app).chart.folded && !play(&app).chart.open);
+        // The key has to come up in between.
+        frames(&mut app, 1);
+        hold(&mut app, "TAB", 0.1);
+        assert!(!play(&app).chart.folded);
+    }
+
+    #[test]
+    fn a_controller_reads_the_map_too() {
+        let mut app = desk();
+        let press = |app: &mut App, raw: Raw, n: usize| {
+            for k in 0..n + 1 {
+                app.world_mut().resource_mut::<Pad>().turn(Some(if k < n { raw } else { Raw::default() }));
+                frames(app, 1);
+            }
+        };
+        let button = |b| {
+            let mut raw = Raw::default();
+            raw.set(b, true);
+            raw
+        };
+        press(&mut app, button(Btn::Right), 40);
+        assert!(play(&app).chart.folded && !play(&app).chart.open, "held, it is the little one");
+        press(&mut app, button(Btn::Right), 4);
+        assert!(play(&app).chart.open);
+        let mut across = Raw::default();
+        across.left.x = 1.0;
+        press(&mut app, across, 20);
+        press(&mut app, button(Btn::A), 1);
+        assert!(play(&app).chart.by_pad && play(&app).game.atlas.stops.len() == 1);
+        press(&mut app, button(Btn::B), 1);
+        frames(&mut app, 3);
+        assert!(!play(&app).chart.open);
     }
 
     #[test]

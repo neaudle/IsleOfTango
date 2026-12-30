@@ -57,6 +57,8 @@ pub struct Game {
     pub people: Vec<Resident>,
     /// Island time in seconds since midnight of day 0.
     pub clock: f64,
+    /// What the driver has written on the map.
+    pub atlas: crate::atlas::Atlas,
     /// What the rover is saying with its body and its lamps.
     pub body: crate::gesture::Body,
     /// What there is for anybody to carry about right now.
@@ -121,6 +123,7 @@ impl Game {
             world,
             rover,
             clock,
+            atlas: Default::default(),
             body: Default::default(),
             carry: 0.0,
             survey_timer: 0.0,
@@ -131,6 +134,7 @@ impl Game {
         }
         game.look_up();
         game.gather();
+        game.atlas.look(&game.world, &game.rover);
         game
     }
 
@@ -279,6 +283,10 @@ impl Game {
         }
         if survey {
             self.mend_ground();
+            // Nothing new comes into view of a rover that stands still.
+            if self.rover.vel.length() > 0.1 {
+                self.atlas.look(&self.world, &self.rover);
+            }
         }
     }
 

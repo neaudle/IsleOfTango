@@ -43,6 +43,8 @@ and Cinema Tango reopen with a fresh director's choice.
 | Headlamps | F | Up |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
+| Open or close the map | M | Right |
+| Keep the map in the corner, or not | Tab | Hold Right |
 | Tow home when stuck | Hold R | Hold Down |
 | Let time go by | Hold T | Hold View |
 | The time, and the sun, tide and rain to come | Tap T | Tap View |
@@ -51,6 +53,12 @@ and Cinema Tango reopen with a fresh director's choice.
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
 the director. The free camera flies with W A S D, E up, Q down and Shift to hurry
 (left stick, RT, LT and LB).
+
+The island waits while the map is open. Drag or W A S D (left stick) moves it, the wheel or
+E and Q (RT, LT) zooms, a right drag (right stick) turns it and N (right stick click) puts
+north back at the top. Click or Space (A) marks a stop, and X (X) rubs out the last. Stops are
+joined up along the roads, with what is in the way written where it is. To go another way,
+mark a stop on it. Names come from signposts and from going there.
 
 Orange pennants mark parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.

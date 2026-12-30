@@ -60,6 +60,8 @@ pub struct Play {
     pub cinema: Option<tango_core::cinema::Director>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
+    /// The map, spread out or folded away.
+    pub chart: crate::chart::Chart,
 }
 
 impl Play {
@@ -87,6 +89,7 @@ impl Play {
             chomp: Default::default(),
             cinema: None,
             view: (Vec3::ZERO, Vec3::NEG_Z),
+            chart: Default::default(),
         }
     }
 
@@ -103,7 +106,7 @@ impl Play {
     }
 
     pub fn at_the_wheel(&self) -> bool {
-        !self.paused && matches!(self.cam, CamMode::Chase | CamMode::Mount)
+        !self.paused && !self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.
@@ -129,7 +132,7 @@ pub fn plugin(app: &mut App) {
 
 pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) {
     let dt = play.fixed_dt.unwrap_or(play.frame_dt);
-    if play.paused || play.waiting {
+    if play.paused || play.waiting || play.chart.open {
         return;
     }
     if !crate::hurry::run(&mut play, dt) {

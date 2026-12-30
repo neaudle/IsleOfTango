@@ -737,6 +737,11 @@ impl World {
         self.laid.store(places, Ordering::Relaxed);
     }
 
+    /// How many of the missing planks there are by now.
+    pub(crate) fn laid(&self) -> usize {
+        self.laid.load(Ordering::Relaxed).count_ones() as usize
+    }
+
     /// Is this spot under a house or a garden bed, or within `margin` of its
     /// walls? Nothing grows wild up through either.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
@@ -1194,7 +1199,11 @@ impl World {
     /// A route along the roads from the road point nearest `from` to the one
     /// nearest `to`, as a list of points to drive through.
     pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        self.net.get_or_init(|| Net::of(&self.roads).into()).route(from, to)
+        let net = self.net.get_or_init(|| {
+            let bridge = crate::island::nab::Bridge::of(self);
+            Net::of(&self.roads, bridge.map(|b| [0.0, b.long].map(|s| b.at(s, 0.0, 0.0).xz()))).into()
+        });
+        net.route(from, to)
     }
 
     /// A stable 0..1 number for a spot, for scattering things.

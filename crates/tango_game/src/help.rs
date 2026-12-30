@@ -21,6 +21,8 @@ Driving, with a controller's buttons in brackets:
   F                      headlamps [Up]
   C                      chase or driver's view [right stick click]
   V                      free camera, and back [Left]
+  M                      map: click marks a stop, X rubs one out [Right, A, X]
+  Tab                    keep the map in the corner, or not [hold Right]
   Hold R                 tow home [hold Down]
   T                      tap for the time and tides, hold to let time go by [View]
   Escape                 pause or resume [Menu]

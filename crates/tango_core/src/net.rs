@@ -22,7 +22,9 @@ pub struct Net {
 }
 
 impl Net {
-    pub fn of(roads: &[Road]) -> Net {
+    /// `over` is a bridge from the end of one road to the end of another,
+    /// whatever state it is in.
+    pub fn of(roads: &[Road], over: Option<[Vec2; 2]>) -> Net {
         let mut nodes: Vec<Vec2> = Vec::new();
         let mut first = Vec::new();
         let mut effort: Vec<f32> = Vec::new();
@@ -54,6 +56,12 @@ impl Net {
                     }
                 }
             }
+        }
+        if let Some(ends) = over {
+            let near = |p: Vec2| (0..nodes.len()).min_by(|&a, &b| nodes[a].distance_squared(p).total_cmp(&nodes[b].distance_squared(p))).unwrap_or(0);
+            let [a, b] = ends.map(near);
+            links[a].push(b);
+            links[b].push(a);
         }
         Net { nodes, effort, links }
     }
