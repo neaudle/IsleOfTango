@@ -210,7 +210,7 @@ impl Game {
             self.good_turn(i);
             self.woodpiles.piles[k].wood = (self.woodpiles.piles[k].wood + 1.0).min(FULL);
             self.woodpiles.errands.all.retain(|e| e.item != i);
-            self.cast_adrift(i, None);
+            self.cast_adrift(i);
         }
     }
 

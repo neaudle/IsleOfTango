@@ -427,7 +427,7 @@ fn what_is_put_by_on_it_is_there_until_somebody_takes_it_out() {
 }
 
 #[test]
-fn one_lost_in_the_sea_is_on_a_beach_after_the_tide() {
+fn a_floating_trailer_stays_at_sea_across_high_water() {
     let mut game = super::new_game();
     let sea = Vec2::new(2644.0, 2620.0);
     game.trailer = Some(Trailer::parked(&game.world, sea, 0.0));
@@ -439,7 +439,7 @@ fn one_lost_in_the_sea_is_on_a_beach_after_the_tide() {
     game.clock = (0..9).map(tango_core::tide::high).find(|&t| t > game.clock).unwrap() - 5.0;
     run(&mut game, IDLE, 2.0);
     let t = trailer(&game);
-    assert!(t.taken && t.body.pos.y > 0.0 && t.body.pos.xz().distance(sea) < 120.0, "at {}", t.body.pos);
+    assert!(t.body.pos.xz().distance(sea) < 5.0, "at {}", t.body.pos);
 }
 
 #[test]

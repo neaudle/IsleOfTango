@@ -388,11 +388,4 @@ impl Trailer {
             rover.shove(p, -f);
         }
     }
-
-    /// Let go of and out of its depth, sunk or afloat. An empty one floats.
-    pub(crate) fn at_sea(&self, world: &World) -> bool {
-        let at = self.body.pos;
-        let water = world.water_level(at.x, at.z);
-        !self.hitched && water > world.height(at.x, at.z) + 1.0 && at.y < water
-    }
 }

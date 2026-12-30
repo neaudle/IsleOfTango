@@ -26,7 +26,7 @@ fn what_is_burnt_comes_in_again_on_the_tide() {
     game.clock = (3.0 * 24.0 + 20.0) * 3600.0;
     game.gather();
     let i = wood(&game)[0];
-    game.cast_adrift(i, None);
+    game.cast_adrift(i);
     assert!(game.items[i].carried && game.items[i].pos.y < -10.0);
     game.clock = (0..9).map(tide::high).find(|&t| t > game.clock).unwrap() - 30.0;
     let out = |g: &Game| wood(g).into_iter().filter(|&i| g.items[i].pos.y < -20.0).collect::<Vec<_>>();

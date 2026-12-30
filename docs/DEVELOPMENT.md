@@ -349,11 +349,8 @@ before editing generated registrations.
   near enough to talk, and nobody else is out, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
-- [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.
-  High water can leave them on the nearest clear beach. The beaches are `STRAND`, and those out of
-  anybody's walk keep what comes in for a rover. Floating things and the loose trailer
-  stay put within 30 m of the rover. Burnt wood goes out with
-  `cast_adrift(item, None)` and replenishes in batches, with more coming in during gales.
+- [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) replenishes burnt wood at high water.
+  Cargo and trailers stay in the water. Deep losses may be unreachable with the line.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,
   and stacks. Chompy clears the bumper with it, levels it and swings it slowly; `sight.rs`
   says where it goes. `cargo::rides` holds it on until a knock or a steep hill. Check with

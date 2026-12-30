@@ -85,7 +85,7 @@ fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
         let game = &mut play.game;
         let lying: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Driftwood && !game.items[i].carried && game.items[i].pos.y < 1.0).collect();
         for &i in &lying {
-            game.cast_adrift(i, None);
+            game.cast_adrift(i);
         }
         return Ok((format!("{} lengths gone out to sea.", lying.len()), 0.5));
     }

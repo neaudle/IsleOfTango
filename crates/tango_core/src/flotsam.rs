@@ -2,17 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the sea has, and gives back. Whatever goes under, or floats about on it,
-//! is out there until the next high water, and then it lies on the beach nearest
-//! to where it went in, for somebody to find. Nothing lost goes back to where it came from by itself.
-//! What is burnt goes the same way, and may come ashore anywhere.
+//! High water brings fresh driftwood. Loose cargo stays in the simulation.
 
 use crate::cargo::{Item, ItemKind};
 use crate::game::Game;
 use crate::tide;
-use crate::trailer::Trailer;
 use crate::world::World;
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec2, Vec3};
 use std::sync::Arc;
 
 /// Where things are while they are out there: under all of it.
@@ -86,7 +82,7 @@ pub(crate) fn ashore(world: &World, x: f32, z: f32, turn: f32) -> (Vec3, Quat) {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Flotsam {
-    /// Each thing out there, and where it went in if anybody could say.
+    /// Older saves also stored the position where lost cargo went in.
     all: Vec<(usize, Option<Vec2>)>,
     /// The last high water that brought anything in.
     tide: i64,
@@ -109,17 +105,16 @@ impl Flotsam {
 
 impl Game {
     /// Away out to sea with it.
-    pub fn cast_adrift(&mut self, item: usize, from: Option<Vec2>) {
+    pub fn cast_adrift(&mut self, item: usize) {
         self.items[item].stand(ADRIFT, Quat::IDENTITY);
         self.items[item].carried = true;
         // A fish in the sea is not lost.
         if self.items[item].kind != ItemKind::Fish {
-            self.flotsam.all.push((item, from));
+            self.flotsam.all.push((item, None));
         }
     }
 
-    /// Whatever has been under water for long enough. A load the rover still
-    /// has is the rover's.
+    /// Return released fish to the sea and remove invalid bodies.
     pub(crate) fn lose_the_sunk(&mut self, dt: f32) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
@@ -127,17 +122,17 @@ impl Game {
                 continue;
             }
             let broken = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            // A fish has only to be back in it.
-            let under = if it.kind == ItemKind::Fish { -0.1 } else { 0.3 };
-            let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + under && !self.aboard(i);
+            if !broken && it.kind != ItemKind::Fish {
+                continue;
+            }
+            let deep = !broken && self.world.water_level(it.pos.x, it.pos.z) > it.pos.y - 0.1 && !self.aboard(i);
             let sunk = if deep { it.sunk + dt } else { 0.0 };
             self.items[i].sunk = sunk;
             if broken || sunk > TAKEN {
                 if self.arm.held.is_some_and(|h| h.item == i) {
                     self.arm.open();
                 }
-                let from = self.items[i].pos.xz();
-                self.cast_adrift(i, (!broken).then_some(from));
+                self.cast_adrift(i);
             }
         }
     }
@@ -153,61 +148,30 @@ impl Game {
         if shore.is_empty() {
             return;
         }
-        // What floats has been in sight until now. A pool on the hill is not the sea.
-        for i in 0..self.items.len() {
-            let at = self.items[i].pos;
-            let sea = self.world.height(at.x, at.z) < -0.3 && at.y < 0.5 && self.world.water_level(at.x, at.z) <= self.world.tide() + 0.01;
-            if sea && !self.items[i].carried && !self.aboard(i) && self.rover.pos.distance(at) > 30.0 {
-                self.cast_adrift(i, Some(at.xz()));
-            }
-        }
         // A different stretch of the shore each time.
         let gale = self.sky.wind.length() > 8.0;
         let mut wood = if gale { 15 } else { 13 };
-        for (i, from) in std::mem::take(&mut self.flotsam.all) {
-            let spot = if let Some(p) = from {
-                self.nearest_beach(&shore, p)
-            } else {
-                // Only replenishment is rationed. Lost cargo can always come back.
-                let quota = (self.items[i].kind == ItemKind::Driftwood).then_some(&mut wood);
-                if quota.as_deref() == Some(&0) {
-                    self.flotsam.all.push((i, from));
-                    continue;
-                }
-                let start = self.world.scatter(now as i32, 0, 1201);
-                let n = shore.len();
-                let spot = (0..n).map(|k| shore[(k * 5 + (start * n as f32) as usize) % n]).find(|s| self.clear_beach(s.0));
-                if let (Some(left), Some(_)) = (quota, spot) {
-                    *left -= 1;
-                }
-                spot
-            };
-            let Some((at, lie)) = spot else {
-                self.flotsam.all.push((i, from));
+        let start = self.world.scatter(now as i32, 0, 1201);
+        let n = shore.len();
+        for (i, _) in std::mem::take(&mut self.flotsam.all) {
+            let driftwood = self.items[i].kind == ItemKind::Driftwood;
+            if driftwood && wood == 0 {
+                self.flotsam.all.push((i, None));
+                continue;
+            }
+            let Some((at, lie)) = (0..n).map(|k| shore[(k * 5 + (start * n as f32) as usize) % n]).find(|s| self.clear_beach(s.0)) else {
+                self.flotsam.all.push((i, None));
                 continue;
             };
+            if driftwood {
+                wood -= 1;
+            }
             let it = &mut self.items[i];
             // The strand is where a length of wood lies. This may be fatter.
             let lift = it.half.y - ItemKind::Driftwood.build().0.y;
             it.stand(at + lie * Vec3::Y * lift, lie);
             (it.carried, it.asleep) = (false, true);
         }
-        if let Some(t) = self.trailer.as_ref().filter(|t| t.at_sea(&self.world) && t.body.pos.distance(self.rover.pos) > 30.0) {
-            if let Some((at, _)) = self.nearest_beach(&shore, t.body.pos.xz()) {
-                let mut trailer = Trailer::parked(&self.world, at.xz(), t.body.heading());
-                trailer.taken = true;
-                self.trailer = Some(trailer);
-            }
-        }
-    }
-
-    fn nearest_beach(&self, strand: &[(Vec3, Quat)], from: Vec2) -> Option<(Vec3, Quat)> {
-        let mut near: Vec<Vec3> = strand.iter().map(|s| s.0).collect();
-        near.sort_by(|a, b| a.xz().distance_squared(from).total_cmp(&b.xz().distance_squared(from)));
-        near.iter()
-            .flat_map(|s| [0.0, 1.6, -1.6, 3.2, -3.2].map(|by| (s.x + by, s.z)))
-            .map(|(x, z)| ashore(&self.world, x, z, x))
-            .find(|(at, _)| at.y > 0.0 && self.clear_beach(*at))
     }
 
     fn clear_beach(&self, at: Vec3) -> bool {

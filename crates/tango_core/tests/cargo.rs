@@ -183,7 +183,7 @@ fn a_close_pass_clears_the_heavy_parcel_or_brushes_it_aside() {
 }
 
 #[test]
-fn a_thing_lost_in_the_sea_is_on_the_nearest_beach_after_the_tide() {
+fn sunken_cargo_stays_underwater_across_reload_and_high_tide() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let hat = game.item_of(ItemKind::HardHat).unwrap();
     // Heavy enough to sink.
@@ -193,14 +193,14 @@ fn a_thing_lost_in_the_sea_is_on_the_nearest_beach_after_the_tide() {
     game.items[hat].pos = sea;
     game.items[hat].wake();
     run(&mut game, idle(), 14.0);
-    assert!(game.flotsam.has(hat));
+    assert!(!game.items[hat].carried && game.items[hat].pos.y < -0.3);
     // It is still out there when the game is opened again.
     let mut game = resume(&snapshot(&game).unwrap()).unwrap();
-    assert!(game.flotsam.has(hat));
+    assert!(!game.items[hat].carried && game.items[hat].pos.y < -0.3);
     game.clock = (0..9).map(tango_core::tide::high).find(|&t| t > game.clock).unwrap() - 5.0;
     run(&mut game, idle(), 10.0);
     let at = game.items[hat].pos;
-    assert!(!game.flotsam.has(hat) && at.y > 0.0 && at.distance(sea) < 100.0, "it is at {at}");
+    assert!(!game.items[hat].carried && at.y < -0.3 && at.distance(sea) < 20.0, "it is at {at}");
 }
 
 #[test]
