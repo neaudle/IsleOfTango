@@ -45,30 +45,6 @@ impl Supply {
     }
 }
 
-/// Motors on the camera's own supply: pale bars roll up through the picture,
-/// closer and faster the harder they work. Short of power it tears instead.
-pub(super) fn noise(ctx: &egui::Context, hum: f32, time: f32) {
-    if hum < 0.03 {
-        return;
-    }
-    let rect = ctx.content_rect();
-    let paint = ctx.layer_painter(egui::LayerId::background());
-    let row = rect.height() / 240.0;
-    let apart = 52.0 - 26.0 * hum;
-    for k in 0..240 {
-        let along = (k as f32 / apart + time * (0.7 + 0.5 * hum)).fract();
-        let bar = (1.0 - (along - 0.5).abs() * 5.0).max(0.0);
-        // Grain along the edges of each bar, new every frame of the camera.
-        let grain = rand01((time * RATE * 2.0) as i32, k, 7);
-        let alpha = bar * hum.sqrt() * (70.0 + 80.0 * grain);
-        if alpha >= 1.0 {
-            let y = rect.top() + k as f32 * row;
-            let ink = if grain < 0.3 { Color32::from_black_alpha(alpha as u8) } else { Color32::from_white_alpha(alpha as u8) };
-            paint.rect_filled(Rect::from_min_size(Pos2::new(rect.left(), y), V2::new(rect.width(), row)), 0.0, ink);
-        }
-    }
-}
-
 pub(super) fn signal(ctx: &egui::Context, rail: f32, time: f32) {
     let short = ((0.97 - rail) / 0.6).clamp(0.0, 1.0);
     if short <= 0.0 {

@@ -193,8 +193,8 @@ impl Body {
         if lit != self.lit {
             self.lit = lit;
             if !switched {
-                // They went out or came back by themselves, as when a breaker
-                // drops: nothing was said.
+                // They went out or came back by themselves, as when the
+                // battery runs flat: nothing was said.
                 self.flicked = None;
             } else if self.flicked.take().is_some_and(|age| age < FLASH_GAP) {
                 made = Some(Gesture::Flash);

@@ -4,8 +4,7 @@
 
 //! The generator: a small petrol engine with a dynamo on its shaft, bolted to
 //! the lid like any other part (`kit.rs`). It turns fuel into current for
-//! whichever battery its wire runs to (`loom.rs`), standing still or on the
-//! move. The motors get theirs first and the battery what is left over.
+//! the battery, standing still or on the move. The motors get theirs first and the battery what is left over.
 //!
 //! It costs its weight, high up, and a tank to keep filled, and it is by far
 //! the loudest thing on the rover. How far it can be heard, and what that

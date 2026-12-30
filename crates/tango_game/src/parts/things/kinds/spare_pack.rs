@@ -70,8 +70,7 @@ fn show(play: Res<crate::Play>, mut pips: Query<(&Pip, &mut Visibility)>) {
     let game = &play.game;
     for (pip, mut visibility) in &mut pips {
         let Some(item) = game.items.get(pip.item) else { continue };
-        let r = &game.rover;
-        let volts = if game.kit.wears(item.tag) { if r.spec.pack_apart() { r.apart_volts } else { r.volts } } else { power::rested(game.kit.pack_wh / power::PACK_WH) };
+        let volts = if game.kit.wears(item.tag) { game.rover.volts } else { power::rested(game.kit.pack_wh / power::PACK_WH) };
         visibility.set_if_neq(if volts > pip.at { Visibility::Inherited } else { Visibility::Hidden });
     }
 }

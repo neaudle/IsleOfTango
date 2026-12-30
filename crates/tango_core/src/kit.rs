@@ -453,14 +453,14 @@ impl Fitting {
             Fitting::Drive => "The motor, and the wheels it turns. FRONT pulls the nose round a bend. BACK pushes: more grip uphill or with a load on, and a tail that can step out.",
             Fitting::Battery => "The 120 Wh starter battery runs the motor, the lamps and everything else.",
             Fitting::Gearbox => "Three gears in place of the fixed one: low to climb, high for the road.",
-            Fitting::Controller => "Auto routes the computer through this ESC. Choose Direct in wiring to bypass it.",
+            Fitting::Controller => "The computer drives the motor through this, in place of the motor's own controller.",
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
             Fitting::Generator => "Charges even on the move. A tank of petrol gives up to 450 Wh. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Washer => "A tank, a pump and a wand on a hose. Chompy holds the wand and you point it. It takes years of dirt off a wall, or off the rover. Stand in water or at a post to fill it.",
             Fitting::Bin => "An open box for small things, with a hammer in it. Chompy puts away what it is holding and takes out what you ask for. What is in there cannot slide off.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
             Fitting::Gauge => "Reads live tyre pressure, even without a pump. It shows in the display's spare window. Set pressure here in the workshop.",
-            Fitting::SurveyOsd => "Adds two windows to the standard five. Compare wheel speed and power draw as you climb. In Signals, try the built-in nose angle sensor on either.",
+            Fitting::SurveyOsd => "Adds two windows to the standard display: the power being drawn, and how steeply the nose points. Watch both as you climb.",
             Fitting::Locks => "Holds each driven pair of wheels together, so one that spins cannot rob the other. It fights the steering. Goes in with crawl, or when you say so on the rover's menu.",
         }
     }
@@ -483,14 +483,14 @@ impl Fitting {
             Fitting::Drive => "Nothing turns the wheels.",
             Fitting::Battery => "The battery's niche is empty.",
             Fitting::Gearbox => "One fixed gear, for everything.",
-            Fitting::Controller => "Auto falls back to the motor's own controller. ESC wiring leaves the motor disconnected.",
+            Fitting::Controller => "The computer drives the motor through the controller it came with.",
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
             Fitting::Generator => "Quiet, and only as far as a charge will take it.",
             Fitting::Washer => "Nothing to wash with but the rain.",
             Fitting::Bin => "Small things ride loose on the lid.",
             Fitting::Pump => "Set pressure at a workshop.",
             Fitting::Gauge => "No tyre reading in the picture.",
-            Fitting::SurveyOsd => "Standard display. Both survey windows go dark but their wiring is kept.",
+            Fitting::SurveyOsd => "The standard display.",
             Fitting::Locks => "Open differentials: they turn freely in a bend, and send the pull to whichever wheel slips.",
         }
     }
@@ -876,21 +876,19 @@ pub struct Kit {
     pub fitted: Vec<String>,
     /// Where each movable fitting stands, and whether the crane is on.
     pub layout: Layout,
-    /// What is in the second pack while it is off the rover, or on it and
-    /// wired apart, Wh. Joined, the two are one battery and this is nothing.
+    /// What is in the second pack while it is off the rover, Wh. On it, the
+    /// two are one battery and this is nothing.
     pub pack_wh: f32,
     /// What is in the rover's own battery while that is off, Wh.
     pub own_wh: f32,
     /// What is in the generator's tank, ml, on the rover or off it.
     pub fuel_ml: f32,
-    /// What feeds what.
-    pub loom: crate::loom::Loom,
 }
 
 impl Kit {
     /// Everything on, as the cooler left the depot.
     pub fn stock() -> Kit {
-        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0, fuel_ml: crate::engine::TANK_ML, loom: Default::default() }
+        Kit { fitted: STOCK.iter().map(|t| t.to_string()).collect(), layout: Layout::default(), pack_wh: crate::power::FOUND_WH, own_wh: 0.0, fuel_ml: crate::engine::TANK_ML }
     }
 
     pub fn wears(&self, tag: &str) -> bool {

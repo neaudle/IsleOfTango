@@ -17,12 +17,10 @@
 
 use crate::input::keys;
 use crate::pad::{Act, Btn};
-use tango_core::game::accessory::{Switch, detent};
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::{ButtonInput, KeyCode, MouseButton};
 use tango_core::engine::Lever as Notch;
 use tango_core::kit::Fitting;
-use tango_core::loom::Wire;
 use tango_core::rover::DriveMode;
 use tango_core::winch::{Hook, Lever};
 
@@ -281,19 +279,6 @@ impl Tool {
         }
     }
 
-    /// The wire that feeds it, for something that uses power.
-    fn wire(self) -> Option<Wire> {
-        match self {
-            Tool::Lamps => Some(Wire::Lamps),
-            Tool::Winch => Some(Wire::Winch),
-            Tool::Tyres => Some(Wire::Pump),
-            Tool::Blower => Some(Wire::Blower),
-            Tool::Lens => Some(Wire::Camera),
-            Tool::Washer => Some(Wire::Washer),
-            _ => None,
-        }
-    }
-
     pub fn fitted(self, play: &Play) -> bool {
         let game = &play.game;
         match self {
@@ -320,7 +305,7 @@ impl Tool {
     pub fn state(self, play: &Play) -> (String, bool) {
         let (game, rover) = (&play.game, &play.game.rover);
         let on = |on: bool| if on { "ON" } else { "OFF" }.to_owned();
-        let dead = self.wire().is_some_and(|w| rover.fed(w) <= 0.0);
+        let dead = !rover.powered();
         let word = match self {
             Tool::Drive if rover.drive.limited() => return ("LIMIT".into(), true),
             Tool::Drive => match rover.drive.mode {
@@ -350,7 +335,7 @@ impl Tool {
                 let (told, going) = if self == Tool::Blower { (game.panel.fan, rover.drive.fan() > 0.05) } else { (game.panel.locks, rover.locked()) };
                 match told {
                     None => format!("AUTO {}", on(going)),
-                    Some(true) if dead => return ("NO POWER".into(), true),
+                    Some(true) if dead && self == Tool::Blower => return ("NO POWER".into(), true),
                     Some(told) => on(told),
                 }
             }
@@ -392,11 +377,7 @@ impl Tool {
             },
             _ => String::new(),
         };
-        let disconnected = self.switch().is_some_and(|part| {
-            part.input(game).is_none_or(|s| !s.fitted(game))
-                || !Switch::ALL.into_iter().any(|target| part.reaches(game, target))
-        });
-        (word, disconnected)
+        (word, false)
     }
 
     /// Whether left and right do something to it on the list.
@@ -428,35 +409,14 @@ impl Tool {
         }
     }
 
-    pub fn switch(self) -> Option<Switch> {
-        match self {
-            Tool::Lamps => Some(Switch::Lamps),
-            Tool::Tyres => Some(Switch::Tyres),
-            Tool::Blower => Some(Switch::Blower),
-            _ => None,
-        }
-    }
-
     /// What else there is to know about it, and whether that is trouble.
     pub fn about(self, play: &Play) -> Vec<(String, bool)> {
         let game = &play.game;
         let mut lines = Vec::new();
-        if let Some(source) = self.switch() {
-            let outputs: Vec<_> = Switch::ALL.into_iter().filter(|s| source.reaches(game, *s)).map(Switch::name).collect();
-            if outputs.is_empty() {
-                lines.push(("Switch has no outputs".into(), true));
-            } else if outputs != [source.name()] {
-                lines.push((format!("Switch runs {}", outputs.join(" + ")), false));
-            }
-        }
-        if let Some(wire) = self.wire() {
-            let from = game.kit.loom.feed(wire).map_or("nothing", |f| f.key());
-            let fed = game.rover.fed(wire);
-            lines.push((format!("Fed from {from}, {:.0}%", fed * 100.0), fed < 0.8));
-            lines.extend(game.wire_trouble(wire).map(|why| (why, true)));
-            if fed <= 0.0 && game.rover.tripped() {
-                lines.push(("The converter's breaker is out.".into(), true));
-            }
+        // These share what the converter can give (`tango_core::power`).
+        let fed = game.rover.fed();
+        if matches!(self, Tool::Lamps | Tool::Tyres | Tool::Blower | Tool::Lens) && fed < 0.97 {
+            lines.push((format!("Short of power: getting {:.0}% of what it needs.", fed * 100.0), true));
         }
         match self {
             Tool::Generator => {
@@ -464,10 +424,9 @@ impl Tool {
                 lines.push((format!("Tank {:.0}% full", tank * 100.0), tank < 0.1));
                 if engine.running() {
                     let far = tango_core::hearing::drones(&game.world, &game.rover);
-                    let to = game.kit.loom.feed(Wire::Generator).map_or("nothing", |f| f.key());
-                    lines.push((format!("Giving {:.0} W to the {to}. Heard {far:.0} m off.", engine.gives_w), false));
+                    lines.push((format!("Giving {:.0} W. Heard {far:.0} m off.", engine.gives_w), false));
                 }
-                lines.extend(game.wire_trouble(Wire::Generator).map(|why| (why, true)));
+                lines.extend(engine.fault().filter(|_| engine.on).map(|f| (f.why().to_owned(), true)));
             }
             Tool::Washer => lines.push((format!("{:.0} of {:.0} litres in the tank", game.washer.water, tango_core::game::washer::TANK), game.washer.water < 1.0)),
             Tool::Bin => {
@@ -490,7 +449,7 @@ impl Tool {
 
     /// Work it, as the A button does. Something that is held, not tapped,
     /// gives the control to be kept down for as long as the hand is on it.
-    fn work(self, play: &mut Play) -> Option<KeyCode> {
+    pub fn work(self, play: &mut Play) -> Option<KeyCode> {
         if !self.fitted(play) {
             let why = match self {
                 Tool::Spanners => "NO SPANNERS HERE  find a charging post".to_owned(),
@@ -509,7 +468,14 @@ impl Tool {
             Tool::Gears => self.step(play, 1),
             Tool::Crane => play.pad.tap(KeyCode::KeyQ),
             Tool::Winch => play.pad.tap(KeyCode::Digit2),
-            Tool::Lamps | Tool::Tyres | Tool::Blower => play.press_switch(self.switch().unwrap(), None),
+            Tool::Lamps => play.game.toggle_lights(),
+            Tool::Tyres => {
+                let tyres = &mut play.game.rover.tyres;
+                tyres.toggle();
+                let soft = tyres.soft;
+                play.say(if soft { "TYRE VALVE   Soft ground" } else { "TYRE PUMP   Road" });
+            }
+            Tool::Blower => play.game.panel.fan = detent(play.game.panel.fan, None),
             Tool::Locks => play.game.panel.locks = detent(play.game.panel.locks, None),
             // Round from one to the next, and off again after the last.
             Tool::Generator => {
@@ -558,8 +524,10 @@ impl Tool {
             Tool::Gears if !play.shifts() => play.say("THE GEARBOX MINDS ITSELF WHILE YOU WORK THE CRANE"),
             Tool::Gears => play.pad.tap(if up { KeyCode::KeyX } else { KeyCode::KeyZ }),
             Tool::Winch => play.pad.tap(if up { KeyCode::Digit3 } else { KeyCode::Digit2 }),
+            Tool::Lamps if up != play.game.lights_asked() => _ = self.work(play),
+            Tool::Tyres if up == play.game.rover.tyres.soft => _ = self.work(play),
             // Off, auto and on, in that order.
-            Tool::Lamps | Tool::Tyres | Tool::Blower => play.press_switch(self.switch().unwrap(), Some(up)),
+            Tool::Blower => play.game.panel.fan = detent(play.game.panel.fan, Some(up)),
             Tool::Locks => play.game.panel.locks = detent(play.game.panel.locks, Some(up)),
             Tool::Generator => {
                 let engine = &mut play.game.rover.engine;
@@ -616,6 +584,18 @@ impl Tool {
         }
         let cap = play.settings.keys.cap(control);
         keys::named(cap).filter(|at| binds.on(Slot::Key(*at)).is_none()).map(|_| cap.to_owned())
+    }
+}
+
+/// Something left to itself that can also be told: a tap goes round from
+/// auto to on to off, and a direction moves one place toward off or on.
+fn detent(current: Option<bool>, direction: Option<bool>) -> Option<bool> {
+    match (direction, current) {
+        (Some(up), Some(was)) if was != up => None,
+        (Some(up), _) => Some(up),
+        (None, None) => Some(true),
+        (None, Some(true)) => Some(false),
+        (None, Some(false)) => None,
     }
 }
 
@@ -766,16 +746,11 @@ fn go(play: &mut Play, b: Btn) -> bool {
         }
         (Leaf::About, Btn::Up | Btn::Down) => {
             stop_repeat(play);
-            let count = usize::from(tool.setting(play).is_some()) + usize::from(tool.switch().is_some());
-            play.osd.setting = if b == Btn::Down { (play.osd.setting + 1).min(count) } else { play.osd.setting.saturating_sub(1) };
+            play.osd.setting = usize::from(b == Btn::Down && tool.setting(play).is_some());
             false
         }
         (Leaf::About, _) if play.osd.setting > 0 => {
-            if play.osd.setting == 1 && tool.setting(play).is_some() {
-                tool.set(play, if b == Btn::Right { 1 } else { -1 });
-            } else if let Some(part) = tool.switch() {
-                part.patch(&mut play.game, b == Btn::Right);
-            }
+            tool.set(play, if b == Btn::Right { 1 } else { -1 });
             false
         }
         _ => {

@@ -45,7 +45,7 @@ pub(super) fn marks(ctx: &egui::Context, play: &Play, look: impl Fn(Vec3) -> Opt
         p.circle_filled(at, 1.5 * s, ink);
         let word = if share <= 0.0 {
             "TANK EMPTY   stop in water or at a charging post".to_owned()
-        } else if game.rover.fed(tango_core::loom::Wire::Washer) <= 0.0 {
+        } else if !game.rover.powered() {
             "NO POWER TO THE PUMP".to_owned()
         } else if !reaches {
             "TOO FAR".to_owned()

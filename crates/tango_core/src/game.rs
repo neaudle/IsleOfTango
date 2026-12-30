@@ -6,7 +6,6 @@
 //! rover has found. The window feeds it controls and draws it. Tests and
 //! tools feed it the same controls with no window at all.
 
-pub mod accessory;
 mod bench;
 pub use bench::NO_SPANNERS;
 pub mod bin;
@@ -18,7 +17,6 @@ pub mod hammer;
 mod hitch;
 mod history;
 mod kit;
-mod loom;
 mod motion;
 mod save;
 mod service;

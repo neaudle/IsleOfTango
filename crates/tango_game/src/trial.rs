@@ -62,10 +62,6 @@ pub const SHELVES: &[Shelf] = &[
     Shelf { name: "TOOL BIN", stays: false, things: &[
         ("THE BIN, AND A BOTTLE FOR IT", "at 2596 2372 149; bin"), ("A HOLE TO NAIL UP", "clock 12; hammer wall"), ("A BENT WHEEL", "at 2596 2372 149; hammer wheel"),
     ] },
-    Shelf { name: "POWER WIRING", stays: true, things: &[
-        ("WINCH ON THE CONVERTER", "winch front; feed winch converter"), ("CAMERA ON THE BATTERY", "feed camera battery"),
-        ("LAMPS ON NOTHING", "feed lamps off"), ("AS THE DEPOT WIRES IT", "feed depot"),
-    ] },
     Shelf { name: "PEOPLE", stays: false, things: &[
         ("FOOTBALL", "clock 15.2; football"), ("FULL PUB", "clock 21; pub"),
         ("LOST UMBRELLA", "umbrella Greta gone"), ("RUNAWAY CABBAGE", "cabbage Marit drop"),

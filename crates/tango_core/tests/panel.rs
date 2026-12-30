@@ -6,7 +6,6 @@
 
 use tango_core::game::Game;
 use tango_core::kit::Fitting;
-use tango_core::loom::{Feed, Wire};
 use tango_core::rover::Controls;
 
 fn wait(game: &mut Game, seconds: f32) {
@@ -58,5 +57,18 @@ fn a_save_with_a_wired_panel_loads_with_the_blower_and_locks_seeing_to_themselve
     wait(&mut game, 0.5);
     assert_eq!((game.panel.fan, game.panel.locks, game.panel.no_dusk), (None, None, true));
     assert!(game.kit.has(Fitting::Locks) && !game.kit.fitted.iter().any(|t| t == "kit-meters" || t == "kit-relays"));
-    assert_eq!((game.kit.loom.feed(Wire::Lamps), game.kit.loom.feed(Wire::Camera)), (Some(Feed::Battery), Some(Feed::Converter)));
+    assert!(game.rover.powered());
+}
+
+#[test]
+fn a_save_with_the_pack_wired_apart_loads_with_its_charge_in_the_battery() {
+    let mut game = crate::new_game();
+    assert!(game.fit_tagged("kit-pack"));
+    game.rover.battery_wh = 60.0;
+    let mut save: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+    save["kit"]["loom"]["pack"] = serde_json::Value::Null;
+    save["kit"]["pack_wh"] = serde_json::json!(40.0);
+    let mut later = crate::new_game();
+    later.load(&save.to_string()).unwrap();
+    assert!((later.rover.battery_wh - 100.0).abs() < 0.1 && later.kit.pack_wh == 0.0, "{} Wh", later.rover.battery_wh);
 }

@@ -10,7 +10,6 @@ use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::grime::{self, Coat, On, Wall};
 use tango_core::inspect;
-use tango_core::loom::{Feed, Wire};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 
@@ -88,10 +87,9 @@ fn it_wants_water_and_power_and_an_empty_beak() {
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     assert_eq!(spray(&mut game), 0.0);
     game.washer.water = TANK;
-    game.kit.loom.wire(Wire::Washer, None).unwrap();
+    let charge = std::mem::take(&mut game.rover.battery_wh);
     assert_eq!(spray(&mut game), 0.0);
-    assert!(game.wire_trouble(Wire::Washer).is_some());
-    game.kit.loom.wire(Wire::Washer, Some(Feed::Battery)).unwrap();
+    game.rover.battery_wh = charge;
     assert!(spray(&mut game) > 0.8);
     game.arm.chompy.on = false;
     run(&mut game, 0.1);

@@ -5,10 +5,9 @@
 //! Plain telemetry lettered over the bottom left of the picture, the way a
 //! cheap camera board does it: how fast, on what, how much charge at what
 //! voltage, how hot the drive is and what time it is, with the tyres'
-//! pressure once there is a gauge for it. Each is a window on a lead of its
-//! own (`tango_core::sense`) and shows what it makes of that, true or not.
-//! One turns amber as it reads trouble. What can be worked is in the menu
-//! (`osd/menu.rs`).
+//! pressure once there is a gauge for it. The speed is counted at the wheels.
+//! A reading turns amber as it means trouble. What can be worked is in the
+//! menu (`osd/menu.rs`).
 
 pub(super) mod menu;
 mod traction;
@@ -16,7 +15,6 @@ mod traction;
 use super::*;
 use tango_core::gearing::Gearbox;
 use tango_core::rover::{Drive, DriveMode, Rover};
-use tango_core::sense::{Input, Sense};
 
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(330.0, 84.0);
@@ -71,12 +69,10 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     };
 
     let crawl = rover.drive.mode == DriveMode::Crawl;
-    let speed = rover.reads(Input::Speed).map_or("--".into(), |kmh| {
-        // A rover at rest still trembles on its springs.
-        let shown = if kmh.abs() < 0.05 { 0.0 } else { kmh };
-        if crawl { format!("{shown:.1}") } else { format!("{:>2}", shown.round() as i32) }
-    });
-    word(0.0, 40.0, 32.0, &speed, speed.starts_with('-'));
+    // A rover at rest still trembles on its springs.
+    let kmh = Some(rover.counted_kmh()).filter(|kmh| kmh.abs() >= 0.05).unwrap_or(0.0);
+    let speed = if crawl { format!("{kmh:.1}") } else { format!("{:>2}", kmh.round() as i32) };
+    word(0.0, 40.0, 32.0, &speed, false);
     // Clear of three figures, so it never moves.
     word(66.0, 36.0, 15.0, "km/h", false);
     if let Some(cruise) = &play.cruise {
@@ -86,11 +82,8 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
     }
 
     let limited = rover.drive.limited();
-    let disconnected = rover.spec.drive_controller().is_none();
     let mode = match rover.drive.mode {
         _ if !rover.spec.motor_on => "NO MOTOR",
-        _ if rover.spec.loom.motor == tango_core::loom::MotorLead::Off => "NO COMMAND",
-        _ if disconnected => "NO ESC",
         _ if limited => "LIMIT",
         DriveMode::Crawl => "CRAWL",
         DriveMode::Normal => "DRIVE",
@@ -111,66 +104,38 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
             p.rect_filled(bar, 0.0, if lit { ink } else { ink.gamma_multiply(0.18) });
         }
     }
-    let mut drive = vec![(mode.to_owned(), limited || disconnected)];
+    let mut drive = vec![(mode.to_owned(), limited || !rover.spec.motor_on)];
     if rover.locked() {
         drive.push(("LOCK".to_owned(), false));
     }
     drive.push((footing(rover), slipping));
     row(62.0, &drive);
 
-    let window = |input: Input, blank: &str, low: f32, high: f32| {
-        let warn = rover.reads(input).is_none_or(|v| v < low || v > high);
-        (rover.reading(input).unwrap_or(blank.into()), warn)
-    };
-    let mut volts = window(Input::Volts, "--V", tango_core::power::WEAK, f32::MAX);
-    if rover.spec.source(Input::Volts) == Some(Sense::Volts) {
-        // A dip as the motors take up is nothing to mention.
-        volts.1 = play.supply.sagging();
-    }
+    let (charge, hot) = (rover.charge() * 100.0, rover.drive.temperature());
     let mut state = vec![
-        window(Input::Charge, "--%", 20.0, f32::MAX),
-        volts,
-        window(Input::Heat, "--\u{b0}C", f32::MIN, Drive::TRIP - 10.0),
+        (format!("{charge:.0}%"), charge < 20.0),
+        (format!("{:.1}V", rover.volts), play.supply.sagging()),
+        (format!("{hot:.0}\u{b0}C"), hot > Drive::TRIP - 10.0),
     ];
-    if let Some(spare) = rover.reading(Input::Spare) {
-        let mark = rover.spec.source(Input::Spare).map(signal_label).unwrap_or_default();
-        state.push((format!("{mark}{spare}"), false));
+    // There is room for one more.
+    if rover.spec.gauge {
+        state.push((format!("{:.0}kPa", rover.tyres.pressure()), false));
+    } else if rover.spec.generator {
+        state.push((format!("FUEL {:.0}%", rover.engine.fuel() * 100.0), false));
     }
     state.push((tango_core::ferry::hhmm(play.game.minute_of_day()), false));
-    if rover.tripped() {
-        state.push(("BREAKER OUT".to_owned(), true));
-    }
     row(82.0, &state);
     if let Some(windows) = survey_windows(rover) {
         row(103.0, &windows);
     }
 }
 
-fn signal_label(source: Sense) -> &'static str {
-    match source {
-        Sense::FrontWheels => "F ",
-        Sense::RearWheels => "R ",
-        Sense::Charge => "BAT ",
-        Sense::Volts => "BUS ",
-        Sense::Heat => "DRV ",
-        Sense::Load => "",
-        Sense::Tyres => "",
-        Sense::Pack => "2ND ",
-        Sense::Fuel => "FUEL ",
-        Sense::Pitch => "TILT ",
-    }
-}
-
+/// What the survey board adds: the power being drawn, and the nose's angle.
 fn survey_windows(rover: &Rover) -> Option<[(String, bool); 2]> {
-    rover.spec.survey_osd.then(|| {
-        [(Input::SurveyA, "A"), (Input::SurveyB, "B")].map(|(input, id)| {
-            let source = rover.spec.source(input);
-            let label = source.map(signal_label).unwrap_or_default();
-            let reading = rover.reading(input);
-            let lost = source.is_some() && reading.is_none();
-            (format!("{id} {label}{}", reading.as_deref().unwrap_or("--")), lost)
-        })
-    })
+    rover.spec.survey_osd.then(|| [
+        (format!("{:.0}W", rover.power_w), false),
+        (format!("TILT {:+}\u{b0}", rover.pitch().round() as i32), false),
+    ])
 }
 
 #[test]
@@ -187,8 +152,8 @@ fn a_verge_reads_as_both_its_surfaces() {
 }
 
 #[test]
-fn survey_osd_bought_rewired_removed_and_refitted() {
-    use crate::input::tests::{driving_desk, hold, play, tap};
+fn survey_osd_bought_removed_and_refitted() {
+    use crate::input::tests::{driving_desk, play, tap};
     use bevy::prelude::{App, KeyCode::*};
 
     let mut app = driving_desk();
@@ -214,26 +179,16 @@ fn survey_osd_bought_rewired_removed_and_refitted() {
     change(&mut app, KeyD);
     assert_eq!(play(&app).game.stores.credit, 0);
     let [a, b] = windows(&app).unwrap();
-    assert!(a.0.ends_with('W') && b.0.ends_with("km/h"));
-    // Signals, up past the buttons to B, unplug the front axle.
-    for key in [KeyV, KeyV, KeyV, KeyX, KeyW, KeyW, KeyA] { tap(&mut app, &[key]); }
-    assert_eq!(windows(&app).unwrap()[1].0, "B --");
-    // Put A on the next fitted sensor after watts.
-    for key in [KeyW, KeyD, KeyU] { tap(&mut app, &[key]); }
-    let wired = windows(&app).unwrap();
-    assert!(wired[0].0.starts_with("A TILT "), "{wired:?}");
+    assert!(a.0.ends_with('W') && b.0.starts_with("TILT "));
+    tap(&mut app, &[KeyU]);
     change(&mut app, KeyA);
     tap(&mut app, &[KeyU]);
-    assert!(windows(&app).is_none() && play(&app).game.rover.sensed(Sense::Pitch).is_none());
+    assert!(windows(&app).is_none());
     change(&mut app, KeyD);
-    // Disconnect the main speed window too. The motor and cruise have their own leads.
-    for key in [KeyV, KeyV, KeyV, KeyX, KeyA, KeyA, KeyU] { tap(&mut app, &[key]); }
-    for _ in 0..24 { hold(&mut app, &[KeyW]); }
-    let rover = &play(&app).game.rover;
-    assert!(rover.speed() > 0.1 && rover.reads(Input::Speed).is_none());
-    assert!(rover.reads(Input::Cruise).is_some());
-    assert_eq!(rover.spec.source(Input::SurveyA), Some(Sense::Pitch));
-    assert_eq!(windows(&app).unwrap()[1].0, "B --");
+    tap(&mut app, &[KeyU]);
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    game.rover.rot = bevy::prelude::Quat::from_rotation_x(15_f32.to_radians());
+    assert_eq!(windows(&app).unwrap()[1].0, "TILT +15\u{b0}");
 
     let ctx = egui::Context::default();
     let frame = ctx.run(Default::default(), |ctx| osd(ctx, play(&app)));
@@ -241,5 +196,5 @@ fn survey_osd_bought_rewired_removed_and_refitted() {
         egui::Shape::Text(t) => Some(t.galley.text()),
         _ => None,
     }).collect();
-    assert!(text.contains(&"--") && text.contains(&"B --") && text.iter().any(|t| t.starts_with("A TILT ")));
+    assert!(text.contains(&"TILT +15\u{b0}"), "{text:?}");
 }

@@ -56,28 +56,20 @@ The blower, the diff locks and the dusk relay see to themselves until the driver
 otherwise in the rover's menu. `Game::panel` (`game/save/sections/panel.rs`) keeps what was
 said, and `None` is left to itself. Check with `cargo test -p tango_core --test all panel::`.
 
-Each electrical part has one wire of its own to a supply, which the driver chooses:
-[`loom.rs`](../crates/tango_core/src/loom.rs) says what may hang on what, and
-[`power.rs`](../crates/tango_core/src/power.rs) what the supplies can give. A new part
-that draws current needs a `Wire`: put its watts in `rover.draws[Wire::X as usize]`,
-let it work only while `rover.powered(Wire::X)`, and scale what it does by
-`rover.fed(Wire::X)` (electronics) or `rover.vigour(Wire::X)` (motors), never by
-the battery's own volts. `Game::wire_trouble` puts a fault into words. The workshop
-diagram, the cables on the rover (`parts/loom_view.rs`) and saves go by `Wire::ALL`.
-The drive motors are bolted straight to the battery and have no wire yet.
+A fitted part is fed without any wiring by the driver, and
+[`power.rs`](../crates/tango_core/src/power.rs) says what the supplies can give. Motors,
+the winch and the washer draw on the battery. The camera, lamps, blower and tyre pump share
+the converter, and all run short together when it does. A new part that draws current adds
+its watts to `power_w` or `converter_w` in `Rover::step`, works only while `rover.powered()`,
+and scales what it does by `rover.fed()` (on the converter) or `rover.vigour()` (on the
+battery). Connections the player makes are still to be designed, and should belong to the parts.
 
-What the rover reads goes by leads in the same loom:
-[`sense.rs`](../crates/tango_core/src/sense.rs) has the sensors (`Sense`), what reads them
-(`Input`: the display's windows, cruise, the blower's thermostat) and the scale each goes by.
-A reader takes any level for its own quantity, so never hand it the true value: ask
-`rover.reads(Input::X)`, and allow for `None`. `Rover::speed` is for physics and rules, not for
-anything the rover is supposed to have measured. `Lead::Auto` follows what is fitted.
-A new reading is a `Sense`, and a new gauge or automatic part an `Input`: the workshop diagram,
-saves and `sense` command go by `ALL`. Check with `cargo test -p tango_core sense::`.
+`Rover::speed` is for physics and rules. The display and the cruise control show and hold
+`rover.counted_kmh()`, which is what the wheels count, slip and all.
 
-The generator ([`engine.rs`](../crates/tango_core/src/engine.rs)) is the one part whose
-wire carries current the other way: `rover.rs` takes what it gives off the load of the
-battery it is wired to. `Kit::fuel_ml` is its tank and outlives the rover body.
+The generator ([`engine.rs`](../crates/tango_core/src/engine.rs)) feeds the battery:
+`rover.rs` takes what it gives off the battery's load. `Kit::fuel_ml` is its tank and
+outlives the rover body.
 
 How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing.rs), and
 everything with ears asks there: `rolls` for its own motor and tyres, `outside` and
@@ -377,10 +369,6 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   [osd.rs](../crates/tango_game/src/osd.rs), with when it is fitted, its state
   and what working it does. It can then be bound to a button or key.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
-- The workshop has one wiring diagram. `hud/loom.rs` draws it and
-  `workbench/loom.rs` holds its layout and clicks. It has a layer for power and one
-  for signals. Put any other kind of wire in it, not on a page of its own. Change
-  the wiring only through `Play::rewire` there, so that Undo knows of it.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings that are always there. There are no other gauges or switches on
   the screen: a control goes in the rover's menu. The map is
