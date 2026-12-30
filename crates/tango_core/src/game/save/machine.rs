@@ -6,11 +6,10 @@
 //! body shows of where it has been.
 
 use crate::game::Game;
-use crate::island;
 use crate::rover::RoverSave;
 use crate::setup::Setup;
 use crate::wear::Wear;
-use crate::world::{Look, STRAND};
+use crate::world::STRAND;
 use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -73,27 +72,5 @@ impl Game {
         }
         self.safe.0 = road;
         self.landing = None;
-    }
-
-    /// The first jetty ran downhill to the water. Lift a rover saved on it
-    /// (version 1) onto the deck that stands there now, and move one saved
-    /// where the charging post now stands back onto the gravel.
-    pub(super) fn lift_off_the_old_jetty(&mut self, version: u32) {
-        if version != 1 {
-            return;
-        }
-        let r = &mut self.rover;
-        let at = Vec2::new(r.pos.x, r.pos.z);
-        if let Some(jetty) = self.world.places.iter().find(|p| p.name == island::JETTY)
-            && at.distance(jetty.pos) < 40.0
-        {
-            if self.world.obstacles.iter().any(|o| o.look == Look::JettyCharger && at.distance(Vec2::new(o.centre.x, o.centre.z)) < 0.85) {
-                r.pos.x = jetty.pos.x;
-                r.pos.z = jetty.pos.y;
-                self.safe = (jetty.pos, r.heading());
-            }
-            let floor = self.world.height(r.pos.x, r.pos.z);
-            r.pos.y = r.pos.y.max(floor + r.spec.ride_height());
-        }
     }
 }

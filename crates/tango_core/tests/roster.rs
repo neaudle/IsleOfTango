@@ -14,7 +14,6 @@ use tango_core::glam::{Vec3, Vec3Swizzles};
 use tango_core::island;
 use tango_core::ledger::{Deed, Entry};
 use tango_core::people::Stage;
-use tango_core::roster;
 use tango_core::world::Look;
 
 struct Told {
@@ -146,78 +145,6 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
     same_story(&was, &save.to_string());
 }
 
-/// Saves written before version 5 named nothing. They are read against the
-/// island as it stood then.
-#[test]
-fn a_save_from_before_things_had_names_still_loads() {
-    let mut was = told();
-    // A neighbour who has moved in since cannot have been written down.
-    let there: Vec<bool> = was.game.people.iter().map(|p| roster::v4::PEOPLE.contains(&p.name)).collect();
-    for h in &mut was.game.holes {
-        h.keeper = h.keeper.filter(|&k| there[k]);
-    }
-    was.game.ledger.entries.retain(|e| !matches!(e.deed, Deed::Met(p) | Deed::Noticed(p, _) if !there[p]));
-    let mut save: Value = serde_json::from_str(&was.game.save()).unwrap();
-    save["version"] = json!(4);
-    let top = save.as_object_mut().unwrap();
-    top.remove("places");
-    top.remove("hole_sites");
-    // That island counted its people, things and errands in the order they
-    // were first written down, which is not the order they stand in today.
-    let people = &was.game.people;
-    let thing = |now: usize| roster::v4::ITEMS.iter().position(|tag| *tag == was.game.items[now].tag).unwrap();
-    let person = |now: usize| roster::v4::PEOPLE.iter().position(|name| *name == people[now].name).unwrap();
-    let job = |now: usize| roster::v4::ERRANDS.iter().position(|tag| *tag == was.game.items[was.game.errands[now].item].tag).unwrap();
-    let as_then = |list: &mut Value, order: &[&str], name: &str| {
-        let was: Vec<Value> = list.as_array().unwrap().clone();
-        *list = order.iter().map(|n| was.iter().find(|v| v[name] == *n).unwrap().clone()).collect();
-    };
-    as_then(&mut save["people"], &roster::v4::PEOPLE, "name");
-    as_then(&mut save["errands"], &roster::v4::ERRANDS, "key");
-    as_then(&mut save["items"], &roster::v4::ITEMS, "tag");
-    for item in save["items"].as_array_mut().unwrap() {
-        item.as_object_mut().unwrap().remove("tag");
-    }
-    let rides: Vec<f32> = serde_json::from_value(save["ledger"]["rides"].clone()).unwrap();
-    let mut rides_then = vec![0.0; roster::v4::ITEMS.len()];
-    for (now, ridden) in rides.iter().enumerate() {
-        // A thing the island has gained since was not there to ride.
-        if let Some(then) = roster::v4::ITEMS.iter().position(|tag| *tag == was.game.items[now].tag) {
-            rides_then[then] = *ridden;
-        }
-    }
-    save["ledger"]["rides"] = json!(rides_then);
-    for errand in save["errands"].as_array_mut().unwrap() {
-        errand.as_object_mut().unwrap().remove("key");
-    }
-    for hole in save["holes"].as_array_mut().unwrap() {
-        for who in ["keeper", "seen_by"] {
-            // Nobody who has moved in since could have been written down.
-            if let Some(k) = hole[who].as_u64() {
-                hole[who] = json!(roster::v4::PEOPLE.iter().position(|name| *name == people[k as usize].name));
-            }
-        }
-    }
-    let entries: Vec<Entry> = serde_json::from_value(save["ledger"]["entries"].clone()).unwrap();
-    let then: Vec<Entry> = entries
-        .iter()
-        .map(|e| Entry {
-            deed: match e.deed {
-                Deed::Lifted(i) => Deed::Lifted(thing(i)),
-                Deed::Handed(p, i) => Deed::Handed(person(p), thing(i)),
-                Deed::Finished(x) => Deed::Finished(job(x)),
-                Deed::Met(p) => Deed::Met(person(p)),
-                Deed::Noticed(p, h) => Deed::Noticed(person(p), h),
-                other => other,
-            },
-            ..*e
-        })
-        .collect();
-    assert_ne!(then, entries, "today's order is that island's order: this proves nothing");
-    save["ledger"]["entries"] = serde_json::to_value(&then).unwrap();
-    same_story(&was, &save.to_string());
-}
-
 #[test]
 fn everything_a_save_names_has_a_name_of_its_own() {
     let game = Game::in_world(island(), island::START, island::START_HEADING);
@@ -229,10 +156,5 @@ fn everything_a_save_names_has_a_name_of_its_own() {
     all_differ(game.people.iter().map(|p| p.name).collect(), "resident");
     all_differ(game.world.places.iter().map(|p| p.name).collect(), "place");
     all_differ(game.errands.iter().map(|e| game.items[e.item].tag).collect(), "errand");
-    // The lists old saves are read against are history. If one of these
-    // fails, a name was changed or reused; old saves would lose that thing.
-    for tag in roster::v4::ITEMS {
-        assert!(island::tagged(&game.items, tag).is_some(), "{tag} is gone: old saves can no longer place it");
-    }
     assert_eq!(game.tins.len(), 2, "both dinner tins are in stock");
 }

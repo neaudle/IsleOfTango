@@ -360,20 +360,6 @@ fn a_thing_lost_in_the_sea_is_fished_out_and_put_back() {
 }
 
 #[test]
-fn an_old_save_with_the_battery_installed_still_powers_the_jetty() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
-    let fields = old.as_object_mut().unwrap();
-    fields.remove("items");
-    fields.remove("arm");
-    old["version"] = 2.into();
-    old["jetty_battery"] = "Installed".into();
-    game.load(&old.to_string()).unwrap();
-    run(&mut game, idle(), 2.0);
-    assert!(game.jetty_powered());
-}
-
-#[test]
 fn a_paddle_longer_than_the_rack_rides_on_its_rails_until_a_hard_swerve() {
     // How it is laid decides whether it gets home: along the rails it
     // rides a straight road and is thrown by a hard swerve; wedged

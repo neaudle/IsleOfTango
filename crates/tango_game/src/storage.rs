@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The original save stays in place. Additional games get numbered folders. The simulation owns the format and migrations.
+//! The original save stays in place. Additional games get numbered folders. The simulation owns the format.
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -316,9 +316,13 @@ mod tests {
         let saved = fs::read(&slot.path).unwrap();
         let clock = game.clock;
         game.clock += 60.0;
-        for bad in [b"{".as_slice(), &[0xff]] {
+        let old = br#"{"version":4,"jetty_battery":"Installed"}"#;
+        for bad in [b"{".as_slice(), &[0xff], old] {
             fs::write(&slot.path, bad).unwrap();
-            assert!(slot.load(&mut game).is_err());
+            let error = slot.load(&mut game).unwrap_err();
+            if bad == old {
+                assert!(error.contains("Incompatible save version 4"), "{error}");
+            }
             assert_eq!(game.clock, clock + 60.0);
             assert!(slot.save(&game).is_err());
             assert!(slot.quicksave(&game).is_err());
