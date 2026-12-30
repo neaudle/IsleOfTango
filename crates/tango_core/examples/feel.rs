@@ -275,15 +275,19 @@ fn pedal(at: Vec2, heading: f32) {
 
 /// Whether each lot of parts gets there across country, planned for it and
 /// then driven. Each from the end of the one before.
-fn way(points: &[String]) {
+/// With `straight`, driven through the points as they are, all in one go.
+fn way(points: &[String], straight: bool) {
     let world = Arc::new(World::new(42));
     let corners: Vec<Vec2> = points.iter().map(|p| spot(p)).collect();
     std::thread::scope(|s| {
-        for leg in corners.windows(2) {
+        for leg in corners.windows(if straight { corners.len() } else { 2 }) {
             for parts in KITS {
                 let world = &world;
                 s.spawn(move || {
-                    let name = format!("{} to {} {parts:?}", leg[0], leg[1]);
+                    let name = format!("{} to {} {parts:?}", leg[0], leg[leg.len() - 1]);
+                    if straight {
+                        return println!("{}", run(world, &name, leg.to_vec(), 7.0, parts));
+                    }
                     match plan(world, leg[0], leg[1], &RoverSpec::with(parts.iter().copied())) {
                         Some(way) => println!("{}", run(world, &name, way, 7.0, parts)),
                         None => println!("{name}: no way up"),
@@ -308,7 +312,8 @@ fn main() {
     }
     match args.first().map(String::as_str) {
         Some("pedal") => pedal(spot(&args[1]), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(0.0)),
-        Some("way") => way(&args[1..]),
+        Some("way") => way(&args[1..], false),
+        Some("line") => way(&args[1..], true),
         Some("road") => road(args.get(1).map_or("all", String::as_str), args.get(2).and_then(|a| a.parse().ok()).unwrap_or(6.0)),
         _ => surfaces(),
     }

@@ -5,8 +5,9 @@
 //! The authored shape of the island: landforms, roads, named places and what
 //! stands in the village. Everything else grows from this plan.
 //!
-//! There is one place on it, Saltgrass on its southern bay, and a loop of
-//! road up over the Shoulder behind. The mountain above that is bare land.
+//! Saltgrass is on its southern bay, with a loop of road up over the Shoulder
+//! behind. From there the Far Road goes on through Wind Gap to a beach on the
+//! other side, and a track climbs off it to the lake in the old volcano.
 
 mod growth;
 mod households;
@@ -23,7 +24,7 @@ pub use lots::{Lots, lots};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, Resident, Spot, heading_to, taproom};
 use crate::people::kickabout::{HALF, POST, Pitch, TALL};
 use crate::world::halls::Hall;
-use crate::world::{Bump, Finger, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, World};
+use crate::world::{Bump, Crater, Finger, Lake, Layout, Look, Obstacle, Place, PlaceKind, RoadPlan, Sign, Surface, Vale, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::PI;
 
@@ -35,6 +36,8 @@ pub const JETTY: &str = "Saltgrass Jetty";
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// The corner of the depot yard where people pass the time.
 const CORNER: Vec2 = Vec2::new(2605.8, 2378.87);
+/// Where the one house on the far shore is, about.
+const FAR_HOUSE: Vec2 = Vec2::new(2966.0, 932.0);
 /// Whereabouts the evening fire is.
 const FIRE: Vec2 = Vec2::new(2612.0, 2372.0);
 
@@ -62,15 +65,15 @@ impl Find {
     }
 }
 
-/// The tyres lie by the road. The motor and the sombrero are up slopes that
-/// want those tyres first: `feel way 2946,2269 2857,2129` and `.. 2952,2048`
-/// drive there on each lot of parts and say which arrive.
+/// The tyres lie by the road. The motor is on top of the island, at the end
+/// of snow that wants those tyres: `feel way` with points along the rim says
+/// which parts arrive (see `kettle`). The sombrero is just a long way off.
 const FINDS: [Find; 5] = [
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
     Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
     Find { kind: ItemKind::LongSprings, tag: "long-springs", at: Vec2::new(2904.5, 2556.0), yaw: 1.2, pennant: true },
-    Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: Vec2::new(2856.8, 2128.5), yaw: 0.9, pennant: true },
-    Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2951.8, 2047.8), yaw: 0.0, pennant: true },
+    Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: LID_AT, yaw: 0.9, pennant: true },
+    Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
 ];
 
 /// How far from an evening fire's barrel the benches stand, m.
@@ -80,6 +83,12 @@ const HEARTH: f32 = 1.8;
 pub const SHOULDER: &str = "The Shoulder";
 pub const WRACK_SANDS: &str = "Wrack Sands";
 pub const SHOULDER_ROAD: &str = "Shoulder Road";
+pub const WIND_GAP: &str = "Wind Gap";
+pub const KETTLE_LAKE: &str = "The Kettle";
+pub const LID: &str = "The Lid";
+pub const FARSIDE: &str = "Farside Strand";
+pub const FAR_ROAD: &str = "Far Road";
+pub const KETTLE_TRACK: &str = "Kettle Track";
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
     Bump { x, z, r, h, cone: 0.0 }
 }
@@ -97,18 +106,85 @@ pub fn layout() -> Layout {
         dome(2620.0, 2930.0, 640.0, -90.0),
         dome(3080.0, 2880.0, 300.0, 40.0),
         dome(2080.0, 2900.0, 330.0, 44.0),
-        // The old volcano.
+        // The foot of the old volcano. The top of it is `kettle`.
         cone(2250.0, 1450.0, 1050.0, 520.0),
         // The eastern peak and the ridge out to the west point.
         cone(3350.0, 1850.0, 700.0, 310.0),
         cone(1650.0, 2250.0, 560.0, 190.0),
+        // The bay on the far side, open to the north.
+        dome(2990.0, 700.0, 330.0, -34.0),
     ];
     Layout {
         hills: vec![saltgrass::hill()],
+        craters: vec![kettle()],
+        vales: vec![far_vale()],
+        lakes: vec![
+            Lake { centre: KETTLE, r: 128.0, level: BRIM, deep: 26.0 },
+            Lake { centre: HALFWAY, r: 48.0, level: 98.0, deep: 5.0 },
+        ],
         bumps,
         roads: roads().into_iter().chain(saltgrass::roads()).collect(),
         places: places(),
-        kept: vec![(VILLAGE, 190.0)],
+        kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0)],
+    }
+}
+
+/// The highest ground there is, on the far side of the crater from the notch.
+const LID_AT: Vec2 = Vec2::new(2190.0, 1213.0);
+/// The middle of the crater, and how high the lake in it stands.
+const KETTLE: Vec2 = Vec2::new(2230.0, 1470.0);
+const BRIM: f32 = 330.0;
+/// The middle of the tarn below the pass.
+const HALFWAY: Vec2 = Vec2::new(2985.0, 1535.0);
+
+/// The top of the old volcano fell in and filled up. One side of it is broken,
+/// towards Saltgrass, so that from the harbour there is a notch against the
+/// sky; the lake is behind that. From the notch the rim goes up clockwise, at
+/// first over grit and then, past the snow line, over snow no steeper than
+/// lugged tyres will climb and road tyres will not.
+fn kettle() -> Crater {
+    Crater {
+        centre: KETTLE,
+        floor: 132.0,
+        level: BRIM + 0.5,
+        rim: vec![
+            (8.0, 455.0, 250.0),
+            (24.0, 428.0, 247.0),
+            (40.0, 441.0, 246.0),
+            (54.0, 396.0, 240.0),
+            (65.0, BRIM + 3.0, 236.0),
+            (74.0, BRIM + 3.0, 236.0),
+            (84.0, 344.0, 238.0),
+            (140.0, 393.0, 244.0),
+            (190.0, 428.0, 252.0),
+            (246.0, 467.0, 262.0),
+            (262.0, 470.0, 262.0),
+            (286.0, 447.0, 258.0),
+            (302.0, 460.0, 254.0),
+            (318.0, 431.0, 252.0),
+            (334.0, 470.0, 252.0),
+            (350.0, 440.0, 250.0),
+        ],
+        foot: 640.0,
+    }
+}
+
+/// The valley down from the pass to the far shore, with a tarn at the head of it.
+fn far_vale() -> Vale {
+    Vale {
+        line: vec![
+            (2856.0, 1830.0, 113.0, 18.0),
+            (2838.0, 1735.0, 118.0, 24.0),
+            (2900.0, 1640.0, 111.0, 34.0),
+            (2965.0, 1540.0, 99.0, 62.0),
+            (2985.0, 1430.0, 91.0, 60.0),
+            (2965.0, 1280.0, 67.0, 70.0),
+            (2935.0, 1130.0, 40.0, 78.0),
+            (2935.0, 980.0, 13.0, 90.0),
+            (2958.0, 905.0, 3.4, 110.0),
+            (2968.0, 850.0, 0.5, 120.0),
+            (2980.0, 780.0, -6.0, 130.0),
+        ],
     }
 }
 
@@ -189,6 +265,82 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.3,
             through: vec![(2923.7, 2542.4), (2913.0, 2546.0), (2903.5, 2551.5)],
         },
+        // On from the Shoulder, over the gap between the mountains and down
+        // the valley behind them to the far shore.
+        RoadPlan {
+            name: FAR_ROAD,
+            kind: Surface::Gravel,
+            half_width: 2.0,
+            max_grade: 0.155,
+            through: vec![
+                (2944.0, 2266.0),
+                (2927.0, 2215.0),
+                (2906.0, 2140.0),
+                (2900.0, 2060.0),
+                (2886.0, 1980.0),
+                (2866.0, 1900.0),
+                (2848.0, 1810.0),
+                (2838.0, 1730.0),
+                (2866.0, 1660.0),
+                (2902.0, 1600.0),
+                (2914.0, 1530.0),
+                (2930.0, 1460.0),
+                (2982.0, 1408.0),
+                (2996.0, 1356.0),
+                (2955.0, 1310.0),
+                (2909.0, 1270.0),
+                (2916.0, 1215.0),
+                (2970.0, 1180.0),
+                (2982.0, 1125.0),
+                (2934.0, 1085.0),
+                (2889.0, 1040.0),
+                (2896.0, 980.0),
+                (2944.0, 940.0),
+                (2960.0, 903.0),
+            ],
+        },
+        // Round the mountain from the gap and in by the notch to the lake.
+        RoadPlan {
+            name: KETTLE_TRACK,
+            kind: Surface::Dirt,
+            half_width: 1.3,
+            max_grade: 0.32,
+            through: vec![
+                (2846.0, 1800.0),
+                (2790.0, 1816.0),
+                (2740.0, 1838.0),
+                (2690.0, 1862.0),
+                (2640.0, 1884.0),
+                (2590.0, 1908.0),
+                (2545.0, 1920.0),
+                (2505.0, 1925.0),
+                (2465.0, 1926.0),
+                (2428.0, 1921.0),
+                (2402.0, 1906.0),
+                (2395.0, 1884.0),
+                (2411.0, 1865.0),
+                (2446.0, 1858.0),
+                (2481.0, 1850.0),
+                (2502.0, 1828.0),
+                (2492.0, 1800.0),
+                (2460.0, 1784.0),
+                (2422.0, 1770.0),
+                (2385.0, 1757.0),
+                (2350.0, 1745.0),
+                (2318.0, 1720.0),
+                (2298.0, 1680.0),
+                (2284.0, 1640.0),
+                (2278.0, 1612.0),
+            ],
+        },
+        // Up the rim from the notch, as far as anybody has kept it clear of snow.
+        RoadPlan {
+            name: "Rim Track",
+            kind: Surface::Dirt,
+            half_width: 1.2,
+            max_grade: 0.34,
+            through: vec![(2307.0, 1699.0), (2275.0, 1706.0), (2230.0, 1712.0), (2185.0, 1708.0), (2135.0, 1694.0), (2090.0, 1669.0), (2053.0, 1640.0)],
+        },
     ]
 }
 
@@ -242,6 +394,31 @@ fn places() -> Vec<Place> {
             note: "The crook of the bay, where the swell gives up and the kelp lies flat. Sea otters raft here, wound up in the weed so they do not drift off asleep. They do not care for noise or hurry. Stand still a while and see who comes to look at you.",
             charger: false,
         },
+        place(
+            WIND_GAP,
+            PlaceKind::Lookout,
+            2836.0,
+            1742.0,
+            12.0,
+            "The one low place between the mountains, and the wind knows it. Behind you is the bay. Ahead the road goes down past a tarn and a wood to a sea you cannot see from Saltgrass.",
+        ),
+        place(
+            KETTLE_LAKE,
+            PlaceKind::Shore,
+            2278.0,
+            1612.0,
+            16.0,
+            "The old mountain fell in and filled with rain and rock flour. The Rim Track goes up from the notch to the snow. Road tyres have never got further than that.",
+        ),
+        place(LID, PlaceKind::Lookout, LID_AT.x, LID_AT.y, 12.0, "The top of the island. Both shores at once, and the lake straight down."),
+        place(
+            FARSIDE,
+            PlaceKind::Shore,
+            2962.0,
+            900.0,
+            22.0,
+            "Black sand looking north at nothing but weather. One house, one light, and whatever came in on the last tide.",
+        ),
     ]
 }
 
@@ -449,9 +626,14 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
-    // A bench on the shoulder that looks out over the bay.
-    if world.place_named(SHOULDER).is_some() {
-        let (seat, view) = (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0));
+    // A bench wherever a road was worth driving for what there is to see: over
+    // the bay, down the valley, across the lake and out to sea.
+    for (seat, view) in [
+        (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0)),
+        (Vec2::new(2843.5, 1722.0), Vec2::new(2985.0, 1480.0)),
+        (Vec2::new(2270.0, 1609.0), KETTLE),
+        (Vec2::new(2950.0, 893.0), Vec2::new(2990.0, 600.0)),
+    ] {
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
     // Marker poles down the gravel roads, one side then the other, so the
@@ -545,11 +727,14 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// is worked out from the roads as built: which way the route sets off, and
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
-    let wanted: [(f32, f32, &[&str]); 4] = [
+    let wanted: Vec<(f32, f32, &[&str])> = vec![
         (2611.0, 2392.0, &[JETTY, SHOULDER, WRACK_SANDS]),
         (2646.0, 2399.0, &[SHOULDER, JETTY]),
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
+        // Where the Far Road leaves it, and where the Kettle Track leaves that.
+        (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE]),
+        (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
         (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS]),
     ];
     let mut signs = Vec::new();

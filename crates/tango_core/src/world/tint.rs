@@ -97,7 +97,7 @@ impl World {
                 [mix(0.33, 0.2, pool) + 0.03 * grain, mix(0.36, 0.17, pool) + 0.03 * grain, mix(0.19, 0.12, pool)]
             }
             Surface::Sand => {
-                let wet = 1.0 - smoothstep(0.2, 1.6, g.height);
+                let wet = 1.0 - smoothstep(0.2, 1.6, g.height - self.lake_at(x, z).map_or(0.0, |l| l.level));
                 // (`soil.wgsl` lays on the foam, wherever the sea has got to.)
                 let v = 0.23 - 0.07 * wet + 0.02 * n2 + 0.03 * speck;
                 [v, v - 0.005, v + 0.01]
@@ -109,7 +109,7 @@ impl World {
             Surface::Snow => [0.93, 0.95, 0.97],
             // Sand still, as far down as the sea ever goes, and then the deep.
             Surface::Water => {
-                let deep = smoothstep(-1.5, -6.0, g.height);
+                let deep = smoothstep(-1.5, -6.0, g.height - self.lake_at(x, z).map_or(0.0, |l| l.level));
                 let v = 0.16 + 0.02 * n2 + 0.03 * speck;
                 [mix(v, 0.13, deep), mix(v - 0.005, 0.2, deep), mix(v + 0.01, 0.22, deep)]
             }

@@ -38,7 +38,7 @@ impl Spot {
     /// The ground matters most just under the lens. From higher up it is the
     /// ground looked at that counts, as nothing underfoot can be made out.
     pub fn of(world: &World, eye: Vec3, look: Vec3, fov: f32) -> Spot {
-        let high = (eye.y - world.height(eye.x, eye.z).max(world.tide())).max(0.0);
+        let high = (eye.y - world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z))).max(0.0);
         Spot { eye, at: eye.xz() + (look - eye).xz().clamp_length_max(high * 1.3), high, fov }
     }
 }

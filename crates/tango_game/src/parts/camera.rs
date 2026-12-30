@@ -185,7 +185,7 @@ pub(crate) fn place(
                     }
                 }
                 // Never under the ground.
-                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.tide()) + 0.25);
+                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
                 // Look a little past the rover so the way ahead is in frame.
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);

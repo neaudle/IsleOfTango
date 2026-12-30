@@ -59,7 +59,12 @@ pub struct Sheet {
 
 impl Sheet {
     pub fn print(world: &World) -> Sheet {
-        let soundings: Vec<f32> = (0..SIDE * SIDE).map(|k| world.landform((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL)).collect();
+        let soundings: Vec<f32> = (0..SIDE * SIDE)
+            .map(|k| {
+                let (x, z) = ((k % SIDE) as f32 * CELL, (k / SIDE) as f32 * CELL);
+                world.landform(x, z).max(world.lake_at(x, z).map_or(f32::MIN, |l| l.level))
+            })
+            .collect();
         let size = |n: usize| Extent3d { width: n as u32, height: n as u32, depth_or_array_layers: 1 };
         let bytes = soundings.iter().flat_map(|h| h.to_le_bytes()).collect();
         let heights = Image::new(size(SIDE), TextureDimension::D2, bytes, TextureFormat::R32Float, RenderAssetUsages::RENDER_WORLD);
@@ -69,7 +74,15 @@ impl Sheet {
     }
 }
 
-/// How much wood, bare rock and bog there is, a cell to a point.
+/// How deep the nearest lake is here, m, and less than nothing on dry land. It
+/// runs smoothly through the shore, so that the map can draw one.
+fn wade(world: &World, x: f32, z: f32) -> f32 {
+    let deep = world.lakes.iter().map(|l| (l.level - world.landform(x, z)).min(l.reach() - l.centre.distance(Vec2::new(x, z))));
+    deep.fold(-4.0, f32::max)
+}
+
+/// How much wood, bare rock and bog there is, a cell to a point, and how deep
+/// the lakes are: half is the shore.
 fn cover(world: &World) -> Vec<u8> {
     let side = SIDE - 1;
     let mut data = vec![0u8; side * side * 4];
@@ -82,7 +95,7 @@ fn cover(world: &World) -> Vec<u8> {
                     if world.landform(x, z) > 0.0 {
                         let here = world.habitat(x, z);
                         let stone = world.ground(x, z).stone;
-                        out.copy_from_slice(&[here.wood, stone, here.bog, 1.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
+                        out.copy_from_slice(&[here.wood, stone, here.bog, 0.5 + wade(world, x, z) / 8.0].map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8));
                     }
                 }
             });

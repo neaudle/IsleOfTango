@@ -28,6 +28,8 @@ const LOFT_STEPS: &str = "Loft Steps";
 /// The three streets people live on, the pub's first.
 pub(super) const STREETS: [&str; 3] = [MAIN, QUAY, LOFT];
 
+pub(super) const FAR_HOUSE: &str = "Far House";
+
 /// The level grass between the Quay and the beach.
 pub(super) const GREEN: Vec2 = Vec2::new(2600.0, 2503.0);
 
@@ -171,6 +173,7 @@ pub(super) fn keeps(house: &str) -> &'static [Look] {
         "Long Yard" | "Window House" => &[Look::Line, Look::Woodpile, Look::Tank],
         "Glass House" => &[Look::Line],
         "Stove House" | "Red Steps" | "Rope House" => &[Look::Woodpile, Look::Tank],
+        FAR_HOUSE => &[Look::DryRack, Look::Woodpile, Look::Dinghy],
         _ => &[],
     }
 }
@@ -224,6 +227,8 @@ pub(super) fn lots() -> Vec<Lot> {
             ],
         ),
         row(LOFT, Below, &[(2514.0, "Lee House"), (2530.0, "Glass House"), (2573.0, "Heather House"), (2589.0, "Swift House"), (2613.0, "Barrel House"), (2628.0, "Tern House"), (2644.0, "Lark House")]),
+        // Not in the village at all: by itself over the mountain, where the road ends.
+        row(super::FAR_ROAD, East, &[(934.0, FAR_HOUSE)]),
     ]
     .into_iter()
     .flatten()

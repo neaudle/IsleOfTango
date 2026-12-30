@@ -330,7 +330,7 @@ fn place(game: &Game, i: usize) -> Option<Story> {
         subject: Subject::Place(i),
         pull: 0.16 + 0.2 * golden,
         scene: Scene::Vista,
-        at: Vec3::new(p.pos.x, game.world.height(p.pos.x, p.pos.y).max(game.world.tide()) + 2.0, p.pos.y),
+        at: Vec3::new(p.pos.x, game.world.height(p.pos.x, p.pos.y).max(game.world.water_level(p.pos.x, p.pos.y)) + 2.0, p.pos.y),
         vel: Vec3::ZERO,
         facing: Vec3::NEG_Z,
         size: p.radius.clamp(12.0, 40.0),
@@ -430,7 +430,7 @@ pub fn sees(world: &World, a: Vec3, b: Vec3) -> bool {
         if p.distance(b) < 0.9 {
             break;
         }
-        if p.y < world.height(p.x, p.z).max(world.tide()) + 0.05 {
+        if p.y < world.height(p.x, p.z).max(world.water_level(p.x, p.z)) + 0.05 {
             return false;
         }
         for o in world.solids_near(p.x, p.z) {
@@ -706,7 +706,7 @@ impl Director {
         }
         let stand = |dir: Vec3, dist: f32, lift: f32, extra: f32| {
             let mut eye = centre + dir * dist + Vec3::Y * (lift * dist + extra);
-            let ground = world.height(eye.x, eye.z).max(world.tide());
+            let ground = world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z));
             eye.y = eye.y.max(ground + if s.size < 1.2 { 0.3 } else { 0.9 });
             eye
         };
@@ -811,7 +811,7 @@ impl Director {
             // A slow drift, so a still landscape breathes.
             eye += turned(flat(eye - s.at), 90.0) * (c.age * 0.6);
         }
-        let ground = world.height(eye.x, eye.z).max(world.tide());
+        let ground = world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z));
         eye.y = eye.y.max(ground + 0.25);
         self.view = View { eye, look: self.aim, fov: c.fov };
         self.now = Some(s);

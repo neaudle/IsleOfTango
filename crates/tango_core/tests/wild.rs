@@ -33,7 +33,9 @@ fn a_boulder_stops_the_rover() {
         .obstacles
         .iter()
         .filter(|o| o.look == Look::Rock && o.half.x.min(o.half.z) > 0.8 && o.half.y > 0.6)
-        .filter(|o| (0..8).all(|k| world.slope_at(o.centre.x, o.centre.z + k as f32) < 0.2));
+        .filter(|o| (0..8).all(|k| world.slope_at(o.centre.x, o.centre.z + k as f32) < 0.2))
+        // On snow it never gets up any speed to be stopped from.
+        .filter(|o| world.ground(o.centre.x, o.centre.z + 3.0).surface != Surface::Snow);
     let mut met = 0;
     for rock in rocks {
         let from = rock.centre.xz() + Vec2::new(0.0, rock.half.x.hypot(rock.half.z) + 3.0);

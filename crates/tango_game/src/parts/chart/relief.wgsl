@@ -100,6 +100,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         ground = mix(ground, paint(84.0, 136.0, 156.0), line * dash * stuff.b * seen * 0.8);
     }
 
+    // Lakes lie flat: no shade on them, and no contours over them.
+    let wade = (stuff.a - 0.5) / max(fwidth(stuff.a), 0.00001);
+    let lake = smoothstep(-0.5, 0.5, wade);
+
     // The light comes over the left shoulder, as it does on every map.
     let sun = normalize(vec3<f32>(-0.62, 0.95, -0.55));
     let n = normalize(vec3<f32>(-g.y * 1.5, 1.0, -g.z * 1.5));
@@ -119,6 +123,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     ground = mix(ground, ink, max(far, max(middle, near)));
 
     let shore = paint(52.0, 88.0, 98.0);
+    ground = mix(ground, paint(150.0, 205.0, 208.0), lake);
+    ground = mix(ground, shore, clamp(1.6 - abs(wade), 0.0, 1.0) * 0.9);
     var out = mix(sea, ground, smoothstep(-0.5, 0.5, h / rise));
     out = mix(out, shore, clamp(1.6 - abs(h) / rise, 0.0, 1.0) * 0.9);
     // Squares of half a kilometre, to judge distance by.

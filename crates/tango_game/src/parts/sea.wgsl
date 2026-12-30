@@ -38,6 +38,9 @@ const DEEPEST: f32 = 30.0;
 // As light: over sand, over the drop, and white water.
 const SHALLOW: vec3<f32> = vec3<f32>(0.026, 0.094, 0.088);
 const DEEP: vec3<f32> = vec3<f32>(0.008, 0.029, 0.043);
+// The same in a lake, with rock flour in it.
+const LAKE_SHALLOW: vec3<f32> = vec3<f32>(0.050, 0.190, 0.180);
+const LAKE_DEEP: vec3<f32> = vec3<f32>(0.010, 0.075, 0.098);
 const FOAM: vec3<f32> = vec3<f32>(0.66, 0.72, 0.74);
 
 // How each train of waves runs: its turn off the wind, its length in
@@ -89,6 +92,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let v = to_eye / far;
     span = clamp(max(length(dpdx(p)), length(dpdy(p))), 0.0005, 400.0);
     let t = air.drift.z;
+    let lake = air.wind.w;
 
     let read = textureSampleLevel(chart, chart_s, p / LAND, 0.0).r;
     let inland = all(p > vec2<f32>(0.0)) && all(p < LAND);
@@ -100,7 +104,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let gust = textureSampleLevel(cloud, cloud_s, (p - air.wind.xy * t * 0.6) / 620.0, 2.0).r;
     let slick = textureSampleLevel(cloud, cloud_s, vec2<f32>(dot(p, down) / 900.0, dot(p, vec2<f32>(-down.y, down.x)) / 210.0), 1.0).r;
     let stir = (0.35 + 0.9 * gust) * mix(0.45, 1.0, smoothstep(0.12, 0.4, slick));
-    let sea = clamp(blow / 7.0, 0.22, 1.7);
+    let sea = clamp(blow / 7.0, mix(0.22, 0.05, lake), 1.7);
 
     // The trains of waves, bent a little so that no crest runs straight for
     // ever. What is too fine for a pixel becomes roughness instead.
@@ -148,7 +152,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let ragged = billow(p, 47.0) * 1.3 + billow(p, 13.0) * 0.5;
     let roll = fract(deep * 0.62 + t * 0.085 + ragged);
     let surf = smoothstep(0.0, 0.12, roll) * (1.0 - smoothstep(0.12, 0.62, roll));
-    let where_ = smoothstep(0.02, 0.35, deep) * (1.0 - smoothstep(0.7, 1.9 + 0.5 * sea, deep));
+    let where_ = (1.0 - lake) * smoothstep(0.02, 0.35, deep) * (1.0 - smoothstep(0.7, 1.9 + 0.5 * sea, deep));
     let set_ = smoothstep(0.35, 0.7, billow(p + vec2<f32>(t * 0.36, 0.0), 90.0));
     white = max(white, surf * where_ * (0.35 + 0.65 * set_) * clamp(0.45 + 0.5 * sea, 0.0, 1.0));
     tip *= 1.0 + surf * where_ * 0.6;
@@ -159,7 +163,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // What comes up out of it.
     let light = max(air.sun.w, 0.0);
     let gloom = shaded(air, at, cover, cover_s, cloud, cloud_s) * light * (1.0 - 0.75 * air.drift.w);
-    var body = mix(SHALLOW, DEEP, 1.0 - exp(-max(deep, 0.0) / 4.5));
+    var body = mix(mix(SHALLOW, LAKE_SHALLOW, lake), mix(DEEP, LAKE_DEEP, lake), 1.0 - exp(-max(deep, 0.0) / mix(4.5, 7.0, lake)));
     // Light comes through the thin tops of the waves.
     body += vec3<f32>(0.004, 0.022, 0.020) * clamp(high * 1.4, 0.0, 1.0) * (1.0 - smoothstep(1.0, 20.0, span)) * light;
     var solid = clamp(1.0 - exp(-max(deep, 0.0) * 0.62), 0.16, 0.995);

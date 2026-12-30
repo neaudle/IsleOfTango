@@ -19,6 +19,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
+cargo run --release -p tango_core --example relief -- 100
 cargo run --release -p tango_core --example grid -- 2700 2260 2960 2500 20
 ```
 
@@ -34,11 +35,13 @@ the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast
 went, how often it went over and where it stuck. `feel road all` drives every road:
 run it after changing the rover or a road's line.
 `feel way X,Z X,Z` plans a way across country for each lot of parts and drives it, to see
-which arrive. `feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
+which arrive. `feel line X,Z X,Z ...` drives through the points as given instead, in one go.
+`feel pedal X,Z HEADING` holds the pedal down there with nobody steering.
 Put `with BushTyres,RallyMotor` first to do the others on those parts.
 `spots X,Z` lists level, clear places by a road near there, to leave a thing.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
+`relief 100` prints how each road goes up and down, every 100 m of it.
 `grid` prints how high the bare land is (from X Z to X Z, step), to lay a road by.
 
 ## Captures

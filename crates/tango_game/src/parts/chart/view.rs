@@ -89,7 +89,9 @@ impl Pose {
 
 /// How high the map has the land: the sea is flat.
 pub fn lie(world: &World, p: Vec2) -> f32 {
-    world.landform(p.x.clamp(0.0, WORLD_W), p.y.clamp(0.0, WORLD_D)).max(0.0)
+    let p = p.clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D));
+    // Over a lake, the top of the water.
+    world.landform(p.x, p.y).max(world.lake_at(p.x, p.y).map_or(0.0, |l| l.level))
 }
 
 pub struct Chart {

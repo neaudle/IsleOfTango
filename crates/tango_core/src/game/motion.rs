@@ -93,7 +93,7 @@ impl Game {
                 continue;
             }
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            let deep = self.world.tide() > it.pos.y + 0.3;
+            let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
             it.sunk = if deep { it.sunk + STEP } else { 0.0 };
             // Somebody with a boat hook brings it back, eventually.
             if lost || it.sunk > 8.0 {

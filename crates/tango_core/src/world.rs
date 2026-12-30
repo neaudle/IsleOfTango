@@ -25,7 +25,7 @@ pub mod paving;
 pub mod plots;
 mod tint;
 
-pub use landform::{Bump, Hillside};
+pub use landform::{Bump, Crater, Hillside, Lake, Vale};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
 pub const WORLD_W: f32 = 4096.0;
@@ -420,6 +420,9 @@ pub struct Layout {
     pub places: Vec<Place>,
     /// Hills shaped for a town to go up.
     pub hills: Vec<Hillside>,
+    pub craters: Vec<Crater>,
+    pub vales: Vec<Vale>,
+    pub lakes: Vec<Lake>,
     /// Kept and drained ground round a settlement: centre, radius.
     pub kept: Vec<(Vec2, f32)>,
 }
@@ -466,6 +469,8 @@ pub struct World {
     dry: Vec<(Vec2, f32)>,
     /// A test bench: one endless tilted plane of one surface.
     bench: Option<(Surface, f32, f32)>,
+    /// Fresh water, which no tide moves.
+    pub lakes: Vec<Lake>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -504,6 +509,7 @@ impl World {
             signs: Vec::new(),
             dry: layout.kept,
             bench: None,
+            lakes: layout.lakes,
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -561,6 +567,7 @@ impl World {
             signs: Vec::new(),
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
+            lakes: Vec::new(),
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
@@ -843,6 +850,17 @@ impl World {
         self.tide.store(level.min(0.0).to_bits(), Ordering::Relaxed);
     }
 
+    /// The lake that a spot is in or on the shore of.
+    pub fn lake_at(&self, x: f32, z: f32) -> Option<&Lake> {
+        self.lakes.iter().find(|l| l.holds(Vec2::new(x, z)))
+    }
+
+    /// How high water would stand here, if the ground were lower than that:
+    /// a lake's own level by a lake, and the sea's everywhere else.
+    pub fn water_level(&self, x: f32, z: f32) -> f32 {
+        self.lake_at(x, z).map_or_else(|| self.tide(), |l| l.level)
+    }
+
     /// Ground that no water ever reaches. People keep to it: what
     /// the tide has only lent is no place to be caught on.
     pub fn dry(&self, x: f32, z: f32) -> bool {
@@ -860,10 +878,15 @@ impl World {
         if let (true, Some(on)) = (on_road, core.road) {
             return self.roads[on.road].kind;
         }
-        if h < self.tide() - 0.12 {
+        let lake = self.lake_at(x, z);
+        if h < lake.map_or_else(|| self.tide(), |l| l.level) - 0.12 {
             return Surface::Water;
         }
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
+        // A strip of black grit round a lake, wider here and narrower there.
+        if lake.is_some_and(|l| h < l.level + 0.7 + n * 0.5) {
+            return Surface::Sand;
+        }
         let slope = self.slope_at(x, z);
         if h < 2.3 + n * 0.9 {
             return if h < 0.5 && blend < 0.4 && self.skerry(x, z, h) > 0.5 { Surface::Rock } else { Surface::Sand };
@@ -1002,7 +1025,7 @@ impl World {
         let (flat, dug, worn) = self.pressed(x, z, || surface);
         let firm = core.h + detail - dug;
         let height = firm - flat;
-        let level = self.tide();
+        let level = self.water_level(x, z);
         let (beside, paved) = match core.road {
             Some(_) => {
                 // The edge frays: grass and grit creep in over the last half metre.

@@ -5,7 +5,8 @@
 //! The sea. The water is level as far as anything that floats
 //! or drives is concerned; `sea.wgsl` puts the wind on it, lets the bottom
 //! show where it is shallow and breaks it on the beaches. The chart of depths it reads is asked of the same
-//! `World` the wheels find the bottom of.
+//! `World` the wheels find the bottom of. Lakes are the same water with less
+//! wind on it, and stay where they are.
 
 use crate::grain::{Air, Grain};
 use crate::rest::Settle;
@@ -61,6 +62,13 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup).add_systems(Update, sync.in_set(crate::Stage::Surroundings).after(crate::sky::paint));
 }
 
+/// Fresh water: the material that all the lakes share.
+#[derive(Resource)]
+struct Still(Handle<Water>);
+
+/// How much of the wind gets down to a lake.
+const LEE: f32 = 0.45;
+
 /// How deep the water lies all over the map at high water, as a picture.
 /// The square root of it, so that the shallows are the well drawn part.
 fn chart(world: &World) -> Image {
@@ -72,7 +80,7 @@ fn chart(world: &World) -> Image {
             s.spawn(move || {
                 for (k, v) in part.iter_mut().enumerate() {
                     let (x, z) = (((k % w) as f32 + 0.5) * STEP, ((k / w + band * rows) as f32 + 0.5) * STEP);
-                    *v = sounding(-world.height(x, z));
+                    *v = sounding(world.lake_at(x, z).map_or(0.0, |l| l.level) - world.height(x, z));
                 }
             });
         }
@@ -88,10 +96,24 @@ fn sounding(depth: f32) -> u8 {
 }
 
 fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut waters: ResMut<Assets<Water>>) {
-    let water = waters.add(Water {
-        base: StandardMaterial { perceptual_roughness: 0.2, reflectance: 0.35, alpha_mode: AlphaMode::Blend, ..default() },
-        extension: Swell { paint: default(), air: default(), chart: images.add(chart(&world.0)), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
-    });
+    let chart = images.add(chart(&world.0));
+    let mut water = || {
+        waters.add(Water {
+            base: StandardMaterial { perceptual_roughness: 0.2, reflectance: 0.35, alpha_mode: AlphaMode::Blend, ..default() },
+            extension: Swell { paint: default(), air: default(), chart: chart.clone(), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
+        })
+    };
+    let still = water();
+    for lake in &world.0.lakes {
+        commands.spawn((
+            Mesh3d(meshes.add(Circle::new(lake.reach()).mesh().resolution(96))),
+            MeshMaterial3d(still.clone()),
+            Transform::from_xyz(lake.centre.x, lake.level, lake.centre.y).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+            NotShadowCaster,
+        ));
+    }
+    commands.insert_resource(Still(still));
+    let water = water();
     commands.spawn((
         Sea,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(60000.0, 60000.0))),
@@ -101,12 +123,19 @@ fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, m
     ));
 }
 
-fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>) {
+fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, still: Res<Still>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>) {
     let to = Transform { translation: Vec3 { y: play.game.world.tide(), ..sea.0.translation }, ..*sea.0 };
     sea.0.settle(to);
-    let Some(water) = waters.get_mut(&sea.1.0) else { return };
-    water.extension.air = *air;
-    water.extension.paint = *paint;
+    if let Some(water) = waters.get_mut(&sea.1.0) {
+        water.extension.air = *air;
+        water.extension.paint = *paint;
+    }
+    if let Some(water) = waters.get_mut(&still.0) {
+        // No tide, and a word to the shader that no surf comes in here.
+        let wind = Vec4::new(air.wind.x * LEE, air.wind.y * LEE, 0.0, 1.0);
+        water.extension.air = Air { wind, ..*air };
+        water.extension.paint = *paint;
+    }
 }
 
 #[cfg(test)]

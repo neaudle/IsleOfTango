@@ -96,8 +96,8 @@ fn nothing_is_built_on_a_road() {
 fn every_place_with_a_road_can_be_reached_from_the_depot() {
     let world = world();
     for place in &world.places {
-        // The otters lie up where no road goes.
-        if place.name == tango_core::otters::COVE {
+        // The otters lie up where no road goes, and none goes over snow.
+        if [tango_core::otters::COVE, island::LID].contains(&place.name) {
             continue;
         }
         let route = world.route(island::START, place.pos);
