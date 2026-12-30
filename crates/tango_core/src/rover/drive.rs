@@ -266,17 +266,15 @@ impl Rover {
             let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
-            // Hauled on the arm with nobody on the pedal, a wheel is a ratchet.
-            let held = parked && self.hauling.is_none_or(|way| input.handbrake || v_along * way < 0.0);
             // The lever locks the back pair, and pulled straight brakes all four.
             let lever = input.handbrake && !parked;
 
-            // A held wheel's tread is a spring in both directions and does not
+            // A parked wheel's tread is a spring in both directions and does not
             // forget; a rolling one only bends sideways.
-            let drags = if held { v_along } else { 0.0 };
-            let rolled = if held { 0.0 } else { v_along.abs() * dt / RELAX };
+            let drags = if parked { v_along } else { 0.0 };
+            let rolled = if parked { 0.0 } else { v_along.abs() * dt / RELAX };
             w.bend = (w.bend + Vec2::new(drags, v_across) * dt) / (1.0 + rolled);
-            if !held {
+            if !parked {
                 w.bend.x = 0.0;
             }
             let bites = bites(foot.surface);
@@ -284,7 +282,7 @@ impl Rover {
             let stiff = limit / (RELAX * bites);
             let damp = 1.1 * (stiff * spec.mass / 4.0).sqrt() / (1.0 + v_along.abs() / 0.8);
             let mut f = -w.bend * stiff - Vec2::new(drags, v_across) * damp;
-            if !held {
+            if !parked {
                 f.y = f.y.clamp(-limit, limit);
                 f.x = asked * share;
                 if coasting {
@@ -311,7 +309,7 @@ impl Rover {
             // One budget for all of it. What the motor asks for beyond that
             // only spins the wheel up.
             let wanted = f.length();
-            let spare = if held || stopping || lever { 0.0 } else { (f.x.abs() - limit).max(0.0) };
+            let spare = if parked || stopping || lever { 0.0 } else { (f.x.abs() - limit).max(0.0) };
             f = f.clamp_length_max(limit);
             w.over = if spare > 0.0 {
                 let cap = (self.throttle.abs() * spec.top - v_along.abs()).clamp(0.0, 7.0);
@@ -319,10 +317,10 @@ impl Rover {
             } else {
                 w.over * (-14.0 * dt).exp()
             };
-            let locked = held || (lever && !ws.steers);
+            let locked = parked || (lever && !ws.steers);
             let turning = if locked { 0.0 } else { v_along + w.over };
             let slide = Vec2::new(v_along - turning, if wanted > limit { v_across } else { 0.0 });
-            w.slip = if held && v.length() < 0.1 { 0.0 } else { slide.length() };
+            w.slip = if parked && v.length() < 0.1 { 0.0 } else { slide.length() };
             if w.slip > 0.05 {
                 w.skid = Some(Skid {
                     surface_point: Vec3::new(foot.at.x, foot.top, foot.at.z),

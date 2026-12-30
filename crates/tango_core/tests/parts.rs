@@ -29,7 +29,6 @@ fn hand_it(game: &mut Game, i: usize) {
     let at = game.rover.pos.xz() + game.rover.forward().xz() * 0.85;
     let laid = Item::on_ground(game.items[i].kind, &game.world, at.x, at.y, game.rover.heading());
     game.items[i].stand(laid.pos, laid.rot);
-    game.arm.chompy.on = true;
     wait(game, 0.3);
     game.arm.chompy.start(Task::Fetch(i));
     wait(game, 1.6);
@@ -124,7 +123,6 @@ fn every_find_can_be_had_where_it_lies_and_no_pennant_stands_in_a_road() {
                 game.items[i].stand(lay.0, lay.1);
                 let heading = k as f32 * std::f32::consts::FRAC_PI_6;
                 game.place_rover(at - Vec2::new(heading.sin(), -heading.cos()) * 0.95, heading);
-                game.arm.chompy.on = true;
                 wait(&mut game, 0.5);
                 let balk = would_balk(&game.arm, &game.world, &game.rover, &game.items, i);
                 game.arm.chompy.start(Task::Fetch(i));

@@ -14,7 +14,7 @@ use tango_core::people::{Act, Doing, Plan, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
-const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const GO: Controls = Controls { throttle: 1.0, steer: 0.0, handbrake: false };
 const BACK: Controls = Controls { throttle: -1.0, ..GO };
 const IDLE: Controls = Controls { throttle: 0.0, ..GO };
 /// A bank of mud too steep for firm tyres. The nose faces north, uphill.

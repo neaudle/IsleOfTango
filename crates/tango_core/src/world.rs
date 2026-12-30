@@ -1122,11 +1122,6 @@ impl World {
         (flat * (press / DUG).min(1.0), dug * smoothstep(DUG, 1.0, press), press)
     }
 
-    /// The first place within reach of a point, if any.
-    pub fn place_at(&self, p: Vec2) -> Option<usize> {
-        self.places.iter().position(|pl| pl.pos.distance(p) < pl.radius)
-    }
-
     pub fn place_named(&self, name: &str) -> Option<usize> {
         let want = name.trim().to_lowercase();
         self.places.iter().position(|p| p.name.to_lowercase() == want)

@@ -5,7 +5,6 @@
 use crate::game::events::CargoEvent::{FishedOut, Slipped, Took};
 use crate::game::events::MotionEvent::Knock;
 use super::{Event, Game};
-use crate::arm::ClawEvent;
 use crate::cargo::{self, Item};
 use crate::chompy::{self, Task};
 use crate::people::{Bearing, Resident};
@@ -43,8 +42,7 @@ impl Game {
         self.shown_pose(r.pos, r.rot, r.vel, r.ang)
     }
 
-    pub(super) fn drive_arm(&mut self, input: &Controls) {
-        self.arm.chompy.turned |= input.wrist != 0.0;
+    pub(super) fn drive_arm(&mut self) {
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
@@ -65,19 +63,14 @@ impl Game {
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, Item::unwieldy);
-        self.arm.drive(&self.world, &self.rover, input, load, STEP);
+        self.arm.drive(&self.world, &self.rover, load, STEP);
     }
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
-        match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
-            Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
-            Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
+        if let Some(i) = self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
+            self.events.push(Event::Cargo(Slipped(i)));
         }
-        self.rover.hauling = self.arm.bite.filter(|_| input.reach != 0.0).map(|b| {
-            let ahead = (Vec3::from(b.at) - self.rover.pos).dot(self.rover.forward());
-            (-ahead * input.reach).signum()
-        });
         self.rover.step(&self.world, input, STEP, self.sky.wet);
         cargo::integrate(&mut self.items, STEP);
     }

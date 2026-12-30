@@ -5,10 +5,10 @@
 //! Chompy: the arm minding itself. The driver says which thing, or where to
 //! put it, and the head darts out, takes hold and draws back in one go.
 //!
-//! It works the same joints as a driver does by hand (`arm.rs`), only faster,
+//! It only aims the joints of the arm (`arm.rs`),
 //! so weight, reach, balance and what the claw can hold are the arm's own. One
-//! segment of the boom can bend, enough to get round a post. While Chompy
-//! is minding it the whole boom is solid to the island, not just the claw.
+//! segment of the boom can bend, enough to get round a post. The whole
+//! boom is solid to the island, not just the claw.
 
 use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
@@ -51,8 +51,6 @@ pub enum Task {
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chompy {
-    /// It has the arm. Off, the arm waits for a hand as it always did.
-    pub on: bool,
     pub task: Task,
     /// How long it has been at this, s.
     pub since: f32,
@@ -60,8 +58,6 @@ pub struct Chompy {
     pub notice: Option<Vec3>,
     /// The last thing asked of it could not be done.
     pub balked: bool,
-    /// The driver has turned the load by hand: leave it as they have it.
-    pub turned: bool,
     /// What it is holding could go on the rover, here and now.
     pub eager: bool,
     /// What it is holding has just come off the rover, and is to be set down.
@@ -138,7 +134,7 @@ pub fn grip_on(arm: &Arm, rover: &Rover, item: &Item) -> Vec3 {
 /// stands at `swing`: a long one lengthways, a board across the side rails and
 /// clear of the crane, anything else the nearest way.
 fn square(arm: &Arm, items: &[Item], swing: f32) -> Option<f32> {
-    let held = arm.held.filter(|_| !arm.chompy.turned)?;
+    let held = arm.held?;
     let item = items.get(held.item)?;
     let half = item.half;
     let rel = Quat::from_array(held.rel);
@@ -229,7 +225,7 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
     if arm.held.is_some() && arm.bow[0].abs() > 0.02 {
         // Still hooked round something: straighten out beside it first.
         (arm.want_swing, arm.want_elev) = (arm.swing + arm.bow[0].signum() * 0.3, arm.elev);
-        (arm.want_len, arm.want_bow) = (Some(arm.len), [0.0; 2]);
+        (arm.want_len, arm.want_bow) = (arm.len, [0.0; 2]);
         return Some(false);
     }
     // Once above it there is only down.
@@ -275,8 +271,8 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
         // Up first, or it drags the load through the rails.
         arm.want_swing = arm.swing;
     }
-    arm.want_len = Some(len);
-    arm.want_wrist = wrist.map(|_| arm.wrist + twist);
+    arm.want_len = len;
+    arm.want_wrist = arm.wrist + twist;
     arm.want_bow = if far { [0.0; 2] } else { bow };
     Some(arm.at(rover, target, 0.03) && twist.abs() < 0.15)
 }
@@ -286,8 +282,8 @@ fn head_for(arm: &mut Arm, rover: &Rover, target: Vec3, wrist: Option<f32>, clea
 fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
     let boom = rover.rot * Quat::from_rotation_y(-arm.swing) * Vec3::Z;
     let need = ((it.rot.inverse() * boom).abs().dot(it.half) + 0.13).min(arm.spec.max_len);
-    if need > arm.want_len.unwrap_or(arm.len) {
-        arm.want_len = Some(need);
+    if need > arm.want_len {
+        arm.want_len = need;
         arm.want_swing = arm.swing;
         if arm.len < need - 0.04 {
             arm.want_elev = arm.elev;
@@ -300,13 +296,10 @@ fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
 
 /// One step of whatever it is doing. The joints move after this.
 pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
-    if !arm.chompy.on || arm.bite.is_some() || rover.tipped() || rover.swimming() {
-        if arm.quick {
-            arm.hand_over();
-        }
+    if rover.tipped() || rover.swimming() {
+        arm.go_limp();
         return Does::Nothing;
     }
-    arm.quick = true;
     arm.chompy.since += dt;
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
@@ -367,8 +360,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 wrap(d.x.atan2(-d.z)).clamp(-most, most)
             });
             arm.aim(lean, 0.62);
-            arm.want_len = Some(arm.spec.min_len + 0.05);
-            arm.want_wrist = Some(arm.wrist - wrap(arm.wrist));
+            arm.want_len = arm.spec.min_len + 0.05;
+            arm.want_wrist = arm.wrist - wrap(arm.wrist);
             arm.want_bow = [0.0; 2];
         }
         Task::Fetch(i) => {
@@ -381,7 +374,6 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             eyes = Some(it.pos);
             grasping = arm.at(rover, at, 0.3);
             arm.mouth = arm.spec.jaw;
-            arm.chompy.turned = false;
             let wrist = arm.solve(rover, at).and_then(|(swing, ..)| wrist_for(arm, rover, it, swing));
             match wrist.and_then(|w| head_for(arm, rover, at, Some(w), clear, it.half.y + 0.05)) {
                 Some(true) => does = Does::Close,
@@ -397,7 +389,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             let wrist = arm.solve(rover, over).and_then(|(swing, ..)| square(arm, items, swing));
             let there = head_for(arm, rover, over, wrist, clear, 0.02).unwrap_or_else(|| {
                 // Bolted down close to the middle, it holds the load up instead.
-                (arm.want_elev, arm.want_len) = (1.0, Some(arm.spec.min_len));
+                (arm.want_elev, arm.want_len) = (1.0, arm.spec.min_len);
                 true
             });
             if task == Task::Draw
@@ -436,8 +428,8 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
         Task::Fit => {
             let down = since > FITS * 0.7;
             arm.aim(0.0, if down { 0.05 } else { 1.0 });
-            (arm.want_len, arm.want_bow) = (Some(if down { 0.32 } else { 0.42 }), [0.0; 2]);
-            arm.want_wrist = Some(arm.wrist - wrap(arm.wrist) + if down { 0.0 } else { 0.35 * (since * 26.0).sin() });
+            (arm.want_len, arm.want_bow) = (if down { 0.32 } else { 0.42 }, [0.0; 2]);
+            arm.want_wrist = arm.wrist - wrap(arm.wrist) + if down { 0.0 } else { 0.35 * (since * 26.0).sin() };
             if since > FITS {
                 does = Does::Fit;
             }
@@ -452,7 +444,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             }
             let (elev, len) = if (0.45..0.78).contains(&t) { (0.85, 0.95) } else { ((clear / 0.34).min(0.6).asin(), 0.34) };
             arm.aim(swing, elev);
-            (arm.want_len, arm.want_bow) = (Some(len), [0.0; 2]);
+            (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
         }
         Task::Miss(at) => {
             // Out to the end of its reach, two snaps, and home.
@@ -462,7 +454,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             let out = since < 0.62;
             arm.aim(d.x.atan2(-d.z), if out { elev } else { 0.6 });
             let len = if out { d.length().clamp(arm.spec.min_len, arm.spec.max_len) } else { arm.spec.min_len };
-            (arm.want_len, arm.want_bow) = (Some(len), [0.0; 2]);
+            (arm.want_len, arm.want_bow) = (len, [0.0; 2]);
             let snap = (since - 0.34) / 0.16;
             arm.mouth = if snap > 0.0 && snap.fract() < 0.5 { 0.0 } else { 0.16 };
             if since > 0.8 {

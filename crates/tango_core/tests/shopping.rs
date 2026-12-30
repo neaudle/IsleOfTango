@@ -13,7 +13,7 @@ use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::island;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 
 /// Open grass on the way down from the Bay Road to the Quay.
 const HILL: Vec2 = Vec2::new(2604.0, 2432.0);

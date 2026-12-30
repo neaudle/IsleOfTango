@@ -2,10 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Loose cargo and the arm, worked through the controls a player has.
+//! Loose cargo: riding, shoved, stacked and lost.
 
 use crate::shared_island as island;
-use tango_core::game::events::CargoEvent::{FishedOut, Released, Took};
+use tango_core::game::events::CargoEvent::FishedOut;
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::{Event, Game};
@@ -28,23 +28,7 @@ fn run(game: &mut Game, input: Controls, seconds: f32) {
     }
 }
 
-/// Work the arm until the claw is on `target`, as an operator would.
-/// Returns how far the rover leaned at worst (1 is level), or `None` if
-/// the claw never got there.
-fn reach(game: &mut Game, target: Vec3) -> Option<f32> {
-    let mut lean = 1.0f32;
-    for _ in 0..60 * 30 {
-        let boom = game.arm.steer_to(&game.rover, target)?;
-        game.tick(&Controls { reach: boom, ..idle() }, 1.0 / 60.0);
-        lean = lean.min(game.rover.up().y);
-        if game.arm.at(&game.rover, target, 0.02) {
-            return Some(lean);
-        }
-    }
-    None
-}
-
-/// A parcel with ten kilos in it: as much as the arm can lift close in.
+/// A parcel with ten kilos in it.
 fn fill(game: &mut Game, i: usize) -> usize {
     game.items[i].mass = 10.0;
     i
@@ -187,85 +171,6 @@ fn a_close_pass_clears_the_heavy_parcel_or_brushes_it_aside() {
 }
 
 #[test]
-fn the_arm_lifts_a_heavy_parcel_from_beside_the_rover_onto_its_rack() {
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    run(&mut game, idle(), 1.0);
-    let pack = beside(&mut game, ItemKind::Parcel, 0.55, 0.1);
-    fill(&mut game, pack);
-    run(&mut game, idle(), 1.0);
-    let on_it = game.items[pack].pos;
-    assert!(reach(&mut game, on_it).is_some(), "the claw could not get to the heavy parcel");
-    assert_eq!(game.claw_close(), Some(pack));
-    let above = cargo::rack_centre(&game.rover) + Vec3::Y * 0.13;
-    let lean = reach(&mut game, above).expect("the arm could not carry the heavy parcel over the rack");
-    println!("D: lean {lean}");
-    // Ten kilos out to one side is felt, without putting the rover over.
-    assert!(lean < 0.9995 && lean > 0.93, "worst lean {lean}");
-    assert_eq!(game.claw_open(), Some(pack));
-    run(&mut game, idle(), 2.0);
-    assert!(game.aboard(pack) && game.arm.held.is_none());
-    assert!(game.events.contains(&Event::Cargo(Took(pack))) && game.events.contains(&Event::Cargo(Released(pack))));
-}
-
-/// Take hold of a thing lying to the right, lift it level, then run the
-/// boom all the way out sideways with it. Returns the worst lean (1 is
-/// level) and whether the claw still has it.
-fn hold_out(game: &mut Game, full: bool) -> (f32, bool) {
-    run(game, idle(), 1.0);
-    let thing = beside(game, ItemKind::Parcel, 0.45, 0.25);
-    if full {
-        fill(game, thing);
-    }
-    run(game, idle(), 1.0);
-    let on_it = game.items[thing].pos;
-    reach(game, on_it).expect("could not reach it");
-    assert_eq!(game.claw_close(), Some(thing));
-    let mut lean = 1.0f32;
-    for k in 0..60 * 14 {
-        game.arm.aim(std::f32::consts::FRAC_PI_2, 0.1);
-        let boom = if k < 60 * 5 { -1.0 } else { 1.0 };
-        game.tick(&Controls { reach: boom, ..idle() }, 1.0 / 60.0);
-        lean = lean.min(game.rover.up().y);
-    }
-    println!("E: full {full} lean {lean} held {} len {} elev {} strain {}", game.arm.held.is_some(), game.arm.len, game.arm.elev, game.arm.strain);
-    (lean, game.arm.held.is_some())
-}
-
-#[test]
-fn the_arm_carries_an_empty_parcel_at_full_reach_but_a_full_one_only_close_in() {
-    let (parcel, kept_parcel) = hold_out(&mut bench(Surface::Asphalt, 0.0, 0.0), false);
-    let (heavy_parcel, kept_heavy_parcel) = hold_out(&mut bench(Surface::Asphalt, 0.0, 0.0), true);
-    assert!(kept_parcel && parcel > 0.997, "parcel: kept {kept_parcel}, lean {parcel}");
-    // The heavy parcel leans the rover on the way out, and past what the
-    // shoulder can hold it comes out of the claw rather than tip the rover.
-    assert!(heavy_parcel < 0.998, "the heavy parcel never leaned the rover: {heavy_parcel}");
-    assert!(!kept_heavy_parcel && heavy_parcel > 0.9, "heavy parcel: kept {kept_heavy_parcel}, lean {heavy_parcel}");
-}
-
-#[test]
-fn the_claw_pressed_on_the_ground_lifts_that_side_of_the_rover() {
-    let mut game = bench(Surface::Asphalt, 0.0, 0.0);
-    run(&mut game, idle(), 1.0);
-    let mut lean = 1.0f32;
-    // The least there was on that side while it pressed.
-    let (mut left, mut right) = (1.0f32, 1.0f32);
-    for _ in 0..60 * 4 {
-        game.arm.aim(std::f32::consts::FRAC_PI_2, -1.2);
-        game.tick(&Controls { reach: 0.25, ..idle() }, 1.0 / 60.0);
-        lean = lean.min(game.rover.up().y);
-        if game.arm.pressing {
-            let side = |a: usize| game.rover.wheels[a].load + game.rover.wheels[a + 2].load;
-            if side(1) / side(0).max(1.0) < right / left {
-                (left, right) = (side(0), side(1));
-            }
-        }
-    }
-    println!("F: lean {lean} left {left} right {right} pressing {} strain {}", game.arm.pressing, game.arm.strain);
-    assert!(game.arm.pressing, "the claw never reached the ground");
-    assert!(right < left * 0.6, "the claw took no weight off its side: left {left} N, right {right} N");
-}
-
-#[test]
 fn a_thing_lost_in_the_sea_is_fished_out_and_put_back() {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let parcel = game.item_of(ItemKind::Parcel).unwrap();
@@ -349,24 +254,5 @@ fn a_box_dropped_askew_on_another_lies_still() {
         let apart = game.items[low + 1].pos - game.items[low].pos;
         assert!((apart.y - 0.12).abs() < 0.01, "{off}: it lies {apart} from the one under it");
         assert!(fastest < 0.05, "{off}: it still hops at {fastest} m/s");
-    }
-}
-
-#[test]
-fn the_arm_lifts_each_lost_thing_off_the_ground_onto_the_rack() {
-    for kind in [ItemKind::Parcel, ItemKind::Paddle, ItemKind::Ball, ItemKind::Cabbage] {
-        let mut game = bench(Surface::Sand, 0.0, 0.0);
-        run(&mut game, idle(), 1.0);
-        let i = beside(&mut game, kind, 0.1, 0.75);
-        run(&mut game, idle(), 1.0);
-        let target = game.items[i].pos;
-        assert!(reach(&mut game, target).is_some(), "{kind:?}: the claw cannot get to it");
-        assert_eq!(game.claw_close(), Some(i), "{kind:?}: the jaws do not span it");
-        let over = cargo::rack_centre(&game.rover) + game.rover.up() * (game.items[i].half.y + cargo::RAIL_H + 0.06);
-        assert!(reach(&mut game, over).is_some(), "{kind:?}: could not swing it over the rack");
-        run(&mut game, idle(), 1.0);
-        game.claw_open();
-        run(&mut game, idle(), 2.5);
-        assert!(game.aboard(i), "{kind:?} did not stay on the rack: {:?}", game.rover.rot.inverse() * (game.items[i].pos - game.rover.pos));
     }
 }

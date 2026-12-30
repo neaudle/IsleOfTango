@@ -13,7 +13,7 @@ mod motion;
 mod tracks;
 pub mod save;
 
-use crate::game::events::CargoEvent::{Released, Took};
+use crate::game::events::CargoEvent::Released;
 use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
@@ -150,18 +150,6 @@ impl Game {
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
     }
 
-    /// Close the claw on whatever it is around.
-    pub fn claw_close(&mut self) -> Option<usize> {
-        let took = self.arm.close(&mut self.items, &self.rover);
-        if let Some(i) = took {
-            self.events.push(Event::Cargo(Took(i)));
-        } else {
-            // Nothing loose in it: the fingers set into the island itself.
-            self.arm.bite(&self.world, &self.rover);
-        }
-        took
-    }
-
     /// Open the claw.
     pub fn claw_open(&mut self) -> Option<usize> {
         let dropped = self.arm.open();
@@ -193,11 +181,6 @@ impl Game {
     /// and fog take away. Lamps switch on below `DUSK`.
     pub fn light(&self) -> f32 {
         sun_height(self.minute_of_day()) - self.sky.gloom()
-    }
-
-    /// Daylight at some other spot.
-    pub fn light_at(&self, at: Vec2) -> f32 {
-        sun_height(self.minute_of_day()) - self.sky_at(at).gloom()
     }
 
     fn follow_tide(&self) {
@@ -260,7 +243,7 @@ impl Game {
     }
 
     fn turn(&mut self, input: &Controls) {
-        self.drive_arm(input);
+        self.drive_arm();
         self.step_works();
         self.move_rover_and_cargo(input);
 

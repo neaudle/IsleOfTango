@@ -161,11 +161,6 @@ impl RoverSpec {
         let sag = self.mass * GRAVITY / self.wheels.len() as f32 / self.spring;
         -self.wheels[0].attach.y + self.strut + self.wheel_radius - sag
     }
-
-    /// How far the belly stands off flat ground, m.
-    pub fn clearance(&self) -> f32 {
-        self.ride_height() + self.body_offset.y - self.body_half.y
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -176,10 +171,6 @@ pub struct Controls {
     /// -1 full left .. 1 full right.
     pub steer: f32,
     pub handbrake: bool,
-    /// Arm boom: 1 extends, -1 retracts.
-    pub reach: f32,
-    /// Wrist turn viewed from above, positive clockwise.
-    pub wrist: f32,
 }
 
 /// A sliding contact, in world space.
@@ -255,9 +246,6 @@ pub struct Rover {
     pub knock: f32,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
-    /// The arm is hauling on a hold, forwards (1) or backwards (-1): the
-    /// wheels are let roll that way and held against the other.
-    pub hauling: Option<f32>,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -285,7 +273,6 @@ impl Rover {
             afloat: 0.0,
             knock: 0.0,
             scraping: false,
-            hauling: None,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
         }

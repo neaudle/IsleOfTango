@@ -12,12 +12,14 @@ use tango_core::{arm::Held, cargo, game::Game};
 pub struct Landing {
     pub corners: [Vec3; 4],
     pub caution: bool,
+    /// It would hang on the rail or the bare edge.
+    pub over: bool,
 }
 
 pub struct Aim {
+    /// None on the open ground.
     pub landing: Option<Landing>,
     pub point: Vec3,
-    pub name: &'static str,
 }
 
 /// Test the projected boxes along each edge normal. Two diagonal
@@ -85,11 +87,6 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     let at = grip.xz() - offset.xz();
     let over = (at.abs() + span.xz()).cmpgt(inside).any();
     let mut height = if over { rim.y } else { 0.0 };
-    let mut name = match (over, rim.y > 0.0) {
-        (false, _) => "RACK",
-        (true, true) => "OVER RAIL",
-        (true, false) => "OVER EDGE",
-    };
     let mut under = None;
     for &i in load {
         let other = &game.items[i];
@@ -98,7 +95,6 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
         let top = p.y + (Mat3::from_quat(other_rot).abs() * other.half).y;
         if top > height && overlap(p.xz() - at, rot, half, other_rot, other.half) {
             height = top;
-            name = "STACK";
             under = Some(i);
         }
     }
@@ -112,12 +108,11 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     // A parcel with only a couple of millimetres to spare can catch
     // on the rail as it drops. Turning the wrist can free up room.
     let tight = supported && !over && (span.xz() + margin).cmpgt(available).any();
-    if tight { name = "TIGHT FIT"; }
     let across = (rot * Vec3::Z).x.abs() > 0.95 && at.length() < 0.08;
     let on = |i: usize| game.items[i].spans_rack() && (frame.inverse() * (game.items[i].pos - centre)).xz().distance(at) < 0.08;
     let spans = board && across && under.is_none_or(on);
     let caution = !spans && (tight || !supported || over);
-    Aim { point, name, landing: Some(Landing { corners, caution }) }
+    Aim { point, landing: Some(Landing { corners, caution, over: over && under.is_none() }) }
 }
 
 /// What a line of sight from anywhere comes to first, and where the claw
@@ -182,46 +177,13 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
     let mut point = eye + dir * best;
     let it = &game.items[held.item];
     point.y += 0.035 + it.half.y;
-    Some(Aim { landing: None, point, name: "GROUND" })
+    Some(Aim { landing: None, point })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
-    use tango_core::{cargo::{Item, ItemKind}, chompy::grip_on, rover::Controls, world::World};
-
-    /// Looking down over the crane's shoulder, `x` and `y` screen heights
-    /// right and down of the middle.
-    fn above(game: &Game, x: f32, y: f32) -> Option<Aim> {
-        let r = &game.rover;
-        let turn = Quat::from_rotation_y(-r.heading()) * Quat::from_rotation_x(-1.18);
-        let eye = r.pos + r.rot * game.arm.spec.base - Vec3::Y * 0.12 + turn * Vec3::Z * 2.25;
-        let lens = 2.0 * 0.47_f32.tan();
-        sight(game, (eye, turn * Vec3::new(x * lens, -y * lens, -1.0)))
-    }
-
-    /// Work the claw towards `target` for so many frames, turning the wrist.
-    fn work(game: &mut Game, frames: usize, wrist: f32, target: impl Fn(&Game) -> Option<Vec3>) {
-        for _ in 0..frames {
-            let reach = target(game).and_then(|p| game.arm.steer_to(&game.rover, p)).unwrap_or(0.0);
-            game.tick(&Controls { reach, wrist, ..default() }, 1.0 / 60.0);
-        }
-    }
-
-    fn idle(game: &mut Game, seconds: usize) {
-        work(game, 60 * seconds, 0.0, |_| None);
-    }
-
-    /// Go and get hold of this one.
-    fn fetch(game: &mut Game, i: usize, seconds: usize) {
-        work(game, 60 * seconds, 0.0, |g| Some(grip_on(&g.arm, &g.rover, &g.items[i])));
-        assert_eq!(game.claw_close(), Some(i));
-    }
-
-    fn carry(game: &mut Game, x: f32, y: f32, seconds: usize) {
-        work(game, 60 * seconds, 0.0, |g| above(g, x, y).map(|a| a.point));
-    }
+    use tango_core::cargo::ItemKind;
 
     #[test]
     fn diagonal_boxes_can_clear_each_other() {
@@ -230,70 +192,5 @@ mod tests {
         let across = (rot * Vec3::X).xz();
         assert!(!overlap(across * 0.19, rot, half, rot, half));
         assert!(overlap(across * 0.17, rot, half, rot, half));
-    }
-
-    #[test]
-    fn pack_a_second_parcel_behind_the_first() {
-        // The parcel lying beside the rover, and another fetched from across
-        // the yard.
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
-        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
-        let j = tango_core::island::tagged(&game.items, "yard-box-b").unwrap();
-        let across = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
-        let front = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.065, -0.11);
-        game.items[j] = Item::at(ItemKind::Parcel, front, across);
-        game.items[i].rot = Quat::IDENTITY;
-        idle(&mut game, 1);
-        fetch(&mut game, i, 3);
-        assert_eq!(above(&game, 0.0, 0.085).unwrap().name, "STACK");
-        assert_eq!(above(&game, 0.0, 0.22).unwrap().name, "RACK");
-        carry(&mut game, 0.0, 0.22, 4);
-        assert!(game.arm.at(&game.rover, above(&game, 0.0, 0.22).unwrap().point, 0.025));
-        assert_eq!(game.claw_open(), Some(i));
-        idle(&mut game, 2);
-        let local = |index: usize| game.rover.rot.inverse() * (game.items[index].pos - cargo::rack_centre(&game.rover));
-        assert!(local(j).z < -0.08 && local(i).z > 0.08 && local(i).y < 0.08, "{:?} {:?}", local(j), local(i));
-
-        // Lift the rear parcel again and set it down on the front one.
-        fetch(&mut game, i, 2);
-        carry(&mut game, 0.0, 0.08, 3);
-        let target = above(&game, 0.0, 0.08).unwrap();
-        assert_eq!(target.name, "STACK");
-        assert!(game.arm.at(&game.rover, target.point, 0.025));
-        assert_eq!(game.claw_open(), Some(i));
-        idle(&mut game, 2);
-        let separation = game.rover.rot.inverse() * (game.items[i].pos - game.items[j].pos);
-        assert!((separation.y - 0.12).abs() < 0.015, "{separation:?}");
-    }
-
-    #[test]
-    fn turn_a_paddle_on_the_shoulder() {
-        let lies = Vec2::new(2944.0, 2268.0);
-        let at = lies + Vec2::new(0.0, 0.76);
-        let mut game = Game::in_world(Arc::new(World::new(42)), at, 0.0);
-        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
-        game.items[i] = Item::on_ground(ItemKind::Paddle, &game.world, lies.x, lies.y, 0.9);
-        let onto = |g: &Game| Some(grip_on(&g.arm, &g.rover, &g.items[i]));
-        let rack = |g: &Game| above(g, 0.0, 0.13).map(|a| a.point);
-        idle(&mut game, 1);
-        work(&mut game, 240, 0.0, onto);
-        assert!(game.arm.at(&game.rover, game.items[i].pos, 0.025));
-        assert_eq!(game.claw_close(), None);
-        game.claw_open();
-        work(&mut game, 26, 1.0, onto);
-        assert_eq!(game.claw_close(), Some(i));
-        assert_eq!(above(&game, 0.0, 0.13).unwrap().name, "OVER RAIL");
-        work(&mut game, 300, 0.0, rack);
-        // Which way it lies across the rover, however it hangs.
-        let axis = |g: &Game| (g.rover.rot.inverse() * (g.items[i].rot * Vec3::Z)).with_y(0.0).normalize();
-        let before = axis(&game);
-        work(&mut game, 32, -1.0, rack);
-        idle(&mut game, 1);
-        assert!(game.items[i].ang.length() < 0.2, "paddle still spinning");
-        assert!(axis(&game).z.abs() > 0.95, "{before} came round to {}", axis(&game));
-        assert!(before.dot(axis(&game)) < 0.8, "{before} came round to {}", axis(&game));
-        assert_eq!(game.claw_open(), Some(i));
-        work(&mut game, 150, 0.0, |_| None);
-        assert!(game.aboard(i));
     }
 }
