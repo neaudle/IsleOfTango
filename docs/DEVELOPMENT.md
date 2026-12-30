@@ -338,7 +338,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
   cliffs for steep coast. `world/landform.rs` puts them together in that order
   and then rains on them, which cuts the gullies. Prefer spines and troughs to
-  more bumps. A road pulls the hillside toward itself (`meet`), so give its
+  more bumps. Every headland needs a road or somewhere to go: three that had
+  neither were taken off. Where land goes, `leave_lost_land` in
+  `game/save/machine.rs` puts old saves on a road. A road pulls the hillside toward itself (`meet`), so give its
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
   drive the road with the `roads` example. The Neck Track is meant to need the

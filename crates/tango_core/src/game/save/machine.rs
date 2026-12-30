@@ -10,8 +10,8 @@ use crate::island;
 use crate::rover::RoverSave;
 use crate::setup::Setup;
 use crate::wear::Wear;
-use crate::world::Look;
-use glam::{Vec2, Vec3};
+use crate::world::{Look, STRAND};
+use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -49,6 +49,30 @@ impl Game {
         self.wear = saved.wear;
         self.wear.mud = if self.wear.mud.is_finite() { self.wear.mud.clamp(0.0, 1.0) } else { 0.0 };
         self.wear.scuffs.retain(|s| Vec3::from(s.at).is_finite());
+        self.leave_lost_land();
+    }
+
+    /// The islands have been cut back since some journeys were saved. Where
+    /// the last safe ground is open sea now, the nearest road is, and a rover
+    /// that stood out there is on it too.
+    fn leave_lost_land(&mut self) {
+        let sea = |p: Vec2| self.world.height(p.x, p.y) < -4.0;
+        let lost = self.safe.0;
+        if !sea(lost) {
+            return;
+        }
+        let roads = self.world.roads.iter().filter(|r| r.name != STRAND).flat_map(|r| &r.pts).map(|p| Vec2::new(p.x, p.z));
+        let Some(road) = roads.min_by(|a, b| a.distance(lost).total_cmp(&b.distance(lost))) else { return };
+        let r = &mut self.rover;
+        let aboard = self.world.deck.as_ref().is_some_and(|d| d.covers(Vec2::new(r.pos.x, r.pos.z)));
+        if sea(Vec2::new(r.pos.x, r.pos.z)) && !aboard {
+            let heading = r.heading();
+            r.pos = Vec3::new(road.x, self.world.height(road.x, road.y) + r.spec.ride_height(), road.y);
+            r.rot = Quat::from_rotation_y(-heading);
+            r.vel = Vec3::ZERO;
+        }
+        self.safe.0 = road;
+        self.landing = None;
     }
 
     /// The first jetty ran downhill to the water. Lift a rover saved on it
