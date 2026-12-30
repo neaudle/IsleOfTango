@@ -165,6 +165,8 @@ fn cold(play: &Play) -> Value {
 
 fn people(play: &Play) -> Value {
     let r = &play.game.rover;
+    let name = |i: usize| play.game.people.get(i).map(|p| p.name);
+    let news = |n: &tango_core::people::news::News| json!({"who": name(n.who), "did": format!("{:?}", n.deed), "hours_ago": (play.game.clock - n.when) / 3600.0});
     play.game
         .people
         .iter()
@@ -177,7 +179,10 @@ fn people(play: &Play) -> Value {
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing),
                 "carrying": p.carrying.is_some(), "metres_away": away,
                 "sheltering": p.sheltering,
-                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0,
+                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "wary": p.wary(),
+                // Who they are with and what is being told, and everything they have heard of.
+                "talk": p.talk.map(|t| json!({"with": name(t.with), "tale": t.tale.as_ref().map(news), "telling": t.mine})),
+                "knows": p.news.iter().map(news).collect::<Vec<_>>(), "shrugging": p.shrug > 0.0,
             })
         })
         .collect()

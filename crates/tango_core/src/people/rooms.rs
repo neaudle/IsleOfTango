@@ -375,7 +375,7 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
     } else {
         p.speed = 0.0;
         // Stood idle, they turn from the window to whoever is talking to them.
-        let listening = p.talk.is_some_and(|t| !t.passing);
+        let listening = p.talk.is_some_and(|t| !t.passing());
         let to = match p.gaze.filter(|_| listening) {
             Some(at) if room.act.is_some_and(|a| matches!(a, Act::Stand | Act::Warm)) => heading_to((at - p.pos).xz()),
             _ => bearing(ob, lay.spot(place).1),

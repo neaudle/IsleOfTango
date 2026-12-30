@@ -8,6 +8,7 @@
 //! face goes back to its own way of sitting.
 
 use bevy::prelude::*;
+use tango_core::people::news::Deed;
 use tango_core::people::{Act, Build, Doing, Resident};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -72,11 +73,14 @@ pub fn mood(p: &Resident) -> Mood {
     if p.shrug > 0.0 {
         return Mood::Doubtful;
     }
-    if let Some(talk) = p.talk.filter(|t| !t.passing) {
+    if let Some(talk) = p.talk.filter(|t| !t.passing()) {
         // Words come and go in the jaw; whoever is listening just looks pleased.
         return match (talk.laughing(), talk.speaking()) {
             (true, _) => Mood::Delighted,
             (_, true) if (talk.t * 6.3).sin() + (talk.t * 3.7).sin() > 0.0 => Mood::Telling,
+            // Hearing of somebody run down is no laughing matter. Anything odd lifts an eyebrow.
+            _ if !talk.mine && talk.tale.is_some_and(|n| n.deed == Deed::Knocked) => Mood::Doubtful,
+            _ if !talk.mine && talk.tale.is_some_and(|n| n.deed.comic()) => Mood::Curious,
             _ => Mood::Warm,
         };
     }
@@ -92,6 +96,7 @@ pub fn mood(p: &Resident) -> Mood {
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
+        _ if p.gaze.is_some() && p.wary() => Mood::Doubtful,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,
     }

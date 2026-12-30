@@ -38,7 +38,7 @@ fn an_evening_among_the_neighbours_goes_smoothly() {
     while game.clock < 24.0 * 3600.0 {
         step(&mut game);
         let hour = game.clock / 3600.0;
-        talks += game.people.iter().filter(|p| p.talk.is_some_and(|t| !t.passing && t.t <= DT)).count();
+        talks += game.people.iter().filter(|p| p.talk.is_some_and(|t| !t.passing() && t.t <= DT)).count();
         for (p, s) in game.people.iter().zip(&mut still) {
             if p.doing != Doing::Walking || p.talk.is_some() || p.at().distance(s.0) > 1.5 {
                 *s = (p.at(), 0.0);

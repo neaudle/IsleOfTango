@@ -40,8 +40,14 @@ pub(crate) fn credit(items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item],
     }
 }
 
-pub(super) fn say(p: &mut Resident) {
+pub(super) fn wave(p: &mut Resident) {
     p.wave = p.wave.max(WAVE);
+}
+
+/// Thank it, and remember it (`news`).
+pub(super) fn say(p: &mut Resident) {
+    wave(p);
+    p.news.thankful = true;
 }
 
 /// Whatever they have in their hands now, was that the rover's doing?

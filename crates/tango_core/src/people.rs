@@ -27,6 +27,7 @@ pub mod crowd;
 mod feet;
 mod help;
 pub mod kickabout;
+pub mod news;
 mod notice;
 mod pace;
 pub mod rooms;
@@ -185,6 +186,8 @@ pub struct Resident {
     pub carrying: Option<usize>,
     /// Whether they know it is there now (see `notice`).
     noticed: notice::Noticed,
+    /// What they know has been going on (see `news`).
+    pub news: news::Known,
     path: Vec<Vec2>,
     target: Option<Target>,
     /// The last gesture of the rover's they answered.
@@ -282,6 +285,7 @@ impl Resident {
             gestured: 0,
             carrying: None,
             noticed: Default::default(),
+            news: Default::default(),
             path: Vec::new(),
             target: None,
             beckon: 0.0,
@@ -523,6 +527,10 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
         p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
         answers::attend(p, &a);
+        // Word of a good turn gets about, and it is owed a wave.
+        if watching && p.free() && p.news.greets() {
+            thanks::wave(p);
+        }
         // Flag it down.
         if coming && p.noticed() && p.free() {
             p.gaze = Some(face);
@@ -612,6 +620,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             balance::pelted(p, a.world, a.items);
         }
     }
+    news::spread(people, a.world, a.clock);
     pace::note(people);
 }
 

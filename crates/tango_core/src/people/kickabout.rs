@@ -81,6 +81,13 @@ impl Pitch {
     }
 }
 
+/// A number from 0 to 1: how true a kick is, and what they make up their mind to do.
+fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
+    let mut n = (i as u32).wrapping_mul(374_761_393) ^ (k as u32).wrapping_mul(668_265_263) ^ ((clock / 600.0) as u32).wrapping_mul(2_246_822_519) ^ salt.wrapping_mul(3_266_489_917);
+    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
+    ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
+}
+
 /// Which way a side is playing.
 fn way(side: usize) -> f32 {
     if side == 0 { 1.0 } else { -1.0 }
@@ -368,7 +375,7 @@ impl Match {
             let mut go = p.game.unwrap_or(Go { side, ball: b, to: here, hurry: 1.0, kick: None, swing: Vec3::ZERO, struck: false, rest: 0.0 });
             go.side = side;
             if chasing && self.fuss == 0.0 {
-                let roll = |salt| company::chance(i, side, clock, salt + (clock / 45.0) as u32);
+                let roll = |salt| chance(i, side, clock, salt + (clock / 45.0) as u32);
                 let gap = self.pitch.goal(side) - here;
                 let strong = 0.55 + 0.45 * p.build.height;
                 let (aim, pace, lift) = if self.restart || out {

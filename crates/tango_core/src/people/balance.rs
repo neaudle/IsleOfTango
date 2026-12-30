@@ -129,6 +129,10 @@ impl Body {
     pub fn steps(&self) -> u32 {
         self.steps
     }
+    /// It was the rover that did it.
+    pub fn run_down(&self) -> bool {
+        self.by == Culprit::Player
+    }
     /// Somebody or something did this to them.
     pub fn blames(&self) -> bool {
         self.by != Culprit::Nobody

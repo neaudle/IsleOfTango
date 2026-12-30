@@ -17,6 +17,10 @@ const DAMPING: f32 = 11.0;
 #[derive(Default)]
 pub struct Mount {
     mean_up: Option<Vec3>,
+    /// Where the lens points, and how far it lags the housing: 0 on the
+    /// wheels, 1 while the rover is going over.
+    aim: Option<Quat>,
+    lag: f32,
     pan: Vec2,
     zoom: f32,
     held: bool,
@@ -39,11 +43,10 @@ impl Mount {
     pub fn step(&mut self, body: Quat) {
         let up = body.inverse() * Vec3::Y;
         let prev = self.mean_up.unwrap_or(up);
-        self.mean_up = Some(if prev.dot(up) < 0.7 {
-            up // recovery or a jump to a different slope
-        } else {
-            prev.lerp(up, 1.0 - (-DAMPING * STEP).exp()).normalize()
-        });
+        self.mean_up = Some(prev.lerp(up, 1.0 - (-DAMPING * STEP).exp()).normalize_or(up));
+        let over = ((0.6 - (body * Vec3::Y).y) / 0.3).clamp(0.0, 1.0);
+        let rate = if over > self.lag { 10.0 } else { 1.0 };
+        self.lag += (over - self.lag) * (1.0 - (-rate * STEP).exp());
     }
 
     pub fn view(&mut self, body: Quat, dt: f32) -> (Quat, f32) {
@@ -58,6 +61,13 @@ impl Mount {
             let level = Quat::from_rotation_arc(mean, body.inverse() * Vec3::Y);
             aim *= Quat::IDENTITY.rotate_towards(level, 0.18);
         }
+        // Knocks on the way down are smoothed over: the roll is still a roll.
+        // Upright, nothing here comes between the wheel and the view.
+        let rate = 4.0 / self.lag.max(1e-3);
+        if let Some(was) = self.aim.filter(|_| self.lag > 0.02) {
+            aim = was.slerp(aim, 1.0 - (-rate * dt).exp());
+        }
+        self.aim = Some(aim);
         aim *= Quat::from_rotation_y(-self.pan.x) * Quat::from_rotation_x(-0.12 - self.pan.y);
         (aim, 1.35 * (-self.zoom).exp())
     }
@@ -78,6 +88,27 @@ mod tests {
         assert!(m.view(hill, STEP).0.angle_between(level) < 0.03);
         for _ in 0..(1.0 / STEP) as usize { m.step(hill); }
         assert!(m.view(hill, STEP).0.angle_between(hill * Quat::from_rotation_x(-0.12)) < 0.001);
+    }
+
+    #[test]
+    fn a_tumble_turns_the_view_without_jerks() {
+        let mut m = Mount::default();
+        let (mut last, mut spin) = (None::<Quat>, Vec::new());
+        for n in 0..600 {
+            // Checked by a knock every quarter of a second.
+            let t = n as f32 * STEP;
+            let body = Quat::from_rotation_z(5.0 * t + 0.35 * (t * 25.0).sin());
+            m.step(body);
+            if n % 4 == 0 {
+                let aim = m.view(body, 4.0 * STEP).0;
+                spin.extend(last.map(|l| l.angle_between(aim) / (4.0 * STEP)));
+                last = Some(aim);
+            }
+        }
+        let late = &spin[60..];
+        let (most, least) = late.iter().fold((0.0f32, f32::MAX), |(a, b), v| (a.max(*v), b.min(*v)));
+        // The housing itself goes from -3.7 to 13.7 rad/s.
+        assert!(most < 9.0 && most - least < 6.0, "{least} to {most} rad/s");
     }
 
     #[test]

@@ -1,0 +1,191 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! What people know has been going on, and what they make of it.
+//!
+//! Whatever anybody does that is worth a mention (`of`) is known to them and
+//! to whoever saw it. Everybody else only hears of it from somebody who
+//! knows, face to face (`company`). Nobody knows a thing any other way.
+//!
+//! What the rover did is news like the rest. Somebody who has heard it did a
+//! good turn has a wave for it when they next see it. Somebody who has heard
+//! it knocks people over keeps further out of its way, until they hear better.
+
+use super::*;
+use crate::hearing::hidden;
+
+/// Something worth a mention.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum Deed {
+    /// Went off their feet.
+    Fell,
+    /// The rover had them off their feet.
+    Knocked,
+    /// The wind got their umbrella.
+    Blown,
+    /// Ran after something that had got away.
+    Chased,
+    /// Celebrated a goal.
+    Celebrated,
+    /// Carried something to where it was wanted.
+    Brought,
+    /// On the way home with dinner.
+    Bought,
+    /// Got the rover out of trouble with their own hands.
+    Rescued,
+    /// The rover did them a good turn.
+    Helped,
+}
+
+impl Deed {
+    /// Good for a laugh afterwards.
+    pub fn comic(self) -> bool {
+        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased)
+    }
+
+    /// Only worth hearing from whoever did it.
+    fn small(self) -> bool {
+        matches!(self, Deed::Brought | Deed::Bought | Deed::Celebrated)
+    }
+
+    /// What it says of the rover, if anything: for it, or against.
+    fn of_rover(self) -> Option<bool> {
+        match self {
+            Deed::Helped => Some(true),
+            Deed::Knocked => Some(false),
+            _ => None,
+        }
+    }
+}
+
+/// One thing that happened.
+#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct News {
+    pub who: usize,
+    pub deed: Deed,
+    pub at: Vec3,
+    /// Island seconds.
+    pub when: f64,
+}
+
+/// Everything somebody has to tell.
+#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Known {
+    all: Vec<News>,
+    /// What they are in the middle of, so that it is only news once.
+    now: Option<Deed>,
+    /// The rover has just done something for them.
+    pub(super) thankful: bool,
+    /// They think well of the rover, and have not had the chance to show it.
+    owes: bool,
+}
+
+/// How far off anybody sees what somebody else is up to, m.
+const SIGHT: f32 = 22.0;
+/// The same again from the same person is no news for this long, island seconds.
+const AGAIN: f64 = 3.0 * 3600.0;
+/// Older than this it is not worth bringing up, and then it is forgotten.
+const STALE: f64 = 24.0 * 3600.0;
+const FORGOTTEN: f64 = 72.0 * 3600.0;
+/// How much anybody keeps in their head.
+const MOST: usize = 10;
+
+impl Known {
+    pub fn iter(&self) -> impl Iterator<Item = &News> {
+        self.all.iter()
+    }
+
+    fn has(&self, n: &News) -> bool {
+        self.all.iter().any(|k| k == n)
+    }
+
+    /// Take it in. A thing already known is no news.
+    pub(super) fn learn(&mut self, n: News) {
+        if self.has(&n) {
+            return;
+        }
+        if self.all.len() >= MOST {
+            // The oldest goes, but never the last they heard of the rover.
+            let last = self.of_rover();
+            let old = (0..self.all.len()).filter(|&i| Some(self.all[i]) != last).min_by(|&a, &b| self.all[a].when.total_cmp(&self.all[b].when));
+            if let Some(i) = old {
+                self.all.remove(i);
+            }
+        }
+        self.all.push(n);
+        if self.of_rover() == Some(n) {
+            self.owes = n.deed == Deed::Helped;
+        }
+    }
+
+    /// The last thing they know of that the rover did to anybody.
+    fn of_rover(&self) -> Option<News> {
+        self.all.iter().filter(|n| n.deed.of_rover().is_some()).max_by(|a, b| a.when.total_cmp(&b.when)).copied()
+    }
+
+    /// Whether they think well of the rover, if they think anything of it.
+    pub fn rover(&self) -> Option<bool> {
+        self.of_rover().and_then(|n| n.deed.of_rover())
+    }
+
+    /// It is there in front of them: whether they had a wave saved up for it.
+    pub(super) fn greets(&mut self) -> bool {
+        std::mem::take(&mut self.owes)
+    }
+}
+
+/// The freshest thing that the first of these could tell the second.
+pub(super) fn tell(from: usize, a: &Resident, to: usize, b: &Resident, clock: f64) -> Option<News> {
+    let worth = |n: &&News| n.who != to && clock - n.when < STALE && (n.who == from || !n.deed.small()) && !b.news.has(n);
+    a.news.all.iter().filter(worth).max_by(|x, y| x.when.total_cmp(&y.when)).copied()
+}
+
+/// What anybody watching would say they are up to.
+fn of(p: &Resident) -> Option<Deed> {
+    match p.doing {
+        Doing::Sprawled(_) | Doing::Rising(_) if p.body.is_some_and(|b| b.run_down()) => Some(Deed::Knocked),
+        Doing::Sprawled(_) | Doing::Rising(_) => Some(Deed::Fell),
+        Doing::Wrestling(_) => Some(Deed::Blown),
+        Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) => Some(Deed::Chased),
+        Doing::Cheering(_) => Some(Deed::Celebrated),
+        Doing::Setting(_) => Some(Deed::Brought),
+        Doing::Lugging => Some(Deed::Bought),
+        Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
+        _ => None,
+    }
+}
+
+/// Let everybody who can see it know what has just begun.
+pub(super) fn spread(people: &mut [Resident], world: &World, clock: f64) {
+    for i in 0..people.len() {
+        let p = &mut people[i];
+        if p.news.all.iter().any(|n| clock - n.when >= FORGOTTEN) {
+            p.news.all.retain(|n| clock - n.when < FORGOTTEN);
+            p.news.owes &= p.news.rover() == Some(true);
+        }
+        let deed = of(p);
+        let begun = if deed != p.news.now { deed } else { None };
+        p.news.now = deed;
+        let thankful = std::mem::take(&mut p.news.thankful);
+        let at = p.pos;
+        for deed in [begun, thankful.then_some(Deed::Helped)].into_iter().flatten() {
+            if people[i].news.all.iter().any(|n| n.who == i && n.deed == deed && clock - n.when < AGAIN) {
+                continue;
+            }
+            let news = News { who: i, deed, at, when: clock };
+            for (k, q) in people.iter_mut().enumerate() {
+                if k == i || q.outdoors() && q.pos.distance(at) < SIGHT && !hidden(world, q.face_at(), at + Vec3::Y) {
+                    q.news.learn(news);
+                }
+            }
+            // They have thanked it already.
+            if deed == Deed::Helped {
+                people[i].news.owes = false;
+            }
+        }
+    }
+}

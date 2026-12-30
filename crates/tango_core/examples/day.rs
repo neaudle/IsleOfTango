@@ -39,7 +39,7 @@ fn main() {
             let talk = p.talk.map(|t| t.with);
             if let Some(t) = p.talk.filter(|t| last[i].0 != Some(t.with) && i < t.with) {
                 let e = talks.entry((p.name, game.people[t.with].name)).or_default();
-                if t.passing { e.0 += 1 } else { e.1 += 1 }
+                if t.passing() { e.0 += 1 } else { e.1 += 1 }
             }
             if follow.as_deref() == Some(p.name) && (last[i].0 != talk || std::mem::discriminant(&last[i].1) != std::mem::discriminant(&p.doing)) {
                 println!("{at} {:?} at {} {}", p.doing, p.at(), talk.map_or(String::new(), |w| format!("with {}", game.people[w].name)));

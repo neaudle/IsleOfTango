@@ -136,6 +136,14 @@ before editing generated registrations.
   Never write an encounter: no timer, dice or pose that plays out one scene with the rover.
   Children pulling faces at its lens or racing it, and umbrellas held over it, were that and
   were taken out. Something like them should come of a rule that holds between anybody and anything.
+- `people/news.rs` is what people know. A `Deed` is something worth a mention, read off what somebody
+  is `Doing` by `of`. Whoever sees it knows, and everybody else has to be told by somebody who does. `company.rs` is the
+  telling: with nothing the other has not heard there is a nod or silence, never small talk by dice.
+  The last they heard of the rover decides whether it gets a wave or a wide berth
+  (`Known::rover`). A new activity needs a `Deed` and an arm in `of` to be talked about.
+  Still to do: people act on little of what they hear. Chores still know by magic where
+  wood, kelp and a full stall are, and should go by `Known` instead.
+  Check with `cargo test -p tango_core news::`, and see who talks to whom with the `day` example.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: it goes into one only behind a resident the viewer follows, and never to the
   window. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.

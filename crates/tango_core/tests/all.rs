@@ -27,6 +27,7 @@ mod lakes;
 mod land;
 mod nab;
 mod neighbours;
+mod news;
 mod notice;
 mod pacing;
 mod parts;

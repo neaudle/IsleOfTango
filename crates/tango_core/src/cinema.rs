@@ -188,7 +188,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
     };
     // Company is better than either of them alone.
-    let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
+    let friend = p.talk.filter(|t| !t.passing()).and_then(|t| game.people.get(t.with));
     if let Some(q) = friend {
         let indoors = scene == Scene::Room;
         pull = pull.max(if indoors { PRIVATE } else { 0.68 });
@@ -796,9 +796,7 @@ mod tests {
             if p.outdoors() {
                 frames += 1;
                 let chest = p.pos + Vec3::Y * p.build.height * 0.62;
-                let to = (chest - view.eye).normalize();
-                let on = to.dot((view.look - view.eye).normalize()) > (view.fov * 0.5).cos();
-                if on && sees(&game.world, view.eye, chest) {
+                if view.frames(chest) && sees(&game.world, view.eye, chest) {
                     seen += 1;
                 }
             }

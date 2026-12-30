@@ -260,7 +260,7 @@ impl Umbrella {
                     return;
                 };
                 // Whoever they are standing talking to gets half of it.
-                let friend = people[i].talk.filter(|t| !t.passing).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
+                let friend = people[i].talk.filter(|t| !t.passing()).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
                 self.in_hand(k, &mut people[i], friend, it, air);
             }
             Keeping::Loose => {
@@ -415,7 +415,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => act == Act::Warm && p.talk.is_none_or(|t| t.passing),
+            Doing::At(act) => act == Act::Warm && p.talk.is_none_or(|t| t.passing()),
             Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
             _ => true,
         }

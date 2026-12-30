@@ -439,7 +439,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let up = hop.max(0.0) * 0.17 * h;
     let c = now.crouch;
     // Stopped for a word, the work waits.
-    let busy = p.talk.is_none_or(|t| t.passing);
+    let busy = p.talk.is_none_or(|t| t.passing());
     let act = p.act().filter(|_| busy);
     // Running, the whole body goes into it.
     let run = gait.run;
@@ -458,7 +458,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     let slouch = (4.0 * (t * 0.42).sin()).tanh() * at_ease;
     let onto = slouch - under.cos() * 0.45 * walk * (1.0 - 0.5 * run);
     // Having a word with somebody, on their feet or off them.
-    let chat = p.talk.filter(|t| !t.passing);
+    let chat = p.talk.filter(|t| !t.passing());
     let telling = chat.is_some_and(|t| t.speaking());
     let laughing = chat.is_some_and(|t| t.laughing());
 
@@ -644,6 +644,13 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);
             hang.lerp(shoulder + Vec3::new(sf * 0.2 * h, -0.05 * h, -0.12 * h), shrug)
+        } else if let (Some(at), true) = (p.points(), s > 0) {
+            // Over there, it was.
+            let mut way = (to_local * (at - now.pos)).with_y(0.0).normalize_or(Vec3::NEG_Z);
+            way.z = way.z.min(0.25);
+            pole = Vec3::new(0.6, -0.9, 0.3);
+            grip = Grip::new(Vec3::NEG_Y, 0.15);
+            shoulder + (way * 0.27 + Vec3::Y * 0.03) * h
         } else if telling {
             // Both hands help tell it: up from the sides, palms open, never quite together.
             let beat = t * 2.6 + sf * 0.9 + p.pos.x;

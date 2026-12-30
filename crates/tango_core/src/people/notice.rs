@@ -39,6 +39,8 @@ const COMING: f32 = 1.2;
 /// How much room they want between themselves and the middle of it, over
 /// and above their own girth, m.
 const ROOM: f32 = 0.5;
+/// And how much more if they have heard that it knocks people over, m.
+const WARY: f32 = 0.35;
 
 /// What somebody knows about a rover being there.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -56,6 +58,11 @@ impl Resident {
     /// They know the rover is there.
     pub fn noticed(&self) -> bool {
         self.noticed.left > 0.0
+    }
+
+    /// They have an eye on the rover, and have heard no good of it.
+    pub fn wary(&self) -> bool {
+        self.noticed() && self.news.rover() == Some(false)
     }
 
     /// On the same bit of ground, near enough, and not up on a bank above it.
@@ -126,7 +133,7 @@ pub(super) fn mind(p: &mut Resident, world: &World, rover: &mut Rover, ready: bo
     if on_foot && ready && rover.vel.length() > 0.8 && v.length() > 0.8 {
         let t = rel.dot(v) / v.length_squared();
         let miss = rel - v * t;
-        let short = ROOM + p.radius() - miss.length();
+        let short = ROOM + if p.wary() { WARY } else { 0.0 } + p.radius() - miss.length();
         if (0.0..COMING).contains(&t) && short > 0.0 {
             // To the side they are already on, unless there is a wall there,
             // or water. The other way is that much further.

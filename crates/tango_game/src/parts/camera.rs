@@ -13,6 +13,8 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
+    /// Heading confidence falls as the rover tips and returns slowly after landing.
+    steady: f32,
     /// How much further back it is for the trailer, m.
     tow: f32,
     pub free_eye: Vec3,
@@ -30,11 +32,36 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
+            steady: 1.0,
             tow: 0.0,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
             free_pitch: -0.3,
         }
+    }
+
+    /// Keep behind the rover as drawn. One that is tumbling throws its nose
+    /// right round several times a second, so the view keeps the heading it
+    /// had, lets the bounces go by, and comes round again once it has landed.
+    fn follow(&mut self, at: Vec3, facing: Quat, dt: f32) {
+        let nose = facing * Vec3::NEG_Z;
+        let heading = nose.x.atan2(-nose.z);
+        let level = (((facing * Vec3::Y).y - 0.45) / 0.3).clamp(0.0, 1.0);
+        // Off at once, and back only when it has stayed on its wheels.
+        let rate = if level < self.steady { 14.0 } else { 1.6 };
+        self.steady += (level - self.steady) * (1.0 - (-rate * dt).exp());
+        let want = at + Vec3::Y * 0.28;
+        // Set down somewhere else: be behind it already.
+        if self.focus.distance(want) > 5.0 {
+            (self.focus, self.yaw, self.steady) = (want, heading, 1.0);
+            return;
+        }
+        // A moment the right way up on the way over is not a landing.
+        let landed = (2.0 * self.steady - 1.0).max(0.0);
+        self.yaw += wrap(heading - self.yaw) * (1.0 - (-3.2 * landed * level * dt).exp());
+        let ease = |rate: f32| 1.0 - (-rate * dt).exp();
+        let (along, up) = (ease(6.0 + 8.0 * landed), ease(3.0 + 11.0 * landed));
+        self.focus += (want - self.focus) * Vec3::new(along, up, along);
     }
 }
 
@@ -152,25 +179,15 @@ pub(crate) fn place(
     let rover = &play.game.rover;
     // The rover as drawn this frame: the camera follows what the player sees.
     let (at, facing) = play.game.shown_rover();
-    let nose = facing * Vec3::NEG_Z;
     let world = &play.game.world;
     let (mut fov, mut near) = (1.05, 0.05);
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
-    let ease = 1.0 - (-3.2 * dt).exp();
-    rig.yaw += wrap(nose.x.atan2(-nose.z) - rig.yaw) * ease;
     if play.cam != CamMode::Chase {
         play.chase.held = false;
     }
     play.chase.follow(moving, dt);
-    let want = at + Vec3::Y * 0.28;
-    let snap = 1.0 - (-14.0 * dt).exp();
-    // Set down somewhere else: be behind it already.
-    if rig.focus.distance(want) > 5.0 {
-        rig.focus = want;
-        rig.yaw = nose.x.atan2(-nose.z);
-    }
-    rig.focus = rig.focus.lerp(want, snap);
+    rig.follow(at, facing, dt);
 
     let toward = |eye: Vec3, look: Vec3| Transform::from_translation(eye).looking_at(look, Vec3::Y);
     let (to, look) = if let Some(shot) = play.shot {
@@ -263,6 +280,41 @@ fn set_lens(projection: &mut Projection, fov: f32, near: f32) {
 mod tests {
     use super::*;
     use tango_core::people::Doing;
+
+    /// End over end down a hill, bouncing: the view neither swings round with
+    /// the nose nor jumps with every knock, and is behind it again afterwards.
+    #[test]
+    fn a_tumble_does_not_shake_the_view() {
+        let play = Play::fresh(42);
+        let mut rig = Rig::behind(&play.game.rover);
+        let (start, yaw, dt) = (play.game.rover.pos, rig.yaw, 1.0 / 60.0);
+        let upright = Quat::from_rotation_y(-yaw);
+        let (mut swung, mut last) = (0.0, rig.focus);
+        let mut jolt: f32 = 0.0;
+        for n in 0..180 {
+            let t = n as f32 * dt;
+            let facing = upright * Quat::from_rotation_x(-7.0 * t) * Quat::from_rotation_z(2.0 * t);
+            let at = start + upright * Vec3::NEG_Z * 4.0 * t + Vec3::Y * (0.5 * (t * 9.0).sin().abs() - t);
+            let was = rig.yaw;
+            rig.follow(at, facing, dt);
+            swung += wrap(rig.yaw - was).abs();
+            if n > 30 {
+                jolt = jolt.max((rig.focus.y - last.y).abs() / dt);
+            }
+            last = rig.focus;
+            assert!(rig.focus.distance(at) < 1.6, "still in the picture");
+        }
+        assert!(swung < 0.25, "swung {swung} rad");
+        assert!(jolt < 2.6, "{jolt} m/s up and down");
+        let after = Quat::from_rotation_y(-yaw - 1.2);
+        let mut quickest: f32 = 0.0;
+        for _ in 0..300 {
+            let was = rig.yaw;
+            rig.follow(last, after, dt);
+            quickest = quickest.max(wrap(rig.yaw - was).abs() / dt);
+        }
+        assert!(wrap(rig.yaw - yaw - 1.2).abs() < 0.05 && quickest < 1.6, "round again gently: {quickest}");
+    }
 
     #[test]
     fn handoff_respects_a_parked_orbit_and_fades_on_departure() {

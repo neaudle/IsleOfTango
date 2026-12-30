@@ -2,13 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Neighbours who come across one another. Two people passing on the road
-//! nod, or stop for a word; two who are standing or sitting near each other
-//! fall into conversation, leave off and start again. It happens wherever
-//! they happen to meet, and it is only ever a layer over what they were
-//! doing: anything that wants them, a parcel, a shower, a rover on its
+//! Neighbours who come across one another. If either knows something the
+//! other does not (`news`), they stop and tell it, whether they were passing
+//! on the road or sat side by side. Otherwise a nod will do, or nothing at
+//! all. What was told is known to both afterwards. It is only ever a layer
+//! over what they were doing: anything that wants them, a parcel, a shower, a rover on its
 //! side, ends it.
 
+use super::news::{self, News};
 use super::*;
 
 /// How near two people pass before either says anything, m.
@@ -19,11 +20,20 @@ const EARSHOT: f32 = 3.1;
 const SQUARE: f32 = 5.0;
 /// One of them has the floor for about this long, s.
 const TURN: f32 = 3.2;
-/// A subject is good for this many turns: said, answered, gone into, let go.
+/// One piece of news takes this many turns: told, asked about, gone into, let go.
 const BEATS: u32 = 4;
+/// And so this long, s.
+const TELLING: f32 = BEATS as f32 * TURN + 0.4;
+/// A nod lasts this long, s, and is enough for so long, island seconds.
+const NOD: f32 = 1.6;
+const NODDED: f64 = 5400.0;
+/// A breath between one piece of news and the next, island seconds.
+const BREATH: f64 = 240.0;
 /// Stopped for a word on the way somewhere, nobody stops for another for
 /// this long, island seconds.
 const ONCE: f64 = 3600.0;
+/// It happened near enough for anybody to see where, m: no pointing.
+const HERE: f32 = 4.0;
 /// Nobody gets nearer than this to somebody they are walking past, m,
 /// for people of ordinary build.
 const ELBOWS: f32 = 0.62;
@@ -33,50 +43,43 @@ const ELBOWS: f32 = 0.62;
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Talk {
     pub with: usize,
-    /// Seconds so far, and how many it will run to.
+    /// Seconds so far.
     pub t: f32,
-    lasts: f32,
-    /// A nod on the way by. Nobody breaks step for it.
-    pub passing: bool,
-    /// Which of the two opens.
-    first: bool,
-    /// It ends in both of them laughing.
-    funny: bool,
+    /// What is being told. Nothing is only a nod on the way by, and nobody breaks step for it.
+    pub tale: Option<News>,
+    /// This is the one telling it.
+    pub mine: bool,
 }
 
 impl Talk {
-    fn turn(&self) -> u32 {
-        (self.t / TURN) as u32
+    /// Only a nod.
+    pub fn passing(&self) -> bool {
+        self.tale.is_none()
     }
 
-    /// How many subjects in they are.
-    fn round(&self) -> u32 {
-        self.turn() / BEATS
+    fn lasts(&self) -> f32 {
+        if self.passing() { NOD } else { TELLING }
     }
 
-    /// Where they have got to with this one.
+    /// Where they have got to with it.
     pub fn beat(&self) -> u32 {
-        self.turn() % BEATS
-    }
-
-    /// Seconds since whoever has the floor took it.
-    pub fn into_turn(&self) -> f32 {
-        self.t % TURN
-    }
-
-    /// Whether this one brought up the subject. They take it in turns.
-    pub fn opened(&self) -> bool {
-        self.round().is_multiple_of(2) == self.first
+        (self.t / TURN) as u32
     }
 
     /// Whether this one has the floor just now.
     pub fn speaking(&self) -> bool {
-        !self.passing && !self.laughing() && self.beat().is_multiple_of(2) == self.opened()
+        !self.passing() && !self.laughing() && self.beat().is_multiple_of(2) == self.mine
     }
 
     /// The end of a good one: both of them, at the same moment.
     pub fn laughing(&self) -> bool {
-        self.funny && (1.6..3.6).contains(&(self.lasts - self.t))
+        self.tale.is_some_and(|n| n.deed.comic()) && (1.6..3.6).contains(&(self.lasts() - self.t))
+    }
+
+    /// Where it happened, while the one shows it and then the other looks.
+    fn over_there(&self) -> Option<Vec3> {
+        let when = if self.mine { 0.7..2.6 } else { 1.3..3.0 };
+        self.tale.filter(|_| when.contains(&self.t)).map(|n| n.at)
     }
 
     /// Time for a look at whatever is going on nearby.
@@ -85,11 +88,12 @@ impl Talk {
     }
 }
 
-/// A number from 0 to 1 that these two would get again at this time.
-pub(super) fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
-    let mut n = (i as u32).wrapping_mul(374_761_393) ^ (k as u32).wrapping_mul(668_265_263) ^ ((clock / 600.0) as u32).wrapping_mul(2_246_822_519) ^ salt.wrapping_mul(3_266_489_917);
-    n = (n ^ (n >> 13)).wrapping_mul(1_274_126_177);
-    ((n ^ (n >> 16)) & 0xffff) as f32 / 65535.0
+impl Resident {
+    /// Where they are pointing, to show somebody where it was.
+    pub fn points(&self) -> Option<Vec3> {
+        let at = self.talk.filter(|t| t.mine)?.over_there()?;
+        (self.gaze == Some(at)).then_some(at)
+    }
 }
 
 /// Out, unhurried, and with nothing in particular calling them away.
@@ -140,13 +144,17 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         let ok = both && easy(&people[i]) && easy(&people[k]) && people[i].pos.distance(people[k].pos) < EARSHOT + 1.4;
         let before = (talk.t / TURN) as u32;
         talk.t += dt;
-        if !ok || talk.t >= talk.lasts {
+        if !ok || talk.t >= talk.lasts() {
+            // Told to the end, it is known to both.
+            if let Some(tale) = talk.tale.filter(|_| ok) {
+                people[if talk.mine { k } else { i }].news.learn(tale);
+            }
             // Whichever of them comes first in the list sees it out for both.
             for (a, b) in [(i, k), (k, i)] {
                 let Some(p) = people.get_mut(a) else { continue };
                 if p.talk.is_some_and(|t| t.with == b) {
                     p.talk = None;
-                    if ok && !talk.passing && !staying(p) {
+                    if ok && !talk.passing() && !staying(p) {
                         p.wave = p.wave.max(1.1);
                     }
                 }
@@ -155,7 +163,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         // Nodding along to somebody else's story.
         let turn = (talk.t / TURN) as u32;
-        if turn != before && !talk.speaking() && turn % 3 != 0 {
+        if turn != before && !talk.passing() && !talk.speaking() {
             people[i].nod = 1.4;
         }
         people[i].talk = Some(talk);
@@ -220,25 +228,29 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             if a.spoke.iter().any(|&(w, until)| w == k && until > clock) || walled_off(world, a, b) {
                 continue;
             }
-            // Company at a bench comes round to talking again before long.
-            // On the road, about half the time a nod will do, and always
-            // for somebody who has stopped for one neighbour already.
-            let hurried = [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
-            let passing = !settled && (hurried || chance(i, k, clock, 1) < 0.45);
-            let long = chance(i, k, clock, 2);
-            // On the way somewhere there is time for one subject and no more.
-            let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 13.2 + 1.2 * long };
-            let quiet = if settled { 600.0 + 900.0 * long as f64 } else { 5400.0 };
-            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6 };
-            let until = clock + lasts as f64 * crate::game::TIME_RATE + quiet;
+            // Whoever has the fresher news tells it. Somebody who has
+            // stopped for one neighbour already goes by with a nod.
+            let hurried = !settled && [a, b].iter().any(|p| !staying(p) && p.held_up > clock);
+            let (yours, theirs) = (news::tell(i, a, k, b, clock), news::tell(k, b, i, a, clock));
+            let when = |n: Option<News>| n.map_or(f64::MIN, |n| n.when);
+            let mine = when(yours) >= when(theirs);
+            let some = if mine { yours } else { theirs };
+            let tale = some.filter(|_| !hurried);
+            let passing = tale.is_none();
+            if passing && settled {
+                continue;
+            }
+            let talk = Talk { with: k, t: 0.0, tale, mine };
+            let ends = clock + talk.lasts() as f64 * crate::game::TIME_RATE;
+            let until = ends + if some.is_some() { BREATH } else { NODDED };
             people[i].spoke.retain(|&(w, t)| w != k && t > clock);
             people[i].spoke.push((k, until));
             people[i].talk = Some(talk);
-            people[k].talk = Some(Talk { with: i, first: !talk.first, ..talk });
+            people[k].talk = Some(Talk { with: i, mine: !mine, ..talk });
             if !passing {
                 for who in [i, k] {
                     if !staying(&people[who]) {
-                        people[who].held_up = clock + lasts as f64 * crate::game::TIME_RATE + ONCE;
+                        people[who].held_up = ends + ONCE;
                     }
                 }
             }
@@ -259,13 +271,13 @@ pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>)
     }
     p.gaze = match rover {
         Some(at) if talk.idle() => Some(at),
-        _ => other,
+        _ => talk.over_there().filter(|at| at.distance(p.pos) > HERE).or(other),
     };
 }
 
 /// Stopped for a word: come to a stand and turn to them.
 pub(super) fn hold(p: &mut Resident, other: Option<Vec3>, dt: f32) -> bool {
-    if p.talk.is_none_or(|t| t.passing) {
+    if p.talk.is_none_or(|t| t.passing()) {
         return false;
     }
     let Some(at) = other else {
