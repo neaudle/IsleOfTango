@@ -38,6 +38,8 @@ and Cinema Tango reopen with a fresh director's choice.
 | Handbrake | Space | A |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
+| Chompy hauls the rover the way you look | Hold left click, nothing loose near | Hold X or RB |
+| Back on its wheels | Left click or any drive key | X, RB or drive |
 | Headlamps | F | Up |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |

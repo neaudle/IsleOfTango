@@ -12,6 +12,7 @@
 
 use crate::arm::{APEX, Arm, ELEV_MAX, FLEX};
 use crate::cargo::{self, Item, RAIL_H, Solid};
+use crate::hold;
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec3, Vec3Swizzles};
@@ -42,6 +43,10 @@ pub enum Task {
     Lay(Vec3),
     /// Rocking it towards a bearing (clockwise from north), to be let go of.
     Swing(f32),
+    /// Pushing the ground away until the rover is back on its wheels (`hold.rs`).
+    Brace,
+    /// Hauling the rover along on this bearing, by the ground or whatever stands there.
+    Haul(f32),
     /// Putting it on the rover: up, a waggle, and down hard.
     Fit,
     /// Reaching for what it cannot have, and snapping at the air.
@@ -296,6 +301,14 @@ fn clear_the_nose(arm: &mut Arm, rover: &Rover, it: &Item, wrist: Option<f32>) {
 
 /// One step of whatever it is doing. The joints move after this.
 pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32) -> Does {
+    if arm.chompy.task == Task::Brace {
+        arm.chompy.since += dt;
+        arm.gaze = 0.0;
+        if !rover.off_its_wheels() || arm.held.is_some() || !hold::step(arm, world, rover, dt) {
+            arm.go_limp();
+        }
+        return Does::Nothing;
+    }
     if rover.tipped() || rover.swimming() {
         arm.go_limp();
         return Does::Nothing;
@@ -304,16 +317,19 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
         (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_) | Task::Fit, None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_), Some(_)) => Task::Draw,
+        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Haul(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
         arm.chompy.start(task);
     }
+    if !matches!(task, Task::Haul(_)) {
+        arm.plant = None;
+    }
     let since = arm.chompy.since;
     let held = arm.held.map(|h| h.item);
     arm.wary = match task {
-        Task::Rest | Task::Carry => Vec::new(),
+        Task::Rest | Task::Carry | Task::Haul(_) => Vec::new(),
         Task::Fetch(i) => in_the_way(world, rover, items, Some(i)),
         _ => in_the_way(world, rover, items, held),
     };
@@ -425,6 +441,17 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
                 arm.chompy.balked = true;
             }
         },
+        // Seen to above.
+        Task::Brace => {}
+        Task::Haul(bearing) => {
+            grasping = true;
+            if !hold::step(arm, world, rover, dt) {
+                // Nothing there it can get its teeth into.
+                arm.plant = None;
+                arm.chompy.start(Task::Miss(shoulder + hold::way(bearing) * 0.9 - Vec3::Y * 0.3));
+                arm.chompy.balked = true;
+            }
+        }
         Task::Fit => {
             let down = since > FITS * 0.7;
             arm.aim(0.0, if down { 0.05 } else { 1.0 });

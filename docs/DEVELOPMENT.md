@@ -16,8 +16,12 @@ turn.
 
 The rover's arm ([`arm.rs`](../crates/tango_core/src/arm.rs)) is Chompy's alone
 ([`chompy.rs`](../crates/tango_core/src/chompy.rs)): a `Task` aims the joints each step, and load,
-reach, strain and collisions are the arm's. There is no working it by hand, and no hold on the ground
-or a post yet: bracing, levering and hauling the rover along would each be a `Task`.
+reach, strain and collisions are the arm's. There is no working it by hand.
+A hold on the island itself is in [`hold.rs`](../crates/tango_core/src/hold.rs): the claw stays put
+and the arm moves the rover. `Task::Brace` pushes it up off its side or back, and is the only thing
+that does but a neighbour or a tow. `Task::Haul` drags it along by the ground or a post, but not by
+paving. Another use of a hold (steadying it on a slope, pulling something over) is a `Task` with a
+place in `step` and a force in `pull`. Check with `cargo test -p tango_core --test all hold::`.
 `would_balk` says beforehand what would stop it, and `climb` how high
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with

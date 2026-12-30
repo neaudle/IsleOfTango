@@ -223,7 +223,7 @@ fn soft_ground_is_slower_and_a_steep_bank_of_it_is_too_much() {
 }
 
 #[test]
-fn lying_on_its_side_or_its_back_it_rocks_itself_up() {
+fn lying_on_its_side_or_its_back_chompy_pushes_it_up() {
     for over in [1.6, -1.6, std::f32::consts::PI] {
         for try_it in [GO, STOP, Controls { steer: 1.0, ..IDLE }] {
             let mut game = bench(Surface::Grass, 0.0, 0.0);

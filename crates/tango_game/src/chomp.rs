@@ -14,6 +14,9 @@
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
+//! - with nothing loose to mean, it takes hold of the island that way, and hauls
+//!   the rover along for as long as the button is held;
+//! - with the rover on its side or its back, a press pushes it up again;
 //! - pressed while a load is on the move, it lets go there and then.
 
 use crate::Play;
@@ -28,6 +31,10 @@ const CONE: f32 = 0.5;
 const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
 const HOLD: f32 = 0.2;
+/// A tap is good for one tug this long, s.
+const TUG: f32 = 0.5;
+/// Faster than this there is no getting hold of anything standing still, m/s.
+const PASSING: f32 = 2.0;
 
 #[derive(Default)]
 pub struct Chomp {
@@ -135,14 +142,34 @@ pub fn look(play: &mut Play) {
 /// The button is no longer in anybody's hand.
 pub fn let_go(play: &mut Play) {
     play.chomp.pressed = None;
-    if let Task::Swing(_) = play.game.arm.chompy.task {
-        play.game.arm.chompy.start(Task::Draw);
+    match play.game.arm.chompy.task {
+        Task::Swing(_) => play.game.arm.chompy.start(Task::Draw),
+        Task::Haul(_) => play.game.arm.chompy.start(Task::Rest),
+        _ => {}
     }
 }
 
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
+    if play.game.rover.toppled() {
+        if tapped {
+            play.game.brace();
+        }
+        return;
+    }
+    if !play.chomping() {
+        return;
+    }
     let task = play.game.arm.chompy.task;
+    let bearing = play.view.1.x.atan2(-play.view.1.z);
+    if let Task::Haul(was) = &mut play.game.arm.chompy.task {
+        // It goes the way the driver looks, and stops when they let go.
+        *was = bearing;
+        if !down && play.game.arm.chompy.since > TUG {
+            play.game.arm.chompy.start(Task::Rest);
+        }
+        return;
+    }
     if tapped {
         if play.game.arm.held.is_none() {
             let at = match play.chomp.item {
@@ -151,6 +178,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
                     return play.game.arm.chompy.start(Task::Fetch(i));
                 }
                 Some((i, _)) => play.game.items[i].pos,
+                None if play.game.rover.vel.length() < PASSING => return play.game.arm.chompy.start(Task::Haul(bearing)),
                 None => play.game.rover.pos + play.view.1.with_y(0.0).normalize_or_zero() * 2.0,
             };
             if !matches!(task, Task::Fetch(_)) {
@@ -168,8 +196,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     if down {
         *held += dt;
         if *held > HOLD && task == Task::Carry {
-            let forward = play.view.1;
-            play.game.arm.chompy.start(Task::Swing(forward.x.atan2(-forward.z)));
+            play.game.arm.chompy.start(Task::Swing(bearing));
         }
         return;
     }

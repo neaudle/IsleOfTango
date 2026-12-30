@@ -244,6 +244,10 @@ impl Game {
     }
 
     fn turn(&mut self, input: &Controls) {
+        // Lying over, any go on the pedal or the wheel is asking to be up.
+        if input.throttle.abs().max(input.steer.abs()) >= 0.3 {
+            self.brace();
+        }
         self.drive_arm();
         self.step_works();
         self.move_rover_and_cargo(input);

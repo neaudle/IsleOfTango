@@ -42,6 +42,15 @@ impl Game {
         self.shown_pose(r.pos, r.rot, r.vel, r.ang)
     }
 
+    /// Set Chompy to getting the rover back on its wheels, if it is off them.
+    pub fn brace(&mut self) {
+        if self.rover.toppled() && self.arm.chompy.task != Task::Brace {
+            // It takes the whole of the claw.
+            self.claw_open();
+            self.arm.chompy.start(Task::Brace);
+        }
+    }
+
     pub(super) fn drive_arm(&mut self) {
         self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {

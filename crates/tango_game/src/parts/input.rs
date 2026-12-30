@@ -237,11 +237,9 @@ pub fn hands(
             if was < TOW && habit.tow >= TOW {
                 play.game.recover();
             }
-            if play.chomping() {
-                let tap = mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
-                let down = mouse.pressed(MouseButton::Left) || pad.down(Btn::X) || pad.down(Btn::Rb);
-                chomp::hands(play, tap, down, dt);
-            }
+            let tap = mouse.just_pressed(MouseButton::Left) || pad.tapped(Btn::X) || pad.tapped(Btn::Rb);
+            let down = mouse.pressed(MouseButton::Left) || pad.down(Btn::X) || pad.down(Btn::Rb);
+            chomp::hands(play, tap, down, dt);
         }
     }
 }

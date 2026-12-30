@@ -98,11 +98,12 @@ fn arm(play: &Play) -> Value {
         "claw": game.arm.grip(r).to_array(), "closed": game.arm.closed,
         "holding": game.arm.held.and_then(|h| game.items.get(h.item)).map(|it| it.kind.name()),
         "strain": game.arm.strain,
-        "chompy": play.chomping().then(|| json!({
+        "chompy": json!({
             "task": format!("{:?}", game.arm.chompy.task), "bend_m": game.arm.bow, "balked": game.arm.chompy.balked,
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.to_array()),
-        })),
+            "hold": game.arm.plant.map(|p| json!({"at": p.at.to_array(), "firm": p.firm, "solid": p.solid})),
+        }),
     })
 }
 

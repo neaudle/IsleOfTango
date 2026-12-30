@@ -6,12 +6,13 @@
 
 use super::{Cmd, Reply};
 use crate::Play;
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::{Quat, Vec2, Vec3Swizzles};
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "at" => at(play, cmd),
         "bring" => bring(play, cmd),
+        "topple" => topple(play, cmd),
         "fit" => fit(play, cmd),
         _ => return None,
     })
@@ -26,6 +27,15 @@ fn at(play: &mut Play, cmd: &Cmd) -> Reply {
     let heading = cmd.number(3).map_or(play.game.rover.heading(), f32::to_radians);
     play.game.place_rover(spot, heading);
     Ok((format!("Rover at {:.0},{:.0}.", spot.x, spot.y), 1.0))
+}
+
+/// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.
+fn topple(play: &mut Play, cmd: &Cmd) -> Reply {
+    let over = cmd.number(1).unwrap_or(90.0);
+    let r = &mut play.game.rover;
+    r.rot = Quat::from_axis_angle(r.forward(), over.to_radians()) * r.rot;
+    r.pos.y += 0.25;
+    Ok((format!("Rolled {over:.0} degrees."), 1.0))
 }
 
 fn tagged(play: &Play, cmd: &Cmd) -> Result<usize, String> {

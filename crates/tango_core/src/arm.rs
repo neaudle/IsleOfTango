@@ -16,6 +16,7 @@
 
 use crate::cargo::{Item, Solid, rover_solids};
 use crate::chompy::{Chompy, bowed};
+use crate::hold::{self, Plant};
 use crate::rover::{Rover, RoverSpec};
 use crate::world::World;
 use glam::{Quat, Vec3};
@@ -110,6 +111,10 @@ pub struct Arm {
     rates: [f32; 2],
     last_grip: Vec3,
     pub chompy: Chompy,
+    /// Its hold on the island, while it has one or is going for one (`hold.rs`).
+    /// Left out of a save when there is none, so older saves still open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plant: Option<Plant>,
     pub want_len: f32,
     pub want_wrist: f32,
     len_rate: f32,
@@ -155,6 +160,7 @@ impl Arm {
             rates: [0.0; 2],
             last_grip: Vec3::ZERO,
             chompy: Chompy::default(),
+            plant: None,
             want_len: spec.min_len,
             want_wrist: 0.0,
             len_rate: 0.0,
@@ -175,6 +181,7 @@ impl Arm {
         (self.want_swing, self.want_elev, self.want_len, self.want_wrist) = (self.swing, self.elev, self.len, self.wrist);
         (self.want_bow, self.gaze) = (self.bow, 0.0);
         self.wary.clear();
+        self.plant = None;
         self.chompy.start(Default::default());
     }
 
@@ -255,7 +262,8 @@ impl Arm {
     /// would drive the claw into something solid stalls instead.
     pub fn drive(&mut self, world: &World, rover: &Rover, load_kg: f32, dt: f32) {
         let solids = rover_solids(rover);
-        let limit = 0.03;
+        // Beside a rover on its back the claw starts out in the ground.
+        let limit = if self.plant.is_some() { 0.3 } else { 0.03 };
         let now = self.jam(world, rover, &solids, self.grip_local()).max(limit);
         // A loaded arm is a slow arm.
         let strain = self.strain.clamp(0.0, 1.0);
@@ -377,7 +385,10 @@ impl Arm {
         // The claw moves with the chassis and with its own joints.
         let v = rover.point_vel(g) + rover.rot * ((g_local - self.last_grip) / dt);
         self.last_grip = g_local;
-        self.strain = 0.0;
+        self.strain = hold::pull(self, rover);
+        if self.plant.is_some() {
+            return None;
+        }
         let out = g_local - self.spec.base;
         let strength = (self.spec.torque / out.x.hypot(out.z).max(0.05)).min(self.spec.strength);
         let mut slipped = None;

@@ -246,6 +246,9 @@ pub struct Rover {
     pub knock: f32,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
+    /// The arm has it in tow this step, and the wheels roll free.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) hauled: bool,
     /// What cargo and the arm are doing to the chassis this step: a force
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
@@ -273,6 +276,7 @@ impl Rover {
             afloat: 0.0,
             knock: 0.0,
             scraping: false,
+            hauled: false,
             push: Vec3::ZERO,
             twist: Vec3::ZERO,
         }

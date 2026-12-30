@@ -48,6 +48,9 @@ const PARKS: f32 = 0.4;
 const TURNS: f32 = 1.2;
 /// Brakes stop short of locking a wheel by this much.
 const BRAKES: f32 = 0.92;
+/// With less than this share of the weight on the back wheels, the lever eases
+/// off the front ones.
+const LIFTS: f32 = 0.2;
 /// What a wheel weighs to spin up, kg at the tread. The lower, the sooner a
 /// heavy foot shows.
 const TREAD_KG: f32 = 3.0;
@@ -62,9 +65,6 @@ const STOP: f32 = 60_000.0;
 const STOP_D: f32 = 300.0;
 /// What the wheels push with as paddles, N.
 const PADDLES: f32 = 55.0;
-/// Rocking itself back onto its wheels, N m, and what it leans on, N.
-const HEAVES: f32 = 120.0;
-const HEAVES_UP: f32 = 90.0;
 
 /// How much of its hold a surface loses once a tyre is sliding on it. Paving
 /// lets go; loose ground never quite stops pushing back.
@@ -114,10 +114,9 @@ impl Rover {
         self.afloat = self.meet_ground(world, &mut sum, &mut bump, dt);
         self.meet_things(&near, &mut sum, &mut bump, dt);
         self.paddle(&mut sum);
-        self.heave(input, bump.scraping, &mut sum);
         self.integrate(sum, dt);
         self.odometer += self.vel.length() * dt;
-        (self.knock, self.scraping) = (bump.knock, bump.scraping);
+        (self.knock, self.scraping, self.hauled) = (bump.knock, bump.scraping, false);
     }
 
     /// Where the driver's hands leave the front wheels. At a walk that is an
@@ -213,7 +212,7 @@ impl Rover {
         let coasting = self.throttle.abs() < 0.02;
         let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
         self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
-        let parked = speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
+        let parked = !self.hauled && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
         let steered = input.steer.abs().min(1.0);
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
@@ -221,6 +220,9 @@ impl Rover {
         let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
         let height = spec.ride_height() + spec.balance.y;
+        // The share of the weight that was on the back pair a step ago.
+        let borne = |pair: &[super::Wheel]| pair.iter().map(|w| w.load).sum::<f32>();
+        let behind = borne(&self.wheels[2..]) / borne(&self.wheels).max(1.0);
         for (i, ws) in spec.wheels.iter().enumerate() {
             let mut w = self.wheels[i];
             w.skid = None;
@@ -285,7 +287,7 @@ impl Rover {
             if !parked {
                 f.y = f.y.clamp(-limit, limit);
                 f.x = asked * share;
-                if coasting {
+                if coasting && !self.hauled {
                     // On a descent the motor also resists gravity. Each tyre
                     // takes its own share: load is normal to the slope, so
                     // divide by its cosine to recover the supported weight.
@@ -299,6 +301,9 @@ impl Rover {
                 }
                 if lever {
                     let drag = BRAKES * (1.0 - steered) + if ws.steers { 0.0 } else { 0.6 * steered };
+                    // The front pair lets up as the back goes light, or a tall
+                    // load would take the whole machine over its nose.
+                    let drag = if ws.steers && v_along > 0.0 { drag * (behind / LIFTS).min(1.0) } else { drag };
                     f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * drag * limit;
                     if !ws.steers {
                         // Steering with the lever up is how to bring the tail round.
@@ -366,20 +371,5 @@ impl Rover {
         let ahead = self.forward();
         sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * (PADDLES * self.throttle * self.afloat);
         sum.torque -= Vec3::Y * (self.steer * 9.0 * self.afloat);
-    }
-
-    /// Lying over, any go on the pedal or the wheel rocks it back up.
-    fn heave(&self, input: &Controls, down: bool, sum: &mut Forces) {
-        let up = self.up();
-        let trying = input.throttle.abs().max(input.steer.abs());
-        if !down || trying < 0.3 || up.y > 0.8 || self.grounded_wheels() > 2 {
-            return;
-        }
-        // Flat on its back there is no short way round: either side will do.
-        let round = up.cross(Vec3::Y);
-        let over = if round.length() > 0.2 { round.normalize() } else { self.forward() };
-        let left = if up.y > 0.0 { round.length() } else { 1.0 };
-        sum.torque += over * (HEAVES * left) - self.ang * (8.0 + 16.0 * (1.0 - left));
-        sum.force += Vec3::Y * (HEAVES_UP * left);
     }
 }

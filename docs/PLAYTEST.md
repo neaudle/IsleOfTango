@@ -151,6 +151,8 @@ commands below are shown in individual code spans.
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`.
   The `parts` report lists what is on it.
+- `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then
+  `keys CLICK` or any drive key has Chompy push it up.
 - Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results
