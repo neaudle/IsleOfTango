@@ -13,6 +13,7 @@
 use crate::arm::Arm;
 use crate::cargo::Item;
 use crate::gesture::Gesture;
+use crate::homes;
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -30,7 +31,6 @@ pub mod kickabout;
 pub mod news;
 mod notice;
 mod pace;
-pub mod rooms;
 pub mod shopping;
 pub(crate) mod thanks;
 pub(crate) mod trailer;
@@ -53,12 +53,6 @@ pub enum Act {
     Sit,
     /// Hands out to a fire.
     Warm,
-    /// Sat at a table with a mug.
-    Eat,
-    /// Sat with a book.
-    Read,
-    /// Down on a rug with something small.
-    Play,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
     /// At a stall, for something to take home (see `shopping`).
@@ -71,21 +65,6 @@ pub enum Act {
 /// middle of it somebody plants their feet to sit down, m.
 pub const SEAT: f32 = 0.58;
 pub const PERCH: f32 = 0.6;
-
-impl Act {
-    /// How far down the work takes them: 0 upright, 1 on their haunches.
-    pub fn crouch(self) -> f32 {
-        match self {
-            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Football | Act::Shop | Act::Visit => 0.0,
-            Act::Play => 0.95,
-        }
-    }
-
-    /// Whether they do it sat down.
-    pub fn seated(self) -> bool {
-        matches!(self, Act::Sit | Act::Eat | Act::Read)
-    }
-}
 
 /// A place to stand, which way to face there and what to do.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -238,12 +217,10 @@ pub struct Resident {
     held_up: f64,
     /// How far down onto a seat they are: 0 on their feet .. 1 sat.
     pub seat: f32,
-    /// The house they live in, if it is one with a room to be seen in, and
-    /// where in it they are while they are home (see `rooms`).
+    /// The house they live in, if it is one (see `homes`).
     pub house: Option<usize>,
     /// A neighbour's house, while they are in it.
     pub guest: Option<usize>,
-    pub room: Option<rooms::Room>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -313,7 +290,6 @@ impl Resident {
             seat: 0.0,
             house: None,
             guest: None,
-            room: None,
             turn: Default::default(),
         }
     }
@@ -349,10 +325,9 @@ impl Resident {
 
     /// Out of whichever house they are in, onto the step.
     fn come_out(&mut self, world: &World) {
-        self.room = None;
         self.seat = 0.0;
         self.crouch = 0.0;
-        let step = self.guest.take().map_or(self.door, |h| rooms::doorstep(&world.obstacles[h]));
+        let step = self.guest.take().map_or(self.door, |h| homes::doorstep(&world.obstacles[h]));
         self.pos = Vec3::new(step.x, world.height(step.x, step.y), step.y);
         self.doing = Doing::Walking;
         self.target = None;
@@ -365,6 +340,11 @@ impl Resident {
     /// The thing they have gone to fetch or have in their hands, if any.
     pub fn after(&self) -> Option<usize> {
         self.job.map(|c| c.item)
+    }
+
+    /// What they are at, if they are where they meant to be for it.
+    pub fn act(&self) -> Option<Act> {
+        if let Doing::At(act) = self.doing { Some(act) } else { None }
     }
 
     fn free(&self) -> bool {
@@ -383,7 +363,7 @@ impl Resident {
 
     /// In at a neighbour's, if there is a house behind this door.
     fn call_on(&mut self, world: &World, door: Vec2) -> Doing {
-        self.guest = rooms::house_at(world, door).filter(|&h| self.house != Some(h));
+        self.guest = homes::house_at(world, door).filter(|&h| self.house != Some(h));
         if self.guest.is_some() { Doing::Indoors } else { Doing::At(Act::Visit) }
     }
 
@@ -402,7 +382,7 @@ impl Resident {
 }
 
 /// Stand everybody where they mean to be, with no walk there.
-pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
+pub fn settle(people: &mut [Resident], world: &World) {
     for p in people.iter_mut() {
         let want = p.wanted();
         let (at, heading, doing) = match want {
@@ -426,9 +406,8 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
         p.brolly = None;
         p.talk = None;
         p.seat = if doing == Doing::At(Act::Sit) { 1.0 } else { 0.0 };
-        p.crouch = if let Doing::At(act) = doing { act.crouch() } else { 0.0 };
+        p.crouch = 0.0;
     }
-    rooms::settle(people, world, clock);
 }
 
 /// Everything a resident can see and touch this instant.
@@ -464,6 +443,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     // slow thing anybody does, so the next of them waits a step to do it.
     let mut planned = false;
     let reach = notice::reach(a.rover);
+    let mut came_in = Vec::new();
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
@@ -472,7 +452,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         }
         // Whoever they are having a word with.
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
-        let at_home = rooms::plan(people, i, a.clock);
         let p = &mut people[i];
         carry::follow(p, i, a.chores);
         p.wave = (p.wave - dt).max(0.0);
@@ -485,13 +464,12 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         // That, or a job that will not wait, is worth getting wet for.
         p.called_out = coming || p.job.is_some() || a.chores.iter().any(|c| c.who == i) || (p.sheltering && carry::in_reach(p, i, &a).is_some());
         if p.doing == Doing::Indoors {
-            p.gaze = None;
-            company::attend(p, other, None);
-            rooms::notice(p, a.rover, a.world);
+            // Out of sight, and nobody's business but theirs.
+            (p.gaze, p.talk) = (None, None);
             // Rain does not send a guest home. Only having no reason to be there does.
             let settled = if p.guest.is_some() { p.drawn.is_some_and(|s| s.act == Act::Visit) } else { p.wanted() == Target::Home };
             let leaving = !settled || a.chores.iter().any(|c| c.who == i && c.far);
-            if rooms::live(p, at_home, leaving, a.world, dt) {
+            if leaving {
                 p.come_out(a.world);
             }
             continue;
@@ -563,17 +541,20 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                     0.0
                 } else if let Some(job) = carry::in_reach(p, i, &a) {
                     // Up from the work, if they were at any.
-                    let crouch = if let Doing::At(act) = p.doing { p.speed = 0.0; act.crouch() } else { 0.0 };
+                    if let Doing::At(_) = p.doing {
+                        p.speed = 0.0;
+                    }
                     p.job = Some(job);
                     p.path.clear();
                     p.doing = Doing::Fetching;
-                    crouch
+                    0.0
                 } else if p.doing == Doing::Walking {
                     go(p, a.world, p.wanted(), other, &mut planned, dt);
                     0.0
                 } else {
                     let passing = (watching && coming).then_some(face);
-                    work(p, a.rover, p.wanted(), other, passing, dt)
+                    work(p, a.rover, p.wanted(), other, passing, dt);
+                    0.0
                 }
             }
             Doing::Answering(t) => {
@@ -602,6 +583,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
             continue;
         }
         thanks::receive(p, a.items, a.rover);
+        if p.doing == Doing::Indoors {
+            came_in.push(i);
+        }
         p.crouch += (crouch - p.crouch).clamp(-1.6 * dt, 1.6 * dt);
         if let (Doing::Carrying | Doing::Lugging | Doing::Puffing(_), Some(item)) = (p.doing, p.carrying) {
             let it = &mut a.items[item];
@@ -619,6 +603,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         if flying {
             balance::pelted(p, a.world, a.items);
         }
+    }
+    for i in came_in {
+        news::at_home(people, i, a.clock);
     }
     news::spread(people, a.world, a.clock);
     pace::note(people);
@@ -676,19 +663,18 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
 }
 
 /// At their work. `passing` is a rover coming by with something of theirs, if
-/// they have an eye on one. Returns how far down they are.
-fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, passing: Option<Vec3>, dt: f32) -> f32 {
-    let Doing::At(act) = p.doing else { return 0.0 };
+/// they have an eye on one.
+fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, passing: Option<Vec3>, dt: f32) {
     p.speed = 0.0;
     // Still their spot, though the work there may have moved on.
     let stays = |s: Spot| p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at));
     let Target::Spot(s) = want else {
         p.doing = Doing::Walking;
-        return act.crouch();
+        return;
     };
     if !stays(s) {
         p.doing = Doing::Walking;
-        return act.crouch();
+        return;
     }
     p.target = Some(want);
     p.doing = Doing::At(s.act);
@@ -700,11 +686,9 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
         p.doing = Doing::Walking;
     } else if s.act != Act::Sit && company::hold(p, other, dt) {
         // Up from the work, and turned to them.
-        return 0.0;
     } else if let Some(face) = passing {
         p.turn(heading_to(face.xz() - p.at()), dt * 0.6);
     } else {
         p.turn(s.face, dt * 0.6);
     }
-    act.crouch()
 }

@@ -6,7 +6,8 @@
 //! `woodpiles.rs`. A house with no woodpile burns something else.
 
 use crate::game::Game;
-use crate::people::{Doing, rooms};
+use crate::homes;
+use crate::people::Doing;
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
@@ -16,8 +17,8 @@ const DUSK: std::ops::Range<f32> = 960.0..1410.0;
 /// The top of a house's flue, where the smoke comes out.
 pub fn flue(world: &World, house: usize) -> Vec3 {
     let ob = &world.obstacles[house];
-    let at = rooms::Layout::of(ob).stove;
-    let over = crate::homes::Home::of(world, ob).over(Vec2::new(ob.half.x, ob.half.z), at);
+    let at = homes::stove(ob);
+    let over = homes::Home::of(world, ob).over(Vec2::new(ob.half.x, ob.half.z), at);
     ob.centre + ob.dir_to_world(Vec3::new(at.x, ob.half.y + over + 1.2, at.y))
 }
 

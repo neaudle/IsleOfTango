@@ -6,7 +6,7 @@
 //! house then stands on the plot that was dug for it (`world::plots`).
 
 use super::saltgrass;
-use crate::people::rooms::TALL;
+use crate::homes::TALL;
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};

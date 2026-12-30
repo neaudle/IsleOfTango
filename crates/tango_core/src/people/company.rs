@@ -98,23 +98,15 @@ impl Resident {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.at_ease_indoors() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
+    p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
 }
 
 /// Somewhere to be for a while, rather than on the way there.
 fn staying(p: &Resident) -> bool {
-    matches!(p.doing, Doing::At(_)) || p.at_ease_indoors()
-}
-
-/// The same four walls round both of them, or none round either.
-fn together(a: &Resident, b: &Resident) -> bool {
-    a.room.as_ref().map(|r| r.house) == b.room.as_ref().map(|r| r.house)
+    matches!(p.doing, Doing::At(_))
 }
 
 fn walled_off(world: &World, a: &Resident, b: &Resident) -> bool {
-    if a.room.is_some() {
-        return !together(a, b);
-    }
     [0.3, 0.5, 0.7].into_iter().any(|f| {
         let q = a.pos.lerp(b.pos, f) + Vec3::Y * 1.3;
         world.obstacles_near(q.x, q.z).any(|o| {
@@ -171,10 +163,10 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
     // Only somebody in the same bit of the island can be near enough. Nobody
     // is moved further than the slack in a square while this goes on.
     let square = |p: Vec3| ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32);
-    let about: Vec<(usize, (i32, i32))> = people.iter().enumerate().filter(|(_, p)| p.in_sight()).map(|(i, p)| (i, square(p.pos))).collect();
+    let about: Vec<(usize, (i32, i32))> = people.iter().enumerate().filter(|(_, p)| p.outdoors()).map(|(i, p)| (i, square(p.pos))).collect();
     let mut round = Vec::new();
     for due in 0..people.len() {
-        if people[due].turn.lives == 0.0 || !people[due].in_sight() {
+        if people[due].turn.lives == 0.0 || !people[due].outdoors() {
             continue;
         }
         let (x, z) = square(people[due].pos);
@@ -188,11 +180,11 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             let (i, k) = (due.min(near), due.max(near));
             let (a, b) = (&people[i], &people[k]);
             let apart = a.pos.distance(b.pos);
-            if apart > EARSHOT || !a.in_sight() || !b.in_sight() || !together(a, b) {
+            if apart > EARSHOT || !a.outdoors() || !b.outdoors() {
                 continue;
             }
             // Two on the same bit of verge edge round each other.
-            if apart > 1e-3 && a.room.is_none() && a.body.is_none() && b.body.is_none() {
+            if apart > 1e-3 && a.body.is_none() && b.body.is_none() {
                 let room = ELBOWS * 0.5 * (a.build.bulk + b.build.bulk);
                 let way = (a.at() - b.at()).normalize_or(Vec2::X);
                 // Two bound the same way fall into file: whoever is a step

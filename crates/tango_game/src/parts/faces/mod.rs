@@ -608,7 +608,7 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
     let frozen = play.paused || play.waiting;
     let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
     for (puppet, mut head) in &mut heads {
-        let Some(p) = play.game.people.get(puppet.who).filter(|p| p.in_sight() && puppet.near) else {
+        let Some(p) = play.game.people.get(puppet.who).filter(|p| p.outdoors() && puppet.near) else {
             continue;
         };
         let b = &p.build;

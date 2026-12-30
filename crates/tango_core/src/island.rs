@@ -728,6 +728,8 @@ fn build(kind: Kind, height: f32, bulk: f32, tail: f32, lids: f32, colours: [u32
 pub fn people(world: &World) -> Vec<Resident> {
     let mut all = residents::residents(world);
     all.extend(households::everybody(world));
-    crate::people::rooms::move_in(&mut all, world);
+    for p in &mut all {
+        p.house = crate::homes::house_at(world, p.door);
+    }
     all
 }

@@ -24,7 +24,7 @@ fn day(hour: f64, sky: Sky) -> Game {
     let mut game = crate::new_game();
     game.force_sky(Some(sky));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game
 }
 
@@ -117,7 +117,7 @@ fn rain_has_them_out_and_everybody_else_in() {
             }
         }
         game.clock += 1.5 * 3600.0;
-        people::settle(&mut game.people, &game.world, game.clock);
+        people::settle(&mut game.people, &game.world);
     }
     println!("out with one: {out:?}");
     assert!(out.len() >= 4, "only {out:?}");
@@ -231,7 +231,7 @@ fn one_left_at_a_neighbours_is_theirs_to_go_out_with() {
     game.tick(&IDLE, 1.0 / 60.0);
     game.look_up();
     let bare = game.lit.iter().copied().find(|h| game.umbrellas.all.iter().all(|u| u.house != *h)).unwrap();
-    let there = people::rooms::doorstep(&game.world.obstacles[bare]);
+    let there = tango_core::homes::doorstep(&game.world.obstacles[bare]);
     game.people[p].drawn = Some(Spot { at: there, face: 0.0, act: Act::Visit });
     until(&mut game, 20.0, "out with it", |g| keeping(g, c) == Keeping::Hand);
     // Most of the way there.

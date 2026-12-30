@@ -13,17 +13,14 @@ mod bodies;
 mod figures;
 mod momentum;
 
-use crate::scene::srgb;
 use crate::rest::{Settle, in_detail, unseen};
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bodies::{PALM, Rest, tail_radius};
 use figures::{Figure, ROUGH, Sitter};
 use momentum::{FLOURISH, GRASP, Momentum, cycle};
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::{PI, TAU};
 use tango_core::people::balance::Body;
-use tango_core::people::rooms::Place;
 use tango_core::people::{Act, Doing, Kind, PERCH, Resident, SEAT};
 
 const THIGH: f32 = 0.22;
@@ -32,8 +29,6 @@ const META: f32 = 0.15;
 const UPPER: f32 = 0.17;
 const FORE: f32 = 0.17;
 const TAIL: usize = 6;
-/// From the middle of a mug to the hand that has it.
-const HANDLE: Vec3 = Vec3::new(0.07, -0.01, 0.02);
 
 #[derive(Component)]
 pub struct Puppet {
@@ -69,43 +64,6 @@ pub enum Bone {
     /// All of them but the thumb, from the knuckles.
     Fingers(i8),
     Tail(usize),
-    /// For indoors: what is drunk from and read.
-    Mug,
-    Book,
-}
-
-/// What people carry is painted from one pot of each colour between them.
-#[derive(Default)]
-struct Paints(HashMap<u32, Handle<StandardMaterial>>);
-
-fn paint(materials: &mut Assets<StandardMaterial>, paints: &mut Paints, hex: u32) -> Handle<StandardMaterial> {
-    let new = || materials.add(StandardMaterial { base_color: srgb(hex), perceptual_roughness: 0.92, ..default() });
-    paints.0.entry(hex).or_insert_with(new).clone()
-}
-
-struct Maker<'a, 'w, 's> {
-    commands: &'a mut Commands<'w, 's>,
-    meshes: &'a mut Assets<Mesh>,
-    root: Entity,
-}
-
-impl Maker<'_, '_, '_> {
-    fn bone(&mut self, bone: Bone) -> Entity {
-        self.hung(bone, Visibility::Inherited)
-    }
-    /// Something they use now and then: put away until they do.
-    fn tool(&mut self, bone: Bone) -> Entity {
-        self.hung(bone, Visibility::Hidden)
-    }
-    fn hung(&mut self, bone: Bone, seen: Visibility) -> Entity {
-        let id = self.commands.spawn((bone, Transform::IDENTITY, seen)).id();
-        self.commands.entity(self.root).add_child(id);
-        id
-    }
-    fn shape(&mut self, parent: Entity, mesh: impl Into<Mesh>, material: &Handle<StandardMaterial>, at: Transform) {
-        let id = self.commands.spawn((Mesh3d(self.meshes.add(mesh.into())), MeshMaterial3d(material.clone()), at)).id();
-        self.commands.entity(parent).add_child(id);
-    }
 }
 
 /// How big the head is drawn for the body: a child's is most of them.
@@ -125,7 +83,6 @@ pub fn plugin(app: &mut App) {
 struct Made {
     people: usize,
     plain: Handle<StandardMaterial>,
-    paints: Paints,
 }
 
 /// Make whoever lives here and has no figure yet: everybody as the game
@@ -142,7 +99,7 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
         made.plain = materials.add(StandardMaterial { perceptual_roughness: 0.9, reflectance: 0.25, ..default() });
     }
     let first = std::mem::replace(&mut made.people, people.len());
-    let (plain, paints) = (made.plain.clone(), &mut made.paints);
+    let plain = made.plain.clone();
     // Sculpting takes a moment even in rough, so everybody is done at once.
     let sitters: Vec<Sitter> = people[first..].iter().map(Sitter::new).collect();
     let shapes = figures::all_at_once(&sitters, |s| (s.sculpt(ROUGH), crate::faces::sheets(&s.build, s.young)));
@@ -150,30 +107,12 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
         let b = p.build;
         let root = commands.spawn((Puppet { who, head: Vec2::ZERO, want: Vec2::ZERO, clock: who as f32 * 1.7, near: false, loose: false, left: 0.0, momentum: default() }, Transform::from_translation(p.pos), Visibility::Visible)).id();
         let rough: Vec<Handle<Mesh>> = skins.into_iter().map(|skin| meshes.add(skin)).collect();
-        let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
-        let at = Transform::from_xyz;
-
-        let bodies = bodies::build(m.commands, &mut binds, &plain, root, &b, &rough[2..]);
+        let bodies = bodies::build(&mut commands, &mut binds, &plain, root, &b, &rough[2..]);
 
         // Everything on the head is made in `faces`.
-        let head = m.bone(Bone::Head);
-        let skull = crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
-        m.commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
-
-        if p.house.is_some() {
-            let glaze = paint(&mut materials, paints, [0x2f6fa8, 0xdba628, 0xa63b30, 0x3b8a5a, 0xe9e4d6][who % 5]);
-            let (page, cover) = (paint(&mut materials, paints, 0xefe8d4), paint(&mut materials, paints, [0x7b2d35, 0x35505f, 0x3b7a5a][who % 3]));
-            let mug = m.tool(Bone::Mug);
-            m.shape(mug, Cylinder::new(0.056, 0.15), &glaze, Transform::IDENTITY);
-            m.shape(mug, Torus::new(0.026, 0.046), &glaze, at(0.066, 0.0, 0.0).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
-            // Open, with its pages to whoever has it.
-            let book = m.tool(Bone::Book);
-            for s in [-1.0, 1.0] {
-                let leaf = at(s * 0.062, 0.0, 0.015).with_rotation(Quat::from_rotation_y(-s * 0.3));
-                m.shape(book, Cuboid::new(0.12, 0.17, 0.018), &page, leaf);
-                m.shape(book, Cuboid::new(0.13, 0.185, 0.008), &cover, leaf * at(0.0, 0.0, -0.012));
-            }
-        }
+        let head = commands.spawn((Bone::Head, Transform::IDENTITY, Visibility::Inherited, ChildOf(root))).id();
+        let skull = crate::faces::build(&mut commands, &mut meshes, &plain, &mut inks, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
+        commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
     }
 }
 
@@ -236,20 +175,19 @@ fn leg(rest: &Rest, s: i8, [hip, knee, hock, toe]: [Vec3; 4], foot: Quat, out: &
 }
 
 /// Put one arm out from its shoulder towards where the hand is wanted.
-/// Returns where the hand got to.
 #[allow(clippy::too_many_arguments)]
-fn arm(rest: &Rest, h: f32, torso: Quat, shoulder: Vec3, want: Vec3, pole: Vec3, grip: Grip, s: i8, out: &mut Vec<(Bone, Transform)>) -> Vec3 {
+fn arm(rest: &Rest, h: f32, torso: Quat, shoulder: Vec3, want: Vec3, pole: Vec3, grip: Grip, s: i8, out: &mut Vec<(Bone, Transform)>) {
     let sf = s as f32;
     let fingers = grip.flat.map(Vec3::normalize);
-    let (elbow, along, wrist, hand) = match fingers {
+    let (elbow, along, wrist) = match fingers {
         Some(way) => {
             let (elbow, wrist) = reach(shoulder, want - way * PALM * h, UPPER * h, FORE * h, pole);
-            (elbow, (wrist - elbow).normalize_or(Vec3::NEG_Y), wrist, wrist + way * PALM * h)
+            (elbow, (wrist - elbow).normalize_or(Vec3::NEG_Y), wrist)
         }
         None => {
             let (elbow, hand) = reach(shoulder, want, UPPER * h, (FORE + PALM) * h, pole);
             let along = (hand - elbow).normalize_or(Vec3::NEG_Y);
-            (elbow, along, hand - along * PALM * h, hand)
+            (elbow, along, hand - along * PALM * h)
         }
     };
     // Each part swings from the last by the shortest way round, then the
@@ -270,7 +208,6 @@ fn arm(rest: &Rest, h: f32, torso: Quat, shoulder: Vec3, want: Vec3, pole: Vec3,
     out.push((Bone::Fore(s), Transform::from_translation(elbow).with_rotation(Quat::from_axis_angle(along, roll * 0.5) * fore)));
     out.push((Bone::Hand(s), Transform::from_translation(wrist).with_rotation(turn)));
     out.push((Bone::Fingers(s), Transform::from_translation(wrist + ahead * rest.knuckle.distance(rest.wrist) * 0.1 * h).with_rotation(Quat::from_axis_angle(wrap, grip.curl) * turn)));
-    hand
 }
 
 /// Which way somebody is lying, sitting or leaning: up their back, and out of their chest.
@@ -366,9 +303,6 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         };
         arm(&rest, h, torso, shoulder, want, torso * Vec3::new(sf * 0.6, -0.3, 0.7), grip, s, out);
     }
-    // Whatever tool they were using is not what they are thinking about.
-    let gone = Transform::from_scale(Vec3::ZERO);
-    out.extend([Bone::Mug, Bone::Book].map(|tool| (tool, gone)));
 }
 
 /// A swing of the right foot at a ball.
@@ -474,16 +408,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     // the feet on the way, as anybody has to who is not to fall.
     let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
     let halfway = (now.seat * PI).sin();
-    // Chairs and tables are for grown-ups. Whoever's arms are too short for
-    // it pulls the mug to the edge, sits right forward and leans over.
-    let supper = matches!(p.act(), Some(Act::Eat));
-    let short = if supper { (0.69 - 0.95 * (UPPER + FORE + PALM) * h).max(0.0) } else { 0.0 };
-    let (nearer, forward) = (short.min(0.06), (short - 0.06).clamp(0.0, 0.15));
-    let stretching = (short - 0.21).max(0.0) / (0.29 * h) * seat;
-    let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h - forward), seat);
+    let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + stretching + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + 0.07 * walk + (if arms_back(p) { 0.5 } else { 0.24 }) * run + tilt.y - 0.22 * hop.min(0.0) + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     // Shoulders against the hips, and round first into a turn.
     let twist = (0.1 + 0.12 * run) * walk * ph.cos() + boot.map_or(0.0, |b| 0.3 * b.out) - (0.07 * gait.turning).clamp(-0.3, 0.3);
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
@@ -539,16 +467,10 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
     // The tail hangs off the hips, swings against the stride, and comes up
     // to balance the body when it leans right over.
     let mut at = pelvis + Vec3::new(0.0, -0.01 * h, 0.062 * h * k);
-    // Sat with a wall close behind, it goes round to the side nobody is on.
-    let tuck = match p.room.as_ref().map(|r| r.place) {
-        Some(Place::Table(1 | 2) | Place::Settee(1)) => -1.45 * seat,
-        Some(Place::Table(_) | Place::Settee(_)) => 1.45 * seat,
-        _ => 0.0,
-    };
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
         let pitch =-0.8 + 1.15 * f + 0.55 * c + (0.75 - 1.5 * f) * seat + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
-        let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto + tuck * (0.45 + 0.35 * i as f32).min(1.0);
+        let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist - 0.12 * onto;
         let along = Vec3::new(yaw.sin() * pitch.cos(), pitch.sin(), yaw.cos() * pitch.cos());
         let mut next = at + along * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_radius(b, (i + 1) as f32 / TAIL as f32) * 0.1 * h + 0.02);
@@ -568,24 +490,11 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
         .with_scale(Vec3::splat(big));
     out.push((Bone::Head, face));
 
-    // At the table: a mug stood on it, and every so often a mouthful.
-    let top = tango_core::people::rooms::TABLE.y;
-    let stood = Vec3::new(0.09 * h, top + 0.07, nearer - 0.17);
-    let sip = {
-        let at = (t * 0.12 + p.build.height * 7.0).rem_euclid(1.0);
-        let up = ((at - 0.55) / 0.12).min((0.95 - at) / 0.12).clamp(0.0, 1.0);
-        up * up * (3.0 - 2.0 * up)
-    };
-    let sip = if matches!(act, Some(Act::Eat)) && !laughing { sip } else { 0.0 };
-    let mug = stood.lerp(skull + Vec3::new(0.0, -0.045 * h, -0.17 * h), sip);
-    let book = chest + Vec3::new(0.0, -0.07 * h, -0.23 * h);
-
     // The left hand is spoken for if there is an umbrella in it, and both
     // of them are when the wind wants it.
     let brolly = p.holds_brolly(&now).filter(|held| !held.tucked);
     let wrestling = matches!(p.doing, Doing::Wrestling(_));
 
-    let mut hands = [Vec3::ZERO; 2];
     for (n, s) in [-1i8, 1].into_iter().enumerate() {
         let sf = s as f32;
         let shoulder = chest + torso * Vec3::new(sf * 0.11 * h * k, (-0.025 + 0.03 * shrug) * h, 0.0);
@@ -659,19 +568,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = Grip::new(Vec3::new(inwards.x * 0.5, 0.8, -0.3), 0.25 + 0.2 * beat.cos());
             let lift = if s > 0 { 1.0 } else { big };
             hang.lerp(chest + torso * Vec3::new(sf * (0.13 + 0.05 * beat.sin()) * h, (-0.13 + 0.045 * (beat * 1.3).sin()) * h, (-0.17 - 0.03 * beat.cos()) * h), lift)
-        } else if act == Some(Act::Eat) {
-            if s > 0 {
-                pole = Vec3::new(0.8, -0.7, 0.2);
-                grip = Grip::new(inwards, 0.9);
-                hang.lerp(mug + HANDLE, seat)
-            } else {
-                grip = Grip::flat(Vec3::NEG_Y, Vec3::new(0.35, 0.0, -1.0));
-                hang.lerp(Vec3::new(-0.1 * h, top + 0.025, nearer - 0.14), seat)
-            }
-        } else if act == Some(Act::Read) {
-            pole = Vec3::new(sf * 0.6, -1.0, 0.1);
-            grip = Grip::new(inwards, 0.8);
-            hang.lerp(book + Vec3::new(sf * 0.115, -0.03, 0.01), seat)
         } else if seat > 0.0 {
             // Paws on their knees.
             grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
@@ -682,28 +578,18 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             grip = match act {
                 // Spread to the warmth.
                 Some(Act::Warm) => Grip::flat(Vec3::new(0.0, -0.75, -0.6), Vec3::new(0.0, 0.6, -0.75)),
-                Some(Act::Play) => Grip::new(Vec3::new(inwards.x, -0.8, 0.0), 0.5),
                 _ => grip,
             };
             match act {
                 Some(Act::Warm) => Vec3::new(sf * (0.075 + 0.02 * (t * 0.8).sin()) * h, (0.52 + 0.015 * (t * 1.1 + sf).sin()) * h, -0.25 * h),
-                // One paw steadies the boat, the other sails it.
-                Some(Act::Play) if s > 0 => Vec3::new((0.03 + 0.1 * (t * 1.3).sin()) * h, 0.08 * h, (-0.3 + 0.05 * (t * 2.1).sin()) * h),
-                Some(Act::Play) => Vec3::new(-0.13 * h, 0.05 * h, -0.24 * h),
                 _ => hang,
             }
         };
         // From wherever it was before this came up.
         let want = shoulder + gait.hands[n].to(want - shoulder, 0.045 * h, manner, dt);
-        hands[n] = arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
+        arm(&rest, h, torso, shoulder, want, pole, grip, s, out);
     }
 
-    let gone = Transform::from_scale(Vec3::ZERO);
-    // The mug keeps its place on the table while they talk, and off the table
-    // it is wherever the hand has got to with it.
-    let mug = mug.lerp(hands[1] - HANDLE, (sip * 8.0).min(1.0) * seat);
-    out.push((Bone::Mug, if supper { Transform::from_translation(mug).with_rotation(Quat::from_rotation_x(0.5 * sip * (act.is_some() as u8 as f32))) } else { gone }));
-    out.push((Bone::Book, if act == Some(Act::Read) && seat > 0.6 { Transform::from_translation(book).with_rotation(Quat::from_rotation_x(-0.55)) } else { gone }));
 }
 
 /// The tail and the ears go where the finished pose has thrown them.
@@ -731,7 +617,7 @@ pub fn sync(
     play: Res<crate::Play>,
     time: Res<Time>,
     mut roots: Query<(&mut Puppet, &mut Transform, &mut Visibility, &Children)>,
-    mut bones: Query<(&Bone, &mut Transform, &mut Visibility), Without<Puppet>>,
+    mut bones: Query<(&Bone, &mut Transform), Without<Puppet>>,
     mut scratch: Local<Vec<(Bone, Transform)>>,
     cam: Single<(&Transform, &Projection), (With<crate::MainCam>, Without<Puppet>, Without<Bone>)>,
 ) {
@@ -745,13 +631,7 @@ pub fn sync(
             seen.set_if_neq(Visibility::Hidden);
             continue;
         };
-        // At home they are only there to be seen from as near as the room is.
-        let shown = p.in_sight() && p.room.as_ref().is_none_or(|room| {
-            // On the loft ladder the feet clear the hatch before the head does.
-            let house = &play.game.world.obstacles[room.house];
-            let ceiling = house.centre.y + house.half.y;
-            p.pos.distance(cam.0.translation) < crate::rooms_view::FAR && p.pos.y + p.build.height <= ceiling
-        });
+        let shown = p.outdoors();
         seen.set_if_neq(if shown { Visibility::Visible } else { Visibility::Hidden });
         if !shown {
             puppet.momentum.forget();
@@ -778,8 +658,6 @@ pub fn sync(
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
             Some(Act::Warm) => 0.25,
-            Some(Act::Read) => 0.42,
-            Some(Act::Eat) => 0.1,
             _ => 0.0,
         });
         let want = match p.gaze {
@@ -827,16 +705,14 @@ pub fn sync(
             puppet.left = (puppet.left - done).max(0.0);
         }
         for child in children.iter() {
-            if let Ok((bone, mut t, mut seen)) = bones.get_mut(child)
+            if let Ok((bone, mut t)) = bones.get_mut(child)
                 && let Some((_, to)) = scratch.iter().find(|(b, _)| b == bone)
             {
                 let mut to = *to;
-                if share < 1.0 && t.scale.x > 0.0 && to.scale.x > 0.0 {
+                if share < 1.0 {
                     to = Transform { translation: t.translation.lerp(to.translation, share), rotation: t.rotation.slerp(to.rotation, share), ..to };
                 }
                 t.settle(to);
-                // What is put away is not sent to be drawn at no size at all.
-                seen.set_if_neq(if to.scale.x > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
             }
         }
     }
@@ -859,7 +735,7 @@ mod tests {
                 for (pace, flies) in [(1.0, false), (3.2, true)] {
                     let mut p = p.clone();
                     (p.doing, p.heading, p.speed, p.seat, p.crouch) = (Doing::Walking, 0.7, pace * 0.66 * h, 0.0, 0.0);
-                    (p.talk, p.gaze, p.room) = (None, None, None);
+                    (p.talk, p.gaze) = (None, None);
                     let slope = Vec2::new(0.1, -0.05);
                     let (mut gait, mut out) = (Momentum::default(), Vec::new());
                     let mut last: [Option<Vec3>; 2] = [None; 2];
@@ -897,24 +773,6 @@ mod tests {
                     assert!(held > 60, "{} is hardly ever on the ground: {held}", p.name);
                     assert!((air > 20) == flies, "{} at {pace}: {air} frames in the air", p.name);
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn at_the_table_everybody_can_reach_their_mug_and_has_hold_of_it_all_the_way_up() {
-        let game = tango_core::game::Game::new(42);
-        for p in &game.people {
-            let mut p = p.clone();
-            (p.doing, p.speed, p.seat, p.crouch, p.talk, p.gaze) = (Doing::At(Act::Eat), 0.0, 1.0, 0.0, None, None);
-            let (mut gait, mut out) = (Momentum::default(), Vec::new());
-            for n in 0..600 {
-                out.clear();
-                gait.follow(&p, &p.now(0.0), Vec2::ZERO, DT);
-                pose(&p, n as f32 * DT, Vec2::ZERO, None, &mut gait, DT, &mut out);
-                let find = |bone| out.iter().find(|(b, _)| *b == bone).unwrap().1.translation;
-                let off = find(Bone::Mug).distance(find(Bone::Hand(1)));
-                assert!(n < 30 || off < PALM * p.build.height + HANDLE.length() + 0.03, "{}, {} m tall, is {off} m from their mug at {n}", p.name, p.build.height);
             }
         }
     }

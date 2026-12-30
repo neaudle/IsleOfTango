@@ -234,7 +234,7 @@ fn show(
     let fov = if let Projection::Perspective(lens) = lens { lens.fov } else { 1.0 };
     out.clear();
     for (puppet, head, root) in &figures {
-        let Some(p) = play.game.people.get(puppet.who).filter(|p| p.in_sight() && puppet.near) else {
+        let Some(p) = play.game.people.get(puppet.who).filter(|p| p.outdoors() && puppet.near) else {
             continue;
         };
         let (Some((mark, t)), Ok(bone)) = (mark(p), bones.get(head.bone)) else {

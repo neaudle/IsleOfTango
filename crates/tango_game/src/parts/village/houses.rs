@@ -7,11 +7,10 @@
 //! out of the roof, and the landing and steps up to the door.
 
 use super::shape::{Bag, Shape, Wall, casement, edging, pierced, roof, shell, window};
-use super::{BARE, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
+use super::{BARE, Lived, CONCRETE, IRON, Kit, NightLight, Skin, TIMBER};
 use bevy::prelude::*;
-use tango_core::homes::{EAVES, Home, Roof, Skirt, Walls};
+use tango_core::homes::{self, EAVES, Home, Roof, Skirt, TALL, Walls};
 use tango_core::people::Resident;
-use tango_core::people::rooms::{self, TALL};
 use tango_core::world::plots::{LANDING, Plot, STEPS};
 use tango_core::world::{Obstacle, World};
 
@@ -65,9 +64,13 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     let sheet = shop.skin(Skin::Tin, home.tin, wear);
     let trim = shop.flat(if derelict { 0xa9a394 } else { home.trim });
     let grey = shop.flat(BARE);
-    let house = if lived { rooms::house_at(world, step) } else { None };
+    let house = if lived { homes::house_at(world, step) } else { None };
     let glass = match house {
-        Some(house) => crate::rooms_view::furnish(shop.commands, shop.meshes, shop.materials, shop.images, shop.kit, root, ob, house, r),
+        Some(house) => {
+            let glass = shop.materials.add(super::pane(false));
+            shop.commands.entity(root).insert(Lived { house, glass: glass.clone(), lit: false });
+            glass
+        }
         None => shop.flat(0x26323c),
     };
     let boards = derelict.then_some(&grey);
@@ -85,12 +88,9 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
             bag.block(&trim, v(0.13, TALL + 0.1, 0.13), v(sx * h.x, (top + floor) * 0.5 - 0.05, sz * h.z));
         }
     }
-    for pane in rooms::panes(ob) {
+    for pane in homes::panes(ob) {
         casement(&mut bag, &trim, &pane, h, floor);
-        if house.is_some() {
-            continue;
-        }
-        // Nobody in: dark glass, and where nobody has been for years, boards.
+        // Glass, and where nobody has been for years, boards.
         let c = pane.centre(h) + Vec3::Y * floor;
         let along = if pane.out.x == 0.0 { Vec3::X } else { Vec3::Z };
         let slab = |wide: f32, tall: f32, thick: f32| along * wide + Vec3::Y * tall + pane.out.abs() * thick;
@@ -125,7 +125,7 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     }
 
     // A stovepipe through the roof, or the old brick stack.
-    let at = rooms::Layout::of(ob).stove;
+    let at = homes::stove(ob);
     let flue = v(at.x, top + home.over(Vec2::new(h.x, h.z), at), at.y);
     if home.roof == Roof::Round || r(8) < 0.5 {
         let pipe = shop.flat(IRON);

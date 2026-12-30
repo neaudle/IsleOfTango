@@ -111,7 +111,7 @@ fn at_a_wet_fire(roof: bool) -> usize {
         finish(&mut game);
     }
     game.clock = 5.0 * 86_400.0 + 18.0 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game.force_sky(Some(Sky { cover: 1.0, rain: 0.45, wet: 0.8, ..Sky::FAIR }));
     wait(&mut game, 120.0);
     let fire = game.works[0].centre;

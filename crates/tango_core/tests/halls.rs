@@ -140,7 +140,7 @@ fn whoever_keeps_it_finds_the_door() {
     let inside = |g: &Game| hall.covers(g.people[MARO].at());
     // He is in there, and has nothing more to be there for.
     game.people[MARO].drawn = Some(Spot { at: hall.out(Vec2::ZERO), face: 0.0, act: Act::Stand });
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     assert!(inside(&game) && matches!(game.people[MARO].doing, Doing::At(_)));
     game.people[MARO].drawn = None;
     let mut out = None;

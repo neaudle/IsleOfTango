@@ -44,9 +44,6 @@ fn watch(hour: u32, minutes: f32) -> (usize, Tally) {
             subjects.push(s.subject);
         }
         let what = match (s.scene, s.subject) {
-            (Scene::Room, Subject::Person(_)) => {
-                "home".into()
-            }
             (Scene::Vista, _) => "scenery".into(),
             (_, Subject::Person(_)) => "people outdoors".into(),
             (_, other) => format!("{other:?}"),

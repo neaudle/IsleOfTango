@@ -21,7 +21,7 @@ fn day(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.force_sky(Some(tango_core::weather::Sky::FAIR));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game
 }
 
@@ -59,7 +59,7 @@ fn at(game: &Game, name: &str) -> Whereabouts {
 fn on_the_way(name: &str, hour: f64) -> (Game, usize, usize) {
     let mut game = day(hour);
     let p = send(&mut game, name);
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     until(&mut game, 20.0, "carrying it", |g| g.people[p].doing == Doing::Lugging);
     let (from, c) = (game.people[p].at(), game.people[p].carrying.unwrap());
     until(&mut game, 20.0, "on the way", |g| g.people[p].at().distance(from) > 4.0 || g.people[p].carrying.is_none());
@@ -82,7 +82,7 @@ fn an_empty_stall_brings_nobody_out_and_a_full_one_does() {
     for p in &mut game.people {
         (p.drawn, p.basket) = (None, None);
     }
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game.tick(&IDLE, 1.0 / 60.0);
     game.tick(&IDLE, 1.0 / 60.0);
     assert_eq!(going(&game), 2, "with plenty there are two of them out at once");
@@ -226,7 +226,7 @@ fn dinner_goes_round_the_whole_village() {
     for p in &mut game.people {
         (p.drawn, p.basket) = (None, None);
     }
-    people::settle(&mut game.people, &game.world, game.clock);
+    people::settle(&mut game.people, &game.world);
     game.tick(&IDLE, 1.0 / 30.0);
     let going: Vec<usize> = game.people.iter().filter(|p| p.drawn.is_some_and(|s| s.act == people::Act::Shop)).filter_map(|p| p.house).collect();
     assert!(going.len() == 2 && going.iter().all(|h| waiting.contains(h)), "{going:?}");

@@ -29,7 +29,7 @@ pub fn fill(game: &mut Game, n: usize) {
         }
         game.people.push(p);
     }
-    settle(&mut game.people, &game.world, game.clock);
+    settle(&mut game.people, &game.world);
 }
 
 #[cfg(test)]

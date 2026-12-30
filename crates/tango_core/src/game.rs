@@ -150,7 +150,7 @@ impl Game {
     pub fn gather(&mut self) {
         self.kickabouts.call(&self.world, &mut self.people, self.clock);
         self.shopping.call(&self.world, &mut self.people, &self.items, self.clock);
-        people::settle(&mut self.people, &self.world, self.clock);
+        people::settle(&mut self.people, &self.world);
     }
 }
 

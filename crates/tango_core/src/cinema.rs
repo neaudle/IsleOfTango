@@ -12,9 +12,9 @@
 //! changes nothing on the island.
 
 use crate::game::{Game, sun_height};
-use crate::people::{Act, Doing, Resident, rooms};
-use crate::world::{Obstacle, World};
-use glam::{Vec2, Vec3};
+use crate::people::{Act, Doing, Resident};
+use crate::world::World;
+use glam::Vec3;
 
 /// Who or what a story is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,9 +37,7 @@ pub enum Scene {
     Travel,
     /// Two parties and whatever passes between them.
     Pair,
-    /// Under a roof, with the camera in the room.
-    Room,
-    /// Behind a door, or up in bed: the house stands in for them.
+    /// Behind a door: the house stands in for them.
     Home,
     Vista,
 }
@@ -62,9 +60,6 @@ pub struct Story {
     pub with: Option<Vec3>,
 }
 
-/// Somebody at home with nothing to show: only for a viewer who follows them in.
-const PRIVATE: f32 = 0.05;
-
 fn flat(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0.0, v.z).normalize_or_zero()
 }
@@ -74,21 +69,16 @@ fn fireside(game: &Game, p: &Resident) -> bool {
 }
 
 fn person(game: &Game, i: usize, p: &Resident) -> Story {
-    let minute = game.minute_of_day();
     let item = p.after();
     let item_at = item.and_then(|it| game.items.get(it)).map(|it| it.pos);
     let machine = Some(game.rover.pos);
     let mut with = None;
     let mut scene = Scene::Still;
     let mut pull: f32 = match p.doing {
-        Doing::Indoors if p.in_sight() => {
-            scene = Scene::Room;
-            // An evening in is their own: less of a picture than any landscape.
-            PRIVATE
-        }
         Doing::Indoors => {
             scene = Scene::Home;
-            if p.sheltering { 0.04 } else if !(5.0 * 60.0..23.5 * 60.0).contains(&minute) { 0.02 } else { 0.03 }
+            // An evening in is their own: less of a picture than any landscape.
+            0.03
         }
         Doing::Walking => {
             scene = Scene::Travel;
@@ -98,10 +88,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             match act {
                 // A fire after dark, the better the more there is on it.
                 Act::Sit | Act::Warm if fireside(game, p) => 0.45 + 0.09 * game.hearth.wood.min(crate::hearth::FULL),
-                Act::Sit | Act::Warm | Act::Eat | Act::Read => 0.22,
+                Act::Sit | Act::Warm => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Play | Act::Football | Act::Shop | Act::Visit => 0.3,
+                Act::Football | Act::Shop | Act::Visit => 0.3,
             }
         }
         Doing::Fetching => {
@@ -190,12 +180,9 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     // Company is better than either of them alone.
     let friend = p.talk.filter(|t| !t.passing()).and_then(|t| game.people.get(t.with));
     if let Some(q) = friend {
-        let indoors = scene == Scene::Room;
-        pull = pull.max(if indoors { PRIVATE } else { 0.68 });
-        with = Some(q.pos + Vec3::Y * q.build.height * if indoors { 0.62 - 0.2 * q.seat } else { 0.62 });
-        if !indoors {
-            scene = Scene::Pair;
-        }
+        pull = pull.max(0.68);
+        with = Some(q.pos + Vec3::Y * q.build.height * 0.62);
+        scene = Scene::Pair;
     }
     // A wave is for somebody: keep them both in the picture.
     if p.wave > 0.0 && scene == Scene::Still {
@@ -204,8 +191,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         with = machine;
     }
     let h = p.build.height;
-    let low = if scene == Scene::Room { 0.2 * p.seat } else { 0.0 };
-    let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch - low)) };
+    let at = if scene == Scene::Home { Vec3::new(p.door.x, game.world.height(p.door.x, p.door.y) + 1.4, p.door.y) } else { p.now(0.0).pos + Vec3::Y * (h * (0.62 - 0.3 * p.crouch)) };
     Story {
         subject: Subject::Person(i),
         pull,
@@ -522,53 +508,6 @@ impl Director {
         }
     }
 
-    /// Somewhere to look at a room from: in with them, from whichever wall
-    /// shows a face.
-    fn look_in(&mut self, ob: &Obstacle, s: &Story, crowd: &[(Vec3, f32)]) -> Cut {
-        let take = self.takes;
-        self.takes += 1;
-        // How many people stand between the lens and the subject, or right in front of it.
-        let hidden = |eye: Vec3| {
-            let to = s.at - eye;
-            let flat = Vec2::new(to.x, to.z);
-            crowd
-                .iter()
-                .filter(|(feet, top)| {
-                    let off = Vec2::new(feet.x - eye.x, feet.z - eye.z);
-                    let along = (off.dot(flat) / flat.length_squared().max(0.01)).clamp(0.0, 0.92);
-                    off.distance(flat * along) < 0.5 && eye.y + to.y * along < *top || off.length() < 0.75
-                })
-                .count()
-        };
-        let middle = s.with.map_or(s.at, |w| (s.at + w) * 0.5);
-        let across = s.with.map_or(0.0, |w| w.distance(s.at));
-        // How much of a face shows from there: best a little off to one side.
-        let shows = |eye: Vec3| {
-            let to = flat(eye - s.at);
-            match s.with {
-                Some(w) => 1.0 - flat(w - s.at).dot(to).abs(),
-                None => 1.0 - (s.facing.dot(to) - 0.6).abs(),
-            }
-        };
-        let lens = |eye: Vec3, spare: f32| {
-            let away = eye.distance(middle).max(0.5);
-            (2.0 * ((s.size * spare).max(across / ASPECT * 0.5 + 0.5) / away).atan()).clamp(0.42, 1.15)
-        };
-        let (framing, eye, fov, hold) = {
-                let (x, z) = (ob.half.x - 0.4, ob.half.z - 0.4);
-                let walls = [(-1.0, -1.0), (0.0, -1.0), (1.0, -1.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
-                let mut eyes: Vec<Vec3> = walls.iter().map(|(a, b)| rooms::out(ob, Vec2::new(a * x, b * z), if crowd.len() > 3 { 2.3 } else { 1.85 })).filter(|e| e.distance(s.at) > 1.5 && s.with.is_none_or(|w| e.distance(w) > 1.2)).collect();
-                eyes.sort_by(|a, b| hidden(*a).cmp(&hidden(*b)).then(shows(*b).total_cmp(&shows(*a))));
-                // Round the clear ones by turns, and only those if there are any.
-                let least = eyes.first().map_or(0, |e| hidden(*e));
-                eyes.retain(|e| hidden(*e) == least);
-                let near = take % 4 == 2;
-                let eye = eyes.get((take as usize / 2) % eyes.len().clamp(1, 3)).copied().unwrap_or(rooms::out(ob, Vec2::new(0.0, z), 2.2));
-                (if s.with.is_some() { Framing::TwoShot } else if near { Framing::Close } else { Framing::Medium }, eye, lens(eye, if near { 0.3 } else { 0.55 }), 11.0)
-        };
-        Cut { framing, eye, riding: false, fov, age: 0.0, hold, range: eye.distance(s.at), blocked: 0.0, out: 0.0 }
-    }
-
     /// Stand a camera somewhere sensible for this story.
     fn compose(&mut self, world: &World, s: &Story) -> Cut {
         let take = self.takes;
@@ -581,7 +520,7 @@ impl Director {
         let mut tries: Vec<(Framing, Vec3, f32, f32, f32, f32, bool)> = Vec::new();
         let mut centre = s.at;
         match s.scene {
-            Scene::Still | Scene::Home | Scene::Room => {
+            Scene::Still | Scene::Home => {
                 let (framing, fov, dist, lift, hold) = match (s.scene, take % 4) {
                     (Scene::Home, _) => (Framing::Wide, 0.75, fit(s.size, 0.75) + 4.0, 0.12, 14.0),
                     (_, 0) => (Framing::Wide, 0.8, fit(s.size, 0.8) * 1.9 + 2.0, 0.2, 5.5),
@@ -688,14 +627,9 @@ impl Director {
             }
         }
         let world = &game.world;
-        // The four walls round them, if they are at home.
-        let room = match s.subject {
-            Subject::Person(i) if s.scene == Scene::Room => game.people[i].under().map(|h| &world.obstacles[h]),
-            _ => None,
-        };
         // Where the lens points: between the two of a pair, a little ahead of a traveller.
         let want = match (s.scene, s.with) {
-            (Scene::Pair | Scene::Room, Some(w)) => (s.at + w) * 0.5,
+            (Scene::Pair, Some(w)) => (s.at + w) * 0.5,
             (Scene::Travel, _) => s.at + flat(s.vel) * (s.size * 0.6).min(1.2 + 0.5 * s.vel.length()),
             _ => s.at,
         };
@@ -707,11 +641,7 @@ impl Director {
                 c.age += dt;
                 let eye = if c.riding { s.at + c.eye } else { c.eye };
                 let d = eye.distance(s.at);
-                let hidden = match room {
-                    Some(ob) => !rooms::sees_in(ob, eye, s.at),
-                    None => !sees(world, eye, s.at),
-                };
-                c.blocked = if hidden { c.blocked + dt } else { 0.0 };
+                c.blocked = if !sees(world, eye, s.at) { c.blocked + dt } else { 0.0 };
                 // Gone by, or turned off the line the camera was set up for.
                 let passed = c.framing == Framing::Lead && ((s.at - eye).dot(flat(s.vel)) > s.size * 1.5 + 2.0 || (c.age > 1.5 && flat(eye - s.at).dot(flat(s.vel)) < 0.2));
                 let lost = !c.riding && (d > c.range * 2.2 + 4.0 || d < s.size * 0.45);
@@ -729,17 +659,7 @@ impl Director {
                 self.scene = s.scene;
                 self.takes = 0;
             }
-            self.cut = Some(match room {
-                Some(ob) => {
-                    // Everybody else in there, from the feet up to the tips of the horns.
-                    let Subject::Person(me) = s.subject else { unreachable!("only people have rooms") };
-                    let house = game.people[me].under();
-                    let others = game.people.iter().enumerate().filter(|(k, q)| *k != me && q.under() == house && q.in_sight() && !q.outdoors());
-                    let crowd: Vec<(Vec3, f32)> = others.map(|(_, q)| (q.pos, q.face_at().y + 0.45)).collect();
-                    self.look_in(ob, &s, &crowd)
-                }
-                None => self.compose(world, &s),
-            });
+            self.cut = Some(self.compose(world, &s));
             self.aim = want;
         }
         let c = self.cut.expect("a shot was just composed");
@@ -762,6 +682,7 @@ impl Director {
 mod tests {
     use super::*;
     use crate::rover::Controls;
+    use glam::Vec2;
 
     fn island_at(hour: f32, minute: f32) -> Game {
         let mut game = Game::new(42);
@@ -808,35 +729,7 @@ mod tests {
         assert!(walked, "Pim set off for home");
         assert!(seen as f32 > frames as f32 * 0.93, "in clear view {seen} of {frames} frames");
         assert!(cuts >= 2, "more than one kind of shot along the way");
-        assert_eq!(cinema.now.as_ref().map(|s| s.scene), Some(Scene::Room), "it goes in with him once the door shuts");
-    }
-
-    #[test]
-    fn homes_are_left_alone_of_an_evening() {
-        let mut game = island_at(21.0, 0.0);
-        let mut cinema = Director::new(&game);
-        run(&mut game, &mut cinema, 120.0, |_, cinema, _| {
-            assert!(cinema.now.as_ref().is_none_or(|s| s.scene != Scene::Room), "nobody asked to be shown into a home");
-        });
-    }
-
-    #[test]
-    fn followed_home_it_is_in_the_room_and_never_at_the_window() {
-        let mut game = island_at(21.0, 0.0);
-        let who = (0..game.people.len()).find(|&i| !game.people[i].outdoors() && game.people[i].in_sight()).unwrap();
-        let mut cinema = Director::new(&game);
-        cinema.follow(Subject::Person(who));
-        let mut inside = 0;
-        run(&mut game, &mut cinema, 60.0, |game, cinema, view| {
-            let p = &game.people[who];
-            if cinema.now.as_ref().is_some_and(|s| s.scene == Scene::Room) {
-                let ob = &game.world.obstacles[p.under().unwrap()];
-                let at = ob.to_local(view.eye).abs();
-                assert!(at.x < ob.half.x && at.z < ob.half.z, "out in the street at {at:?}");
-                inside += 1;
-            }
-        });
-        assert!(inside > 600, "{inside}");
+        assert_eq!(cinema.now.as_ref().map(|s| s.scene), Some(Scene::Home), "it stays outside once the door shuts");
     }
 
     #[test]
@@ -863,7 +756,6 @@ mod tests {
         for minute in (0..300).step_by(10) {
             game.clock = 2.0 * crate::game::DAY + minute as f64 * 60.0;
             game.gather();
-            assert!(!game.people.iter().any(|p| !p.outdoors() && p.in_sight()), "nobody gets up without a reason");
             let top = &stories(&game)[0];
             assert!(matches!(top.subject, Subject::Place(_)), "with everybody asleep the island itself is the picture: {top:?}");
         }

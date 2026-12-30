@@ -13,7 +13,7 @@ mod houses;
 pub(crate) mod shape;
 mod skin;
 
-pub(crate) use shape::{Bag, pierced};
+pub(crate) use shape::Bag;
 
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail};
@@ -24,6 +24,7 @@ use skin::texture;
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
 use tango_core::game::{sun_height, DUSK};
+use tango_core::homes::LAMPS;
 use tango_core::people::Resident;
 use tango_core::world::{Look, Obstacle, World};
 
@@ -268,10 +269,39 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (lights, breeze, fires).in_set(crate::Stage::Surroundings));
+    app.add_systems(Update, (lights, windows, breeze, fires).in_set(crate::Stage::Surroundings));
 }
 
-/// Lamps come on at dusk. The windows see to themselves, in `rooms_view`.
+/// A house with somebody living in it, as far as the street can tell.
+#[derive(Component)]
+struct Lived {
+    house: usize,
+    glass: Handle<StandardMaterial>,
+    lit: bool,
+}
+
+/// Window glass, with a lamp behind it or not.
+fn pane(lit: bool) -> StandardMaterial {
+    let (tint, emissive) = if lit { (0xffd890, LinearRgba::rgb(2.6, 1.5, 0.5)) } else { (0x26323c, LinearRgba::BLACK) };
+    StandardMaterial { base_color: srgb(tint), emissive, perceptual_roughness: 0.25, ..default() }
+}
+
+/// A house is lit while somebody is in and up. What they do there is their own affair.
+fn windows(play: Res<crate::Play>, mut homes: Query<&mut Lived>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let minute = play.game.minute_of_day();
+    let dark = sun_height(minute) - play.game.sky.gloom() < DUSK && LAMPS.contains(&minute);
+    for mut home in &mut homes {
+        let lit = dark && play.game.people.iter().any(|p| !p.outdoors() && p.under() == Some(home.house));
+        if lit != home.lit
+            && let Some(glass) = materials.get_mut(&home.glass)
+        {
+            *glass = pane(lit);
+            home.lit = lit;
+        }
+    }
+}
+
+/// Lamps come on at dusk.
 fn lights(play: Res<crate::Play>, mut kit: ResMut<Kit>, mut lamps: Query<(&NightLight, &mut PointLight)>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let minute = play.game.minute_of_day();
     // Fog and heavy rain bring them on in the daytime too.
