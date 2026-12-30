@@ -169,7 +169,7 @@ pub fn tin_shelf(world: &World, mast: bool, slot: usize) -> (Vec3, Vec2) {
 const HUT_AT: Vec2 = Vec2::new(2810.2, 2054.5);
 const HUT_YAW: f32 = -0.29;
 /// The far places of either island: the head of the sea loch behind the
-/// volcano, the neck of the arm that shelters it, and the bar of the lagoon.
+/// volcano, the low end of the ridge beside it, and the bar of the lagoon.
 pub const SOUND: &str = "Long Sound";
 const SOUND_HEAD: Vec2 = Vec2::new(1692.0, 1844.0);
 pub const GANNET_NECK: &str = "Gannet Neck";
@@ -222,12 +222,8 @@ pub fn layout() -> Layout {
         dome(6350.0, 1600.0, 520.0, 110.0),
         dome(6350.0, 2900.0, 450.0, -50.0),
         // Stacks: what the sea has left of the headlands.
-        dome(330.0, 1330.0, 62.0, 78.0),
-        dome(255.0, 1235.0, 46.0, 64.0),
         dome(1235.0, 545.0, 60.0, 74.0),
         dome(2440.0, 215.0, 48.0, 62.0),
-        dome(4440.0, 760.0, 66.0, 82.0),
-        dome(4545.0, 690.0, 44.0, 60.0),
         dome(6720.0, 760.0, 70.0, 70.0),
         dome(6840.0, 3680.0, 60.0, 66.0),
     ];
@@ -239,19 +235,14 @@ pub fn layout() -> Layout {
         Lake { centre: Vec2::new(6700.0, 2430.0), radius: 78.0, level: 2.5 },
     ];
     let spines = vec![
-        // Gannet Arm: the west ridge carried on out to sea, sheltering the
-        // Long Sound from the south. It thins to a neck and then rises again
-        // to a hill that is all but an island.
-        spine(&[(1560.0, 2230.0, 190.0, 420.0), (1230.0, 2130.0, 120.0, 330.0), (930.0, 1960.0, 30.0, 170.0), (700.0, 1720.0, 165.0, 400.0), (560.0, 1450.0, 95.0, 300.0)]),
+        // Gannet Arm: the west ridge run down into the sea south of the
+        // Long Sound.
+        spine(&[(1560.0, 2230.0, 190.0, 420.0), (1230.0, 2130.0, 120.0, 330.0), (930.0, 1960.0, 30.0, 170.0)]),
         // The sound's north wall, and Skua Head beyond it.
         spine(&[(2000.0, 1300.0, 260.0, 480.0), (1640.0, 1080.0, 165.0, 430.0), (1440.0, 850.0, 120.0, 330.0)]),
         // The arm between Skua Bay and the black sand.
         spine(&[(2250.0, 1050.0, 210.0, 380.0), (2330.0, 740.0, 110.0, 270.0), (2390.0, 470.0, 62.0, 200.0)]),
-        // From the eastern peak over a low neck to the cape.
-        spine(&[(3420.0, 1780.0, 260.0, 480.0), (3690.0, 1510.0, 62.0, 260.0), (3980.0, 1230.0, 150.0, 430.0), (4230.0, 960.0, 60.0, 230.0)]),
-        // East island: a bar of sand out to a green hill in the ocean.
-        spine(&[(7100.0, 2440.0, 30.0, 300.0), (7360.0, 2270.0, 5.0, 95.0), (7530.0, 2110.0, 5.0, 95.0), (7720.0, 1880.0, 64.0, 330.0), (7800.0, 1640.0, 34.0, 210.0)]),
-        // The north-west horn, on the far side of the voe.
+        // East island: the north-west horn, on the far side of the voe.
         spine(&[(5480.0, 2060.0, 36.0, 420.0), (5270.0, 1690.0, 58.0, 380.0), (5380.0, 1380.0, 36.0, 210.0)]),
         // The south hill, with the lagoon behind it.
         spine(&[(6900.0, 2750.0, 44.0, 480.0), (6960.0, 3080.0, 96.0, 450.0), (6830.0, 3380.0, 48.0, 260.0)]),
@@ -268,18 +259,12 @@ pub fn layout() -> Layout {
         trough(38.0, 60.0, &[(1790.0, 1930.0, 20.0), (1840.0, 2050.0, 40.0), (1850.0, 2160.0, 52.0), (1855.0, 2290.0, 54.0), (1890.0, 2420.0, 44.0)]),
         // Skua Bay, and the hanging valley above it under the crater.
         trough(110.0, 70.0, &[(1960.0, 350.0, -40.0), (2030.0, 620.0, -18.0), (2090.0, 800.0, 6.0), (2130.0, 1000.0, 120.0), (2160.0, 1190.0, 215.0)]),
-        // The drowned valley between the saddle and the cape.
-        trough(85.0, 60.0, &[(3750.0, 850.0, -40.0), (3500.0, 1120.0, -20.0), (3400.0, 1300.0, 4.0), (3370.0, 1450.0, 60.0)]),
-        // Cape Bay, under the eastern peak.
-        trough(150.0, 60.0, &[(4250.0, 1850.0, -40.0), (3880.0, 1900.0, -24.0), (3740.0, 1930.0, 3.0)]),
         // East island: the voe, shallow and nearly through to the road.
         trough(100.0, 26.0, &[(5600.0, 900.0, -36.0), (5720.0, 1400.0, -9.0), (5690.0, 1700.0, -3.0), (5790.0, 1940.0, 3.0)]),
     ];
     let cliffs = vec![
-        cliff(560.0, 1520.0, 420.0, 52.0),
         cliff(1430.0, 830.0, 330.0, 66.0),
         cliff(2390.0, 470.0, 200.0, 44.0),
-        cliff(4120.0, 1050.0, 380.0, 58.0),
         // The north side of the Table falls straight into the sea.
         cliff(6480.0, 1300.0, 430.0, 46.0),
         cliff(6920.0, 3320.0, 300.0, 38.0),
@@ -703,7 +688,7 @@ fn places() -> Vec<Place> {
             1030.0,
             1985.0,
             16.0,
-            "Hardly wider than a road, with the sound on one hand and the whole ocean on the other. The hill beyond would be an island if the sea tried a little harder. There is no made road out there, only the hill.",
+            "The sound on one hand and the whole ocean on the other. The ridge goes down into the water just past the bench.",
         ),
         place(
             LONG_BAR,
@@ -1092,7 +1077,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // back over the pass, and somewhere to sit and look at each of them.
     if world.place_named(SOUND).is_some() {
         stand(Look::Charger, 1688.5, 1849.5, Vec3::new(0.22, 0.6, 0.22), 0.6, 0);
-        for (seat, view) in [(Vec2::new(1696.0, 1836.0), Vec2::new(1500.0, 1600.0)), (Vec2::new(1030.0, 1991.0), Vec2::new(1150.0, 1500.0)), (Vec2::new(6306.0, 3243.5), Vec2::new(6500.0, 3600.0))] {
+        for (seat, view) in [(Vec2::new(1696.0, 1836.0), Vec2::new(1500.0, 1600.0)), (Vec2::new(950.0, 1980.0), Vec2::new(700.0, 1700.0)), (Vec2::new(6306.0, 3243.5), Vec2::new(6500.0, 3600.0))] {
             stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
         }
     }

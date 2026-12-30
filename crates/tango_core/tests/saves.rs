@@ -246,6 +246,29 @@ fn a_kind_of_thing_the_island_no_longer_has_does_not_spoil_the_save() {
     assert_eq!(odd.ledger.entries, plain.ledger.entries);
 }
 
+/// Three hills were taken off the ends of the islands. Whoever saved on one
+/// comes back on the nearest road, and a tow does not put them in the sea.
+#[test]
+fn a_rover_saved_on_land_that_has_gone_comes_back_on_a_road() {
+    for (x, z) in [(700.0f32, 1720.0f32), (3980.0, 1230.0), (7720.0, 1880.0)] {
+        let mut save = json(V5);
+        save["safe"] = serde_json::json!([[x, z], 0.0]);
+        save["rover"]["pos"] = serde_json::json!([x, 150.0, z]);
+        let mut game = loaded(&island(), &save.to_string());
+        let dry = |game: &mut Game| {
+            for _ in 0..180 {
+                game.tick(&Controls::default(), 1.0 / 60.0);
+            }
+            let p = game.rover.pos;
+            assert!(!game.rover.flooded && !game.rover.tipped() && game.rover.grounded_wheels() == 4 && p.y > 0.0, "from {x},{z}: {p}");
+            assert!(game.world.ground(p.x, p.z).water.is_none());
+        };
+        dry(&mut game);
+        game.recover();
+        dry(&mut game);
+    }
+}
+
 #[test]
 fn returning_to_the_jetty_rebuilds_sections_even_if_they_were_absent() {
     let mut game = loaded(&island(), V5);
