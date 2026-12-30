@@ -13,10 +13,10 @@
 //! way stops it as well as anything does.
 //!
 //! What is under one is dry, whoever holds it. That goes for a neighbour
-//! talking to them, and for the lens of a rover parked in the rain.
+//! talking to them.
 //!
 //! [`Umbrellas::step`] keeps track of each one and has the wind at it.
-//! [`step`] is somebody with their hands full of it.
+//! [`step`] is somebody hanging on to theirs.
 
 use super::*;
 use crate::game::TIME_RATE;
@@ -52,8 +52,8 @@ const TAKES: f32 = 12.8;
 /// Seconds of hanging on before it goes, or before it is put right.
 const GOING: f32 = 1.1;
 const RIGHTED: f32 = 2.6;
-/// How often one that has turned is lost, wind or no wind.
-const LOST: f32 = 0.35;
+/// How much of a gust one takes before it turns.
+const GIVES: f32 = 0.8;
 /// Seconds before the wind catches the same person out again.
 const CALM: f32 = 80.0;
 /// Umbrellas that were never seen again are replaced at this hour, seconds
@@ -63,13 +63,6 @@ const DAWN: f64 = 5.0 * 3600.0;
 const SPOTTED: f32 = 16.0;
 /// The rover had to do with it this lately, s.
 const LATELY: f32 = 12.0;
-/// How near a parked rover has to be to be taken pity on, m.
-const PITY: f32 = 7.0;
-/// Seconds of standing over it, and longer for one that is owed it.
-const SHIELD: f32 = 16.0;
-const OWED: f32 = 26.0;
-/// Seconds until they might do it again.
-const AGAIN: f32 = 240.0;
 
 /// Where an umbrella has got to.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -127,14 +120,11 @@ pub struct Brolly {
     /// they are holding it, for somebody else's sake.
     lean: Vec2,
     out: Vec2,
-    /// How much of a gust it has taken, and how much it will.
+    /// How much of a gust it has taken.
     strain: f32,
-    gives: f32,
     calm: f32,
     /// This gust is going to have it.
     going: bool,
-    /// They have the rover to thank for still having it.
-    owes: bool,
 }
 
 /// Where a held umbrella is, and the hand that has it.
@@ -148,8 +138,8 @@ pub struct Held {
 }
 
 impl Brolly {
-    fn of(item: usize, gives: f32) -> Brolly {
-        Brolly { item, up: 0.0, flip: 0.0, blow: Vec2::ZERO, lean: Vec2::ZERO, out: Vec2::ZERO, strain: 0.0, gives, calm: 0.0, going: false, owes: false }
+    fn of(item: usize) -> Brolly {
+        Brolly { item, up: 0.0, flip: 0.0, blow: Vec2::ZERO, lean: Vec2::ZERO, out: Vec2::ZERO, strain: 0.0, calm: 0.0, going: false }
     }
 }
 
@@ -175,19 +165,10 @@ impl Umbrellas {
     /// Put somebody's in their hand and a gust under it, or take it clean
     /// away: a short cut for trying things out.
     pub fn catch_out(&mut self, p: &mut Resident, item: usize, gone: bool) {
-        let mut b = Brolly { up: 1.0, going: gone, ..p.brolly.unwrap_or(Brolly::of(item, 0.8)) };
+        let mut b = Brolly { up: 1.0, going: gone, ..p.brolly.unwrap_or(Brolly::of(item)) };
         b.calm = 0.0;
         p.brolly = Some(b);
         p.doing = Doing::Wrestling(0.0);
-        if let Some(u) = self.all.iter_mut().find(|u| u.item == Some(item)) {
-            u.at = Keeping::Hand;
-        }
-    }
-
-    /// Put somebody's up, with the rover to thank for it if it is.
-    pub fn hand(&mut self, p: &mut Resident, item: usize, owes: bool) {
-        p.brolly = Some(Brolly { up: 1.0, calm: CALM, owes, ..Brolly::of(item, 0.8) });
-        p.put_off = 0.0;
         if let Some(u) = self.all.iter_mut().find(|u| u.item == Some(item)) {
             u.at = Keeping::Hand;
         }
@@ -198,8 +179,6 @@ impl Umbrellas {
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, world: &World, weather: &Weather, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32) {
         let air = Blowing { weather, wind: weather.wind(clock), clock, dt };
-        let lens = young::lens(rover);
-        let mut shielded = people.iter().any(|p| matches!(p.doing, Doing::Shielding(_)));
         for u in &mut self.all {
             if u.item.is_none_or(|k| items.get(k).is_none_or(|it| it.tag != u.tag)) {
                 u.item = items.iter().position(|it| it.tag == u.tag);
@@ -211,15 +190,8 @@ impl Umbrellas {
             let had = aboard(items, k);
             // Whoever they are standing talking to gets half of it.
             let friend = people[i].talk.filter(|t| !t.passing).and_then(|t| people.get(t.with)).filter(|q| q.brolly.is_none() && q.outdoors()).map(|q| q.at());
-            u.follow(i, k, world, &mut people[i], friend, &mut items[k], rover, had, &air);
-            let p = &mut people[i];
-            p.keeps_brolly = u.at == Keeping::Door;
-            if !shielded && p.takes_pity(rover, lens, i, clock) {
-                shielded = true;
-                p.doing = Doing::Shielding(0.0);
-                p.path.clear();
-                p.on_way = 0.0;
-            }
+            u.follow(k, world, &mut people[i], friend, &mut items[k], rover, had, &air);
+            people[i].keeps_brolly = u.at == Keeping::Door;
         }
     }
 }
@@ -245,7 +217,7 @@ fn toward(from: f32, to: f32, by: f32) -> f32 {
 
 impl Umbrella {
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
+    fn follow(&mut self, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
         if let Some(home) = p.under().and_then(|h| by_the_door(world, h, 0.78)) {
             it.home = home;
         }
@@ -267,10 +239,10 @@ impl Umbrella {
                 set(it, home);
                 if p.outdoors() && p.free() && p.rain > DRIZZLE && p.at().distance(p.door) < 1.5 {
                     self.at = Keeping::Hand;
-                    p.brolly = Some(Brolly::of(k, 0.45 + 0.8 * company::chance(i, k, air.clock, 91)));
+                    p.brolly = Some(Brolly::of(k));
                 }
             }
-            Keeping::Hand => self.in_hand(i, k, p, friend, it, rover, air),
+            Keeping::Hand => self.in_hand(k, p, friend, it, air),
             Keeping::Loose => {
                 self.up = 1.0;
                 self.astray(k, world, p, it, rover, had, air);
@@ -292,8 +264,7 @@ impl Umbrella {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn in_hand(&mut self, i: usize, k: usize, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, air: &Blowing) {
+    fn in_hand(&mut self, k: usize, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, air: &Blowing) {
         let dt = air.dt;
         let Some(mut b) = p.brolly.filter(|b| b.item == k) else {
             // It has gone out of their hands, or the clock has been put on.
@@ -303,7 +274,7 @@ impl Umbrella {
             } else if !p.outdoors() {
                 self.at = Keeping::Door;
             } else if p.free() {
-                p.brolly = Some(Brolly::of(k, 0.8));
+                p.brolly = Some(Brolly::of(k));
             }
             return;
         };
@@ -326,9 +297,9 @@ impl Umbrella {
         b.up = toward(b.up, if wants || b.flip > 0.0 { 1.0 } else { 0.0 }, 1.6 * dt);
         b.calm = (b.calm - dt).max(0.0);
         b.strain = if b.up < 0.9 || b.calm > 0.0 { 0.0 } else { (b.strain + if blow > TURNS { (blow - TURNS) * 0.6 * dt } else { -0.5 * dt }).max(0.0) };
-        if b.strain > b.gives && p.free() && p.seat < 0.1 {
+        if b.strain > GIVES && p.free() && p.seat < 0.1 {
             b.strain = 0.0;
-            b.going = blow > TAKES || company::chance(i, k, air.clock, 92) < LOST;
+            b.going = blow > TAKES;
             p.doing = Doing::Wrestling(0.0);
         }
         let turned = matches!(p.doing, Doing::Wrestling(t) if t < RIGHTED);
@@ -339,10 +310,7 @@ impl Umbrella {
         let way = b.blow.normalize_or_zero();
         let lean = if b.flip > 0.3 { way * (0.9 + 3.0 * shiver) } else { -way * ((blow / 17.0).min(0.6) + shiver) };
         b.lean = b.lean.lerp(lean, 1.0 - (-6.0 * dt).exp());
-        let out = match p.doing {
-            Doing::Shielding(t) if t > 0.0 => young::lens(rover).xz() - p.at(),
-            _ => friend.map_or(Vec2::ZERO, |f| (f - p.at()) * 0.5),
-        };
+        let out = friend.map_or(Vec2::ZERO, |f| (f - p.at()) * 0.5);
         b.out = b.out.lerp(out, 1.0 - (-3.5 * dt).exp());
         p.brolly = Some(b);
         (self.up, self.flip) = (b.up, b.flip);
@@ -360,12 +328,10 @@ impl Umbrella {
             self.touched = 0.0;
         }
         self.rode |= had;
-        if let Some(b) = p.brolly.as_mut().filter(|b| b.item == k) {
+        if p.brolly.is_some_and(|b| b.item == k) {
             // Whose doing was it that they have it back?
             if self.rode || self.touched < LATELY && it.pos.distance(rover.pos) < 9.0 {
-                b.owes = true;
                 p.wave = 2.2;
-                p.put_off = 0.0;
             }
             self.at = Keeping::Hand;
             return;
@@ -416,21 +382,12 @@ fn both_hands(p: &Resident) -> bool {
         || p.reach.is_some()
         || match p.doing {
             Doing::At(act) => act == Act::Warm && p.talk.is_none_or(|t| t.passing),
-            Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Shielding(_) | Doing::Puffing(_) => false,
+            Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
             _ => true,
         }
 }
 
 impl Resident {
-    /// Stand over a rover left out in the rain? Somebody who owes it will.
-    fn takes_pity(&self, rover: &Rover, lens: Vec3, me: usize, clock: f64) -> bool {
-        let Some(b) = self.brolly else { return false };
-        let up = b.up > 0.95 && b.flip == 0.0 && self.rain > DRIZZLE;
-        let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.swimming() && self.level_with(rover);
-        let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0;
-        up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
-    }
-
     /// Where their umbrella is and which hand has it, if they are stood
     /// where `now` says.
     pub fn holds_brolly(&self, now: &Bearing) -> Option<Held> {
@@ -454,16 +411,15 @@ impl Resident {
             return Some(Held { pos: shoulder + axis * 0.3, rot: turn(axis), hand: shoulder, tucked: true });
         }
         let k = b.up * b.up * (3.0 - 2.0 * b.up);
-        let shielding = matches!(self.doing, Doing::Shielding(_));
         let wrestling = matches!(self.doing, Doing::Wrestling(_));
         // Out to whoever else is under it, as far as an arm goes.
         let far = flat(b.out.clamp_length_max(0.3 * h)) * 0.8;
-        let raised = if wrestling { Vec3::Y * (0.6 - low) + ahead * 0.2 } else { Vec3::Y * (if shielding { 0.67 } else { 0.68 } - low) + ahead * 0.1 - right * 0.07 };
+        let raised = if wrestling { Vec3::Y * (0.6 - low) + ahead * 0.2 } else { Vec3::Y * (0.68 - low) + ahead * 0.1 - right * 0.07 };
         let raised = now.pos + raised * h + far;
         let hung = now.pos + (Vec3::Y * 0.42 - right * 0.18 + ahead * 0.03) * h;
         let hand = hung.lerp(raised, k);
         let over = if b.out.length() > 0.1 { ((now.pos.xz() + b.out - raised.xz()) / (grip + RIM)).clamp_length_max(0.55) } else { Vec2::ZERO };
-        let open = (Vec3::Y + flat(b.lean * if shielding { 0.4 } else { 1.0 }) + flat(over)).normalize();
+        let open = (Vec3::Y + flat(b.lean) + flat(over)).normalize();
         // Up from pointing at the ground, by way of straight ahead.
         let round = std::f32::consts::PI * k;
         let axis = (ahead * round.sin() - Vec3::Y * round.cos()).lerp(open, k * k * k).normalize_or(Vec3::Y);
@@ -473,11 +429,10 @@ impl Resident {
 
 /// They have a hand on it again.
 pub(super) fn regain(p: &mut Resident, item: usize) {
-    p.brolly = Some(Brolly { up: 1.0, calm: CALM, ..Brolly::of(item, 0.8) });
+    p.brolly = Some(Brolly { up: 1.0, calm: CALM, ..Brolly::of(item) });
 }
 
-/// One step of having trouble with it, or of holding it over something.
-/// Returns how far down they are.
+/// One step of having trouble with it. Returns how far down they are.
 pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
     p.target = None;
     let Some(mut b) = p.brolly else {
@@ -507,40 +462,6 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                 p.doing = Doing::Walking;
             }
             0.12
-        }
-        Doing::Shielding(t) => {
-            let r = &*a.rover;
-            let lens = young::lens(r);
-            let ahead = r.forward().xz().normalize_or(Vec2::NEG_Y);
-            let side = ahead.perp();
-            let near = if (p.at() - r.pos.xz()).dot(side) < 0.0 { -0.84 } else { 0.84 };
-            let to = lens.xz() + side * near + ahead * 0.1;
-            let done = t > if b.owes { OWED } else { SHIELD };
-            let gone = r.vel.length() > 1.7 || r.tipped() || r.swimming() || lens.xz().distance(p.at()) > PITY + 1.5;
-            p.on_way += dt;
-            if done || gone || p.rain < DRIZZLE * 0.4 || b.flip > 0.0 || t == 0.0 && p.on_way > 14.0 {
-                if done {
-                    p.wave = 1.8;
-                }
-                b.owes &= t == 0.0;
-                p.brolly = Some(b);
-                p.put_off = AGAIN;
-                p.path.clear();
-                p.doing = Doing::Walking;
-                return 0.0;
-            }
-            p.gaze = Some(r.pos + Vec3::Y * 0.15);
-            p.hurry = 1.25;
-            // Along beside it, if it goes no faster than they can.
-            let there = p.walk(a.world, to, if t > 0.0 { 0.35 } else { 0.16 }, dt);
-            if there {
-                p.speed = 0.0;
-                p.turn(heading_to(lens.xz() + ahead * 0.5 - p.at()), dt);
-            }
-            if there || t > 0.0 {
-                p.doing = Doing::Shielding(t + dt);
-            }
-            if there { 0.3 } else { 0.0 }
         }
         _ => 0.0,
     }

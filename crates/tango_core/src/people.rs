@@ -32,7 +32,6 @@ mod pace;
 pub mod rooms;
 pub mod shopping;
 mod way;
-mod young;
 use way::path;
 pub use build::{Build, Cut, Extra, Features, Hair, Kind, Marking};
 pub use carry::{Chore, Put};
@@ -40,7 +39,6 @@ pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
 pub(crate) use way::footway;
-pub use young::{BLOCK, lens};
 
 /// What somebody does with their hands at a place.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -125,14 +123,6 @@ pub enum Doing {
     ToPush,
     /// Both hands on the end of it, leaning in: seconds since they set them there.
     Pushing(f32),
-    /// A child running over to a parked rover to see what it is looking at.
-    ToPeer,
-    /// Down in front of its lens, pulling faces at it: seconds there.
-    Peering(f32),
-    /// It moved. Away, fast: seconds since it did.
-    Scattering(f32),
-    /// Running along beside a rover that is going somewhere: seconds at it.
-    Racing(f32),
     /// Playing football: after the ball, or getting into some room for it (see `kickabout`).
     Football,
     /// A boot going at it: seconds since the start of the swing.
@@ -153,8 +143,6 @@ pub enum Doing {
     Puffing(f32),
     /// The wind has their umbrella inside out: seconds of hanging on to it (see `brolly`).
     Wrestling(f32),
-    /// Holding it over a rover's lens: seconds since they got it there.
-    Shielding(f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -217,21 +205,12 @@ pub struct Resident {
     on_way: f32,
     /// The rover they have put their weight behind (see `help`).
     pub push: help::Push,
-    /// A child: small, quick, and not able to leave a rover alone (see `young`).
+    /// A child: small, quick, and out for a game when there is a ball.
     pub young: bool,
     /// How much faster than a walk their feet are going: 1 is a walk.
     hurry: f32,
-    /// Seconds before a rover is interesting again.
-    keen: f32,
-    /// Seconds a rover has stood parked where they can see it.
-    parked: f32,
-    /// Which of them they are, of those round the same rover: 0 is square in
-    /// front of it, -1 and 1 to either side.
-    lane: i8,
     /// Close behind somebody going the same way: the pace that lets them get ahead, m/s.
     behind: Option<f32>,
-    /// Metres run beside it this time.
-    raced: f32,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
     /// Something they bought and have to get home.
@@ -313,10 +292,6 @@ impl Resident {
             push: Default::default(),
             young: false,
             hurry: 1.0,
-            keen: 0.0,
-            parked: 0.0,
-            raced: 0.0,
-            lane: 0,
             behind: None,
             game: None,
             basket: None,
@@ -387,11 +362,6 @@ impl Resident {
 
     fn free(&self) -> bool {
         matches!(self.doing, Doing::Walking | Doing::At(_))
-    }
-
-    /// Seconds they have been down in front of a rover's lens, if they are.
-    pub fn peering(&self) -> Option<f32> {
-        if let Doing::Peering(t) = self.doing { Some(t) } else { None }
     }
 
     /// Where their eyes are, near enough.
@@ -483,8 +453,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
     // And there is nothing like somebody else's cabbage.
     let runaways = shopping::runaways(people, a.items);
     company::step(people, a.world, a.clock);
-    // Where the children already round the rover have put themselves.
-    let mut taken: Vec<i8> = people.iter().filter(|p| young::after_rover(p)).map(|p| p.lane).collect();
     // Somebody has worked out a way to somewhere this step. It is the one
     // slow thing anybody does, so the next of them waits a step to do it.
     let mut planned = false;
@@ -565,12 +533,8 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
         p.reach = None;
         // A child's ordinary way of getting about is half a skip.
         p.hurry = if p.young { 1.4 } else { 1.0 };
-        if p.young {
-            young::notice(p, &a, coming, &mut taken, dt);
-        }
         let crouch = match p.doing {
             Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
-            Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, &mut a, dt),
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
@@ -581,7 +545,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32) {
                 help::step(p, &mut a, dt)
             }
             Doing::Choosing(_) | Doing::Lugging | Doing::Fumbling(_) | Doing::Chasing | Doing::Scooping(_) | Doing::Puffing(_) => shopping::step(p, &mut a, dt),
-            Doing::Wrestling(_) | Doing::Shielding(_) => brolly::step(p, &mut a, dt),
+            Doing::Wrestling(_) =>brolly::step(p, &mut a, dt),
             Doing::Walking | Doing::At(_) => {
                 if p.basket.is_some() {
                     shopping::resume(p);

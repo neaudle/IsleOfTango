@@ -51,7 +51,7 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
     match p.doing {
         // Stepping aside for somebody is only manners.
         Doing::Reeling(_) if p.stepping_aside() => None,
-        Doing::Reeling(t) | Doing::Scattering(t) | Doing::Fumbling(t) | Doing::Wrestling(t) => for_a_bit(Mark::Fright, t, FRIGHT),
+        Doing::Reeling(t) | Doing::Fumbling(t) | Doing::Wrestling(t) => for_a_bit(Mark::Fright, t, FRIGHT),
         Doing::Sprawled(t) => for_a_bit(Mark::Stars, t - DIZZY.0, DIZZY.1 - DIZZY.0),
         // A child has forgotten about it already.
         Doing::Rising(t) if !p.young && p.body.as_ref().is_some_and(|b| b.blames()) => for_a_bit(Mark::Vein, t, GRUDGE),

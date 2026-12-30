@@ -84,8 +84,8 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
 
 /// Walk to `stand`, off the `out` side of a rover, and face the machine:
 /// round the end of it from the far side, and never through it. True once
-/// they are there and have turned to `face`.
-pub(super) fn round_to(p: &mut Resident, world: &World, rover: &Rover, stand: Vec2, out: Vec2, face: impl Fn(Vec2) -> Vec2, dt: f32) -> bool {
+/// they are there and have turned to it.
+fn round_to(p: &mut Resident, world: &World, rover: &Rover, stand: Vec2, out: Vec2, dt: f32) -> bool {
     let at = rover.pos.xz();
     let me = p.at() - at;
     if me.dot(out) < 0.2 {
@@ -94,7 +94,7 @@ pub(super) fn round_to(p: &mut Resident, world: &World, rover: &Rover, stand: Ve
         p.walk(world, at + across * side * (p.radius() + 0.75) + out * 0.35, 0.1, dt);
         return false;
     }
-    p.walk(world, stand, 0.15, dt) && p.turn(heading_to(face(p.at())), dt).abs() < 0.25
+    p.walk(world, stand, 0.15, dt) && p.turn(heading_to(-out), dt).abs() < 0.25
 }
 
 /// One step of any of it. Returns how far down they are.
@@ -130,7 +130,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                 // No getting round to it. Leave it a while.
                 p.put_off = 25.0;
                 p.doing = Doing::Pause(0.0);
-            } else if round_to(p, a.world, a.rover, panel.xz() - fwd * (p.radius() + 0.2), -fwd, |_| fwd, dt) {
+            } else if round_to(p, a.world, a.rover, panel.xz() - fwd * (p.radius() + 0.2), -fwd, dt) {
                 // Round at the end it is trying to get away from.
                 p.push = Push { from: a.rover.pos.xz(), slack: 0.0, ..p.push };
                 p.doing = Doing::Pushing(0.0);

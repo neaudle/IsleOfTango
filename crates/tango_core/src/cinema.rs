@@ -151,20 +151,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             with = Some(game.rover.pos);
             0.96
         }
-        Doing::Peering(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.94
-        }
-        Doing::Scattering(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.95
-        }
-        Doing::Racing(_) => {
-            scene = Scene::Travel;
-            0.9
-        }
         Doing::Football | Doing::Kicking(_) => {
             scene = Scene::Pair;
             // A ball hoofed down the hill is somebody else's shot: stay with the player.
@@ -177,11 +163,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.95
         }
         Doing::Wrestling(_) => 0.97,
-        Doing::Shielding(_) => {
-            scene = Scene::Pair;
-            with = Some(game.rover.pos);
-            0.95
-        }
         Doing::Choosing(_) => 0.5,
         Doing::Lugging => {
             scene = Scene::Travel;
@@ -200,15 +181,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.95
         }
         Doing::Puffing(_) => 0.9,
-        // On their way over to the rover, or stood at it, about something.
-        Doing::ToPush | Doing::ToPeer => {
+        Doing::ToPush => {
             scene = Scene::Pair;
             with = Some(game.rover.pos);
-            match p.doing {
-                Doing::ToPush => 0.88,
-                Doing::ToPeer => 0.86,
-                _ => 0.85,
-            }
+            0.88
         }
     };
     // Company is better than either of them alone.

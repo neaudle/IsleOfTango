@@ -53,7 +53,7 @@ impl Game {
         if self.world.water_level(r.pos.x, r.pos.z) > axle - 0.5 * r.spec.wheel_radius {
             return Some(Call::Water);
         }
-        let here = |p: &crate::people::Resident| matches!(p.doing, Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_) | Doing::Shielding(_));
+        let here = |p: &crate::people::Resident| matches!(p.doing, Doing::ToRover | Doing::Righting(_) | Doing::ToPush | Doing::Pushing(_));
         self.people.iter().any(here).then_some(Call::Neighbour)
     }
 }
