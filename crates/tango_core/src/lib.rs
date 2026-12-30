@@ -38,7 +38,6 @@ pub mod runs;
 pub mod scree;
 pub mod skiff;
 pub mod spring;
-pub mod telly;
 pub mod tide;
 pub mod touch;
 pub mod truck;

@@ -168,7 +168,7 @@ testing whether a player can actually reach or perform it.
   nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
   At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` is boost while it is held.
-  With nothing in the claw, `pad hold lb` calls for recovery.
+  Tipped over or flooded, `pad hold down` calls for a tow.
 
 ### Equipment and test conditions
 
@@ -201,7 +201,7 @@ testing whether a player can actually reach or perform it.
 - `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
   the close view in chase. In chase or mounted view,
   `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
-  scroll steps. `glance off` releases Alt. Use `wipe` and `damping` when mounted.
+  scroll steps. `glance off` releases Alt. Use `wipe` when mounted.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema flock`, `cinema otters`, `cinema ferry`, `cinema truck` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
@@ -215,23 +215,22 @@ testing whether a player can actually reach or perform it.
   `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
-  `dish`, `telly`, `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
+  `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
 - `map X Z METRES` opens the map on a point, that many metres across (150 to
   8192). The `map` report gives where it is and `owed`, the sheets of ground
   still being drawn: look again with `still` until it is 0.
   A rover on the move stops, clock and all, while the map is open; parked,
   time goes on.
-- `minimap` toggles the small chart. With the map open, `gps` toggles tracking
-  and `pin X Z` clicks at world coordinates. Compare `signposted` and `logged`.
+- `flag X Z` puts the flag down at world coordinates and says how far it is by
+  road, and `flag off` takes it up. `map.flag` has what is left. Chompy looks
+  along the way only while a pad is in hand (`pad rt 0.5`). Compare `signposted` and `logged`.
   Use `close` for panels, `pause` and `resume` for time. `save` saves and
   immediately reloads in `MAILBOX/session/`, separate from player saves.
 - `title` opens the title screen, dropping unsaved progress. `menu` opens the
-  menu, and `menu load`, `menu settings`, `menu playtest` or `menu controls` one of its pages.
-  Scenes picked on the playtest page put the session aside, and the menu's
-  Back To My Journey returns to it.
+  menu, and `menu load` or `menu settings` one of its pages.
   Work the buttons with `pad tap up|down|left|right|a|b`.
-  `menu controls Q F1` moves the control that starts on Q to F1, and
-  `menu controls Q` leaves the page waiting to be shown a key.
+  `menu settings Q F1` moves the control that starts on Q to F1, and
+  `menu settings Q` leaves the page waiting to be shown a key.
 
 ### People, cargo and travel
 
@@ -258,10 +257,6 @@ testing whether a player can actually reach or perform it.
   `truck` for its seats, rope and what the driver is about.
 - `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
   views. Check `flock` and `otters` for individual activity.
-- `telly dish` sets the rover by the Tango TV dish with Renn's part aboard: the
-  handover and repair take about 27 seconds. `telly` parks in front of the
-  village's set and `telly on` does so with the picture just back. Neighbours
-  gather within a minute, in fair weather. `look dish` and `look telly` read the cards.
 - `whale` finishes the driftwood whale on Wrack Sands and sets the rover in
   front of it. `whale N` leaves the last N pieces out at sea. `whale tide` has
   the next piece about 20 seconds from landing, with the rover on that shore.

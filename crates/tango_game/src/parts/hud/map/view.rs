@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What is lettered and ruled over the ground: burns, roads, buildings, the
-//! places the rover knows, the ferry, the pin and the way to it. All of it is
+//! places the rover knows, the ferry, the flag and the way to it. All of it is
 //! drawn at the size of the screen, so it stays sharp at any scale, and
 //! small things wait until there is room for them.
 
@@ -26,71 +26,6 @@ const TOPS: f32 = 0.24;
 const NAMES: f32 = 0.42;
 const FENCES: f32 = 0.9;
 
-/// The road to the pin, and what driving it asks of the rover.
-#[derive(Clone)]
-pub(super) struct Way {
-    from: Vec2,
-    pin: Vec2,
-    whence: &'static str,
-    road: Arc<Vec<Vec2>>,
-    /// The height of the road every `STRIDE` metres.
-    pub heights: Arc<Vec<f32>>,
-    pub far: f32,
-    pub climb: f32,
-    /// The steepest stretch either way, rise over run.
-    pub steep: f32,
-}
-
-const STRIDE: f32 = 10.0;
-
-impl Way {
-    /// By road from the last landmark, or from the rover itself if it
-    /// carries a GPS. Nobody drives across the Narrows.
-    pub fn to_pin(ctx: &egui::Context, play: &Play) -> Option<Way> {
-        let pin = play.pin?;
-        let (from, whence) = if play.gps { ((chart_focus(play) / 40.0).round() * 40.0, "here") } else { landmark(play)? };
-        if (from.x < WORLD_W / 2.0) != (pin.x < WORLD_W / 2.0) || from.distance(pin) < 120.0 {
-            return None;
-        }
-        let id = egui::Id::new("way");
-        if let Some(kept) = ctx.data(|d| d.get_temp::<Way>(id)).filter(|w| w.from == from && w.pin == pin) {
-            return Some(kept);
-        }
-        let world = &play.game.world;
-        let mut road = world.route(from, pin);
-        road.pop();
-        let far: f32 = road.windows(2).map(|w| w[0].distance(w[1])).sum();
-        let mut heights = Vec::new();
-        let mut next = 0.0;
-        for w in road.windows(2) {
-            let len = w[0].distance(w[1]);
-            while next < len {
-                let p = w[0].lerp(w[1], next / len);
-                heights.push(world.survey(p.x, p.y).height);
-                next += STRIDE;
-            }
-            next -= len;
-        }
-        let climb = heights.windows(2).map(|w| (w[1] - w[0]).max(0.0)).sum();
-        let steep = heights.windows(3).map(|w| (w[2] - w[0]).abs() / (2.0 * STRIDE)).fold(0.0, f32::max);
-        let way = Way { from, pin, whence, road: Arc::new(road), heights: Arc::new(heights), far, climb, steep };
-        ctx.data_mut(|d| d.insert_temp(id, way.clone()));
-        Some(way)
-    }
-
-    pub fn words(&self) -> String {
-        let mut word = format!("{:.1} km by road from {}, {:.0} m of climbing", self.far / 1000.0, self.whence, (self.climb / 5.0).round() * 5.0);
-        if self.steep > 0.05 {
-            word += &format!(", 1 in {:.0} at worst", (1.0 / self.steep).max(1.0));
-        }
-        let rough = self.road.last().map_or(0.0, |end| end.distance(self.pin));
-        if rough > 80.0 {
-            word += &format!(", then {:.0} m off it", (rough / 50.0).round() * 50.0);
-        }
-        word
-    }
-}
-
 /// Part of the island as it lies on the screen.
 pub(super) struct View<'a> {
     pub painter: egui::Painter,
@@ -111,7 +46,7 @@ impl View<'_> {
 
     /// Everything there is. What lies nearest `pointer` is named first, and
     /// if it is right under it, given back.
-    pub fn draw(&mut self, way: Option<&Way>, pointer: Option<Pos2>) -> Option<usize> {
+    pub fn draw(&mut self, pointer: Option<Pos2>) -> Option<usize> {
         self.painter.rect_filled(self.painter.clip_rect(), 0.0, sheet::SEA);
         self.sheets.paint(&self.painter, &self.play.game.world, self.origin, self.scale);
         self.burns();
@@ -120,20 +55,18 @@ impl View<'_> {
             self.bridges();
         }
         self.buildings();
-        if let Some(way) = way {
+        if let Some(way) = &self.play.way {
             self.way(way);
         }
         self.ferry();
         let under = self.places(pointer);
         self.errands();
-        if let Some(pin) = self.play.pin {
-            let at = self.on(pin);
-            // A pin stuck in the paper, leaning a little.
-            let head = at + V2::new(3.0, -17.0);
-            self.painter.line_segment([at, head], Stroke::new(4.0_f32, HALO));
-            self.painter.line_segment([at, head], Stroke::new(2.0_f32, INK));
-            self.painter.circle(head, 6.5, RED, Stroke::new(1.5_f32, INK));
-            self.painter.circle_filled(head - V2::new(2.0, 2.0), 1.8, HALO);
+        if let Some(way) = &self.play.way {
+            let at = self.on(way.flag);
+            let on = |x: f32, y: f32| at + V2::new(x, y);
+            self.painter.line_segment([at, on(0.0, -27.0)], Stroke::new(5.0_f32, HALO));
+            self.painter.line_segment([at, on(0.0, -27.0)], Stroke::new(2.5_f32, INK));
+            self.painter.add(egui::Shape::convex_polygon(vec![on(0.0, -27.0), on(18.0, -20.5), on(0.0, -13.0)], RED, Stroke::new(1.5_f32, INK)));
         }
         self.rover();
         self.tops();
@@ -251,14 +184,16 @@ impl View<'_> {
         }
     }
 
-    /// The way to the pin, over the road, and the rest of it across country.
+    /// What is left of the way to the flag: over the road, and the rest of it
+    /// across country or by sea.
     fn way(&self, way: &Way) {
-        for run in self.stretches(way.road.iter().copied(), 8.0) {
+        let (road, rough) = way.legs();
+        for run in self.stretches(road.iter().copied(), 8.0) {
             self.painter.line(run.clone(), Stroke::new(6.5_f32, HALO));
             self.painter.line(run, Stroke::new(3.5_f32, RED));
         }
-        if let Some(&end) = way.road.last() {
-            self.painter.extend(egui::Shape::dashed_line(&[self.on(end), self.on(way.pin)], Stroke::new(2.0_f32, RED), 6.0, 5.0));
+        for leg in rough {
+            self.painter.extend(egui::Shape::dashed_line(&leg.map(|p| self.on(p)), Stroke::new(2.0_f32, RED), 6.0, 5.0));
         }
     }
 
@@ -370,9 +305,6 @@ impl View<'_> {
     }
 
     fn rover(&self) {
-        if !self.play.gps {
-            return;
-        }
         let rover = &self.play.game.rover;
         let at = self.on(Vec2::new(rover.pos.x, rover.pos.z));
         let h = rover.heading();

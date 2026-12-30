@@ -50,7 +50,6 @@ mod skiff;
 mod slack_tide;
 mod spring;
 mod stores;
-mod telly;
 mod tides;
 mod towns;
 mod tracks;
@@ -76,14 +75,6 @@ fn shared_island() -> Arc<World> {
 /// A new game, as the player gets it.
 fn new_game() -> Game {
     Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
-}
-
-/// The Tango TV dish has had its part, so Renn keeps an ordinary day
-/// instead of waiting beside it.
-fn mend_the_dish(game: &mut Game) {
-    let e = &mut game.errands[tango_core::island::RELAY_ERRAND];
-    (e.stage, e.known, e.progress) = (tango_core::people::Stage::Done, true, 1.0);
-    (e.delivered, e.finished) = (Some(game.clock), Some(game.clock));
 }
 
 /// Wag the front wheels at whoever is by, as a driver would, and watch for

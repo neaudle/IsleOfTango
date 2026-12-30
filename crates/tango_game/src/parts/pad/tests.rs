@@ -224,7 +224,7 @@ fn the_d_pad_and_a_shoulder_work_the_rest_of_the_rover() {
     assert!(!boost(&app));
     let clock = play(&app).game.clock;
     with(&mut app, 120, |raw| raw.set(Btn::Lb, true));
-    assert!(play(&app).game.clock - clock > 1800.0, "held, it calls for a tow");
+    assert!(play(&app).game.clock - clock < 1800.0, "a shoulder leaned on is no call for a tow");
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn a_held_button_means_what_it_meant_when_it_went_down() {
     assert!(asked(&app) < before);
     with(&mut app, 1, |raw| raw.lt = 0.0);
     press(&mut app, Btn::A);
-    assert!(play(&app).pin.is_some());
+    assert!(play(&app).way.is_some());
     press(&mut app, Btn::B);
     assert!(play(&app).panel == Panel::None);
 }
@@ -426,7 +426,7 @@ fn from_the_title_to_the_wheel_leaves_the_save_as_it_was() {
     // back, then on with it.
     for _ in 0..4 { push(&mut app, Down); }
     push(&mut app, A);
-    assert!(matches!(play(&app).page, Page::Settings));
+    assert!(matches!(play(&app).page, Page::Settings(None)));
     for _ in 0..3 { shown(&mut app); }
     push(&mut app, A);
     assert!(play(&app).settings.autosave);

@@ -51,7 +51,7 @@ fn lost(was: &Value, now: &Value, path: &str, out: &mut Vec<String>) {
 
 /// Things these saves have that the island has since done away with. Nothing
 /// is left of them to compare; anything else missing is a fault.
-const RETIRED: [&str; 3] = ["kit-screen", "dinner-tin", "spare-tin"];
+const RETIRED: [&str; 4] = ["kit-screen", "dinner-tin", "spare-tin", "relay-part"];
 
 /// The save as it was, without the lines about things that no longer happen.
 fn still_told() -> Value {

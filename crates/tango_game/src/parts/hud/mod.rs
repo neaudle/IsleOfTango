@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What the rover tells its driver: a few plain readings in the corner, and
+//! What the rover tells its driver: a small readout that goes along with it, and
 //! the map and menu on demand. The view of the world stays clear.
 //!
 //! This file holds the look they share and decides which of them are up.
@@ -28,10 +28,9 @@ pub use signal::Supply;
 
 use card::closer;
 use glass::glass;
-use instrument::{instrument, paused};
 pub use map::Chart;
-pub(crate) use map::{chart_focus, pin_at};
-use map::{Sheets, map_panel, mini_map};
+pub(crate) use map::flag_at;
+use map::{Sheets, map_panel};
 use menu::menu_panel;
 use osd::osd;
 use cinema::show_cinema;
@@ -45,6 +44,7 @@ use tango_core::cargo::ItemKind;
 use tango_core::island::JETTY;
 use tango_core::world::{ Surface, WORLD_D, WORLD_W, World};
 
+const RED: Color32 = Color32::from_rgb(196, 58, 44);
 const GLOW: Color32 = Color32::from_rgb(236, 238, 230);
 const DIM: Color32 = Color32::from_rgb(168, 170, 162);
 const AMBER: Color32 = Color32::from_rgb(255, 176, 40);
@@ -72,14 +72,6 @@ fn case() -> egui::Frame {
         .inner_margin(12.0)
 }
 
-fn sheet() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PAPER)
-        .stroke(Stroke::new(2.0_f32, Color32::from_rgb(120, 108, 84)))
-        .corner_radius(3.0)
-        .inner_margin(18.0)
-}
-
 /// Laying out the instruments and panels, for whatever wants to run
 /// either side of it.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -91,8 +83,7 @@ pub fn plugin(app: &mut App) {
 
 #[cfg(test)]
 pub(crate) fn driving_readouts(ctx: &egui::Context, play: &Play) {
-    osd(ctx, play);
-    instrument(ctx, play);
+    osd(ctx, play, None);
 }
 
 /// The panels made of buttons.
@@ -148,16 +139,21 @@ fn draw(
         let now = ctx.input(|i| i.time);
         let start = *cinema_start.get_or_insert(now);
         show_cinema(ctx, &play, (now - start) as f32);
-        paused(ctx, &play);
     } else {
         *cinema_start = None;
     }
-    if !cinema && play.panel != Panel::Menu {
-        osd(ctx, &play);
-        instrument(ctx, &play);
+    if play.panel == Panel::None && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase) {
+        // Just clear of the wheels, wherever they are in the picture.
+        let under = (play.cam == crate::CamMode::Chase).then(|| {
+            let (camera, pose) = *cam;
+            let at = play.game.shown_rover().0;
+            let middle = camera.world_to_viewport(pose, at).ok()?;
+            let edge = camera.world_to_viewport(pose, at + pose.up() * 0.42).ok()?;
+            let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
+            Some(Pos2::new(middle.x, middle.y + middle.distance(edge)) * scale)
+        }).flatten();
+        osd(ctx, &play, under);
     }
-    let mini = !inspecting && play.minimap && play.look.is_none()
-        && matches!(play.cam, crate::CamMode::Mount | crate::CamMode::Chase);
     if let Some((text, left)) = play.storage_error.as_ref().map(|e| (e, 1.0))
         .or_else(|| play.banner.as_ref().map(|(text, left)| (text, *left))) {
         let (camera, pose) = *cam;
@@ -171,7 +167,7 @@ fn draw(
             let scale = ctx.content_rect().width() / camera.logical_viewport_size()?.x;
             Some(Rect::from_center_size(Pos2::new(center.x, center.y) * scale, V2::splat(2.0 * center.distance(edge) * scale)))
         });
-        placement.show(ctx, text, left, faces, mini || play.look.is_some());
+        placement.show(ctx, text, left, faces, play.look.is_some());
     } else {
         *placement = Default::default();
     }
@@ -182,7 +178,6 @@ fn draw(
         Panel::Menu => panels(ctx, &mut play),
         Panel::Bay => bay(ctx, &mut play),
         Panel::Map => map_panel(ctx, &mut play, &mut sheets),
-        Panel::None if mini => mini_map(ctx, &play, &mut sheets),
         Panel::None => {}
     }
     Ok(())

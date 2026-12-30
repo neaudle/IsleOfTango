@@ -35,26 +35,6 @@ pub(super) enum Job {
 }
 
 impl Errand {
-    pub fn destination(&self) -> Vec2 {
-        self.collection.as_ref().map_or(self.bench.xz(), |(spot, _)| spot.at)
-    }
-
-    pub(super) fn collect(&self, minute: f32, around: Option<&Around>) -> Option<(Spot, bool)> {
-        let (spot, hours) = self.collection.as_ref()?;
-        // They stay with it until the job it was wanted for is done.
-        if self.stage == Stage::Working {
-            return Some((*spot, true));
-        }
-        if self.stage != Stage::Waiting || self.delivered.is_some() {
-            return None;
-        }
-        let expected = around.is_some_and(|a| {
-            let it = &a.items[self.item];
-            !it.carried && (riding(self.item, a) || it.pos.xz().distance(spot.at) < RANGE)
-        });
-        (expected || hours.contains(&minute)).then_some((*spot, true))
-    }
-
     fn wanted_by(&self, who: usize) -> bool {
         self.who == who && self.stage == Stage::Waiting
     }
@@ -199,11 +179,6 @@ fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: 
         it.carried = true;
         it.vel = Vec3::ZERO;
         it.ang = Vec3::ZERO;
-        // On a collection run the driver's job ends here. The work at
-        // the other end still waits for the part to reach the bench.
-        if let Some(Job::Errand(e)) = p.job && errands[e].collection.is_some() {
-            errands[e].delivered.get_or_insert(a.clock);
-        }
         p.carrying = Some(item);
         p.doing = Doing::Carrying;
         p.path.clear();

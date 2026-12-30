@@ -152,15 +152,10 @@ const HEARTH: f32 = 1.8;
 /// The cottage across the road from the skipper's, above the west slip.
 const SLIP_HOUSE: Vec2 = Vec2::new(3537.0, 2491.5);
 pub const HUT: &str = "Halfway Hut";
-/// The shoulder above the village where the dish stands that Tango TV comes
-/// in by, and the road down the far side of it.
-pub const TV_DISH: &str = "Tango TV";
-pub const DISH_ROAD: &str = "Dish Road";
-pub const DISH: Vec2 = Vec2::new(2945.5, 2278.8);
-/// The box Renn works off, beside it.
-const DISH_BOX: Vec2 = Vec2::new(2942.6, 2275.6);
-/// The village's set, on the edge of the depot yard with its face to it.
-pub(crate) const TELLY: Vec2 = Vec2::new(2606.4, 2365.5);
+/// The shoulder above the village that the Saddle Road passes over, and the
+/// road down the far side of it.
+pub const SHOULDER: &str = "The Shoulder";
+pub const SHOULDER_ROAD: &str = "Shoulder Road";
 /// The rescue hut on the first shelf of the Saddle Road, and the way its door faces.
 const HUT_AT: Vec2 = Vec2::new(2810.2, 2054.5);
 const HUT_YAW: f32 = -0.29;
@@ -340,10 +335,10 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.16,
             through: vec![(2622.0, 2404.0), (2632.0, 2440.0), (2640.0, 2500.0), (2644.0, 2570.0)],
         },
-        // The level ground by the dish. It comes before the Saddle Road, which
+        // The level ground on the shoulder. It comes before the Saddle Road, which
         // then meets it level instead of being banked up to it.
         RoadPlan {
-            name: "Dish Yard",
+            name: "Shoulder Yard",
             kind: Surface::Gravel,
             half_width: 6.0,
             max_grade: 0.03,
@@ -361,7 +356,7 @@ fn roads() -> Vec<RoadPlan> {
                 (2762.0, 2308.0),
                 (2828.0, 2302.0),
                 (2885.0, 2284.0),
-                // Along the shoulder past the dish, then up in two pulls
+                // Along the shoulder past the lookout, then up in two pulls
                 // with a level breather between them.
                 (2934.0, 2262.0),
                 (2962.0, 2236.0),
@@ -396,7 +391,7 @@ fn roads() -> Vec<RoadPlan> {
         },
         // The other way home from it: down over the grass to the Bay Road.
         RoadPlan {
-            name: DISH_ROAD,
+            name: SHOULDER_ROAD,
             kind: Surface::Gravel,
             half_width: 1.9,
             max_grade: 0.13,
@@ -731,12 +726,12 @@ fn places() -> Vec<Place> {
             charger: true,
         },
         place(
-            TV_DISH,
+            SHOULDER,
             PlaceKind::Lookout,
             2946.0,
             2269.0,
             9.0,
-            "The dish on the shoulder above the bay. It takes the picture off the mast on Windy Saddle and throws it down to every set in Saltgrass. The Saddle Road goes on up the mountain from here, and the Dish Road runs down the other side to the Bay Road.",
+            "A bench on the shoulder above the bay, with all of Saltgrass laid out below. The Saddle Road goes on up the mountain from here, and the Shoulder Road runs down the other side to the Bay Road.",
         ),
         place(
             "Windy Saddle",
@@ -1146,15 +1141,10 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // A skiff up on trestles for the winter's work, and a box for the tools.
     stand(Look::Skiff, SKIFF.x, SKIFF.y, Vec3::new(0.74, 0.52, 2.2), 0.1, 0);
     stand(Look::Crate, 2639.4, 2455.4, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
-    // Tango TV: the dish on the shoulder, a bench that looks out over the
-    // bay beside it, and the set down in the village that it is all for.
-    if world.place_named(TV_DISH).is_some() {
-        stand(Look::Dish, DISH.x, DISH.y, Vec3::new(0.3, 2.2, 0.3), (RELAY - DISH).x.atan2((RELAY - DISH).y), 0);
-        stand(Look::Crate, DISH_BOX.x, DISH_BOX.y, Vec3::new(0.32, 0.26, 0.32), 0.4, 1);
+    // A bench on the shoulder that looks out over the bay.
+    if world.place_named(SHOULDER).is_some() {
         let (seat, view) = (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0));
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
-        let to = Vec2::new(2594.0, 2372.0) - TELLY;
-        stand(Look::Telly, TELLY.x, TELLY.y, Vec3::new(0.52, 0.86, 0.36), to.x.atan2(to.y), 0);
     }
     // The rescue hut halfway up the Saddle Road: door and bench to the view,
     // a charging post at the corner.
@@ -1341,8 +1331,8 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     let wanted: [(f32, f32, &[&str]); 22] = [
-        (2611.0, 2392.0, &["Saltgrass Jetty", TV_DISH, "Lantern Point", WEST_SLIP]),
-        (2646.0, 2399.0, &[TV_DISH, HUT,"Windy Saddle", "Cinder Strand"]),
+        (2611.0, 2392.0, &["Saltgrass Jetty", SHOULDER, "Lantern Point", WEST_SLIP]),
+        (2646.0, 2399.0, &[SHOULDER, HUT,"Windy Saddle", "Cinder Strand"]),
         (2798.0, 2064.0, &["Windy Saddle", "Saltgrass Depot"]),
         (2853.0, 1663.0, &["Cinder Strand", HUT, "Saltgrass Depot"]),
         (2238.0, 2590.0, &["Lantern Point", "Mirror Tarn", "Saltgrass Depot"]),
@@ -1363,9 +1353,9 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
         (1696.0, 1852.0, &[GANNET_NECK, "Saltgrass Depot"]),
         (1270.0, 2690.0, &[GANNET_NECK, "Saltgrass Depot"]),
         (5506.0, 2380.0, &[LONG_BAR, "Ramsfold", LAMP_ROOMS]),
-        // Where the Saddle Road passes the dish, and the foot of the Dish Road.
+        // Where the Saddle Road crosses the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Windy Saddle", HUT, "Saltgrass Depot", WEST_SLIP]),
-        (2858.0, 2484.0, &[TV_DISH, "Saltgrass Depot", WEST_SLIP]),
+        (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WEST_SLIP]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();

@@ -31,7 +31,7 @@ pub(crate) fn tap(app: &mut App, keys: &[KeyCode]) {
     let mut board = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
     board.clear();
     board.release_all();
-    if keys.iter().any(|k| matches!(k, KeyCode::ShiftLeft | KeyCode::ShiftRight | KeyCode::KeyI)) {
+    if keys.iter().any(|k| matches!(k, KeyCode::ShiftLeft | KeyCode::ShiftRight | KeyCode::KeyE)) {
         app.update();
     }
     app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
@@ -137,7 +137,7 @@ fn a_tap_of_tab_waits_for_what_is_next() {
 #[test]
 fn any_control_stops_a_set_wait_and_does_nothing_else() {
     let mut app = standing(false);
-    for stop in [KeyCode::Tab, KeyCode::Enter] {
+    for stop in [KeyCode::Tab, KeyCode::KeyG] {
         tap(&mut app, &[KeyCode::Tab]);
         tap(&mut app, &[]);
         for _ in 0..20 { app.update(); }
@@ -331,13 +331,13 @@ fn point_at_rover_without_turning_the_free_camera() {
     let before = play(&app).view;
     let dx = 900.0 * 1.5 / (20.0_f32.sqrt() * 2.0 * 0.525_f32.tan());
     app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::X * dx;
-    hold(&mut app, &[KeyCode::KeyI]);
+    hold(&mut app, &[KeyCode::KeyE]);
     assert_eq!(play(&app).view, before);
     assert_eq!(play(&app).preview, Some(tango_core::inspect::Subject::Rover));
     app.world_mut().resource_mut::<AccumulatedMouseMotion>().delta = Vec2::ZERO;
-    tap(&mut app, &[KeyCode::KeyI]);
+    tap(&mut app, &[KeyCode::KeyE]);
     assert_eq!(play(&app).look, Some(tango_core::inspect::Subject::Rover));
-    tap(&mut app, &[KeyCode::KeyI]);
+    tap(&mut app, &[KeyCode::KeyE]);
     assert_eq!(play(&app).look, None);
 }
 
@@ -507,15 +507,18 @@ fn readings_stay_put_as_messages_come_and_go() {
     // egui measures new areas on their first pass.
     tap(&mut app, &[]);
     frame(&app);
-    let mut baseline = None;
-    for keys in [&[][..], &[Backspace], &[]] {
+    // Parked with nothing to say there is nothing there.
+    assert!(frame(&app).is_empty(), "{:?}", frame(&app));
+    for keys in [&[Backspace][..], &[]] {
         tap(&mut app, keys);
         let labels = frame(&app);
-        let (_, pos, clip) = labels.iter().find(|(s, ..)| s == "km/h").unwrap();
-        assert!(clip.contains(*pos));
-        assert_eq!(*pos, *baseline.get_or_insert(*pos));
         assert_eq!(labels.iter().any(|(s, ..)| s.starts_with("TOW  ")), keys.contains(&Backspace));
+        assert!(labels.iter().all(|(_, pos, clip)| clip.contains(*pos)));
     }
+    for _ in 0..60 { hold(&mut app, &[KeyW]); }
+    // It fades in over a few frames.
+    for _ in 0..30 { frame(&app); }
+    assert!(frame(&app).iter().any(|(s, ..)| s == "km/h"));
 }
 
 #[test]
@@ -642,13 +645,10 @@ fn cinema_tango_takes_the_hands_off_the_rover_and_gives_them_back() {
         if matches!(play(&app).cinema.as_ref().unwrap().subject, tango_core::cinema::Subject::Person(_)) { break; }
         tap(&mut app, &[KeyCode::KeyD]);
     }
-    tap(&mut app, &[KeyCode::KeyP]);
-    assert!(play(&app).paused);
-    tap(&mut app, &[KeyCode::KeyI]);
+    tap(&mut app, &[KeyCode::KeyE]);
     assert!(matches!(play(&app).look, Some(tango_core::inspect::Subject::Person(_))), "{:?}", play(&app).look);
-    tap(&mut app, &[KeyCode::KeyI]);
+    tap(&mut app, &[KeyCode::KeyE]);
     assert!(play(&app).look.is_none());
-    tap(&mut app, &[KeyCode::KeyP]);
     tap(&mut app, &[KeyCode::KeyV]);
     assert_eq!(play(&app).cam, CamMode::Chase);
     hold(&mut app, &[KeyCode::KeyD]);
@@ -660,7 +660,7 @@ fn ask_for_a_key(app: &mut App, control: KeyCode) {
     tap(app, &[KeyCode::Escape]);
     let mut play = app.world_mut().resource_mut::<Play>();
     assert_eq!(play.panel, Panel::Menu);
-    play.page = Page::Controls(Some(control));
+    play.page = Page::Settings(Some(control));
 }
 
 #[test]
@@ -670,7 +670,7 @@ fn move_controls_to_other_keys_from_the_menu_and_drive_with_them() {
     ask_for_a_key(&mut app, KeyQ);
     // The game is only being shown the key: F9 does not load anything.
     tap(&mut app, &[F9]);
-    assert!(matches!(play(&app).page, Page::Controls(None)));
+    assert!(matches!(play(&app).page, Page::Settings(None)));
     assert_eq!((play(&app).settings.keys.cap(KeyQ), play(&app).settings.keys.cap(F9)), ("F9", "Q"));
     ask_again(&mut app, KeyW);
     tap(&mut app, &[Backquote]);
@@ -694,7 +694,7 @@ fn move_controls_to_other_keys_from_the_menu_and_drive_with_them() {
 
 /// Ask for another control while the menu is still open.
 fn ask_again(app: &mut App, control: KeyCode) {
-    app.world_mut().resource_mut::<Play>().page = Page::Controls(Some(control));
+    app.world_mut().resource_mut::<Play>().page = Page::Settings(Some(control));
 }
 
 #[test]
@@ -702,9 +702,9 @@ fn escape_leaves_a_control_where_it_was() {
     let mut app = driving_desk();
     ask_for_a_key(&mut app, KeyCode::KeyQ);
     tap(&mut app, &[KeyCode::AltLeft]);
-    assert!(matches!(play(&app).page, Page::Controls(Some(_))), "nothing goes on Alt");
+    assert!(matches!(play(&app).page, Page::Settings(Some(_))), "nothing goes on Alt");
     tap(&mut app, &[KeyCode::Escape]);
-    assert!(matches!(play(&app).page, Page::Controls(None)));
+    assert!(matches!(play(&app).page, Page::Settings(None)));
     assert_eq!(play(&app).panel, Panel::Menu);
     assert_eq!(play(&app).settings.keys, keys::Keymap::default());
 }

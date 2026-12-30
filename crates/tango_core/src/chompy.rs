@@ -55,6 +55,9 @@ pub struct Chompy {
     pub since: f32,
     /// Something worth looking at, in the world.
     pub notice: Option<Vec3>,
+    /// The way the driver wants to go: a point on the road a little ahead. It
+    /// looks there when it has nothing better to look at.
+    pub way: Option<Vec3>,
     /// The last thing asked of it could not be done.
     pub balked: bool,
     /// The driver has turned the load by hand: leave it as they have it.
@@ -317,13 +320,15 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     let mut does = Does::Nothing;
     match task {
         Task::Rest => {
-            eyes = arm.chompy.notice;
+            eyes = arm.chompy.notice.or(arm.chompy.way);
             // It leans a little towards what it has seen, and keeps still on
             // the move, when a boom swinging at passers-by would upset things.
+            // Pointing the way it may lean a little even then: it is no swing.
             let still = rover.vel.length_squared() < 0.36;
-            let lean = eyes.filter(|_| still).map_or(0.0, |at| {
+            let most = if still { 0.9 } else if arm.chompy.notice.is_none() { 0.45 } else { 0.0 };
+            let lean = eyes.map_or(0.0, |at| {
                 let d = rover.rot.inverse() * (at - shoulder);
-                wrap(d.x.atan2(-d.z)).clamp(-0.9, 0.9)
+                wrap(d.x.atan2(-d.z)).clamp(-most, most)
             });
             arm.aim(lean, 0.62);
             arm.want_len = Some(arm.spec.min_len + 0.05);

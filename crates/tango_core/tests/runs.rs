@@ -137,10 +137,7 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
 fn every_load_can_be_handed_over_to_whoever_wants_it() {
     for k in [FUEL_RUN, FEED_RUN, PLANKS_RUN, FLOUR_RUN] {
         let mut game = game();
-        // Renn wants no fuel at the bunker before there is somebody in it.
         if k == FUEL_RUN {
-            assert!(!card_up(&game, Town::Saltgrass, k));
-            crate::mend_the_dish(&mut game);
             at(&mut game, 3.0, 17.0);
             assert!(game.people[island::RENN].at().distance(island::RELAY) < 10.0);
             assert!(card_up(&game, Town::Saltgrass, k));

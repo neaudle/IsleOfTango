@@ -164,7 +164,7 @@ pub fn hands(
         return;
     }
     let size = window.as_ref().map_or(UVec2::from(target.size), |w| w.physical_size()).as_vec2().max(Vec2::ONE);
-    let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyI);
+    let pointing = play.aim.is_some() || keys.just_pressed(KeyCode::KeyE);
     let sweep = match play.cam {
         // The pointer crosses the view in the same time on any screen.
         _ if pointing => 0.75 * size.y,
@@ -181,7 +181,7 @@ pub fn hands(
     // Nor does what stopped a wait send Chompy for anything, or work the hitch.
     if play.wait.passing {
         desk.mouse.reset(MouseButton::Left);
-        desk.keys.reset(KeyCode::Enter);
+        desk.keys.reset(KeyCode::KeyG);
     }
     turn_pages(play, &desk);
     crate::chomp::look(play);
@@ -234,17 +234,17 @@ fn let_go(play: &mut Play) {
     play.rate = 1;
 }
 
-/// The Controls page is waiting to be shown which key a control goes on.
+/// The Settings page is waiting to be shown which key a control goes on.
 /// Whatever is pressed is taken for that, and does nothing else.
 fn name_a_key(play: &mut Play, desk: &ButtonInput<KeyCode>) -> bool {
-    let Page::Controls(Some(control)) = play.page else { return false };
+    let Page::Settings(Some(control)) = play.page else { return false };
     if play.panel != Panel::Menu {
         return false;
     }
     let mut keys = play.settings.keys;
     let put = desk.get_just_pressed().find(|key| keys.put(control, **key));
     if put.is_some() || play.pad.with_keys(desk).just_pressed(KeyCode::Escape) {
-        play.page = Page::Controls(None);
+        play.page = Page::Settings(None);
     }
     if keys != play.settings.keys {
         play.set(crate::settings::Settings { keys, ..play.settings });
@@ -274,15 +274,8 @@ fn turn_pages(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::KeyB) {
         play.toggle_bay();
     }
-    if desk.tapped(KeyCode::KeyP) {
-        play.paused = !play.paused;
-    }
     if desk.tapped(KeyCode::KeyM) {
-        if desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight) {
-            play.toggle_minimap();
-        } else {
-            play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
-        }
+        play.panel = if play.panel == Panel::Map { Panel::None } else { Panel::Map };
     }
     // Nobody changes cameras behind an open map.
     if play.panel == Panel::None {
@@ -303,15 +296,15 @@ fn inspect(play: &mut Play, desk: &mut Desk) {
         play.preview = None;
         return;
     }
-    if desk.tapped(KeyCode::KeyI) && !desk.keys.pressed(KeyCode::KeyI) {
+    if desk.tapped(KeyCode::KeyE) && !desk.keys.pressed(KeyCode::KeyE) {
         play.look_closer();
         return;
     }
-    if desk.tapped(KeyCode::KeyI) {
+    if desk.tapped(KeyCode::KeyE) {
         play.aim = Some(Vec2::ZERO);
     }
     let Some(at) = play.aim else { return };
-    if desk.keys.pressed(KeyCode::KeyI) {
+    if desk.keys.pressed(KeyCode::KeyE) {
         let bounds = desk.size * 0.49 / desk.size.y;
         play.aim = Some((at + desk.motion / desk.size.y).clamp(-bounds, bounds));
         desk.motion = Vec2::ZERO;

@@ -20,38 +20,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "umbrella" => umbrella(play, cmd),
         "whale" => whale(play, cmd),
         "spring" => spring(play, cmd),
-        "telly" => telly(play, cmd),
         _ => return None,
     })
-}
-
-/// `telly` sets the rover down in front of the village's set. `telly on` has
-/// the dish mended a moment ago, and `telly dish` goes up to it with the part
-/// aboard instead.
-fn telly(play: &mut Play, cmd: &Cmd) -> Reply {
-    use tango_core::island::{self, RELAY_ERRAND};
-    hands_off(play);
-    if cmd.word(1) == Some("dish") {
-        let item = play.game.errands[RELAY_ERRAND].item;
-        let at = play.game.world.places[play.game.world.place_named(island::TV_DISH).ok_or("there is no dish")?].pos;
-        play.game.place_rover(at, 2.0);
-        let half = play.game.items[item].half;
-        (play.game.items[item].pos, play.game.items[item].rot) = (tango_core::cargo::on_rack(&play.game.rover, half), play.game.rover.rot);
-        play.game.items[item].wake();
-        return Ok(("By the dish, with the part aboard.".into(), 0.3));
-    }
-    if cmd.word(1) == Some("on") {
-        let clock = play.game.clock;
-        let errand = &mut play.game.errands[RELAY_ERRAND];
-        (errand.stage, errand.finished, errand.known, errand.progress) = (Stage::Done, Some(clock), true, 1.0);
-        errand.delivered.get_or_insert(clock);
-    }
-    let set = tango_core::telly::find(&play.game.world).ok_or("there is no set")?;
-    let ob = &play.game.world.obstacles[set];
-    let out = ob.dir_to_world(Vec3::Z).xz();
-    let (at, heading) = (ob.centre.xz() + out * 6.5, tango_core::people::heading_to(-out));
-    play.game.place_rover(at, heading);
-    Ok(("In front of the village's set.".into(), 0.3))
 }
 
 /// `umbrella NAME` makes it a wet and blowy day and sets the rover down in

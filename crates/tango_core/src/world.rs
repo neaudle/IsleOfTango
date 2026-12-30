@@ -496,9 +496,6 @@ pub enum Look {
     Skiff,
     /// A radio relay mast.
     Relay,
-    /// The dish Tango TV comes in by, and the village's set (`telly`).
-    Dish,
-    Telly,
     /// A boulder or a rib of bedrock standing out of the turf.
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.

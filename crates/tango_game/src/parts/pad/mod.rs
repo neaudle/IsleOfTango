@@ -112,7 +112,6 @@ fn poll(_: bevy::ecs::system::NonSendMarker, target: Res<harness::Target>, time:
 enum Place {
     Sheet,
     Map,
-    Paused,
     Cinema,
     Free,
     Wheel,
@@ -122,7 +121,6 @@ fn place(play: &Play) -> Place {
     match play.panel {
         Panel::Map => Place::Map,
         Panel::Menu | Panel::Bay => Place::Sheet,
-        Panel::None if play.paused => Place::Paused,
         Panel::None => match play.cam {
             CamMode::Cinema => Place::Cinema,
             CamMode::Free => Place::Free,
@@ -137,9 +135,6 @@ fn press(play: &mut Play, b: Btn) -> Act {
     let here = place(play);
     // The menu is one press away wherever the player is.
     if b == Btn::Menu {
-        if here == Place::Paused {
-            return Act::Key(KeyP);
-        }
         play.look = None;
         return Act::Key(Escape);
     }
@@ -160,23 +155,11 @@ fn press(play: &mut Play, b: Btn) -> Act {
         Place::Map => match b {
             Btn::A => {
                 if let Some(at) = play.pad.chart {
-                    crate::hud::pin_at(play, at);
+                    crate::hud::flag_at(play, at);
                 }
                 Act::None
             }
-            Btn::X => {
-                play.gps = !play.gps;
-                Act::None
-            }
-            Btn::Y => {
-                play.toggle_minimap();
-                Act::None
-            }
             Btn::B | Btn::View => Act::Key(KeyM),
-            _ => Act::None,
-        },
-        Place::Paused => match b {
-            Btn::A | Btn::B => Act::Key(KeyP),
             _ => Act::None,
         },
         Place::Cinema => match b {
@@ -184,7 +167,7 @@ fn press(play: &mut Play, b: Btn) -> Act {
             Btn::Right | Btn::Rb => Act::Key(KeyD),
             Btn::A | Btn::Up => Act::Key(KeyW),
             Btn::B => Act::Key(KeyV),
-            Btn::X => Act::Key(KeyI),
+            Btn::X => Act::Key(KeyE),
             Btn::Y => Act::Key(KeyC),
             Btn::Rt => Act::Key(Tab),
             Btn::View => Act::Key(KeyM),
@@ -192,7 +175,7 @@ fn press(play: &mut Play, b: Btn) -> Act {
         },
         Place::Free => match b {
             Btn::B => Act::Key(KeyC),
-            Btn::X => Act::Key(KeyI),
+            Btn::X => Act::Key(KeyE),
             Btn::Y => Act::Key(KeyN),
             Btn::Rt => Act::Key(Space),
             Btn::Lt => Act::Key(ControlLeft),
@@ -218,14 +201,13 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     // want to go faster.
     let turning = chomping && holding && play.game.rover.vel.length() < 1.0;
     // The shoulders work whatever is in hand: the hold, the claw or the
-    // boom. With nothing there the right one is boost, and the left one,
-    // held, calls for a tow. A stick is easily clicked by a hand that is
-    // steering, so nothing is on the left one.
+    // boom. With nothing there the right one is boost. A stick is easily
+    // clicked by a hand that is steering, so nothing is on the left one.
     match b {
         Btn::A => Act::Mouse(if gripping && !chomping { MouseButton::Right } else { MouseButton::Left }),
         Btn::B if play.look.is_some() && play.game.rover.vel.length() < 0.3 => Act::Key(Escape),
         Btn::B => Act::Key(Space),
-        Btn::X => Act::Key(KeyI),
+        Btn::X => Act::Key(KeyE),
         Btn::Y => Act::Key(KeyQ),
         Btn::Lb if bite => Act::Key(KeyF),
         Btn::Rb if bite => Act::Key(KeyR),
@@ -233,7 +215,6 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Rb if turning => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
-        Btn::Lb => Act::Key(Backspace),
         Btn::Rb => Act::Key(ShiftLeft),
         Btn::View => Act::Key(KeyM),
         Btn::R3 if play.cam == CamMode::Mount => Act::Key(KeyK),
@@ -243,7 +224,7 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Up => Act::Key(KeyH),
         Btn::Down if play.game.rover.tipped() || play.game.rover.flooded => Act::Key(Backspace),
         Btn::Down if play.game.in_bay() && play.game.towing().is_none() => Act::Key(KeyB),
-        Btn::Down => Act::Key(Enter),
+        Btn::Down => Act::Key(KeyG),
         Btn::Left => Act::Key(KeyV),
         Btn::Right => Act::Key(Tab),
         _ => Act::None,
@@ -313,10 +294,10 @@ pub fn step(play: &mut Play, listening: bool, dt: f32) {
         play.pad.map_triggers = false;
     }
 
-    // The crosshair starts from the pin, or wherever the chart is about.
+    // The crosshair starts from the rover.
     if play.panel == Panel::Map {
         use tango_core::world::{WORLD_D, WORLD_W};
-        let from = play.pad.chart.unwrap_or_else(|| crate::hud::chart_focus(play));
+        let from = play.pad.chart.unwrap_or(play.game.rover.pos.xz());
         let to = from + (play.pad.walk + play.pad.look * 0.3) * play.chart.across * 0.5 * dt;
         play.pad.chart = Some(to.clamp(Vec2::ZERO, Vec2::new(WORLD_W, WORLD_D)));
     } else {

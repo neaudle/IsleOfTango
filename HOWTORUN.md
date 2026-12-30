@@ -19,9 +19,9 @@ optimized build. With dependencies already cached or vendored, use
 **Controls** · [Keyboard, mouse, controller and launch flags](crates/tango_game/src/help.rs)
 are also printed by `--help`. Drive with WASD or the arrow keys. Escape closes
 a panel or opens the game menu. On a controller, Menu does the same, and its
-Controls page lists the buttons.
+Settings page lists the buttons.
 
-To move a control, open the menu's Controls page with the keyboard or mouse,
+To move a control, open the menu's Settings page with the keyboard or mouse,
 click its key and press another. Whatever was there changes places with it, and
 hints follow. Shift, Ctrl, Alt and Escape stay put. Keys are named
 as on a US keyboard, by where they sit.
@@ -32,17 +32,6 @@ A new game begins in the depot yard at the wheel of a complete rover, with Chomp
 aboard. There is nothing to set up. Work off the job boards earns credit in the stores
 book. Park in the painted bay inside the depot hall and press B, or D-pad down, to
 sign out parts for the rover. Bring one back and its credit is yours again.
-
-## Playtest page
-
-Turn on **Playtest Page** in Settings and the menu, there and on the title
-screen, gains a **Playtest** page. It goes straight to the test yard at Tern
-Holm, to any place, below a steep climb, or into a staged
-situation, whatever the journey has reached. The hour, weather and rover
-buttons change the scene you are in and leave the page open.
-
-Your journey is put aside first and nothing done in a playtest is saved.
-**Start Over** in the menu (or F9) replays the scene. **Back To My Journey** returns to where you left it.
 
 ## Saves
 

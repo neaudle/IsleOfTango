@@ -5,7 +5,7 @@
 //! The map: both islands as they really lie, filling the screen, to be moved
 //! about and looked into. `sheet` draws the ground and `view` what is ruled
 //! and lettered over it. This holds where the player is looking and what they
-//! can do there. The mini map is a small window on the same thing.
+//! can do there, which is mostly to put a flag down and be shown the way to it.
 
 mod sheet;
 mod view;
@@ -13,7 +13,8 @@ mod view;
 pub use sheet::Sheets;
 
 use super::*;
-use view::{View, Way};
+use crate::way::Way;
+use view::View;
 
 /// Metres across the map from edge to edge, at its closest and when it is
 /// first opened. It goes out until both islands are in sight.
@@ -33,23 +34,22 @@ pub struct Chart {
     pub zoom: f32,
     /// Sheets not drawn yet, for a playtest to wait on.
     pub owed: usize,
-    /// What it was opened on, and the pin it has shown.
-    focus: Option<Vec2>,
-    pin: Option<Vec2>,
-    pass: u64,
+    /// Somebody has asked for this piece in particular.
+    asked: bool,
+    /// When it was last on the screen.
+    pass: Option<u64>,
 }
 
 impl Default for Chart {
     fn default() -> Chart {
-        Chart { centre: tango_core::island::START, across: OPENED, goal: OPENED, push: Vec2::ZERO, zoom: 0.0, owed: 0, focus: None, pin: None, pass: 0 }
+        Chart { centre: tango_core::island::START, across: OPENED, goal: OPENED, push: Vec2::ZERO, zoom: 0.0, owed: 0, asked: false, pass: None }
     }
 }
 
 impl Chart {
     /// Go straight to a piece of the island.
     pub fn show(&mut self, at: Vec2, across: f32) {
-        (self.centre, self.across, self.goal, self.focus) = (at, across, across, Some(at));
-        self.pass = u64::MAX;
+        (self.centre, self.across, self.goal, self.asked) = (at, across, across, true);
     }
 
     /// How near on the ground is near enough to mean the same thing, m.
@@ -81,31 +81,12 @@ impl Chart {
     }
 }
 
-/// The last place found: where the driver last knew for sure.
-fn landmark(play: &Play) -> Option<(Vec2, &'static str)> {
-    play.game.found.iter().zip(&play.game.world.places)
-        .filter_map(|(time, place)| time.map(|t| (t, place)))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, place)| (place.pos, place.name))
-}
-
-// Without GPS the mini map stays still until a pin moves or another
-// landmark is found.
-pub(crate) fn chart_focus(play: &Play) -> Vec2 {
-    if play.gps {
-        let r = play.game.rover.pos;
-        return Vec2::new(r.x, r.z);
-    }
-    play.pin.or(landmark(play).map(|l| l.0)).unwrap_or(tango_core::island::START)
-}
-
-/// Drop a pin, or lift the one that is there. Close to a place the rover
+/// Put the flag down, or take up the one that is there. Close to a place the rover
 /// knows, it goes on the place.
-pub(crate) fn pin_at(play: &mut Play, at: Vec2) {
+pub(crate) fn flag_at(play: &mut Play, at: Vec2) {
     let near = play.chart.near();
-    if play.pin.is_some_and(|old| old.distance(at) < near) {
-        play.pin = None;
-        return;
+    if play.way.as_ref().is_some_and(|old| old.flag.distance(at) < near) {
+        return play.plant_flag(None);
     }
     let game = &play.game;
     let named = game.world.places.iter().enumerate()
@@ -113,46 +94,18 @@ pub(crate) fn pin_at(play: &mut Play, at: Vec2) {
         .map(|(_, p)| p.pos)
         .min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)))
         .filter(|p| p.distance(at) < near);
-    play.pin = Some(named.unwrap_or(at));
-    // It is where the player is looking already.
-    play.chart.pin = play.pin;
+    let flag = named.unwrap_or(at);
+    play.plant_flag(Some(flag));
 }
 
-/// A north-up piece of the map beside the road.
-pub(super) fn mini_map(ctx: &egui::Context, play: &Play, sheets: &mut Sheets) {
-    let screen = ctx.content_rect();
-    let wide = (screen.width() * 0.25).min(screen.height() * 0.45).clamp(160.0, 320.0);
-    egui::Area::new(egui::Id::new("minimap")).anchor(Align2::RIGHT_TOP, [-18.0, 18.0]).interactable(false).show(ctx, |ui| {
-        sheet().inner_margin(5.0).show(ui, |ui| {
-            let (rect, _) = ui.allocate_exact_size(V2::new(wide, wide * 0.68), egui::Sense::hover());
-            let scale = wide / 800.0;
-            let focus = chart_focus(play);
-            let origin = rect.center() - V2::new(focus.x, focus.y) * scale;
-            let way = Way::to_pin(ctx, play);
-            View { painter: ui.painter_at(rect), play, sheets, origin, scale, taken: Vec::new() }.draw(way.as_ref(), None);
-            let about = if play.gps { "GPS" } else if play.pin.is_some() { "Pin" } else { "Landmark" };
-            ui.label(RichText::new(about).font(FontId::proportional(13.0)).color(INK));
-        });
-    });
-}
-
-/// The whole screen of map, with the pointer to move it and drop a pin.
+/// The whole screen of map, with the pointer to move it and plant the flag.
 pub(super) fn map_panel(ctx: &egui::Context, play: &mut Play, sheets: &mut Sheets) {
     let screen = ctx.content_rect();
     let pass = ctx.cumulative_pass_nr();
-    let opened = play.chart.pass != u64::MAX && pass > play.chart.pass + 1;
-    play.chart.pass = pass;
-    // It opens where it was left, unless the rover or the pin has moved on.
-    let focus = chart_focus(play);
-    if play.chart.focus.is_none() {
-        // Most of the island is in the picture the first time.
-        play.chart.centre = Vec2::new(focus.x, (focus.y + WORLD_D * 0.5) * 0.5);
-        play.chart.focus = Some(focus);
-    } else if opened && play.chart.focus.is_some_and(|f| f.distance(focus) > 150.0) {
-        (play.chart.centre, play.chart.focus) = (focus, Some(focus));
-    }
-    if std::mem::replace(&mut play.chart.pin, play.pin) != play.pin && let Some(pin) = play.pin {
-        play.chart.centre = pin;
+    let opened = play.chart.pass.replace(pass).is_none_or(|last| pass > last + 1);
+    // It opens on the rover.
+    if !std::mem::take(&mut play.chart.asked) && opened {
+        play.chart.centre = play.game.rover.pos.xz();
     }
     egui::Area::new(egui::Id::new("map")).fixed_pos(screen.min).show(ctx, |ui| {
         let (rect, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
@@ -173,9 +126,8 @@ pub(super) fn map_panel(ctx: &egui::Context, play: &mut Play, sheets: &mut Sheet
         let ground = |p: Pos2| { let p = (p - origin) / scale; Vec2::new(p.x, p.y) };
         let cross = cross.map(|c| on(&play.chart, c));
         let pointer = cross.or(response.hover_pos());
-        let way = Way::to_pin(ctx, play);
         let mut view = View { painter: ui.painter_at(rect), play, sheets, origin, scale, taken: Vec::new() };
-        let under = view.draw(way.as_ref(), pointer);
+        let under = view.draw(pointer);
         if let Some(c) = cross {
             for (wide, ink) in [(5.0_f32, PAPER), (2.0, INK)] {
                 view.painter.circle_stroke(c, 10.0, Stroke::new(wide, ink));
@@ -189,13 +141,13 @@ pub(super) fn map_panel(ctx: &egui::Context, play: &mut Play, sheets: &mut Sheet
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         }
         if response.clicked() && let Some(at) = response.interact_pointer_pos() {
-            pin_at(play, ground(at));
+            flag_at(play, ground(at));
         }
         reading(ui, play, rect, scale, pointer.map(ground));
         if let (Some(under), Some(at)) = (under, pointer) {
             known(ui, play, rect, under, at);
         }
-        strip(ui, play, rect, way.as_ref());
+        strip(ui, play, rect);
     });
 }
 
@@ -248,8 +200,8 @@ fn reading(ui: &egui::Ui, play: &Play, rect: Rect, scale: f32, at: Option<Vec2>)
     p.galley(Pos2::new(b.x - bar * 0.5 - word.size().x * 0.5, b.y - 3.0 - word.size().y), word, INK);
 }
 
-/// Bottom left: the road to the pin, and what can be done with the map.
-fn strip(ui: &mut egui::Ui, play: &mut Play, rect: Rect, way: Option<&Way>) {
+/// Bottom left: the road to the flag, and what can be done with the map.
+fn strip(ui: &mut egui::Ui, play: &Play, rect: Rect) {
     // It stands on the lower edge, as tall as it turned out to be last time.
     let id = egui::Id::new("map-strip");
     let tall = ui.data(|d| d.get_temp(id)).unwrap_or(34.0);
@@ -257,7 +209,7 @@ fn strip(ui: &mut egui::Ui, play: &mut Play, rect: Rect, way: Option<&Way>) {
     let strip = ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
         egui::Frame::new().fill(PAPER.gamma_multiply(0.93)).corner_radius(3.0).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
             ui.visuals_mut().override_text_color = Some(INK);
-            if let Some(way) = way {
+            if let Some(way) = &play.way {
                 profile(ui, way);
                 ui.label(RichText::new(way.words()).size(15.0));
                 ui.add_space(4.0);
@@ -265,23 +217,14 @@ fn strip(ui: &mut egui::Ui, play: &mut Play, rect: Rect, way: Option<&Way>) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(clock_text(play)).font(mono(13.0)));
                 ui.separator();
-                ui.label(play.pad.say("Drag or <W><A><S><D> move   Scroll zoom   Click pin   <M> close", "LS move   {LT} {RT} zoom   {A} pin   {B} close"));
-                ui.separator();
-                let word = if play.gps { "GPS on" } else { "GPS off" };
-                let word = play.pad.say(word, &format!("{{X}} {word}"));
-                ui.checkbox(&mut play.gps, word);
-                let button = if play.minimap { "Hide mini map" } else { "Show mini map" };
-                let key = play.pad.say("Shift+<M>", "{Y}");
-                if ui.button(RichText::new(format!("{button}   {key}")).color(PAPER)).clicked() {
-                    play.toggle_minimap();
-                }
+                ui.label(play.pad.say("Drag or <W><A><S><D> move   Scroll zoom   Click flag   <M> close", "LS move   {LT} {RT} zoom   {A} flag   {B} close"));
             });
         });
     });
     ui.data_mut(|d| d.insert_temp(id, strip.response.rect.height()));
 }
 
-/// The ups and downs of the road to the pin, start to end.
+/// The ups and downs of the road to the flag, start to end.
 fn profile(ui: &mut egui::Ui, way: &Way) {
     let (rect, _) = ui.allocate_exact_size(V2::new(360.0_f32.min(ui.available_width()), 46.0), egui::Sense::hover());
     let heights = &way.heights;
@@ -333,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn a_click_pins_the_ground_beneath_it_and_a_drag_only_moves_the_map() {
+    fn a_click_flags_the_ground_beneath_it_and_a_drag_only_moves_the_map() {
         let mut play = Play::fresh(42);
         play.panel = Panel::Map;
         let (ctx, mut sheets) = (egui::Context::default(), Sheets::default());
@@ -345,13 +288,14 @@ mod tests {
         for pressed in [true, false] {
             frame(&ctx, &mut play, &mut sheets, vec![egui::Event::PointerMoved(pos), button(pos, pressed)]);
         }
-        assert!(play.pin.unwrap().distance(hill) < 5.0, "{:?} is not {hill}", play.pin);
-        let (pin, to) = (play.pin, pos + V2::new(-200.0, -90.0));
+        let flag = |play: &Play| play.way.as_ref().unwrap().flag;
+        assert!(flag(&play).distance(hill) < 5.0, "{} is not {hill}", flag(&play));
+        let (was, to) = (flag(&play), pos + V2::new(-200.0, -90.0));
         frame(&ctx, &mut play, &mut sheets, vec![button(pos, true)]);
         frame(&ctx, &mut play, &mut sheets, vec![egui::Event::PointerMoved(to)]);
         frame(&ctx, &mut play, &mut sheets, vec![button(to, false)]);
         frame(&ctx, &mut play, &mut sheets, vec![]);
-        assert_eq!(play.pin, pin);
+        assert_eq!(flag(&play), was);
         assert!(where_is(&play, hill).distance(to) < 1.5, "the hill comes along under the hand");
     }
 
@@ -377,18 +321,5 @@ mod tests {
         }
         assert!((WORLD_W..WORLD_W * 1.1).contains(&play.chart.across));
         assert!(SCREEN.contains(where_is(&play, Vec2::splat(1.0))));
-    }
-
-    /// The climb it gives is what the road climbs: the saddle is well up.
-    #[test]
-    fn the_way_to_a_pin_says_how_much_it_climbs() {
-        let mut play = Play::fresh(42);
-        let saddle = play.game.world.places.iter().find(|p| p.name == "Windy Saddle").unwrap().pos;
-        play.pin = Some(saddle);
-        play.game.found[0] = Some(0.0);
-        let way = Way::to_pin(&egui::Context::default(), &play).unwrap();
-        let rise = play.game.world.survey(saddle.x, saddle.y).height - way.heights[0];
-        assert!(way.climb >= rise - 5.0 && way.climb < rise * 2.0, "{} for a rise of {rise}", way.climb);
-        assert!(way.far > 800.0 && way.steep > 0.05);
     }
 }

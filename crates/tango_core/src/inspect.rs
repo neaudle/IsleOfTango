@@ -166,7 +166,7 @@ fn worth_a_look(look: Look) -> bool {
     matches!(
         look,
         Look::House | Look::Depot | Look::Bunker | Look::Charger | Look::JettyCharger | Look::Skiff | Look::Relay | Look::Sawhorse | Look::Logs | Look::Signpost | Look::Timetable | Look::Shelter | Look::Engine | Look::Hut | Look::Mast | Look::Leanto | Look::Shed | Look::Gauge | Look::JobBoard | Look::Store | Look::Brazier
-            | Look::Dish | Look::Telly | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile | Look::Works
+            | Look::Light | Look::TideClock | Look::Stall | Look::Whale | Look::Woodpile | Look::Works
     )
 }
 
@@ -382,10 +382,6 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
 }
 
 fn errand_lines(game: &Game, e: &crate::people::Errand, card: &mut Card) {
-    if e.delivered.is_some() && e.stage == Stage::Waiting && game.people[e.who].carrying == Some(e.item) {
-        card.about.push(format!("{} is carrying the {} back to work.", who(game, e.who), crate::board::bare(e.what)));
-        return;
-    }
     let note = e.notes[e.stage as usize];
     if !note.is_empty() {
         card.about.push(note.to_string());
@@ -419,7 +415,6 @@ fn doing(game: &Game, i: usize) -> String {
         Doing::Indoors if p.sheltering => "Indoors, out of the rain.".into(),
         Doing::Indoors => "Indoors.".into(),
         Doing::Walking if walls::line(game, i).is_some() => format!("{}.", cap(&walls::line(game, i).unwrap_or_default())),
-        Doing::Walking | Doing::At(_) if crate::telly::line(game, i).is_some() => format!("{}.", cap(crate::telly::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if crate::works::line(game, i).is_some() => format!("{}.", cap(&crate::works::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if crate::hearth::line(game, i).is_some() => format!("{}.", cap(&crate::hearth::line(game, i).unwrap_or_default())),
         Doing::Walking | Doing::At(_) if p.passage_line().is_some() => format!("{}.", cap(&p.passage_line().unwrap_or_default())),
@@ -1016,13 +1011,8 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
             card.title = "Windy Saddle relay".into();
             card.kind = "A radio mast guyed against the wind".into();
             card.now.push("Its lamp is blinking: it is running.".into());
-            card.about.push("Everything the islands say to each other goes by here. Tango TV comes off it by a dish on the shoulder above Saltgrass.".into());
+            card.about.push("Everything the islands say to each other goes by here.".into());
         }
-        Look::Dish => {
-            crate::telly::dish_card(game, card);
-            errand_at(game, island::RELAY_ERRAND, card);
-        }
-        Look::Telly => crate::telly::set_card(game, card),
         Look::Engine => {
             card.title = "Carding engine".into();
             card.kind = "A small stationary engine with a flywheel".into();

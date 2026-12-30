@@ -79,7 +79,7 @@ mod tests {
             assert_eq!(notice.choose(screen, size, &[head(x)], false), Align2::RIGHT_TOP);
         }
         assert_eq!(notice.choose(screen, size, &[], false), Align2::RIGHT_TOP);
-        // Opening the minimap frees the right corner for the chart.
+        // A card being read has the right corner to itself.
         assert_eq!(notice.choose(screen, size, &[head(610.0)], true), Align2::LEFT_TOP);
     }
 }

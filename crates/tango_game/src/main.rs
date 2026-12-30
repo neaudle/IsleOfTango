@@ -28,8 +28,8 @@ mod roadside;
 mod settings;
 mod sight;
 mod storage;
-mod trial;
 mod waiting;
+mod way;
 
 use bevy::prelude::*;
 use bevy_egui::EguiPlugin;

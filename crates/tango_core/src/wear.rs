@@ -137,7 +137,7 @@ impl Keepsake {
         match self {
             Keepsake::RedStripe => done(island::PAINT_ERRAND),
             Keepsake::CorkFloat => done(island::FLOAT_ERRAND),
-            Keepsake::Ribbon => done(island::RELAY_ERRAND),
+            Keepsake::Ribbon => ledger.count(|d| matches!(d, Deed::Supplied(island::RENN, _))) > 0,
             Keepsake::StoresTag => done(island::LAMP_ERRAND) || done(island::GREENS_ERRAND),
             Keepsake::WoolTuft => done(island::BELT_ERRAND),
             Keepsake::Raddle => ledger.count(|d| matches!(d, Deed::Herded(_))) > 0,

@@ -355,7 +355,6 @@ impl Game {
         self.plan_wrack();
         self.plan_works();
         self.plan_hearths();
-        self.plan_telly();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move. The flock follows the same

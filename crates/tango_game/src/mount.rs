@@ -11,46 +11,18 @@ pub fn lens(spec: &tango_core::rover::RoverSpec) -> Vec3 {
     spec.lens()
 }
 
+/// How quickly the lens takes up a new slope, per second. A bump is over before it has.
+const DAMPING: f32 = 11.0;
+
 #[derive(Default)]
 pub struct Mount {
-    damping: Damping,
     mean_up: Option<Vec3>,
     pan: Vec2,
     zoom: f32,
     held: bool,
 }
 
-#[derive(Default, Clone, Copy)]
-enum Damping {
-    Rigid,
-    #[default]
-    Soft,
-    Steady,
-}
-
 impl Mount {
-    pub fn cycle(&mut self) -> &'static str {
-        use Damping::*;
-        self.damping = match self.damping {
-            Rigid => Soft,
-            Soft => Steady,
-            Steady => Rigid,
-        };
-        match self.damping {
-            Rigid => "MOUNT  ·  rigid",
-            Soft => "MOUNT  ·  soft",
-            Steady => "MOUNT  ·  steady",
-        }
-    }
-
-    pub fn label(&self) -> &'static str {
-        match self.damping {
-            Damping::Rigid => "RIGID",
-            Damping::Soft => "SOFT",
-            Damping::Steady => "STEADY",
-        }
-    }
-
     pub fn look(&mut self, motion: Vec2, scroll: f32) {
         self.held = true;
         self.pan = (self.pan + motion * 0.004 * (-self.zoom).exp())
@@ -66,19 +38,11 @@ impl Mount {
     // doesn't change this vector, so steering never has to wait for a filter.
     pub fn step(&mut self, body: Quat) {
         let up = body.inverse() * Vec3::Y;
-        let rate = match self.damping {
-            Damping::Rigid => {
-                self.mean_up = None;
-                return;
-            }
-            Damping::Soft => 11.0,
-            Damping::Steady => 4.0,
-        };
         let prev = self.mean_up.unwrap_or(up);
         self.mean_up = Some(if prev.dot(up) < 0.7 {
             up // recovery or a jump to a different slope
         } else {
-            prev.lerp(up, 1.0 - (-rate * STEP).exp()).normalize()
+            prev.lerp(up, 1.0 - (-DAMPING * STEP).exp()).normalize()
         });
     }
 

@@ -47,11 +47,9 @@ pub enum Page {
     Games(Vec<storage::Saved>),
     /// Asked to delete this one: is the player sure?
     Deleting(storage::Saved),
-    Settings,
-    /// Places and situations to try without it counting (`trial.rs`).
-    Playtest,
-    /// And the control waiting to be shown which key it goes on, if one is.
-    Controls(Option<KeyCode>),
+    /// How things are set, and which key does what. One control may be waiting
+    /// to be shown the key it goes on.
+    Settings(Option<KeyCode>),
     /// On the way out of a game with something unsaved.
     Leaving(Exit),
 }
@@ -96,22 +94,17 @@ pub struct Play {
     pub rate: u32,
     pub wait: crate::waiting::Waiting,
     pub banner: Option<(String, f32)>,
-    /// A pin dropped on the map to steer by.
-    pub pin: Option<Vec2>,
     pub bay: hud::Bay,
+    /// The way to the flag on the map, if the driver has put one down.
+    pub way: Option<crate::way::Way>,
     /// Which part of the map is open.
     pub chart: hud::Chart,
-    pub minimap: bool,
-    pub gps: bool,
     /// Frame time to use instead of the real clock (windowless runs).
     pub fixed_dt: Option<f32>,
     /// Frame duration shared by the controls, simulation and camera.
     pub frame_dt: f32,
     storage_frames: u8,
     pub slot: Option<storage::Slot>,
-    /// Something from the Playtest page is being tried out, and the player's
-    /// journey is put aside until it is over.
-    pub trial: Option<crate::trial::Trial>,
     pub page: Page,
     /// The title screen: the island goes about its day behind the menu. What
     /// it shows is only watched. Going on with a game reads its save again.
@@ -170,16 +163,13 @@ impl Play {
             rate: 1,
             wait: Default::default(),
             banner: None,
-            pin: None,
             bay: Default::default(),
+            way: None,
             chart: Default::default(),
-            minimap: false,
-            gps: false,
             frame_dt: 1.0 / 60.0,
             storage_frames: 0,
             fixed_dt: windowless.then_some(1.0 / 60.0),
             slot,
-            trial: None,
             page: Page::Top,
             title: false,
             settings: Settings::default(),
@@ -225,16 +215,15 @@ impl Play {
         }
     }
 
-    pub fn toggle_minimap(&mut self) {
-        self.minimap = !self.minimap;
-        if self.panel == Panel::Map {
-            self.panel = Panel::None;
-        }
+    /// Put the flag down here, or take it up with `None`.
+    pub fn plant_flag(&mut self, at: Option<Vec2>) {
+        self.way = at.map(|flag| crate::way::Way::to(&self.game.world, self.game.rover.pos.xz(), flag));
     }
 
-    pub fn cycle_mount(&mut self) {
-        let label = self.mount.cycle();
-        self.banner = Some((label.into(), 1.6));
+    /// Have the rover fetched home to the depot. It costs half an hour.
+    pub fn tow(&mut self) {
+        self.held = Controls::default();
+        self.game.recover();
     }
 
     /// Take the crane in hand, or give it back to Chompy.
@@ -318,7 +307,6 @@ impl Play {
 
     /// The title screen, over the island as the current save has it.
     pub fn open_title(&mut self) {
-        self.drop_trial();
         self.finish_save(true);
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let (mut error, mut saved) = (None, None);
@@ -354,11 +342,6 @@ impl Play {
 
     /// Leave the game that is up, asking first if that would lose anything.
     pub fn depart(&mut self, to: Exit) {
-        // It is the journey that might need saving, not the playtest.
-        self.end_trial();
-        if self.trial.is_some() {
-            return;
-        }
         self.finish_save(true);
         if !self.unsaved() || (self.settings.autosave && !self.reverting(to) && self.save()) {
             return self.go(to);
@@ -377,17 +360,8 @@ impl Play {
         }
     }
 
-    /// Going straight to another game from a playtest: only the save folder
-    /// is wanted back.
-    fn drop_trial(&mut self) {
-        if let Some(trial) = self.trial.take() {
-            self.slot = trial.slot;
-        }
-    }
-
     /// Take the wheel in a saved game, or a new one.
     fn begin(&mut self, number: Option<u32>) {
-        self.drop_trial();
         let mut game = Game::in_world(self.game.world.clone(), START, START_HEADING);
         let slot = match (&self.slot, number) {
             (None, _) => Ok(None),
@@ -457,8 +431,7 @@ impl Play {
     /// Change how things are set, and keep it so.
     pub fn set(&mut self, settings: Settings) {
         self.settings = settings;
-        let slot = self.slot.as_ref().or(self.trial.as_ref().and_then(|t| t.slot.as_ref()));
-        if let Some(Err(e)) = slot.map(|slot| settings.write(slot)) {
+        if let Some(Err(e)) = self.slot.as_ref().map(|slot| settings.write(slot)) {
             self.storage_error = Some(format!("COULD NOT KEEP THE SETTINGS: {e}"));
         }
     }
@@ -476,10 +449,6 @@ impl Play {
     }
 
     pub fn save(&mut self) -> bool {
-        if self.trial.is_some() {
-            self.say("A PLAYTEST IS NOT SAVED\nYour journey is kept as it was.");
-            return false;
-        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
@@ -491,10 +460,6 @@ impl Play {
     }
 
     pub fn quicksave(&mut self) {
-        if self.trial.is_some() {
-            self.save();
-            return;
-        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else {
             self.storage_error = Some("NO SAVE FOLDER · Set TANGO_SAVE_DIR".into());
@@ -529,9 +494,6 @@ impl Play {
     }
 
     pub fn load(&mut self) {
-        if self.trial.is_some() {
-            return self.try_again();
-        }
         self.finish_save(true);
         let Some(slot) = &mut self.slot else { return };
         self.storage_frames = 2;
@@ -578,6 +540,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
         let play = &mut *play;
         play.supply.step(&play.game, dt);
     }
+    follow_the_way(&mut play, dt);
     // What happens is there to be seen, and the ledger has kept it already.
     play.game.events.clear();
 }
@@ -605,6 +568,23 @@ fn drive(play: &mut Play, spray: &mut spray::Spray, dt: f32) {
             spray.step(rover);
             play.mount.step(rover.rot);
         });
+    }
+}
+
+/// Keep the way to the flag up with the rover. At the end of it Chompy is
+/// pleased, and the flag comes up.
+fn follow_the_way(play: &mut Play, dt: f32) {
+    use tango_core::chompy::Task;
+    let Play { way: Some(way), game, .. } = play else { return };
+    if !way.step(game, dt) {
+        return;
+    }
+    play.way = None;
+    let arm = &play.game.arm;
+    if play.chomping() && arm.held.is_none() && arm.chompy.task == Task::Rest {
+        let rover = &play.game.rover;
+        let sky = rover.pos + rover.rot * Vec3::new(0.0, 1.6, -0.9);
+        play.game.arm.chompy.start(Task::Miss(sky));
     }
 }
 

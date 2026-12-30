@@ -212,11 +212,6 @@ before editing generated registrations.
   water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
   somebody up only while the pool is warm; otherwise they do as they usually
   would. Check with `cargo test -p tango_core spring::`.
-- `telly.rs` is Tango TV: snow on the village's set until Renn's relay part
-  reaches the dish, then a round of bulletins. Each must be true, and its lines
-  fit in `LETTERS`; add a `Showing` and its arm in `bulletin`. The audience stands
-  in `PLACES`, which leave a way to the screen. `tango_game/src/parts/telly_view.rs`
-  draws set and dish. Check with `cargo test -p tango_core telly::`.
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height. Moving a road also moves where loose stones come down
@@ -308,8 +303,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   buttons use `mark` in `hud/hand.rs`.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
-  readings that are always there. There are no other gauges or switches on
-  the screen. The map is
+  readings under the rover, and they go when it is parked. Keep the corners
+  empty: what the rover or Chompy can show, they should. The way to the flag is
+  [`way.rs`](../crates/tango_game/src/way.rs). `chomp.rs` hands Chompy the
+  road a little ahead as `Chompy.way`, which it looks along whenever nothing
+  nearer has its eye. The map is
   in `hud/map/`: `sheet.rs` draws the ground from `World::survey` on threads of
   its own, at five scales, and `view.rs` rules and letters over it. New roads,
   burns and houses appear by themselves. A new kind of building needs a colour
@@ -364,10 +362,3 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   before the name and place fallback. Add observations to
   [report.rs](../crates/tango_game/src/parts/harness/report.rs) and
   document the public interface in [the playtest reference](PLAYTEST.md).
-- [`trial.rs`](../crates/tango_game/src/trial.rs) is the menu's Playtest page.
-  Its buttons are those typed commands, so a new feature gets one by adding a
-  line to `SHELVES`; a test there tries them all. A place appears by itself.
-  The journey is put aside as save text rather than as a `Game`, because
-  games of one session share a `World` and its tide, marks and spring. A trial
-  has no `slot`, which is what keeps it from being saved. State a save leaves out
-  (the pin, a forced sky) must be carried over there by hand.

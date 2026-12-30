@@ -14,7 +14,7 @@
 //! list of errands. They stand in name order, so that place moves when a
 //! new one is written: use the name, never the number.
 
-use super::residents::{BRAM, IBUKI, KAEDE, MARO, RENN, TOVE, bram, tove};
+use super::residents::{BRAM, IBUKI, KAEDE, MARO, TOVE, bram, tove};
 use super::{FLOAT_AT, FOLD_ALONG, GREENS_AT, LAMP_AT, PADDLE_AT, crate_top, laid, on};
 use crate::cargo::{Item, ItemKind};
 use crate::people::{Errand, Stage};
@@ -61,7 +61,6 @@ fn parcel(who: usize, item: usize, what: &'static str, place: &'static str, note
         what,
         place,
         notes,
-        collection: None,
         bench,
         bench_yaw: 0.0,
         stand,

@@ -254,7 +254,7 @@ mod tests {
         // The parcel lying beside the rover, and another fetched from across
         // the yard: one that comes before it in the game's list, then one
         // that comes after. A stack stands the same whichever is on top.
-        for other in ["drive-belt", "relay-part"] {
+        for other in ["drive-belt", "fuel-can"] {
             pack_and_stack(other);
         }
     }
@@ -263,7 +263,7 @@ mod tests {
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
         let i = tango_core::island::tagged(&game.items, "hull-paint").unwrap();
         let j = tango_core::island::tagged(&game.items, other).unwrap();
-        assert_eq!(i < j, other == "relay-part", "one of the two stands before the paint and one after");
+        assert_eq!(i < j, other == "fuel-can", "one of the two stands before the paint and one after");
         let across = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let front = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.065, -0.11);
         game.items[j] = Item::at(ItemKind::Parcel, front, across);

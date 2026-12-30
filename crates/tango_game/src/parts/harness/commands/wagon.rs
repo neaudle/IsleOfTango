@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The wagon: `hitch` works the pin the way the Enter key does. The rest are
+//! The wagon: `hitch` works the pin the way the G key does. The rest are
 //! tools for getting to it and loading it without the long way round.
 
 use super::{Cmd, Reply, hands_off};

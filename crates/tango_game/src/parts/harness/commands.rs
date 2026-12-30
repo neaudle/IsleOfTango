@@ -103,7 +103,7 @@ pub fn command(play: &mut Play, text: &str) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CamMode, Panel};
+    use crate::CamMode;
     use bevy::prelude::*;
 
     #[test]
@@ -133,11 +133,9 @@ mod tests {
         assert!(command(&mut play, "ferry").is_ok());
         assert!(play.game.on_ferry());
         assert!(command(&mut play, "ewe").is_ok());
-        assert!(command(&mut play, "minimap").is_ok());
-        assert!(play.minimap);
-        assert!(command(&mut play, "menu controls q f1").is_ok());
+        assert!(command(&mut play, "menu settings q f1").is_ok());
         assert_eq!(play.settings.keys.print("<Q>"), "F1");
-        assert!(command(&mut play, "menu controls esc f1").is_err());
+        assert!(command(&mut play, "menu settings esc f1").is_err());
         assert!(command(&mut play, "crowd 100").is_ok());
         assert_eq!(play.game.people.len(), 100);
         assert!(command(&mut play, "crowd 50").is_err() && command(&mut play, "crowd").is_err());
@@ -156,12 +154,12 @@ mod tests {
     }
 
     #[test]
-    fn the_map_takes_pins_only_while_it_is_open() {
+    fn a_flag_goes_down_and_comes_up_again() {
         let mut play = Play::fresh(42);
-        assert!(command(&mut play, "pin 100 100").is_err());
-        assert_eq!(play.pin, None);
-        play.panel = Panel::Map;
-        assert!(command(&mut play, "pin 100 100").is_ok());
-        assert!(play.pin.is_some());
+        assert!(command(&mut play, "flag 100").is_err() && command(&mut play, "flag -5 100").is_err());
+        assert!(command(&mut play, "flag 2700 1700").is_ok());
+        assert!(play.way.as_ref().is_some_and(|way| way.flag == Vec2::new(2700.0, 1700.0)));
+        assert!(command(&mut play, "flag off").is_ok());
+        assert!(play.way.is_none());
     }
 }

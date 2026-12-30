@@ -112,7 +112,7 @@ impl Game {
     pub fn nails(&self, town: Town) -> Vec<Job> {
         let touches = |a: Vec3, b: Vec2| Town::at(a.xz()) == town || Town::at(b) == town;
         let runs = self.runs.all.iter().enumerate().filter(|(_, r)| touches(r.route.out.at, r.route.into.at.xz())).map(|(k, _)| Job::Run(k));
-        let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.destination())).map(|(k, _)| Job::Errand(k));
+        let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.bench.xz())).map(|(k, _)| Job::Errand(k));
         // Nobody lives at the site to read a board, so it is up where it lies.
         let timber = self.works.posted().filter(|&(w, k)| Town::at(self.works.all[w].site().loads[k].at) == town);
         runs.chain(errands).chain(timber.map(|(w, k)| Job::Timber(w, k))).collect()
@@ -147,7 +147,7 @@ impl Game {
             }
             Job::Errand(k) => {
                 let e = &self.errands[k];
-                (&e.trip, self.items[e.item].home.0, e.destination())
+                (&e.trip, self.items[e.item].home.0, e.bench.xz())
             }
             Job::Timber(w, k) => return self.works.trip(&self.world, w, k),
         };

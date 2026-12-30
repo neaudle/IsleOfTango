@@ -61,7 +61,6 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     // other tests here sail it about at hours of their own.
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 4.5 * 3600.0;
-    crate::mend_the_dish(&mut game);
     // The ferry lies at the west slip all through this day: nothing here sails it.
     game.sail();
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);

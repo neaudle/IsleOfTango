@@ -8,23 +8,24 @@ pub const HELP: &str = "Isle of Tango: drive a small rover around a living islan
 
 usage: tango_game [SEED] [FLAGS...]
 
-Keys are given as they are to begin with. Controls, in the menu, moves them.
+Keys are given as they are to begin with. Settings, in the menu, moves them.
 
 Driving:
   W / S                  throttle forward / brake and reverse
   A / D                  steer (the arrows drive too)
   Space                  handbrake
-  Y                      crawl / drive / boost, one up at a time
+  Shift / Ctrl (hold)    boost, until the motor is too hot / go gently
   H                      switch headlights until dawn or dusk.
   A D A / W S W / H H    body language, parked beside somebody: quick taps swing the
                          wheels (hello), lurch the rover on the spot (a nod), or blink the
                          lamps at whoever is up the road. Say hello when you are running
                          flat and somebody may wind a charge into you; with a thing of
                          somebody's aboard, they may point the way to them
-  I                      look closely at whatever is in the middle of the view:
+  E                      look closely at whatever is in the middle of the view:
                          what it is, how it stands, what has happened to it. Hold and point with the mouse to choose. Tap again to close
-  Backspace (hold)       call for recovery to the depot (costs half an hour)
-  Enter                  let the wagon on the tail hook go, or take it again (back up to a
+  Backspace (hold)       tow to the depot (costs half an hour). It is in the menu too
+  B                      fit parts in a workshop bay
+  G                      let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Tab                    parked or riding the ferry: wait for whatever is next (the ferry,
                          a full charge, first light). Any control stops it. Hold Tab to
@@ -50,7 +51,6 @@ The arm by hand (Q):
 
 Looking:
   V                      chase camera / mounted camera
-  J                      mounted damping: soft / steady / rigid
   K                      wipe the mounted camera
   C                      free camera (W A S D, Space up, Ctrl down, Shift faster,
                          hold right mouse to look)
@@ -58,19 +58,21 @@ Looking:
                          (A / D pick somebody, W let the island choose, Tab faster,
                          N or V back to the rover, C fly on from there)
   Alt (hold) + mouse     hold viewing angle; scroll or pinch (Mac) to zoom
-  M                      map / Shift+M minimap. On the map: drag or W A S D to move,
-                         scroll, pinch or - / + to zoom, click to pin
-  P                      pause; Escape closes a panel or opens the menu
+  M                      map. On it: drag or W A S D to move, scroll, pinch or - / +
+                         to zoom, click to put a flag down or take it up. Chompy looks
+                         along the way to the flag as you drive
+  Escape                 close a panel, or pause and open the menu
   F6 / F9                save / load
 
 Controller (alone, or along with the keys and mouse):
   RT / LT, left stick    go / brake and reverse, steer
   Right stick            look, or aim the arm; click it for the claw view
   A / B / X / Y          Chompy or claw / handbrake / inspect (hold + right stick to point) / arm mode
-  LB / RB                turn what Chompy holds, or run the boom by hand
-  LB (hold)              with nothing in the claw: tow to depot
-  D-pad                  up headlights, down hitch, left crawl / drive / boost, right wait
-  View / Menu            map / pause, with Cinema Tango; Controls there lists every button
+  LB / RB                turn what Chompy holds, or run the boom by hand;
+                         RB held on the move: boost
+  D-pad                  up headlights, left camera, right wait
+                         down hitch, parts in a workshop, or a tow when stuck
+  View / Menu            map / pause, with Cinema Tango and a tow; Settings there lists every button
 
 Flags:
   -h, --help                 print this help and exit

@@ -12,7 +12,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
         "look" => look(play, cmd),
         "cinema" => cinema(play, cmd),
-        "glance" | "damping" | "wipe" => glance(play, cmd),
+        "glance" | "wipe" => glance(play, cmd),
         "clawcam" if play.cam == CamMode::Chase => {
             play.chase.close = !play.chase.close;
             Ok(("Toggled claw view.".into(), 0.6))
@@ -59,8 +59,6 @@ fn look(play: &mut Play, cmd: &Cmd) -> Reply {
         "jetty charger" => fixture(Look::JettyCharger),
         "skiff" => fixture(Look::Skiff),
         "relay" => fixture(Look::Relay),
-        "dish" => fixture(Look::Dish),
-        "telly" => fixture(Look::Telly),
         "signpost" => fixture(Look::Signpost),
         "timetable" => fixture(Look::Timetable),
         "shelter" => fixture(Look::Shelter),
@@ -144,9 +142,7 @@ fn glance(play: &mut Play, cmd: &Cmd) -> Reply {
         play.game.rover.glass.wipe();
         return Ok(("Wiper started.".into(), 0.2));
     }
-    if cmd.verb == "damping" {
-        play.cycle_mount();
-    } else if cmd.word(1) == Some("off") {
+    if cmd.word(1) == Some("off") {
         play.mount.release();
         play.chase.held = false;
     } else {

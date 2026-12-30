@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Lines over the readings for what needs doing now. What the claw has, what
+//! Lines under the readings for what needs doing now. What the claw has, what
 //! is aboard, the ferry and the weather are all there to be seen, or looked
 //! at closely, so nothing is said about them here.
 
@@ -10,7 +10,7 @@ use super::*;
 
 const AMBER_CHARGE: f32 = 0.2;
 
-pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
+pub(super) fn instrument(play: &Play) -> Vec<(String, Color32)> {
     let (game, pad) = (&play.game, &play.pad);
     let rover = &game.rover;
     let mut lines: Vec<(String, Color32)> = Vec::new();
@@ -46,45 +46,7 @@ pub(super) fn instrument(ctx: &egui::Context, play: &Play) {
     if game.on_ferry() && game.parked() && play.wait.going.is_none() {
         lines.push((pad.say("[<TAB>] wait for the ferry", "[D-PAD RIGHT] wait for the ferry"), DIM));
     }
-    // Stacked up from the readings, with the way to the pin nearest them.
-    let (space, s) = (super::osd::space(ctx), super::osd::scale(ctx));
-    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("instrument")));
-    let mut foot = space.top() - 6.0 * s;
-    if let Some(pin) = play.pin {
-        let to = pin - Vec2::new(rover.pos.x, rover.pos.z);
-        let bearing = to.x.atan2(-to.y) - rover.heading();
-        let dir = V2::new(bearing.sin(), -bearing.cos()) * s;
-        let side = V2::new(-dir.y, dir.x);
-        let c = Pos2::new(space.left() + 9.0 * s, foot - 9.0 * s);
-        p.add(egui::Shape::convex_polygon(
-            vec![c + dir * 8.0, c - dir * 6.0 + side * 5.0, c - dir * 6.0 - side * 5.0],
-            GLOW,
-            Stroke::new(1.5_f32, Color32::BLACK),
-        ));
-        super::osd::letter(&p, Pos2::new(space.left() + 24.0 * s, foot), 15.0, s, &format!("PIN {:.0} m", to.length()), GLOW);
-        foot -= 20.0 * s;
-    }
-    if calling {
-        let bar = Rect::from_min_size(Pos2::new(space.left(), foot - 5.0 * s), V2::new(200.0, 5.0) * s);
-        p.rect_filled(bar, 0.0, CASE);
-        p.rect_filled(bar.with_max_x(bar.left() + bar.width() * play.recover_hold), 0.0, AMBER);
-        foot -= 10.0 * s;
-    }
-    for (text, ink) in lines.iter().rev() {
-        super::osd::letter(&p, Pos2::new(space.left(), foot), 15.0, s, text, *ink);
-        foot -= 20.0 * s * text.lines().count() as f32;
-    }
-    paused(ctx, play);
-}
-
-pub(super) fn paused(ctx: &egui::Context, play: &Play) {
-    if play.paused && play.panel != Panel::Menu && !play.still {
-        egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_CENTER, [0.0, -120.0]).show(ctx, |ui| {
-            case().show(ui, |ui| {
-                ui.label(RichText::new("PAUSED").font(mono(22.0)).color(GLOW));
-            });
-        });
-    }
+    lines
 }
 
 /// Follow the person once they answer: the battery can cross the low mark

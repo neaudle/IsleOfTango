@@ -13,17 +13,15 @@ use crate::settings::Settings;
 use crate::storage::island_time;
 use bevy::input::keyboard::KeyCode;
 
-const RED: Color32 = Color32::from_rgb(196, 58, 44);
 const LEFT: f32 = 56.0;
 const WIDTH: f32 = 520.0;
 
 pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
-    shade(ctx, matches!(play.page, Page::Controls(_) | Page::Playtest));
+    shade(ctx, matches!(play.page, Page::Settings(_)));
     // Decided while drawing, done once the page is no longer being read.
     let mut act: Option<Box<dyn FnOnce(&mut Play)>> = None;
     egui::Area::new(egui::Id::new("menu")).order(egui::Order::Foreground).anchor(Align2::LEFT_CENTER, [LEFT, 0.0]).show(ctx, |ui| {
-        let width = if matches!(play.page, Page::Playtest) { WIDTH * 1.6 } else { WIDTH };
-        ui.set_width(width.min(ctx.content_rect().width() - LEFT * 2.0));
+        ui.set_width(WIDTH.min(ctx.content_rect().width() - LEFT * 2.0));
         ui.spacing_mut().item_spacing = V2::new(12.0, 9.0);
         // The hand starts over on every page.
         ui.push_id(std::mem::discriminant(&play.page), |ui| match &play.page {
@@ -74,21 +72,13 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
                     act = Some(Box::new(move |play| play.delete_game(n)));
                 }
             }
-            Page::Settings => {
+            Page::Settings(waiting) => {
                 heading(ui, "SETTINGS");
                 let mut s = play.settings;
                 settings(ui, &mut s);
                 if s != play.settings {
                     act = Some(Box::new(move |play| play.set(s)));
                 }
-                back(ui, &mut act);
-            }
-            Page::Playtest => {
-                playtest(ui, play, &mut act);
-                back(ui, &mut act);
-            }
-            Page::Controls(waiting) => {
-                heading(ui, "CONTROLS");
                 controls_list(ui, play, *waiting, &mut act);
                 back(ui, &mut act);
             }
@@ -103,7 +93,6 @@ pub(super) fn menu_panel(ctx: &egui::Context, play: &mut Play) {
 type Act = Option<Box<dyn FnOnce(&mut Play)>>;
 
 fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
-    let turn_to = |act: &mut Act, page: fn() -> Page| *act = Some(Box::new(move |play: &mut Play| play.page = page()));
     if play.title {
         tiles(ui, "ISLE OF", 30.0, PAPER, INK);
         tiles(ui, "TANGO", 74.0, RED, Color32::from_rgb(250, 240, 220));
@@ -121,24 +110,6 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
         }
         if strip(ui, "NEW GAME") {
             *act = Some(Box::new(|play| play.go(Exit::Game(None))));
-        }
-    } else if let Some(trial) = &play.trial {
-        heading(ui, "PLAYTEST");
-        note(ui, "None of this is saved.");
-        ui.add_space(6.0);
-        if strip(ui, "RESUME") {
-            *act = Some(Box::new(Play::back));
-        }
-        if let Some(name) = trial.name() {
-            ui.horizontal(|ui| {
-                if strip(ui, "START OVER") {
-                    *act = Some(Box::new(Play::try_again));
-                }
-                note(ui, &name.to_lowercase());
-            });
-        }
-        if strip(ui, if trial.from_title() { "BACK TO THE TITLE" } else { "BACK TO MY JOURNEY" }) {
-            *act = Some(Box::new(Play::end_trial));
         }
     } else {
         heading(ui, "PAUSED");
@@ -161,9 +132,16 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
     if play.slot.is_some() && strip(ui, "LOAD") {
         *act = Some(Box::new(Play::list_games));
     }
-    let trying = play.trial.is_some();
-    if (play.settings.playtest || trying) && strip(ui, if trying { "TRY SOMETHING ELSE" } else { "PLAYTEST" }) {
-        turn_to(act, || Page::Playtest);
+    if !play.title {
+        ui.horizontal(|ui| {
+            if strip(ui, "TOW TO DEPOT") {
+                *act = Some(Box::new(|play| {
+                    play.back();
+                    play.tow();
+                }));
+            }
+            note(ui, "the rover only, half an hour");
+        });
     }
     if !play.title && play.cam != crate::CamMode::Cinema && strip(ui, "CINEMA TANGO") {
         *act = Some(Box::new(|play| {
@@ -172,10 +150,7 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
         }));
     }
     if strip(ui, "SETTINGS") {
-        turn_to(act, || Page::Settings);
-    }
-    if strip(ui, "CONTROLS") {
-        turn_to(act, || Page::Controls(None));
+        *act = Some(Box::new(|play| play.page = Page::Settings(None)));
     }
     if !play.title && strip(ui, "MAIN MENU") {
         *act = Some(Box::new(|play| play.depart(Exit::Title)));
@@ -186,61 +161,31 @@ fn top(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
 }
 
 fn settings(ui: &mut egui::Ui, s: &mut Settings) {
+    let press = |ui: &mut egui::Ui, text: &str| label(ui, text, 16.0);
     ui.horizontal(|ui| {
-        if strip(ui, if s.autosave { "AUTOSAVE: ON" } else { "AUTOSAVE: OFF" }) {
+        if press(ui, if s.autosave { "AUTOSAVE: ON" } else { "AUTOSAVE: OFF" }) {
             s.autosave = !s.autosave;
         }
         note(ui, if s.autosave { "leaving a game saves it" } else { "you are asked before leaving" });
     });
-    if strip(ui, if s.fullscreen { "SCREEN: FULL" } else { "SCREEN: WINDOW" }) {
-        s.fullscreen = !s.fullscreen;
-    }
     ui.horizontal(|ui| {
-        if strip(ui, "LOOK SLOWER") {
+        if press(ui, if s.fullscreen { "SCREEN: FULL" } else { "SCREEN: WINDOW" }) {
+            s.fullscreen = !s.fullscreen;
+        }
+        if press(ui, if s.inverted { "LOOK UP/DOWN: FLIPPED" } else { "LOOK UP/DOWN: NORMAL" }) {
+            s.inverted = !s.inverted;
+        }
+    });
+    ui.horizontal(|ui| {
+        if press(ui, "LOOK SLOWER") {
             s.turn_speed(false);
         }
-        if strip(ui, "FASTER") {
+        if press(ui, "FASTER") {
             s.turn_speed(true);
         }
         note(ui, &format!("{:.0}%", s.look_speed * 100.0));
     });
-    if strip(ui, if s.inverted { "LOOK UP/DOWN: FLIPPED" } else { "LOOK UP/DOWN: NORMAL" }) {
-        s.inverted = !s.inverted;
-    }
-    ui.horizontal(|ui| {
-        if strip(ui, if s.playtest{ "PLAYTEST PAGE: ON" } else { "PLAYTEST PAGE: OFF" }) {
-            s.playtest = !s.playtest;
-        }
-        note(ui, "places and situations to try, in the menu");
-    });
-}
-
-/// Everything there is to try: the shelves, then every named place.
-fn playtest(ui: &mut egui::Ui, play: &Play, act: &mut Act) {
-    heading(ui, "PLAYTEST");
-    let word = play.trial.as_ref().map_or("", |t| t.word.as_str());
-    note(ui, if word.is_empty() { "Try anything. Your journey is put aside and stays as you left it." } else { word });
-    note(ui, &format!("{}  \u{b7}  {}", clock_text(play), play.game.sky.word().unwrap_or("fair")));
-    let room = (ui.ctx().content_rect().height() - 250.0).max(120.0);
-    egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
-        let mut shelf = |ui: &mut egui::Ui, name: &str, stays: bool, things: &mut dyn Iterator<Item = (String, String)>| {
-            ui.add_space(4.0);
-            ui.label(RichText::new(name).font(mono(14.0)).color(PAPER));
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = V2::new(5.0, 8.0);
-                for (name, line) in things {
-                    if small(ui, &name) {
-                        *act = Some(Box::new(move |play| play.try_out(&name, &line, stays)));
-                    }
-                }
-            });
-        };
-        for s in crate::trial::SHELVES {
-            shelf(ui, s.name, s.stays, &mut s.things.iter().map(|(name, line)| (name.to_string(), line.to_string())));
-        }
-        shelf(ui, "PLACES", false, &mut play.game.world.places.iter().map(|p| (p.name.to_uppercase(), p.name.to_string())));
-        ui.add_space(6.0);
-    });
+    ui.add_space(4.0);
 }
 
 fn leaving(ui: &mut egui::Ui, play: &Play, to: Exit, act: &mut Act) {
@@ -299,18 +244,18 @@ const KEYS: &[(&str, &str)] = &[
     ("click / right click", "close / open the claw"),
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
     ("<BACKSPACE>", "hold to tow to depot"),
-    ("<ENTER>", "let the wagon go, or hitch it"),
     ("<B>", "in a workshop: fit parts to the rover"),
+    ("<G>", "let the wagon go, or hitch it"),
     ("<V> <C>", "mounted / free camera"),
-    ("<J> <K>", "mounted camera: damping / wipe"),
+    ("<K>", "wipe the mounted camera"),
     ("ALT + mouse", "hold view"),
     ("scroll or Mac pinch", "zoom"),
-    ("<I>", "inspect / close, hold + mouse to point"),
+    ("<E>", "look closely / close, hold + mouse to point"),
     ("<N>", "Cinema Tango: watch the island"),
-    ("<M>", "map    with boost held: mini map"),
-    ("drag, scroll, click", "on the map: move, zoom, pin"),
+    ("<M>", "map"),
+    ("drag, scroll, click", "on the map: move, zoom, put a flag down"),
     ("<TAB>", "parked: tap to wait for what is next, hold to let time go by"),
-    ("<P>", "pause"),
+    ("ESC", "pause and menu, or back"),
     ("<F6> <F9>", "save / load"),
 ];
 
@@ -321,24 +266,23 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
         ("RIGHT STICK", "look, or aim the arm"),
         ("{A}", "Chompy: fetch / set down, hold to throw"),
         ("{B}", "handbrake, put away"),
-        ("{X}", "inspect / close, hold + RS to point"),
+        ("{X}", "look closely / close, hold + RS to point"),
         ("{Y}", "Chompy / crane by hand"),
         ("{LB} / {RB} with arm", "turn the claw, or run the boom"),
         ("{LB} / {RB} with a hold", "haul in / push off"),
         ("{RB} held on the move", "boost, until the motor is too hot"),
         ("CLICK RIGHT STICK", "claw view, or wipe the nose camera"),
-        ("D-PAD UP / DOWN", "headlamps / hitch, or parts in a workshop"),
+        ("D-PAD UP / DOWN", "headlamps / hitch, parts or recovery"),
         ("D-PAD LEFT / RIGHT", "chase or nose camera / wait"),
-        ("{LB} held, arm at rest", "tow to depot"),
-        ("{VIEW}", "map, then {LT} {RT} zoom, {A} pin"),
-        ("{MENU}", "pause"),
+        ("{VIEW}", "map, then {LT} {RT} zoom, {A} flag"),
+        ("{MENU}", "pause, with a tow to the depot"),
     ];
     // Whichever the player has in their hands.
     let by_pad = play.pad.active;
     if !by_pad {
         note(ui, if waiting.is_some() { "Press the key to put it on, or Escape to leave it." } else { "Click a key to put that control on another." });
     }
-    let room = (ui.ctx().content_rect().height() - if by_pad { 210.0 } else { 290.0 }).max(100.0);
+    let room = (ui.ctx().content_rect().height() - if by_pad { 350.0 } else { 420.0 }).max(100.0);
     let column = ui.painter().layout_no_wrap("0".repeat(25), mono(14.0), PAPER).size().x;
     egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 4.0;
@@ -355,7 +299,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
                             Bit::Words(words) => _ = ui.label(RichText::new(words.trim()).font(mono(14.0)).color(PAPER)),
                             Bit::Control(control) => {
                                 if key_cap(ui, play, control, waiting == Some(control)) {
-                                    *act = Some(Box::new(move |play| play.page = Page::Controls(Some(control))));
+                                    *act = Some(Box::new(move |play| play.page = Page::Settings(Some(control))));
                                 }
                             }
                         }
@@ -368,7 +312,7 @@ fn controls_list(ui: &mut egui::Ui, play: &Play, waiting: Option<KeyCode>, act: 
     });
     if !by_pad && play.settings.keys != Keymap::default() && strip(ui, "ALL KEYS AS THEY WERE") {
         *act = Some(Box::new(|play| {
-            play.page = Page::Controls(None);
+            play.page = Page::Settings(None);
             play.set(Settings { keys: Keymap::default(), ..play.settings });
         }));
     }

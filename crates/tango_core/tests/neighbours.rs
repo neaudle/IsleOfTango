@@ -19,7 +19,6 @@ fn island(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = hour * 3600.0;
-    crate::mend_the_dish(&mut game);
     game.sail();
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
     game

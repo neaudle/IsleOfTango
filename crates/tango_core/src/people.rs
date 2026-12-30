@@ -410,9 +410,6 @@ pub struct Errand {
     pub place: &'static str,
     /// How things stand while waiting, while working and when done.
     pub notes: [&'static str; 3],
-    /// A regular collection stop (minutes of the day). They also make
-    /// the trip outside those hours when the parcel is on its way.
-    pub collection: Option<(Spot, std::ops::Range<f32>)>,
     /// Where they put it down, and where they stand to do so.
     pub bench: Vec3,
     pub stand: Vec2,
@@ -823,7 +820,7 @@ pub fn settle(people: &mut [Resident], errands: &[Errand], world: &World, clock:
         let errand = errands.iter().find(|e| e.who == i && !e.find);
         let stage = errand.map(|e| e.stage);
         p.chill = !world.spring.as_ref().is_some_and(|s| s.warm());
-        let want = p.wanted(minute, stage, errand.and_then(|e| e.collect(minute, None)));
+        let want = p.wanted(minute, stage, None);
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
             Target::Spot(s) => (s.at, s.face, Doing::At(s.act)),
@@ -977,7 +974,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let errand = errands.iter().find(|e| e.who == i && !e.find);
         let stage = errand.map(|e| e.stage);
         carry::follow(p, i, a.chores);
-        let task = a.tasks.get(i).copied().flatten().or_else(|| errand.and_then(|e| e.collect(minute, Some(&a))));
+        let task = a.tasks.get(i).copied().flatten();
         let sore = a.sore.get(i).copied().flatten();
         p.wave = (p.wave - dt).max(0.0);
         p.cross = (p.cross - dt).max(0.0);
@@ -1035,9 +1032,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let face = a.rover.pos + Vec3::Y * 0.15;
         // Shoulder to shoulder with it for a whole crossing, nobody stares at a
         // rover all the way: a look now and then, and the rest is for the sea.
-        // Nor does anybody who has come out to watch the television.
-        let rapt = !coming && task.is_some_and(|(s, _)| crate::telly::before(s.at));
-        let looking = !(p.riding() || rapt) || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
+        let looking = !p.riding() || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
         p.gaze = (watching && looking).then_some(face);
         // Somebody across the water, or somebody on the ground, is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
@@ -1128,7 +1123,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     go(p, a.world, p.wanted(minute, stage, task), other, &mut planned, dt);
                     0.0
                 } else {
-                    let passing = (watching && looking && !rapt && near < 8.0).then_some((face, coming));
+                    let passing = (watching && looking && near < 8.0).then_some((face, coming));
                     work(p, a.rover, p.wanted(minute, stage, task), other, passing, dt)
                 }
             }

@@ -478,7 +478,7 @@ pub fn capture(
                             "clock": crate::hud::clock_text(&play), "speed": play.rate,
                             "camera": {"mode": format!("{:?}", play.cam), "eye": cam.translation.to_array(), "forward": cam.forward().as_vec3().to_array()},
                             "pacing": session.pace.report(),
-                            "panels": {"chart": play.panel == Panel::Map, "minimap": play.minimap, "gps": play.gps},
+                            "panels": {"chart": play.panel == Panel::Map},
                         },
                         "rover": state(&play),
                     });

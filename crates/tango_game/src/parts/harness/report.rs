@@ -69,7 +69,7 @@ fn pad(play: &Play) -> Value {
 
 /// Where the map is open and how many of its sheets are still being drawn.
 fn map(play: &Play) -> Value {
-    json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "pin": play.pin.map(|p| p.to_array())})
+    json!({"centre": play.chart.centre.to_array(), "across_m": play.chart.across, "owed": play.chart.owed, "flag": play.way.as_ref().map(|w| json!({"at": w.flag.to_array(), "left_m": w.left(), "ferry": w.ferry}))})
 }
 
 /// The stores book.

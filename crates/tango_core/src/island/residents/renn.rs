@@ -13,7 +13,7 @@ pub(super) fn resident(world: &World) -> Resident {
     let saddle = vec![
         spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
         spot(2845.6, 1660.2, PI, Act::Stand),
-        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
+        spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Listen),
     ];
     Resident::new(
         "Renn",
@@ -26,9 +26,8 @@ pub(super) fn resident(world: &World) -> Resident {
     )
 }
 
-pub(super) fn work_line(act: Act, at: Vec2, under_way: bool) -> Option<&'static str> {
+pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
     Some(match act {
-        Act::Tinker if at.distance(super::super::DISH) < 5.0 => if under_way { "fitting the new part to the dish" } else { "going over the dish again, one part short" },
         Act::Tinker => "at work on the relay",
         Act::Listen => "listening to the relay run",
         Act::Stand => "looking out over the bay",

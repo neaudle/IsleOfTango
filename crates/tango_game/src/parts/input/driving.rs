@@ -21,9 +21,6 @@ pub(super) fn hands(play: &mut Play, mut desk: Desk, habit: &mut Habit) {
     if mounted && working && desk.tapped(KeyCode::KeyK) {
         play.game.rover.glass.wipe();
     }
-    if mounted && working && desk.tapped(KeyCode::KeyJ) {
-        play.cycle_mount();
-    }
     if !mounted || !working || !looking {
         play.mount.release();
     }
@@ -73,7 +70,7 @@ fn glance(play: &Play, desk: &Desk, working: bool, habit: &mut Habit) -> bool {
 fn switches(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::KeyH) { play.game.toggle_lights(); }
     // The pin of the tail hook.
-    if desk.tapped(KeyCode::Enter) {
+    if desk.tapped(KeyCode::KeyG) {
         play.game.work_hitch();
     }
 }
@@ -127,8 +124,7 @@ fn call_for_recovery(play: &mut Play, desk: &Desk) {
         // Latch at full travel until release. One call costs half an hour.
         play.recover_hold = (play.recover_hold + desk.dt / 1.5).min(1.0);
         if play.recover_hold == 1.0 {
-            play.held = Controls::default();
-            play.game.recover();
+            play.tow();
         }
     }
 }

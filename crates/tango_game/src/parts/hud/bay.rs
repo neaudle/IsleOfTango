@@ -42,7 +42,7 @@ pub fn bay(ctx: &egui::Context, play: &mut Play) {
     let mut chosen = None;
     let mut at = play.bay.at;
     egui::Area::new(egui::Id::new("bay")).order(egui::Order::Foreground).anchor(Align2::RIGHT_CENTER, [-36.0, 0.0]).show(ctx, |ui| {
-        sheet().show(ui, |ui| {
+        egui::Frame::new().fill(PAPER).stroke(Stroke::new(2.0_f32, FAINT)).corner_radius(3.0).inner_margin(18.0).show(ui, |ui| {
             ui.set_width(430.0);
             ui.spacing_mut().item_spacing = V2::new(8.0, 5.0);
             ui.horizontal(|ui| {
