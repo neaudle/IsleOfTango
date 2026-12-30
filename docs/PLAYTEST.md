@@ -208,7 +208,7 @@ testing whether a player can actually reach or perform it.
   Inspect `setup.frame_cm`, `mass_kg` and `at_welder`.
   `bench` opens setup. `bench PART POSITION` takes `front`, `back`, `drive`, `battery`, `tracks`, `axle`, `crane`, `rack`,
   `winch`, `blower`, `pack`, `generator`, `rear` (the second drive), `locks`, `motors`, `survey` or `lamps`. Use `ground` to remove and `on` to fit.
-  In a workshop a removed part goes on the rack: inspect `stores.shelved`. `bench pick PART` selects a part and looks at it.
+  In a workshop a removed part goes into the stores: inspect `stores.stored`. `bench pick PART` selects a part and looks at it.
   The drive takes `front` or `back` for the axle it turns.
   The crane, winch, blower, pack and generator instead take `nose`, `tail` or
   `at X Z [ahead|right|astern|left]`, in 2 cm holes right and back from the

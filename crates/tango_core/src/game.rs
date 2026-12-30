@@ -21,7 +21,6 @@ mod loom;
 mod motion;
 mod save;
 mod service;
-pub mod shelves;
 pub mod stores;
 mod tracks;
 pub mod washer;

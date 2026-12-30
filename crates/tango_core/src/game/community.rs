@@ -164,7 +164,6 @@ impl Game {
         self.turn_tins();
         self.mind_runs();
         self.mind_stores();
-        self.mind_shelves();
         self.mind_walls();
         self.mind_works();
         self.mind_hearths();

@@ -113,11 +113,12 @@ fn engine(play: &Play) -> Value {
     })
 }
 
-/// The stores book, what is still for sale, and what is on the workshop racks.
+/// The stores book, what is still for sale, and the driver's own in the stores.
 fn stores(play: &Play) -> Value {
     let game = &play.game;
+    let stored: Vec<_> = (0..game.items.len()).filter(|&i| game.in_store(i) && game.owing(i).is_none()).map(|i| game.items[i].tag).collect();
     let unpaid = (0..game.items.len()).filter_map(|i| Some((game.items[i].tag.to_string(), json!(game.owing(i)?))));
-    json!({"credit": game.stores.credit, "bought": game.stores.bought, "shelved": game.stores.shelved, "for_sale": unpaid.collect::<serde_json::Map<_, _>>()})
+    json!({"credit": game.stores.credit, "bought": game.stores.bought, "stored": stored, "for_sale": unpaid.collect::<serde_json::Map<_, _>>()})
 }
 
 pub fn state(play: &Play) -> Value {

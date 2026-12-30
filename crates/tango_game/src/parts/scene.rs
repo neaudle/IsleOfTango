@@ -289,7 +289,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             }
             part(commands, meshes, wheel, Mesh::from(Cylinder::new(0.05, 0.07)), green, Transform::IDENTITY);
         }
-        Look::House | Look::Porch | Look::Shed | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench | Look::Shelf => {}
+        Look::House | Look::Porch | Look::Shed | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile | Look::Block => {} // hearth_view
         Look::Charger | Look::JettyCharger => {} // village::charger
         Look::Crate => {

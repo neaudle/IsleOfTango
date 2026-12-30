@@ -2,11 +2,12 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What is said of each part where it lies while the spanners are out, the
-//! card of settings, and the pointer that picks parts up (`workbench.rs`).
+//! What is said of each part while the spanners are out, the list of what is
+//! in the stores, the card of settings, and the pointer that picks parts up
+//! (`workbench.rs`).
 
 use super::*;
-use crate::workbench::{Mark, project};
+use crate::workbench::{Mark, ROW, project};
 use tango_core::game::Game;
 use tango_core::frame::{Cut, Frame};
 use tango_core::kit::{End, Fitting, Mount, Spot, pennant_colour};
@@ -16,9 +17,9 @@ const DARK: Color32 = Color32::from_rgb(34, 34, 32);
 /// How wide a note on a part runs before it wraps.
 const NOTE: f32 = 340.0;
 
-/// The spanners are out. The parts are told of where they lie
-/// ([`outlines`]). Do not list them here. This is only for what has no place
-/// on the machine to say it: what keeps it from driving, and the settings.
+/// The spanners are out. Parts on the rover or lying by it are told of where
+/// they are ([`outlines`]), and those in the stores are in a [`list`]. The card
+/// is for the rest: what keeps it from driving, and the settings.
 pub(super) fn bench(ctx: &egui::Context, play: &Play) {
     if play.bench.is_none() {
         return;
@@ -218,7 +219,7 @@ fn about(game: &Game, i: usize) -> (String, Color32) {
     let kind = game.items[i].kind;
     let place = match game.spot_of(i) {
         Spot::Ground if game.owing(i).is_some() => "for sale".to_owned(),
-        Spot::Ground if game.on_shelf(i) => "on the rack".to_owned(),
+        Spot::Ground if game.in_store(i) => "in the stores".to_owned(),
         Spot::Ground => "off".to_owned(),
         Spot::On if Fitting::of(kind) == Some(Fitting::Axle) => "fixed".to_owned(),
         Spot::At(m) => m.name().to_owned(),
@@ -260,6 +261,47 @@ fn scales(ui: &mut egui::Ui, (a, tail): (&str, f32), (b, nose): (&str, f32)) {
     });
 }
 
+/// What is in the stores, a line each with its price if it has one, and the
+/// chosen one lit. Says where to put a word about that one.
+fn list(paint: &egui::Painter, rect: Rect, play: &Play) -> Option<(usize, Pos2)> {
+    let game = &play.game;
+    let rows = play.bench_list();
+    let on = |at: Vec2| rect.center() + V2::new(at.x, at.y) * rect.height();
+    let size = V2::new(ROW.x, ROW.y) * rect.height();
+    let chosen = if play.hand.pointing { play.hand.part.or(play.bench_listed()) } else { play.bench_part() };
+    let font = || mono(size.y * 0.56);
+    let mut told = None;
+    let mut under = None;
+    for &(i, at) in &rows {
+        let row = Rect::from_center_size(on(at), size);
+        let price = game.owing(i);
+        if under != Some(price.is_some()) {
+            under = Some(price.is_some());
+            let group = rows.iter().filter(|(k, _)| game.owing(*k).is_some() == price.is_some()).count();
+            let head = row.translate(V2::new(0.0, -size.y));
+            let plate = Rect::from_min_size(head.min, V2::new(size.x, size.y * (group + 1) as f32));
+            paint.rect_filled(plate.expand(5.0), 4.0, CASE);
+            let name = if price.is_some() { "FOR SALE" } else { "YOURS, IN THE STORES" };
+            paint.text(head.left_center() + V2::new(6.0, 0.0), Align2::LEFT_CENTER, name, font(), DIM);
+        }
+        let lit = chosen == Some(i);
+        if lit {
+            paint.rect_filled(row, 2.0, DARK);
+            told = Some((i, row.right_center()));
+        }
+        let ink = match price {
+            _ if lit => GLOW,
+            Some(p) if p > game.stores.credit => DIM,
+            _ => PAPER,
+        };
+        paint.text(row.left_center() + V2::new(6.0, 0.0), Align2::LEFT_CENTER, title(game, i), font(), ink);
+        if let Some(price) = price {
+            paint.text(row.right_center() - V2::new(6.0, 0.0), Align2::RIGHT_CENTER, price.to_string(), font(), ink);
+        }
+    }
+    told
+}
+
 /// Boxes round what is pointed at, or round every place the part in hand
 /// goes, and the pointer itself with a word on what a click does.
 fn outlines(ctx: &egui::Context, play: &Play) {
@@ -271,10 +313,12 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         draw(&m, Stroke::new(1.6_f32, AMBER));
     }
     let marks = play.bench_marks();
+    let told = list(&paint, rect, play);
     if let Some((i, f)) = play.bench_held() {
         return held(play, &paint, rect, i, f, &marks);
     }
-    let over =play.bench_over().filter(|_| play.hand.pointing);
+    let listed = play.bench_listed();
+    let over = play.bench_over().filter(|_| play.hand.pointing && listed.is_none());
     let is_over = |m: &Mark| over.is_some_and(|o| o.item == m.item && o.spot == m.spot);
     for m in &marks {
         if is_over(m) {
@@ -287,8 +331,10 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         if let Some(m) = marks.iter().find(|m| play.bench_part() == Some(m.item)) {
             // One out of the picture is still told of, at the edge.
             let at = on_screen(play, rect, m.centre).unwrap_or(rect.center_bottom());
-            let at = if game.on_shelf(m.item) { at - V2::new(0.0, rect.height() * 0.14) } else { at };
             let (words, ink) = about(game, m.item);
+            say(&paint, rect, at, words, ink);
+        } else if let Some((i, at)) = told {
+            let (words, ink) = about(game, i);
             say(&paint, rect, at, words, ink);
         }
         return;
@@ -308,17 +354,19 @@ fn outlines(ctx: &egui::Context, play: &Play) {
         }
         (Some(i), None) => (format!("{}\n{}", title(game, i), put_by(game, i)), AMBER),
         (None, Some(m)) => about(game, m.item),
-        (None, None) => (String::new(), PAPER),
+        (None, None) => listed.map_or((String::new(), PAPER), |i| about(game, i)),
     };
     pointer(&paint, at, play.hand.part.is_some(), ink);
+    // Clear of the rest of the list.
+    let at = told.filter(|_| listed.is_some()).map_or(at, |(_, row)| row);
     say(&paint, rect, at, words, ink);
 }
 
 /// Where a part goes that is let go of away from the rover.
 fn put_by(game: &Game, i: usize) -> &'static str {
-    match game.at_welder() && game.world.hall_at(tango_core::glam::Vec2::new(game.rover.pos.x, game.rover.pos.z)).is_some() {
-        true if game.owing(i).is_some() => "leave it on the counter",
-        true => "put it on the rack",
+    match game.at_stores() {
+        true if game.owing(i).is_some() => "leave it",
+        true => "put it in the stores",
         false => "put it on the ground",
     }
 }

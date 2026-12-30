@@ -35,6 +35,5 @@ impl Drawn for View {
         part(commands, meshes, root, Mesh::from(Cylinder::new(0.012, 0.01)), steel.clone(), Transform::from_xyz(-0.012, 0.022, -0.006));
         part(commands, meshes, root, Mesh::from(Cylinder::new(0.0035, 0.024)), steel, Transform::from_xyz(-0.012, 0.03, -0.004).with_rotation(Quat::from_rotation_x(0.3)));
         part(commands, meshes, root, Mesh::from(Sphere::new(0.0075)), ochre, Transform::from_xyz(-0.012, h.y - 0.0075, 0.0));
-        tag(commands, meshes, materials, root, thing, Vec3::new(0.014, 0.024, 0.012));
     }
 }

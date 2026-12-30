@@ -7,11 +7,19 @@
 //! loose one is a load like any other, and a fitted one stays put.
 
 use super::{Event, Game};
+use crate::cargo::Item;
+use crate::drift::AWAY;
 use crate::game::events::KitEvent;
 use crate::frame::Frame;
 use crate::kit::{BASICS, Fitting, Layout, MOVABLE, Mount, RUNNING, Spot};
 use crate::people::heading_to;
 use glam::{Vec2, Vec3};
+
+/// Back to where the island keeps it, which for some is the stores.
+fn lay_out(it: &mut Item) {
+    it.send_home();
+    it.carried = it.pos == AWAY;
+}
 
 impl Game {
     /// How a new driver finds it: a bare frame on blocks in the depot's
@@ -21,8 +29,7 @@ impl Game {
         self.kit.fitted.clear();
         self.kit.layout.crane = None;
         for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some()) {
-            it.carried = false;
-            it.send_home();
+            lay_out(it);
         }
         self.keep_kit();
         if let Some((at, door)) = self.world.plots.halls.first().map(|h| (h.centre, h.out(Vec2::Y))) {
@@ -40,8 +47,7 @@ impl Game {
         self.arm.stand(&self.rover, self.kit.layout.crane);
         self.arm.stow();
         for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some_and(|f| f != Fitting::Crane && !BASICS.contains(&f))) {
-            it.carried = false;
-            it.send_home();
+            lay_out(it);
         }
         self.keep_kit();
         self.take_stock(true);
@@ -79,7 +85,7 @@ impl Game {
             self.events.push(Event::Kit(KitEvent::Fitted(i)));
             return;
         }
-        // One pennant at a time: the old one goes on the rack, or drops off
+        // One pennant at a time: the old one goes in the stores, or drops off
         // beside the rover where there is none.
         if let Some(old) = self.kit.tag(fitting).map(str::to_string) {
             self.kit.fitted.retain(|t| *t != old);
@@ -87,7 +93,7 @@ impl Game {
                 let r = &self.rover;
                 let h = r.spec.body_half;
                 let (at, vel) = (r.pos + r.rot * Vec3::new(-(h.x + 0.16), 0.05, h.z - 0.04), r.vel);
-                if !self.shelve(o) {
+                if !self.store(o) {
                     let it = &mut self.items[o];
                     it.carried = false;
                     it.pos = at;

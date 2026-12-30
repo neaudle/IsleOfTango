@@ -30,6 +30,5 @@ impl Drawn for View {
         for (z, ink) in [(-0.014, &red), (0.0, &black), (0.014, &red)] {
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.0048, 0.018)), ink.clone(), Transform::from_xyz(-0.026, 0.01 - h.y, z).with_rotation(across));
         }
-        tag(commands, meshes, materials, root, thing, Vec3::new(0.004, 0.02 - h.y, 0.0));
     }
 }

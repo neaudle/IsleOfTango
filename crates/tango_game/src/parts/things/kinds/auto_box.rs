@@ -36,6 +36,5 @@ impl Drawn for View {
         // The filler cap, and a maker's plate nobody can read any more.
         part(commands, meshes, root, Mesh::from(Cylinder::new(0.009, 0.01)), red, Transform::from_xyz(-0.03, 0.038, 0.04));
         part(commands, meshes, root, block(0.002, 0.018, 0.034), cream, Transform::from_xyz(-0.045, 0.006, 0.02));
-        tag(commands, meshes, materials, root, thing, Vec3::new(-0.008, 0.034, 0.012));
     }
 }

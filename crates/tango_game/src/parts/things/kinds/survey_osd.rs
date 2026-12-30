@@ -7,9 +7,8 @@ use super::*;
 pub struct View;
 
 impl Drawn for View {
-    fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
+    fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, _: &Thing) {
         survey_board(commands, meshes, materials, root);
-        tag(commands, meshes, materials, root, thing, Vec3::Y * thing.half.y);
     }
 }
 

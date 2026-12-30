@@ -193,7 +193,7 @@ fn one_box_goes_on_in_place_of_the_other_and_is_kept() {
     game.bench_put(find(&game, "kit-auto"), Spot::On).unwrap();
     let manual = find(&game, "kit-manual");
     assert_eq!(game.rover.spec.gearbox, Gearbox::Auto);
-    assert!(game.owing(manual).is_none() && !game.items[manual].carried);
+    assert!(game.owing(manual).is_none() && game.in_store(manual));
     let credit = game.stores.credit;
     run(&mut game, IDLE, 1.0);
     game.bench_put(manual, Spot::On).unwrap();

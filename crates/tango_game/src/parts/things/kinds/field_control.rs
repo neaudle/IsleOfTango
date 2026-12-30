@@ -29,6 +29,5 @@ impl Drawn for View {
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.005, 0.01)), brass.clone(), Transform::from_xyz(0.047, 0.024 - h.y, z));
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.0038, 0.022)), paint(materials, hex, 0.8), Transform::from_xyz(0.049, 0.032 - h.y, z).with_rotation(Quat::from_rotation_z(-0.5)));
         }
-        tag(commands, meshes, materials, root, thing, Vec3::new(-0.01, h.y - 0.001, 0.0));
     }
 }

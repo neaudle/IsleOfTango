@@ -9,7 +9,7 @@
 //! is a `Look::Vault`, which has an underneath (`World::solids_near`).
 //!
 //! To put up another, give `island::halls` a doorway and which way it looks.
-//! Every one has the same rack for the driver's own parts (`game/shelves.rs`).
+//! Every one draws on the same stores (`game/stores.rs`).
 
 use super::{Look, Obstacle, World};
 use crate::noise::{mix, smoothstep};
@@ -27,12 +27,6 @@ const DRAIN: Vec2 = Vec2::new(0.7, 0.25);
 /// by accident, and then steeper, to come out at the top of it.
 const BANK: f32 = 0.5;
 const REACH: f32 = 12.0;
-/// Each step of the parts rack: how far its middle is in from the foot of the
-/// roof, half how deep it is and how high, m.
-const RACK: [(f32, f32, f32); 2] = [(1.48, 0.22, 0.3), (0.96, 0.3, 0.62)];
-/// Where along the hall the rack is, and half how long.
-const RACK_AT: f32 = 2.95;
-pub const RACK_LONG: f32 = 1.9;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Hall {
@@ -68,12 +62,6 @@ impl Hall {
     /// The same for heavy work: its bed takes a frame of any size.
     pub fn heavy(self, tint: u8) -> Hall {
         Hall { most: crate::frame::Cut::MOST, tint, ..self }
-    }
-
-    /// The two steps of the rack along its right wall, the low one in front:
-    /// the middle, up from the floor in the hall's own frame, and half the size.
-    pub fn rack(&self) -> [(Vec3, Vec3); 2] {
-        RACK.map(|(off, deep, tall)| (Vec3::new(self.half.x - off, tall * 0.5, RACK_AT), Vec3::new(deep, tall * 0.5, RACK_LONG)))
     }
 
     /// From the hall's own frame to the world.
@@ -141,9 +129,6 @@ impl Hall {
             put(Look::Vault, Vec3::new(0.0, (DOOR.y + wide) * 0.5, long - t), Vec3::new(DOOR.x, (wide - DOOR.y) * 0.5, t), 0),
             put(Look::Vault, Vec3::new(0.0, at(0.925), 0.0), Vec3::new(at(0.53), at(0.075), long), 0),
         ];
-        for (k, (at, half)) in self.rack().into_iter().enumerate() {
-            all.push(put(Look::Shelf, at, half, k as u8));
-        }
         for side in [-1.0, 1.0] {
             let jamb = (wide - DOOR.x) * 0.5;
             all.push(wall(side * (DOOR.x + jamb), long - t, jamb, t, at(0.7)));

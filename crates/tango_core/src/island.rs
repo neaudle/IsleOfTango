@@ -881,16 +881,10 @@ pub fn halls(world: &World) -> Vec<Hall> {
     ]
 }
 
-/// Where the two benches in a hall are, in its own frame: the one somebody
-/// works at, and the low one the parts for sale stand on.
+/// Where the bench somebody works at in a hall is, in its own frame.
 fn bench_in(hall: &Hall) -> Vec2 {
     Vec2::new(1.15 - hall.half.x, -1.4)
 }
-fn counter_in(hall: &Hall) -> Vec2 {
-    Vec2::new(hall.half.x - 1.2, -1.0)
-}
-/// Half how high the counter is, m.
-const COUNTER_TALL: f32 = 0.22;
 
 /// In front of the workbench in the depot (0) or the works (1), facing it.
 fn at_bench(world: &World, hall: usize, along: f32) -> Option<Spot> {
@@ -907,15 +901,10 @@ fn on_floor(world: &World, kind: ItemKind, at: Vec2, turn: f32) -> Item {
     on(world, kind, at.x, at.y, yaw)
 }
 
-/// A part standing on the counter in the depot (0) or the works (1), this far
-/// along it.
-fn on_counter(world: &World, hall: usize, kind: ItemKind, along: f32) -> Item {
-    let hall = world.plots.halls.get(hall);
-    let at = hall.map_or(START, |h| h.out(counter_in(h) + Vec2::new(0.0, along)));
-    let yaw = hall.map_or(0.0, |h| h.yaw - PI / 2.0);
-    let mut it = on(world, kind, at.x, at.y, yaw);
-    it.pos.y = hall.map_or(it.pos.y, |h| h.floor + COUNTER_TALL * 2.0 + it.half.y + 0.002);
-    it.home.0 = it.pos;
+/// A part in the workshops' stores (`game/stores.rs`), and nowhere in the world.
+fn in_stores(kind: ItemKind) -> Item {
+    let mut it = Item::at(kind, crate::drift::AWAY, glam::Quat::IDENTITY);
+    it.carried = true;
     it
 }
 
@@ -952,7 +941,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(look, p.x, p.y, half, hall.yaw, tint);
         };
         put(Look::Workbench, bench_in(hall), Vec3::new(0.4, 0.43, 1.7), 0);
-        put(Look::Workbench, counter_in(hall), Vec3::new(0.38, COUNTER_TALL, 1.7), 1);
         let (x, z) = (hall.half.x, -hall.half.y);
         put(Look::Barrel, Vec2::new(x - 1.2, z + 1.1), Vec3::new(0.3, 0.45, 0.3), 1);
         put(Look::Barrel, Vec2::new(x - 1.9, z + 0.75), Vec3::new(0.3, 0.45, 0.3), 40);

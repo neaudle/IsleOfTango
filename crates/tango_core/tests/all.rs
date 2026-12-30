@@ -58,7 +58,6 @@ mod saves;
 mod sense;
 mod scree;
 mod setup;
-mod shelves;
 mod shopping;
 mod sights;
 mod skiff;

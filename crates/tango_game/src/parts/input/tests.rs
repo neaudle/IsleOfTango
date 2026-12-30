@@ -1074,7 +1074,11 @@ fn the_workshop_camera_goes_to_every_part_and_back_to_the_rover_for_a_view() {
         }
         let part = play(&app).bench_part().unwrap();
         let it = &play(&app).game.items[part];
-        assert!(offset(&app, it.pos) < 0.5, "{} is out of the picture", it.tag);
+        // One in the stores is in the list, and the rover stays in view.
+        let stored = play(&app).game.in_store(part);
+        assert_eq!(stored, play(&app).bench_list().iter().any(|(i, _)| *i == part), "{}", it.tag);
+        let at = if stored { play(&app).game.rover.pos } else { it.pos };
+        assert!(offset(&app, at) < 0.5, "{} is out of the picture", it.tag);
     }
     while !play(&app).bench_on("pennant-yellow") {
         tap(&mut app, &[KeyS]);

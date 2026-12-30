@@ -17,7 +17,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         // The same yard in the game that is up, round whatever it is driving.
         "yard" => {
             crate::workbench::test_yard(play);
-            Ok(("Every part is laid out at Tern Holm.".into(), 0.6))
+            Ok(("Every part is in the stores at Tern Holm.".into(), 0.6))
         }
         "workshop" => {
             play.go(crate::play::Exit::Game(None));

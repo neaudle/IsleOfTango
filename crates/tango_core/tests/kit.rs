@@ -41,6 +41,8 @@ fn set_on_lid(game: &mut Game, tag: &str) -> usize {
     let rot = game.rover.rot;
     let it = &mut game.items[i];
     (it.pos, it.rot, it.vel, it.ang) = (at, rot, Vec3::ZERO, Vec3::ZERO);
+    // Out of the stores, if that is where it was.
+    it.carried = false;
     it.wake();
     i
 }
@@ -56,7 +58,7 @@ fn the_cooler_leaves_the_depot_with_everything_on() {
     assert!(game.items[rack].carried);
     // The two pennants nobody chose are still there to be had.
     let spare = island::tagged(&game.items, "pennant-blue").unwrap();
-    assert!(!game.items[spare].carried && game.items[spare].pos.distance(game.items[spare].home.0) < 0.05);
+    assert!(game.in_store(spare));
 }
 
 #[test]
@@ -66,7 +68,10 @@ fn a_stripped_cooler_does_without() {
     run(&mut game, Controls::default(), 1.0);
     assert_eq!(game.kit.fitted, RUNNING, "it keeps only what it runs on");
     let hall = game.world.plots.halls[0];
-    for tag in ["kit-rack", "kit-lamps", "pennant-orange", "pennant-blue", "pennant-yellow"] {
+    for tag in ["pennant-orange", "pennant-blue", "pennant-yellow"] {
+        assert!(game.in_store(island::tagged(&game.items, tag).unwrap()), "{tag} is in the stores");
+    }
+    for tag in ["kit-rack", "kit-lamps"] {
         let it = &game.items[island::tagged(&game.items, tag).unwrap()];
         assert!(!it.carried && it.pos.distance(it.home.0) < 0.1, "{tag} is where the depot keeps it");
         assert!(hall.covers(it.pos.xz()), "{tag} is kept in the workshop");
@@ -115,10 +120,10 @@ fn one_pennant_at_a_time() {
     game.bench_put(blue, Spot::On).unwrap();
     run(&mut game, Controls::default(), 1.0);
     assert_eq!(game.kit.pennant(), Some("blue"));
-    assert!(game.items[blue].carried && !game.items[orange].carried);
+    assert!(game.items[blue].carried && !game.in_store(blue));
     assert!(game.events.contains(&Event::Kit(KitEvent::Shed(orange))));
-    // The old one went on the rack, not back on the lid to swap again.
-    assert!(!game.aboard(orange) && game.on_shelf(orange));
+    // The old one went into the stores, not back on the lid to swap again.
+    assert!(!game.aboard(orange) && game.in_store(orange));
     assert_eq!(game.kit.fitted.iter().filter(|t| t.starts_with("pennant-")).count(), 1);
 }
 

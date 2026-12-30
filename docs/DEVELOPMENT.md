@@ -219,14 +219,8 @@ before editing generated registrations.
   Ask `World::solids_near` for anything that can touch a roof (rover, cargo,
   arm, cameras) and `obstacles_near` for what stands on the ground.
   Check with `cargo test -p tango_core halls::`.
-- `game/shelves.rs` is the rack in every hall, for the rover's own loose parts.
-  It is one store: each part has a fixed place, and the parts move to whichever
-  hall is nearest the rover. A new hall gets the rack from `Hall::boxes`, a
-  bench and a counter from `bench_in` and `counter_in`, and shares the store
-  without more work. `Hall::most` is the biggest frame its welding bed takes.
-  Unpaid parts stay on their own counter (`on_counter` takes the hall's index).
-  `Game::bench_parts` lists owned parts first and parts for sale last.
-  Check with `cargo test -p tango_core shelves::`.
+  A new hall gets a bench from `island::bench_in`, and shares the stores without
+  more work. `Hall::most` is the biggest frame its welding bed takes.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
 - Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
@@ -250,8 +244,12 @@ before editing generated registrations.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
   worth from how far, how high and how awkward it is, and the card shows the
-  same figure. To sell a part, put it out in `island/stock/sales.rs` and give
+  same figure. To sell a part, list it in `island/stock/sales.rs` and give
   its tag a `price`. `bench_put` takes the credit the first time it is bolted on.
+  Stored and unsold parts don't stand anywhere: `Game::in_store` says a part is
+  put away, and every hall has the same stores. `Game::bench_parts` lists owned
+  parts first and parts for sale last, and the bench paints the stored ones as
+  a list (`Play::bench_list`).
   Check with `cargo test -p tango_core stores::`.
 - The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
   now. Anything built, planted or walked to must use `high_water` or `dry`,

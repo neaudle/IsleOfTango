@@ -2,15 +2,18 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Jobs pay into the stores book, and the book buys parts.
+//! Jobs pay into the stores book, the book buys parts, and every workshop has
+//! the same stores.
 
 use std::sync::Arc;
 use tango_core::board::Job;
 use tango_core::cargo::{Item, ItemKind};
-use tango_core::game::{DAY, Game};
+use tango_core::frame::Frame;
+use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3};
 use tango_core::island;
 use tango_core::kit::{Fitting, Spot};
+use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -27,7 +30,7 @@ fn yard() -> Game {
     game
 }
 
-/// Parked in the depot, where what it sells stands on the counter.
+/// Parked in the depot, where the stores are.
 fn shop() -> Game {
     let mut game = crate::new_game();
     let hall = game.world.plots.halls[0];
@@ -90,7 +93,7 @@ fn whoever_pays_says_so_if_the_rover_is_there_to_hear() {
 fn a_part_is_paid_for_as_it_goes_on_and_only_once() {
     let mut game = shop();
     let i = tagged(&game, "kit-pump");
-    assert!(game.bench_parts().contains(&i), "the spanners reach the counter");
+    assert!(game.bench_parts().contains(&i), "the spanners reach what is for sale");
     let price = game.owing(i).unwrap();
     game.stores.credit = price - 1;
     assert!(game.bench_put(i, Spot::On).is_err());
@@ -152,15 +155,93 @@ fn the_haul_motors_walk_up_a_bank_the_old_ones_cannot() {
     assert!(stock < 0.0 && haul > 0.5, "stock {stock} m, haul {haul} m");
 }
 
+fn go_to(game: &mut Game, hall: usize) {
+    let hall = game.world.plots.halls[hall];
+    game.place_rover(hall.centre, heading_to(hall.door() - hall.centre));
+    run(game, 1.5);
+    assert!(game.at_post() && game.at_welder());
+}
+
+fn reloaded(text: &str) -> Game {
+    let mut later = crate::new_game();
+    later.load(text).unwrap();
+    later
+}
+
 #[test]
-fn an_unpaid_part_left_on_the_road_is_fetched_back_overnight() {
+fn what_comes_off_at_one_workshop_goes_back_on_at_the_other() {
+    let mut game = crate::new_game();
+    go_to(&mut game, 0);
+    let parts = ["kit-lamps", "kit-rack", "kit-crane"].map(|t| tagged(&game, t));
+    for i in parts {
+        game.bench_put(i, Spot::Ground).unwrap();
+        assert!(game.in_store(i) && game.bench_parts().contains(&i));
+    }
+    // Across a save, and across the water. In between they are out of reach.
+    let mut game = reloaded(&game.save());
+    game.place_rover(island::START, 0.0);
+    run(&mut game, 1.5);
+    assert!(game.at_post() && parts.iter().all(|i| game.in_store(*i) && !game.bench_parts().contains(i)));
+    go_to(&mut game, 1);
+    for i in parts {
+        let f = Fitting::of(game.items[i].kind).unwrap();
+        let spot = if f.movable() { Spot::At(game.kit.layout.mount(f).unwrap()) } else { Spot::On };
+        game.bench_put(i, spot).unwrap();
+        assert!(!game.in_store(i));
+    }
+    assert!(game.kit.has(Fitting::Lamps) && game.kit.has(Fitting::Crane));
+}
+
+#[test]
+fn a_post_has_no_stores_and_a_loose_part_is_put_away_when_asked() {
     let mut game = yard();
-    let i = tagged(&game, "kit-motors");
-    let home = game.items[i].home.0;
-    let away = Vec2::new(home.x + 40.0, home.z + 90.0);
-    game.items[i].pos = Vec3::new(away.x, game.world.height(away.x, away.y) + 0.1, away.y);
-    game.place_rover(island::JETTY_CRADLE + Vec2::new(-60.0, 40.0), 0.0);
-    game.clock = DAY + 3.0 * 3600.0;
-    run(&mut game, 2.5);
-    assert!(game.items[i].pos.distance(home) < 0.3);
+    let lamps = tagged(&game, "kit-lamps");
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    assert!(!game.in_store(lamps) && game.items[lamps].pos.distance(game.rover.pos) < 2.0);
+    // Left lying, it stays there across a save, and is a thing like any other.
+    let mut game = reloaded(&game.save());
+    assert!(!game.in_store(lamps) && !game.items[lamps].carried);
+    // On a workshop's floor it is put away only when the spanners do it.
+    go_to(&mut game, 0);
+    let at = game.world.plots.halls[0].out(Vec2::new(-1.0, 3.0));
+    game.items[lamps] = Item::on_ground(game.items[lamps].kind, &game.world, at.x, at.y, 0.0).tagged("kit-lamps");
+    run(&mut game, 1.5);
+    assert!(!game.in_store(lamps));
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    assert!(game.in_store(lamps));
+}
+
+#[test]
+fn a_save_from_when_parts_stood_about_has_them_in_the_stores() {
+    let mut game = crate::new_game();
+    go_to(&mut game, 0);
+    let (lamps, pump) = (tagged(&game, "kit-lamps"), tagged(&game, "kit-pump"));
+    game.bench_put(lamps, Spot::Ground).unwrap();
+    let floor = game.rover.pos + Vec3::new(1.0, 0.0, 1.0);
+    for i in [lamps, pump] {
+        game.items[i] = Item::on_ground(game.items[i].kind, &game.world, floor.x, floor.z, 0.0).tagged(game.items[i].tag);
+    }
+    let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
+    old["stores"]["shelved"] = serde_json::json!(["kit-lamps"]);
+    let again = reloaded(&old.to_string());
+    assert!(again.in_store(lamps) && again.in_store(pump));
+    assert!(again.owing(lamps).is_none() && again.owing(pump).is_some());
+}
+
+#[test]
+fn the_works_sells_the_heavy_parts_and_welds_what_the_depot_cannot() {
+    let mut game = crate::new_game();
+    let big = Frame { long: 5, wide: 1 };
+    go_to(&mut game, 0);
+    game.stores.credit = 200;
+    let motor = tagged(&game, "kit-motors");
+    assert!(!game.bench_parts().contains(&motor));
+    assert!(game.weld(big).unwrap_err().contains("Ramsfold Works") && game.stores.credit == 200);
+    go_to(&mut game, 1);
+    game.bench_put(motor, Spot::On).unwrap();
+    game.weld(big).unwrap();
+    run(&mut game, 1.0);
+    // Cutting it down again is work the depot can do.
+    go_to(&mut game, 0);
+    game.weld(Frame { long: 4, wide: 1 }).unwrap();
 }

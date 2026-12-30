@@ -2,23 +2,28 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The stores book at the depot. Work off the job boards is paid into it as
-//! credit, more for a long haul, a climb, the ferry or the sands, and the
-//! credit buys the parts on the counters of the two workshops that came over
-//! from the mainland. Everything else that bolts on is found or lent, and free.
+//! The workshops' stores. Every workshop draws on the one stock: a part put
+//! by in one can be fitted in the other. A part in the stores is nowhere in
+//! the world. It becomes a thing again when it goes on the rover.
 //!
-//! A part is chosen by bolting it on (`game/bench.rs`): that is when it is
-//! paid for, once, and from then on it is the rover's like any other. Until
-//! then it can be looked at and carried about, but the spanners will not
-//! fit it, and one left lying somewhere goes back overnight.
+//! Work off the job boards is paid into the stores book as credit, more for
+//! a long haul, a climb, the ferry or the sands, and the credit buys the
+//! parts that came over from the mainland. A part is chosen by bolting it on
+//! (`game/bench.rs`): that is when it is paid for, once. Everything else that
+//! bolts on is found or lent, and free.
 //!
 //! Cutting the frame to another size is paid for the same way (`weld.rs`).
 //!
-//! To sell another part, give its tag a price here.
+//! To sell another part, list it in `island/stock/sales.rs` and give its tag
+//! a price here.
 
 use crate::board::Job;
+use crate::cargo::Item;
+use crate::drift::AWAY;
+use crate::frame::Cut;
 use crate::game::events::StoresEvent::{Bought, Paid};
-use crate::game::{DAY, Event, Game, TIME_RATE};
+use crate::game::{Event, Game, TIME_RATE};
+use crate::kit::Fitting;
 use glam::Vec3Swizzles;
 use serde::{Deserialize, Serialize};
 
@@ -40,15 +45,27 @@ pub fn price(tag: &str) -> Option<u32> {
     }
 }
 
+/// Parts for hauling are only sold at the works across the water.
+fn heavy(tag: &str) -> bool {
+    matches!(tag, "kit-motors" | "kit-field" | "kit-generator")
+}
+
+/// Into the stores, and out of the world.
+pub(crate) fn put_away(it: &mut Item) {
+    it.stand(AWAY, it.home.1);
+    it.carried = true;
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Stores {
     pub credit: u32,
     /// Tags of the parts that have been paid for.
     pub bought: Vec<String>,
-    /// Tags of the driver's own parts put by on the rack (`shelves.rs`).
-    pub shelved: Vec<String>,
-    /// Nothing is charged for: a playtest.
+    /// What a save from when there was a rack to stand parts on has there.
+    #[serde(skip_serializing)]
+    shelved: Vec<String>,
+    /// Nothing is charged for, and the stores are open anywhere: a playtest.
     pub on_the_house: bool,
     /// Tags of what errands were about, once they have been paid.
     settled: Vec<String>,
@@ -62,11 +79,6 @@ pub struct Stores {
 const SAYS: f32 = 4.5;
 /// How far off somebody still says it, m.
 const NEAR: f32 = 20.0;
-/// An unpaid part this far from where it is sold has been left somewhere, m.
-const STRAYED: f32 = 6.0;
-const UNSEEN: f32 = 70.0;
-/// When it is fetched back, hours of the day.
-const NIGHT: std::ops::Range<f64> = 2.0..5.0;
 
 impl Game {
     /// What a posted job is worth. Known before it is taken on.
@@ -80,6 +92,56 @@ impl Game {
     pub fn owing(&self, item: usize) -> Option<u32> {
         let tag = self.items[item].tag;
         price(tag).filter(|_| !self.stores.bought.iter().any(|t| t == tag))
+    }
+
+    /// Whether this part is in the stores, the driver's own or for sale.
+    pub fn in_store(&self, i: usize) -> bool {
+        let it = &self.items[i];
+        Fitting::of(it.kind).is_some() && it.pos.distance(AWAY) < 1.0
+    }
+
+    /// Whether the rover is where the stores can be drawn on.
+    pub fn at_stores(&self) -> bool {
+        self.stores.on_the_house || self.world.hall_at(self.rover.pos.xz()).is_some()
+    }
+
+    /// Whether a part in the stores can be had where the rover is.
+    pub(super) fn in_stock(&self, i: usize) -> bool {
+        let works = || self.world.hall_at(self.rover.pos.xz()).is_some_and(|h| h.most == Cut::MOST);
+        self.in_store(i) && self.at_stores() && (self.owing(i).is_none() || heavy(self.items[i].tag) == works())
+    }
+
+    /// Put a part that is off the rover into the stores. False if there are
+    /// none here.
+    pub(super) fn store(&mut self, i: usize) -> bool {
+        let here = self.at_stores();
+        if here {
+            put_away(&mut self.items[i]);
+        }
+        here
+    }
+
+    /// Every part that is off the rover into the stores (a playtest).
+    pub fn store_all(&mut self) {
+        for it in self.items.iter_mut().filter(|it| Fitting::of(it.kind).is_some() && !self.kit.wears(it.tag)) {
+            put_away(it);
+        }
+    }
+
+    /// After a load: what is not paid for is in the stores and nowhere else.
+    pub(super) fn restock(&mut self) {
+        let racked = std::mem::take(&mut self.stores.shelved);
+        for i in 0..self.items.len() {
+            let tag = self.items[i].tag;
+            if Fitting::of(self.items[i].kind).is_none() || self.kit.wears(tag) {
+                continue;
+            }
+            if self.owing(i).is_some() || self.in_store(i) || racked.iter().any(|t| t == tag) {
+                put_away(&mut self.items[i]);
+            } else {
+                self.items[i].carried = false;
+            }
+        }
     }
 
     pub(super) fn buy(&mut self, item: usize) {
@@ -119,8 +181,7 @@ impl Game {
         self.events.push(Event::Stores(Paid(who, pay)));
     }
 
-    /// Once a second: errands that have been seen to are paid, and unpaid
-    /// parts left about go home.
+    /// Once a second: errands that have been seen to are paid.
     pub(super) fn mind_stores(&mut self) {
         for k in 0..self.errands.len() {
             let e = &self.errands[k];
@@ -129,19 +190,6 @@ impl Game {
                 let who = e.who;
                 self.stores.settled.push(tag.to_string());
                 self.settle_up(Job::Errand(k), who);
-            }
-        }
-        if !NIGHT.contains(&(self.clock.rem_euclid(DAY) / 3600.0)) {
-            return;
-        }
-        for i in 0..self.items.len() {
-            if self.owing(i).is_none() || self.aboard(i) || self.arm.held.is_some_and(|h| h.item == i) {
-                continue;
-            }
-            let (at, home) = (self.items[i].pos.xz(), self.items[i].home.0.xz());
-            let rover = self.rover.pos.xz();
-            if at.distance(home) > STRAYED && at.distance(rover) > UNSEEN && home.distance(rover) > UNSEEN {
-                self.items[i].send_home();
             }
         }
     }

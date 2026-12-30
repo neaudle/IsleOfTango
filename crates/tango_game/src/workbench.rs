@@ -6,8 +6,9 @@
 //! on it or lying near it, pick it up, and put it down where it goes, or on
 //! the ground. A part that can stand anywhere on the lid is held over the
 //! holes, a quarter turn at a time, until it is bolted down. Out past either
-//! end the winch goes to the bumper there. The keys go from part to part
-//! where they lie, or in the low view over the settings.
+//! end the winch goes to the bumper there. What is in the stores is picked
+//! from a list. The keys go from part to part, or in the low view over the
+//! settings.
 //! Where there is a welder the frame itself can be cut to another size: chosen
 //! first, drawn round the rover, and paid for when it is done.
 //! What may go where is the game's business (`tango_core::game::bench`).
@@ -35,6 +36,8 @@ const SNAP: i32 = 2;
 /// one hole and the next, s.
 const HOLD: f32 = 0.3;
 const REPEAT: f32 = 0.07;
+/// A row of the list of what is in the stores, in screen heights.
+pub const ROW: Vec2 = Vec2::new(0.34, 0.03);
 
 #[derive(Default)]
 pub struct Hand {
@@ -265,7 +268,36 @@ impl Play {
     /// Where the part just stepped to lies, if it is loose.
     pub fn bench_loose(&self) -> Option<Vec3> {
         let i = self.bench_part().filter(|_| self.hand.seek && self.hand.part.is_none() && !self.wiring())?;
-        (self.game.spot_of(i) == Spot::Ground).then(|| self.game.items[i].pos)
+        (self.game.spot_of(i) == Spot::Ground && !self.game.in_store(i)).then(|| self.game.items[i].pos)
+    }
+
+    /// What the stores here have, down the left of the picture: each part and
+    /// the middle of its row, in screen heights from the centre. The driver's
+    /// own come first, then a gap, and then what is for sale.
+    pub fn bench_list(&self) -> Vec<(usize, Vec2)> {
+        if self.bench.is_none() || self.bench_setting() || self.wiring() {
+            return Vec::new();
+        }
+        let aspect = if self.hand.aspect > 0.0 { self.hand.aspect } else { 1.6 };
+        let x = ROW.x * 0.5 + 0.02 - aspect * 0.5;
+        let mut y = -0.42;
+        let mut selling = false;
+        let parts = self.game.bench_parts().into_iter().filter(|i| self.game.in_store(*i));
+        parts
+            .map(|i| {
+                if !std::mem::replace(&mut selling, self.game.owing(i).is_some()) && selling {
+                    y += ROW.y * 1.5;
+                }
+                y += ROW.y;
+                (i, Vec2::new(x, y))
+            })
+            .collect()
+    }
+
+    /// The part in the list under the pointer.
+    pub fn bench_listed(&self) -> Option<usize> {
+        let on = |at: Vec2| (self.hand.cursor - at).abs().cmple(ROW * 0.5).all();
+        self.bench_list().into_iter().find(|(_, at)| self.hand.pointing && on(*at)).map(|(i, _)| i)
     }
 
     /// Whether the part with this tag is chosen.
@@ -374,7 +406,7 @@ impl Play {
         let at = spots.iter().position(|s| *s == self.game.spot_of(i)).unwrap_or(0) as i32;
         let to = (at + by as i32).clamp(0, spots.len() as i32 - 1);
         // Taking off what is off already puts it by.
-        let loose = to == 0 && by < 0 && !self.game.on_shelf(i);
+        let loose = to == 0 && by < 0 && !self.game.in_store(i);
         (to != at || loose) && self.bench_put(i, spots[to as usize])
     }
 
@@ -451,6 +483,10 @@ impl Play {
     pub fn bench_point(&mut self, cursor: Vec2) {
         (self.hand.cursor, self.hand.pointing) = (cursor, true);
         let Some((_, f)) = self.bench_held() else { return };
+        if self.bench_listed().is_some() {
+            self.hand.off = true;
+            return;
+        }
         let spec = &self.game.rover.spec;
         let (at, rot) = self.game.shown_rover();
         let inv = rot.inverse();
@@ -602,6 +638,7 @@ impl Play {
         }
         game.bench_parts()
             .into_iter()
+            .filter(|i| !game.in_store(*i))
             .filter_map(|i| {
                 let it = &game.items[i];
                 Some(match game.spot_of(i) {
@@ -641,12 +678,13 @@ impl Play {
         if self.bench_held().is_some() {
             return self.bench_down();
         }
-        let over = self.bench_over();
+        let listed = self.bench_listed();
+        let over = self.bench_over().filter(|_| listed.is_none());
         if let Some(i) = self.hand.part.take() {
             self.bench_put(i, over.map_or(Spot::Ground, |m| m.spot));
-        } else if let Some(m) = over {
-            self.bench_take(m.item);
-            self.bench = self.bench_row(m.item).or(self.bench);
+        } else if let Some(i) = listed.or(over.map(|m| m.item)) {
+            self.bench_take(i);
+            self.bench = self.bench_row(i).or(self.bench);
         }
     }
 }
@@ -673,32 +711,19 @@ fn settle(game: &mut tango_core::game::Game) {
 }
 
 /// Fresh playtest only. Use the open ground by Tern Holm's live post,
-/// facing down the road, with a clear lane between two rows of parts.
+/// facing down the road, with every part there is in the stores.
 pub fn test_yard(play: &mut Play) {
-    use tango_core::cargo::Item;
-
     let game = &mut play.game;
     game.own_all();
     let centre = Vec2::new(3136.0, 3202.0);
     game.place_rover(centre, 0.0);
-    for (n, it) in game.items.iter_mut().filter(|it| {
-        Fitting::of(it.kind).is_some() && !game.kit.wears(it.tag)
-    }).enumerate() {
-        let side = if n % 2 == 0 { -1.0 } else { 1.0 };
-        // Seven to a row: the ground behind the yard is too steep to lie on.
-        let (row, along) = (n / 2 / 7, n / 2 % 7);
-        let offset = Vec2::new(side * (0.9 + row as f32 * 0.5), along as f32 * 0.48 - 0.96);
-        let p = centre + offset;
-        *it = Item::on_ground(it.kind, &game.world, p.x, p.y, 0.0).tagged(it.tag);
-    }
-    // The wagon stands behind, clear of the parts, ready to back up to.
+    game.store_all();
+    // The wagon stands behind, ready to back up to.
     if let Some(w) = game.items.iter_mut().find(|it| tango_core::wagon::towable(it.kind)) {
         *w = tango_core::wagon::standing(&game.world, centre + Vec2::new(0.0, 2.6), 0.0).tagged(w.tag);
     }
     settle(game);
     play.toggle_bench();
-    play.hand.camera.orbit = Vec2::new(0.0, 1.19);
-    play.hand.camera.distance = 2.6;
 }
 
 #[cfg(test)]
@@ -825,7 +850,7 @@ mod tests {
         for i in parts {
             let it = &play.game.items[i];
             if !play.game.kit.wears(it.tag) {
-                assert!(it.pos.distance(it.home.0) < 0.2, "{}", it.tag);
+                assert!(play.game.in_store(i), "{}", it.tag);
             }
         }
     }
@@ -1025,15 +1050,45 @@ mod tests {
             play.bench_step(1);
         }
         play.bench_hop();
-        assert!(selling(&play) && play.bench == Some(on + off) && play.bench_loose().is_some());
+        assert!(selling(&play) && play.bench == Some(on + off) && play.bench_loose().is_none());
         play.bench_hop();
         assert!(!selling(&play) && play.bench == Some(0));
-        // Off it goes to the rack, and off again it stays there.
+        // Off it goes to the stores, and off again it stays there.
         go_to(&mut play, "kit-lamps");
         let lamps = play.bench_part().unwrap();
-        assert!(play.bench_turn(-1) && play.game.on_shelf(lamps) && play.bench_on("kit-lamps"));
+        assert!(play.bench_turn(-1) && play.game.in_store(lamps) && play.bench_on("kit-lamps"));
         assert!(!play.bench_turn(-1));
-        assert!(play.bench_turn(1) && !play.game.on_shelf(lamps));
+        assert!(play.bench_turn(1) && !play.game.in_store(lamps));
+    }
+
+    #[test]
+    fn a_part_is_picked_from_the_list_bought_and_put_away_with_the_pointer() {
+        let mut play = bench();
+        play.toggle_bench();
+        for hall in [0, 1] {
+            let hall = play.game.world.plots.halls[hall];
+            play.game.place_rover(hall.centre, hall.yaw);
+            settle(&mut play.game);
+            play.toggle_bench();
+            let list = play.bench_list();
+            assert!(list.len() > 4 && list.iter().all(|(i, at)| play.game.in_store(*i) && at.y.abs() < 0.48), "{list:?}");
+            play.toggle_bench();
+        }
+        play.toggle_bench();
+        play.game.stores.credit = 500;
+        let row = |play: &Play, i: usize| play.bench_list().into_iter().find(|(k, _)| *k == i).map(|(_, at)| at);
+        let (motors, at) = play.bench_list().into_iter().find(|(i, _)| play.game.items[*i].tag == "kit-motors").unwrap();
+        play.bench_point(at);
+        assert_eq!(play.bench_listed(), Some(motors));
+        play.bench_click();
+        assert_eq!(play.bench_part(), Some(motors));
+        if play.game.in_store(motors) {
+            assert!(play.bench_turn(1));
+        }
+        assert!(!play.game.in_store(motors) && play.game.owing(motors).is_none() && play.game.stores.credit < 500);
+        // Off again it is the driver's own, and in the list as that.
+        play.bench_choose(motors);
+        assert!(play.bench_turn(-1) && play.game.in_store(motors) && row(&play, motors).is_some());
     }
 
     #[test]

@@ -26,7 +26,6 @@ impl Drawn for View {
                 part(commands, meshes, root, block(0.014, 0.004, 0.075), strap.clone(), Transform::from_xyz(x, -0.004, z * 0.062).with_rotation(Quat::from_rotation_x(z * 0.75)));
             }
         }
-        tag(commands, meshes, materials, root, thing, Vec3::new(0.0, 0.058, 0.0));
     }
 }
 

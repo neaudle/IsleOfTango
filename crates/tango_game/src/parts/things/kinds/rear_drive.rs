@@ -38,6 +38,5 @@ impl Drawn for View {
         for sx in [-1.0, 1.0] {
             part(commands, meshes, root, block(0.004, 0.04, 0.026), wire.clone(), Transform::from_xyz(sx * 0.075, -0.018, 0.0));
         }
-        tag(commands, meshes, materials, root, thing, Vec3::new(0.0, 0.041, 0.0));
     }
 }

@@ -42,6 +42,5 @@ impl Drawn for View {
                 part(commands, meshes, root, block(0.004, h.y * 2.0, 0.022), strap.clone(), Transform::from_xyz(sx * (h.x + 0.002), 0.0, z));
             }
         }
-        tag(commands, meshes, materials, root, thing, Vec3::new(0.0, h.y + 0.004, 0.0));
     }
 }

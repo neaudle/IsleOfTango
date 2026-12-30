@@ -68,7 +68,6 @@ impl Drawn for View {
         let clipped = commands.spawn((Clipped(thing.index), Transform::from_xyz(0.034, 0.08, 0.12), Visibility::Inherited)).id();
         commands.entity(root).add_child(clipped);
         wand(commands, meshes, materials, clipped);
-        tag(commands, meshes, materials, root, thing, Vec3::new(-0.02, h.y + 0.001, 0.02));
     }
 
     fn plugin(app: &mut App) {

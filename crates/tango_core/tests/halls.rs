@@ -70,7 +70,7 @@ fn the_floor_is_level_and_flush_with_the_yard() {
                 }
             }
             // Nothing else has been put up through it.
-            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench | Look::Shelf | Look::Barrel)) {
+            for ob in world.obstacles.iter().filter(|o| !matches!(o.look, Look::Wall | Look::Vault | Look::Depot | Look::Workbench | Look::Barrel)) {
                 assert!(!hall.covers(ob.centre.xz()), "{:?} at {}", ob.look, ob.centre);
             }
         }
@@ -86,7 +86,7 @@ fn it_drives_in_works_at_the_bench_and_backs_out() {
     let q = hall.local(game.rover.pos.xz());
     assert!(hall.covers(game.rover.pos.xz()), "it stopped at {q}");
     assert!((game.rover.pos.y - hall.floor).abs() < 0.5 && !game.rover.tipped());
-    // Everything on the counter is in reach from there, and the lead is live.
+    // The stores can be drawn on from there, and the lead is live.
     assert!(game.at_post());
     let part = island::tagged(&game.items, "kit-gauge").unwrap();
     game.stores.credit = game.owing(part).unwrap();

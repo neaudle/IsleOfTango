@@ -285,45 +285,7 @@ fn sill(bag: &mut Bag, slab: &Handle<StandardMaterial>, world: &World, hall: &Ha
     bag.add(slab, s.mesh(), Transform::IDENTITY);
 }
 
-/// A painted board on two posts at the back of something along the wall on
-/// +x, to be read from the bay. Its middle is `up` from the middle of that.
-fn label(shop: &mut Shop, bag: &mut Bag, root: Entity, text: &str, back: f32, up: f32, paint: u32, ink: u32) {
-    let post = shop.kit.flat(shop.materials, IRON);
-    let (wide, tall) = (board_width(text) as f32 * 0.02, 13.0 * 0.02);
-    for z in [-1.0, 1.0] {
-        bag.block(&post, v(0.04, up + tall * 0.5, 0.04), v(back, (up + tall * 0.5) * 0.5, z * wide * 0.36));
-    }
-    bag.block(&post, v(0.03, tall + 0.03, wide + 0.03), v(back - 0.03, up, 0.0));
-    let board = shop.materials.add(StandardMaterial { base_color_texture: Some(shop.images.add(board_image(text, paint, ink))), perceptual_roughness: 0.85, ..default() });
-    let turn = Quat::from_rotation_y(-FRAC_PI_2);
-    shop.commands.spawn((Mesh3d(shop.meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(back - 0.055, up, 0.0).with_rotation(turn), ChildOf(root)));
-}
-
-/// One step of the rack that a driver's own parts are kept on.
-pub(super) fn rack(shop: &mut Shop, root: Entity, ob: &Obstacle) {
-    let h = ob.half;
-    let mut bag = Bag::default();
-    let wood = shop.kit.flat(shop.materials, 0x8a6a45);
-    let dark = shop.kit.flat(shop.materials, TIMBER);
-    let blue = shop.kit.skin(shop.materials, shop.images, Skin::Planks, 0x3d5a70, 1);
-    let chalk = shop.kit.flat(shop.materials, 0xe9e4d6);
-    bag.block(&blue, v(h.x * 2.0 - 0.06, h.y * 2.0 - 0.05, h.z * 2.0 - 0.06), v(0.02, -0.025, 0.0));
-    bag.block(&wood, v(h.x * 2.0, 0.05, h.z * 2.0), v(0.0, h.y - 0.025, 0.0));
-    for z in [-1.0, 0.0, 1.0] {
-        bag.block(&dark, v(0.05, h.y * 2.0 - 0.05, 0.08), v(-h.x + 0.03, -0.025, z * (h.z - 0.04)));
-    }
-    // Every place has its number.
-    for k in 0..8 {
-        bag.block(&chalk, v(0.006, 0.03, 0.09), v(-h.x - 0.002, h.y - 0.025, (k as f32 - 3.5) * h.z * 0.24));
-    }
-    if ob.tint == 1 {
-        label(shop, &mut bag, root, "YOUR PARTS", h.x - 0.02, h.y + 0.62, 0xe9e4d6, 0x3d5a70);
-    }
-    bag.spawn(shop.commands, shop.meshes, root);
-}
-
-/// The workbench, its back to the wall on -x, and with `tint` 1 the counter
-/// across from it that parts for sale stand on.
+/// The workbench, its back to the wall on -x.
 pub(super) fn bench(shop: &mut Shop, root: Entity, ob: &Obstacle) {
     let Shop { commands, meshes, materials, images, kit } = shop;
     let h = ob.half;
@@ -335,12 +297,6 @@ pub(super) fn bench(shop: &mut Shop, root: Entity, ob: &Obstacle) {
     let green = kit.skin(materials, images, Skin::Planks, GREEN, 1);
     let ochre = kit.flat(materials, OCHRE);
     bag.block(&wood, v(h.x * 2.0, 0.08, h.z * 2.0), v(0.0, h.y - 0.04, 0.0));
-    if ob.tint == 1 {
-        bag.block(&green, v(h.x * 2.0 - 0.1, h.y * 2.0 - 0.08, h.z * 2.0 - 0.1), v(0.0, -0.04, 0.0));
-        bag.block(&ochre, v(0.02, 0.06, h.z * 2.0), v(-h.x - 0.005, h.y - 0.04, 0.0));
-        label(shop, &mut bag, root, "FOR SALE", h.x - 0.02, h.y + 0.8, OCHRE, 0x2a2a28);
-        return bag.spawn(shop.commands, shop.meshes, root);
-    }
     for z in [-1.0, 0.0, 1.0] {
         for x in [-1.0, 1.0] {
             bag.block(&dark, v(0.09, h.y * 2.0 - 0.08, 0.09), v(x * (h.x - 0.06), -0.04, z * (h.z - 0.06)));

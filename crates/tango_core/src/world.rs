@@ -581,12 +581,8 @@ pub enum Look {
     /// A piece of the roof over one. There is a way under it, which
     /// nothing else that stands on the island has.
     Vault,
-    /// A bench along the wall of one: with `tint` 0 for working at, with 1 a
-    /// low one that parts are stood on.
+    /// A bench for working at, along the wall of one.
     Workbench,
-    /// A step of the rack in one that a driver's own parts are kept on, `tint`
-    /// being which: 0 the low one in front.
-    Shelf,
 }
 
 /// One board on a signpost.

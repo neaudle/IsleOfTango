@@ -192,11 +192,8 @@ fn place(
         near = 0.015;
         let wiring = play.wiring();
         let loose = play.bench_loose();
-        // Face the rack from the aisle regardless of which way the rover parked.
-        let rack = loose.filter(|_| play.bench_part().is_some_and(|i| play.game.on_shelf(i)))
-            .and_then(|p| world.hall_at(p.xz()));
         let camera = &mut play.hand.camera;
-        let yaw = rack.map_or_else(|| nose.x.atan2(-nose.z), |hall| std::f32::consts::PI - hall.yaw) + camera.orbit.x;
+        let yaw = nose.x.atan2(-nose.z) + camera.orbit.x;
         let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
         // Leave the right side for the setup card, even when looking straight down.
         let centre = at + facing * rover.spec.body_offset + Vec3::Y * 0.08;
