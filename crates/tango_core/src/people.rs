@@ -43,7 +43,6 @@ pub use carry::{Chore, Put};
 pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
-pub use taproom::Tale;
 pub(crate) use way::footway;
 pub use young::{BLOCK, lens};
 
@@ -58,14 +57,10 @@ pub enum Act {
     Sit,
     /// Hands out to a fire.
     Warm,
-    /// On their feet at a counter, with something in a pan.
-    Cook,
     /// Sat at a table with a mug.
     Eat,
     /// Sat with a book.
     Read,
-    /// With somebody, round and round.
-    Dance,
     /// Down on a rug with something small.
     Play,
     /// On their feet with a mug. As a stop in somebody's day it is on a
@@ -73,8 +68,6 @@ pub enum Act {
     Drink,
     /// Behind a bar with a cloth, going over the top of it.
     Serve,
-    /// Up in front of a room, telling it something with both hands.
-    Tell,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
     /// At a stall, for something to take home (see `shopping`).
@@ -96,7 +89,7 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Sit | Act::Warm | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football | Act::Shop | Act::Sip | Act::Watch => 0.0,
+            Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Serve | Act::Football | Act::Shop | Act::Sip | Act::Watch => 0.0,
             Act::Split => 0.1,
             Act::Mend => 0.3,
             Act::Play => 0.95,
@@ -299,11 +292,6 @@ pub struct Resident {
     /// outside it, and their place in there (see `taproom`).
     visiting: Option<(usize, Vec2)>,
     place: Option<rooms::Place>,
-    /// What they are up to tell everybody in there; whom they are looking
-    /// at while somebody tells one; and that it was a good one.
-    pub(crate) tale: Option<Tale>,
-    heed: Option<Vec3>,
-    merry: bool,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
@@ -384,9 +372,6 @@ impl Resident {
             keeps_bar: false,
             visiting: None,
             place: None,
-            tale: None,
-            heed: None,
-            merry: false,
             turn: Default::default(),
         }
     }
@@ -559,9 +544,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
     // And there is nothing like somebody else's cabbage.
     let runaways = shopping::runaways(people, a.items);
     taproom::seat(people);
-    taproom::call(people, a.clock);
     let at_home = rooms::plans(people, a.clock);
-    taproom::hush(people);
     // They leave the pub one at a time, as there is one door.
     let mut going = people.iter().any(Resident::seeing_themself_out);
     company::step(people, a.world, a.clock);
@@ -594,10 +577,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             p.gaze = None;
             company::attend(p, other, None);
             rooms::notice(p, a.rover, a.world, a.clock);
-            if p.heed.is_some() {
-                p.gaze = p.heed;
-            }
-            p.tell(dt);
             let want = p.wanted(minute);
             let leaving = match p.visiting {
                 Some((_, step)) => {
@@ -608,7 +587,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                 }
                 None => want != Target::Home,
             };
-            if rooms::live(p, at_home[i], leaving, a.world, a.clock, dt) {
+            if rooms::live(p, at_home[i], leaving, a.world, dt) {
                 p.come_out(a.world);
             }
             continue;

@@ -279,7 +279,7 @@ pub fn furnish(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     let mut hung: Vec<Vec2> = lay.tables().into_iter().map(|t| t.lerp(lay.rug, 0.3)).collect();
     if lay.public {
         hung.push(taproom::OVER_BAR[1]);
-        // The one by whoever is telling a story throws their shadow.
+        // Only the first of them throws shadows.
         hung.swap(0, 1);
     }
     for (k, lamp) in hung.into_iter().enumerate() {

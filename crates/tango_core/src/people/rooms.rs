@@ -4,10 +4,9 @@
 
 //! Life indoors. A lived-in house is one room with a table, a stove, a
 //! settee and a steep stair up to the beds, and whoever is home is really
-//! somewhere in it: getting supper together, sat over it, reading, looking
-//! out at the weather or dancing on the rug. What a household does with
-//! twenty minutes comes out of who is in, the hour and the day, so nobody
-//! has to be told, and it is the same whether or not anybody looks in.
+//! somewhere in it: sat at the table, reading, or looking out at the
+//! weather. Where a household spends twenty minutes comes out of who is
+//! in, the hour and the day, so nobody has to be told, and it is the same whether or not anybody looks in.
 //!
 //! Everything here is laid out in the house's own frame: the door is in
 //! the middle of the +z wall, x runs along it, and the floor is at 0.
@@ -33,7 +32,6 @@ const NOTICE: f32 = 8.0;
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Place {
     Door,
-    Counter,
     /// At the table: which stool.
     Table(u8),
     /// On the settee: which end.
@@ -44,15 +42,11 @@ pub enum Place {
     Side,
     /// Down on the rug.
     Rug,
-    /// Round and round on it: which of the two.
-    Floor(u8),
     /// The foot of the stair. Whoever gets there goes up.
     Stair,
     /// On their feet at the bar, how far along it, and behind it.
     Bar(u8),
     Tap(u8),
-    /// By the stove with the room in front of them.
-    Hearth,
 }
 
 /// Where somebody has got to in their own house.
@@ -90,8 +84,6 @@ pub struct Layout {
 pub const TABLE: Vec3 = Vec3::new(0.78, 0.8, 0.36);
 /// How far the table's stools stand from the middle of it.
 const STOOL: Vec2 = Vec2::new(0.4, TABLE.z + 0.05 + PERCH);
-/// How far from the middle of the rug each of two dancers keeps, m.
-pub const REEL: f32 = 0.58;
 /// How far along the front wall its windows are, as a share of half of it.
 const PANE: f32 = 0.6;
 
@@ -154,7 +146,7 @@ impl Layout {
         }
         match place {
             Place::Door => (v(0.0, self.half.y - 0.45), Vec2::Y, v(0.0, self.half.y - 0.6)),
-            Place::Counter | Place::Bar(_) | Place::Tap(_) => (self.counter + v(0.0, 0.72), Vec2::NEG_Y, v(-0.2, self.counter.y + 0.8)),
+            Place::Bar(_) | Place::Tap(_) => (self.counter + v(0.0, 0.72), Vec2::NEG_Y, v(-0.2, self.counter.y + 0.8)),
             Place::Table(n) => {
                 let seat = self.stool(n);
                 if self.public {
@@ -172,15 +164,13 @@ impl Layout {
                 let at = self.settee + v(-PERCH, if n == 0 { -0.5 } else { 0.5 });
                 (at, Vec2::NEG_X, at + v(-0.25, 0.0))
             }
-            Place::Stove | Place::Hearth => (self.stove + v(0.0, 0.78), Vec2::NEG_Y, self.stove + v(-0.2, 0.95)),
+            Place::Stove => (self.stove + v(0.0, 0.78), Vec2::NEG_Y, self.stove + v(-0.2, 0.95)),
             Place::Window => (v(PANE * (self.half.x + 0.1), self.half.y - 0.5), Vec2::Y, v(1.1, self.half.y - 0.6)),
             Place::Side => {
                 let z = -0.45 * (self.half.y + 0.1);
                 (v(0.5 - self.half.x, z), Vec2::NEG_X, v(-0.9, z))
             }
             Place::Rug => (self.rug + v(0.1, -0.35), v(-0.5, 1.0).normalize(), self.rug),
-            Place::Floor(0) => (self.rug - v(REEL, 0.0), Vec2::X, self.rug),
-            Place::Floor(_) => (self.rug + v(REEL, 0.0), Vec2::NEG_X, self.rug),
             Place::Stair => (self.stair + v(0.0, 0.7), Vec2::NEG_Y, self.stair + v(0.0, 0.9)),
         }
     }
@@ -299,24 +289,19 @@ fn pastime(house: usize, clock: f64, young: bool, k: usize, n: usize) -> (Place,
     let hour = minute / 60.0;
     let meal = (NIGHT.1 / 60.0..8.5).contains(&hour) || (11.5..13.7).contains(&hour) || (17.0..21.4).contains(&hour);
     if meal {
-        // Somebody has to get it ready.
-        return if spell.is_multiple_of(2) && k == 0 { (Place::Counter, Act::Cook) } else { stool(k) };
+        return stool(k);
     }
     if n == 1 {
         return match (pick * 5.0) as u32 {
             0 => (Place::Window, Act::Stand),
             1 => (Place::Stove, Act::Warm),
-            2 => (Place::Counter, Act::Cook),
             _ if young => (Place::Rug, Act::Play),
             _ => (Place::Settee(0), Act::Read),
         };
     }
-    let dance = pick < 0.16;
     match k {
         0 => {
-            if dance {
-                (Place::Floor(0), Act::Dance)
-            } else if pick < 0.55 {
+            if pick < 0.55 {
                 settee(0)
             } else if pick < 0.75 {
                 stool(0)
@@ -324,9 +309,7 @@ fn pastime(house: usize, clock: f64, young: bool, k: usize, n: usize) -> (Place,
                 (Place::Settee(0), Act::Read)
             }
         }
-        1 if dance => (Place::Floor(1), Act::Dance),
-        _ if young && !dance => (Place::Rug, Act::Play),
-        _ if dance => settee(k),
+        _ if young => (Place::Rug, Act::Play),
         1 if pick < 0.55 => settee(1),
         _ if pick < 0.75 => stool(k),
         1 => (Place::Window, Act::Stand),
@@ -370,10 +353,7 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             if p.keeps_bar && let Some(plan) = taproom::keep(people, house, clock) {
                 return Some(plan);
             }
-            Some(match pastime(house, clock, p.young, k, *n) {
-                // Nobody holds their hands out to a cold stove.
-                plan => plan,
-            })
+            Some(pastime(house, clock, p.young, k, *n))
         })
         .collect();
     plans
@@ -404,7 +384,7 @@ fn bearing(ob: &Obstacle, way: Vec2) -> f32 {
 
 /// Get on with it. True once they are stood at the door to go out, if
 /// `leaving`, or if there is no room round them to cross first.
-pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, world: &World, clock: f64, dt: f32) -> bool {
+pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, world: &World, dt: f32) -> bool {
     let Some(house) = p.under() else { return leaving };
     let ob = &world.obstacles[house];
     let lay = Layout::of(ob);
@@ -465,21 +445,10 @@ pub(super) fn live(p: &mut Resident, plan: Option<(Place, Act)>, leaving: bool, 
             p.stride += step;
             p.pos = out(ob, here + gap.normalize_or_zero() * step, 0.0);
         }
-    } else if let Place::Floor(n) = place {
-        // Round each other, now quicker and now slower, always face to face.
-        let t = (clock / crate::game::TIME_RATE % 6283.0) as f32;
-        let round = 0.9 * t + 0.5 * (0.8 * t).sin() + if n == 0 { std::f32::consts::PI } else { 0.0 };
-        let here = within(ob, p.pos).xz();
-        let step = (lay.rug + Vec2::from_angle(round) * REEL - here).clamp_length_max(1.3 * dt);
-        p.stride += step.length();
-        p.pos = out(ob, here + step, 0.0);
-        p.speed = 0.35;
-        p.turn(bearing(ob, lay.rug - here), dt);
-        room.act = Some(Act::Dance);
     } else {
         p.speed = 0.0;
         // Stood idle, they turn from the window to whoever is talking to them.
-        let listening = p.heed.is_some() && p.tale.is_none() || p.talk.is_some_and(|t| !t.passing);
+        let listening = p.talk.is_some_and(|t| !t.passing);
         let to = match p.gaze.filter(|_| listening) {
             Some(at) if room.act.is_some_and(|a| matches!(a, Act::Stand | Act::Warm | Act::Drink | Act::Serve)) => heading_to((at - p.pos).xz()),
             _ => bearing(ob, lay.spot(place).1),
@@ -508,7 +477,7 @@ impl Resident {
 
     /// Settled at something indoors that leaves them free to talk.
     pub(super) fn at_ease_indoors(&self) -> bool {
-        self.room.as_ref().is_some_and(|r| r.act.is_some_and(|a| a != Act::Dance))
+        self.room.as_ref().is_some_and(|r| r.act.is_some())
     }
 
     /// What they are doing with their hands, in or out.

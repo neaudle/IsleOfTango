@@ -79,22 +79,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let mut pull: f32 = match p.doing {
         Doing::Indoors if p.in_sight() => {
             scene = Scene::Room;
-            let pull: f32 = match p.act() {
-                Some(Act::Tell) => {
-                    // Whoever is telling it and the middle of the room they are telling.
-                    let room: Vec<Vec3> = game.people.iter().enumerate().filter(|(k, q)| *k != i && q.under() == p.under() && q.act().is_some()).map(|(_, q)| q.now(0.0).pos + Vec3::Y * q.build.height * 0.55).collect();
-                    with = (!room.is_empty()).then(|| room.iter().sum::<Vec3>() / room.len() as f32);
-                    0.85
-                }
-                _ if p.out_for_the_evening() => 0.53,
-                Some(Act::Dance) => {
-                    with = game.people.iter().enumerate().find(|(k, q)| *k != i && q.under() == p.under() && q.act() == Some(Act::Dance)).map(|(_, q)| q.now(0.0).pos + Vec3::Y * q.build.height * 0.62);
-                    if with.is_some() { 0.72 } else { PRIVATE }
-                }
-                // An ordinary evening in is their own: less of a picture than any landscape.
-                _ => PRIVATE,
-            };
-            pull
+            // An evening in is their own: less of a picture than any landscape.
+            if p.out_for_the_evening() { 0.53 } else { PRIVATE }
         }
         Doing::Indoors => {
             scene = Scene::Home;
@@ -109,7 +95,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
+                Act::Play | Act::Serve | Act::Football | Act::Shop => 0.3,
                 Act::Split => 0.6,
                 Act::Mend => 0.7,
             }
@@ -874,9 +860,8 @@ mod tests {
     fn an_evening_goes_to_company_and_the_island_and_homes_are_left_alone() {
         let mut game = island_at(21.0, 0.0);
         let mut cinema = Director::new(&game);
-        let (mut home, mut dance, mut pub_, mut hidden, mut frames) = (0, 0, 0, 0, 0);
+        let (mut home, mut pub_, mut hidden) = (0, 0, 0);
         run(&mut game, &mut cinema, 120.0, |game, cinema, view| {
-            frames += 1;
             let Some(s) = cinema.now.as_ref().filter(|s| s.scene == Scene::Room) else { return };
             let Subject::Person(i) = s.subject else { return };
             if game.people[i].out_for_the_evening() {
@@ -884,11 +869,9 @@ mod tests {
                 hidden += !rooms::sees_in(&game.world.obstacles[game.people[i].under().unwrap()], view.eye, s.at) as i32;
             } else {
                 home += 1;
-                dance += (game.people[i].act() == Some(Act::Dance)) as i32;
             }
         });
-        // A whole dance may fall inside two minutes, but it is not the evening.
-        assert!(home * 2 < frames && (home - dance) * 5 < frames, "a home is only for a dance or a sleepless night: {home} of {frames}, {dance} of them dancing");
+        assert_eq!(home, 0, "nobody asked to be shown into a home");
         assert!(pub_ > 0 && hidden * 20 < pub_, "the pub is on, and can be seen: hidden for {hidden} of {pub_}");
     }
 

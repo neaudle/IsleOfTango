@@ -95,7 +95,7 @@ pub(super) fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.at_ease_indoors() && p.heed.is_none() && p.tale.is_none() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
+    p.at_ease_indoors() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
 }
 
 /// Somewhere to be for a while, rather than on the way there.

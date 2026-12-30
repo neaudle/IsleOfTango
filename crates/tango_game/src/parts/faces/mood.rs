@@ -63,11 +63,6 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
     }
-    // Up telling the whole pub something, or laughing at it: or at what has
-    // just become of a rover.
-    if p.merry() {
-        return Mood::Delighted;
-    }
     if p.shrug > 0.0 {
         return Mood::Doubtful;
     }
@@ -79,15 +74,12 @@ pub fn mood(p: &Resident) -> Mood {
             _ => Mood::Warm,
         };
     }
-    if let Some(tale) = p.tale().filter(|_| p.telling()) {
-        return if (tale.t * 6.3).sin() + (tale.t * 3.7).sin() > 0.0 { Mood::Telling } else { Mood::Warm };
-    }
     if p.wave > 0.0 || p.nod > 0.0 || p.out_for_the_evening() && p.act().is_some() {
         return Mood::Warm;
     }
     match p.act().filter(|_| p.room.is_some()) {
-        Some(Act::Dance | Act::Play) => return Mood::Delighted,
-        Some(Act::Cook | Act::Read) if p.gaze.is_none() => return Mood::Intent,
+        Some(Act::Play) => return Mood::Delighted,
+        Some(Act::Read) if p.gaze.is_none() => return Mood::Intent,
         Some(_) if p.gaze.is_none() => return Mood::Warm,
         _ => {}
     }

@@ -112,11 +112,11 @@ before editing generated registrations.
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in
-  the order of `PLACES`. Every so often `call` gets somebody up to tell the room
-  a story. Check with `cargo test -p tango_core slack_tide::`.
+  the order of `PLACES`. Check with `cargo test -p tango_core slack_tide::`.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
-  private: it goes into one for a dance, for somebody the rover has woken, or behind a
-  resident the viewer follows, and never to the window. Give a new activity its pull in
+  private: it goes into one only behind a resident the viewer follows, and never to the
+  window. Dances, stirring an empty pan and pub stories came round on a timer and were taken out.
+  Bring one back when something in the world gives somebody a reason for it. Give a new activity its pull in
   `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. Put

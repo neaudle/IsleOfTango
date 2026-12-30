@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! An evening at the Slack Tide: people walk to it, find a place each, hear
-//! a story or two and are all home in bed by midnight.
+//! An evening at the Slack Tide: people walk to it, find a place each
+//! and are all home in bed by midnight.
 
 use tango_core::game::DAY;
 use tango_core::glam::Vec2;
@@ -19,7 +19,7 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     assert!(!game.people.iter().any(|p| p.out_for_the_evening()), "nobody before their time");
     let mut went_home = 0;
-    let (mut most, mut stories, mut telling, mut walked_in, mut closest) = (0, 0, false, 0, f32::MAX);
+    let (mut most, mut walked_in, mut closest) = (0, 0, f32::MAX);
     while game.clock < 2.0 * DAY + 23.75 * 3600.0 {
         let before: Vec<bool> = game.people.iter().map(|p| p.out_for_the_evening()).collect();
         game.tick(&Controls::default(), 1.0 / 60.0);
@@ -42,13 +42,9 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
                 closest = closest.min(a.pos.distance(b.pos));
             }
         }
-        let now = game.people.iter().any(|p| p.telling());
-        stories += (now && !telling) as usize;
-        telling = now;
     }
     assert!(walked_in >= 10 && most >= 10, "a good crowd: {walked_in} came, {most} at once");
     assert!(closest > 0.45, "a place each: two were {closest} m apart");
-    assert!(stories >= 2, "somebody gets up every so often: {stories}");
     assert_eq!(went_home, walked_in, "everybody who came in goes home");
     let late: Vec<_> = game.people.iter().filter(|p| p.out_for_the_evening() || p.outdoors()).map(|p| (p.name, p.at())).collect();
     assert!(late.is_empty(), "everybody is home by a quarter to twelve: {late:?}");
