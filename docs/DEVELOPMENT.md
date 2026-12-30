@@ -6,52 +6,9 @@
 
 [`tango_core`](../crates/tango_core/src) owns game state, simulation and saves.
 It runs without Bevy or a GPU. [`tango_game`](../crates/tango_game/src) adds
-the session, input, cameras, interface, rendering and playtest harness.
+the session, input, cameras, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
 results in the game.
-
-The rover is a [`Build`](../crates/tango_core/src/rover/mod.rs): length, wheelbase, track, tyres, motor,
-springs, battery and whether the front pair is driven. `RoverSpec::of(&build)` works everything else out from it,
-and `chassis_view.rs` draws whatever that comes to. Take sizes from `RoverSpec` (`hull`, `over_lid`,
-`body_half`, `tyre_half()`), not from numbers of your own.
-
-[`kit.rs`](../crates/tango_core/src/kit.rs) holds the parts. A part is a thing first: it lies somewhere on
-the island ([`island/stock/parts.rs`](../crates/tango_core/src/island/stock/parts.rs)), has a weight and a shape, and
-Chompy picks it up like anything else. Under the roof of either hall it can be fitted (`Game::on_hand`, `in_bay`), one
-to a `Slot`, and the one it replaces stands by the wall. Nothing is bought, unlocked or handed out. A part changes the
-`Build` and has no rule of its own anywhere. To add one:
-
-1. Add a row to `PARTS`. If the build cannot say what it does yet, teach `Build` and `RoverSpec::of` first.
-2. Say where it lies in `stock/parts.rs`. The `spots` example finds level, clear places near a point.
-3. Give the neighbours a story about it in `LOST` in [`gossip/tale.rs`](../crates/tango_core/src/gossip/tale.rs).
-   That and the thing itself are how a player hears of it: no marker, no list of places.
-4. If it is a new kind of thing, add it to `cargo/kinds/` and draw it in `tango_game/src/parts/things/kinds/`.
-
-`Game::fit` and `take_off` are for play; `Game::rig` is for tools and tests. Every
-combination has to drive and has to be drawn, and tests go through all of them:
-`cargo test -p tango_core --test all -- kit::` and the `chassis_view` tests. No village or
-person may be out of reach without a part. A place worth seeing may be: the top of
-the Kettle wants front shafts, and shows itself from the village long before.
-The rover can change at any moment, so read `rover.spec` each time and keep no copy.
-
-How it drives is in [`rover/`](../crates/tango_core/src/rover): `running.rs` steps the wheels and the steering, `tyre.rs` says
-what a tyre holds, `motor.rs` what the motor gives and how warm it gets, and `body.rs` moves the whole. The pedal
-asks for a share of the pull, and there are no modes and no boost: more comes from another motor.
-A tyre lets go gently, and the back lets go before the front. Steering at a walk points the front wheels, and at
-speed it asks for a lean, so on loose ground the tail comes round, is held there by the wheel and gathers up when let go.
-The handbrake brings it round anywhere. With no hand on the steering it keeps the line it was on.
-As it comes, the back pair pulls through an open differential, so the wheel with least grip
-limits both. Do not assume the rover can climb what four driven wheels can. Run the `roads` example
-to see which tracks turn it back, and `handling feel` before and after touching any of this.
-
-[`power.rs`](../crates/tango_core/src/rover/power.rs) says what the supplies can give. The motor
-draws on the battery. The camera and lamps share the converter, and run short together when
-it does. A new thing that draws current adds its watts to `power_w` or `converter_w` in
-`Rover::step`, works only while `rover.powered()`, and scales what it does by `rover.fed()`
-(on the converter) or `rover.vigour()` (on the battery).
-
-`Rover::speed` is for physics and rules. The display shows `rover.counted_kmh()`, which is
-what the wheels count, slip and all.
 
 How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing.rs), and
 everything with ears asks there. The game has no sound yet, so a noise has to be seen: heads
@@ -81,8 +38,6 @@ the island on a thirtieth of a second at once, as long as the rover is truly at 
 Anything stepped from `Game::turn` must go by `self.beat`, not `STEP`, and stay stable
 at eight times the step or take short steps of its own as `balance` does. What a wait costs:
 `cargo run --release -p tango_core --example wait [HOURS [PEOPLE]]`.
-[`waiting.rs`](../crates/tango_game/src/waiting.rs) in the game has the controls, how fast
-it goes and what stops it. For something else worth waiting for, add it to `moments`.
 
 The files in `tango_core/tests/` are one program that runs them side by side.
 List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its
@@ -298,18 +253,6 @@ folders with a `mod.rs` in [parts/](../crates/tango_game/src/parts).
 A part's `plugin` registers its systems in the [frame order](../crates/tango_game/src/main.rs)
 `Input → Simulate → Show → Camera → Surroundings → Report`.
 
-- `input/mod.rs` gives each frame of keys, mouse and controller to whatever is
-  up, and `input/driving.rs` works the rover. Code names a control by the key
-  it starts on (`KeyCode::KeyQ`). Hints write it as `<Q>`.
-  `input/keys.rs` finds where the player has put it. List a new control in
-  `CONTROLS` there and in `KEYS` in `hud/menu.rs`.
-- Share actions on `Play` between `input/` and the harness. Controller
-  buttons use `press` in `pad/mod.rs`, hints use `play.pad.say`, and panel
-  buttons use `mark` in `hud/hand.rs`.
-  Keep [printed help](../crates/tango_game/src/help.rs) current.
-- `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
-  readings under the rover, and they go when it is parked. Keep the corners
-  empty: what the rover or Chompy can show, they should.
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
   broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
   cliffs for steep coast, craters for volcanoes. `world/landform.rs` puts them together in that order
@@ -356,7 +299,6 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   no seam or step shows. What lies on the ground must bend with it: see
   `Draped`, which the wheel tracks use.
 - Add typed commands to the relevant module in `harness/commands/`.
-  Register new modules in [HANDLERS](../crates/tango_game/src/parts/harness/commands.rs).
   Add observations to
   [report.rs](../crates/tango_game/src/parts/harness/report.rs) and
   document the public interface in [the playtest reference](PLAYTEST.md).

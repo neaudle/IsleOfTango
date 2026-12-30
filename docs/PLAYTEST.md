@@ -69,7 +69,7 @@ the weather. For people, cargo and the rest of the state, use the mailbox.
 Keep `--windowless-capture LABEL` last.
 Files under the working directory's `target/` use fixed names and can be overwritten.
 
-- `--capture-harbor` gives the starting rover view in `harbor.png`.
+- `--capture-harbor` gives the chase view in `harbor.png`.
 - `--capture-town X Z SPAN` gives an overview in `town.png`, span in metres.
 - `--capture-pose EX EY EZ at TX TY TZ FOV` looks from eye to target in
   `pose.png`. Field of view is in degrees, clamped to 10–120.
@@ -96,19 +96,18 @@ Wait for `response-N.json` before incrementing N. Each file contains one JSON
 object. For example, send these as three separate requests.
 
 ```json
-{"action":"forward"}
+{"action":"watch-now"}
 ```
 ```json
 {"action":"observe","seconds":2,"speed":"1x"}
 ```
 ```json
-{"action":"command","text":"stop"}
+{"action":"command","text":"cinema next"}
 ```
 
 | Action | Effect or additional fields |
 |---|---|
-| `forward`, `back` | Hold throttle and release the handbrake. |
-| `still` | Take a look with controls still held. |
+| `still` | Take a look. |
 | `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
 | `watch-now` | Enter Cinema Tango. |
 | `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
@@ -117,14 +116,13 @@ Time waits between requests. Check `status` (`observed` or `unavailable`) and
 `summary`. On success, inspect `images` and `frame-N-1.png` alongside
 `presentation` and [the rover report](../crates/tango_game/src/parts/harness/report.rs).
 Residents, cargo and sheep more than 60 m from the rover get a short entry or
-none, so go to them for the full details.
+none.
 To end a raw session, rename the mailbox directory after the last response.
-The game exits when the original directory disappears. The typed command
-`close` dismisses a panel.
+The game exits when the original directory disappears.
 
 **When using the play tool** instead of writing files, build the current
 checkout first. Use `start`, send commands as
-`{"action":"visit-town","town":"pad rt 0.6"}`, then use `close` to end
+`{"action":"visit-town","town":"cinema next"}`, then use `close` to end
 the session. The tool accepts observations of 1–10 seconds and command strings
 up to 64 characters. Rebuild and start a new session after edits.
 
@@ -133,37 +131,11 @@ up to 64 characters. Rebuild and start a new session after edits.
 Send one line per request. Brackets mark optional arguments. Separate
 commands below are shown in individual code spans.
 
-### Drive and operate
-
-- `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
-  handbrake. `stop` releases controls.
-  `recover` requests recovery.
-- `lights` works the lamps.
-- `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
-  These take the arm in hand, away from
-  Chompy; `crane` gives it back, or takes it. `grip` closes the claw and `release` opens it.
-- `pad tap a` fetches and sets down, `pad hold a`
-  then `pad let a` swings and throws. `arm.chompy` reports the task, what it
-  would go for and what stops it, where the load would go and the bend.
-- `pad` accepts a sequence of `ls X Y`, `rs X Y`, `lt V`, `rt V`,
-  `hold BUTTON`, `let BUTTON`, one `tap BUTTON`, `sony`, `idle` or `off`.
-  Right and down are positive. Try `pad rt 0.7 ls 0.3 0`. Inputs persist
-  until changed. Use `pad idle` to release or `pad off` to disconnect.
-  While a pad is connected it has the throttle: `forward` and `throttle` do
-  nothing, so drive with `pad rt 1`.
-  Buttons are `a b x y lb rb menu l3 r3 up down left right`.
-  At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` or `b` is the handbrake while it is held.
-  Tipped over or flooded, `pad hold down` calls for a tow.
-
-- Inspect `rail` for how well the converter is feeding the camera and lamps, and
-  `counted_kmh` for the speed the wheels count.
-
-### Cameras, inspection and panels
 
 - `cam chase`, `cam mount`, `cam free` select a camera. `clawcam` toggles
   the close view in chase. In chase or mounted view,
-  `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
-  scroll steps. `glance off` releases Alt. Use `wipe` when mounted.
+  `glance DX DY [WHEEL]` adjusts the view in pixels with optional
+  scroll steps. `glance off` releases the view. Use `wipe` when mounted.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema flock`, `cinema otters`, `cinema ferry` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
@@ -171,18 +143,7 @@ commands below are shown in individual code spans.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
   name, `rover`, `ferry`, `flock`, `ewe`, `otters`, `smoke`
   or `hole`. Some shots choose their own angle. `watch off` clears the shot.
-- `look` inspects the current target. `look off` clears the card.
-  `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
-  `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
-  `relay`, `signpost`, `timetable`, `shelter`, `pub`, `engine`, `hut`, `mast`,
-  `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
-- Use `close` for panels, `pause` and `resume` for time. `save` saves and
-  immediately reloads in `MAILBOX/session/`, separate from player saves.
-- `title` opens the title screen, dropping unsaved progress. `menu` opens the
-  menu, and `menu load` or `menu settings` one of its pages.
-  Work the buttons with `pad tap up|down|left|right|a|b`.
-  `menu settings Q F1` moves the control that starts on Q to F1, and
-  `menu settings Q` leaves the page waiting to be shown a key.
+- Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results
 
@@ -191,8 +152,8 @@ resulting frame and state.
 
 `presentation.pacing` reports frame counts, mean and worst frame times,
 slow frames and times for input, simulation, presentation, camera,
-surroundings, handover, interface and end-of-frame work. `moved` counts
-repositioned objects per frame on average. Compare the same drive with
+surroundings and reporting. `moved` counts
+repositioned objects per frame on average. Compare the same scene with
 `rest off` (reposition every frame) and `rest on` (skip unchanged positions).
 The windowless loop targets 60 Hz. Check worst frames for hitches and
 confirm display smoothness in a real window.

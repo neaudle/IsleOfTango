@@ -32,10 +32,6 @@ const UPPER: f32 = 0.17;
 const FORE: f32 = 0.17;
 const TAIL: usize = 6;
 
-/// Radius around the moving head to keep clear of notices, in metres.
-#[derive(Component)]
-pub struct FaceRadius(pub f32);
-
 #[derive(Component)]
 pub struct Puppet {
     pub who: usize,
@@ -170,7 +166,6 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
 
         // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);
-        m.commands.entity(head).insert(FaceRadius(0.17 * h));
         let skull = crate::faces::build(m.commands, m.meshes, &plain, &mut inks, root, head, &b, p.young, [rough[0].clone(), rough[1].clone()], sheets);
         m.commands.entity(root).insert(Figure::new(sitter, skull.into_iter().chain(bodies).collect(), rough));
 
