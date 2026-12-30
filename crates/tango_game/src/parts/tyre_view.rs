@@ -47,12 +47,13 @@ pub struct Tyres {
 }
 
 impl Tyres {
-    /// `half` is half the width of the tyre.
-    pub fn new(meshes: &mut Assets<Mesh>, radius: f32, half: f32) -> Self {
+    /// `half` is half the width of the tyre. Knobbly ones have blocks to
+    /// bite with where the others have bars.
+    pub fn new(meshes: &mut Assets<Mesh>, radius: f32, half: f32, knobbly: bool) -> Self {
         Self {
             radius,
             shapes: (0..=STEPS).map(|i| meshes.add(casing(radius, half, i as f32 * 0.001))).collect(),
-            lug: meshes.add(Cuboid::new(half * 1.8, 0.012, 0.027)),
+            lug: meshes.add(if knobbly { knobs(half) } else { Cuboid::new(half * 1.8, 0.012, 0.027).into() }),
         }
     }
 
@@ -72,6 +73,16 @@ impl Tyres {
         let mut mount = |part: Rolling| commands.spawn((part, Transform::IDENTITY, Visibility::Inherited, ChildOf(wheel))).id();
         (mount(Rolling::Carrier), mount(Rolling::Hub))
     }
+}
+
+/// A row of blocks across the tread, the outer pair hooked over the shoulder.
+fn knobs(half: f32) -> Mesh {
+    let block = |x: f32, z: f32| Mesh::from(Cuboid::new(half * 0.42, 0.024, 0.026)).transformed_by(Transform::from_xyz(half * x, 0.001, z));
+    let mut all = block(-0.8, 0.0);
+    for (x, z) in [(-0.27, 0.014), (0.27, 0.0), (0.8, 0.014)] {
+        all.merge(&block(x, z)).expect("they are all alike");
+    }
+    all
 }
 
 // Revolve a rounded shoulder and a recessed bead around the axle. Spread

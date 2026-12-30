@@ -210,17 +210,17 @@ fn the_d_pad_and_a_shoulder_work_the_rest_of_the_rover() {
         press(&mut app, Btn::Left);
         assert!(play(&app).cam == cam);
     }
-    let boost = |app: &App| play(app).game.rover.drive.boost;
+    let braked = |app: &App| play(app).held.handbrake;
     with(&mut app, 2, |raw| {
         raw.rt = 1.0;
         raw.set(Btn::Rb, true);
     });
-    assert!(boost(&app));
+    assert!(braked(&app));
     with(&mut app, 2, |raw| {
         raw.rt = 0.0;
         raw.set(Btn::Rb, false);
     });
-    assert!(!boost(&app));
+    assert!(!braked(&app));
     let clock = play(&app).game.clock;
     with(&mut app, 120, |raw| raw.set(Btn::Lb, true));
     assert!(play(&app).game.clock - clock < 1800.0, "a shoulder leaned on is no call for a tow");
@@ -466,23 +466,26 @@ fn work_down_the_parts_sheet_in_the_depot_and_drive_out() {
     {
         let game = &mut app.world_mut().resource_mut::<Play>().game;
         let hall = game.world.plots.halls[0];
-        game.place_rover(hall.out(tango_core::glam::Vec2::new(0.6, 1.5)), 0.0);
+        game.place_rover(hall.out(tango_core::glam::Vec2::new(0.0, 1.5)), 0.0);
     }
     for _ in 0..60 { app.update(); }
     push(&mut app, Btn::Down);
     assert!(play(&app).panel == Panel::Bay);
     for _ in 0..3 { shown(&mut app); }
-    // The hand starts on the first part, and stays put while the rover hops.
-    for b in [Btn::A, Btn::Down, Btn::A] {
+    // The hand starts on the tyres that are on, and what is lying by the
+    // wall is next to them.
+    let knobblies = tango_core::kit::part("knobblies").unwrap();
+    for b in [Btn::Right, Btn::A] {
         push(&mut app, b);
     }
     let p = play(&app);
     assert!(p.panel == Panel::Bay, "the hop off the jack shut the sheet");
-    let on: Vec<_> = tango_core::kit::PARTS.iter().map(|part| p.game.parts.has(part)).collect();
-    assert_eq!(on, [true, true, false, false]);
-    // Again takes it off.
-    push(&mut app, Btn::A);
-    assert!(!play(&app).game.parts.has(&tango_core::kit::PARTS[1]));
+    assert!(p.game.parts.has(knobblies));
+    // And back to the ones it had.
+    for b in [Btn::Left, Btn::A] {
+        push(&mut app, b);
+    }
+    assert!(!play(&app).game.parts.has(knobblies));
     with(&mut app, 30, |raw| raw.rt = 1.0);
     assert_eq!(play(&app).held.throttle, 0.0, "nobody is driving");
     with(&mut app, 2, |raw| raw.rt = 0.0);

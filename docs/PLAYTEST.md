@@ -45,8 +45,10 @@ on all of them. Run it after changing traction, tyres or a road's line.
 `handling` leans the rover flat out on every surface and slope, `corner` clips
 the depot's door, and `rash` makes 320 careless departures and lists the ones
 that went over, with what was near. `rash 27` tells one of them step by step.
-`feel` times getting away, stopping and turning on each surface, with and
-without boost: run it before and after touching the drive or the tyres.
+`feel` times getting away, stopping, turning, sliding and gathering it up on each
+surface, as it comes or with parts on (`feel hot-motor long-legs`): run it before and
+after touching the drive or the tyres.
+`spots X,Z` lists level, clear places by a road near there, to leave a thing.
 `ledges` lists every place by a road where the ground drops with no width at all.
 Run it after changing any rule that digs or banks the land.
 `grid` prints how high the bare land is (from X Z to X Z, step), to lay a road by.
@@ -152,8 +154,7 @@ testing whether a player can actually reach or perform it.
 - `throttle V`, `steer V` hold values from −1 to 1. `brake` applies the
   handbrake. `stop` releases controls and cancels the driver.
   `recover` requests recovery.
-- `lights` works the lamps. `boost` holds boost on and `boost off` lets it go.
-  `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
+- `lights` works the lamps. `nod`, `wiggle`, `flash` perform gestures. Check `face.gesture` in the rover report.
 - `arm SWING LIFT` uses degrees. `boom V` and `wrist V` use −1 to 1.
   These take the arm in hand, away from
   Chompy; `crane` gives it back, or takes it. `grip` closes the claw and `release` opens it.
@@ -168,16 +169,17 @@ testing whether a player can actually reach or perform it.
   While a pad is connected it has the throttle: `forward` and `throttle` do
   nothing, so drive with `pad rt 1`.
   Buttons are `a b x y lb rb view menu l3 r3 up down left right`.
-  At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` is boost while it is held.
+  At the wheel `up` works the lamps, `down` the hitch, `left` the camera and `right` waits. `rb` or `b` is the handbrake while it is held.
   Tipped over or flooded, `pad hold down` calls for a tow.
 
 ### Equipment and test conditions
 
 - `load KIND` puts loose cargo on the rack.
 - `bay` parks in the depot's workshop, where `pad tap down` or the B key opens the
-  parts sheet. `rig KEY...` puts exactly those parts on, anywhere, and
-  `rig` alone takes everything off. Keys are in `kit.rs`. `parts` in the state says
-  what is fitted, what it weighs and whether the rover is in a bay.
+  parts sheet. `rig KEY...` puts exactly those parts on, anywhere, wherever they
+  were lying, and `rig` alone takes everything off and stands it in the depot. Keys are in `kit.rs`. `parts` in the state says
+  what is fitted, what it weighs, whether the rover is in a bay, and where every other part
+  is `lying`.
 - Inspect `rail` for how well the converter is feeding the camera and lamps, and
   `counted_kmh` for the speed the wheels count.
 - `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
@@ -185,7 +187,7 @@ testing whether a player can actually reach or perform it.
 - `battery PERCENT`, `heat C`, `tip` and `mud V` (0–1)
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
-  To see the voltage sag, try `battery 12`, Boost and `clock 23`, then drive:
+  To see the voltage sag, try `rig hot-motor`, `battery 12` and `clock 23`, then drive flat out:
   compare `volts`, `rail` (the share the lamps and camera get) and `budget_w`
   (the draw at which the motors weaken).
 - `clock HOUR [MINUTE]` jumps forward and settles residents at that time.

@@ -419,7 +419,20 @@ pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
 pub(crate) fn rover_contact(rover: &Rover, at: usize, local: Vec3, solid: &Solid) -> Option<(Vec3, Vec3, f32)> {
     let hub = rover.pos + rover.rot * local;
     if !WHEELS.contains(&at) {
-        return solid.hit(hub, 0.0, rover.pos).map(|(n, depth)| (hub, n, depth));
+        let (n, depth) = solid.hit(hub, 0.0, rover.pos)?;
+        // At speed the nose is well into a low parcel within a step or two,
+        // and the short way out would be up and over it. It is a bumper: it
+        // shoves.
+        let nose = rover.forward();
+        if n.y > 0.7 && depth > 0.012 && local.z < 0.0 && rover.point_vel(hub).dot(nose) > 2.0 {
+            let inv = solid.rot.inverse();
+            let (q, from) = (inv * (hub - solid.centre), (inv * (rover.pos - solid.centre)) / solid.half);
+            let axis = if from.x.abs() > from.z.abs() { 0 } else { 2 };
+            let mut n = Vec3::ZERO;
+            n[axis] = from[axis].signum();
+            return Some((hub, solid.rot * n, (solid.half[axis] - n[axis] * q[axis]).min(0.05)));
+        }
+        return Some((hub, n, depth));
     }
     let wheel = rover.wheels.get(at - WHEELS.start)?;
     let radius = rover.spec.wheel_radius;

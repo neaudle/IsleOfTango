@@ -19,12 +19,11 @@ fn main() {
         let at = game.world.places[i].pos;
         game.place_rover(at, 0.0);
     }
-    // Optional: kilograms of load strapped to the frame, and BOOST.
+    // Optional: kilograms of load strapped to the frame, and parts by key.
+    let parts: Vec<_> = args.iter().skip(5).map(|k| tango_core::kit::part(k).expect("unknown part")).collect();
+    game.rig(&parts);
     if let Some(kg) = args.get(4).and_then(|a| a.parse::<f32>().ok()) {
         game.rover.spec.mass += kg;
-    }
-    if args.get(5).is_some_and(|a| a.eq_ignore_ascii_case("boost")) {
-        game.rover.drive.boost = true;
     }
     let target = game.world.places[game.world.place_named(&to).expect("unknown place")].pos;
     let mut driver = Driver::to(&game.world, &game.rover, target, cruise);

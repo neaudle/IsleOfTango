@@ -106,7 +106,6 @@ fn pedals(play: &mut Play, desk: &Desk, working: bool) {
     // A key is all or nothing, so one beside it stands in for a light foot.
     let foot = if desk.either(KeyCode::ControlLeft, KeyCode::ControlRight) { GENTLY } else { 1.0 };
     let throttle = (desk.ahead() * foot + gas - brake).clamp(-1.0, 1.0);
-    play.game.rover.drive.boost = working && throttle != 0.0 && desk.either(KeyCode::ShiftLeft, KeyCode::ShiftRight);
     play.held = Controls {
         throttle,
         steer: (desk.across() + steer).clamp(-1.0, 1.0),

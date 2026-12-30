@@ -7,7 +7,7 @@
 //! is drawn from the game's own
 //! record, so it is the same machine after a save and in every view.
 
-use crate::chassis_view::{LID, SLUNG, UPPER, cowl, flank, tub_front};
+use crate::chassis_view::{BELT, LID, SLUNG, flank, tub_front};
 use crate::scene::srgb;
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -90,19 +90,18 @@ pub fn install(
         perceptual_roughness: 0.97,
         ..default()
     });
-    // One sheet a hair off whatever catches it: the upper rails, the sides of
-    // the cowl, and the battery and the box slung between the wheels.
-    let [out, thick, tall] = UPPER;
-    let rail = out + thick * 0.5 + 0.0025;
-    let y = o.y + h.y - LID - tall * 0.5;
+    // One sheet a hair off whatever catches it: the sides of the tub and of
+    // the nose, and the battery and the box slung between the wheels.
+    let tall = 0.056;
+    let y = o.y + h.y - LID - 0.01 - tall * 0.5;
     let front = tub_front(spec);
-    let (wide, [fore, aft], side) = (cowl(spec) + 0.0025, SLUNG, flank(spec) + 0.004);
+    let (wide, [fore, aft], side) = (BELT + 0.0025, SLUNG, flank(spec) + 0.004);
     let nose = front + h.z - 0.05;
     let (up, low) = (o.y + h.y - 0.047, o.y - h.y + 0.068);
     let sheets = [-1.0, 1.0].into_iter().flat_map(|sx| {
         let turn = sx * FRAC_PI_2;
         [
-            (h.z - front, tall, Vec3::new(sx * rail, y, (h.z + front) * 0.5), turn),
+            (h.z - front, tall, Vec3::new(sx * wide, y, (h.z + front) * 0.5), turn),
             (nose, 0.066, Vec3::new(sx * wide, up, front - 0.008 - nose * 0.5), turn),
             (aft - fore - 0.02, 0.09, Vec3::new(sx * side, low, (fore + aft) * 0.5), turn),
         ]

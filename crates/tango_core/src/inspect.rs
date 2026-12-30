@@ -63,6 +63,11 @@ pub fn stamp(t: f64) -> String {
     format!("DAY {} {:02}:{:02}", (t / 86_400.0) as u32, minute / 60, minute % 60)
 }
 
+/// A name off a sheet, where they are all in capitals, as it is said.
+fn sentence(name: &str) -> String {
+    cap(&name.to_lowercase())
+}
+
 pub(crate) fn cap(text: &str) -> String {
     let mut out = text.to_string();
     if let Some(first) = out.get_mut(..1) {
@@ -290,6 +295,9 @@ pub(crate) fn item_now(game: &Game, i: usize) -> String {
     if it.planted {
         return format!("Built into the whale on {}.", crate::drift::SANDS);
     }
+    if crate::kit::tagged(it.tag).is_some_and(|p| game.parts.has(p)) {
+        return "Fitted to the rover.".into();
+    }
     let at = it.pos.xz();
     if game.arm.held.is_some_and(|h| h.item == i) {
         return "In your claw.".into();
@@ -411,15 +419,15 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.kind = "An open frame on four fat tyres, with a small arm at the front".into();
             card.now.push(format!("{:.1} km on the clock. Battery {:.0}%{}.", r.odometer / 1000.0, r.charge() * 100.0, if game.charging { ", charging" } else { "" }));
             card.now.push(format!("Drive {:.0}\u{00b0}C. {:.1} V.", r.drive.temperature(), r.volts));
-            if r.volts < crate::power::WEAK {
+            if r.volts < crate::rover::power::WEAK {
                 card.now.push("It is asking more of the battery than there is: the voltage has fallen and the motors are weak. Ease off, or switch something off.".into());
             }
             if r.drive.limited() {
-                card.now.push(format!("Boost is off until the drive cools below {}°C. Ease off or park.", crate::rover::Drive::RESET));
+                card.now.push("The motor is too hot to give all it has. Ease off or park, and it comes back.".into());
             } else if r.drive.temperature() > crate::rover::Drive::HAZE {
                 card.now.push("The air over the vent on the tail is wavering: the drive is working hard.".into());
             }
-            let belly = (r.spec.ride_height() + r.spec.body_offset.y - r.spec.body_half.y) * 100.0;
+            let belly = r.spec.clearance() * 100.0;
             card.now.push(format!("{belly:.0} cm under the belly."));
             if r.flooded && r.damp < 1.0 {
                 card.now.push("Water is running out of the vent on the tail: the drive will wake when it has drained.".into());
@@ -445,7 +453,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             }
             let fitted = game.parts.names();
             if !fitted.is_empty() {
-                card.now.push(format!("Fitted: {}.", fitted.join(", ")));
+                card.now.push(format!("Fitted: {}.", fitted.join(", ").to_lowercase()));
             }
             let wear = &game.wear;
             if let Some(grime) = wear.grime() {
@@ -463,7 +471,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             } else if !wear.scuffs.is_empty() {
                 card.now.push("A few old scrapes in the paint, from before your time.".into());
             }
-            card.about.push("An old logistics frame under an ice-box lid, with a claw where a handle used to be. It has no voice: the wheels, the lamps and the claw do the talking.".into());
+            card.about.push("A small van that lost its back half and never missed it, with a claw where the driver ought to be. It has no voice: the wheels, the lamps and the claw do the talking.".into());
             let mut tally = Vec::new();
             let mut count = |n: usize, one: &str, many: &str| {
                 if n > 0 {
@@ -506,6 +514,17 @@ pub fn card(game: &Game, s: Subject) -> Card {
             card.about.extend(crate::scree::about(game, i));
             crate::drift::about(game, i, &mut card);
             crate::works::about(game, i, &mut card);
+            if let Some(part) = crate::kit::tagged(it.tag) {
+                card.title = sentence(part.name);
+                card.about.push(format!("{} {}", part.gives, part.takes));
+                card.about.push(if game.parts.has(part) {
+                    "It is on the rover.".into()
+                } else if game.on_hand(part) {
+                    "It is ready to fit. Park in here and open the parts sheet.".into()
+                } else {
+                    "It fits the rover. Bring it into any workshop.".into()
+                });
+            }
             match it.kind {
                 ItemKind::Battery => {
                     card.about.push("The pack that runs the Saltgrass Jetty charger. Set in the cradle beside the yellow post, it keeps the charger live for as long as it lies there.".into());
@@ -952,7 +971,7 @@ fn fixture(game: &Game, k: usize, card: &mut Card) {
                 _ => "and steady",
             };
             card.now.push(format!("{:.0} cm at the ford {trend}", burn.ford_depth(ford) * 100.0));
-            let belly = game.rover.spec.ride_height() - game.rover.spec.body_half.y + game.rover.spec.body_offset.y;
+            let belly = game.rover.spec.clearance();
             card.now.push(format!("Your rover's belly rides {:.0} cm off the ground", belly * 100.0));
             card.about.push("Water under the belly only wets the wheels. Water over it pushes on the tub, and pushes harder the faster it runs.".into());
         }

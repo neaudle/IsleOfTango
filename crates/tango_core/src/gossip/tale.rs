@@ -12,6 +12,7 @@
 use super::{Take, about_rover, draw, party, take};
 use crate::game::Game;
 use crate::icon::Icon;
+use crate::kit::part;
 use crate::ledger::Entry;
 use crate::people::{Tale, rooms};
 use glam::Vec3;
@@ -39,7 +40,7 @@ struct Yarn {
     icons: [Icon; Tale::LINES as usize],
 }
 
-const YARNS: [Yarn; 12] = [
+const YARNS: [Yarn; 11] = [
     Yarn {
         lines: ["I shouted my own name up the Long Sound.", "It came back off the mountain, clear as you like.", "They always do that.", "It said, \"She's not in.\"", "I left a message."],
         icons: [Icon::Water, Icon::Peak, Icon::Laugh, Icon::Exclaim, Icon::Heart],
@@ -84,11 +85,41 @@ const YARNS: [Yarn; 12] = [
         lines: ["I gave up my seat on the ferry for a ewe.", "She sat down in it. I swear to you, she sat.", "What did they say on deck?", "\"Evening, madam.\" To her, mind, not me.", "I stood the whole way over."],
         icons: [Icon::Boat, Icon::Sheep, Icon::Question, Icon::Heart, Icon::Laugh],
     },
-    Yarn {
-        lines: ["My cousin built a cooler with six wheels.", "Up Windy Saddle, loaded like a cart. Never even slowed.", "And down again?", "Down the Goat Track it came home on four.", "The other two are lying under the steep bit yet."],
-        icons: [Icon::Rover, Icon::Peak, Icon::Question, Icon::Bang, Icon::Laugh],
-    },
 ];
+
+/// How a part for the rover came to be lying where it is, by the part's key.
+/// Nobody tells one once the part has been brought home.
+const LOST: [(&str, Yarn); 6] = [
+    ("front-shafts", Yarn {
+        lines: ["My uncle took a cart up past Crag Foot.", "The back wheels said yes. The front wheels said no.", "Who won?", "The hill. He left the shafts where they dropped.", "They're by the track yet. Still arguing."],
+        icons: [Icon::Peak, Icon::Exclaim, Icon::Question, Icon::Bang, Icon::Laugh],
+    }),
+    ("hot-motor", Yarn {
+        lines: ["There was a red motor went up the Kettle once.", "Fastest thing on the island. Did the last bit on fire.", "It never got there!", "It got to the lake, sat down, and that was that.", "Best view a motor ever had. It's up there still."],
+        icons: [Icon::Peak, Icon::Flame, Icon::Exclaim, Icon::Water, Icon::Heart],
+    }),
+    ("winch-motor", Yarn {
+        lines: ["I hitched a winch to a stump up by Halfway Hut.", "Slow? I had my dinner while it took up the slack.", "Did it get the stump out?", "No. It got me, the cart and the dinner to the stump.", "I left it by the post there. It had won."],
+        icons: [Icon::Hut, Icon::Mug, Icon::Question, Icon::Timber, Icon::Laugh],
+    }),
+    ("long-legs", Yarn {
+        lines: ["My cousin built a cooler with six wheels.", "Up Windy Saddle, loaded like a cart. Never even slowed.", "And down again?", "Down the Goat Track it bounced clean off its own springs.", "They're lying under the steep bit yet."],
+        icons: [Icon::Rover, Icon::Peak, Icon::Question, Icon::Bang, Icon::Laugh],
+    }),
+    ("balloon-tyres", Yarn {
+        lines: ["I met some seals on Cinder Strand. Big fat black ones.", "So I said good morning, as you do.", "And what did they say?", "Nothing. Turns out they were tyres.", "I still say good morning. They've not moved."],
+        icons: [Icon::Water, Icon::Exclaim, Icon::Question, Icon::Bang, Icon::Laugh],
+    }),
+    ("big-pack", Yarn {
+        lines: ["They had a battery out on Tern Holm the size of a ewe.", "New one came for the light, so the old one got left on the shore.", "Is there any go in it?", "I patted it. My hair stood up for a week.", "You can walk out there at low water. Wear a hat."],
+        icons: [Icon::Lamp, Icon::Sheep, Icon::Question, Icon::Bolt, Icon::Laugh],
+    }),
+];
+
+/// The old ones, and after them the ones about parts.
+fn yarn(y: usize) -> &'static Yarn {
+    YARNS.get(y).unwrap_or_else(|| &LOST[y - YARNS.len()].1)
+}
 
 impl Game {
     /// Somebody gets up, gets on with it, and the room takes it in.
@@ -144,9 +175,14 @@ impl Game {
         }
         let last = told.last().map(|(i, _)| *i);
         let up: Vec<usize> = room.iter().copied().filter(|i| Some(*i) != last).collect();
-        let left: Vec<usize> = (0..YARNS.len()).filter(|&y| !told.iter().any(|(_, w)| *w == Telling::Yarn(y))).collect();
+        let left: Vec<usize> = (0..YARNS.len() + LOST.len()).filter(|&y| self.still_lost(y) && !told.iter().any(|(_, w)| *w == Telling::Yarn(y))).collect();
         let of = |n: usize, salt: u32| (draw(room.len(), 2, self.clock, salt) * n as f32) as usize % n.max(1);
         Some((*up.get(of(up.len(), 33))?, Telling::Yarn(*left.get(of(left.len(), 34))?)))
+    }
+
+    /// A yarn is worth telling, unless it is about a part the player has.
+    fn still_lost(&self, y: usize) -> bool {
+        y.checked_sub(YARNS.len()).and_then(|k| part(LOST[k].0)).is_none_or(|p| !self.parts.known(p))
     }
 
     /// What the room, and a rover at the window, get out of it as it goes.
@@ -195,7 +231,7 @@ impl Game {
     pub(super) fn tale_pictures(&self, tale: Tale) -> Vec<Icon> {
         let beat = tale.beat() as usize;
         match tale.what {
-            Telling::Yarn(y) => vec![YARNS[y].icons[beat.min(YARNS[y].icons.len() - 1)]],
+            Telling::Yarn(y) => vec![yarn(y).icons[beat.min(yarn(y).icons.len() - 1)]],
             Telling::News(e) => match beat {
                 0 => self.news_pictures(&e.deed),
                 1 => vec![Icon::Exclaim],
@@ -209,7 +245,7 @@ impl Game {
     pub(super) fn tale_words(&self, teller: usize, tale: Tale) -> Option<String> {
         let beat = tale.beat() as usize;
         let e = match tale.what {
-            Telling::Yarn(y) => return YARNS[y].lines.get(beat).map(|l| l.to_string()),
+            Telling::Yarn(y) => return yarn(y).lines.get(beat).map(|l| l.to_string()),
             Telling::News(e) => e,
         };
         let funny = take(&e.deed) == Some(Take::Funny);
@@ -233,6 +269,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::game::DAY;
+    use crate::kit::PARTS;
     use crate::ledger::Deed;
     use crate::people::{self, taproom};
     use crate::rover::Controls;
@@ -275,5 +312,15 @@ mod tests {
         assert!(laughed >= 8, "everybody laughs: {laughed}");
         let news = &game.gossip.news[0];
         assert!(inside(&game).iter().all(|&i| news.known_to(i)), "everybody in there has heard it");
+    }
+
+    #[test]
+    fn there_is_a_yarn_about_each_part_out_on_the_island_until_it_is_home() {
+        let mut game = Game::new(42);
+        let about = |game: &Game| (YARNS.len()..YARNS.len() + LOST.len()).filter(|&y| game.still_lost(y)).count();
+        assert!(PARTS.iter().filter(|p| !p.at_home).all(|p| LOST.iter().any(|l| l.0 == p.key)));
+        assert_eq!(about(&game), LOST.len());
+        game.rig(&[part("hot-motor").unwrap()]);
+        assert_eq!(about(&game), LOST.len() - 1);
     }
 }

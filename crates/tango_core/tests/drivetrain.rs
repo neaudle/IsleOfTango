@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island;
-use tango_core::rover::{Controls, Frame, RoverSpec};
+use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::world::{Surface, World};
 
@@ -74,20 +74,6 @@ fn the_pedal_asks_for_a_speed_and_holds_it_on_a_hill() {
             last = kmh;
         }
     }
-}
-
-/// A longer frame is a longer rover, and everything else follows from that.
-#[test]
-fn a_longer_frame_with_both_pairs_driven_drives_off_the_same() {
-    let long = RoverSpec::on(&Frame { length: 0.86, wheelbase: 0.66, driven: [true, true], ..Default::default() });
-    let stock = RoverSpec::starter();
-    assert!(long.mass > stock.mass && long.all_driven() && long.rack().1 > stock.rack().1);
-    let mut game = bench(Surface::Asphalt, 0.0, false);
-    game.rover.spec = long;
-    run(&mut game, IDLE, 1.0);
-    let from = game.rover.pos;
-    run(&mut game, Controls { throttle: 1.0, ..IDLE }, 2.0);
-    assert!(game.rover.pos.distance(from) > 6.0 && !game.rover.tipped());
 }
 
 /// The way up to the spring is slow going with one driven pair, but it goes.

@@ -198,10 +198,11 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
     let (gripping, bite) = (arm.held.is_some() || arm.bite.is_some() || arm.closed, arm.bite.is_some());
     let chomping = play.chomping();
     // Nobody turns a load over in the claw on the move, and anybody might
-    // want to go faster.
+    // want the handbrake.
     let turning = chomping && holding && play.game.rover.vel.length() < 1.0;
     // The shoulders work whatever is in hand: the hold, the claw or the
-    // boom. With nothing there the right one is boost. A stick is easily
+    // boom. With nothing there the right one is the handbrake,
+    // where a thumb can stay on the stick. A stick is easily
     // clicked by a hand that is steering, so nothing is on the left one.
     match b {
         Btn::A => Act::Mouse(if gripping && !chomping { MouseButton::Right } else { MouseButton::Left }),
@@ -215,7 +216,7 @@ fn at_the_wheel(play: &mut Play, b: Btn) -> Act {
         Btn::Rb if turning => Act::Key(KeyX),
         Btn::Lb if play.mouse_arm => Act::Key(KeyF),
         Btn::Rb if play.mouse_arm => Act::Key(KeyR),
-        Btn::Rb => Act::Key(ShiftLeft),
+        Btn::Rb => Act::Key(Space),
         Btn::View => Act::Key(KeyM),
         Btn::R3 if play.cam == CamMode::Mount => Act::Key(KeyK),
         Btn::R3 => Act::Mouse(MouseButton::Middle),

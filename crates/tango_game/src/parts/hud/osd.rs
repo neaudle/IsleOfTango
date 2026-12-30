@@ -11,8 +11,8 @@ use super::instrument::instrument;
 use super::*;
 use tango_core::rover::Drive;
 
-/// How warm the drive is before it is worth a bar of its own, short of too hot.
-const WARM: f32 = 30.0;
+/// How far short of too hot the motor is before it is worth a bar of its own.
+const WARM: f32 = 25.0;
 const LOW: f32 = 0.2;
 
 /// A bigger window gets bigger lettering.
@@ -51,8 +51,8 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play, under: Option<Pos2>) {
 
     // A rover at rest still trembles on its springs.
     let kmh = Some(rover.counted_kmh()).filter(|kmh| kmh.abs() >= 0.5).unwrap_or(0.0);
-    let heat = (rover.drive.temperature() - (Drive::TRIP - WARM)) / WARM;
-    let hot = rover.drive.boosting() || rover.drive.limited() || heat > 0.0;
+    let heat = (rover.drive.temperature() - (Drive::HOT - WARM)) / WARM;
+    let hot = heat > 0.0;
     let busy = kmh.abs() >= 1.0 || play.game.charging || hot;
     let shown = ctx.animate_bool_with_time(id.with("shown"), busy, if busy { 0.15 } else { 0.8 });
 
@@ -74,7 +74,7 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play, under: Option<Pos2>) {
         let low = rover.charge() < LOW || play.supply.sagging();
         bar(39.0, 4.0, rover.charge(), if low { AMBER } else { GLOW });
         if hot {
-            bar(47.0, 2.5, heat.max(0.04), if heat > 0.65 { RED } else { AMBER });
+            bar(47.0, 2.5, heat.max(0.04), if rover.drive.limited() { RED } else { AMBER });
         }
         foot = on(0.0, 52.0).y;
         if let Some(way) = &play.way {

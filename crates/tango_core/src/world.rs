@@ -108,8 +108,10 @@ impl Surface {
         match self {
             Surface::Asphalt => (0.24, 0.0),
             Surface::Gravel => (0.1, 0.1),
-            Surface::Dirt => (0.34, 0.6),
-            Surface::Grass => (0.3, 0.2),
+            // Slower and looser, but the rover as it comes still has to get up
+            // a gentle bank in the rain.
+            Surface::Dirt => (0.22, 0.3),
+            Surface::Grass => (0.18, 0.05),
             Surface::Mud => (0.28, 0.45),
             Surface::Sand => (-0.12, -0.3),
             Surface::Rock => (0.3, 0.0),

@@ -364,6 +364,7 @@ impl Game {
             self.check_jetty_power();
             self.step_scree();
             self.step_lid();
+            self.step_parts();
             self.mend_ground();
         }
         self.service_rover();
@@ -469,7 +470,7 @@ impl Driver {
         let want = (self.cruise * (1.0 - 0.65 * off.abs().min(1.0))).min(ease_in);
         // The pedal asks for a speed: as much as that takes, and a little
         // more or less to make up what is missing.
-        let top = rover.spec.free_speed * rover.spec.wheel_radius;
+        let top = rover.spec.top_speed();
         Controls {
             throttle: (want / top + (want - speed) * 0.5).clamp(-1.0, 1.0),
             steer: (off * 2.4).clamp(-1.0, 1.0),

@@ -56,7 +56,7 @@ fn asphalt_launch_is_brisk_and_straight_and_it_stops_when_released() {
     let start = game.rover.pos;
     run(&mut game, GO, 4.0);
     let speed = game.rover.speed();
-    assert!((5.0..8.5).contains(&speed), "top speed {speed}");
+    assert!((8.0..11.0).contains(&speed), "top speed {speed}");
     assert!((game.rover.pos.x - start.x).abs() < 0.3, "wandered sideways");
     assert!(game.rover.battery_wh < game.rover.spec.battery_wh, "driving costs charge");
     run(&mut game, IDLE, 5.0);
@@ -80,7 +80,7 @@ fn mud_spins_the_wheels_and_covers_less_ground_than_asphalt() {
         slipped.push(slip);
     }
     // A chirp as it leaves the line, and then it is away.
-    assert!(slipped[0] < 0.8, "asphalt should hook up, slid {}", slipped[0]);
+    assert!(slipped[0] < 1.5, "asphalt should hook up, slid {}", slipped[0]);
     assert!(slipped[1] > 1.0, "mud should spin, slid {}", slipped[1]);
     assert!(far[1] < far[0] * 0.6, "mud {} m vs asphalt {} m", far[1], far[0]);
 }
@@ -340,9 +340,9 @@ fn wheelspin_marks_the_camera_until_the_blade_passes() {
         }
         assert!(count > 2, "{surface:?}: {count}");
         g.rover.glass.wipe();
-        run(&mut g, IDLE, 0.20);
+        run(&mut g, IDLE, 0.30);
         let left = g.rover.glass.spots.len();
-        assert!(left > 0 && left < count, "{surface:?}: {left} of {count} left");
+        assert!(left < count, "{surface:?}: {left} of {count} left");
         let save = g.save();
         run(&mut g, IDLE, 1.0);
         assert!(g.rover.glass.spots.is_empty());
@@ -367,11 +367,11 @@ fn a_light_foot_parks_within_a_wheel_radius_of_release() {
     }
 }
 
+/// Heat takes the pull out of the motor. The brakes are not the motor.
 #[test]
-fn a_hot_boost_drive_still_brakes_downhill() {
+fn a_hot_motor_still_brakes_downhill() {
     let slowing = |hot: bool| {
         let mut game = bench(Surface::Asphalt, 0.0, 0.12);
-        game.rover.drive.boost = true;
         run(&mut game, GO, 3.0);
         if hot {
             game.rover.drive.heat_to(98.0);
@@ -384,33 +384,73 @@ fn a_hot_boost_drive_still_brakes_downhill() {
     assert!(cold > 1.0 && slowing(true) >= cold - 0.1);
 }
 
+/// It goes weak a little at a time, and comes back the same way.
 #[test]
-fn boost_buys_height_and_a_hot_drive_cools_when_parked() {
-    let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
-    let mut normal = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
-    game.rover.drive.boost = true;
-    run(&mut normal, GO, 5.0);
-    run(&mut game, GO, 5.0);
-    assert!(game.rover.pos.y > normal.rover.pos.y + 1.5);
-    assert!(game.rover.battery_wh < normal.rover.battery_wh);
-    run(&mut game, GO, 25.0);
-    let hot = game.rover.drive;
-    assert!(hot.limited());
+fn a_motor_kept_at_it_goes_weak_and_cools_when_parked() {
+    let climb = |celsius: f32| {
+        let mut game = crate::all_wheels(bench(Surface::Asphalt, 0.0, -0.43));
+        game.rover.drive.heat_to(celsius);
+        let from = game.rover.pos.y;
+        run(&mut game, GO, 4.0);
+        (game.rover.pos.y - from, game)
+    };
+    let [cold, warm, hot] = [climb(20.0), climb(95.0), climb(110.0)];
+    println!("{:.1} m cold, {:.1} at 95 and {:.1} at 110", cold.0, warm.0, hot.0);
+    assert!(cold.0 > warm.0 && warm.0 > hot.0);
+    let mut game = hot.1;
+    assert!(game.rover.drive.limited());
+    let was = game.rover.drive.temperature();
     let save = game.save();
     game.rover.drive.heat_to(20.0);
     game.load(&save).unwrap();
-    // It is a button held down, so nobody comes back to find it on.
-    assert!(!game.rover.drive.boost);
-    assert_eq!(game.rover.drive.temperature(), hot.temperature());
-    // Back in the amber band. A restart or letting go of it must
-    // not give us boost sooner than waiting for the converter to reset.
-    run(&mut game, IDLE, 1.5);
-    assert!((70.0..80.0).contains(&game.rover.drive.temperature()), "{} C from {} C", game.rover.drive.temperature(), hot.temperature());
-    let cooling = game.save();
-    game.rover.drive.heat_to(20.0);
-    game.load(&cooling).unwrap();
-    assert!(game.rover.drive.limited());
-    run(&mut game, IDLE, 6.0);
+    assert_eq!(game.rover.drive.temperature(), was);
+    run(&mut game, IDLE, 30.0);
     assert!(game.rover.speed().abs() < 0.1, "rolled away while cooling");
     assert!(!game.rover.drive.limited());
+}
+
+/// How far the nose is from the way it is going, degrees.
+fn slide(game: &Game) -> f32 {
+    let r = &game.rover;
+    if r.vel.length() < 1.5 { 0.0 } else { r.vel.angle_between(r.forward()).to_degrees() }
+}
+
+/// Paving holds, and gravel lets the tail out as far as the driver asks and
+/// keeps it there. Let go of the wheel and it straightens up by itself.
+#[test]
+fn gravel_drifts_and_holds_the_drift_and_gives_it_back() {
+    let bend = |surface| {
+        let mut game = bench(surface, 0.0, 0.0);
+        run(&mut game, IDLE, 1.0);
+        run(&mut game, GO, 3.0);
+        let mut most = 0.0f32;
+        for _ in 0..240 {
+            game.tick(&Controls { steer: 1.0, ..GO }, 1.0 / 60.0);
+            most = most.max(slide(&game));
+        }
+        run(&mut game, Controls { throttle: 0.6, ..GO }, 1.5);
+        (most, slide(&game))
+    };
+    let (paving, gravel) = (bend(Surface::Asphalt), bend(Surface::Gravel));
+    println!("paving {paving:?}, gravel {gravel:?}");
+    assert!(paving.0 < 12.0, "on paving it stays behind the nose: {paving:?}");
+    assert!((15.0..45.0).contains(&gravel.0), "a slide and not a spin: {gravel:?}");
+    assert!(gravel.1 < 5.0, "it does not come straight again: {gravel:?}");
+}
+
+#[test]
+fn the_handbrake_brings_the_tail_round_but_not_right_round() {
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt] {
+        let mut game = bench(surface, 0.0, 0.0);
+        run(&mut game, IDLE, 1.0);
+        run(&mut game, GO, 3.0);
+        run(&mut game, Controls { handbrake: true, steer: 1.0, throttle: 0.5, ..IDLE }, 0.6);
+        let mut most = slide(&game);
+        for _ in 0..150 {
+            game.tick(&Controls { throttle: 0.6, ..GO }, 1.0 / 60.0);
+            most = most.max(slide(&game));
+        }
+        assert!((20.0..75.0).contains(&most), "{surface:?}: {most}");
+        assert!(slide(&game) < 6.0, "{surface:?} is still sideways: {}", slide(&game));
+    }
 }

@@ -8,54 +8,59 @@
 //! the lamps and the camera runs short, and both suffer until something is
 //! switched off.
 //!
-//! A rover on a decent charge never gets there. Boost up a hill on a low
-//! battery does.
+//! The rover as it comes never gets there on a decent charge. A strong motor
+//! on the same battery does.
 
-/// What the battery holds, Wh.
-pub const OWN_WH: f32 = 120.0;
+/// A battery.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Pack {
+    pub wh: f32,
+    /// Its resistance: how far the voltage falls for each amp drawn.
+    pub ohm: f32,
+    pub kg: f32,
+}
 
-/// Below this the motors get less than they ask for, V.
+/// Below this the motor gets less than it asks for, V.
 pub const WEAK: f32 = 19.0;
 /// And at this, next to nothing.
 const DEAD: f32 = 16.5;
 /// The converter gives this much, W, down to `STEADY` volts, less and less
-/// below that, and drops out altogether at `OUT`. Weakened motors hold a low
+/// below that, and drops out altogether at `OUT`. A weakened motor holds a low
 /// battery near 18 V, and there it still feeds the camera, but not the lamps
 /// as well.
-pub const CONVERTER_W: f32 = 110.0;
+const CONVERTER_W: f32 = 110.0;
 const STEADY: f32 = 19.5;
 const OUT: f32 = 17.85;
-/// The motors turn as fast as they ever do above this, V.
+/// The motor turns as fast as it ever does above this, V.
 const FULL_SPEED: f32 = 21.0;
 
-/// What the batteries stand at with nothing drawing on them, V: a steep fall
+/// What a battery stands at with nothing drawing on it, V: a steep fall
 /// at the very end, and a long gentle one before it.
 pub fn rested(charge: f32) -> f32 {
     18.0 + 3.2 * (1.0 - (-12.0 * charge).exp()) + 4.0 * charge
 }
 
-/// Resistance of the battery, ohm.
-const RESISTANCE: f32 = 0.076;
+impl Pack {
+    /// What it stands at while giving this many watts, V.
+    pub fn under(&self, charge: f32, watts: f32) -> f32 {
+        let open = rested(charge);
+        let spare = open * open - 4.0 * self.ohm * watts.max(0.0);
+        // Past half the voltage it can give no more, whatever is asked.
+        0.5 * (open + spare.max(0.0).sqrt())
+    }
 
-/// What they stand at while giving this many watts, V.
-pub fn under(charge: f32, watts: f32) -> f32 {
-    let open = rested(charge);
-    let spare = open * open - 4.0 * RESISTANCE * watts.max(0.0);
-    // Past half the voltage they can give no more, whatever is asked.
-    0.5 * (open + spare.max(0.0).sqrt())
+    /// The most it can give before the motor goes weak, W.
+    pub fn budget(&self, charge: f32) -> f32 {
+        (WEAK * (rested(charge) - WEAK) / self.ohm).max(0.0)
+    }
 }
 
-/// The most they can give before the motors go weak, W.
-pub fn budget(charge: f32) -> f32 {
-    (WEAK * (rested(charge) - WEAK) / RESISTANCE).max(0.0)
-}
-
-/// The share of their torque the motors can still make.
+/// The share of its torque the motor can still make.
 pub fn vigour(volts: f32) -> f32 {
     ((volts - DEAD) / (WEAK - DEAD)).clamp(0.2, 1.0)
 }
 
-/// The share of their speed the motors can still reach.
+/// The share of its speed the motor can still reach.
 pub fn pace(volts: f32) -> f32 {
     (volts / FULL_SPEED).min(1.0)
 }
