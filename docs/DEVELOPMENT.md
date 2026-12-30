@@ -192,13 +192,23 @@ before editing generated registrations.
   (`fetch_ball`). One further off stays there until somebody brings it. `cargo/round.rs` moves the ball. Any
   `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
-- There is no food. There was a cabbage patch: eight plants for fifty-one households, a daily quota for
-  each, one or two people at a time sent out by a list, and kelp that only the rover could bring. In two
-  days seven households had any, and nobody was the worse for going without. It was taken out, with the cabbages,
-  the kelp, the beds and the running after a dropped one. Still to do: dinner. Start from somebody
-  hungry in a kitchen, not from a thing to be handed out. People should be able to feed themselves with
-  no rover about, by more than one way (the sea is right there), what they eat should be used up, and going short
-  should show in what they do. Then a rover with a full rack is a help and not the supply line.
+- [`supper.rs`](../crates/tango_core/src/supper.rs) is what there is to eat. A `Kitchen` is a house somebody
+  lives in, `Supper::larders` is the kg in it, and everybody at home eats out of it by day. When one runs low an
+  adult takes a rod to a `Mark` by the water (`send_fishing`), sooner near somebody already fishing, and
+  stays until there is enough, they are bored or it is late. What they land lies on the bank (`Catch`), and
+  somebody from that house fetches it as an ordinary `Errand`. A fish within 8 m of a door is taken in there whoever
+  brought it, so a rover with one is a help and not the supply line. A household with nothing left goes to
+  neighbours who have some, by the same visit as for a fire (`woodpiles::sit_with_neighbours`).
+  [`fishing.rs`](../crates/tango_core/src/fishing.rs) is the rod: one `Rod` on a `Resident`, its `Stage`, and where the
+  fish at the end of it is. Its bend and the line are worked out from the pull, and `holds_rod` is where the hands go.
+  They bite best at dawn, at dusk and on a rising tide (`biting`), and not with a rover driving about
+  within hearing of the float. A fish in the sea is an `Item` that is `carried` at `ADRIFT` (`Game::uncaught`).
+  There are 24 to go round, they are all sizes (use `half` and `mass`, not the kind's), and an eaten one goes back.
+  Check with `cargo test -p tango_core supper::` and the `angling` example.
+  Still to do: only one way to get food, so grow or gather something else; nobody cooks, eats where they can be seen or
+  minds what it is; whoever has more than enough keeps it, when they could take one next door; children do not
+  fish, and somebody's first ought to be news; nobody notices a fish lying about that is not theirs; the rover has no line of
+  its own. A cabbage patch with a daily quota and a list of who was sent was taken out before this: do not bring back a ration.
 - `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
   looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
   them: one grown-up, or two children. They point the way now and then, and get down where it stops
@@ -302,7 +312,7 @@ before editing generated registrations.
   should matter to people. Football does. Check with `cargo test -p tango_core lamps::`.
   There were power cells here, to be found by wrecks and put in lamps or spent on a surge. They went
   because the village sat dark until a visitor lit it, and because the surge filled itself for nothing.
-  Still to do: people out by lamplight, as after eight there are only the children at football. A lamp that fails should
+  Still to do: people out by lamplight, as after dark there are only the children at football and a few with rods. A lamp that fails should
   be rare, with a cause somebody can find and an islander who mends it. If the rover is to run on
   something, it should cost something and be filled up at a real place. A burst from a good battery could
   come back on those terms.
@@ -335,8 +345,8 @@ before editing generated registrations.
   every pass over the items going by each one. Not proved: try a list of the items that are loose.
 - There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
   half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
-  Still to do, and the biggest hole in the village: nobody is outdoors after eight, and grown-ups
-  hardly ever meet, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
+  Still to do: a few grown-ups are out with rods until about eleven (`supper.rs`), but they seldom stand
+  near enough to talk, and nobody else is out, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
   should be something they want, from somebody or something that is there, and different for each of them.
   Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.

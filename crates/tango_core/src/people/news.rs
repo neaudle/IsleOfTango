@@ -13,6 +13,7 @@
 //! it knocks people over keeps further out of its way, until they hear better.
 
 use super::*;
+use crate::fishing::Stage;
 use crate::hearing::hidden;
 
 /// Something worth a mention.
@@ -33,6 +34,10 @@ pub enum Deed {
     Celebrated,
     /// Carried something to where it was wanted.
     Brought,
+    /// Landed a fish.
+    Caught,
+    /// Had one on, and it got off. It was enormous.
+    Lost,
     /// Got the rover out of trouble with their own hands.
     Rescued,
     /// The rover did them a good turn.
@@ -45,7 +50,7 @@ pub enum Deed {
 impl Deed {
     /// Good for a laugh afterwards.
     pub fn comic(self) -> bool {
-        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased)
+        matches!(self, Deed::Fell | Deed::Blown | Deed::Chased | Deed::Lost)
     }
 
     /// Only worth hearing from whoever did it.
@@ -174,6 +179,11 @@ fn of(p: &Resident) -> Option<Deed> {
         Doing::Cheering(_) => Some(Deed::Celebrated),
         Doing::Setting(_) => Some(Deed::Brought),
         Doing::Righting(_) | Doing::Pushing(_) => Some(Deed::Rescued),
+        Doing::Hooked => match p.rod?.stage {
+            Stage::Landing => Some(Deed::Caught),
+            Stage::Lost => Some(Deed::Lost),
+            _ => None,
+        },
         _ => None,
     }
 }

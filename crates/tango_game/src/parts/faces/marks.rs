@@ -56,6 +56,15 @@ pub fn mark(p: &Resident) -> Option<(Mark, f32)> {
         // A child has forgotten about it already.
         Doing::Rising(t) if !p.young && p.body.as_ref().is_some_and(|b| b.blames()) => for_a_bit(Mark::Vein, t, GRUDGE),
         Doing::Thanking(t) | Doing::Cheering(t) => for_a_bit(Mark::Sparkle, t, JOY),
+        Doing::Hooked if p.shrug <= 0.0 => {
+            use tango_core::fishing::Stage;
+            let rod = p.rod?;
+            match rod.stage {
+                Stage::Playing => for_a_bit(Mark::Fright, rod.t, FRIGHT),
+                Stage::Landing => for_a_bit(Mark::Sparkle, rod.t, JOY),
+                _ => None,
+            }
+        }
         Doing::Puffing(t) if p.wave <= 0.0 => for_a_bit(Mark::Drop, t.rem_euclid(SWEAT.0), SWEAT.1),
         _ if p.shrug > 0.0 => for_a_bit(Mark::Drop, 1.9 - p.shrug, SWEAT.1),
         _ => None,

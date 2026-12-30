@@ -16,6 +16,8 @@ pub struct Spray {
     /// The rover's four wheels, and then the trailer's.
     carry: [f32; 8],
     wet: [f32; 8],
+    /// And whatever is on the end of a line.
+    fish: f32,
     seed: u32,
     launches: Vec<(Surface, Clod)>,
 }
@@ -113,6 +115,22 @@ impl Spray {
             }
         }
     }
+
+    /// Water thrown up by a fish that would rather not, for `gone` seconds.
+    fn thrash(&mut self, rod: &tango_core::fishing::Rod, gone: f32) {
+        self.fish += gone * 150.0 * (rod.bend - 0.3).max(0.0) * (1.0 + rod.vel.length());
+        while self.fish >= 1.0 {
+            self.fish -= 1.0;
+            let round = Vec2::from_angle(self.random() * std::f32::consts::TAU);
+            let clod = Clod {
+                pos: rod.end + Vec3::new(round.x, 0.0, round.y) * 0.15,
+                velocity: Vec3::new(rod.vel.x + round.x * 0.6, 1.0 + 1.9 * self.random(), rod.vel.y + round.y * 0.6),
+                size: (0.012 + 0.024 * self.random()) * rod.kg.cbrt(),
+                age: 0.0,
+            };
+            self.launches.push((Surface::Water, clod));
+        }
+    }
 }
 
 #[derive(Resource)]
@@ -151,6 +169,9 @@ pub fn draw(
     }
     for them in on_wheels(&play.game) {
         spray.splash(&play.game.world, them, dt.min(0.1));
+    }
+    for rod in play.game.people.iter().filter_map(|p| p.rod.as_ref()).filter(|r| r.fights()) {
+        spray.thrash(rod, dt.min(0.1));
     }
     let pose = |clod: &mut Clod| {
         clod.age += dt;

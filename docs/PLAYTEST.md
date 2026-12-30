@@ -15,6 +15,7 @@ cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example lapse -- 8
 cargo run --release -p tango_core --example wood -- 3
 cargo run --release -p tango_core --example fences -- 2
+cargo run --release -p tango_core --example angling -- 7 18
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example tow
@@ -37,6 +38,9 @@ again by the next afternoon. It also says who told whom where there was some, wh
 without and why. Run it after changing how much is burnt or washed in, or what people know.
 `fences DAYS` lists the gardens with a fence and who lives there, then the boards that are off and
 the wind every three island hours. One or two off at a time is usual, and a night is as long as one stays off.
+`angling HOURS FROM` prints who goes fishing, what they land or lose and when they are home, with the tide, the bites and
+the larders every hour. Evenings should bring in about three times what mornings do, a handful of the 51 larders
+be bare at once, and everybody be home soon after midnight. Run it after changing what is eaten or how they bite.
 `feel` times getting away, stopping, turning, sliding and gathering it up on each
 surface, and finds the steepest slope it climbs there. Run it before and after touching
 the rover. `feel road NAME [CRUISE]` drives one road both ways and says how fast it
@@ -173,6 +177,10 @@ commands below are shown in individual code spans.
   and says where it and the door are. The `cold` report lists who has none, and whose fire they
   are sat at instead. `wood none` has the sea take all there is on the shore until the next high water.
   The `gleaning` report lists who is out looking for some, where, and whether they know of any there.
+- `fish NAME` empties somebody's larder and stands them at the nearest water with a rod. Once the float is out,
+  `fish NAME bite` has something take it. `watch NAME 7 150` first shows the fight from behind.
+  `fish here KG` lays a fish of that size by the rover's nose. By a door, whoever lives there comes out for it.
+  The `supper` report lists the bare larders, how well they are biting and everybody with a rod.
 - `fence NAME [METRES]` puts the rover square on to the garden fence of the house somebody lives in.
   Then `cinema off` and `keys W 1.5` goes through it. Drive off again, or they cannot get at the
   board. The `fences` report counts the boards and lists each gap and whose it is. Boards that are up

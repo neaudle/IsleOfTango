@@ -86,7 +86,19 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Stand => 0.12,
                 Act::Football | Act::Visit => 0.3,
                 Act::Look => 0.55,
+                // Waiting is best watched as the sun goes down.
+                Act::Fish => {
+                    let low = 1.0 - (sun_height(game.minute_of_day()) - 0.05).abs() / 0.25;
+                    0.5 + 0.2 * low.clamp(0.0, 1.0)
+                }
             }
+        }
+        Doing::Hooked => {
+            scene = Scene::Pair;
+            let hooked = p.rod.map(|r| r.item.and_then(|i| game.items.get(i)).map_or(r.end, |it| it.pos));
+            // Far out there is only a line going into the water.
+            with = hooked.filter(|at| at.distance(p.pos) < 13.0);
+            0.96
         }
         Doing::Fetching => {
             scene = Scene::Pair;
@@ -207,6 +219,8 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
             // The machine as well.
             Doing::Riding => h * 1.35,
+            // The whole of the rod.
+            Doing::At(Act::Fish) | Doing::Hooked => h * 1.6,
             _ => h,
         },
         with,

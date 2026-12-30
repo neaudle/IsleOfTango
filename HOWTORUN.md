@@ -115,6 +115,9 @@ down. They are heavy, and they have only their hands to hold on with, so go easy
 
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 
+Chompy can pick up a fish somebody has landed. Left by any door, it is that household's supper. Drive about
+near a float and nothing will bite there.
+
 ## Test
 
 ```sh
