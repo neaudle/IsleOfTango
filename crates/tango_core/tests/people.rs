@@ -63,6 +63,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.bot = None;
     game.clock = 4.5 * 3600.0;
+    crate::mend_the_dish(&mut game);
     // The ferry lies at the west slip all through this day: nothing here sails it.
     game.sail();
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
@@ -101,7 +102,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     assert!(did("Maro", Act::Sort) && did("Maro", Act::Stand), "Maro works the yard: {seen:?}");
     assert!(did("Tove", Act::Sand) && !did("Tove", Act::Paint), "Tove can only sand until her paint comes: {seen:?}");
     assert!(did("Ibuki", Act::Fish), "Ibuki fishes: {seen:?}");
-    assert!(did("Renn", Act::Tinker), "Renn tinkers: {seen:?}");
+    assert!(did("Renn", Act::Listen), "Renn listens to the relay: {seen:?}");
     let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.door)).collect();
     assert!(out.is_empty(), "everyone should be home again by half past four the next morning: {out:?}");
     assert!(events.is_empty(), "nothing involved the rover: {events:?}");
@@ -156,43 +157,6 @@ fn the_parcel_is_lifted_off_the_rack_and_the_work_gets_done() {
     assert_eq!(later.errands[errand].stage, Stage::Done);
     assert!(later.items[item].pos.distance(later.errands[errand].bench) < 0.01);
     assert!(later.people[tove].met);
-}
-
-#[test]
-fn renn_collects_a_late_parcel_at_the_hut_and_pays_before_the_walk_back() {
-    use tango_core::board::Job;
-    let mut game = game_at(island::START, island::START_HEADING);
-    let hut = game.world.places[game.world.place_named(island::HUT).unwrap()].pos;
-    let (renn, e) = (island::RENN, island::RELAY_ERRAND);
-    let item = game.errands[e].item;
-    let job = Job::Errand(e);
-    let credit = game.stores.credit;
-    assert!(game.people[renn].at().distance(hut) < 8.0);
-    assert!(game.trip(job).metres < 700.0);
-
-    // Still on the approach after the usual stop has ended.
-    game.clock += 3.0 * 3600.0;
-    game.place_rover(hut + Vec2::new(20.0, 24.0), 0.0);
-    game.items[item].pos = cargo::on_rack(&game.rover, game.items[item].half);
-    game.items[item].rot = game.rover.rot;
-    run(&mut game, Controls::default(), 10.0);
-    assert!(game.people[renn].at().distance(hut) < 8.0);
-
-    game.place_rover(hut, 0.0);
-    game.items[item].pos = cargo::on_rack(&game.rover, game.items[item].half);
-    game.items[item].rot = game.rover.rot;
-    let seen = run(&mut game, Controls::default(), 14.0);
-    assert!(seen.contains(&Event::People(Handed(renn, item))));
-    assert_eq!(game.people[renn].carrying, Some(item));
-    assert_eq!(game.stores.credit, credit + game.pay(job));
-    assert!(game.pinned(job).is_none());
-    assert_eq!(game.errands[e].progress, 0.0);
-
-    let saved = game.save();
-    game.load(&saved).unwrap();
-    run(&mut game, Controls::default(), 12.0);
-    assert_eq!(game.people[renn].carrying, Some(item));
-    assert_eq!(game.stores.credit, credit + game.pay(job));
 }
 
 #[test]

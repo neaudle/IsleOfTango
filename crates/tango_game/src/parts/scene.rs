@@ -206,6 +206,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::JobBoard | Look::Store => {}
         // Drawn by `light_view.rs`.
         Look::Light | Look::TideClock => {}
+        Look::Dish | Look::Telly => {} // telly_view
         // Drawn by `whale_view.rs`.
         Look::Whale => {}
         Look::GoalPost => {
@@ -559,8 +560,7 @@ fn relay(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     let _ = bulb;
 }
 
-/// What the residents' work has changed: paint along the skiff, and the
-/// relay's lamp once it is running again.
+/// Paint along the skiff as the work gets there, and the relay's lamp.
 pub fn works(
     play: Res<crate::Play>,
     strakes: Query<(&Strake, &MeshMaterial3d<StandardMaterial>)>,
@@ -568,13 +568,12 @@ pub fn works(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut last: Local<(usize, u8)>,
 ) {
-    use tango_core::island::{PAINT_ERRAND, RELAY_ERRAND};
+    use tango_core::island::PAINT_ERRAND;
     use tango_core::people::Stage;
     let painted = play.game.errands.get(PAINT_ERRAND).map_or(0, |e| if e.stage == Stage::Done { STRAKES } else { (e.progress * STRAKES as f32) as usize });
     // A slow double blink, the way a beacon says it is alive.
     let beat = (play.game.clock / 30.0).rem_euclid(2.4);
-    let running = play.game.errands.get(RELAY_ERRAND).is_some_and(|e| e.stage == Stage::Done);
-    let lit = if !running { 0 } else if beat < 0.15 || (0.4..0.55).contains(&beat) { 2 } else { 1 };
+    let lit = if beat < 0.15 || (0.4..0.55).contains(&beat) { 1 } else { 0 };
     if *last == (painted + 1, lit) {
         return;
     }
@@ -587,8 +586,8 @@ pub fn works(
     }
     for handle in &lamps {
         if let Some(lamp) = materials.get_mut(&handle.0) {
-            lamp.base_color = srgb([0x332c28, 0x2f6b3a, 0xb8ffb0][lit as usize]);
-            lamp.emissive = [LinearRgba::BLACK, LinearRgba::rgb(0.05, 0.4, 0.1), LinearRgba::rgb(4.0, 18.0, 5.0)][lit as usize];
+            lamp.base_color = srgb([0x2f6b3a, 0xb8ffb0][lit as usize]);
+            lamp.emissive = [LinearRgba::rgb(0.05, 0.4, 0.1), LinearRgba::rgb(4.0, 18.0, 5.0)][lit as usize];
         }
     }
 }

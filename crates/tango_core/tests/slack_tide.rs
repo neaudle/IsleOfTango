@@ -15,6 +15,7 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
     let mut game = crate::new_game();
     let house = taproom::find(&game.world).expect("Saltgrass has a pub");
     game.clock = 2.0 * DAY + 19.7 * 3600.0;
+    crate::mend_the_dish(&mut game);
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     assert!(!game.people.iter().any(|p| p.out_for_the_evening()), "nobody before their time");

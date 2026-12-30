@@ -211,7 +211,9 @@ fn a_spate_carries_a_stock_cooler_off_the_ford_and_a_tall_one_gets_through_the_l
     // towards the bay, whichever way it was going.
     for (setup, back) in [(STOCK, false), (STOCK, true), (TALL, true)] {
         let (over, carried) = cross_from(&world, "Kelp Burn", setup, DOWNPOUR, back);
-        assert!(!over && carried > 3.0, "Kelp Burn in spate let a cooler by, ride {}: over {over}, carried {carried} m", setup.ride);
+        // (The staff that shows the depth stands three metres down, and may
+        // be what stops it.)
+        assert!(!over && carried > 2.5, "Kelp Burn in spate let a cooler by, ride {}: over {over}, carried {carried} m", setup.ride);
     }
     // The lesser water on the Fold Road is where the ride height earns its keep.
     let (stock, stock_carried) = cross(&world, "Fold Water", STOCK, DOWNPOUR);

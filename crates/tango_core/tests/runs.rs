@@ -137,10 +137,13 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
 fn every_load_can_be_handed_over_to_whoever_wants_it() {
     for k in [FUEL_RUN, FEED_RUN, PLANKS_RUN, FLOUR_RUN] {
         let mut game = game();
-        // Fuel goes to the bunker after Renn returns from Halfway Hut.
+        // Renn wants no fuel at the bunker before there is somebody in it.
         if k == FUEL_RUN {
+            assert!(!card_up(&game, Town::Saltgrass, k));
+            crate::mend_the_dish(&mut game);
             at(&mut game, 3.0, 17.0);
             assert!(game.people[island::RENN].at().distance(island::RELAY) < 10.0);
+            assert!(card_up(&game, Town::Saltgrass, k));
         }
         let seen = deliver(&mut game, k);
         assert!(seen.contains(&Event::Runs(RunsEvent::Supplied(k))), "{}: {:?} at {} with the rover at {}", game.runs.all[k].route.tag, game.people[game.runs.all[k].route.to].doing, game.people[game.runs.all[k].route.to].at(), game.rover.pos);
@@ -153,8 +156,8 @@ fn what_nobody_takes_a_neighbour_does() {
     game.place_rover(Vec2::new(2700.0, 2040.0), 0.0);
     assert!(at(&mut game, 4.0, 3.0).iter().all(|e| !matches!(e, Event::Runs(_))), "one night is no time at all");
     let seen = at(&mut game, 6.0, 3.0);
-    assert!(seen.contains(&Event::Runs(RunsEvent::Covered(FUEL_RUN))), "{seen:?}");
-    let r = &game.runs.all[FUEL_RUN];
+    assert!(seen.contains(&Event::Runs(RunsEvent::Covered(FEED_RUN))), "{seen:?}");
+    let r = &game.runs.all[FEED_RUN];
     assert!(!r.packed && r.store > 0.9 && r.trips == 0);
 }
 
@@ -162,11 +165,11 @@ fn what_nobody_takes_a_neighbour_does() {
 fn a_load_on_the_rack_is_the_drivers_for_as_long_as_it_takes() {
     let mut game = game();
     game.place_rover(Vec2::new(2700.0, 2040.0), 0.0);
-    let item = game.runs.all[FUEL_RUN].item;
+    let item = game.runs.all[FEED_RUN].item;
     put_aboard(&mut game, item);
     run(&mut game, 2.0);
     at(&mut game, 9.0, 3.0);
-    assert!(game.runs.all[FUEL_RUN].packed && game.aboard(item));
+    assert!(game.runs.all[FEED_RUN].packed && game.aboard(item));
 }
 
 #[test]

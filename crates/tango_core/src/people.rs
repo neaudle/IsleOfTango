@@ -1124,7 +1124,9 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
         let face = a.rover.pos + Vec3::Y * 0.15;
         // Shoulder to shoulder with it for a whole crossing, nobody stares at a
         // rover all the way: a look now and then, and the rest is for the sea.
-        let looking = !p.riding() || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
+        // Nor does anybody who has come out to watch the television.
+        let rapt = !coming && task.is_some_and(|(s, _)| crate::telly::before(s.at));
+        let looking = !(p.riding() || rapt) || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
         p.gaze = (watching && looking).then_some(face);
         // Somebody across the water, or somebody on the ground, is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
@@ -1225,7 +1227,7 @@ pub fn step(people: &mut [Resident], errands: &mut [Errand], mut a: Around, dt: 
                     go(p, a.world, p.wanted(minute, stage, task), other, &mut planned, dt);
                     0.0
                 } else {
-                    let passing = (watching && looking && near < 8.0).then_some((face, coming));
+                    let passing = (watching && looking && !rapt && near < 8.0).then_some((face, coming));
                     work(p, a.rover, p.wanted(minute, stage, task), other, passing, dt)
                 }
             }

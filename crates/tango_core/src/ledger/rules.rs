@@ -84,7 +84,7 @@ include!(concat!(env!("OUT_DIR"), "/deeds.rs"));
 fn nearby(game: &Game, about: Subject, at: [f32; 2], any_fixture: bool) -> bool {
     let Subject::Fixture(k) = about else { return false };
     let ob = &game.world.obstacles[k];
-    (any_fixture || matches!(ob.look, Look::House | Look::Depot | Look::Bunker | Look::Hut | Look::Skiff | Look::Relay | Look::Engine | Look::Mast))
+    (any_fixture || matches!(ob.look, Look::House | Look::Depot | Look::Bunker | Look::Hut | Look::Skiff | Look::Relay | Look::Dish | Look::Engine | Look::Mast))
         && ob.centre.xz().distance(Vec2::from(at)) < ob.half.x.max(ob.half.z) + 5.0
 }
 

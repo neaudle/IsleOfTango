@@ -238,7 +238,7 @@ before editing generated registrations.
   `island/runs/` with stable tags, generated identifiers such as `FISH_RUN`,
   and presentation in `tango_game/src/parts/runs_view.rs`.
 - `board.rs` decides what is pinned on the job boards. A run always has a
-  card. An errand gets one from its `sign` (from, to), and a thank-you once it
+  card, unless its `needs` names an errand that has to be done first. An errand gets one from its `sign` (from, to), and a thank-you once it
   is done. `Town::columns` is how wide each board is, with two cards to a column.
   `tango_game/src/notice_view.rs` paints them, 9 letters to a destination.
 - `game/stores.rs` is the stores book. `pay` works out what a posted job is
@@ -260,6 +260,15 @@ before editing generated registrations.
   water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
   somebody up only while the pool is warm; otherwise they do as they usually
   would. Check with `cargo test -p tango_core spring::`.
+- `telly.rs` is Tango TV: snow on the village's set until Renn's relay part
+  reaches the dish, then a round of bulletins. Each must be true, and its lines
+  fit in `LETTERS`; add a `Showing` and its arm in `bulletin`. The audience stands
+  in `PLACES`, which leave a way to the screen. `tango_game/src/parts/telly_view.rs`
+  draws set and dish. Check with `cargo test -p tango_core telly::`.
+- In `island::roads`, order matters: a yard listed before a road is laid at the
+  height of the hill, and the road meets it there. Listed after, it takes the
+  road's height. Moving a road also moves where loose stones come down
+  (`scree.rs`), so check that first journeys stay clear of them.
 - `hearth.rs` is firewood. Every `Look::Woodpile` belongs to the nearest house
   and is measured in evenings. A fire burns it while somebody is home in the
   morning, the evening or the rain; somebody from the house splits the rounds

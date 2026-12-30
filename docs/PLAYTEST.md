@@ -263,7 +263,7 @@ testing whether a player can actually reach or perform it.
   `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
-  `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
+  `dish`, `telly`, `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
 - `map X Z METRES` opens the map on a point, that many metres across (150 to
   8192). The `map` report gives where it is and `owed`, the sheets of ground
   still being drawn: look again with `still` until it is 0.
@@ -318,6 +318,10 @@ testing whether a player can actually reach or perform it.
   `truck` for its seats, rope and what the driver is about.
 - `flock [METRES]`, `ewe [METRES]` and `otters [METRES]` set up wildlife
   views. Check `flock` and `otters` for individual activity.
+- `telly dish` sets the rover by the Tango TV dish with Renn's part aboard: the
+  handover and repair take about 27 seconds. `telly` parks in front of the
+  village's set and `telly on` does so with the picture just back. Neighbours
+  gather within a minute, in fair weather. `look dish` and `look telly` read the cards.
 - `whale` finishes the driftwood whale on Wrack Sands and sets the rover in
   front of it. `whale N` leaves the last N pieces out at sea. `whale tide` has
   the next piece about 20 seconds from landing, with the rover on that shore.

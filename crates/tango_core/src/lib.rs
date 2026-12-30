@@ -46,6 +46,7 @@ pub mod sense;
 pub mod setup;
 pub mod skiff;
 pub mod spring;
+pub mod telly;
 pub mod tide;
 pub mod touch;
 pub mod truck;
