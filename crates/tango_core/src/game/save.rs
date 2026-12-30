@@ -10,7 +10,6 @@
 //! there is no list to add it to. Each owns one permanent JSON key, its
 //! file name, and they load in name order.
 //! Add fields with serde defaults and handle a missing section in load.
-//! The original flat fields remain reserved for saves going back to v1.
 
 mod cargo;
 mod community;
@@ -21,7 +20,7 @@ mod walls;
 use super::Game;
 use crate::ferry::Ferry;
 use crate::island;
-use crate::roster::{self, Map, Remap};
+use crate::roster::{Map, Remap};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -68,6 +67,7 @@ const VERSION: u32 = 5;
 
 #[derive(Serialize, Deserialize)]
 struct Save {
+    #[serde(deserialize_with = "current_version")]
     version: u32,
     seed: u32,
     clock: f64,
@@ -88,6 +88,14 @@ struct Save {
     walls: walls::Saved,
     #[serde(flatten)]
     sections: Sections,
+}
+
+fn current_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    let version = u32::deserialize(input)?;
+    if version != VERSION {
+        return Err(serde::de::Error::custom(format!("Incompatible save version {version}. Expected {VERSION}.")));
+    }
+    Ok(version)
 }
 
 impl Game {
@@ -118,8 +126,8 @@ impl Game {
     /// Returns to a saved moment. Fails, changing nothing, if the text is not
     /// a save of this island.
     pub fn load(&mut self, text: &str) -> Result<(), String> {
-        let save: Save = serde_json::from_str(text).map_err(|e| format!("not a Tango save: {e}"))?;
-        if !matches!(save.version, 1..=VERSION) || save.seed != self.world.seed {
+        let save: Save = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if save.seed != self.world.seed {
             return Err("this save is from a different island".into());
         }
         if !Vec3::from(save.machine.rover.pos).is_finite() {
@@ -141,19 +149,16 @@ impl Game {
         let residents = index(self.people.iter().map(|p| p.name));
         let jobs = index(self.errands.iter().map(|e| fresh[e.item].tag));
         let stock = index(fresh.iter().map(|i| i.tag));
-        let old = save.version < 5;
-        let unnamed_people = old && save.community.people.is_empty();
         let mut now = Remap {
-            people: remap(&residents, self.people.len(), &save.community.people, |p| &p.name, unnamed_people.then_some(&roster::v4::PEOPLE)),
-            errands: remap(&jobs, self.errands.len(), &save.community.errands, |e| &e.key, old.then_some(&roster::v4::ERRANDS)),
-            items: remap(&stock, fresh.len(), &save.cargo.items, |i| &i.tag, old.then_some(&roster::v4::ITEMS)),
+            people: remap(&residents, self.people.len(), &save.community.people, |p| &p.name),
+            errands: remap(&jobs, self.errands.len(), &save.community.errands, |e| &e.key),
+            items: remap(&stock, fresh.len(), &save.cargo.items, |i| &i.tag),
             places: self.load_exploration(&save.exploration),
             holes: Map::same(0),
         };
         self.load_machine(save.machine);
-        self.load_cargo(fresh, &save.cargo, save.version, &now);
+        self.load_cargo(fresh, &save.cargo, &now);
         self.load_community(&save.community, &now, &residents);
-        self.lift_off_the_old_jetty(save.version);
         self.over = 0.0;
         self.charging = false;
         self.events.clear();
@@ -189,17 +194,11 @@ fn index<K: Eq + std::hash::Hash>(names: impl Iterator<Item = K>) -> HashMap<K, 
     by_name
 }
 
-/// Early saves counted some lists without recording their names.
 fn remap<T>(
     current: &HashMap<&str, usize>,
     len: usize,
     saved: &[T],
     name: impl Fn(&T) -> &str,
-    legacy: Option<&[&str]>,
 ) -> Map {
-    let find = |key: &str| current.get(key).copied();
-    match legacy {
-        Some(names) => Map::named(names, len, find),
-        None => Map::named(saved.iter().map(name), len, find),
-    }
+    Map::named(saved.iter().map(name), len, |key| current.get(key).copied())
 }

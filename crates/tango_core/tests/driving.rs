@@ -238,20 +238,6 @@ fn the_saddle_road_carries_a_stock_rover_up_the_mountain_and_costs_battery() {
 }
 
 #[test]
-fn old_jetty_save_resumes_on_the_raised_deck() {
-    let mut game = Game::in_world(island(), island::START, island::START_HEADING);
-    let mut old: serde_json::Value = serde_json::from_str(&game.save()).unwrap();
-    old.as_object_mut().unwrap().remove("jetty_battery");
-    old["version"] = 1.into();
-    old["rover"]["pos"] = serde_json::json!([2643.0, 3.0, 2560.0]);
-    game.load(&old.to_string()).unwrap();
-    run(&mut game, IDLE, 1.0);
-    assert!(game.parked());
-    assert!(!game.jetty_powered());
-    assert!(game.rover.pos.y > game.world.height(2643.0, 2560.0));
-}
-
-#[test]
 fn tyre_pressure_trades_mud_climbing_for_road_range() {
     let drive = |surface, grade: f32, soft| {
         let mut game = crate::all_wheels(bench(surface, 0.0, -grade));

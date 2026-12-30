@@ -84,28 +84,3 @@ pub struct Remap {
     pub errands: Map,
     pub holes: Map,
 }
-
-/// The island as saves knew it before they started naming things (versions
-/// 1 to 4). These lists are history: they never change.
-pub mod v4 {
-    pub const PEOPLE: [&str; 8] = ["Maro", "Tove", "Ibuki", "Renn", "Halla", "Sorrel", "Bram", "Kaede"];
-    pub const ITEMS: [&str; 15] = [
-        "jetty-battery",
-        "hull-paint",
-        "relay-part",
-        "jetty-tote",
-        "net-float",
-        "signal-lamp",
-        "tarn-paddle",
-        "dinner-tin",
-        "spare-tin",
-        "drive-belt",
-        "lamp-room-greens",
-        "depot-boards-a",
-        "depot-boards-b",
-        "ramsfold-boards-a",
-        "ramsfold-boards-b",
-    ];
-    /// Each errand goes by the tag of the thing it is about.
-    pub const ERRANDS: [&str; 7] = ["hull-paint", "relay-part", "net-float", "signal-lamp", "tarn-paddle", "drive-belt", "lamp-room-greens"];
-}

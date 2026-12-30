@@ -313,11 +313,8 @@ build preserves unknown top-level sections when saving again. It cannot
 update references inside them, so use stable names for anything they
 refer to. Unknown fields inside a known section can still be dropped.
 
-`tango_core/tests/saves/` holds a save written by the game under every
-format it has had, each the same drive to Saltgrass Jetty and two hours
-parked there. `cargo test -p tango_core saves::` loads them all. Leave
-those files as they are. When the format changes, write the next one with
-`cargo run -p tango_core --example story` before changing it.
+`cargo test -p tango_core saves::` checks the version 5 Saltgrass Jetty
+save in `tango_core/tests/saves/`. Other format versions are incompatible.
 
 ## Window, controls and rendering
 
