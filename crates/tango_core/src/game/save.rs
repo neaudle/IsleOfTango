@@ -31,7 +31,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 1\n";
+const HEADER: &str = "Tango island 2\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -65,7 +65,6 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     for (person, original) in game.people.iter_mut().zip(people) {
         person.name = original.name;
-        person.role = original.role;
     }
     for (item, original) in game.items.iter_mut().zip(items) {
         item.tag = original.tag;

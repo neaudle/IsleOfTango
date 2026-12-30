@@ -14,7 +14,7 @@
 //! name, never the number.
 
 use super::{build, door_of};
-use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot, heading_to};
+use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot};
 use crate::world::World;
 use glam::Vec2;
 use std::f32::consts::{FRAC_PI_2, PI};

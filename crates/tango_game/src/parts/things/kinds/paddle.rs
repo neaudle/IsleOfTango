@@ -11,8 +11,8 @@ pub struct View;
 impl Drawn for View {
     fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, thing: &Thing) {
         let h = thing.half;
-        // Grey weathered wood, the blade worn pale, and a streak of the
-        // red the skiff used to be.
+        // Grey weathered wood, the blade worn pale, and a streak of
+        // old red.
         let wood = paint(materials, 0x9a8a72, 0.95);
         part(commands, meshes, root, block(0.03, 0.028, h.z * 1.25), wood.clone(), Transform::from_xyz(0.0, 0.0, -h.z * 0.375));
         part(commands, meshes, root, block(h.x * 2.0, 0.016, h.z * 0.75), paint(materials, 0xbfb39c, 0.95), Transform::from_xyz(0.0, -0.004, h.z * 0.625));

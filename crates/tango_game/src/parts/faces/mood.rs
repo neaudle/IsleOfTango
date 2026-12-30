@@ -93,7 +93,7 @@ pub fn mood(p: &Resident) -> Mood {
     }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
-        Doing::At(Act::Tinker | Act::Mend | Act::Sand | Act::Listen | Act::Splice | Act::Write) if p.gaze.is_none() => Mood::Intent,
+        Doing::At(Act::Mend) if p.gaze.is_none() => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn a_face_answers_what_happens_and_then_goes_back_to_its_own() {
         let game = tango_core::game::Game::new(42);
-        let mut p = game.people[tango_core::island::TOVE].clone();
+        let mut p = game.people[tango_core::island::MARO].clone();
         p.gaze = None;
         p.wave = 0.0;
         p.doing = Doing::At(Act::Stand);

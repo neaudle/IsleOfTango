@@ -6,7 +6,7 @@
 
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::people::{self, Act, Doing, Plan};
+use tango_core::people::{self, Doing};
 use tango_core::world::Look;
 
 const DT: f32 = 1.0 / 20.0;
@@ -90,20 +90,4 @@ fn a_talk_takes_two_and_comes_to_an_end() {
         }
     }
     assert!(met, "nobody had a word for anybody");
-}
-
-/// What somebody is at has to show. Standing about is for company, so nobody
-/// spends the day on it, and each thing to be seen doing is seen on more
-/// than one doorstep.
-#[test]
-fn a_day_is_made_of_things_that_can_be_seen() {
-    let game = crate::new_game();
-    let acts = |p: &people::Resident| -> Vec<Act> { p.day.iter().filter_map(|(_, plan)| if let Plan::Round { spots, .. } = plan { Some(spots) } else { None }).flatten().map(|s| s.act).collect() };
-    let days: Vec<_> = game.people.iter().map(|p| (p.name, acts(p))).collect();
-    let idlers: Vec<_> = days.iter().filter(|(_, day)| day.iter().filter(|a| **a == Act::Stand).count() * 2 > day.len()).collect();
-    assert!(idlers.is_empty(), "these mostly stand about: {idlers:?}");
-    for act in [Act::Sweep, Act::Splice, Act::Write, Act::Post, Act::Sip, Act::Watch] {
-        let who: Vec<_> = days.iter().filter(|(_, day)| day.contains(&act)).map(|(name, _)| *name).collect();
-        assert!(who.len() > 1, "only {who:?} ever {act:?}");
-    }
 }

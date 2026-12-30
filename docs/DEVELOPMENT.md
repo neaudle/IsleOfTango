@@ -83,19 +83,20 @@ before editing generated registrations.
   up a slope that streets and houses then sit on), its streets, and every
   house by name, street, side and distance along. Look a house up with
   `Home::named(world, "Rope House")`, never by coordinates, so it can move.
-  List what a household works at in `keeps` or its yard may not have one.
   Many houses are empty and ready for somebody. Walking 100 m takes half an
   island hour, so house people near their day. After moving a street run the `roads` example and
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
-- `island/households/` describes household schedules. Check yard chores,
+- `island/households/` describes household schedules. Check
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
   (0–6, one occupant per seat). `cargo test -p tango_core neighbours::`
-  checks a day of movement. Every stop names an `Act`, and that is all anybody
-  will ever know of it, so choose one that can be seen: `Sweep`, `Splice`,
-  `Write`, `Post`, `Sip`, `Watch`. `Stand` is for company. For a new one add
-  the `Act`, its pull in `cinema.rs`, and its props, hands and grip in
-  `tango_game/src/parts/people_view/mod.rs`. Props for work that stops
-  for a chat stay in the left hand (`paused`).
+  checks a day of movement. Work is not something to put in a schedule: sweeping,
+  mending nets, fishing and the post used to be hours of the day that changed nothing, and
+  were taken out, along with a boat that ran round the bay on a fixed line. People
+  who had them are at home for now. The first lines of their files say what they care about. Bring
+  each back as a thing in the world that somebody has a reason to do and that is
+  different afterwards, the way `works.rs`, `people/shopping.rs` and `people/kickabout.rs` are.
+  Splitting logs (`Home::splitting`) is still for show. An `Act` needs its pull in `cinema.rs`, and its
+  props, hands and grip in `tango_game/src/parts/people_view/mod.rs`.
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
   `people/`: `carry.rs` chores, `help.rs` hands on the rover,
@@ -154,7 +155,7 @@ before editing generated registrations.
   between them and it. Don't walk anybody straight at a thing they noticed.
 - The sea rises and falls (`tide.rs`). `World::tide` is where it stands
   now. Anything built, planted or walked to must stay above 0, which is high
-  water, or ask `dry`, which never changes. Boats and other floating things follow
+  water, or ask `dry`, which never changes. Anything that floats follows
   `world.tide`. Check with `cargo test -p tango_core tides::`.
 - A `Surface::Sand` road is the exception: `lay_road` lays it below high water
   (`world::STRAND`), so the tide covers and clears it. The Strand out to the Lamp

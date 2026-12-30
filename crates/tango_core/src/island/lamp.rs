@@ -123,19 +123,14 @@ pub(super) fn things(world: &World) -> Vec<(Look, Vec2, Vec3, f32, u8)> {
     all
 }
 
-/// In front of the tower door, seeing to it.
-pub(super) fn at_the_door() -> Spot {
-    Spot { at: TOWER + DOOR.normalize() * (STOUT + 1.5), face: heading_to(-DOOR), act: Act::Tinker }
-}
-
 /// On the bench, with the whole bay in front.
 pub(super) fn on_the_bench() -> Spot {
     Spot { at: BENCH + view() * PERCH, face: heading_to(view()), act: Act::Sit }
 }
 
-/// On the grass by it, doing something about the view.
-pub(super) fn by_the_bench(act: Act) -> Spot {
-    Spot { at: BENCH + view() * 1.6 + view().perp() * 2.6, face: heading_to(view()), act }
+/// On the grass by it, taking in the view.
+pub(super) fn by_the_bench() -> Spot {
+    Spot { at: BENCH + view() * 1.6 + view().perp() * 2.6, face: heading_to(view()), act: Act::Watch }
 }
 
 /// Where a hat has been put down and forgotten: at the end of the bench.

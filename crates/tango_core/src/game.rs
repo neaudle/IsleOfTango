@@ -44,7 +44,6 @@ pub struct Game {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
     pub shopping: crate::people::shopping::Shopping,
-    pub skiff: crate::skiff::Skiff,
     pub tracks: tracks::Tracks,
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
@@ -104,7 +103,6 @@ impl Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
             shopping: crate::people::shopping::Shopping::new(),
-            skiff: crate::skiff::Skiff::new(&world),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(),
             lit: Default::default(),
@@ -270,7 +268,6 @@ impl Game {
         self.track_tip();
         self.mind_the_hat();
         self.step_community();
-        self.step_skiff();
         self.step_otters();
         self.leave_tracks();
 

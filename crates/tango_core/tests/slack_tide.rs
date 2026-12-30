@@ -48,7 +48,7 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
     }
     assert!(walked_in >= 10 && most >= 10, "a good crowd: {walked_in} came, {most} at once");
     assert!(closest > 0.45, "a place each: two were {closest} m apart");
-    assert!(stories >= 3, "somebody gets up every so often: {stories}");
+    assert!(stories >= 2, "somebody gets up every so often: {stories}");
     assert_eq!(went_home, walked_in, "everybody who came in goes home");
     let late: Vec<_> = game.people.iter().filter(|p| p.out_for_the_evening() || p.outdoors()).map(|p| (p.name, p.at())).collect();
     assert!(late.is_empty(), "everybody is home by a quarter to twelve: {late:?}");

@@ -109,8 +109,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
                 Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Splice | Act::Write | Act::Post | Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
-                Act::Sweep | Act::Sand | Act::Tinker | Act::Listen => 0.35,
+                Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Split => 0.6,
                 Act::Mend => 0.7,
             }
@@ -149,10 +148,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.92
         }
         Doing::Pause(_) => 0.45,
-        Doing::Rowing => {
-            scene = Scene::Travel;
-            0.8
-        }
         Doing::Reeling(_) => 0.97,
         Doing::Sprawled(_) => 0.99,
         Doing::Rising(_) => 0.97,
@@ -849,7 +844,8 @@ mod tests {
         let mut cinema = Director::new(&game);
         cinema.follow(Subject::Person(island::MARO));
         let (mut frames, mut seen, mut walked, mut cuts, mut last) = (0, 0, false, 0, None);
-        run(&mut game, &mut cinema, 75.0, |game, cinema, view| {
+        // Long enough to put up a board or two on the way.
+        run(&mut game, &mut cinema, 110.0, |game, cinema, view| {
             let p = &game.people[island::MARO];
             assert_eq!(cinema.subject, Subject::Person(island::MARO), "a pinned subject is kept");
             assert!(view.eye.y > game.world.height(view.eye.x, view.eye.z) + 0.2, "camera above ground");

@@ -65,10 +65,6 @@ pub enum Bone {
     /// All of them but the thumb, from the knuckles.
     Fingers(i8),
     Tail(usize),
-    Rod,
-    Line,
-    Float,
-    Block,
     Hammer,
     Axe,
     /// A child's tongue, for sticking out at a camera.
@@ -77,14 +73,7 @@ pub enum Bone {
     Mug,
     Book,
     Spoon,
-    /// For out of doors: a broom, a rope end in each hand, a notebook with a
-    /// pencil, a letter, and the steam off a hot drink.
-    Broom,
-    Rope,
-    Strand,
-    Notes,
-    Pencil,
-    Letter,
+    /// The steam off a hot drink.
     Steam(u8),
 }
 
@@ -191,40 +180,6 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
         }
         // What only some of them ever need.
         let does = |act: Act| p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == act)));
-        if does(Act::Sweep) {
-            let (ash, straw, twine) = (paint(&mut materials, paints, 0xb89a6a), paint(&mut materials, paints, 0xd8b45c), paint(&mut materials, paints, 0xa63b30));
-            let broom = m.tool(Bone::Broom);
-            // It stands on its bristles, handle up.
-            m.shape(broom, Capsule3d::new(0.014, 1.15), &ash, at(0.0, 0.85, 0.0));
-            m.shape(broom, ConicalFrustum { radius_top: 0.035, radius_bottom: 0.12, height: 0.28 }, &straw, at(0.0, 0.14, 0.0).with_scale(Vec3::new(1.25, 1.0, 0.45)));
-            m.shape(broom, Cylinder::new(0.05, 0.03), &twine, at(0.0, 0.24, 0.0).with_scale(Vec3::new(1.2, 1.0, 0.6)));
-        }
-        if does(Act::Splice) {
-            let (hemp, loose) = (paint(&mut materials, paints, 0xcfae72), paint(&mut materials, paints, 0xe6cf9c));
-            // A coil over the left hand with an end hanging, and the strand
-            // the right hand draws through it.
-            let rope = m.tool(Bone::Rope);
-            for k in 0..3 {
-                m.shape(rope, Torus { minor_radius: 0.017, major_radius: 0.13 + 0.012 * k as f32 }, &hemp, at(0.024 * (k as f32 - 1.0), -0.12, 0.0).with_rotation(Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(0.2 * k as f32)));
-            }
-            m.shape(rope, Capsule3d::new(0.016, 0.42), &hemp, at(-0.03, -0.44, 0.03));
-            let strand = m.tool(Bone::Strand);
-            m.shape(strand, Cylinder::new(0.013, 1.0), &loose, Transform::IDENTITY);
-        }
-        if does(Act::Write) {
-            let (page, cover, lead) = (paint(&mut materials, paints, 0xefe8d4), paint(&mut materials, paints, [0x7b2d35, 0x35505f, 0x3b7a5a][who % 3]), paint(&mut materials, paints, 0xe0a030));
-            let notes = m.tool(Bone::Notes);
-            m.shape(notes, Cuboid::new(0.15, 0.012, 0.2), &cover, Transform::IDENTITY);
-            m.shape(notes, Cuboid::new(0.138, 0.012, 0.188), &page, at(0.0, 0.007, 0.0));
-            let pencil = m.tool(Bone::Pencil);
-            m.shape(pencil, Capsule3d::new(0.007, 0.13), &lead, Transform::IDENTITY);
-        }
-        if does(Act::Post) {
-            let (paper, seal) = (paint(&mut materials, paints, 0xf6efdc), paint(&mut materials, paints, 0xc0392b));
-            let letter = m.tool(Bone::Letter);
-            m.shape(letter, Cuboid::new(0.2, 0.135, 0.008), &paper, Transform::IDENTITY);
-            m.shape(letter, Cuboid::new(0.032, 0.038, 0.011), &seal, at(0.072, 0.038, 0.0));
-        }
         if does(Act::Sip) {
             let steam = materials.add(StandardMaterial { base_color: Color::srgba(1.0, 1.0, 1.0, 0.16), alpha_mode: AlphaMode::Blend, unlit: true, ..default() });
             for k in 0..3 {
@@ -252,23 +207,6 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
             let pink = paint(&mut materials, paints, 0xe8788a);
             let tongue = m.tool(Bone::Tongue);
             m.shape(tongue, Capsule3d::new(0.016 * h, 0.035 * h), &pink, Transform::from_scale(Vec3::new(1.0, 1.0, 0.5)));
-        }
-        // What they work with. Each shows only while it is in use.
-        if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Fish))) {
-            let cane = paint(&mut materials, paints, 0xc9a86a);
-            let line = paint(&mut materials, paints, 0xe8e6da);
-            let red = paint(&mut materials, paints, 0xd23a2a);
-            let rod = m.tool(Bone::Rod);
-            m.shape(rod, Capsule3d::new(0.009, 3.2), &cane, Transform::IDENTITY);
-            let string = m.tool(Bone::Line);
-            m.shape(string, Cylinder::new(0.004, 1.0), &line, Transform::IDENTITY);
-            let float = m.tool(Bone::Float);
-            m.shape(float, Sphere::new(0.05), &red, Transform::IDENTITY);
-        }
-        if p.day.iter().any(|(_, plan)| matches!(plan, tango_core::people::Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Sand))) {
-            let cork = paint(&mut materials, paints, 0x9a7b55);
-            let block = m.tool(Bone::Block);
-            m.shape(block, Cuboid::new(0.12, 0.05, 0.07), &cork, Transform::IDENTITY);
         }
     }
 }
@@ -468,7 +406,7 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
     }
     // Whatever tool they were using is not what they are thinking about.
     let gone = Transform::from_scale(Vec3::ZERO);
-    out.extend([Bone::Rod, Bone::Line, Bone::Float, Bone::Block, Bone::Hammer, Bone::Axe, Bone::Broom, Bone::Rope, Bone::Strand, Bone::Notes, Bone::Pencil, Bone::Letter, Bone::Steam(0), Bone::Steam(1), Bone::Steam(2), Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon].map(|tool| (tool, gone)));
+    out.extend([Bone::Hammer, Bone::Axe, Bone::Steam(0), Bone::Steam(1), Bone::Steam(2), Bone::Tongue, Bone::Mug, Bone::Book, Bone::Spoon].map(|tool| (tool, gone)));
 }
 
 /// A swing of the right foot at a ball.
@@ -496,7 +434,7 @@ impl Boot {
 
 /// Where every bone is, in the figure's own space: feet at the origin,
 /// facing -z.
-fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: Option<[Vec3; 2]>, sea: f32, out: &mut Vec<(Bone, Transform)>) {
+fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: Option<[Vec3; 2]>, out: &mut Vec<(Bone, Transform)>) {
     if let Some(body) = &p.body {
         return thrown(p, body, t, head, out);
     }
@@ -512,9 +450,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     // Over the moon: a dip, and off the ground with both feet.
     let hop = if let Doing::Cheering(at) = p.doing { (at * 9.0).sin() * (at / 0.15).min(1.0) * (1.0 - walk) } else { 0.0 };
     let up = hop.max(0.0) * 0.13 * h;
-    // Sat on a thwart with a paddle is not a crouch: the seat takes the weight.
-    let rowing = p.doing == Doing::Rowing;
-    let (c, sit) = if rowing { (0.0, now.crouch) } else { (now.crouch, 0.0) };
+    let c = now.crouch;
     // The knees and the back go down with an axe, or it stops short of the block.
     let strike = grips.filter(|_| p.act() == Some(Act::Split)).map_or(0.0, |g| 1.0 - (g[1] - g[0]).normalize_or(Vec3::Y).y.max(0.0));
     let c = c + 0.32 * strike;
@@ -539,18 +475,17 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let telling = tale.is_some() || chat.is_some_and(|t| t.speaking());
     let laughing = p.merry() || chat.is_some_and(|t| t.laughing());
 
-    let pelvis = Vec3::new(0.012 * h * sway * (1.0 - sit), h * (0.5 - 0.21 * c - 0.35 * sit - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 } + up + 0.05 * h * hop.min(0.0), 0.05 * h * c);
+    let pelvis = Vec3::new(0.012 * h * sway, h * (0.5 - 0.21 * c - 0.05 * down * c) + 0.012 * h * walk * (2.0 * ph).cos() + if act == Some(Act::Dance) { 0.03 * h * (t * 7.0).sin().abs() } else { 0.0 } + up + 0.05 * h * hop.min(0.0), 0.05 * h * c);
     // On a bench: back over the seat and down onto it, leaning out over
     // the feet on the way, as anybody has to who is not to fall.
     let seat = now.seat * now.seat * (3.0 - 2.0 * now.seat);
     let halfway = (now.seat * PI).sin();
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
-    let at_hull = matches!(act, Some(Act::Sand));
     // The back goes into each stroke.
-    let pull = if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
+    let pull = if act == Some(Act::Split) { 0.36 * strike } else { 0.0 };
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
-    let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
+    let lean = 0.05 + heave + 0.9 * c + pull + 0.07 * walk + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
     let twist = 0.1 * walk * ph.sin() + boot.map_or(0.0, |b| 0.3 * b.out);
     let torso = Quat::from_rotation_y(twist) * Quat::from_rotation_x(-lean);
     let spine = pelvis + Vec3::Y * 0.03 * h;
@@ -570,13 +505,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         };
         // Braced to push: one foot planted well back, until the thing moves and they step after it.
         let brace = if matches!(p.doing, Doing::Pushing(_)) { sf * 0.11 * h * (1.0 - walk) } else { 0.0 };
-        let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk) - 0.2 * sit) * h + along * walk + brace);
+        let toe = Vec3::new(sf * (0.085 + 0.015 * seat) * h * k, 0.09 * h * lift * walk, (-0.03 - sf * 0.025 * (1.0 - walk)) * h + along * walk + brace);
         let boot = boot.filter(|_| s > 0);
         let toe = toe + Vec3::Y * up + boot.map_or(Vec3::ZERO, |b| Vec3::new(-0.03 * b.on, b.lift, -0.3 * b.out) * h);
         let shank = Vec3::new(0.0, 0.125 + 0.03 * lift * walk, 0.08 - 0.03 * c).normalize() * META * h;
         let hip = pelvis + Vec3::new(sf * 0.075 * h * k, 0.0, 0.0);
-        // Sat down, the knees come up in front, not out through the planking.
-        let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0).lerp(Vec3::new(sf * 0.1, 1.0, -0.2), sit));
+        let (knee, hock) = reach(hip, toe + shank, THIGH * h, SHIN * h, Vec3::new(sf * 0.25, 0.0, -1.0));
         let toe = hock - shank;
         leg(&rest, s, [hip, knee, hock, toe], Quat::from_rotation_x(-0.5 * lift * walk + boot.map_or(0.0, |b| 0.7 * b.out)), out);
     }
@@ -594,7 +528,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     };
     for i in 0..TAIL {
         let f = i as f32 / TAIL as f32;
-        let pitch =-0.8 + 1.15 * f + 0.55 * c + 1.0 * sit + (0.75 - 1.5 * f) * seat + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
+        let pitch =-0.8 + 1.15 * f + 0.55 * c + (0.75 - 1.5 * f) * seat + 0.1 * walk + 0.04 * (t * 0.6 + f).sin();
         // And wags when there is a rover to look at.
         let wag = if peer.is_some() { (t * 8.0 - i as f32 * 0.5).sin() * 0.3 * (0.3 + f) } else { 0.0 };
         let yaw = (ph - i as f32 * 0.7).sin() * 0.24 * walk + (t * 0.7 - i as f32 * 0.55).sin() * 0.09 * (0.3 + f) - twist + wag + tuck * (0.45 + 0.35 * i as f32).min(1.0);
@@ -611,7 +545,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     out.push((Bone::Nape, Transform::from_translation(neck).with_rotation(Quat::from_rotation_y(-head.x * 0.5) * Quat::from_rotation_x(head.y * 0.4))));
     // A shrug: shoulders up, palms out, head on one side. It rises and settles.
     let shrug = (p.shrug / 0.35).min((1.9 - p.shrug) / 0.25).clamp(0.0, 1.0);
-    let tilt = if act == Some(Act::Listen) { 0.28 } else { 0.0 } + 0.24 * shrug + if pulling { 0.34 * (t * 5.0).sin() } else { 0.0 };
+    let tilt = 0.24 * shrug + if pulling { 0.34 * (t * 5.0).sin() } else { 0.0 };
     // A nod: two dips of the muzzle.
     let nod = if p.nod > 0.0 { -0.32 * ((1.4 - p.nod) * TAU / 0.6).sin().max(0.0) * (p.nod / 0.3).min(1.0) } else { 0.0 };
     let big = head_scale(p.young);
@@ -643,35 +577,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     // The pan on the hob, and the spoon going round in it.
     let stir = Vec3::new(0.1 + 0.05 * (t * 3.1).sin(), 1.06, -0.7 + 0.05 * (t * 3.1).cos());
 
-    // A stroke of the broom: down and across with the weight behind it, then
-    // lifted back over what is still to be swept.
-    let (across, clear) = {
-        let u = (t * 0.62).rem_euclid(1.0);
-        let ease = |k: f32| k * k * (3.0 - 2.0 * k);
-        if u < 0.55 { (ease(u / 0.55), 0.0) } else { (1.0 - ease((u - 0.55) / 0.45), ((u - 0.55) / 0.45 * PI).sin()) }
-    };
-    let bristles = Vec3::new((0.24 - 0.46 * across) * h, 0.05 * h * clear, (-0.24 - 0.1 * (across * PI).sin()) * h);
-    let shaft = (chest + Vec3::new((0.07 - 0.03 * across) * h, 0.05 * h, -0.13 * h) - bristles).normalize_or(Vec3::Y);
-    // Drawing a strand through: out to the side, and back for the next tuck.
-    let draw = {
-        let u = (t * 0.45).rem_euclid(1.0);
-        ((u / 0.45).min((1.0 - u) / 0.2)).clamp(0.0, 1.0)
-    };
-    // A line in the notebook, then a look at whatever it is about.
-    let writing = (t * 0.13 + p.build.height * 3.0).rem_euclid(1.0) < 0.62;
-    let notes = chest + Vec3::new(-0.035 * h, -0.09 * h, -0.2 * h);
-    // Whoever it is for, read twice, and then held out.
-    let given = {
-        let u = (t * 0.14 + p.build.height * 5.0).rem_euclid(1.0);
-        let k = ((u - 0.45) / 0.08).min((0.95 - u) / 0.08).clamp(0.0, 1.0);
-        k * k * (3.0 - 2.0 * k)
-    };
-
-    // Stopped for a word, whatever they were at stays in the left hand and the
-    // right one is free to talk with.
-    let paused = p.act().filter(|a| act.is_none() && matches!(a, Act::Sweep | Act::Splice | Act::Write | Act::Post));
-    let (bristles, shaft) = if paused == Some(Act::Sweep) { (Vec3::new(-0.17 * h * k, 0.0, -0.13 * h), Vec3::Y) } else { (bristles, shaft) };
-
     // The left hand is spoken for if there is an umbrella in it, and both
     // of them are when the wind wants it.
     let brolly = p.holds_brolly(&now).filter(|held| !held.tucked);
@@ -687,7 +592,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         let inwards = Vec3::X * -sf;
         let mut grip = Grip::new(inwards, 0.5);
         let want = if let (Some(grips), false) = (grips, s > 0 && p.wave > 0.0) {
-            // Left hand over the top of the shaft, right hand low by the blade.
+            // Left hand over the end of the shaft, right hand low by the head.
             grip = Grip::new(Vec3::new(inwards.x, 0.0, -0.6), 1.3);
             local(grips[if s < 0 { 0 } else { 1 }])
         } else if let (Some(held), true) = (brolly, s < 0 || wrestling) {
@@ -742,17 +647,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(0.8, -0.9, 0.2);
             grip = Grip::new(inwards, 0.9);
             mug + Vec3::new(0.07, -0.04, 0.02)
-        } else if let (Some(at_hand), true) = (paused, s < 0) {
-            pole = Vec3::new(-0.8, -0.7, 0.3);
-            grip = Grip::new(inwards, 1.5);
-            match at_hand {
-                Act::Sweep => bristles + shaft * 0.5 * h,
-                Act::Write => {
-                    grip = Grip::new(Vec3::Y, 0.5);
-                    notes + Vec3::new(-0.03, -0.03, 0.05)
-                }
-                _ => chest + Vec3::new(-0.05 * h, -0.1 * h, -0.2 * h),
-            }
         } else if telling {
             // Both hands help tell it: up from the sides, palms open, never quite together.
             let beat = t * 2.6 + sf * 0.9 + p.pos.x;
@@ -782,44 +676,21 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             hang
         } else {
             grip = match act {
-                // Pinching a peg, or spread to the warmth.
-                Some(Act::Hang) => Grip::new(Vec3::NEG_Z, 0.9),
+                // Spread to the warmth.
                 Some(Act::Warm) => Grip::flat(Vec3::new(0.0, -0.75, -0.6), Vec3::new(0.0, 0.6, -0.75)),
                 // Round a tool, or flat on whatever is being steadied.
-                Some(Act::Sand) if s > 0 => Grip { curl: 0.5, ..Grip::flat(Vec3::NEG_Z, Vec3::new(-0.35, 1.0, 0.0)) },
-                Some(Act::Sand) => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.4, 1.0, 0.0)),
                 Some(Act::Mend) if s < 0 => Grip::flat(Vec3::NEG_Z, Vec3::new(-0.3, 1.0, 0.0)),
-                Some(Act::Fish | Act::Mend) => Grip::new(inwards, 1.35),
-                Some(Act::Sort | Act::Tinker) => Grip::new(Vec3::new(inwards.x, -0.6, 0.0), 0.7),
-                Some(Act::Listen) if s > 0 => Grip::new(Vec3::NEG_Z, 0.2),
+                Some(Act::Mend) => Grip::new(inwards, 1.35),
                 Some(Act::Cook) => Grip::new(inwards, 1.2),
                 Some(Act::Dance) => Grip::new(Vec3::new(inwards.x * 0.4, if s > 0 { -1.0 } else { 1.0 }, 0.0), 0.6),
                 Some(Act::Play) => Grip::new(Vec3::new(inwards.x, -0.8, 0.0), 0.5),
                 Some(Act::Serve) => Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.2, 0.0, -1.0)),
-                Some(Act::Sweep) => Grip::new(Vec3::new(inwards.x, 0.0, -0.5), 1.7),
-                Some(Act::Splice) => Grip::new(inwards, 1.1),
-                Some(Act::Write) if s > 0 => Grip::new(Vec3::new(-0.6, -0.8, 0.0), 1.0),
-                // The book lies along the forearm.
-                Some(Act::Write) => Grip::new(Vec3::Y, 0.5),
-                Some(Act::Post) => Grip::new(inwards, 0.95),
                 // Flat over the eyes, against the light.
                 Some(Act::Watch) if s > 0 => Grip::flat(Vec3::NEG_Y, Vec3::new(-1.0, 0.05, -0.25)),
                 _ => grip,
             };
             match act {
-                Some(Act::Sand) if s > 0 => Vec3::new((0.02 + 0.14 * (t * 3.4).sin()) * h, (0.36 + 0.04 * (t * 1.3).sin()) * h, -0.33 * h),
-                Some(Act::Sand) => Vec3::new(-0.1 * h, 0.42 * h, -0.3 * h),
-                Some(Act::Sort) => Vec3::new(sf * 0.07 * h, (0.2 + sf * 0.05 * (t * 2.2).sin()) * h, -0.27 * h),
-                Some(Act::Tinker) => Vec3::new(sf * 0.06 * h, (0.14 + 0.02 * (t * 4.0 + sf).sin()) * h, -0.24 * h),
-                // Along the line from one peg to the next, and down for the one after.
-                Some(Act::Hang) => {
-                    let peg = (t * 0.55).rem_euclid(1.0);
-                    let dip = ((peg - 0.72) / 0.14).clamp(0.0, 1.0) * ((1.0 - peg) / 0.14).clamp(0.0, 1.0);
-                    Vec3::new((sf * 0.09 + 0.05 * (t * 0.9).sin()) * h, (0.83 + 0.012 * (t * 7.0 + sf).sin() - 0.3 * dip) * h, -0.21 * h)
-                }
                 Some(Act::Warm) => Vec3::new(sf * (0.075 + 0.02 * (t * 0.8).sin()) * h, (0.52 + 0.015 * (t * 1.1 + sf).sin()) * h, -0.25 * h),
-                Some(Act::Fish) => Vec3::new(sf * 0.03 * h, (0.47 + sf * 0.03) * h + 0.01 * h * (t * 0.5).sin(), (-0.135 - sf * 0.035) * h),
-                Some(Act::Listen) if s > 0 => skull + Vec3::new(0.1 * h, 0.0, -0.01 * h),
                 // One hand flat on the board, the other bringing the hammer down on it.
                 Some(Act::Mend) if s > 0 => {
                     let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
@@ -836,19 +707,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
                 // One going round on the top of the bar, the other leant on it.
                 Some(Act::Serve) if s > 0 => Vec3::new(0.2 + 0.13 * (t * 2.4).sin(), COUNTER.y + 0.03, -0.62 + 0.06 * (t * 2.4).cos()),
                 Some(Act::Serve) => Vec3::new(-0.24, COUNTER.y + 0.03, -0.58),
-                Some(Act::Sweep) => bristles + shaft * if s < 0 { 0.6 } else { 0.4 } * h,
-                Some(Act::Splice) if s > 0 => chest + Vec3::new((0.0 + 0.16 * draw) * h, (-0.1 + 0.03 * draw) * h, (-0.2 - 0.02 * draw) * h),
-                Some(Act::Splice) => chest + Vec3::new(-0.05 * h, -0.1 * h, -0.2 * h),
-                Some(Act::Write) if s > 0 => {
-                    // Along a line and back to the start of the next.
-                    let line = (t * 0.5).rem_euclid(1.0);
-                    let at = if writing { Vec3::new(-0.045 + 0.09 * line + 0.004 * (t * 23.0).sin(), 0.05 + 0.004 * (t * 19.0).cos(), 0.03) } else { Vec3::new(0.09, 0.05, 0.05) };
-                    notes + at
-                }
-                Some(Act::Write) => notes + Vec3::new(-0.03, -0.03, 0.05),
-                // Held close in both hands to be read, then out in the right.
-                Some(Act::Post) if s > 0 => (chest + Vec3::new(0.055 * h, -0.05 * h, -0.19 * h)).lerp(shoulder + Vec3::new(-0.03 * h, -0.05 * h, -0.31 * h), given),
-                Some(Act::Post) => (chest + Vec3::new(-0.055 * h, -0.05 * h, -0.19 * h)).lerp(hang, given),
                 Some(Act::Watch) if s > 0 => skull + face.rotation * Vec3::new(0.045 * h, 0.062 * h * big, -0.075 * h * big),
                 // And the other on the hip.
                 Some(Act::Watch) => pelvis + Vec3::new(-0.115 * h * k, 0.05 * h, -0.02 * h),
@@ -860,30 +718,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
 
     // Tools sit in the right hand, or go away.
     let gone = Transform::from_scale(Vec3::ZERO);
-    let fishing = act == Some(Act::Fish);
-    let tip = hands[1] + Vec3::new(0.0, 0.42, -1.0).normalize() * 3.0;
-    let butt = hands[1] - Vec3::new(0.0, 0.42, -1.0).normalize() * 0.2;
-    let float = Vec3::new(0.3 * (t * 0.3).sin(), sea - p.pos.y + 0.03 * (t * 1.7).sin(), -17.0);
-    out.push((Bone::Rod, if fishing { seg(butt, tip) } else { gone }));
-    out.push((Bone::Line, if fishing { seg(tip, float).with_scale(Vec3::new(1.0, tip.distance(float), 1.0)) } else { gone }));
-    out.push((Bone::Float, if fishing { Transform::from_translation(float) } else { gone }));
-    let in_hand = Transform::from_translation(hands[1] + Vec3::new(0.0, 0.0, -0.04)).with_rotation(Quat::from_rotation_x(-FRAC_PI_2));
-    out.push((Bone::Block, if act == Some(Act::Sand) { in_hand } else { gone }));
     // The hammer lies back along the forearm at the top of the swing and comes down head first.
     let swing = ((t * 5.5).sin() * 0.5 + 0.5).powi(3);
     let hammer = Transform::from_translation(hands[1]).with_rotation(Quat::from_rotation_x(-FRAC_PI_2 + 1.1 * swing));
     out.push((Bone::Hammer, if act == Some(Act::Mend) { hammer } else { gone }));
     let axe = grips.filter(|_| act == Some(Act::Split)).map(|g| Transform::from_translation(hands[0]).with_rotation(lie(local(g[1]) - local(g[0]))));
     out.push((Bone::Axe, axe.unwrap_or(gone)));
-    let has = |a: Act| act == Some(a) || paused == Some(a);
-    out.push((Bone::Broom, if has(Act::Sweep) { Transform::from_translation(bristles).with_rotation(lie(shaft)) } else { gone }));
-    out.push((Bone::Rope, if has(Act::Splice) { Transform::from_translation(hands[0]) } else { gone }));
-    let from = hands[0] + Vec3::new(0.03, -0.01, -0.01);
-    out.push((Bone::Strand, if act == Some(Act::Splice) && from.distance(hands[1]) > 0.02 { seg(from, hands[1]).with_scale(Vec3::new(1.0, from.distance(hands[1]), 1.0)) } else { gone }));
-    out.push((Bone::Notes, if has(Act::Write) { Transform::from_translation(notes).with_rotation(Quat::from_rotation_x(0.35)) } else { gone }));
-    out.push((Bone::Pencil, if has(Act::Write) { Transform::from_translation(hands[1] + Vec3::new(-0.01, 0.01, -0.02)).with_rotation(Quat::from_rotation_z(-0.45) * Quat::from_rotation_x(0.4)) } else { gone }));
-    let letter = if paused.is_some() { hands[0] + Vec3::new(0.05, 0.02, -0.04) } else { ((hands[0] + hands[1]) * 0.5).lerp(hands[1] + Vec3::new(-0.05, 0.02, -0.07), given) + Vec3::Y * 0.03 };
-    out.push((Bone::Letter, if has(Act::Post) { Transform::from_translation(letter).with_rotation(Quat::from_rotation_x(-0.5 + 0.3 * given)) } else { gone }));
     for k in 0..3u8 {
         let u = (t * 0.35 + k as f32 / 3.0).rem_euclid(1.0);
         let at = mug + Vec3::new(0.02 * (u * 6.0 + k as f32).sin(), 0.09 + 0.17 * u, 0.0);
@@ -946,11 +786,9 @@ pub fn sync(
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
-            Some(Act::Sand | Act::Split | Act::Sort | Act::Warm) => 0.25,
+            Some(Act::Split | Act::Warm) => 0.25,
             Some(Act::Cook | Act::Read) => 0.42,
             Some(Act::Eat) => 0.1,
-            Some(Act::Sweep | Act::Splice | Act::Post) => 0.36,
-            Some(Act::Write) => if (puppet.clock * 0.13 + p.build.height * 3.0).rem_euclid(1.0) < 0.62 { 0.4 } else { -0.04 },
             _ => 0.0,
         });
         // Looking for somebody, they go over the whole of what is in front of them.
@@ -974,8 +812,8 @@ pub fn sync(
         puppet.head = puppet.head.lerp(want, ease);
         let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - now.pos), it.half.x));
         scratch.clear();
-        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { crate::hearth_view::hands(&play.game, p) };
-        pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.tide().max(0.0), &mut scratch);
+        let grips = crate::hearth_view::hands(&play.game, p);
+        pose(p, puppet.clock, puppet.head, carried, grips, &mut scratch);
         if puppet.loose != p.body.is_some() {
             puppet.loose = p.body.is_some();
             puppet.left = 1.0;
@@ -1000,36 +838,5 @@ pub fn sync(
                 seen.set_if_neq(if to.scale.x > 0.0 { Visibility::Inherited } else { Visibility::Hidden });
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sat_in_the_skiff_her_feet_stay_on_the_bottom_boards() {
-        let game = tango_core::game::Game::new(42);
-        let mut p = game.people[tango_core::island::TOVE].clone();
-        p.doing = Doing::Rowing;
-        p.crouch = 1.0;
-        p.speed = 0.0;
-        let mut out = Vec::new();
-        pose(&p, 3.0, Vec2::ZERO, None, None, 0.0, &mut out);
-        let mut feet = 0;
-        for (bone, t) in &out {
-            let at = t.translation;
-            match bone {
-                // Level with where she sits, between the planks, and out in front of her.
-                Bone::Foot(_) => {
-                    feet += 1;
-                    assert!(at.y.abs() < 0.03 && at.x.abs() < 0.3 && at.z < -0.2, "a foot at {at}");
-                }
-                // Nothing of a leg goes down through the bottom of the boat.
-                Bone::Thigh(_) | Bone::Shin(_) | Bone::Meta(_) => assert!(at.y > 0.05, "{bone:?} at {at}"),
-                _ => {}
-            }
-        }
-        assert_eq!(feet, 2);
     }
 }

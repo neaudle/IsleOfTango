@@ -9,13 +9,10 @@
 //!
 //! A file's `household` gives its people through [`Home::person`]: a name
 //! nobody else has ever had, how they look, and a day made of [`Spot`]s:
-//! where, facing what, and an [`Act`] that can be seen. If what they are about
-//! would need saying, it needs an act of its own. Most jobs come from the house itself: [`Home::chore`] finds the washing
-//! line, woodpile or upturned boat that really stands in that yard and
-//! somewhere clear beside it to work from. The rest are places where people
-//! run into each other: the fire, a neighbour's step, the jetty.
-//! [`Home::hand`] is the far side of a thing somebody else is working at,
-//! and [`Home::call`] is in front of somebody's step, facing whoever is on it.
+//! where, facing what, and an [`Act`]. Only give somebody an act that is what
+//! it looks like: company, a rest, a game, a cabbage. Work belongs to whatever
+//! it changes (see `works`), never to an hour of the day.
+//! [`Home::call`] is in front of somebody's step, facing whoever is on it.
 //!
 //! Give two people the same place at the same hour and they will talk
 //! without being told to (see `people::company`).
@@ -119,79 +116,21 @@ impl<'a> Home<'a> {
         Spot { at: self.door + along * side * 0.7 + out * ahead, face: heading_to(-out - along * side * 0.3), act }
     }
 
-    /// Beside one of the things in this yard, facing it, if it has one.
-    fn chore(&self, look: Look) -> Option<Spot> {
-        self.places(look).into_iter().next()
-    }
-
-    /// Across it from whoever is doing that, if there is room.
-    fn hand(&self, look: Look) -> Option<Spot> {
-        let all = self.places(look);
-        let first = all.first()?;
-        all.iter().find(|s| dir_of(s).dot(dir_of(first)) < -0.9).copied()
-    }
-
-    /// Everywhere there is to stand and work at one of the things in this
-    /// yard, the best first.
-    fn places(&self, look: Look) -> Vec<Spot> {
-        let act = match look {
-            Look::Line | Look::DryRack => Act::Hang,
-            Look::Woodpile | Look::Pots => Act::Sort,
-            Look::Dinghy => Act::Sand,
-            Look::Tank => Act::Tinker,
-            Look::Barrel => Act::Stand,
-            _ => return Vec::new(),
-        };
+    /// At the block beside the woodpile with an axe, if this yard has one.
+    fn splitting(&self) -> Vec<Spot> {
         let from = self.house.centre.xz();
-        let Some(thing) = self.world.obstacles.iter().filter(|o| o.look == look && o.centre.xz().distance(from) < 8.5).min_by(|a, b| a.centre.xz().distance(from).total_cmp(&b.centre.xz().distance(from)))
-        else {
-            return Vec::new();
-        };
-        // Whichever side of it there is room to stand, the long sides first,
-        // and out in the open sooner than squeezed in against the house.
-        let mut sides = [(Vec3::X, thing.half.x), (Vec3::NEG_X, thing.half.x), (Vec3::Z, thing.half.z), (Vec3::NEG_Z, thing.half.z)];
-        sides.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let stood = |(way, half): (Vec3, f32), open: bool| {
-            let way = thing.dir_to_world(way).xz();
-            let at = thing.centre.xz() + way * (half + 0.55);
-            let dry = self.world.dry(at.x, at.y);
-            let room = clear_of_things(self.world, at, 0.42) && (!open || clear_of_things(self.world, at + way * 0.5, 0.85));
-            (dry && room).then_some(Spot { at, face: heading_to(-way), act })
-        };
-        let mut all: Vec<Spot> = Vec::new();
-        // Where there is a block beside the wood, there is some to split.
-        if look == Look::Woodpile {
-            all.extend(crate::fires::chopping(self.world, &self.house, thing));
-        }
-        for job in [true, false].into_iter().flat_map(|open| sides.into_iter().filter_map(move |side| Some((side, open)))).filter_map(|(side, open)| stood(side, open)) {
-            if all.iter().all(|s| s.at != job.at) {
-                all.push(job);
-            }
-        }
-        all
+        let far = |o: &Obstacle| o.centre.xz().distance(from);
+        let pile = self.world.obstacles.iter().filter(|o| o.look == Look::Woodpile && far(o) < 8.5).min_by(|a, b| far(a).total_cmp(&far(b)));
+        pile.and_then(|pile| crate::fires::chopping(self.world, &self.house, pile)).into_iter().collect()
     }
 
-    /// Whichever of these there are, to go round in turn. A yard with none
-    /// of them still has a front step.
-    fn chores(&self, looks: &[Look]) -> Vec<Spot> {
-        let mut all: Vec<Spot> = looks.iter().filter_map(|&l| self.chore(l)).collect();
-        if all.is_empty() {
-            all.push(self.step(1.0, Act::Sweep));
-        }
-        all
-    }
-
-    fn person(&self, name: &'static str, role: &'static str, build: Build, day: Vec<Stretch>) -> Resident {
+    fn person(&self, name: &'static str, build: Build, day: Vec<Stretch>) -> Resident {
         let day = day
             .into_iter()
             .map(|(from, dwell, spots)| (from, if spots.is_empty() { Plan::Home } else { Plan::Round { spots, dwell } }))
             .collect();
-        Resident::new(name, role, build, self.door, day)
+        Resident::new(name, build, self.door, day)
     }
-}
-
-fn dir_of(s: &Spot) -> Vec2 {
-    Vec2::new(s.face.sin(), -s.face.cos())
 }
 
 /// One of a knot of up to five children round a spot, all facing in: down on
@@ -207,9 +146,9 @@ fn knot(x: f32, z: f32, place: usize, act: Act) -> Spot {
 fn about(place: usize) -> Vec<Spot> {
     let green = super::saltgrass::GREEN;
     vec![
-        knot(green.x - 22.0, green.y, place, Act::Tinker),
+        knot(green.x - 22.0, green.y, place, Act::Play),
         knot(green.x - 38.0, green.y - 4.0, place, Act::Stand),
-        knot(green.x - 52.0, green.y - 6.0, place, Act::Tinker),
+        knot(green.x - 52.0, green.y - 6.0, place, Act::Play),
     ]
 }
 
@@ -252,30 +191,10 @@ fn fire(world: &World, place: usize) -> Spot {
     Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }
 }
 
-/// Off the gravel of the Saltgrass jetty, abreast of `z`, on its east side
-/// (1) or its west (-1), so that wheels have the road to themselves: out at
-/// the brink with a line over it, or on the verge sorting something out in
-/// company, facing whoever else is along there.
-fn on_jetty(world: &World, z: f32, side: f32, act: Act) -> Spot {
-    let out = |far: f32| Vec2::new(2640.0 + (z - 2500.0) * 4.0 / 70.0 + far * side, z);
-    let height = |far: f32| world.height(out(far).x, z);
-    let (far, to) = if act == Act::Fish {
-        // As far as the grass goes before it falls away.
-        let level = |far: &f32| height(*far) - height(far + 1.0) < 1.0 && world.dry(out(far + 1.0).x, z);
-        ((12..60).map(|k| k as f32 * 0.25).take_while(level).last().unwrap_or(3.0), Vec2::X * side)
-    } else {
-        (3.0, Vec2::Y * (2546.0 - z))
-    };
-    Spot { at: out(far), face: heading_to(to), act }
-}
-
-/// Down beside the charging post nearest a spot, seeing to it.
-fn charger(world: &World, look: Look, x: f32, z: f32) -> Option<Spot> {
-    let far = |o: &Obstacle| o.centre.xz().distance(Vec2::new(x, z));
-    let post = world.obstacles.iter().filter(|o| o.look == look).min_by(|a, b| far(a).total_cmp(&far(b)))?.centre.xz();
-    let ways = [Vec2::NEG_Y, Vec2::X, Vec2::NEG_X, Vec2::Y];
-    let at = ways.into_iter().map(|way| post + way * 0.8).find(|&at| world.dry(at.x, at.y) && clear_of_things(world, at, 0.42))?;
-    Some(Spot { at, face: heading_to(post - at), act: Act::Tinker })
+/// On the verge of the Saltgrass jetty, abreast of `z`, on its east side (1)
+/// or its west (-1), so that wheels have the road to themselves.
+fn on_jetty(z: f32, side: f32, act: Act) -> Spot {
+    Spot { at: Vec2::new(2640.0 + (z - 2500.0) * 4.0 / 70.0 + 3.0 * side, z), face: heading_to(Vec2::Y * (2546.0 - z)), act }
 }
 
 /// Passing the time in the corner of the depot yard, `side` metres

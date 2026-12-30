@@ -431,7 +431,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => matches!(act, Act::Sort | Act::Sand | Act::Split | Act::Fish | Act::Tinker | Act::Mend | Act::Warm | Act::Hang | Act::Sweep | Act::Splice | Act::Write) && p.talk.is_none_or(|t| t.passing),
+            Doing::At(act) => matches!(act, Act::Split | Act::Mend | Act::Warm) && p.talk.is_none_or(|t| t.passing),
             Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Shielding(_) | Doing::Puffing(_) => false,
             _ => true,
         }

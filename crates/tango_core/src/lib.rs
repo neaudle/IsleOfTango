@@ -20,7 +20,6 @@ pub mod noise;
 pub mod otters;
 pub mod people;
 pub mod rover;
-pub mod skiff;
 pub mod tide;
 pub mod touch;
 pub mod cinema;

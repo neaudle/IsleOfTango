@@ -12,14 +12,15 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
     vec![
         home.person(
             "Marit",
-            "builds and mends window frames",
             build(Kind::Canine, 1.98, 1.12, 0.52, 0.3, [0x5a4a42, 0xdccab4, 0x34291f, 0x7a3a2a, 0x5f8a5a, 0x3a3f48], Extra::Apron(0xc8a878))
                 .with_face(face(0x7ac070, Marking::Blaze, 0xdccab4, Hair::Shag, 0.35, 0.2, false))
                 .wearing(Cut::Overalls, 0xe0d0a0),
             vec![
-                (hm(8.0, 10.0), 45.0, home.chores(&[Look::Line, Look::Woodpile, Look::Barrel])),
+                (hm(8.0, 10.0), 45.0, home.splitting()),
+                indoors(hm(8.0, 55.0)),
                 (hm(12.0, 0.0), 60.0, vec![home.step(1.0, Act::Watch)]),
-                (hm(14.0, 10.0), 45.0, home.chores(&[Look::Woodpile, Look::Line])),
+                (hm(14.0, 10.0), 45.0, home.splitting()),
+                indoors(hm(14.0, 55.0)),
                 stall(world, "Marit",hm(15.0, 20.0)),
                 (hm(17.0, 50.0), 60.0, vec![washing.call(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 20.0)),
@@ -27,7 +28,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         ),
         home.person(
             "Pim",
-            "is nine, and in charge",
             build(Kind::Canine, 1.3, 0.9, 0.6, 0.0, [0x7a665a, 0xecdcc8, 0x453830, 0x9a4a34, 0xd8b03a, 0x3f5a6a], Extra::Beanie(0xc84a3a))
                 .with_face(face(0x7ac070, Marking::Blaze, 0xecdcc8, Hair::Shag, 0.6, 0.4, true))
                 .wearing(Cut::Baggy, 0xf0ead8),

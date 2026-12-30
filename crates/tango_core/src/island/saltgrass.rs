@@ -159,8 +159,7 @@ impl Lot {
     }
 }
 
-/// What there always is in the yard of a house, because whoever lives there
-/// spends the day at it. The rest of a yard is anybody's guess.
+/// What there always is in the yard of a house. The rest of a yard is anybody's guess.
 pub(super) fn keeps(house: &str) -> &'static [Look] {
     match house {
         "Yard House" => &[Look::Leanto, Look::Woodpile],

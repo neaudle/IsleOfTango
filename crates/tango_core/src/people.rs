@@ -52,23 +52,12 @@ pub use young::{BLOCK, lens};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Act {
     Stand,
-    /// Bent over a crate or a tote, sorting through it.
-    Sort,
-    /// Rubbing a hull down.
-    Sand,
-    Fish,
-    /// Down on their haunches at the foot of some equipment.
-    Tinker,
-    /// Head cocked, listening to something working.
-    Listen,
     /// Nailing boards over a hole in a wall.
     Mend,
     /// Sat on a bench, whose seat is behind them.
     Sit,
     /// Hands out to a fire.
     Warm,
-    /// Both arms up, pegging something out on a line or a rack.
-    Hang,
     /// On their feet at a counter, with something in a pan.
     Cook,
     /// Sat at a table with a mug.
@@ -92,14 +81,6 @@ pub enum Act {
     Shop,
     /// Splitting logs on a block with an axe (see `fires`).
     Split,
-    /// Going over a doorstep with a broom.
-    Sweep,
-    /// Working the end of a rope back into itself.
-    Splice,
-    /// Something to put down in a notebook, and a look at whatever it is about.
-    Write,
-    /// A letter for somebody: reading who it is for, and holding it out.
-    Post,
     /// Out of doors with a mug of something hot.
     Sip,
     /// A hand up against the light, looking for somebody or something far off.
@@ -115,13 +96,9 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football | Act::Shop | Act::Splice | Act::Write | Act::Post | Act::Sip | Act::Watch => 0.0,
-            Act::Sweep => 0.08,
+            Act::Stand | Act::Sit | Act::Warm | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football | Act::Shop | Act::Sip | Act::Watch => 0.0,
             Act::Split => 0.1,
-            Act::Sand => 0.22,
             Act::Mend => 0.3,
-            Act::Sort => 0.6,
-            Act::Tinker => 0.9,
             Act::Play => 0.95,
         }
     }
@@ -176,8 +153,6 @@ pub enum Doing {
     Rising(f32),
     /// Turned to the rover to answer it.
     Answering(f32),
-    /// Out on the water in a boat, which takes them where it goes (see `skiff`).
-    Rowing,
     /// Going round behind a rover that is spinning its wheels and getting nowhere.
     ToPush,
     /// Both hands on the end of it, leaning in: seconds since they set them there.
@@ -226,9 +201,6 @@ enum Target {
 pub struct Resident {
     #[serde(skip_deserializing)]
     pub name: &'static str,
-    /// What a neighbour would say they do.
-    #[serde(skip_deserializing)]
-    pub role: &'static str,
     pub build: Build,
     /// Just outside their front door.
     pub door: Vec2,
@@ -355,10 +327,9 @@ impl Resident {
         matches!(self.doing, Doing::At(_)) && self.at().distance(fire) < 2.2
     }
 
-    pub fn new(name: &'static str, role: &'static str, build: Build, door: Vec2, day: Vec<(f32, Plan)>) -> Resident {
+    pub fn new(name: &'static str, build: Build, door: Vec2, day: Vec<(f32, Plan)>) -> Resident {
         Resident {
             name,
-            role,
             build,
             door,
             day,
@@ -453,26 +424,6 @@ impl Resident {
             Target::Home => Some((self.door, None)),
             Target::Spot(s) => Some((s.at, Some(s.act))),
         }
-    }
-
-    /// Step into a boat. Whoever keeps the boat moves them from here on.
-    pub fn board(&mut self) {
-        self.doing = Doing::Rowing;
-        self.path.clear();
-        self.target = None;
-        self.speed = 0.0;
-        self.job = None;
-        self.reach = None;
-    }
-
-    /// Step out of it again onto the shore, and get on with the day.
-    pub fn land(&mut self, at: Vec3, heading: f32) {
-        self.pos = at;
-        self.heading = heading;
-        self.doing = Doing::Walking;
-        self.target = None;
-        self.path.clear();
-        self.crouch = 0.0;
     }
 
     /// Out of whichever house they are in, onto the step.
@@ -662,10 +613,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             }
             continue;
         }
-        // Out in a boat: the boat has them, and nothing ashore can call them in.
-        if p.doing == Doing::Rowing {
-            continue;
-        }
         if balance::loose(p) {
             p.reach = None;
             // A long turn is too coarse to fall over in.
@@ -716,7 +663,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             young::notice(p, &a, coming, &mut taken, dt);
         }
         let crouch = match p.doing {
-            Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
+            Doing::Indoors | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(minute), Target::Spot(s) if s.act == Act::Football);

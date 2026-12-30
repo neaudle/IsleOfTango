@@ -70,10 +70,6 @@ fn everybody_keeps_their_own_day_without_the_rover() {
             }
         }
     }
-    let did = |name: &str, act: Act| seen[who(&game, name)].contains(&act);
-    assert!(did("Maro", Act::Sort) && did("Maro", Act::Sweep), "Maro works the yard: {seen:?}");
-    assert!(did("Tove", Act::Sort) && did("Tove", Act::Stand), "Tove sees to her gear and goes down to her boat: {seen:?}");
-    assert!(did("Ibuki", Act::Fish), "Ibuki fishes: {seen:?}");
     let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.door)).collect();
     assert!(out.is_empty(), "everyone should be home again by half past four the next morning: {out:?}");
     assert!(events.is_empty(), "nothing involved the rover: {events:?}");

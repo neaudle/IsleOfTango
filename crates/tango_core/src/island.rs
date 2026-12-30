@@ -435,12 +435,11 @@ fn bench_in(hall: &Hall) -> Vec2 {
     Vec2::new(1.15 - hall.half.x, -1.4)
 }
 
-/// In front of the workbench in the depot, facing it.
-fn at_bench(world: &World, along: f32) -> Option<Spot> {
+/// By the bench in the depot, looking out at the yard.
+fn in_the_depot(world: &World) -> Option<Spot> {
     let hall = world.plots.halls.first()?;
-    let bench = bench_in(hall);
-    let at = hall.out(bench + Vec2::new(0.85, along));
-    Some(Spot { at, face: heading_to(hall.out(bench + Vec2::new(0.0, along)) - at), act: Act::Sort })
+    let at = bench_in(hall) + Vec2::new(0.85, 0.6);
+    Some(Spot { at: hall.out(at), face: heading_to(hall.out(at + Vec2::X) - hall.out(at)), act: Act::Stand })
 }
 
 /// Houses, sheds and other solid things, stood on the finished ground.
@@ -512,8 +511,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // oil tank, firewood, washing, and by the harbour the gear of the
     // fishing. Each stands close in against its own walls, clear of the
     // door, the roads and the neighbours.
-    // Tove's boat gear, on the green.
-    plots.push((residents::tove::TOOL_BOX, 6.0));
     for House { centre, half, yaw, harbour, .. } in houses.into_iter().filter(|h| h.yard) {
         let pick = |salt: u32| world.scatter(centre.x as i32, centre.y as i32, 300 + salt);
         let (s, c) = yaw.sin_cos();
@@ -623,8 +620,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         stand(Look::Pots, more.x, more.y, Vec3::new(0.62, 0.32, 0.62), yaw - 0.3, 3);
     }
     stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
-    let gear = residents::tove::TOOL_BOX;
-    stand(Look::Crate, gear.x, gear.y, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }

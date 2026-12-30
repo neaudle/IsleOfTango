@@ -134,11 +134,11 @@ fn what_lands_on_the_roof_stays_out_and_what_is_thrown_up_inside_comes_down() {
 }
 
 #[test]
-fn whoever_works_in_it_finds_the_door() {
+fn whoever_keeps_it_finds_the_door() {
     let mut game = crate::new_game();
     let hall = game.world.plots.halls[0];
     let inside = |g: &Game| hall.covers(g.people[MARO].at());
-    // Some time in the morning he is at the bench.
+    // Some time in the morning he is by the bench.
     let found = (0..200).any(|k| {
         game.clock = 3.0 * 86_400.0 + 7.0 * 3600.0 + k as f64 * 120.0;
         people::settle(&mut game.people, &game.world, game.clock);

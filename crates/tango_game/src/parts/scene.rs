@@ -26,7 +26,6 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, float_skiff.in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, light.after(crate::sky::sync).in_set(Stage::Surroundings));
 }
@@ -53,7 +52,6 @@ fn setup(
         build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
     commands.insert_resource(kit);
-    skiff(&mut commands, &mut meshes, &mut materials);
 }
 
 
@@ -282,86 +280,4 @@ pub fn fog() -> DistanceFog {
         directional_light_exponent: 18.0,
         falloff: FogFalloff::from_visibility_colors(9000.0, Color::srgb(0.35, 0.5, 0.66), Color::srgb(0.8, 0.84, 0.9)),
     }
-}
-
-const SKIFF_RED: u32 = 0xb5352a;
-const STRAKES: usize = 6;
-
-/// One length of a small boat's hull between two frames: `(z, half beam,
-/// depth, sheer)` each. Open on top, seen from both sides.
-fn strake(a: [f32; 4], b: [f32; 4]) -> Mesh {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::mesh::{Indices, PrimitiveTopology};
-    let frame = |f: [f32; 4]| {
-        let [z, beam, depth, sheer] = f;
-        [
-            Vec3::new(-beam, sheer, z),
-            Vec3::new(-beam * 0.74, sheer - depth * 0.62, z),
-            Vec3::new(0.0, sheer - depth, z),
-            Vec3::new(beam * 0.74, sheer - depth * 0.62, z),
-            Vec3::new(beam, sheer, z),
-        ]
-    };
-    let (fa, fb) = (frame(a), frame(b));
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut normals: Vec<[f32; 3]> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    for k in 0..4 {
-        let quad = [fa[k], fa[k + 1], fb[k + 1], fb[k]];
-        let n = (quad[1] - quad[0]).cross(quad[3] - quad[0]).normalize_or_zero();
-        let base = positions.len() as u32;
-        for p in quad {
-            positions.push(p.to_array());
-            normals.push(n.to_array());
-        }
-        indices.extend([base, base + 1, base + 2, base, base + 2, base + 3]);
-    }
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_indices(Indices::U32(indices))
-}
-
-/// Tove's skiff.
-#[derive(Component)]
-pub struct Skiff;
-
-/// The boat is wherever Tove has taken it.
-fn float_skiff(play: Res<crate::Play>, mut boat: Single<(&mut Visibility, &mut Transform), With<Skiff>>) {
-    let skiff = &play.game.skiff;
-    if skiff.afloat() {
-        boat.0.set_if_neq(Visibility::Visible);
-        *boat.1 = Transform::from_translation(skiff.pos).with_rotation(skiff.rot());
-    }
-}
-
-fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>) {
-    let h = tango_core::skiff::HALF;
-    let root = commands.spawn((Skiff, Transform::IDENTITY, Visibility::Hidden)).id();
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    // Bow at -z, a flat transom at +z.
-    let frames: [[f32; 4]; STRAKES + 1] = [
-        [-h.z, 0.03, 0.34, 0.14],
-        [-h.z * 0.72, 0.36, 0.5, 0.06],
-        [-h.z * 0.38, 0.6, 0.56, 0.01],
-        [0.0, 0.7, 0.58, 0.0],
-        [h.z * 0.36, 0.69, 0.57, 0.0],
-        [h.z * 0.7, 0.62, 0.52, 0.02],
-        [h.z * 0.97, 0.54, 0.46, 0.04],
-    ];
-    let top = h.y - 0.14;
-    let red = materials.add(StandardMaterial { base_color: srgb(SKIFF_RED), perceptual_roughness: 0.35, cull_mode: None, double_sided: true, ..default() });
-    for k in 0..STRAKES {
-        let plank = commands.spawn((Mesh3d(meshes.add(strake(frames[k], frames[k + 1]))), MeshMaterial3d(red.clone()), Transform::from_xyz(0.0, top, 0.0))).id();
-        commands.entity(root).add_child(plank);
-    }
-    let wood = paint(materials, 0x8a6a45, 0.9);
-    let last = frames[STRAKES];
-    part(commands, meshes, root, block(last[1] * 2.0, last[2] * 0.8, 0.03), wood.clone(), Transform::from_xyz(0.0, top + last[3] - last[2] * 0.4, last[0]));
-    for z in [-h.z * 0.3, h.z * 0.35] {
-        part(commands, meshes, root, block(1.3, 0.03, 0.22), wood.clone(), Transform::from_xyz(0.0, top - 0.16, z));
-    }
-    // Bottom boards, clear of the bilge: something dry to put feet on.
-    part(commands, meshes, root, block(0.84, 0.03, h.z * 1.15), wood.clone(), Transform::from_xyz(0.0, top - 0.345, h.z * 0.275));
-    part(commands, meshes, root, block(0.46, 0.03, h.z * 0.4), wood.clone(), Transform::from_xyz(0.0, top - 0.345, -h.z * 0.5));
 }

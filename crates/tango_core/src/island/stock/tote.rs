@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ibuki's fish tote, at the end of the jetty with the rest of his gear.
+//! A fish tote somebody has left at the end of the jetty.
 
 use super::*;
 
