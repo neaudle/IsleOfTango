@@ -282,7 +282,7 @@ impl View<'_> {
         for i in (0..game.items.len()).filter(|&i| game.aboard(i)) {
             let Some(e) = game.addressed(i).filter(|e| !e.find) else { continue };
             let p = &game.people[e.who];
-            let at = self.on(p.at());
+            let at = self.on(e.collection.as_ref().map_or(p.at(), |(spot, _)| spot.at));
             self.painter.circle_stroke(at, 7.0, Stroke::new(4.5_f32, HALO));
             self.painter.circle_stroke(at, 7.0, Stroke::new(2.0_f32, RED));
             self.name(at, 10.0, &format!("{}, {}", p.name, e.what), 13.0, RED, false);

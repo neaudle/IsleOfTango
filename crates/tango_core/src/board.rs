@@ -108,18 +108,18 @@ impl Game {
     /// What every nail on a settlement's board is for, whether or not anything
     /// is on it: all that comes from round there or is wanted there.
     pub fn nails(&self, town: Town) -> Vec<Job> {
-        let touches = |a: Vec3, b: Vec3| Town::at(a.xz()) == town || Town::at(b.xz()) == town;
-        let runs = self.runs.all.iter().enumerate().filter(|(_, r)| touches(r.route.out.at, r.route.into.at)).map(|(k, _)| Job::Run(k));
-        let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.bench)).map(|(k, _)| Job::Errand(k));
+        let touches = |a: Vec3, b: Vec2| Town::at(a.xz()) == town || Town::at(b) == town;
+        let runs = self.runs.all.iter().enumerate().filter(|(_, r)| touches(r.route.out.at, r.route.into.at.xz())).map(|(k, _)| Job::Run(k));
+        let errands = self.errands.iter().enumerate().filter(|(_, e)| e.sign.is_some() && touches(self.items[e.item].home.0, e.destination())).map(|(k, _)| Job::Errand(k));
         runs.chain(errands).collect()
     }
 
     pub fn pinned(&self, job: Job) -> Option<Pinned> {
         match job {
             Job::Run(k) => self.runs.all.get(k)?.packed.then_some(Pinned::Wanted),
-            Job::Errand(k) => match self.errands.get(k)?.stage {
-                Stage::Waiting => Some(Pinned::Wanted),
-                Stage::Done => Some(Pinned::Thanks),
+            Job::Errand(k) => match self.errands.get(k)? {
+                e if e.stage == Stage::Done => Some(Pinned::Thanks),
+                e if e.stage == Stage::Waiting && e.delivered.is_none() => Some(Pinned::Wanted),
                 _ => None,
             },
         }
@@ -137,14 +137,14 @@ impl Game {
         let (cell, from, to) = match job {
             Job::Run(k) => {
                 let r = &self.runs.all[k];
-                (&r.trip, r.route.out.at, r.route.into.at)
+                (&r.trip, r.route.out.at, r.route.into.at.xz())
             }
             Job::Errand(k) => {
                 let e = &self.errands[k];
-                (&e.trip, self.items[e.item].home.0, e.bench)
+                (&e.trip, self.items[e.item].home.0, e.destination())
             }
         };
-        *cell.get_or_init(|| Trip::between(&self.world, from.xz(), to.xz()))
+        *cell.get_or_init(|| Trip::between(&self.world, from.xz(), to))
     }
 
     /// How a board reads from end to end, a line to a card.

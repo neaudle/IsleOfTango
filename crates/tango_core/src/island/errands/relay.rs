@@ -5,6 +5,7 @@
 //! The part the Windy Saddle relay has gone dark for want of.
 
 use super::*;
+use crate::people::{Act, Spot};
 
 pub(super) const TAG: &str = "relay-part";
 
@@ -15,15 +16,18 @@ pub(super) fn thing(world: &World) -> Item {
 
 pub(super) fn errand(world: &World, thing: usize) -> Errand {
     let relay_box = crate_top(world, Vec2::new(2845.0, 1657.7));
+    // The walk down from the mast takes nearly three island hours.
+    let door = Spot { at: Vec2::new(2808.5, 2058.4), face: 3.05, act: Act::Stand };
     Errand {
-        sign: Some(["DEPOT", "SADDLE"]),
+        sign: Some(["DEPOT", "HALFWAY"]),
+        collection: Some((door, 9.0 * 60.0..13.0 * 60.0)),
         ..parcel(
             RENN,
             thing,
             "a relay part",
-            "at the top of the Saddle Road",
+            "at Halfway Hut on the Saddle Road",
             [
-                "The Windy Saddle relay has gone dark for want of one part. It is a long climb with a parcel on the rack.",
+                "The relay on Windy Saddle has gone dark. I'll meet you by the hut and take the part the rest of the way. If I'm still coming down, leave it by the door.",
                 "Fitting the new part to the relay.",
                 "The relay on the saddle is running again: its lamp is blinking.",
             ],

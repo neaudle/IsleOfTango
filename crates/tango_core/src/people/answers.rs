@@ -218,7 +218,10 @@ fn size_up(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, s: Pligh
         // Their own: they will have it off the rack as soon as it stops.
         _ if about.is_some_and(|e| errands[e].who == me) || s.whose == Some(me) => None,
         Some(e) if p.knows(me, &errands[e]) => {
-            let at = asked.whereabouts[errands[e].who];
+            let at = errands[e].collection.as_ref().map_or(asked.whereabouts[errands[e].who], |(spot, _)| {
+                let at = spot.at;
+                Vec3::new(at.x, a.world.height(at.x, at.y) + 1.0, at.y)
+            });
             p.point = Some(at);
             asked.told.push((e, me, at.xz()));
             Some(Answer::Point)

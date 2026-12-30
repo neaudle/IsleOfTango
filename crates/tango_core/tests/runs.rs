@@ -137,6 +137,11 @@ fn a_load_is_taken_off_the_rack_and_used_up_and_wanted_again() {
 fn every_load_can_be_handed_over_to_whoever_wants_it() {
     for k in [FUEL_RUN, FEED_RUN, PLANKS_RUN, FLOUR_RUN] {
         let mut game = game();
+        // Fuel goes to the bunker after Renn returns from Halfway Hut.
+        if k == FUEL_RUN {
+            at(&mut game, 3.0, 17.0);
+            assert!(game.people[island::RENN].at().distance(island::RELAY) < 10.0);
+        }
         let seen = deliver(&mut game, k);
         assert!(seen.contains(&Event::Runs(RunsEvent::Supplied(k))), "{}: {:?} at {} with the rover at {}", game.runs.all[k].route.tag, game.people[game.runs.all[k].route.to].doing, game.people[game.runs.all[k].route.to].at(), game.rover.pos);
     }
