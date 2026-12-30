@@ -13,7 +13,4 @@ pub(super) const KIND: Kind = Kind {
     name: "DRIFTWOOD",
     half: Vec3::new(0.065, 0.06, 0.26),
     kg: 4.0,
-    called: "the driftwood",
-    title: "Driftwood",
-    sort: "salt-dry, burns blue at the edges",
 };

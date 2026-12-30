@@ -63,6 +63,6 @@ impl Game {
     pub(super) fn step_otters(&mut self) {
         let Some(otters) = &mut self.otters else { return };
         let night = super::sun_height((self.clock.rem_euclid(super::DAY) / 60.0) as f32) < super::DUSK;
-        otters.step(&self.world, &self.rover, self.body.showing(), night, STEP);
+        otters.step(&self.world, &self.rover, night, STEP);
     }
 }

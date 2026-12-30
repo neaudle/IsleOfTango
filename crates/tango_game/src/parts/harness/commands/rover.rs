@@ -99,7 +99,7 @@ fn bring(play: &mut Play, cmd: &Cmd) -> Reply {
     let to = game.rover.pos.xz() + game.rover.forward().xz().normalize_or_zero() * 0.95;
     let laid = tango_core::cargo::Item::on_ground(game.items[item].kind, &game.world, to.x, to.y, game.rover.heading());
     game.items[item].stand(laid.pos, laid.rot);
-    Ok((format!("Brought {}.", game.items[item].kind.facts().called), 0.5))
+    Ok((format!("Brought {}.", game.items[item].kind.name()), 0.5))
 }
 
 /// `fit TAG` puts a part straight on, wherever the rover is. What comes off is
@@ -115,5 +115,5 @@ fn fit(play: &mut Play, cmd: &Cmd) -> Reply {
         let laid = tango_core::cargo::Item::on_ground(game.items[old].kind, &game.world, to.x, to.y, 0.0);
         game.items[old].stand(laid.pos, laid.rot);
     }
-    Ok((format!("Fitted {}.", game.items[item].kind.facts().called), 1.0))
+    Ok((format!("Fitted {}.", game.items[item].kind.name()), 1.0))
 }

@@ -110,10 +110,10 @@ fn its_walls_stop_a_rover_from_either_side() {
 fn what_lands_on_the_roof_stays_out_and_what_is_thrown_up_inside_comes_down() {
     let mut game = at(0.0, 9.0, true);
     let hall = game.world.plots.halls[0];
-    let i = game.items.iter().position(|it| it.kind == ItemKind::Parcel).unwrap();
+    let i = game.items.iter().position(|it| it.kind == ItemKind::HardHat).unwrap();
     let drop = |game: &mut Game, up: f32, vel: f32| {
         let (p, it) = (hall.out(Vec2::new(0.5, 0.5)), &mut game.items[i]);
-        *it = Item::at(ItemKind::Parcel, Vec3::new(p.x, hall.floor + up, p.y), it.rot).tagged(it.tag);
+        *it = Item::at(ItemKind::HardHat, Vec3::new(p.x, hall.floor + up, p.y), it.rot).tagged(it.tag);
         it.vel = Vec3::Y * vel;
         it.wake();
     };

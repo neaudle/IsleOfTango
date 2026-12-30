@@ -15,7 +15,7 @@ fn main() {
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
     // `island/households.rs`: each file is everybody under one roof.
     list("src/island/households", "rs", "households", |name, _, file| format!("{name} {file:?}"));
-    // `cargo.rs`: each file is one kind of loose thing, `tote.rs` being `ItemKind::Tote`.
+    // `cargo.rs`: each file is one kind of loose thing, `plank.rs` being `ItemKind::Plank`.
     list("src/cargo/kinds", "rs", "kinds", |name, title, file| format!("{name} {title} {file:?}"));
     // `island/stock.rs`: each file is some of the loose things the island starts with.
     list("src/island/stock", "rs", "stock", |name, _, file| format!("{name} {file:?}"));

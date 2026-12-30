@@ -6,14 +6,11 @@
 //!
 //! They lie on their backs in the kelp, asleep or seeing to their fur, and
 //! go down for something to eat and bring it up to eat off their chests.
-//! Anything that comes at them fast, goes in the water after them or
-//! flashes lamps in their faces sends the lot under, to come up further
-//! out with their heads high. Something that stands still on the beach for
-//! long enough is another matter, and one of them will come in to look.
+//! Anything that comes at them fast or goes in the water after them sends the
+//! lot under, to come up further out with their heads high.
 //!
 //! They are wild. Nobody keeps them, and nothing they do is for the driver.
 
-use crate::gesture::Gesture;
 use crate::people::heading_to;
 use crate::rover::Rover;
 use crate::world::World;
@@ -28,12 +25,6 @@ const OUT: f32 = 12.0;
 /// Closing on them faster than this, m/s, from nearer than this, m, is alarming.
 const FAST: f32 = 2.6;
 const HEARD: f32 = 24.0;
-/// How long a rover has to stand still before one comes to see, s, and how
-/// close to the raft it has to be, m.
-pub const STILL: f32 = 9.0;
-const NOTICED: f32 = 24.0;
-/// How long a stranger holds its attention, s.
-const STARE: f32 = 16.0;
 
 /// The water they use.
 #[derive(Clone, Debug)]
@@ -73,7 +64,7 @@ pub enum Doing {
     Diving,
     /// On its back with a sea urchin on its chest.
     Eating,
-    /// On its way somewhere along the top.
+    /// On its way home along the top.
     Swimming,
     /// Upright in the water, head and shoulders out, staring.
     Watching,
@@ -92,8 +83,6 @@ pub struct Otter {
     pub size: f32,
     /// A pup lies along her chest.
     pub pup: bool,
-    /// The one that has to know.
-    pub bold: bool,
     home: Vec2,
     to: Vec2,
     /// It was frightened under: it comes up looking for whatever did it.
@@ -104,13 +93,6 @@ pub struct Otter {
 pub struct Otters {
     pub cove: Cove,
     pub all: Vec<Otter>,
-    /// One of them has been in to look at it.
-    pub came: bool,
-    /// Seconds a rover has stood quietly on their beach.
-    still: f32,
-    /// Seconds before they are curious again.
-    bored: f32,
-    gestured: u32,
     seed: u32,
 }
 
@@ -125,10 +107,10 @@ impl Otters {
             .enumerate()
             .map(|(i, (x, z, heading, size))| {
                 let at = cove.middle + Vec2::new(x, z);
-                Otter { pos: at, heading, doing: Doing::Resting, left: 4.0 + 5.0 * i as f32, size, pup: i == 2, bold: i == 5, home: at, to: at, wary: false }
+                Otter { pos: at, heading, doing: Doing::Resting, left: 4.0 + 5.0 * i as f32, size, pup: i == 2, home: at, to: at, wary: false }
             })
             .collect();
-        Some(Otters { cove, all, came: false, still: 0.0, bored: 0.0, gestured: 0, seed: 77 })
+        Some(Otters { cove, all, seed: 77 })
     }
 
     pub fn at(&self, i: usize) -> Vec3 {
@@ -141,50 +123,22 @@ impl Otters {
         (self.seed >> 8) as f32 / 16777216.0
     }
 
-    /// The nearest water to somebody on the beach that is deep enough to
-    /// stand up in and look at them from.
-    fn front_row(&self, world: &World, from: Vec2) -> Vec2 {
-        let out = (self.cove.middle - from).normalize_or(Vec2::Y);
-        (0..60)
-            .map(|k| from + out * (k as f32 * 0.4))
-            .find(|p| world.tide() - world.height(p.x, p.y) > 0.55)
-            .unwrap_or(self.cove.middle)
-    }
-
-    pub fn step(&mut self, world: &World, rover: &Rover, gesture: Option<(Gesture, u32)>, night: bool, dt: f32) {
+    pub fn step(&mut self, world: &World, rover: &Rover, night: bool, dt: f32) {
         self.cove.level = world.tide();
         let rover_at = rover.pos.xz();
         let gap = rover_at.distance(self.cove.middle);
         let pace = rover.vel.xz().length();
-        self.bored = (self.bored - dt).max(0.0);
-        let quiet = pace < 0.15 && gap < NOTICED && !rover.swimming() && !rover.tipped();
-        self.still = if quiet { self.still + dt } else { 0.0 };
-        // Each thing the rover says with its body is taken in once.
-        let said = gesture.filter(|&(g, serial)| serial != self.gestured && self.all.iter().any(|o| g.seen(rover, Vec3::new(o.pos.x, rover.pos.y, o.pos.y))));
-        if let Some((_, serial)) = said {
-            self.gestured = serial;
-        }
         let coming = pace > FAST && gap < HEARD && rover.vel.xz().dot(self.cove.middle - rover_at) > 0.0;
         // In the water with them, not just wet to the hubs.
         let wading = gap < 14.0 && world.tide() > rover.pos.y - 0.05 && pace > 0.3;
-        if coming || wading || said.is_some_and(|(g, _)| g == Gesture::Flash) {
+        if coming || wading {
             self.scare(rover_at);
-        }
-        // Somebody has to go and see.
-        if self.still > STILL && self.bored == 0.0 && !night
-            && let Some(i) = self.all.iter().position(|o| o.bold && matches!(o.doing, Doing::Resting | Doing::Rolling | Doing::Eating))
-        {
-            let to = self.front_row(world, rover_at);
-            let o = &mut self.all[i];
-            (o.doing, o.to, o.left) = (Doing::Swimming, to, 40.0);
-            self.bored = 75.0;
         }
         for i in 0..self.all.len() {
             let roll = self.random();
             let long = self.random();
             let o = &mut self.all[i];
             o.left -= dt;
-            let visiting = o.to != o.home;
             match o.doing {
                 Doing::Resting | Doing::Rolling | Doing::Eating => {
                     if o.left <= 0.0 {
@@ -205,37 +159,23 @@ impl Otters {
                 }
                 Doing::Swimming => {
                     if o.go(0.9, dt) || o.left <= 0.0 {
-                        (o.doing, o.left) = if visiting { (Doing::Watching, STARE) } else { (Doing::Resting, 6.0 + 8.0 * long) };
-                        if visiting && !self.came {
-                            self.came = true;
-                        }
+                        (o.doing, o.left) = (Doing::Resting, 6.0 + 8.0 * long);
                     }
                 }
                 Doing::Watching => {
                     o.turn(heading_to(rover_at - o.pos), dt);
-                    if said.is_some() && !o.wary && o.pos.distance(rover_at) < 16.0 {
-                        // It moved! Over and over with the thrill of it, and up again for more.
-                        (o.doing, o.left) = (Doing::Rolling, 2.6);
-                        o.to = o.pos;
-                    } else if o.left <= 0.0 {
+                    if o.left <= 0.0 {
                         o.wary = false;
                         o.to = o.home;
                         (o.doing, o.left) = (Doing::Swimming, 40.0);
                     }
                 }
             }
-            // Finished showing off away from home: another look, then back.
-            let o = &mut self.all[i];
-            if o.doing == Doing::Resting && o.pos.distance(o.home) > 1.0 {
-                (o.doing, o.left) = (Doing::Watching, 6.0);
-            }
         }
     }
 
     /// Everybody under, and up again further from it.
     fn scare(&mut self, from: Vec2) {
-        self.still = 0.0;
-        self.bored = 40.0;
         for i in 0..self.all.len() {
             let (far, turn) = (7.0 + 6.0 * self.random(), self.random() - 0.5);
             let o = &mut self.all[i];

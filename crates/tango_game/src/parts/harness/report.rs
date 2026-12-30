@@ -180,8 +180,8 @@ fn face(play: &Play) -> Value {
 fn otters(play: &Play) -> Value {
     let r = &play.game.rover;
     json!(play.game.otters.as_ref().map(|o| json!({
-        "came": o.came, "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
-        "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing), "bold": a.bold})).collect::<Vec<_>>(),
+        "metres_away": o.cove.middle.distance(bevy::math::Vec2::new(r.pos.x, r.pos.z)),
+        "all": o.all.iter().map(|a| json!({"position": [a.pos.x, a.pos.y], "doing": format!("{:?}", a.doing)})).collect::<Vec<_>>(),
     })))
 }
 

@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn diagonal_boxes_can_clear_each_other() {
         let rot = Quat::from_rotation_y(std::f32::consts::FRAC_PI_4);
-        let half = ItemKind::Parcel.build().0;
+        let half = ItemKind::StockSprings.build().0;
         let across = (rot * Vec3::X).xz();
         assert!(!overlap(across * 0.19, rot, half, rot, half));
         assert!(overlap(across * 0.17, rot, half, rot, half));

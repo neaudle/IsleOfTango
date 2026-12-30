@@ -63,7 +63,7 @@ fn a_parcel_anywhere_in_reach_comes_back_in_one_quick_motion() {
     for (right, ahead) in [(0.0, 0.6), (0.7, 0.2), (-0.7, 0.1), (0.6, -0.4), (-0.6, -0.4)] {
         for yaw in [0.0, 0.8] {
             let mut game = yard(&[]);
-            let i = put(&mut game, ItemKind::Parcel, right, ahead, yaw);
+            let i = put(&mut game, ItemKind::StockSprings, right, ahead, yaw);
             assert_eq!(balk(&game, i), None, "{right} {ahead}");
             let took = fetch(&mut game, i);
             assert!(took.is_some_and(|s| s < 1.5), "{right} {ahead} {yaw}: {took:?} {:?}", game.arm.chompy);
@@ -88,7 +88,7 @@ fn it_puts_each_sort_of_thing_on_the_rack_and_leaves_what_is_too_heavy() {
         assert!(game.arm.held.is_none() && game.aboard(i), "{kind:?} did not stay on the rack");
     }
     let mut game = yard(&[]);
-    let i = put(&mut game, ItemKind::Parcel, 0.6, 0.0, 0.0);
+    let i = put(&mut game, ItemKind::StockSprings, 0.6, 0.0, 0.0);
     game.items[i].mass = 40.0;
     assert_eq!(balk(&game, i), Some(Balk::Heavy));
     assert_eq!(fetch(&mut game, i), None);
@@ -117,7 +117,7 @@ fn it_bends_round_a_post_but_not_through_a_fence_or_past_its_reach() {
     assert_eq!(fetch(&mut fenced, i), None);
     assert!(fenced.arm.chompy.task == Task::Rest && fenced.arm.held.is_none());
 
-    let i = put(&mut open, ItemKind::Parcel, 1.5, 0.0, 0.0);
+    let i = put(&mut open, ItemKind::StockSprings, 1.5, 0.0, 0.0);
     let was = open.items[i].pos;
     assert_eq!(balk(&open, i), Some(Balk::Far));
     assert_eq!(fetch(&mut open, i), None);

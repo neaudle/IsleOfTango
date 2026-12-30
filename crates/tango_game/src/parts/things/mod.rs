@@ -6,7 +6,7 @@
 //! drawn to its real size where the game has it.
 //!
 //! Every file in `things/kinds/` draws the kind of the same name in
-//! `tango_core/src/cargo/kinds/` (`tote.rs` for `ItemKind::Tote`) and is
+//! `tango_core/src/cargo/kinds/` (`plank.rs` for `ItemKind::Plank`) and is
 //! found by the build; there is no list to add it to. A kind with no file
 //! here yet is a plain box of the right size, so the two halves of a new
 //! thing can be written by different people on different days. A file

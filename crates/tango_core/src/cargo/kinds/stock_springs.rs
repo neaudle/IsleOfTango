@@ -11,7 +11,4 @@ pub(super) const KIND: Kind = Kind {
     name: "STOCK SPRINGS",
     half: Vec3::new(0.09, 0.045, 0.11),
     kg: 1.4,
-    called: "the short springs",
-    title: "Short springs",
-    sort: "four in a rack",
 };

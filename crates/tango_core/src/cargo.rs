@@ -21,24 +21,17 @@ pub const RAIL_T: f32 = 0.016;
 /// The rack starts this far behind the nose, leaving room for the arm.
 pub const RACK_FRONT: f32 = 0.13;
 
-/// What one kind of loose thing is: its size and weight, and what people
-/// call it. Every file in `cargo/kinds/` is one kind and is found by the
-/// build; there is no list to add it to. `net_float.rs` is
-/// `ItemKind::NetFloat`. How a kind
-/// looks is the file of the same name in `tango_game/src/parts/things/`;
-/// until that is written it is drawn as a plain box of the right size.
+/// What one kind of loose thing is: its size and weight. Every file in
+/// `cargo/kinds/` is one kind and is found by the build; there is no list to
+/// add it to. `net_float.rs` is `ItemKind::NetFloat`. How a kind looks is the
+/// file of the same name in `tango_game/src/parts/things/`; until that is
+/// written it is drawn as a plain box of the right size.
 pub struct Kind {
-    /// On the instrument panel and in playtest reports, in capitals.
+    /// In playtest reports, in capitals.
     pub name: &'static str,
     /// Half size (x across, y up, z along), m.
     pub half: Vec3,
     pub kg: f32,
-    /// In a sentence: "the fish tote".
-    pub called: &'static str,
-    /// At the head of its card: "Fish tote".
-    pub title: &'static str,
-    /// What it is made of, beside its weight on the card.
-    pub sort: &'static str,
 }
 
 macro_rules! kinds {
@@ -200,10 +193,10 @@ impl Item {
     pub fn unwieldy(&self) -> f32 {
         self.mass + if self.spans_rack() { 50.0 * self.inertia().max_element() } else { 0.0 }
     }
-    /// Long and broad enough to lie steady right across the rack from rail to
-    /// rail, or on another like it.
+    /// Long enough to lie right across the rack from rail to rail, or on
+    /// another like it.
     pub fn spans_rack(&self) -> bool {
-        self.half.z > LONG && self.half.x > BROAD
+        self.half.z > LONG
     }
     /// Moment of inertia about each of its own axes.
     pub fn inertia(&self) -> Vec3 {
@@ -230,8 +223,6 @@ impl Item {
 /// Anything with more than this to either side of its middle is a long thing:
 /// taken hold of across, and carried across somebody's arms, m.
 pub const LONG: f32 = 0.3;
-/// And one this broad lies flat on the rack. A paddle is half way to rolling off it.
-const BROAD: f32 = 0.1;
 
 /// A solid box, somewhere in the world.
 #[derive(Clone, Copy, Debug)]
@@ -346,7 +337,7 @@ pub(crate) fn rover_points(rover: &Rover) -> [Vec3; 38] {
         out[RAILS + k] = Vec3::new(o.x - h.x + RAIL_T, top, z);
         out[RAILS + 5 + k] = Vec3::new(o.x + h.x - RAIL_T, top, z);
     }
-    // Close enough together that a paddle laid along the rover lies flat
+    // Close enough together that a long load laid along the rover lies flat
     // on both cross rails, not balanced on the middle of each.
     for k in 0..7 {
         let x = o.x + h.x * (k as f32 - 3.0) * 0.21;

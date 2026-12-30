@@ -217,7 +217,7 @@ before editing generated registrations.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`hearth`, `garden`, `woodpiles`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
-- `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
+- `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through
   `island/stock/`. Give each a unique tag and

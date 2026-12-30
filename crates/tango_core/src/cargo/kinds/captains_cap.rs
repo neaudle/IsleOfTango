@@ -11,7 +11,4 @@ pub(super) const KIND: Kind = Kind {
     name: "CAPTAIN'S CAP",
     half: Vec3::new(0.06, 0.04, 0.075),
     kg: 0.2,
-    called: "the captain's cap",
-    title: "Captain's cap",
-    sort: "white top, gold badge, no captain",
 };

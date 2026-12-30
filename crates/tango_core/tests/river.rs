@@ -156,7 +156,7 @@ fn what_falls_in_goes_down_with_the_water() {
     let mut game = Game::in_world(crate::shared_island(), START, 0.0);
     game.force_sky(Some(DRY));
     let from = Vec2::new(2204.0, 2432.0);
-    for kind in [ItemKind::Ball, ItemKind::Parcel, ItemKind::Duck] {
+    for kind in [ItemKind::Ball, ItemKind::StockSprings, ItemKind::Duck] {
         let mut it = Item::on_ground(kind, &game.world, from.x, from.y, 0.0);
         it.pos.y += 0.5;
         game.items.push(it);
