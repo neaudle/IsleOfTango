@@ -142,9 +142,9 @@ impl Shopping {
     }
 
     /// Keep up with everybody's for a step. `aboard` is whether the rover
-    /// has hold of a thing, and `bespoke` whether it was brought for something else (`swaps`).
+    /// has hold of a thing.
     #[allow(clippy::too_many_arguments)]
-    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, bespoke: impl Fn(&[Item], usize) -> bool, clock: f64) {
+    pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64) {
         for c in &mut self.all {
             if let Some(k) = c.item {
                 let had = aboard(items, k);
@@ -165,7 +165,7 @@ impl Shopping {
                 people[i].doing = Doing::Choosing(0.0);
             }
         }
-        if let Some((n, i, k)) = self.at_the_door(world, people, items, rover, bespoke, clock) {
+        if let Some((n, i, k)) = self.at_the_door(world, people, items, rover, clock) {
             let c = &mut self.all[n];
             (c.item, c.who, c.at, c.day) = (Some(k), Some(i), Whereabouts::Loose, (clock / 86_400.0) as u32);
         }
@@ -174,13 +174,13 @@ impl Shopping {
 
     /// One that is nobody's, brought to the door of a household with none in:
     /// which household, who is home there, and the cabbage.
-    fn at_the_door(&self, world: &World, people: &[Resident], items: &[Item], rover: &Rover, bespoke: impl Fn(&[Item], usize) -> bool, clock: f64) -> Option<(usize, usize, usize)> {
+    fn at_the_door(&self, world: &World, people: &[Resident], items: &[Item], rover: &Rover, clock: f64) -> Option<(usize, usize, usize)> {
         if rover.vel.length() > 0.35 || !AWAKE.contains(&clock.rem_euclid(86_400.0)) {
             return None;
         }
         let brought = (0..items.len()).filter(|&k| {
             let it = &items[k];
-            it.kind == ItemKind::Cabbage && !it.carried && it.vel.length() < 0.35 && it.pos.distance(rover.pos) < DOORSTEP && !self.minds(k) && !bespoke(items, k) && !afloat(world, it)
+            it.kind == ItemKind::Cabbage && !it.carried && it.vel.length() < 0.35 && it.pos.distance(rover.pos) < DOORSTEP && !self.minds(k) && !afloat(world, it)
         });
         brought.into_iter().find_map(|k| {
             let gap = |c: &Larder| homes::doorstep(&world.obstacles[c.house]).distance(items[k].pos.xz());

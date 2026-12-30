@@ -235,12 +235,11 @@ impl Game {
         for i in 0..self.items.len() {
             let it = &self.items[i];
             let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !self.people.iter().any(|p| p.carrying == Some(i));
-            if loose && !self.swaps.minds(i) && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
+            if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
                 self.items[i].carried = false;
                 self.items[i].wake();
             }
         }
-        self.step_swaps(crate::hearth::BEAT);
         self.nail_up();
         self.step_hearth(crate::hearth::BEAT);
         self.step_garden(crate::hearth::BEAT);
@@ -269,7 +268,7 @@ impl Game {
             let gap = |i: &usize| self.items[*i].pos.xz().distance(work.centre);
             let lies = |i: &usize| {
                 let it = &self.items[*i];
-                it.kind == work.wants && !it.carried && !self.swaps.bespoke(*i, &self.items) && it.vel.length() < 0.35 && gap(i) < within && (still && !cell || !self.aboard(*i)) && !self.building.spoken(*i)
+                it.kind == work.wants && !it.carried && it.vel.length() < 0.35 && gap(i) < within && (still && !cell || !self.aboard(*i)) && !self.building.spoken(*i)
             };
             let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
             // After dark they come out as long as they can see to do it, or that is the point.

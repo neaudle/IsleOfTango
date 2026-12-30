@@ -188,7 +188,7 @@ impl Game {
     fn pile_up(&mut self, yards: &[Yard]) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || self.hearth.at_sea(i) || self.swaps.minds(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if it.kind != ItemKind::Driftwood || self.hearth.at_sea(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             let put = |y: &Yard| if it.carried { it.pos.distance(y.onto.at) < 0.05 } else { it.vel.length() < 0.3 && y.topped(&self.world, it) };
@@ -214,7 +214,7 @@ impl Game {
             let fire = self.hearth.site.as_ref().map(|s| s.rim.xz());
             for i in 0..self.items.len() {
                 let it = &self.items[i];
-                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.hearth.errands.spoken(i) || self.swaps.bespoke(i, &self.items) || self.put_by(i) || !(still || !self.aboard(i)) {
+                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.hearth.errands.spoken(i) || self.put_by(i) || !(still || !self.aboard(i)) {
                     continue;
                 }
                 let at = it.pos.xz();
@@ -242,7 +242,7 @@ impl Game {
     }
 
     /// Somebody of this household who could go and see to it.
-    pub(crate) fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
+    fn spare_hands(&self, errands: &Errands, house: usize, fit: impl Fn(&Resident) -> bool) -> Option<usize> {
         (0..self.people.len()).find(|&i| {
             let p = &self.people[i];
             p.house == Some(house)
@@ -265,7 +265,7 @@ impl Game {
         let tide = self.world.tide();
         let lies = |i: &usize| {
             let it = &self.items[*i];
-            it.kind == ItemKind::Driftwood && !it.carried && it.asleep && !self.on_trailer(*i) && it.pos.y > tide && it.pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(*i) && !self.swaps.bespoke(*i, &self.items) && !self.hearth.errands.spoken(*i)
+            it.kind == ItemKind::Driftwood && !it.carried && it.asleep && !self.on_trailer(*i) && it.pos.y > tide && it.pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(*i) && !self.hearth.errands.spoken(*i)
                 // What is by the evening fire is everybody's, and stays there.
                 && self.hearth.site.as_ref().is_none_or(|s| s.rim.distance(it.pos) > 15.0)
         };

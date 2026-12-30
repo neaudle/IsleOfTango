@@ -154,14 +154,10 @@ commands below are shown in individual code spans.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`,
-  `torque-motor`, `gravel-tyres`, `lead-boards`, `rally-springs`.
+  `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
   `cell-a` to `cell-p` are the power cells. The `parts` report lists what is on it, `charge` is what
   is left in its cells, `surging` how far into a surge it is and `lamps_burning` how many
   street lamps are lit.
-- `swap N` stands the rover in front of the N-th swap crate, counting from 1. Run `swap N bring`
-  to lay what the slate still wants beside the crate without moving the rover. The `swaps` report has each house, its part, what it
-  still wants, and whether it is on the map. A slate goes on the map only when the rover drives past.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
   how far the pair is folded and how far out the bar is.

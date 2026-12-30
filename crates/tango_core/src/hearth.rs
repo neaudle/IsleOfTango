@@ -282,7 +282,7 @@ impl Game {
         // What has got where it was going.
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            if it.kind != ItemKind::Driftwood || !it.carried || self.hearth.at_sea(i) || self.swaps.minds(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
+            if it.kind != ItemKind::Driftwood || !it.carried || self.hearth.at_sea(i) || self.people.iter().any(|p| p.carrying == Some(i)) {
                 continue;
             }
             if it.pos.distance(site.onto.at) < 0.05 {
@@ -300,7 +300,7 @@ impl Game {
         // Somebody else got it there first, or got it aboard.
         errands.keep(&self.people, &self.items, dt, |e| e.far && (near(&self.items[e.item]) || self.aboard(e.item)));
         let wood: Vec<usize> = (0..self.items.len())
-            .filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !errands.spoken(i) && !self.woodpiles.wants(i) && !self.swaps.bespoke(i, &self.items) && !self.put_by(i))
+            .filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !errands.spoken(i) && !self.woodpiles.wants(i) && !self.put_by(i))
             .collect();
         let still = self.rover.vel.length() < 0.3;
         let by: Vec<usize> = wood.iter().copied().filter(|&i| near(&self.items[i]) && (still || !self.aboard(i))).collect();

@@ -22,11 +22,6 @@ const DUCK: u32 = 0xffcf1a;
 const BEAK: u32 = 0xf07a1c;
 /// The long springs, so that they show from across a yard.
 const FLAME: u32 = 0xe2502a;
-/// The short ones.
-const SKY: u32 = 0x3f8fd0;
-/// The motor off the net hauler, and lead that has been out in the salt.
-const HAULER: u32 = 0x3f8a57;
-const LEAD: u32 = 0x6c7480;
 
 /// A tyre on its rim, axle along X and its outside to `side`. Millimetres.
 pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
@@ -37,8 +32,7 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
     c.boss(RUBBER, [0.0; 3], Vec3::X, r - 22.0, half * 2.0);
     // Lugs that run in from both edges: a neat row of them for the road, and
     // great paddles with daylight between for the hill.
-    let gravel = kind == ItemKind::GravelTyres;
-    let (lugs, tall, thick, lean) = if bush { (8, 26.0, 9.0, 0.42) } else if gravel { (10, 18.0, 8.5, 0.12) } else { (13, 15.0, 5.0, 0.3) };
+    let (lugs, tall, thick, lean) = if bush { (8, 26.0, 9.0, 0.42) } else { (13, 15.0, 5.0, 0.3) };
     let sink = tall * 0.5 - 2.5;
     for k in 0..lugs * 2 {
         let s = if k % 2 == 0 { 1.0 } else { -1.0 };
@@ -50,7 +44,7 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
         c.prism(TREAD, shoulder.to_array(), turn * Quat::from_rotation_z(s * -0.85) * Quat::from_rotation_x(FRAC_PI_2), 13.0, &lug(half * 0.26, thick * 0.8));
     }
     // A rim dished inside it, and a cap over the hub.
-    let (rim, cap) = if bush { (RUST, AMBER) } else if gravel { (BRASS, CRIMSON) } else { (CREAM, TEAL) };
+    let (rim, cap) = if bush { (RUST, AMBER) } else { (CREAM, TEAL) };
     let out = |x: f32| [side * x, 0.0, 0.0];
     c.boss(rim, out(half - 5.0), Vec3::X, r * 0.60, 14.0);
     c.boss(DARK, out(half - 1.5), Vec3::X, r * 0.48, 9.0);
@@ -68,7 +62,7 @@ pub(super) fn wheel(kind: ItemKind, r: f32, half: f32, side: f32) -> Casting {
 
 /// Paint on the coils of the springs that are on it.
 pub(super) fn coils(kinds: &[ItemKind]) -> u32 {
-    if kinds.contains(&ItemKind::LongSprings) { FLAME } else if kinds.contains(&ItemKind::RallySprings) { SKY } else { AMBER }
+    if kinds.contains(&ItemKind::LongSprings) { FLAME } else { AMBER }
 }
 
 /// A motor, its shaft along Z.
@@ -80,18 +74,6 @@ fn motor(kind: ItemKind) -> Casting {
         c.case(CREAM, [0.0, 60.0, 0.0], [54.0, 14.0, 80.0], 4.0);
         c.case(IRON, [0.0, -58.0, 0.0], [120.0, 14.0, 90.0], 3.0);
         c.boss(STEEL, [0.0, 0.0, -88.0], Vec3::Z, 13.0, 24.0);
-        return c;
-    }
-    if kind == ItemKind::TorqueMotor {
-        // Short, fat and green, on a pair of feet, with a big flat pulley.
-        c.boss(HAULER, [0.0, 4.0, 0.0], Vec3::Z, 70.0, 176.0);
-        for z in [-66.0, 66.0] {
-            c.boss(DARK, [0.0, 4.0, z], Vec3::Z, 75.0, 18.0);
-            c.case(IRON, [0.0, -70.0, z], [166.0, 18.0, 34.0], 3.0);
-        }
-        c.case(CREAM, [0.0, 73.0, 0.0], [70.0, 14.0, 66.0], 4.0);
-        c.boss(STEEL, [0.0, 4.0, -104.0], Vec3::Z, 50.0, 28.0);
-        c.boss(BRASS, [0.0, 4.0, 104.0], Vec3::Z, 24.0, 28.0);
         return c;
     }
     // Ribbed from end to end to keep it cool, with a pair of trumpets.
@@ -135,13 +117,6 @@ pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
             c.set(float(340.0), Quat::IDENTITY, Vec3::new(s * out, -20.0, 0.0));
             for z in [-60.0, 60.0] {
                 c.boss(STEEL, [s * (w + out) * 0.5, -8.0, z], Vec3::X, 9.0, out - w);
-            }
-        } else if kinds.contains(&ItemKind::LeadBoards) {
-            // Slung as low as they will go.
-            c.case(LEAD, [s * (w + 36.0), -84.0, 0.0], [82.0, 40.0, 210.0], 7.0);
-            for z in [-66.0, 66.0] {
-                c.case(IRON, [s * (w + 30.0), -76.0, z], [78.0, 60.0, 16.0], 2.0);
-                c.boss(BRASS, [s * (w + 44.0), -62.0, z], Vec3::Y, 8.0, 10.0);
             }
         } else if kinds.contains(&ItemKind::StepBoards) {
             c.case(OAK, [s * (w + 40.0), -62.0, 0.0], [84.0, 14.0, 170.0], 3.0);
@@ -190,13 +165,6 @@ pub(super) fn window(k: usize) -> Vec3 {
 pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
     let mut c = Casting::default();
     let (h, l) = (half.y * 1000.0, half.z * 1000.0);
-    if kinds.contains(&ItemKind::TorqueMotor) {
-        // Too long to go right in: its back end sticks out in a cage.
-        c.boss(HAULER, [0.0, -h * 0.35, l + 14.0], Vec3::Z, 56.0, 42.0);
-        c.boss(DARK, [0.0, -h * 0.35, l + 30.0], Vec3::Z, 60.0, 12.0);
-        c.boss(BRASS, [0.0, -h * 0.35, l + 42.0], Vec3::Z, 22.0, 16.0);
-        return c;
-    }
     if !kinds.contains(&ItemKind::RallyMotor) {
         c.boss(IRON, [0.0, -h * 0.55, l + 2.0], Vec3::Z, 34.0, 14.0);
         c.boss(TEAL, [0.0, -h * 0.55, l + 10.0], Vec3::Z, 26.0, 8.0);
@@ -318,7 +286,7 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
     let mut c = Casting::default();
     let half = half * 1000.0;
     match kind {
-        ItemKind::RoadTyres | ItemKind::GravelTyres | ItemKind::BushTyres => {
+        ItemKind::RoadTyres | ItemKind::BushTyres => {
             // Four in a row on one strap, each turned a little from the last.
             let each = half.z / 4.0;
             for k in 0..4 {
@@ -334,8 +302,8 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 c.case(AMBER, [0.0, 0.0, z * (half.z + 6.0)], [30.0, half.y * 2.0, 4.0], 1.0);
             }
         }
-        ItemKind::StockMotor | ItemKind::TorqueMotor | ItemKind::RallyMotor => c = motor(kind),
-        ItemKind::StockSprings | ItemKind::RallySprings | ItemKind::LongSprings => {
+        ItemKind::StockMotor | ItemKind::RallyMotor => c = motor(kind),
+        ItemKind::StockSprings | ItemKind::LongSprings => {
             let paint = coils(&[kind]);
             for z in [-1.0, 1.0] {
                 c.case(OAK, [0.0, -half.y + 14.0, z * (half.z - 12.0)], [half.x * 2.0, 28.0, 24.0], 3.0);
@@ -356,12 +324,6 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 c.set(float(half.z), Quat::IDENTITY, Vec3::X * s * 65.0);
             }
             c.case(OAK, [0.0, 0.0, 0.0], [120.0, 24.0, 90.0], 3.0);
-        }
-        ItemKind::LeadBoards => {
-            for s in [-1.0, 1.0] {
-                c.case(LEAD, [s * half.x * 0.52, 0.0, 0.0], [half.x * 0.92, half.y * 2.0, half.z * 2.0], 7.0);
-                c.case(IRON, [s * half.x * 0.52, half.y * 0.9, 0.0], [half.x * 0.5, 8.0, 18.0], 2.0);
-            }
         }
         ItemKind::StepBoards => {
             for s in [-1.0, 1.0] {

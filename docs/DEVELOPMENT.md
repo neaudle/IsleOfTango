@@ -45,16 +45,7 @@ A part for it is an item like any other (`cargo/kinds/`), found, carried and dro
 `game/fitting.rs` says where it may go on and swaps it. What is on the rover stays in
 `Game::items` with `fitted` set, so the spec follows from the items.
 A new part is a kind, an arm in each match in `rover/parts.rs`, a shape in
-`parts/rover_view/fittings.rs`, and somewhere to find it: `FINDS` in `island.rs`, or a swap.
-
-Swaps ([`swaps.rs`](../crates/tango_core/src/swaps.rs)) are parts a household will part with for what
-it is short of. A line in `SWAPS` is the house, the part and the wants, and everything else follows from it:
-where the crate stands, the chalk on the slate (`parts/swap_view.rs`, which has a drawing for each kind
-that can be asked for) and the mark on the map. What is brought is an `Errand` like the others, so
-residents do the unloading. Anything that takes loose things for its own ends has to leave out what
-`Swaps::bespoke` claims. Ask only for what the island has loose and to spare:
-the patch has one or two ripe cabbages a day over what the stall takes, more with kelp.
-Check with `cargo test -p tango_core --test all swaps::`.
+`parts/rover_view/fittings.rs`, and somewhere to find it: `FINDS` in `island.rs`.
 Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.
 Give up something for each gain, and put it where the parts before it can reach
 (`feel way`). Check with `cargo test -p tango_core --test all parts::`.
