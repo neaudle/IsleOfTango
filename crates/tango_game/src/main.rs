@@ -100,7 +100,10 @@ fn main() {
         eprintln!("--at and --minute only apply to new islands");
         std::process::exit(2);
     }
-    let (mut game, mode) = resumed.unwrap_or_else(|| (Game::new(seed), CamMode::Cinema));
+    let (mut game, saved_view) = match resumed {
+        Some((game, mode)) => (game, Some(mode)),
+        None => (Game::new(seed), None),
+    };
     let seed = game.world.seed;
     let world = game.world.clone();
     if let Some(m) = arg_after(&args, "--minute").and_then(|r| r.first()?.parse::<f64>().ok()) {
@@ -126,14 +129,17 @@ fn main() {
         game.clock = minute;
         game.events.clear();
     }
-    let mut play = Play::new(game, windowless);
-    play.paused = still;
-    play.still = still;
-    if !still && mode == CamMode::Cinema {
-        play.toggle_cinema();
-    } else if !still {
-        play.cam = mode;
-    }
+    let play = if let Some(mode) = saved_view {
+        Play::loaded(game, mode, windowless)
+    } else {
+        let mut play = Play::new(game, windowless);
+        play.still = still;
+        play.paused = still;
+        if !still {
+            play.toggle_cinema();
+        }
+        play
+    };
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 
     let mut plugins = DefaultPlugins.set(WindowPlugin {

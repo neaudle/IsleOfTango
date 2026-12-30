@@ -26,7 +26,9 @@ Use the same file in only one running game at a time. Without `--save`, play is 
 Use a different filename for another island. The seed, `--at` and `--minute`
 are for new islands only.
 
-Saves are for the same game build. A moving rover resumes in motion.
+Saves are for the same game build. An existing island opens paused.
+Press Escape or Menu to continue. A moving rover keeps its momentum,
+so you can hold the brake as you resume.
 The driver's view and chase view return in the same mode. Free camera
 and Cinema Tango reopen with a fresh director's choice.
 

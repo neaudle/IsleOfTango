@@ -87,6 +87,18 @@ impl Play {
         }
     }
 
+    /// Keep momentum, but give the driver time to take the controls.
+    pub fn loaded(game: Game, mode: CamMode, windowless: bool) -> Self {
+        let mut play = Self::new(game, windowless);
+        if mode == CamMode::Cinema {
+            play.toggle_cinema();
+        } else {
+            play.cam = mode;
+        }
+        play.paused = true;
+        play
+    }
+
     pub fn at_the_wheel(&self) -> bool {
         !self.paused && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
