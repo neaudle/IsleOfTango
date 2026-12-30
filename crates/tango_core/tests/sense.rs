@@ -131,3 +131,20 @@ fn all_of_it_comes_off_and_goes_back_in_one_go_and_is_saved() {
     game.place_rover(Vec2::new(2700.0, 2330.0), 0.0);
     assert!(game.rewire(Loom::bare()).is_err() && game.connect(Input::Speed, Lead::Off).is_err());
 }
+
+#[test]
+fn survey_inputs_follow_the_board_and_keep_their_leads_across_saves() {
+    let mut game = crate::new_game();
+    run(&mut game, IDLE, 1.5);
+    assert!(game.connect(Input::SurveyA, Lead::On(Sense::Pitch)).is_err());
+    game.fit(Fitting::SurveyOsd);
+    game.connect(Input::SurveyA, Lead::On(Sense::Pitch)).unwrap();
+    game.connect(Input::SurveyB, Lead::Off).unwrap();
+
+    let mut later = crate::new_game();
+    later.load(&game.save()).unwrap();
+    assert_eq!(later.kit.loom, game.kit.loom);
+    assert_eq!(later.rover.spec.source(Input::SurveyB), None);
+    later.rover.rot = tango_core::glam::Quat::from_rotation_x(15_f32.to_radians());
+    assert_eq!(later.rover.reading(Input::SurveyA).as_deref(), Some("+15°"));
+}

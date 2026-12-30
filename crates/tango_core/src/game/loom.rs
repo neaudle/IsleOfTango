@@ -37,6 +37,9 @@ impl Game {
 
     /// Put the lead of something that reads on a sensor, or leave it off.
     pub fn connect(&mut self, input: Input, lead: Lead) -> Result<(), &'static str> {
+        if !input.fitted(&self.rover.spec) {
+            return Err("That input is not fitted.");
+        }
         let mut loom = self.kit.loom;
         loom.connect(input, lead);
         self.rewire(loom)
@@ -61,7 +64,7 @@ impl Game {
         }
         let Some(sense) = r.spec.source(input) else {
             return match input {
-                Input::Spare => None,
+                Input::Spare | Input::SurveyA | Input::SurveyB => None,
                 Input::Cruise => Some("The cruise control reads no speed. It can hold the pedal, but not a speed.".into()),
                 Input::Thermostat => Some("The thermostat reads nothing. The blower turns only when it is switched on.".into()),
                 _ => Some(format!("The {name} is blank.")),

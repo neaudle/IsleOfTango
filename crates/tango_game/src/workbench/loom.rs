@@ -22,7 +22,7 @@ pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
 const MARGIN: f32 = 0.02;
 /// From one part to the next down the card, in screen heights.
 const PITCH: f32 = 0.066;
-const INPUT_PITCH: f32 = 0.06;
+const INPUT_PITCH: f32 = 0.054;
 /// Half the size of a supply's case, and of a sensor's.
 pub const SUPPLY: Vec2 = Vec2::new(0.088, 0.062);
 pub const SENSOR: Vec2 = Vec2::new(0.088, 0.0235);
@@ -140,7 +140,7 @@ impl Board {
 
     /// The left end of the row of something that reads, and its stud.
     pub fn reader(&self, input: Input) -> Vec2 {
-        self.corner + Vec2::new(0.02, 0.17 + input as usize as f32 * INPUT_PITCH)
+        self.corner + Vec2::new(0.02, 0.157 + input as usize as f32 * INPUT_PITCH)
     }
 
     pub fn reader_stud(&self, input: Input) -> Vec2 {
@@ -377,6 +377,9 @@ impl Play {
     }
 
     fn lead_put(&mut self, input: Input, sense: Option<Sense>) -> bool {
+        if !input.fitted(&self.game.rover.spec) {
+            return false;
+        }
         if sense.is_some_and(|s| !s.fitted(&self.game.rover.spec)) {
             self.say("THAT SENSOR IS NOT ON THE ROVER");
             return false;

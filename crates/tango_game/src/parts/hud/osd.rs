@@ -16,7 +16,7 @@ mod traction;
 use super::*;
 use tango_core::gearing::Gearbox;
 use tango_core::rover::{Drive, DriveMode, Rover};
-use tango_core::sense::{Input, Measure, Sense};
+use tango_core::sense::{Input, Sense};
 
 /// How far the readings reach from the corner, before scaling.
 const SIZE: V2 = V2::new(330.0, 84.0);
@@ -31,7 +31,8 @@ pub(super) fn scale(ctx:&egui::Context) -> f32 {
 pub(super) fn space(ctx: &egui::Context, play: &Play) -> Rect {
     // A gearbox has a dial of its own.
     let gears = if play.game.rover.spec.gearbox == Gearbox::Fixed { 0.0 } else { 40.0 };
-    let size = (SIZE + V2::X * gears) * scale(ctx);
+    let extra = if play.game.rover.spec.survey_osd { 21.0 } else { 0.0 };
+    let size = (SIZE + V2::new(gears, extra)) * scale(ctx);
     Rect::from_min_size(ctx.content_rect().left_bottom() + V2::new(18.0, -14.0 - size.y), size)
 }
 
@@ -132,13 +133,7 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         window(Input::Heat, "--\u{b0}C", f32::MIN, Drive::TRIP - 10.0),
     ];
     if let Some(spare) = rover.reading(Input::Spare) {
-        // Two in the same units have to be told apart.
-        let mark = match rover.spec.source(Input::Spare) {
-            Some(Sense::Fuel) => "FUEL ",
-            Some(Sense::Pack) => "2ND ",
-            Some(s) if matches!(s.measure(), Measure::Kpa | Measure::Watts) => "",
-            _ => "AUX ",
-        };
+        let mark = rover.spec.source(Input::Spare).map(signal_label).unwrap_or_default();
         state.push((format!("{mark}{spare}"), false));
     }
     state.push((tango_core::ferry::hhmm(play.game.minute_of_day()), false));
@@ -146,6 +141,36 @@ pub(super) fn osd(ctx: &egui::Context, play: &Play) {
         state.push(("BREAKER OUT".to_owned(), true));
     }
     row(82.0, &state);
+    if let Some(windows) = survey_windows(rover) {
+        row(103.0, &windows);
+    }
+}
+
+fn signal_label(source: Sense) -> &'static str {
+    match source {
+        Sense::FrontWheels => "F ",
+        Sense::RearWheels => "R ",
+        Sense::Charge => "BAT ",
+        Sense::Volts => "BUS ",
+        Sense::Heat => "DRV ",
+        Sense::Load => "",
+        Sense::Tyres => "",
+        Sense::Pack => "2ND ",
+        Sense::Fuel => "FUEL ",
+        Sense::Pitch => "TILT ",
+    }
+}
+
+fn survey_windows(rover: &Rover) -> Option<[(String, bool); 2]> {
+    rover.spec.survey_osd.then(|| {
+        [(Input::SurveyA, "A"), (Input::SurveyB, "B")].map(|(input, id)| {
+            let source = rover.spec.source(input);
+            let label = source.map(signal_label).unwrap_or_default();
+            let reading = rover.reading(input);
+            let lost = source.is_some() && reading.is_none();
+            (format!("{id} {label}{}", reading.as_deref().unwrap_or("--")), lost)
+        })
+    })
 }
 
 #[test]
@@ -159,4 +184,62 @@ fn a_verge_reads_as_both_its_surfaces() {
     assert_eq!(footing(&rover), "MUD / ROCK");
     rover.wheels.iter_mut().for_each(|w| w.grounded = false);
     assert_eq!(footing(&rover), "AIR");
+}
+
+#[test]
+fn survey_osd_bought_rewired_removed_and_refitted() {
+    use crate::input::tests::{driving_desk, hold, play, tap};
+    use bevy::prelude::{App, KeyCode::*};
+
+    let mut app = driving_desk();
+    let game = &mut app.world_mut().resource_mut::<Play>().game;
+    let hall = game.world.plots.halls[0];
+    game.place_rover(hall.centre, hall.yaw);
+    game.stores.credit = 4;
+    for _ in 0..90 { app.update(); }
+
+    let change = |app: &mut App, key| {
+        tap(app, &[KeyU]);
+        for _ in 0..play(app).bench_rows() {
+            if play(app).bench_on("kit-survey") {
+                tap(app, &[key]);
+                return;
+            }
+            tap(app, &[KeyS]);
+        }
+        panic!("survey OSD missing from workshop");
+    };
+    let windows = |app: &App| survey_windows(&play(app).game.rover);
+    assert!(windows(&app).is_none());
+    change(&mut app, KeyD);
+    assert_eq!(play(&app).game.stores.credit, 0);
+    let [a, b] = windows(&app).unwrap();
+    assert!(a.0.ends_with('W') && b.0.ends_with("km/h"));
+    // Signals, up past the buttons to B, unplug the front axle.
+    for key in [KeyV, KeyV, KeyV, KeyX, KeyW, KeyW, KeyA] { tap(&mut app, &[key]); }
+    assert_eq!(windows(&app).unwrap()[1].0, "B --");
+    // Put A on the next fitted sensor after watts.
+    for key in [KeyW, KeyD, KeyU] { tap(&mut app, &[key]); }
+    let wired = windows(&app).unwrap();
+    assert!(wired[0].0.starts_with("A TILT "), "{wired:?}");
+    change(&mut app, KeyA);
+    tap(&mut app, &[KeyU]);
+    assert!(windows(&app).is_none() && play(&app).game.rover.sensed(Sense::Pitch).is_none());
+    change(&mut app, KeyD);
+    // Disconnect the main speed window too. The motor and cruise have their own leads.
+    for key in [KeyV, KeyV, KeyV, KeyX, KeyA, KeyA, KeyU] { tap(&mut app, &[key]); }
+    for _ in 0..24 { hold(&mut app, &[KeyW]); }
+    let rover = &play(&app).game.rover;
+    assert!(rover.speed() > 0.1 && rover.reads(Input::Speed).is_none());
+    assert!(rover.reads(Input::Cruise).is_some());
+    assert_eq!(rover.spec.source(Input::SurveyA), Some(Sense::Pitch));
+    assert_eq!(windows(&app).unwrap()[1].0, "B --");
+
+    let ctx = egui::Context::default();
+    let frame = ctx.run(Default::default(), |ctx| osd(ctx, play(&app)));
+    let text: Vec<_> = frame.shapes.iter().filter_map(|s| match &s.shape {
+        egui::Shape::Text(t) => Some(t.galley.text()),
+        _ => None,
+    }).collect();
+    assert!(text.contains(&"--") && text.contains(&"B --") && text.iter().any(|t| t.starts_with("A TILT ")));
 }

@@ -54,6 +54,7 @@ fn tint(measure: Measure) -> Color32 {
         Measure::Celsius => Color32::from_rgb(226, 146, 190),
         Measure::Watts => Color32::from_rgb(206, 206, 196),
         Measure::Kpa => Color32::from_rgb(110, 172, 220),
+        Measure::Degrees => Color32::from_rgb(180, 163, 238),
     }
 }
 
@@ -92,7 +93,7 @@ pub(super) fn loom(ctx: &egui::Context, play: &Play) {
     let left = card.left() + 18.0 * u;
     let (foot, mut notes) = match hand.layer {
         Layer::Power => (0.69, power(&p, play, at, card, on, u)),
-        Layer::Signals => (0.635, signals(&p, play, at, on, u)),
+        Layer::Signals => (0.68, signals(&p, play, at, on, u)),
     };
     if let End::Deed(deed) = at {
         notes.insert(0, (deed.does().into(), PAPER));
@@ -169,7 +170,7 @@ fn signals(p: &egui::Painter, play: &Play, at: End, on: impl Fn(Vec2) -> Pos2, u
         }
         let ink = if !live { OFF } else if chosen == Some(input) { GLOW } else { PAPER };
         text(row - V2::new(0.0, 9.0 * u), Align2::LEFT_CENTER, 14.0, input.name(), ink);
-        let reads = if live { rover.reading(input).unwrap_or("--".into()) } else { "no blower".into() };
+        let reads = if live { rover.reading(input).unwrap_or("--".into()) } else if input == Input::Thermostat { "no blower".into() } else { "fit survey OSD".into() };
         text(row + V2::new(0.0, 9.0 * u), Align2::LEFT_CENTER, 13.0, &reads, if !live { OFF } else if bad { AMBER } else { DIM });
         let fed = live && rover.reads(input).is_some();
         p.circle(stud, 5.0 * u, if fed { GLOW } else { PLATE }, Stroke::new(1.5 * u, if live { DIM } else { OFF }));
@@ -184,7 +185,7 @@ fn signals(p: &egui::Painter, play: &Play, at: End, on: impl Fn(Vec2) -> Pos2, u
         let points = match source {
             _ if held => hang(start, on(hand.cursor), u),
             // Side by side, so two on one sensor can be told apart.
-            Some(sense) => hang(start, on(b.sensor(sense) + Vec2::new(-SENSOR.x, (input as usize as f32 - 3.0) * 0.005)), u),
+            Some(sense) => hang(start, on(b.sensor(sense) + Vec2::new(-SENSOR.x, (input as usize as f32 - 4.0) * 0.005)), u),
             None => hang(start, start + V2::new(22.0, 18.0) * u, u),
         };
         let ink = if held { GLOW } else { source.map_or(OFF, |s| if s.fitted(spec) { tint(s.measure()) } else { OFF }) };

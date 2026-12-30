@@ -107,6 +107,7 @@ pub struct RoverSpec {
     /// A rubber belt goes round the wheels on each side (`belts.rs`).
     pub belts: bool,
     pub gauge: bool,
+    pub survey_osd: bool,
     pub pump: bool,
     /// What stands between the battery and the wheels (`gearing.rs`).
     pub gearbox: Gearbox,
@@ -206,6 +207,7 @@ impl RoverSpec {
             locks: false,
             belts: false,
             gauge: false,
+            survey_osd: false,
             pump: false,
             gearbox: Gearbox::Fixed,
             controller: Controller::Own,
@@ -295,7 +297,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.survey_osd, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -311,6 +313,7 @@ impl RoverSpec {
         self.belts = kit.has(Fitting::Tracks);
         self.pump = kit.has(Fitting::Pump);
         self.gauge = kit.has(Fitting::Gauge);
+        self.survey_osd = kit.has(Fitting::SurveyOsd);
         self.locks = kit.has(Fitting::Locks);
         self.couple(kit.has(Fitting::Drive), kit.has(Fitting::Rear));
         self.axles = [kit.has(Fitting::Front), kit.has(Fitting::Back)];
@@ -362,6 +365,7 @@ impl RoverSpec {
             (ItemKind::MainPack, stock.own_pack, self.own_pack),
             (ItemKind::TyrePump, stock.pump, self.pump),
             (ItemKind::AirGauge, stock.gauge, self.gauge),
+            (ItemKind::SurveyOsd, stock.survey_osd, self.survey_osd),
             (ItemKind::DiffLocks, stock.locks, self.locks),
             (ItemKind::Tracks, stock.belts, self.belts),
             (ItemKind::ManualBox, false, self.gearbox == Gearbox::Manual),
