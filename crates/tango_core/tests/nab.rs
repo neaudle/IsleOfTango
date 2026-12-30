@@ -22,7 +22,7 @@ fn at_the_bridge(laid: &[usize], parts: &[&str]) -> Game {
         game.fit(i);
     }
     let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).collect();
-    let work = game.works.iter().position(|w| !w.nailed()).unwrap();
+    let work = game.works.iter().position(|w| w.wants == ItemKind::Plank).unwrap();
     for (&k, i) in laid.iter().zip(boards) {
         let put = game.works[work].places[k];
         game.items[i].stand(put.at, put.lie);
@@ -115,7 +115,7 @@ fn a_whole_bridge_is_an_easy_drive_and_a_hole_is_a_hole() {
 fn a_mended_bridge_is_still_mended_when_the_island_is_opened_again() {
     let mut game = at_the_bridge(&ALL, &[]);
     game.tick(&Controls::default(), 0.2);
-    let put = game.works.iter().find(|w| !w.nailed()).unwrap().places[4];
+    let put = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().places[4];
     let solid = |game: &Game| game.world.solids_near(put.at.x, put.at.z).any(|o| o.to_local(put.at).abs().cmple(o.half + 0.001).all() && o.half.x > 0.6);
     assert!(solid(&game) && !solid(&new_game()));
     let again = save::resume(&save::snapshot(&game).unwrap()).unwrap();
@@ -158,7 +158,7 @@ fn floats_go_out_to_the_button_dry_and_a_bare_rover_does_not() {
 #[test]
 fn whoever_goes_through_the_hole_can_drive_out_of_the_gut() {
     let mut game = at_the_bridge(&[], &[]);
-    let hole = game.works.iter().find(|w| !w.nailed()).unwrap().centre;
+    let hole = game.works.iter().find(|w| w.wants == ItemKind::Plank).unwrap().centre;
     game.place_rover(hole, 0.0);
     let mut driver = Driver::along(vec![hole, Vec2::new(3088.0, 2945.0), Vec2::new(3094.0, 2920.0)], 5.0);
     // Up against a leg of the bridge it backs off, as anybody would.

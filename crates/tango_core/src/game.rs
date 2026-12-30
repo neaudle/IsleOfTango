@@ -69,7 +69,7 @@ pub struct Game {
     pub body: crate::gesture::Body,
     /// What there is for anybody to carry about right now.
     pub chores: Vec<Chore>,
-    /// What the village is building (`works.rs`). What is up is in `items`.
+    /// What there is to put right (`works.rs`). What is up is in `items`.
     #[serde(skip)]
     pub works: Vec<crate::works::Work>,
     pub(crate) works_timer: f32,
@@ -78,10 +78,6 @@ pub struct Game {
     /// The garden fences, and who is mending them.
     #[serde(default)]
     pub fences: crate::fences::Fences,
-    /// Who is putting up which board.
-    pub(crate) building: crate::errand::Errands,
-    /// The evening fire, and the wood for it.
-    pub hearth: crate::hearth::Hearth,
     /// The firewood by the houses.
     pub woodpiles: crate::woodpiles::Woodpiles,
     /// Who is down on the shore looking for more.
@@ -125,7 +121,7 @@ impl Game {
             otters: crate::otters::Otters::new(&world),
             shopping: crate::people::shopping::Shopping::new(&world, &people),
             garden: crate::garden::Garden::new(&world, &mut items),
-            flotsam: crate::flotsam::Flotsam::new(&items, clock),
+            flotsam: crate::flotsam::Flotsam::new(&world, &items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
             lit: Default::default(),
@@ -135,8 +131,6 @@ impl Game {
             works: crate::works::all(&world),
             works_timer: 0.0,
             lamplight: Vec::new(),
-            building: Default::default(),
-            hearth: crate::hearth::Hearth::new(&world),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
             gleaning: Default::default(),
             people,
@@ -257,14 +251,12 @@ impl Game {
         for i in 0..self.people.len() {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.door };
-            // It rains on nobody who is under the depot's roof, or a board of the village's.
-            let rain = if self.world.hall_at(at).is_some() || self.roofed(at) { 0.0 } else { self.sky_at(at).rain };
-            // With a roof to sit under where they are going, a wet walk there is no matter.
-            let dry_there = p.drawn.is_some_and(|s| self.roofed(s.at));
+            // It rains on nobody who is under the depot's roof.
+            let rain = if self.world.hall_at(at).is_some() { 0.0 } else { self.sky_at(at).rain };
             let p = &mut self.people[i];
             // In at a real shower, out again when it has all but stopped.
             // Anybody with an umbrella can stand a good deal more of it.
-            let covered = dry_there || p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
+            let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
             let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
             p.sheltering = rain > if p.sheltering { most * ease } else { most };

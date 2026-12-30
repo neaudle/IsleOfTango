@@ -301,7 +301,7 @@ impl Umbrella {
         b.up = toward(b.up, if wants || b.flip > 0.0 { 1.0 } else { 0.0 }, 1.6 * dt);
         b.calm = (b.calm - dt).max(0.0);
         b.strain = if b.up < 0.9 || b.calm > 0.0 { 0.0 } else { (b.strain + if blow > TURNS { (blow - TURNS) * 0.6 * dt } else { -0.5 * dt }).max(0.0) };
-        if b.strain > GIVES && p.free() && p.seat < 0.1 {
+        if b.strain > GIVES && p.free() {
             b.strain = 0.0;
             b.going = blow > TAKES;
             p.doing = Doing::Wrestling(0.0);
@@ -394,8 +394,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => act == Act::Warm && p.talk.is_none_or(|t| t.passing()),
-            Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
+            Doing::At(_) | Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Puffing(_) => false,
             _ => true,
         }
 }
@@ -417,7 +416,7 @@ impl Resident {
         let flat = |v: Vec2| Vec3::new(v.x, 0.0, v.y);
         let ahead = flat(dir(now.heading));
         let right = flat(dir(now.heading).perp());
-        let low = 0.24 * now.crouch + 0.26 * now.seat;
+        let low = 0.24 * now.crouch;
         if both_hands(self) {
             let shoulder = now.pos + (Vec3::Y * (0.8 - low) - right * 0.13 + ahead * (0.3 * now.crouch - 0.02)) * h;
             let axis = (Vec3::Y - ahead * 0.34 + right * 0.12 + flat(b.lean) * 0.5).normalize();

@@ -13,7 +13,7 @@
 
 use super::dome;
 use super::saltgrass::{Lot, Side};
-use crate::people::SEAT;
+use super::SEAT;
 use crate::world::{Bump, Look, Place, RoadPlan, Surface, World};
 use glam::{Vec2, Vec3};
 use std::f32::consts::FRAC_PI_4;

@@ -12,7 +12,8 @@
 //! to with its hat still on.
 
 use crate::cargo::ItemKind;
-use crate::people::{Put, SEAT};
+use super::SEAT;
+use crate::people::Put;
 use crate::world::{Hillside, Look, Obstacle, Place, RoadPlan, Surface, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use std::f32::consts::FRAC_PI_2;

@@ -66,21 +66,14 @@ pub fn part(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, me
 #[allow(clippy::too_many_arguments)]
 fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, images: &mut Assets<Image>, world: &tango_core::world::World, kit: &mut crate::village::Kit, people: &[tango_core::people::Resident], ob: &Obstacle) {
     let h = ob.half;
-    let tint = ob.tint as usize % 6;
     let root = commands
         .spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible))
         .id();
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
     if crate::roadside::build(commands, meshes, materials, images, world, root, ob) || crate::village::build(commands, meshes, materials, images, world, kit, people, root, ob) {
         return;
     }
     match ob.look {
         Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench | Look::Hulk => {}
-        Look::Upright | Look::Beam => {
-            // Off a wreck or up off the beach: squared once, by somebody else.
-            let wood = paint(materials, [0x8d8271, 0x7f7565, 0x998c76][tint % 3], 0.95);
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), wood, Transform::IDENTITY);
-        }
         Look::GoalPost => {
             // Driftwood off the beach, a band of whatever paint was going so
             // you know which end it is, and a net float jammed on the top.
@@ -93,7 +86,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             }
             part(commands, meshes, root, Mesh::from(Sphere::new(0.085)), paint(materials, 0xf07a24, 0.55), Transform::from_translation(lean * Vec3::Y * (h.y + 0.04)));
         }
-        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
+        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
         Look::Bed | Look::Drystone => {} // garden_view
         Look::Lighthouse | Look::Withy => {} // lighthouse

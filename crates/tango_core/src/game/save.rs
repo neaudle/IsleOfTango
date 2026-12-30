@@ -36,7 +36,9 @@ const LEGACY: &str = "Tango island 17\n";
 const PREVIOUS: &str = "Tango island 18\n";
 /// Before there were garden fences.
 const UNFENCED: &str = "Tango island 19\n";
-const HEADER: &str = "Tango island 20\n";
+/// While there was a fire of an evening by the depot, and a roof over it.
+const FIRESIDE: &str = "Tango island 20\n";
+const HEADER: &str = "Tango island 21\n";
 
 mod homes;
 use homes::Addresses;
@@ -55,7 +57,7 @@ fn encode(game: &Game, addresses: Option<&Addresses>) -> Result<String, String> 
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let header = [HEADER, UNFENCED, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
+    let header = [HEADER, FIRESIDE, UNFENCED, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
     let body = &data[header.len()..];
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
@@ -68,7 +70,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }.map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
-    game.hearth.site = crate::hearth::Site::of(world).map(Arc::new);
+    game.flotsam.strand = crate::flotsam::strand(world).into();
 
     // These names and tags are references to authored content. Reattach
     // them from the island, then check that every identity still matches.
@@ -123,9 +125,16 @@ pub fn resume(data: &str) -> Result<Game, String> {
                 it.pos = crate::flotsam::ADRIFT;
             }
         }
-        game.flotsam = crate::flotsam::Flotsam::new(&game.items, game.clock);
+        game.flotsam = crate::flotsam::Flotsam::new(&game.world, &game.items, game.clock);
     } else if header == HEADER && encode(&game, addresses.as_ref())? != data {
         return Err("save no longer matches this island".into());
+    }
+    if header != HEADER {
+        // Whoever sat round the fire, or was out after wood for it, goes home. The
+        // boards of its roof come down, like any that is up nowhere (`step_works`).
+        for p in &mut game.people {
+            p.drawn = p.drawn.filter(|s| !matches!(s.act, people::Act::Stand | people::Act::Look));
+        }
     }
     // Version 17 assumed the same obstacle and rack order.
     let addresses = match addresses {
@@ -146,6 +155,21 @@ fn an_island_from_before_the_fences_gets_them() {
     let body = &old[HEADER.len()..];
     let restored = resume(&format!("{UNFENCED}{body}")).unwrap();
     assert_eq!((restored.items.len(), restored.fences.gaps()), (whole, 0));
+}
+
+#[test]
+fn an_island_saved_round_the_evening_fire_still_opens() {
+    let mut game = Game::new(42);
+    let who = game.people.iter().position(|p| !p.young).unwrap();
+    let at = game.people[who].door + Vec2::new(3.0, 3.0);
+    game.people[who].drawn = Some(people::Spot { at, face: 0.0, act: people::Act::Stand });
+    people::settle(&mut game.people, &game.world);
+    let now = snapshot(&game).unwrap();
+    let (_, body) = now[HEADER.len()..].split_once('\n').unwrap();
+    let body = body.replace("Stand", "Sit");
+    assert!(body.contains("act:Sit"));
+    let restored = resume(&format!("{FIRESIDE}{:08x}\n{body}", crc32fast::hash(body.as_bytes()))).unwrap();
+    assert!(restored.people[who].outdoors() && restored.people[who].drawn.is_none(), "not on the way home");
 }
 
 #[test]

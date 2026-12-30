@@ -277,11 +277,6 @@ impl Fences {
             items[i].favour = 0.0;
         }
     }
-
-    /// Whether a board lying here is what somebody is going to mend their fence with.
-    pub(crate) fn claims(&self, at: Vec3) -> bool {
-        self.bays.iter().zip(&self.rails).any(|(b, r)| r.board.is_none() && b.lived_in && b.put.at.distance(at) < HERE)
-    }
 }
 
 /// The hardest a chassis is about to meet a board: how much there is in it, N s,
@@ -427,7 +422,7 @@ impl Game {
                     let gap = |i: &usize| self.items[*i].pos.distance(bay.put.at);
                     let lies = |i: &usize| {
                         let it = &self.items[*i];
-                        it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < HERE && (still || !self.aboard(*i)) && !self.put_by(*i) && !errands.spoken(*i) && !self.building.spoken(*i)
+                        it.kind == ItemKind::Plank && !it.carried && it.vel.length() < 0.35 && gap(i) < HERE && (still || !self.aboard(*i)) && !self.put_by(*i) && !errands.spoken(*i)
                     };
                     let Some(item) = (0..self.items.len()).filter(lies).min_by(|a, b| gap(a).total_cmp(&gap(b))) else { continue };
                     if let Some(who) = self.spare_hands(&errands, bay.house, false, |p| p.at().distance(bay.put.stand) < 60.0) {

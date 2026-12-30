@@ -212,7 +212,7 @@ impl Shopping {
         let mut without: Vec<&Larder> = self.all.iter().filter(|c| c.at == Whereabouts::Wanted && c.item.is_none() && c.day != today).collect();
         without.sort_by_key(|c| c.day);
         for c in without {
-            let fit = |p: &Resident| p.house == Some(c.house) && !p.young && p.after().is_none() && crate::hearth::idle(p) && p.door.distance(spot.at) < WALK;
+            let fit = |p: &Resident| p.house == Some(c.house) && !p.young && p.after().is_none() && crate::woodpiles::idle(p) && p.door.distance(spot.at) < WALK;
             if people.iter().any(|p| p.house == Some(c.house) && going(p)) {
                 continue;
             }

@@ -160,7 +160,7 @@ fn trailer(play: &Play) -> Value {
     })
 }
 
-/// Who has no firewood left, and whose fire each of them is sat at if it is not their own.
+/// Who has no firewood left, and whose house each of them is in if it is not their own.
 fn cold(play: &Play) -> Value {
     let game = &play.game;
     let of = |house: usize| game.people.iter().filter(move |p| p.house == Some(house)).map(|p| p.name).collect::<Vec<_>>();
@@ -173,7 +173,7 @@ fn gleaning(play: &Play) -> Value {
     let game = &play.game;
     let one = |s: &tango_core::gleaning::Search| {
         let p = &game.people[s.who];
-        json!({"name": p.name, "for": format!("{:?}", s.to), "knows_of_some": s.beach.is_none(), "bound_for": p.drawn.map(|d| [d.at.x, d.at.y]), "looking": p.act() == Some(tango_core::people::Act::Look)})
+        json!({"name": p.name, "yard": s.yard, "knows_of_some": s.beach.is_none(), "bound_for": p.drawn.map(|d| [d.at.x, d.at.y]), "looking": p.act() == Some(tango_core::people::Act::Look)})
     };
     game.gleaning.out.iter().map(one).collect()
 }

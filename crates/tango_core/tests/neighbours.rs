@@ -5,10 +5,9 @@
 //! The people of the settlements among themselves, with no rover about.
 
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::people::Doing;
 use tango_core::rover::Controls;
-use tango_core::world::Look;
 
 const DT: f32 = 1.0 / 20.0;
 
@@ -26,19 +25,15 @@ fn step(game: &mut Game) {
 }
 
 /// An evening: nobody is left pushing at a wall, no two of them stand in
-/// the same place, the fire has company, and all are in by
-/// midnight.
+/// the same place, and all are in by midnight.
 #[test]
 fn an_evening_among_the_neighbours_goes_smoothly() {
     let mut game = island(19.0);
-    let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
-    assert_eq!(fires.len(), 1);
     let mut still = vec![(Vec2::ZERO, 0.0f32); game.people.len()];
-    let (mut company, mut talks, mut n) = (vec![0; 1], 0, 0u32);
+    let mut n = 0u32;
     while game.clock < 24.0 * 3600.0 {
         step(&mut game);
         let hour = game.clock / 3600.0;
-        talks += game.people.iter().filter(|p| p.talk.is_some_and(|t| !t.passing() && t.t <= DT)).count();
         for (p, s) in game.people.iter().zip(&mut still) {
             if p.doing != Doing::Walking || p.talk.is_some() || p.at().distance(s.0) > 1.5 {
                 *s = (p.at(), 0.0);
@@ -55,15 +50,8 @@ fn an_evening_among_the_neighbours_goes_smoothly() {
                     assert!(a.at().distance(b.at()) > 0.4, "{} and {} share a spot at {hour:.2}", a.name, b.name);
                 }
             }
-            for (most, f) in company.iter_mut().zip(&fires) {
-                if (18.5..20.5).contains(&hour) {
-                    *most = game.people.iter().filter(|p| p.at_fire(*f)).count().max(*most);
-                }
-            }
         }
     }
-    assert!(company.iter().all(|&c| c >= 3), "round the fire of an evening: {company:?}");
-    assert!(talks > 5, "only {talks} had a talk all evening");
     let late: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| p.name).collect();
     assert!(late.is_empty(), "still out at midnight: {late:?}");
 }
@@ -82,7 +70,7 @@ fn a_talk_takes_two_and_comes_to_an_end() {
                 continue;
             };
             met = true;
-            // Round a fire they may turn straight from one to the next.
+            // They may turn straight from one to the next.
             talk[i] = if talk[i].0 == t.with { (t.with, talk[i].1 + DT) } else { (t.with, 0.0) };
             assert!(talk[i].1 < 45.0, "{} never lets {} go", p.name, game.people[t.with].name);
             assert_eq!(game.people[t.with].talk.map(|o| o.with), Some(i), "{} is talking to nobody", p.name);

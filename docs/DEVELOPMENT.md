@@ -122,7 +122,7 @@ before editing generated registrations.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
   it is the only reason to be outside besides a chore. The ball on the green, a ripe cabbage in
-  the patch and wood on the fire each set it, and clear it when the reason has gone. The first lines of
+  the patch and a neighbour with a fire in each set it, and clear it when the reason has gone. The first lines of
   each file say what that person cares about. Still to do, and most of the island is waiting for
   it: wants for grown-ups. Walks along the tideline, the bench at the
   Lamp and evenings in the pub all used to happen because of the hour and were taken out. Bring
@@ -188,8 +188,7 @@ before editing generated registrations.
 - Never list who does a thing by name. Say what they need to have, be near or be free of, and let
   whoever fits do it. Nobody is called out of a house or across the village because a job exists:
   that made everybody spare hands for the nearest chore, and was taken out. Somebody comes for what they want
-  themselves, or helps with what is in front of them. Still to do: the evening fire's wood
-  (`see_to_wood` in `hearth.rs`) is still handed out that way.
+  themselves, or helps with what is in front of them.
 - `people/thanks.rs` is thanking the rover. `Item::favour` remembers that it carried or stopped a
   thing, and whoever gets their hands on it next waves. Call `Game::good_turn` where a thing is used
   up without being picked up. A new use for things needs no wave of its own.
@@ -222,7 +221,7 @@ before editing generated registrations.
   Check with `cargo test -p tango_core halls::`.
 - Use `Obstacle` for fixed structures and vegetation. Register loose cargo in
   `island/stock/` so Chompy can pick it up. For equipment people use, see
-  `works.rs` and `hearth.rs`.
+  `works.rs`.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
 - The sea rises and falls (`tide.rs`). `World::tide` is where it stands
@@ -277,23 +276,19 @@ before editing generated registrations.
   Still to do: more that people do by lamplight, thanks for a lamp lit, and cells for
   anything else that wants power.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
-  that wants things brought to it (`hearth`, `woodpiles`): when they give up, and
+  that wants things brought to it (`woodpiles`, `fences`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
 - `cargo/kinds/plank.rs` defines `ItemKind::Plank`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through
   `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
-- [`works.rs`](../crates/tango_core/src/works.rs) is what the village is building: a list of
-  places for boards and posts to hold them. A board within 30 m goes up in the next place, nailed
-  by a grown-up who is already outdoors, near and free, and `Put.fix` is how long that takes. The board
-  that is up is the item that was brought (`carried`, at its place), so there is no other state
-  to keep. The first work is a roof by the evening fire: `Game::roofed` keeps rain off whoever
-  is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.
-  The second work is the bridge at the Gut. Its boards want no nails (`Work::nailed`): one let go
-  of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
-  Chompy put it down as near to one as he can reach.
-  Another work goes in `works::all`. Still to do: a gale loosening these boards as it does a fence's, and rain that is not drawn under a roof.
+- [`works.rs`](../crates/tango_core/src/works.rs) is what can be put right with something brought to it: a
+  list of places and the kind of thing that goes in them. What is up is the item that was brought
+  (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is one: a board
+  let go of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
+  Chompy put it down as near to one as he can reach. The street lamps are the rest.
+  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
 - [`fences.rs`](../crates/tango_core/src/fences.rs) is things that break and get mended. A garden
   fence is `Look::Paling` posts (drawn by `fence_view.rs`) and `ItemKind::Plank` boards between
   them. A `Bay` is where a board goes, worked out from the island; a `Rail` is what changes and is
@@ -308,16 +303,15 @@ before editing generated registrations.
   Still to do: a sound for the crack and the hammer, neighbours who help, and the time it takes. The
   280 boards are items like any other, and `lapse` is about a quarter slower with them. Probably that is
   every pass over the items going by each one. Not proved: try a list of the items that are loose.
-- [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length
-  of driftwood is an item: burnt ones go out to sea and come back on `STRAND` (`flotsam.rs`). `see_to_wood` hands out the walking and stacking as chores, and a load off the rover
-  is treated the same as an armful. `Hearth::wood` sets the flames, the light and who comes: with
-  none, nobody. With a little, three neighbours. With plenty, one for every seat, until it is time to walk home.
-  `Chore.far` lets a chore take somebody out of the house and any distance.
-  Check with `cargo test -p tango_core hearth::`.
-  The same driftwood is what the houses burn, and whoever sees a length first has it. Beaches on `STRAND` out of anybody's walk keep theirs for a rover.
-  Still to do: more than one fire.
+- There was an evening fire by the depot: a timer filled its seven seats with whoever lived nearest from
+  half past four until bedtime, two more were sent for its wood, and a roof could be built over them. It was taken out.
+  Still to do, and the biggest hole in the village: nobody is outdoors after eight, and grown-ups
+  hardly ever meet, so little news gets about. Do not bring back seats to fill. What gets somebody out of an evening
+  should be something they want, from somebody or something that is there, and different for each of them.
+  Nobody sits on the benches at the viewpoints either; the pose went with the fire.
 - [`flotsam.rs`](../crates/tango_core/src/flotsam.rs) handles lost cargo and the trailer.
-  High water can leave them on the nearest clear beach. Floating things and the loose trailer
+  High water can leave them on the nearest clear beach. The beaches are `STRAND`, and those out of
+  anybody's walk keep what comes in for a rover. Floating things and the loose trailer
   stay put within 30 m of the rover. Burnt wood and dug-in kelp go out with
   `cast_adrift(item, None)` and replenish in batches, with more coming in during gales.
 - A load that is `Item::spans_rack` (a board) lies across the side rails, clear of the crane,

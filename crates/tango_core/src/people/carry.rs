@@ -105,11 +105,6 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
 }
 
 fn fetch(p: &mut Resident, a: &Around, dt: f32) {
-    if p.seat > 0.1 {
-        // Up off the bench first.
-        p.speed = 0.0;
-        return;
-    }
     match p.job {
         Some(Chore { item, far, .. }) if within_reach(p, item, a, if far { f32::MAX } else { range(&p.job.unwrap(), a) + FOLLOW }) => {
             let at = a.items[item].pos.xz();

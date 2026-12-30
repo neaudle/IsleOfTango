@@ -139,7 +139,7 @@ fn walled_off(world: &World, a: &Resident, b: &Resident) -> bool {
 
 /// Where somebody's eyes are, near enough.
 pub(super) fn face(p: &Resident) -> Vec3 {
-    p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch - 0.26 * p.seat)
+    p.pos + Vec3::Y * p.build.height * (0.92 - 0.3 * p.crouch)
 }
 
 /// Carry on the conversations of everybody whose turn it is, and let new

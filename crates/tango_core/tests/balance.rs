@@ -30,7 +30,7 @@ fn run_at(name: &str, surface: Surface, grade: f32, from: f32, pace: f32) -> Gam
     let way = Vec2::new(from.sin(), -from.cos());
     let mut game = Game::in_world(world, HERE + way * 1.2, from + std::f32::consts::PI);
     p.door = HERE + Vec2::new(40.0, 0.0);
-    p.drawn = Some(Spot { at: HERE, face: 0.0, act: Act::Warm });
+    p.drawn = Some(Spot { at: HERE, face: 0.0, act: Act::Stand });
     p.pos = Vec3::new(HERE.x, game.world.height(HERE.x, HERE.y), HERE.y);
     p.heading = 0.0;
     // Busy with both hands: not looking, and not stepping aside.

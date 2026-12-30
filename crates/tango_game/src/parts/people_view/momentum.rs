@@ -172,10 +172,9 @@ impl Momentum {
         let round = (now.heading - self.heading + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0;
         self.turning = round * 9.0;
         self.heading += round * catch;
-        let own = if p.seat > 0.0 { 0.0 } else { 1.0 };
         let over = (0.11 * p.speed * self.turning).clamp(-0.38, 0.38);
         let on = (0.085 * faster).clamp(-0.36, 0.42);
-        self.tilt.pull(Vec3::new(over, on, 0.0) * own, (11.0, 0.42), dt);
+        self.tilt.pull(Vec3::new(over, on, 0.0), (11.0, 0.42), dt);
     }
 
     /// How much of a shuffle they are in, 0 .. 1.

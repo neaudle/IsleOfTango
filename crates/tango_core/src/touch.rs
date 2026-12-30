@@ -22,7 +22,7 @@ pub fn outside(ob: &Obstacle, p: Vec3) -> (f32, Vec3) {
     let q = ob.to_local(p);
     let (far, way) = match ob.look {
         Look::Rock => stone(ob.half * ROUND, q),
-        Look::Vault | Look::Beam | Look::Span | Look::Trestle | Look::Rail => hung(ob.half, q),
+        Look::Vault | Look::Span | Look::Trestle | Look::Rail => hung(ob.half, q),
         _ => block(ob.half, q),
     };
     (far, ob.dir_to_world(way))
