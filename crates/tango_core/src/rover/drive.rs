@@ -8,9 +8,8 @@
 //! Every tyre has one budget: its load times how well the ground holds. The
 //! motor, the brakes and the bend all spend from it. Ask for more and it
 //! slides, and there is a little less of it until it stops. All of the
-//! handling comes from that and from where the weight is, but for two helping
-//! hands: the front wheels swing into a slide by themselves (`CATCHES`), and
-//! the body is eased towards the bend it is being steered round (`FOLLOWS`).
+//! handling comes from that and from where the weight is. Nothing else turns
+//! the body or holds it up: catching a slide is the driver's job.
 
 use super::body::{Bump, Forces};
 use super::{Controls, GRAVITY, Rover, Skid};
@@ -32,13 +31,6 @@ fn bites(surface: Surface) -> f32 {
 }
 /// Rolling distance over which a tread forgets a bend, m.
 const RELAX: f32 = 0.12;
-/// How far the front wheels swing by themselves the way it is really going.
-const CATCHES: f32 = 0.75;
-/// Less of a slide than this is only the way tyres hold on a bend or a camber,
-/// and nothing to catch, radians.
-const EASY: f32 = 0.08;
-/// How quickly the body is eased towards the bend asked for, per second.
-const FOLLOWS: f32 = 3.5;
 /// Target deceleration on level ground and descents with the pedal up, m/s².
 const COASTS: f32 = 1.5;
 /// Slower than this with nobody on the pedal, the motor holds it, m/s.
@@ -48,15 +40,9 @@ const PARKS: f32 = 0.4;
 const TURNS: f32 = 1.2;
 /// Brakes stop short of locking a wheel by this much.
 const BRAKES: f32 = 0.92;
-/// With less than this share of the weight on the back wheels, the lever eases
-/// off the front ones.
-const LIFTS: f32 = 0.2;
 /// What a wheel weighs to spin up, kg at the tread. The lower, the sooner a
 /// heavy foot shows.
 const TREAD_KG: f32 = 3.0;
-/// How far up from the ground to the balance point a tyre's sideways push
-/// acts. All the way down it would lean hard and go over in a tight bend.
-const LEANS: f32 = 0.12;
 /// The steepest edge a wheel will be lifted over: how much of the way it
 /// pushes has to be up along the strut.
 const CLIMBABLE: f32 = 0.15;
@@ -134,16 +120,11 @@ impl Rover {
     /// Where the driver's hands leave the front wheels. At a walk that is an
     /// angle. At speed it is a share of what the tyres will hold.
     fn turn_rack(&mut self, input: &Controls, dt: f32) {
-        let v = self.rot.inverse() * self.vel;
-        let speed = v.xz().length();
-        let quick = ((speed - 1.0) / 2.5).clamp(0.0, 1.0);
+        let speed = (self.rot.inverse() * self.vel).xz().length();
         let grip = self.spec.holds(self.wheels[0].surface).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
         let lock = self.spec.lock.min(round + bites(self.wheels[0].surface));
-        let off = if v.z < 0.0 { v.x.atan2(-v.z) } else { 0.0 };
-        let sliding = (off - off.clamp(-EASY, EASY)) * CATCHES * quick;
-        let want = (input.steer.clamp(-1.0, 1.0) * lock + sliding).clamp(-self.spec.lock, self.spec.lock);
-        self.steer = towards(self.steer, want, RACK * dt);
+        self.steer = towards(self.steer, input.steer.clamp(-1.0, 1.0) * lock, RACK * dt);
     }
 
     /// What is under a wheel, if its strut reaches that far.
@@ -229,16 +210,11 @@ impl Rover {
         let (asked, stopping) = if coasting { (0.0, false) } else { self.asked(self.throttle, speed) };
         self.braking = speed.abs() > 0.2 && (stopping || input.handbrake);
         let parked = !self.hauled && speed.abs() < PARKS && (input.handbrake || (coasting && input.throttle == 0.0));
-        let steered = input.steer.abs().min(1.0);
         for (w, ws) in self.wheels.iter_mut().zip(&spec.wheels) {
             w.steer = if ws.steers { self.steer } else { 0.0 };
         }
         let feet: [Option<Footing>; 4] = std::array::from_fn(|i| self.footing(i, world, near, wet));
         let pushed = |i: usize| feet[i].map_or(0.0, |f| f.comp);
-        let height = spec.ride_height() + spec.balance.y;
-        // The share of the weight that was on the back pair a step ago.
-        let borne = |pair: &[super::Wheel]| pair.iter().map(|w| w.load).sum::<f32>();
-        let behind = borne(&self.wheels[2..]) / borne(&self.wheels).max(1.0);
         for (i, ws) in spec.wheels.iter().enumerate() {
             let mut w = self.wheels[i];
             w.skid = None;
@@ -284,8 +260,8 @@ impl Rover {
             let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
-            // The lever locks the back pair, and pulled straight brakes all four.
-            let lever = input.handbrake && !parked;
+            // The lever locks the back pair, and only those.
+            let lever = input.handbrake && !parked && !ws.steers;
 
             // A parked wheel's tread is a spring in both directions and does not
             // forget; a rolling one only bends sideways.
@@ -316,15 +292,7 @@ impl Rover {
                     f.x = f.x.clamp(-BRAKES * limit, BRAKES * limit);
                 }
                 if lever {
-                    let drag = BRAKES * (1.0 - steered) + if ws.steers { 0.0 } else { 0.6 * steered };
-                    // The front pair lets up as the back goes light, or a tall
-                    // load would take the whole machine over its nose.
-                    let drag = if ws.steers && v_along > 0.0 { drag * (behind / LIFTS).min(1.0) } else { drag };
-                    f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * drag * limit;
-                    if !ws.steers {
-                        // Steering with the lever up is how to bring the tail round.
-                        f.y *= 1.0 - 0.5 * steered;
-                    }
+                    f.x = -(v_along / 0.3).clamp(-1.0, 1.0) * BRAKES * limit;
                 }
             }
             // One budget for all of it. What the motor asks for beyond that
@@ -338,7 +306,7 @@ impl Rover {
             } else {
                 w.over * (-14.0 * dt).exp()
             };
-            let locked = parked || (lever && !ws.steers);
+            let locked = parked || lever;
             let turning = if locked { 0.0 } else { v_along + w.over };
             let slide = Vec2::new(v_along - turning, if wanted > limit { v_across } else { 0.0 });
             w.slip = if parked && v.length() < 0.1 { 0.0 } else { slide.length() };
@@ -353,30 +321,12 @@ impl Rover {
             // Soft ground has to be pushed aside, whoever is doing the pushing.
             let roll = load * foot.surface.rolling() * (1.0 + heavy * wet) * foot.trod.1 * 0.8;
             f.x -= roll * (v_along / 0.25).clamp(-1.0, 1.0);
-            sum.push(r, n * load + along * f.x);
-            sum.push(r + up * (LEANS * height), across * f.y);
+            sum.push(r, n * load + along * f.x + across * f.y);
             w.spin = turning / spec.wheel_radius;
             w.angle = (w.angle + w.spin * dt) % std::f32::consts::TAU;
             (w.compression, w.load, w.grounded, w.surface) = (foot.comp, load, true, foot.surface);
             self.wheels[i] = w;
         }
-        self.follow(input, sum);
-    }
-
-    /// Ease the body towards the bend it is being steered round, as far as the
-    /// ground would let any rover follow it.
-    fn follow(&self, input: &Controls, sum: &mut Forces) {
-        let speed = self.speed();
-        if self.grounded_wheels() < 3 || speed.abs() < 0.8 || (input.handbrake && input.steer != 0.0) {
-            return;
-        }
-        let grip = self.wheels.iter().map(|w| self.spec.holds(w.surface)).sum::<f32>() * 0.25;
-        let tightest = speed.abs() * self.spec.lock.tan() / self.spec.wheelbase();
-        let bend = input.steer.clamp(-1.0, 1.0) * (grip * GRAVITY / speed.abs()).min(tightest) * speed.signum();
-        let up = self.up();
-        let turning = -self.ang.dot(up);
-        let firm = grip * ((speed.abs() - 0.8) / 2.0).min(1.0);
-        sum.torque -= up * ((bend - turning) * FOLLOWS * firm * self.spec.inertia().y);
     }
 
     /// Out of its depth it bobs, and the fat tyres turn into poor paddles.

@@ -122,8 +122,8 @@ fn a_mended_bridge_is_still_mended_when_the_island_is_opened_again() {
     assert!(solid(&again));
 }
 
-/// From the beach by the bridge to the Button: how long it takes, and what is
-/// still on its head.
+/// From the beach by the bridge up on to the Button: how long it takes, and
+/// what is still on its head.
 fn to_the_button(parts: &[&str]) -> (f32, bool, bool) {
     let mut game = at_the_bridge(&[], parts);
     let hat = tagged(&game.items, "hard-hat").unwrap();
@@ -131,7 +131,7 @@ fn to_the_button(parts: &[&str]) -> (f32, bool, bool) {
     let rock = game.world.places[game.world.place_named(nab::BUTTON).unwrap()].pos;
     let shore = Vec2::new(3062.0, 2944.0);
     game.place_rover(shore, (rock - shore).x.atan2(-(rock - shore).y));
-    let mut driver = Driver::along(vec![shore, rock], 5.0);
+    let mut driver = Driver::along(vec![shore, rock + (shore - rock).normalize() * 10.0], 5.0);
     let (mut t, mut worked) = (0.0, true);
     while t < 240.0 && !driver.arrived() {
         let input = driver.controls(&game.rover);
@@ -181,18 +181,24 @@ fn whoever_goes_through_the_hole_can_drive_out_of_the_gut() {
     panic!("still in it, at {}", game.rover.pos);
 }
 
-/// Rubbing along the kerb brings it back in line. It is not to catch on anything.
+/// Down the middle of the bridge at a steady pace, by somebody minding the wheel.
+fn along_the_deck(from: Vec2, way: Vec2) -> Driver {
+    Driver::along((0..12).map(|k| from + way * (k as f32 * 5.0)).collect(), 5.0)
+}
+
+/// It is not to catch on anything while whoever drives it brings it straight.
 #[test]
-fn a_crooked_way_on_to_the_bridge_comes_straight_along_the_kerb() {
+fn a_crooked_way_on_to_the_bridge_can_be_steered_straight() {
     for (side, off) in [(0.0, 3.0f32), (0.0, -3.0), (0.5, -4.0), (-0.5, 4.0), (0.6, 4.0), (-0.6, -4.0)] {
         let mut game = at_the_bridge(&ALL, &[]);
         let bridge = nab::Bridge::of(&game.world).unwrap();
         let from = bridge.at(0.0, 0.0, 0.0).xz();
         let way = bridge.at(1.0, 0.0, 0.0).xz() - from;
         game.place_rover(bridge.at(-5.0, side, 0.0).xz(), way.x.atan2(-way.y) + off.to_radians());
+        let mut driver = along_the_deck(from, way);
         for _ in 0..15 * 60 {
-            let throttle = if game.rover.vel.length() < 5.0 { 0.7 } else { 0.0 };
-            game.tick(&Controls { throttle, ..Controls::default() }, FRAME);
+            let input = driver.controls(&game.rover);
+            game.tick(&input, FRAME);
         }
         let along = (game.rover.pos.xz() - from).dot(way);
         assert!(along > 40.0, "{side} m to one side and {off} degrees off, it got {along} m");
@@ -217,9 +223,10 @@ fn a_board_in_its_mouth_catches_on_nothing() {
             game.tick(&Controls::default(), FRAME);
         }
         assert_eq!(game.arm.chompy.task, Task::Carry);
+        let mut driver = along_the_deck(from, way);
         for _ in 0..14 * 60 {
-            let throttle = if game.rover.vel.length() < 5.0 { 1.0 } else { 0.0 };
-            game.tick(&Controls { throttle, ..Controls::default() }, FRAME);
+            let input = driver.controls(&game.rover);
+            game.tick(&input, FRAME);
         }
         let along = (game.rover.pos.xz() - from).dot(way);
         assert!(along > 40.0, "{side} m to one side, it got {along} m");

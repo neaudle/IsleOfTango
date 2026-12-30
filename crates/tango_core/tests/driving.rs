@@ -165,7 +165,8 @@ fn hard_round_at_full_speed_it_keeps_its_wheels_down() {
 
 #[test]
 fn it_goes_where_it_is_pointed_again_as_soon_as_the_wheel_is_let_go() {
-    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Snow] {
+    // Snow is another matter: there it takes a hand on the wheel.
+    for surface in [Surface::Asphalt, Surface::Gravel, Surface::Dirt] {
         let mut game = bench(surface, 0.0, 0.0);
         up_to(&mut game, 5.5);
         run(&mut game, Controls { steer: 1.0, throttle: 0.7, ..IDLE }, 1.0);
@@ -191,7 +192,7 @@ fn the_lever_brings_the_tail_round_and_the_pedal_gathers_it_up() {
             game.tick(&Controls { throttle: 0.5, ..IDLE }, 1.0 / 60.0);
             out = out.max(slide(&game));
         }
-        assert!((25.0..100.0).contains(&out), "{surface:?}: the tail came out {out} degrees");
+        assert!((15.0..60.0).contains(&out), "{surface:?}: the tail came out {out} degrees");
         assert!(slide(&game) < 6.0, "{surface:?}: still {} degrees sideways", slide(&game));
         assert!(!game.rover.tipped());
     }
@@ -223,18 +224,17 @@ fn soft_ground_is_slower_and_a_steep_bank_of_it_is_too_much() {
 }
 
 #[test]
-fn lying_on_its_side_or_its_back_chompy_pushes_it_up() {
+fn lying_on_its_side_or_its_back_only_chompy_pushes_it_up() {
     for over in [1.6, -1.6, std::f32::consts::PI] {
-        for try_it in [GO, STOP, Controls { steer: 1.0, ..IDLE }] {
-            let mut game = bench(Surface::Grass, 0.0, 0.0);
-            game.rover.rot = Quat::from_rotation_z(over) * game.rover.rot;
-            game.rover.pos.y += 0.2;
-            run(&mut game, IDLE, 2.0);
-            assert!(game.rover.tipped(), "it lies where it fell until somebody asks");
-            run(&mut game, try_it, 2.5);
-            run(&mut game, IDLE, 1.5);
-            assert!(game.rover.up().y > 0.95 && game.rover.grounded_wheels() == 4, "from {over}, up.y {}", game.rover.up().y);
-        }
+        let mut game = bench(Surface::Grass, 0.0, 0.0);
+        game.rover.rot = Quat::from_rotation_z(over) * game.rover.rot;
+        game.rover.pos.y += 0.2;
+        run(&mut game, IDLE, 2.0);
+        run(&mut game, Controls { steer: 1.0, ..GO }, 2.5);
+        assert!(game.rover.tipped(), "the pedal and the wheel do not pick it up");
+        game.brace();
+        run(&mut game, IDLE, 4.0);
+        assert!(game.rover.up().y > 0.95 && game.rover.grounded_wheels() == 4, "from {over}, up.y {}", game.rover.up().y);
     }
 }
 

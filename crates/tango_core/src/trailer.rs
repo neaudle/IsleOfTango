@@ -240,14 +240,13 @@ impl Trailer {
     }
 
     /// How much further it is folded than the driver's wheel asks for, going
-    /// forwards. What the rover steers by itself to catch a slide does not count.
+    /// forwards.
     fn stray(&self, rover: &Rover, input: &Controls) -> f32 {
         if rover.speed() < 0.5 || input.throttle < 0.0 {
             return 0.0;
         }
         let (fold, side) = (self.folded(rover).0, self.folded(rover).0.signum());
-        let steer = (rover.steer * side).clamp(0.0, (input.steer * side).max(0.0) * rover.spec.lock);
-        let bend = (steer.tan() / rover.spec.wheelbase() * self.long()).atan();
+        let bend = ((rover.steer * side).max(0.0).tan() / rover.spec.wheelbase() * self.long()).atan();
         side * (fold.abs() - bend).max(0.0)
     }
 

@@ -218,9 +218,12 @@ fn chompy_can_unload_it_from_where_they_stand() {
     let mut game = towing(Surface::Asphalt, 0.0, 6);
     run(&mut game, GO, 1.0);
     run(&mut game, Controls { handbrake: true, ..IDLE }, 4.0);
-    // Slid back a little on the way, the middles of them are out of reach.
-    let back = trailer(&game).body.rot * Vec3::Z * 0.11;
-    game.items.iter_mut().for_each(|it| it.pos += back);
+    // Slid back a little on the way, the middles of the top ones are out of reach.
+    let bed = trailer(&game).body.clone();
+    for it in &mut game.items[3..] {
+        let along = (bed.rot.inverse() * (it.pos - rack_centre(&bed))).z;
+        it.pos += bed.rot * Vec3::Z * (0.11 - along);
+    }
     for i in [4, 3, 5] {
         assert_eq!(trailer(&game).bar, IN);
         assert!(game.arm.solve(&game.rover, game.items[i].pos).is_none(), "{i} is {} m from the shoulder, ball {}", game.items[i].pos.distance(game.rover.pos + game.rover.rot * game.arm.spec.base), apart(&game));
@@ -268,6 +271,7 @@ fn whichever_is_over_the_other_heaves_it_up() {
         it.pos.y += 0.15;
     }
     run(&mut game, IDLE, 1.5);
+    game.brace();
     run(&mut game, Controls { throttle: 0.5, ..IDLE }, 5.0);
     assert!(game.rover.up().y > 0.8, "still over: {}", game.rover.up());
 }

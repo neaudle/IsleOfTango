@@ -68,7 +68,7 @@ on the usual schedule and requires a new filename. Continue it later with
 | Look round, zoom | Mouse, wheel | Right stick |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
 | Chompy hauls the rover the way you look | Hold left click, nothing loose near | Hold X or RB |
-| Back on its wheels | Left click or any drive key | X, RB or drive |
+| Back on its wheels | Left click | X or RB |
 | Headlamps | F | Up |
 | Let go of the trailer, or hitch it | H | B |
 | Chase or driver's view | C | Right stick click |

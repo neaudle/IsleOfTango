@@ -183,7 +183,7 @@ commands below are shown in individual code spans.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
   The river is up at once in held rain.
 - `topple [DEGREES]` rolls the rover to its right, onto its side unless told how far. Then
-  `keys CLICK` or any drive key has Chompy push it up.
+  `keys CLICK` has Chompy push it up. The drive keys do not.
 - `map` opens the map and `map off` puts it away. `map at X Z SPAN` looks at a place, SPAN metres
   from top to bottom. `map to PLACE` marks a stop there and `map clear` rubs them all out.
   `keys TAB 0.1` keeps it in the corner, which only shows while driving. The `map` report has the

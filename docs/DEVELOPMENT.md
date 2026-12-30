@@ -30,7 +30,12 @@ target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 The rover ([`rover/`](../crates/tango_core/src/rover)) is one small model. `RoverSpec` in
 `mod.rs` is every number about it, in one flat list: an upgrade is a changed copy of that
 list and nothing else, and `RoverSpec::runabout()` is where it starts. `drive.rs` is the feel: steering, motor,
-brakes and tyres, where each wheel has one budget of grip for all of them. `body.rs` is
+brakes and tyres, where each wheel has one budget of grip for all of them. The lever holds the
+back wheels only. Nothing steers into a slide, turns the body or keeps the nose down on the driver's
+behalf: those aids were taken out so that grip, weight and hands decide it, so give a machine that
+needs help a part anybody can see and not a hidden force. Still there, and next to look at: the
+trailer's own stops against folding and leaning (`STRAY`, `STOPS`, `HOLDS_UP`), and brakes that never
+lock (`BRAKES`). `body.rs` is
 springs and what the hull knocks against. The player's hands reach it only as `Controls`.
 In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/rover_view/body.rs`
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
