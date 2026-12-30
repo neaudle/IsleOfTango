@@ -11,10 +11,8 @@
 //! and room ahead of anybody who is going somewhere. It only looks. Watching
 //! changes nothing on the island.
 
-use crate::bot::Leg;
 use crate::flock;
 use crate::game::{Game, TIME_RATE, sun_height};
-use crate::island;
 use crate::people::{Act, Doing, Resident, Stage, rooms};
 use crate::world::{Obstacle, World};
 use glam::{Vec2, Vec3};
@@ -23,8 +21,6 @@ use glam::{Vec2, Vec3};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Subject {
     Person(usize),
-    /// The depot's cooler on its round.
-    Bot,
     Flock,
     /// The sea otters in the crook of the bay.
     Otters,
@@ -81,10 +77,8 @@ fn flat(v: Vec3) -> Vec3 {
 fn person(game: &Game, i: usize, p: &Resident) -> Story {
     let minute = game.minute_of_day();
     let item = p.busy_with(&game.errands);
-    let item_at = item.and_then(|(it, _)| game.items.get(it)).map(|it| it.pos);
-    let bot_at = game.bot.as_ref().map(|b| b.rover.pos);
-    let near_bot = bot_at.is_some_and(|b| b.distance(p.pos) < 6.0);
-    let machine = if near_bot { bot_at } else { Some(game.rover.pos) };
+    let item_at = item.and_then(|it| game.items.get(it)).map(|it| it.pos);
+    let machine = Some(game.rover.pos);
     let working = game.errands.iter().any(|e| e.who == i && e.stage == Stage::Working);
     let mut with = None;
     let mut scene = Scene::Still;
@@ -144,7 +138,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::Setting(_) => {
             scene = Scene::Pair;
-            with = if item.is_some_and(|(_, rack)| rack) { bot_at } else { item_at };
+            with = item_at;
             0.85
         }
         Doing::Thanking(_) => {
@@ -327,50 +321,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     }
 }
 
-fn cooler(game: &Game) -> Option<Story> {
-    let b = game.bot.as_ref()?;
-    let (minute, day) = (game.minute_of_day(), game.day());
-    let renn = game.people.get(island::RENN);
-    let maro = game.people.get(island::MARO);
-    let upright = b.rover.rot * Vec3::Y;
-    let moving = b.rover.vel.length() > 0.25;
-    let mut with = None;
-    let pull: f32 = if upright.y < 0.5 {
-        0.9
-    } else {
-        match b.leg {
-            Leg::Depot if b.loading(minute, day) => {
-                with = maro.filter(|m| m.outdoors() && m.pos.distance(b.rover.pos) < 12.0).map(|m| m.pos + Vec3::Y * m.build.height * 0.6);
-                0.6
-            }
-            Leg::Depot => 0.1,
-            Leg::Up => 0.55,
-            Leg::Mast => {
-                with = renn.filter(|r| r.outdoors() && r.pos.distance(b.rover.pos) < 12.0).map(|r| r.pos + Vec3::Y * r.build.height * 0.6);
-                0.75
-            }
-            Leg::Down => 0.5,
-        }
-    };
-    let scene = if with.is_some() {
-        Scene::Pair
-    } else if moving {
-        Scene::Travel
-    } else {
-        Scene::Still
-    };
-    Some(Story {
-        subject: Subject::Bot,
-        pull,
-        scene,
-        at: b.rover.pos + Vec3::Y * 0.2,
-        vel: if moving { b.rover.vel } else { Vec3::ZERO },
-        facing: flat(b.rover.forward()),
-        size: 0.9,
-        with,
-    })
-}
-
 fn sheep(game: &Game) -> Option<Story> {
     let f = game.flock.as_ref()?;
     let n = f.sheep.len().max(1);
@@ -544,7 +494,6 @@ fn place(game: &Game, i: usize) -> Option<Story> {
 pub fn story(game: &Game, subject: Subject) -> Option<Story> {
     match subject {
         Subject::Person(i) => game.people.get(i).map(|p| person(game, i, p)),
-        Subject::Bot => cooler(game),
         Subject::Flock => sheep(game),
         Subject::Otters => raft(game),
         Subject::Ferry => boat(game),
@@ -557,9 +506,6 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
 /// Everybody a viewer can turn to, in a fixed order.
 pub fn channels(game: &Game) -> Vec<Subject> {
     let mut all: Vec<Subject> = (0..game.people.len()).map(Subject::Person).collect();
-    if game.bot.is_some() {
-        all.push(Subject::Bot);
-    }
     if game.flock.is_some() {
         all.push(Subject::Flock);
     }
@@ -1040,6 +986,7 @@ impl Director {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::island;
     use crate::rover::Controls;
 
     fn island_at(hour: f32, minute: f32) -> Game {
@@ -1057,20 +1004,6 @@ mod tests {
             let view = cinema.step(game, 1.0 / 60.0);
             each(game, cinema, view);
         }
-    }
-
-    #[test]
-    fn the_dinner_round_outranks_a_quiet_afternoon() {
-        // Half past twelve: Auklet is on the hill with Renn's dinner while everybody else is at their usual work.
-        let mut game = island_at(12.0, 0.0);
-        for _ in 0..(60 * 70) {
-            game.tick(&Controls::default(), 1.0 / 60.0);
-        }
-        let all = stories(&game);
-        let top = &all[0];
-        assert!(top.pull >= 0.5, "something is worth watching at lunchtime: {top:?}");
-        let quiet = all.iter().find(|s| s.subject == Subject::Person(island::TOVE)).unwrap();
-        assert!(top.pull > quiet.pull, "the round or a handoff outranks sanding: {top:?} vs {quiet:?}");
     }
 
     #[test]

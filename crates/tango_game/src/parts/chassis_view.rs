@@ -28,8 +28,8 @@
 //! through a rack and two tie rods. Every link is put between its two ends
 //! from the same wheel travel and steering the physics has, so a spring
 //! closes up under a load and the rack runs across as the wheels turn; the
-//! pump's flywheel spins while the tyres are being filled. Both coolers
-//! are built on it, and the guard, tray and tail stand where the body box
+//! pump's flywheel spins while the tyres are being filled. The rover
+//! is built on it, and the guard, tray and tail stand where the body box
 //! of the physics does. The trailing axle (`axle`) is the same running gear
 //! again on a longer pair of rails, with boards laid over it.
 
@@ -142,7 +142,6 @@ enum Piece {
 #[derive(Component)]
 pub struct Link {
     wheel: usize,
-    bot: bool,
     piece: Piece,
     /// Thickness across and along, kept while the length changes.
     girth: Vec2,
@@ -150,9 +149,7 @@ pub struct Link {
 
 /// The tyre pump's flywheel, which turns while it is filling them.
 #[derive(Component)]
-pub struct Flywheel {
-    bot: bool,
-}
+pub struct Flywheel;
 
 /// What stands between one pair of wheels while the drive turns them, by the
 /// first wheel of the pair.
@@ -274,16 +271,9 @@ impl Fitter<'_, '_, '_> {
 
 /// Build the frame and all it carries low down under `root`, and hang the
 /// links for each wheel on it. Gives what the front and back wheels go under.
-pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, rover: &Rover, bot: bool, look: &Look) -> [Entity; 2] {
+pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, rover: &Rover, look: &Look) -> [Entity; 2] {
     let spec = &rover.spec;
-    // Only the player's rover comes apart.
-    let mut off = |fitting: Fitting| {
-        let part = commands.spawn((ChildOf(root), Transform::IDENTITY, Visibility::Inherited)).id();
-        if !bot {
-            commands.entity(part).insert(Fitted(fitting));
-        }
-        part
-    };
+    let mut off = |fitting: Fitting| commands.spawn((ChildOf(root), Fitted(fitting), Transform::IDENTITY, Visibility::Inherited)).id();
     let pairs = [off(Fitting::Front), off(Fitting::Back)];
     let (compressor, gauge) = (off(Fitting::Pump), off(Fitting::Gauge));
     let survey = off(Fitting::SurveyOsd);
@@ -370,12 +360,10 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     fit.block([0.05, 0.07, 0.04], &look.case, at(0.018, 0.036, back - 0.045));
     let shaft = |z: f32| at(0.0, SHAFT - 0.004, z);
     fit.tube(shaft(back - 0.05), shaft(spec.wheels[2].attach.z - o.z + 0.02), 0.008, &look.alloy);
-    if !bot {
-        fit.commands.entity(gauge).insert(Transform::from_translation(Fitting::Gauge.room(spec).0));
-        crate::things::air_gauge(fit.commands, fit.meshes, materials, gauge);
-        fit.commands.entity(survey).insert(Transform::from_translation(Fitting::SurveyOsd.room(spec).0));
-        crate::things::survey_board(fit.commands, fit.meshes, materials, survey);
-    }
+    fit.commands.entity(gauge).insert(Transform::from_translation(Fitting::Gauge.room(spec).0));
+    crate::things::air_gauge(fit.commands, fit.meshes, materials, gauge);
+    fit.commands.entity(survey).insert(Transform::from_translation(Fitting::SurveyOsd.room(spec).0));
+    crate::things::survey_board(fit.commands, fit.meshes, materials, survey);
     fit.root = compressor;
     let pump = Fitting::Pump.room(spec).0 + Vec3::Z * 0.05;
     fit.put(Cylinder::new(0.028, 0.075), &look.case, Transform::from_translation(pump - Vec3::Z * 0.052).with_rotation(lie));
@@ -387,7 +375,7 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     fit.block([0.07, 0.034, 0.04], &look.rubber, at(0.0, 0.052, axle + STEER_ARM + 0.032));
     fit.block([0.04, 0.016, 0.002], &look.spring, at(0.0, 0.054, axle + STEER_ARM + 0.053));
     // The pump's flywheel, with one painted bar across it to show it turn.
-    let wheel = fit.commands.spawn((ChildOf(compressor), Flywheel { bot }, Transform::from_translation(pump + Vec3::Z * 0.004), Visibility::Inherited)).id();
+    let wheel = fit.commands.spawn((ChildOf(compressor), Flywheel, Transform::from_translation(pump + Vec3::Z * 0.004), Visibility::Inherited)).id();
     fit.root = wheel;
     fit.put(Cylinder::new(0.036, 0.01), &look.steel, Transform::from_rotation(lie));
     fit.block([0.062, 0.012, 0.006], &look.spring, Vec3::Z * 0.006);
@@ -396,27 +384,22 @@ pub fn install(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &m
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
     for (i, w) in spec.wheels.iter().enumerate().take(4) {
-        corner(commands, pairs[i / 2], i, w.steers, bot, look, &bar, &rod);
+        corner(commands, pairs[i / 2], i, w.steers, look, &bar, &rod);
     }
     for (pair, axle) in [(0, pairs[0]), (2, pairs[1])] {
-        let part = commands.spawn((ChildOf(axle), Transform::IDENTITY, Visibility::Inherited)).id();
-        if !bot {
-            commands.entity(part).insert(Driven(pair));
-        }
-        differential(commands, meshes, part, spec, pair, bot, look, &rod);
+        let part = commands.spawn((ChildOf(axle), Driven(pair), Transform::IDENTITY, Visibility::Inherited)).id();
+        differential(commands, meshes, part, spec, pair, look, &rod);
         if pair == 0 {
             // The long shaft to it, from under the back pair.
             let mut fit = Fitter { commands, meshes, root: part };
             let to = |i: usize| Vec3::new(o.x, b + SHAFT - 0.004, spec.wheels[i].attach.z + 0.02);
             fit.tube(to(2), to(0), 0.008, &look.alloy);
         }
-        if !bot {
-            locks(commands, meshes, materials, part, spec.wheels[pair].attach.z, b, look);
-            timbers(commands, meshes, materials, root, pair, spec);
-        }
+        locks(commands, meshes, materials, part, spec.wheels[pair].attach.z, b, look);
+        timbers(commands, meshes, materials, root, pair, spec);
     }
     if let Some(wheel) = spec.wheels.iter().position(|w| w.steers) {
-        let link = Link { wheel, bot, piece: Piece::Rack, girth: Vec2::new(0.012, 0.012) };
+        let link = Link { wheel, piece: Piece::Rack, girth: Vec2::new(0.012, 0.012) };
         commands.spawn((ChildOf(pairs[wheel / 2]), Mesh3d(bar), MeshMaterial3d(look.steel.clone()), Transform::IDENTITY, link));
     }
     pairs
@@ -462,7 +445,7 @@ fn timbers(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut A
 
 /// The finned case between one pair of wheels and the shafts out to them.
 #[allow(clippy::too_many_arguments)]
-fn differential(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, pair: usize, bot: bool, look: &Look, rod: &Handle<Mesh>) {
+fn differential(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, spec: &RoverSpec, pair: usize, look: &Look, rod: &Handle<Mesh>) {
     let (b, z) = (floor(spec), spec.wheels[pair].attach.z);
     let across = Quat::from_rotation_z(FRAC_PI_2);
     let mut fit = Fitter { commands, meshes, root };
@@ -477,7 +460,7 @@ fn differential(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity
     fit.block([0.012, 0.008, 0.012], &look.spring, middle + Vec3::Y * 0.035);
     for wheel in [pair, pair + 1] {
         for (piece, material, wide) in [(Piece::Shaft, &look.alloy, 0.014), (Piece::Boot, &look.rubber, 0.028)] {
-            commands.spawn((ChildOf(root), Mesh3d(rod.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, bot, piece, girth: Vec2::splat(wide) }));
+            commands.spawn((ChildOf(root), Mesh3d(rod.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, piece, girth: Vec2::splat(wide) }));
         }
     }
 }
@@ -497,9 +480,9 @@ fn locks(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
 
 /// The links that hold one wheel. `sync` lays them where they belong.
 #[allow(clippy::too_many_arguments)]
-fn corner(commands: &mut Commands, root: Entity, i: usize, steers: bool, bot: bool, look: &Look, bar: &Handle<Mesh>, rod: &Handle<Mesh>) {
+fn corner(commands: &mut Commands, root: Entity, i: usize, steers: bool, look: &Look, bar: &Handle<Mesh>, rod: &Handle<Mesh>) {
     let mut link = |wheel: usize, piece: Piece, mesh: &Handle<Mesh>, material: &Handle<StandardMaterial>, girth: Vec2| {
-        commands.spawn((ChildOf(root), Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, bot, piece, girth }));
+        commands.spawn((ChildOf(root), Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::IDENTITY, Link { wheel, piece, girth }));
     };
     {
         link(i, Piece::Tower, bar, &look.steel, Vec2::new(0.012, 0.1));
@@ -567,15 +550,15 @@ pub fn axle(commands: &mut Commands, meshes: &mut Assets<Mesh>, root: Entity, sp
     fit.tube(at(0.05, 0.045, h.z - 0.02), at(0.05, 0.045, behind), 0.006, &look.strap);
     let bar = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let rod = meshes.add(Cylinder::new(0.5, 1.0));
-    let link = Link { wheel: 4, bot: false, piece: Piece::Rack, girth: Vec2::splat(0.012) };
+    let link = Link { wheel: 4, piece: Piece::Rack, girth: Vec2::splat(0.012) };
     commands.spawn((ChildOf(root), Mesh3d(bar.clone()), MeshMaterial3d(look.steel.clone()), Transform::IDENTITY, link));
     for i in [4, 5] {
-        corner(commands, root, i, true, false, look, &bar, &rod);
+        corner(commands, root, i, true, look, &bar, &rod);
     }
     let mut six = spec.clone();
     six.wheels.truncate(4);
     six.wheels.extend(tango_core::kit::axle::wheels(behind, true));
-    differential(commands, meshes, root, &six, 4, false, look, &rod);
+    differential(commands, meshes, root, &six, 4, look, &rod);
 }
 
 /// What turns with a wheel but does not roll: the carrier the wishbones
@@ -695,13 +678,8 @@ fn guard(spec: &RoverSpec, sx: f32) -> [Vec3; 3] {
 }
 
 fn sync(play: Res<crate::Play>, mut links: Query<(&Link, &mut Transform)>) {
+    let rover = &play.game.rover;
     for (link, mut at) in &mut links {
-        let rover = if link.bot {
-            let Some(bot) = &play.game.bot else { continue };
-            &bot.rover
-        } else {
-            &play.game.rover
-        };
         // The trailing axle is off, and its links with it.
         if link.wheel >= rover.wheels.len() {
             continue;
@@ -728,17 +706,14 @@ fn blocks(play: Res<crate::Play>, mut driven: Query<(&Driven, &mut Visibility), 
     }
 }
 
-/// Turn the flywheel of any pump that is filling tyres.
-fn pump(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<(&Flywheel, &mut Transform)>) {
-    if play.paused || play.waiting {
+/// Turn the flywheel of the pump while it is filling tyres.
+fn pump(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<&mut Transform, With<Flywheel>>) {
+    if play.paused || play.waiting || !play.game.rover.pumping() {
         return;
     }
     let dt = play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1);
-    for (wheel, mut at) in &mut wheels {
-        let rover = if wheel.bot { play.game.bot.as_ref().map(|b| &b.rover) } else { Some(&play.game.rover) };
-        if rover.is_some_and(Rover::pumping) {
-            at.rotate_local_z(-PUMP * dt);
-        }
+    for mut at in &mut wheels {
+        at.rotate_local_z(-PUMP * dt);
     }
 }
 
@@ -759,7 +734,7 @@ mod tests {
     }
 
     fn span(rover: &Rover, wheel: usize, piece: Piece) -> (Vec3, Vec3) {
-        let (a, b) = ends(rover, &Link { wheel, bot: false, piece, girth: Vec2::ONE });
+        let (a, b) = ends(rover, &Link { wheel, piece, girth: Vec2::ONE });
         assert!(a.is_finite() && b.is_finite());
         (a, b)
     }

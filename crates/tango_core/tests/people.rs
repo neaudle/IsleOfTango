@@ -21,7 +21,6 @@ use tango_core::world::Look;
 /// here is called away to load it: that round has its own tests.
 fn game_at(at: Vec2, heading: f32) -> Game {
     let mut game = Game::in_world(island(), at, heading);
-    game.bot = None;
     // Nor has anybody anywhere to take the rover: that has its own tests too.
     game.sights.clear();
     game
@@ -61,7 +60,6 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     // A world of its own: the ferry's deck is part of the ground, and the
     // other tests here sail it about at hours of their own.
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
-    game.bot = None;
     game.clock = 4.5 * 3600.0;
     crate::mend_the_dish(&mut game);
     // The ferry lies at the west slip all through this day: nothing here sails it.
@@ -73,7 +71,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let dt = 1.0 / 20.0;
     while game.clock < 28.5 * 3600.0 {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, bot: None, bot_over: 0.0, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], owed: &[], tasks: &[], sore: &[], bogged: 0.0, sights: &[] };
         people::step(&mut game.people, &mut game.errands, around, dt, &mut events);
         for (i, p) in game.people.iter().enumerate() {
             if let Doing::At(act) = p.doing
@@ -400,7 +398,8 @@ fn a_rover_running_flat_can_ask_for_a_charge_and_be_wound_one() {
     assert!(seen.contains(&Event::People(Charged(ibuki))), "he never got to it: {:?}", game.people[ibuki].doing);
     assert!(crouched > 0.3, "he has to get down to it: {crouched}");
     let got = game.rover.charge();
-    assert!((0.25..0.3).contains(&got), "a fifth of a battery went in: {got}");
+    let wound = 0.08 + people::CRANK_WH / full;
+    assert!((wound - 0.03..wound + 0.02).contains(&got), "one winding went in: {got}");
     assert_eq!(game.ledger.count(|d| matches!(d, Deed::Charged(_))), 1);
 
     // His pack is wound down for the day: now he can only point. It is

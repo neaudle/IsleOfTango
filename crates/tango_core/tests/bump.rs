@@ -114,7 +114,7 @@ fn a_wall_stops_it_dead() {
 
 #[test]
 fn loose_things_go_the_way_they_are_hit() {
-    for kind in [ItemKind::Parcel, ItemKind::FuelCan, ItemKind::Battery, ItemKind::Tin] {
+    for kind in [ItemKind::Parcel, ItemKind::FuelCan, ItemKind::Battery] {
         for (side, yaw) in [(0.0, 0.0), (0.15, 0.6)] {
             let r = run(None, Some((kind, side, yaw)), 6.0);
             assert!(r.item_along > 1.5 && r.item_along > r.item_up * 1.5, "{kind:?} went up, not along: {r:?}");

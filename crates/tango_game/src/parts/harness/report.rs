@@ -23,7 +23,6 @@ type Section = fn(&Play) -> Value;
 
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
-    ("auklet", auklet),
     ("cargo", cargo),
     ("drift", drift),
     ("engine", engine),
@@ -45,7 +44,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("signposted", signposted),
     ("sky", sky),
     ("stores", stores),
-    ("tins", tins),
     ("truck", truck),
     ("cinema", cinema),
     ("wagon", wagon),
@@ -334,16 +332,6 @@ fn errands(play: &Play) -> Value {
         .collect()
 }
 
-fn auklet(play: &Play) -> Value {
-    let (game, r) = (&play.game, &play.game.rover);
-    json!(game.bot.as_ref().map(|b| json!({
-        "leg": format!("{:?}", b.leg), "position": [b.rover.pos.x, b.rover.pos.y, b.rover.pos.z], "speed_kmh": b.rover.vel.length() * 3.6,
-        "upright": !b.rover.tipped(), "flooded": b.rover.flooded, "battery": b.rover.charge(), "metres_away": b.rover.pos.distance(r.pos),
-        "met": b.met, "answering": b.hail > 0.0,
-        "rack": game.items.iter().filter(|it| b.carries(it)).map(|it| it.kind.name()).collect::<Vec<_>>(),
-    })))
-}
-
 fn truck(play: &Play) -> Value {
     let game = &play.game;
     json!(game.truck.as_ref().map(|t| json!({
@@ -352,19 +340,6 @@ fn truck(play: &Play) -> Value {
         "rope": t.rope.map(|r| json!({"nose": r.nose, "newtons": r.tension})), "hooked": t.hooked.is_some(),
         "seats": t.seats.iter().map(|s| s.map(|i| game.people[i].name)).collect::<Vec<_>>(), "metres_away": t.pos.distance(game.rover.pos),
     })))
-}
-
-fn tins(play: &Play) -> Value {
-    let game = &play.game;
-    (0..game.tins.len())
-        .map(|t| {
-            json!({
-                "full": game.tins[t].full,
-                "shelf": game.tin_shelved(t).map(|mast| if mast { "relay" } else { "depot" }),
-                "position": game.items[game.tins[t].item].pos.to_array(),
-            })
-        })
-        .collect()
 }
 
 fn runs(play: &Play) -> Value {
@@ -487,7 +462,7 @@ fn holes(play: &Play) -> Value {
         .iter()
         .map(|h| {
             json!({
-                "in": tango_core::walls::name(game, h.ob), "kmh": h.kmh, "by": if h.by_bot { "auklet" } else { "rover" },
+                "in": tango_core::walls::name(game, h.ob), "kmh": h.kmh,
                 "keeper": h.keeper.map(|k| game.people[k].name), "seen_by": h.seen_by.map(|k| game.people[k].name),
                 "known": h.known.is_some(), "looked": h.looked.is_some(), "sore": h.sore(), "brought": h.brought,
                 "state": match h.fix { tango_core::walls::Fix::Open => "open", tango_core::walls::Fix::Boards { .. } => "boards", tango_core::walls::Fix::Mended { .. } => "mended" },

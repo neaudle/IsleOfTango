@@ -32,7 +32,7 @@ cargo run --release -p tango_core --example ledges
 ```
 
 [Examples](../crates/tango_core/examples) include a whole or cropped map
-(output, X, Z, span), a road drive, Auklet's round in hours, households,
+(output, X, Z, span), a road drive, households,
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, a forecast in days,
@@ -153,7 +153,7 @@ testing whether a player can actually reach or perform it.
 
 - `PLACE`, `NAME`, `at X Z [HEADING]` place the rover directly. A resident's
   name puts it nearby or outside a front window when they are home.
-  `drive PLACE`, `drive NAME`, `drive auklet`, `drive X Z` use the road driver;
+  `drive PLACE`, `drive NAME`, `drive X Z` use the road driver;
   `pace KMH` slows it down or hurries it. `creep X Z` approaches slowly in a straight line.
   `climb ROAD` (e.g. `climb Spring Track`) sets the rover just below that
   road's steepest stretch, nose uphill.
@@ -236,7 +236,7 @@ testing whether a player can actually reach or perform it.
   rover's menu. Null is left to itself.
 - `motors N` makes the motors N times as strong (0.25 to 4) until `motors 1` or
   the next load. It is never saved.
-- `battery PERCENT`, `heat C [auklet]`, `tip`, `mud V` (0–1) and `keepsakes`
+- `battery PERCENT`, `heat C`, `tip`, `mud V` (0–1) and `keepsakes`
   set conditions directly. For water recovery, place the rover in water
   with `at X Z` and inspect `flooded` and `drive_damp`. `bogged` tracks wheel spin.
   To see the voltage sag, try `battery 12`, Boost and `clock 23`, then drive:
@@ -252,17 +252,17 @@ testing whether a player can actually reach or perform it.
   the close view in chase. In chase or mounted view,
   `glance DX DY [WHEEL]` simulates an Alt drag in pixels with optional
   scroll steps. `glance off` releases Alt. Use `wipe` and `damping` when mounted.
-- `cinema` enters Cinema Tango. `cinema NAME`, `cinema auklet`,
+- `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema flock`, `cinema otters`, `cinema ferry`, `cinema truck` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, `auklet`, `ferry`, `truck`, `flock`, `ewe`, `otters`, `smoke`
+  name, `rover`, `ferry`, `truck`, `flock`, `ewe`, `otters`, `smoke`
   or `hole`. Some shots choose their own angle. `watch off` clears the shot.
   `lineup NAME [NAME ...] [DEGREES] [whole] [MOOD]` stages a portrait.
   See [mood names](../crates/tango_game/src/parts/faces/mood.rs).
 - `look` inspects the current target. `look off` clears the card.
-  `look TARGET` accepts a resident, cargo kind, `rover`, `auklet`, `ferry`,
+  `look TARGET` accepts a resident, cargo kind, `rover`, `ferry`,
   `truck`, `ewe`, `house`, `depot`, `bunker`, `charger`, `jetty charger`, `skiff`,
   `relay`, `signpost`, `timetable`, `shelter`, `board`, `store`, `pub`, `engine`, `hut`, `mast`,
   `dish`, `telly`, `light`, `tide clock` or `lean-to` (also `leanto`). The `look` report contains the card text.
@@ -302,9 +302,6 @@ testing whether a player can actually reach or perform it.
   to 22:00 (`clock 21`), with a story to the whole room every half hour or so.
 - `favour NAME` settles the qualifying errand and moves near the guide.
   Once they set off, `follow` hands driving to the stand-in.
-- `auklet` moves alongside. `auklet ahead N` and `auklet behind N` position
-  the player relative to the other rover. `auklet tip` rolls it over and
-  `auklet relay [METRES]` puts it short of the mast. Check `auklet` and `tins`.
 - `wagon` sets the rover down a metre ahead of the nearest wagon: `back` hitches it.
   `wagon here` brings it up behind the rover, load and all, already hitched, and
   `wagon KIND` (e.g. `wagon battery`) puts the nearest loose one in its bed. `hitch`

@@ -96,7 +96,7 @@ pub(super) fn share(people: &mut [Resident], a: &Around, dt: f32) {
         p.turn.seen = p.now(0.0).pos;
         let due = p.turn.owed > BEAT - 0.5 * STEP
             || (step + i as u64).is_multiple_of(EVERY as u64)
-            || (p.outdoors() && (hands_on(p) || touching(p, a.rover) || a.bot.as_deref().is_some_and(|b| touching(p, b))));
+            || (p.outdoors() && (hands_on(p) || touching(p, a.rover)));
         p.turn.lives = if due { std::mem::take(&mut p.turn.owed) } else { 0.0 };
         p.turn.from = p.bearing();
     }

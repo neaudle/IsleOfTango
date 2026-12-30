@@ -55,7 +55,6 @@ const NECK: f32 = 0.15;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Culprit {
     Player,
-    Bot,
     Thing(Vec3),
     Nobody,
 }
@@ -344,7 +343,6 @@ pub(super) fn step(p: &mut Resident, me: usize, world: &World, movers: &mut [&mu
     };
     p.gaze = match b.by {
         Culprit::Player => movers.first().map(|r| r.pos),
-        Culprit::Bot => movers.get(1).map(|r| r.pos),
         Culprit::Thing(at) => Some(at),
         Culprit::Nobody => None,
     };

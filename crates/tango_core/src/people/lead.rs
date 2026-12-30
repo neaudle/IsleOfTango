@@ -126,7 +126,6 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             p.hurry = 1.3;
             if r.tipped() && a.over > 1.5 && near < 40.0 {
                 // First things first. They ask again once it is up.
-                p.helps_bot = false;
                 p.path.clear();
                 p.doing = Doing::ToRover;
                 return 0.0;

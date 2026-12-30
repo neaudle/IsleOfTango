@@ -31,10 +31,6 @@
     Handed(p: usize => people, i: usize => items)
         => about == Subject::Item(i) || about == Subject::Person(p),
         format!("{} took {}", name(p), it(i));
-    /// Somebody set a thing on the depot cooler's rack: who, what.
-    Loaded(p: usize => people, i: usize => items)
-        => about == Subject::Bot || about == Subject::Item(i) || about == Subject::Person(p),
-        format!("{} set {} on {}'s rack", name(p), it(i), crate::bot::NAME);
     /// The jetty charger gained or lost its battery.
     Cradle(on: bool)
         => matches!(about, Subject::Item(i) if game.items[i].kind == crate::cargo::ItemKind::Battery) || matches!(about, Subject::Fixture(k) if game.world.obstacles[k].look == Look::JettyCharger),

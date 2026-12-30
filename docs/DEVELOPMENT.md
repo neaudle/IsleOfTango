@@ -97,8 +97,7 @@ Parts go on and off only through `Game::bench_put`. To the crane a loose one is 
 Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
 another one: a `Task` aims the joints each step, so load, reach, strain and
 collisions stay the crane's. `would_balk` says beforehand what would stop it, and `climb` how high
-to go to clear an edge. A dinner tin on its shelf is flagged carried; `Game::reach_for` frees it
-when either claw goes for it. Chompy's button, choice of
+to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.
 

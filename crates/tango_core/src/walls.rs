@@ -63,8 +63,6 @@ pub struct Hole {
     pub along: f32,
     pub t: f64,
     pub kmh: f32,
-    /// The depot's cooler went through it, not the player's.
-    pub by_bot: bool,
     pub keeper: Option<usize>,
     /// Somebody who was out of doors and near enough to see.
     pub seen_by: Option<usize>,
@@ -181,15 +179,9 @@ impl Hole {
         !matches!(self.fix, Fix::Mended { .. })
     }
 
-    /// The keeper takes it for the player's doing unless somebody saw the
-    /// depot's cooler do it. Nobody having seen is not the same as knowing.
-    pub fn blames_rover(&self) -> bool {
-        !(self.by_bot && self.seen_by.is_some())
-    }
-
-    /// The keeper knows, blames the rover, and nothing has been done about it.
+    /// The keeper knows, and nothing has been done about it.
     pub fn sore(&self) -> bool {
-        self.open() && self.known.is_some() && self.blames_rover() && !self.brought
+        self.open() && self.known.is_some() && !self.brought
     }
 
     /// When the keeper gives up waiting and goes for boards themselves:
@@ -223,7 +215,7 @@ impl Game {
 
     /// Stove a wall in. Returns which hole it made, or nothing if the
     /// boards there are already out.
-    pub fn break_wall(&mut self, ob: usize, face: u8, along: f32, kmh: f32, by_bot: bool) -> Option<usize> {
+    pub fn break_wall(&mut self, ob: usize, face: u8, along: f32, kmh: f32) -> Option<usize> {
         let world = self.world.clone();
         let building = world.obstacles.get(ob).filter(|o| breakable(o.look))?;
         let old = self.holes.iter().position(|h| h.ob == ob && h.face == face);
@@ -231,7 +223,7 @@ impl Game {
             return None;
         }
         let keeper = keeper(&world, &self.people, building);
-        let mut hole = Hole { ob, face, along, t: self.clock, kmh, by_bot, keeper, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1) };
+        let mut hole = Hole { ob, face, along, t: self.clock, kmh, keeper, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: old.map_or(1, |h| self.holes[h].times + 1) };
         let foot = hole.foot(&world);
         let near = |p: &Resident| p.at().distance(foot.xz());
         hole.seen_by = self
@@ -260,7 +252,7 @@ impl Game {
             }
         };
         self.events.push(Event::Wall(Broke(h)));
-        self.write_down(foot.xz(), if by_bot { Deed::BotBroke(h, kmh) } else { Deed::Broke(h, kmh) });
+        self.write_down(foot.xz(), Deed::Broke(h, kmh));
         if let Some(k) = keeper.filter(|_| hole.known.is_some()) {
             self.events.push(Event::Wall(Noticed(h)));
             self.write_down(foot.xz(), Deed::Noticed(k, h));
@@ -268,24 +260,18 @@ impl Game {
         Some(h)
     }
 
-    /// See whether either cooler has just gone through a wall.
+    /// See whether the rover has just gone through a wall.
     pub(crate) fn strike(&mut self) {
-        for by_bot in [false, true] {
-            let struck = if by_bot { self.bot.as_ref().and_then(|b| b.rover.struck) } else { self.rover.struck };
-            let Some((p, n, v)) = struck.filter(|s| s.2 >= BREAK) else {
-                continue;
-            };
-            let Some((ob, face, along)) = wall_at(&self.world, p, n) else {
-                continue;
-            };
-            if self.break_wall(ob, face, along, v * 3.6, by_bot).is_some() {
-                // The boards took most of what it was carrying.
-                let rover = if by_bot { self.bot.as_mut().map(|b| &mut b.rover) } else { Some(&mut self.rover) };
-                if let Some(r) = rover {
-                    r.vel.x *= 0.35;
-                    r.vel.z *= 0.35;
-                }
-            }
+        let Some((p, n, v)) = self.rover.struck.filter(|s| s.2 >= BREAK) else {
+            return;
+        };
+        let Some((ob, face, along)) = wall_at(&self.world, p, n) else {
+            return;
+        };
+        if self.break_wall(ob, face, along, v * 3.6).is_some() {
+            // The boards took most of what it was carrying.
+            self.rover.vel.x *= 0.35;
+            self.rover.vel.z *= 0.35;
         }
     }
 
@@ -329,7 +315,7 @@ impl Game {
                     };
                     let bundles: Vec<usize> = (0..self.items.len()).filter(free).collect();
                     for &item in &bundles {
-                        self.chores.push(Chore { who: k, item, to: Put::Shelf { at, stand: stand.at, lie: glam::Quat::IDENTITY }, shelved: false });
+                        self.chores.push(Chore { who: k, item, to: Put { at, stand: stand.at, lie: glam::Quat::IDENTITY } });
                     }
                     // Nobody brought any: off to the stack for a bundle.
                     if self.tasks[k].is_none() && fetching && self.people[k].carrying.is_none() {
@@ -551,10 +537,9 @@ pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
         out.push(format!("{keeper} looks after it, and has not found out yet."));
         return;
     }
-    let culprit = if hole.by_bot { crate::bot::NAME } else { "you" };
     out.push(match hole.seen_by {
-        Some(w) if w == k => format!("{keeper} saw {culprit} go through {what}."),
-        Some(w) => format!("{} saw {culprit} go through {what}, and {keeper} knows.", cap(&who(game, w))),
+        Some(w) if w == k => format!("{keeper} saw you go through {what}."),
+        Some(w) => format!("{} saw you go through {what}, and {keeper} knows.", cap(&who(game, w))),
         None => format!("Nobody saw who went through {what}. {keeper} takes it for your doing."),
     });
     match hole.fix {

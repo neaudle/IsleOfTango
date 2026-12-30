@@ -162,37 +162,8 @@ fn fog_at_noon_lights_the_lamps() {
 }
 
 #[test]
-fn the_depot_cooler_still_makes_the_climb_in_a_downpour() {
-    use tango_core::bot::{self, Leg};
-    use tango_core::people;
-    use tango_core::rover::Rover;
-    let mut game = Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0);
-    game.force_sky(Some(SHOWER));
-    // On the wet Saddle Road, 160 m short of the mast and on its way up.
-    let world = game.world.clone();
-    let route = world.route(bot::BAY, bot::MAST_STOP);
-    let (mut left, mut i) = (0.0, route.len() - 1);
-    while i > 1 && left < 160.0 {
-        left += route[i].distance(route[i - 1]);
-        i -= 1;
-    }
-    let b = game.bot.as_mut().unwrap();
-    b.rover = Rover::parked(b.rover.spec.clone(), &world, route[i], people::heading_to(route[i + 1] - route[i]));
-    b.set_out(&world, Leg::Up);
-    let mut seconds = 0.0;
-    while game.bot.as_ref().unwrap().leg != Leg::Mast && seconds < 150.0 {
-        run(&mut game, IDLE, 1.0);
-        seconds += 1.0;
-    }
-    let b = game.bot.as_ref().unwrap();
-    assert_eq!(b.leg, Leg::Mast, "stuck on the wet hill at {:?} after {seconds} s", b.at());
-    assert!(b.rover.up().y > 0.9, "it went over on the wet road");
-}
-
-#[test]
 fn a_shower_sends_people_in_but_not_the_fisherman_and_a_parcel_brings_them_out() {
     let mut game = Game::in_world(island(), Vec2::new(2300.0, 2500.0), 0.0);
-    game.bot = None;
     game.force_sky(Some(Sky::FAIR));
     let who = |game: &Game, name: &str| game.people.iter().position(|p| p.name == name).unwrap();
     let (tove, ibuki) = (who(&game, "Tove"), who(&game, "Ibuki"));

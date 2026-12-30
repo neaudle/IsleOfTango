@@ -300,8 +300,8 @@ impl Game {
                     let from = if near { site.stand } else { at + (site.stand - at).normalize_or_zero() * 1.3 };
                     *task = Some((Spot { at: from, face: heading_to(at - from), act: Act::Stand }, true));
                 }
-                let to = Put::Shelf { at: top(&world, w), stand: site.stand, lie: Quat::from_rotation_y(lie(&world, w)) };
-                self.chores.push(Chore { who: me, item: i, to, shelved: false });
+                let to = Put { at: top(&world, w), stand: site.stand, lie: Quat::from_rotation_y(lie(&world, w)) };
+                self.chores.push(Chore { who: me, item: i, to });
             }
             if light
                 && w.covered() > w.laid
@@ -403,7 +403,7 @@ impl Game {
             let q = span.local(at.xz());
             q.x.abs() < HALF + 0.6 && (edge - 0.1..edge + 1.5).contains(&q.y) && at.y < span.level(q.y) + 0.8
         };
-        if laid as u32 > was as u32 && (under(self.rover.pos) || self.bot.as_ref().is_some_and(|b| under(b.rover.pos))) {
+        if laid as u32 > was as u32 && under(self.rover.pos) {
             return;
         }
         let work = &mut self.works.all[w];

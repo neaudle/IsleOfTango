@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The loose things the island starts with that are nobody's errand: the
-//! jetty's battery, the timber stacks, the dinner tins.
+//! jetty's battery, the timber stacks.
 //!
 //! Every file in `stock/` is found by the build; there is no list to add it
 //! to. Each gives `things`, the things it sets down and where. Give every
@@ -14,7 +14,7 @@
 //! Things stand in the game's list in no order anybody should rely on.
 //! Find one with `island::tagged`, never by number.
 
-use super::{TINS, on, tin_shelf};
+use super::on;
 use crate::cargo::{Item, ItemKind};
 use crate::world::World;
 

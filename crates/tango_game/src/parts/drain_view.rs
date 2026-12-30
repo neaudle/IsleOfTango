@@ -8,10 +8,8 @@
 //! is about to wake. Awake but damp, it drips, and each beat the drive
 //! misses spits a little more out.
 //!
-//! The rule (`trickle`) is one for any machine with a drive, so the depot's
-//! cooler does the same. Nothing here changes how the drive behaves.
+//! Nothing here changes how the drive behaves.
 
-use crate::bot_view::BotBody;
 use crate::chassis_view::VENT;
 use crate::rover_view::RoverBody;
 use crate::scene::srgb;
@@ -43,8 +41,7 @@ struct Tail {
 #[derive(Resource, Default)]
 struct Drains {
     seed: u32,
-    /// The player's rover, then the depot's cooler.
-    tails: [Tail; 2],
+    tail: Tail,
 }
 
 impl Drains {
@@ -87,7 +84,7 @@ fn run(
     play: Res<crate::Play>,
     mut drains: ResMut<Drains>,
     water: Res<Water>,
-    bodies: Query<(&Transform, Has<BotBody>), (Or<(With<RoverBody>, With<BotBody>)>, Without<Drop>)>,
+    bodies: Query<&Transform, (With<RoverBody>, Without<Drop>)>,
     mut drops: Query<(Entity, &mut Drop, &mut Transform)>,
 ) {
     let dt = if play.paused || play.waiting { 0.0 } else { play.fixed_dt.unwrap_or(time.delta_secs()).min(0.1) };
@@ -95,12 +92,11 @@ fn run(
         return;
     }
     let game = &play.game;
-    for (pose, bot) in &bodies {
-        let rover = if bot { game.bot.as_ref().map(|b| &b.rover) } else { Some(&game.rover) };
-        let Some(rover) = rover else { continue };
+    let rover = &game.rover;
+    for pose in &bodies {
         let mouth = pose.transform_point(rover.spec.body_offset + VENT + Vec3::Z * (rover.spec.body_half.z + 0.012));
         let clear = game.world.ground(mouth.x, mouth.z).water.is_none_or(|level| mouth.y > level + 0.01);
-        let mut tail = drains.tails[bot as usize];
+        let mut tail = drains.tail;
         tail.carry += trickle(rover, clear) * dt;
         let mut n = tail.carry as usize;
         tail.carry -= n as f32;
@@ -109,7 +105,7 @@ fn run(
             n += SPIT;
         }
         tail.coughing = rover.coughing;
-        drains.tails[bot as usize] = tail;
+        drains.tail = tail;
         let (out, across) = (pose.rotation * Vec3::Z, pose.rotation * Vec3::X);
         for _ in 0..n {
             let spread = drains.random() * 2.0 - 1.0;

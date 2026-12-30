@@ -60,13 +60,12 @@ fn lean_to(game: &Game, who: usize) -> (usize, u8) {
 }
 
 fn probe(ob: usize, face: u8) -> Hole {
-    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, by_bot: false, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 }
+    Hole { ob, face, along: 0.0, t: 0.0, kmh: 0.0, keeper: None, seen_by: None, known: None, looked: None, brought: false, fix: Fix::Open, progress: 0.0, times: 1 }
 }
 
 /// A game with the rover set down `back` metres out from a wall, facing it.
 fn facing_wall(who: usize, back: f32) -> (Game, usize, u8) {
     let mut game = Game::in_world(island(), island::START, 0.0);
-    game.bot = None;
     game.force_sky(Some(Sky::FAIR));
     let (ob, face) = lean_to(&game, who);
     let hole = probe(ob, face);
@@ -124,7 +123,7 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
 #[test]
 fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
-    let h = game.break_wall(ob, face, 0.0, 20.0, false).unwrap();
+    let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     let hole = game.holes[h];
     assert_eq!(hole.keeper, Some(island::MARO));
     assert!(hole.known.is_some(), "it is on his own house: he saw it or heard it");
@@ -157,7 +156,7 @@ fn the_keeper_comes_to_look_and_has_an_arm_out_at_the_hole_instead_of_a_wave() {
 fn left_to_it_the_keeper_walks_for_boards_the_next_morning_and_nails_them_up() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
     game.place_rover(island::START, 0.0);
-    let h = game.break_wall(ob, face, 0.0, 20.0, false).unwrap();
+    let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     // Until the morning he goes on with his day, and the boards stay on the stack.
     assert!(run_until(&mut game, 90.0, |g| g.holes[h].looked.is_some() && g.tasks[island::MARO].is_none()), "he has been to look, and looked his fill");
     run(&mut game, IDLE, 20.0);
@@ -177,14 +176,14 @@ fn left_to_it_the_keeper_walks_for_boards_the_next_morning_and_nails_them_up() {
     let card = inspect::card(&game, Subject::Fixture(ob));
     assert!(card.about.iter().any(|l| l.contains("Maro fetched the boards")), "{card:?}");
     // Through the patch again, and it is a hole again.
-    assert!(game.break_wall(ob, face, 0.0, 20.0, false).is_some());
+    assert!(game.break_wall(ob, face, 0.0, 20.0).is_some());
     assert_eq!((game.holes.len(), game.holes[h].times), (1, 2));
 }
 
 #[test]
 fn boards_brought_on_the_rack_are_taken_at_once_and_end_the_grudge() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
-    let h = game.break_wall(ob, face, 0.0, 20.0, false).unwrap();
+    let h = game.break_wall(ob, face, 0.0, 20.0).unwrap();
     assert!(run_until(&mut game, 60.0, |g| matches!(g.people[island::MARO].doing, Doing::At(_)) && g.tasks[island::MARO].is_some()), "Maro is at the hole");
     // With boards aboard, everybody knows whose wall they are for.
     let bundle = game.item_of(ItemKind::Boards).unwrap();
@@ -217,7 +216,7 @@ fn nobody_about_means_nobody_knows_and_the_rover_gets_the_blame() {
     game.clock = 4.0 * DAY + 2.0 * 3600.0;
     tango_core::people::settle(&mut game.people, &game.errands, &game.world, game.clock);
     let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 30.0) && o.centre.x < 4500.0).unwrap();
-    let h = game.break_wall(far, 0, 0.0, 22.0, true).unwrap();
+    let h = game.break_wall(far, 0, 0.0, 22.0).unwrap();
     let hole = game.holes[h];
     assert_eq!((hole.seen_by, hole.known), (None, None));
     assert!(hole.keeper.is_some(), "somebody minds even the empty houses");
@@ -226,16 +225,15 @@ fn nobody_about_means_nobody_knows_and_the_rover_gets_the_blame() {
     game.clock += 2.0 * DAY;
     run(&mut game, IDLE, 1.5);
     assert!(game.holes[h].known.is_some());
-    assert!(game.holes[h].blames_rover() && game.holes[h].sore(), "blamed for what the depot's cooler did");
+    assert!(game.holes[h].sore(), "nobody saw it, and the rover is blamed all the same");
     let card = inspect::card(&game, Subject::Fixture(far));
     assert!(card.about.iter().any(|l| l.contains("Nobody saw")), "{card:?}");
-    assert!(card.past.iter().any(|(_, l)| l.contains(tango_core::bot::NAME)), "the record has what really happened: {card:?}");
 }
 
 #[test]
 fn a_save_keeps_the_hole_and_the_boards_lying_at_it() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
-    let h = game.break_wall(ob, face, 0.3, 20.0, false).unwrap();
+    let h = game.break_wall(ob, face, 0.3, 20.0).unwrap();
     let bundle = game.item_of(ItemKind::Boards).unwrap();
     let (at, _) = game.holes[h].lay(&game.world);
     game.items[bundle].pos = at;

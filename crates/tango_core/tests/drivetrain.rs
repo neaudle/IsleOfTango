@@ -189,7 +189,6 @@ fn the_spring_track_turns_the_standard_rover_back() {
     for end in [End::Nose, End::Tail] {
         let mut game = Game::in_world(crate::shared_island(), path[1], way.x.atan2(-way.y));
         game.force_sky(Some(Sky::FAIR));
-        game.bot = None;
         game.kit.layout.drive = end;
         let mut driver = Driver::along(path.clone(), 3.0);
         for _ in 0..60 * 20 {

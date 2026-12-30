@@ -11,13 +11,6 @@
             Subject::Fixture(_) => format!("you went through the boards at {v:.0} km/h"),
             _ => format!("you went through the boards of {} at {v:.0} km/h", hole_name(game, h)),
         };
-    /// The depot's cooler went through one.
-    BotBroke(h: usize => holes, v: f32)
-        => return about == Subject::Bot || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),
-        match about {
-            Subject::Fixture(_) => format!("{} went through the boards at {v:.0} km/h", crate::bot::NAME),
-            _ => format!("{} went through the boards of {} at {v:.0} km/h", crate::bot::NAME, hole_name(game, h)),
-        };
     /// Its keeper found out about a hole: who, which.
     Noticed(p: usize => people, h: usize => holes)
         => return about == Subject::Person(p) || game.holes.get(h).is_some_and(|hole| about == Subject::Fixture(hole.ob)),

@@ -6,29 +6,25 @@
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
-use crate::{cargo, wagon};
-use crate::game::events::BotEvent::Loaded;
+use crate::wagon;
 use crate::game::events::PeopleEvent::{Finished, Handed, MadeUp};
 
-/// Where a chore puts a thing.
+/// Where a chore puts a thing: set down on a shelf, standing at `stand` to
+/// do it, and left lying like `lie`.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Put {
-    /// Set down on a shelf, standing at `stand` to do it, and left lying
-    /// like `lie`.
-    Shelf { at: Vec3, stand: Vec2, lie: Quat },
-    /// On the rack of the depot's cooler, wherever that is standing.
-    Rack,
+pub struct Put {
+    pub at: Vec3,
+    pub stand: Vec2,
+    pub lie: Quat,
 }
 
 /// A thing somebody moves as part of their own day whenever it is within
-/// their reach: off a rack and onto a shelf, or the other way.
+/// their reach: off a rack and onto a shelf.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Chore {
     pub who: usize,
     pub item: usize,
     pub to: Put,
-    /// It is standing on a shelf rather than lying loose.
-    pub shelved: bool,
 }
 
 /// What somebody has gone to fetch or has in their hands.
@@ -73,9 +69,9 @@ fn riding(item: usize, a: &Around) -> bool {
 }
 
 /// Would they go and pick this up right now?
-fn within_reach(p: &Resident, item: usize, a: &Around, range: f32, shelved: bool) -> bool {
+fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
     let it = &a.items[item];
-    (shelved || !it.carried)
+    !it.carried
         && it.vel.length() < 0.35
         && it.pos.xz().distance(p.at()) < range
         && (it.pos.y - p.pos.y).abs() < 2.5
@@ -96,13 +92,13 @@ fn range(item: usize, a: &Around) -> f32 {
 
 /// Something of theirs near enough to go and get.
 pub(super) fn in_reach(p: &Resident, me: usize, errands: &[Errand], a: &Around) -> Option<Job> {
-    let errand = errands.iter().position(|e| e.wanted_by(me) && within_reach(p, e.item, a, range(e.item, a), false)).map(Job::Errand);
-    errand.or_else(|| a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a), c.shelved)).map(Job::Chore))
+    let errand = errands.iter().position(|e| e.wanted_by(me) && within_reach(p, e.item, a, range(e.item, a))).map(Job::Errand);
+    errand.or_else(|| a.chores.iter().copied().find(|c| c.who == me && within_reach(p, c.item, a, range(c.item, a))).map(Job::Chore))
 }
 
 /// Something of theirs is on the rover, or in its claw.
 pub(super) fn aboard(me: usize, errands: &[Errand], a: &Around) -> bool {
-    errands.iter().any(|e| e.wanted_by(me) && riding(e.item, a)) || a.chores.iter().any(|c| c.who == me && !c.shelved && riding(c.item, a))
+    errands.iter().any(|e| e.wanted_by(me) && riding(e.item, a)) || a.chores.iter().any(|c| c.who == me && riding(c.item, a))
 }
 
 /// A chore follows the thing: where it goes can change under them.
@@ -111,7 +107,7 @@ pub(super) fn follow(p: &mut Resident, me: usize, chores: &[Chore]) {
     let new = chores.iter().copied().find(|c| c.who == me && c.item == old.item);
     // A hand's breadth off its shelf the thing already counts as put away.
     // That is no reason to leave it hanging there.
-    if new.is_none() && matches!((p.doing, old.to), (Doing::Setting(_), Put::Shelf { .. })) {
+    if new.is_none() && matches!(p.doing, Doing::Setting(_)) {
         return;
     }
     p.job = new.map(Job::Chore);
@@ -126,23 +122,23 @@ pub(super) fn step(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut 
         Doing::Fetching => fetch(p, me, errands, a, dt),
         Doing::Lifting(t) => return lift(p, me, errands, a, t, dt, events),
         Doing::Carrying => take(p, errands, a, dt),
-        Doing::Setting(t) => return set_down(p, me, errands, a, t, dt, events),
+        Doing::Setting(t) => return set_down(p, errands, a, t, dt, events),
         _ => {}
     }
     0.0
 }
 
-/// The thing they are after, and whether it stands on a shelf.
-fn waiting_for(p: &Resident, me: usize, errands: &[Errand]) -> Option<(usize, bool)> {
+/// The thing they are after.
+fn waiting_for(p: &Resident, me: usize, errands: &[Errand]) -> Option<usize> {
     match p.job? {
-        Job::Errand(e) => errands[e].wanted_by(me).then_some((errands[e].item, false)),
-        Job::Chore(c) => Some((c.item, c.shelved)),
+        Job::Errand(e) => errands[e].wanted_by(me).then_some(errands[e].item),
+        Job::Chore(c) => Some(c.item),
     }
 }
 
 fn fetch(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, dt: f32) {
     match waiting_for(p, me, errands) {
-        Some((item, shelved)) if within_reach(p, item, a, range(item, a) + FOLLOW, shelved) => {
+        Some(item) if within_reach(p, item, a, range(item, a) + FOLLOW) => {
             let at = a.items[item].pos.xz();
             // There may be a wall between them and it, with a door in it.
             if p.path.last().is_none_or(|end| end.distance(at) > BESIDE + 0.1) {
@@ -152,7 +148,7 @@ fn fetch(p: &mut Resident, me: usize, errands: &[Errand], a: &Around, dt: f32) {
                 if p.walk(a.world, p.path[0], p.corner(a.world), dt) {
                     p.path.remove(0);
                 }
-            } else if p.walk(a.world, at, if shelved { 1.0 } else { 0.8 }, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
+            } else if p.walk(a.world, at, 0.8, dt) && p.turn(heading_to(at - p.at()), dt).abs() < 0.25 {
                 p.doing = Doing::Lifting(0.0);
             }
         }
@@ -182,8 +178,8 @@ fn give_up(p: &mut Resident) {
 }
 
 fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
-    let near = |item: usize, shelved: bool| (shelved || !a.items[item].carried) && a.items[item].pos.xz().distance(p.at()) < if shelved { 1.3 } else { 1.05 };
-    let Some((item, _)) = waiting_for(p, me, errands).filter(|&(item, shelved)| near(item, shelved)) else {
+    let near = |item: usize| !a.items[item].carried && a.items[item].pos.xz().distance(p.at()) < 1.05;
+    let Some(item) = waiting_for(p, me, errands).filter(|&item| near(item)) else {
         give_up(p);
         return 0.0;
     };
@@ -223,17 +219,10 @@ fn lift(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: 
 
 fn take(p: &mut Resident, errands: &[Errand], a: &Around, dt: f32) {
     // Where to stand, and what to face, to set it down.
-    let (stand, towards) = match (p.job, a.bot.as_deref()) {
-        (Some(Job::Errand(e)), _) => (errands[e].stand, errands[e].bench.xz()),
-        (Some(Job::Chore(Chore { to: Put::Shelf { at, stand, .. }, .. })), _) => (stand, at.xz()),
-        (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) => {
-            // Beside the cooler, whichever side they are already on.
-            let rack = cargo::rack_centre(bot).xz();
-            let right = (bot.rot * Vec3::X).xz().normalize_or_zero();
-            let side = if (p.at() - rack).dot(right) < 0.0 { -1.0 } else { 1.0 };
-            (rack + right * side * 0.8, rack)
-        }
-        _ => {
+    let (stand, towards) = match p.job {
+        Some(Job::Errand(e)) => (errands[e].stand, errands[e].bench.xz()),
+        Some(Job::Chore(Chore { to: Put { at, stand, .. }, .. })) => (stand, at.xz()),
+        None => {
             p.doing = Doing::Walking;
             return;
         }
@@ -251,20 +240,16 @@ fn take(p: &mut Resident, errands: &[Errand], a: &Around, dt: f32) {
     }
 }
 
-fn set_down(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
+fn set_down(p: &mut Resident, errands: &mut [Errand], a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) -> f32 {
     let Some(item) = p.carrying else {
         p.doing = Doing::Walking;
         return 0.0;
     };
     // Where it ends up and which way it lies there.
-    let (bench, lie) = match (p.job, a.bot.as_deref()) {
-        (Some(Job::Errand(e)), _) => (errands[e].bench, Quat::from_rotation_y(-errands[e].bench_yaw)),
-        (Some(Job::Chore(Chore { to: Put::Shelf { at, lie, .. }, .. })), _) => (at, lie),
-        (Some(Job::Chore(Chore { to: Put::Rack, .. })), Some(bot)) if bot.vel.length() < 0.5 && cargo::rack_centre(bot).xz().distance(p.at()) < 1.3 => {
-            (cargo::rack_centre(bot) + bot.up() * (a.items[item].half.y + 0.012), bot.rot)
-        }
-        // It drove off from under their hands.
-        _ => {
+    let (bench, lie) = match p.job {
+        Some(Job::Errand(e)) => (errands[e].bench, Quat::from_rotation_y(-errands[e].bench_yaw)),
+        Some(Job::Chore(Chore { to: Put { at, lie, .. }, .. })) => (at, lie),
+        None => {
             p.doing = Doing::Carrying;
             p.path.clear();
             return 0.0;
@@ -294,15 +279,6 @@ fn set_down(p: &mut Resident, me: usize, errands: &mut [Errand], a: &mut Around,
                     events.push(Event::People(Finished(e)));
                 }
                 p.doing = Doing::Thanking(0.0);
-            }
-            Some(Job::Chore(Chore { to: Put::Rack, .. })) => {
-                // Let go: from here it rides like anything else.
-                it.carried = false;
-                it.vel = Vec3::ZERO;
-                it.ang = Vec3::ZERO;
-                it.wake();
-                events.push(Event::Bot(Loaded(me, item)));
-                p.doing = Doing::Pause(0.6);
             }
             _ => p.doing = Doing::Pause(0.9),
         }

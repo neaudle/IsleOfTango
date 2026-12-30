@@ -804,7 +804,6 @@ impl Game {
         if near(r.pos) && truck.rope.is_none() {
             things.push(Thing { at: r.pos.xz(), girth: 0.45, vel: r.vel.xz() });
         }
-        things.extend(self.bot.iter().filter(|b| near(b.rover.pos)).map(|b| Thing { at: b.rover.pos.xz(), girth: 0.45, vel: b.rover.vel.xz() }));
         things.extend(self.people.iter().filter(|p| p.outdoors() && !p.in_truck() && near(p.pos)).map(|p| Thing { at: p.at(), girth: 0.35, vel: p.forward().xz() * p.speed }));
         things.extend(self.flock.iter().flat_map(|f| &f.sheep).filter(|s| near(s.pos)).map(|s| Thing { at: s.pos.xz(), girth: 0.45, vel: Vec2::ZERO }));
         things.extend(self.items.iter().filter(|i| !i.carried && i.mass > 1.5 && near(i.pos) && truck.local(i.pos).y < 0.6).map(|i| Thing { at: i.pos.xz(), girth: i.half.x.max(i.half.z), vel: Vec2::ZERO }));
@@ -962,9 +961,6 @@ impl Game {
         };
         hardest = hardest.max(push(&mut self.rover));
         self.rover.knock = self.rover.knock.max(hardest);
-        if let Some(bot) = &mut self.bot {
-            push(&mut bot.rover);
-        }
         if hardest > 0.4 {
             truck.want.1 = 0.0;
         }

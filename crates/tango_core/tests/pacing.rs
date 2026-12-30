@@ -83,7 +83,6 @@ fn cargo_on_the_rack_is_drawn_riding_with_the_rover() {
 #[test]
 fn the_ferry_and_its_riders_are_drawn_crossing_evenly() {
     let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
-    game.bot = None;
     let world = game.world.clone();
     let deck = world.deck.as_ref().unwrap();
     // Mid-channel on the first sailing of day 5.

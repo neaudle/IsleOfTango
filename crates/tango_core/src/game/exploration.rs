@@ -21,7 +21,6 @@ impl Game {
             if self.world.ground(at.x, at.y).water.is_some()
                 || self.world.deck.as_ref().is_some_and(|deck| deck.covers(at))
                 || self.world.normal(at.x, at.y).y < 0.85
-                || self.bot.as_ref().is_some_and(|bot| bot.at().distance(at) < 1.2)
                 || self.items.iter().any(|item| !item.carried && item.pos.xz().distance(at) < 0.6 + item.half.xz().length())
             {
                 return false;

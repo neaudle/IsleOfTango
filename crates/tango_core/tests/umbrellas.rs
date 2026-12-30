@@ -23,7 +23,6 @@ fn rain(wind: f32) -> Sky {
 
 fn day(hour: f64, sky: Sky) -> Game {
     let mut game = crate::new_game();
-    game.bot = None;
     game.force_sky(Some(sky));
     game.clock = 5.0 * 86_400.0 + hour * 3600.0;
     people::settle(&mut game.people, &game.errands, &game.world, game.clock);
@@ -248,7 +247,6 @@ fn a_save_knows_whose_is_where() {
     let same = |game: &Game| {
         let mut back = crate::new_game();
         back.load(&game.save()).unwrap();
-        back.bot = None;
         back.force_sky(Some(rain(7.0)));
         back.tick(&IDLE, 1.0 / 60.0);
         back

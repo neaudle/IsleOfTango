@@ -7,11 +7,10 @@
 //! when it is stuck, and fixes something of theirs on it by way of thanks.
 
 use super::*;
-use crate::game::events::BotEvent::SetUp;
 use crate::game::events::PeopleEvent::{Charged, Gifted, Pushed, Righted};
 
 /// What one winding of a crank pack puts back, Wh, and the seconds at the
-/// crank it takes. A fifth of a stock battery: enough to reach a post.
+/// crank it takes. Two fifths of a stock battery: enough to reach a post.
 pub const CRANK_WH: f32 = 48.0;
 pub const CRANK: f32 = 9.0;
 /// How long a rover has to spin its wheels on the spot before somebody
@@ -70,17 +69,14 @@ pub(super) fn call(people: &mut [Resident], a: &Around) {
         fit.min_by(|x, y| near(x.1).total_cmp(&near(y.1))).map(|(i, _)| i)
     };
     // One neighbour goes to a rover lying on its side.
-    let downed = if a.over > 1.5 && !a.rover.flooded && !people.iter().any(enough::roused) {
-        Some((a.rover.pos, false))
-    } else {
-        a.bot.as_deref().filter(|b| a.bot_over > 2.5 && !b.flooded).map(|b| (b.pos, true))
-    };
-    if let Some((at, bot)) = downed
+    let at = a.rover.pos;
+    if a.over > 1.5
+        && !a.rover.flooded
+        && !people.iter().any(enough::roused)
         && !people.iter().any(|p| matches!(p.doing, Doing::ToRover | Doing::Righting(_)))
-        && let Some(i) = nearest(people, at, &|_, p| (bot || !p.sour()) && (p.pos.y - at.y).abs() < 6.0)
+        && let Some(i) = nearest(people, at, &|_, p| !p.sour() && (p.pos.y - at.y).abs() < 6.0)
     {
         people[i].doing = Doing::ToRover;
-        people[i].helps_bot = bot;
     }
     // And one puts both hands to a rover that is spinning its wheels on the
     // spot. Nobody who is sore at it over a wall, and not through the rain.
@@ -135,10 +131,7 @@ fn work_at(p: &mut Resident, spot: Vec3, dt: f32) -> (f32, bool) {
 pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, gift: Option<Keepsake>, dt: f32, events: &mut Vec<Event>) -> f32 {
     match p.doing {
         Doing::ToRover => {
-            let r: &Rover = match a.bot.as_deref() {
-                Some(bot) if p.helps_bot => bot,
-                _ => a.rover,
-            };
+            let r = &*a.rover;
             p.gaze = Some(r.pos);
             if !r.tipped() || r.pos.xz().distance(p.at()) > 45.0 || r.flooded {
                 p.doing = Doing::Pause(0.0);
@@ -247,10 +240,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, gift: Option<Kee
 
 /// Both hands under the low side, and up it comes.
 fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &mut Vec<Event>) {
-    let r: &mut Rover = match a.bot.as_deref_mut() {
-        Some(bot) if p.helps_bot => bot,
-        _ => a.rover,
-    };
+    let r = &mut *a.rover;
     p.speed = 0.0;
     p.gaze = Some(r.pos);
     p.reach = Some(r.pos);
@@ -260,7 +250,7 @@ fn right(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &
     if up.y > 0.9 && r.ang.length() < 0.8 {
         // And a boot to the worst of its wheels, while they are down there.
         r.true_wheel(0.09);
-        events.push(if p.helps_bot { Event::Bot(SetUp(me)) } else { Event::People(Righted(me)) });
+        events.push(Event::People(Righted(me)));
         p.doing = Doing::Pause(-1.0);
     } else if t > 7.0 || r.pos.xz().distance(p.at()) > 1.6 {
         p.doing = Doing::Pause(0.0);

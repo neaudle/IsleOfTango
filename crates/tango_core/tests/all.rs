@@ -16,7 +16,6 @@ mod balance;
 mod belts;
 mod bench;
 mod blower;
-mod bot;
 mod bump;
 mod burns;
 mod cargo;

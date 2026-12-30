@@ -58,7 +58,7 @@ fn told() -> Told {
         .min_by(|a, b| a.1.centre.xz().distance(game.people[island::TOVE].door).total_cmp(&b.1.centre.xz().distance(game.people[island::TOVE].door)))
         .unwrap()
         .0;
-    game.break_wall(shed, 3, 0.3, 20.0, false).unwrap();
+    game.break_wall(shed, 3, 0.3, 20.0).unwrap();
     assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
     Told { game, lamp, lamp_at, tarn, shed }
 }
@@ -156,5 +156,4 @@ fn everything_a_save_names_has_a_name_of_its_own() {
     all_differ(game.people.iter().map(|p| p.name).collect(), "resident");
     all_differ(game.world.places.iter().map(|p| p.name).collect(), "place");
     all_differ(game.errands.iter().map(|e| game.items[e.item].tag).collect(), "errand");
-    assert_eq!(game.tins.len(), 2, "both dinner tins are in stock");
 }

@@ -96,13 +96,10 @@ fn pace(play: &mut Play, cmd: &Cmd) -> Reply {
     Ok((format!("The stand-in driver is keeping to {kmh:.0} km/h."), 0.3))
 }
 
-/// A tool: the drive as hot as a hard climb would leave it. `heat C [auklet]`.
+/// A tool: the drive as hot as a hard climb would leave it. `heat C`.
 fn heat(play: &mut Play, cmd: &Cmd) -> Reply {
     let celsius = cmd.number(1).ok_or("heat needs a temperature in deg C")?.clamp(20.0, 110.0);
-    match (cmd.word(2), &mut play.game.bot) {
-        (Some("auklet"), Some(bot)) => bot.rover.drive.heat_to(celsius),
-        _ => play.game.rover.drive.heat_to(celsius),
-    }
+    play.game.rover.drive.heat_to(celsius);
     Ok((format!("The drive is at {celsius:.0} C."), 0.2))
 }
 
@@ -361,7 +358,6 @@ fn drive(play: &mut Play, cmd: &Cmd) -> Reply {
     let rest = &cmd.rest;
     let target = match (cmd.number(1), cmd.number(2)) {
         (Some(x), Some(z)) => Vec2::new(x, z),
-        _ if rest.eq_ignore_ascii_case(tango_core::bot::NAME) => play.game.bot.as_ref().ok_or("no such machine here")?.at(),
         _ => match play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(rest)) {
             Some(p) => p.at(),
             None => play.game.world.places[play.game.world.place_named(rest).ok_or_else(|| format!("no place called {rest}"))?].pos,

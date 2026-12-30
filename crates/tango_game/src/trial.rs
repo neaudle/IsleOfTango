@@ -72,7 +72,7 @@ pub const SHELVES: &[Shelf] = &[
     ] },
     Shelf { name: "ON THE MOVE", stays: false, things: &[
         ("FERRY DECK", "ferry"), ("FERRY SLIP", "ferry slip"), ("ISLAND TRUCK", "clock 12.2; truck"),
-        ("AUKLET", "auklet"), ("SHEEP", "ewe"), ("WHALE", "whale"), ("DAMMED SPRING", "spring"), ("ROVER ON ITS SIDE", "tip"),
+        ("SHEEP", "ewe"), ("WHALE", "whale"), ("DAMMED SPRING", "spring"), ("ROVER ON ITS SIDE", "tip"),
     ] },
 ];
 

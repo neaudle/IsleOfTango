@@ -193,9 +193,6 @@ impl Game {
             self.rover.battery_wh = restore(self.rover.battery_wh, self.rover.spec.packs()[1]);
         }
         self.kit.own_wh = restore(self.kit.own_wh, 0.0);
-        if let Some(bot) = &mut self.bot {
-            bot.rover.battery_wh = restore(bot.rover.battery_wh, 0.0);
-        }
         self.keep_kit();
         // Keep the last observation until the next survey. Taking a new
         // one here silently discards distance and changes of custody since

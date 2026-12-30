@@ -538,7 +538,7 @@ impl Game {
                 continue;
             }
             let (at, lie, stand) = yard.slot(&self.world, PIECES[k].part, it.half);
-            self.chores.push(Chore { who, item: i, to: Put::Shelf { at, stand, lie }, shelved: false });
+            self.chores.push(Chore { who, item: i, to: Put { at, stand, lie } });
         }
     }
 
