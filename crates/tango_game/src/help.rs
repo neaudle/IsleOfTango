@@ -16,7 +16,6 @@ New islands start in Cinema Tango. Use --save FILE to keep playing across sessio
 Driving, with a controller's buttons in brackets:
   W A S D or arrows      drive and steer [RT, LT, left stick]
   Space                  handbrake [A]
-  Hold Shift             surge, with a cell on the rover [LB]
   Mouse, wheel           look round and zoom [right stick]
   Left click             have Chompy fetch, put down or fit an object [X or RB]
   F                      headlamps [Up]

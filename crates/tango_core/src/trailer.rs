@@ -236,7 +236,6 @@ impl Trailer {
             steer: ((angle + stray * COMES_IN) / self.body.spec.lock).clamp(-1.0, 1.0),
             // While the bar draws it in its wheels are let roll.
             handbrake: input.handbrake && !self.body.hauled,
-            surge: false,
         }
     }
 
@@ -309,8 +308,6 @@ impl Trailer {
         if self.hitched {
             rover.rests_with(&mut self.body);
         }
-        // Its motor is on the same cells.
-        self.body.surging = if self.hitched { rover.surging } else { 0.0 };
         let (told, steered) = (self.told(rover, input), self.steers(rover, input));
         let moves = [rover.gather(world, &steered, dt, wet), self.body.gather(world, &told, dt, wet)];
         if self.hitched && (moves[0] || moves[1]) {

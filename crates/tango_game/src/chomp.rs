@@ -12,8 +12,6 @@
 //!   on the ground the way the view faces if it came off either;
 //! - with a board, by a bridge with planks missing, a tap lays it in the nearest
 //!   place, so that the rover goes out over the last one to lay the next;
-//! - with a cell, beside a street lamp that has none, a tap puts it in, and with
-//!   nothing in its mouth there a tap has it take one off the rover to put in;
 //! - loaded with a part for the rover, where it can be fitted, a tap puts it on
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -95,8 +93,8 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
-    // Nobody holding a board over a hole in a bridge means anything else, or a
-    // cell beside a lamp without one, or kelp with a bed in front of them.
+    // Nobody holding a board over a hole in a bridge means anything else,
+    // or kelp with a bed in front of them.
     let shoulder = game.rover.pos + game.rover.rot * game.arm.spec.base;
     let off = |put: &Put| (put.at - view.0).angle_between(view.1);
     let bed = || {
@@ -167,12 +165,7 @@ pub fn look(play: &mut Play) {
         let near = game.people.iter().filter(|p| p.outdoors()).map(|p| p.pos + Vec3::Y * p.build.height * 0.9);
         near.filter(|at| at.distance(shoulder) < 3.0).min_by(|a, b| a.distance(shoulder).total_cmp(&b.distance(shoulder)))
     };
-    // With a cell about it, a lamp that wants one catches its eye.
-    let bare = || {
-        let has = game.rover.spec.cells > 0.0 || game.arm.held.is_some_and(|h| game.items[h.item].kind == ItemKind::Cell);
-        has.then(|| game.place_near(ItemKind::Cell)).flatten().map(|put| put.at)
-    };
-    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(bare).or_else(face);
+    let notice = play.chomp.item.map(|(i, _)| game.items[i].pos).or_else(face);
     play.game.arm.chompy.notice = notice;
     if !looking {
         let_go(play);
@@ -212,9 +205,6 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     }
     if tapped {
         if play.game.arm.held.is_none() {
-            if play.chomp.item.is_none() && play.game.spare_a_cell() {
-                return;
-            }
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
                     play.chomp.unloading = play.game.on_rover(i) || play.game.on_trailer(i);

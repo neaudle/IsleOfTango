@@ -2,55 +2,29 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Street lamps, and the cells they burn on. Each has a cradle on its pole for
-//! one, and with nothing in that it stays dark. Every lamp is a `Work` with one
-//! place in it (`works.rs`), and nobody but Chompy puts a cell in.
-//!
-//! What a light is good for is not decided here. Ask `Game::lamplit` whether
-//! there is one to see by, wherever the dark would put a stop to something.
+//! Street lamps. They burn whenever it is dark, in a storm at noon as much as
+//! at night. `near` says whether one is light enough to do something by.
 
-use crate::cargo::ItemKind;
 use crate::game::{DUSK, Game};
-use crate::people::Put;
-use crate::works::Work;
-use crate::world::{Look, World};
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use crate::world::Look;
+use glam::{Vec2, Vec3Swizzles};
 
-/// Where the middle of a cell in the cradle is: in front of the pole, under the
-/// arm, and up from the ground, m. That is the side the road is, where it is seen
-/// and there is somewhere level to stop.
-pub const CRADLE: Vec2 = Vec2::new(0.17, 0.42);
 /// How far a lamp is light enough to do anything by, m.
 const LIGHTS: f32 = 18.0;
-
-/// Every lamp there is, as somewhere for a cell to go.
-pub(crate) fn all(world: &World) -> impl Iterator<Item = Work> {
-    world.obstacles.iter().filter(|o| o.look == Look::StreetLamp).map(|pole| {
-        let (x, z) = (pole.centre.x, pole.centre.z);
-        let before = |far: f32| Vec2::new(x, z) + pole.dir_to_world(Vec3::Z).xz() * far;
-        let (at, foot) = (before(CRADLE.x), world.height(x, z));
-        let put = Put { at: Vec3::new(at.x, foot + CRADLE.y, at.y), stand: at, lie: Quat::from_rotation_y(pole.yaw), fix: 0.0 };
-        Work { centre: Vec2::new(x, z), wants: ItemKind::Cell, places: vec![put] }
-    })
-}
 
 impl Game {
     /// Which lamps are burning just now.
     pub(crate) fn see_lamps(&mut self) {
-        self.lamplight.clear();
-        if self.light() < DUSK {
-            let burning = self.works.iter().filter(|w| w.wants == ItemKind::Cell && w.up(&self.items) > 0);
-            self.lamplight.extend(burning.map(|w| w.centre));
+        if self.light() >= DUSK {
+            self.lamplight.clear();
+        } else if self.lamplight.is_empty() {
+            let poles = self.world.obstacles.iter().filter(|o| o.look == Look::StreetLamp);
+            self.lamplight.extend(poles.map(|o| o.centre.xz()));
         }
-    }
-
-    /// Whether there is a street lamp to see by here.
-    pub fn lamplit(&self, at: Vec2) -> bool {
-        near(&self.lamplight, at)
     }
 }
 
-/// The same, for whoever has only got the lamps.
+/// Whether one of these is close enough to see by.
 pub(crate) fn near(burning: &[Vec2], at: Vec2) -> bool {
     burning.iter().any(|l| l.distance(at) < LIGHTS)
 }

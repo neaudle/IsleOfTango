@@ -159,9 +159,7 @@ commands below are shown in individual code spans.
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
   `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
-  `cell-a` to `cell-p` are the power cells. The `parts` report lists what is on it, `charge` is what
-  is left in its cells, `surging` how far into a surge it is and `lamps_burning` how many
-  street lamps are lit.
+  The `parts` report lists what is on it, and `lamps_burning` is how many street lamps are lit.
 - `trailer` hitches the trailer on behind the rover with what is on it, and `trailer X Z [HEADING]`
   stands it somewhere by itself. `keys H 0.1` lets it go. The `trailer` report has what is on it,
   how far the pair is folded and how far out the bar is.

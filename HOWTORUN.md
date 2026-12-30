@@ -51,7 +51,6 @@ on the usual schedule and requires a new filename. Continue it later with
 |---|---|---|
 | Drive | W A S D or arrows | RT and LT, left stick |
 | Handbrake | Space | A |
-| Surge, with a power cell on the rover | Hold Shift | Hold LB |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Chompy fetches, sets down or fits a part | Left click | X or RB |
 | Chompy hauls the rover the way you look | Hold left click, nothing loose near | Hold X or RB |
@@ -80,12 +79,6 @@ and the roads. Names come from signposts and from going there.
 Orange pennants stand by some of the parts for the rover. Bring one back to the depot yard: when Chompy
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
-
-Old wrecked carriers lie about the hills, the first under a pennant, each with a heavy power cell or two beside it. A cell goes on the
-rover anywhere, two at most, for a surge up a bank or along a road. The windows on its lid show
-what is left. Standing still fills it slowly, braking and rolling faster. Or it goes in a street
-lamp that has none: stop by the pole and click with the cell in his mouth. With nothing in his
-mouth there, a click takes one off the rover first.
 
 A trailer with some firewood on it stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and

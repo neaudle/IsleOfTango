@@ -73,7 +73,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench | Look::Hulk => {}
+        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Pennant | Look::Bench => {}
         Look::GoalPost => {
             // Driftwood off the beach, a band of whatever paint was going so
             // you know which end it is, and a net float jammed on the top.

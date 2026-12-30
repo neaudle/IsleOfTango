@@ -335,8 +335,6 @@ pub enum Look {
     /// is up (`fences`, `World::set_up`).
     Paling,
     Rail,
-    /// An old carrier that stopped there long ago (`island/hulks.rs`).
-    Hulk,
 }
 
 /// One board on a signpost.

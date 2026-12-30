@@ -13,7 +13,7 @@ use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
 use tango_core::island;
 
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 
 fn green(hour: f64) -> (Game, usize) {
     let mut game = crate::new_game();
@@ -155,7 +155,8 @@ fn cinema_keeps_the_player_in_the_picture() {
 
 #[test]
 fn they_go_home_when_it_is_time() {
-    let (mut game, _) = green(19.65);
+    // By lamplight, until half past nine.
+    let (mut game, _) = green(21.3);
     run(&mut game, 8.0);
     assert!(game.people.iter().any(|p| p.doing == Doing::Football));
     run(&mut game, 25.0);

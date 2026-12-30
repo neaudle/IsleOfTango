@@ -54,7 +54,7 @@ impl Game {
     }
 
     pub(super) fn drive_arm(&mut self) {
-        self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item) && self.place_near(self.items[h.item].kind).is_none());
+        self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         self.arm.chompy.bed = match (self.arm.chompy.task, &self.trailer) {
             (Task::Lay(at), Some(t)) if t.holds(at) => -t.folded(&self.rover).0,
             _ => 0.0,

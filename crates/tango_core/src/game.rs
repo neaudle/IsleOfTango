@@ -366,9 +366,9 @@ impl Game {
 
     /// The same machine, standing somewhere else.
     fn set_rover(&mut self, at: Vec2, heading: f32) {
-        let (odometer, lamps, charge) = (self.rover.odometer, self.rover.head_override, self.rover.charge);
+        let (odometer, lamps) = (self.rover.odometer, self.rover.head_override);
         self.rover = Rover::parked(self.rover.spec.clone(), &self.world, at, heading);
-        (self.rover.odometer, self.rover.head_override, self.rover.charge) = (odometer, lamps, charge);
+        (self.rover.odometer, self.rover.head_override) = (odometer, lamps);
     }
 }
 

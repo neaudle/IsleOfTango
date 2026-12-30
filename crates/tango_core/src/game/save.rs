@@ -30,13 +30,8 @@ type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const LEGACY: &str = "Tango island 17\n";
-const PREVIOUS: &str = "Tango island 18\n";
-/// Before there were garden fences.
-const UNFENCED: &str = "Tango island 19\n";
-/// While there was a fire of an evening by the depot, and a roof over it.
-const FIRESIDE: &str = "Tango island 20\n";
-const HEADER: &str = "Tango island 21\n";
+/// Goes up whenever what is saved changes, and older islands stop opening.
+const HEADER: &str = "Tango island 22\n";
 
 mod homes;
 use homes::Addresses;
@@ -54,7 +49,7 @@ impl Checkpoint {
     }
 
     pub fn encode(self) -> Result<String, String> {
-        encode(&self.game, Some(&self.addresses))
+        encode(&self.game, &self.addresses)
     }
 }
 
@@ -98,27 +93,19 @@ pub fn snapshot(game: &Game) -> Result<String, String> {
     Checkpoint::capture(game)?.encode()
 }
 
-fn encode(game: &Game<Terrain>, addresses: Option<&Addresses>) -> Result<String, String> {
-    let (header, body) = match addresses {
-        Some(a) => (HEADER, ron::to_string(&(a, Out(game)))),
-        None => (LEGACY, ron::to_string(&Out(game))),
-    };
+fn encode(game: &Game<Terrain>, addresses: &Addresses) -> Result<String, String> {
+    let body = ron::to_string(&(addresses, Out(game)));
     let body = body.map_err(|e| e.to_string())?;
-    Ok(format!("{header}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
+    Ok(format!("{HEADER}{:08x}\n{body}", crc32fast::hash(body.as_bytes())))
 }
 
 pub fn resume(data: &str) -> Result<Game, String> {
-    let header = [HEADER, FIRESIDE, UNFENCED, PREVIOUS, LEGACY].into_iter().find(|h| data.starts_with(h)).ok_or("unrecognized island save")?;
-    let body = &data[header.len()..];
+    let body = data.strip_prefix(HEADER).ok_or("this island was saved by a different build of the game")?;
     let (check, body) = body.split_once('\n').ok_or("incomplete island save")?;
     if check != format!("{:08x}", crc32fast::hash(body.as_bytes())) {
         return Err("damaged island save".into());
     }
-    let (addresses, In(mut game)) = if header == LEGACY {
-        ron::from_str(body).map(|game| (None, game))
-    } else {
-        ron::from_str::<(Addresses, In)>(body).map(|(a, game)| (Some(a), game))
-    }.map_err(|e| e.to_string())?;
+    let (addresses, In(mut game)) = ron::from_str::<(Addresses, In)>(body).map_err(|e| e.to_string())?;
     let world = &game.world;
     game.works = crate::works::all(world);
     game.flotsam.strand = crate::flotsam::strand(world).into();
@@ -128,15 +115,8 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let people = island::people(world);
     let mut items = island::stock(world);
     let bays = crate::fences::Bay::all(world, &people);
-    let first = items.len();
     items.extend(crate::fences::boards(&bays));
-    if header != HEADER && game.fences.rails.is_empty() {
-        // Somebody has been busy with a hammer since.
-        game.items.extend(crate::fences::boards(&bays));
-        game.fences = crate::fences::Fences::new(world, bays, first);
-    } else {
-        game.fences.bind(world, bays)?;
-    }
+    game.fences.bind(world, bays)?;
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
     let shopping = Shopping::new(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
@@ -168,65 +148,9 @@ pub fn resume(data: &str) -> Result<Game, String> {
     }
     game.see_what_is_laid();
     // Check the original representation before translating any indices.
-    if header == PREVIOUS || header == LEGACY {
-        // Used kelp used to wait with the spare cabbage seeds. Recover the
-        // old wood and kelp queues from the items themselves.
-        for it in &mut game.items {
-            if it.kind == ItemKind::Kelp && it.pos == crate::garden::NOWHERE {
-                it.pos = crate::flotsam::ADRIFT;
-            }
-        }
-        game.flotsam = crate::flotsam::Flotsam::new(&game.world, &game.items, game.clock);
-    } else if header == HEADER && encode(&frame(&game), addresses.as_ref())? != data {
+    if encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
-    if header != HEADER {
-        // Whoever sat round the fire, or was out after wood for it, goes home. The
-        // boards of its roof come down, like any that is up nowhere (`step_works`).
-        for p in &mut game.people {
-            p.drawn = p.drawn.filter(|s| !matches!(s.act, people::Act::Stand | people::Act::Look));
-        }
-    }
-    // Version 17 assumed the same obstacle and rack order.
-    let addresses = match addresses {
-        Some(a) => a,
-        None => Addresses::of(&game)?,
-    };
     addresses.bind(&mut game, &people, &shopping)?;
     Ok(game)
-}
-
-#[test]
-fn an_island_from_before_the_fences_gets_them() {
-    let mut game = Game::new(42);
-    let whole = game.items.len();
-    game.items.truncate(whole - game.fences.rails.len());
-    game.fences = Default::default();
-    let old = snapshot(&game).unwrap();
-    let body = &old[HEADER.len()..];
-    let restored = resume(&format!("{UNFENCED}{body}")).unwrap();
-    assert_eq!((restored.items.len(), restored.fences.gaps()), (whole, 0));
-}
-
-#[test]
-fn an_island_saved_round_the_evening_fire_still_opens() {
-    let mut game = Game::new(42);
-    let who = game.people.iter().position(|p| !p.young).unwrap();
-    let at = game.people[who].door + Vec2::new(3.0, 3.0);
-    game.people[who].drawn = Some(people::Spot { at, face: 0.0, act: people::Act::Stand });
-    people::settle(&mut game.people, &game.world);
-    let now = snapshot(&game).unwrap();
-    let (_, body) = now[HEADER.len()..].split_once('\n').unwrap();
-    let body = body.replace("Stand", "Sit");
-    assert!(body.contains("act:Sit"));
-    let restored = resume(&format!("{FIRESIDE}{:08x}\n{body}", crc32fast::hash(body.as_bytes()))).unwrap();
-    assert!(restored.people[who].outdoors() && restored.people[who].drawn.is_none(), "not on the way home");
-}
-
-#[test]
-fn previous_format_upgrades_on_the_same_island() {
-    let game = Game::new(42);
-    let old = encode(&frame(&game), None).unwrap();
-    let restored = resume(&old).unwrap();
-    assert!(snapshot(&restored).unwrap() == snapshot(&game).unwrap());
 }

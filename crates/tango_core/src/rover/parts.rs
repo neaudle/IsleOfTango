@@ -15,7 +15,7 @@
 use super::RoverSpec;
 use crate::cargo::{Item, ItemKind};
 
-/// Where on the rover a part goes.
+/// Where on the rover a part goes. There is room for one in each.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Slot {
     Tyres,
@@ -25,15 +25,6 @@ pub enum Slot {
     Sides,
     /// On Chompy's head.
     Hat,
-    /// Over the step on either flank.
-    Cells,
-}
-
-impl Slot {
-    /// How many of them go on at once.
-    pub fn room(self) -> usize {
-        if self == Slot::Cells { 2 } else { 1 }
-    }
 }
 
 impl ItemKind {
@@ -45,7 +36,6 @@ impl ItemKind {
             ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
             ItemKind::StepBoards | ItemKind::Floats => Slot::Sides,
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
-            ItemKind::Cell => Slot::Cells,
             _ => return None,
         })
     }
@@ -96,11 +86,6 @@ impl ItemKind {
                 spec.outrigger = 0.425;
                 spec.top -= 1.5;
                 spec.mass += 3.4;
-            }
-            // Dead weight until it is let go all at once (`drive`).
-            ItemKind::Cell => {
-                spec.cells += 1.0;
-                spec.mass += 4.0;
             }
             _ => {}
         }

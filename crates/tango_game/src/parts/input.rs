@@ -273,7 +273,6 @@ pub fn hands(
                 throttle: (ahead + pad.pedals()).clamp(-1.0, 1.0),
                 steer: (across + pad.steer()).clamp(-1.0, 1.0),
                 handbrake: keys.pressed(Space) || pad.down(Btn::A),
-                surge: keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Lb),
             };
             glance(play, turn, scroll, dt);
             if tapped(KeyF, Btn::Up) {

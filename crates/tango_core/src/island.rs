@@ -13,7 +13,6 @@
 //! along it, over a broken bridge, is the Nab (`nab`).
 
 mod growth;
-mod hulks;
 mod households;
 pub mod lamp;
 mod lots;
@@ -498,7 +497,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
-    for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()).chain(hulks::things()) {
+    for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()) {
         stand(look, at.x, at.y, half, yaw, tint);
     }
     // A bench wherever a road was worth driving for what there is to see: over

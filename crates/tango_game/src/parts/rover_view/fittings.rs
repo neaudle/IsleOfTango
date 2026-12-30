@@ -108,9 +108,6 @@ fn float(long: f32) -> Casting {
 pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
     let mut c = Casting::default();
     let w = spec.body_half.x * 1000.0;
-    for n in 0..kinds.iter().filter(|k| **k == ItemKind::Cell).count() {
-        c.set(cell(), Quat::IDENTITY, beside(n, spec) * 1000.0);
-    }
     for s in [-1.0, 1.0] {
         if kinds.contains(&ItemKind::Floats) {
             let out = spec.outrigger * 1000.0;
@@ -126,38 +123,6 @@ pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
         }
     }
     c
-}
-
-/// A cell, standing up: a ribbed case with a carrying bar over the lid, and
-/// four little windows along that to show what is in it.
-fn cell() -> Casting {
-    let mut c = Casting::default();
-    let (w, h, l) = (65.0, 85.0, 75.0);
-    c.case(YELLOW, [0.0, -8.0, 0.0], [w * 2.0 - 10.0, 126.0, l * 2.0 - 10.0], 7.0);
-    c.case(DARK, [0.0, -h + 11.0, 0.0], [w * 2.0, 22.0, l * 2.0], 5.0);
-    c.case(DARK, [0.0, h - 34.0, 0.0], [w * 2.0, 20.0, l * 2.0], 5.0);
-    for x in [-1.0, 1.0] {
-        for z in [-44.0, 0.0, 44.0] {
-            c.case(OILSKIN, [x * (w - 3.0), -12.0, z], [6.0, 88.0, 20.0], 2.0);
-        }
-    }
-    for z in [-1.0, 1.0] {
-        c.case(IRON, [0.0, h - 14.0, z * (l - 14.0)], [26.0, 28.0, 12.0], 3.0);
-        c.boss(BRASS, [z * 40.0, h - 22.0, 0.0], Vec3::Y, 9.0, 12.0);
-    }
-    c.case(IRON, [0.0, h - 6.0, 0.0], [30.0, 12.0, l * 2.0 - 16.0], 4.0);
-    c
-}
-
-/// Where a cell stands on the rover: one over the step on either side.
-pub(super) fn beside(n: usize, spec: &RoverSpec) -> Vec3 {
-    let half = ItemKind::Cell.build().0;
-    Vec3::new((spec.body_half.x + half.x + 0.004) * if n == 0 { -1.0 } else { 1.0 }, half.y - 0.053, 0.0)
-}
-
-/// And its four windows, from the back, in its own frame.
-pub(super) fn window(k: usize) -> Vec3 {
-    Vec3::new(0.0, 0.0862, 0.045 - 0.03 * k as f32)
 }
 
 /// The motor where it hangs on the tail, under the lamps. The little one is
@@ -318,7 +283,6 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 }
             }
         }
-        ItemKind::Cell => c = cell(),
         ItemKind::Floats => {
             for s in [-1.0, 1.0] {
                 c.set(float(half.z), Quat::IDENTITY, Vec3::X * s * 65.0);

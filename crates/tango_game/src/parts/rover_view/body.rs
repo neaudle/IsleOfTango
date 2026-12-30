@@ -55,8 +55,6 @@ pub(super) enum Lamp {
     Head,
     Stop,
     Back,
-    /// A window on a cell, and how much there has to be in all of them for it to show.
-    Charge(f32),
 }
 
 #[derive(Component)]
@@ -273,12 +271,6 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
         lamp(0xb3241a, Lamp::Stop, block(0.040, 0.026), Vec3::new(s * 0.148, 0.018, l + 0.009));
         lamp(0xe9e6da, Lamp::Back, block(0.040, 0.014), Vec3::new(s * 0.148, -0.008, l + 0.009));
     }
-    // They empty together, a window at a time.
-    let cells = kinds.iter().filter(|k| **k == ItemKind::Cell).count();
-    for (n, k) in (0..cells).flat_map(|n| (0..4).map(move |k| (n, k))) {
-        let share = cells as f32 * (k as f32 + 0.5) / 4.0;
-        lamp(0x1d3a33, Lamp::Charge(share), Mesh::from(Cuboid::new(0.02, 0.006, 0.022)), fittings::beside(n, spec) + fittings::window(k));
-    }
     // Toed out a little and dipped, to light the verges as well as the road.
     // One of them throws shadows of what is in the way; two would cost twice.
     for s in [-1.0, 1.0] {
@@ -307,10 +299,6 @@ pub(super) fn shine(
             Lamp::Head if head => LinearRgba::rgb(9.0, 7.6, 5.0),
             Lamp::Stop if game.rover.braking => LinearRgba::rgb(7.0, 0.25, 0.1),
             Lamp::Stop if head => LinearRgba::rgb(1.3, 0.05, 0.02),
-            Lamp::Charge(share) if game.rover.charge > *share => {
-                let hot = game.rover.surging;
-                LinearRgba::rgb(0.3 + 9.0 * hot, 3.2 + 2.4 * hot, 1.9 - 1.2 * hot)
-            }
             Lamp::Back if back => LinearRgba::rgb(4.0, 3.9, 3.5),
             _ => LinearRgba::BLACK,
         };

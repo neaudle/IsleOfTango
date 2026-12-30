@@ -187,7 +187,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 part(commands, meshes, root, block(0.08, h.y * 2.0, h.z * 2.0), paint(materials, 0x5c5852, 0.95), Transform::from_xyz(sx * (h.x - 0.12), -0.03, 0.0));
             }
         }
-        Look::Hulk => crate::hulk::build(commands, meshes, materials, world, root, ob),
         _ => return false,
     }
     true

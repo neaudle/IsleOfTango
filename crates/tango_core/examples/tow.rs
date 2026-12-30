@@ -17,7 +17,7 @@ use tango_core::world::{Surface, World};
 
 /// The rover alone, with the trailer on and nothing in it, and with so many lengths of driftwood.
 const LOADS: [Option<usize>; 4] = [None, Some(0), Some(3), Some(6)];
-const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, surge: false };
+const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false };
 
 fn with(surface: Surface, grade: f32, load: Option<usize>) -> Game {
     let mut game = Game::in_world(Arc::new(World::bench(surface, 0.0, grade)), Vec2::splat(1000.0), 0.0);
@@ -97,7 +97,7 @@ fn main() {
         run(&mut game, go, 3.0);
         let (mut most, mut round) = (0.0f32, 0.0);
         for _ in 0..72 {
-            game.tick(&Controls { throttle: 0.6, steer: 1.0, handbrake, surge: false }, 1.0 / 60.0);
+            game.tick(&Controls { throttle: 0.6, steer: 1.0, handbrake }, 1.0 / 60.0);
             round -= game.rover.ang.y / 60.0;
             most = most.max(game.trailer.as_ref().map_or(0.0, |t| t.folded(&game.rover).0.abs()));
         }

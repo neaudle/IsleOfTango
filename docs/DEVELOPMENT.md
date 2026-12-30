@@ -264,17 +264,15 @@ before editing generated registrations.
   Still to do: parts and other trailers (another `RoverSpec` is most of one), a load lying on
   another load creeps downhill (`cargo::forces` has no grip between two items), nobody but the
   rover pulls it, and the map does not show where it was left.
-- [`lamps.rs`](../crates/tango_core/src/lamps.rs) makes every street lamp a `Work` with one place,
-  for an `ItemKind::Cell`. A lamp burns after dark because a cell is in it, `Game::lamplit` says
-  where that can be seen by, and `StreetLight` in `village/mod.rs` draws it. Loose cells lie by the
-  wrecks in `island/hulks.rs`: one for each dark lamp and two over, for the rover. Keep that sum if
-  you add either, and keep a wreck on level ground or its cell rolls away. On the rover a cell is a
-  part (`Slot::Cells`, `Slot::room`) and `Rover::run_cells` spends it. Only Chompy puts
-  one up. Anything that loops over `works` must ask `Work::wants`.
-  Ask `lamplit` where light should matter to people. Football does, and so does work after dark.
-  Check with `cargo test -p tango_core lamps::`.
-  Still to do: more that people do by lamplight, thanks for a lamp lit, and cells for
-  anything else that wants power.
+- [`lamps.rs`](../crates/tango_core/src/lamps.rs) says which street lamps burn: all of them,
+  whenever it is dark. `NightLight` in `village/mod.rs` draws them. Ask `lamps::near` where light
+  should matter to people. Football does. Check with `cargo test -p tango_core lamps::`.
+  There were power cells here, to be found by wrecks and put in lamps or spent on a surge. They went
+  because the village sat dark until a visitor lit it, and because the surge filled itself for nothing.
+  Still to do: people out by lamplight, as after eight there are only the children at football. A lamp that fails should
+  be rare, with a cause somebody can find and an islander who mends it. If the rover is to run on
+  something, it should cost something and be filled up at a real place. A burst from a good battery could
+  come back on those terms.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`woodpiles`, `fences`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.
@@ -285,10 +283,9 @@ before editing generated registrations.
   look it up with `island::tagged`.
 - [`works.rs`](../crates/tango_core/src/works.rs) is what can be put right with something brought to it: a
   list of places and the kind of thing that goes in them. What is up is the item that was brought
-  (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is one: a board
+  (`carried`, at its place), so there is no other state to keep. The bridge at the Gut is the only one: a board
   let go of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
-  Chompy put it down as near to one as he can reach. The street lamps are the rest.
-  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
+  Chompy put it down as near to one as he can reach.  Another work goes in `works::all`. Loose boards are in `island/stock/planks.rs`.
 - [`fences.rs`](../crates/tango_core/src/fences.rs) is things that break and get mended. A garden
   fence is `Look::Paling` posts (drawn by `fence_view.rs`) and `ItemKind::Plank` boards between
   them. A `Bay` is where a board goes, worked out from the island; a `Rail` is what changes and is

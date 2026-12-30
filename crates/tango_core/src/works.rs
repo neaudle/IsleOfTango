@@ -6,9 +6,8 @@
 //! of places and the kind of thing that goes in them. What is put there is the
 //! very same item from then on, so there is nothing else to remember about it.
 //!
-//! One is the bridge at the Gut (`island/nab.rs`). Let go of on the deck near a
-//! free place, a board slides along into it. And every street lamp is one, for
-//! a cell (`lamps.rs`).
+//! The one there is is the bridge at the Gut (`island/nab.rs`). Let go of on the
+//! deck near a free place, a board slides along into it.
 //!
 //! For another one add it to `all`.
 
@@ -25,10 +24,6 @@ const NEARBY: f32 = 30.0;
 /// upwards and across, m, and how fast it goes, m/s and share of a turn.
 const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
 const SLIDES: f32 = 2.4;
-/// The same for a cell let go of by a lamp, which is guided in from any side.
-const GUIDED: Vec3 = Vec3::new(0.5, 0.7, 0.5);
-/// How near Chompy's shoulder a place has to be to be what a cell is for, m.
-const AT_HAND: f32 = 1.35;
 /// How often the island looks to what there is to do, s.
 const BEAT: f32 = 0.1;
 
@@ -43,7 +38,7 @@ pub struct Work {
 pub fn all(world: &World) -> Vec<Work> {
     let gap = crate::island::nab::gap(world);
     let bridge = gap.get(gap.len() / 2).map(|middle| Work { centre: middle.at.xz(), wants: ItemKind::Plank, places: gap.clone() });
-    bridge.into_iter().chain(crate::lamps::all(world)).collect()
+    bridge.into_iter().collect()
 }
 
 impl Work {
@@ -69,11 +64,9 @@ impl Game {
             .min_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)))
     }
 
-    /// The free place that something in the claw is most likely for: anywhere
-    /// about a bridge for a board, and right beside a lamp for a cell.
+    /// The free place that something in the claw is most likely for.
     pub fn place_near(&self, kind: ItemKind) -> Option<Put> {
-        let shoulder = self.rover.pos + self.rover.rot * self.arm.spec.base;
-        self.free_place(kind, shoulder).filter(|put| kind != ItemKind::Cell || put.at.distance(shoulder) < AT_HAND)
+        self.free_place(kind, self.rover.pos + self.rover.rot * self.arm.spec.base)
     }
 
     /// A board let go of over the bearers slides along them into the next free
@@ -81,8 +74,7 @@ impl Game {
     fn settle_boards(&mut self) {
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let cell = it.kind == ItemKind::Cell;
-            if !(cell || it.kind == ItemKind::Plank) || it.carried || it.asleep && cell || it.vel.length() > 2.5 || self.aboard(i) {
+            if it.kind != ItemKind::Plank || it.carried || it.vel.length() > 2.5 || self.aboard(i) {
                 continue;
             }
             // Too far off any place at all, before asking which of them are free.
@@ -93,15 +85,14 @@ impl Game {
             // Either end first, and either way up.
             let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
             let off = put.lie.inverse() * (it.pos - put.at);
-            let fits = if cell { off.abs().cmplt(GUIDED).all() } else { off.abs().cmplt(SLIDES_IN).all() && off.y >= -0.2 && long >= 0.8 && flat >= 0.8 };
-            if !fits {
+            if !(off.abs().cmplt(SLIDES_IN).all() && off.y >= -0.2 && long >= 0.8 && flat >= 0.8) {
                 continue;
             }
             let (pos, rot) = (it.pos, it.rot);
             let left = pos.distance(put.at);
             // Not through the rover.
             let along = (self.rover.pos - pos).dot((put.at - pos) / left.max(0.01));
-            if !cell && (0.0..left).contains(&along) {
+            if (0.0..left).contains(&along) {
                 continue;
             }
             let step = SLIDES * STEP;
@@ -141,7 +132,7 @@ impl Game {
         let nailed = self.fences.nailed(self.items.len());
         for i in 0..self.items.len() {
             let it = &self.items[i];
-            let loose = matches!(it.kind, ItemKind::Plank | ItemKind::Cell) && it.carried && !it.fitted && !nailed[i] && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
+            let loose = it.kind == ItemKind::Plank && it.carried &&!nailed[i] && !self.flotsam.has(i) && !self.people.iter().any(|p| p.carrying == Some(i));
             if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
                 self.items[i].carried = false;
                 self.items[i].wake();

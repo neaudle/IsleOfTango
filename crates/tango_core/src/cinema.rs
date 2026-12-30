@@ -697,8 +697,8 @@ mod tests {
 
     #[test]
     fn a_followed_islander_stays_in_clear_view_all_the_way_home() {
-        // The football is over at dusk: the camera has to keep up through the village.
-        let mut game = island_at(19.0, 40.0);
+        // The football is over at half past nine: the camera has to keep up through the village.
+        let mut game = island_at(21.0, 20.0);
         let who = game.people.iter().position(|p| p.name == "Pim").unwrap();
         let mut cinema = Director::new(&game);
         cinema.follow(Subject::Person(who));
