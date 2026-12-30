@@ -149,7 +149,7 @@ commands below are shown in individual code spans.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and
   `fit TAG` puts a part straight on, wherever it is: `bush-tyres`, `rally-motor`,
   `long-springs`, `hard-hat`, `sombrero`, `sou-wester`, `road-tyres`,
-  `stock-motor`, `stock-springs`, `duck`.
+  `stock-motor`, `stock-springs`, `duck`, `captains-cap`, `floats`, `step-boards`.
   The `parts` report lists what is on it.
 - `weather rain`, `weather fair` and `weather auto` hold the sky or let it go again.
   The river is up at once in held rain.

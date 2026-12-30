@@ -16,6 +16,9 @@ const WATER_DENSITY: f32 = 1000.0;
 /// Fraction of the body's volume that keeps water out. Enough that it floats
 /// with its deck awash, and goes lower for every load on it.
 const SEALED: f32 = 0.78;
+/// Half as thick as a float, and half as long, m.
+const FLOAT: f32 = 0.065;
+const FLOATS_LONG: f32 = 0.34;
 /// How much shorter its underside is than its deck.
 const TUCKED: f32 = 0.7;
 /// How much of a motion one contact of the body may take away in one step.
@@ -150,10 +153,12 @@ impl Rover {
         // Eight corners share the body's buoyancy.
         let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
         if under > 0.0 {
+            // Held up by its floats, if it has them on, and not by the hull.
+            let r = r + self.rot * Vec3::X * local.x.signum() * (self.spec.outrigger - h.x).max(0.0);
             let volume = h.x * h.y * h.z * 8.0;
             // The deeper the hull, the more of it there is to drag.
             let cling = 122.0 * h.y * under;
-            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED / 8.0 * under) - (v - world.current(p.x, p.z)) * cling);
+            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED * self.spec.buoyant / 8.0 * under) - (v - world.current(p.x, p.z)) * cling);
         }
         under
     }
@@ -179,6 +184,16 @@ impl Rover {
                 // touches it: that is dealt with, and not to be paid twice.
                 if gap + 0.004 < 0.0 {
                     met.push((local, -gap - 0.004, n));
+                }
+            }
+            // The ends of the floats stick out past everything else.
+            if self.spec.outrigger > 0.0 {
+                for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+                    let local = Vec3::new(x * (self.spec.outrigger + FLOAT), -0.02, z * FLOATS_LONG);
+                    let (gap, n) = outside(ob, self.pos + self.rot * local);
+                    if gap < 0.0 {
+                        met.push((local, -gap, n));
+                    }
                 }
             }
             // A post or a trunk goes in between one corner and the next.

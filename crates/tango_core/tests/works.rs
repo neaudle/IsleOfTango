@@ -40,8 +40,8 @@ fn until_up(game: &mut Game, boards: usize, most: f32) {
 /// Put every board up, by magic.
 fn finish(game: &mut Game) {
     let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank).collect();
-    assert_eq!(boards.len(), game.works[0].places.len());
-    for (k, i) in boards.into_iter().enumerate() {
+    assert!(boards.len() >= game.works[0].places.len() + 9, "not enough for the bridge as well");
+    for (k, i) in boards.into_iter().take(game.works[0].places.len()).enumerate() {
         let put = game.works[0].places[k];
         game.items[i].stand(put.at, put.lie);
         game.items[i].carried = true;

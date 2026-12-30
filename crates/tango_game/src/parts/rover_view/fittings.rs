@@ -9,6 +9,7 @@ use super::body::{AMBER, BRASS, CREAM, DARK, IRON, OAK, RUBBER, RUST, STEEL, TEA
 use super::crane::Casting;
 use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use tango_core::rover::RoverSpec;
 use tango_core::cargo::ItemKind;
 
 const YELLOW: u32 = 0xf6c21c;
@@ -89,6 +90,41 @@ fn motor(kind: ItemKind) -> Casting {
     c
 }
 
+/// One float, along Z: orange, with a white band, and blunt at both ends.
+fn float(long: f32) -> Casting {
+    let mut c = Casting::default();
+    c.boss(FLAME, [0.0; 3], Vec3::Z, 62.0, long * 2.0 - 130.0);
+    for s in [-1.0, 1.0] {
+        c.boss(FLAME, [0.0, 0.0, s * (long - 52.0)], Vec3::Z, 54.0, 40.0);
+        c.boss(FLAME, [0.0, 0.0, s * (long - 26.0)], Vec3::Z, 41.0, 30.0);
+        c.boss(DARK, [0.0, 0.0, s * (long - 8.0)], Vec3::Z, 22.0, 14.0);
+        c.boss(CREAM, [0.0, 0.0, s * 170.0], Vec3::Z, 64.0, 46.0);
+        c.boss(IRON, [0.0, 0.0, s * 60.0], Vec3::Z, 65.0, 20.0);
+    }
+    c
+}
+
+/// What is along the flanks, between the wheels and past them.
+pub(super) fn sides(kinds: &[ItemKind], spec: &RoverSpec) -> Casting {
+    let mut c = Casting::default();
+    let w = spec.body_half.x * 1000.0;
+    for s in [-1.0, 1.0] {
+        if kinds.contains(&ItemKind::Floats) {
+            let out = spec.outrigger * 1000.0;
+            c.set(float(340.0), Quat::IDENTITY, Vec3::new(s * out, -20.0, 0.0));
+            for z in [-60.0, 60.0] {
+                c.boss(STEEL, [s * (w + out) * 0.5, -8.0, z], Vec3::X, 9.0, out - w);
+            }
+        } else if kinds.contains(&ItemKind::StepBoards) {
+            c.case(OAK, [s * (w + 40.0), -62.0, 0.0], [84.0, 14.0, 170.0], 3.0);
+            for z in [-50.0, 50.0] {
+                c.case(IRON, [s * (w + 30.0), -74.0, z], [70.0, 10.0, 14.0], 2.0);
+            }
+        }
+    }
+    c
+}
+
 /// The motor where it hangs on the tail, under the lamps. The little one is
 /// inside, and only its cap shows.
 pub(super) fn tail(kinds: &[ItemKind], half: Vec3) -> Casting {
@@ -152,6 +188,15 @@ fn hat(kind: ItemKind) -> Casting {
         c.case(DARK, [0.0, -10.0, -42.0], [20.0, 14.0, 5.0], 2.0);
         return c;
     }
+    if kind == ItemKind::CaptainsCap {
+        // A white top wider than the band under it, a peak and a badge.
+        c.set(Casting::round(DARK, &[(50.0, -38.0), (50.0, -8.0), (44.0, -6.0)]), Quat::IDENTITY, Vec3::ZERO);
+        c.set(Casting::round(CREAM, &[(50.0, -9.0), (62.0, 14.0), (60.0, 24.0), (44.0, 33.0), (0.0, 37.0)]), Quat::IDENTITY, Vec3::ZERO);
+        c.set(Casting::round(BRASS, &[(51.5, -14.0), (52.5, -9.0), (49.0, -8.0)]), Quat::IDENTITY, Vec3::ZERO);
+        c.case(DARK, [0.0, -33.0, -58.0], [72.0, 6.0, 34.0], 2.5);
+        c.boss(BRASS, [0.0, 4.0, -55.0], Vec3::Z, 12.0, 10.0);
+        return c;
+    }
     if kind == ItemKind::SouWester {
         // A round crown, and a brim that is short in front and runs down a
         // long way behind, where the rain comes off it.
@@ -190,6 +235,7 @@ pub(super) fn worn(kind: ItemKind) -> Casting {
     let up = match kind {
         ItemKind::HardHat => 26.0,
         ItemKind::SouWester => 24.0,
+        ItemKind::CaptainsCap => 34.0,
         ItemKind::Duck => 62.0,
         _ => 38.0,
     };
@@ -237,7 +283,19 @@ pub fn lying(kind: ItemKind, half: Vec3) -> Option<Mesh> {
                 }
             }
         }
-        ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::Duck => c = hat(kind),
+        ItemKind::Floats => {
+            for s in [-1.0, 1.0] {
+                c.set(float(half.z), Quat::IDENTITY, Vec3::X * s * 65.0);
+            }
+            c.case(OAK, [0.0, 0.0, 0.0], [120.0, 24.0, 90.0], 3.0);
+        }
+        ItemKind::StepBoards => {
+            for s in [-1.0, 1.0] {
+                c.case(OAK, [s * half.x * 0.52, 0.0, 0.0], [half.x * 0.92, half.y * 1.2, half.z * 2.0], 3.0);
+            }
+            c.case(IRON, [0.0, -half.y * 0.7, 0.0], [half.x * 2.0, half.y * 0.6, 24.0], 2.0);
+        }
+        ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => c = hat(kind),
         _ => return None,
     }
     Some(c.mesh())

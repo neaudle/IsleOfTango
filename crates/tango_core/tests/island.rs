@@ -80,6 +80,10 @@ fn nothing_is_built_on_a_road() {
     let world = world();
     let mut in_the_way = Vec::new();
     for ob in &world.obstacles {
+        // A bridge is what the road goes over on.
+        if matches!(ob.look, tango_core::world::Look::Span | tango_core::world::Look::Trestle) {
+            continue;
+        }
         // A yard is a yard: its shed and what is in it belong on it.
         for road in world.roads.iter().filter(|r| !r.name.ends_with("Yard")) {
             let clear = road
@@ -102,8 +106,9 @@ fn nothing_is_built_on_a_road() {
 fn every_place_with_a_road_can_be_reached_from_the_depot() {
     let world = world();
     for place in &world.places {
-        // The otters lie up where no road goes, and none goes over snow.
-        if [tango_core::otters::COVE, island::LID].contains(&place.name) {
+        // The otters lie up where no road goes, and none goes over snow,
+        // a hole in a bridge or the sea.
+        if [tango_core::otters::COVE, island::LID, island::nab::NAB, island::nab::BUTTON].contains(&place.name) {
             continue;
         }
         let route = world.route(island::START, place.pos);

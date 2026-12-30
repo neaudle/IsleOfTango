@@ -40,6 +40,7 @@ pub(super) fn hill() -> Hillside {
         centre: VILLAGE + Vec2::new(0.0, 5.0),
         reach: 138.0,
         foot: 212.0,
+        ragged: 0.0,
         bow: 14.0,
         up: vec![
             (2600.0, -13.0),

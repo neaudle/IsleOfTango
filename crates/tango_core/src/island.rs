@@ -9,13 +9,15 @@
 //! behind. From there the Far Road goes on through Wind Gap to a beach on the
 //! other side, and a track climbs off it to the lake in the old volcano.
 //! West of the village the Spill comes down off the volcano to the bay (`spill`).
-//! West along the bay is the Lamp, an island at high water (`lamp`).
+//! West along the bay is the Lamp, an island at high water (`lamp`). East
+//! along it, over a broken bridge, is the Nab (`nab`).
 
 mod growth;
 mod households;
 pub(crate) use households::fire as fireside;
 pub mod lamp;
 mod lots;
+pub mod nab;
 mod residents;
 mod saltgrass;
 pub mod spill;
@@ -66,12 +68,15 @@ impl Find {
 /// The tyres lie by the road. The motor is on top of the island, at the end
 /// of snow that wants those tyres: `feel way` with points along the rim says
 /// which parts arrive (see `kettle`). The sombrero is just a long way off.
-const FINDS: [Find; 5] = [
+const FINDS: [Find; 7] = [
     Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
     Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
     Find { kind: ItemKind::LongSprings, tag: "long-springs", at: Vec2::new(2904.5, 2556.0), yaw: 1.2, pennant: true },
     Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: LID_AT, yaw: 0.9, pennant: true },
     Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2998.0, 911.0), yaw: 0.0, pennant: true },
+    // Over the Gut, and what they are for: the rock that shows from there.
+    Find { kind: ItemKind::Floats, tag: "floats", at: nab::FLOATS_AT, yaw: 0.5, pennant: false },
+    Find { kind: ItemKind::CaptainsCap, tag: "captains-cap", at: nab::BUTTON_AT, yaw: 0.9, pennant: true },
 ];
 
 /// How far from an evening fire's barrel the benches stand, m.
@@ -113,7 +118,7 @@ pub fn layout() -> Layout {
         dome(2990.0, 700.0, 330.0, -34.0),
     ];
     Layout {
-        hills: vec![saltgrass::hill()],
+        hills: [saltgrass::hill()].into_iter().chain(nab::hills()).collect(),
         craters: vec![kettle()],
         vales: vec![far_vale()],
         lakes: vec![
@@ -125,8 +130,8 @@ pub fn layout() -> Layout {
         .collect(),
         river: spill::river(),
         bumps: bumps.into_iter().chain(lamp::bumps()).collect(),
-        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).collect(),
-        places: places().into_iter().chain(lamp::places()).chain(spill::places()).collect(),
+        roads: roads().into_iter().chain(saltgrass::roads()).chain(lamp::roads()).chain(spill::roads()).chain(nab::roads()).collect(),
+        places: places().into_iter().chain(lamp::places()).chain(spill::places()).chain(nab::places()).collect(),
         kept: vec![(VILLAGE, 190.0), (FAR_HOUSE, 30.0), lamp::KEPT],
     }
 }
@@ -199,8 +204,9 @@ fn roads() -> Vec<RoadPlan> {
             half_width: 2.6,
             max_grade: 0.10,
             through: vec![
-                (3100.0, 2960.0),
-                (3080.0, 2800.0),
+                nab::BAY_ROAD_ENDS,
+                (3096.0, 2880.0),
+                (3078.0, 2800.0),
                 (2990.0, 2610.0),
                 (2800.0, 2455.0),
                 (2600.0, 2400.0),
@@ -511,7 +517,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     for find in FINDS.iter().filter(|f| f.pennant) {
         stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
     }
-    for (look, at, half, yaw, tint) in lamp::things(world) {
+    for (look, at, half, yaw, tint) in lamp::things(world).into_iter().chain(nab::things()) {
         stand(look, at.x, at.y, half, yaw, tint);
     }
     // A bench wherever a road was worth driving for what there is to see: over
@@ -560,6 +566,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
         stand(Look::Stall, c.x, c.y, Vec3::new(0.72, 0.4, 0.3), facing(road - c), 0);
     }
+    out.extend(nab::built(world));
     // The frame of a roof over the benches at the fire, waiting for its boards.
     let roof = out.iter().find(|o| o.look == Look::Brazier).map(crate::works::frame);
     out.extend(roof.into_iter().flatten());
@@ -621,14 +628,14 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     let wanted: Vec<(f32, f32, &[&str])> = vec![
-        (2611.0, 2392.0, &[JETTY, SHOULDER, WRACK_SANDS]),
+        (2611.0, 2392.0, &[JETTY, SHOULDER, WRACK_SANDS, nab::GUT]),
         (2646.0, 2399.0, &[SHOULDER, JETTY]),
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
         (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
         // Where the Far Road leaves it, and where the Kettle Track leaves that.
         (2950.0, 2262.0, &[WIND_GAP, KETTLE_LAKE, FARSIDE]),
         (2850.0, 1796.0, &[KETTLE_LAKE, FARSIDE, SHOULDER]),
-        (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS]),
+        (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS, nab::GUT]),
         // The west end of the village, where the road leaves for the headland.
         (2432.0, 2440.0, &[lamp::LAMP, lamp::STRAND_END, spill::SPILL_POOL, "Saltgrass Depot"]),
         // Where the Spill Track leaves the Bay Road.

@@ -21,6 +21,8 @@ pub enum Slot {
     Tyres,
     Motor,
     Springs,
+    /// Along both flanks, outside the wheels.
+    Sides,
     /// On Chompy's head.
     Hat,
 }
@@ -32,7 +34,8 @@ impl ItemKind {
             ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
             ItemKind::StockMotor | ItemKind::RallyMotor => Slot::Motor,
             ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
-            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::Duck => Slot::Hat,
+            ItemKind::StepBoards | ItemKind::Floats => Slot::Sides,
+            ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
             _ => return None,
         })
     }
@@ -74,6 +77,15 @@ impl ItemKind {
                 spec.rebound *= 0.95;
                 spec.sway_bar *= 0.75;
                 spec.mass += 0.8;
+            }
+            // It rides on the water with its deck dry and Chompy free to work.
+            // On land it is wide, heavy and slower for it.
+            ItemKind::Floats => {
+                spec.buoyant = 2.3;
+                spec.paddles = 5.5;
+                spec.outrigger = 0.425;
+                spec.top -= 1.5;
+                spec.mass += 3.4;
             }
             _ => {}
         }

@@ -182,7 +182,11 @@ impl Rover {
         Some(Footing {
             at,
             normal: on.map_or_else(|| world.normal(at.x, at.z), |on| on.0),
-            surface: if on.is_some_and(|on| on.1 == Look::Rock) { Surface::Rock } else { ground.surface },
+            surface: match on {
+                Some((_, Look::Rock)) => Surface::Rock,
+                Some((_, Look::Span)) => Surface::Deck,
+                _ => ground.surface,
+            },
             on_thing: on.is_some(),
             trod: if on.is_some() { (1.0, 1.0) } else { (trod.0 * worn.0, trod.1 * worn.1) },
             top: if on.is_some() { at.y } else { ground.height },
@@ -365,11 +369,13 @@ impl Rover {
 
     /// Out of its depth it bobs, and the fat tyres turn into poor paddles.
     fn paddle(&self, sum: &mut Forces) {
-        if self.afloat <= 0.2 {
+        // On floats it sits so high that a little under is all there is.
+        let afloat = self.afloat * self.spec.paddles;
+        if afloat <= 0.2 {
             return;
         }
         let ahead = self.forward();
-        sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * (PADDLES * self.throttle * self.afloat);
-        sum.torque -= Vec3::Y * (self.steer * 9.0 * self.afloat);
+        sum.force += Vec3::new(ahead.x, 0.0, ahead.z) * (PADDLES * self.throttle * afloat);
+        sum.torque -= Vec3::Y * (self.steer * 9.0 * afloat.min(1.0));
     }
 }

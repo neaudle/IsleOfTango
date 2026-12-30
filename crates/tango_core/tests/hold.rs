@@ -99,6 +99,8 @@ fn it_rights_itself_nearly_anywhere_in_the_village() {
             continue;
         }
         game.place_rover(at, k as f32);
+        // Start each fall with the arm at rest, free of the previous brace.
+        game.arm = tango_core::arm::Arm::stock(&game.rover);
         game.rover.rot = Quat::from_axis_angle(game.rover.forward(), [1.6, -1.6, 3.1][k % 3]) * game.rover.rot;
         game.rover.pos.y += 0.25;
         run(&mut game, 0.0, 1.2);

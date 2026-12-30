@@ -54,6 +54,8 @@ Orange pennants mark parts for the rover. Bring one back to the depot yard: when
 bobs with it, click to fit it. What comes off is in Chompy's mouth, to keep or put back.
 Hats go on anywhere.
 
+With a board in his mouth by a broken bridge, click and he lays it in the gap.
+
 ## Test
 
 ```sh

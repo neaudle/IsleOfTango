@@ -32,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 7\n";
+const HEADER: &str = "Tango island 8\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -82,6 +82,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (play, original) in game.kickabouts.all.iter_mut().zip(matches.all) {
         play.pitch.ball = original.pitch.ball;
     }
+    game.see_what_is_laid();
     if snapshot(&game)? != data {
         return Err("save no longer matches this island".into());
     }

@@ -10,6 +10,8 @@
 //! - loaded, a tap sets the load down, where the view points if that is in
 //!   reach and otherwise in the first free place on the rack, or on the ground
 //!   the way the view faces if it came off the rack;
+//! - with a board, by a bridge with planks missing, a tap lays it in the nearest
+//!   place, so that the rover goes out over the last one to lay the next;
 //! - loaded with a part for the rover, where it can be fitted, a tap puts it on
 //!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
@@ -85,6 +87,18 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
 fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let held = game.arm.held?.item;
     let reachable = |p: Vec3| chompy::cannot_reach(&game.arm, &game.world, &game.rover, &game.items, Some(held), p).is_none();
+    // Nobody holding a board over a hole in a bridge means anything else.
+    let shoulder = game.rover.pos + game.rover.rot * game.arm.spec.base;
+    if game.items[held].spans_rack()
+        && let Some(put) = game.free_place(shoulder)
+    {
+        // Or as near as it can get to it: the board slides the rest of the way.
+        let (grip, back) = (put.at + Vec3::Y * 0.05, (shoulder - put.at).with_y(0.0).normalize_or_zero());
+        let near = (0..24).map(|k| grip + back * (0.07 * k as f32)).find(|&p| reachable(p));
+        if near.is_some() {
+            return near;
+        }
+    }
     let pointed = sight(game, view).filter(|a| a.landing.is_none_or(|l| !l.over) && reachable(a.point));
     if let Some(aim) = pointed {
         return Some(aim.point);
@@ -219,6 +233,71 @@ mod tests {
     fn wait(game: &mut Game, seconds: f32, throttle: f32) {
         for _ in 0..(seconds * 60.0) as usize {
             game.tick(&Controls { throttle, ..default() }, 1.0 / 60.0);
+        }
+    }
+
+    #[test]
+    fn boards_off_the_rack_mend_the_bridge_one_after_another() {
+        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
+        wait(&mut game, 0.5, 0.0);
+        let gap = game.works.iter().position(|w| w.by.is_empty()).unwrap();
+        let places = game.works[gap].places.clone();
+        let boards: Vec<usize> = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Plank && !game.items[i].carried).take(places.len()).collect();
+        let out = (places[1].at - places[0].at).normalize();
+        for (k, &i) in boards.iter().enumerate() {
+            // Up to the edge of what there is, by hand, with one on the rack.
+            let edge = places[0].at + out * (k as f32 * 0.3 - 0.15);
+            let up = Vec3::Y * (game.rover.spec.ride_height() + 0.03);
+            let r = &mut game.rover;
+            // Never twice the same, and never quite in the middle.
+            let aside = out.with_y(0.0).cross(Vec3::Y) * [0.0, 0.35, -0.35][k % 3];
+            (r.pos, r.vel, r.ang) = (edge - out * [0.52, 0.62, 0.8][k / 3] + aside + up, Vec3::ZERO, Vec3::ZERO);
+            r.rot = Quat::from_rotation_arc(Vec3::NEG_Z, out.with_y(0.0).normalize());
+            wait(&mut game, 0.5, 0.0);
+            assert_eq!(game.rover.grounded_wheels(), 4, "board {k} does not hold it up");
+            let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
+            let across = game.rover.rot * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+            game.items[i].stand(at, across);
+            wait(&mut game, 0.4, 0.0);
+            game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut game, 2.5, 0.0);
+            assert_eq!(game.arm.chompy.task, Task::Carry, "board {k}");
+            let view = (game.rover.pos + Vec3::Y, game.rover.forward());
+            let spot = place(&game, view, true).expect("nowhere to put it");
+            assert!(spot.distance(places[k].at) < 0.45, "board {k} would go to {spot}, not {}", places[k].at);
+            game.arm.chompy.start(Task::Lay(spot));
+            wait(&mut game, 3.0, 0.0);
+            assert_eq!(game.works[gap].board(k, &game.items), Some(i), "{:?} at {}, for {}", game.arm.chompy, game.items[i].pos, places[k].at);
+        }
+        let from = game.rover.pos;
+        wait(&mut game, 4.0, 0.5);
+        assert!(game.rover.pos.distance(from) > 6.0 && (game.rover.pos.y - from.y).abs() < 0.6, "{from} to {}", game.rover.pos);
+    }
+
+    #[test]
+    fn a_board_put_down_short_of_the_hole_slides_into_it() {
+        for short in [1.2, 1.7, 2.2] {
+            let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(3102.0, 2938.0), 180.0f32.to_radians());
+            wait(&mut game, 0.5, 0.0);
+            let gap = game.works.iter().position(|w| w.by.is_empty()).unwrap();
+            let places = game.works[gap].places.clone();
+            let out = (places[1].at - places[0].at).normalize();
+            let r = &mut game.rover;
+            r.pos = places[0].at - out * (0.15 + short) + Vec3::Y * (r.spec.ride_height() + 0.03);
+            r.rot = Quat::from_rotation_arc(Vec3::NEG_Z, out.with_y(0.0).normalize());
+            wait(&mut game, 0.5, 0.0);
+            let i = tagged(&game.items, "board-p").unwrap();
+            let at = tango_core::cargo::on_rack(&game.rover, game.items[i].half);
+            game.items[i].stand(at, game.rover.rot * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2));
+            wait(&mut game, 0.4, 0.0);
+            game.arm.chompy.start(Task::Fetch(i));
+            wait(&mut game, 2.5, 0.0);
+            // As the driver sees it, from behind.
+            let view = (game.rover.pos + Vec3::Y - out * 2.4, (out - Vec3::Y * 0.19).normalize());
+            let spot = place(&game, view, false).expect("nowhere to put it");
+            game.arm.chompy.start(Task::Lay(spot));
+            wait(&mut game, 4.0, 0.0);
+            assert_eq!(game.works[gap].board(0, &game.items), Some(i), "{short} short, put at {spot}: it is at {}", game.items[i].pos);
         }
     }
 

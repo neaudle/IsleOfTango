@@ -42,6 +42,7 @@ A part for it is an item like any other (`cargo/kinds/`), found, carried and dro
 `Game::items` with `fitted` set, so the spec follows from the items.
 A new part is a kind, an arm in each match in `rover/parts.rs`, a shape in
 `parts/rover_view/fittings.rs`, and somewhere to find it: `FINDS` in `island.rs`.
+Floats (`Slot::Sides`) are the part for water: `buoyant`, `paddles` and `outrigger` in the spec.
 Give up something for each gain, and put it where the parts before it can reach
 (`feel way`). Check with `cargo test -p tango_core --test all parts::`.
 
@@ -96,6 +97,11 @@ before editing generated registrations.
   Many houses are empty and ready for somebody. Walking 100 m takes half an
   island hour, so house people near what they go out for. After moving a street run the `roads` example and
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
+- `island/nab.rs` is the headland past the end of the Bay Road: the hills, the old trestle over
+  the Gut, the lookout, and the Button out in the bay. The land is shaped first, and the bridge
+  goes from the end of one road to the end of the other. A plank of it is a `Look::Span`. One with
+  a `tint` is missing until a board is laid there (`World::laid`), and then the wheels go over it.
+  Three boards carry a rover across flat out, six at a brisk pace, and eight at any. Check with `nab::`.
 - `island/households/` says who lives in each house. Nobody has a timetable. Everybody is at
   home until something draws them out: `Resident::drawn` is a `Spot` they would sooner be at, and
   it is the only reason to be outside besides a chore. The ball on the green, a cabbage on the
@@ -187,6 +193,9 @@ before editing generated registrations.
   that is up is the item that was brought (`carried`, at its place), so there is no other state
   to keep. The first work is a roof by the evening fire: `Game::roofed` keeps rain off whoever
   is under a board, and they stay out for it. Loose boards are in `island/stock/planks.rs`.
+  The second work is the bridge at the Gut, and is nobody's job (`by` is empty): a board let go
+  of on the deck slides along into the nearest gap (`SLIDES_IN`), and `tango_game/src/chomp.rs` has
+  Chompy put it down as near to one as he can reach.
   Another work goes in `works::all`. Still to do: more than one builder, boards that a gale
   loosens, and rain that is not drawn under a roof.
 - [`hearth.rs`](../crates/tango_core/src/hearth.rs) is the evening fire and its wood. Every length

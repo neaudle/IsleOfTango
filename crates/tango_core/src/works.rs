@@ -11,6 +11,10 @@
 //! The first is a roof over the benches at the evening fire. Each board keeps
 //! the rain off what is under it, and people stay out for that.
 //!
+//! The second is the bridge at the Gut (`island/nab.rs`). It is nobody's job, so
+//! Chompy lays those boards. Let go of on the deck near a free place, one slides
+//! along into it.
+//!
 //! For another one add it to `all`, with its posts and beams in `frame`.
 
 use crate::cargo::{Item, ItemKind};
@@ -35,11 +39,15 @@ const TIMBER: f32 = 0.05;
 const POSTS: f32 = 1.12;
 /// How near a board has to be before anybody goes for it, m.
 const NEARBY: f32 = 30.0;
+/// How far off its place a loose one still slides home from: along the deck,
+/// upwards and across, m, and how fast it goes, m/s and share of a turn.
+const SLIDES_IN: Vec3 = Vec3::new(1.9, 0.55, 0.6);
+const SLIDES: f32 = 2.4;
 /// How long it takes to nail one down, s.
 const NAILS: f32 = 2.6;
 
 pub struct Work {
-    /// Whose job it is.
+    /// Whose job it is. Nobody's, if it is empty: then it is up to the rover.
     pub by: &'static str,
     pub centre: Vec2,
     pub places: Vec<Put>,
@@ -80,7 +88,9 @@ pub fn frame(fire: &Obstacle) -> Vec<Obstacle> {
 
 /// Everything there is to build on this island.
 pub fn all(world: &World) -> Vec<Work> {
-    let Some(fire) = world.obstacles.iter().find(|o| o.look == Look::Brazier) else { return Vec::new() };
+    let gap = crate::island::nab::gap(world);
+    let bridge = gap.get(gap.len() / 2).map(|middle| Work { by: "", centre: middle.at.xz(), places: gap.clone() });
+    let Some(fire) = world.obstacles.iter().find(|o| o.look == Look::Brazier) else { return bridge.into_iter().collect() };
     let thick = ItemKind::Plank.build().0.y;
     let fall = ((FRONT.y - BACK.y) / (FRONT.x - BACK.x)).atan();
     let middle = (FRONT + BACK) * 0.5;
@@ -96,7 +106,7 @@ pub fn all(world: &World) -> Vec<Work> {
             }
         })
     });
-    vec![Work { by: "Maro", centre: fire.centre.xz(), places: places.collect() }]
+    [Work { by: "Maro", centre: fire.centre.xz(), places: places.collect() }].into_iter().chain(bridge).collect()
 }
 
 impl Work {
@@ -129,16 +139,77 @@ impl Game {
         self.works.iter().any(|w| w.covers(at, &self.items))
     }
 
+    /// Where a board would go from here in something that is nobody's job: the
+    /// nearest free place to a point.
+    pub fn free_place(&self, near: Vec3) -> Option<Put> {
+        let open = self.works.iter().filter(|w| w.by.is_empty() && w.centre.distance(near.xz()) < NEARBY);
+        open.flat_map(|w| (0..w.places.len()).filter(|&k| w.board(k, &self.items).is_none()).map(|k| w.places[k]))
+            .min_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)))
+    }
+
+    /// A board let go of over the bearers slides along them into the next free
+    /// place. One on the rover is only passing.
+    fn settle_boards(&mut self) {
+        for i in 0..self.items.len() {
+            let it = &self.items[i];
+            if it.kind != ItemKind::Plank || it.carried || it.vel.length() > 2.5 || self.aboard(i) {
+                continue;
+            }
+            let Some(put) = self.free_place(it.pos) else { continue };
+            // Either end first, and either way up.
+            let (long, flat) = ((it.rot * Vec3::Z).dot(put.lie * Vec3::Z).abs(), (it.rot * Vec3::Y).y.abs());
+            let off = put.lie.inverse() * (it.pos - put.at);
+            if !off.abs().cmplt(SLIDES_IN).all() || off.y < -0.2 || long < 0.8 || flat < 0.8 {
+                continue;
+            }
+            let (pos, rot) = (it.pos, it.rot);
+            let left = pos.distance(put.at);
+            // Not through the rover.
+            let along = (self.rover.pos - pos).dot((put.at - pos) / left.max(0.01));
+            if (0.0..left).contains(&along) {
+                continue;
+            }
+            let step = SLIDES * STEP;
+            if left <= step {
+                self.items[i].stand(put.at, put.lie);
+                self.items[i].carried = true;
+            } else {
+                // Whichever way round it is held, it keeps to that.
+                let ways = [Quat::IDENTITY, Quat::from_rotation_y(std::f32::consts::PI), Quat::from_rotation_z(std::f32::consts::PI), Quat::from_rotation_x(std::f32::consts::PI)];
+                let lie = ways.map(|w| put.lie * w).into_iter().max_by(|a, b| a.dot(rot).abs().total_cmp(&b.dot(rot).abs())).unwrap_or(put.lie);
+                self.items[i].stand(pos + (put.at - pos) * (step / left), rot.slerp(if lie.dot(rot) < 0.0 { -lie } else { lie }, step / left));
+            }
+        }
+    }
+
+    /// Tell the ground which planks of the bridge there are.
+    pub(crate) fn see_what_is_laid(&self) {
+        let Some(bridge) = self.works.iter().find(|w| w.by.is_empty()) else { return };
+        let places = (0..bridge.places.len()).filter(|&k| bridge.board(k, &self.items).is_some());
+        self.world.set_laid(places.fold(0, |all, k| all | 1 << k));
+    }
+
     /// What there is to put up, and who might. Ten times a second will do.
     pub(crate) fn step_works(&mut self) {
+        self.settle_boards();
         self.works_timer -= STEP;
         if self.works_timer > 0.0 {
             return;
         }
         self.works_timer = crate::hearth::BEAT;
         self.chores.clear();
+        self.see_what_is_laid();
         // By day the builder comes out for a board that has turned up.
         let day = self.light() > crate::game::DUSK;
+        // One that is up nowhere was let go of half way there.
+        for i in 0..self.items.len() {
+            let it = &self.items[i];
+            let loose = it.kind == ItemKind::Plank && it.carried && !self.people.iter().any(|p| p.carrying == Some(i));
+            if loose && !self.works.iter().any(|w| (0..w.places.len()).any(|k| w.board(k, &self.items) == Some(i))) {
+                self.items[i].carried = false;
+                self.items[i].wake();
+            }
+        }
         for work in &self.works {
             // One being nailed is not up until it has been let go of.
             let held = |i: usize| self.people.iter().any(|p| p.carrying == Some(i));
@@ -146,15 +217,7 @@ impl Game {
             let who = self.people.iter().position(|p| p.name == work.by);
             for i in 0..self.items.len() {
                 let it = &self.items[i];
-                if it.kind != ItemKind::Plank {
-                    continue;
-                }
-                if it.carried && !self.people.iter().any(|p| p.carrying == Some(i)) {
-                    // It is up, or whoever had it let go of it half way there.
-                    if !(0..work.places.len()).any(|k| work.board(k, &self.items) == Some(i)) {
-                        self.items[i].carried = false;
-                        self.items[i].wake();
-                    }
+                if it.kind != ItemKind::Plank || it.carried && !self.people.iter().any(|p| p.carrying == Some(i)) {
                     continue;
                 }
                 let (Some(who), Some(k)) = (who, next) else { continue };

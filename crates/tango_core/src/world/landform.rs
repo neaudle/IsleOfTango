@@ -36,6 +36,8 @@ pub struct Hillside {
     pub foot: f32,
     /// How far north the shore has gone at `reach` either side, m.
     pub bow: f32,
+    /// How far the sea has eaten in and out of its edge, m.
+    pub ragged: f32,
     /// Up from the sea: z, and how high the ground is there.
     pub up: Vec<(f32, f32)>,
 }
@@ -46,7 +48,8 @@ const LUMP: f32 = 1.8;
 
 impl Hillside {
     pub(super) fn shape(&self, p: Vec2, land: f32) -> f32 {
-        let much = 1.0 - smoothstep(self.reach, self.foot, p.distance(self.centre));
+        let bite = if self.ragged > 0.0 { self.ragged * fbm(p.x / 34.0, p.y / 34.0, 3, 26) } else { 0.0 };
+        let much = 1.0 - smoothstep(self.reach, self.foot, p.distance(self.centre) + bite);
         if much <= 0.0 {
             return land;
         }

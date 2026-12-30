@@ -329,6 +329,11 @@ pub enum Look {
     /// A post of something being built, and a beam across the top of two (`works`).
     Upright,
     Beam,
+    /// One plank of a bridge, with nothing under it. `tint` above 0 is a
+    /// place for one that is only there once somebody has laid it (`World::laid`).
+    Span,
+    /// What holds a bridge up, and its rails.
+    Trestle,
 }
 
 /// One board on a signpost.
@@ -459,6 +464,9 @@ pub struct World {
     pub river: Arc<river::River>,
     /// How far the river is above its ordinary level (`river::spate`), m.
     risen: Arc<AtomicU32>,
+    /// Which of a bridge's missing planks have been put back, a bit to each
+    /// in the order of their `tint` (see `works`).
+    laid: Arc<AtomicU32>,
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
@@ -503,6 +511,7 @@ impl World {
             river: Arc::new(river),
             risen: Arc::default(),
             tide: Arc::default(),
+            laid: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         };
@@ -566,6 +575,7 @@ impl World {
             river: Arc::default(),
             risen: Arc::default(),
             tide: Arc::default(),
+            laid: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
         }
@@ -578,6 +588,7 @@ impl World {
         World {
             marks: Arc::default(),
             tide: Arc::default(),
+            laid: Arc::default(),
             risen: Arc::default(),
             ..self.clone()
         }
@@ -702,14 +713,24 @@ impl World {
 
     /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
-        self.solids_near(x, z).filter(|o| !matches!(o.look, Look::Vault | Look::Beam))
+        self.solids_near(x, z).filter(|o| !matches!(o.look, Look::Vault | Look::Beam | Look::Span | Look::Trestle))
     }
 
     /// The same with any roof overhead, for whatever goes by height as well.
     pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow())
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow() && self.there(o))
+    }
+
+    /// Whether it is there at all: a missing plank is not until it is laid.
+    fn there(&self, o: &Obstacle) -> bool {
+        o.look != Look::Span || o.tint == 0 || self.laid.load(Ordering::Relaxed) >> (o.tint - 1) & 1 == 1
+    }
+
+    /// Whoever keeps the boards says which places have one.
+    pub(crate) fn set_laid(&self, places: u32) {
+        self.laid.store(places, Ordering::Relaxed);
     }
 
     /// Is this spot under a house, or within `margin` of its walls? Nothing

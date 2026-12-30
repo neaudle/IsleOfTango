@@ -75,6 +75,11 @@ pub struct RoverSpec {
     pub loose: f32,
     /// Full lock, radians.
     pub lock: f32,
+    /// How well it floats and how well it paddles, next to a bare hull, and
+    /// how far out to either side what holds it up is, m: 0 without floats.
+    pub buoyant: f32,
+    pub paddles: f32,
+    pub outrigger: f32,
 }
 
 impl RoverSpec {
@@ -105,6 +110,9 @@ impl RoverSpec {
             grip: 1.0,
             loose: 1.0,
             lock: 0.62,
+            buoyant: 1.0,
+            paddles: 1.0,
+            outrigger: 0.0,
         }
     }
 
@@ -323,7 +331,8 @@ impl Rover {
     }
     /// In over its axles, and at the mercy of the water.
     pub fn swimming(&self) -> bool {
-        self.afloat > 0.35
+        // Floats dip going in off a beach, and come straight up again.
+        self.afloat > if self.spec.outrigger > 0.0 { 0.55 } else { 0.35 }
     }
     /// A wheel hub, in the rover's own frame.
     pub fn hub_local(&self, i: usize) -> Vec3 {

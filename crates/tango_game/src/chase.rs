@@ -57,10 +57,10 @@ impl Chase {
                 let q = o.to_local(p);
                 let (margin, roof) = match o.look {
                     Look::House => (0.48, Home::of(world, o).over(Vec2::new(o.half.x, o.half.z), Vec2::new(q.x, q.z))),
-                    Look::Spruce | Look::Alder | Look::StreetLamp | Look::Post | Look::Withy | Look::Pennant | Look::Signpost | Look::GoalPost | Look::Upright | Look::Beam => return false,
+                    Look::Spruce | Look::Alder | Look::StreetLamp | Look::Post | Look::Withy | Look::Pennant | Look::Signpost | Look::GoalPost | Look::Upright | Look::Beam | Look::Trestle => return false,
                     _ => (0.16, 0.0),
                 };
-                if o.look == Look::Vault && q.y < -o.half.y - 0.12 {
+                if matches!(o.look, Look::Vault | Look::Span) && q.y < -o.half.y - 0.12 {
                     return false;
                 }
                 q.x.abs() < o.half.x + margin && q.z.abs() < o.half.z + margin
