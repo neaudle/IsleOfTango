@@ -96,6 +96,10 @@ if you take a bend flat out. Let the wheel go and it pulls straight. Stand still
 load. If one of the two goes over, the other heaves it up again. Leave it by a house and they
 will help themselves to the wood.
 
+Somebody with a long walk will wave at an empty trailer. Stop beside them and they climb on: one
+grown-up, or two children. They point the way they want to go. Stop near there and they get
+down. They are heavy, and they have only their hands to hold on with, so go easy round the bends.
+
 With a board in his mouth by a broken bridge, click and he lays it in the gap.
 
 ## Test

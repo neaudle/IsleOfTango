@@ -190,6 +190,20 @@ before editing generated registrations.
   Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
   other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
   Check with `cargo test -p tango_core garden::`.
+- `people/lift.rs` is getting a lift. Anybody walking `WORTH` metres or more, for whatever reason,
+  looks out for a hitched trailer with nothing on it, waves to it, and climbs on if it stops near
+  them: one grown-up, or two children. They point the way now and then, and get down where it stops
+  if that is near enough or if it has stood a while. There is no job, marker or reward: they
+  thank a driver who brought them nearer. A rider is a `Body` (`balance.rs`) held in a sitting pose,
+  so being thrown off is only letting go of it, and it counts as being knocked over. `feel` turns what
+  the seat does into a pull on their hands, and never asks how fast it is going. `weigh`
+  writes their mass into the trailer's own spec, and takes it out again.
+  The chase camera moves back and to one side to see past them (`PAST` in `parts/camera.rs`).
+  Check with `cargo test -p tango_core lifts::`. After changing their grip or the trailer, read the `lifts`
+  example: 10 m/s home down the bay road should be all right, and 13 should not.
+  Still to do: Chompy can put cargo down where somebody is sitting, whoever is thrown off falls
+  through the trailer, nobody rides on the rover itself, and nobody asks to be taken anywhere:
+  they only take a lift to where they were walking already.
 - An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
 - `people/brolly.rs` is umbrellas. There are fewer than there are houses (`TAGS`). One stands by a
   door, whoever comes out of there into the rain takes it, and it stays at whichever house they go

@@ -147,6 +147,15 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             0.95
         }
         Doing::Wrestling(_) => 0.97,
+        Doing::Boarding => {
+            scene = Scene::Pair;
+            with = machine;
+            0.85
+        }
+        Doing::Riding => {
+            scene = Scene::Travel;
+            0.94
+        }
         Doing::Choosing(_) => 0.5,
         Doing::Lugging => {
             scene = Scene::Travel;
@@ -191,12 +200,18 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         pull,
         scene,
         at,
-        vel: if scene == Scene::Travel { p.forward() * p.speed } else { Vec3::ZERO },
+        vel: match &p.body {
+            Some(b) if p.doing == Doing::Riding => b.pace(),
+            _ if scene == Scene::Travel => p.forward() * p.speed,
+            _ => Vec3::ZERO,
+        },
         facing: p.forward(),
         size: match p.doing {
             _ if scene == Scene::Home => 5.0,
             // Room for the others, and to run about in.
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) | Doing::Fumbling(_) | Doing::Chasing => h * 1.9,
+            // The machine as well.
+            Doing::Riding => h * 1.35,
             _ => h,
         },
         with,

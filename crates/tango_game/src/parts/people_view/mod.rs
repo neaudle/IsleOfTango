@@ -295,6 +295,13 @@ fn thrown(p: &Resident, body: &Body, t: f32, head: Vec2, out: &mut Vec<(Bone, Tr
         let f = i as f32 / TAIL as f32;
         let lash = if upright { (t * 9.0 - f * 3.0).sin() * 0.35 * f } else { (t * 0.9 - f * 2.0).sin() * 0.06 * f };
         let away = hips * Vec3::new(lash, -0.5 + f, 1.0) - lean * (0.9 * f) - pace * (0.12 * f) - Vec3::Y * if upright { 0.0 } else { 0.5 };
+        // Sat on the back of something, it comes up over the side rail and hangs there.
+        let away = if p.lift().is_some() {
+            let sway = (t * 1.7 - f * 2.4).sin() * 0.12;
+            hips * Vec3::new(1.0, 0.75 - 1.5 * f + sway * f, 0.55 - 0.9 * f + sway)
+        } else {
+            away
+        };
         let mut next = at + away.normalize_or(Vec3::Z) * (b.tail * h / TAIL as f32);
         next.y = next.y.max(tail_clear(b, (i + 1) as f32 / TAIL as f32));
         out.push((Bone::Tail(i), Transform::from_translation(at).with_rotation(turned(rest.along_tail, next - at))));

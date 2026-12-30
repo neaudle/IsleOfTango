@@ -196,6 +196,8 @@ fn people(play: &Play) -> Value {
             json!({
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing),
                 "carrying": p.carrying.is_some(), "metres_away": away,
+                // Getting a lift: where to, how far that is, and how near they are to coming off.
+                "lift": p.lift().map(|l| json!({"to": [l.to.x, l.to.y], "metres_left": l.to.distance(p.at()).round(), "pointing": l.pointing(), "strain": l.strain()})),
                 "sheltering": p.sheltering,
                 "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "wary": p.wary(),
                 // Who they are with and what is being told, and everything they have heard of.
