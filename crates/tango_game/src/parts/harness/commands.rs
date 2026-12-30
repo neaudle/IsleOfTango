@@ -11,7 +11,6 @@
 
 mod arm;
 mod bot;
-mod drone;
 mod driving;
 mod ferry;
 mod gesture;
@@ -46,7 +45,6 @@ type Handler = fn(&mut Play, &Cmd) -> Option<Reply>;
 const HANDLERS: &[Handler] = &[
     arm::command,
     bot::command,
-    drone::command,
     driving::command,
     ferry::command,
     gesture::command,

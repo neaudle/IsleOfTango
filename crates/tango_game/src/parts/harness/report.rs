@@ -52,7 +52,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("washer", washer),
     ("wear", wear),
     ("winch", winch),
-    ("drone", drone),
 ];
 
 /// The operating menu on the display: where it is open, and every tool with
@@ -229,18 +228,6 @@ fn arm(play: &Play) -> Value {
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.point.to_array()),
         })),
-    })
-}
-
-fn drone(play: &Play) -> Value {
-    let game = &play.game;
-    let d = &game.drone;
-    json!({
-        "fitted": game.kit.has(tango_core::kit::Fitting::Drone), "phase": format!("{:?}", d.phase), "flown": play.cam == CamMode::Drone,
-        "at": d.pos.to_array(), "charge": d.charge, "strain": d.strain, "signal": d.signal,
-        "has": d.load.and_then(|l| game.items.get(l.item)).map(|it| it.tag),
-        "under": d.under(&game.items).and_then(|i| game.items.get(i)).map(|it| it.tag),
-        "auklets": game.bot.as_ref().map(|b| json!({ "phase": format!("{:?}", b.drone.phase), "at": b.drone.pos.to_array(), "has": b.drone.load.is_some() })),
     })
 }
 

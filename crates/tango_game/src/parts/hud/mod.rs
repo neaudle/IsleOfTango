@@ -12,7 +12,6 @@ mod banner;
 mod bench;
 mod card;
 mod chomp;
-mod drone;
 mod glass;
 mod hand;
 mod instrument;
@@ -158,11 +157,7 @@ fn draw(
         *cinema_start = None;
     }
     if !cinema && play.panel != Panel::Menu {
-        if play.cam == crate::CamMode::Drone {
-            if play.shot.is_none() {
-                drone::drone(ctx, &play);
-            }
-        } else if play.bench.is_none() {
+        if play.bench.is_none() {
             osd(ctx, &play);
             osd::menu::menu(ctx, &play);
             instrument(ctx, &play);

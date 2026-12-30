@@ -321,8 +321,6 @@ pub enum Fitting {
     Controller,
     /// A belt round the wheels on each side (`belts.rs`).
     Tracks,
-    /// Rides on a perch behind the tail (`drone.rs`).
-    Drone,
     /// Makes current out of petrol, and a din (`engine.rs`).
     Generator,
     /// Water, a pump and a wand on a hose (`game/washer.rs`).
@@ -379,7 +377,6 @@ impl Fitting {
             ItemKind::ManualBox | ItemKind::AutoBox => Some(Fitting::Gearbox),
             ItemKind::FieldControl | ItemKind::RaceControl => Some(Fitting::Controller),
             ItemKind::Tracks => Some(Fitting::Tracks),
-            ItemKind::Drone => Some(Fitting::Drone),
             ItemKind::Generator => Some(Fitting::Generator),
             ItemKind::Washer => Some(Fitting::Washer),
             _ => None,
@@ -408,7 +405,6 @@ impl Fitting {
             Fitting::Gearbox => "gearbox",
             Fitting::Controller => "motor controller",
             Fitting::Tracks => "tracks",
-            Fitting::Drone => "helper drone",
             Fitting::Generator => "generator",
             Fitting::Washer => "pressure washer",
         }
@@ -446,7 +442,6 @@ impl Fitting {
             Fitting::Gearbox => "Three gears in place of the fixed one: low to climb, high for the road.",
             Fitting::Controller => "Auto routes the computer through this ESC. Choose Direct in wiring to bypass it.",
             Fitting::Tracks => "A rubber belt round the wheels on each side. All of it pulls, and it rides over bog, snow and loose ground that swallows a tyre. It steers by dragging itself round, on the spot if need be. Slow on a road, and hungry.",
-            Fitting::Drone => "Flies off its perch to fetch small things, set them on the lid, and clip light parts on the rover wherever it is parked. It fills itself from the battery.",
             Fitting::Generator => "Burns petrol and feeds the battery, parked or on the move: a tank is worth nearly two charges. It is heavy, high up, and on FULL half a village can hear it.",
             Fitting::Washer => "A tank, a pump and a wand on a hose. Chompy holds the wand and you point it. It takes years of dirt off a wall, or off the rover. Stand in water or at a post to fill it.",
             Fitting::Pump => "Change pressure on the move. Vent for mud, pump up for roads (65 W). Works without a gauge.",
@@ -475,7 +470,6 @@ impl Fitting {
             Fitting::Gearbox => "One fixed gear, for everything.",
             Fitting::Controller => "Auto falls back to the motor's own controller. ESC wiring leaves the motor disconnected.",
             Fitting::Tracks => "Bare wheels: quick on a road, and they steer.",
-            Fitting::Drone => "An empty tail, and nothing to send where the wheels cannot go.",
             Fitting::Generator => "Quiet, and only as far as a charge will take it.",
             Fitting::Washer => "Nothing to wash with but the rain.",
             Fitting::Pump => "Set pressure at a workshop.",
@@ -492,7 +486,7 @@ impl Fitting {
     /// The middle of one that stays a thing in sight once it is on, in the
     /// rover's own frame. `None` for what is drawn as part of the rover.
     pub fn mount(self, spec: &RoverSpec) -> Option<Vec3> {
-        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Generator | Fitting::Washer | Fitting::Gearbox | Fitting::Controller | Fitting::Drone).then(|| self.room(spec).0)
+        matches!(self, Fitting::Blower | Fitting::Winch | Fitting::Pack | Fitting::Generator | Fitting::Washer | Fitting::Gearbox | Fitting::Controller).then(|| self.room(spec).0)
     }
 
     /// How one of those lies on it, before it is turned to face a side. A
@@ -540,8 +534,6 @@ impl Fitting {
             Fitting::Lamps => (o + Vec3::new(0.0, 0.02 - h.y, -h.z - 0.055), Vec3::new(h.x * 0.7 + 0.045, 0.026, 0.02)),
             Fitting::Pennant => (o + Vec3::new(0.03 - h.x, h.y + 0.46, h.z + 0.015), Vec3::new(0.012, 0.03, 0.055)),
             Fitting::Axle => (o + Vec3::new(0.0, -0.02, spec.trailing()), Vec3::new(h.x + 0.10, 0.13, 0.13)),
-            // On a perch behind the tail, level with the lid.
-            Fitting::Drone => (Vec3::new(o.x, o.y + h.y + 0.02, o.z + spec.end(End::Tail) + 0.125), ItemKind::Drone.build().0),
             // Low across the tail, on the end of the drive's case.
             Fitting::Motors => (o + Vec3::new(0.05, -0.022, h.z + 0.03), Vec3::new(0.06, 0.05, 0.04)),
             Fitting::Tracks => {
@@ -847,7 +839,6 @@ pub fn tag_fitting(tag: &str) -> Option<Fitting> {
         "kit-manual" | "kit-auto" => Some(Fitting::Gearbox),
         "kit-field" | "kit-race" => Some(Fitting::Controller),
         "kit-tracks" => Some(Fitting::Tracks),
-        "kit-drone" =>Some(Fitting::Drone),
         "kit-generator" => Some(Fitting::Generator),
         "kit-washer" => Some(Fitting::Washer),
         t if t.starts_with("pennant-") => Some(Fitting::Pennant),

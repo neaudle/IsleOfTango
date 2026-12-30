@@ -650,7 +650,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
             let rack: Vec<String> = (0..game.items.len()).filter(|&i| b.carries(&game.items[i])).map(|i| thing(game, i)).collect();
             card.now.push(if rack.is_empty() { "Nothing on its rack.".into() } else { format!("On its rack: {}.", rack.join(", ")) });
             card.now.push(format!("Battery {:.0}%.", b.rover.charge() * 100.0));
-            card.about.push("It keeps a round of its own. After noon its drone hoists Renn's dinner off the crate and onto its rack, and it takes the tin up to the relay by road, then brings yesterday's empty home.".into());
+            card.about.push("It keeps a round of its own. After noon Maro sets Renn's dinner on its rack, and it takes the tin up to the relay by road, then brings yesterday's empty home.".into());
         }
         Subject::Person(i) => {
             let p = &game.people[i];
@@ -812,7 +812,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }

@@ -261,18 +261,6 @@ fn place(
                 let eye = at + facing * mount::lens(&rover.spec);
                 (Transform::from_translation(eye).with_rotation(aim), eye + aim * Vec3::NEG_Z)
             }
-            CamMode::Drone => {
-                let d = &play.game.drone;
-                let f = &play.flight;
-                let at = play.game.shown(d.pos, d.vel);
-                let back = Vec3::new(-f.yaw.sin(), 0.0, f.yaw.cos());
-                // Level, it looks from a little over the rotors; from straight
-                // above, right down past them at the claw.
-                let pivot = at + Vec3::Y * 0.12 * f.pitch.cos();
-                let mut eye = play.chase.eye(world, pivot, back, f.pitch, f.distance, dt);
-                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.15);
-                (toward(eye, pivot), pivot)
-            }
             CamMode::Cinema => {
                 // The director's clock stops with the island's, and until
                 // the next place is ready to be seen.

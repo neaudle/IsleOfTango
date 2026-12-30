@@ -12,7 +12,6 @@ pub mod bot;
 pub mod cargo;
 pub mod chompy;
 pub mod drift;
-pub mod drone;
 pub mod engine;
 pub mod ferry;
 pub mod flock;

@@ -26,8 +26,6 @@ pub enum CamMode {
     Chase,
     Mount,
     Free,
-    /// Behind the helper drone, flying it (`piloting.rs`).
-    Drone,
     /// Cinema Tango: a director's camera on whatever the islanders are up to.
     Cinema,
 }
@@ -81,7 +79,6 @@ pub struct Play {
     pub cam: CamMode,
     pub mount: mount::Mount,
     pub chase: chase::Chase,
-    pub flight: crate::piloting::Flight,
     /// The crane is worked by hand: mouse motion goes to the boom instead of the view.
     pub mouse_arm: bool,
     pub supply: hud::Supply,
@@ -168,7 +165,6 @@ impl Play {
             cam: CamMode::Chase,
             mount: Default::default(),
             chase: Default::default(),
-            flight: Default::default(),
             mouse_arm: false,
             supply: Default::default(),
             pad: Default::default(),

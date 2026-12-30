@@ -21,7 +21,7 @@ pub const FETCH: f32 = 7.0;
 pub const NO_SPANNERS: &str = "NO SPANNERS HERE  stop by a charging post or in the depot workshop";
 
 /// In the order the bench lists them.
-const ORDER: [Fitting; 23] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Generator, Fitting::Washer, Fitting::Drone, Fitting::Lamps, Fitting::Pennant];
+const ORDER: [Fitting; 22] = [Fitting::Front, Fitting::Back, Fitting::Drive, Fitting::Battery, Fitting::Tracks, Fitting::Axle,Fitting::Crane, Fitting::Rack, Fitting::Winch, Fitting::Blower, Fitting::Gearbox, Fitting::Controller, Fitting::Rear, Fitting::Locks, Fitting::Pump, Fitting::Gauge, Fitting::Motors, Fitting::Pack, Fitting::Generator, Fitting::Washer, Fitting::Lamps, Fitting::Pennant];
 
 /// Where a fitting comes in the bench's list.
 pub(super) fn rank(f: Fitting) -> usize {
@@ -71,11 +71,6 @@ impl Game {
         if !self.bench_parts().contains(&i) {
             return Err("THAT PART IS TOO FAR OFF");
         }
-        self.put(i, spot)
-    }
-
-    /// The same by whatever has hold of the part: the spanners, or the drone.
-    pub(super) fn put(&mut self, i: usize, spot: Spot) -> Result<(), &'static str> {
         let goes = |f: &Fitting| match spot {
             Spot::Ground => true,
             Spot::At(m) => f.movable() && (!m.low || *f == Fitting::Winch),
@@ -98,9 +93,6 @@ impl Game {
             self.kit.layout = self.kit.layout.with(fitting, spot);
             self.keep_kit();
             return Ok(());
-        }
-        if fitting == Fitting::Drone && self.drone.out() {
-            return Err("THE DRONE IS OUT  call it in first");
         }
         let held = self.arm.held.map(|h| h.item);
         if fitting == Fitting::Crane && held.is_some() {

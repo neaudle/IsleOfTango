@@ -10,8 +10,6 @@ use glam::{Vec2, Vec3Swizzles};
 pub enum BotEvent {
     /// A resident set a thing on the rack of the depot's cooler: who, what.
     Loaded(usize, usize),
-    /// Its own drone set a thing on its rack.
-    Hoisted(usize),
     /// A resident tipped the depot's cooler back onto its wheels.
     SetUp(usize),
     /// The rover hailed the depot's cooler, which winked its beacon back.
@@ -28,7 +26,7 @@ impl BotEvent {
             Self::Loaded(p, i) => (Deed::Loaded(p, i), person_at(p)),
             Self::SetUp(p) => (Deed::SetUp(p), person_at(p)),
             Self::MetBot => (Deed::MetBot, here),
-            Self::BotAnswered | Self::Hoisted(_) => return None,
+            Self::BotAnswered => return None,
         })
     }
 }

@@ -12,7 +12,6 @@ use super::*;
 pub(super) fn things(world: &World) -> Vec<Item> {
     vec![
         crate::island::on_counter(world, 1, ItemKind::HaulMotors, -0.5).tagged("kit-motors"),
-        crate::island::on_counter(world, 0, ItemKind::Drone, -1.4).tagged("kit-drone"),
         crate::island::on_counter(world, 0, ItemKind::TyrePump, -0.32).tagged("kit-pump"),
         crate::island::on_counter(world, 0, ItemKind::AirGauge, 0.31).tagged("kit-gauge"),
         crate::island::on_counter(world, 0, ItemKind::RearDrive, 0.0).tagged("kit-rear"),
