@@ -701,6 +701,11 @@ fn animate(play: Res<crate::Play>, time: Res<Time>, mut heads: Query<(&Puppet, &
             head.since += dt;
         }
         let mut want = Look::wearing(b, mood);
+        if matches!(mood, Mood::Telling | Mood::Warm | Mood::Curious | Mood::Doubtful)
+            && let Some(talk) = p.talk.filter(|t| !t.passing())
+        {
+            want = want.talking(talk);
+        }
         if mood == Mood::Delighted && let Some(laugh) = crate::people_view::laugh(p) {
             want.jaw = laugh.jaw;
         }

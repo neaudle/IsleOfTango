@@ -68,9 +68,14 @@ impl Talk {
         (self.t / TURN) as u32
     }
 
-    /// Whether this one has the floor just now.
+    /// Seconds into this turn, including any laughter before the reply.
+    pub fn turn_time(&self) -> f32 {
+        self.t - self.beat() as f32 * TURN
+    }
+
+    /// Who has the floor. Both fall quiet for a moment before they part.
     pub fn speaking(&self) -> bool {
-        !self.passing() && !self.punchline() && self.beat().is_multiple_of(2) == self.mine
+        !self.passing() && self.beat() < BEATS && !self.punchline() && self.beat().is_multiple_of(2) == self.mine
     }
 
     // The listener's last turn starts with a laugh instead of words.
@@ -183,7 +188,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
         }
         // Nodding along to somebody else's story.
         let turn = (talk.t / TURN) as u32;
-        if turn != before && !talk.passing() && !talk.speaking() && !talk.punchline() {
+        if turn != before && turn < BEATS && !talk.passing() && !talk.speaking() && !talk.punchline() {
             people[i].nod = 1.4;
         }
         people[i].talk = Some(talk);

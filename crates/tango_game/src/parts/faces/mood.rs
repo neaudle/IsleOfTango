@@ -7,9 +7,10 @@
 //! this particular face wears it. Nobody goes about grinning: left alone, a
 //! face goes back to its own way of sitting.
 
+use super::sculpt::ease;
 use bevy::prelude::*;
 use tango_core::people::news::Deed;
-use tango_core::people::{Build, Doing, Resident};
+use tango_core::people::{Build, Doing, Resident, Talk};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mood {
@@ -37,7 +38,7 @@ pub enum Mood {
     Doubtful,
     /// Rain in the face, or a long day.
     Glum,
-    /// In the middle of a word.
+    /// Has the floor.
     Telling,
 }
 
@@ -81,13 +82,15 @@ pub fn mood(p: &Resident) -> Mood {
         return Mood::Doubtful;
     }
     if let Some(talk) = p.talk.filter(|t| !t.passing()) {
-        // Words come and go in the jaw; whoever is listening just looks pleased.
-        return match (talk.laughing(), talk.speaking()) {
-            (true, _) => Mood::Delighted,
-            (_, true) if (talk.t * 6.3).sin() + (talk.t * 3.7).sin() > 0.0 => Mood::Telling,
-            // Hearing of somebody run down is no laughing matter. Anything odd lifts an eyebrow.
-            _ if !talk.mine && talk.tale.is_some_and(|n| matches!(n.deed, Deed::Knocked | Deed::Broken)) => Mood::Doubtful,
-            _ if !talk.mine && talk.tale.is_some_and(|n| n.deed.comic()) => Mood::Curious,
+        if talk.laughing() {
+            return Mood::Delighted;
+        }
+        if talk.speaking() {
+            return Mood::Telling;
+        }
+        return match talk.tale.map(|n| n.deed) {
+            Some(Deed::Knocked | Deed::Broken) => Mood::Doubtful,
+            Some(deed) if deed.comic() && !talk.mine => Mood::Curious,
             _ => Mood::Warm,
         };
     }
@@ -140,7 +143,7 @@ impl Look {
             // One lid lifts. The sleepiest of them only get so far.
             Mood::Curious => Look { open: own.open + 0.22 * (1.2 - own.open), brow: 0.35, pupil: 1.18, ears: 1.0, ..own },
             Mood::Warm => Look { squint: 0.45, slant: -0.12, brow: 0.3, wry: own.wry * 0.4, pupil: 1.2, jaw: 0.1, curl: 0.55 + 0.45 * own.curl.max(0.0), ears: 0.5, ..own },
-            Mood::Telling => Look { squint: 0.25, slant: -0.1, brow: 0.5, wry: own.wry * 0.6, pupil: 1.1, jaw: 0.34, curl: 0.35 + 0.4 * own.curl.max(0.0), ears: 0.7, ..own },
+            Mood::Telling => Look { squint: 0.25, slant: -0.1, brow: 0.5, wry: own.wry * 0.6, pupil: 1.1, curl: 0.35 + 0.4 * own.curl.max(0.0), ears: 0.7, ..own },
             Mood::Delighted => Look { open: 0.0, squint: 1.0, slant: -0.1, joy: 1.0, brow: 0.6, wry: 0.0, jaw: 0.3, curl: 1.0, ears: 0.7, ..own },
             Mood::Shocked => Look { open: 1.25, squint: 0.0, slant: -0.35, joy: 0.0, brow: 1.0, wry: 0.0, pupil: 0.2, jaw: 0.42, curl: -0.35, ears: -0.8 },
             Mood::Winded => Look { open: 0.0, squint: 1.0, slant: 0.5, joy: SCREWED, brow: -0.3, wry: 0.0, pupil: 0.45, jaw: 0.34, curl: -0.6, ears: -1.0 },
@@ -152,6 +155,51 @@ impl Look {
             Mood::Doubtful => Look { open: own.open * 0.75, squint: 0.2, slant: -0.2, brow: 0.45, wry: own.wry.max(0.9), curl: -0.45, ears: -0.35, ..own },
             Mood::Glum => Look { open: own.open * 0.7, squint: 0.3, slant: -0.4, brow: 0.0, curl: -0.4, ears: -0.75, ..own },
         }
+    }
+
+    /// Keep the feeling through the rests between words. The listener
+    /// catches the emphasis a little after the speaker gives it.
+    pub fn talking(mut self, talk: Talk) -> Look {
+        let serious = talk.tale.is_some_and(|n| matches!(n.deed, Deed::Knocked | Deed::Broken));
+        let t = talk.turn_time();
+        // Two phrases, with the stress early in the story and late in
+        // the reply. The last phrase can still fit after a shared laugh.
+        let words: &[(f32, f32)] = match talk.beat() {
+            0 => &[(0.18, 0.23), (0.49, 0.18), (0.88, 0.44), (1.32, 0.20), (1.96, 0.26), (2.26, 0.35), (2.69, 0.18)],
+            1 => &[(0.32, 0.31), (0.74, 0.17), (1.55, 0.2), (1.86, 0.26), (2.24, 0.44)],
+            2 => &[(0.12, 0.34), (0.45, 0.21), (0.77, 0.26), (1.46, 0.19), (1.78, 0.31), (2.1, 0.17), (2.65, 0.44)],
+            3 => &[(0.26, 0.24), (0.65, 0.32), (1.1, 0.17), (2.23, 0.43), (2.68, 0.21)],
+            _ => &[],
+        };
+        let speaking = talk.speaking();
+        let mut accent = 0.0;
+        let mut dip = 0.0;
+        self.jaw = 0.0;
+        for &(at, size) in words {
+            if speaking {
+                let opening = ease(at - 0.11, at, t) * ease(at + 0.1 + 0.3 * size, at + 0.02, t);
+                self.jaw = self.jaw.max(size * opening);
+            }
+            if size > 0.4 {
+                // The biggest opening carries the stress. A listener
+                // narrows their eyes first, then pricks their ears.
+                let since = t - at - if speaking { -0.08 } else { 0.18 };
+                if !speaking {
+                    dip = ease(-0.38, -0.2, since) * ease(-0.04, -0.14, since);
+                }
+                accent = ease(-0.1, 0.0, since) * ease(0.62, 0.22, since);
+            }
+        }
+        if serious {
+            self.curl = -0.45;
+            self.slant = -0.46;
+            self.ears = -0.36;
+        }
+        self.brow += 0.52 * accent - 0.25 * dip;
+        self.open += (1.22 - self.open) * accent - 0.55 * self.open * dip;
+        self.squint *= 1.0 - accent;
+        self.ears += (1.0 - self.ears) * accent - (self.ears + 0.55) * dip;
+        self
     }
 
     /// Part of the way from this to that: lids go first, ears come after.
@@ -242,6 +290,37 @@ mod tests {
             now = now.towards(own, 1.0 / 60.0);
         }
         assert_eq!(now, own);
+    }
+
+    #[test]
+    fn bad_news_stays_serious_through_the_question_and_the_quiet_between_words() {
+        use tango_core::people::news::News;
+        let game = tango_core::game::Game::new(42);
+        let mut p = game.people[tango_core::island::MARO].clone();
+        p.doing = Doing::At(tango_core::people::Act::Stand);
+        let tale = Some(News { who: 0, deed: Deed::Knocked, at: p.pos, when: game.clock });
+        let mut face = |mine, t| {
+            let talk = Talk { with: 1, mine, tale, t };
+            p.talk = Some(talk);
+            Look::wearing(&p.build, mood(&p)).talking(talk)
+        };
+        for (mine, start) in [(true, 0.0), (false, 3.2)] {
+            let mut now = face(mine, start);
+            let mut words = 0;
+            for frame in 1..192 {
+                let t = start + frame as f32 / 60.0;
+                let next = now.towards(face(mine, t), 1.0 / 60.0);
+                let other = face(!mine, t);
+                assert!(next.curl < 0.0 && other.curl < 0.0);
+                assert_eq!(other.jaw, 0.0);
+                if now.jaw < 0.12 && next.jaw >= 0.12 {
+                    words += 1;
+                }
+                now = next;
+            }
+            assert!(words >= 3 && now.jaw < 0.02);
+        }
+        assert_eq!(face(true, 13.0).jaw, 0.0);
     }
 
     #[test]
