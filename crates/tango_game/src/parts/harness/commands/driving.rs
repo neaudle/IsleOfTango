@@ -46,6 +46,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "setup" => setup(play, cmd),
         "bench" => bench(play, cmd),
         "feed" => feed(play, cmd),
+        "sense" => sense(play, cmd),
         // Its lever, wherever the rover is, and what is in its tank.
         "engine" if !play.game.rover.spec.generator => Err("there is no generator on the rover: try kit generator".into()),
         "engine" => match Lever::ALL.into_iter().find(|l| l.name().eq_ignore_ascii_case(&cmd.rest)) {
@@ -272,6 +273,19 @@ fn feed(play: &mut Play, cmd: &Cmd) -> Reply {
     // A tool: it does not ask for spanners.
     play.game.kit.loom.wire(wire, to)?;
     Ok((format!("The {} is on {}.", wire.name(), to.map_or("nothing", Feed::key)), 0.2))
+}
+
+/// `sense INPUT SENSOR` puts a reader on a sensor, as `feed` does a part.
+fn sense(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::sense::{Input, Lead, Sense};
+    let input = cmd.word(1).and_then(Input::of).ok_or_else(|| format!("sense needs one of {}", Input::ALL.map(Input::key).join(", ")))?;
+    let lead = match cmd.word(2) {
+        Some("auto") => Lead::Auto,
+        Some("off") => Lead::Off,
+        word => Lead::On(word.and_then(Sense::of).ok_or_else(|| format!("sense {} needs auto, off or one of {}", input.key(), Sense::ALL.map(Sense::key).join(", ")))?),
+    };
+    play.game.kit.loom.connect(input, lead);
+    Ok((format!("The {} is on {}.", input.name(), lead.key().unwrap_or("nothing")), 0.2))
 }
 
 fn at(play: &mut Play, cmd: &Cmd) -> Reply {

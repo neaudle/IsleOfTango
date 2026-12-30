@@ -16,6 +16,11 @@
 //! wiring it badly: `rover.rs` works out what comes of it, and
 //! `game/loom.rs` can say what is wrong. To add something that draws power,
 //! give it a `Wire` and add its watts to `draws` in `Rover::step_on`.
+//!
+//! The thinner leads, which carry what the sensors read, are here too.
+//! `sense.rs` says what is at either end of them.
+
+use crate::sense::{Input, Lead};
 
 /// The computer's throttle output. Auto follows the installed hardware.
 /// A pinned route survives a swap, even if that leaves the input open.
@@ -25,14 +30,16 @@ pub enum MotorLead {
     #[default]
     Auto,
     Esc,
+    Off,
 }
 
 impl MotorLead {
-    pub const ALL: [Self; 3] = [Self::Direct, Self::Auto, Self::Esc];
+    pub const ALL: [Self; 4] = [Self::Direct, Self::Auto, Self::Esc, Self::Off];
 
     pub fn controller(self, fitted: crate::gearing::Controller) -> Option<crate::gearing::Controller> {
         use crate::gearing::Controller;
         match self {
+            Self::Off => None,
             Self::Direct => Some(Controller::Own),
             Self::Esc if fitted == Controller::Own => None,
             _ => Some(fitted),
@@ -44,6 +51,7 @@ impl MotorLead {
             Self::Direct => "direct",
             Self::Auto => "auto",
             Self::Esc => "esc",
+            Self::Off => "off",
         }
     }
 }
@@ -160,17 +168,31 @@ pub enum Bus {
 pub struct Loom {
     pub motor: MotorLead,
     ends: [Option<Feed>; Wire::ALL.len()],
+    leads: [Lead; Input::ALL.len()],
 }
 
 impl Default for Loom {
     /// As the depot wires it, in the order of `Wire::ALL`.
     fn default() -> Self {
         let (battery, converter) = (Some(Feed::Battery), Some(Feed::Converter));
-        Loom { motor: MotorLead::Auto, ends: [converter, converter, converter, converter, battery, battery, battery, battery] }
+        Loom { motor: MotorLead::Auto, ends: [converter, converter, converter, converter, battery, battery, battery, battery], leads: Default::default() }
     }
 }
 
 impl Loom {
+    /// Every wire and lead pulled off.
+    pub fn bare() -> Loom {
+        Loom { motor: MotorLead::Off, ends: Default::default(), leads: [Lead::Off; Input::ALL.len()] }
+    }
+
+    pub fn lead(&self, input: Input) -> Lead {
+        self.leads[input as usize]
+    }
+
+    pub fn connect(&mut self, input: Input, lead: Lead) {
+        self.leads[input as usize] = lead;
+    }
+
     pub fn feed(&self, wire: Wire) -> Option<Feed> {
         self.ends[wire as usize]
     }

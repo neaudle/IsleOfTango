@@ -66,6 +66,15 @@ the battery's own volts. `Game::wire_trouble` puts a fault into words. The works
 diagram, the cables on the rover (`parts/loom_view.rs`) and saves go by `Wire::ALL`.
 The drive motors are bolted straight to the battery and have no wire yet.
 
+What the rover reads goes by leads in the same loom:
+[`sense.rs`](../crates/tango_core/src/sense.rs) has the sensors (`Sense`), what reads them
+(`Input`: the display's windows, cruise, the blower's thermostat) and the scale each goes by.
+A reader takes any level for its own quantity, so never hand it the true value: ask
+`rover.reads(Input::X)`, and allow for `None`. `Rover::speed` is for physics and rules, not for
+anything the rover is supposed to have measured. `Lead::Auto` follows what is fitted.
+A new reading is a `Sense`, and a new gauge or automatic part an `Input`: the workshop diagram,
+saves and `sense` command go by `ALL`. Check with `cargo test -p tango_core sense::`.
+
 The generator ([`engine.rs`](../crates/tango_core/src/engine.rs)) is the one part whose
 wire carries current the other way: `rover.rs` takes what it gives off the load of the
 battery it is wired to. `Kit::fuel_ml` is its tank and outlives the rover body.
@@ -325,8 +334,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   and what working it does. It can then be bound to a button or key.
   Keep [printed help](../crates/tango_game/src/help.rs) current.
 - The workshop has one wiring diagram. `hud/loom.rs` draws it and
-  `workbench/loom.rs` holds its layout and clicks. Only power is wired so far.
-  Put any other kind of wire in this diagram, not on a page of its own.
+  `workbench/loom.rs` holds its layout and clicks. It has a layer for power and one
+  for signals. Put any other kind of wire in it, not on a page of its own. Change
+  the wiring only through `Play::rewire` there, so that Undo knows of it.
 - `hud/mod.rs` selects visible panels. `hud/osd.rs` letters the few
   readings that are always there. There are no other gauges or switches on
   the screen: a control goes in the rover's menu. The map is

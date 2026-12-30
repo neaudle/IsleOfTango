@@ -35,7 +35,7 @@ pub(super) fn bench(ctx: &egui::Context, play: &Play) {
             let next = match play.hand.angle {
                 crate::workbench::Angle::Quarter => "lid",
                 crate::workbench::Angle::Lid => "settings",
-                crate::workbench::Angle::Wheels => "power + drive wiring",
+                crate::workbench::Angle::Wheels => "wiring",
                 crate::workbench::Angle::Supplies => "overview",
             };
             let key = play.pad.say("<V>", "{Y}");

@@ -860,12 +860,13 @@ fn motor_command_on_the_workshop_board_changes_the_launch() {
         }
         for _ in 0..3 { press(&mut app, Btn::Y); }
         assert!(play(&app).wiring());
-        press(&mut app, Btn::Up);
-        assert!(play(&app).hand.motor_focus);
+        // Up past the buttons across the top to the foot of the diagram.
+        for _ in 0..2 { press(&mut app, Btn::Up); }
+        assert!(matches!(play(&app).hand.focus, crate::workbench::LoomEnd::Motor(_)));
         match lead {
             MotorLead::Direct => press(&mut app, Btn::Left),
             MotorLead::Esc => press(&mut app, Btn::Right),
-            MotorLead::Auto => {}
+            MotorLead::Auto | MotorLead::Off => {}
         }
         assert_eq!(play(&app).game.rover.spec.loom.motor, lead);
         press(&mut app, Btn::B);
@@ -881,6 +882,33 @@ fn motor_command_on_the_workshop_board_changes_the_launch() {
     let race = launch(true, MotorLead::Auto);
     assert!(stock > 0.1 && open.abs() < 0.05);
     assert!(race > direct * 1.1);
+}
+
+#[test]
+fn a_window_rewired_on_the_controller_misreads_on_the_road() {
+    use crate::workbench::{Layer, LoomEnd};
+    use tango_core::sense::{Input, Sense};
+    let mut app = driving_desk();
+    with(&mut app, 90, |_| {});
+    choose(&mut app, Tool::Spanners);
+    press(&mut app, Btn::A);
+    for _ in 0..3 { press(&mut app, Btn::Y); }
+    press(&mut app, Btn::Rb);
+    assert_eq!((play(&app).hand.layer, play(&app).hand.focus), (Layer::Signals, LoomEnd::Input(Input::Speed)));
+    // Off the free pair and on to the one the motor turns.
+    let spec = &play(&app).game.rover.spec;
+    assert_eq!(spec.source(Input::Speed), Some(Sense::RearWheels));
+    press(&mut app, Btn::Left);
+    assert_eq!(play(&app).game.rover.spec.source(Input::Speed), Some(Sense::FrontWheels));
+    for _ in 0..3 { press(&mut app, Btn::Down); }
+    press(&mut app, Btn::Left);
+    assert_eq!(play(&app).game.rover.spec.source(Input::Heat), Some(Sense::Volts));
+    press(&mut app, Btn::B);
+    with(&mut app, 60, |raw| raw.rt = 1.0);
+    let game = &play(&app).game;
+    assert!(game.rover.speed() > 0.3);
+    let (shown, real) = (game.rover.reads(Input::Heat).unwrap(), game.rover.drive.temperature());
+    assert!(shown > real + 40.0, "{shown} for {real}");
 }
 
 #[test]

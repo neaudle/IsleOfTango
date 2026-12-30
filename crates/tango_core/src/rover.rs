@@ -723,12 +723,14 @@ impl Drive {
         self.fan
     }
 
-    /// The blower's thermostat: it cuts in hot, turns faster the hotter the
-    /// drive is and runs on until the drive has cooled. Wired to a switch it is
-    /// flat out or still, as that stands. Returns its draw, W.
-    fn blow(&mut self, able: bool, switch: Option<bool>, fed: f32, dt: f32) -> f32 {
+    /// The blower's thermostat: it cuts in hot, turns faster the hotter it
+    /// reads the drive to be and runs on until that has cooled. It knows only
+    /// what is on its lead (`sense.rs`), and with nothing there stays still.
+    /// Wired to a switch it is flat out or still, as that stands. Returns its
+    /// draw, W.
+    fn blow(&mut self, able: bool, switch: Option<bool>, felt: Option<f32>, fed: f32, dt: f32) -> f32 {
         use crate::kit::blower::{DRAW_W, OFF, ON};
-        let t = self.temperature();
+        let t = felt.unwrap_or(f32::MIN);
         let want = able && switch.unwrap_or(t > ON || (self.fan > 0.2 && t > OFF));
         let hot = if switch.is_some() { 1.0 } else { ((t - ON) / 30.0).clamp(0.0, 1.0) };
         let pace = if want { fed * (0.45 + 0.55 * hot) } else { 0.0 };
@@ -1602,7 +1604,8 @@ impl Rover {
         }
         power_w += losses;
         let blown_by = fed(self, Wire::Blower);
-        draws[Wire::Blower as usize] = self.drive.blow(spec.blower && blown_by > 0.0, self.blower_switch, blown_by, dt);
+        let felt = self.reads(crate::sense::Input::Thermostat);
+        draws[Wire::Blower as usize] = self.drive.blow(spec.blower && blown_by > 0.0, self.blower_switch, felt, blown_by, dt);
         let blown = crate::kit::blower::COOLING * crate::kit::blower::reaches(spec.layout.blower.z as f32 * crate::kit::HOLE - spec.frame.out().y);
         let shed = 0.032 + 0.008 * speed.abs() + blown * self.drive.fan;
         self.drive.exchange_heat(losses, manner.bulk, shed, dt);

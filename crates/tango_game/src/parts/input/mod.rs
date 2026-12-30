@@ -14,6 +14,7 @@ pub mod keys;
 pub(crate) mod tests;
 
 pub use cruise::Cruise;
+pub(crate) use driving::cruise_reads;
 
 use crate::camera::Rig;
 use crate::play::Page;
