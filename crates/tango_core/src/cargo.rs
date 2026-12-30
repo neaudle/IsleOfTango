@@ -99,6 +99,8 @@ pub struct Item {
     pub sunk: f32,
     /// In somebody's hands, or set down where they want it: not loose.
     pub carried: bool,
+    /// On the rover as a part of it (`rover/parts.rs`), and `carried` with it.
+    pub fitted: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
     quiet: f32,
@@ -131,6 +133,7 @@ impl Item {
             asleep: false,
             sunk: 0.0,
             carried: false,
+            fitted: false,
             stick: [Vec3::ZERO; 8],
             quiet: 0.0,
             force: Vec3::ZERO,
@@ -170,6 +173,10 @@ impl Item {
         // By the shaft, or a fold of the cloth.
         if self.kind == ItemKind::Umbrella {
             return 0.04;
+        }
+        // Round about the axle, and rubber gives.
+        if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
+            return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;
         }
         2.0 * self.kind.round().unwrap_or((across.abs() * self.half).element_sum())
     }

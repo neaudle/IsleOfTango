@@ -126,7 +126,7 @@ impl Rover {
         let v = self.rot.inverse() * self.vel;
         let speed = v.xz().length();
         let quick = ((speed - 1.0) / 2.5).clamp(0.0, 1.0);
-        let grip = self.wheels[0].surface.grip().max(0.4) * self.spec.grip * GRAVITY;
+        let grip = self.spec.holds(self.wheels[0].surface).max(0.4) * GRAVITY;
         let round = (grip * self.spec.wheelbase() / (speed * speed).max(0.01)).atan();
         let lock = self.spec.lock.min(round + bites(self.wheels[0].surface));
         let off = if v.z < 0.0 { v.x.atan2(-v.z) } else { 0.0 };
@@ -265,7 +265,7 @@ impl Rover {
             let across = along.cross(n);
             let (v_along, v_across) = (v.dot(along), v.dot(across));
             let (slick, heavy) = foot.surface.wet();
-            let hold = foot.surface.grip() * spec.grip * (1.0 - slick * wet) * foot.trod.0;
+            let hold = spec.holds(foot.surface) * (1.0 - slick * wet) * foot.trod.0;
             let limit = load * hold * (1.0 - lets_go(foot.surface) * (1.0 - (-w.slip / 1.2).exp()));
 
             // Hauled on the arm with nobody on the pedal, a wheel is a ratchet.
@@ -344,7 +344,7 @@ impl Rover {
         if self.grounded_wheels() < 3 || speed.abs() < 0.8 || (input.handbrake && input.steer != 0.0) {
             return;
         }
-        let grip = self.wheels.iter().map(|w| w.surface.grip()).sum::<f32>() * 0.25;
+        let grip = self.wheels.iter().map(|w| self.spec.holds(w.surface)).sum::<f32>() * 0.25;
         let tightest = speed.abs() * self.spec.lock.tan() / self.spec.wheelbase();
         let bend = input.steer.clamp(-1.0, 1.0) * (grip * GRAVITY / speed.abs()).min(tightest) * speed.signum();
         let up = self.up();

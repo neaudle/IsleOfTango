@@ -10,6 +10,8 @@
 //! - loaded, a tap sets the load down, where the view points if that is in
 //!   reach and otherwise in the first free place on the rack, or on the ground
 //!   the way the view faces if it came off the rack;
+//! - loaded with a part for the rover, where it can be fitted, a tap puts it on
+//!   and leaves the old one in its mouth, to be set down like anything else;
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
 //! - pressed while a load is on the move, it lets go there and then.
@@ -175,6 +177,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     play.chomp.pressed = None;
     match (task, play.chomp.spot) {
         (Task::Swing(_), _) => _ = play.game.claw_open(),
+        (Task::Carry, _) if play.game.arm.chompy.eager => play.game.arm.chompy.start(Task::Fit),
         (_, Some(spot)) => play.game.arm.chompy.start(Task::Lay(spot)),
         _ => {}
     }

@@ -8,6 +8,7 @@
 mod community;
 pub mod events;
 pub use events::Event;
+mod fitting;
 mod motion;
 mod tracks;
 pub mod waiting;
@@ -267,6 +268,7 @@ impl Game {
         self.clock += dt as f64 * TIME_RATE;
         self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
+        self.mind_the_hat();
         self.track_rest();
         self.step_community();
         self.step_skiff();

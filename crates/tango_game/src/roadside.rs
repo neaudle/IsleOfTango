@@ -168,6 +168,17 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd8d2c4, 0.7), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 2.0 + 0.012, 0.16, h.z * 2.0 + 0.012), paint(materials, if ob.tint == 0 { 0xeb792a } else { 0x23262b }, 0.5), Transform::from_xyz(0.0, h.y - 0.14, 0.0));
         }
+        Look::Pennant => {
+            // A long strip of tarpaulin hung from a bamboo pole, weighted at the hem.
+            let cane = paint(materials, 0xb9a06a, 0.8);
+            part(commands, meshes, root, Mesh::from(Cylinder::new(h.x, h.y * 2.0)), cane.clone(), Transform::IDENTITY);
+            part(commands, meshes, root, Mesh::from(Cylinder::new(0.012, 0.62)), cane, Transform::from_xyz(0.24, h.y - 0.06, 0.0).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)));
+            let hung = Transform::from_xyz(0.29, h.y - 0.07, 0.0);
+            let cloth = commands.spawn((crate::village::Sway::cloth(ob.yaw * 5.0, hung), hung, Visibility::Inherited, ChildOf(root))).id();
+            for (hex, top, drop) in [(0xf0662a, 0.0, 1.05), (0xf3e8cd, 1.05, 0.2), (0xf0662a, 1.25, 0.35)] {
+                part(commands, meshes, cloth, block(0.46, drop, 0.012), paint(materials, hex, 0.85), Transform::from_xyz(0.0, -top - drop * 0.5, 0.0));
+            }
+        }
         Look::Bench => {
             let wood = paint(materials, 0x8a7a62, 0.9);
             let seat = h.y - 0.05;

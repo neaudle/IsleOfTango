@@ -30,6 +30,15 @@ In the game, `parts/input.rs` turns keys, mouse and pad into those, and `parts/r
 draws the truck from the same spec. Nothing about it runs flat, wears or breaks.
 Check with `cargo test -p tango_core driving::` and the `feel` example.
 
+A part for it is an item like any other (`cargo/kinds/`), found, carried and dropped as one.
+`rover/parts.rs` says which `Slot` a kind goes in and what it changes in the spec;
+`game/fitting.rs` says where it may go on and swaps it. What is on the rover stays in
+`Game::items` with `fitted` set, so the spec follows from the items: saving needs only those flags.
+A new part is a kind, an arm in each match in `rover/parts.rs`, a shape in
+`parts/rover_view/fittings.rs`, and somewhere to find it: `FINDS` in `island.rs`.
+Give up something for each gain, and put it where the parts before it can reach
+(`feel way`). Check with `cargo test -p tango_core --test all parts::`.
+
 The rover advances in fixed 240 Hz steps. Use the [presentation helpers](../crates/tango_core/src/game/motion.rs)
 `Game::shown`, `shown_pose`, `shown_rover` and `shown_person` to draw at the time
 of the frame. [Resident updates](../crates/tango_core/src/people/pace.rs)

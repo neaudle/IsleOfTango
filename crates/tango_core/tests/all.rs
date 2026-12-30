@@ -23,6 +23,7 @@ mod land;
 mod neighbours;
 mod notice;
 mod pacing;
+mod parts;
 mod paving;
 mod people;
 mod plots;

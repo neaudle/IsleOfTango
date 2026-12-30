@@ -12,4 +12,6 @@ pub enum CargoEvent {
     Slipped(usize),
     /// A thing lost in the water was fished out and put back where it belongs.
     FishedOut(usize),
+    /// A part went on the rover.
+    Fitted(usize),
 }

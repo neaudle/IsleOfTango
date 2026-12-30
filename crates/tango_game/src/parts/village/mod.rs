@@ -85,6 +85,13 @@ pub struct Sway {
     rest: Transform,
 }
 
+impl Sway {
+    /// Cloth that hangs from its top edge.
+    pub(crate) fn cloth(phase: f32, rest: Transform) -> Sway {
+        Sway { phase, afloat: false, rest }
+    }
+}
+
 impl Kit {
     pub(crate) fn flat(&mut self, materials: &mut Assets<StandardMaterial>, hex: u32) -> Handle<StandardMaterial> {
         self.flats

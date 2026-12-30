@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Typed commands, as a playtester would give them.
+mod rover;
 mod view;
 
 use crate::Play;
@@ -40,7 +41,7 @@ impl<'a> Cmd<'a> {
 
 pub fn command(play: &mut Play, text: &str) -> Reply {
     let cmd = Cmd::new(text).ok_or("empty command")?;
-    view::command(play, &cmd).unwrap_or_else(|| Err(format!("unknown command {text}")))
+    rover::command(play, &cmd).or_else(|| view::command(play, &cmd)).unwrap_or_else(|| Err(format!("unknown command {text}")))
 }
 
 #[cfg(test)]

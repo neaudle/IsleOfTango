@@ -45,6 +45,34 @@ fn inn_step(world: &World) -> Option<Spot> {
     Some(Spot { at: ob.centre.xz() + out * (ob.half.z + 0.9), face: heading_to(-out), act: Act::Drink })
 }
 
+/// Something for the rover, waiting to be found.
+struct Find {
+    kind: ItemKind,
+    tag: &'static str,
+    at: Vec2,
+    yaw: f32,
+    /// It lies under a pennant on a whip, to be seen from a long way below.
+    pennant: bool,
+}
+
+impl Find {
+    /// Where it lies: beside the foot of its pennant.
+    fn lies(&self) -> Vec2 {
+        self.at + if self.pennant { Vec2::new(0.45, 0.35) } else { Vec2::ZERO }
+    }
+}
+
+/// The tyres lie by the road. The motor and the sombrero are up slopes that
+/// want those tyres first: `feel way 2946,2269 2857,2129` and `.. 2952,2048`
+/// drive there on each lot of parts and say which arrive.
+const FINDS: [Find; 5] = [
+    Find { kind: ItemKind::HardHat, tag: "hard-hat", at: Vec2::new(2592.6, 2369.6), yaw: 0.6, pennant: false },
+    Find { kind: ItemKind::BushTyres, tag: "bush-tyres", at: Vec2::new(2941.6, 2276.8), yaw: 0.4, pennant: true },
+    Find { kind: ItemKind::LongSprings, tag: "long-springs", at: Vec2::new(2904.5, 2556.0), yaw: 1.2, pennant: true },
+    Find { kind: ItemKind::RallyMotor, tag: "rally-motor", at: Vec2::new(2856.8, 2128.5), yaw: 0.9, pennant: true },
+    Find { kind: ItemKind::Sombrero, tag: "sombrero", at: Vec2::new(2951.8, 2047.8), yaw: 0.0, pennant: true },
+];
+
 /// How far from an evening fire's barrel the benches stand, m.
 const HEARTH: f32 = 1.8;
 /// The shoulder above the village that the Saddle Road climbs to, and the
@@ -418,6 +446,9 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     stand(Look::JettyCharger, 2646.9, 2567.0, Vec3::new(0.22, 0.6, 0.22), 0.06, 0);
     let gear = residents::tove::TOOL_BOX;
     stand(Look::Crate, gear.x, gear.y, Vec3::new(0.3, 0.3, 0.3), 0.4, 2);
+    for find in FINDS.iter().filter(|f| f.pennant) {
+        stand(Look::Pennant, find.at.x, find.at.y, Vec3::new(0.02, 1.7, 0.02), find.yaw, 0);
+    }
     // A bench on the shoulder that looks out over the bay.
     if world.place_named(SHOULDER).is_some() {
         let (seat, view) = (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0));

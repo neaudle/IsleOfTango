@@ -45,6 +45,7 @@ impl Game {
 
     pub(super) fn drive_arm(&mut self, input: &Controls) {
         self.arm.chompy.turned |= input.wrist != 0.0;
+        self.arm.chompy.eager = self.arm.held.is_some_and(|h| !self.arm.chompy.took_off && self.could_fit(h.item));
         match chompy::step(&mut self.arm, &self.world, &self.rover, &self.items, STEP) {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
@@ -60,6 +61,7 @@ impl Game {
                 }
             }
             chompy::Does::Open => _ = self.claw_open(),
+            chompy::Does::Fit => self.fit_held(),
             chompy::Does::Nothing => {}
         }
         let load = self.arm.held.and_then(|h| self.items.get(h.item)).map_or(0.0, |it| it.mass);
