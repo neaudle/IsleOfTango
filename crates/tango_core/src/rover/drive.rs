@@ -117,7 +117,7 @@ impl Rover {
         self.heave(input, bump.scraping, &mut sum);
         self.integrate(sum, dt);
         self.odometer += self.vel.length() * dt;
-        (self.knock, self.struck, self.scraping) = (bump.knock, bump.struck, bump.scraping);
+        (self.knock, self.scraping) = (bump.knock, bump.scraping);
     }
 
     /// Where the driver's hands leave the front wheels. At a walk that is an

@@ -109,7 +109,7 @@ fn a_rover_can_be_driven_up_to_a_low_front_door() {
     let low = world.plots.all.iter().filter(|p| p.railed() && p.run > p.rise() * 1.8 && level(p)).min_by(|a, b| a.rise().total_cmp(&b.rise())).expect("a low porch");
     let mut game = crate::new_game();
     // Whoever lives there would be stood on the step.
-    (game.people, game.tasks) = (Vec::new(), Vec::new());
+    game.people.clear();
     let out = low.out(Vec2::Y) - low.centre;
     game.place_rover(low.out(Vec2::new(0.0, low.half.y + LANDING + low.run + 1.2)), heading_to(-out));
     for i in 0..60 * 6 {

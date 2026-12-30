@@ -10,7 +10,6 @@ use crate::marks::{Maker, Marks, Pass};
 use crate::rover::Rover;
 use crate::world::{Surface, World};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::sync::Arc;
 
 /// How far a wheel goes between strokes, m.
 const EVERY: f32 = 0.07;
@@ -25,11 +24,8 @@ const EMPTY: f32 = 64.0;
 
 /// Where each thing that marks the ground last did.
 pub struct Tracks {
-    pub(super) marks: Arc<Marks>,
     /// The rover's wheels.
     rolling: [Option<Vec2>; 4],
-    /// The fixed pair of a wagon's wheels.
-    wagon: [Option<Vec2>; 2],
     /// How much digging each wheel has done that does not show yet.
     digging: [f32; 4],
     /// Last print, and whether it was the right foot.
@@ -37,8 +33,8 @@ pub struct Tracks {
 }
 
 impl Tracks {
-    pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 4], wagon: [None; 2], digging: [0.0; 4], feet: Vec::new() }
+    pub(super) fn new() -> Tracks {
+        Tracks { rolling: [None; 4], digging: [0.0; 4], feet: Vec::new() }
     }
 }
 
@@ -151,15 +147,6 @@ fn walk(world: &World, last: &mut (Vec2, bool), pos: Vec3, gait: Gait, wet: f32)
 }
 
 impl Game {
-    /// Switch sessions on the same island. The renderer and its workers
-    /// keep their original terrain and marks handles across the switch.
-    pub fn connect_terrain(&mut self, previous: &Game) {
-        assert_eq!(self.world.seed, previous.world.seed);
-        previous.world.marks.load(self.clock, &self.world.marks.save());
-        self.world = previous.world.clone();
-        self.tracks = Tracks::new(&self.world);
-    }
-
     pub(super) fn leave_tracks(&mut self) {
         let world = self.world.clone();
         let marks = &world.marks;
@@ -167,31 +154,6 @@ impl Game {
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
         wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), self.beat);
-        match self.hitch.gear.iter().find(|g| self.hitch.item() == Some(g.item)) {
-            Some(gear) => {
-                let it = &self.items[gear.item];
-                for (k, last) in tracks.wagon.iter_mut().enumerate() {
-                    let at = (it.pos + it.rot * crate::wagon::HUBS[2 + k]).xz();
-                    let give = gear.give[2 + k];
-                    match *last {
-                        Some(from) if from.distance(at) < EVERY => {}
-                        Some(from) if from.distance(at) < CARRIED => {
-                            let ground = world.ground(at.x, at.y);
-                            if ground.water.is_none()
-                                && give > 0.0
-                                && let Some((gain, most)) = rolled(ground.surface, wet)
-                            {
-                                marks.stroke(from, at, crate::wagon::TYRE, (gain * (give / 0.012).clamp(0.4, 2.5)).min(0.8), most);
-                                marks.sign(at, Pass { way: heading(at - from), ..pass(Maker::Wagon) });
-                            }
-                            *last = Some(at);
-                        }
-                        _ => *last = Some(at),
-                    }
-                }
-            }
-            None => tracks.wagon = [None; 2],
-        }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {
             let h = p.build.height;

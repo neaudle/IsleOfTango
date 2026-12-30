@@ -20,7 +20,7 @@ use super::*;
 use crate::cargo::ItemKind;
 use crate::game::events::ShoppingEvent::Saved;
 
-/// Who shops: their name, what saves call their cabbage, and which place on
+/// Who shops: their name, the tag on their cabbage, and which place on
 /// the stall is theirs.
 pub const SHOPPERS: [(&str, &str, usize); 4] = [("Gorm", "gorm-cabbage", 0), ("Marit", "marit-cabbage", 1), ("Runa", "runa-cabbage", 2), ("Torvi", "torvi-cabbage", 3)];
 
@@ -48,7 +48,7 @@ const DOORSTEP: f32 = 7.0;
 const LATELY: f32 = 12.0;
 
 /// Where a cabbage has got to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Whereabouts {
     #[default]
     Stall,
@@ -75,26 +75,13 @@ pub struct Purchase {
     /// The rover has had it aboard since, and seconds since it last touched it.
     rode: bool,
     touched: f32,
-    /// Just back from a save, which does not say what is held and what is loose.
+    /// Not looked at yet: still on the stall, held by nobody.
     fresh: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Shopping {
     pub all: Vec<Purchase>,
-}
-
-/// What a save keeps of it. Where the cabbage lies is its own business.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct PurchaseSave {
-    #[serde(default)]
-    at: Whereabouts,
-    #[serde(default)]
-    day: u32,
-    #[serde(default)]
-    fault: bool,
-    #[serde(default)]
-    rode: bool,
 }
 
 /// What somebody has on their mind while one is theirs to get home.
@@ -119,18 +106,6 @@ impl Shopping {
     pub fn new() -> Shopping {
         let fresh = |&(name, tag, _): &(&'static str, &'static str, usize)| Purchase { tag, name, who: None, item: None, at: Whereabouts::Stall, day: 0, fault: false, rode: false, touched: f32::MAX, fresh: true };
         Shopping { all: SHOPPERS.iter().map(fresh).collect() }
-    }
-
-    pub fn save(&self) -> std::collections::BTreeMap<String, PurchaseSave> {
-        self.all.iter().map(|c| (c.tag.to_string(), PurchaseSave { at: c.at, day: c.day, fault: c.fault, rode: c.rode })).collect()
-    }
-
-    pub fn restore(&mut self, saved: &std::collections::BTreeMap<String, PurchaseSave>) {
-        for c in &mut self.all {
-            if let Some(s) = saved.get(c.tag) {
-                (c.at, c.day, c.fault, c.rode) = (s.at, s.day, s.fault, s.rode);
-            }
-        }
     }
 
     /// Give somebody theirs, on the steepest bit between the stall and home:
@@ -196,7 +171,7 @@ impl Purchase {
     #[allow(clippy::too_many_arguments)]
     fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
         if std::mem::take(&mut self.fresh) {
-            it.carried = self.at != Whereabouts::Loose;
+            it.carried = true;
         }
         let today = (clock / 86_400.0) as u32;
         // Cooked by now, and there is another where it came from. One that
@@ -226,7 +201,7 @@ impl Purchase {
                     self.at = Whereabouts::Home;
                 }
             }
-            // Back from a save, or the clock has been put on: still theirs.
+            // The clock has been put on: still theirs.
             Whereabouts::Arms if it.carried => {
                 if !p.outdoors() {
                     self.at = Whereabouts::Home;
@@ -270,7 +245,6 @@ impl Purchase {
                 if !self.fault {
                     events.push(Event::Shopping(Saved(i, k)));
                 }
-                p.cross = 0.0;
             }
             self.at = Whereabouts::Arms;
             return;

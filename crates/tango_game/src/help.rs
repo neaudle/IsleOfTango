@@ -18,7 +18,6 @@ Driving, with a controller's buttons in brackets:
   Space                  handbrake [A]
   Mouse, wheel           look round and zoom [right stick]
   Left click             have Chompy fetch or put down an object [X or RB]
-  G                      hitch or drop a wagon [B]
   F                      headlamps [Up]
   C                      chase or driver's view [right stick click]
   V                      free camera, and back [Left]

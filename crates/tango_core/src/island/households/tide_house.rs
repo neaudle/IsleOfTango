@@ -2,31 +2,23 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Edda walks the tideline at Wrack Sands and is building a whale out of
-//! what she finds there (`drift.rs`).
+//! Edda walks the tideline at Wrack Sands.
 
 use super::*;
-use crate::drift::{EDDA, Yard};
+use crate::island::WRACK_SANDS;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Tide House");
     let sands = || {
-        let Some(yard) = Yard::find(world) else { return vec![home.step(1.0, Act::Watch)] };
-        let look = |at: Vec2, to: Vec2, act| Spot { at, face: heading_to(to - at), act };
-        let sea = Vec2::Y * 30.0;
-        let [a, b, c] = yard.beat();
-        let (rib, nose) = (yard.beside(0.9, 1.0), yard.along(-3.0) + Vec2::new(0.0, 0.8));
-        vec![
-            look(a, a + sea, Act::Watch),
-            look(rib, yard.along(0.9), Act::Sand),
-            look(b, b + sea, Act::Watch),
-            look(nose, yard.along(1.0), Act::Sip),
-            look(c, c + sea, Act::Watch),
-        ]
+        if world.place_named(WRACK_SANDS).is_none() {
+            return vec![home.step(1.0, Act::Watch)];
+        }
+        let stop = |x: f32, act| Spot { at: Vec2::new(x, 2564.5), face: heading_to(Vec2::Y), act };
+        vec![stop(2900.0, Act::Watch), stop(2910.0, Act::Sip), stop(2921.0, Act::Watch)]
     };
     vec![
         home.person(
-            EDDA,
+            "Edda",
             "walks the tideline at Wrack Sands",
             build(Kind::Canine, 1.86, 1.02, 0.55, 0.35, [0x9aa0a0, 0xe9e6da, 0x4d5558, 0xd8d6cc, 0xd98a2b, 0x46525c], Extra::Scarf(0x2f7f86))
                 .with_face(face(0x5fb0a8, Marking::Mask, 0x5e676b, Hair::Long, 0.35, 0.5, false))

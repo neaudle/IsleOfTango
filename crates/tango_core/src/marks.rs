@@ -15,7 +15,6 @@
 use crate::noise::{mix, smoothstep};
 use crate::world::{Surface, WORLD_D, WORLD_W, World};
 use glam::Vec2;
-use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::Mutex;
@@ -33,15 +32,14 @@ pub const DUG: f32 = 0.6;
 /// How many of the last to come by a chunk remembers.
 const REMEMBERS: usize = 5;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Maker {
     Rover,
-    Wagon,
     Person(usize),
 }
 
 /// Somebody or something came by.
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pass {
     pub who: Maker,
     /// Island time, s.
@@ -83,31 +81,6 @@ pub struct Marks {
     marked: Mutex<VecDeque<u32>>,
     /// Island minute, as of the last look round.
     now: AtomicU32,
-}
-
-/// One chunk in a save: its cells as sixteen levels, `a` untouched to `p`
-/// dug out, each after how many of it follow each other if more than one.
-/// A..H preserve faint impressions that would otherwise round to untouched.
-/// Older readers decode those as untouched, as before.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ChunkSave {
-    pub at: [u16; 2],
-    pub press: String,
-    pub tended: u32,
-    #[serde(default, deserialize_with = "read_passes")]
-    pub passes: Vec<Pass>,
-}
-
-/// Leaves out the marks of things the island no longer has.
-fn read_passes<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Vec<Pass>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Saved {
-        Known(Pass),
-        Retired(serde::de::IgnoredAny),
-    }
-    let passes = Vec::<Saved>::deserialize(input)?;
-    Ok(passes.into_iter().filter_map(|p| if let Saved::Known(p) = p { Some(p) } else { None }).collect())
 }
 
 impl Default for Marks {
@@ -329,40 +302,6 @@ impl Marks {
         self.now.store(0, Relaxed);
     }
 
-    pub fn save(&self) -> Vec<ChunkSave> {
-        let mut marked: Vec<_> = self.marked.lock().unwrap().iter().copied().collect();
-        marked.sort_unstable();
-        marked
-            .into_iter()
-            .filter_map(|k| {
-                let entry = self.chunks[k as usize].chunk.lock().unwrap();
-                let chunk = entry.as_ref()?;
-                let press = pack(&chunk.press);
-                let at = [(k as usize % CW) as u16, (k as usize / CW) as u16];
-                Some(ChunkSave { at, press, tended: chunk.tended, passes: chunk.passes.clone() })
-            })
-            .collect()
-    }
-
-    pub fn load(&self, clock: f64, saved: &[ChunkSave]) {
-        self.clear();
-        self.now.store((clock / 60.0).max(0.0) as u32, Relaxed);
-        let mut marked = self.marked.lock().unwrap();
-        for s in saved {
-            let Some(k) = place(s.at[0] as i32, s.at[1] as i32) else { continue };
-            if let Some(press) = unpack(&s.press) {
-                let slot = &self.chunks[k];
-                let mut entry = slot.chunk.lock().unwrap();
-                if entry.is_none() {
-                    marked.push_back(k as u32);
-                    slot.turn.fetch_add(1, Relaxed);
-                } else {
-                    slot.turn.fetch_add(2, Relaxed);
-                }
-                *entry = Some(Box::new(Chunk { press, tended: s.tended, passes: s.passes.clone(), soil: None }));
-            }
-        }
-    }
 }
 
 /// The share of a full mark that goes in an hour.
@@ -377,68 +316,6 @@ fn mends(on: Surface, pressed: f32, wet: f32, tide: bool) -> f32 {
         Surface::Dirt | Surface::Gravel => 0.005 * (1.0 + 4.0 * wet),
         _ => 1.0,
     }
-}
-
-fn pack(cells: &[u8]) -> String {
-    let mut out = String::new();
-    let mut run = (b'a', 0usize);
-    let mut put = |symbol: u8, count: usize| {
-        if count > 1 {
-            out += &count.to_string();
-        }
-        if count > 0 {
-            out.push(symbol as char);
-        }
-    };
-    // Most of a marked square is still untouched, even along a busy track.
-    for block in cells.chunks(32) {
-        if run.0 == b'a' && block == [0; 32] {
-            run.1 += 32;
-            continue;
-        }
-        for &v in block {
-            let symbol = match v {
-                1..=8 => b'A' + v - 1,
-                _ => b'a' + ((v as u16 + 8) / 17) as u8,
-            };
-            if symbol == run.0 {
-                run.1 += 1;
-            } else {
-                put(run.0, run.1);
-                run = (symbol, 1);
-            }
-        }
-    }
-    put(run.0, run.1);
-    out
-}
-
-fn unpack(text: &str) -> Option<Box<[u8]>> {
-    let mut cells = vec![0; N * N].into_boxed_slice();
-    let mut any = false;
-    let mut start = 0;
-    let mut count = 0usize;
-    for b in text.bytes() {
-        let value = match b {
-            b'0'..=b'9' => {
-                count = (count * 10 + (b - b'0') as usize).min(cells.len());
-                continue;
-            }
-            b'A'..=b'H' => b - b'A' + 1,
-            _ => b.saturating_sub(b'a').min(15) * 17,
-        };
-        let end = (start + count.max(1)).min(cells.len());
-        if value > 0 {
-            cells[start..end].fill(value);
-            any = true;
-        }
-        if end == cells.len() {
-            break;
-        }
-        start = end;
-        count = 0;
-    }
-    any.then_some(cells)
 }
 
 #[cfg(test)]
@@ -462,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn a_faint_track_survives_reload_then_gives_way_to_a_new_visitor() {
+    fn a_faint_track_heals_then_gives_way_to_a_new_visitor() {
         let world = World::bench(Surface::Grass, 0.0, 0.0);
         let marks = &world.marks;
         let p = Vec2::splat(20.0);
@@ -474,90 +351,14 @@ mod tests {
         let first = visit(Maker::Person(0));
         let depth = marks.at(p.x, p.y);
         assert!(depth > 0.0);
-        marks.load(0.0, &marks.save());
-        assert_eq!(marks.at(p.x, p.y), depth);
         assert_eq!(marks.passes(2, 2)[0].who, Maker::Person(0));
         marks.tend(&world, 10800.0, |_| 0.0);
         assert_eq!(marks.turn(2, 2), None);
         assert!(marks.marked.lock().unwrap().is_empty());
-        assert!(marks.save().is_empty());
         assert_ne!(visit(Maker::Rover), first);
         assert_eq!(marks.passes(2, 2).len(), 1);
         assert_eq!(marks.passes(2, 2)[0].who, Maker::Rover);
         marks.clear();
         assert_eq!(marks.turn(2, 2), None);
-    }
-
-    #[test]
-    fn a_packed_chunk_opens_as_it_was() {
-        let marks = Marks::default();
-        marks.dab(Vec2::new(200.0, 304.0), Vec2::Y, Vec2::new(0.3, 0.6), 0.8, 1.0);
-        let saved = marks.save();
-        assert_eq!(saved.len(), 4, "it lies over the corner of four chunks");
-        let again = Marks::default();
-        again.load(0.0, &saved);
-        assert_eq!(again.save(), saved);
-        assert!((again.at(200.0, 304.0) - marks.at(200.0, 304.0)).abs() < 0.04);
-        assert_eq!(unpack("999999999999999999999p").unwrap().len(), N * N);
-        assert!(unpack("16384a").is_none());
-        assert_eq!(&unpack("2abp").unwrap()[..4], &[0, 0, 17, 255]);
-    }
-}
-
-#[cfg(test)]
-mod endurance {
-    use super::*;
-    use std::time::Instant;
-
-    // cargo test --lib long_routes -- --ignored --nocapture
-    #[test]
-    #[ignore = "track storage and timing probe"]
-    fn long_routes() {
-        let world = World::bench(Surface::Grass, 0.0, 0.0);
-        let marks = &world.marks;
-        let sample = |phase: &str| {
-            let start = Instant::now();
-            let saved = marks.save();
-            let bytes = serde_json::to_vec(&saved).unwrap().len();
-            let elapsed = start.elapsed();
-            let queued = marks.marked.lock().unwrap().len();
-            let allocated = marks.chunks.iter().filter(|slot| slot.chunk.lock().unwrap().is_some()).count();
-            assert_eq!(allocated, queued);
-            assert_eq!(queued, saved.len());
-            eprintln!("{phase}: {queued} queued, {} KiB cells, {} saved, {bytes} bytes in {elapsed:?}", queued * N * N / 1024, saved.len());
-            saved
-        };
-        for lap in 0..3 {
-            let start = Instant::now();
-            for row in 0..4 {
-                let z = 1004.0 + (lap * 4 + row) as f32 * CHUNK;
-                for x in 0..4096 {
-                    for offset in [-0.25, 0.25] {
-                        let p = Vec2::new(x as f32, z + offset);
-                        marks.stroke(p, p + Vec2::X, 0.07, 0.16, 1.0);
-                    }
-                }
-            }
-            eprintln!("16 km {:?}", start.elapsed());
-            let saved = sample("travel");
-            assert_eq!(saved.len(), 2048);
-            let clock = lap as f64 * 86400.0 * 3.0;
-            let start = Instant::now();
-            marks.load(clock, &saved);
-            eprintln!("reload {:?}", start.elapsed());
-            assert_eq!(sample("reload"), saved);
-            let start = Instant::now();
-            for _ in 0..360 {
-                marks.tend(&world, clock + 86400.0 * 3.0, |_| 0.0);
-            }
-            eprintln!("heal and idle {:?}", start.elapsed());
-            assert!(sample("healed").is_empty());
-            marks.dab(Vec2::new(4.0, 1004.0), Vec2::Y, Vec2::splat(0.2), 0.7, 1.0);
-            assert_eq!(sample("revisit").len(), 1);
-            let start = Instant::now();
-            marks.clear();
-            eprintln!("restart {:?}", start.elapsed());
-            assert!(sample("restart").is_empty());
-        }
     }
 }

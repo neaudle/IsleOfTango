@@ -6,8 +6,7 @@
 //! happens when the rover gets in their way or ends up on its side.
 
 use crate::shared_island as island;
-use tango_core::game::events::PeopleEvent::{Answered, Bumped, Righted};
-use tango_core::cargo::{self, Item, ItemKind};
+use tango_core::game::events::PeopleEvent::{Bumped, Righted};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
@@ -46,7 +45,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     let dt = 1.0 / 20.0;
     while game.clock < 28.5 * 3600.0 {
         game.clock += dt as f64 * 30.0;
-        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
+        let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, gesture: None, chores: &[], bogged: 0.0 };
         people::step(&mut game.people, around, dt, &mut events);
         for (i, p) in game.people.iter().enumerate() {
             if let Doing::At(act) = p.doing
@@ -120,34 +119,4 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     // And then he goes back to what he was doing.
     run(&mut game, Controls::default(), 12.0);
     assert!(matches!(game.people[maro].doing, Doing::At(_) | Doing::Walking), "{:?}", game.people[maro].doing);
-}
-
-/// Park the rover a few metres from somebody, nose towards them, with a
-/// thing of this kind riding on the rack.
-fn face_up_to(name: &str, offset: Vec2, aboard: Option<ItemKind>) -> (Game, usize) {
-    let mut game = game_at(island::START, 0.0);
-    let i = who(&game, name);
-    let at = game.people[i].at() + offset;
-    game.place_rover(at, people::heading_to(-offset));
-    if let Some(kind) = aboard {
-        let item = game.item_of(kind).unwrap();
-        let pos = cargo::rack_centre(&game.rover) + Vec3::Y * 0.12;
-        game.items[item] = Item::at(kind, pos, game.rover.rot);
-    }
-    run(&mut game, Controls::default(), 1.0);
-    (game, i)
-}
-
-fn answers(seen: &[Event]) -> Vec<(usize, people::Answer)> {
-    seen.iter().filter_map(|e| if let Event::People(Answered(who, how)) = e { Some((*who, *how)) } else { None }).collect()
-}
-
-#[test]
-fn hailed_with_the_jetty_battery_aboard_they_point_the_way_to_the_jetty() {
-    // Everybody knows where the jetty's battery goes.
-    let (mut game, maro) = face_up_to("Maro", Vec2::new(-3.0, -3.0), Some(ItemKind::Battery));
-    let seen = crate::wiggle(&mut game, 2.2);
-    assert!(answers(&seen).contains(&(maro, people::Answer::Point)), "{seen:?}");
-    let cradle = island::JETTY_CRADLE;
-    assert!(game.people[maro].forward().xz().dot((cradle - game.people[maro].at()).normalize()) > 0.95);
 }

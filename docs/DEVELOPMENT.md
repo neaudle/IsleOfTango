@@ -4,7 +4,7 @@
 
 ## Simulation and presentation
 
-[`tango_core`](../crates/tango_core/src) owns game state, simulation and saves.
+[`tango_core`](../crates/tango_core/src) owns game state and simulation.
 It runs without Bevy or a GPU. [`tango_game`](../crates/tango_game/src) adds
 the session, input, cameras, rendering and playtest harness.
 Test physical and world rules in the core. Check input paths and visible
@@ -20,11 +20,6 @@ collisions stay the crane's. `would_balk` says beforehand what would stop it, an
 to go to clear an edge. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.
-
-[`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
-is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`
-counts what is in a hitched one, `in_tow` tells it from the rack.
-Check with `cargo test -p tango_core wagon::`.
 
 The rover ([`rover/`](../crates/tango_core/src/rover)) is one small model. `RoverSpec` in
 `mod.rs` is every number about it, in one flat list: an upgrade is a changed copy of that
@@ -94,9 +89,8 @@ before editing generated registrations.
   and one arm in `step`. Ask `noticed()` before anybody reacts to the rover.
 - `people/taproom.rs` is the pub. Give a resident an evening there with
   `evening(world, from, to)` in their schedule. It has 14 places, filled in
-  the order of `PLACES`. `gossip/tale.rs` holds the stories told in it: news
-  somebody has heard, or one of the `YARNS`, whose place goes on the player's
-  map. Check with `cargo test -p tango_core slack_tide::`.
+  the order of `PLACES`. Every so often `call` gets somebody up to tell the room
+  a story. Check with `cargo test -p tango_core slack_tide::`.
 - `cinema.rs` picks what Cinema Tango shows by each story's `pull`. Homes are
   private: it goes into one for a dance, for somebody the rover has woken, or behind a
   resident the viewer follows, and never to the window. Give a new activity its pull in
@@ -146,70 +140,32 @@ before editing generated registrations.
   now. Anything built, planted or walked to must stay above 0, which is high
   water, or ask `dry`, which never changes. Boats and other floating things follow
   `world.tide`. Check with `cargo test -p tango_core tides::`.
-- `drift.rs` is what the sea leaves behind. `island/stock/wrack.rs` lists the
-  pieces, which come in on high water and move on if nobody fetches them. Edda
-  builds hers into the whale, each in its own place. A built piece is a
-  `planted` item: it doesn't move, and `strain` holds the force on it, so a hard
-  enough hit can take it out. Check with `cargo test -p tango_core drift::`.
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
   road's height.
-- `hearth.rs` is firewood. Every `Look::Woodpile` belongs to the nearest house
-  and is measured in evenings. A fire burns it while somebody is home in the
-  morning, the evening or the rain; somebody from the house splits the rounds
-  that arrive; an empty pile means no smoke and an evening at the village fire.
-  `Hearths::lit` is which houses have a fire in. To put bundles somewhere else,
-  add a tag to `BUNDLES` and a place in `island/stock/firewood.rs`.
-  `hearth_view.rs` draws it all. Watch the balance over some days with
-  `cargo run -p tango_core --example hearths 2`. Check with
-  `cargo test -p tango_core hearths::`.
+- `fires.rs` says which houses have a fire in (`Game::lit`): somebody home, in the
+  morning, the evening or the rain. A household whose yard has a chopping block by
+  its woodpile splits logs there. It is all for show and nothing runs out.
+  `hearth_view.rs` draws the wood, the axe and the smoke.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through
   `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
 
-## Saves, events and news
+## Events
 
-[The roster](../crates/tango_core/src/roster.rs) matches residents and places
-by name and items by tag. Buildings use location. Preserve these identities,
-kind names and retired names when changing content. Test reordering as well
-as adding or removing entries.
+There is no saving yet: a session ends with the window. The old format was tied to
+the old island and the game never called it. Saving still has to be built, afresh,
+once the new world has settled. Keep state in plain owned fields so that it can be.
 
-Save code lives in `crates/tango_core/src/game/save/`. The island restores
-the rover, places, cargo, residents and walls in dependency order. For an independent
-feature, add a file to `save/sections/` beside `gossip.rs`.
-The build uses its name for both a public field on `Game` and a permanent
-top-level JSON key. Choose a name unused by other fields or earlier saves.
+A file in `game/events/` is one feature's events: `umbrella.rs` holds
+`UmbrellaEvent`, raised as `Event::Umbrella(..)`. An event is over once the tick
+is. Nothing is announced on screen or written down for the player: show it in
+the world. `Play::say` only answers what the player just asked for.
 
-- `State` is the live field type. `new(world, clock)` builds it for a fresh
-  game. The clock is in island seconds. Empty proving grounds have no places.
-- `Saved` is the on-disk type. `save(&state)` returns it.
-- `load(world, clock, saved, remap)` returns a fresh State at the restored
-  time. Missing sections get `Saved::default()`. Account for older saves
-  here even when starting a new game would use different defaults.
-
-Sections load after the island has matched up its lists. Each receives
-only its own data and the shared world, time and index mapping.
-
-Things that happen work the same way. A file in `game/events/` is one
-feature's events: `wall.rs` holds `WallEvent`, the game raises it as
-`Event::Wall(..)`. Nothing is announced on screen or written down for the
-player: show it in the world. `Play::say` only answers what the player just
-asked for.
-
-An event is over once the tick is, unless it is news. `gossip/news.rs` is
-the one list of what residents repeat: `of` turns an event into a `Deed` and
-where it happened, and whoever saw it carries it from there. Give a new
-`Deed` its lines in `gossip/lines.rs`. Loading drops news it cannot read.
-
-Keep new fields inside their section and give them serde defaults. This
-build preserves unknown top-level sections when saving again. It cannot
-update references inside them, so use stable names for anything they
-refer to. Unknown fields inside a known section can still be dropped.
-
-`cargo test -p tango_core saves::` checks the version 5 Saltgrass Jetty
-save in `tango_core/tests/saves/`. Other format versions are incompatible.
+Find residents by name and items by tag (`island::tagged`), never by position in
+their lists, which changes as content comes and goes.
 
 ## Window, controls and rendering
 

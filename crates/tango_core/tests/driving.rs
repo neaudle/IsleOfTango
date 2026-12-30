@@ -222,7 +222,7 @@ fn in_deep_water_it_floats_and_paddles_and_a_tow_brings_it_home() {
 }
 
 #[test]
-fn it_runs_up_the_saddle_road_and_down_to_the_jetty_and_a_save_keeps_the_moment() {
+fn it_runs_up_the_saddle_road_and_down_to_the_jetty() {
     let trip = |to: &str, cruise: f32| {
         let mut game = at_the_depot();
         let place = game.world.place_named(to).unwrap();
@@ -239,19 +239,6 @@ fn it_runs_up_the_saddle_road_and_down_to_the_jetty_and_a_save_keeps_the_moment(
     };
     let top = trip(island::SHOULDER, 8.0);
     assert!(top.rover.pos.y - island().height(island::START.x, island::START.y) > 25.0, "the shoulder is a real climb");
-
-    // Saved in the middle of a bend, it carries on round it.
-    let mut game = trip("Saltgrass Jetty", 5.0);
-    run(&mut game, Controls { throttle: 0.3, steer: 1.0, ..IDLE }, 0.7);
-    let mut later = Game::in_world(island(), island::START, island::START_HEADING);
-    later.load(&game.save()).unwrap();
-    assert!(later.rover.pos == game.rover.pos && later.rover.vel == game.rover.vel && later.rover.steer == game.rover.steer);
-    for g in [&mut game, &mut later] {
-        run(g, Controls { throttle: 0.3, steer: 0.5, ..IDLE }, 0.5);
-    }
-    assert!(later.rover.pos.distance(game.rover.pos) < 0.02, "{} and {}", later.rover.pos, game.rover.pos);
-    let clock = later.clock;
-    assert!(later.load("{}").is_err() && later.clock == clock, "a refused save changes nothing");
 }
 
 #[test]

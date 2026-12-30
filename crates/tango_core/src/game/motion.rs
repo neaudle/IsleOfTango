@@ -2,16 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::CargoEvent::{FishedOut, Slipped};
+use crate::game::events::CargoEvent::{FishedOut, Slipped, Took};
 use crate::game::events::MotionEvent::Knock;
 use super::{Event, Game};
 use crate::arm::ClawEvent;
 use crate::cargo;
 use crate::chompy::{self, Task};
-use crate::gossip::news::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Controls, STEP};
-use glam::{Quat, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3};
 
 impl Game {
     /// Real seconds that have gone by since the last physics step. Frames
@@ -50,7 +49,7 @@ impl Game {
             chompy::Does::Close => {
                 let after = self.arm.chompy.task;
                 if let Some(i) = self.arm.close(&mut self.items, &self.rover) {
-                    self.took(i);
+                    self.events.push(Event::Cargo(Took(i)));
                     self.arm.chompy.start(Task::Draw);
                 } else {
                     // It got there, and there was nothing to close on.
@@ -77,7 +76,6 @@ impl Game {
 
     fn push_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
-        self.pull_wagon();
         match self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP) {
             Some(ClawEvent::Slipped(i)) => self.events.push(Event::Cargo(Slipped(i))),
             Some(ClawEvent::Took(_) | ClawEvent::Tore) | None => {}
@@ -87,18 +85,11 @@ impl Game {
             (-ahead * input.reach).signum()
         });
         self.rover.step(&self.world, input, STEP, self.sky.wet);
-        self.strike();
         cargo::integrate(&mut self.items, STEP);
-        self.hitch.trundle(&self.items, &self.world);
     }
 
     pub(super) fn track_tip(&mut self) {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + self.beat } else { 0.0 };
-        let over = self.over > 1.0;
-        if over && !self.was_over {
-            self.witness(self.rover.pos.xz(), Deed::Tipped);
-        }
-        self.was_over = over;
     }
 
     pub(super) fn recover_lost_items(&mut self) {
@@ -111,12 +102,8 @@ impl Game {
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
             let deep = self.world.tide() > it.pos.y + 0.3;
             it.sunk = if deep { it.sunk + dt } else { 0.0 };
-            // Somebody with a boat hook brings it back, eventually, unless
-            // it was the sea's to begin with.
+            // Somebody with a boat hook brings it back, eventually.
             if lost || it.sunk > 8.0 {
-                if self.lost_at_sea(i) {
-                    continue;
-                }
                 self.items[i].send_home();
                 if self.arm.held.is_some_and(|h| h.item == i) {
                     self.arm.open();

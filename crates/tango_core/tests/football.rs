@@ -215,10 +215,6 @@ fn no_ball_no_game_until_it_comes_back() {
     assert!(!game.people.iter().any(|p| p.doing == Doing::Football), "playing without a ball");
     let at = game.kickabouts.all[0].pitch.centre;
     assert!(game.people.iter().any(|p| p.doing == Doing::At(people::Act::Football) && p.at().distance(at) < 12.0), "somebody waits for it");
-    // A save in the middle of it remembers who had it.
-    let text = game.save();
-    game.load(&text).unwrap();
-    assert!(game.kickabouts.all[0].lost());
     game.place_rover(home.xz() + Vec2::new(3.0, 0.0), 0.0);
     game.items[ball].pos = home;
     game.items[ball].vel = Vec3::ZERO;

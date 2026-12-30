@@ -7,29 +7,7 @@ use super::{Bag, Kit, Shape};
 use crate::scene::srgb;
 use bevy::prelude::*;
 use std::f32::consts::FRAC_PI_2;
-use tango_core::world::{Look, Obstacle};
-
-#[derive(Component)]
-pub(crate) struct Beacon {
-    jetty: bool,
-}
-
-pub(crate) fn signals(
-    play: Res<crate::Play>,
-    lamps: Query<(&Beacon, &MeshMaterial3d<StandardMaterial>)>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let game = &play.game;
-    for (lamp, handle) in &lamps {
-        let live = !lamp.jetty || game.jetty_powered();
-        let (glass, glow) = if live { (0xc8ff5a, LinearRgba::rgb(1.6, 3.2, 0.5)) } else { (0x493732, LinearRgba::BLACK) };
-        if materials.get(&handle.0).is_some_and(|m| m.emissive != glow) {
-            let m = materials.get_mut(&handle.0).unwrap();
-            m.base_color = srgb(glass);
-            m.emissive = glow;
-        }
-    }
-}
+use tango_core::world::Obstacle;
 
 // Folded corners and rolled shoulders of the enamel casing. Profiles
 // measured from the foot, as (height, half width, corner cut).
@@ -134,9 +112,8 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     }
     bag.spawn(commands, meshes, root);
     commands.spawn((
-        Beacon { jetty: ob.look == Look::JettyCharger },
         Mesh3d(meshes.add(shell(&[(0.987, 0.183, 0.053), (1.106, 0.183, 0.053)]))),
-        MeshMaterial3d(materials.add(StandardMaterial { base_color: srgb(0x493732), ..default() })),
+        MeshMaterial3d(materials.add(StandardMaterial { base_color: srgb(0xc8ff5a), emissive: LinearRgba::rgb(1.6, 3.2, 0.5), ..default() })),
         Transform::IDENTITY, ChildOf(root),
     ));
 }

@@ -3,9 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use super::Game;
-use crate::cargo::ItemKind;
-use crate::island;
-use crate::people::{self, Plight};
+use crate::people;
 use glam::Vec3;
 
 impl Game {
@@ -19,7 +17,6 @@ impl Game {
         let lit = self.rover.lamps(self.light()).0;
         self.body.step(&self.rover, lit, self.lights_asked(), self.beat);
         let gesture = self.body.showing();
-        let plight = gesture.map(|_| self.plight());
         // Throttle on, wheels going round, and the machine going nowhere. It
         // lingers a while after the driver lets up, and is over once it rolls.
         let r = &self.rover;
@@ -39,8 +36,6 @@ impl Game {
         self.bogged = if trying { self.bogged + self.beat } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * self.beat).max(0.0) };
         let around = people::Around {
             chores: &self.chores,
-            tasks: &self.tasks,
-            plight,
             gesture,
             world: &self.world,
             rover: &mut self.rover,
@@ -51,27 +46,6 @@ impl Game {
             bogged: self.bogged,
         };
         people::step(&mut self.people, around, self.beat, &mut self.events);
-        self.work_walls(self.beat);
-    }
-
-    /// What anybody beside the rover can tell about it by looking.
-    fn plight(&self) -> Plight {
-        let item = self.in_question();
-        // Everybody knows where the jetty's battery goes.
-        let belongs = item.filter(|&i| self.items[i].kind == ItemKind::Battery).map(|_| {
-            let c = island::JETTY_CRADLE;
-            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
-        });
-        // And which wall is waiting on boards: the village talks.
-        let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
-        let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
-        let whose = hole.and_then(|h| h.keeper);
-        let belongs = belongs.or(whose.map(|w| {
-            let p = &self.people[w];
-            let at = if p.outdoors() { p.pos } else { Vec3::new(p.door.x, self.world.height(p.door.x, p.door.y), p.door.y) };
-            at + Vec3::Y * p.build.height * 0.6
-        }));
-        Plight { belongs, whose }
     }
 
     fn step_kickabouts(&mut self) {
@@ -84,11 +58,6 @@ impl Game {
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
         self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
         self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
-    }
-
-    pub(super) fn check_chores(&mut self) {
-        self.mind_walls();
-        self.mind_hearths();
     }
 
     pub(super) fn step_otters(&mut self) {

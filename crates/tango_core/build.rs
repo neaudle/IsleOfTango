@@ -11,9 +11,7 @@ use std::path::Path;
 use std::{env, fs};
 
 fn main() {
-    // `game/save.rs`: each file is one independent section of the save.
-    list("src/game/save/sections", "rs", "sections", |name, _, file| format!("{name} {file:?}"));
-    // `game/events.rs`: each file is one feature's events, `wall.rs` holding `WallEvent`.
+    // `game/events.rs`: each file is one feature's events, `cargo.rs` holding `CargoEvent`.
     list("src/game/events", "rs", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
     // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));

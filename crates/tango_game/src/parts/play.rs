@@ -61,7 +61,7 @@ pub struct Play {
 }
 
 impl Play {
-    /// A new game with no save folder, run on a fixed step.
+    /// Run on a fixed step.
     #[cfg(test)]
     pub fn fresh(seed: u32) -> Self {
         Self::new(Game::new(seed), true)
@@ -118,7 +118,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
         return;
     }
     drive(&mut play, &mut spray, dt);
-    // What happens is there to be seen, and the gossip has what is worth repeating.
+    // What happens is there to be seen.
     play.game.events.clear();
 }
 

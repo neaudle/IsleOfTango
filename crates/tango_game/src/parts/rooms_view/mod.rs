@@ -301,7 +301,7 @@ pub fn plugin(app: &mut App) {
 /// The stoves with a fire in show it between the bars.
 fn embers(play: Res<crate::Play>, mut materials: ResMut<Assets<StandardMaterial>>, mut all: Query<&mut Ember>) {
     for mut ember in &mut all {
-        let lit = play.game.hearths.lit.contains(&ember.house);
+        let lit = play.game.lit.contains(&ember.house);
         if lit != ember.lit
             && let Some(paint) = materials.get_mut(&ember.paint)
         {

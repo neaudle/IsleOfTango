@@ -22,9 +22,8 @@ use super::*;
 use crate::game::TIME_RATE;
 use crate::game::events::UmbrellaEvent::{Saved, Sheltered};
 use crate::weather::Weather;
-use std::collections::BTreeMap;
 
-/// Who keeps one, and what saves call it.
+/// Who keeps one, and the tag on it.
 pub const OWNERS: [(&str, &str); 14] = [
     ("Alma", "alma-umbrella"),
     ("Bo", "bo-umbrella"),
@@ -80,7 +79,7 @@ const OWED: f32 = 26.0;
 const AGAIN: f32 = 240.0;
 
 /// Where an umbrella has got to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Keeping {
     /// Shut, beside its owner's door.
     #[default]
@@ -108,24 +107,13 @@ pub struct Umbrella {
     touched: f32,
     /// Seconds it has been on its own.
     astray: f32,
-    /// Just back from a save, which does not say what is held and what is loose.
+    /// Not looked at yet: still furled by the door.
     fresh: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Umbrellas {
     pub all: Vec<Umbrella>,
-}
-
-/// What a save keeps of it. Where it lies is its own business.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct UmbrellaSave {
-    #[serde(default)]
-    at: Keeping,
-    #[serde(default)]
-    day: u32,
-    #[serde(default)]
-    rode: bool,
 }
 
 /// Somebody's hold on theirs.
@@ -178,18 +166,6 @@ impl Umbrellas {
     pub fn new() -> Umbrellas {
         let fresh = |&(name, tag): &(&'static str, &'static str)| Umbrella { tag, name, who: None, item: None, at: Keeping::Door, up: 0.0, flip: 0.0, day: 0, rode: false, touched: f32::MAX, astray: 60.0, fresh: true };
         Umbrellas { all: OWNERS.iter().map(fresh).collect() }
-    }
-
-    pub fn save(&self) -> BTreeMap<String, UmbrellaSave> {
-        self.all.iter().map(|u| (u.tag.to_string(), UmbrellaSave { at: u.at, day: u.day, rode: u.rode })).collect()
-    }
-
-    pub fn restore(&mut self, saved: &BTreeMap<String, UmbrellaSave>) {
-        for u in &mut self.all {
-            if let Some(s) = saved.get(u.tag) {
-                (u.at, u.day, u.rode) = (s.at, s.day, s.rode);
-            }
-        }
     }
 
     /// The one that is this thing.
@@ -275,8 +251,7 @@ impl Umbrella {
             it.home = home;
         }
         if std::mem::take(&mut self.fresh) {
-            it.carried = self.at != Keeping::Loose;
-            self.up = if self.at == Keeping::Loose { 1.0 } else { 0.0 };
+            it.carried = true;
         }
         // Somebody finds it in a hedge, sooner or later.
         let today = (air.clock / 86_400.0) as u32;
@@ -322,8 +297,7 @@ impl Umbrella {
     fn in_hand(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, friend: Option<Vec2>, it: &mut Item, rover: &Rover, air: &Blowing) {
         let dt = air.dt;
         let Some(mut b) = p.brolly.filter(|b| b.item == k) else {
-            // It has gone out of their hands, or they are back from a save,
-            // or the clock has been put on.
+            // It has gone out of their hands, or the clock has been put on.
             if !it.carried {
                 self.at = Keeping::Loose;
                 (self.rode, self.touched, self.astray) = (false, f32::MAX, 0.0);
@@ -402,7 +376,6 @@ impl Umbrella {
                 p.wave = 2.2;
                 p.put_off = 0.0;
                 events.push(Event::Umbrella(Saved(i, k)));
-                p.cross = 0.0;
             }
             self.at = Keeping::Hand;
             return;
@@ -465,7 +438,7 @@ impl Resident {
         let up = b.up > 0.95 && b.flip == 0.0 && self.rain > DRIZZLE;
         let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.swimming() && self.level_with(rover);
         let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0;
-        up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && self.cross == 0.0 && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
+        up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
     }
 
     /// Where their umbrella is and which hand has it, if they are stood
@@ -555,7 +528,7 @@ pub(super) fn step(p: &mut Resident, me: usize, a: &mut Around, dt: f32, events:
             let done = t > if b.owes { OWED } else { SHIELD };
             let gone = r.vel.length() > 1.7 || r.tipped() || r.swimming() || lens.xz().distance(p.at()) > PITY + 1.5;
             p.on_way += dt;
-            if done || gone || p.rain < DRIZZLE * 0.4 || b.flip > 0.0 || p.cross > 0.0 || t == 0.0 && p.on_way > 14.0 {
+            if done || gone || p.rain < DRIZZLE * 0.4 || b.flip > 0.0 || t == 0.0 && p.on_way > 14.0 {
                 if done {
                     p.wave = 1.8;
                 }

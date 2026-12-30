@@ -25,7 +25,6 @@ use crate::chompy::{Chompy, bowed};
 use crate::rover::{Controls, Rover, RoverSpec};
 use crate::world::{Look, Obstacle, Surface, World};
 use glam::{Quat, Vec3};
-use serde::{Deserialize, Serialize};
 
 /// Where on the lid it stands, in the rover's own frame.
 pub fn foot(spec: &RoverSpec) -> Vec3 {
@@ -63,7 +62,7 @@ impl ArmSpec {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug)]
 pub struct Held {
     pub item: usize,
     /// Where the claw has hold of it, in the item's own frame.
@@ -73,7 +72,7 @@ pub struct Held {
 }
 
 /// A hold on the island itself.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bite {
     /// Where the fingers are set, in the world.
     pub at: [f32; 3],
@@ -172,19 +171,6 @@ pub struct Arm {
     /// 0 with it hanging to take hold. Only for drawing.
     pub gaze: f32,
     pub regard: Vec3,
-}
-
-#[derive(Serialize, Deserialize)]
-pub struct ArmSave {
-    #[serde(default)]
-    pub wrist: f32,
-    pub swing: f32,
-    pub elev: f32,
-    pub len: f32,
-    pub closed: bool,
-    pub held: Option<Held>,
-    #[serde(default)]
-    pub bite: Option<Bite>,
 }
 
 /// What the claw just did.
@@ -648,31 +634,4 @@ impl Arm {
         event
     }
 
-    pub fn save(&self) -> ArmSave {
-        ArmSave { wrist: self.wrist, swing: self.swing, elev: self.elev, len: self.len, closed: self.closed, held: self.held, bite: self.bite }
-    }
-    pub fn restore(&mut self, s: &ArmSave, items: &[Item]) {
-        if !(s.wrist.is_finite() && s.swing.is_finite() && s.elev.is_finite() && s.len.is_finite()) {
-            return;
-        }
-        self.swing = s.swing;
-        self.wrist = s.wrist;
-        self.elev = s.elev.clamp(ELEV_MIN, ELEV_MAX);
-        self.len = s.len.clamp(self.spec.min_len, self.spec.max_len);
-        self.want_swing = self.swing;
-        self.want_elev = self.elev;
-        self.closed = s.closed;
-        self.held = s.held.filter(|h| h.item < items.len());
-        self.bite = s.bite.filter(|b| s.closed && self.held.is_none() && Vec3::from(b.at).is_finite());
-        self.gap = if let Some(h) = self.held {
-            let across = Quat::from_array(h.rel).inverse() * Vec3::X;
-            self.grasp = items[h.item].width(across).min(self.spec.jaw);
-            self.grasp
-        } else if s.closed {
-            0.012
-        } else {
-            self.spec.jaw
-        };
-        self.last_grip = self.grip_local();
-    }
 }

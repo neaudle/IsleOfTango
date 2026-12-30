@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Firewood as it stands (`tango_core::hearth`). Each woodpile is a rack
-//! with as much on it as the house has left, the rounds still to split lie
-//! by the block, and the axe is in the block until somebody picks it up.
+//! Fires and firewood (`tango_core::fires`). Each woodpile is a rack of
+//! splits, a few rounds lie by the block, and the axe is in the block until
+//! somebody picks it up.
 //! Every house with a fire in has smoke at its chimney.
 
 use crate::scene::{paint, srgb};
@@ -15,22 +15,17 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::game::Game;
-use tango_core::hearth::{self, FULL, LANDS, Pile};
+use tango_core::fires::{self, LANDS};
 use tango_core::people::{Act, Resident};
+use tango_core::world::Look;
 
-pub const BARK: u32 = 0x6d5641;
-pub const SPLIT: u32 = 0xd0a873;
+const BARK: u32 = 0x6d5641;
+const SPLIT: u32 = 0xd0a873;
 
-/// Some of the logs on a pile: there while it has more than this many evenings.
-#[derive(Component)]
-struct Logs(usize, f32);
-/// One round by the block, likewise.
-#[derive(Component)]
-struct Round(usize, f32);
-/// The axe while it is nobody's.
+/// The axe in this block, while it is nobody's.
 #[derive(Component)]
 struct Axe(usize);
-/// What is being split: 0 is the whole log, -1 and 1 the halves of it.
+/// What is being split on this block: 0 is the whole log, -1 and 1 the halves of it.
 #[derive(Component)]
 struct Log(usize, f32);
 
@@ -77,12 +72,12 @@ fn wisp() -> Image {
 }
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, ((stock, chopping).in_set(crate::Stage::Show), smoke.in_set(crate::Stage::Surroundings)));
+    app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, (chopping.in_set(crate::Stage::Show), smoke.in_set(crate::Stage::Surroundings)));
 }
 
 /// Half a log lying along z, flat side down: its bark, and the split wood
 /// of its flat side and its ends. The flag says which is which.
-pub fn split_log(r: f32, long: f32) -> [(Mesh, bool); 2] {
+fn split_log(r: f32, long: f32) -> [(Mesh, bool); 2] {
     let half = Extrusion::new(CircularSegment::new(r, FRAC_PI_2), long);
     let inner = Extrusion::new(CircularSegment::new(r * 0.93, FRAC_PI_2), long + 0.006);
     let drop = Transform::from_xyz(0.0, -r * 0.08, 0.0);
@@ -105,9 +100,9 @@ fn working(p: &Resident) -> bool {
     p.act() == Some(Act::Split) && p.talk.is_none_or(|t| t.passing)
 }
 
-fn at_block<'a>(game: &'a Game, pile: &Pile) -> Option<&'a Resident> {
-    let (_, spot) = pile.block?;
-    game.people.iter().find(|p| working(p) && p.at().distance(spot.at) < 0.8)
+/// Somebody is splitting logs on this block.
+fn in_use(game: &Game, block: usize) -> bool {
+    game.people.iter().any(|p| working(p) && fires::block_at(&game.world, p.at()) == Some(block))
 }
 
 /// Where the hands of somebody with an axe are, in the world: the left at
@@ -116,9 +111,8 @@ pub fn hands(game: &Game, p: &Resident) -> Option<[Vec3; 2]> {
     if !working(p) {
         return None;
     }
-    let (block, _) = game.hearths.piles.iter().filter_map(|q| q.block).find(|(_, s)| s.at.distance(p.at()) < 0.8)?;
-    let ob = &game.world.obstacles[block];
-    let s = hearth::swing(hearth::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z)));
+    let ob = &game.world.obstacles[fires::block_at(&game.world, p.at())?];
+    let s = fires::swing(fires::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z)));
     let to = Vec3::new(ob.centre.x - p.pos.x, 0.0, ob.centre.z - p.pos.z);
     let (gap, ahead, h) = (to.length(), to.normalize_or(p.forward()), p.build.height);
     // Up over the head with the axe hanging back, and down to the block.
@@ -133,11 +127,10 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
     let game = &play.game;
     let world = &game.world;
     let [bark, split, grey, cut] = [BARK, SPLIT, 0x8f8676, 0xb98a52].map(|hex| paint(&mut materials, hex, 0.95));
-    for (k, pile) in game.hearths.piles.iter().enumerate() {
-        let ob = &world.obstacles[pile.ob];
+    for ob in world.obstacles.iter().filter(|o| o.look == Look::Woodpile) {
         let (h, floor) = (ob.half, world.height(ob.centre.x, ob.centre.z) - ob.centre.y);
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
-        // Two bearers and a pair of stakes at either end, which stay when the wood has gone.
+        // Two bearers and a pair of stakes at either end.
         let mut rack = Bag::default();
         for x in [-0.6, 0.6] {
             rack.block(&grey, Vec3::new(0.07, 0.08, h.z * 2.0), Vec3::new(x * h.x, floor + 0.04, 0.0));
@@ -148,53 +141,54 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         for z in [-1.0, 1.0] {
             rack.block(&grey, Vec3::new(h.x * 1.5, 0.05, 0.04), Vec3::new(0.0, h.y - 0.1, z * (h.z - 0.03)));
         }
-        rack.spawn(&mut commands, &mut meshes, root);
-        // Splits across it in rows, gone half a row at a time from the top.
+        // Splits across it in rows.
         const THICK: f32 = 0.082;
         let rows = ((h.y - floor - 0.08) / (THICK * 1.75)).floor().max(1.0) as usize;
         let per = ((h.z * 2.0 - 0.14) / (THICK * 1.95)).floor() as usize;
         for row in 0..rows {
-            for side in 0..2 {
-                let mut bag = Bag::default();
-                for n in (0..per).filter(|n| (n * 2 / per).min(1) == side) {
-                    let draw = |salt: u32| world.scatter(ob.centre.x as i32 * 7 + n as i32, ob.centre.z as i32 * 5 + row as i32, 960 + salt);
-                    let z = (n as f32 - (per - 1) as f32 * 0.5) * THICK * 1.95;
-                    let turn = Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_z(draw(0) * 6.3);
-                    let at = Transform::from_xyz((draw(1) - 0.5) * 0.06, floor + 0.08 + THICK + row as f32 * THICK * 1.75, z).with_rotation(turn);
-                    for (mesh, inner) in split_log(THICK * (1.0 + 0.2 * draw(2)), h.x * 2.0) {
-                        bag.add(if inner { &split } else { &bark }, mesh, at);
-                    }
+            for n in 0..per {
+                let draw = |salt: u32| world.scatter(ob.centre.x as i32 * 7 + n as i32, ob.centre.z as i32 * 5 + row as i32, 960 + salt);
+                let z = (n as f32 - (per - 1) as f32 * 0.5) * THICK * 1.95;
+                let turn = Quat::from_rotation_y(FRAC_PI_2) * Quat::from_rotation_z(draw(0) * 6.3);
+                let at = Transform::from_xyz((draw(1) - 0.5) * 0.06, floor + 0.08 + THICK + row as f32 * THICK * 1.75, z).with_rotation(turn);
+                for (mesh, inner) in split_log(THICK * (1.0 + 0.2 * draw(2)), h.x * 2.0) {
+                    rack.add(if inner { &split } else { &bark }, mesh, at);
                 }
-                let from = FULL * (row * 2 + side) as f32 / (rows * 2) as f32;
-                let lot = commands.spawn((Logs(k, from), Transform::IDENTITY, Visibility::Hidden, ChildOf(root))).id();
-                bag.spawn(&mut commands, &mut meshes, lot);
             }
         }
+        rack.spawn(&mut commands, &mut meshes, root);
+    }
 
-        let Some((b, spot)) = pile.block else { continue };
-        let ob = &world.obstacles[b];
+    // The nearest of these to a spot.
+    let nearest = |look: Look, at: Vec2| world.obstacles.iter().filter(|o| o.look == look).map(|o| Vec2::new(o.centre.x, o.centre.z)).min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+    for (k, ob) in world.obstacles.iter().enumerate().filter(|(_, o)| o.look == Look::Block) {
+        let middle = Vec2::new(ob.centre.x, ob.centre.z);
+        let (pile, house) = (nearest(Look::Woodpile, middle).unwrap_or(middle), nearest(Look::House, middle).unwrap_or(middle));
+        // Whoever uses it stands on the side away from the house.
+        let across = ob.dir_to_world(Vec3::X);
+        let across = Vec2::new(across.x, across.z);
+        let out = if (middle - house).dot(across) < 0.0 { -across } else { across };
         let root = commands.spawn((Transform::from_translation(ob.centre).with_rotation(Quat::from_rotation_y(ob.yaw)), Visibility::Visible)).id();
         let mut bag = Bag::default();
         bag.round(&bark, 0.21, ob.half.y * 2.0, Transform::IDENTITY);
         bag.round(&cut, 0.195, 0.01, Transform::from_xyz(0.0, ob.half.y + 0.002, 0.0));
         bag.spawn(&mut commands, &mut meshes, root);
         // The rounds are tipped out on the far side of it from the pile.
-        let from_pile = Vec2::new(ob.centre.x, ob.centre.z) - pile.at;
-        let along = (from_pile - (spot.at - Vec2::new(ob.centre.x, ob.centre.z)).normalize_or_zero() * 0.3).normalize_or(Vec2::X);
+        let along = (middle - pile - out * 0.3).normalize_or(Vec2::X);
         for n in 0..6 {
-            let out = along * (0.62 + 0.3 * (n % 3) as f32) + along.perp() * ((n / 3) as f32 * 0.36 - 0.18);
-            let at = Vec2::new(ob.centre.x, ob.centre.z) + out;
+            let off = along * (0.62 + 0.3 * (n % 3) as f32) + along.perp() * ((n / 3) as f32 * 0.36 - 0.18);
+            let at = middle + off;
             let ground = world.height(at.x, at.y);
             let mut bag = Bag::default();
             // Some stood on end and some rolled over.
             let lie = if n % 2 == 0 { Quat::from_rotation_y(n as f32) } else { Quat::from_rotation_y(n as f32 * 1.3) * Quat::from_rotation_x(FRAC_PI_2) };
             bag.round(&bark, 0.125, 0.3, Transform::IDENTITY);
             bag.round(&cut, 0.115, 0.306, Transform::IDENTITY);
-            let heap = commands.spawn((Round(k, n as f32 * 0.8), Transform::from_xyz(at.x, ground + if n % 2 == 0 { 0.15 } else { 0.12 }, at.y).with_rotation(lie), Visibility::Hidden)).id();
+            let heap = commands.spawn((Transform::from_xyz(at.x, ground + if n % 2 == 0 { 0.15 } else { 0.12 }, at.y).with_rotation(lie), Visibility::Visible)).id();
             bag.spawn(&mut commands, &mut meshes, heap);
         }
         // Bitten into the top, with its handle out towards whoever is next.
-        let to = ob.to_local(Vec3::new(spot.at.x, ob.centre.y, spot.at.y)).normalize_or(Vec3::X);
+        let to = ob.to_local(Vec3::new(middle.x + out.x, ob.centre.y, middle.y + out.y)).normalize_or(Vec3::X);
         let up = (to * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::X) * 0.72 + Vec3::Y * 0.69;
         // From the head back down to the end of the handle.
         let y = -up.normalize();
@@ -233,9 +227,9 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
         .collect();
     let sheet = meshes.add(Rectangle::new(2.0, 2.0));
     for house in homes {
-        let top = hearth::flue(world, house);
+        let top = fires::flue(world, house);
         let f = smoke.flues.len();
-        smoke.flues.push(Flue { house, top, draw: if game.hearths.lit.contains(&house) { 1.0 } else { 0.0 } });
+        smoke.flues.push(Flue { house, top, draw: if game.lit.contains(&house) { 1.0 } else { 0.0 } });
         for n in 0..PUFFS {
             commands.spawn((Puff(f, n), Mesh3d(sheet.clone()), MeshMaterial3d(smoke.shades[0].clone()), Transform::from_translation(top), Visibility::Hidden, NotShadowCaster));
         }
@@ -246,29 +240,18 @@ fn shown(yes: bool) -> Visibility {
     if yes { Visibility::Inherited } else { Visibility::Hidden }
 }
 
-fn stock(play: Res<crate::Play>, mut logs: Query<(&Logs, &mut Visibility), Without<Round>>, mut rounds: Query<(&Round, &mut Visibility), Without<Logs>>) {
-    let piles = &play.game.hearths.piles;
-    for (lot, mut seen) in &mut logs {
-        seen.set_if_neq(shown(piles.get(lot.0).is_some_and(|p| p.wood > lot.1)));
-    }
-    for (round, mut seen) in &mut rounds {
-        seen.set_if_neq(shown(piles.get(round.0).is_some_and(|p| p.rounds > round.1)));
-    }
-}
-
 fn chopping(play: Res<crate::Play>, mut axes: Query<(&Axe, &mut Visibility), Without<Log>>, mut logs: Query<(&Log, &mut Transform, &mut Visibility), Without<Axe>>) {
     let game = &play.game;
-    let busy: Vec<bool> = game.hearths.piles.iter().map(|p| at_block(game, p).is_some()).collect();
     for (axe, mut seen) in &mut axes {
-        seen.set_if_neq(shown(!busy[axe.0]));
+        seen.set_if_neq(shown(!in_use(game, axe.0)));
     }
     for (Log(k, side), mut at, mut seen) in &mut logs {
-        let block = game.hearths.piles[*k].block.filter(|_| busy[*k]).map(|(b, _)| &game.world.obstacles[b]);
-        let Some(ob) = block else {
+        if !in_use(game, *k) {
             seen.set_if_neq(Visibility::Hidden);
             continue;
-        };
-        let t = hearth::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z));
+        }
+        let ob = &game.world.obstacles[*k];
+        let t = fires::stroke(game.clock, Vec2::new(ob.centre.x, ob.centre.z));
         let top = ob.half.y + 0.155;
         if *side == 0.0 {
             // Stood up on the block once the axe is out of the way.
@@ -306,7 +289,7 @@ fn smoke(
     smoke.clock += dt;
     let still = play.shot.is_some();
     for flue in &mut smoke.flues {
-        let lit = game.hearths.lit.contains(&flue.house);
+        let lit = game.lit.contains(&flue.house);
         // A picture of a minute is of a fire that has been in a while.
         let step = if still { 1.0 } else { dt / CATCHES };
         flue.draw = (flue.draw + if lit { step } else { -step }).clamp(0.0, 1.0);

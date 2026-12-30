@@ -23,14 +23,11 @@ type Section = fn(&Play) -> Value;
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
-    ("drift", drift),
     ("face", face),
     ("otters", otters),
-    ("holes", holes),
     ("people", people),
     ("sky", sky),
     ("cinema", cinema),
-    ("wagon", wagon),
 ];
 
 pub fn state(play: &Play) -> Value {
@@ -90,7 +87,6 @@ fn rover(play: &Play) -> Value {
         // Seconds spent spinning its wheels and getting nowhere.
         "bogged": play.game.bogged,
         "odometer_m": r.odometer,
-        "jetty_powered": play.game.jetty_powered(),
     })
 }
 
@@ -107,28 +103,6 @@ fn arm(play: &Play) -> Value {
             "means": play.chomp.item.map(|(i, balk)| json!([game.items[i].kind.name(), balk.map(|b| format!("{b:?}"))])),
             "would_put": play.chomp.spot.map(|s| s.to_array()),
         })),
-    })
-}
-
-fn wagon(play: &Play) -> Value {
-    let game = &play.game;
-    let Some(gear) = game.hitch.gear.iter().min_by(|a, b| {
-        let away = |i: usize| game.items[i].pos.distance(game.rover.pos);
-        away(a.item).total_cmp(&away(b.item))
-    }) else { return Value::Null };
-    let it = &game.items[gear.item];
-    let to = game.rover.rot.inverse() * (it.pos - game.rover.pos);
-    json!({
-        "hitched": game.towing() == Some(gear.item),
-        "pull_n": game.hitch.pull,
-        "towed_kg": game.towed_kg(),
-        "position": it.pos.to_array(),
-        "right_ahead_m": [to.x, -to.z],
-        "bend_deg": (it.rot * bevy::math::Vec3::NEG_Z).angle_between(game.rover.forward()).to_degrees(),
-        "level": (it.rot * bevy::math::Vec3::Y).y,
-        "ring_to_hook_m": tango_core::wagon::ring(it).distance(tango_core::wagon::hook(&game.rover)),
-        "springs_m": gear.give,
-        "load": game.wagon_load(gear.item).iter().map(|&i| game.items[i].kind.name()).collect::<Vec<_>>(),
     })
 }
 
@@ -154,19 +128,16 @@ fn people(play: &Play) -> Value {
     play.game
         .people
         .iter()
-        .enumerate()
-        .map(|(i, p)| {
+        .map(|p| {
             let away = p.pos.distance(r.pos);
             if away > CLOSE {
                 return json!({"name": p.name, "doing": format!("{:?}", p.doing), "metres_away": away.round()});
             }
             json!({
-                "says": play.game.words(i),
                 "name": p.name, "position": [p.pos.x, p.pos.y, p.pos.z], "doing": format!("{:?}", p.doing),
-                "cross": p.cross,
                 "carrying": p.carrying.is_some(), "metres_away": away,
                 "sheltering": p.sheltering,
-                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0, "pointing_at": p.pointing_at().map(|at| [at.x, at.z]),
+                "waving": p.wave > 0.0, "nodding": p.nod > 0.0, "shrugging": p.shrug > 0.0,
             })
         })
         .collect()
@@ -175,20 +146,11 @@ fn people(play: &Play) -> Value {
 fn face(play: &Play) -> Value {
     let game = &play.game;
     json!({
-        "about": game.in_question().map(|i| game.items[i].kind.name()),
         // What its body last said (Nod, Wiggle or Flash) and how many seconds ago.
         "gesture": game.body.last().map(|(g, ago)| json!({"made": format!("{g:?}"), "seconds_ago": ago})),
     })
 }
 
-fn drift(play: &Play) -> Value {
-    let (game, r) = (&play.game, &play.game.rover);
-    let pieces = tango_core::drift::PIECES.iter().zip(&game.drift.bits).filter_map(|(p, b)| {
-        let it = &game.items[tango_core::island::tagged(&game.items, p.tag)?];
-        Some(json!({"tag": p.tag, "is": format!("{:?}", b.fate), "position": [it.pos.x, it.pos.y, it.pos.z], "metres_away": it.pos.distance(r.pos)}))
-    });
-    json!({"whole": game.drift.whole, "pieces": pieces.collect::<Vec<_>>()})
-}
 
 fn otters(play: &Play) -> Value {
     let r = &play.game.rover;
@@ -213,22 +175,6 @@ fn cinema(play: &Play) -> Value {
         "scene": cinema.now.as_ref().map(|s| format!("{:?}", s.scene)), "seconds_with": cinema.with_for,
         "on_offer": tango_core::cinema::stories(&play.game).iter().take(6).map(|s| json!({"subject": format!("{:?}", s.subject), "pull": s.pull})).collect::<Vec<_>>(),
     })))
-}
-
-fn holes(play: &Play) -> Value {
-    let game = &play.game;
-    game.holes
-        .iter()
-        .map(|h| {
-            json!({
-                "in": tango_core::walls::name(game, h.ob), "kmh": h.kmh,
-                "keeper": h.keeper.map(|k| game.people[k].name), "seen_by": h.seen_by.map(|k| game.people[k].name),
-                "known": h.known.is_some(), "looked": h.looked.is_some(),
-                "state": match h.fix { tango_core::walls::Fix::Open => "open", tango_core::walls::Fix::Boards { .. } => "boards", tango_core::walls::Fix::Mended { .. } => "mended" },
-                "progress": h.progress, "at": h.foot(&game.world).to_array(),
-            })
-        })
-        .collect()
 }
 
 pub fn clock_text(play: &Play) -> String {

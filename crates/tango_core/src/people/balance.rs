@@ -175,7 +175,6 @@ pub(super) fn unbalance(p: &mut Resident, world: &World, over: Vec2, drift: Vec2
     p.doing = Doing::Reeling(0.0);
     p.speed = 0.0;
     p.reach = None;
-    p.point = None;
     p.path.clear();
     p.target = None;
     p.wave = 0.0;

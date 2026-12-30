@@ -70,7 +70,6 @@ impl Finger {
             "C" => KeyC,
             "E" => KeyE,
             "F" => KeyF,
-            "G" => KeyG,
             "N" => KeyN,
             "Q" => KeyQ,
             "R" => KeyR,
@@ -221,9 +220,6 @@ pub fn hands(
             glance(play, &mut habit, turn, scroll, dt);
             if tapped(KeyF, Btn::Up) {
                 play.game.toggle_lights();
-            }
-            if tapped(KeyG, Btn::B) {
-                play.game.work_hitch();
             }
             let was = habit.tow;
             habit.tow = if keys.pressed(KeyR) || pad.down(Btn::Down) { was + dt } else { 0.0 };

@@ -15,7 +15,7 @@
 //! it, by the same rules that catch them when they are shoved (`balance`).
 
 use super::*;
-use crate::{hearing, wagon};
+use crate::hearing;
 
 /// How far off a small machine is worth a look, m.
 const SIGHT: f32 = 24.0;
@@ -98,42 +98,10 @@ fn on_foot(p: &Resident) -> bool {
     p.seat < 0.1 && (p.free() || p.doing == Doing::Carrying || young::afoot(p) || shopping::afoot(p) || p.doing == Doing::Football)
 }
 
-/// The wagons that are standing about.
-pub(super) fn wagons(items: &[Item]) -> Vec<usize> {
-    (0..items.len()).filter(|&i| wagon::towable(items[i].kind) && !items[i].carried).collect()
-}
-
 /// Near enough that this rover could be against them, or make them step
 /// aside, before anybody has looked again, m.
 pub(super) fn reach(rover: &Rover) -> f32 {
     4.0 + 1.5 * rover.vel.length()
-}
-
-/// Keep their feet out from under a wagon: a step aside from one drawn into
-/// them, and round one that stands in the way.
-pub(super) fn skirt(p: &mut Resident, world: &World, items: &[Item], wagons: &[usize]) {
-    if wagons.is_empty() || !on_foot(p) {
-        return;
-    }
-    for it in wagons.iter().map(|&i| &items[i]) {
-        let up = it.pos.y - p.pos.y;
-        if !(-0.2..p.build.height).contains(&up) {
-            continue;
-        }
-        let rel = (it.rot.inverse() * (p.pos - it.pos)).xz();
-        let half = it.half.xz() + Vec2::new(wagon::TYRE, 0.0);
-        let clear = half + p.radius() - rel.abs();
-        if clear.min_element() <= 0.0 {
-            continue;
-        }
-        let (out, depth) = if clear.x < clear.y { (Vec3::X * rel.x.signum(), clear.x) } else { (Vec3::Z * rel.y.signum(), clear.y) };
-        let by = (it.rot * out).xz().normalize_or(Vec2::X) * depth;
-        if (p.speed < 0.1 || depth > 0.1) && p.can_stand(world, p.at() + by) {
-            balance::sidestep(p, world, by + by.normalize_or_zero() * 0.04, it.pos);
-            return;
-        }
-        p.shift(world, by);
-    }
 }
 
 /// Get out of the way of a rover coming straight at them, if they know it is

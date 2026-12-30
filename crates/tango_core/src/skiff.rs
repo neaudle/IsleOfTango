@@ -17,10 +17,9 @@ use crate::noise::smoothstep;
 use crate::tide::RANGE;
 use crate::world::World;
 use glam::{Mat3, Quat, Vec2, Vec3, Vec3Swizzles};
-use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
 
-/// What a save calls Tove's paddle.
+/// The tag on Tove's paddle.
 pub const PADDLE_TAG: &str = "tarn-paddle";
 
 /// Half the hull: across, keel to gunwale, bow to transom.
@@ -151,15 +150,6 @@ enum Leg {
     Landing(f32),
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Saved {
-    pub along: f32,
-    pub crewed: bool,
-    pub outing: Option<(u32, u8)>,
-    pub homeward: bool,
-}
-
 #[derive(Clone, Debug, Default)]
 pub struct Skiff {
     pub waters: Option<Waters>,
@@ -196,22 +186,6 @@ impl Skiff {
         let mut skiff = Skiff { waters, ..Default::default() };
         skiff.lie();
         skiff
-    }
-
-    pub fn save(&self) -> Saved {
-        Saved { along: self.along, crewed: self.crewed, outing: self.outing, homeward: self.homeward }
-    }
-
-    pub fn restore(&mut self, saved: Saved) {
-        if self.waters.is_none() {
-            return;
-        }
-        self.outing = saved.outing;
-        self.crewed = saved.crewed && saved.along.is_finite();
-        self.along = if self.crewed { saved.along.max(0.0) } else { 0.0 };
-        self.homeward = self.crewed && saved.homeward;
-        self.leg = if self.crewed { Leg::UnderWay } else { Leg::Lying };
-        self.lie();
     }
 
     /// Whether there is water for it here at all.
@@ -273,7 +247,7 @@ impl Game {
         let w = skiff.waters.as_ref().expect("checked above");
         let tove = &mut self.people[island::TOVE];
         skiff.clock += dt;
-        // Back from a save with her out on the water: she is still in the boat.
+        // The clock has been put on with her out: she is still in the boat.
         if skiff.crewed && tove.doing != Doing::Rowing {
             tove.board();
         }

@@ -3,10 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Where the load in the claw would come to rest along a line of sight: on
-//! the rack, in a wagon, on another load or on the ground. Chompy looks for
+//! the rack, on another load or on the ground. Chompy looks for
 //! a place with this (`chomp.rs`).
 use bevy::prelude::*;
-use tango_core::{arm::Held, cargo, game::Game, island, wagon};
+use tango_core::{arm::Held, cargo, game::Game};
 
 #[derive(Clone, Copy)]
 pub struct Landing {
@@ -40,15 +40,13 @@ struct Deck {
     rot: Quat,
     floor: Vec2,
     rim: Vec2, // thickness, height
-    name: &'static str,
-    wagon: Option<usize>,
 }
 
 /// Predict the box at the end of the swing. The wrist turns with the
 /// boom, and the fingers need not have caught the centre of the box.
 fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim {
     let r = &game.rover;
-    let Deck { centre, rot: frame, floor, rim, name: lid, .. } = deck;
+    let Deck { centre, rot: frame, floor, rim } = deck;
     let half = game.items[held.item].half;
     let inside = floor - Vec2::splat(rim.x);
     let cursor = (frame.inverse() * (hit - centre)).xz();
@@ -85,7 +83,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
     let over = (at.abs() + span.xz()).cmpgt(inside).any();
     let mut height = if over { rim.y } else { 0.0 };
     let mut name = match (over, rim.y > 0.0) {
-        (false, _) => lid,
+        (false, _) => "RACK",
         (true, true) => "OVER RAIL",
         (true, false) => "OVER EDGE",
     };
@@ -142,32 +140,14 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
                 centre: body.centre + r.rot * middle, rot: r.rot,
                 floor: Vec2::new(r.spec.body_half.x, (back - front) * 0.5),
                 rim: Vec2::new(cargo::RAIL_T, cargo::RAIL_H),
-                name: "RACK", wagon: None,
             });
         }
     }
-    // Find the deck first, so an existing load can be aimed through to
-    // the one it stands on.
-    for (i, it) in game.items.iter().enumerate() {
-        if !wagon::towable(it.kind) || held.item == i || it.carried { continue; }
-        let Some(t) = hit(it.pos, it.rot, it.half).filter(|t| *t < best) else { continue };
-        if (it.rot.inverse() * (eye + dir * t - it.pos)).y < it.half.y - 0.002 { continue; }
-        best = t;
-        deck = Some(Deck {
-            centre: it.pos + it.rot * Vec3::Y * it.half.y, rot: it.rot,
-            floor: it.half.xz(), rim: Vec2::new(wagon::BOARD_T, wagon::BOARD_H),
-            name: "WAGON", wagon: Some(i),
-        });
-    }
-    let wagon = deck.as_ref().and_then(|d| d.wagon);
-    let load: Vec<usize> = match wagon {
-        Some(w) => game.wagon_load(w),
-        None if deck.is_some() => (0..game.items.len()).filter(|&i| i != held.item && game.aboard(i) && !game.in_tow(i)).collect(),
-        None => Vec::new(),
-    };
+    // An existing load can be aimed through to the rack it stands on.
+    let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && game.aboard(i)).collect() } else { Vec::new() };
     let mut aim = deck.map(|d| place(game, held, d, eye + dir * best, &load));
     for (i, item) in game.items.iter().enumerate() {
-        if held.item == i || wagon == Some(i) || load.contains(&i) {
+        if held.item == i || load.contains(&i) {
             continue;
         }
         if let Some(t) = hit(item.pos, item.rot, item.half) && t < best {
@@ -192,14 +172,9 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
         if above(mid) { lo = mid; } else { best = mid; }
     }
     let mut point = eye + dir * best;
-    let c = island::JETTY_CRADLE;
-    let cradle = point.xz().distance(c) < island::CRADLE_REACH;
-    if cradle {
-        point = Vec3::new(c.x, game.world.height(c.x, c.y), c.y);
-    }
     let it = &game.items[held.item];
     point.y += 0.035 + it.half.y;
-    Some(Aim { landing: None, point, name: if cradle { "CRADLE" } else { "GROUND" } })
+    Some(Aim { landing: None, point, name: "GROUND" })
 }
 
 #[cfg(test)]
@@ -252,18 +227,10 @@ mod tests {
     #[test]
     fn pack_a_second_parcel_behind_the_first() {
         // The parcel lying beside the rover, and another fetched from across
-        // the yard: one that comes before it in the game's list, then one
-        // that comes after. A stack stands the same whichever is on top.
-        for other in ["jetty-battery", "yard-box-b"] {
-            pack_and_stack(other);
-        }
-    }
-
-    fn pack_and_stack(other: &str) {
+        // the yard.
         let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
         let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
-        let j = tango_core::island::tagged(&game.items, other).unwrap();
-        assert_eq!(i < j, other == "yard-box-b", "one of the two stands before the box and one after");
+        let j = tango_core::island::tagged(&game.items, "yard-box-b").unwrap();
         let across = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
         let front = cargo::rack_centre(&game.rover) + Vec3::new(0.0, 0.065, -0.11);
         game.items[j] = Item::at(ItemKind::Parcel, front, across);
@@ -289,50 +256,6 @@ mod tests {
         idle(&mut game, 2);
         let separation = game.rover.rot.inverse() * (game.items[i].pos - game.items[j].pos);
         assert!((separation.y - 0.12).abs() < 0.015, "{separation:?}");
-    }
-
-    #[test]
-    fn load_a_wagon_with_the_crane_and_take_it_out_again() {
-        let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2590.4, 2375.65), 0.0);
-        let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();
-        let w = tango_core::island::tagged(&game.items, "depot-wagon").unwrap();
-        // Standing across the rover's nose, with its boards within reach.
-        game.items[w] = wagon::standing(&game.world, Vec2::new(2590.75, 2374.9), std::f32::consts::FRAC_PI_2);
-        game.items[i].rot = Quat::IDENTITY;
-        idle(&mut game, 1);
-        fetch(&mut game, i, 3);
-        // The middle of wherever it could be set down between the boards.
-        let grid = (-30..=30).flat_map(|x| (-30..=30).map(move |y| Vec2::new(x as f32, y as f32) * 0.015));
-        let clear: Vec<Vec2> = grid.filter(|c| above(&game, c.x, c.y).is_some_and(|a| a.name == "WAGON" && a.landing.is_some_and(|l| !l.caution))).collect();
-        assert!(!clear.is_empty(), "nowhere in the wagon");
-        let middle = clear.iter().sum::<Vec2>() / clear.len() as f32;
-        let at = clear.into_iter().min_by(|a, b| a.distance(middle).total_cmp(&b.distance(middle))).unwrap();
-        carry(&mut game, at.x, at.y, 5);
-        let aim = above(&game, at.x, at.y).unwrap();
-        assert!(game.arm.at(&game.rover, aim.point, 0.03), "{} {:.2} from it", aim.name, game.arm.grip(&game.rover).distance(aim.point));
-        assert_eq!(game.claw_open(), Some(i));
-        idle(&mut game, 2);
-        assert_eq!(game.wagon_load(w), [i]);
-        // Unhitched, it is standing in the yard like anything else.
-        assert!(!game.aboard(i));
-        fetch(&mut game, i, 5);
-    }
-
-    #[test]
-    fn take_the_battery_off_the_rack_and_set_it_in_the_jetty_cradle() {
-        let at = island::JETTY_CRADLE - Vec2::new(0.46, 0.34);
-        let mut game = Game::in_world(Arc::new(World::new(42)), at, std::f32::consts::PI);
-        let pack = game.item_of(ItemKind::Battery).unwrap();
-        let supported = cargo::rack_centre(&game.rover) + Vec3::Y * 0.09;
-        game.items[pack] = Item::at(ItemKind::Battery, supported, game.rover.rot);
-        idle(&mut game, 1);
-        fetch(&mut game, pack, 4);
-        assert_eq!(above(&game, -0.18, 0.02).unwrap().name, "CRADLE");
-        carry(&mut game, -0.18, 0.02, 7);
-        assert!(!game.jetty_powered());
-        assert_eq!(game.claw_open(), Some(pack));
-        idle(&mut game, 2);
-        assert!(game.jetty_powered());
     }
 
     #[test]

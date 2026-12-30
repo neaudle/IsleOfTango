@@ -10,7 +10,6 @@ use tango_core::game::events::PeopleEvent::Pushed;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::gossip::news::Deed;
 use tango_core::people::{Act, Doing, Plan, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -39,7 +38,6 @@ fn bank_facing(offset: Vec2, heading: f32) -> Game {
     p.pos = Vec3::new(at.x, game.world.height(at.x, at.y), at.y);
     p.doing = Doing::Walking;
     game.people.push(p);
-    game.tasks.push(None);
     run(&mut game, IDLE, 3.0);
     game
 }
@@ -91,7 +89,6 @@ fn a_neighbour_pushes_a_bogged_rover_up_the_bank_while_it_tries() {
     assert!(leant > 0.3, "she has to lean into it: {leant}");
     assert!(!game.rover.tipped(), "a push is not a throw");
     assert!(game.rover.vel.length() < 2.5, "it left her hands faster than a walk: {}", game.rover.vel.length());
-    assert_eq!(crate::told(&game, |d| matches!(d, Deed::Pushed(_))), 1);
     println!("pushed {made:.1} m up the bank, {made_alone:.2} m alone, leaving at {:.2} m/s", game.rover.vel.length());
 }
 

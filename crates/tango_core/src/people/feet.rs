@@ -37,6 +37,8 @@ impl Resident {
     pub(super) fn corner(&self, world: &World) -> f32 {
         match self.path.get(1) {
             Some(&then) if !over_rail(world, self.at(), then) => CORNER,
+            // Clear the end of the rail before turning off the steps.
+            Some(_) => 0.04,
             _ => 0.12,
         }
     }

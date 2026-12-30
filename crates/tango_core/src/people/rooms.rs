@@ -370,7 +370,6 @@ pub(super) fn plans(people: &[Resident], clock: f64) -> Vec<Option<(Place, Act)>
             }
             Some(match pastime(house, clock, p.young, k, *n) {
                 // Nobody holds their hands out to a cold stove.
-                (Place::Stove, Act::Warm) if p.cold_stove => (Place::Window, Act::Stand),
                 plan => plan,
             })
         })
@@ -531,7 +530,7 @@ pub(super) fn notice(p: &mut Resident, rover: &Rover, world: &World, clock: f64)
     if p.talk.is_none_or(|t| !t.speaking()) {
         p.gaze = Some(lens);
     }
-    if clock - p.greeted < 3.0 * 3600.0 || p.cross > 0.0 {
+    if clock - p.greeted < 3.0 * 3600.0 {
         return;
     }
     p.greeted = clock;

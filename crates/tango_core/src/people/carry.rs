@@ -6,7 +6,6 @@
 //! rack, off a shelf or out of a claw, and putting it where it goes.
 
 use super::*;
-use crate::wagon;
 use crate::game::events::PeopleEvent::Handed;
 
 /// Where a chore puts a thing: set down on a shelf, standing at `stand` to
@@ -27,12 +26,11 @@ pub struct Chore {
     pub to: Put,
 }
 
-/// On the rover, in its claw, or in the wagon on its hook.
+/// On the rover, or in its claw.
 fn riding(item: usize, a: &Around) -> bool {
     let it = &a.items[item];
     a.arm.held.is_some_and(|h| h.item == item)
         || it.pos.distance(a.rover.pos) < 0.9
-        || it.pos.distance(a.rover.pos) < 3.0 && a.items.iter().any(|w| wagon::towable(w.kind) && !w.braked && wagon::rides(it, w))
 }
 
 /// Would they go and pick this up right now?
@@ -166,7 +164,6 @@ fn lift(p: &mut Resident, me: usize, a: &mut Around, t: f32, dt: f32, events: &m
         p.path.clear();
         if told {
             events.push(Event::People(Handed(me, item)));
-            p.cross = 0.0;
         }
     }
     crouch

@@ -80,31 +80,3 @@ fn she_paddles_it_round_the_bay_and_back_to_the_beach() {
     assert!(!game.skiff.crewed && game.skiff.pos.xz().distance(w.berth + w.ebb(game.world.tide())) < 0.5, "the boat is back at the beach by one o'clock");
     assert!(game.people[TOVE].doing != Doing::Rowing);
 }
-
-#[test]
-fn a_save_made_mid_outing_comes_back_with_her_still_in_the_boat() {
-    let mut game = crate::new_game();
-    game.force_sky(Some(tango_core::weather::Sky::FAIR));
-    let mut saved = None;
-    run(&mut game, 0.1, |_| {});
-    game.clock = ((game.clock / DAY).floor() + 1.0) * DAY + 7.5 * 3600.0;
-    run(&mut game, 3.5, |g| {
-        if saved.is_none() && g.skiff.crewed && g.skiff.along > 120.0 {
-            saved = Some((g.save(), g.skiff.along));
-        }
-    });
-    let (text, along) = saved.expect("she went out the next morning");
-    let mut back = crate::new_game();
-    back.force_sky(Some(tango_core::weather::Sky::FAIR));
-    back.load(&text).unwrap();
-    assert!(back.skiff.afloat() && back.skiff.crewed);
-    back.tick(&Controls::default(), 0.5);
-    assert_eq!(back.people[TOVE].doing, Doing::Rowing);
-    assert!((back.skiff.along - along).abs() < 3.0);
-    assert!(back.people[TOVE].pos.distance(back.skiff.pos) < 2.2);
-    // And a fresh save puts it back at the beach.
-    let fresh = crate::new_game().save();
-    back.load(&fresh).unwrap();
-    back.tick(&Controls::default(), 0.1);
-    assert!(back.skiff.afloat() && !back.skiff.crewed);
-}

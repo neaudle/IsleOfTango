@@ -213,28 +213,3 @@ fn they_are_left_outside_the_pub() {
     println!("in the row: {row:?}");
     assert!(!row.is_empty(), "nobody took one to the pub");
 }
-
-#[test]
-fn a_save_knows_whose_is_where() {
-    let (mut game, p, c) = out_with_one(rain(7.0));
-    let same = |game: &Game| {
-        let mut back = crate::new_game();
-        back.load(&game.save()).unwrap();
-        back.force_sky(Some(rain(7.0)));
-        back.tick(&IDLE, 1.0 / 60.0);
-        back
-    };
-    let mut held = same(&game);
-    for _ in 0..30 {
-        held.tick(&IDLE, 1.0 / 60.0);
-    }
-    assert!(keeping(&held, c) != Keeping::Loose, "it was in their hand");
-    let mut us = std::mem::take(&mut game.umbrellas);
-    us.catch_out(&mut game.people[p], c, true);
-    game.umbrellas = us;
-    until(&mut game, 8.0, "running after it", &mut Vec::new(), |g| g.people[p].doing == Doing::Chasing);
-    let mut loose = same(&game);
-    assert_eq!(keeping(&loose, c), Keeping::Loose);
-    assert!(loose.items[c].pos.distance(game.items[c].pos) < 0.5);
-    until(&mut loose, 200.0, "somebody has it again, or it lies there", &mut Vec::new(), |g| keeping(g, c) == Keeping::Hand || g.items[c].asleep);
-}

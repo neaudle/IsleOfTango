@@ -43,7 +43,6 @@ impl Forces {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Bump {
     pub knock: f32,
-    pub struck: Option<(Vec3, Vec3, f32)>,
     pub scraping: bool,
 }
 
@@ -194,9 +193,6 @@ impl Rover {
             let load = (40_000.0 * depth - damping * vn).clamp(0.0, self.spec.mass * GRAVITY * 25.0);
             if vn < -KNOCKS {
                 bump.knock = bump.knock.max(-vn);
-                if n.y < 0.5 && bump.struck.is_none_or(|s| -vn > s.2) {
-                    bump.struck = Some((p, n, -vn));
-                }
             }
             sum.push(r, n * load + self.rub(p, v - n * vn, 0.5, load, dt));
             bump.scraping = true;
@@ -215,7 +211,7 @@ impl Rover {
         self.ang += self.turned_by(torque) * dt;
         // What a spinning thing does to its own spin, taken from the end of
         // the step. Taken from the start it gains on itself, and a long
-        // tumble down a mountain ends in numbers no save can hold.
+        // tumble down a mountain ends in numbers nobody can use.
         let m = Mat3::from_quat(self.rot);
         let w = m.transpose() * self.ang;
         let turning = inertia * w;

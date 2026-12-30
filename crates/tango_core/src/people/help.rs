@@ -53,7 +53,7 @@ pub(super) fn hands_on(p: &Resident) -> bool {
 pub(super) fn call(people: &mut [Resident], a: &Around) {
     let nearest = |people: &[Resident], at: Vec3, fit: &dyn Fn(usize, &Resident) -> bool| {
         let near = |p: &Resident| p.at().distance(at.xz());
-        let fit = people.iter().enumerate().filter(|(i, p)| p.free() && p.cross == 0.0 && near(p) < PUSH_RANGE && fit(*i, p));
+        let fit = people.iter().enumerate().filter(|(i, p)| p.free() && near(p) < PUSH_RANGE && fit(*i, p));
         fit.min_by(|x, y| near(x.1).total_cmp(&near(y.1))).map(|(i, _)| i)
     };
     // One neighbour goes to a rover lying on its side.

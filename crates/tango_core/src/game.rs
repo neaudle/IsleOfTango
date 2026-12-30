@@ -8,10 +8,7 @@
 mod community;
 pub mod events;
 pub use events::Event;
-mod hitch;
 mod motion;
-mod save;
-mod service;
 mod tracks;
 pub mod waiting;
 
@@ -20,8 +17,7 @@ use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
 use crate::island;
-use crate::people::{self, Chore, Resident, Spot};
-use crate::walls::Hole;
+use crate::people::{self, Chore, Resident};
 use crate::rover::{Controls, Rover, RoverSpec, STEP};
 use crate::weather::{self, Sky, Weather};
 use crate::world::World;
@@ -41,110 +37,100 @@ pub fn sun_height(minute: f32) -> f32 {
 pub const TIME_RATE: f64 = 30.0;
 pub const DAY: f64 = 86_400.0;
 
-// Use the same file list for live fields and their saved counterparts.
-// Build each field before moving the world into Game. No section can
-// depend on another having already started.
-macro_rules! sections {
-    ($($name:ident $file:literal,)*) => {
-        pub struct Game {
-            $(pub $name: save::$name::State,)*
-            unrecognized_sections: save::Unrecognized,
-            pub world: Arc<World>,
-            pub rover: Rover,
-            pub arm: Arm,
-            /// Every loose thing on the island.
-            pub items: Vec<Item>,
-            /// Everybody who lives here.
-            pub people: Vec<Resident>,
-            /// Island time in seconds since midnight of day 0.
-            pub clock: f64,
-            pub events: Vec<Event>,
-            /// What the rover is saying with its body and its lamps.
-            pub body: crate::gesture::Body,
-            /// What there is for anybody to carry about right now.
-            pub chores: Vec<Chore>,
-            /// The weather over the whole map, and the sky over the rover as of
-            /// the last second.
-            pub weather: Weather,
-            pub sky: Sky,
-            /// Every board wall that has been gone through, mended or not.
-            pub holes: Vec<Hole>,
-            /// Where a wall has each keeper going right now, and whether it will
-            /// not wait for the weather or the hour.
-            pub tasks: Vec<Option<(Spot, bool)>>,
-            was_over: bool,
-            jetty_power: bool,
-            carry: f32,
-            /// Seconds in the turn being taken: a `STEP`, or a long one while
-            /// the driver waits (`waiting.rs`).
-            pub(crate) beat: f32,
-            /// Seconds the rover has stood still.
-            stood: f32,
-            survey_timer: f32,
-            knock_quiet: f32,
-            /// Seconds the rover has been lying over.
-            over: f32,
-            /// Seconds it has spent spinning its wheels and getting nowhere.
-            pub bogged: f32,
-        }
-
-        impl Game {
-            pub fn new(seed: u32) -> Game {
-                Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
-            }
-
-            /// A game on this island. What moves on it is its own, so two games
-            /// on one island do not drive in each other's ruts.
-            pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
-                let world = Arc::new(world.apart());
-                let rover = Rover::parked(RoverSpec::runabout(), &world, at, heading);
-                // Day 3, 12:20.
-                let clock: f64 = 5060.0 * 60.0;
-                world.set_tide(crate::tide::level(clock));
-                let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
-                people::settle(&mut people, &world, clock);
-                let lived_in = !world.places.is_empty();
-                let items = if lived_in { island::stock(&world) } else { Vec::new() };
-                let mut game = Game {
-                    $($name: save::$name::new(&world, clock),)*
-                    unrecognized_sections: Default::default(),
-                    weather: Weather::new(world.seed),
-                    sky: Sky::FAIR,
-                    holes: Vec::new(),
-                    tasks: Vec::new(),
-                    was_over: false,
-                    chores: Vec::new(),
-                    people,
-                    over: 0.0,
-                    bogged: 0.0,
-                    items,
-                    arm: Arm::stock(&rover),
-                    world,
-                    rover,
-                    clock,
-                    events: Vec::new(),
-                    body: Default::default(),
-                    jetty_power: false,
-                    carry: 0.0,
-                    beat: STEP,
-                    stood: 0.0,
-                    survey_timer: 0.0,
-                    knock_quiet: 0.0,
-                };
-                // A bare proving ground keeps its dry day: weather belongs to the island.
-                if !lived_in {
-                    game.weather.forced = Some(Sky::FAIR);
-                }
-                game.step_drift();
-                game.look_up();
-                game.take_stock(true);
-                game
-            }
-        }
-    };
+pub struct Game {
+    pub kickabouts: crate::people::kickabout::Kickabouts,
+    pub otters: Option<crate::otters::Otters>,
+    pub shopping: crate::people::shopping::Shopping,
+    pub skiff: crate::skiff::Skiff,
+    pub tracks: tracks::Tracks,
+    pub umbrellas: crate::people::brolly::Umbrellas,
+    /// Houses with a fire in (`fires.rs`).
+    pub lit: std::collections::BTreeSet<usize>,
+    pub world: Arc<World>,
+    pub rover: Rover,
+    pub arm: Arm,
+    /// Every loose thing on the island.
+    pub items: Vec<Item>,
+    /// Everybody who lives here.
+    pub people: Vec<Resident>,
+    /// Island time in seconds since midnight of day 0.
+    pub clock: f64,
+    pub events: Vec<Event>,
+    /// What the rover is saying with its body and its lamps.
+    pub body: crate::gesture::Body,
+    /// What there is for anybody to carry about right now.
+    pub chores: Vec<Chore>,
+    /// The weather over the whole map, and the sky over the rover as of
+    /// the last second.
+    pub weather: Weather,
+    pub sky: Sky,
+    carry: f32,
+    /// Seconds in the turn being taken: a `STEP`, or a long one while
+    /// the driver waits (`waiting.rs`).
+    pub(crate) beat: f32,
+    /// Seconds the rover has stood still.
+    stood: f32,
+    survey_timer: f32,
+    knock_quiet: f32,
+    /// Seconds the rover has been lying over.
+    over: f32,
+    /// Seconds it has spent spinning its wheels and getting nowhere.
+    pub bogged: f32,
 }
 
-include!(concat!(env!("OUT_DIR"), "/sections.rs"));
+
+impl Game {
+    pub fn new(seed: u32) -> Game {
+        Self::in_world(Arc::new(World::new(seed)), island::START, island::START_HEADING)
+    }
+
+    /// A game on this island. What moves on it is its own, so two games
+    /// on one island do not drive in each other's ruts.
+    pub fn in_world(world: Arc<World>, at: Vec2, heading: f32) -> Game {
+        let world = Arc::new(world.apart());
+        let rover = Rover::parked(RoverSpec::runabout(), &world, at, heading);
+        // Day 3, 12:20.
+        let clock: f64 = 5060.0 * 60.0;
+        world.set_tide(crate::tide::level(clock));
+        let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
+        people::settle(&mut people, &world, clock);
+        let lived_in = !world.places.is_empty();
+        let items = if lived_in { island::stock(&world) } else { Vec::new() };
+        let mut game = Game {
+            kickabouts: crate::people::kickabout::Kickabouts::new(&world),
+            otters: crate::otters::Otters::new(&world),
+            shopping: crate::people::shopping::Shopping::new(),
+            skiff: crate::skiff::Skiff::new(&world),
+            tracks: tracks::Tracks::new(),
+            umbrellas: crate::people::brolly::Umbrellas::new(),
+            lit: Default::default(),
+            weather: Weather::new(world.seed),
+            sky: Sky::FAIR,
+            chores: Vec::new(),
+            people,
+            over: 0.0,
+            bogged: 0.0,
+            items,
+            arm: Arm::stock(&rover),
+            world,
+            rover,
+            clock,
+            events: Vec::new(),
+            body: Default::default(),
+            carry: 0.0,
+            beat: STEP,
+            stood: 0.0,
+            survey_timer: 0.0,
+            knock_quiet: 0.0,
+        };
+        // A bare proving ground keeps its dry day: weather belongs to the island.
+        if !lived_in {
+            game.weather.forced = Some(Sky::FAIR);
+        }
+        game.look_up();
+        game
+    }
+}
 
 impl Game {
     /// The first item of a kind, if the island has one.
@@ -152,21 +138,19 @@ impl Game {
         self.items.iter().position(|it| it.kind == kind)
     }
 
-    /// Is this thing riding with the rover: on the rack, in the claw or in
-    /// the wagon behind?
+    /// Is this thing riding with the rover: on the rack or in the claw?
     pub fn aboard(&self, item: usize) -> bool {
         let it = &self.items[item];
         let local = self.rover.rot.inverse() * (it.pos - self.rover.pos);
         self.arm.held.is_some_and(|held| held.item == item)
             || (!it.carried && self.rover.spec.over_lid(local) && it.vel.distance(self.rover.vel) < 1.0)
-            || self.in_tow(item)
     }
 
     /// Close the claw on whatever it is around.
     pub fn claw_close(&mut self) -> Option<usize> {
         let took = self.arm.close(&mut self.items, &self.rover);
         if let Some(i) = took {
-            self.took(i);
+            self.events.push(Event::Cargo(Took(i)));
         } else {
             // Nothing loose in it: the fingers set into the island itself.
             self.arm.bite(&self.world, &self.rover);
@@ -174,26 +158,13 @@ impl Game {
         took
     }
 
-    /// The crane has just taken hold of this.
-    fn took(&mut self, i: usize) {
-        self.record(Event::Cargo(Took(i)));
-    }
-
     /// Open the claw.
     pub fn claw_open(&mut self) -> Option<usize> {
         let dropped = self.arm.open();
         if let Some(i) = dropped {
-            self.record(Event::Cargo(Released(i)));
+            self.events.push(Event::Cargo(Released(i)));
         }
         dropped
-    }
-
-    /// The first thing aboard that somebody has a use for.
-    pub fn in_question(&self) -> Option<usize> {
-        let unsettled = |i: &usize| {
-            (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
-        };
-        (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
 
     pub fn parked(&self) -> bool {
@@ -286,14 +257,10 @@ impl Game {
     fn turn(&mut self, input: &Controls, dt: f32) {
         self.beat = dt;
         let long = dt > STEP;
-        let start = self.events.len();
         if !long {
             self.drive_arm(input);
         }
         self.chores.clear();
-        self.plan_walls();
-        self.plan_wrack();
-        self.plan_hearths();
         self.move_rover_and_cargo(input);
 
         // Residents see the result of the move.
@@ -302,36 +269,28 @@ impl Game {
         self.track_tip();
         self.track_rest();
         self.step_community();
-        self.step_gossip();
         self.step_skiff();
         self.step_otters();
-        self.step_drift();
         self.leave_tracks();
 
         let r = &self.rover;
         if !r.pos.is_finite() || !r.vel.is_finite() {
-            self.note_since(start);
             self.recover();
             return;
         }
         self.recover_lost_items();
 
-        // Sample the island once per real second. Keep changes of custody
-        // ahead of impact reports.
+        // Sample the island once per real second.
         self.survey_timer += dt;
         let survey = self.survey_timer > 1.0;
         if survey {
             self.survey_timer = 0.0;
-            self.check_chores();
             self.look_up();
-            self.take_stock(false);
         }
         self.record_knocks();
         if survey {
-            self.check_jetty_power();
             self.mend_ground();
         }
-        self.note_since(start);
     }
 
     /// Somebody fetches the rover back to the depot. It
@@ -342,22 +301,16 @@ impl Game {
         let (at, heading) = (island::START, island::START_HEADING);
         self.sky = self.sky_at(at);
         self.arm.open();
-        // A wagon stays where the rover came to grief, like the load.
-        self.hitch.let_go();
         self.set_rover(at, heading);
-        self.record(Event::Motion(Recovered));
-        // Whatever was on the rack stayed where the rover came to grief.
-        self.take_stock(true);
+        self.events.push(Event::Motion(Recovered));
     }
 
     /// Put the rover somewhere on purpose (tools and tests, not play).
     pub fn place_rover(&mut self, at: Vec2, heading: f32) {
         self.arm.open();
-        self.hitch.let_go();
         self.set_rover(at, heading);
         self.body.settle(self.rover.lamps(self.light()).0);
         self.look_up();
-        self.take_stock(true);
     }
 
     /// The same machine, standing somewhere else.

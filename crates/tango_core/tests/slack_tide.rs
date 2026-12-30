@@ -5,7 +5,7 @@
 //! An evening at the Slack Tide: people walk to it, find a place each, hear
 //! a story or two and are all home in bed by midnight.
 
-use tango_core::game::{DAY, Game};
+use tango_core::game::DAY;
 use tango_core::glam::Vec2;
 use tango_core::people::{self, taproom};
 use tango_core::rover::Controls;
@@ -52,17 +52,4 @@ fn it_fills_up_after_the_fire_and_empties_before_midnight() {
     assert_eq!(went_home, walked_in, "everybody who came in goes home");
     let late: Vec<_> = game.people.iter().filter(|p| p.out_for_the_evening() || p.outdoors()).map(|p| (p.name, p.at())).collect();
     assert!(late.is_empty(), "everybody is home by a quarter to twelve: {late:?}");
-}
-
-#[test]
-fn a_save_from_the_middle_of_the_evening_puts_everybody_back_in_their_seats() {
-    let mut game = crate::new_game();
-    game.clock = 2.0 * DAY + 21.5 * 3600.0;
-    people::settle(&mut game.people, &game.world, game.clock);
-    let count = |game: &Game| game.people.iter().filter(|p| p.out_for_the_evening()).count();
-    let was = count(&game);
-    let mut back = crate::new_game();
-    back.load(&game.save()).expect("it loads");
-    assert_eq!(count(&back), was);
-    assert!(was >= 10);
 }

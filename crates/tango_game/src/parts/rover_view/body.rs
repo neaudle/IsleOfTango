@@ -17,7 +17,6 @@ use bevy::prelude::*;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use tango_core::cargo::{LOOP, RAIL_H, RAIL_T};
 use tango_core::rover::{Rover, RoverSpec};
-use tango_core::wagon::hook_local;
 
 const TEAL: u32 = 0x1f7f7c;
 const DEEP: u32 = 0x145a5c;
@@ -172,17 +171,13 @@ fn chassis(spec: &RoverSpec) -> Casting {
     c.case(DEEP, [eye.x, eye.y, eye.z + 24.0], [44.0, 38.0, 34.0], 8.0);
     c.boss(DARK, [eye.x, eye.y, eye.z + 5.0], Vec3::Z, 15.0, 6.0);
 
-    // The tail: board, plate for the hook, and what is left of a sticker.
+    // The tail: board, and what is left of a sticker.
     c.case(DEEP, [0.0, 2.0, l + 1.0], [w * 1.1, 66.0, 6.0], 3.0);
     c.case(WORN, [-46.0, 12.0, l + 5.0], [54.0, 18.0, 2.0], 1.0);
     for s in [-1.0, 1.0] {
         c.case(IRON, [s * 148.0, 6.0, l + 2.0], [52.0, 60.0, 10.0], 3.0);
         c.boss(RUBBER, [s * 150.0, -h * 0.72, l + 4.0], Vec3::Z, 13.0, 14.0);
     }
-    let hook = hook_local_of(spec) * 1000.0;
-    c.case(IRON, [hook.x, (hook.y - h * 0.4) * 0.5, l + 4.0], [54.0, (hook.y + h * 0.4).abs() + 24.0, 10.0], 3.0);
-    c.case(IRON, [hook.x, hook.y - 10.0, (l + hook.z) * 0.5 + 2.0], [26.0, 9.0, hook.z - l + 14.0], 2.0);
-    c.boss(BRASS, [hook.x, hook.y, hook.z], Vec3::Y, 9.0, 24.0);
 
     // Where paint has met gatepost.
     for (x, y, z, long, tall) in [(1.0, 42.0, -300.0, 46.0, 7.0), (1.0, -30.0, 74.0, 30.0, 12.0), (-1.0, 50.0, 268.0, 60.0, 6.0), (-1.0, -34.0, -86.0, 22.0, 14.0), (-1.0, 88.0, -330.0, 34.0, 9.0)] {
@@ -190,12 +185,6 @@ fn chassis(spec: &RoverSpec) -> Casting {
         c.case(RUST, [x * out, y, z], [1.6, tall, long], 0.5);
     }
     c
-}
-
-/// Where the hook is for a rover of this build, without one to ask.
-fn hook_local_of(spec: &RoverSpec) -> Vec3 {
-    let bench = tango_core::world::World::bench(tango_core::world::Surface::Asphalt, 0.0, 0.0);
-    hook_local(&Rover::parked(spec.clone(), &bench, Vec2::splat(100.0), 0.0))
 }
 
 fn wheel(spec: &RoverSpec, side: f32) -> Casting {

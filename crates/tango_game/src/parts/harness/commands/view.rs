@@ -108,15 +108,6 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         return Ok(("Back to the rover's camera.".into(), 0.3));
     }
     let (dist, round) = (cmd.number(2).unwrap_or(4.0), cmd.number(3).unwrap_or(35.0).to_radians());
-    if name == "hole" {
-        // The newest hole in a wall, from in front and a little to one side.
-        let hole = *play.game.holes.iter().max_by(|a, b| a.t.total_cmp(&b.t)).ok_or("no wall has a hole in it")?;
-        let ob = &play.game.world.obstacles[hole.ob];
-        let sill = hole.sill(ob);
-        let eye = sill + Quat::from_rotation_y(-round) * hole.facing(ob).0 * dist + Vec3::Y * (0.5 + 0.22 * dist);
-        play.shot = Some(Shot { eye, target: sill + Vec3::Y * 0.5, fov: 0.85 });
-        return Ok(("Watching the hole in the wall.".into(), 0.5));
-    }
     if name == "otters" {
         // From the beach side, low over the water.
         let raft = play.game.otters.as_ref().ok_or("no otters here")?;
@@ -138,7 +129,7 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.8);
         eye
     };
-    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, otters, hole, or off")?;
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, otters, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
     let eye = above(p.pos + out * dist + Vec3::Y * (p.build.height * 0.7));
     play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });

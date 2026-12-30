@@ -9,7 +9,6 @@ mod chomp;
 mod focus;
 mod help;
 mod mount;
-mod pictures;
 mod rest;
 mod roadside;
 mod sight;

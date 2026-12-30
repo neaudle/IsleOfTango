@@ -29,7 +29,7 @@ pub struct Thing {
     pub index: usize,
     /// Half size (x across, y up, z along), m.
     pub half: Vec3,
-    /// The name saves know it by: some kinds come in more than one colour.
+    /// Its tag: some kinds come in more than one colour.
     pub tag: &'static str,
 }
 

@@ -54,7 +54,8 @@ fn wheels_leave_two_lines_and_nothing_on_a_hard_road() {
 
     let mut road = bench(Surface::Asphalt, 0.0);
     drive(&mut road, 1.0, 3.0);
-    assert!(road.world.marks.save().is_empty());
+    let under = road.rover.pos.z + 1.0;
+    assert!(road.world.marks.at(999.75, under) == 0.0 && road.world.marks.at(1000.25, under) == 0.0);
 }
 
 #[test]
@@ -113,56 +114,17 @@ fn a_single_pass_is_gone_in_days_and_a_worn_path_stays_for_weeks() {
 }
 
 #[test]
-fn tracks_are_there_after_a_save_and_say_who_made_them() {
-    let world = crate::shared_island();
-    // On the turf beside the depot yard, with every wheel.
-    let at = (0..400)
-        .map(|k| island::START + Vec2::from_angle(k as f32 * 2.4) * (10.0 + k as f32 * 0.2))
-        .find(|p| (-1..6).all(|i| [-0.5, 0.5].iter().all(|x| world.ground(p.x + x, p.y - i as f32).surface == Surface::Grass)) && world.obstacles.iter().all(|o| o.centre.xz().distance(*p) > 9.0))
-        .unwrap();
-    let mut game = Game::in_world(world.clone(), at, 0.0);
-    drive(&mut game, 0.5, 2.0);
-    let world = game.world.clone();
-    let track = world.marks.near(Vec2::new(at.x, at.y - 0.5), 0.5).expect("a track").0;
-    let (cx, cz) = chunk_of(track);
-    assert!(world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
-    let saved = game.save();
-
-    // The depot once had a sled to tow, which left marks of its own.
-    let mut saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
-    for chunk in saved["tracks"].as_array_mut().unwrap() {
-        let passes = chunk["passes"].as_array_mut().unwrap();
-        passes.insert(0, serde_json::json!({"who": "Sled", "t": 1.0, "way": 0.5}));
-    }
-    saved["tow"] = serde_json::json!("depot-sled");
-    let mut sled = saved["items"][0].clone();
-    (sled["tag"], sled["kind"]) = ("depot-sled".into(), "Sled".into());
-    let items = saved["items"].as_array_mut().unwrap();
-    items.push(sled);
-
-    let mut later = Game::in_world(crate::shared_island(), island::START, 0.0);
-    assert!(later.world.marks.near(track, 0.1).is_none());
-    later.load(&saved.to_string()).unwrap();
-    assert_eq!(later.items.len(), game.items.len());
-    assert!((later.world.marks.at(track.x, track.y) - world.marks.at(track.x, track.y)).abs() < 0.04);
-    assert!(later.world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
-    // A new game on the same island starts on ground nobody has touched.
-    let fresh = Game::in_world(later.world.clone(), island::START, 0.0);
-    assert!(fresh.world.marks.near(track, 0.1).is_none());
-    assert!(later.world.marks.near(track, 0.1).is_some(), "and leaves the other game's alone");
-}
-
-#[test]
 fn an_ordinary_day_on_the_island_writes_itself_on_the_ground() {
     let mut game = Game::in_world(crate::shared_island(), island::START, island::START_HEADING);
     // Two island hours: people about.
     for _ in 0..240 * 30 {
         game.tick(&Controls::default(), 1.0 / 30.0);
     }
-    let saved = game.world.marks.save();
-    let made_by = |f: &dyn Fn(Maker) -> bool| saved.iter().filter(|c| c.passes.iter().any(|p| f(p.who))).count();
-    assert!(made_by(&|m| matches!(m, Maker::Person(_))) > 3, "footprints");
-    // And does not swell the save beyond reason.
-    let size = game.save().len();
-    assert!(size < 1_500_000, "{size} bytes from {} chunks", saved.len());
+    let marks = &game.world.marks;
+    let marked = |at: Vec2, by: fn(Maker) -> bool| {
+        let (x, z) = chunk_of(at);
+        marks.passes(x, z).iter().any(|p| by(p.who))
+    };
+    let walked = game.people.iter().filter(|p| marked(p.at(), |m| matches!(m, Maker::Person(_)))).count();
+    assert!(walked > 3, "footprints under {walked} of them");
 }

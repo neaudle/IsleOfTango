@@ -2,13 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The loose things the island starts with: the jetty's battery, the timber
-//! stacks.
+//! The loose things the island starts with.
 //!
 //! Every file in `stock/` is found by the build; there is no list to add it
 //! to. Each gives `things`, the things it sets down and where. Give every
-//! one a tag of its own with `tagged`: that is how a save finds it again,
-//! so a tag is never changed and a retired one never used twice.
+//! one a tag of its own with `tagged`.
 //!
 //! Things stand in the game's list in no order anybody should rely on.
 //! Find one with `island::tagged`, never by number.

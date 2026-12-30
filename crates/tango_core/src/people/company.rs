@@ -7,10 +7,9 @@
 //! fall into conversation, leave off and start again. It happens wherever
 //! they happen to meet, and it is only ever a layer over what they were
 //! doing: anything that wants them, a parcel, a shower, a rover on its
-//! side, ends it. What they find to talk about is in `gossip`.
+//! side, ends it.
 
 use super::*;
-use crate::gossip::Topic;
 use std::collections::HashMap;
 
 /// How near two people pass before either says anything, m.
@@ -20,9 +19,9 @@ const EARSHOT: f32 = 3.1;
 /// The island in squares, to look for company in: wider than earshot, m.
 const SQUARE: f32 = 5.0;
 /// One of them has the floor for about this long, s.
-pub(crate) const TURN: f32 = 3.2;
+const TURN: f32 = 3.2;
 /// A subject is good for this many turns: said, answered, gone into, let go.
-pub(crate) const BEATS: u32 = 4;
+const BEATS: u32 = 4;
 /// Stopped for a word on the way somewhere, nobody stops for another for
 /// this long, island seconds.
 const ONCE: f64 = 3600.0;
@@ -42,11 +41,7 @@ pub struct Talk {
     /// Which of the two opens.
     first: bool,
     /// It ends in both of them laughing.
-    pub(crate) funny: bool,
-    /// What it is about, and which stretch of the talk that was for.
-    pub(crate) topic: Option<(u32, Topic)>,
-    /// Something they have both turned to look at. The one speaking points.
-    pub(crate) look: Option<Vec3>,
+    funny: bool,
 }
 
 impl Talk {
@@ -55,7 +50,7 @@ impl Talk {
     }
 
     /// How many subjects in they are.
-    pub(crate) fn round(&self) -> u32 {
+    fn round(&self) -> u32 {
         self.turn() / BEATS
     }
 
@@ -67,15 +62,6 @@ impl Talk {
     /// Seconds since whoever has the floor took it.
     pub fn into_turn(&self) -> f32 {
         self.t % TURN
-    }
-
-    /// Whether there is time to say something and have it answered.
-    pub(crate) fn room(&self) -> bool {
-        !self.passing && self.lasts - (self.round() * BEATS) as f32 * TURN > 2.0 * TURN
-    }
-
-    pub fn topic(&self) -> Option<Topic> {
-        self.topic.filter(|(round, _)| *round == self.round()).map(|(_, topic)| topic)
     }
 
     /// Whether this one brought up the subject. They take it in turns.
@@ -108,7 +94,7 @@ pub(super) fn chance(i: usize, k: usize, clock: f64, salt: u32) -> f32 {
 
 /// Out, unhurried, and with nothing in particular calling them away.
 fn easy(p: &Resident) -> bool {
-    p.at_ease_indoors() && p.heed.is_none() && p.tale.is_none() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none() && p.cross == 0.0
+    p.at_ease_indoors() && p.heed.is_none() && p.tale.is_none() || p.free() && p.job.is_none() && !p.sheltering && !p.called_out && p.body.is_none()
 }
 
 /// Somewhere to be for a while, rather than on the way there.
@@ -248,7 +234,7 @@ pub(super) fn step(people: &mut [Resident], world: &World, clock: f64) {
             // On the way somewhere there is time for one subject and no more.
             let lasts = if passing { 1.6 } else if settled { 14.0 + 16.0 * long } else { 13.2 + 1.2 * long };
             let quiet = if settled { 600.0 + 900.0 * long as f64 } else { 5400.0 };
-            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6, topic: None, look: None };
+            let talk = Talk { with: k, t: 0.0, lasts, passing, first: long < 0.5, funny: chance(i, k, clock, 3) < 0.6 };
             let until = clock + lasts as f64 * crate::game::TIME_RATE + quiet;
             people[i].spoke.retain(|&(w, t)| w != k && t > clock);
             people[i].spoke.push((k, until));
@@ -277,7 +263,6 @@ pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>)
         return;
     }
     p.gaze = match rover {
-        _ if talk.look.is_some() => talk.look,
         Some(at) if talk.idle() => Some(at),
         _ => other,
     };
@@ -285,10 +270,10 @@ pub(super) fn attend(p: &mut Resident, other: Option<Vec3>, rover: Option<Vec3>)
 
 /// Stopped for a word: come to a stand and turn to them.
 pub(super) fn hold(p: &mut Resident, other: Option<Vec3>, dt: f32) -> bool {
-    let Some(talk) = p.talk.filter(|t| !t.passing) else {
+    if p.talk.is_none_or(|t| t.passing) {
         return false;
-    };
-    let Some(at) = talk.look.filter(|_| talk.speaking()).or(other) else {
+    }
+    let Some(at) = other else {
         return false;
     };
     p.speed = (p.speed - 5.0 * dt).max(0.0);

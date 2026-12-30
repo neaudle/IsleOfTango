@@ -20,7 +20,6 @@ use crate::people::heading_to;
 use crate::rover::Rover;
 use crate::world::World;
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use serde::{Deserialize, Serialize};
 
 pub const COVE: &str = "Raft Cove";
 /// The sand above the raft, and the way down the beach from it is south.
@@ -113,11 +112,6 @@ pub struct Otters {
     seed: u32,
 }
 
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
-pub struct Saved {
-    came: bool,
-}
-
 impl Otters {
     pub fn new(world: &World) -> Option<Otters> {
         let cove = Cove::find(world)?;
@@ -133,14 +127,6 @@ impl Otters {
             })
             .collect();
         Some(Otters { cove, all, came: false, still: 0.0, bored: 0.0, gestured: 0, seed: 77 })
-    }
-
-    pub fn save(&self) -> Saved {
-        Saved { came: self.came }
-    }
-
-    pub fn restore(&mut self, was: Saved) {
-        self.came = was.came;
     }
 
     pub fn at(&self, i: usize) -> Vec3 {

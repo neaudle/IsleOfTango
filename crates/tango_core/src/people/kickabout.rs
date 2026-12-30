@@ -21,7 +21,7 @@ use crate::game::events::FootballEvent::{Returned, Scored, Taken};
 /// Somewhere marked out for it.
 #[derive(Clone, Copy, Debug)]
 pub struct Pitch {
-    /// The ball that lives there, by the name saves know it by.
+    /// The ball that lives there, by its tag.
     pub ball: &'static str,
     pub centre: Vec2,
     /// Unit vector from the first side's goal to the other's.
@@ -134,39 +134,10 @@ pub struct Kickabouts {
     pub all: Vec<Match>,
 }
 
-/// What a save keeps of it. Where the ball lies is the ball's own business.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct MatchSave {
-    #[serde(default)]
-    score: [u32; 2],
-    #[serde(default)]
-    day: u32,
-    #[serde(default)]
-    rover_goals: u32,
-    #[serde(default)]
-    since: Option<f64>,
-    #[serde(default)]
-    robbed: bool,
-}
-
 impl Kickabouts {
     pub fn new(world: &World) -> Kickabouts {
         let fresh = |pitch| Match { pitch, ball: None, score: [0; 2], day: 0, rover_goals: 0, sides: Vec::new(), last: None, was: (Vec3::ZERO, Vec3::ZERO), quiet: 0.0, fuss: 0.0, restart: true, missing: 0.0, since: None, robbed: false };
         Kickabouts { all: crate::island::pitches(world).into_iter().map(fresh).collect() }
-    }
-
-    pub fn save(&self) -> std::collections::BTreeMap<String, MatchSave> {
-        let kept = |m: &Match| MatchSave { score: m.score, day: m.day, rover_goals: m.rover_goals, since: m.since, robbed: m.robbed };
-        self.all.iter().map(|m| (m.pitch.ball.to_string(), kept(m))).collect()
-    }
-
-    pub fn restore(&mut self, saved: &std::collections::BTreeMap<String, MatchSave>) {
-        for m in &mut self.all {
-            let Some(s) = saved.get(m.pitch.ball) else { continue };
-            (m.score, m.day, m.rover_goals, m.robbed) = (s.score, s.day, s.rover_goals, s.robbed);
-            m.since = s.since.filter(|t| t.is_finite());
-            m.missing = if m.since.is_some() { MISSED } else { 0.0 };
-        }
     }
 
     /// The game a ball belongs to.

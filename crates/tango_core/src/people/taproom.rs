@@ -5,8 +5,7 @@
 //! The Slack Tide, the one house in Saltgrass everybody has the run of. It
 //! is a home like the rest, laid out by [`rooms`] and lived in by whoever
 //! keeps it, with a bar along the back, two long tables and room by the
-//! stove for one person at a time to stand up and tell the others something
-//! (see `gossip::tale`).
+//! stove for one person at a time to stand up and tell the others something.
 //!
 //! Going there is a stretch of somebody's day like any other: a spot on its
 //! front step with [`Act::Drink`] there. Whoever comes to such a spot goes
@@ -21,6 +20,11 @@ pub const NAME: &str = "the Slack Tide";
 pub const TINT: u8 = 9;
 /// When whoever keeps it stands behind the bar, island minutes.
 pub const OPEN: (f32, f32) = (17.0 * 60.0, 23.0 * 60.0);
+/// How often somebody gets up with a story, and how long they have to make up
+/// their mind to, island seconds. Nobody does for fewer than `HOUSE`.
+const EVERY: f64 = 32.0 * 60.0;
+const MOMENT: f64 = 60.0;
+const HOUSE: usize = 4;
 /// Places at the bar.
 const BAR: u8 = 4;
 /// Every place there is for a visitor, in the order they are taken.
@@ -106,6 +110,22 @@ pub(super) fn keep(people: &[Resident], house: usize, clock: f64) -> Option<(Pla
     Some((Place::Tap(n), Act::Serve))
 }
 
+/// Every so often somebody gets up to tell the rest of them something, if
+/// there are enough of them in to be worth it.
+pub(super) fn call(people: &mut [Resident], clock: f64) {
+    if clock % EVERY > MOMENT || people.iter().any(|p| p.tale.is_some()) {
+        return;
+    }
+    let mut room: Vec<usize> = (0..people.len()).filter(|&i| people[i].out_for_the_evening() && people[i].act().is_some()).collect();
+    if room.len() < HOUSE {
+        return;
+    }
+    let pick = |n: usize, salt: u32| ((company::chance(n, 0, clock, salt) * n as f32) as usize).min(n - 1);
+    let teller = room.swap_remove(pick(room.len(), 31));
+    let other = room[pick(room.len(), 32)];
+    people[teller].tale = Some(Tale { other, t: 0.0 });
+}
+
 /// Pass on to everybody in a room with a story being told in it whom to
 /// look at, and when to laugh.
 pub(super) fn hush(people: &mut [Resident]) {
@@ -127,7 +147,6 @@ pub(super) fn hush(people: &mut [Resident]) {
             }
             q.merry = tale.laughing();
             q.heed = Some(match k {
-                _ if tale.look.is_some() => tale.look.unwrap_or(teller),
                 _ if answered && k != tale.other => other,
                 _ if k == i => round,
                 _ => teller,
@@ -139,13 +158,10 @@ pub(super) fn hush(people: &mut [Resident]) {
 /// A story somebody has stood up to tell.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Tale {
-    pub what: crate::gossip::Telling,
     /// Who calls out in the middle of it.
     pub other: usize,
     /// Seconds since they began, once they are up there.
     pub t: f32,
-    /// What it is about has turned up at the window.
-    pub look: Option<Vec3>,
 }
 
 impl Tale {

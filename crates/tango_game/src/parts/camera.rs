@@ -43,9 +43,6 @@ struct Handoff {
     turn: f32,
     weight: f32,
     pan: Vec3,
-    /// How far the view has drawn back to keep a wagon on the hook, or
-    /// whoever has picked the rover up, in frame, 0..1.
-    trail: f32,
 }
 
 impl Handoff {
@@ -107,16 +104,6 @@ impl Handoff {
         self.turn += (turn - self.turn) * ease;
         self.pan = self.pan.lerp(pan, ease);
         self.weight += (weight - self.weight) * ease;
-        // The same when backing up to one: its nose is behind the tail,
-        // where a driver looking ahead cannot see it.
-        let backing = rover.speed() < -0.05
-            && game.hitch.gear.iter().any(|g| {
-                let to = game.items[g.item].pos - rover.pos;
-                to.length() < 3.2 && to.dot(rover.forward()) < 0.0
-            });
-        // Going backwards the wagon is what is being driven.
-        let trail: f32 = if game.towing().is_some() && rover.speed() < -0.05 { 1.5 } else if game.towing().is_some() || backing { 1.0 } else { 0.0 };
-        self.trail += (trail - self.trail) * (1.0 - (-1.6 * dt).exp());
     }
 }
 
@@ -184,12 +171,9 @@ pub(crate) fn place(
                 let heading = rig.yaw + orbit.x;
                 rig.handoff.update(play, heading, moving, dt);
                 let yaw = heading + rig.handoff.turn;
-                // Stand back and a little higher from a wagon, whose load is part
-                // of what is being driven, or to see whose hands the rover is in.
-                let trail = rig.handoff.trail * (1.0 - close);
-                let pitch = (0.3 + 0.1 * trail + orbit.y).clamp(0.05, 1.45);
+                let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let dist = distance * (1.0 + 0.16 * rig.handoff.weight + 0.5 * trail);
+                let dist = distance * (1.0 + 0.16 * rig.handoff.weight);
                 // Keep the work area still while the jaws move between ground and lid.
                 let work = nose;
                 let pivot = rig.focus + (work * 0.32 - Vec3::Y * 0.16) * close;

@@ -53,7 +53,6 @@ fn road(offset: Vec2) -> Game {
     p.pos = Vec3::new(at.x, game.world.height(at.x, at.y), at.y);
     p.doing = Doing::Walking;
     game.people.push(p);
-    game.tasks.push(None);
     game
 }
 

@@ -36,7 +36,6 @@ fn meet_on(world: World, name: &str, act: Act, off: Vec2, pace: f32) -> Game {
     p.heading = 0.0;
     p.doing = Doing::Walking;
     game.people.push(p);
-    game.tasks.push(None);
     game.rover.vel = game.rover.forward() * pace;
     for w in &mut game.rover.wheels {
         w.spin = pace / game.rover.spec.wheel_radius;
@@ -106,7 +105,7 @@ fn they_step_out_of_the_way_of_one_they_can_see_coming_with_their_feet_on_the_gr
             // And back to what they were doing once it has gone by.
             watch(&mut game, IDLE, 6.0);
             let p = &game.people[0];
-            assert!(!balance::loose(p) && p.cross == 0.0 && p.at().distance(HERE) < 0.5, "{name} is {:?} at {}", p.doing, p.at());
+            assert!(!balance::loose(p) && p.at().distance(HERE) < 0.5, "{name} is {:?} at {}", p.doing, p.at());
         }
     }
 }

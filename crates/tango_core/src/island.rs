@@ -15,7 +15,6 @@ mod residents;
 mod saltgrass;
 mod stock;
 pub use growth::{cover_in, wild};
-pub(crate) use households::by_fire;
 pub use residents::*;
 
 use crate::cargo::{Item, ItemKind};
@@ -33,10 +32,6 @@ pub const START: Vec2 = Vec2::new(2596.0, 2372.0);
 /// Heading the rover faces at the start, radians clockwise from north.
 pub const START_HEADING: f32 = 2.6;
 pub const JETTY: &str = "Saltgrass Jetty";
-/// The empty battery cradle beside the jetty's charger post, and how close
-/// to its middle a battery has to lie to make contact.
-pub const JETTY_CRADLE: Vec2 = Vec2::new(2645.6, 2567.0);
-pub const CRADLE_REACH: f32 = 0.26;
 const VILLAGE: Vec2 = Vec2::new(2600.0, 2400.0);
 /// The corner of the depot yard where people pass the time.
 const CORNER: Vec2 = Vec2::new(2605.8, 2378.87);
@@ -55,6 +50,7 @@ const HEARTH: f32 = 1.8;
 /// The shoulder above the village that the Saddle Road climbs to, and the
 /// road down the far side of it.
 pub const SHOULDER: &str = "The Shoulder";
+pub const WRACK_SANDS: &str = "Wrack Sands";
 pub const SHOULDER_ROAD: &str = "Shoulder Road";
 fn dome(x: f32, z: f32, r: f32, h: f32) -> Bump {
     Bump { x, z, r, h, cone: 0.0 }
@@ -157,8 +153,7 @@ fn roads() -> Vec<RoadPlan> {
             max_grade: 0.13,
             through: vec![(2951.0, 2272.0), (2964.0, 2304.0), (2962.0, 2345.0), (2942.0, 2384.0), (2938.0, 2416.0), (2952.0, 2446.0), (2940.0, 2474.0), (2908.0, 2484.0), (2878.0, 2487.0), (2857.5, 2490.5)],
         },
-        // Down off the Bay Road to the sands with the whale, trodden by one
-        // person and whatever she drags.
+        // Down off the Bay Road to the sands, trodden by one person.
         RoadPlan {
             name: "Wrack Track",
             kind: Surface::Dirt,
@@ -204,12 +199,12 @@ fn places() -> Vec<Place> {
             "A bench on the shoulder above the bay, with all of Saltgrass laid out below. The Saddle Road gives out here, and the Shoulder Road runs down the other side to the Bay Road.",
         ),
         place(
-            "Wrack Sands",
+            WRACK_SANDS,
             PlaceKind::Shore,
             2908.0,
             2558.0,
             24.0,
-            "A pocket of black sand below the Bay Road, where the tide sets down whatever it is tired of carrying. Somebody has been leaning the best of it together.",
+            "A pocket of black sand below the Bay Road, where the tide sets down whatever it is tired of carrying.",
         ),
         Place {
             name: crate::otters::COVE,
@@ -428,18 +423,6 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
         let (seat, view) = (Vec2::new(2936.6, 2272.6), Vec2::new(2700.0, 2560.0));
         stand(Look::Bench, seat.x, seat.y, Vec3::new(1.05, 0.5 * crate::people::SEAT, 0.21), (view - seat).x.atan2((view - seat).y), 1);
     }
-    // What stands of the whale on Wrack Sands whatever the sea has had off
-    // it: the two feet of its jaw and the root of its tail. The rest is
-    // loose things (`drift`).
-    if let Some(yard) = crate::drift::Yard::find(world) {
-        let turn = -yard.back.y.atan2(yard.back.x);
-        for side in [-1.0, 1.0] {
-            let foot = yard.nose + yard.back.perp() * crate::drift::JAW * side;
-            stand(Look::Whale, foot.x, foot.y, Vec3::new(0.06, 0.24, 0.06), turn, 0);
-        }
-        let tail = yard.along(crate::drift::LONG);
-        stand(Look::Whale, tail.x, tail.y, Vec3::new(0.3, 0.2, 0.09), turn, 1);
-    }
     // Marker poles down the gravel roads, one side then the other, so the
     // way still shows in fog and under snow.
     for road in world.roads.iter().filter(|r| r.kind == Surface::Gravel && r.name != "Jetty" && !r.name.ends_with("Yard")) {
@@ -527,11 +510,11 @@ pub(crate) fn clear_of_things(world: &World, at: Vec2, room: f32) -> bool {
 /// how far it is.
 pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
     let wanted: [(f32, f32, &[&str]); 4] = [
-        (2611.0, 2392.0, &[JETTY, SHOULDER, "Wrack Sands"]),
+        (2611.0, 2392.0, &[JETTY, SHOULDER, WRACK_SANDS]),
         (2646.0, 2399.0, &[SHOULDER, JETTY]),
         // Where the Saddle Road meets the shoulder, and the foot of the Shoulder Road.
-        (2938.0, 2256.0, &["Saltgrass Depot", "Wrack Sands"]),
-        (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", "Wrack Sands"]),
+        (2938.0, 2256.0, &["Saltgrass Depot", WRACK_SANDS]),
+        (2858.0, 2484.0, &[SHOULDER, "Saltgrass Depot", WRACK_SANDS]),
     ];
     let mut signs = Vec::new();
     let mut posts = Vec::new();
@@ -588,8 +571,7 @@ pub fn signs(world: &World) -> (Vec<Sign>, Vec<Obstacle>) {
 }
 
 /// The loose things the island starts with, each where somebody left it
-/// (`island/stock/`). Each has a tag of its own, which is how a save finds
-/// it again.
+/// (`island/stock/`). Each has a tag of its own (`tagged`).
 pub fn stock(world: &World) -> Vec<Item> {
     stock::things(world)
 }

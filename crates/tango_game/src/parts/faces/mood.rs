@@ -22,8 +22,6 @@ pub enum Mood {
     Delighted,
     /// Just been hit by a small vehicle.
     Shocked,
-    /// It went through the wall.
-    Cross,
     /// All their weight in it.
     Straining,
     /// Close work.
@@ -64,9 +62,6 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
         _ => {}
-    }
-    if p.cross > 0.0 {
-        return Mood::Cross;
     }
     // Up telling the whole pub something, or laughing at it: or at what has
     // just become of a rover.
@@ -144,7 +139,6 @@ impl Look {
             Mood::Telling => Look { squint: 0.25, slant: -0.1, brow: 0.5, wry: own.wry * 0.6, pupil: 1.1, jaw: 0.34, curl: 0.35 + 0.4 * own.curl.max(0.0), ears: 0.7, ..own },
             Mood::Delighted => Look { open: 0.0, squint: 1.0, slant: -0.1, joy: 1.0, brow: 0.6, wry: 0.0, jaw: 0.3, curl: 1.0, ears: 0.7, ..own },
             Mood::Shocked => Look { open: 1.25, squint: 0.0, slant: -0.35, joy: 0.0, brow: 1.0, wry: 0.0, pupil: 0.45, jaw: 0.42, curl: -0.35, ears: -0.8 },
-            Mood::Cross => Look { open: 0.72, squint: 0.4, slant: 0.95, brow: -0.35, wry: 0.0, pupil: 0.7, curl: -0.75, ears: -1.0, ..own },
             Mood::Straining => Look { open: 0.3, squint: 0.6, slant: 0.6, joy: 0.3, brow: -0.3, wry: 0.0, jaw: 0.12, curl: -0.4, ears: -0.6, ..own },
             Mood::Intent => Look { open: own.open * 0.82, squint: 0.35, slant: 0.3, brow: -0.15, curl: own.curl * 0.4 - 0.1, ears: 0.35, ..own },
             Mood::Doubtful => Look { open: own.open * 0.75, squint: 0.2, slant: -0.2, brow: 0.45, wry: own.wry.max(0.9), curl: -0.45, ears: -0.35, ..own },
@@ -213,9 +207,7 @@ mod tests {
         assert_eq!(mood(&p), Mood::Rest);
         p.wave = 1.0;
         assert_eq!(mood(&p), Mood::Warm);
-        // A shove outranks a wave, and so does a hole in the wall.
-        p.cross = 1.0;
-        assert_eq!(mood(&p), Mood::Cross);
+        // A shove outranks a wave.
         p.doing = Doing::Reeling(0.1);
         assert_eq!(mood(&p), Mood::Shocked);
 

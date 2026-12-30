@@ -625,7 +625,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
         let hang = face.rotation * Quat::from_rotation_x(0.5);
         out.push((Bone::Tongue, if pulling { Transform::from_translation(tip).with_rotation(hang).with_scale(Vec3::splat(big)) } else { Transform::from_scale(Vec3::ZERO) }));
     }
-    let pointing = p.arm_out();
 
     // At the table: a mug stood on it, and every so often a mouthful.
     let top = tango_core::people::rooms::TABLE.y;
@@ -735,13 +734,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
             pole = Vec3::new(sf, -0.2, 0.2);
             grip = Grip::new(Vec3::NEG_Z, 0.0);
             shoulder + Vec3::new(sf * 0.13 * h, (0.27 + 0.04 * (t * 15.0 + sf * 1.3).sin()) * h, -0.03 * h)
-        } else if let (Some(at), true) = (p.pointing_at(), pointing > 0.0 && s > 0) {
-            // The whole arm out straight at it, a little above level so it reads from behind.
-            let to = local(at) - shoulder;
-            let level = Vec3::new(to.x, (to.y / to.xz().length().max(1.0)).clamp(-0.3, 0.5) * to.xz().length() + 0.08 * to.xz().length(), to.z).normalize_or(Vec3::NEG_Z);
-            pole = Vec3::new(0.3, -1.0, 0.0);
-            grip.curl = 0.5 * (1.0 - pointing);
-            hang.lerp(shoulder + level * (UPPER + FORE) * h, pointing)
         } else if shrug > 0.0 {
             pole = Vec3::new(sf * 0.2, -1.0, 0.6);
             grip = Grip::new(inwards.lerp(Vec3::Y, shrug), 0.5 - 0.4 * shrug);

@@ -7,14 +7,11 @@
 //! with friction that holds until it is overcome. Whatever sits on the rover
 //! presses on the rover, so a load is felt in the springs and on the slope.
 //!
-//! Nothing here knows what an item is for. A battery powers a charger
-//! because of where it lies, which is the game's business, not this file's.
+//! Nothing here knows what an item is for.
 
 use crate::rover::{GRAVITY, Rover};
-use crate::wagon as cart;
 use crate::world::World;
 use glam::{Quat, Vec3};
-use serde::{Deserialize, Serialize};
 
 mod round;
 
@@ -27,8 +24,7 @@ pub const RACK_FRONT: f32 = 0.13;
 /// What one kind of loose thing is: its size and weight, and what people
 /// call it. Every file in `cargo/kinds/` is one kind and is found by the
 /// build; there is no list to add it to. `net_float.rs` is
-/// `ItemKind::NetFloat`, and a save knows the kind by that name, so a file
-/// here is never renamed and a retired name never used again. How a kind
+/// `ItemKind::NetFloat`. How a kind
 /// looks is the file of the same name in `tango_game/src/parts/things/`;
 /// until that is written it is drawn as a plain box of the right size.
 pub struct Kind {
@@ -52,7 +48,7 @@ macro_rules! kinds {
             mod $name;
         )*
 
-        #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         pub enum ItemKind { $($Kind,)* }
 
         impl ItemKind {
@@ -81,21 +77,13 @@ impl ItemKind {
         matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella).then_some(self.facts().half.y)
     }
 
-    /// The kind a save wrote down, if the island still has such things.
-    pub fn saved_as(name: &str) -> Option<ItemKind> {
-        Self::ALL.iter().copied().find(|kind| format!("{kind:?}") == name)
-    }
-}
-
-fn kind_if_known<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<ItemKind>, D::Error> {
-    Ok(ItemKind::saved_as(&String::deserialize(from)?))
 }
 
 #[derive(Clone, Debug)]
 pub struct Item {
     pub kind: ItemKind,
-    /// What saves call this one thing, whatever else joins the island. Empty
-    /// for something made up on the spot that no save needs to tell apart.
+    /// This one thing's own name, whatever else joins the island. Empty for
+    /// something made up on the spot.
     pub tag: &'static str,
     pub half: Vec3,
     pub mass: f32,
@@ -111,33 +99,11 @@ pub struct Item {
     pub sunk: f32,
     /// In somebody's hands, or set down where they want it: not loose.
     pub carried: bool,
-    /// Built into something that stands. It can be run into and does not
-    /// move, and `strain` is how hard it is being pushed, N.
-    pub planted: bool,
-    pub strain: f32,
-    /// Its wheels are held, if it has any (`wagon.rs`).
-    pub braked: bool,
     /// How far each corner's footing has been dragged from where it gripped.
     stick: [Vec3; 8],
-    grip: [Vec3; 4],
     quiet: f32,
     force: Vec3,
     torque: Vec3,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-pub struct ItemSave {
-    #[serde(default)]
-    pub tag: String,
-    /// `None` for a kind of thing this build no longer has.
-    #[serde(deserialize_with = "kind_if_known")]
-    pub kind: Option<ItemKind>,
-    pub pos: [f32; 3],
-    pub rot: [f32; 4],
-    pub vel: [f32; 3],
-    pub ang: [f32; 3],
-    #[serde(default)]
-    pub asleep: bool,
 }
 
 impl Item {
@@ -165,18 +131,14 @@ impl Item {
             asleep: false,
             sunk: 0.0,
             carried: false,
-            planted: false,
-            strain: 0.0,
-            braked: true,
             stick: [Vec3::ZERO; 8],
-            grip: [Vec3::ZERO; 4],
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,
         }
     }
 
-    /// The same thing, with the name saves know it by.
+    /// The same thing, with a name of its own.
     pub fn tagged(mut self, tag: &'static str) -> Item {
         self.tag = tag;
         self
@@ -231,33 +193,6 @@ impl Item {
         self.wake();
     }
 
-    pub fn save(&self) -> ItemSave {
-        ItemSave {
-            tag: self.tag.to_string(),
-            kind: Some(self.kind),
-            pos: self.pos.to_array(),
-            rot: self.rot.to_array(),
-            vel: self.vel.to_array(),
-            ang: self.ang.to_array(),
-            asleep: self.asleep,
-        }
-    }
-    pub fn restore(&mut self, s: &ItemSave) {
-        let pos = Vec3::from(s.pos);
-        if !pos.is_finite() {
-            return;
-        }
-        self.pos = pos;
-        // Written back exactly as it was read, so a thing that has not
-        // moved is the same thing in the next save.
-        let rot = Quat::from_array(s.rot);
-        self.rot = if rot.is_normalized() { rot } else { rot.normalize() };
-        self.vel = Vec3::from(s.vel);
-        self.ang = Vec3::from(s.ang);
-        self.stick = [Vec3::ZERO; 8];
-        self.wake();
-        self.asleep = s.asleep;
-    }
 }
 
 /// A solid box, somewhere in the world.
@@ -304,25 +239,6 @@ impl Solid {
         n[axis] = q[axis].signum();
         Some((self.rot * n, room[axis]))
     }
-}
-
-/// A low board can meet a box partway up its side. Follow each
-/// upright edge to just below the lip, so a box leaning out bears
-/// against the rim even when its bottom corner has cleared the wood.
-fn board_contacts(item: &Item, board: Solid) -> impl Iterator<Item = (Vec3, Vec3, f32)> + '_ {
-    let up = board.rot * Vec3::Y;
-    let local = item.rot.inverse() * up;
-    let axis = local.abs().max_position();
-    let bit = 1 << axis;
-    (0..8).filter(move |i| i & bit == 0).filter_map(move |i| {
-        let (mut lo, mut hi) = (item.corner(i), item.corner(i | bit));
-        if local[axis] < 0.0 { std::mem::swap(&mut lo, &mut hi); }
-        let rise = (board.centre - lo).dot(up) + board.half.y - RAIL_TOP - 0.001;
-        let edge = hi - lo;
-        let lip = lo + edge * (rise / edge.dot(up)).clamp(0.0, 1.0);
-        let hit = |p| board.hit(p, 0.0, item.pos).map(|(n, d)| (p, n, d));
-        [hit(lo), hit(lip)].into_iter().flatten().max_by(|a, b| a.2.total_cmp(&b.2))
-    })
 }
 
 /// The parts of the rover a loose thing can rest on or bump into: the
@@ -575,8 +491,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         let it = items[i].clone();
         let (k, c) = (it.mass * 2000.0, it.mass * 34.0);
         let cap = it.mass * GRAVITY * 20.0;
-        // Whatever a planted thing is built into bears its weight.
-        let mut force = if it.planted { Vec3::ZERO } else { Vec3::new(0.0, -it.mass * GRAVITY, 0.0) };
+        let mut force = Vec3::new(0.0, -it.mass * GRAVITY, 0.0);
         let mut torque = Vec3::ZERO;
         let mut stick = it.stick;
         let volume = it.half.x * it.half.y * it.half.z * 8.0;
@@ -586,9 +501,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             world.solids_near(p.x, p.z).any(|ob| crate::touch::outside(ob, p).0 < 0.02)
         });
         for (ci, anchor) in stick.iter_mut().enumerate() {
-            // A wagon's upper corners are the tops of its boards.
-            let rim = if ci & 2 != 0 && cart::towable(it.kind) { cart::BOARD_H } else { 0.0 };
-            let p = it.corner(ci) + it.rot * Vec3::Y * rim;
+            let p = it.corner(ci);
             let v = it.point_vel(p);
             let mut gripped = false;
             let mut add = |f: Vec3| {
@@ -598,23 +511,23 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
             // The ground.
             let ground = world.ground(p.x, p.z);
             let depth = ground.height - p.y;
-            if depth > 0.0 && !it.planted {
+            if depth > 0.0 {
                 let n = world.normal(p.x, p.z);
                 let grip = ground.surface.grip().min(0.7);
                 let kt = it.mass * 1500.0;
                 add(press(k, c, grip, depth, n, v, cap, Some((anchor, kt, dt))));
                 gripped = true;
             }
-            if let Some(level) = ground.water.filter(|_| !it.planted) {
+            if let Some(level) = ground.water {
                 let under = ((level - p.y) / (it.half.y * 2.0)).clamp(0.0, 1.0);
-                // Sealed boxes float a little; a battery does not.
-                let float = if it.kind == ItemKind::Battery { 0.25 } else { 1.1 };
+                // Sealed boxes float a little.
+                let float = 1.1_f32;
                 add(Vec3::Y * (1000.0 * GRAVITY * volume * float / 8.0 * under).min(it.mass * GRAVITY * float.max(1.0) / 4.0) - v * (it.mass * 1.2 * under));
             }
             // Houses, posts and crates.
             for ob in world.solids_near(p.x, p.z) {
                 let (gap, n) = crate::touch::outside(ob, p);
-                if gap < 0.0 && !it.planted {
+                if gap < 0.0 {
                     // A whole face can rub against the wall under pressure.
                     // Limit damping so small slips don't reverse violently.
                     let vn = v.dot(n);
@@ -646,13 +559,6 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 *anchor = Vec3::ZERO;
             }
         }
-        let mut grip = it.grip;
-        if cart::towable(it.kind) {
-            cart::roll(&it, &mut grip, world, dt, |p, f| {
-                force += f;
-                torque += (p - it.pos).cross(f);
-            });
-        }
         // A rover's corners and wheels against this thing.
         for (rover, (solids, points, reach, bearing)) in rovers.iter_mut().zip(&mut bodies) {
             if !(it.pos.distance(rover.pos) < *reach + it.half.length()) {
@@ -673,7 +579,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                     }
                 }
             }
-            let me = if cart::towable(it.kind) { cart::hull(&it) } else { Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None } };
+            let me = Solid { centre: it.pos, rot: it.rot, half: it.half, rail: None };
             for (at, &point) in points.iter().enumerate() {
                 let give = if at < CROSS_RAILS { 1.0 } else { 3.0 / 7.0 };
                 if let Some((p, n, depth)) = rover_contact(rover, at, point, &me) {
@@ -691,7 +597,6 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         }
         let item = &mut items[i];
         item.stick = stick;
-        item.grip = grip;
         item.force += force;
         item.torque += torque;
     }
@@ -704,7 +609,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
     }
     for &a in &loose {
         for &b in if items[a].asleep { &awake } else { &loose } {
-            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried || (items[a].planted && items[b].planted) {
+            if a == b || (items[a].asleep && items[b].asleep) || items[a].carried || items[b].carried {
                 continue;
             }
             // Round against square, once for the pair of them.
@@ -716,8 +621,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 }
                 continue;
             }
-            let rim = if cart::towable(items[b].kind) { cart::BOARD_H } else { 0.0 };
-            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() + rim {
+            if items[a].pos.distance(items[b].pos) > items[a].half.length() + items[b].half.length() {
                 continue;
             }
             let (ia, ib) = (items[a].clone(), items[b].clone());
@@ -770,16 +674,6 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 items[a].shove(p, f);
                 items[b].shove(p, -f);
             }
-            // Each board bears its own load. Samples of the bed mustn't dilute
-            // the sideways reaction when a sliding box hits the rim.
-            for board in cart::boards(&ib).into_iter().flatten() {
-                for (p, n, depth) in board_contacts(&ia, board) {
-                    let rel = ia.point_vel(p) - ib.point_vel(p);
-                    let f = press(m * 4500.0, m * 60.0, 0.4, depth, n, rel, m * GRAVITY * 20.0, None);
-                    items[a].shove(p, f);
-                    items[b].shove(p, -f);
-                }
-            }
         }
     }
 }
@@ -787,10 +681,6 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
 /// Move every loose thing on by one step under the forces gathered on it.
 pub fn integrate(items: &mut [Item], dt: f32) {
     for it in items.iter_mut() {
-        it.strain = if it.planted { it.force.length() } else { 0.0 };
-        if it.planted {
-            (it.vel, it.ang, it.asleep) = (Vec3::ZERO, Vec3::ZERO, true);
-        }
         if it.asleep || it.carried {
             it.force = Vec3::ZERO;
             it.torque = Vec3::ZERO;

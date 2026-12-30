@@ -159,6 +159,10 @@ impl<'a> Home<'a> {
             (dry && room).then_some(Spot { at, face: heading_to(-way), act })
         };
         let mut all: Vec<Spot> = Vec::new();
+        // Where there is a block beside the wood, there is some to split.
+        if look == Look::Woodpile {
+            all.extend(crate::fires::chopping(self.world, &self.house, thing));
+        }
         for job in [true, false].into_iter().flat_map(|open| sides.into_iter().filter_map(move |side| Some((side, open)))).filter_map(|(side, open)| stood(side, open)) {
             if all.iter().all(|s| s.at != job.at) {
                 all.push(job);
@@ -220,13 +224,6 @@ fn football(world: &World, place: usize) -> Spot {
 fn stall(world: &World, name: &str, at: f32) -> Stretch {
     let place = crate::people::shopping::SHOPPERS.iter().find(|s| s.0 == name);
     (at, 600.0, place.and_then(|s| super::stall_front(world, s.2)).into_iter().collect())
-}
-
-/// Everywhere there is to be at the village fire, on their feet first.
-/// Nowhere, if it has none.
-pub(crate) fn by_fire(world: &World) -> Vec<Spot> {
-    let has_one = world.obstacles.iter().any(|o| o.look == Look::Brazier);
-    if has_one { [4, 5, 6, 0, 1, 2, 3].map(|n| fire(world, n)).to_vec() } else { Vec::new() }
 }
 
 /// A place at the village fire. 0 to 3 are on the benches, 0 and 1 side

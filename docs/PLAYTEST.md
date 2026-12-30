@@ -15,7 +15,6 @@ cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
-cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example feel
@@ -28,7 +27,6 @@ cargo run --release -p tango_core --example grid -- 2700 2260 2960 2500 20
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, a forecast in days,
-a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
@@ -142,8 +140,7 @@ commands below are shown in individual code spans.
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, `otters`
-  or `hole`. Some shots choose their own angle. `watch off` clears the shot.
+  name, `rover`, or `otters`. Some shots choose their own angle. `watch off` clears the shot.
 - Use `pause` and `resume` to stop and restart time.
 
 ## Interpreting results

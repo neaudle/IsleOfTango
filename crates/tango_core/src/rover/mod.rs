@@ -19,7 +19,6 @@ use crate::game::DUSK;
 use crate::touch::Tread;
 use crate::world::{Surface, World};
 use glam::{Quat, Vec2, Vec3};
-use serde::{Deserialize, Serialize};
 
 pub const GRAVITY: f32 = 9.81;
 /// Physics step. The game runs four of these per 60 Hz frame.
@@ -158,7 +157,7 @@ impl RoverSpec {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Controls {
     /// -1 full reverse .. 1 full forward. Against the way it is rolling it
     /// is the brake.
@@ -169,12 +168,11 @@ pub struct Controls {
     /// Arm boom: 1 extends, -1 retracts.
     pub reach: f32,
     /// Wrist turn viewed from above, positive clockwise.
-    #[serde(default)]
     pub wrist: f32,
 }
 
 /// A sliding contact, in world space.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug)]
 pub struct Skid {
     /// Top of the loose layer above the load-bearing contact.
     pub surface_point: Vec3,
@@ -182,8 +180,7 @@ pub struct Skid {
     pub velocity: Vec3,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
-#[serde(default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Wheel {
     /// Rad/s, positive rolling forward.
     pub spin: f32,
@@ -225,7 +222,7 @@ impl Default for Wheel {
 #[derive(Clone, Debug)]
 pub struct Rover {
     pub spec: RoverSpec,
-    /// Fixed chassis origin, also used for saved position and velocity.
+    /// Fixed chassis origin.
     pub pos: Vec3,
     pub rot: Quat,
     pub vel: Vec3,
@@ -242,9 +239,6 @@ pub struct Rover {
     pub afloat: f32,
     /// Hardest knock in the last step, m/s into something solid.
     pub knock: f32,
-    /// The hardest blow against something built in the last step: where,
-    /// which way the wall faces, and how fast the rover closed on it, m/s.
-    pub struck: Option<(Vec3, Vec3, f32)>,
     /// The body is touching the ground or a wall.
     pub scraping: bool,
     /// The arm is hauling on a hold, forwards (1) or backwards (-1): the
@@ -254,33 +248,6 @@ pub struct Rover {
     /// through the chassis origin, N, and a torque about it, N m.
     pub push: Vec3,
     pub twist: Vec3,
-}
-
-/// The part of the rover's state worth keeping between sessions.
-#[derive(Serialize, Deserialize)]
-pub struct RoverSave {
-    pub(crate) head_override: Option<bool>,
-    pub pos: [f32; 3],
-    pub rot: [f32; 4],
-    pub vel: [f32; 3],
-    pub ang: [f32; 3],
-    pub odometer: f32,
-    #[serde(default)]
-    motion: Motion,
-}
-
-// The bend in the treads sets the force on the next step, and pedal and rack
-// take time to follow the driver's hands.
-#[derive(Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Motion {
-    wheels: Vec<Wheel>,
-    throttle: f32,
-    steer: f32,
-    braking: bool,
-    // Forces applied after the chassis stepped, e.g. a resident lifting it.
-    push: Vec3,
-    twist: Vec3,
 }
 
 impl Rover {
@@ -303,7 +270,6 @@ impl Rover {
             odometer: 0.0,
             afloat: 0.0,
             knock: 0.0,
-            struck: None,
             scraping: false,
             hauling: None,
             push: Vec3::ZERO,
@@ -378,42 +344,4 @@ impl Rover {
         (self.head_override.unwrap_or(self.dusk(sun)), reverse)
     }
 
-    pub fn save(&self) -> RoverSave {
-        RoverSave {
-            head_override: self.head_override,
-            pos: self.pos.to_array(),
-            rot: self.rot.to_array(),
-            vel: self.vel.to_array(),
-            ang: self.ang.to_array(),
-            odometer: self.odometer,
-            motion: Motion {
-                wheels: self.wheels.to_vec(),
-                throttle: self.throttle,
-                steer: self.steer,
-                braking: self.braking,
-                push: self.push,
-                twist: self.twist,
-            },
-        }
-    }
-
-    pub fn restore(&mut self, s: &RoverSave) {
-        self.head_override = s.head_override;
-        self.pos = Vec3::from(s.pos);
-        // Like cargo, keep the exact orientation physics wrote. A second
-        // normalization can round even a unit quaternion differently.
-        let rot = Quat::from_array(s.rot);
-        self.rot = if rot.is_normalized() { rot } else { rot.normalize() };
-        self.vel = Vec3::from(s.vel);
-        self.ang = Vec3::from(s.ang);
-        self.odometer = s.odometer;
-        for (wheel, saved) in self.wheels.iter_mut().zip(&s.motion.wheels) {
-            *wheel = *saved;
-        }
-        self.throttle = s.motion.throttle;
-        self.steer = s.motion.steer;
-        self.braking = s.motion.braking;
-        self.push = s.motion.push;
-        self.twist = s.motion.twist;
-    }
 }

@@ -11,7 +11,7 @@
 //! The file's name in capitals (`MARO`) is their place in the game's list
 //! of people, for the things only they do. People stand in the list in
 //! name order, so that place moves when somebody new arrives: use the
-//! name, never the number. Saves go by the name inside `resident`.
+//! name, never the number.
 
 use super::{build, door_of};
 use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot, heading_to};

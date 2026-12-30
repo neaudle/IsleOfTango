@@ -149,10 +149,26 @@ pub(super) fn build(shop: &mut Shop, world: &World, people: &[Resident], root: E
     bag.spawn(shop.commands, shop.meshes, root);
 }
 
+/// The mug on the pub's sign, a character a dot.
+const MUG: [&str; 13] = [
+    "...##.##.##....",
+    "..#########....",
+    "..###########..",
+    "..#########..#.",
+    "..#########..#.",
+    "..#.##.##.#..#.",
+    "..#.##.##.#..#.",
+    "..#.##.##.#..#.",
+    "..#.##.##.#..#.",
+    "..#.##.##.###..",
+    "..#########....",
+    "..#########....",
+    "...#######.....",
+];
+
 /// The pub's sign: a mug painted on a board that hangs out by the door for
 /// both ends of the road to see, with a lamp either side of it.
 fn sign(shop: &mut Shop, bag: &mut Bag, root: Entity, h: Vec3, floor: f32) {
-    use crate::pictures::{TALL as ROWS, WIDE, picture};
     let v = Vec3::new;
     let (iron, board, gold) = (shop.flat(IRON), shop.flat(0x243b53), shop.flat(0xf0c24a));
     // Out on an iron arm, clear of the eaves and of heads.
@@ -163,11 +179,11 @@ fn sign(shop: &mut Shop, bag: &mut Bag, root: Entity, h: Vec3, floor: f32) {
     }
     bag.block(&board, v(0.07, 0.9, 1.04), v(x, mid, out));
     let dot = 0.058;
-    for (row, dots) in picture(tango_core::icon::Icon::Mug).iter().enumerate() {
+    for (row, dots) in MUG.iter().enumerate() {
         for (k, _) in dots.bytes().enumerate().filter(|(_, c)| *c == b'#') {
-            let y = mid + ((ROWS as f32 - 1.0) * 0.5 - row as f32) * dot;
+            let y = mid + ((MUG.len() as f32 - 1.0) * 0.5 - row as f32) * dot;
             // The right way round from either side.
-            let z = (k as f32 - (WIDE as f32 - 1.0) * 0.5) * dot;
+            let z = (k as f32 - (dots.len() as f32 - 1.0) * 0.5) * dot;
             bag.block(&gold, v(0.012, dot, dot), v(x + 0.04, y, out - z));
             bag.block(&gold, v(0.012, dot, dot), v(x - 0.04, y, out + z));
             // And again over the door, for whoever is across the road.

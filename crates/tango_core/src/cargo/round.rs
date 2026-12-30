@@ -173,15 +173,12 @@ pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
         }
         return;
     }
-    if distance > radius + other.half.length() + crate::wagon::BOARD_H {
+    if distance > radius + other.half.length() {
         return;
     }
     let body = Solid { centre: other.pos, rot: other.rot, half: other.half, rail: None };
-    let boards = crate::wagon::boards(other).into_iter().flatten();
-    for solid in boards.chain([body]) {
-        if let Some(touch) = solid.meets(ball.pos, radius) {
-            collide(ball, other, touch);
-        }
+    if let Some(touch) = body.meets(ball.pos, radius) {
+        collide(ball, other, touch);
     }
 }
 

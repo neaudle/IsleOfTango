@@ -28,7 +28,7 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, setup)
         .add_systems(Update, float_skiff.in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
-        .add_systems(Update, (light.after(crate::sky::sync), crate::village::charger::signals).in_set(Stage::Surroundings));
+        .add_systems(Update, light.after(crate::sky::sync).in_set(Stage::Surroundings));
 }
 
 fn setup(
@@ -53,28 +53,9 @@ fn setup(
         build(&mut commands, &mut meshes, &mut materials, &mut images, &world.0, &mut kit, &play.game.people, ob);
     }
     commands.insert_resource(kit);
-    cradle(&mut commands, &mut meshes, &mut materials, &world.0);
     skiff(&mut commands, &mut meshes, &mut materials);
 }
 
-/// The battery cradle beside the jetty's charger: a steel tray wired to the post.
-fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
-    let c = tango_core::island::JETTY_CRADLE;
-    let y = world.height(c.x, c.y);
-    let root = commands.spawn((Transform::from_xyz(c.x, y, c.y), Visibility::Visible)).id();
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    let steel = paint(materials, 0x2b2d30, 0.6);
-    let yellow = paint(materials, 0xd9a520, 0.5);
-    part(commands, meshes, root, block(0.5, 0.008, 0.5), steel.clone(), Transform::from_xyz(0.0, 0.004, 0.0));
-    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-        part(commands, meshes, root, block(0.07, 0.012, 0.07), yellow.clone(), Transform::from_xyz(sx * 0.215, 0.012, sz * 0.215));
-    }
-    // Two sprung contacts and the cable run to the post.
-    for sz in [-0.08, 0.08] {
-        part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
-    }
-    part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
-}
 
 /// A nailed wooden crate that fills a box `h` either way: its boards, with
 /// gaps to see between, and the battens that hold them. Its lid is flat and
@@ -140,8 +121,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     }
     match ob.look {
         Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Bench => {}
-        // Drawn by `whale_view.rs`.
-        Look::Whale => {}
         Look::GoalPost => {
             // Driftwood off the beach, a band of whatever paint was going so
             // you know which end it is, and a net float jammed on the top.

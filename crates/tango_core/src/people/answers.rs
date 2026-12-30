@@ -14,56 +14,23 @@ use crate::gesture::BODY_RANGE;
 pub enum Answer {
     Wave,
     Nod,
-    /// An arm out towards wherever the thing belongs.
-    Point,
-    /// No idea.
-    Shrug,
-    /// An arm out at what the rover has just broken, and a look back at it.
-    Blame,
-}
-
-/// What anybody beside the rover can tell about it by looking.
-#[derive(Clone, Copy, Debug)]
-pub struct Plight {
-    /// Where the thing aboard goes, if somebody has a use for it.
-    pub belongs: Option<Vec3>,
-    /// And who that is, if it is anybody in particular.
-    pub whose: Option<usize>,
 }
 
 /// How long an answer keeps them from their work, s.
 const ANSWER: f32 = 2.4;
-pub(super) const POINT: f32 = 3.6;
-/// How long it stays on their face when a rover has broken something of theirs, s.
-const CROSS: f32 = 9.0;
+
 impl Resident {
     /// A nod can travel with a job. Only stop and face the rover when free.
     fn answer(&mut self, me: usize, answer: Answer, events: &mut Vec<Event>) {
         match answer {
             Answer::Wave => self.wave = 1.8,
             Answer::Nod => self.nod = 1.4,
-            Answer::Shrug => self.shrug = 1.9,
-            Answer::Blame => self.cross = CROSS,
-            Answer::Point => {}
         }
         if self.free() {
             self.doing = Doing::Answering(0.0);
             self.on_way = 0.0;
         }
         events.push(Event::People(Answered(me, answer)));
-    }
-
-    /// They saw the rover break something of theirs. An arm out at where it
-    /// was. One breakage, one telling.
-    pub(crate) fn saw_broken(&mut self, me: usize, at: Vec3, events: &mut Vec<Event>) {
-        let telling = self.cross > 0.0;
-        self.wave = 0.0;
-        if telling {
-            self.cross = CROSS;
-        } else {
-            self.point = self.free().then_some(at);
-            self.answer(me, Answer::Blame, events);
-        }
     }
 }
 
@@ -73,10 +40,7 @@ pub(super) fn greet(p: &mut Resident, clock: f64) {
         return;
     }
     p.greeted = clock;
-    // None for one that has just run them down.
-    if p.cross == 0.0 {
-        p.wave = 2.0;
-    }
+    p.wave = 2.0;
 }
 
 /// Take in whatever the rover is saying, and make up their mind about it.
@@ -90,38 +54,17 @@ pub(super) fn attend(p: &mut Resident, me: usize, a: &Around, events: &mut Vec<E
     };
     p.gestured = serial;
     let far = near > BODY_RANGE;
-    // Hailed from close by, they look the machine over and see what it is after.
-    let hailed = gesture != Gesture::Nod && !far && !on_job && p.cross == 0.0;
-    let seen = a.plight.filter(|_| hailed).and_then(|s| size_up(p, me, s));
     let answer = match gesture {
-        _ if seen.is_some() => seen,
-        // Still cross. Rocking its way out of the wreckage is no hello either.
-        _ if p.cross > 0.0 => None,
-        Gesture::Wiggle | Gesture::Flash => Some(if on_job { Answer::Nod } else { Answer::Wave }),
-        Gesture::Nod => Some(Answer::Nod),
+        Gesture::Wiggle | Gesture::Flash if !on_job => Answer::Wave,
+        _ => Answer::Nod,
     };
-    match answer {
-        // Lamps blinked from down the road: a wave, and back to work.
-        Some(Answer::Wave) if far => {
-            p.wave = 1.8;
-            p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
-            events.push(Event::People(Answered(me, Answer::Wave)));
-        }
-        Some(answer) => p.answer(me, answer, events),
-        None => {}
+    if far && answer == Answer::Wave {
+        p.wave = 1.8;
+        p.gaze = Some(a.rover.pos + Vec3::Y * 0.15);
+        events.push(Event::People(Answered(me, answer)));
+    } else {
+        p.answer(me, answer, events);
     }
-}
-
-/// What they can do for a rover in this state. None if a hello is all it is after.
-fn size_up(p: &mut Resident, me: usize, s: Plight) -> Option<Answer> {
-    // Their own: they will have it off the rack as soon as it stops.
-    if s.whose == Some(me) {
-        return None;
-    }
-    s.belongs.map(|at| {
-        p.point = Some(at);
-        Answer::Point
-    })
 }
 
 /// Stood there letting it know: seconds since they turned to it.
@@ -130,20 +73,8 @@ pub(super) fn step(p: &mut Resident, rover: &Rover, t: f32, dt: f32) {
     p.target = None;
     p.gaze = Some(rover.pos + Vec3::Y * 0.15);
     let to_rover = rover.pos.xz() - p.at();
-    match p.point {
-        // Turn to it, look where the arm goes, then back to see it was understood.
-        Some(at) if t > 0.4 => {
-            p.turn(heading_to(at.xz() - p.at()), dt);
-            if t < 1.9 {
-                p.gaze = Some(at);
-            }
-        }
-        _ => {
-            p.turn(heading_to(to_rover), dt);
-        }
-    }
-    if t > if p.point.is_some() { POINT } else { ANSWER } {
-        p.point = None;
+    p.turn(heading_to(to_rover), dt);
+    if t > ANSWER {
         p.doing = Doing::Walking;
     } else {
         p.doing = Doing::Answering(t + dt);

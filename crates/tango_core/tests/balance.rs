@@ -11,7 +11,6 @@ use tango_core::game::events::PeopleEvent::{Bumped, Floored};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::gossip::news::Deed;
 use tango_core::people::{Act, Doing, Plan, Resident, Spot, balance};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -38,7 +37,6 @@ fn run_at(name: &str, surface: Surface, grade: f32, from: f32, pace: f32) -> Gam
     // Busy with both hands: not looking, and not stepping aside.
     p.doing = Doing::Lifting(0.0);
     game.people.push(p);
-    game.tasks.push(None);
     game.rover.vel = game.rover.forward() * pace;
     for w in &mut game.rover.wheels {
         w.spin = pace / game.rover.spec.wheel_radius;
@@ -125,7 +123,6 @@ fn a_real_knock_sits_a_grown_islander_down_on_the_lid_and_they_get_up_again() {
             assert!(tale.through > 0.2, "{tale:?}");
             let p = &game.people[0];
             assert!(p.at().distance(game.rover.pos.xz()) > 0.4, "got up in the middle of the machine");
-            assert_eq!(crate::told(&game, |d| matches!(d, Deed::Floored(0))), 1);
         }
     }
 }

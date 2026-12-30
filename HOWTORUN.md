@@ -25,7 +25,6 @@ and again to go back to watching. Sessions are temporary.
 | Handbrake | Space | A |
 | Look round, zoom | Mouse, wheel | Right stick |
 | Chompy fetches or sets down | Left click | X or RB |
-| Hitch or drop a wagon | G | B |
 | Headlamps | F | Up |
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
@@ -49,7 +48,7 @@ Plain `cargo test` runs only `tango_core`. Use the relevant package or test
 while iterating. Check player-facing changes in play.
 
 - [Captures, mailbox request format and playtest commands](docs/PLAYTEST.md)
-- [Code layout, save compatibility and extension points](docs/DEVELOPMENT.md)
+- [Code layout and extension points](docs/DEVELOPMENT.md)
 
 Update these guides when a run, control, test or automation interface changes,
 or when architectural guidance changes how someone should work. Keep gameplay

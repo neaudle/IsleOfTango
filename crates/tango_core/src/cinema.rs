@@ -228,12 +228,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     };
     // Company is better than either of them alone.
     let friend = p.talk.filter(|t| !t.passing).and_then(|t| game.people.get(t.with));
-    // Better still when one of them has a story to tell.
-    let story = matches!(p.talk.and_then(|t| t.topic()), Some(crate::gossip::Topic::News(_)));
     if let Some(q) = friend {
         let indoors = scene == Scene::Room;
         let private = indoors && !p.out_for_the_evening();
-        pull = pull.max(if private { PRIVATE } else if story { 0.8 } else if indoors { 0.66 } else { 0.68 });
+        pull = pull.max(if private { PRIVATE } else if indoors { 0.66 } else { 0.68 });
         with = Some(q.pos + Vec3::Y * q.build.height * if indoors { 0.62 - 0.2 * q.seat } else { 0.62 });
         if !indoors {
             scene = Scene::Pair;
@@ -848,10 +846,6 @@ mod tests {
     fn a_followed_islander_stays_in_clear_view_all_the_way_home() {
         // Maro knocks off at half past six and walks home: the camera has to keep up through the village.
         let mut game = island_at(18.0, 24.0);
-        // With plenty of firewood in, or he would stop at the block first.
-        for p in &mut game.hearths.piles {
-            p.wood = crate::hearth::FULL;
-        }
         let mut cinema = Director::new(&game);
         cinema.follow(Subject::Person(island::MARO));
         let (mut frames, mut seen, mut walked, mut cuts, mut last) = (0, 0, false, 0, None);
@@ -963,6 +957,7 @@ mod tests {
                 cinema.step_channel(&b, 1);
             }
         }
-        assert_eq!(a.save(), b.save(), "the island is the same watched or not");
+        let state = |g: &Game| (g.clock, g.rover.pos, g.people.iter().map(|p| (p.pos, p.heading, p.doing)).collect::<Vec<_>>(), g.items.iter().map(|it| it.pos).collect::<Vec<_>>());
+        assert_eq!(state(&a), state(&b), "the island is the same watched or not");
     }
 }

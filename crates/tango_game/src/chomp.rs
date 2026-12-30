@@ -19,7 +19,6 @@ use crate::sight::sight;
 use bevy::prelude::*;
 use tango_core::chompy::{self, Balk, Task};
 use tango_core::game::Game;
-use tango_core::wagon;
 
 /// How far from the middle of the view something can be and still be meant, radians.
 const CONE: f32 = 0.5;
@@ -27,7 +26,6 @@ const CONE: f32 = 0.5;
 const NOTICE: f32 = 1.7;
 /// Held this long, the button swings the load instead of setting it down, s.
 const HOLD: f32 = 0.2;
-
 
 #[derive(Default)]
 pub struct Chomp {
@@ -55,13 +53,13 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let score = |i: usize| {
         let it = &game.items[i];
         let far = it.pos.distance(shoulder);
-        if it.carried || it.planted || wagon::towable(it.kind) || far > NOTICE {
+        if it.carried || far > NOTICE {
             return None;
         }
         let to = it.pos - eye;
         let wide = (it.half.length() * 0.6 / to.length().max(0.1)).atan();
         let off = (to.angle_between(forward) - wide).max(0.0);
-        let stowed = game.aboard(i) && !game.in_tow(i) && off > 0.0;
+        let stowed = game.aboard(i) && off > 0.0;
         if stowed && game.rover.vel.length() > 0.6 {
             return None;
         }
@@ -86,7 +84,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
     let ground = |(turn, far): (f32, f32)| {
         let way = Quat::from_rotation_y(turn) * view.1.with_y(0.0).normalize_or_zero();
         let over = r.pos + r.rot * game.arm.spec.base + way * far + Vec3::Y;
-        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| matches!(a.name, "GROUND" | "CRADLE") && reachable(a.point))?;
+        let aim = sight(game, (over, Vec3::NEG_Y)).filter(|a| a.name == "GROUND" && reachable(a.point))?;
         Some(aim.point)
     };
     let turns = [0.0, 0.4, -0.4, 0.8, -0.8].into_iter().flat_map(|turn| [(turn, 0.7), (turn, 0.55)]);
@@ -103,7 +101,7 @@ fn place(game: &Game, view: (Vec3, Vec3), unloading: bool) -> Option<Vec3> {
             let (x, z) = ((k % 3) as f32 - 1.0, (k / 3) as f32 / 6.0);
             let at = Vec3::new(r.spec.body_offset.x + x * r.spec.body_half.x * 0.5, top + 1.2, front + (back - front) * (0.04 + 0.92 * z));
             let aim = sight(game, (r.pos + r.rot * at, -up))?;
-            let landing = aim.landing.filter(|l| !l.caution && aim.name != "WAGON")?;
+            let landing = aim.landing.filter(|l| !l.caution)?;
             let middle = r.rot.inverse() * (landing.corners.iter().sum::<Vec3>() * 0.25 - r.pos);
             let spot = aim.point;
             game.arm.solve(r, aim.point).map(|_| (spot, (middle.z - from).abs() + middle.x.abs() * 0.5))
@@ -148,7 +146,7 @@ pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
         if play.game.arm.held.is_none() {
             let at = match play.chomp.item {
                 Some((i, None | Some(Balk::Heavy))) => {
-                    play.chomp.unloading = play.game.aboard(i) && !play.game.in_tow(i);
+                    play.chomp.unloading = play.game.aboard(i);
                     return play.game.arm.chompy.start(Task::Fetch(i));
                 }
                 Some((i, _)) => play.game.items[i].pos,
