@@ -60,6 +60,16 @@ pub(super) fn hills() -> Vec<Hillside> {
         ragged: 24.0,
         up: vec![(3240.0, 41.0), (3172.0, 38.0), (3148.0, 36.5), (3104.0, 25.0), (3052.0, 14.0), (3010.0, 11.5), (2960.0, 11.5)],
     };
+    // The Button's two broken ribs stand across the view from the lookout.
+    // Leave the low saddle between them open to the water on the Nab side.
+    let rib = |x, z, reach, foot, up| Hillside {
+        centre: Vec2::new(x, z),
+        reach,
+        foot,
+        bow: 0.6,
+        ragged: 5.0,
+        up,
+    };
     vec![
         Hillside { centre: Vec2::new(3100.0, 2914.0), reach: 22.0, foot: 46.0, bow: 0.0, ragged: 0.0, up: vec![(3100.0, 11.5), (2800.0, 11.5)] },
         nab(3120.0, 3048.0, 46.0, 72.0),
@@ -76,6 +86,11 @@ pub(super) fn hills() -> Vec<Hillside> {
         },
         nab(3114.0, 3164.0, 36.0, 64.0),
         Hillside { centre: BUTTON_AT, reach: 9.0, foot: 60.0, bow: 0.0, ragged: 26.0, up: vec![(3300.0, 3.4), (2800.0, 3.4)] },
+        // A shelf running out under the water, wide enough to come ashore
+        // from either end of the Gut even when the tide is out.
+        Hillside { centre: Vec2::new(3016.0, 3072.0), reach: 7.0, foot: 23.0, bow: 0.0, ragged: 2.0, up: vec![(3096.0, 1.8), (3072.0, -0.9), (3056.0, -2.5)] },
+        rib(2984.0, 3072.0, 5.0, 19.0, vec![(3088.0, 4.0), (3072.0, 25.0), (3064.0, 19.0), (3056.0, 7.0)]),
+        rib(2992.0, 3104.0, 4.0, 18.0, vec![(3120.0, 6.0), (3104.0, 16.0), (3096.0, 8.0)]),
     ]
 }
 
