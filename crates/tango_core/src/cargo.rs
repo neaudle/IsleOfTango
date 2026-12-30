@@ -13,6 +13,7 @@ use crate::rover::{GRAVITY, Rover};
 use crate::world::World;
 use glam::{Quat, Vec3};
 
+pub mod bed;
 mod round;
 
 /// Rail around the rover's lid rack: height and thickness, m.
@@ -102,6 +103,8 @@ pub struct Item {
     stick: [Vec3; 8],
     /// The same for either end of a long load riding on the rover.
     ride: [Vec3; 2],
+    /// The same for each corner in the bed of the cart.
+    bed: [Vec3; 8],
     quiet: f32,
     force: Vec3,
     torque: Vec3,
@@ -136,6 +139,7 @@ impl Item {
             favour: 0.0,
             stick: [Vec3::ZERO; 8],
             ride: [Vec3::ZERO; 2],
+            bed: [Vec3::ZERO; 8],
             quiet: 0.0,
             force: Vec3::ZERO,
             torque: Vec3::ZERO,

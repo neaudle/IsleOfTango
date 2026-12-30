@@ -13,10 +13,15 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
+    /// How much further back it is for the cart, m.
+    tow: f32,
     pub free_eye: Vec3,
     pub free_yaw: f32,
     pub free_pitch: f32,
 }
+
+/// The length of a cart and its bar, near enough, m.
+const TOWING: f32 = 1.2;
 
 impl Rig {
     /// Settled behind a rover that has just been set down.
@@ -25,6 +30,7 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
+            tow: 0.0,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
             free_pitch: -0.3,
@@ -180,7 +186,10 @@ pub(crate) fn place(
                 let yaw = heading + rig.handoff.turn;
                 let pitch = (0.3 + orbit.y).clamp(0.05, 1.45);
                 let back = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
-                let dist = play.chase.distance * (1.0 + 0.16 * rig.handoff.weight);
+                // Back far enough to have what is in tow in front of it too.
+                let tow = if play.game.cart.as_ref().is_some_and(|c| c.hitched) { TOWING } else { 0.0 };
+                rig.tow += (tow - rig.tow) * (1.0 - (-2.0 * dt).exp());
+                let dist = play.chase.distance * (1.0 + 0.16 * rig.handoff.weight) + rig.tow;
                 let pivot = rig.focus;
                 let mut eye = play.chase.eye(world, pivot, back, pitch, dist, dt);
                 // Never inside somebody: look over their head instead.

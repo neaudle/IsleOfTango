@@ -234,6 +234,7 @@ pub(super) fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, material
     };
     let mut whole = chassis(spec);
     whole.set(fittings::tail(kinds, spec.body_half), Quat::IDENTITY, Vec3::ZERO);
+    whole.set(super::cart::ball(spec.body_half), Quat::IDENTITY, Vec3::ZERO);
     whole.set(fittings::sides(kinds, spec), Quat::IDENTITY, Vec3::ZERO);
     add(whole, Piece::Body);
     let tyres = *kinds.iter().find(|k| k.slot() == Some(Slot::Tyres)).unwrap_or(&ItemKind::RoadTyres);

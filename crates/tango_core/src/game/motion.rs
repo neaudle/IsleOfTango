@@ -74,6 +74,7 @@ impl Game {
 
     pub(super) fn move_rover_and_cargo(&mut self, input: &Controls) {
         cargo::forces(&mut self.items, &self.world, &mut [&mut self.rover], STEP);
+        self.move_cart(input.handbrake);
         self.arm.hold(&self.world, &mut self.rover, &mut self.items, STEP);
         self.rover.step(&self.world, input, STEP, self.sky.wet);
         cargo::integrate(&mut self.items, STEP);
@@ -81,6 +82,17 @@ impl Game {
 
     pub(super) fn track_tip(&mut self) {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + STEP } else { 0.0 };
+    }
+
+    /// What is in the cart leans on it, and it leans on the rover.
+    fn move_cart(&mut self, lever: bool) {
+        let Some(cart) = &mut self.cart else { return };
+        cargo::bed::forces(&mut self.items, cart, STEP);
+        cart.step(&self.world, &mut self.rover, lever, self.sky.wet, STEP);
+        if cart.lost() {
+            let (at, heading) = crate::island::CART;
+            *cart = crate::cart::Cart::parked(&self.world, at, heading);
+        }
     }
 
     pub(super) fn recover_lost_items(&mut self) {

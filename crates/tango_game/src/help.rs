@@ -19,6 +19,7 @@ Driving, with a controller's buttons in brackets:
   Mouse, wheel           look round and zoom [right stick]
   Left click             have Chompy fetch, put down or fit an object [X or RB]
   F                      headlamps [Up]
+  H                      let go of the cart, or hitch up one close behind [B]
   C                      chase or driver's view [right stick click]
   V                      free camera, and back [Left]
   M                      map: click marks a stop, X rubs one out [Right, A, X]
