@@ -3,9 +3,30 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use tango_core::chompy::Task;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::{Checkpoint, resume, snapshot};
 use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
+
+#[test]
+fn a_delayed_checkpoint_keeps_even_overwritten_tracks() {
+    let mut game = super::new_game();
+    let drive = Controls { throttle: 1.0, ..Default::default() };
+    game.tick(&drive, 0.016);
+    let at = Vec2::new(2585.0, 2275.0);
+    let roll = |g: &tango_core::game::Game| g.world.marks.stroke(at, at + Vec2::Y, 0.12, 0.3, 1.0);
+    roll(&game);
+    let expected = snapshot(&game).unwrap();
+    let checkpoint = Checkpoint::capture(&game).unwrap();
+
+    // Delay the worker until the same tile, water and rover have all moved.
+    roll(&game);
+    game.tick(&drive, 0.016);
+    game.world.set_tide(-0.7);
+    game.world.set_risen(0.5);
+    let saved = checkpoint.encode().unwrap();
+    assert!(saved == expected);
+    assert!(saved != snapshot(&game).unwrap());
+}
 
 #[test]
 fn leaving_mid_turn_keeps_the_whole_island_in_step() {

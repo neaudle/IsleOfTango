@@ -24,6 +24,7 @@ const EMPTY: f32 = 64.0;
 
 /// Where each thing that marks the ground last did.
 #[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone)]
 pub struct Tracks {
     /// The rover's wheels, and the trailer's.
     rolling: [[Option<Vec2>; 4]; 2],

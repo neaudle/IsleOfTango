@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
-use tango_core::game::save::{resume, snapshot};
+use tango_core::game::save::{Checkpoint, resume};
 
 // The lens filters and director's current shot belong to this session,
 // independently of the simulation. Never restore pressed buttons.
@@ -76,17 +76,30 @@ pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
     Ok(Some((game, session)))
 }
 
-fn capture(play: &Play, rig: &Rig) -> Result<String, String> {
-    let view = ron::to_string(&Session {
-        mode: play.cam,
-        rig: rig.clone(),
-        mount: play.mount.clone(),
-        chase: play.chase.clone(),
-        glance: play.glance,
-        cinema: play.cinema.clone(),
-        folded: play.chart.folded,
-    }).map_err(|e| e.to_string())?;
-    Ok(format!("View 1 {:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), snapshot(&play.game)?))
+struct Save {
+    island: Checkpoint,
+    session: Session,
+}
+
+impl Save {
+    fn capture(play: &Play, rig: &Rig) -> Result<Self, String> {
+        let session = Session {
+            mode: play.cam,
+            rig: rig.clone(),
+            mount: play.mount.clone(),
+            chase: play.chase.clone(),
+            glance: play.glance,
+            cinema: play.cinema.clone(),
+            folded: play.chart.folded,
+        };
+        Ok(Self { island: Checkpoint::capture(&play.game)?, session })
+    }
+
+    fn write(self, path: &str) -> Result<(), String> {
+        let view = ron::to_string(&self.session).map_err(|e| e.to_string())?;
+        let data = format!("View 1 {:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), self.island.encode()?);
+        store(Path::new(path), &data)
+    }
 }
 
 fn store(path: &Path, data: &str) -> Result<(), String> {
@@ -132,7 +145,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             finish(pending.take().unwrap(), &path);
         }
         if closing {
-            match capture(&play, &rig).and_then(|data| store(Path::new(&path), &data)) {
+            match Save::capture(&play, &rig).and_then(|save| save.write(&path)) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),
             }
@@ -140,11 +153,11 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             last = now;
             pause_requested = false;
             // Freeze one coherent frame before releasing the simulation.
-            // Only the owned bytes cross threads, never live tracks or tide.
+            // The worker scans tracks, encodes both parts and writes the file.
             let target = path.clone();
-            match capture(&play, &rig).and_then(|data| {
+            match Save::capture(&play, &rig).and_then(|save| {
                 std::thread::Builder::new()
-                    .spawn(move || store(Path::new(&target), &data))
+                    .spawn(move || save.write(&target))
                     .map_err(|e| e.to_string())
             }) {
                 Ok(task) => pending = Some(task),

@@ -38,7 +38,7 @@ pub const DAY: f64 = 86_400.0;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(remote = "Self")]
-pub struct Game {
+pub struct Game<W = Arc<World>> {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
     pub shopping: crate::people::shopping::Shopping,
@@ -51,8 +51,8 @@ pub struct Game {
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
     pub lit: std::collections::BTreeSet<usize>,
-    #[serde(with = "save::terrain")]
-    pub world: Arc<World>,
+    #[serde(deserialize_with = "save::terrain::deserialize", bound(deserialize = "W: From<Arc<World>>"))]
+    pub world: W,
     pub rover: Rover,
     pub arm: Arm,
     /// The back half the rover can put on.

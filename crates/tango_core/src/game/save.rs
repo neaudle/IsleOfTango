@@ -12,23 +12,21 @@ pub(super) mod terrain {
     use super::*;
     use crate::marks::{Imprint, Marks};
 
-    pub fn serialize<S: serde::Serializer>(world: &World, out: S) -> Result<S::Ok, S::Error> {
-        (world.seed, world.tide(), world.risen(), world.marks.imprint()).serialize(out)
-    }
-
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Arc<World>, D::Error> {
+    pub fn deserialize<'de, D: serde::Deserializer<'de>, W: From<Arc<World>>>(input: D) -> Result<W, D::Error> {
         let (seed, tide, risen, marks) = <(u32, f32, f32, Imprint)>::deserialize(input)?;
         let mut world = World::new(seed);
         world.set_tide(tide);
         world.set_risen(risen);
         world.marks = Arc::new(Marks::restore(marks).ok_or_else(|| serde::de::Error::custom("invalid tracks"))?);
-        Ok(Arc::new(world))
+        Ok(Arc::new(world).into())
     }
 }
 
 // Keep deserialization private until references have been rebound.
 #[derive(Serialize)]
-struct Out<'a>(#[serde(with = "Game")] &'a Game);
+struct Out<'a>(#[serde(serialize_with = "Game::serialize")] &'a Game<Terrain>);
+
+type Terrain = (u32, f32, f32, crate::marks::FrozenMarks);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
@@ -43,11 +41,64 @@ const HEADER: &str = "Tango island 21\n";
 mod homes;
 use homes::Addresses;
 
-pub fn snapshot(game: &Game) -> Result<String, String> {
-    encode(game, Some(&Addresses::of(game)?))
+/// No live world handles cross into the save worker, even for tracks
+/// and water shared with the renderer. Encoding can wait indefinitely.
+pub struct Checkpoint {
+    game: Game<Terrain>,
+    addresses: Addresses,
 }
 
-fn encode(game: &Game, addresses: Option<&Addresses>) -> Result<String, String> {
+impl Checkpoint {
+    pub fn capture(game: &Game) -> Result<Self, String> {
+        Ok(Self { addresses: Addresses::of(game)?, game: frame(game) })
+    }
+
+    pub fn encode(self) -> Result<String, String> {
+        encode(&self.game, Some(&self.addresses))
+    }
+}
+
+fn frame(g: &Game) -> Game<Terrain> {
+    let w = &g.world;
+    Game {
+        world: (w.seed, w.tide(), w.risen(), w.marks.freeze()),
+        kickabouts: g.kickabouts.clone(),
+        otters: g.otters.clone(),
+        shopping: g.shopping.clone(),
+        garden: g.garden.clone(),
+        flotsam: g.flotsam.clone(),
+        tracks: g.tracks.clone(),
+        umbrellas: g.umbrellas.clone(),
+        lit: g.lit.clone(),
+        rover: g.rover.clone(),
+        arm: g.arm.clone(),
+        trailer: g.trailer.clone(),
+        items: g.items.clone(),
+        people: g.people.clone(),
+        clock: g.clock,
+        atlas: g.atlas.clone(),
+        body: g.body,
+        chores: g.chores.clone(),
+        works: Vec::new(),
+        works_timer: g.works_timer,
+        lamplight: g.lamplight.clone(),
+        fences: g.fences.clone(),
+        woodpiles: g.woodpiles.clone(),
+        gleaning: g.gleaning.clone(),
+        weather: g.weather,
+        sky: g.sky,
+        carry: g.carry,
+        survey_timer: g.survey_timer,
+        over: g.over,
+        bogged: g.bogged,
+    }
+}
+
+pub fn snapshot(game: &Game) -> Result<String, String> {
+    Checkpoint::capture(game)?.encode()
+}
+
+fn encode(game: &Game<Terrain>, addresses: Option<&Addresses>) -> Result<String, String> {
     let (header, body) = match addresses {
         Some(a) => (HEADER, ron::to_string(&(a, Out(game)))),
         None => (LEGACY, ron::to_string(&Out(game))),
@@ -126,7 +177,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
             }
         }
         game.flotsam = crate::flotsam::Flotsam::new(&game.world, &game.items, game.clock);
-    } else if header == HEADER && encode(&game, addresses.as_ref())? != data {
+    } else if header == HEADER && encode(&frame(&game), addresses.as_ref())? != data {
         return Err("save no longer matches this island".into());
     }
     if header != HEADER {
@@ -175,7 +226,7 @@ fn an_island_saved_round_the_evening_fire_still_opens() {
 #[test]
 fn previous_format_upgrades_on_the_same_island() {
     let game = Game::new(42);
-    let old = encode(&game, None).unwrap();
+    let old = encode(&frame(&game), None).unwrap();
     let restored = resume(&old).unwrap();
     assert!(snapshot(&restored).unwrap() == snapshot(&game).unwrap());
 }

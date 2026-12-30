@@ -17,7 +17,7 @@ use crate::world::{Surface, WORLD_D, WORLD_W, World};
 use glam::Vec2;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// One pressed or unpressed bit of ground, m.
 pub const CELL: f32 = 1.0 / 16.0;
@@ -51,7 +51,7 @@ pub struct Pass {
 }
 
 struct Chunk {
-    press: Box<[u8]>,
+    press: Arc<[u8]>,
     tended: u32,
     passes: Vec<Pass>,
     soil: Option<[Surface; 64]>,
@@ -179,9 +179,9 @@ impl Marks {
                 let chunk = entry.get_or_insert_with(|| {
                     marked.push_back(k as u32);
                     slot.turn.fetch_add(1, Relaxed);
-                    Box::new(Chunk { press: vec![0; N * N].into_boxed_slice(), tended: self.now.load(Relaxed), passes: Vec::new(), soil: None })
+                    Box::new(Chunk { press: vec![0; N * N].into(), tended: self.now.load(Relaxed), passes: Vec::new(), soil: None })
                 });
-                chunk.press[i] = now;
+                Arc::make_mut(&mut chunk.press)[i] = now;
                 slot.turn.fetch_add(2, Relaxed);
             }
         }
@@ -266,7 +266,7 @@ impl Marks {
             chunk.tended = now;
             let mut changed = false;
             let mut any = false;
-            for (i, cell) in chunk.press.iter_mut().enumerate() {
+            for (i, cell) in Arc::make_mut(&mut chunk.press).iter_mut().enumerate() {
                 let was = *cell;
                 if was == 0 {
                     continue;
@@ -380,17 +380,33 @@ struct Printed {
     cells: Vec<(u16, u8)>,
 }
 
-impl Marks {
-    pub(crate) fn imprint(&self) -> Imprint {
+/// Keep only occupied tiles. A new wheel stroke copies its tile only if
+/// the save worker is still reading the previous surface.
+pub(crate) struct FrozenMarks {
+    minute: u32,
+    chunks: Vec<(u32, u32, Vec<Pass>, Arc<[u8]>)>,
+}
+
+impl serde::Serialize for FrozenMarks {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
         const { assert!(N * N <= 65536); }
+        let chunks = self.chunks.iter().map(|&(index, tended, ref passes, ref press)| {
+            let cells = press.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
+            Printed { index, tended, passes: passes.clone(), cells }
+        }).collect();
+        Imprint { minute: self.minute, chunks }.serialize(out)
+    }
+}
+
+impl Marks {
+    pub(crate) fn freeze(&self) -> FrozenMarks {
         let marked = self.marked.lock().unwrap();
         let chunks = marked.iter().map(|&index| {
             let guard = self.chunks[index as usize].chunk.lock().unwrap();
             let chunk = guard.as_ref().unwrap();
-            let cells = chunk.press.iter().enumerate().filter_map(|(i, &p)| (p != 0).then_some((i as u16, p))).collect();
-            Printed { index, tended: chunk.tended, passes: chunk.passes.clone(), cells }
+            (index, chunk.tended, chunk.passes.clone(), chunk.press.clone())
         }).collect();
-        Imprint { minute: self.now.load(Relaxed), chunks }
+        FrozenMarks { minute: self.now.load(Relaxed), chunks }
     }
 
     pub(crate) fn restore(print: Imprint) -> Option<Self> {
@@ -405,7 +421,7 @@ impl Marks {
             for (i, p) in cells {
                 *press.get_mut(i as usize)? = p;
             }
-            *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press, tended, passes, soil: None }));
+            *slot.chunk.get_mut().unwrap() = Some(Box::new(Chunk { press: press.into(), tended, passes, soil: None }));
             slot.turn.store(1, Relaxed);
             marks.marked.get_mut().unwrap().push_back(index);
         }

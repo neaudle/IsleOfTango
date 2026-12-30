@@ -90,6 +90,7 @@ pub struct Otter {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+#[derive(Clone)]
 pub struct Otters {
     pub cove: Cove,
     pub all: Vec<Otter>,
