@@ -201,7 +201,7 @@ fn open(world: &World, from: Vec2, to: Vec2) -> bool {
             && !world.railing(p, room)
             && world.obstacles_near(p.x, p.y).filter(|ob| ob.look != crate::world::Look::Porch).all(|ob| {
                 let q = ob.to_local(Vec3::new(p.x, ob.centre.y, p.y)).abs();
-                ob.look == crate::world::Look::Fence || q.x > ob.half.x + room || q.z > ob.half.z + room
+                q.x > ob.half.x + room || q.z > ob.half.z + room
             })
     })
 }
@@ -216,19 +216,13 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
     let far_round = by_road > from.distance(to) * 1.2 + 5.0;
     let across = far_round && open(world, from, to);
     if let Some(corners) = (far_round && !across).then(|| round(world, from, to, girth)).flatten() {
-        return past_pen(from, corners);
+        return corners;
     }
     if !across {
         let n = route.len().saturating_sub(1);
         for k in 0..n {
             let along = (route[(k + 1).min(n.saturating_sub(1))] - route[k.saturating_sub(1)]).normalize_or_zero();
-            // Two can pass on a bridge, if they both keep in.
-            let bridge = world.spans.iter().any(|s| s.crosses(route[k], 1.0));
-            let wide = if bridge { 0.7 } else { 1.5 };
-            let p = route[k] + Vec2::new(-along.y, along.x) * wide;
-            if bridge && out.last().is_some_and(|last| last.distance(p) <= 2.5) {
-                out.pop();
-            }
+            let p = route[k] + Vec2::new(-along.y, along.x) * 1.5;
             if out.last().is_none_or(|last| last.distance(p) > 2.5) {
                 out.push(p);
             }
@@ -264,21 +258,10 @@ pub(super) fn path(world: &World, from: Vec2, to: Vec2, girth: f32) -> Vec<Vec2>
         }
         at = p;
     }
-    past_pen(from, turns)
+    turns
 }
 
 /// The way people would wear between two spots that are not far apart.
 pub(crate) fn footway(world: &World, from: Vec2, to: Vec2) -> Option<Vec<Vec2>> {
     round(world, from, to, 0.6)
-}
-
-/// The same way, but round the sheep pen and never through its rails.
-fn past_pen(from: Vec2, corners: Vec<Vec2>) -> Vec<Vec2> {
-    let mut at = from;
-    let mut clear = Vec::new();
-    for p in corners {
-        clear.extend(crate::flock::round_pen(at, p));
-        at = p;
-    }
-    clear
 }

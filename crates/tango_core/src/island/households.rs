@@ -13,16 +13,14 @@
 //! would need saying, it needs an act of its own. Most jobs come from the house itself: [`Home::chore`] finds the washing
 //! line, woodpile or upturned boat that really stands in that yard and
 //! somewhere clear beside it to work from. The rest are places where people
-//! run into each other: the fire, a neighbour's step, the jetty, a slip
-//! ([`slip`]). One on the other island is reached by the ferry: start that
-//! stretch an hour or two before the boat (see `people::passage`).
+//! run into each other: the fire, a neighbour's step, the jetty.
 //! [`Home::hand`] is the far side of a thing somebody else is working at,
 //! and [`Home::call`] is in front of somebody's step, facing whoever is on it.
 //!
 //! Give two people the same place at the same hour and they will talk
 //! without being told to (see `people::company`).
 
-use super::{at_shelter, EAST_SLIP, JETTY, LAMP_ROOMS, SOUND, Town, build, clear_of_things, on_slip};
+use super::{build, clear_of_things};
 use crate::people::{Act, Build, Cut, Extra, Features, Hair, Kind, Marking, PERCH, Plan, Resident, Spot, heading_to};
 use crate::world::plots::{LANDING, Plot};
 use crate::world::{Look, Obstacle, World};
@@ -184,13 +182,7 @@ impl<'a> Home<'a> {
             .into_iter()
             .map(|(from, dwell, spots)| (from, if spots.is_empty() { Plan::Home } else { Plan::Round { spots, dwell } }))
             .collect();
-        let mut p = Resident::new(name, role, build, self.door, day);
-        p.outings = match Town::at(self.door) {
-            Town::Ramsfold => &[LAMP_ROOMS, EAST_SLIP, "Ramsfold"],
-            Town::Saltgrass => &["Lantern Point", JETTY, "Mirror Tarn"],
-            Town::Stavewick => &[SOUND],
-        };
-        p
+        Resident::new(name, role, build, self.door, day)
     }
 }
 
@@ -218,31 +210,31 @@ fn about(place: usize) -> Vec<Spot> {
 }
 
 /// Out on a green for a game of football, `place` being 0 to 5.
-fn football(world: &World, town: Town, place: usize) -> Spot {
+fn football(world: &World, place: usize) -> Spot {
     // An island with nowhere to play still has a yard to stand in.
-    super::kick_off(world, town, place).unwrap_or_else(|| yard(town, place as f32 * 0.5 - 1.5))
+    super::kick_off(world, place).unwrap_or_else(|| yard(place as f32 * 0.5 - 1.5))
 }
 
 /// Up to the vegetable stall for a cabbage, from this time. They go home with
 /// it by themselves, so this wants no stretch after it (see `people::shopping`).
 fn stall(world: &World, name: &str, at: f32) -> Stretch {
     let place = crate::people::shopping::SHOPPERS.iter().find(|s| s.0 == name);
-    (at, 600.0, place.and_then(|s| super::stall_front(world, s.2, s.3)).into_iter().collect())
+    (at, 600.0, place.and_then(|s| super::stall_front(world, s.2)).into_iter().collect())
 }
 
-/// Everywhere there is to be at a settlement's fire, on their feet first.
+/// Everywhere there is to be at the village fire, on their feet first.
 /// Nowhere, if it has none.
-pub(crate) fn by_fire(world: &World, town: Town) -> Vec<Spot> {
-    let has_one = world.obstacles.iter().any(|o| o.look == Look::Brazier && Town::at(o.centre.xz()) == town);
-    if has_one { [4, 5, 6, 0, 1, 2, 3].map(|n| fire(world, town, n)).to_vec() } else { Vec::new() }
+pub(crate) fn by_fire(world: &World) -> Vec<Spot> {
+    let has_one = world.obstacles.iter().any(|o| o.look == Look::Brazier);
+    if has_one { [4, 5, 6, 0, 1, 2, 3].map(|n| fire(world, n)).to_vec() } else { Vec::new() }
 }
 
-/// A place at a settlement's fire. 0 to 3 are on the benches, 0 and 1 side
+/// A place at the village fire. 0 to 3 are on the benches, 0 and 1 side
 /// by side and 2 and 3 likewise; 4 to 6 are on their feet at the open side.
-fn fire(world: &World, town: Town, place: usize) -> Spot {
-    let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier && Town::at(o.centre.xz()) == town).copied();
+fn fire(world: &World, place: usize) -> Spot {
+    let barrel = world.obstacles.iter().find(|o| o.look == Look::Brazier).copied();
     // An island with nowhere to put one still has a yard to stand in.
-    let Some(barrel) = barrel else { return yard(town, place as f32 * 0.5 - 1.5) };
+    let Some(barrel) = barrel else { return yard(place as f32 * 0.5 - 1.5) };
     let near = super::HEARTH - PERCH;
     let (local, act) = match place {
         0 => (Vec2::new(-0.52, -near), Act::Sit),
@@ -261,27 +253,6 @@ fn fire(world: &World, town: Town, place: usize) -> Spot {
         _ => turn(-local),
     };
     Spot { at: barrel.centre.xz() + turn(local), face: heading_to(face), act }
-}
-
-/// Up at Kettle Spring from this time, while there is a warm bath to be had.
-/// Until there is, they stay with the stretch before.
-fn bath(world: &World, at: f32, place: usize) -> Stretch {
-    (at, 600.0, super::bathing(world, place).into_iter().collect())
-}
-
-/// At one of the slips: 0 and 1 are two people face to face on its verge,
-/// near enough to the ramp to come over, have a word and catch the same
-/// boat back. 2 is beside the shelter, on its landward side.
-fn slip(east: bool, place: usize, act: Act) -> Spot {
-    let (at, to) = match place {
-        0 => (on_slip(east, 15.5, 3.4), on_slip(east, 14.0, 3.4)),
-        1 => (on_slip(east, 14.0, 3.4), on_slip(east, 15.5, 3.4)),
-        _ => {
-            let inland = if east { 1.0 } else { -1.0 };
-            (at_shelter(east, Vec2::new(3.6 * inland, 1.2)), at_shelter(east, Vec2::new(0.0, 1.4)))
-        }
-    };
-    Spot { at, face: heading_to(to - at), act }
 }
 
 /// Off the gravel of the Saltgrass jetty, abreast of `z`, on its east side
@@ -310,10 +281,11 @@ fn charger(world: &World, look: Look, x: f32, z: f32) -> Option<Spot> {
     Some(Spot { at, face: heading_to(post - at), act: Act::Tinker })
 }
 
-/// Passing the time in the corner of a settlement's yard, `side` metres
+/// Passing the time in the corner of the depot yard, `side` metres
 /// along from the middle of it.
-fn yard(town: Town, side: f32) -> Spot {
-    let (at, out) = town.corner();
+fn yard(side: f32) -> Spot {
+    // Back from the yard, for whoever sets off straight across it.
+    let (at, out) = (super::CORNER, (super::START - super::CORNER).normalize());
     let along = (1.0 + side.abs()).copysign(side);
     Spot { at: at + out * 1.25 + Vec2::new(-out.y, out.x) * along, face: heading_to(out), act: Act::Watch }
 }

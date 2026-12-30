@@ -60,8 +60,6 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Choosing(_) => return Mood::Intent,
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
-        // Up to the neck in it.
-        Doing::Soaking(_) if p.shrug <= 0.0 => return Mood::Warm,
         // That is better.
         Doing::Righting(_) | Doing::Pushing(_) => return Mood::Straining,
         Doing::Peering(t) => return if t > 1.4 && (t - 1.4).rem_euclid(3.4) < 2.1 { Mood::Gurning } else { Mood::Curious },
@@ -100,7 +98,7 @@ pub fn mood(p: &Resident) -> Mood {
     }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
-        Doing::At(Act::Tinker | Act::Mend | Act::Sand | Act::Saw | Act::Listen | Act::Splice | Act::Write) if p.gaze.is_none() => Mood::Intent,
+        Doing::At(Act::Tinker | Act::Mend | Act::Sand | Act::Listen | Act::Splice | Act::Write) if p.gaze.is_none() => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,

@@ -19,7 +19,7 @@
 use crate::cargo::ItemKind;
 use crate::game::events::HearthEvent::{Lent, RanOut, Warmed};
 use crate::game::{DAY, Event, Game, TIME_RATE};
-use crate::island::{self, Town};
+use crate::island;
 use crate::people::{Act, Chore, Doing, Put, Resident, Spot, heading_to, rooms};
 use crate::world::{Look, Obstacle, World};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -62,7 +62,7 @@ const COMPANY: f32 = 9.0;
 pub const REACH: f32 = 0.95;
 
 /// The bundles there are for the taking, by tag.
-pub const BUNDLES: [&str; 5] = ["wood-depot-a", "wood-depot-b", "wood-stavewick-a", "wood-stavewick-b", "wood-stavewick-c"];
+pub const BUNDLES: [&str; 2] = ["wood-depot-a", "wood-depot-b"];
 
 /// The wood by one house.
 #[derive(Clone, Debug)]
@@ -90,8 +90,8 @@ pub struct Hearths {
     pub lit: BTreeSet<usize>,
     /// Bundles that have been on the rover since they were last at home.
     rode: BTreeSet<&'static str>,
-    /// Where there is to stand or sit at each settlement's fire.
-    fires: Vec<(Town, Vec<Spot>)>,
+    /// Where there is to stand or sit at the village fire.
+    fires: Vec<Spot>,
     clock: f64,
 }
 
@@ -152,7 +152,7 @@ impl Hearths {
                 bare: None,
             });
         }
-        let fires = Town::ALL.into_iter().map(|t| (t, island::by_fire(world, t))).collect();
+        let fires = island::by_fire(world);
         Hearths { piles, fires, clock, ..Default::default() }
     }
 
@@ -302,7 +302,7 @@ impl Game {
             if p.wood > 0.0 || !OUT.contains(&minute) {
                 continue;
             }
-            let (house, town) = (p.house, Town::at(p.at));
+            let house = p.house;
             for i in 0..self.people.len() {
                 let q = &self.people[i];
                 if q.house != Some(house) || !(self.tasks.get(i).is_some_and(|t| t.is_none()) && q.spare() && !q.sheltering && q.rain < 0.02) {
@@ -312,7 +312,7 @@ impl Game {
                     let theirs = |o: &Resident| o.outdoors() && (o.at().distance(at) < 0.6 || o.bound_for().is_some_and(|(b, _)| b.distance(at) < 0.5));
                     seats.iter().any(|s| s.distance(at) < 0.5) || self.people.iter().enumerate().any(|(j, o)| j != i && theirs(o))
                 };
-                let places = self.hearths.fires.iter().filter(|f| f.0 == town).flat_map(|f| &f.1);
+                let places = self.hearths.fires.iter();
                 if let Some(spot) = places.copied().find(|s| !taken(s.at)) {
                     seats.push(spot.at);
                     self.tasks[i] = Some((spot, true));
@@ -379,8 +379,7 @@ impl Game {
             let p = &mut self.hearths.piles[k];
             if NIGHT.contains(&minute) && p.at.distance(rover) > UNSEEN {
                 if clock >= p.next && p.rounds < 1.0 {
-                    // The mill's own neighbours never have long to wait.
-                    p.next = clock + DAY * if Town::at(p.at) == Town::Stavewick { EVERY * 0.5 } else { EVERY };
+                    p.next = clock + DAY * EVERY;
                     if p.block.is_some() {
                         p.rounds = ROUNDS;
                     } else {
@@ -401,7 +400,7 @@ impl Game {
         let Some(them) = self.keeps_fire(to) else { return };
         let piles = &self.hearths.piles;
         let here = piles[to].at;
-        let spare = |k: &usize| *k != to && Town::at(piles[*k].at) == Town::at(here) && piles[*k].wood > LOAN * 2.0;
+        let spare = |k: &usize| *k != to && piles[*k].wood > LOAN * 2.0;
         let lenders = (0..piles.len()).filter(spare).filter_map(|k| Some((k, self.keeps_fire(k)?)));
         let Some((from, who)) = lenders.min_by(|a, b| piles[a.0].at.distance(here).total_cmp(&piles[b.0].at.distance(here))) else { return };
         self.hearths.piles[from].wood -= LOAN;
@@ -457,9 +456,9 @@ impl Game {
         }
     }
 
-    /// Who in a settlement is nearly out, in a line.
-    pub fn wood_line(&self, town: Town) -> Option<String> {
-        let short = (0..self.hearths.piles.len()).filter(|&k| Town::at(self.hearths.piles[k].at) == town && self.short_of_wood(k));
+    /// Who is nearly out, in a line.
+    pub fn wood_line(&self) -> Option<String> {
+        let short = (0..self.hearths.piles.len()).filter(|&k| self.short_of_wood(k));
         let names: Vec<&str> = short.filter_map(|k| Some(self.people[self.keeps_fire(k)?].name)).collect();
         (!names.is_empty()).then(|| format!("Short of firewood: {}.", names.join(", ")))
     }

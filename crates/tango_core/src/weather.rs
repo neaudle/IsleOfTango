@@ -2,9 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The weather over both islands. It is a pure function of the seed, the
-//! island clock and a spot on the map, so the sky a save comes back to, the
-//! sky after a ferry crossing and the sky ten skipped hours on are all the
+//! The weather over the island. It is a pure function of the seed, the
+//! island clock and a spot on the map, so the sky a save comes back to
+//! and the sky ten skipped hours on are all the
 //! same sky anybody else would have seen. Banks of cloud drift in from the
 //! south-west; the thick of a bank rains, the ground under it stays wet for
 //! a while after, high ground stands in the cloud, and on a still morning
@@ -112,25 +112,6 @@ impl Weather {
         let (x, z) = Self::adrift(clock, at);
         let squall = 0.5 + 0.5 * noise(x / 1300.0, z / 1300.0, self.seed ^ 17);
         smoothstep(0.74, 0.97, cover) * mix(0.35, 1.0, squall)
-    }
-
-    /// How full the rain of the last few hours has left a burn that rises
-    /// at this spot: 0 a dry spell .. 1 a cloudburst still coming down the
-    /// hill. A shower shows in the water within minutes and takes two or
-    /// three hours to run off.
-    pub fn runoff(&self, clock: f64, at: Vec2) -> f32 {
-        if let Some(sky) = self.forced {
-            return sky.rain.max(sky.wet * 0.5).min(1.0);
-        }
-        let (mut sum, mut weights) = (0.0, 0.0);
-        for k in 0..=12 {
-            let ago = k as f32 * 20.0;
-            // The hill takes a little while to start shedding it.
-            let w = (1.0 - (-(ago + 12.0) / 30.0).exp()) * (-ago / 90.0).exp();
-            sum += w * self.rain(clock - ago as f64 * 60.0, at);
-            weights += w;
-        }
-        (1.6 * sum / weights).min(1.0)
     }
 
     pub fn wind(&self, clock: f64) -> Vec2 {

@@ -237,8 +237,8 @@ fn it_runs_up_the_saddle_road_and_down_to_the_jetty_and_a_save_keeps_the_moment(
         assert!(driver.arrived(), "stopped at {} after {seconds} s", game.rover.pos);
         game
     };
-    let top = trip("Windy Saddle", 8.0);
-    assert!(top.rover.pos.y - island().height(island::START.x, island::START.y) > 100.0, "the saddle is a real climb");
+    let top = trip(island::SHOULDER, 8.0);
+    assert!(top.rover.pos.y - island().height(island::START.x, island::START.y) > 25.0, "the shoulder is a real climb");
 
     // Saved in the middle of a bend, it carries on round it.
     let mut game = trip("Saltgrass Jetty", 5.0);

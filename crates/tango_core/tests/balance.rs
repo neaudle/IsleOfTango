@@ -17,7 +17,7 @@ use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
 /// As far out as people live, where a coordinate is at its coarsest.
-const HERE: Vec2 = Vec2::new(5400.0, 2400.0);
+const HERE: Vec2 = Vec2::new(3900.0, 2400.0);
 
 fn everybody() -> &'static [Resident] {
     static ALL: OnceLock<Vec<Resident>> = OnceLock::new();

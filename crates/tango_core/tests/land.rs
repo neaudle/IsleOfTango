@@ -61,29 +61,6 @@ fn there_are_no_hidden_drops_beside_the_roads() {
     }
 }
 
-/// Include the actual steps and yard surfaces a tyre meets. The bare
-/// hillside alone misses porches reaching into the downhill shoulder.
-#[test]
-fn ramsfold_ferry_road_has_two_clear_shoulders() {
-    let world = crate::shared_island();
-    let road = |name| world.roads.iter().find(|r| r.name == name).unwrap();
-    let slip = road("Ramsfold Slip");
-    let fold = road("Fold Road");
-    let approach = slip.pts.iter().rev().chain(fold.pts.iter().skip(1).take_while(|p| p.x < 5370.0));
-    let line: Vec<_> = approach.map(|p| p.xz()).collect();
-    for pair in line.windows(2) {
-        let along = (pair[1] - pair[0]).normalize();
-        for side in [-3.0, -2.5, 0.0, 2.5, 3.0] {
-            let height = |p: Vec2| world.footing(p.x, p.y).0;
-            for i in 0..8 {
-                let p = pair[0].lerp(pair[1], i as f32 / 8.0) + along.perp() * side;
-                let rise = height(p + along * 0.5) - height(p);
-                assert!(rise.abs() < 0.13, "half a metre at {p} rises {rise} m");
-            }
-        }
-    }
-}
-
 /// A doorstep too high to roll over has a side to it. A wheel that went in
 /// under the edge used to be thrown up by the floor.
 #[test]

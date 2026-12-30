@@ -27,7 +27,7 @@ fn the_way_round_the_bay_is_deep_water_clear_of_everything() {
     let w = Waters::find(&world).expect("the island has a beach by the jetty");
     assert!((300.0..600.0).contains(&w.length()), "one lap is a few minutes' paddling: {} m", w.length());
     for p in &w.route {
-        let depth = world.water_level(p.x, p.y) - world.land_height(p.x, p.y);
+        let depth = world.tide() - world.height(p.x, p.y);
         assert!(depth > 0.45, "the line runs aground at {p:?}: {depth} m");
         for o in world.obstacles.iter().filter(|o| matches!(o.look, Look::Boat | Look::Pile)) {
             assert!(o.centre.xz().distance(*p) > 4.0, "the line fouls a {:?} at {p:?}", o.look);
@@ -61,7 +61,7 @@ fn she_paddles_it_round_the_bay_and_back_to_the_beach() {
             // (Or on her way down the beach to it, when the sea is out.)
             let walk = w.ebb(g.world.tide()).length() + 0.2;
             assert!(tove.pos.distance(g.skiff.pos) < 2.4 + if tove.crouch < 0.01 { walk } else { 0.0 }, "she is where the boat is: {} from {}, crouch {}, walk {walk}", tove.pos, g.skiff.pos, tove.crouch);
-            let deep = g.world.tide() - g.world.land_height(g.skiff.pos.x, g.skiff.pos.z);
+            let deep = g.world.tide() - g.world.height(g.skiff.pos.x, g.skiff.pos.z);
             assert!(deep > 0.45, "aground with {deep} m under it");
             if let Some([top, low]) = g.skiff.grips {
                 gripped = true;

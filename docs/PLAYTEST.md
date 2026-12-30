@@ -8,29 +8,27 @@
 Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
-cargo run -p tango_core --example journey -- "Windy Saddle"
+cargo run -p tango_core --example journey -- "The Shoulder"
 cargo run -p tango_core --example round -- 8
 cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
 cargo run -p tango_core --example crowd -- 18 300
 cargo run -p tango_core --example airtime -- 3
 cargo run -p tango_core --example forecast -- 3
-cargo run -p tango_core --example tides -- 3
-cargo run -p tango_core --example burns
 cargo run -p tango_core --example story
 cargo run -p tango_core --example same -- 120 > before.txt
 cargo run -p tango_core --example cost
 cargo run --release -p tango_core --example feel
 cargo run --release -p tango_core --example feel -- road "Saddle Road"
 cargo run --release -p tango_core --example ledges
-cargo run --release -p tango_core --example grid -- 2260 1540 2420 1880 20
+cargo run --release -p tango_core --example grid -- 2700 2260 2960 2500 20
 ```
 
 [Examples](../crates/tango_core/examples) include a road drive, households,
 a resident's day, crowd timing at an island hour for as many people as you
 say (today's number, 100 and 300 if you do not), what Cinema Tango chooses to
 show at each hour, watched for so many minutes, a forecast in days,
-high and low water with the hours Holm Strand lies bare, streams and fords, a save printed to stdout, and
+a save printed to stdout, and
 a fingerprint of what residents do in staged scenes. Run `same` before and after
 moving their code: equal output means those scenes played out the same. It
 counts the activities that came up, so check that yours is among them. `cost`
@@ -113,7 +111,7 @@ object. For example, send these as three separate requests.
 Time waits between requests. Check `status` (`observed` or `unavailable`) and
 `summary`. On success, inspect `images` and `frame-N-1.png` alongside
 `presentation` and [the rover report](../crates/tango_game/src/parts/harness/report.rs).
-Residents, cargo and sheep more than 60 m from the rover get a short entry or
+Residents and cargo more than 60 m from the rover get a short entry or
 none.
 To end a raw session, rename the mailbox directory after the last response.
 The game exits when the original directory disappears.
@@ -140,11 +138,11 @@ commands below are shown in individual code spans.
   and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
 - `cinema` enters Cinema Tango. `cinema NAME`,
-  `cinema flock`, `cinema otters`, `cinema ferry` and
+  `cinema otters` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
-  name, `rover`, `ferry`, `flock`, `ewe`, `otters`, `smoke`
+  name, `rover`, `otters`
   or `hole`. Some shots choose their own angle. `watch off` clears the shot.
 - Use `pause` and `resume` to stop and restart time.
 

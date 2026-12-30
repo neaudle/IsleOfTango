@@ -7,8 +7,6 @@
 
 use super::*;
 
-pub(super) const OUTINGS: &[&str] = &["Cinder Strand", "Lantern Point", JETTY];
-
 /// Wherever somebody is doing something worth watching, and a bit of
 /// ground worth poking at on the way, round the edge of the depot yard.
 fn haunts() -> Vec<Spot> {
@@ -23,7 +21,7 @@ fn haunts() -> Vec<Spot> {
 /// the middle of the afternoon.
 fn day(world: &World) -> Vec<(f32, Plan)> {
     let mut day = vec![(hm(11.0, 35.0), round(haunts(), 45.0))];
-    if let Some(spot) = super::super::kick_off(world, super::super::Town::Saltgrass, 5) {
+    if let Some(spot) = super::super::kick_off(world, 5) {
         day.extend([(hm(15.0, 0.0), round(vec![spot], 130.0)), (hm(17.0, 0.0), round(haunts(), 45.0))]);
     }
     day.push((hm(19.0, 0.0), Plan::Home));

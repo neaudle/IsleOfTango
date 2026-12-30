@@ -26,7 +26,7 @@ pub fn srgb(hex: u32) -> Color {
 pub fn plugin(app: &mut App) {
     use crate::Stage;
     app.add_systems(Startup, setup)
-        .add_systems(Update, (relay_lamp, engine, float_skiff).in_set(Stage::Show))
+        .add_systems(Update, float_skiff.in_set(Stage::Show))
         // The light takes its colour from the sky the camera has just been shown.
         .add_systems(Update, (light.after(crate::sky::sync), crate::village::charger::signals).in_set(Stage::Surroundings));
 }
@@ -57,20 +57,6 @@ fn setup(
     skiff(&mut commands, &mut meshes, &mut materials);
 }
 
-/// The flywheel of the carding engine at Ramsfold.
-#[derive(Component)]
-pub struct Flywheel;
-
-/// The engine turns the whole day long.
-pub fn engine(play: Res<crate::Play>, time: Res<Time>, mut wheels: Query<&mut Transform, With<Flywheel>>) {
-    if play.paused {
-        return;
-    }
-    for mut t in &mut wheels {
-        t.rotate_local_y(time.delta_secs() * 5.0);
-    }
-}
-
 /// The battery cradle beside the jetty's charger: a steel tray wired to the post.
 fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, world: &tango_core::world::World) {
     let c = tango_core::island::JETTY_CRADLE;
@@ -88,36 +74,6 @@ fn cradle(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut As
         part(commands, meshes, root, block(0.03, 0.012, 0.03), paint(materials, 0xb87333, 0.3), Transform::from_xyz(0.0, 0.011, sz));
     }
     part(commands, meshes, root, block(1.1, 0.02, 0.03), paint(materials, 0x17181a, 0.9), Transform::from_xyz(0.78, 0.01, 0.0));
-}
-
-/// A gable roof over a `2a x 2b` footprint, ridge along z, `rise` high.
-pub fn gable(a: f32, b: f32, rise: f32) -> Mesh {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::mesh::{Indices, PrimitiveTopology};
-    let mut positions: Vec<[f32; 3]> = Vec::new();
-    let mut normals: Vec<[f32; 3]> = Vec::new();
-    let mut indices: Vec<u32> = Vec::new();
-    let mut face = |pts: &[Vec3]| {
-        let n = (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalize();
-        let base = positions.len() as u32;
-        for p in pts {
-            positions.push(p.to_array());
-            normals.push(n.to_array());
-        }
-        for k in 1..pts.len() as u32 - 1 {
-            indices.extend([base, base + k, base + k + 1]);
-        }
-    };
-    let (l, r, top) = (-a, a, rise);
-    face(&[Vec3::new(l, 0.0, b), Vec3::new(0.0, top, b), Vec3::new(0.0, top, -b), Vec3::new(l, 0.0, -b)]);
-    face(&[Vec3::new(r, 0.0, -b), Vec3::new(0.0, top, -b), Vec3::new(0.0, top, b), Vec3::new(r, 0.0, b)]);
-    face(&[Vec3::new(l, 0.0, b), Vec3::new(r, 0.0, b), Vec3::new(0.0, top, b)]);
-    face(&[Vec3::new(r, 0.0, -b), Vec3::new(l, 0.0, -b), Vec3::new(0.0, top, -b)]);
-    face(&[Vec3::new(l, 0.0, -b), Vec3::new(r, 0.0, -b), Vec3::new(r, 0.0, b), Vec3::new(l, 0.0, b)]);
-    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
-        .with_inserted_indices(Indices::U32(indices))
 }
 
 /// A nailed wooden crate that fills a box `h` either way: its boards, with
@@ -183,11 +139,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         return;
     }
     match ob.look {
-        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Gauge | Look::Hut | Look::Bench | Look::Shelter | Look::Timetable => {}
-        Look::Sawhorse | Look::Logs => {} // mill_view
-        // Drawn by `light_view.rs`.
-        Look::Light | Look::TideClock => {}
-        Look::Works => {} // works_view
+        Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Signpost | Look::Post | Look::Bench => {}
         // Drawn by `whale_view.rs`.
         Look::Whale => {}
         Look::GoalPost => {
@@ -241,35 +193,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, Mesh::from(Cylinder::new(0.048, 0.012)), paint(materials, 0xd8d4c8, 0.35), Transform::from_translation(tin + Vec3::Y * 0.063));
             part(commands, meshes, root, block(0.045, 0.002, 0.008), paint(materials, 0x22201d, 0.9), Transform::from_translation(tin + Vec3::Y * 0.07));
         }
-        Look::Fence => {
-            // Posts every couple of metres and two grey rails between them.
-            let wood = paint(materials, 0x8f8676, 0.95);
-            let posts = (h.x / 1.1).ceil().max(1.0) as i32;
-            for k in -posts..=posts {
-                part(commands, meshes, root, block(0.09, h.y * 2.0, 0.09), wood.clone(), Transform::from_xyz(k as f32 * h.x / posts as f32, 0.0, 0.0));
-            }
-            for y in [0.55, 0.2] {
-                part(commands, meshes, root, block(h.x * 2.0, 0.07, 0.035), wood.clone(), Transform::from_xyz(0.0, h.y - 0.9 + y + 0.3, 0.0));
-            }
-        }
-        Look::Engine => {
-            // A stationary engine on a cast bed: green paint, a brass
-            // oiler, and a spoked flywheel that turns once it has a belt.
-            let green = paint(materials, 0x2f5d44, 0.6);
-            let iron = paint(materials, 0x2a2c2e, 0.7);
-            part(commands, meshes, root, block(h.x * 2.0, 0.16, h.z * 2.0), iron.clone(), Transform::from_xyz(0.0, -h.y + 0.08, 0.0));
-            part(commands, meshes, root, block(h.x * 1.3, h.y * 1.3, h.z * 1.2), green.clone(), Transform::from_xyz(0.0, -h.y * 0.2, -h.z * 0.25));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.035, 0.16)), paint(materials, 0xc9a23a, 0.35), Transform::from_xyz(0.0, h.y * 0.55, -h.z * 0.25));
-            let wheel = commands
-                .spawn((Flywheel, Transform::from_xyz(h.x + 0.05, 0.02, h.z * 0.35).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)), Visibility::Visible, ChildOf(root)))
-                .id();
-            part(commands, meshes, wheel, Mesh::from(Torus::new(0.25, 0.31)), iron.clone(), Transform::IDENTITY);
-            for k in 0..3 {
-                part(commands, meshes, wheel, block(0.56, 0.03, 0.035), iron.clone(), Transform::from_rotation(Quat::from_rotation_y(k as f32 * std::f32::consts::FRAC_PI_3)));
-            }
-            part(commands, meshes, wheel, Mesh::from(Cylinder::new(0.05, 0.07)), green, Transform::IDENTITY);
-        }
-        Look::House | Look::Porch | Look::Shed | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
+        Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::Pots | Look::DryRack | Look::Line | Look::Dinghy | Look::Barrel | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Boat | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile | Look::Block => {} // hearth_view
         Look::Charger | Look::JettyCharger => {} // village::charger
         Look::Crate => {
@@ -278,36 +202,6 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
             part(commands, meshes, root, block(h.x * 2.0 - 0.07, h.y * 2.0 - 0.05, h.z * 2.0 - 0.07), paint(materials, 0x2e271f, 1.0), Transform::IDENTITY);
             part(commands, meshes, root, boards, paint(materials, wood[0], 0.95), Transform::IDENTITY);
             part(commands, meshes, root, frame, paint(materials, wood[1], 0.95), Transform::IDENTITY);
-        }
-        Look::Mast => {
-            let steel = paint(materials, 0x9b3a2e, 0.6);
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), steel.clone(), Transform::IDENTITY);
-            part(commands, meshes, root, block(2.6, 0.12, 0.12), steel.clone(), Transform::from_xyz(0.0, h.y - 0.8, 0.0));
-            part(commands, meshes, root, block(0.12, 0.12, 1.8), steel, Transform::from_xyz(0.0, h.y - 1.6, 0.0));
-            let lamp = materials.add(StandardMaterial { base_color: srgb(0xff5040), emissive: LinearRgba::rgb(6.0, 0.6, 0.3), ..default() });
-            part(commands, meshes, root, Mesh::from(Sphere::new(0.22)), lamp, Transform::from_xyz(0.0, h.y + 0.2, 0.0));
-        }
-        Look::Cairn => {
-            let stone = paint(materials, 0x6b6964, 0.95);
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 1.1, h.z * 2.0), stone.clone(), Transform::from_xyz(0.0, -h.y * 0.45, 0.0));
-            part(commands, meshes, root, block(h.x * 1.4, h.y * 0.7, h.z * 1.4), stone.clone(), Transform::from_xyz(0.05, h.y * 0.45, -0.03).with_rotation(Quat::from_rotation_y(0.5)));
-            part(commands, meshes, root, block(h.x * 0.8, h.y * 0.4, h.z * 0.8), stone, Transform::from_xyz(-0.03, h.y * 0.95, 0.02).with_rotation(Quat::from_rotation_y(1.1)));
-        }
-        Look::Bunker => {
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x7d8078, 0.95), Transform::IDENTITY);
-            part(commands, meshes, root, block(h.x * 1.3, 0.28, 0.1), paint(materials, 0x15171a, 0.5), Transform::from_xyz(0.0, h.y - 0.6, h.z));
-            part(commands, meshes, root, block(h.x * 2.2, 0.25, h.z * 2.2), paint(materials, 0x5d6a4a, 0.95), Transform::from_xyz(0.0, h.y + 0.1, 0.0));
-            if ob.tint == 1 {
-                // Grow rooms: the door stands open on pink lamplight, day and night.
-                let lamps = materials.add(StandardMaterial { base_color: srgb(0xff8ad8), emissive: LinearRgba::rgb(7.0, 1.6, 5.0), ..default() });
-                part(commands, meshes, root, block(1.0, 1.7, 0.06), lamps.clone(), Transform::from_xyz(0.0, h.y - 1.3, h.z + 0.01));
-                part(commands, meshes, root, block(h.x * 1.3, 0.2, 0.12), lamps, Transform::from_xyz(0.0, h.y - 0.6, h.z));
-                commands.spawn((PointLight { color: srgb(0xff7ad0), intensity: 220_000.0, range: 14.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, h.y - 1.0, h.z + 1.2), ChildOf(root)));
-            }
-        }
-        Look::Relay => relay(commands, meshes, materials, root, h),
-        Look::Pier => {
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x6e5a44, 0.9), Transform::IDENTITY);
         }
     }
 }
@@ -408,9 +302,6 @@ pub fn fog() -> DistanceFog {
 const SKIFF_RED: u32 = 0xb5352a;
 const STRAKES: usize = 6;
 
-#[derive(Component)]
-pub struct RelayLamp;
-
 /// One length of a small boat's hull between two frames: `(z, half beam,
 /// depth, sheer)` each. Open on top, seen from both sides.
 fn strake(a: [f32; 4], b: [f32; 4]) -> Mesh {
@@ -488,45 +379,4 @@ fn skiff(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
     // Bottom boards, clear of the bilge: something dry to put feet on.
     part(commands, meshes, root, block(0.84, 0.03, h.z * 1.15), wood.clone(), Transform::from_xyz(0.0, top - 0.345, h.z * 0.275));
     part(commands, meshes, root, block(0.46, 0.03, h.z * 0.4), wood.clone(), Transform::from_xyz(0.0, top - 0.345, -h.z * 0.5));
-}
-
-fn relay(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, root: Entity, h: Vec3) {
-    let block = |x: f32, y: f32, z: f32| Mesh::from(Cuboid::new(x, y, z));
-    let steel = paint(materials, 0x7f8a8c, 0.6);
-    let rust = paint(materials, 0x8a5a3c, 0.9);
-    part(commands, meshes, root, block(0.09, h.y * 2.0, 0.09), steel.clone(), Transform::IDENTITY);
-    // A whip, two crossed aerials and a dish pointed at the village.
-    part(commands, meshes, root, block(0.02, 1.4, 0.02), steel.clone(), Transform::from_xyz(0.0, h.y + 0.7, 0.0));
-    for (y, len, turn) in [(h.y - 0.3, 1.5, 0.0), (h.y - 0.75, 1.1, 0.0), (h.y - 1.2, 0.8, 0.0)] {
-        part(commands, meshes, root, block(len, 0.025, 0.025), steel.clone(), Transform::from_xyz(0.0, y, 0.0).with_rotation(Quat::from_rotation_y(turn)));
-    }
-    part(commands, meshes, root, block(0.03, 0.03, 1.2), steel.clone(), Transform::from_xyz(0.0, h.y - 0.75, 0.0));
-    part(commands, meshes, root, Mesh::from(Cylinder::new(0.34, 0.05)), paint(materials, 0xd8d2c4, 0.7), Transform::from_xyz(0.0, h.y - 1.9, 0.22).with_rotation(Quat::from_rotation_x(1.35)));
-    // What keeps it running: a panel tilted south and a cabinet gone to rust.
-    part(commands, meshes, root, block(0.9, 0.03, 0.6), paint(materials, 0x1d2c4a, 0.25), Transform::from_xyz(0.0, 0.1, 0.5).with_rotation(Quat::from_rotation_x(0.6)));
-    part(commands, meshes, root, block(0.42, 0.7, 0.3), rust, Transform::from_xyz(0.0, -h.y + 1.05, -0.24));
-    let lamp = materials.add(StandardMaterial { base_color: srgb(0x332c28), ..default() });
-    let bulb = commands.spawn((RelayLamp, Mesh3d(meshes.add(Sphere::new(0.11))), MeshMaterial3d(lamp), Transform::from_xyz(0.0, h.y + 0.02, 0.0), ChildOf(root))).id();
-    let _ = bulb;
-}
-
-/// The relay's lamp.
-pub fn relay_lamp(
-    play: Res<crate::Play>,
-    lamps: Query<&MeshMaterial3d<StandardMaterial>, With<RelayLamp>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut last: Local<Option<u8>>,
-) {
-    // A slow double blink, the way a beacon says it is alive.
-    let beat = (play.game.clock / 30.0).rem_euclid(2.4);
-    let lit = if beat < 0.15 || (0.4..0.55).contains(&beat) { 1 } else { 0 };
-    if last.replace(lit) == Some(lit) {
-        return;
-    }
-    for handle in &lamps {
-        if let Some(lamp) = materials.get_mut(&handle.0) {
-            lamp.base_color = srgb([0x2f6b3a, 0xb8ffb0][lit as usize]);
-            lamp.emissive = [LinearRgba::rgb(0.05, 0.4, 0.1), LinearRgba::rgb(4.0, 18.0, 5.0)][lit as usize];
-        }
-    }
 }

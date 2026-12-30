@@ -3,24 +3,17 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use crate::game::events::CargoEvent::{FishedOut, Slipped};
-use crate::game::events::FerryEvent::{Boarded, Landed, Sailed};
 use crate::game::events::MotionEvent::Knock;
 use super::{Event, Game};
 use crate::arm::ClawEvent;
 use crate::cargo;
 use crate::chompy::{self, Task};
-use crate::ferry::{self, Ferry};
 use crate::gossip::news::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Controls, STEP};
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3, Vec3Swizzles};
 
 impl Game {
-    /// Is the rover standing on the ferry's deck?
-    pub fn on_ferry(&self) -> bool {
-        self.world.deck.as_ref().is_some_and(|d| ferry::aboard(d, self.rover.pos))
-    }
-
     /// Real seconds that have gone by since the last physics step. Frames
     /// rarely land on a step, and something drawn where the step left it
     /// covers an uneven distance from one frame to the next.
@@ -29,9 +22,9 @@ impl Game {
     }
 
     /// Where to draw something this frame: carried on from the last step by
-    /// its own velocity and, if it is riding the ferry, by the deck's.
+    /// its own velocity.
     pub fn shown(&self, pos: Vec3, vel: Vec3) -> Vec3 {
-        pos + (vel + self.deck_velocity(pos)) * self.carry
+        pos + vel * self.carry
     }
 
     /// Somebody as drawn this frame, wherever in their turn it falls.
@@ -49,80 +42,6 @@ impl Game {
     pub fn shown_rover(&self) -> (Vec3, Quat) {
         let r = &self.rover;
         self.shown_pose(r.pos, r.rot, r.vel, r.ang)
-    }
-
-    /// How fast the ferry is carrying whatever stands at `p`, m/s.
-    pub fn deck_velocity(&self, p: Vec3) -> Vec3 {
-        match &self.world.deck {
-            Some(deck) if self.ferry.way > 0.0 && ferry::aboard(deck, p) => {
-                let v = self.ferry.velocity(deck);
-                Vec3::new(v.x, 0.0, v.y)
-            }
-            _ => Vec3::ZERO,
-        }
-    }
-
-    /// Move the ferry to where the timetable has it, and with it everything
-    /// that is standing on its deck.
-    pub fn sail(&mut self) {
-        let start = self.events.len();
-        self.move_ferry();
-        self.note_since(start);
-    }
-
-    pub(super) fn move_ferry(&mut self) {
-        let world = self.world.clone();
-        let Some(deck) = &world.deck else {
-            return;
-        };
-        let riding = |p: Vec3| ferry::aboard(deck, p);
-        let rover = riding(self.rover.pos);
-        let items: Vec<bool> = self.items.iter().map(|it| !it.carried && riding(it.pos)).collect();
-        let people: Vec<bool> = self.people.iter().map(|p| p.outdoors() && riding(p.pos)).collect();
-        let before = self.ferry;
-        self.ferry = Ferry::at(self.minute_of_day());
-        // What the pilot would want to know, if the rover is aboard.
-        if rover && !self.riding {
-            self.events.push(Event::Ferry(Boarded));
-        }
-        self.riding = rover;
-        if rover && before.berth.is_some() && self.ferry.berth.is_none() {
-            self.events.push(Event::Ferry(Sailed(self.ferry.eastbound)));
-        }
-        if let (true, Some(east)) = (rover, self.ferry.berth)
-            && before.ramps[east as usize] > 0.0
-            && self.ferry.ramps[east as usize] == 0.0
-        {
-            self.events.push(Event::Ferry(Landed(east)));
-        }
-        let facing = if self.ferry.eastbound { 0.0 } else { std::f32::consts::PI };
-        for p in &mut self.people {
-            if let Some((_, face)) = &mut p.station {
-                *face = facing;
-            }
-        }
-        let by = self.ferry.moor(deck);
-        if by == Vec2::ZERO {
-            return;
-        }
-        let by = Vec3::new(by.x, 0.0, by.y);
-        if rover {
-            self.rover.pos += by;
-        }
-        for (it, on) in self.items.iter_mut().zip(items) {
-            if on {
-                it.pos += by;
-            }
-        }
-        for (p, on) in self.people.iter_mut().zip(people) {
-            if on {
-                p.pos += by;
-                if let Some(body) = &mut p.body {
-                    body.carry(by, deck);
-                }
-            }
-            p.man_station(&world);
-        }
     }
 
     pub(super) fn drive_arm(&mut self, input: &Controls) {
@@ -190,7 +109,7 @@ impl Game {
                 continue;
             }
             let lost = !it.pos.is_finite() || !it.vel.is_finite() || !it.rot.is_finite();
-            let deep = self.world.water_level(it.pos.x, it.pos.z) > it.pos.y + 0.3;
+            let deep = self.world.tide() > it.pos.y + 0.3;
             it.sunk = if deep { it.sunk + dt } else { 0.0 };
             // Somebody with a boat hook brings it back, eventually, unless
             // it was the sea's to begin with.

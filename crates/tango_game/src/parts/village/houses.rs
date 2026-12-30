@@ -224,7 +224,6 @@ impl Loft<'_> {
                 self.window(bag, Wall::Front(h.z), 0.0, h.y + home.rise * 0.36, Vec2::splat(0.5));
             }
             Roof::Long | Roof::Saltbox => self.long(bag, home, h),
-            Roof::Hipped => self.hipped(bag, home, h),
             Roof::Round => self.round(bag, home, h),
         }
     }
@@ -254,32 +253,6 @@ impl Loft<'_> {
             self.window(bag, Wall::Side(x), z * 0.6, top + home.rise * 0.34, Vec2::splat(0.5));
         }
         self.dormer(bag, home.rise, h, front);
-    }
-
-    fn hipped(&self, bag: &mut Bag, home: &Home, h: Vec3) {
-        let v = Vec3::new;
-        let ridge = h.y + home.rise + 0.02;
-        let long = (h.x - h.z).max(0.25);
-        let (front, side) = (home.rise / h.z, home.rise / (h.x - long));
-        let b = h.z + EAVES.y;
-        let low = ridge - front * b;
-        let a = long + (ridge - low) / side;
-        let mut s = Shape::default();
-        for o in [1.0, -1.0] {
-            s.face(&[v(-a * o, low, b * o), v(a * o, low, b * o), v(long * o, ridge, 0.0), v(-long * o, ridge, 0.0)], Vec3::X * o, v(0.0, -front, o).normalize(), UPRIGHT);
-            s.face(&[v(a * o, low, b * o), v(a * o, low, -b * o), v(long * o, ridge, 0.0)], Vec3::NEG_Z * o, v(o, -side, 0.0).normalize(), UPRIGHT);
-            bag.block(self.trim, v(a * 2.0, 0.13, 0.05), v(0.0, low - 0.04, b * o));
-            bag.block(self.trim, v(0.05, 0.13, b * 2.0), v(a * o, low - 0.04, 0.0));
-            // Sheet folded down over the hips.
-            for q in [1.0, -1.0] {
-                strut(bag, self.sheet, v(long * o, ridge, 0.0), v(a * o, low, b * q), 0.14, 0.05);
-            }
-        }
-        bag.add(self.sheet, s.mesh(), Transform::IDENTITY);
-        bag.block(self.sheet, v(long * 2.0, 0.06, 0.16), v(0.0, ridge, 0.0));
-        if home.rise > 1.45 {
-            self.dormer(bag, home.rise, h, front);
-        }
     }
 
     fn round(&self, bag: &mut Bag, home: &Home, h: Vec3) {

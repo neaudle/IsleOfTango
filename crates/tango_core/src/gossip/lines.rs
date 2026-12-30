@@ -96,18 +96,9 @@ impl Game {
             Deed::Fell(..) => vec![Icon::Rover, Icon::Parcel, Icon::Bang],
             Deed::Righted(_) | Deed::Pushed(_) => vec![Icon::Rover, Icon::Heart],
             Deed::Broke(_) => vec![Icon::Rover, Icon::Hole],
-            Deed::Herded => vec![Icon::Rover, Icon::Sheep],
-            Deed::Fed => vec![Icon::Rover, Icon::Sheep, Icon::Heart],
-            Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
-            Deed::LidLanded => vec![Icon::Rover, Icon::Peak, Icon::Exclaim],
-            Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
-            Deed::SpringFreed => vec![Icon::Rover, Icon::Water, Icon::Heart],
-            Deed::SpringStopped => vec![Icon::Water, Icon::Exclaim],
             Deed::Dislodged => vec![Icon::Rover, Icon::Bang],
             Deed::BroughtWrack(_) => vec![Icon::Rover, Icon::Heart],
             Deed::BroughtWood(_) => vec![Icon::Rover, Icon::Timber, Icon::Flame],
-            Deed::BroughtTimber(_) => vec![Icon::Rover, Icon::Timber],
-            Deed::BuiltBridge(..) => vec![Icon::Timber, Icon::Water, Icon::Heart],
             Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
             Deed::Cradle => vec![Icon::Jetty, Icon::Bolt],
         }
@@ -118,14 +109,9 @@ impl Game {
         let place = &self.world.places[j];
         match (place.name, place.kind) {
             (island::JETTY, _) => Icon::Jetty,
-            (island::WEST_SLIP | island::EAST_SLIP, _) => Icon::Boat,
-            (island::LAMP_ROOMS, _) => Icon::Lamp,
-            ("Windy Saddle", _) => Icon::Mast,
             (_, Depot) => Icon::Depot,
-            (_, Village) => Icon::Sheep,
-            (_, Lookout | Summit | Ruin) => Icon::Peak,
-            (_, Shore | Water) => Icon::Water,
-            (_, Shelter) => Icon::Hut,
+            (_, Lookout) => Icon::Peak,
+            (_, Shore) => Icon::Water,
         }
     }
 
@@ -218,18 +204,9 @@ impl Game {
             Deed::Pushed(p) => format!("{} had to push {ROVER} out.", does(p)),
             Deed::BroughtWrack(p) => format!("{ROVER} brought {} a piece for the whale.", done(p)),
             Deed::BroughtWood(p) => format!("{ROVER} brought {} some firewood.", done(p)),
-            Deed::BroughtTimber(p) => format!("{ROVER} brought {} timber for the bridge.", done(p)),
-            Deed::BuiltBridge(p, w) => format!("{} finished {}. You can walk right over.", does(p), crate::works::SITES.get(w)?.name),
             Deed::WhaleWhole(p) => format!("{} got the whale finished.", does(p)),
             Deed::Dislodged => format!("{ROVER} knocked a bit off the whale."),
             Deed::Broke(h) => format!("{ROVER} went clean through {}.", wall(h)),
-            Deed::Herded => format!("{ROVER} walked a stray sheep home."),
-            Deed::Fed => format!("{ROVER} brought the sheep their dinner."),
-            Deed::LidLanded => format!("{ROVER} took the Lid off the Kettle."),
-            Deed::StoneFell(_) => "There's a rock down on the road.".into(),
-            Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
-            Deed::SpringFreed => format!("{ROVER} got the hot water running up at Kettle Spring."),
-            Deed::SpringStopped => "The hot water's stopped, up at Kettle Spring.".into(),
             Deed::Cradle => "The charger on the jetty is working again.".into(),
         };
         Some(cap(&line))
@@ -252,19 +229,7 @@ impl Game {
 fn about_place(name: &str) -> String {
     match name {
         island::JETTY => "You can see the whole village from the jetty end.",
-        island::HUT => "Somebody keeps the stove laid at Halfway Hut.",
-        "Windy Saddle" => "You can see both coasts from Windy Saddle.",
-        "Cinder Strand" => "The sea leaves all sorts on Cinder Strand.",
         crate::drift::SANDS => "There's most of a whale on Wrack Sands. It's all driftwood.",
-        "Lantern Point" => "The old signal mast still stands at Lantern Point.",
-        "Mirror Tarn" => "Mirror Tarn's like glass when the wind drops.",
-        island::KETTLE_SPRING => "Sanna has a towel for everybody, up at Kettle Spring.",
-        island::kettle::KETTLE => "There's a lake up inside the Kettle. You'd never know from down here.",
-        island::kettle::HANDLE => "Go up to the Handle by the road. Come down by the Spout, if you're in a hurry.",
-        "Ramsfold" => "You smell Ramsfold before you see it.",
-        island::WORKS => "You could park a boat in Ramsfold Works and still walk round it.",
-        island::LAMP_ROOMS => "Kaede has salad under pink lamps, up at the Lamp Rooms.",
-        island::WEST_SLIP | island::EAST_SLIP => return format!("I like watching the boat come in at {name}."),
         name => return format!("I keep meaning to go out to {name}."),
     }
     .into()

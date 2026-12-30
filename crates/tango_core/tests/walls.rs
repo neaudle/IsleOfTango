@@ -172,24 +172,6 @@ fn boards_brought_on_the_rack_are_taken_at_once() {
 }
 
 #[test]
-fn nobody_about_means_nobody_knows_until_the_keeper_comes_across_it() {
-    let mut game = Game::in_world(island(), island::START, 0.0);
-    game.force_sky(Some(Sky::FAIR));
-    // Two in the morning, at the far end of the village, out of earshot of every bed.
-    game.clock = 4.0 * DAY + 2.0 * 3600.0;
-    tango_core::people::settle(&mut game.people, &game.world, game.clock);
-    let far = game.world.obstacles.iter().position(|o| o.look == Look::Leanto && game.people.iter().all(|p| p.door.distance(o.centre.xz()) > 42.0) && o.centre.x < 4500.0).unwrap();
-    let h = game.break_wall(far, 0, 0.0, 22.0).unwrap();
-    let hole = game.holes[h];
-    assert_eq!((hole.seen_by, hole.known), (None, None));
-    assert!(hole.keeper.is_some(), "somebody minds even the empty houses");
-    // Word gets to the keeper in the end.
-    game.clock += 2.0 * DAY;
-    run(&mut game, IDLE, 1.5);
-    assert!(game.holes[h].known.is_some());
-}
-
-#[test]
 fn a_save_keeps_the_hole_and_the_boards_lying_at_it() {
     let (mut game, ob, face) = facing_wall(island::MARO, 3.0);
     let h = game.break_wall(ob, face, 0.3, 20.0).unwrap();

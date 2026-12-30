@@ -41,7 +41,7 @@ fn within_reach(p: &Resident, item: usize, a: &Around, range: f32) -> bool {
     !it.carried
         && it.pos.xz().distance(p.at()) < range
         && (it.pos.y - p.pos.y).abs() < 2.5
-        && a.world.high_water(it.pos.x, it.pos.z) < it.pos.y
+        && it.pos.y > 0.0
         // On the rack it is as still as the rover is. Somebody leaning over a
         // parked one rattles what is on it, and must not be put off by that.
         && if riding(item, a) { a.rover.vel.length() < 0.35 } else { it.vel.length() < 0.35 }

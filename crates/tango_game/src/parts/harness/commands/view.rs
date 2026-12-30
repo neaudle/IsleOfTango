@@ -35,7 +35,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
 
 /// Cinema Tango: `cinema` switches it on, `cinema off` goes back to the rover,
 /// `cinema next|prev` steps a channel, `cinema auto` lets the island choose,
-/// `cinema NAME|flock|otters|ferry|rover` stays with one subject.
+/// `cinema NAME|otters|rover` stays with one subject.
 fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
     use tango_core::cinema::Subject;
     let arg = cmd.word(1).map(|w| w.to_lowercase());
@@ -56,12 +56,10 @@ fn cinema(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("auto") => cinema.release(),
         Some("next") => cinema.step_channel(game, 1),
         Some("prev") => cinema.step_channel(game, -1),
-        Some("flock") => cinema.follow(Subject::Flock),
         Some("otters") => cinema.follow(Subject::Otters),
-        Some("ferry") => cinema.follow(Subject::Ferry),
         Some("rover") => cinema.follow(Subject::Rover),
         Some(name) => {
-            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, flock, otters, ferry or rover")?;
+            let i = game.people.iter().position(|p| p.name.eq_ignore_ascii_case(name)).ok_or("cinema takes off, auto, next, prev, a resident's name, otters or rover")?;
             cinema.follow(Subject::Person(i));
         }
     }
@@ -119,16 +117,6 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         play.shot = Some(Shot { eye, target: sill + Vec3::Y * 0.5, fov: 0.85 });
         return Ok(("Watching the hole in the wall.".into(), 0.5));
     }
-    if name == "ferry" {
-        // From off its beam, high enough to see the deck.
-        let deck = play.game.world.deck.as_ref().ok_or("no ferry here")?;
-        let (c, axis) = (deck.centre(), deck.axis());
-        let out = Quat::from_rotation_y(-round) * Vec3::new(-axis.y, 0.0, axis.x);
-        let dist = cmd.number(2).unwrap_or(22.0);
-        let eye = Vec3::new(c.x, deck.height, c.y) + out * dist + Vec3::Y * (2.0 + 0.3 * dist);
-        play.shot = Some(Shot { eye, target: Vec3::new(c.x, deck.height + 0.6, c.y), fov: 0.85 });
-        return Ok(("Watching the ferry from off its beam.".into(), 0.5));
-    }
     if name == "otters" {
         // From the beach side, low over the water.
         let raft = play.game.otters.as_ref().ok_or("no otters here")?;
@@ -137,17 +125,6 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         let out = Quat::from_rotation_y(-round) * Vec3::NEG_Z;
         play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.3 + 0.28 * dist), target, fov: 0.7 });
         return Ok(("Watching the otters.".into(), 0.5));
-    }
-    if name == "flock" || name == "ewe" {
-        // The whole flock from a little above, or the dark ewe from close by.
-        let flock = play.game.flock.as_ref().ok_or("no sheep here")?;
-        let (target, dist) = match flock.sheep.iter().find(|s| s.bold).filter(|_| name == "ewe") {
-            Some(s) => (s.pos + Vec3::Y * 0.5, cmd.number(2).unwrap_or(3.5)),
-            None => (flock.centre() + Vec3::Y * 0.5, cmd.number(2).unwrap_or(26.0)),
-        };
-        let out = Quat::from_rotation_y(-round) * Vec3::Z;
-        play.shot = Some(Shot { eye: target + out * dist + Vec3::Y * (0.6 + 0.28 * dist), target, fov: 0.85 });
-        return Ok(("Watching the sheep.".into(), 0.5));
     }
     if name == "rover" {
         // From in front of its nose, as somebody it has driven up to would see it.
@@ -161,16 +138,7 @@ fn watch(play: &mut Play, cmd: &Cmd) -> Reply {
         eye.y = eye.y.max(play.game.world.height(eye.x, eye.z) + 0.8);
         eye
     };
-    if name == "smoke" {
-        // The stovepipe on the saddle, with room over it for what comes out.
-        let ob = play.game.world.obstacles.iter().find(|o| o.look == tango_core::world::Look::Bunker && o.tint == 0).ok_or("no stove here")?;
-        let dist = cmd.number(2).unwrap_or(30.0);
-        let eye = above(ob.centre + Quat::from_rotation_y(-round) * Vec3::Z * dist + Vec3::Y * 2.0);
-        let target = ob.centre + Vec3::Y * (dist * 0.3).min(14.0);
-        play.shot = Some(Shot { eye, target, fov: 0.85 });
-        return Ok(("Watching Renn's stovepipe.".into(), 0.5));
-    }
-    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, smoke, or off")?;
+    let p = play.game.people.iter().find(|p| p.name.eq_ignore_ascii_case(name)).ok_or("watch takes a resident's name, rover, otters, hole, or off")?;
     let out = Quat::from_rotation_y(-round) * p.forward();
     let eye = above(p.pos + out * dist + Vec3::Y * (p.build.height * 0.7));
     play.shot = Some(Shot { eye, target: p.pos + Vec3::Y * p.build.height * 0.6, fov: 0.85 });

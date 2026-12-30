@@ -38,7 +38,6 @@ pub enum Maker {
     Rover,
     Wagon,
     Person(usize),
-    Sheep,
 }
 
 /// Somebody or something came by.
@@ -279,7 +278,7 @@ impl Marks {
             let soil = soil.unwrap_or_else(|| {
                 std::array::from_fn(|i| {
                     let p = corner + Vec2::new((i % 8) as f32 + 0.5, (i / 8) as f32 + 0.5);
-                    world.land(p.x, p.y).surface
+                    world.ground(p.x, p.y).surface
                 })
             });
             let middle = corner + CHUNK * 0.5;
@@ -472,12 +471,12 @@ mod tests {
             marks.sign(p, Pass { who, t: 0.0, way: 0.0 });
             marks.turn(2, 2).unwrap()
         };
-        let first = visit(Maker::Sheep);
+        let first = visit(Maker::Person(0));
         let depth = marks.at(p.x, p.y);
         assert!(depth > 0.0);
         marks.load(0.0, &marks.save());
         assert_eq!(marks.at(p.x, p.y), depth);
-        assert_eq!(marks.passes(2, 2)[0].who, Maker::Sheep);
+        assert_eq!(marks.passes(2, 2)[0].who, Maker::Person(0));
         marks.tend(&world, 10800.0, |_| 0.0);
         assert_eq!(marks.turn(2, 2), None);
         assert!(marks.marked.lock().unwrap().is_empty());

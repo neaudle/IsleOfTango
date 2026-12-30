@@ -25,8 +25,6 @@ const SECTIONS: &[(&str, Section)] = &[
     ("cargo", cargo),
     ("drift", drift),
     ("face", face),
-    ("ferry", ferry),
-    ("flock", flock),
     ("otters", otters),
     ("holes", holes),
     ("people", people),
@@ -139,8 +137,6 @@ fn cargo(play: &Play) -> Value {
     game.items
         .iter()
         .enumerate()
-        // The hill's stones are only worth a line while the rover is among them.
-        .filter(|(_, it)| !it.tag.starts_with("scree-") || it.pos.distance(r.pos) < 60.0)
         .map(|(i, it)| {
             if it.pos.distance(r.pos) > CLOSE {
                 return json!({"kind": it.kind.name(), "position": it.pos.to_array()});
@@ -185,18 +181,6 @@ fn face(play: &Play) -> Value {
     })
 }
 
-fn flock(play: &Play) -> Value {
-    let r = &play.game.rover;
-    json!(play.game.flock.as_ref().map(|f| json!({
-        "followed": f.followed, "penned": f.penned(), "astray": f.astray(),
-        "centre": f.centre().to_array(), "metres_away": f.centre().distance(r.pos),
-        "sheep": f.sheep.iter().filter(|s| s.astray || s.pos.distance(r.pos) < CLOSE).map(|s| json!({
-            "position": [s.pos.x, s.pos.z], "doing": format!("{:?}", s.doing), "dark": s.bold, "lamb": s.mother.is_some(),
-            "astray": s.astray, "metres_away": s.pos.distance(r.pos),
-        })).collect::<Vec<_>>(),
-    })))
-}
-
 fn drift(play: &Play) -> Value {
     let (game, r) = (&play.game, &play.game.rover);
     let pieces = tango_core::drift::PIECES.iter().zip(&game.drift.bits).filter_map(|(p, b)| {
@@ -220,16 +204,6 @@ fn sky(play: &Play) -> Value {
         "cover": game.sky.cover, "rain": game.sky.rain, "fog": game.sky.fog, "wet": game.sky.wet,
         "wind_ms": game.sky.wind.length(), "visibility_m": game.sky.visibility(), "word": game.sky.word(),
         "forced": game.weather.forced.is_some(),
-    })
-}
-
-fn ferry(play: &Play) -> Value {
-    let game = &play.game;
-    json!({
-        "across": game.ferry.across, "berth": game.ferry.berth.map(|east| if east { "east" } else { "west" }),
-        "eastbound": game.ferry.eastbound, "ramps": game.ferry.ramps, "leaves_in_min": game.ferry.leaves_in,
-        "next_sailing": tango_core::ferry::hhmm(game.ferry.next.1), "warning": game.ferry.warning(), "rover_aboard": game.on_ferry(),
-        "position": game.world.deck.as_ref().map(|d| d.centre().to_array()),
     })
 }
 

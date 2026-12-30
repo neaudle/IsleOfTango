@@ -5,9 +5,8 @@
 //! Waiting is living through it, only quicker: the same things happen to the
 //! same people, and nothing happens to the rover that would not have.
 
-use std::f32::consts::FRAC_PI_2;
 use tango_core::game::{DAY, Game};
-use tango_core::glam::{Vec2, Vec3Swizzles};
+use tango_core::glam::Vec2;
 use tango_core::rover::Controls;
 use tango_core::{island, tide};
 
@@ -16,7 +15,6 @@ const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, r
 fn at(place: Vec2, hour: f64) -> Game {
     let mut game = Game::in_world(crate::shared_island(), place, island::START_HEADING);
     game.clock = 4.0 * DAY + hour * 3600.0;
-    game.sail();
     game.look_up();
     for _ in 0..180 {
         game.tick(&IDLE, 1.0 / 60.0);
@@ -49,26 +47,6 @@ fn half_an_hour_waited_is_half_an_hour_lived() {
 }
 
 #[test]
-fn waiting_for_a_crossing_comes_ashore_with_the_boat() {
-    let mut game = at(island::START, 6.4);
-    let world = game.world.clone();
-    let deck = world.deck.as_ref().unwrap();
-    game.place_rover(deck.centre(), FRAC_PI_2);
-    for _ in 0..90 {
-        game.tick(&IDLE, 1.0 / 60.0);
-    }
-    let stood = deck.local(game.rover.pos.xz());
-    let (due, landing) = game.ferry_due().unwrap();
-    assert!(landing && (due - game.clock) < 70.0 * 60.0);
-    wait_until(&mut game, due);
-    assert_eq!(game.ferry.berth, Some(true));
-    assert!(game.ferry.ramps[1] < 0.05, "the ramp is down: {:?}", game.ferry.ramps);
-    assert!(game.on_ferry() && game.parked());
-    let moved = deck.local(game.rover.pos.xz()).distance(stood);
-    assert!(moved < 0.05, "it went {moved} m about the deck");
-}
-
-#[test]
 fn the_tide_still_comes_in_on_whoever_waits_below_it() {
     let world = crate::shared_island();
     // Dead low water, and firm level sand that will be well under by the next high.
@@ -79,13 +57,12 @@ fn the_tide_still_comes_in_on_whoever_waits_below_it() {
     let spot = (0..400 * 400)
         .map(|i| Vec2::new((i % 400) as f32, (i / 400) as f32) * 10.0)
         .find(|p| {
-            let h = |q: Vec2| world.land_height(q.x, q.y);
+            let h = |q: Vec2| world.height(q.x, q.y);
             (ebb + 0.25..flood - 0.75).contains(&h(*p)) && [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y].iter().all(|d| (h(*p + *d) - h(*p)).abs() < 0.08)
         })
         .expect("a beach that dries");
     let mut game = at(island::START, 12.0);
     game.clock = low;
-    game.sail();
     game.place_rover(spot, 0.0);
     for _ in 0..180 {
         game.tick(&IDLE, 1.0 / 60.0);

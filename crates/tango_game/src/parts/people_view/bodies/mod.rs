@@ -18,7 +18,7 @@ use bevy::camera::primitives::Aabb;
 use bevy::mesh::VertexAttributeValues;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
-use tango_core::people::{Build, Cut, Extra, Kind};
+use tango_core::people::{Build, Kind};
 
 /// From the wrist to the middle of the palm, as a share of height.
 pub const PALM: f32 = 0.035;
@@ -150,30 +150,9 @@ pub fn sculpt(b: &Build, young: bool, grain: f32) -> Body {
     Body { skin, follows }
 }
 
-/// What they go into the water in: the bath house's own, the same for all.
-pub fn for_the_bath(b: &Build) -> Build {
-    Build { cut: Cut::Vest, top: 0x2f4a7c, legs: 0x27406d, trim: 0xf2ead8, extra: Extra::None, ..*b }
-}
-
-/// Somebody's body in one set of clothes: what they have on every day, or
-/// what they wear in the bath.
-#[derive(Component)]
-pub struct Outfit {
-    pub who: usize,
-    pub bath: bool,
-}
-
-pub fn change(play: Res<crate::Play>, mut outfits: Query<(&Outfit, &mut Visibility)>) {
-    for (outfit, mut seen) in &mut outfits {
-        let on = play.game.people.get(outfit.who).is_some_and(|p| p.bathing()) == outfit.bath;
-        seen.set_if_neq(if on { Visibility::Inherited } else { Visibility::Hidden });
-    }
-}
-
-/// Hang a sculpted body on a figure, making the bones as it goes. Whoever
-/// takes baths has a second one dressed for it, moved by the same bones.
+/// Hang a sculpted body on a figure, making the bones as it goes.
 /// Returns what each of `skins` is drawn by.
-pub fn build(commands: &mut Commands, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, who: usize, b: &Build, skins: &[Handle<Mesh>]) -> Vec<Entity> {
+pub fn build(commands: &mut Commands, binds: &mut Assets<SkinnedMeshInverseBindposes>, plain: &Handle<StandardMaterial>, root: Entity, b: &Build, skins: &[Handle<Mesh>]) -> Vec<Entity> {
     let (rest, unit) = (Rest::new(b), b.height * 0.1);
     let bones = joints();
     let binding: Vec<Mat4> = bones.iter().map(|bone| Mat4::from_translation(-rest.pivot(*bone) * unit)).collect();
@@ -183,11 +162,8 @@ pub fn build(commands: &mut Commands, binds: &mut Assets<SkinnedMeshInverseBindp
     let (middle, half) = (Vec3::new(0.0, 0.55, 0.1) * b.height, Vec3::new(0.7, 0.75, 0.9) * b.height);
     let skinned = SkinnedMesh { inverse_bindposes: binds.add(SkinnedMeshInverseBindposes::from(binding)), joints };
     let mut drawn = Vec::new();
-    for (skin, bath) in skins.iter().zip([false, true]) {
+    for skin in skins {
         let id = commands.spawn((Mesh3d(skin.clone()), MeshMaterial3d(plain.clone()), skinned.clone(), Aabb { center: middle.into(), half_extents: half.into() }, Transform::IDENTITY)).id();
-        if skins.len() > 1 {
-            commands.entity(id).insert(Outfit { who, bath });
-        }
         commands.entity(root).add_child(id);
         drawn.push(id);
     }

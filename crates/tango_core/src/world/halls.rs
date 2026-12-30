@@ -35,8 +35,6 @@ pub struct Hall {
     /// The door is on local +z.
     pub yaw: f32,
     pub floor: f32,
-    /// What its `Look::Depot` is tinted, which tells one from another.
-    pub tint: u8,
     /// How high the ground is at either end of the foot of the sill.
     foot: [f32; 2],
 }
@@ -45,7 +43,7 @@ impl Hall {
     /// Stand one with the middle of its doorway here, looking along `yaw`.
     pub fn new(world: &World, door: Vec2, yaw: f32, half: Vec2) -> Hall {
         let (s, c) = yaw.sin_cos();
-        let mut hall = Hall { centre: door - Vec2::new(s, c) * half.y, half, yaw, floor: 0.0, tint: 0, foot: [0.0; 2] };
+        let mut hall = Hall { centre: door - Vec2::new(s, c) * half.y, half, yaw, floor: 0.0, foot: [0.0; 2] };
         let ground = |x: f32, z: f32| {
             let p = hall.out(Vec2::new(x, half.y + z));
             world.untrodden(p.x, p.y)
@@ -54,11 +52,6 @@ impl Hall {
         let high = (-4..=4).flat_map(|k| [0.0, 0.5, SILL].map(|z| ground(k as f32 * 0.25 * DOOR.x, z))).fold(f32::MIN, f32::max);
         (hall.foot, hall.floor) = (foot, high + 0.05);
         hall
-    }
-
-    /// Told from the others by this.
-    pub fn tinted(self, tint: u8) -> Hall {
-        Hall { tint, ..self }
     }
 
     /// From the hall's own frame to the world.
@@ -119,7 +112,7 @@ impl Hall {
         // How high the roof is, this far out, and the steps that stand in for it.
         let at = |share: f32| wide * share;
         let mut all = vec![
-            put(Look::Depot, Vec3::new(0.0, wide * 0.5, 0.0), Vec3::new(wide, wide * 0.5, long), self.tint),
+            put(Look::Depot, Vec3::new(0.0, wide * 0.5, 0.0), Vec3::new(wide, wide * 0.5, long), 0),
             wall(-(wide - t), 0.0, t, long, at(0.41)),
             wall(wide - t, 0.0, t, long, at(0.41)),
             wall(0.0, -(long - t), wide, t, at(0.8)),

@@ -37,12 +37,8 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     // Only the people are stepped: a whole day in a blink, the rover parked
     // far away. They must reach each place their day names, on dry ground
     // and outside every wall.
-    // A world of its own: the ferry's deck is part of the ground, and the
-    // other tests here sail it about at hours of their own.
     let mut game = Game::in_world(crate::shared_island(), Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = 4.5 * 3600.0;
-    // The ferry lies at the west slip all through this day: nothing here sails it.
-    game.sail();
     people::settle(&mut game.people, &game.world, game.clock);
     assert!(game.people.iter().all(|p| p.doing == Doing::Indoors), "everyone is at home at half past four in the morning");
     let mut seen: Vec<Vec<Act>> = vec![Vec::new(); game.people.len()];
@@ -79,7 +75,6 @@ fn everybody_keeps_their_own_day_without_the_rover() {
     assert!(did("Maro", Act::Sort) && did("Maro", Act::Sweep), "Maro works the yard: {seen:?}");
     assert!(did("Tove", Act::Sort) && did("Tove", Act::Stand), "Tove sees to her gear and goes down to her boat: {seen:?}");
     assert!(did("Ibuki", Act::Fish), "Ibuki fishes: {seen:?}");
-    assert!(did("Renn", Act::Listen), "Renn listens to the relay: {seen:?}");
     let out: Vec<_> = game.people.iter().filter(|p| p.outdoors()).map(|p| (p.name, p.doing, p.at(), p.door)).collect();
     assert!(out.is_empty(), "everyone should be home again by half past four the next morning: {out:?}");
     assert!(events.is_empty(), "nothing involved the rover: {events:?}");
@@ -125,31 +120,6 @@ fn a_neighbour_tips_a_fallen_rover_back_onto_its_wheels() {
     // And then he goes back to what he was doing.
     run(&mut game, Controls::default(), 12.0);
     assert!(matches!(game.people[maro].doing, Doing::At(_) | Doing::Walking), "{:?}", game.people[maro].doing);
-}
-
-#[test]
-fn a_load_rides_up_from_the_black_sand_to_the_saddle() {
-    // The new end of the Saddle Road as a player would use it: off the
-    // beach and up the face of the bluff, with a box loose on the rack.
-    // (Carried on down to the village at this pace it comes off at the
-    // last corner, which is the driver's lookout, not the road's.)
-    use tango_core::game::Driver;
-    let mut game = game_at(island::START, 0.0);
-    let saddle = game.world.place_named("Windy Saddle").unwrap();
-    // On the last of the gravel, nose to the hill: the sea is a dozen metres behind.
-    game.place_rover(Vec2::new(2643.0, 601.6), 1.77);
-    let item = island::tagged(&game.items, "yard-box-a").unwrap();
-    game.items[item] = Item::at(ItemKind::Parcel, cargo::rack_centre(&game.rover) + Vec3::Y * 0.11, game.rover.rot);
-    let mut driver = Driver::to(&game.world, &game.rover, game.world.places[saddle].pos, 4.0);
-    let mut seconds = 0.0;
-    while !driver.arrived() && seconds < 700.0 {
-        let input = driver.controls(&game.rover);
-        game.tick(&input, 1.0 / 60.0);
-        seconds += 1.0 / 60.0;
-        assert!(!game.rover.swimming() && !game.rover.tipped(), "came to grief at {} after {seconds:.0} s", game.rover.pos);
-    }
-    assert!(driver.arrived(), "stopped at {} after {seconds:.0} s", game.rover.pos);
-    assert!(game.aboard(item), "the box fell off on the way: it is at {}", game.items[item].pos);
 }
 
 /// Park the rover a few metres from somebody, nose towards them, with a

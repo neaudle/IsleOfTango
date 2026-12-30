@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What it costs to let time go by with the rover parked: `cargo run
-//! --release -p tango_core --example wait [HOURS [PEOPLE]]`, on land and
-//! aboard the ferry, in ms of one core for each island hour.
+//! --release -p tango_core --example wait [HOURS [PEOPLE]]`
+//! in ms of one core for each island hour.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -19,7 +19,7 @@ fn main() {
     let world = Arc::new(World::new(42));
     // One core each, side by side.
     std::thread::scope(|s| {
-        for (name, hour, aboard) in [("depot, noon", 12.0, false), ("depot, night", 1.0, false), ("ferry, 06:30", 6.5, true)] {
+        for (name, hour) in [("depot, noon", 12.0), ("depot, night", 1.0)] {
             let (world, asked) = (world.clone(), &asked);
             s.spawn(move || {
                 let mut game = Game::in_world(world, island::START, island::START_HEADING);
@@ -27,11 +27,6 @@ fn main() {
                     people::crowd::fill(&mut game, n as usize);
                 }
                 game.clock = 4.0 * DAY + hour * 3600.0;
-                game.sail();
-                if aboard {
-                    let at = game.world.deck.as_ref().unwrap().centre();
-                    game.place_rover(at, std::f32::consts::FRAC_PI_2);
-                }
                 for _ in 0..180 {
                     game.tick(&Controls::default(), 1.0 / 60.0);
                 }
@@ -40,7 +35,7 @@ fn main() {
                     game.wait_turn();
                 }
                 let each = start.elapsed().as_secs_f64() * 1000.0 / hours;
-                println!("{name}: {each:.0} ms an island hour, {} people, parked {}, aboard {}", game.people.len(), game.parked(), game.on_ferry());
+                println!("{name}: {each:.0} ms an island hour, {} people, parked {}", game.people.len(), game.parked());
             });
         }
     });

@@ -109,22 +109,6 @@ impl Skin {
         left
     }
 
-    /// The same shape in other colours.
-    pub fn dyed(&self, colour: impl Fn(Vec3, Vec3) -> Rgb) -> Skin {
-        let mut skin = self.copy();
-        for (c, (p, n)) in skin.colours.iter_mut().zip(self.points.iter().zip(&self.normals)) {
-            *c = colour(*p, *n);
-        }
-        skin
-    }
-
-    /// Picked up, turned and set down somewhere else.
-    pub fn moved(mut self, at: Vec3, turn: Quat) -> Skin {
-        self.points.iter_mut().for_each(|p| *p = at + turn * *p);
-        self.normals.iter_mut().for_each(|n| *n = turn * *n);
-        self
-    }
-
     /// The same on the other side of the face.
     pub fn mirrored(mut self) -> Skin {
         for v in self.points.iter_mut().chain(&mut self.normals) {

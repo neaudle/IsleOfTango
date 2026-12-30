@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(9.0, 20.0), 60.0, vec![home.hand(Look::DryRack).unwrap_or(home.step(-1.0, Act::Sip))]),
                 (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, Act::Write)]),
-                (hm(15.0, 10.0), 60.0, vec![yard(Town::Saltgrass, 0.0)]),
+                (hm(15.0, 10.0), 60.0, vec![yard(0.0)]),
                 (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 50.0)),
             ],

@@ -57,12 +57,11 @@ fn on_the_way(name: &str, tag: &str, hour: f64) -> (Game, usize, usize) {
 }
 
 #[test]
-fn both_stalls_stand_by_the_road_with_a_cabbage_for_everybody() {
+fn the_stall_stands_by_the_road_with_a_cabbage_for_everybody() {
     let game = day(4.0);
-    for (name, tag, east, _) in SHOPPERS {
+    for (name, tag, _) in SHOPPERS {
         let c = &game.items[island::tagged(&game.items, tag).unwrap_or_else(|| panic!("no {tag}"))];
         assert_eq!(c.kind, ItemKind::Cabbage);
-        assert_eq!(c.pos.x > 4500.0, east);
         let home = game.people[who(&game, name)].door;
         println!("{name}: stall {:.1},{:.1} h {:.1}, home {:.1},{:.1} h {:.1}, {:.0} m", c.pos.x, c.pos.z, c.pos.y, home.x, home.y, game.world.height(home.x, home.y), c.pos.xz().distance(home));
     }
@@ -71,7 +70,7 @@ fn both_stalls_stand_by_the_road_with_a_cabbage_for_everybody() {
 #[test]
 fn everybody_gets_their_cabbage_home_or_loses_it_trying() {
     // Everybody's trip by itself, side by side, with the clock at the start of it.
-    let trips = [("Gorm", 13.95), ("Marit", 15.3), ("Runa", 10.1), ("Torvi", 16.3), ("Elke", 15.1), ("Hedda", 10.3), ("Sten", 14.3)];
+    let trips = [("Gorm", 13.95), ("Marit", 15.3), ("Runa", 10.1), ("Torvi", 16.3)];
     let ends: Vec<(usize, Whereabouts)> = std::thread::scope(|s| trips.map(|(name, hour)| s.spawn(move || trip(name, hour))).map(|t| t.join().unwrap()).to_vec());
     let home = ends.iter().filter(|(_, end)| *end == Whereabouts::Home).count();
     let away: usize = ends.iter().map(|(drops, _)| drops).sum();

@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What is near a spot, without looking at anything that is not. Everything
-//! that asks about the ground comes through here for its roads, burns and
+//! that asks about the ground comes through here for its roads and
 //! houses, tens of thousands of times a second.
 
 use super::{HASH_CELL, HD, HW};
@@ -86,7 +86,7 @@ fn the_stretch_listed_is_the_nearest_there_is() {
     }
 }
 
-/// Which stretches of which line: a road's or a burn's.
+/// Which stretches of which line: a road's.
 pub(super) type Lines = Near<(u16, u16), 8>;
 
 impl Lines {

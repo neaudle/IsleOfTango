@@ -67,7 +67,6 @@ fn play(scene: u64) -> Option<(u64, String, Seen)> {
     let mut dice = Dice(scene * 7919 + 17);
     let mut game = Game::in_world(Arc::new(World::new(42)), Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = (7.0 + dice.roll(14) as f64) * 3600.0;
-    game.sail();
     people::settle(&mut game.people, &game.world, game.clock);
     let out: Vec<usize> = (0..game.people.len()).filter(|&i| game.people[i].outdoors()).collect();
     if out.is_empty() {

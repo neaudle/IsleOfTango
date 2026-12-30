@@ -2,18 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::events::FlockEvent::Herded;
-use super::{Event, Game};
+use super::Game;
 use crate::cargo::ItemKind;
 use crate::island;
 use crate::people::{self, Plight};
 use glam::Vec3;
 
 impl Game {
-    pub(super) fn step_community(&mut self, minute: f32) {
+    pub(super) fn step_community(&mut self) {
         self.step_kickabouts();
         self.step_residents();
-        self.step_flock(minute);
     }
 
     fn step_residents(&mut self) {
@@ -28,7 +26,7 @@ impl Game {
         let (pace, radius) = (r.speed(), r.spec.wheel_radius);
         let spinning = r.wheels.iter().any(|w| (w.spin * radius - pace).abs() > 0.6);
         // Up against something solid it is not stuck, it is being stopped:
-        // nobody helps a machine through a wall, a ewe or a neighbour.
+        // nobody helps a machine through a wall or a neighbour.
         let way = r.throttle.signum();
         let lead = r.pos + r.rot * (r.spec.body_offset + Vec3::Z * (-way.signum() * r.spec.body_half.z - way * 0.3));
         let wall = self.world.obstacles_near(lead.x, lead.z).any(|ob| {
@@ -36,8 +34,7 @@ impl Game {
             q.x < ob.half.x + 0.3 && q.z < ob.half.z + 0.3 && q.y < ob.half.y + 0.4
         });
         let flat = |p: Vec3| glam::Vec2::new(p.x - lead.x, p.z - lead.z).length();
-        let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75)
-            || self.flock.as_ref().is_some_and(|f| f.sheep.iter().any(|s| flat(s.pos) < 0.8));
+        let body = self.people.iter().any(|p| p.outdoors() && !matches!(p.doing, people::Doing::Pushing(_)) && flat(p.pos) < 0.75);
         let trying = r.throttle.abs() > 0.4 && spinning && r.vel.length() < 0.35 && !r.tipped() && !r.swimming() && !wall && !body;
         self.bogged = if trying { self.bogged + self.beat } else if r.vel.length() > 1.5 { 0.0 } else { (self.bogged - 0.25 * self.beat).max(0.0) };
         let around = people::Around {
@@ -65,11 +62,6 @@ impl Game {
             let c = island::JETTY_CRADLE;
             Vec3::new(c.x, self.world.height(c.x, c.y) + 0.3, c.y)
         });
-        // And which way the bridge is that a load of timber is meant for.
-        let belongs = belongs.or(item.and_then(|i| self.works.wants(self.items[i].tag)).map(|(w, _)| {
-            let c = self.works.all[w].site().pile;
-            Vec3::new(c.x, self.world.height(c.x, c.y) + 0.5, c.y)
-        }));
         // And which wall is waiting on boards: the village talks.
         let hole = item.filter(|&i| self.items[i].kind == ItemKind::Boards).and_then(|_| self.wants_boards()).map(|h| self.holes[h]);
         let belongs = belongs.or(hole.map(|h| h.sill(&self.world.obstacles[h.ob]) + Vec3::Y * 0.4));
@@ -94,22 +86,8 @@ impl Game {
         self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock, self.beat, &mut self.events);
     }
 
-    fn step_flock(&mut self, minute: f32) {
-        let start = self.events.len();
-        if let Some(flock) = &mut self.flock {
-            flock.step(&self.world, &mut [&mut self.rover], &self.people, &self.items, minute, self.beat, &mut self.events);
-            // Sorrel sees one of hers brought back.
-            if self.events[start..].iter().any(|e| matches!(e, Event::Flock(Herded(_))))
-                && let Some(p) = self.people.get_mut(island::SORREL).filter(|p| p.outdoors() && p.pos.distance(self.rover.pos) < 70.0)
-            {
-                p.wave = 2.5;
-            }
-        }
-    }
-
     pub(super) fn check_chores(&mut self) {
         self.mind_walls();
-        self.mind_works();
         self.mind_hearths();
     }
 

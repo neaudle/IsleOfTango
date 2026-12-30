@@ -154,7 +154,7 @@ fn bare(world: &World, at: At) -> Vec<(Surface, [f32; 3])> {
     (0..TAPS * TAPS)
         .map(|k| {
             let (x, z) = (from.x + (k % TAPS) as f32 * step, from.y + (k / TAPS) as f32 * step);
-            let g = world.land(x, z);
+            let g = world.ground(x, z);
             (g.surface, world.colour(x, z, &g))
         })
         .collect()
@@ -325,7 +325,7 @@ mod tests {
     #[test]
     fn a_track_runs_on_from_one_patch_to_the_next() {
         let world = World::new(42);
-        // Steep snow in the Kettle.
+        // Steep ground on the cone.
         let (a, b) = ((281, 187), (282, 187));
         let y = 187.0 * CHUNK + 5.0;
         world.marks.stroke(Vec2::new(2254.0, y), Vec2::new(2258.0, y), 0.1, 0.5, 1.0);

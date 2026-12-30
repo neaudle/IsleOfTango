@@ -23,7 +23,7 @@ const EVERY: f64 = 32.0 * 60.0;
 /// Nobody gets up for fewer than this many.
 const HOUSE: usize = 4;
 /// How many tellings back a room minds hearing again.
-const HEARD: usize = 6;
+const HEARD: usize = 4;
 
 /// What somebody has got up to tell.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -39,50 +39,30 @@ struct Yarn {
     icons: [Icon; Tale::LINES as usize],
 }
 
-const YARNS: [Yarn; 11] = [
+const YARNS: [Yarn; 6] = [
     Yarn {
-        lines: ["I shouted my own name up the Long Sound.", "It came back off the mountain, clear as you like.", "They always do that.", "It said, \"She's not in.\"", "I left a message."],
+        lines: ["I shouted my own name off the end of the jetty.", "It came back off the mountain, clear as you like.", "They always do that.", "It said, \"She's not in.\"", "I left a message."],
         icons: [Icon::Water, Icon::Peak, Icon::Laugh, Icon::Exclaim, Icon::Heart],
     },
     Yarn {
-        lines: ["I had my sandwiches on Gannet Neck.", "One boot in the sound and one in the ocean.", "Nobody's legs are that long!", "They were by the time I'd finished.", "I've had to let my trousers down."],
-        icons: [Icon::Water, Icon::Exclaim, Icon::Bang, Icon::Laugh, Icon::Heart],
-    },
-    Yarn {
-        lines: ["You know the Long Bar, over past Ramsfold?", "I walked out there all day. Dying for a pint.", "Oh, you never.", "Four hundred metres of sand, and not a stool on it.", "Lovely view, mind. Terrible service."],
-        icons: [Icon::Water, Icon::Question, Icon::Laugh, Icon::Bang, Icon::Heart],
-    },
-    Yarn {
-        lines: ["I dropped my good spoon in Mirror Tarn once.", "So I leaned right out to look for it.", "You never went in!", "I'd say the tarn came up and got me.", "And I climbed out with two spoons."],
-        icons: [Icon::Water, Icon::Exclaim, Icon::Laugh, Icon::Water, Icon::Heart],
-    },
-    Yarn {
-        lines: ["There's a hum out at Lantern Point, under the old mast.", "I sat up a whole night to find out what it was.", "Was it the wind?", "It was me. I hum.", "Nobody had ever said."],
+        lines: ["There's a hum down on the jetty, under the lamp.", "I sat up a whole night to find out what it was.", "Was it the wind?", "It was me. I hum.", "Nobody had ever said."],
         icons: [Icon::Mast, Icon::Question, Icon::Rain, Icon::Exclaim, Icon::Laugh],
     },
     Yarn {
-        lines: ["I wore a new hat up to Windy Saddle.", "The wind had it before I'd sat down.", "Did you ever get it back?", "A fortnight on. It came down my chimney.", "Fits better than it did."],
+        lines: ["I wore a new hat up to the Shoulder.", "The wind had it before I'd sat down.", "Did you ever get it back?", "A fortnight on. It came down my chimney.", "Fits better than it did."],
         icons: [Icon::Peak, Icon::Bang, Icon::Question, Icon::Flame, Icon::Heart],
     },
     Yarn {
-        lines: ["I found a boot on Cinder Strand. Good boot.", "Next week, there's the other one. Same size.", "Did they fit?", "Lovely. Week after that, a bottle, with a note in it.", "\"Please send back boots.\""],
+        lines: ["I found a boot on Wrack Sands. Good boot.", "Next week, there's the other one. Same size.", "Did they fit?", "Lovely. Week after that, a bottle, with a note in it.", "\"Please send back boots.\""],
         icons: [Icon::Water, Icon::Exclaim, Icon::Question, Icon::Parcel, Icon::Laugh],
     },
     Yarn {
-        lines: ["I got lost in the fog, and came on Halfway Hut.", "Burned the wood, so I split more for whoever was next.", "And who was next?", "Me. I'd gone round in a circle.", "Best laid stove I ever walked in on."],
+        lines: ["I got lost in the fog, and came on somebody's camp.", "Burned the wood, so I split more for whoever was next.", "And who was next?", "Me. I'd gone round in a circle.", "Best laid fire I ever walked in on."],
         icons: [Icon::Hut, Icon::Flame, Icon::Question, Icon::Exclaim, Icon::Heart],
-    },
-    Yarn {
-        lines: ["My gran said you must never be rude to the Kettle.", "So I went up there and called it a bucket.", "You did not!", "Down came the cloud. I walked home backwards.", "I call it sir now."],
-        icons: [Icon::Peak, Icon::Exclaim, Icon::Bang, Icon::Rain, Icon::Laugh],
     },
     Yarn {
         lines: ["An otter had my lunch, down on the jetty.", "So the next day I took two lunches.", "Soft, that's what you are.", "It brought another otter.", "I'm making four now. I don't get any."],
         icons: [Icon::Jetty, Icon::Fish, Icon::Laugh, Icon::Exclaim, Icon::Heart],
-    },
-    Yarn {
-        lines: ["I gave up my seat on the ferry for a ewe.", "She sat down in it. I swear to you, she sat.", "What did they say on deck?", "\"Evening, madam.\" To her, mind, not me.", "I stood the whole way over."],
-        icons: [Icon::Boat, Icon::Sheep, Icon::Question, Icon::Heart, Icon::Laugh],
     },
 ];
 
@@ -122,7 +102,7 @@ impl Game {
         for n in self.gossip.news.iter().filter(|_| !fed_up) {
             let what = Telling::News(n.entry);
             let age = (self.clock - n.entry.t) / super::STALE;
-            if n.entry.deed.take() == Take::Bad || age > 1.0 || told.iter().any(|(_, w)| *w == what) || !self.still_so(&n.entry) {
+            if n.entry.deed.take() == Take::Bad || age > 1.0 || told.iter().any(|(_, w)| *w == what) {
                 continue;
             }
             let fresh = room.iter().filter(|&&k| !n.known_to(k)).count() as f32;

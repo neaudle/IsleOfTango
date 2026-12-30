@@ -6,8 +6,6 @@
 
 use super::*;
 
-pub(super) const OUTINGS: &[&str] = &["Cinder Strand", WEST_SLIP];
-
 pub(super) fn resident(world: &World) -> Resident {
     let jetty = vec![
         spot(2643.6, 2571.0, PI, Act::Fish),

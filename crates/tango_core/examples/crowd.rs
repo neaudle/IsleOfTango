@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! What everybody costs to run, for as many people as the islands might
+//! What everybody costs to run, for as many people as the island might
 //! have one day: `cargo run -p tango_core --example crowd [HOUR [PEOPLE ...]]`,
 //! which is today's number, 100 and 300 unless told otherwise. Each run keeps
 //! to one core, so give every number a process of its own to save waiting.
@@ -11,7 +11,6 @@
 
 use std::time::Instant;
 use tango_core::game::{Game, TIME_RATE};
-use tango_core::glam::Vec3Swizzles;
 use tango_core::island;
 use tango_core::people;
 use tango_core::rover::STEP;
@@ -27,27 +26,19 @@ fn main() {
         let mut game = new();
         people::crowd::fill(&mut game, n);
         game.clock = hour * 3600.0;
-        game.sail();
         people::settle(&mut game.people, &game.world, game.clock);
         let out = game.people.iter().filter(|p| p.outdoors()).count();
-        let riders: Vec<_> = game.people.iter().filter(|p| p.riding()).collect();
-        let shared = riders.iter().enumerate().filter(|(i, p)| riders[..*i].iter().any(|q| p.at().distance(q.at()) < 0.4)).count();
-        println!("{} passengers, {shared} sharing a place", riders.len());
-        let world = game.world.clone();
-        let deck = world.deck.as_ref().unwrap();
         let sample = |game: &Game, p: &people::Resident| {
             let pos = game.shown_person(p).pos;
-            (pos, deck.local(pos.xz()), p.room.is_none(), p.riding())
+            (pos, p.room.is_none())
         };
         let mut previous: Vec<_> = game.people.iter().map(|p| sample(&game, p)).collect();
         let mut ashore = [0.0f32; 2];
         let mut doors = 0;
-        let mut longest = 0.0f32;
         let mut events = Vec::new();
         let mut took = Vec::new();
         for k in 0..(60.0 / STEP) as u32 {
             game.clock += STEP as f64 * TIME_RATE;
-            game.sail();
             let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
             let start = Instant::now();
             people::step(&mut game.people, around, STEP, &mut events);
@@ -56,20 +47,17 @@ fn main() {
             if k % 4 == 3 {
                 for (p, last) in game.people.iter().zip(&mut previous) {
                     let now = sample(&game, p);
-                    let (pos, local, outside, aboard) = std::mem::replace(last, now);
-                    if outside != now.2 {
+                    let (pos, outside) = std::mem::replace(last, now);
+                    if outside != now.1 {
                         // The closed door separates two distinct positions.
                         doors += 1;
-                    } else if aboard && p.riding() && game.ferry.berth.is_none() {
-                        longest = longest.max(now.1.distance(local));
-                    } else if !aboard && !p.riding() && p.station.is_none() {
+                    } else {
                         let max = &mut ashore[outside as usize];
                         *max = max.max(now.0.distance(pos));
                     }
                 }
             }
         }
-        println!("longest passenger movement relative to the deck in a 60 Hz frame: {:.1} cm", longest * 100.0);
         let frame = took.chunks_exact(4).map(|steps| steps.iter().sum::<f64>()).fold(0.0, f64::max);
         println!("longest 60 Hz movement indoors {:.1} cm, outside {:.1} cm, door crossings {doors}, worst frame {frame:.2} ms", ashore[0] * 100.0, ashore[1] * 100.0);
         let all: f64 = took.iter().sum();

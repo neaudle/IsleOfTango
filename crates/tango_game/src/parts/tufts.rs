@@ -368,7 +368,7 @@ pub fn grow(world: &World, at: (i32, i32), near: bool) -> Option<Mesh> {
             let id = id.wrapping_add(k * 9176);
             // Big enough to be missed, so none of it goes until a fair way off.
             batch.root = Some(Root { at, own: 0.35 + 0.65 * world.scatter(0, id, 249), limp });
-            let turf = world.colour(at.x, at.z, &world.land(at.x, at.z));
+            let turf = world.colour(at.x, at.z, &world.ground(at.x, at.z));
             draw(&mut batch, &Plant { world, id, at, s, turf }, near);
         }
     }

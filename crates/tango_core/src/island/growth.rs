@@ -8,7 +8,7 @@
 use super::clear_of_things;
 use crate::noise::{fbm, mix, smoothstep};
 use crate::world::cover::Habitat;
-use crate::world::{Growth, Look, Obstacle, PlaceKind, Surface, Tuft, WORLD_D, WORLD_W, World};
+use crate::world::{Growth, Look, Obstacle, Surface, Tuft, WORLD_D, WORLD_W, World};
 use glam::{Vec2, Vec3};
 use std::f32::consts::TAU;
 
@@ -103,7 +103,7 @@ fn strew(world: &World, step: f32, salts: u32, at: impl Fn(f32, f32, &dyn Fn(u32
 /// How high the ground is and what it is, if something solid may stand
 /// there without being in anybody's way.
 fn room_for(world: &World, at: Vec2, verge: f32) -> Option<(f32, Surface)> {
-    if !world.off_road(at.x, at.y, verge) || world.settled(at) || world.places.iter().any(|p| p.kind != PlaceKind::Summit && p.pos.distance(at) < p.radius + 6.0) {
+    if !world.off_road(at.x, at.y, verge) || world.settled(at) || world.places.iter().any(|p| p.pos.distance(at) < p.radius + 6.0) {
         return None;
     }
     let g = world.ground(at.x, at.y);

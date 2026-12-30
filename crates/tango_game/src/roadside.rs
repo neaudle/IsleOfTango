@@ -3,10 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What somebody put beside the road for whoever comes along it: signposts
-//! with a painted board for each way on, marker poles, the rescue hut and
-//! its bench.
+//! with a painted board for each way on, marker poles and benches.
 
-use crate::scene::{gable, paint, part, srgb};
+use crate::scene::{paint, part};
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::mesh::{Indices, PrimitiveTopology};
@@ -165,105 +164,9 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
                 }
             }
         }
-        Look::Timetable => {
-            // Two posts and a cream board: the boat's times from this slip.
-            let wood = paint(materials, 0x6b5a48, 0.9);
-            for sx in [-1.0, 1.0] {
-                part(commands, meshes, root, block(0.08, h.y * 2.0, 0.08), wood.clone(), Transform::from_xyz(sx * (h.x - 0.04), 0.0, 0.0));
-            }
-            let east = ob.tint == 1;
-            let times: Vec<String> = tango_core::ferry::SAILINGS.iter().map(|w| tango_core::ferry::hhmm(w + if east { tango_core::ferry::TURNAROUND } else { 0.0 }).replace(':', ".")).collect();
-            let lines = ["FERRY".to_string(), format!("{} {}", times[0], times[1]), format!("{} {}", times[2], times[3])];
-            let dot = 0.013;
-            let tall = TALL as f32 * dot;
-            for (k, words) in lines.iter().enumerate() {
-                let (ground, ink) = if k == 0 { (0x1f3550, 0xf0e6cf) } else { (0xeee8d5, 0x23262b) };
-                let long = board_width(words) as f32 * dot;
-                let y = h.y - 0.2 - k as f32 * (tall + 0.02);
-                part(commands, meshes, root, block(h.x * 2.0 - 0.1, tall, 0.03), paint(materials, ground, 0.8), Transform::from_xyz(0.0, y, 0.0));
-                for turned in [false, true] {
-                    let lettered = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(words, ground, ink))), perceptual_roughness: 0.8, ..default() });
-                    let lane = commands.spawn((Transform::from_xyz(0.0, y, 0.0), Visibility::Visible, ChildOf(root))).id();
-                    part(commands, meshes, lane, face(-long * 0.5, long * 0.5, tall, if turned { -0.017 } else { 0.017 }, turned), lettered, Transform::IDENTITY);
-                }
-            }
-        }
-        Look::Gauge => {
-            // A white staff banded black every ten centimetres from the
-            // bed up, with a red top you can find from the far bank.
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xe8e4d8, 0.6), Transform::IDENTITY);
-            let black = paint(materials, 0x1d1f22, 0.6);
-            let bands = (h.y * 2.0 / 0.1).round() as usize;
-            for k in (1..bands - 1).step_by(2) {
-                part(commands, meshes, root, block(h.x * 2.0 + 0.006, 0.1, h.z * 2.0 + 0.006), black.clone(), Transform::from_xyz(0.0, -h.y + 0.05 + 0.1 * k as f32, 0.0));
-            }
-            part(commands, meshes, root, block(h.x * 2.0 + 0.03, 0.1, h.z * 2.0 + 0.03), paint(materials, 0xd43a2a, 0.5), Transform::from_xyz(0.0, h.y - 0.05, 0.0));
-        }
         Look::Post => {
             part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0xd8d2c4, 0.7), Transform::IDENTITY);
             part(commands, meshes, root, block(h.x * 2.0 + 0.012, 0.16, h.z * 2.0 + 0.012), paint(materials, if ob.tint == 0 { 0xeb792a } else { 0x23262b }, 0.5), Transform::from_xyz(0.0, h.y - 0.14, 0.0));
-        }
-        Look::Hut => {
-            // Red oxide boards, a tin roof, a stovepipe and a lamp left on.
-            let wall_h = 2.3;
-            let floor = h.y - wall_h;
-            part(commands, meshes, root, block(h.x * 2.0, h.y * 2.0, h.z * 2.0), paint(materials, 0x9b3a2e, 0.9), Transform::IDENTITY);
-            part(commands, meshes, root, block(h.x * 2.0 + 0.14, 0.5, h.z * 2.0 + 0.14), paint(materials, 0x5c5852, 0.95), Transform::from_xyz(0.0, floor - 0.2, 0.0));
-            part(commands, meshes, root, gable(h.x + 0.4, h.z + 0.5, h.x * 0.55), paint(materials, 0x59646a, 0.55), Transform::from_xyz(0.0, h.y, 0.0));
-            let trim = paint(materials, 0xe9e4d6, 0.8);
-            let dark = paint(materials, 0x1c2024, 0.4);
-            part(commands, meshes, root, block(1.02, 2.02, 0.06), trim.clone(), Transform::from_xyz(-0.6, floor + 1.0, h.z));
-            part(commands, meshes, root, block(0.88, 1.9, 0.09), paint(materials, 0x2e5a4a, 0.7), Transform::from_xyz(-0.6, floor + 0.96, h.z));
-            part(commands, meshes, root, block(0.95, 0.8, 0.06), trim.clone(), Transform::from_xyz(1.05, floor + 1.45, h.z));
-            let glow = materials.add(StandardMaterial { base_color: srgb(0xf0c070), emissive: LinearRgba::rgb(2.4, 1.3, 0.4), ..default() });
-            part(commands, meshes, root, block(0.75, 0.6, 0.09), glow.clone(), Transform::from_xyz(1.05, floor + 1.45, h.z));
-            part(commands, meshes, root, block(0.05, 0.6, 0.1), trim.clone(), Transform::from_xyz(1.05, floor + 1.45, h.z));
-            // The lamp over the door, and a white cross board for a rescue hut.
-            part(commands, meshes, root, block(0.16, 0.14, 0.16), glow, Transform::from_xyz(-0.6, floor + 2.14, h.z + 0.1));
-            part(commands, meshes, root, block(0.5, 0.16, 0.05), trim.clone(), Transform::from_xyz(0.0, h.y + h.x * 0.2, h.z + 0.02));
-            part(commands, meshes, root, block(0.16, 0.5, 0.05), trim, Transform::from_xyz(0.0, h.y + h.x * 0.2, h.z + 0.02));
-            part(commands, meshes, root, Mesh::from(Cylinder::new(0.09, 1.3)), dark, Transform::from_xyz(h.x * 0.45, h.y + h.x * 0.5, -h.z * 0.3));
-            // Firewood stacked under the eave.
-            let log = paint(materials, 0x8a6a45, 0.95);
-            for (row, n) in [(0, 5), (1, 4), (2, 3)] {
-                for i in 0..n {
-                    part(
-                        commands,
-                        meshes,
-                        root,
-                        Mesh::from(Cylinder::new(0.09, 0.6)),
-                        log.clone(),
-                        Transform::from_xyz(h.x + 0.32, floor + 0.09 + row as f32 * 0.16, -0.5 + (i as f32 + row as f32 * 0.5) * 0.19).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                    );
-                }
-            }
-        }
-        Look::Shelter => {
-            // Tarred boards for the back, half-height cheeks to break the
-            // wind, two posts, and a turf roof sloping back off the front.
-            let (tar, wood) = (paint(materials, 0x4a4038, 0.95), paint(materials, 0x8a7a62, 0.9));
-            let (turf, trim) = (paint(materials, 0x6a7a42, 1.0), paint(materials, 0xeee8d5, 0.8));
-            // The ground is this far under the top of the wall.
-            let (deep, top, tall) = (1.75, h.y, 2.3);
-            let boards = 9;
-            let wide = h.x * 2.0 / boards as f32;
-            for k in 0..boards {
-                let x = -h.x + wide * (k as f32 + 0.5);
-                let proud = if k % 2 == 0 { 0.0 } else { 0.015 };
-                part(commands, meshes, root, block(wide - 0.012, h.y * 2.0, h.z * 1.4), tar.clone(), Transform::from_xyz(x, 0.0, proud));
-            }
-            for sx in [-1.0, 1.0] {
-                let x = sx * (h.x - 0.03);
-                part(commands, meshes, root, block(0.05, 1.35, 1.0), tar.clone(), Transform::from_xyz(x, top - tall + 0.6, 0.53));
-                part(commands, meshes, root, block(0.07, 0.06, 1.06), trim.clone(), Transform::from_xyz(x, top - tall + 1.3, 0.55));
-                part(commands, meshes, root, block(0.09, tall + 0.6, 0.09), wood.clone(), Transform::from_xyz(x, top - 0.5 * tall - 0.05, deep - 0.2));
-            }
-            part(commands, meshes, root, block(h.x * 2.0, 0.1, 0.09), wood.clone(), Transform::from_xyz(0.0, top + 0.2, deep - 0.2));
-            let slope = Quat::from_rotation_x(-0.13);
-            let middle = 0.5 * deep - 0.05;
-            part(commands, meshes, root, block(h.x * 2.0 + 0.4, 0.06, deep + 0.5), wood, Transform::from_xyz(0.0, top + 0.16, middle).with_rotation(slope));
-            part(commands, meshes, root, block(h.x * 2.0 + 0.34, 0.1, deep + 0.44), turf, Transform::from_xyz(0.0, top + 0.24, middle).with_rotation(slope));
-            part(commands, meshes, root, block(h.x * 2.0 + 0.42, 0.16, 0.04), trim, Transform::from_xyz(0.0, top + 0.33, middle + 0.5 * deep + 0.25).with_rotation(slope));
         }
         Look::Bench => {
             let wood = paint(materials, 0x8a7a62, 0.9);

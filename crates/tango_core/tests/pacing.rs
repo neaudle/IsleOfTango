@@ -7,12 +7,10 @@
 //! a frame holds a different number of steps from the one before. What is
 //! drawn has to cover the same ground every frame all the same.
 
-use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::island;
+use tango_core::glam::{Vec2, Vec3};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
 
@@ -78,38 +76,4 @@ fn cargo_on_the_rack_is_drawn_riding_with_the_rover() {
         last = Some(seat);
     }
     assert!(worst < 0.0015, "the parcel shifts {worst} m against the lid between frames");
-}
-
-#[test]
-fn the_ferry_and_its_riders_are_drawn_crossing_evenly() {
-    let mut game = Game::in_world(crate::shared_island(), island::START, 0.0);
-    let world = game.world.clone();
-    let deck = world.deck.as_ref().unwrap();
-    // Mid-channel on the first sailing of day 5.
-    game.clock = 5.0 * 86_400.0 + 6.0 * 3600.0 + 30.0 * 60.0;
-    game.sail();
-    game.place_rover(deck.centre(), FRAC_PI_2);
-    for _ in 0..120 {
-        game.tick(&Controls::default(), 1.0 / 60.0);
-    }
-    assert!(game.on_ferry() && game.ferry.way > 0.99);
-    let speed = game.ferry.velocity(deck).length();
-    assert!(speed > 2.0, "the ferry is under way at {speed} m/s");
-    let hull = |g: &Game| {
-        let c = deck.centre();
-        g.shown(Vec3::new(c.x, deck.height, c.y), Vec3::ZERO)
-    };
-    let (mut uneven, mut slid): (f32, f32) = (0.0, 0.0);
-    let mut last: Option<(Vec3, Vec3)> = None;
-    for dt in frames(144.0, 1.5) {
-        game.tick(&Controls::default(), dt);
-        let (deck_at, rover) = (hull(&game), game.shown_rover().0);
-        if let Some((deck_was, rover_was)) = last {
-            uneven = uneven.max((deck_at.distance(deck_was) - speed * dt).abs() / (speed * dt));
-            slid = slid.max(((rover - deck_at) - (rover_was - deck_was)).xz().length());
-        }
-        last = Some((deck_at, rover));
-    }
-    assert!(uneven < 0.02, "the hull is drawn moving unevenly by {uneven}");
-    assert!(slid < 0.001, "the rover slides {slid} m about the deck between frames");
 }

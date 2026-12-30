@@ -8,8 +8,7 @@
 //! to where the ground is. From there a path is worn to the nearest road, or
 //! into a neighbour's path if that is nearer.
 //!
-//! Landings and steps are floor like the ferry's deck is, for feet and for
-//! wheels; `Look::Porch` boxes under them are what a wheel meets from the side.
+//! Landings and steps are floor, for feet and for wheels; `Look::Porch` boxes under them are what a wheel meets from the side.
 
 use super::halls::Hall;
 use super::near::Near;

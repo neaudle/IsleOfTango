@@ -32,10 +32,8 @@ mod help;
 pub mod kickabout;
 mod notice;
 pub(crate) mod pace;
-mod passage;
 pub mod rooms;
 pub mod shopping;
-mod soak;
 pub mod taproom;
 mod way;
 mod young;
@@ -47,7 +45,6 @@ pub use carry::{Chore, Put};
 pub use company::Talk;
 pub use help::{BOGGED, PUSH, PUSH_RANGE};
 pub use pace::Bearing;
-pub(crate) use passage::BENCH_OUT;
 pub use taproom::Tale;
 pub(crate) use way::footway;
 pub use young::{BLOCK, lens};
@@ -69,8 +66,6 @@ pub enum Act {
     Mend,
     /// Sat on a bench, whose seat is behind them.
     Sit,
-    /// At one end of a two-handed saw. It only goes with somebody at the other.
-    Saw,
     /// Hands out to a fire.
     Warm,
     /// Both arms up, pegging something out on a line or a rack.
@@ -92,8 +87,6 @@ pub enum Act {
     Serve,
     /// Up in front of a room, telling it something with both hands.
     Tell,
-    /// At the edge of the hot spring, to get in (see `soak`).
-    Soak,
     /// On a pitch, for a game: standing about until there is one (see `kickabout`).
     Football,
     /// At a stall, for something to take home (see `shopping`).
@@ -123,10 +116,10 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Soak | Act::Football | Act::Shop | Act::Splice | Act::Write | Act::Post | Act::Sip | Act::Watch => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Football | Act::Shop | Act::Splice | Act::Write | Act::Post | Act::Sip | Act::Watch => 0.0,
             Act::Sweep => 0.08,
             Act::Split => 0.1,
-            Act::Sand | Act::Saw => 0.22,
+            Act::Sand => 0.22,
             Act::Mend => 0.3,
             Act::Sort => 0.6,
             Act::Tinker => 0.9,
@@ -195,8 +188,6 @@ pub enum Doing {
     Scattering(f32),
     /// Running along beside a rover that is going somewhere: seconds at it.
     Racing(f32),
-    /// In the hot spring, or on the way in or out: how far from the edge, m (see `soak`).
-    Soaking(f32),
     /// Playing football: after the ball, or getting into some room for it (see `kickabout`).
     Football,
     /// A boot going at it: seconds since the start of the swing.
@@ -237,9 +228,6 @@ pub struct Resident {
     pub door: Vec2,
     /// Their day: island minute each plan starts at, in order.
     pub day: Vec<(f32, Plan)>,
-    /// Their work is aboard the ferry: where on its deck they stand (in the
-    /// deck's own frame) and which way they face, off its eastward course.
-    pub station: Option<(Vec2, f32)>,
     /// Feet on the ground here.
     pub pos: Vec3,
     /// Radians clockwise from north, like the rover.
@@ -303,11 +291,6 @@ pub struct Resident {
     behind: Option<f32>,
     /// Metres run beside it this time.
     raced: f32,
-    /// Where they got into the spring, whether they are on the way out of
-    /// it, and whether it is too cold to get into (see `soak`).
-    dip: Vec2,
-    leaving: bool,
-    chill: bool,
     /// Their part in a game of football, while they are in one.
     pub game: Option<kickabout::Go>,
     /// Something they bought and have to get home, whether they have been to
@@ -349,20 +332,12 @@ pub struct Resident {
     pub(crate) tale: Option<Tale>,
     heed: Option<Vec3>,
     merry: bool,
-    /// Places they like to walk out to, favourite first.
-    pub outings: &'static [&'static str],
-    /// Their way over to the other island, or back (see `passage`).
-    trip: Option<passage::Trip>,
-    /// Who they are waving to across the water, as the boat comes or goes.
-    hail: Option<Vec3>,
     /// When they next get to do anything (see `pace`).
     turn: pace::Turn,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PersonSave {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    reservation: Option<passage::Reservation>,
     #[serde(default)]
     outdoors: bool,
     pub name: String,
@@ -396,7 +371,6 @@ impl Resident {
             build,
             door,
             day,
-            station: None,
             pos: Vec3::new(door.x, 0.0, door.y),
             heading: 0.0,
             speed: 0.0,
@@ -432,9 +406,6 @@ impl Resident {
             raced: 0.0,
             lane: 0,
             behind: None,
-            dip: Vec2::ZERO,
-            leaving: false,
-            chill: true,
             game: None,
             basket: None,
             shopped: false,
@@ -457,17 +428,8 @@ impl Resident {
             tale: None,
             heed: None,
             merry: false,
-            outings: &[],
-            trip: None,
-            hail: None,
             turn: Default::default(),
         }
-    }
-
-    /// Island minutes it takes them to walk this far, near enough.
-    fn on_foot(&self, metres: f32) -> f32 {
-        let pace = 0.66 * self.build.height * if self.young { 1.4 } else { 1.0 };
-        metres * 1.15 / pace * crate::game::TIME_RATE as f32 / 60.0
     }
 
     /// Somebody who stays at their work whatever the sky does.
@@ -489,29 +451,6 @@ impl Resident {
     /// The corners still ahead of them on the way they are walking.
     pub fn way(&self) -> &[Vec2] {
         &self.path
-    }
-
-    /// Give them a place on the ferry's deck to work from.
-    pub fn stationed(mut self, at: Vec2) -> Resident {
-        self.station = Some((at, 0.0));
-        self
-    }
-
-    /// Somebody who works the ferry stands at their place on its deck,
-    /// wherever the deck has got to.
-    pub fn man_station(&mut self, world: &World) {
-        let (Some((at, face)), Some(deck)) = (self.station, &world.deck) else {
-            return;
-        };
-        let (here, facing) = (deck.to_world(at), heading_to(deck.axis()) + face);
-        for (_, plan) in &mut self.day {
-            if let Plan::Round { spots, .. } = plan {
-                for s in spots {
-                    s.at = here;
-                    s.face = facing;
-                }
-            }
-        }
     }
 
     pub fn forward(&self) -> Vec3 {
@@ -563,7 +502,7 @@ impl Resident {
 
     /// Nothing they have on would be let down by their doing something else.
     pub(crate) fn spare(&self) -> bool {
-        self.station.is_none() && !self.keeps_bar && !self.travelling() && self.carrying.is_none() && self.job.is_none()
+        !self.keeps_bar && self.carrying.is_none() && self.job.is_none()
     }
 
     /// It is their time for the stall, and they have not been yet.
@@ -622,40 +561,27 @@ impl Resident {
     /// theirs has them elsewhere. That keeps to their working hours and
     /// out of the rain unless it will not wait.
     fn wanted(&self, minute: f32, task: Option<(Spot, bool)>) -> Target {
-        if let Some(trip) = self.trip {
-            return Target::Spot(trip.spot);
-        }
         let usual = match self.usual(minute) {
-            // Over the water, and no boat to it that is worth taking.
-            Target::Spot(s) if self.station.is_none() && passage::east(s.at) != passage::east(self.at()) => Target::Home,
             // They have been, and one is enough.
             Target::Spot(Spot { act: Act::Shop, .. }) if self.shopped => Target::Home,
             usual => usual,
         };
         // An evening out is as much their own time as one at home.
         let off = matches!(usual, Target::Home | Target::Spot(Spot { act: Act::Drink, .. }));
-        match task.filter(|_| !self.travelling()) {
+        match task {
             Some((spot, urgent)) if urgent || !off => Target::Spot(spot),
             _ => usual,
         }
     }
 
     fn usual(&self, minute: f32) -> Target {
-        // Nobody walks up a hill to a cold bath: they stay with what they were at.
-        let bath = |plan: &Plan| matches!(plan, Plan::Round { spots, .. } if matches!(spots[..], [Spot { act: Act::Soak, .. }]));
-        let day = || self.day.iter().rev().filter(|(_, plan)| !self.chill || !bath(plan));
-        // And nobody leaves a hot one for anything less than their own bed.
-        let evening = || day().skip_while(|(start, _)| *start > minute).take_while(|(_, plan)| !matches!(plan, Plan::Home));
-        let plan = evening().find(|(_, plan)| bath(plan)).or_else(|| day().find(|(start, _)| *start <= minute)).or_else(|| day().next()).map(|(start, plan)| (*start, plan));
+        let plan = self.day.iter().rev().find(|(start, _)| *start <= minute).or(self.day.last()).map(|(start, plan)| (*start, plan));
         match plan {
-            _ if self.sheltering && self.visiting.is_none() && !self.called_out && !self.travelling() => Target::Home,
+            _ if self.sheltering && self.visiting.is_none() && !self.called_out => Target::Home,
             Some((start, Plan::Round { spots, dwell })) if !spots.is_empty() => {
                 let since = (minute - start).rem_euclid(1440.0);
                 let turn = (since / dwell) as usize;
-                let spot = spots[turn % spots.len()];
-                // Whoever keeps the pool can only look at a cold one.
-                let act = if spot.act == Act::Soak && self.chill { Act::Stand } else { spot.act };
-                Target::Spot(Spot { act, ..spot })
+                Target::Spot(spots[turn % spots.len()])
             }
             _ => Target::Home,
         }
@@ -663,13 +589,10 @@ impl Resident {
     pub fn save(&self) -> PersonSave {
         // Home is home, whichever chair they are in.
         let (at, heading) = match self.doing {
-            // Back at the edge of the bath, to get in again.
-            Doing::Soaking(_) => (self.dip, self.heading),
             Doing::Indoors => (self.door, 0.0),
             _ => (self.at(), self.heading),
         };
         PersonSave {
-            reservation: self.trip.map(passage::Trip::reservation),
             outdoors: self.outdoors(),
             name: self.name.to_string(),
             pos: at.to_array(),
@@ -680,9 +603,7 @@ impl Resident {
 /// Stand everybody where their day has them at this hour.
 pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
     let minute = (clock.rem_euclid(86_400.0) / 60.0) as f32;
-    passage::settle(people, world, minute);
     for p in people.iter_mut() {
-        p.chill = !world.spring.as_ref().is_some_and(|s| s.warm());
         let want = p.wanted(minute, None);
         let (at, heading, doing) = match want {
             Target::Home => (p.door, 0.0, Doing::Indoors),
@@ -709,42 +630,23 @@ pub fn settle(people: &mut [Resident], world: &World, clock: f64) {
         if doing == Doing::At(Act::Drink) {
             p.go_in(world, at);
         }
-        if doing == Doing::At(Act::Soak) {
-            soak::settle(p, world);
-        }
     }
     rooms::settle(people, world, clock);
 }
 
 impl Resident {
     /// Pick up the day where the save left this resident.
-    pub fn restore(&mut self, world: &World, ferry: &crate::ferry::Ferry, population: usize, s: &PersonSave) {
+    pub fn restore(&mut self, world: &World, s: &PersonSave) {
         let at = Vec2::from(s.pos);
-        // Somebody left on the far side of the water is out there still.
-        let over = self.station.is_none() && (passage::east(at) != passage::east(self.door) || world.deck.as_ref().is_some_and(|deck| deck.covers(at)));
-        if (s.outdoors || self.outdoors() || over) && at.is_finite() && s.heading.is_finite() {
+        if (s.outdoors || self.outdoors()) && at.is_finite() && s.heading.is_finite() {
             self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
             self.heading = s.heading;
-            // Somebody with a station on the ferry is already standing at
-            // it: the ferry is wherever this hour has it. Walking after a
-            // moving deck, they would never catch it up.
-            if self.station.is_none() {
-                self.doing = Doing::Walking;
-                self.target = None;
-                // The timetable may have put a late passenger in a chair at home.
-                self.room = None;
-                self.take_leave();
-                self.seat = 0.0;
-                self.crouch = 0.0;
-                // The order in which people took their places need not match
-                // the order in which they get their first turn after loading.
-                self.trip = s.reservation.and_then(|r| r.resume(world, ferry, self.pos, population));
-                if let Some(t) = self.trip.filter(|t| at.distance(t.spot.at) < 0.15) {
-                    self.target = Some(Target::Spot(t.spot));
-                    self.doing = Doing::At(t.spot.act);
-                    self.seat = if t.spot.act == Act::Sit { 1.0 } else { 0.0 };
-                }
-            }
+            self.doing = Doing::Walking;
+            self.target = None;
+            self.room = None;
+            self.take_leave();
+            self.seat = 0.0;
+            self.crouch = 0.0;
         }
     }
 }
@@ -785,7 +687,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
     let runaways = shopping::runaways(people, a.items);
     taproom::seat(people);
     let at_home = rooms::plans(people, a.clock);
-    passage::step(people, a.world, a.clock);
     taproom::hush(people);
     // They leave the pub one at a time, as there is one door.
     let mut going = people.iter().any(Resident::seeing_themself_out);
@@ -797,13 +698,11 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
     let mut planned = false;
     let (wagons, reach) = (notice::wagons(a.items), notice::reach(a.rover));
     let flying = a.items.iter().any(|it| !it.carried && !it.asleep);
-    let chill = !a.world.spring.as_ref().is_some_and(|s| s.warm());
     for i in 0..people.len() {
         let dt = people[i].turn.lives;
         if dt == 0.0 {
             continue;
         }
-        people[i].chill = chill;
         // Whoever they are having a word with.
         let other = people[i].talk.and_then(|t| people.get(t.with)).map(company::face);
         let p = &mut people[i];
@@ -860,15 +759,12 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         notice::listen(p, &a, dt);
         let watching = near < 12.0 && level && p.noticed();
         let face = a.rover.pos + Vec3::Y * 0.15;
-        // Shoulder to shoulder with it for a whole crossing, nobody stares at a
-        // rover all the way: a look now and then, and the rest is for the sea.
-        let looking = !p.riding() || ((a.clock / crate::game::TIME_RATE) as usize / 7 + i).is_multiple_of(3);
-        p.gaze = (watching && looking).then_some(face);
-        // Somebody across the water, or somebody on the ground, is worth a turn of the head.
+        p.gaze = watching.then_some(face);
+        // Somebody on the ground is worth a turn of the head.
         let spill = spills.iter().copied().find(|s| s.distance(p.pos) < 16.0);
         let ball = played.iter().copied().find(|b| spill.is_none() && p.job.is_none() && b.distance(p.pos) < 18.0);
         let runaway = runaways.iter().copied().find(|c| c.distance(p.pos) < 22.0);
-        for at in [p.hail, ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
+        for at in [ball, spill, runaway].into_iter().flatten().filter(|_| p.free()).collect::<Vec<_>>() {
             p.gaze = Some(at);
             if p.doing == Doing::At(Act::Stand) {
                 p.turn(heading_to(at.xz() - p.at()), dt * 1.2);
@@ -876,9 +772,9 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         }
         company::attend(p, other, watching.then_some(face));
         // On or off a bench: nobody drops onto one, or is off it at once.
-        let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 || soak::sits(p) { 1.0 } else { 0.0 };
+        let sat = if p.doing == Doing::At(Act::Sit) && p.speed < 0.05 { 1.0 } else { 0.0 };
         p.seat += (sat - p.seat).clamp(-1.7 * dt, 1.3 * dt);
-        if watching && near < 8.5 && (p.free() || p.soaking()) {
+        if watching && near < 8.5 && p.free() {
             answers::greet(p, a.clock);
         }
         answers::attend(p, i, &a, events);
@@ -902,11 +798,6 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
         let crouch = match p.doing {
             Doing::Indoors | Doing::Rowing | Doing::Reeling(_) | Doing::Sprawled(_) | Doing::Rising(_) => 0.0,
             Doing::ToPeer | Doing::Peering(_) | Doing::Scattering(_) | Doing::Racing(_) => young::step(p, i, &mut a, dt, events),
-            Doing::Soaking(t) => {
-                let stays = matches!(p.wanted(minute, task), Target::Spot(s) if s.act == Act::Soak && s.at.distance(p.dip) < 1.0);
-                soak::step(p, a.world, stays, t, dt);
-                0.0
-            }
             Doing::Football | Doing::Kicking(_) | Doing::Cheering(_) => {
                 let stays = matches!(p.wanted(minute, task), Target::Spot(s) if s.act == Act::Football);
                 kickabout::step(p, &mut a, stays, dt);
@@ -933,7 +824,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
                     go(p, a.world, p.wanted(minute, task), other, &mut planned, dt);
                     0.0
                 } else {
-                    let passing = (watching && looking && near < 8.0).then_some((face, coming));
+                    let passing = (watching && near < 8.0).then_some((face, coming));
                     work(p, a.rover, p.wanted(minute, task), other, passing, dt)
                 }
             }
@@ -968,7 +859,7 @@ pub fn step(people: &mut [Resident], mut a: Around, dt: f32, events: &mut Vec<Ev
             it.pos = it.pos.lerp(p.hands(), 1.0 - (-10.0 * dt).exp());
             it.rot = it.rot.slerp(Quat::from_rotation_y(-p.heading), 1.0 - (-10.0 * dt).exp());
         }
-        if p.bathing() || help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
+        if help::hands_on(p) || matches!(p.doing, Doing::Lifting(_)) {
             continue;
         }
         if level && near < reach + p.speed && !balance::strike(p, i, a.world, a.rover, balance::Culprit::Player, events) {
@@ -995,9 +886,9 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
     };
     let unsure = p.target != Some(want) && *planned;
     if p.target != Some(want) && !unsure {
-        *planned = p.station.is_none() && !p.riding();
+        *planned = true;
         p.target = Some(want);
-        p.path = passage::way(p, world, to);
+        p.path = path(world, p.at(), to, p.radius());
     }
     if unsure || p.seat > 0.1 || company::hold(p, other, dt) {
         // Getting up, or stopped for a word.
@@ -1020,7 +911,7 @@ fn go(p: &mut Resident, world: &World, want: Target, other: Option<Vec3>, planne
         // Getting nowhere: think again from here, and round it.
         if p.stuck > 6.0 {
             p.stuck = 0.0;
-            p.path = passage::way(p, world, to);
+            p.path = path(world, p.at(), to, p.radius());
         }
         return;
     }
@@ -1042,7 +933,7 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
     let Doing::At(act) = p.doing else { return 0.0 };
     p.speed = 0.0;
     // Still their spot, though the work there may have moved on.
-    let stays = |s: Spot| p.station.is_some() || p.riding() || p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at));
+    let stays = |s: Spot| p.target.is_some_and(|t| matches!(t, Target::Spot(old) if old.at == s.at));
     let Target::Spot(s) = want else {
         p.doing = Doing::Walking;
         return act.crouch();
@@ -1053,10 +944,6 @@ fn work(p: &mut Resident, rover: &Rover, want: Target, other: Option<Vec3>, pass
     }
     p.target = Some(want);
     p.doing = Doing::At(s.act);
-    if s.act == Act::Soak {
-        soak::start(p);
-        return 0.0;
-    }
     let slack = if s.act == Act::Football { ON_THE_GREEN + 0.5 } else { 0.4 };
     if p.at().distance(s.at) > slack && rover.pos.xz().distance(p.at()) > 1.8 {
         // Shoved or stepped off their spot: go back to it, by the door if

@@ -12,39 +12,30 @@ use tango_core::world::World;
 
 mod balance;
 mod bump;
-mod burns;
 mod cargo;
 mod chompy;
 mod drift;
 mod driving;
-mod ferry;
-mod flock;
 mod football;
 mod gesture;
 mod gossip;
 mod halls;
 mod hearths;
 mod island;
-mod kettle;
 mod land;
 mod neighbours;
 mod notice;
 mod pacing;
-mod passage;
 mod paving;
 mod people;
 mod plots;
 mod push;
 mod roster;
 mod saves;
-mod scree;
 mod shopping;
 mod skiff;
 mod slack_tide;
-mod spring;
-mod stair;
 mod tides;
-mod towns;
 mod tracks;
 mod turns;
 mod umbrellas;
@@ -53,11 +44,10 @@ mod waiting;
 mod walls;
 mod weather;
 mod wild;
-mod works;
 mod young;
 
-/// The island everybody plays on, made once. A `Game` on it has tides,
-/// tracks and a ferry of its own (`World::apart`).
+/// The island everybody plays on, made once. A `Game` on it has tides
+/// and tracks of its own (`World::apart`).
 fn shared_island() -> Arc<World> {
     static WORLD: OnceLock<Arc<World>> = OnceLock::new();
     WORLD.get_or_init(|| Arc::new(World::new(42))).clone()
@@ -86,12 +76,12 @@ fn wiggle(game: &mut Game, seconds: f32) -> Vec<tango_core::game::Event> {
 }
 
 /// The short way of asking what is underfoot is the same ground: on a road,
-/// a porch, the sands and the ferry as on the open hill.
+/// a porch and the sands as on the open hill.
 #[test]
 fn a_wheel_feels_the_ground_that_is_there() {
     let world = shared_island();
     let around = |at: tango_core::glam::Vec2| (0..400).map(move |k| at + tango_core::glam::Vec2::new((k % 20) as f32, (k / 20) as f32) * 1.7 - 16.0);
-    let places = world.places.iter().map(|p| p.pos).chain(world.deck.iter().map(|d| d.centre())).chain(world.plots.all.iter().take(20).map(|p| p.centre));
+    let places = world.places.iter().map(|p| p.pos).chain(world.plots.all.iter().take(20).map(|p| p.centre));
     for p in places.flat_map(around) {
         let g = world.ground(p.x, p.y);
         assert_eq!(world.footing(p.x, p.y), (g.hard, g.surface, g.worn), "at {p}");

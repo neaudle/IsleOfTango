@@ -23,14 +23,12 @@ mod landform;
 mod near;
 pub mod paving;
 pub mod plots;
-pub mod spans;
-pub mod spring;
 mod tint;
 
-pub use landform::{Bump, Cliff, Crater, Flows, Hillside, Spine, Trough};
+pub use landform::{Bump, Hillside};
 
 /// World extent in metres. X runs east, Z runs south, Y is up.
-pub const WORLD_W: f32 = 8192.0;
+pub const WORLD_W: f32 = 4096.0;
 pub const WORLD_D: f32 = 4096.0;
 const CELL: f32 = 8.0;
 const GW: usize = (WORLD_W / CELL) as usize + 1;
@@ -38,12 +36,6 @@ const GD: usize = (WORLD_D / CELL) as usize + 1;
 const HASH_CELL: f32 = 32.0;
 const HW: usize = (WORLD_W / HASH_CELL) as usize;
 const HD: usize = (WORLD_D / HASH_CELL) as usize;
-/// Height of a ferry slip's end, and of the deck that lies against it.
-pub const SLIP_HEIGHT: f32 = 1.3;
-/// The road over the sands to the holm, and how high its crown lies: under
-/// the sea from half tide up.
-pub const STRAND: &str = "Holm Strand";
-pub const STRAND_CROWN: f32 = -0.85;
 /// How far beyond its edge a road still shapes the ground (cut and fill).
 const SHOULDER: f32 = 5.0;
 /// The widest a cut or fill bank may spread from the road's edge.
@@ -68,9 +60,9 @@ pub enum Surface {
     Sand,
     Rock,
     Snow,
-    /// Bed of the sea or a lake.
+    /// Bed of the sea.
     Water,
-    /// Chequered steel plate: the ferry's deck.
+    /// Boards: a landing at somebody's front door.
     Deck,
 }
 
@@ -193,9 +185,6 @@ pub struct Ground {
     /// shows through here (0 at the ragged edge, 1 on the carriageway).
     pub beside: Surface,
     pub paved: f32,
-    /// Which way the water here is going and how fast, m/s. Still water
-    /// and dry ground have none.
-    pub flow: Vec2,
     /// How hard it has been pressed by whatever has gone over it, 0..1.
     pub worn: f32,
     /// How much bare rock comes through here, 0..1. It is `Rock` from a half.
@@ -209,84 +198,6 @@ impl Ground {
     /// and of its rolling resistance it has next to ordinary gravel.
     pub fn footing(&self) -> (f32, f32) {
         (1.0 + 0.1 * self.tread, 1.0 - 0.38 * self.tread)
-    }
-}
-
-/// The ferry's deck: a level steel floor that is somewhere along a straight
-/// line between two slips. It is ground like any other, so wheels, feet and
-/// loose things all stand on it; it is the one piece of ground that moves.
-pub struct Deck {
-    /// The seaward end of the west slip and of the east slip.
-    pub west: Vec2,
-    pub east: Vec2,
-    /// Half the beam and half the length of the floor, m.
-    pub half: Vec2,
-    /// Height of the floor above the sea.
-    pub height: f32,
-    /// Metres the deck's middle has come from its west berth.
-    along: AtomicU32,
-    /// How far each end's ramp is raised, 0 flat .. 1 up: west end, east end.
-    gates: [AtomicU32; 2],
-}
-
-/// How high the bulwarks and the raised ramps stand above the floor, m.
-pub const BULWARK: f32 = 0.5;
-/// How far in from the edge they slope back down to the floor.
-const BULWARK_FOOT: f32 = 0.45;
-
-impl Deck {
-    pub fn new(west: Vec2, east: Vec2, height: f32) -> Deck {
-        Deck { west, east, half: Vec2::new(2.7, 6.5), height, along: AtomicU32::new(0), gates: [AtomicU32::new(0), AtomicU32::new(0)] }
-    }
-    /// Unit vector from the west slip to the east slip.
-    pub fn axis(&self) -> Vec2 {
-        (self.east - self.west).normalize()
-    }
-    /// How far the deck's middle travels between berths.
-    pub fn run(&self) -> f32 {
-        self.west.distance(self.east) - 2.0 * self.half.y
-    }
-    pub fn along(&self) -> f32 {
-        f32::from_bits(self.along.load(Ordering::Relaxed))
-    }
-    pub fn gate(&self, east: bool) -> f32 {
-        f32::from_bits(self.gates[east as usize].load(Ordering::Relaxed))
-    }
-    /// Move the deck. Whoever calls this carries along what stands on it.
-    pub fn set(&self, along: f32, gate_west: f32, gate_east: f32) {
-        self.along.store(along.clamp(0.0, self.run()).to_bits(), Ordering::Relaxed);
-        self.gates[0].store(gate_west.to_bits(), Ordering::Relaxed);
-        self.gates[1].store(gate_east.to_bits(), Ordering::Relaxed);
-    }
-    /// The middle of the floor.
-    pub fn centre(&self) -> Vec2 {
-        self.west + self.axis() * (self.half.y + self.along())
-    }
-    /// A point in the deck's own frame: x to starboard of the eastward
-    /// course, y towards the east end.
-    pub fn local(&self, p: Vec2) -> Vec2 {
-        let a = self.axis();
-        let d = p - self.centre();
-        Vec2::new(d.x * -a.y + d.y * a.x, d.dot(a))
-    }
-    pub fn to_world(&self, local: Vec2) -> Vec2 {
-        let a = self.axis();
-        self.centre() + Vec2::new(-a.y, a.x) * local.x + a * local.y
-    }
-    pub fn covers(&self, p: Vec2) -> bool {
-        let l = self.local(p).abs();
-        l.x <= self.half.x && l.y <= self.half.y
-    }
-    /// Height of the steel under a point, if the deck is there: the floor,
-    /// the foot of a bulwark, or a raised ramp.
-    pub fn floor(&self, p: Vec2) -> Option<f32> {
-        let l = self.local(p);
-        if l.x.abs() > self.half.x || l.y.abs() > self.half.y {
-            return None;
-        }
-        let side = smoothstep(self.half.x - BULWARK_FOOT, self.half.x - 0.08, l.x.abs());
-        let end = self.gate(l.y > 0.0) * smoothstep(self.half.y - BULWARK_FOOT, self.half.y - 0.08, l.y.abs());
-        Some(self.height + BULWARK * side.max(end))
     }
 }
 
@@ -340,107 +251,6 @@ pub struct RoadPlan {
     pub through: Vec<(f32, f32)>,
 }
 
-/// A stream's course before it is cut into the ground, source first.
-pub struct BurnPlan {
-    pub name: &'static str,
-    pub through: Vec<(f32, f32)>,
-    /// Name and description of the ford.
-    pub ford: Option<(&'static str, &'static str)>,
-}
-
-/// How deep a burn runs at its mouth in a dry spell, and how much a
-/// cloudburst adds, m.
-pub const BURN_LOW: f32 = 0.06;
-pub const BURN_RISE: f32 = 0.30;
-/// How far above its bed a burn's banks stand: more than it ever rises.
-const BURN_RIM: f32 = 0.5;
-const FORD_RIM: f32 = 0.40;
-/// How tall a ford's depth staff stands above the bed, m.
-pub const GAUGE: f32 = 0.8;
-/// The farthest from its middle a burn still shapes the ground: a road's
-/// long ramps down to a ford.
-const BURN_REACH: f32 = 42.0;
-/// The farthest its own wild banks go.
-const BURN_BANKS: f32 = 18.0;
-
-/// How steeply a road climbs away from its ford: a loaded cooler with two
-/// driven wheels gets up it.
-const FORD_GRADE: f32 = 0.17;
-
-/// Running water: a stony channel cut downhill to the sea. It is ground
-/// like the rest, with water in it that rises after rain and pushes on
-/// whatever stands in it.
-#[derive(Clone)]
-pub struct Burn {
-    pub name: &'static str,
-    /// Down the middle of the bed, about 3 m apart: x, bed height, z.
-    pub pts: Vec<Vec3>,
-    /// How much of a road crossing each point is, 0..1: a ford is wide,
-    /// shallow-banked and kept clear of stones.
-    ford: Vec<f32>,
-    /// The middle of each ford, and the road that goes through it.
-    pub fords: Vec<(Vec2, usize)>,
-    /// How high the bed lies at each ford.
-    ford_beds: Vec<f32>,
-    /// How full it is running, 0 a dry spell .. 1 a cloudburst.
-    spate: Arc<AtomicU32>,
-}
-
-impl Burn {
-    pub fn spate(&self) -> f32 {
-        f32::from_bits(self.spate.load(Ordering::Relaxed))
-    }
-    /// Whoever keeps the weather says how full the burn is.
-    pub fn set_spate(&self, spate: f32) {
-        self.spate.store(spate.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
-    }
-    /// Where its water comes from: the rain that matters falls here.
-    pub fn source(&self) -> Vec2 {
-        Vec2::new(self.pts[0].x, self.pts[0].z)
-    }
-    /// Depth of water over the middle of the bed, `along` 0 at the source
-    /// .. 1 at the mouth. A burn gathers as it goes: half as deep at the top.
-    pub fn depth(&self, along: f32) -> f32 {
-        (BURN_LOW + BURN_RISE * self.spate()) * mix(0.5, 1.0, along)
-    }
-    /// How far the rain has it above its dry-spell level at its mouth, m.
-    pub fn risen(&self) -> f32 {
-        BURN_RISE * self.spate()
-    }
-    /// Depth of water in the middle of a ford.
-    pub fn ford_depth(&self, ford: usize) -> f32 {
-        let at = self.fords[ford].0;
-        let i = (0..self.pts.len()).min_by(|&a, &b| at.distance_squared(self.pts[a].xz()).total_cmp(&at.distance_squared(self.pts[b].xz()))).unwrap();
-        self.depth(i as f32 / (self.pts.len() - 1) as f32)
-    }
-}
-
-/// The nearest stretch of a burn to a point.
-#[derive(Clone, Copy)]
-struct BurnHit {
-    burn: usize,
-    /// Distance from the middle of the bed.
-    d: f32,
-    bed: f32,
-    ford: f32,
-    /// 0 at the source .. 1 at the mouth.
-    along: f32,
-    /// Unit vector downstream.
-    dir: Vec2,
-}
-
-impl BurnHit {
-    /// Half the width of the flat of the bed, and how far its banks run out.
-    fn shape(&self) -> (f32, f32) {
-        (mix(0.7, 2.2, self.ford), mix(1.4, 3.6, self.ford))
-    }
-    /// How much of the bed this is: 1 in the stones, 0 at the top of the bank.
-    fn stony(&self) -> f32 {
-        let (flat, bank) = self.shape();
-        1.0 - smoothstep(flat, flat + bank * 0.8, self.d)
-    }
-}
-
 /// What the ground is before fine detail.
 #[derive(Clone)]
 struct Core {
@@ -451,9 +261,6 @@ struct Core {
     road: Option<On>,
     /// How far in from the edge of the nearest carriageway, m; below 0 off it.
     rim: f32,
-    burn: Option<BurnHit>,
-    /// How much of it is stone a hot spring has laid down, 0..1.
-    sinter: f32,
     /// How much bare rock shows, once anybody has worked it out (`stone`).
     stone: OnceCell<f32>,
 }
@@ -461,14 +268,8 @@ struct Core {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PlaceKind {
     Depot,
-    Village,
     Lookout,
     Shore,
-    Ruin,
-    /// A hut kept for whoever needs it.
-    Shelter,
-    Summit,
-    Water,
 }
 
 #[derive(Clone)]
@@ -487,17 +288,10 @@ pub struct Place {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Look {
     House,
-    Shed,
     Depot,
-    Mast,
     Crate,
-    Pier,
-    Bunker,
-    Cairn,
     Charger,
     JettyCharger,
-    /// A radio relay mast.
-    Relay,
     /// A boulder or a rib of bedrock standing out of the turf.
     Rock,
     /// A wind-shaped willow thicket, too dense to push through.
@@ -509,22 +303,7 @@ pub enum Look {
     Signpost,
     /// A marker pole on the verge of a gravel road.
     Post,
-    /// A rescue hut.
-    Hut,
     Bench,
-    /// The back wall of a three-sided shelter by a slip. Its roof comes
-    /// forward over a bench, and there is nothing under that to run into.
-    Shelter,
-    /// A board with the ferry's times on it.
-    Timetable,
-    /// One run of post-and-rail fence.
-    Fence,
-    /// A small stationary engine with a flywheel.
-    Engine,
-    /// A log along two trestles with a two-handed saw across it.
-    Sawhorse,
-    /// Logs stacked between stakes.
-    Logs,
     /// The solid part of a landing or its steps at a front door (`plots`).
     Porch,
     /// A lean-to built onto the side of a house.
@@ -552,8 +331,6 @@ pub enum Look {
     Pile,
     /// A boat lying to a mooring off the jetty.
     Boat,
-    /// A board beside a bridge that is wanted, `tint` being which.
-    Works,
     /// The whale on Wrack Sands: a foot of its jaw, or with `tint` 1 the
     /// root of its tail.
     Whale,
@@ -563,13 +340,6 @@ pub enum Look {
     Stall,
     /// Half an oil drum that a settlement's evening fire is lit in.
     Brazier,
-    /// A staff standing in a burn just below a ford, banded every ten
-    /// centimetres from the bed up, to read the depth off.
-    Gauge,
-    /// The lighthouse on Tern Holm.
-    Light,
-    /// A clock with one hand that goes round once a tide.
-    TideClock,
     /// A length of wall of a building that can be driven into (`halls`).
     Wall,
     /// A piece of the roof over one. There is a way under it, which
@@ -631,7 +401,7 @@ impl Obstacle {
     /// The whole of a building that can be driven into: its walls are what
     /// is solid.
     pub fn hollow(&self) -> bool {
-        self.look == Look::Depot && matches!(self.tint, 0 | 2)
+        self.look == Look::Depot
     }
     pub fn to_local(&self, p: Vec3) -> Vec3 {
         let d = p - self.centre;
@@ -644,35 +414,15 @@ impl Obstacle {
     }
 }
 
-#[derive(Clone)]
-pub struct Lake {
-    pub centre: Vec2,
-    pub radius: f32,
-    pub level: f32,
-}
-
-/// The plan of the islands. `landform.rs` makes the ground from the first six.
+/// The plan of the island. `landform.rs` makes the ground from the bumps.
 pub struct Layout {
-    pub flows: Vec<Flows>,
     pub bumps: Vec<Bump>,
-    pub spines: Vec<Spine>,
-    pub troughs: Vec<Trough>,
-    pub cliffs: Vec<Cliff>,
-    pub craters: Vec<Crater>,
-    pub lakes: Vec<Lake>,
     pub roads: Vec<RoadPlan>,
-    pub burns: Vec<BurnPlan>,
     pub places: Vec<Place>,
     /// Hills shaped for a town to go up.
     pub hills: Vec<Hillside>,
-    /// Flat pads to level under settlements: centre, radius.
-    pub pads: Vec<(Vec2, f32)>,
-    /// Kept and drained like those, but left on the slope it is on.
+    /// Kept and drained ground round a settlement: centre, radius.
     pub kept: Vec<(Vec2, f32)>,
-    /// Where the hot spring comes out, if there is one.
-    pub spring: Option<spring::Plan>,
-    /// Bridges there could be, from one road's end to another's.
-    pub spans: Vec<spans::SpanPlan>,
 }
 
 /// Where on a road a point is.
@@ -709,30 +459,20 @@ pub struct World {
     /// How they join, once anybody has asked the way.
     net: OnceLock<Arc<Net>>,
     road_hash: Arc<Lines>,
-    pub burns: Vec<Burn>,
-    burn_hash: Arc<Lines>,
     pub places: Vec<Place>,
     pub obstacles: Vec<Obstacle>,
     obstacle_hash: Vec<Vec<u32>>,
     pub signs: Vec<Sign>,
-    pub lakes: Vec<Lake>,
     /// Settled ground that is kept drained: centre, radius.
     dry: Vec<(Vec2, f32)>,
     /// A test bench: one endless tilted plane of one surface.
     bench: Option<(Surface, f32, f32)>,
-    /// The ferry's deck, wherever it is just now.
-    pub deck: Option<Arc<Deck>>,
-    /// The skiff has gone from its trestles on the green: it is in the
-    /// water, and whoever keeps the boat says where (see `skiff`).
     /// How high the sea stands (see `tide`): never above 0.
     tide: Arc<AtomicU32>,
     /// Where wheels and feet have pressed the ground.
     pub marks: Arc<Marks>,
     /// The ground dug out for the houses, their steps and their paths.
     pub plots: Arc<plots::Plots>,
-    pub spring: Option<Arc<spring::Spring>>,
-    /// Bridges, as far as they have been built (`works`).
-    pub spans: Vec<Arc<spans::Span>>,
 }
 
 impl World {
@@ -751,47 +491,6 @@ impl World {
                 }
             }
         }
-        // Level a pad under each settlement so buildings have somewhere to stand.
-        for &(c, r) in &layout.pads {
-            let centre_h = sample_grid(&base, c.x, c.y).max(2.5);
-            let (x0, x1) = (((c.x - r) / CELL) as usize, ((c.x + r) / CELL) as usize + 1);
-            let (z0, z1) = (((c.y - r) / CELL) as usize, ((c.y + r) / CELL) as usize + 1);
-            for iz in z0..=z1.min(GD - 1) {
-                for ix in x0..=x1.min(GW - 1) {
-                    let d = Vec2::new(ix as f32 * CELL, iz as f32 * CELL).distance(c);
-                    let t = 1.0 - smoothstep(r * 0.45, r, d);
-                    let h = &mut base[iz * GW + ix];
-                    // Keep a little fall across the pad so it still drains.
-                    *h = mix(*h, centre_h + (*h - centre_h) * 0.18, t);
-                }
-            }
-        }
-        // Each lake digs its own bowl: the water stands just under the lowest
-        // point of the rim, and `level` arrives as the depth at the middle.
-        let mut lakes = layout.lakes;
-        for lake in &mut lakes {
-            let (c, r) = (lake.centre, lake.radius);
-            let mut rim = f32::MAX;
-            for k in 0..96 {
-                let a = k as f32 / 96.0 * std::f32::consts::TAU;
-                rim = rim.min(sample_grid(&base, c.x + a.cos() * r, c.y + a.sin() * r));
-            }
-            let (level, depth) = (rim - 0.6, lake.level);
-            let (x0, x1) = (((c.x - r) / CELL) as usize, ((c.x + r) / CELL) as usize + 1);
-            let (z0, z1) = (((c.y - r) / CELL) as usize, ((c.y + r) / CELL) as usize + 1);
-            for iz in z0..=z1.min(GD - 1) {
-                for ix in x0..=x1.min(GW - 1) {
-                    let d = Vec2::new(ix as f32 * CELL, iz as f32 * CELL).distance(c) / r;
-                    if d >= 1.0 {
-                        continue;
-                    }
-                    let floor = level - depth * (1.0 - d * d);
-                    let h = &mut base[iz * GW + ix];
-                    *h = mix(floor, *h, smoothstep(0.45, 1.0, d));
-                }
-            }
-            lake.level = level;
-        }
         let mut world = World {
             seed,
             slope: Arc::default(),
@@ -800,21 +499,15 @@ impl World {
             roads: Vec::new(),
             net: OnceLock::new(),
             road_hash: Arc::default(),
-            burns: Vec::new(),
-            burn_hash: Arc::default(),
             places: layout.places,
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
             signs: Vec::new(),
-            lakes,
-            dry: layout.pads.iter().chain(&layout.kept).copied().collect(),
+            dry: layout.kept,
             bench: None,
-            deck: None,
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
-            spring: None,
-            spans: Vec::new(),
         };
         // Roads are laid one at a time so a later road meets an earlier one
         // at the height it was actually built.
@@ -830,49 +523,8 @@ impl World {
             }
         }
         world.slope = Arc::new(slope);
-        // Water finds its way down after the roads are in, and goes
-        // straight through any that lie across it.
-        for plan in layout.burns {
-            world.lay_burn(plan);
-        }
-        world.cover = Arc::new(cover::Cover::survey(&world.base, &world.slope, &world.lakes, &world.burns));
+        world.cover = Arc::new(cover::Cover::survey(&world.base, &world.slope));
         world.wear_roads();
-        world.spring = layout.spring.map(|plan| Arc::new(spring::Spring::dig(plan, |p| world.core(p.x, p.y).h)));
-        // A bridge is as high at each end as the road it goes on from.
-        let top = |p: Vec2| Vec3::new(p.x, world.core(p.x, p.y).h + 0.03, p.y);
-        world.spans = layout.spans.iter().map(|s| Arc::new(spans::Span::new(s.name, top(s.from), top(s.to), |p| world.core(p.x, p.y).h))).collect();
-        // A depth staff in the water at the downstream edge of each ford.
-        let staffs: Vec<Obstacle> = world
-            .burns
-            .iter()
-            .enumerate()
-            .flat_map(|(b, burn)| (0..burn.fords.len()).map(move |k| (b, k)))
-            .map(|(b, k)| {
-                let (at, road) = world.burns[b].fords[k];
-                let down = world.land(at.x, at.y).flow.normalize_or_zero();
-                // Square off the road, not down the burn: a road that
-                // crosses on the slant would otherwise have it in the ruts.
-                let pts = &world.roads[road].pts;
-                let near = (0..pts.len()).min_by(|&i, &j| pts[i].xz().distance_squared(at).total_cmp(&pts[j].xz().distance_squared(at))).unwrap_or(0);
-                let along = (pts[(near + 1).min(pts.len() - 1)] - pts[near.saturating_sub(1)]).xz().normalize_or_zero();
-                let off = Vec2::new(-along.y, along.x);
-                let off = if off.dot(down) < 0.0 { -off } else { off };
-                // From the middle of the road, which need not be quite where
-                // the burn was found to cross it.
-                let middle = at - off * (at - pts[near].xz()).dot(off);
-                let p = middle + off * (world.roads[road].half_width + 1.3);
-                let bed = world.burns[b].ford_beds[k];
-                Obstacle { look: Look::Gauge, centre: Vec3::new(p.x, bed + GAUGE * 0.5, p.y), half: Vec3::new(0.035, GAUGE * 0.5, 0.035), yaw: down.x.atan2(-down.y), tint: b as u8 }
-            })
-            .collect();
-        for o in staffs {
-            world.add_obstacle(o);
-        }
-        // The ferry runs between the ends of the two slips, if both were built.
-        let slip_end = |name: &str| world.roads.iter().find(|r| r.name == name).and_then(|r| r.pts.last()).map(|p| Vec2::new(p.x, p.z));
-        if let (Some(west), Some(east)) = (slip_end("Narrows Slip"), slip_end("Ramsfold Slip")) {
-            world.deck = Some(Arc::new(Deck::new(west, east, SLIP_HEIGHT + 0.04)));
-        }
         let lots = crate::island::lots(&world);
         world.plots = Arc::new(plots::Plots::new(lots.plots(&world), crate::island::halls(&world)));
         for o in crate::island::furnish(&world, lots) {
@@ -904,35 +556,25 @@ impl World {
             roads: Vec::new(),
             net: OnceLock::new(),
             road_hash: Arc::default(),
-            burns: Vec::new(),
-            burn_hash: Arc::default(),
             places: Vec::new(),
             obstacles: Vec::new(),
             obstacle_hash: vec![Vec::new(); HW * HD],
             signs: Vec::new(),
-            lakes: Vec::new(),
             dry: Vec::new(),
             bench: Some((surface, grade_x, grade_z)),
-            deck: None,
             tide: Arc::default(),
             marks: Arc::default(),
             plots: Arc::default(),
-            spring: None,
-            spans: Vec::new(),
         }
     }
 
-    /// The same land as an island apart: nobody's marks on it, and a sea, a
-    /// ferry and burns of its own. Nothing that happens on one is seen from
+    /// The same land as an island apart: nobody's marks on it, and a sea of its
+    /// own. Nothing that happens on one is seen from
     /// the other, so any number of games can share the making of it.
     pub fn apart(&self) -> World {
         World {
             marks: Arc::default(),
             tide: Arc::default(),
-            deck: self.deck.as_ref().map(|d| Arc::new(Deck::new(d.west, d.east, d.height))),
-            burns: self.burns.iter().map(|b| Burn { spate: Arc::default(), ..b.clone() }).collect(),
-            spring: self.spring.as_ref().map(|s| Arc::new(s.apart())),
-            spans: self.spans.iter().map(|s| Arc::new(s.apart())).collect(),
             ..self.clone()
         }
     }
@@ -980,9 +622,7 @@ impl World {
     fn lay_road(&mut self, plan: RoadPlan) {
         let flat = course(&plan.through, 4.0);
         // Follow the ground, never below the tide, then ease the grades.
-        // Only the road to the holm was laid for low water.
-        let least = if plan.name == STRAND { STRAND_CROWN } else { 1.2 };
-        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(least)).collect();
+        let ground: Vec<f32> = flat.iter().map(|p| self.core(p.x, p.y).h.max(1.2)).collect();
         // Where this road crosses or joins one already built, it takes that
         // road's height exactly, so the crossing is flush.
         let mut pinned: Vec<bool> = flat.iter().map(|p| self.core(p.x, p.y).road.is_some()).collect();
@@ -1023,15 +663,6 @@ impl World {
             let deck = h[start];
             h[start..].fill(deck);
         }
-        // A ferry slip ends level, at the height of the deck that meets it.
-        if plan.name.ends_with("Slip") {
-            let start = flat.iter().position(|p| p.distance(flat[n - 1]) <= 16.0).unwrap();
-            h[start..].fill(SLIP_HEIGHT);
-            for i in (0..start).rev() {
-                let ds = flat[i].distance(flat[i + 1]);
-                h[i] = h[i].clamp(h[i + 1] - plan.max_grade * ds, h[i + 1] + plan.max_grade * ds);
-            }
-        }
         let pts: Vec<Vec3> = flat.iter().zip(&h).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
         landform::meet(&mut Arc::make_mut(&mut self.base)[..], &pts);
         let road = self.roads.len() as u16;
@@ -1063,21 +694,21 @@ impl World {
 
     /// What stands on the ground and might touch a point near `(x, z)`.
     pub fn obstacles_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
-        self.solids_near(x, z).filter(|o| o.look != Look::Vault && !(o.look == Look::Works && o.tint == spans::UNDER))
+        self.solids_near(x, z).filter(|o| o.look != Look::Vault)
     }
 
-    /// The same with any roof overhead and what is under a bridge, for whatever goes by height as well.
+    /// The same with any roof overhead, for whatever goes by height as well.
     pub fn solids_near(&self, x: f32, z: f32) -> impl Iterator<Item = &Obstacle> {
         let cx = ((x / HASH_CELL) as usize).min(HW - 1);
         let cz = ((z / HASH_CELL) as usize).min(HD - 1);
-        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow()).chain(self.spans.iter().flat_map(move |s| s.solids(x, z)))
+        self.obstacle_hash[cz * HW + cx].iter().map(|&i| &self.obstacles[i as usize]).filter(|o| !o.hollow())
     }
 
     /// Is this spot under a house, or within `margin` of its walls? Nothing
     /// grows up through somebody's floor.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
         let p = Vec2::new(x, z);
-        self.plots.slab(p).is_some() || self.spans.iter().any(|s| s.crosses(p, margin)) || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+        self.plots.slab(p).is_some() || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })
@@ -1170,15 +801,12 @@ impl World {
         }
     }
 
-    /// The ground before fine detail: its height, the road over it and the
-    /// burn through it.
+    /// The ground before fine detail: its height and the road over it.
     fn core(&self, x: f32, z: f32) -> Core {
         let b = self.base_at(x, z);
         let mut hits = [const { None }; MEETING];
         self.road_hits(x, z, b, &mut hits);
         let (mut wsum, mut hsum, mut blend) = (0.0, 0.0, 0.0f32);
-        // How much of a carriageway or its verge this is.
-        let mut kept = 0.0f32;
         let mut on: Option<On> = None;
         let mut rim = f32::MIN;
         for hit in hits.iter().flatten() {
@@ -1193,7 +821,6 @@ impl World {
             wsum += w;
             hsum += hit.h * w;
             blend = blend.max(t);
-            kept = kept.max(1.0 - smoothstep(hw, hw + 4.0, hit.d));
             rim = rim.max(hw - hit.d);
             // The better-surfaced road wins where two overlap.
             if hit.d <= hw && on.is_none_or(|o| self.roads[hit.road].kind.grip() > self.roads[o.road].kind.grip()) {
@@ -1201,176 +828,11 @@ impl World {
             }
         }
         let mut h = if wsum == 0.0 { b } else { mix(b, hsum / wsum, blend) };
-        let mut burn = self.burn_hit(x, z);
-        if let Some(hit) = &mut burn {
-            // On a road by a ford, the ford is all there is: one level bed
-            // right across the carriageway, whatever the burn is doing in
-            // the rocks just above and below.
-            let b = &self.burns[hit.burn];
-            let here = Vec2::new(x, z);
-            // (How much of this spot is road at a ford, and how high the
-            // road comes through there.)
-            let mut at_ford = (0.0, h);
-            if let (true, Some(k)) = (kept > 0.0, (0..b.fords.len()).min_by(|&i, &j| b.fords[i].0.distance_squared(here).total_cmp(&b.fords[j].0.distance_squared(here)))) {
-                let out = b.fords[k].0.distance(here);
-                let near = kept * (1.0 - smoothstep(BURN_REACH - 9.0, BURN_REACH, out));
-                let level = b.ford_beds[k];
-                // The road comes down to the water and climbs away again
-                // at one steady grade until it is back on its own line.
-                let ramp = (out - 3.0).max(0.0);
-                let ramp = FORD_GRADE * ramp * ramp / (ramp + 1.0);
-                at_ford = (near, h.clamp(level - ramp, level + ramp));
-                hit.bed = mix(hit.bed, level, near);
-                hit.ford = mix(hit.ford, 1.0, near);
-            }
-            // The bed, a bank either side that always stands above the
-            // water, and beyond it a slope out to the land as it was.
-            let (flat, bank) = hit.shape();
-            let rim = hit.bed + mix(BURN_RIM, FORD_RIM, hit.ford);
-            let top = flat + bank;
-            let cut = if hit.d <= top {
-                mix(hit.bed, rim, smoothstep(flat, top, hit.d))
-            } else {
-                // A road is eased down to its ford; wild banks can be steep.
-                let run = ((h - rim).abs() * mix(1.6, 5.0, hit.ford)).clamp(mix(1.0, 2.5, hit.ford), BURN_BANKS - top);
-                mix(rim, h, smoothstep(top, top + run, hit.d))
-            };
-            // The water keeps its channel through the road: never higher
-            // than the bed and its banks where the burn itself runs.
-            let (near, ramp) = at_ford;
-            let through = ramp.min(mix(hit.bed, rim, smoothstep(flat, top, hit.d)) + (hit.d - top).max(0.0) * 0.5);
-            // Away from its ford a road keeps its own grade, however close
-            // the water runs beside it.
-            h = (1.0 - kept) * cut + near * through + (kept - near) * h;
-        }
         // Nobody digs up the road to put a house beside it.
         if on.is_none() {
             h = self.plots.dug(Vec2::new(x, z), h, -rim);
         }
-        let mut sinter = 0.0;
-        if let Some(spring) = &self.spring {
-            (h, sinter) = spring.dug(Vec2::new(x, z), h);
-        }
-        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, burn, sinter, stone: OnceCell::new() }
-    }
-
-    /// Where the water stands at one point down a burn's bed, and how far
-    /// to either side its banks hold it: what there is to draw.
-    pub fn burn_water(&self, burn: usize, i: usize) -> (f32, f32) {
-        let p = self.burns[burn].pts[i];
-        match self.core(p.x, p.z).burn {
-            Some(hit) => {
-                let (flat, bank) = hit.shape();
-                (hit.bed + self.burns[hit.burn].depth(hit.along), flat + bank)
-            }
-            None => (p.y, 0.0),
-        }
-    }
-
-    /// The nearest stretch of running water, if one shapes this point.
-    fn burn_hit(&self, x: f32, z: f32) -> Option<BurnHit> {
-        if self.burns.is_empty() || !(0.0..WORLD_W).contains(&x) || !(0.0..WORLD_D).contains(&z) {
-            return None;
-        }
-        let p = Vec2::new(x, z);
-        let mut best: Option<BurnHit> = None;
-        for &(b, s) in self.burn_hash.at(p) {
-            let burn = &self.burns[b as usize];
-            let (a3, b3) = (burn.pts[s as usize], burn.pts[s as usize + 1]);
-            let (a2, b2) = (a3.xz(), b3.xz());
-            let ab = b2 - a2;
-            let t = ((p - a2).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
-            let d = p.distance(a2 + ab * t);
-            if d > BURN_REACH || best.is_some_and(|o| o.d <= d) {
-                continue;
-            }
-            best = Some(BurnHit {
-                burn: b as usize,
-                d,
-                bed: mix(a3.y, b3.y, t),
-                ford: mix(burn.ford[s as usize], burn.ford[s as usize + 1], t),
-                along: (s as f32 + t) / (burn.pts.len() - 1) as f32,
-                dir: ab.normalize(),
-            });
-        }
-        best
-    }
-
-    /// Cut a burn into the ground along its course. Its bed only ever
-    /// falls, so where the land rises in its way it has worn a gully.
-    fn lay_burn(&mut self, plan: BurnPlan) {
-        let flat = course(&plan.through, 3.0);
-        let n = flat.len();
-        let cores: Vec<Core> = flat.iter().map(|p| self.core(p.x, p.y)).collect();
-        // A road across it makes a ford, eased in over a few metres each way.
-        let crossed: Vec<usize> = (0..n).filter(|&i| cores[i].road.is_some()).collect();
-        let ford: Vec<f32> = (0..n)
-            .map(|i| {
-                let away = crossed.iter().map(|&j| flat[i].distance(flat[j])).fold(f32::MAX, f32::min);
-                1.0 - smoothstep(4.0, 12.0, away)
-            })
-            .collect();
-        // It lies below the lower of its two banks, so it is cut into a
-        // side slope and never carried along one on a levee; and a road
-        // comes down to its ford without a hump on the low side.
-        let mut bed: Vec<f32> = (0..n)
-            .map(|i| {
-                let hit = BurnHit { burn: 0, d: 0.0, bed: 0.0, ford: ford[i], along: 0.0, dir: Vec2::X };
-                let (half, bank) = hit.shape();
-                let around = (0..8).map(|k| Vec2::from_angle(k as f32 * std::f32::consts::FRAC_PI_4) * (half + bank) + flat[i]);
-                let low = around.map(|p| self.core(p.x, p.y).h).fold(cores[i].h, f32::min);
-                low - mix(BURN_RIM, FORD_RIM, ford[i])
-            })
-            .collect();
-        // It leaves a lake by a notch in the rim, just under the surface.
-        if let Some(lake) = self.lakes.iter().find(|l| l.centre.distance(flat[0]) < l.radius + 6.0) {
-            bed[0] = bed[0].min(lake.level - 0.1);
-        }
-        for i in 1..n {
-            bed[i] = bed[i].min(bed[i - 1] - 0.004 * flat[i].distance(flat[i - 1]));
-        }
-        let mut fords = Vec::new();
-        let mut ford_beds = Vec::new();
-        let mut i = 0;
-        while i < n {
-            if let Some(On { road, .. }) = cores[i].road {
-                let start = i;
-                while i + 1 < n && cores[i + 1].road.is_some_and(|on| on.road == road) {
-                    i += 1;
-                }
-                fords.push((flat[(start + i) / 2], road));
-                ford_beds.push(bed[(start + i) / 2]);
-            }
-            i += 1;
-        }
-        for (at, _) in &fords {
-            if let Some((name, note)) = plan.ford
-                && !self.places.iter().any(|p| p.name == name)
-            {
-                self.places.push(Place { name, kind: PlaceKind::Water, pos: *at, radius: 7.0, note, charger: false });
-            }
-        }
-        let pts: Vec<Vec3> = flat.iter().zip(&bed).map(|(p, h)| Vec3::new(p.x, *h, p.y)).collect();
-        let burn = self.burns.len() as u16;
-        Arc::make_mut(&mut self.burn_hash).lay(burn, &pts, BURN_REACH, 0.0);
-        self.burns.push(Burn { name: plan.name, pts, ford, fords, ford_beds, spate: Arc::default() });
-    }
-
-    /// How high the lake here stands, if there is one.
-    fn lake(&self, x: f32, z: f32) -> Option<f32> {
-        let p = Vec2::new(x, z);
-        let pool = || self.spring.as_ref().filter(|s| s.pooled(p)).map(|s| s.level);
-        self.lakes.iter().find(|l| l.centre.distance(p) < l.radius).map(|l| l.level).or_else(pool)
-    }
-
-    /// How high the water here stands just now, lake or sea.
-    pub fn water_level(&self, x: f32, z: f32) -> f32 {
-        self.lake(x, z).unwrap_or_else(|| self.tide())
-    }
-
-    /// How high it ever stands: what everything by the shore is built to.
-    pub fn high_water(&self, x: f32, z: f32) -> f32 {
-        self.lake(x, z).unwrap_or(0.0)
+        Core { h, blend: if wsum == 0.0 { 0.0 } else { blend }, road: on, rim, stone: OnceCell::new() }
     }
 
     pub fn tide(&self) -> f32 {
@@ -1382,11 +844,11 @@ impl World {
         self.tide.store(level.min(0.0).to_bits(), Ordering::Relaxed);
     }
 
-    /// Ground that no water ever reaches. People and sheep keep to it: what
+    /// Ground that no water ever reaches. People keep to it: what
     /// the tide has only lent is no place to be caught on.
     pub fn dry(&self, x: f32, z: f32) -> bool {
         let g = self.ground(x, z);
-        g.water.is_none() && (self.bench.is_some() || g.height >= self.high_water(x, z))
+        g.water.is_none() && (self.bench.is_some() || g.height >= 0.0)
     }
 
     /// How much of the ground below high water is ledges of bare rock.
@@ -1394,30 +856,17 @@ impl World {
         smoothstep(-0.05, 0.05, fbm(x / 26.0, z / 26.0, 3, self.seed ^ 35) - 0.12 - 0.5 * smoothstep(-0.7, 0.4, h))
     }
 
-    /// Whether a height here is one the sea comes up to.
-    fn shore(&self, x: f32, z: f32, h: f32) -> bool {
-        h < 0.5 && self.lake(x, z).is_none()
-    }
-
     fn classify(&self, x: f32, z: f32, core: &Core, on_road: bool) -> Surface {
         let (h, blend) = (core.h, core.blend);
         if let (true, Some(on)) = (on_road, core.road) {
             return self.roads[on.road].kind;
         }
-        // The stones of a burn's bed, and the bars beside it.
-        if core.burn.is_some_and(|b| b.stony() > 0.3) && h > 0.3 {
-            return Surface::Gravel;
-        }
-        let lake = self.lake(x, z);
-        if h < lake.unwrap_or_else(|| self.tide()) - 0.12 {
+        if h < self.tide() - 0.12 {
             return Surface::Water;
-        }
-        if core.sinter > 0.5 {
-            return Surface::Gravel;
         }
         let n = noise(x / 23.0, z / 23.0, self.seed ^ 31);
         let slope = self.slope_at(x, z);
-        if lake.is_none() && h < 2.3 + n * 0.9 {
+        if h < 2.3 + n * 0.9 {
             return if h < 0.5 && blend < 0.4 && self.skerry(x, z, h) > 0.5 { Surface::Rock } else { Surface::Sand };
         }
         if self.stone(x, z, core) > 0.5 {
@@ -1477,18 +926,13 @@ impl World {
         let s = self.seed;
         let (blend, road) = (core.blend, core.road);
         let mut d = 0.0;
-        if let (Some(burn), None) = (&core.burn, road) {
-            // Cobbles the size of a fist, and the odd one the size of a head.
-            let big = smoothstep(0.35, 0.8, noise(x / 0.8, z / 0.8, s ^ 71)) * 0.07;
-            d += burn.stony() * (noise(x / 0.3, z / 0.3, s ^ 72) * 0.025 + big);
-        }
         if blend < 1.0 {
             let slope = self.slope_at(x, z);
             let rough = 0.035 + 0.13 * smoothstep(0.45, 1.0, slope);
             let wild = noise(x / 1.4, z / 1.4, s ^ 41) * rough + noise(x / 4.7, z / 4.7, s ^ 42) * rough * 1.8;
-            d += wild * (1.0 - blend) * (1.0 - core.sinter);
+            d += wild * (1.0 - blend);
             // Rock stands a little out of the turf, in ledges.
-            let stone = self.stone(x, z, core) * (1.0 - core.sinter);
+            let stone = self.stone(x, z, core);
             if stone > 0.0 {
                 d += stone * (0.07 + 0.05 * smoothstep(-0.1, 0.1, noise(x / 2.3, z / 1.6, s ^ 49)));
             }
@@ -1532,52 +976,34 @@ impl World {
         (core, detail)
     }
 
-    /// The boards over a point, if there are any: the ferry's deck, wherever
-    /// that is just now, or as much of a bridge as has been laid.
-    fn boards(&self, x: f32, z: f32) -> Option<f32> {
-        let p = Vec2::new(x, z);
-        let led_up = |s: &Arc<spans::Span>| s.run_on(p).filter(|&top| top > self.land_height(x, z));
-        self.deck.as_ref().and_then(|d| d.floor(p)).or_else(|| self.spans.iter().find_map(|s| s.floor(p).or_else(|| led_up(s))))
-    }
-
-    /// Whether a way on foot is too near a rail here, or the edge of a bridge.
+    /// Whether a way on foot is too near a rail here.
     pub fn railing(&self, p: Vec2, room: f32) -> bool {
-        self.plots.railing(p, room) || self.spans.iter().any(|s| s.edge(p, room))
+        self.plots.railing(p, room)
     }
 
-    /// Whether one stride from here to there would go over a rail, or on or
-    /// off the side of a bridge.
+    /// Whether one stride from here to there would go over a rail.
     pub fn rail_between(&self, a: Vec2, b: Vec2) -> bool {
-        self.plots.rail_between(a, b) || self.spans.iter().any(|s| s.drops_between(a, b, |p| self.land_height(p.x, p.y)))
+        self.plots.rail_between(a, b)
     }
 
-    /// Everything about the ground at a point: the land, or the boards if
-    /// there are some over it just now.
+    /// Everything about the ground at a point.
     pub fn ground(&self, x: f32, z: f32) -> Ground {
-        if let Some(height) = self.boards(x, z) {
-            return Ground { height, hard: height, surface: Surface::Deck, water: None, beside: Surface::Deck, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
-        }
-        self.land(x, z)
-    }
-
-    /// The land and sea bed alone, which never move.
-    pub fn land(&self, x: f32, z: f32) -> Ground {
         if let Some((surface, gx, gz)) = self.bench {
             let height = 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0);
             let (flat, dug, worn) = self.pressed(x, z, || surface);
-            return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, flow: Vec2::ZERO, worn, stone: 0.0, tread: 0.0 };
+            return Ground { height: height - flat - dug, hard: height - surface.sink() - dug, surface, water: None, beside: surface, paved: 1.0, worn, stone: 0.0, tread: 0.0 };
         }
         let (core, detail) = self.relief(x, z);
         if let Some(height) = self.doorstep(x, z).filter(|&top| top > core.h) {
             // Boards at a front door, concrete in a hall.
             let surface = if self.plots.slab(Vec2::new(x, z)).is_some() { Surface::Asphalt } else { Surface::Deck };
-            return Ground { height, hard: height, surface, water: None, beside: Surface::Dirt, paved: 1.0, flow: Vec2::ZERO, worn: 0.0, stone: 0.0, tread: 0.0 };
+            return Ground { height, hard: height, surface, water: None, beside: Surface::Dirt, paved: 1.0, worn: 0.0, stone: 0.0, tread: 0.0 };
         }
         let surface = self.classify(x, z, &core, true);
         let (flat, dug, worn) = self.pressed(x, z, || surface);
         let firm = core.h + detail - dug;
         let height = firm - flat;
-        let level = self.water_level(x, z);
+        let level = self.tide();
         let (beside, paved) = match core.road {
             Some(_) => {
                 // The edge frays: grass and grit creep in over the last half metre.
@@ -1589,34 +1015,19 @@ impl World {
         };
         let stone = match beside {
             // The same rock whether or not the sea is over it just now.
-            _ if self.shore(x, z, core.h) => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
-            Surface::Rock | Surface::Grass => self.stone(x, z, &core) * (1.0 - core.sinter),
+            _ if core.h < 0.5 => self.skerry(x, z, core.h) * (1.0 - smoothstep(0.3, 0.4, core.blend)),
+            Surface::Rock | Surface::Grass => self.stone(x, z, &core),
             _ => 0.0,
         };
         let tread = core.road.filter(|on| !self.roads[on.road].worn.is_empty()).map_or(0.0, |on| self.tread(x, z, on));
-        let mut water = (height < level).then_some(level);
-        let mut flow = Vec2::ZERO;
-        if let Some(hit) = &core.burn {
-            // Running water stands level across its bed and never over its banks.
-            let (flat, bank) = hit.shape();
-            let deep = self.burns[hit.burn].depth(hit.along);
-            let top = hit.bed + deep;
-            if hit.d < flat + bank && height < top && water.is_none_or(|still| top > still) {
-                water = Some(top);
-                // Quickest in the middle, and quicker the fuller it runs.
-                flow = hit.dir * (0.4 + 6.5 * deep) * (1.0 - 0.6 * smoothstep(0.0, flat + bank, hit.d));
-            }
-        }
-        if let Some((top, runs)) = self.spring.as_ref().and_then(|s| s.water(Vec2::new(x, z), height)) {
-            (water, flow) = (Some(top), runs);
-        }
-        Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, flow, worn, stone, tread }
+        let water = (height < level).then_some(level);
+        Ground { height, hard: firm - surface.sink(), surface, water, beside, paved, worn, stone, tread }
     }
 
     /// What a wheel feels for on its way down: where the ground is firm, what
     /// it is and how worn. The same as `ground` says, for less work.
     pub fn footing(&self, x: f32, z: f32) -> (f32, Surface, f32) {
-        if self.bench.is_none() && self.boards(x, z).is_none() && self.doorstep(x, z).is_none() {
+        if self.bench.is_none() && self.doorstep(x, z).is_none() {
             let (core, detail) = self.relief(x, z);
             let surface = self.classify(x, z, &core, true);
             let (_, dug, worn) = self.pressed(x, z, || surface);
@@ -1634,9 +1045,6 @@ impl World {
             if let Some((surface, gx, gz)) = self.bench {
                 return 50.0 + gx * (x - 1000.0) + gz * (z - 1000.0) - self.pressed(x, z, || surface).1;
             }
-            if let Some(height) = self.boards(x, z) {
-                return height;
-            }
             let (core, detail) = self.relief(x, z);
             if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
                 return top;
@@ -1647,20 +1055,10 @@ impl World {
         Vec3::new(h - firm(x + e, z), e, h - firm(x, z + e)).normalize()
     }
 
+    /// How high the ground stands, a landing or a floor included.
     pub fn height(&self, x: f32, z: f32) -> f32 {
         if self.bench.is_some() {
             return self.ground(x, z).height;
-        }
-        if let Some(height) = self.boards(x, z) {
-            return height;
-        }
-        self.land_height(x, z)
-    }
-
-    /// Height of the land or sea bed alone.
-    pub fn land_height(&self, x: f32, z: f32) -> f32 {
-        if self.bench.is_some() {
-            return self.land(x, z).height;
         }
         let core = self.core(x, z);
         if let Some(top) = self.doorstep(x, z).filter(|&top| top > core.h) {
@@ -1704,7 +1102,7 @@ impl World {
     /// A route along the roads from the road point nearest `from` to the one
     /// nearest `to`, as a list of points to drive through.
     pub fn route(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        self.net.get_or_init(|| Net::of(&self.roads, &self.spans).into()).route(from, to, |span| self.spans[span].open())
+        self.net.get_or_init(|| Net::of(&self.roads).into()).route(from, to)
     }
 
     /// A stable 0..1 number for a spot, for scattering things.

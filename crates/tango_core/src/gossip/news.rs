@@ -12,8 +12,7 @@ use crate::roster::Remap;
 use glam::{Vec2, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
-/// Something worth repeating. The numbers are people, things, holes in walls
-/// and bridges (`works::SITES`).
+/// Something worth repeating. The numbers are people, things and holes in walls.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub enum Deed {
     /// The rover went over.
@@ -28,22 +27,11 @@ pub enum Deed {
     Pushed(usize),
     /// It went through a board wall: which hole.
     Broke(usize),
-    /// It walked a stray sheep home.
-    Herded,
-    Fed,
-    /// Rain brought a stone down onto a road, and somebody got it off again.
-    StoneFell(usize),
-    StoneCleared(usize),
-    SpringFreed,
-    SpringStopped,
-    LidLanded,
     /// The beachcomber built in a piece the rover had brought.
     BroughtWrack(usize),
     Dislodged,
     WhaleWhole(usize),
     BroughtWood(usize),
-    BroughtTimber(usize),
-    BuiltBridge(usize, usize),
     /// The charger on the jetty came back on.
     Cradle,
 }
@@ -64,8 +52,6 @@ impl Deed {
         let what = |i| now.items.get(i);
         Some(match self {
             Deed::Fell(i, v) => Deed::Fell(what(i)?, v),
-            Deed::StoneFell(i) => Deed::StoneFell(what(i)?),
-            Deed::StoneCleared(i) => Deed::StoneCleared(what(i)?),
             Deed::Bumped(p) => Deed::Bumped(who(p)?),
             Deed::Floored(p) => Deed::Floored(who(p)?),
             Deed::Righted(p) => Deed::Righted(who(p)?),
@@ -74,16 +60,14 @@ impl Deed {
             Deed::BroughtWrack(p) => Deed::BroughtWrack(who(p)?),
             Deed::WhaleWhole(p) => Deed::WhaleWhole(who(p)?),
             Deed::BroughtWood(p) => Deed::BroughtWood(who(p)?),
-            Deed::BroughtTimber(p) => Deed::BroughtTimber(who(p)?),
-            Deed::BuiltBridge(p, w) => Deed::BuiltBridge(who(p)?, w),
-            Deed::Tipped | Deed::Knock(_) | Deed::Herded | Deed::Fed | Deed::SpringFreed | Deed::SpringStopped | Deed::LidLanded | Deed::Dislodged | Deed::Cradle => self,
+            Deed::Tipped | Deed::Knock(_) | Deed::Dislodged | Deed::Cradle => self,
         })
     }
 
     pub(super) fn take(&self) -> Take {
         match self {
-            Deed::Tipped | Deed::Floored(_) | Deed::Broke(_) | Deed::Dislodged | Deed::LidLanded | Deed::Fell(..) => Take::Funny,
-            Deed::Knock(_) | Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
+            Deed::Tipped | Deed::Floored(_) | Deed::Broke(_) | Deed::Dislodged | Deed::Fell(..) => Take::Funny,
+            Deed::Knock(_) | Deed::Bumped(_) => Take::Bad,
             _ => Take::Good,
         }
     }
@@ -97,16 +81,14 @@ impl Deed {
             | Deed::Pushed(p)
             | Deed::BroughtWrack(p)
             | Deed::WhaleWhole(p)
-            | Deed::BroughtWood(p)
-            | Deed::BroughtTimber(p)
-            | Deed::BuiltBridge(p, _) => Some(p),
+            | Deed::BroughtWood(p) => Some(p),
             _ => None,
         }
     }
 
     /// Whether the rover is what it is about, so that one standing by gets a look.
     pub(super) fn about_rover(&self) -> bool {
-        !matches!(self, Deed::StoneFell(_) | Deed::Cradle | Deed::WhaleWhole(_) | Deed::BuiltBridge(..) | Deed::LidLanded)
+        !matches!(self, Deed::Cradle | Deed::WhaleWhole(_))
     }
 }
 
@@ -122,22 +104,10 @@ pub(super) fn of(game: &Game, event: Event) -> Option<(Deed, Vec2)> {
         Event::People(PeopleEvent::Righted(p)) => (Deed::Righted(p), rover),
         Event::People(PeopleEvent::Pushed(p)) => (Deed::Pushed(p), rover),
         Event::Wall(WallEvent::Broke(h)) => (Deed::Broke(h), game.holes[h].foot(&game.world).xz()),
-        Event::Flock(FlockEvent::Herded(_)) => (Deed::Herded, rover),
-        Event::Flock(FlockEvent::Fed) => (Deed::Fed, rover),
-        Event::Scree(ScreeEvent::Fell(i)) => (Deed::StoneFell(i), thing(i)),
-        Event::Scree(ScreeEvent::Cleared(i)) => (Deed::StoneCleared(i), thing(i)),
-        Event::Spring(SpringEvent::Ran(true)) => (Deed::SpringFreed, game.world.spring.as_ref()?.plan.gap),
-        Event::Spring(SpringEvent::Stopped(true)) => (Deed::SpringStopped, game.world.spring.as_ref()?.plan.gap),
-        Event::Lid(LidEvent::Landed(i)) => (Deed::LidLanded, thing(i)),
         Event::Drift(DriftEvent::Placed(p, i, true)) => (Deed::BroughtWrack(p), thing(i)),
         Event::Drift(DriftEvent::Dislodged(i)) => (Deed::Dislodged, thing(i)),
         Event::Drift(DriftEvent::Whole(p)) => (Deed::WhaleWhole(p), game.people[p].at()),
         Event::Hearth(HearthEvent::Warmed(p, house)) => (Deed::BroughtWood(p), game.world.obstacles.get(house)?.centre.xz()),
-        Event::Works(WorksEvent::Stacked(p, w, true)) => (Deed::BroughtTimber(p), game.works.all.get(w)?.site().pile),
-        Event::Works(WorksEvent::Built(p, w)) => {
-            let work = game.works.all.get(w)?;
-            (Deed::BuiltBridge(p, work.site), work.site().pile)
-        }
         Event::Service(ServiceEvent::JettyPower(true)) => (Deed::Cradle, crate::island::JETTY_CRADLE),
         _ => return None,
     })

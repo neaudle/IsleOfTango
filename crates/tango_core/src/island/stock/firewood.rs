@@ -3,18 +3,15 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Bundles of firewood for whoever is short of it (`hearth.rs`), by the
-//! timber stack in the depot's yard and outside the mill they come from.
+//! timber stack in the depot's yard.
 
 use super::*;
 use glam::Vec2;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
     let bundle = |k: usize| {
-        let (at, yaw) = match k {
-            0 | 1 => (Vec2::new(2587.3 + 0.12 * k as f32, 2371.6 + 0.6 * k as f32), 0.13),
-            _ => (crate::island::stavewick::yard(-5.6, 2.6 - 0.6 * k as f32), 0.29),
-        };
-        on(world, ItemKind::Firewood, at.x, at.y, yaw)
+        let at = Vec2::new(2587.3 + 0.12 * k as f32, 2371.6 + 0.6 * k as f32);
+        on(world, ItemKind::Firewood, at.x, at.y, 0.13)
     };
     crate::hearth::BUNDLES.into_iter().enumerate().map(|(k, tag)| bundle(k).tagged(tag)).collect()
 }

@@ -16,12 +16,11 @@ mod skin;
 
 pub(crate) use shape::{Bag, pierced};
 
-use crate::roadside::{board_image, board_width, face};
 use crate::scene::srgb;
 use crate::rest::{Settle, in_detail};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
-use shape::{Shape, Wall, edging, hull, roof, shell, window};
+use shape::{Shape, hull, shell};
 use skin::texture;
 use std::collections::HashMap;
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -141,44 +140,36 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
         }
         // Drawn with the house it belongs to.
         Look::Porch => {}
-        Look::Shed | Look::Leanto => {
-            let lean = ob.look == Look::Leanto;
-            let (top, floor) = (h.y, h.y - if lean { 2.0 } else { 2.2 });
+        Look::Leanto => {
+            let (top, floor) = (h.y, h.y - 2.0);
             let walls = kit.skin(materials, images, Skin::Planks, plank_paint(world, ob), 2);
             let sheet = kit.skin(materials, images, Skin::Tin, SHEET, 2);
             let footing = kit.flat(materials, CONCRETE);
             let dark = kit.flat(materials, 0x3a342e);
             bag.block(&footing, v(h.x * 2.0 - 0.08, floor + h.y, h.z * 2.0 - 0.08), v(0.0, (floor - h.y) * 0.5, 0.0));
             let tile = Vec2::new(1.28, 2.56);
-            if lean {
-                // One slope, falling away from the house wall it leans on.
-                let out = if ob.tint == 1 { 1.0 } else { -1.0 };
-                let (hi, lo) = (top + 0.55, top - 0.05);
-                bag.add(&walls, shell(h.x, h.z, floor - 0.1, lo, 0.0, tile), Transform::IDENTITY);
-                let mut s = Shape::default();
-                let (ix, ox, e) = (-out * h.x, out * (h.x + 0.3), h.z + 0.2);
-                let down = Vec3::new(out * (h.x * 2.0 + 0.3), lo - hi - 0.08, 0.0).normalize();
-                let quad = [v(ox, lo - 0.08, e), v(ox, lo - 0.08, -e), v(ix, hi, -e), v(ix, hi, e)];
-                if out > 0.0 {
-                    s.face(&quad, Vec3::Z, down, tile);
-                } else {
-                    s.face(&[quad[1], quad[0], quad[3], quad[2]], Vec3::Z, down, tile);
-                }
-                bag.add(&sheet, s.mesh(), Transform::IDENTITY);
-                let mut ends = Shape::default();
-                for z in [-h.z, h.z] {
-                    ends.face(&[v(-out * h.x, lo, z), v(out * h.x, lo, z), v(-out * h.x, hi, z)], Vec3::X, Vec3::NEG_Y, tile);
-                }
-                bag.add(&walls, ends.mesh(), Transform::IDENTITY);
-                bag.block(&dark, v(0.06, 1.7, 0.8), v(out * h.x, floor + 0.85, h.z * 0.3));
+            // One slope, falling away from the house wall it leans on.
+            let out = if ob.tint == 1 { 1.0 } else { -1.0 };
+            let (hi, lo) = (top + 0.55, top - 0.05);
+            bag.add(&walls, shell(h.x, h.z, floor - 0.1, lo, 0.0, tile), Transform::IDENTITY);
+            let mut s = Shape::default();
+            let (ix, ox, e) = (-out * h.x, out * (h.x + 0.3), h.z + 0.2);
+            let down = Vec3::new(out * (h.x * 2.0 + 0.3), lo - hi - 0.08, 0.0).normalize();
+            let quad = [v(ox, lo - 0.08, e), v(ox, lo - 0.08, -e), v(ix, hi, -e), v(ix, hi, e)];
+            if out > 0.0 {
+                s.face(&quad, Vec3::Z, down, tile);
             } else {
-                let rise = h.x * 0.45;
-                bag.add(&walls, shell(h.x, h.z, floor - 0.1, top, rise, tile), Transform::IDENTITY);
-                bag.add(&sheet, roof(h.x + 0.25, h.z + 0.3, top + rise + 0.02, rise / h.x), Transform::IDENTITY);
-                bag.block(&dark, v(1.0, 1.8, 0.06), v(0.0, floor + 0.9, h.z));
+                s.face(&[quad[1], quad[0], quad[3], quad[2]], Vec3::Z, down, tile);
             }
+            bag.add(&sheet, s.mesh(), Transform::IDENTITY);
+            let mut ends = Shape::default();
+            for z in [-h.z, h.z] {
+                ends.face(&[v(-out * h.x, lo, z), v(out * h.x, lo, z), v(-out * h.x, hi, z)], Vec3::X, Vec3::NEG_Y, tile);
+            }
+            bag.add(&walls, ends.mesh(), Transform::IDENTITY);
+            bag.block(&dark, v(0.06, 1.7, 0.8), v(out * h.x, floor + 0.85, h.z * 0.3));
         }
-        Look::Depot if ob.hollow() => {
+        Look::Depot => {
             hall::build(&mut houses::Shop { commands, meshes, materials, images, kit }, world, root, ob);
             return true;
         }
@@ -187,39 +178,6 @@ pub fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut
         Look::Workbench => {
             hall::bench(&mut houses::Shop { commands, meshes, materials, images, kit }, root, ob);
             return true;
-        }
-        Look::Depot => {
-            let (top, floor) = (h.y, h.y - 4.0);
-            let mill = ob.tint == tango_core::island::STAVEWICK_MILL;
-            let walls = kit.skin(materials, images, Skin::Planks, if mill { 0xa98a5e } else { 0x4b4038 }, if mill { 2 } else { 0 });
-            let sheet = kit.skin(materials, images, Skin::Tin, if mill { 0x3b4a44 } else { 0x8c3a2d }, 1);
-            let trim = kit.flat(materials, TRIM);
-            let footing = kit.flat(materials, CONCRETE);
-            let dark = kit.flat(materials, 0x23262b);
-            let glass = kit.flat(materials, 0x26323c);
-            let rise = h.x * 0.55;
-            bag.block(&footing, v(h.x * 2.0 + 0.1, floor + h.y + 0.5, h.z * 2.0 + 0.1), v(0.0, (floor - h.y) * 0.5 + 0.2, 0.0));
-            bag.add(&walls, shell(h.x, h.z, floor + 0.4, top, rise, Vec2::new(1.28, 2.56)), Transform::IDENTITY);
-            let (a, b) = (h.x + 0.4, h.z + 0.45);
-            bag.add(&sheet, roof(a, b, top + rise + 0.02, rise / h.x), Transform::IDENTITY);
-            edging(&mut bag, &trim, a, b, top + rise + 0.02, rise / h.x);
-            // The big door, its frame, and the name over it.
-            bag.block(&trim, v(3.7, 3.15, 0.06), v(0.0, floor + 1.57, h.z));
-            bag.block(&dark, v(3.4, 3.0, 0.1), v(0.0, floor + 1.5, h.z));
-            for sx in [-1.0, 1.0] {
-                for k in [-0.55, 0.0, 0.55] {
-                    window(&mut bag, &trim, &glass, None, Wall::Side(sx * h.x), k * h.z, floor + 3.0, 0.9, 0.6);
-                }
-            }
-            let text = if mill { "STAVEWICK TIMBER" } else { "RAMSFOLD WOOL" };
-            let (wide, tall) = (board_width(text) as f32 * 0.034, 13.0 * 0.034);
-            let board = materials.add(StandardMaterial { base_color_texture: Some(images.add(board_image(text, 0xe9e4d6, 0x243b53))), perceptual_roughness: 0.85, ..default() });
-            commands.spawn((Mesh3d(meshes.add(face(-wide * 0.5, wide * 0.5, tall, 0.0, false))), MeshMaterial3d(board), Transform::from_xyz(0.0, floor + 3.55, h.z + 0.04), ChildOf(root)));
-            // A lamp over the door.
-            let lens = kit.lens(materials);
-            bag.block(&dark, v(0.3, 0.08, 0.5), v(0.0, floor + 4.0, h.z + 0.25));
-            bag.block(&lens, v(0.2, 0.05, 0.24), v(0.0, floor + 3.94, h.z + 0.36));
-            commands.spawn((NightLight(170_000.0), PointLight { color: Color::srgb(1.0, 0.84, 0.62), intensity: 0.0, range: 18.0, shadows_enabled: false, ..default() }, Transform::from_xyz(0.0, floor + 3.7, h.z + 0.9), ChildOf(root)));
         }
         Look::Tank => {
             let body = kit.skin(materials, images, Skin::Tin, [0x6f8f7a, 0x9a4a3a, 0xcfd2cc, 0x4f6f8f][ob.tint as usize % 4], 2);

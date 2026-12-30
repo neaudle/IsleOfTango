@@ -35,9 +35,9 @@ const SHOWER: Sky = Sky { cover: 1.0, rain: 0.8, fog: 0.2, wet: 1.0, wind: Vec2:
 #[test]
 fn the_same_hour_has_the_same_sky_and_a_week_has_every_kind() {
     let game = Game::in_world(island(), island::START, 0.0);
-    let again = Game::in_world(island(), Vec2::new(5390.0, 2390.0), 0.0);
+    let again = Game::in_world(island(), Vec2::new(1650.0, 1100.0), 0.0);
     let depot = island::START;
-    let ramsfold = Vec2::new(5390.0, 2390.0);
+    let far = Vec2::new(1650.0, 1100.0);
     let (mut rain, mut fair, mut fog, mut apart) = (0, 0, 0, 0);
     let mut worst_jump = 0.0f32;
     let mut last = game.weather.at(game.clock, depot, 20.0);
@@ -46,7 +46,7 @@ fn the_same_hour_has_the_same_sky_and_a_week_has_every_kind() {
         let here = game.weather.at(t, depot, 20.0);
         // Whoever asks, and from wherever, gets the same answer.
         assert_eq!(here, again.weather.at(t, depot, 20.0));
-        let there = game.weather.at(t, ramsfold, 25.0);
+        let there = game.weather.at(t, far, 25.0);
         rain += (here.rain > 0.3) as u32;
         fair += (here.cover < 0.3 && here.fog < 0.1) as u32;
         fog += (here.fog > 0.5) as u32;

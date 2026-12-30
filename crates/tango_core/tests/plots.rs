@@ -7,11 +7,10 @@
 
 use std::sync::OnceLock;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::homes::{Home, Roof};
 use tango_core::people::heading_to;
 use tango_core::rover::Controls;
 use tango_core::world::plots::{Plot, CLIMB, LANDING, STEPS};
-use tango_core::world::{Look, Surface, World};
+use tango_core::world::{Surface, World};
 
 fn islands() -> &'static [World] {
     static ALL: OnceLock<Vec<World>> = OnceLock::new();
@@ -39,7 +38,7 @@ fn every_front_door_can_be_walked_up_to() {
             // Nobody's floor is under the hill.
             for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (0.0, -1.0), (1.0, 0.0), (-1.0, 0.0)] {
                 let p = plot.out(plot.half * Vec2::new(x, z) * 1.02);
-                assert!(world.land_height(p.x, p.y) < plot.floor + 0.02, "earth over the floor at {p}");
+                assert!(world.height(p.x, p.y) < plot.floor + 0.02, "earth over the floor at {p}");
             }
         }
     }
@@ -135,20 +134,5 @@ fn a_rover_does_not_go_in_under_a_porch_from_the_side() {
             let under = q.x.abs() < tall.wide - 0.05 && (0.0..LANDING).contains(&(q.y - tall.half.y)) && game.rover.pos.y < tall.floor - 0.1;
             assert!(!under, "it went in under the boards at {q}");
         }
-    }
-}
-
-#[test]
-fn the_two_villages_do_not_look_alike() {
-    for world in islands() {
-        let roofs = |east: bool| {
-            let of: Vec<Roof> = world.obstacles.iter().filter(|o| o.look == Look::House && (o.centre.x > 5000.0) == east).map(|o| Home::of(world, o).roof).collect();
-            [Roof::Gable, Roof::Long, Roof::Saltbox, Roof::Hipped, Roof::Round].map(|r| of.iter().filter(|&&o| o == r).count() as f32 / of.len().max(1) as f32)
-        };
-        let (west, east) = (roofs(false), roofs(true));
-        for of in [west, east] {
-            assert!(of.iter().filter(|&&n| n > 0.0).count() >= 3 && of.iter().all(|&n| n < 0.75), "one sort of roof has the whole village: {of:?}");
-        }
-        assert!(west.iter().zip(&east).map(|(a, b)| (a - b).abs()).sum::<f32>() > 0.3, "{west:?} and {east:?}");
     }
 }

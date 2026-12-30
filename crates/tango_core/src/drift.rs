@@ -259,10 +259,10 @@ pub struct Saved {
 /// Where on a beach the water would leave something this time.
 fn landing(world: &World, strand: &Strand, across: f32) -> Option<Vec2> {
     let from = strand.from + strand.sea.perp() * across;
-    let mut last = world.land_height(from.x, from.y);
+    let mut last = world.height(from.x, from.y);
     for k in 1..160 {
         let p = from + strand.sea * (k as f32 * 0.25);
-        let h = world.land_height(p.x, p.y);
+        let h = world.height(p.x, p.y);
         if last > LINE && h <= LINE {
             return Some(p);
         }
@@ -475,8 +475,8 @@ impl Game {
         let t = (self.clock / 30.0) as f32 + k as f32 * 2.1;
         let off = left.min(1.0) * OUT + 0.22 * (t * 1.1).sin() * left.min(0.1) * 10.0;
         let at = to + strand.sea * off + strand.sea.perp() * (0.5 * (t * 0.23).sin() * left);
-        let afloat = world.water_level(at.x, at.y) + 0.02 + 0.045 * (t * 1.7).sin();
-        let ashore = world.land_height(at.x, at.y) + it.half.x.min(it.half.y);
+        let afloat = world.tide() + 0.02 + 0.045 * (t * 1.7).sin();
+        let ashore = world.height(at.x, at.y) + it.half.x.min(it.half.y);
         let swing = Quat::from_rotation_y(0.5 * (t * 0.31).sin() * left.min(0.3) * 3.0) * Quat::from_rotation_x(0.06 * (t * 1.3).sin());
         (it.pos, it.rot, it.carried) = (Vec3::new(at.x, afloat.max(ashore), at.y), swing * ends.rot, true);
     }
@@ -519,8 +519,8 @@ impl Game {
             return;
         }
         // Afloat with nobody by it, it goes the way it came.
-        let deep = world.water_level(it.pos.x, it.pos.z) - world.land_height(it.pos.x, it.pos.z);
-        if deep > 0.25 && it.pos.y < world.water_level(it.pos.x, it.pos.z) + 0.2 && !aboard && it.pos.distance(self.rover.pos) > 25.0 {
+        let deep = world.tide() - world.height(it.pos.x, it.pos.z);
+        if deep > 0.25 && it.pos.y < world.tide() + 0.2 && !aboard && it.pos.distance(self.rover.pos) > 25.0 {
             self.give_back(k);
         }
     }

@@ -58,7 +58,7 @@ fn out_with_one(sky: Sky) -> (Game, usize, usize) {
             game.tick(&IDLE, 1.0 / 60.0);
             let found = (0..OWNERS.len()).map(|k| owner(&game, k)).find(|&(p, c)| {
                 let q = &game.people[p];
-                q.doing == Doing::Walking && !q.travelling() && game.umbrellas.of(c).unwrap().up == 1.0 && keeping(&game, c) == Keeping::Hand && q.at().distance(q.door) > 6.0
+                q.doing == Doing::Walking && game.umbrellas.of(c).unwrap().up == 1.0 && keeping(&game, c) == Keeping::Hand && q.at().distance(q.door) > 6.0
             });
             if let Some((p, c)) = found {
                 return (game, p, c);

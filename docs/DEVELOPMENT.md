@@ -12,7 +12,7 @@ results in the game.
 
 How far the rover is heard is in [`hearing.rs`](../crates/tango_core/src/hearing.rs), and
 everything with ears asks there. The game has no sound yet, so a noise has to be seen: heads
-turn, sheep move off.
+turn.
 
 Chompy ([`chompy.rs`](../crates/tango_core/src/chompy.rs)) is a hand on the same crane, not
 another one: a `Task` aims the joints each step, so load, reach, strain and
@@ -51,7 +51,7 @@ at eight times the step or take short steps of its own as `balance` does. What a
 The files in `tango_core/tests/` are one program that runs them side by side.
 List a new one in [all.rs](../crates/tango_core/tests/all.rs). Start from its
 `new_game()` or `shared_island()`, never `World::new`. Every `Game` gets its
-own tide, tracks, burns and ferry (`World::apart`), so give anything new that
+own tide and tracks (`World::apart`), so give anything new that
 moves on `World` a fresh copy there.
 
 Most of the simulation's time goes on asking about the ground. Ask for the
@@ -74,8 +74,7 @@ before editing generated registrations.
   `Home::named(world, "Rope House")`, never by coordinates, so it can move.
   List what a household works at in `keeps` or its yard may not have one.
   Many houses are empty and ready for somebody. Walking 100 m takes half an
-  island hour, so house people near their day. The other villages still use
-  `Home::at`. After moving a street run the `roads` example and
+  island hour, so house people near their day. After moving a street run the `roads` example and
   `cargo test -p tango_core --test all -- island:: land:: plots::`.
 - `island/households/` describes household schedules. Check yard chores,
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
@@ -104,12 +103,12 @@ before editing generated registrations.
   `person`, then see what the day looks like with the `airtime` example.
 - `people/kickabout.rs` is football on the greens. `island::pitches` marks
   them out and `island/stock/balls.rs` puts a ball on each. Put
-  `football(world, town, place)` in a schedule and whoever turns up picks sides.
+  `football(world, place)` in a schedule and whoever turns up picks sides.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
   `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
 - `people/shopping.rs` is dinner fetched on foot. Each name in `SHOPPERS` has a
-  cabbage on their village's stall, `stall(world, name, at)` in their schedule
+  cabbage on the stall, `stall(world, name, at)` in their schedule
   and a table to put it on. A steep step or a knock can send it rolling, and
   they run after it. Stalls fill up again after 05:00.
   Check with `cargo test -p tango_core shopping::`.
@@ -119,33 +118,22 @@ before editing generated registrations.
   the running after. One is up over whatever is under it: a neighbour being
   talked to, or a rover parked in the rain.
   Check with `cargo test -p tango_core umbrellas::`.
-- `island/towns.rs` is what makes a settlement: `Town` holds the streets, yard
-  and evening fire of each. Anything there is one of per settlement takes a
-  `Town`, never a side of the water, which is only the ferry's business. To add
-  a settlement, add a `Town`, lay its streets in `island::roads`, stand its
-  work in `island::furnish`, give its houses a style in `homes.rs` and people
-  in `households/`. `island/stavewick.rs` shows how, with its own yard
-  coordinates. Ground that houses must keep off goes in `Layout::kept`.
-  Check with `cargo test -p tango_core towns::`.
-- Stavewick's long saw takes two people. Each stands at `stavewick::sawing(0)` or
-  `sawing(1)` with `Act::Saw`, and it stops when either has something else on.
-  `tango_game/src/parts/mill_view.rs` moves the blade, and their hands follow it.
 - `island/lots.rs` chooses where houses stand. [World plots](../crates/tango_core/src/world/plots.rs)
   set each floor height, dig the hill out round it and lay the landing, steps
-  and worn path. `homes.rs` picks a roof, walls and footing for each village.
+  and worn path. `homes.rs` picks a roof, walls and footing for each house.
   `tango_game/src/parts/village/houses.rs` builds what those describe. A new
   roof needs a `Roof` variant, its height in `Home::over` and a shape in `Loft`.
   On foot, a porch blocks only at its rails (`Plots::aside`, `rail_between`).
   Skip `Look::Porch` boxes in walking code. Check with
   `cargo test -p tango_core plots::`.
-- `World::core` shapes the land by rules: road banks, houses' ground, halls, burns.
+- `World::core` shapes the land by rules: road banks, houses' ground, halls.
   Each must fade to nothing where it ends, or meet its neighbour at the same
   height. One that stops short leaves a drop with no width, which nobody can see
   and a rover rolls off. `World::other_legs` does it for the inside of bends. Check with
   `cargo test -p tango_core land::` and the `ledges` example, which names the places.
 - `world/halls.rs` is a building to drive into: a `Hall` is a level slab with
-  walls and a roof round it and a doorway the rover fits through. There are
-  two: the depot and Ramsfold Works. To add another, list it in `island::halls`, furnish it in
+  walls and a roof round it and a doorway the rover fits through. The
+  depot is the only one. To add another, list it in `island::halls`, furnish it in
   `island::furnish` from `Hall::boxes`, and draw it in
   `tango_game/src/parts/village/hall.rs`. Walls are `Look::Wall`; the roof is
   `Look::Vault`, which has an underside. Indoors no rain falls.
@@ -154,41 +142,18 @@ before editing generated registrations.
   Check with `cargo test -p tango_core halls::`.
 - People fetching something walk by `way::path`, so there may be a wall
   between them and it. Don't walk anybody straight at a thing they noticed.
-- Use `slip` for a ferry stop. [Passage planning](../crates/tango_core/src/people/passage.rs)
-  routes residents to places on the other island. Allow time to walk to the
-  slip and catch the return boat or they may stay home. Check both crossings
-  with `cargo test -p tango_core passage::`.
-- The sea rises and falls (`tide.rs`). `World::water_level` is where it stands
-  now. Anything built, planted or walked to must use `high_water` or `dry`,
-  which never change. High water is 0. Boats and other floating things follow
+- The sea rises and falls (`tide.rs`). `World::tide` is where it stands
+  now. Anything built, planted or walked to must stay above 0, which is high
+  water, or ask `dry`, which never changes. Boats and other floating things follow
   `world.tide`. Check with `cargo test -p tango_core tides::`.
 - `drift.rs` is what the sea leaves behind. `island/stock/wrack.rs` lists the
   pieces, which come in on high water and move on if nobody fetches them. Edda
   builds hers into the whale, each in its own place. A built piece is a
   `planted` item: it doesn't move, and `strain` holds the force on it, so a hard
   enough hit can take it out. Check with `cargo test -p tango_core drift::`.
-- `spring.rs` is Kettle Spring: whether the slab is out of the runnel, and how
-  full and hot the pool is. `world/spring.rs` digs the bed and answers for the
-  water. `people/soak.rs` is the bathing. A `bath` stretch in a schedule sends
-  somebody up only while the pool is warm; otherwise they do as they usually
-  would. Check with `cargo test -p tango_core spring::`.
-- `island/kettle.rs` is all of the Kettle: crater, lake, roads, places, and the
-  Lid's seat on the lip. `lid.rs` notices when the Lid has come down. Both ends
-  of the climb are held nearly level by short roads laid first, or their banks
-  put steps in it. After moving anything there run
-  `cargo test -p tango_core kettle::` and drive "Crag Track" with `roads`.
-- `island/stair.rs` is the high half of the east island: the tipped lava flows
-  its steps are cut from (`Flows` in `world/landform.rs`), the loop of roads
-  round it, its places, and where the hay stands. `Flows::clear` keeps steps
-  away from what cannot stand in one. Nobody lives out there yet; the ground
-  by the Lochans would take a hamlet. Check with `cargo test -p tango_core
-  stair::`, then `land::` and `burns::`, which look at every road and ford.
-- Sheep go to any loose thing whose kind is `fodder` in `cargo.rs`, wherever
-  it lies and whoever put it there (`flock.rs`).
 - In `island::roads`, order matters: a yard listed before a road is laid at the
   height of the hill, and the road meets it there. Listed after, it takes the
-  road's height. Moving a road also moves where loose stones come down
-  (`scree.rs`), so check that first journeys stay clear of them.
+  road's height.
 - `hearth.rs` is firewood. Every `Look::Woodpile` belongs to the nearest house
   and is measured in evenings. A fire burns it while somebody is home in the
   morning, the evening or the rain; somebody from the house splits the rounds
@@ -198,14 +163,6 @@ before editing generated registrations.
   `hearth_view.rs` draws it all. Watch the balance over some days with
   `cargo run -p tango_core --example hearths 2`. Check with
   `cargo test -p tango_core hearths::`.
-- `works.rs` is public works: timber brought to the end of a road, by the rover
-  or in time by a neighbour, that Brynja builds into a bridge. `world/spans.rs`
-  is the bridge as ground: only the boards laid so far are there. An open one is
-  a way for `net.rs`, so everybody's routes change. For another, add its ends to
-  `Layout::spans` (each the end of a road as wide as the floor), its board beside
-  Kelp Bridge's in `island.rs` and a `SITES` entry; the builder's day and house
-  are still only for Kelp Ford. `works_view.rs` draws it.
-  Check with `cargo test -p tango_core works::`.
 - `cargo/kinds/tote.rs` defines `ItemKind::Tote`. The matching file in
   `tango_game/src/parts/things/kinds/` draws it. A missing view falls back
   to a box of the specified size. Place individual items through
@@ -221,7 +178,7 @@ as adding or removing entries.
 
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
 the rover, places, cargo, residents and walls in dependency order. For an independent
-feature, add a file to `save/sections/` beside `flock.rs` and `gossip.rs`.
+feature, add a file to `save/sections/` beside `gossip.rs`.
 The build uses its name for both a public field on `Game` and a permanent
 top-level JSON key. Choose a name unused by other fields or earlier saves.
 
@@ -262,10 +219,9 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
 `Input → Simulate → Show → Camera → Surroundings → Report`.
 
 - The shape of the land is `layout` in `tango_core/src/island.rs`: bumps for
-  broad hills, spines for ridges and sand bars, troughs for valleys and sounds,
-  cliffs for steep coast, craters for volcanoes. `world/landform.rs` puts them together in that order
-  and then rains on them, which cuts the gullies. Prefer spines and troughs to
-  more bumps. Every headland needs a road or somewhere to go: three that had
+  everything, and one `Hillside` for the village to stand on. `world/landform.rs`
+  puts them together and then rains on them, which cuts the gullies. It is a
+  plain cone and two ridges for now, waiting for a mountain worth driving up. Every headland needs a road or somewhere to go: three that had
   neither were taken off. A road pulls the hillside toward itself (`meet`), so give its
   line in `roads` a height near the land's and expect the ground beside it to
   move a little. After a change run `cargo test -p tango_core island::` and
@@ -283,11 +239,11 @@ A part's `plugin` registers its systems in the [frame order](../crates/tango_gam
   `turf.rs` and `turf.wgsl` for everything that stands in the wind,
   `wild.rs` for rocks and the `Batch` that plants are built in,
   and `sky.wgsl` and `air.wgsl` for sky and cloud shadows.
-- `sea.rs` and `sea.wgsl` draw the sea and the tarns. The mesh is flat: the
-  waves, surf and the ferry's wake are all shading, worked out from the
-  wind, a chart of the depths and where the ferry is.
+- `sea.rs` and `sea.wgsl` draw the sea. The mesh is flat: the
+  waves and surf are all shading, worked out from the wind and a chart of the
+  depths. `sea.wgsl` and `soil.wgsl` repeat the size of the map: change it there too.
 - Animals are carved, not put together from balls: see `carve`, `join` and
-  `tuft` in `faces/sculpt.rs`, and `flock_view.rs` for a small example.
+  `tuft` in `faces/sculpt.rs`.
 - Everybody has a rough figure from the start and is given a fine one only
   near the lens (`people_view/figures.rs`). Both are the same sculpture on
   the same bones: `grain` is how much bigger the strokes are. Multiply every

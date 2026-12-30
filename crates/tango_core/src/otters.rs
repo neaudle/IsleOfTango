@@ -53,14 +53,14 @@ impl Cove {
     /// Where it is, if this is the island that has one.
     pub fn find(world: &World) -> Option<Cove> {
         world.place_named(COVE)?;
-        let depth = |p: Vec2| world.high_water(p.x, p.y) - world.land_height(p.x, p.y);
+        let depth = |p: Vec2| -world.height(p.x, p.y);
         let shore = (0..400).map(|k| BEACH + Vec2::Y * (k as f32 * 0.1 - 10.0)).find(|p| depth(*p) > 0.0)?;
         let middle = shore + Vec2::Y * OUT;
         let kelp = [(0.0, 0.0, 2.6), (-3.6, 1.4, 1.9), (3.4, -0.6, 2.1), (1.4, 3.4, 2.4), (-2.2, 4.8, 1.7), (6.6, 2.6, 1.6), (-6.8, 0.2, 1.4), (5.2, 6.0, 1.9)]
             .into_iter()
             .map(|(x, z, r)| (middle + Vec2::new(x, z), r))
             .collect();
-        Some(Cove { shore, middle, level: world.water_level(middle.x, middle.y), kelp })
+        Some(Cove { shore, middle, level: world.tide(), kelp })
     }
 }
 
@@ -159,7 +159,7 @@ impl Otters {
         let out = (self.cove.middle - from).normalize_or(Vec2::Y);
         (0..60)
             .map(|k| from + out * (k as f32 * 0.4))
-            .find(|p| world.water_level(p.x, p.y) - world.land_height(p.x, p.y) > 0.55)
+            .find(|p| world.tide() - world.height(p.x, p.y) > 0.55)
             .unwrap_or(self.cove.middle)
     }
 
@@ -178,7 +178,7 @@ impl Otters {
         }
         let coming = pace > FAST && gap < HEARD && rover.vel.xz().dot(self.cove.middle - rover_at) > 0.0;
         // In the water with them, not just wet to the hubs.
-        let wading = gap < 14.0 && world.water_level(rover_at.x, rover_at.y) > rover.pos.y - 0.05 && pace > 0.3;
+        let wading = gap < 14.0 && world.tide() > rover.pos.y - 0.05 && pace > 0.3;
         if coming || wading || said.is_some_and(|(g, _)| g == Gesture::Flash) {
             self.scare(rover_at);
         }

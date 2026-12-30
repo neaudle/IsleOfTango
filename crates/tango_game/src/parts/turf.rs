@@ -213,7 +213,7 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
     let taps: Vec<_> = (0..TAPS * TAPS)
         .map(|k| {
             let (x, z) = (from.x + (k % TAPS) as f32 * step, from.y + (k / TAPS) as f32 * step);
-            let g = world.land(x, z);
+            let g = world.ground(x, z);
             let (turf, bog) = takes(&g);
             (world.untrodden(x, z), turf, bog, world.colour(x, z, &g), world.habitat(x, z))
         })
@@ -234,7 +234,7 @@ fn grow(world: &World, at: At, thick: bool) -> Option<Mesh> {
         let (_, mut turf, mut bog, ground, here) = *tap(fx.round() as usize, fz.round() as usize);
         // On a verge the nearest tap is not near enough.
         if [tap(0, 0), tap(1, 0), tap(0, 1), tap(1, 1)].iter().any(|t| (t.1 + t.2 - turf - bog).abs() > 0.05) {
-            (turf, bog) = takes(&world.land(from.x + gx * step, from.y + gz * step));
+            (turf, bog) = takes(&world.ground(from.x + gx * step, from.y + gz * step));
         }
         if r(2) > smoothstep(0.35, 0.8, turf + bog) {
             continue;
@@ -375,7 +375,7 @@ mod tests {
         assert!(points.len() > 3000);
         for ((p, root), own) in points.iter().zip(&roots).zip(&own).step_by(97) {
             let (x, z) = (corner(at).x + root.x, corner(at).y + root.z);
-            assert!(matches!(world.land(x, z).surface, Surface::Grass | Surface::Mud) || world.land(x, z).paved < 0.7);
+            assert!(matches!(world.ground(x, z).surface, Surface::Grass | Surface::Mud) || world.ground(x, z).paved < 0.7);
             assert!((p.y - own.x - world.untrodden(x, z)).abs() < 0.05, "rooted in the ground");
         }
     }

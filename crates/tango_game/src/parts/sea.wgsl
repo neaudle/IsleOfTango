@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // The top of the water. It lies flat; all its shape is in which way it
-// faces. The wind the weather has blowing is what raises it, the chart says
-// where it runs up on a beach, and the ferry says where it has been.
+// faces. The wind the weather has blowing is what raises it, and the chart
+// says where it runs up on a beach.
 
 #import bevy_pbr::{
     forward_io::{VertexOutput, FragmentOutput},
@@ -21,11 +21,6 @@ struct Paint {
     haze: vec4<f32>,
     glow: vec4<f32>,
 }
-// The same as in `sea.rs`.
-struct Boat {
-    at: vec4<f32>,
-    size: vec4<f32>,
-}
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(99) var<uniform> paint: Paint;
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> air: Air;
@@ -35,16 +30,14 @@ struct Boat {
 @group(#{MATERIAL_BIND_GROUP}) @binding(104) var cloud_s: sampler;
 @group(#{MATERIAL_BIND_GROUP}) @binding(105) var cover: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(106) var cover_s: sampler;
-@group(#{MATERIAL_BIND_GROUP}) @binding(107) var<uniform> boat: Boat;
 
 // The map, m, and the deepest the chart can say (`sea.rs`).
-const LAND: vec2<f32> = vec2<f32>(8192.0, 4096.0);
+const LAND: vec2<f32> = vec2<f32>(4096.0, 4096.0);
 const DEEPEST: f32 = 30.0;
 
 // As light: over sand, over the drop, and white water.
 const SHALLOW: vec3<f32> = vec3<f32>(0.026, 0.094, 0.088);
 const DEEP: vec3<f32> = vec3<f32>(0.008, 0.029, 0.043);
-const MILK: vec3<f32> = vec3<f32>(0.050, 0.300, 0.290);
 const FOAM: vec3<f32> = vec3<f32>(0.66, 0.72, 0.74);
 
 // How each train of waves runs: its turn off the wind, its length in
@@ -96,11 +89,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let v = to_eye / far;
     span = clamp(max(length(dpdx(p)), length(dpdy(p))), 0.0005, 400.0);
     let t = air.drift.z;
-    let tarn = at.y > 1.0;
 
     let read = textureSampleLevel(chart, chart_s, p / LAND, 0.0).r;
     let inland = all(p > vec2<f32>(0.0)) && all(p < LAND);
-    let deep = select(DEEPEST, read * read * DEEPEST, inland) + select(air.wind.z, 0.0, tarn);
+    let deep = select(DEEPEST, read * read * DEEPEST, inland) + air.wind.z;
 
     // Gusts darken the water in patches and leave slicks between them.
     let blow = length(air.wind.xy);
@@ -108,7 +100,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let gust = textureSampleLevel(cloud, cloud_s, (p - air.wind.xy * t * 0.6) / 620.0, 2.0).r;
     let slick = textureSampleLevel(cloud, cloud_s, vec2<f32>(dot(p, down) / 900.0, dot(p, vec2<f32>(-down.y, down.x)) / 210.0), 1.0).r;
     let stir = (0.35 + 0.9 * gust) * mix(0.45, 1.0, smoothstep(0.12, 0.4, slick));
-    let sea = select(clamp(blow / 7.0, 0.22, 1.7), clamp(blow / 26.0, 0.04, 0.3), tarn);
+    let sea = clamp(blow / 7.0, 0.22, 1.7);
 
     // The trains of waves, bent a little so that no crest runs straight for
     // ever. What is too fine for a pixel becomes roughness instead.
@@ -149,65 +141,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
 
     // White water, 0..1, before it is broken up.
     var white = 0.0;
-    if !tarn {
-        // Caps where a tall crest meets a hard gust.
-        let cap = smoothstep(0.55, 1.15, high * 1.6 + gust * 0.6) * smoothstep(5.5, 11.0, blow * (0.6 + 0.8 * gust));
-        white = max(white, cap * 0.75 * (1.0 - smoothstep(0.5, 6.0, span)));
-        // Rollers turn over the bars and run in, a few at a time.
-        let ragged = billow(p, 47.0) * 1.3 + billow(p, 13.0) * 0.5;
-        let roll = fract(deep * 0.62 + t * 0.085 + ragged);
-        let surf = smoothstep(0.0, 0.12, roll) * (1.0 - smoothstep(0.12, 0.62, roll));
-        let where_ = smoothstep(0.02, 0.35, deep) * (1.0 - smoothstep(0.7, 1.9 + 0.5 * sea, deep));
-        let set_ = smoothstep(0.35, 0.7, billow(p + vec2<f32>(t * 0.36, 0.0), 90.0));
-        white = max(white, surf * where_ * (0.35 + 0.65 * set_) * clamp(0.45 + 0.5 * sea, 0.0, 1.0));
-        tip *= 1.0 + surf * where_ * 0.6;
-    }
-
-    // The ferry. It moves and the foam does not: that is all a wake is.
-    let off = p - boat.at.xy;
-    if boat.size.z > 0.02 && dot(off, off) < 48400.0 {
-        let on = boat.at.zw;
-        let ahead = dot(off, on);
-        let side = dot(off, vec2<f32>(-on.y, on.x));
-        let astern = -ahead - boat.size.y;
-        let from_bow = boat.size.y - ahead;
-        let way = boat.size.z;
-        let wander = (billow(p, 11.0) - 0.5) * 2.2;
-        // Churned up by the screws, spreading and dying.
-        if astern > -0.6 {
-            let back = max(astern, 0.0);
-            let wide = boat.size.x * 0.72 + 0.055 * back;
-            let lane = 1.0 - smoothstep(wide * 0.25, wide * 1.2, abs(side + wander * min(0.25 + back * 0.03, 1.0)));
-            let edge = exp(-pow((abs(side) - wide * 0.85) / (0.5 + back * 0.02), 2.0));
-            // It comes up in boils, with green water between them.
-            let boil = 0.55 + 0.9 * billow(p, 5.3);
-            let churn = lane * boil * (0.62 * exp(-back / 14.0) + 0.42 * exp(-back / 75.0)) + edge * 0.26 * exp(-back / 50.0);
-            white = max(white, way * churn * smoothstep(-0.6, 0.8, astern + wander * 0.4));
-            // And left smooth behind it, long after the white has gone.
-            let calm = lane * way * exp(-astern / 160.0) * 0.75;
-            tip *= 1.0 - calm;
-            lost *= 1.0 - calm;
-        }
-        // Along the plates, and off each bow in a widening pair of arms.
-        if from_bow > -0.7 {
-            let past = abs(side) - boat.size.x;
-            // Thick under the bow, thin by the quarter, and gone soon after it.
-            let beside = (1.0 - smoothstep(0.0, max(0.4 + 0.035 * from_bow + wander * 0.15, 0.1), past)) * smoothstep(-0.6, 0.2, past);
-            white = max(white, way * beside * max(0.85 - 0.045 * from_bow, 0.25) * (1.0 - smoothstep(-0.5, 2.5, astern)));
-            let arm = past - 0.34 * from_bow;
-            let fade = way * exp(-from_bow / 55.0);
-            let wash = exp(-arm * arm / (0.12 + from_bow * 0.03));
-            white = max(white, wash * fade * 0.62 * exp(-from_bow / 26.0));
-            let crest = sin(arm * 2.6 / (1.0 + from_bow * 0.012)) * exp(-abs(arm) / (1.6 + from_bow * 0.07));
-            let throw_ = normalize(vec2<f32>(-on.y, on.x) * sign(side) + on * 0.35);
-            tip += throw_ * crest * fade * 0.26 * (1.0 - smoothstep(0.3, 2.0, span));
-        }
-        // Pushed up ahead of the blunt end.
-        if ahead > boat.size.y {
-            let push = (ahead - boat.size.y) + max(abs(side) - boat.size.x * 0.8, 0.0) * 1.4;
-            white = max(white, way * 0.95 * (1.0 - smoothstep(0.1, 1.5 + wander * 0.3, push)));
-        }
-    }
+    // Caps where a tall crest meets a hard gust.
+    let cap = smoothstep(0.55, 1.15, high * 1.6 + gust * 0.6) * smoothstep(5.5, 11.0, blow * (0.6 + 0.8 * gust));
+    white = max(white, cap * 0.75 * (1.0 - smoothstep(0.5, 6.0, span)));
+    // Rollers turn over the bars and run in, a few at a time.
+    let ragged = billow(p, 47.0) * 1.3 + billow(p, 13.0) * 0.5;
+    let roll = fract(deep * 0.62 + t * 0.085 + ragged);
+    let surf = smoothstep(0.0, 0.12, roll) * (1.0 - smoothstep(0.12, 0.62, roll));
+    let where_ = smoothstep(0.02, 0.35, deep) * (1.0 - smoothstep(0.7, 1.9 + 0.5 * sea, deep));
+    let set_ = smoothstep(0.35, 0.7, billow(p + vec2<f32>(t * 0.36, 0.0), 90.0));
+    white = max(white, surf * where_ * (0.35 + 0.65 * set_) * clamp(0.45 + 0.5 * sea, 0.0, 1.0));
+    tip *= 1.0 + surf * where_ * 0.6;
 
     let n = normalize(vec3<f32>(-tip.x, 1.0, -tip.y));
     let sigma = sqrt(max(lost, 0.0) + 0.0004);
@@ -215,10 +159,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // What comes up out of it.
     let light = max(air.sun.w, 0.0);
     let gloom = shaded(air, at, cover, cover_s, cloud, cloud_s) * light * (1.0 - 0.75 * air.drift.w);
-    // A lake high in the rock is full of flour the ice ground off it, and
-    // what light goes in comes back out green.
-    let milk = smoothstep(200.0, 300.0, at.y);
-    var body = mix(mix(SHALLOW, MILK, milk), mix(DEEP, MILK * 0.72, milk), 1.0 - exp(-max(deep, 0.0) / 4.5));
+    var body = mix(SHALLOW, DEEP, 1.0 - exp(-max(deep, 0.0) / 4.5));
     // Light comes through the thin tops of the waves.
     body += vec3<f32>(0.004, 0.022, 0.020) * clamp(high * 1.4, 0.0, 1.0) * (1.0 - smoothstep(1.0, 20.0, span)) * light;
     var solid = clamp(1.0 - exp(-max(deep, 0.0) * 0.62), 0.16, 0.995);

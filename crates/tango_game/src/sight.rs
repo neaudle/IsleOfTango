@@ -336,8 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn turn_a_paddle_at_mirror_tarn() {
-        let lies = Vec2::new(2150.0, 2262.0);
+    fn turn_a_paddle_on_the_shoulder() {
+        let lies = Vec2::new(2944.0, 2268.0);
         let at = lies + Vec2::new(0.0, 0.76);
         let mut game = Game::in_world(Arc::new(World::new(42)), at, 0.0);
         let i = tango_core::island::tagged(&game.items, "yard-box-a").unwrap();

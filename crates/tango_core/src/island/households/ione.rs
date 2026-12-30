@@ -18,7 +18,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         vec![
             (hm(7.0, 0.0), 40.0, vec![Spot { act: Act::Write, ..jetty(2642.0, 2556.0) }]),
             (hm(9.0, 0.0), 45.0, vec![home.step(-1.0, Act::Write)]),
-            (hm(12.0, 0.0), 60.0, vec![fire(world, Town::Saltgrass, 3)]),
+            (hm(12.0, 0.0), 60.0, vec![fire(world, 3)]),
             (hm(13.0, 10.0), 45.0, vec![home.step(-1.0, Act::Write)]),
             (hm(15.0, 20.0), 50.0, vec![Spot { act: Act::Write, ..jetty(2642.0, 2556.0) }]),
             indoors(hm(18.0, 30.0)),

@@ -34,7 +34,7 @@ struct Hole {
     turn: f32,
 }
 const PLOT: f32 = 32.0;
-const ACROSS: i32 = 256;
+const ACROSS: i32 = 128;
 const DOWN: i32 = 128;
 
 @group(#{MATERIAL_BIND_GROUP}) @binding(100) var<uniform> air: Air;

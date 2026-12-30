@@ -20,19 +20,11 @@ use super::*;
 use crate::cargo::ItemKind;
 use crate::game::events::ShoppingEvent::Saved;
 
-/// Who shops: their name, what saves call their cabbage, whether it is the
-/// stall over the water, and which place on it is theirs.
-pub const SHOPPERS: [(&str, &str, bool, usize); 7] = [
-    ("Gorm", "gorm-cabbage", false, 0),
-    ("Marit", "marit-cabbage", false, 1),
-    ("Runa", "runa-cabbage", false, 2),
-    ("Torvi", "torvi-cabbage", false, 3),
-    ("Elke", "elke-cabbage", true, 0),
-    ("Hedda", "hedda-cabbage", true, 1),
-    ("Sten", "sten-cabbage", true, 2),
-];
+/// Who shops: their name, what saves call their cabbage, and which place on
+/// the stall is theirs.
+pub const SHOPPERS: [(&str, &str, usize); 4] = [("Gorm", "gorm-cabbage", 0), ("Marit", "marit-cabbage", 1), ("Runa", "runa-cabbage", 2), ("Torvi", "torvi-cabbage", 3)];
 
-/// The stalls are filled again at this hour, seconds into the day.
+/// The stall is filled again at this hour, seconds into the day.
 const RESTOCK: f64 = 5.0 * 3600.0;
 /// How often one gets away from somebody with a slope to cross.
 const SLIPS: f32 = 0.45;
@@ -125,7 +117,7 @@ impl Basket {
 
 impl Shopping {
     pub fn new() -> Shopping {
-        let fresh = |&(name, tag, _, _): &(&'static str, &'static str, bool, usize)| Purchase { tag, name, who: None, item: None, at: Whereabouts::Stall, day: 0, fault: false, rode: false, touched: f32::MAX, fresh: true };
+        let fresh = |&(name, tag, _): &(&'static str, &'static str, usize)| Purchase { tag, name, who: None, item: None, at: Whereabouts::Stall, day: 0, fault: false, rode: false, touched: f32::MAX, fresh: true };
         Shopping { all: SHOPPERS.iter().map(fresh).collect() }
     }
 
@@ -290,7 +282,7 @@ impl Purchase {
         let there = it.vel.length() < 0.35 && (it.pos.y - p.pos.y).abs() < 2.5 && !afloat(world, it) && (!had || rover.vel.length() < 0.35);
         let awake = (6.0 * 3600.0..22.0 * 3600.0).contains(&clock.rem_euclid(86_400.0));
         let gap = it.pos.xz().distance(p.at());
-        if there && p.free() && !p.travelling() && gap < SPOTTED {
+        if there && p.free() && gap < SPOTTED {
             p.basket = Some(Basket::of(k));
             p.doing = Doing::Chasing;
         } else if there && awake && !p.outdoors() && !p.out_for_the_evening() && it.pos.xz().distance(p.door) < DOORSTEP && near < DOORSTEP {
@@ -310,7 +302,7 @@ pub(super) fn against(rover: &Rover, it: &Item) -> bool {
 
 /// In water deep enough to have it.
 pub(super) fn afloat(world: &World, it: &Item) -> bool {
-    world.water_level(it.pos.x, it.pos.z) > it.pos.y - it.half.y * 0.5
+    world.tide() > it.pos.y - it.half.y * 0.5
 }
 
 /// The ones on the run, for everybody else to look at.
@@ -508,7 +500,7 @@ fn lug(p: &mut Resident, slips: bool, a: &mut Around, dt: f32) {
     }
     if p.path.is_empty() || p.stuck > 6.0 {
         p.stuck = 0.0;
-        p.path = passage::way(p, a.world, door);
+        p.path = path(a.world, p.at(), door, p.radius());
     }
     let next = p.path.first().copied().unwrap_or(door);
     if p.walk(a.world, next, p.corner(a.world), dt) && !p.path.is_empty() {

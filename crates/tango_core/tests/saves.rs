@@ -104,8 +104,6 @@ fn returning_rebuilds_what_the_session_had_lost() {
     let text = evening();
     let mut game = loaded(&text);
     let before = game.save();
-    assert!(game.flock.is_some());
-    game.flock = None;
     game.gossip.news.clear();
     game.load(&text).unwrap();
     assert_eq!(game.save(), before);

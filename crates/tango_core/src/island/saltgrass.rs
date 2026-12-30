@@ -94,7 +94,7 @@ pub(super) fn roads() -> Vec<RoadPlan> {
             max_grade: 0.2,
             through: vec![(2622.0, 2402.0), (2630.0, 2412.0), (2644.0, 2422.0), (2656.0, 2438.0), (2657.0, 2456.0), (2648.0, 2473.0), (2629.0, 2491.0)],
         },
-        // Along the hill above the depot, from the Saddle Road to the Spring Track.
+        // Along the hill above the depot, from the Saddle Road to the last house.
         RoadPlan {
             name: LOFT,
             kind: Surface::Gravel,

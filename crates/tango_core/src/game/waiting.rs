@@ -16,7 +16,6 @@ use super::{Game, TIME_RATE};
 use crate::cargo;
 use crate::people;
 use crate::rover::{Controls, STEP};
-use glam::Vec3Swizzles;
 
 /// Fine steps in a long turn.
 const FINE: u32 = people::pace::EVERY;
@@ -91,35 +90,4 @@ impl Game {
         let still = r.vel.length() < 0.03 && r.ang.length() < 0.05;
         self.stood = if still { self.stood + self.beat } else { 0.0 };
     }
-
-    /// The next time the ferry does something for a rover waiting on it:
-    /// the clock when it lands, if the rover is aboard and under way, and
-    /// otherwise when it next leaves. True for a landing.
-    pub fn ferry_due(&self) -> Option<(f64, bool)> {
-        let deck = self.world.deck.as_ref()?;
-        let minute = self.minute_of_day();
-        if self.on_ferry() {
-            if self.ferry.berth.is_none() {
-                let left = if self.ferry.eastbound { 0.0 } else { crate::ferry::TURNAROUND };
-                let since = crate::ferry::SAILINGS.iter().map(|s| minute - s - left).filter(|m| (0.0..crate::ferry::CROSSING).contains(m)).fold(f32::INFINITY, f32::min);
-                // And the ramp comes down.
-                return since.is_finite().then(|| (self.clock + ((crate::ferry::CROSSING + crate::ferry::RAMP - since) * 60.0) as f64, true));
-            }
-            return Some((self.clock + (self.ferry.leaves_in * 60.0) as f64, false));
-        }
-        // From a slip, when it is next lying there with the ramp down.
-        let here = self.rover.pos.xz();
-        let (run, axis) = (deck.run(), deck.axis());
-        let west = deck.centre() - axis * deck.along();
-        let east = [west, west + axis * run].iter().position(|slip| slip.distance(here) < AT_SLIP)? == 1;
-        if self.ferry.berth == Some(east) {
-            return None;
-        }
-        let arrives = crate::ferry::SAILINGS.iter().map(|s| s + crate::ferry::CROSSING + crate::ferry::RAMP + if east { 0.0 } else { crate::ferry::TURNAROUND });
-        let wait = arrives.map(|m| (m - minute).rem_euclid(1440.0)).fold(f32::INFINITY, f32::min);
-        Some((self.clock + (wait * 60.0) as f64, true))
-    }
 }
-
-/// Close enough to a slip to be waiting for the boat, m.
-const AT_SLIP: f32 = 60.0;

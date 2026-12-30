@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! the rover's wheels, everybody's feet and the flock's.
+//! the rover's wheels and everybody's feet.
 
 use super::Game;
 use crate::marks::{Maker, Marks, Pass};
@@ -34,12 +34,11 @@ pub struct Tracks {
     digging: [f32; 4],
     /// Last print, and whether it was the right foot.
     feet: Vec<(Vec2, bool)>,
-    hooves: Vec<(Vec2, bool)>,
 }
 
 impl Tracks {
     pub(super) fn new(world: &World) -> Tracks {
-        Tracks { marks: world.marks.clone(), rolling: [None; 4], wagon: [None; 2], digging: [0.0; 4], feet: Vec::new(), hooves: Vec::new() }
+        Tracks { marks: world.marks.clone(), rolling: [None; 4], wagon: [None; 2], digging: [0.0; 4], feet: Vec::new() }
     }
 }
 
@@ -199,15 +198,6 @@ impl Game {
             let gait = Gait { step: h * 0.38, apart: h * 0.055, print: Vec2::new(0.036, 0.075) * h, heavy: 1.0 };
             if let Some(way) = walk(&world, last, p.pos, gait, wet) {
                 marks.sign(p.at(), Pass { way: heading(way), ..pass(Maker::Person(i)) });
-            }
-        }
-        if let Some(flock) = &self.flock {
-            tracks.hooves.resize_with(flock.sheep.len(), Default::default);
-            for (s, last) in flock.sheep.iter().zip(&mut tracks.hooves) {
-                let gait = Gait { step: 0.34 * s.size, apart: 0.1 * s.size, print: Vec2::new(0.045, 0.06), heavy: 0.6 };
-                if let Some(way) = walk(&world, last, s.pos, gait, wet) {
-                    marks.sign(s.at(), Pass { way: heading(way), ..pass(Maker::Sheep) });
-                }
             }
         }
     }

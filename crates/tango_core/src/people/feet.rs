@@ -95,10 +95,6 @@ impl Resident {
             against = Some(at - out);
             at += out;
         }
-        at = passage::rail(world, self.pos, at);
-        if world.spans.iter().any(|s| s.drops_between(self.at(), at, |p| world.land_height(p.x, p.y))) {
-            at = self.at();
-        }
         self.stride += (at - self.at()).length();
         self.pos = Vec3::new(at.x, world.height(at.x, at.y), at.y);
         against

@@ -2,10 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The sea and the tarns. The water is level as far as anything that floats
+//! The sea. The water is level as far as anything that floats
 //! or drives is concerned; `sea.wgsl` puts the wind on it, lets the bottom
-//! show where it is shallow, breaks it on the beaches and draws the white
-//! water the ferry leaves. The chart of depths it reads is asked of the same
+//! show where it is shallow and breaks it on the beaches. The chart of depths it reads is asked of the same
 //! `World` the wheels find the bottom of.
 
 use crate::grain::{Air, Grain};
@@ -16,7 +15,7 @@ use bevy::image::ImageSampler;
 use bevy::light::NotShadowCaster;
 use bevy::pbr::{ExtendedMaterial, MaterialExtension};
 use bevy::prelude::*;
-use bevy::render::render_resource::{AsBindGroup, Extent3d, ShaderType, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{AsBindGroup, Extent3d, TextureDimension, TextureFormat};
 use bevy::shader::ShaderRef;
 use tango_core::world::{WORLD_D, WORLD_W, World};
 
@@ -26,15 +25,6 @@ const SHADER: Handle<Shader> = bevy::asset::uuid_handle!("7c1e5b90-3d42-4f8a-a6e
 /// (`DEEPEST` in `sea.wgsl`).
 const STEP: f32 = 8.0;
 const DEEPEST: f32 = 30.0;
-
-/// The ferry, for the water it moves.
-#[derive(Clone, Copy, Debug, Default, Reflect, ShaderType)]
-struct Boat {
-    /// Middle x z, and the way it is going.
-    at: Vec4,
-    /// Half its beam, half its length, how much way is on it 0..1.
-    size: Vec4,
-}
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 pub struct Swell {
@@ -51,8 +41,6 @@ pub struct Swell {
     #[texture(105)]
     #[sampler(106)]
     cover: Handle<Image>,
-    #[uniform(107)]
-    boat: Boat,
 }
 
 impl MaterialExtension for Swell {
@@ -84,7 +72,7 @@ fn chart(world: &World) -> Image {
             s.spawn(move || {
                 for (k, v) in part.iter_mut().enumerate() {
                     let (x, z) = (((k % w) as f32 + 0.5) * STEP, ((k / w + band * rows) as f32 + 0.5) * STEP);
-                    *v = sounding(world.high_water(x, z) - world.land_height(x, z));
+                    *v = sounding(-world.height(x, z));
                 }
             });
         }
@@ -102,37 +90,23 @@ fn sounding(depth: f32) -> u8 {
 fn setup(mut commands: Commands, world: Res<crate::Island>, grain: Res<Grain>, mut meshes: ResMut<Assets<Mesh>>, mut images: ResMut<Assets<Image>>, mut waters: ResMut<Assets<Water>>) {
     let water = waters.add(Water {
         base: StandardMaterial { perceptual_roughness: 0.2, reflectance: 0.35, alpha_mode: AlphaMode::Blend, ..default() },
-        extension: Swell { paint: default(), air: default(), chart: images.add(chart(&world.0)), cloud: grain.cloud.clone(), cover: grain.cover.clone(), boat: default() },
+        extension: Swell { paint: default(), air: default(), chart: images.add(chart(&world.0)), cloud: grain.cloud.clone(), cover: grain.cover.clone() },
     });
     commands.spawn((
         Sea,
         Mesh3d(meshes.add(Plane3d::default().mesh().size(60000.0, 60000.0))),
-        MeshMaterial3d(water.clone()),
+        MeshMaterial3d(water),
         Transform::from_xyz(WORLD_W / 2.0, 0.0, WORLD_D / 2.0),
         NotShadowCaster,
     ));
-    for lake in &world.0.lakes {
-        commands.spawn((
-            Mesh3d(meshes.add(Circle::new(lake.radius))),
-            MeshMaterial3d(water.clone()),
-            Transform::from_xyz(lake.centre.x, lake.level, lake.centre.y).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
-            NotShadowCaster,
-        ));
-    }
 }
 
-fn sync(play: Res<crate::Play>, world: Res<crate::Island>, paint: Res<Paint>, air: Res<Air>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>) {
+fn sync(play: Res<crate::Play>, paint: Res<Paint>, air: Res<Air>, mut sea: Single<(&mut Transform, &MeshMaterial3d<Water>), With<Sea>>, mut waters: ResMut<Assets<Water>>) {
     let to = Transform { translation: Vec3 { y: play.game.world.tide(), ..sea.0.translation }, ..*sea.0 };
     sea.0.settle(to);
     let Some(water) = waters.get_mut(&sea.1.0) else { return };
     water.extension.air = *air;
     water.extension.paint = *paint;
-    if let Some(deck) = &world.0.deck {
-        let ferry = play.game.ferry;
-        let c = deck.centre() + ferry.velocity(deck) * play.game.lead();
-        let way = deck.axis() * if ferry.eastbound { 1.0 } else { -1.0 };
-        water.extension.boat = Boat { at: Vec4::new(c.x, c.y, way.x, way.y), size: Vec4::new(deck.half.x + 0.17, deck.half.y, ferry.way, 0.0) };
-    }
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 //! Who gets which piece of ground, settled before any of it is dug. Each
 //! house then stands on the plot that was dug for it (`world::plots`).
 
-use super::{FOLD_ALONG, FOLD_SOUTH, FORD_HOUSE, HOLM_HOUSE, PEN, RAMSFOLD, SLIP_HOUSE, SPRING_HOUSE, Town, saltgrass, stavewick};
+use super::saltgrass;
 use crate::people::{rooms::TALL, taproom};
 use crate::world::plots::Plot;
 use crate::world::{Look, Obstacle, Road, World};
@@ -16,21 +16,9 @@ pub(super) fn clear_of_roads(world: &World, c: Vec2, reach: f32) -> bool {
     world.roads.iter().all(|r| r.pts.iter().all(|p| p.xz().distance(c) > reach + r.half_width + 1.0))
 }
 
-/// The streets people live on: whose, the road, the middle of the settlement
-/// and how far from it the houses go.
-pub(super) fn streets(world: &World) -> Vec<(Town, &Road, Vec2, f32)> {
-    Town::ALL
-        .into_iter()
-        .flat_map(|town| {
-            let (_, middle, within) = town.streets();
-            town.roads(world).map(move |road| (town, road, middle, within))
-        })
-        .collect()
-}
-
-/// Where the middle of the wool shed is.
-pub(super) fn wool_shed() -> Vec2 {
-    RAMSFOLD + FOLD_ALONG * 16.5 + FOLD_SOUTH * 14.0
+/// The streets people live on, the pub's first.
+pub(super) fn streets(world: &World) -> Vec<&Road> {
+    saltgrass::STREETS.iter().filter_map(|name| world.roads.iter().find(|r| r.name == *name)).collect()
 }
 
 /// A house to be built: where, half its footprint, which way its door faces.
@@ -74,8 +62,6 @@ pub struct Lots {
     pub(super) houses: Vec<House>,
     /// What some of them are called, by where they stand.
     pub(super) names: Vec<(Vec2, &'static str)>,
-    /// Sheds out the back: where, which way they face, which paint.
-    pub(super) sheds: Vec<(Vec2, f32, u8)>,
     /// All the ground that is spoken for: centre, radius.
     pub(super) taken: Vec<(Vec2, f32)>,
 }
@@ -88,16 +74,13 @@ impl Lots {
     }
 }
 
-/// Houses line the street through each settlement, doors to the road, with
-/// a second row climbing the slope behind.
+/// Houses line the streets of Saltgrass, doors to the road.
 pub fn lots(world: &World) -> Lots {
-    // What already has its ground: the depot, and in Ramsfold the wool
-    // shed, its yard and the sheep pen.
-    let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0), (wool_shed(), 8.0), (PEN, 9.5), (RAMSFOLD + FOLD_SOUTH * 14.0, 9.0)];
-    taken.extend(stavewick::ground());
-    let (mut houses, mut sheds) = (Vec::new(), Vec::new());
+    // What already has its ground: the depot.
+    let mut taken: Vec<(Vec2, f32)> = vec![(Vec2::new(2583.0, 2366.0), 9.0)];
+    let mut houses = Vec::new();
     // The pub has the best place on the road, and had it first.
-    let inn = streets(world).first().and_then(|(_, street, ..)| pub_lot(street));
+    let inn = streets(world).first().and_then(|street| pub_lot(street));
     taken.extend(inn.map(|h| (h.centre, h.half.length())));
     // Saltgrass is set out house by house.
     let mut names = Vec::new();
@@ -115,76 +98,8 @@ pub fn lots(world: &World) -> Lots {
         let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.16;
         houses.push(House { centre, half, yaw, tint: (k % 6) as u8, harbour: lot.street == saltgrass::QUAY || saltgrass::keeps(lot.name).contains(&Look::DryRack), yard: true });
     }
-    let mut tint = 0u8;
-    for (town, street, middle, within) in streets(world).into_iter().filter(|s| s.0 != Town::Saltgrass) {
-        // Stavewick has less level ground, and builds closer and steeper on it.
-        let (apart, steepest) = if town == Town::Stavewick { (13.0, 0.62) } else { (17.0, 0.4) };
-        let mut since = 0.0;
-        for pair in street.pts.windows(2) {
-            let (a, b) = (pair[0].xz(), pair[1].xz());
-            since += a.distance(b);
-            if a.distance(middle) > within || since < apart {
-                continue;
-            }
-            since = 0.0;
-            let along = (b - a).normalize();
-            let uphill = Vec2::new(along.y, -along.x) * if along.x < 0.0 { 1.0 } else { -1.0 };
-            for (side, back) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 15.0)] {
-                tint = tint.wrapping_add(1);
-                let pick = |salt: u32| world.scatter(a.x as i32, a.y as i32 + back as i32, salt + side as u32);
-                if pick(71) < 0.28 {
-                    continue;
-                }
-                let half = Vec2::new(3.1 + pick(72) * 1.3, 2.6 + pick(73) * 0.7);
-                let out = uphill * side;
-                // Below Ramsfold the houses stand back from the climb.
-                // Even a full flight of steps leaves a grass shoulder.
-                let verge = if town == Town::Ramsfold && a.x < 5360.0 { 5.4 } else { 3.2 };
-                let centre = a + out * (street.half_width + verge + half.y + back);
-                let reach = half.length();
-                if world.ground(centre.x, centre.y).height < 3.0 || world.slope_at(centre.x, centre.y) > steepest || !clear_of_roads(world, centre, reach) {
-                    continue;
-                }
-                if taken.iter().any(|(c, r)| c.distance(centre) < r + reach + 1.5) {
-                    continue;
-                }
-                taken.push((centre, reach));
-                // The door is on the local +z wall: turn it to face the street.
-                let yaw = (-out.x).atan2(-out.y) + (pick(74) - 0.5) * 0.12;
-                houses.push(House { centre, half, yaw, tint: tint % 6, harbour: false, yard: true });
-                // Some yards have a shed out the back.
-                if back == 0.0 && pick(75) > 0.62 {
-                    let spot = centre + out * (half.y + 3.4) + along * (half.x * 0.5);
-                    if clear_of_roads(world, spot, 2.8) && taken.iter().all(|(c, r)| c.distance(spot) > r + 3.2) {
-                        taken.push((spot, 2.8));
-                        sheds.push((spot, yaw + 0.3, (tint + 3) % 6));
-                    }
-                }
-            }
-        }
-    }
-    if world.deck.is_some() {
-        // The skipper's house above the west slip, and over the road from
-        // it whoever minds the slip.
-        houses.push(House { centre: Vec2::new(3527.3, 2511.5), half: Vec2::new(3.3, 2.8), yaw: 0.35, tint: 3, harbour: true, yard: false });
-        houses.push(House { centre: SLIP_HOUSE, half: Vec2::new(3.2, 2.7), yaw: 0.12, tint: 4, harbour: true, yard: false });
-        // The keepers' house on the holm, its door to the light.
-        houses.push(House { centre: HOLM_HOUSE, half: Vec2::new(3.2, 2.6), yaw: -1.6, tint: 0, harbour: true, yard: false });
-    }
-    if world.spring.is_some() {
-        // The bathhouse at the hot spring, its door to the pool.
-        houses.push(House { centre: SPRING_HOUSE, half: Vec2::new(3.3, 2.7), yaw: 1.62, tint: 5, harbour: false, yard: false });
-    }
-    if !world.spans.is_empty() {
-        // The road-mender's, across the road from the end of it.
-        houses.push(House { centre: FORD_HOUSE, half: Vec2::new(3.2, 2.6), yaw: std::f32::consts::PI, tint: 2, harbour: false, yard: true });
-    }
-    if Town::Stavewick.on(world) {
-        let (centre, half, yaw) = stavewick::bakehouse();
-        houses.push(House { centre, half, yaw, tint: 3, harbour: false, yard: false });
-    }
     houses.extend(inn);
-    Lots { houses, names, sheds, taken }
+    Lots { houses, names, taken }
 }
 
 /// Across the road from the depot yard, door to the road like the rest.

@@ -331,10 +331,10 @@ fn made(world: &World, at: Vec2, level: usize) -> [f32; 8] {
     // few points so that the far hills do not come out speckled.
     let taps: &[(f32, f32)] = if level >= 2 { &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] } else { &[(0.0, 0.0)] };
     let (mut c, mut of) = ([0.0f32; 3], [0.0f32; 4]);
-    let mats = world.mats(at.x, at.y, &world.land(at.x, at.y));
+    let mats = world.mats(at.x, at.y, &world.ground(at.x, at.y));
     for (dx, dz) in taps {
         let (x, z) = (at.x + dx * cell(level), at.y + dz * cell(level));
-        let g = world.land(x, z);
+        let g = world.ground(x, z);
         c.iter_mut().zip(world.under(x, z, &g)).for_each(|(sum, k)| *sum += k / taps.len() as f32);
         of.iter_mut().zip(made_of(&g)).for_each(|(sum, k)| *sum += k / taps.len() as f32);
     }
@@ -673,7 +673,7 @@ mod tests {
     #[test]
     fn where_one_ring_ends_the_next_has_the_same_ground() {
         let world = World::new(42);
-        // The hill behind the relay, with the rings as far behind as they get.
+        // A hillside, with the rings as far behind as they get.
         let spot = Vec2::new(2840.0, 1660.0);
         let plan: Plan = std::array::from_fn(|level| snapped(level, spot));
         let (fine, coarse) = (build_ring(&world, 1, plan[1]), build_ring(&world, 2, plan[2]));

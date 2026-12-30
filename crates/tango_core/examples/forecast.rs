@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The weather to come, half-hour by half-hour, over the depot, the saddle
-//! and Ramsfold. `cargo run -p tango_core --example forecast -- [DAYS] [SEED]`
+//! The weather to come, half-hour by half-hour, over the depot, the Shoulder
+//! and the summit. `cargo run -p tango_core --example forecast -- [DAYS] [SEED]`
 use tango_core::{game::Game, glam::Vec2};
 
 fn main() {
@@ -11,7 +11,7 @@ fn main() {
     let days: f64 = args.next().and_then(|a| a.parse().ok()).unwrap_or(3.0);
     let seed: u32 = args.next().and_then(|a| a.parse().ok()).unwrap_or(42);
     let game = Game::new(seed);
-    let spots = [("depot", Vec2::new(2596.0, 2372.0)), ("saddle", Vec2::new(2845.0, 1655.0)), ("ramsfold", Vec2::new(5390.0, 2390.0))];
+    let spots = [("depot", Vec2::new(2596.0, 2372.0)), ("shoulder", Vec2::new(2946.0, 2269.0)), ("summit", Vec2::new(2250.0, 1450.0))];
     let (mut rainy, mut foggy, mut grey, mut n) = (0, 0, 0, 0);
     let mut t = game.clock;
     println!("{:>9}  {}", "", spots.map(|s| format!("{:<27}", s.0)).join(" "));

@@ -14,13 +14,11 @@ use glam::Vec2;
 /// Make up the number to `n`, with everybody where this minute has them.
 pub fn fill(game: &mut Game, n: usize) {
     let today = game.people.len();
-    // Only one skipper can stand at the wheel.
-    let ashore: Vec<_> = (0..today).filter(|&i| game.people[i].station.is_none()).collect();
-    if ashore.is_empty() || n <= today {
+    if today == 0 || n <= today {
         return;
     }
     for i in today..n {
-        let mut p = game.people[ashore[(i - today) % ashore.len()]].clone();
+        let mut p = game.people[(i - today) % today].clone();
         let a = i as f32 * 2.4;
         let radius = 1.0 + (i / today) as f32;
         p.keeps_bar = false;
@@ -45,17 +43,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_crowd_leaves_those_already_here_alone_and_has_one_skipper() {
+    fn a_crowd_leaves_those_already_here_alone() {
         let mut game = Game::new(42);
         let names: Vec<_> = game.people.iter().map(|p| p.name).collect();
-        let jobs = |game: &Game| game.people.iter().filter(|p| p.station.is_some()).count();
-        let before = jobs(&game);
         fill(&mut game, 3);
         assert_eq!(game.people.len(), names.len(), "nobody is ever sent away");
         fill(&mut game, 300);
         assert_eq!(game.people.len(), 300);
         assert!(game.people.iter().zip(&names).all(|(p, name)| p.name == *name));
-        assert_eq!(jobs(&game), before);
         assert!(game.people.iter().all(|p| p.pos.is_finite()));
     }
 }

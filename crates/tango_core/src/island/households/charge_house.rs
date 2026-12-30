@@ -19,7 +19,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .wearing(Cut::Jumper, 0xc8553a),
         vec![
             (hm(6.0, 50.0), 500.0, post(Look::Charger, 2590.6, 2358.0)),
-            (hm(10.0, 0.0), 45.0, vec![fire(world, Town::Saltgrass, 2)]),
+            (hm(10.0, 0.0), 45.0, vec![fire(world, 2)]),
             indoors(hm(11.0, 0.0)),
             (hm(12.0, 30.0), 500.0, post(Look::JettyCharger, 2646.9, 2567.0)),
             (hm(17.0, 10.0), 60.0, vec![home.step(1.0, Act::Sip)]),

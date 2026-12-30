@@ -9,8 +9,6 @@ use super::*;
 /// The box her tools live in, on the green.
 pub(in crate::island) const TOOL_BOX: Vec2 = Vec2::new(2626.0, 2504.0);
 
-pub(super) const OUTINGS: &[&str] = &["Mirror Tarn", JETTY];
-
 fn day(world: &World) -> Vec<(f32, Plan)> {
     let gear = vec![spot(TOOL_BOX.x - 0.85, TOOL_BOX.y, FRAC_PI_2, Act::Sort)];
     let mut day = vec![(hm(7.0, 0.0), round(gear.clone(), 30.0))];

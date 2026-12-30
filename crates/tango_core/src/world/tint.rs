@@ -29,7 +29,7 @@ impl World {
     /// in long grass, less where people mow and tread, and not at all where
     /// there is no turf.
     pub fn mats(&self, x: f32, z: f32, g: &Ground) -> f32 {
-        if !matches!(g.beside, Surface::Grass | Surface::Rock) || g.beside == Surface::Rock && self.shore(x, z, g.height) {
+        if !matches!(g.beside, Surface::Grass | Surface::Rock) || g.beside == Surface::Rock && g.height < 0.5 {
             return 0.0;
         }
         let here = self.habitat(x, z);
@@ -59,7 +59,7 @@ impl World {
     /// taken off: `soil.wgsl` lays those over it itself, sharp at any distance.
     pub fn under(&self, x: f32, z: f32, g: &Ground) -> [f32; 3] {
         let ground = match g.beside {
-            Surface::Rock if self.shore(x, z, g.height) => Surface::Sand,
+            Surface::Rock if g.height < 0.5 => Surface::Sand,
             Surface::Rock => Surface::Grass,
             other => other,
         };
@@ -67,22 +67,6 @@ impl World {
     }
 
     fn surface_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
-        let sinter = self.spring.as_ref().map_or(0.0, |s| s.dug(Vec2::new(x, z), g.height).1);
-        if sinter <= 0.0 {
-            return self.plain_colour(x, z, g, surface);
-        }
-        // Stone laid down by hot water: chalk white, with rust and yellow
-        // where it is always wet, thinning out into the turf.
-        let s = self.seed;
-        let rust = smoothstep(-0.1, 0.45, noise(x / 0.9, z / 0.9, s ^ 58)) * smoothstep(0.7, 0.98, sinter);
-        let v = 0.04 * noise(x / 0.55, z / 0.55, s ^ 54) + 0.03 * noise(x / 0.23, z / 0.23, s ^ 55);
-        let chalk = [mix(0.74, 0.66, rust) + v, mix(0.71, 0.46, rust) + v, mix(0.62, 0.22, rust) + v];
-        let turf = self.plain_colour(x, z, g, if surface == Surface::Gravel { Surface::Grass } else { surface });
-        let share = smoothstep(0.12, 0.8, sinter + 0.12 * noise(x / 1.1, z / 1.1, s ^ 59));
-        std::array::from_fn(|i| mix(turf[i], chalk[i], share))
-    }
-
-    fn plain_colour(&self, x: f32, z: f32, g: &Ground, surface: Surface) -> [f32; 3] {
         let s = self.seed;
         let n1 = noise(x / 37.0, z / 37.0, s ^ 51);
         let n2 = noise(x / 5.3, z / 5.3, s ^ 52);
@@ -124,12 +108,11 @@ impl World {
             }
             Surface::Snow => [0.93, 0.95, 0.97],
             // Sand still, as far down as the sea ever goes, and then the deep.
-            Surface::Water if self.lake(x, z).is_none() => {
+            Surface::Water => {
                 let deep = smoothstep(-1.5, -6.0, g.height);
                 let v = 0.16 + 0.02 * n2 + 0.03 * speck;
                 [mix(v, 0.13, deep), mix(v - 0.005, 0.2, deep), mix(v + 0.01, 0.22, deep)]
             }
-            Surface::Water => [0.13, 0.2, 0.22],
             Surface::Deck => [0.33, 0.36, 0.37],
             Surface::Grass => {
                 // Straw-green tundra, and over it whatever does best here.

@@ -87,7 +87,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
 fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform)>) {
     for (view, mut t) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
-            // Something held or lying still only moves if the ferry under it does.
+            // Something held or lying still is where the last step left it.
             let (translation, rotation) = if item.carried || item.asleep {
                 (play.game.shown(item.pos, Vec3::ZERO), item.rot)
             } else {

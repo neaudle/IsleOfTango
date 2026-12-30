@@ -32,9 +32,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x7ac070, Marking::Blaze, 0xecdcc8, Hair::Shag, 0.6, 0.4, true))
                 .wearing(Cut::Baggy, 0xf0ead8),
             vec![
-                (hm(11.0, 30.0), 120.0, vec![football(world, Town::Saltgrass, 0)]),
+                (hm(11.0, 30.0), 120.0, vec![football(world, 0)]),
                 indoors(hm(13.0, 20.0)),
-                (hm(14.0, 50.0), 130.0, vec![football(world, Town::Saltgrass, 0)]),
+                (hm(14.0, 50.0), 130.0, vec![football(world, 0)]),
                 (hm(17.0, 0.0), 26.0, about(0)),
                 indoors(hm(19.0, 10.0)),
             ],

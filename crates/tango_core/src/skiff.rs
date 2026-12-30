@@ -66,7 +66,7 @@ impl Waters {
         let jetty = world.roads.iter().find(|r| r.name == "Jetty")?;
         // Walk down the beach until the sea at high water is deep enough to float her.
         let x = 2598.0;
-        let down = |deep: f32| (0..500).map(|k| Vec2::new(x, 2530.0 + k as f32 * 0.1)).find(|p| world.high_water(p.x, p.y) - world.land_height(p.x, p.y) >= deep);
+        let down = |deep: f32| (0..500).map(|k| Vec2::new(x, 2530.0 + k as f32 * 0.1)).find(|p| -world.height(p.x, p.y) >= deep);
         let (shore, berth) = (down(0.0)?, down(AFLOAT)?);
         let ebb = (0..=10).map(|k| down(AFLOAT + RANGE * k as f32 / 10.0).map(|p| p.y - berth.y)).collect::<Option<Vec<f32>>>()?;
         // Out past the moored boats, a wide turn in the middle of the bay

@@ -73,7 +73,7 @@ fn every_piece_has_a_place_clear_of_the_rest_and_somewhere_to_stand() {
             assert!(at.distance(*other) > 0.2, "{} and {} share a place", PIECES[k].tag, PIECES[j].tag);
         }
         assert!(stand.distance(at.xz()) < 1.5, "{} is out of reach from where she stands", PIECES[k].tag);
-        assert!(game.world.water_level(stand.x, stand.y) < game.world.height(stand.x, stand.y) + 0.05, "she stands on the dry");
+        assert!(game.world.tide() < game.world.height(stand.x, stand.y) + 0.05, "she stands on the dry");
     }
     // The ribs meet the backbone rather than the sky.
     for (p, (at, rot, _)) in PIECES.iter().zip(&slots) {
@@ -95,7 +95,7 @@ fn a_new_game_has_a_begun_whale_and_things_on_the_beaches() {
         let it = &game.items[item(&game, k)];
         assert_eq!(it.planted, bit.fate == Fate::Built, "{}", it.tag);
         if bit.fate == Fate::Ashore {
-            let (ground, sea) = (game.world.land_height(it.pos.x, it.pos.z), 0.0);
+            let (ground, sea) = (game.world.height(it.pos.x, it.pos.z), 0.0);
             assert!((it.pos.y - ground).abs() < 0.4 && ground > sea, "{} lies on dry sand: {} over {ground}", it.tag, it.pos);
         }
     }
@@ -198,7 +198,7 @@ fn a_thing_floats_in_and_is_left_where_the_water_reached() {
     let i = item(&game, k);
     run_until(&mut game, IDLE, 1.0, |_, _| false);
     let out = game.items[i].pos;
-    assert!(out.xz().distance(to) > 20.0 && (out.y - game.world.water_level(out.x, out.z)).abs() < 0.3, "it is afloat out in the bay: {out}");
+    assert!(out.xz().distance(to) > 20.0 && (out.y - game.world.tide()).abs() < 0.3, "it is afloat out in the bay: {out}");
     let mut last = out;
     let mut leap: f32 = 0.0;
     assert!(run_until(&mut game, IDLE, 100.0, |g, _| {

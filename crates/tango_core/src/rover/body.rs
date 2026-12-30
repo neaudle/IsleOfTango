@@ -151,19 +151,10 @@ impl Rover {
         // Eight corners share the body's buoyancy.
         let under = ((level - p.y) / (h.y * 2.0)).clamp(0.0, 1.0);
         if under > 0.0 {
-            // Running water carries it along: it pushes on as much of it as
-            // is under and faces that way, and harder by the square of how
-            // fast it is going past. A quarter of the frame is open and lets
-            // it through.
-            let current = Vec3::new(ground.flow.x, 0.0, ground.flow.y);
-            let past = current - Vec3::new(v.x, 0.0, v.z);
-            let ends = past.normalize_or_zero().dot(self.rot * Vec3::NEG_Z).abs().min(1.0);
-            let side = h.y * (h.x * ends + h.z * (1.0 - ends * ends).sqrt()) * 0.75;
-            let shove = if current == Vec3::ZERO { Vec3::ZERO } else { past * (0.5 * WATER_DENSITY * 1.05 * side * under * past.length()) };
             let volume = h.x * h.y * h.z * 8.0;
             // The deeper the hull, the more of it there is to drag.
             let cling = 122.0 * h.y * under;
-            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED / 8.0 * under) - (v - current) * cling + shove);
+            sum.push(r, Vec3::Y * (WATER_DENSITY * GRAVITY * volume * SEALED / 8.0 * under) - v * cling);
         }
         under
     }

@@ -20,7 +20,7 @@ pub(crate) fn hidden(world: &World, eye: Vec3, at: Vec3) -> bool {
     let steps = (eye.xz().distance(at.xz()) / 0.7).ceil() as usize;
     (1..steps).any(|k| {
         let p = eye.lerp(at, k as f32 / steps as f32);
-        world.land_height(p.x, p.z) > p.y
-            || world.obstacles_near(p.x, p.z).filter(|ob| !matches!(ob.look, Look::Fence | Look::Porch)).any(|ob| ob.to_local(p).abs().cmplt(ob.half).all())
+        world.height(p.x, p.z) > p.y
+            || world.obstacles_near(p.x, p.z).filter(|ob| ob.look != Look::Porch).any(|ob| ob.to_local(p).abs().cmplt(ob.half).all())
     })
 }

@@ -19,7 +19,6 @@ use crate::game::events::CargoEvent::{Released, Took};
 use crate::game::events::MotionEvent::Recovered;
 use crate::arm::Arm;
 use crate::cargo::{Item, ItemKind};
-use crate::ferry::Ferry;
 use crate::island;
 use crate::people::{self, Chore, Resident, Spot};
 use crate::walls::Hole;
@@ -62,8 +61,6 @@ macro_rules! sections {
             pub events: Vec<Event>,
             /// What the rover is saying with its body and its lamps.
             pub body: crate::gesture::Body,
-            /// Where the ferry is on its timetable right now.
-            pub ferry: Ferry,
             /// What there is for anybody to carry about right now.
             pub chores: Vec<Chore>,
             /// The weather over the whole map, and the sky over the rover as of
@@ -77,8 +74,6 @@ macro_rules! sections {
             pub tasks: Vec<Option<(Spot, bool)>>,
             was_over: bool,
             jetty_power: bool,
-            /// The rover was on the ferry's deck at the last step.
-            riding: bool,
             carry: f32,
             /// Seconds in the turn being taken: a `STEP`, or a long one while
             /// the driver waits (`waiting.rs`).
@@ -107,13 +102,6 @@ macro_rules! sections {
                 let clock: f64 = 5060.0 * 60.0;
                 world.set_tide(crate::tide::level(clock));
                 let mut people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
-                let ferry = Ferry::at((clock.rem_euclid(DAY) / 60.0) as f32);
-                if let Some(deck) = &world.deck {
-                    ferry.moor(deck);
-                }
-                for p in &mut people {
-                    p.man_station(&world);
-                }
                 people::settle(&mut people, &world, clock);
                 let lived_in = !world.places.is_empty();
                 let items = if lived_in { island::stock(&world) } else { Vec::new() };
@@ -125,7 +113,6 @@ macro_rules! sections {
                     holes: Vec::new(),
                     tasks: Vec::new(),
                     was_over: false,
-                    ferry,
                     chores: Vec::new(),
                     people,
                     over: 0.0,
@@ -138,7 +125,6 @@ macro_rules! sections {
                     events: Vec::new(),
                     body: Default::default(),
                     jetty_power: false,
-                    riding: false,
                     carry: 0.0,
                     beat: STEP,
                     stood: 0.0,
@@ -205,7 +191,7 @@ impl Game {
     /// The first thing aboard that somebody has a use for.
     pub fn in_question(&self) -> Option<usize> {
         let unsettled = |i: &usize| {
-            self.works.wants(self.items[*i].tag).is_some() || (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
+            (self.items[*i].kind == ItemKind::Battery && !self.jetty_power) || (self.items[*i].kind == ItemKind::Boards && self.wants_boards().is_some())
         };
         (0..self.items.len()).filter(|&i| self.aboard(i)).find(unsettled)
     }
@@ -239,18 +225,14 @@ impl Game {
         sun_height(self.minute_of_day()) - self.sky_at(at).gloom()
     }
 
-    fn update_runoff(&self) {
+    fn follow_tide(&self) {
         self.world.set_tide(crate::tide::level(self.clock));
-        // The rain that fell on the hill is in the burns by now.
-        for burn in &self.world.burns {
-            burn.set_spate(self.weather.runoff(self.clock, burn.source()));
-        }
     }
 
     /// Take in the weather: over the rover, and over everybody who has to decide whether to stay out in it.
     pub fn look_up(&mut self) {
         self.sky = self.sky_at(self.rover.pos.xz());
-        self.update_runoff();
+        self.follow_tide();
         for i in 0..self.people.len() {
             let p = &self.people[i];
             let at = if p.outdoors() { p.at() } else { p.threshold() };
@@ -262,7 +244,7 @@ impl Game {
             let covered = p.brolly.is_some() || p.keeps_brolly && !p.outdoors();
             let (most, ease) = if covered { (people::brolly::DOWNPOUR, 0.85) } else { (weather::SHELTER, 0.4) };
             p.rain = rain;
-            p.sheltering = !p.hardy && p.station.is_none() && rain > if p.sheltering { most * ease } else { most };
+            p.sheltering = !p.hardy && rain > if p.sheltering { most * ease } else { most };
         }
         self.see_fires();
     }
@@ -304,32 +286,26 @@ impl Game {
     fn turn(&mut self, input: &Controls, dt: f32) {
         self.beat = dt;
         let long = dt > STEP;
-        let minute = self.minute_of_day();
         let start = self.events.len();
-        self.move_ferry();
         if !long {
             self.drive_arm(input);
         }
         self.chores.clear();
         self.plan_walls();
-        self.plan_spring();
         self.plan_wrack();
-        self.plan_works();
         self.plan_hearths();
         self.move_rover_and_cargo(input);
 
-        // Residents see the result of the move. The flock follows the same
-        // time of day as the vehicles, even across a timetable boundary.
+        // Residents see the result of the move.
         self.clock += dt as f64 * TIME_RATE;
         self.world.set_tide(crate::tide::level(self.clock));
         self.track_tip();
         self.track_rest();
-        self.step_community(minute);
+        self.step_community();
         self.step_gossip();
         self.step_skiff();
         self.step_otters();
         self.step_drift();
-        self.step_spring();
         self.leave_tracks();
 
         let r = &self.rover;
@@ -353,8 +329,6 @@ impl Game {
         self.record_knocks();
         if survey {
             self.check_jetty_power();
-            self.step_scree();
-            self.step_lid();
             self.mend_ground();
         }
         self.note_since(start);
@@ -364,7 +338,7 @@ impl Game {
     /// costs half an hour of island time.
     pub fn recover(&mut self) {
         self.clock += 30.0 * 60.0;
-        self.update_runoff();
+        self.follow_tide();
         let (at, heading) = (island::START, island::START_HEADING);
         self.sky = self.sky_at(at);
         self.arm.open();

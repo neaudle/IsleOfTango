@@ -2,23 +2,21 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Who lives on the islands.
+//! Who has a part of their own to play.
 //!
 //! Every file in `residents/` is one person and is found by the build;
-//! there is no list to add them to. `maro.rs` gives:
-//!
-//! - `resident`, who they are, where they live and how their day goes;
-//! - `OUTINGS`, the places they like to walk out to, favourite first;
+//! there is no list to add them to. The `resident` in it says
+//! who they are, where they live and how their day goes.
 //!
 //! The file's name in capitals (`MARO`) is their place in the game's list
 //! of people, for the things only they do. People stand in the list in
 //! name order, so that place moves when somebody new arrives: use the
 //! name, never the number. Saves go by the name inside `resident`.
 
-use super::{EAST_SLIP, FOLD_ALONG, FOLD_SOUTH, HUT, JETTY, LAMP_ROOMS, PEN, PEN_HALF, RAMSFOLD, RELAY, SOUND, SLIP_EAST, SLIP_WEST, WEST_SLIP, build, crate_top, door, door_of, on_slip};
+use super::{build, door_of};
 use crate::people::{Act, Cut, Extra, Features, Hair, Kind, Marking, Plan, Resident, Spot, heading_to};
-use crate::world::{Look, World};
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use crate::world::World;
+use glam::Vec2;
 use std::f32::consts::{FRAC_PI_2, PI};
 
 macro_rules! residents {
@@ -37,14 +35,6 @@ macro_rules! residents {
             vec![$($name::resident(world),)*]
         }
 
-        /// Favourite outings, in order. The old mast, boat skids and fishing
-        /// grounds have personal connections, even before anything turns up there.
-        pub fn outings(who: usize) -> &'static [&'static str] {
-            match who {
-                $($NAME => $name::OUTINGS,)*
-                _ => &[],
-            }
-        }
     };
 }
 

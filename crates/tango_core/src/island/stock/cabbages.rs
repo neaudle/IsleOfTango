@@ -8,8 +8,8 @@ use super::*;
 use crate::people::shopping::SHOPPERS;
 
 pub(super) fn things(world: &World) -> Vec<Item> {
-    let cabbage = |&(_, tag, east, slot): &(&'static str, &'static str, bool, usize)| {
-        let at = super::super::stall_place(world, east, slot)?;
+    let cabbage = |&(_, tag, slot): &(&'static str, &'static str, usize)| {
+        let at = super::super::stall_place(world, slot)?;
         // No two of them sit the same way up.
         let mut it = Item::at(ItemKind::Cabbage, at, glam::Quat::from_euler(glam::EulerRot::YXZ, slot as f32 * 1.9, 0.25, 0.1));
         it.carried = true;

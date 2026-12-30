@@ -291,7 +291,7 @@ impl Umbrella {
                 (self.up, self.flip) = (0.0, 0.0);
                 let home = it.home;
                 set(it, home);
-                if p.outdoors() && p.free() && !p.riding() && p.rain > DRIZZLE && p.at().distance(p.door) < 1.5 {
+                if p.outdoors() && p.free() && p.rain > DRIZZLE && p.at().distance(p.door) < 1.5 {
                     self.at = Keeping::Hand;
                     p.brolly = Some(Brolly::of(k, 0.45 + 0.8 * company::chance(i, k, air.clock, 91)));
                 }
@@ -412,7 +412,7 @@ impl Umbrella {
             self.at = Keeping::Door;
             return;
         }
-        if p.basket.is_some() || p.body.is_some() || it.carried || !p.free() || p.put_off > 0.0 || p.travelling() || p.brolly.is_some() {
+        if p.basket.is_some() || p.body.is_some() || it.carried || !p.free() || p.put_off > 0.0 || p.brolly.is_some() {
             return;
         }
         // They had given it up, and there it is.
@@ -452,7 +452,7 @@ fn both_hands(p: &Resident) -> bool {
     p.carrying.is_some()
         || p.reach.is_some()
         || match p.doing {
-            Doing::At(act) => matches!(act, Act::Sort | Act::Sand | Act::Saw | Act::Split | Act::Fish | Act::Tinker | Act::Mend | Act::Warm | Act::Hang | Act::Sweep | Act::Splice | Act::Write) && p.talk.is_none_or(|t| t.passing),
+            Doing::At(act) => matches!(act, Act::Sort | Act::Sand | Act::Split | Act::Fish | Act::Tinker | Act::Mend | Act::Warm | Act::Hang | Act::Sweep | Act::Splice | Act::Write) && p.talk.is_none_or(|t| t.passing),
             Doing::Walking | Doing::Pause(_) | Doing::Thanking(_) | Doing::Answering(_) | Doing::Wrestling(_) | Doing::Shielding(_) | Doing::Puffing(_) => false,
             _ => true,
         }
@@ -464,7 +464,7 @@ impl Resident {
         let Some(b) = self.brolly else { return false };
         let up = b.up > 0.95 && b.flip == 0.0 && self.rain > DRIZZLE;
         let left_out = rover.vel.length() < 0.2 && !rover.tipped() && !rover.swimming() && self.level_with(rover);
-        let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0 && !self.travelling();
+        let idle = self.free() && self.job.is_none() && self.talk.is_none() && self.seat < 0.1 && self.wave == 0.0 && self.put_off == 0.0;
         up && left_out && idle && lens.xz().distance(self.at()) < PITY && self.noticed() && self.cross == 0.0 && (b.owes || company::chance(me, b.item, clock, 93) < 0.6)
     }
 

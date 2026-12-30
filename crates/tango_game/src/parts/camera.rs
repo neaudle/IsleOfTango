@@ -13,8 +13,6 @@ pub struct Rig {
     pub yaw: f32,
     handoff: Handoff,
     pub focus: Vec3,
-    /// Where the ferry had the rover last frame, and which way round.
-    rode: Option<(Vec3, f32)>,
     pub free_eye: Vec3,
     pub free_yaw: f32,
     pub free_pitch: f32,
@@ -27,7 +25,6 @@ impl Rig {
             yaw: rover.heading(),
             handoff: Handoff::default(),
             focus: rover.pos,
-            rode: None,
             free_eye: rover.pos + Vec3::new(0.0, 3.0, 6.0),
             free_yaw: 0.0,
             free_pitch: -0.3,
@@ -158,19 +155,6 @@ pub(crate) fn place(
     let nose = facing * Vec3::NEG_Z;
     let world = &play.game.world;
     let (mut fov, mut near) = (1.05, 0.05);
-    // Aboard, the deck takes the camera along with the rover. Following it
-    // instead falls behind, by a boat's length and more while time is let go by.
-    let heading = nose.x.atan2(-nose.z);
-    let riding = play.game.on_ferry() && play.game.parked();
-    if riding && let Some((from, was)) = rig.rode {
-        rig.focus += at - from;
-        // A view from anywhere else stays where it is.
-        if matches!(play.cam, CamMode::Chase | CamMode::Mount) && play.shot.is_none() {
-            focus.carry(at - from);
-        }
-        rig.yaw = wrap(rig.yaw + wrap(heading - was));
-    }
-    rig.rode = riding.then_some((at, heading));
     // Keep the rig following even when another view is showing.
     let moving = rover.vel.length() > 0.8;
     let ease = 1.0 - (-3.2 * dt).exp();
@@ -217,7 +201,7 @@ pub(crate) fn place(
                     }
                 }
                 // Never under the ground.
-                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z)) + 0.25);
+                eye.y = eye.y.max(world.height(eye.x, eye.z).max(world.tide()) + 0.25);
                 // Look a little past the rover so the way ahead is in frame.
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);

@@ -11,8 +11,7 @@
 //! and room ahead of anybody who is going somewhere. It only looks. Watching
 //! changes nothing on the island.
 
-use crate::flock;
-use crate::game::{Game, TIME_RATE, sun_height};
+use crate::game::{Game, sun_height};
 use crate::people::{Act, Doing, Resident, rooms};
 use crate::world::{Obstacle, World};
 use glam::{Vec2, Vec3};
@@ -21,10 +20,8 @@ use glam::{Vec2, Vec3};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Subject {
     Person(usize),
-    Flock,
     /// The sea otters in the crook of the bay.
     Otters,
-    Ferry,
     /// The player's own rover, seen from outside.
     Rover,
     /// Nobody: a place, for when the island is quiet.
@@ -105,16 +102,16 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::Walking => {
             scene = Scene::Travel;
-            if p.travelling() { 0.6 } else { 0.5 }
+            0.5
         }
         Doing::At(act) => {
             match act {
-                Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak => 0.22,
+                Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink => 0.22,
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
                 Act::Splice | Act::Write | Act::Post | Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
                 Act::Sweep | Act::Sand | Act::Tinker | Act::Listen => 0.35,
-                Act::Saw | Act::Split => 0.6,
+                Act::Split => 0.6,
                 Act::Mend => 0.7,
             }
         }
@@ -183,7 +180,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             0.9
         }
-        Doing::Soaking(_) => 0.62,
         Doing::Football | Doing::Kicking(_) => {
             scene = Scene::Pair;
             // A ball hoofed down the hill is somebody else's shot: stay with the player.
@@ -269,43 +265,6 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
     }
 }
 
-fn sheep(game: &Game) -> Option<Story> {
-    let f = game.flock.as_ref()?;
-    let n = f.sheep.len().max(1);
-    let count = |d: flock::Doing| f.sheep.iter().filter(|s| s.doing == d).count();
-    let (running, walking, following, lying) = (count(flock::Doing::Running), count(flock::Doing::Walking), count(flock::Doing::Following), count(flock::Doing::Lying));
-    let centre = f.centre();
-    let spread = f.sheep.iter().map(|s| s.pos.distance(centre)).fold(0.0, f32::max);
-    let pull: f32 = if running > 0 {
-        0.85
-    } else if following > 0 {
-        0.7
-    } else if walking * 2 >= n {
-        0.65
-    } else if f.penned() * 2 >= n {
-        if lying * 2 >= n { 0.1 } else { 0.2 }
-    } else {
-        0.3
-    };
-    let vel = if walking * 2 >= n || running > 0 {
-        let v: Vec3 = f.sheep.iter().map(|s| Vec3::new(s.heading.sin(), 0.0, -s.heading.cos()) * s.speed).sum::<Vec3>() / n as f32;
-        v
-    } else {
-        Vec3::ZERO
-    };
-    Some(Story {
-        subject: Subject::Flock,
-        pull,
-        // Gathering round her is not a journey: only a flock in file is travelling.
-        scene: if vel.length() > 0.55 { Scene::Travel } else { Scene::Still },
-        at: centre + Vec3::Y * 0.5,
-        vel,
-        facing: flat(vel),
-        size: (spread * 0.8).clamp(4.0, 14.0),
-        with: None,
-    })
-}
-
 fn raft(game: &Game) -> Option<Story> {
     use crate::otters::Doing;
     let o = game.otters.as_ref()?;
@@ -337,36 +296,6 @@ fn raft(game: &Game) -> Option<Story> {
         // Towards the beach: that is where there is to stand.
         facing: Vec3::NEG_Z,
         size: 1.3,
-        with: None,
-    })
-}
-
-fn boat(game: &Game) -> Option<Story> {
-    let deck = game.world.deck.as_ref()?;
-    let f = &game.ferry;
-    let (c, axis) = (deck.centre(), deck.axis());
-    let ramping = f.ramps.iter().any(|r| (0.02..0.98).contains(r));
-    let pull: f32 = if f.warning() {
-        0.65
-    } else if f.way > 0.0 {
-        if ramping { 0.6 } else { 0.4 }
-    } else if ramping {
-        0.6
-    } else {
-        let night = sun_height(game.minute_of_day()) < 0.0;
-        if night { 0.1 } else { 0.15 }
-    };
-    // Metres a real second: the timetable runs on the island's clock.
-    let speed = deck.run() / (crate::ferry::CROSSING * 60.0 / TIME_RATE as f32) * f.way;
-    let dir = Vec3::new(axis.x, 0.0, axis.y) * if f.eastbound { 1.0 } else { -1.0 };
-    Some(Story {
-        subject: Subject::Ferry,
-        pull,
-        scene: if f.way > 0.02 { Scene::Travel } else { Scene::Still },
-        at: Vec3::new(c.x, deck.height + 1.0, c.y),
-        vel: dir * speed,
-        facing: dir,
-        size: 9.0,
         with: None,
     })
 }
@@ -403,7 +332,7 @@ fn place(game: &Game, i: usize) -> Option<Story> {
         subject: Subject::Place(i),
         pull: 0.16 + 0.2 * golden,
         scene: Scene::Vista,
-        at: Vec3::new(p.pos.x, game.world.height(p.pos.x, p.pos.y).max(game.world.water_level(p.pos.x, p.pos.y)) + 2.0, p.pos.y),
+        at: Vec3::new(p.pos.x, game.world.height(p.pos.x, p.pos.y).max(game.world.tide()) + 2.0, p.pos.y),
         vel: Vec3::ZERO,
         facing: Vec3::NEG_Z,
         size: p.radius.clamp(12.0, 40.0),
@@ -415,9 +344,7 @@ fn place(game: &Game, i: usize) -> Option<Story> {
 pub fn story(game: &Game, subject: Subject) -> Option<Story> {
     match subject {
         Subject::Person(i) => game.people.get(i).map(|p| person(game, i, p)),
-        Subject::Flock => sheep(game),
         Subject::Otters => raft(game),
-        Subject::Ferry => boat(game),
         Subject::Rover => Some(rover(game)),
         Subject::Place(i) => place(game, i),
     }
@@ -426,14 +353,8 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
 /// Everybody a viewer can turn to, in a fixed order.
 pub fn channels(game: &Game) -> Vec<Subject> {
     let mut all: Vec<Subject> = (0..game.people.len()).map(Subject::Person).collect();
-    if game.flock.is_some() {
-        all.push(Subject::Flock);
-    }
     if game.otters.is_some() {
         all.push(Subject::Otters);
-    }
-    if game.world.deck.is_some() {
-        all.push(Subject::Ferry);
     }
     all.push(Subject::Rover);
     all
@@ -511,7 +432,7 @@ pub fn sees(world: &World, a: Vec3, b: Vec3) -> bool {
         if p.distance(b) < 0.9 {
             break;
         }
-        if p.y < world.height(p.x, p.z).max(world.water_level(p.x, p.z)) + 0.05 {
+        if p.y < world.height(p.x, p.z).max(world.tide()) + 0.05 {
             return false;
         }
         for o in world.solids_near(p.x, p.z) {
@@ -787,7 +708,7 @@ impl Director {
         }
         let stand = |dir: Vec3, dist: f32, lift: f32, extra: f32| {
             let mut eye = centre + dir * dist + Vec3::Y * (lift * dist + extra);
-            let ground = world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z));
+            let ground = world.height(eye.x, eye.z).max(world.tide());
             eye.y = eye.y.max(ground + if s.size < 1.2 { 0.3 } else { 0.9 });
             eye
         };
@@ -892,7 +813,7 @@ impl Director {
             // A slow drift, so a still landscape breathes.
             eye += turned(flat(eye - s.at), 90.0) * (c.age * 0.6);
         }
-        let ground = world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z));
+        let ground = world.height(eye.x, eye.z).max(world.tide());
         eye.y = eye.y.max(ground + 0.25);
         self.view = View { eye, look: self.aim, fov: c.fov };
         self.now = Some(s);
@@ -1026,7 +947,7 @@ mod tests {
             crate::people::settle(&mut game.people, &game.world, game.clock);
             assert!(!game.people.iter().any(|p| !p.outdoors() && p.in_sight()), "nobody gets up without a reason");
             let top = &stories(&game)[0];
-            assert!(matches!(top.subject, Subject::Place(_) | Subject::Ferry | Subject::Flock), "with everybody asleep the island itself is the picture: {top:?}");
+            assert!(matches!(top.subject, Subject::Place(_)), "with everybody asleep the island itself is the picture: {top:?}");
         }
     }
 

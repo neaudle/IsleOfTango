@@ -6,7 +6,6 @@
 
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::island::Town;
 use tango_core::people::{self, Act, Doing, Plan};
 use tango_core::world::Look;
 
@@ -17,14 +16,12 @@ fn island(hour: f64) -> Game {
     let mut game = crate::new_game();
     game.place_rover(Vec2::new(2300.0, 2500.0), 0.0);
     game.clock = hour * 3600.0;
-    game.sail();
     people::settle(&mut game.people, &game.world, game.clock);
     game
 }
 
 fn step(game: &mut Game) {
     game.clock += DT as f64 * 30.0;
-    game.sail();
     let around = people::Around { world: &game.world, rover: &mut game.rover, arm: &mut game.arm, items: &mut game.items, clock: game.clock, over: 0.0, plight: None, gesture: None, chores: &[], tasks: &[], bogged: 0.0 };
     people::step(&mut game.people, around, DT, &mut Vec::new());
 }
@@ -36,9 +33,9 @@ fn step(game: &mut Game) {
 fn a_day_among_the_neighbours_goes_smoothly() {
     let mut game = island(5.0);
     let fires: Vec<Vec2> = game.world.obstacles.iter().filter(|o| o.look == Look::Brazier).map(|o| o.centre.xz()).collect();
-    assert_eq!(fires.len(), Town::ALL.len());
+    assert_eq!(fires.len(), 1);
     let mut still = vec![(Vec2::ZERO, 0.0f32); game.people.len()];
-    let (mut company, mut talks, mut n) = (vec![0; Town::ALL.len()], 0, 0u32);
+    let (mut company, mut talks, mut n) = (vec![0; 1], 0, 0u32);
     while game.clock < 24.0 * 3600.0 {
         step(&mut game);
         let hour = game.clock / 3600.0;
@@ -103,8 +100,7 @@ fn a_day_is_made_of_things_that_can_be_seen() {
     let game = crate::new_game();
     let acts = |p: &people::Resident| -> Vec<Act> { p.day.iter().filter_map(|(_, plan)| if let Plan::Round { spots, .. } = plan { Some(spots) } else { None }).flatten().map(|s| s.act).collect() };
     let days: Vec<_> = game.people.iter().map(|p| (p.name, acts(p))).collect();
-    // Halla has the wheel of the ferry.
-    let idlers: Vec<_> = days.iter().filter(|(name, day)| *name != "Halla" && day.iter().filter(|a| **a == Act::Stand).count() * 2 > day.len()).collect();
+    let idlers: Vec<_> = days.iter().filter(|(_, day)| day.iter().filter(|a| **a == Act::Stand).count() * 2 > day.len()).collect();
     assert!(idlers.is_empty(), "these mostly stand about: {idlers:?}");
     for act in [Act::Sweep, Act::Splice, Act::Write, Act::Post, Act::Sip, Act::Watch] {
         let who: Vec<_> = days.iter().filter(|(_, day)| day.contains(&act)).map(|(name, _)| *name).collect();

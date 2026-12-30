@@ -29,10 +29,6 @@ use serde::{Deserialize, Serialize};
 
 /// How near somebody out of doors has to be to see a thing happen, m.
 const WITNESS: f32 = 45.0;
-/// A rock coming down off a bank is heard a good deal further off.
-const RUMBLE: f32 = 300.0;
-/// And something the size of a shed bounding down the mountain is seen.
-const SKYLINE: f32 = 900.0;
 /// How near the rover has to stand to make out the words, m.
 pub const EARSHOT: f32 = 8.0;
 /// How long a story goes round before it is old, island seconds.
@@ -112,22 +108,11 @@ fn draw(a: usize, b: usize, clock: f64, salt: u32) -> f32 {
     ((n ^ (n >> 16)) & 0xffff) as f32 / 65536.0
 }
 
-/// Which island a spot is on.
-fn east(at: Vec2) -> bool {
-    at.x > 4500.0
-}
-
 impl Game {
     /// Something just happened here. Whoever saw it has a story.
     pub(crate) fn witness(&mut self, at: Vec2, deed: Deed) {
-        let range = match deed {
-            // The whole village has had it on the skyline all their lives.
-            Deed::LidLanded => SKYLINE,
-            Deed::StoneFell(_) => RUMBLE,
-            _ => WITNESS,
-        };
         let party = deed.party();
-        let saw = |i: &usize| party == Some(*i) || (self.people[*i].outdoors() && self.people[*i].at().distance(at) < range);
+        let saw = |i: &usize| party == Some(*i) || (self.people[*i].outdoors() && self.people[*i].at().distance(at) < WITNESS);
         let knows: Vec<_> = (0..self.people.len()).filter(saw).map(|i| (i, None)).collect();
         if knows.is_empty() {
             return;
@@ -209,11 +194,10 @@ impl Game {
     fn subject(&self, i: usize, k: usize, talk: &Talk) -> Option<Topic> {
         let (s, l) = if talk.opened() { (i, k) } else { (k, i) };
         let here = self.people[s].at();
-        let side = |at: Vec2| east(at) == east(here);
         let mut all: Vec<(f32, Topic)> = Vec::new();
         for n in &self.gossip.news {
             let age = self.clock - n.entry.t;
-            if !n.known_to(s) || age > STALE || !self.still_so(&n.entry) {
+            if !n.known_to(s) || age > STALE {
                 continue;
             }
             let fresh = 1.0 - (age / STALE) as f32;
@@ -223,19 +207,19 @@ impl Game {
         let beside = |at: Vec2| (0..places.len()).filter(|&j| places[j].pos.distance(at) < places[j].radius + BESIDE).min_by(|&a, &b| places[a].pos.distance(at).total_cmp(&places[b].pos.distance(at)));
         for item in crate::drift::unclaimed(self) {
             let at = self.items[item].pos.xz();
-            if let Some(j) = beside(at).filter(|_| side(at)) {
+            if let Some(j) = beside(at) {
                 all.push((0.6, Topic::Wrack(item, j)));
             }
         }
-        for pile in (0..self.hearths.piles.len()).filter(|&k| side(self.hearths.piles[k].at) && self.short_of_wood(k)) {
+        for pile in (0..self.hearths.piles.len()).filter(|&k| self.short_of_wood(k)) {
             // Their own trouble first, and then a neighbour's.
             let [own, yours] = [s, l].map(|w| self.people[w].house == Some(self.hearths.piles[pile].house));
             all.push((if own { 2.5 } else if yours { 1.5 } else { 0.5 }, Topic::Cold(pile)));
         }
         for (j, place) in self.world.places.iter().enumerate() {
             // The village they live in is no outing.
-            let outing = if matches!(place.kind, PlaceKind::Depot | PlaceKind::Village) { 800.0 } else { 150.0 };
-            if !side(place.pos) || !(outing..3500.0).contains(&place.pos.distance(here)) {
+            let outing = if place.kind == PlaceKind::Depot { 800.0 } else { 150.0 };
+            if !(outing..3500.0).contains(&place.pos.distance(here)) {
                 continue;
             }
             all.push((0.3, Topic::Place(j)));
@@ -271,14 +255,6 @@ impl Game {
             }
         }
         all.last().map(|(_, t)| *t)
-    }
-
-    /// A rock that has been moved is no longer worth a warning.
-    fn still_so(&self, entry: &Entry) -> bool {
-        match entry.deed {
-            Deed::StoneFell(i) => self.items.get(i).is_some_and(|it| it.pos.xz().distance(Vec2::from(entry.at)) < 4.0),
-            _ => true,
-        }
     }
 
     /// What they turn to look at when they go into it, if whoever is telling

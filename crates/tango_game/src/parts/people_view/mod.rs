@@ -130,7 +130,7 @@ fn head_scale(young: bool) -> f32 {
 pub fn plugin(app: &mut App) {
     app.init_resource::<Made>()
         .add_systems(Startup, arrive)
-        .add_systems(Update, ((arrive, sync).chain(), bodies::change).in_set(crate::Stage::Show))
+        .add_systems(Update, (arrive, sync).chain().in_set(crate::Stage::Show))
         .add_systems(Update, figures::tend.in_set(crate::Stage::Surroundings));
 }
 
@@ -168,7 +168,7 @@ fn arrive(mut commands: Commands, play: Res<crate::Play>, mut made: ResMut<Made>
         let mut m = Maker { commands: &mut commands, meshes: &mut meshes, root };
         let at = Transform::from_xyz;
 
-        let bodies = bodies::build(m.commands, &mut binds, &plain, root, who, &b, &rough[2..]);
+        let bodies = bodies::build(m.commands, &mut binds, &plain, root, &b, &rough[2..]);
 
         // Everything on the head is made in `faces`.
         let head = m.bone(Bone::Head);
@@ -547,7 +547,7 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
     let pelvis = pelvis.lerp(Vec3::new(0.0, SEAT + 0.05 * h, PERCH - 0.02 * h), seat);
     let at_hull = matches!(act, Some(Act::Sand));
     // The back goes into each stroke.
-    let pull = if let (Some(g), Some(Act::Saw)) = (grips, act) { 0.55 * (-local(g[0]).z - 0.36) } else if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
+    let pull = if act == Some(Act::Split) { 0.36 * strike } else if grips.is_some() { 0.1 * (t * std::f32::consts::TAU / 1.7).sin() } else { 0.0 };
     // Getting their breath back, all of them heaves.
     let heave = if matches!(p.doing, Doing::Puffing(_)) { 0.06 * (t * 7.0).sin() } else { 0.0 };
     let lean = 0.05 + heave + 0.9 * c + 0.2 * sit + pull + 0.07 * walk + if at_hull { 0.1 } else { 0.0 } + 0.5 * down * c - if pulling { 0.35 } else { 0.0 } + 0.2 * run + 0.55 * halfway + 0.06 * seat + if laughing { 0.12 + 0.05 * (t * 17.0).sin() } else { 0.0 } - boot.map_or(0.0, |b| 0.22 * b.out.max(0.0));
@@ -908,7 +908,6 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, grips: O
 #[allow(clippy::too_many_arguments)]
 pub fn sync(
     play: Res<crate::Play>,
-    stroke: Res<crate::mill_view::Stroke>,
     time: Res<Time>,
     mut roots: Query<(&mut Puppet, &mut Transform, &mut Visibility, &Children)>,
     mut bones: Query<(&Bone, &mut Transform, &mut Visibility), Without<Puppet>>,
@@ -955,7 +954,7 @@ pub fn sync(
         // The head turns to what they are watching, as far as a neck goes;
         // otherwise it follows the work down.
         let rest = Vec2::new(0.0, -0.45 * now.crouch - match p.act() {
-            Some(Act::Sand | Act::Saw | Act::Split | Act::Sort | Act::Warm) => 0.25,
+            Some(Act::Sand | Act::Split | Act::Sort | Act::Warm) => 0.25,
             Some(Act::Cook | Act::Read) => 0.42,
             Some(Act::Eat) => 0.1,
             Some(Act::Sweep | Act::Splice | Act::Post) => 0.36,
@@ -983,8 +982,8 @@ pub fn sync(
         puppet.head = puppet.head.lerp(want, ease);
         let carried = p.carrying.and_then(|i| play.game.items.get(i)).map(|it| (to_local * (it.pos - now.pos), it.half.x));
         scratch.clear();
-        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { stroke.hands(&play.game.world, p).or_else(|| crate::hearth_view::hands(&play.game, p)) };
-        pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.water_level(p.pos.x, p.pos.z + 17.0).max(0.0), &mut scratch);
+        let grips = if p.doing == Doing::Rowing { play.game.skiff.grips } else { crate::hearth_view::hands(&play.game, p) };
+        pose(p, puppet.clock, puppet.head, carried, grips, play.game.world.tide().max(0.0), &mut scratch);
         if puppet.loose != p.body.is_some() {
             puppet.loose = p.body.is_some();
             puppet.left = 1.0;

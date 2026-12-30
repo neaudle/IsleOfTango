@@ -4,14 +4,14 @@
 
 //! Sends the stand-in driver from the depot to a named place by road and
 //! prints how the trip went, with no window:
-//! `cargo run --example journey -- "Windy Saddle" [CRUISE_M_S] [FROM_PLACE]`.
+//! `cargo run --example journey -- "The Shoulder" [CRUISE_M_S] [FROM_PLACE]`.
 
 use tango_core::game::{Driver, Game};
 use tango_core::glam::Vec2;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let to = args.get(1).cloned().unwrap_or_else(|| "Windy Saddle".into());
+    let to = args.get(1).cloned().unwrap_or_else(|| "The Shoulder".into());
     let cruise = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(4.5);
     let mut game = Game::new(42);
     if let Some(from) = args.get(3) {

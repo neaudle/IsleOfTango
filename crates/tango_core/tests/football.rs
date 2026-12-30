@@ -35,10 +35,10 @@ fn run(game: &mut Game, seconds: f32) -> Vec<Event> {
 }
 
 #[test]
-fn both_pitches_are_open_dry_ground_with_a_ball_on_them() {
+fn the_pitch_is_open_dry_ground_with_a_ball_on_it() {
     let game = crate::new_game();
     let pitches = island::pitches(&game.world);
-    assert_eq!(pitches.len(), 2);
+    assert_eq!(pitches.len(), 1);
     for pitch in pitches {
         let ball = island::tagged(&game.items, pitch.ball).unwrap();
         assert_eq!(game.items[ball].kind, ItemKind::Ball);
@@ -128,12 +128,12 @@ fn the_children_play_and_somebody_scores() {
     // Any of them may have stopped to look at something just now.
     let playing = |game: &Game| game.people.iter().filter(|p| p.game.is_some()).count();
     for _ in 0..6 {
-        if playing(&game) == 4 {
+        if playing(&game) == 6 {
             break;
         }
         run(&mut game, 1.0);
     }
-    assert_eq!(playing(&game), 4, "they did not stay in it");
+    assert_eq!(playing(&game), 6, "they did not stay in it");
 }
 
 #[test]

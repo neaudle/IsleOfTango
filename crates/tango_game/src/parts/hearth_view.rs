@@ -7,11 +7,12 @@
 //! by the block, and the axe is in the block until somebody picks it up.
 //! Every house with a fire in has smoke at its chimney.
 
-use crate::smoke_view::wisp;
 use crate::scene::{paint, srgb};
 use crate::village::Bag;
+use bevy::asset::RenderAssetUsages;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use std::f32::consts::{FRAC_PI_2, PI};
 use tango_core::game::Game;
 use tango_core::hearth::{self, FULL, LANDS, Pile};
@@ -61,6 +62,19 @@ struct Smoke {
 /// Which flue, and which puff of its smoke.
 #[derive(Component)]
 struct Puff(usize, usize);
+
+/// A puff of smoke: thick in the middle and gone before the edge.
+fn wisp() -> Image {
+    const ACROSS: usize = 48;
+    let mid = (ACROSS - 1) as f32 / 2.0;
+    let data = (0..ACROSS * ACROSS)
+        .flat_map(|n| {
+            let r = Vec2::new((n % ACROSS) as f32 - mid, (n / ACROSS) as f32 - mid).length() / mid;
+            [255, 255, 255, ((1.0 - r * r).max(0.0).powf(1.5) * 255.0) as u8]
+        })
+        .collect();
+    Image::new(Extent3d { width: ACROSS as u32, height: ACROSS as u32, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::default())
+}
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Smoke>().add_systems(Startup, setup).add_systems(Update, ((stock, chopping).in_set(crate::Stage::Show), smoke.in_set(crate::Stage::Surroundings)));

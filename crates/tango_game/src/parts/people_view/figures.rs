@@ -13,7 +13,7 @@ use crate::focus::{Focus, Spot};
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, Task, futures::check_ready};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use tango_core::people::{Act, Build, Plan, Resident};
+use tango_core::people::{Build, Resident};
 
 /// How many times bigger the strokes of a rough figure are.
 pub const ROUGH: f32 = 2.5;
@@ -35,24 +35,18 @@ const KEPT: usize = 24;
 pub struct Sitter {
     pub build: Build,
     pub young: bool,
-    /// Has a second body, dressed for the bath house.
-    pub bathes: bool,
 }
 
 impl Sitter {
     pub fn new(p: &Resident) -> Sitter {
-        let bathes = p.day.iter().any(|(_, plan)| matches!(plan, Plan::Round { spots, .. } if spots.iter().any(|s| s.act == Act::Soak)));
-        Sitter { build: p.build, young: p.young, bathes }
+        Sitter { build: p.build, young: p.young }
     }
 
-    /// The skull, the jaw, the body, and the body for the bath.
+    /// The skull, the jaw and the body.
     pub fn sculpt(&self, grain: f32) -> Vec<Mesh> {
         let (b, unit) = (&self.build, self.build.height * 0.1);
         let mut all = Vec::from(crate::faces::sculpt_head(b, self.young, grain));
         all.push(bodies::sculpt(b, self.young, grain).mesh(unit));
-        if self.bathes {
-            all.push(bodies::sculpt(&bodies::for_the_bath(b), self.young, grain).mesh(unit));
-        }
         all
     }
 }
@@ -179,10 +173,10 @@ mod tests {
     fn a_rough_figure_has_the_parts_and_the_size_of_the_fine_one_for_a_fraction_of_the_points() {
         let game = tango_core::game::Game::new(42);
         let sitters: Vec<Sitter> = game.people.iter().map(Sitter::new).collect();
-        // One of each sort of animal, a child and a bather.
+        // One of each sort of animal and a child.
         let mut some: Vec<Sitter> = Vec::new();
         for s in &sitters {
-            if !some.iter().any(|t| t.build.kind == s.build.kind && t.young == s.young && t.bathes == s.bathes) {
+            if !some.iter().any(|t| t.build.kind == s.build.kind && t.young == s.young) {
                 some.push(*s);
             }
         }
@@ -192,7 +186,7 @@ mod tests {
         };
         let pairs = all_at_once(&some, |s| (s.sculpt(1.0), s.sculpt(ROUGH)));
         for (s, (fine, rough)) in some.iter().zip(pairs) {
-            assert_eq!((fine.len(), rough.len()), (3 + s.bathes as usize, 3 + s.bathes as usize));
+            assert_eq!((fine.len(), rough.len()), (3, 3));
             let count = |all: &[Mesh]| all.iter().map(Mesh::count_vertices).sum::<usize>();
             assert!(count(&rough) * 3 < count(&fine), "{} points against {}", count(&rough), count(&fine));
             for (a, b) in fine.iter().zip(&rough) {

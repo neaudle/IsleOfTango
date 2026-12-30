@@ -77,7 +77,7 @@ pub struct Hole {
 }
 
 pub fn breakable(look: Look) -> bool {
-    matches!(look, Look::Leanto | Look::Shed)
+    look == Look::Leanto
 }
 
 /// The height of a building's floor, where its boards start.
@@ -90,7 +90,7 @@ pub fn floor(ob: &Obstacle) -> f32 {
 pub fn keeper(world: &World, people: &[Resident], ob: &Obstacle) -> Option<usize> {
     let at = ob.centre.xz();
     let housed = |p: &Resident| {
-        p.station.is_none()
+        true
             && world.obstacles.iter().any(|o| o.look == Look::House && (o.centre.xz() + o.dir_to_world(Vec3::Z).xz() * (o.half.z + 0.9)).distance(p.door) < 0.6)
     };
     people
@@ -221,7 +221,7 @@ impl Game {
             .people
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.outdoors() && p.station.is_none() && near(p) < SEEN && (p.pos.y - foot.y).abs() < 8.0)
+            .filter(|(_, p)| p.outdoors() && true && near(p) < SEEN && (p.pos.y - foot.y).abs() < 8.0)
             .min_by(|a, b| near(a.1).total_cmp(&near(b.1)))
             .map(|(i, _)| i);
         // The keeper saw it, or was near enough to hear the boards go.
@@ -307,7 +307,7 @@ impl Game {
                         let stack = bundles
                             .iter()
                             .map(|&i| self.items[i].pos)
-                            .filter(|p| (p.x > 4500.0) == (me.x > 4500.0) && !self.aboard_at(*p) && world.high_water(p.x, p.z) < p.y)
+                            .filter(|p| !self.aboard_at(*p) && 0.0 < p.y)
                             .min_by(|a, b| a.xz().distance(me).total_cmp(&b.xz().distance(me)));
                         if let Some(p) = stack {
                             let off = (me - p.xz()).normalize_or_zero() * 1.1;

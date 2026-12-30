@@ -38,7 +38,7 @@ impl Spot {
     /// The ground matters most just under the lens. From higher up it is the
     /// ground looked at that counts, as nothing underfoot can be made out.
     pub fn of(world: &World, eye: Vec3, look: Vec3, fov: f32) -> Spot {
-        let high = (eye.y - world.height(eye.x, eye.z).max(world.water_level(eye.x, eye.z))).max(0.0);
+        let high = (eye.y - world.height(eye.x, eye.z).max(world.tide())).max(0.0);
         Spot { eye, at: eye.xz() + (look - eye).xz().clamp_length_max(high * 1.3), high, fov }
     }
 }
@@ -66,15 +66,6 @@ impl Focus {
     /// The camera is holding its picture until the next place is ready.
     pub fn waiting(&self) -> bool {
         self.next.is_some()
-    }
-
-    /// What the view stands on has moved, and taken it along. However far
-    /// that is it is not a cut: most of the picture has come too.
-    pub fn carry(&mut self, moved: Vec3) {
-        for spot in std::iter::once(&mut self.now).chain(&mut self.next) {
-            spot.eye += moved;
-            spot.at += moved.xz();
-        }
     }
 
     /// Something at `coming()` is not there yet. Say so every frame.

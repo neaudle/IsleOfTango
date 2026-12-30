@@ -12,15 +12,11 @@
 //! flowers, and the thickets and groves. A new plant should too, so
 //! that it turns up in country the player can learn to recognise.
 
-use super::{Burn, CELL, GD, GW, Lake, World};
+use super::{CELL, GD, GW, World};
 use crate::noise::{fbm, mix, smoothstep};
-use glam::{Vec2, Vec3Swizzles};
+use glam::Vec2;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
-
-/// East of here is sheep country: grazed short, with no seedling left alone
-/// long enough to be a tree.
-const GRAZED: f32 = 4400.0;
 
 /// How the wild ground is at a point. The five kinds of country are shares,
 /// 0..1, each on its own; where all are low it is plain tundra grass.
@@ -50,28 +46,8 @@ pub struct Cover {
 }
 
 impl Cover {
-    pub(super) fn survey(base: &[f32], slope: &[f32], lakes: &[Lake], burns: &[Burn]) -> Cover {
-        let mut wet = drainage(base, slope);
-        // The burns run where they were laid, which is not always where the
-        // land alone would send them. Lakes keep their shores damp too.
-        let mut soak = |at: Vec2, full: f32, reach: f32| {
-            let span = |v: f32, n: usize| (((v - reach) / CELL).max(0.0) as usize, (((v + reach) / CELL) as usize + 1).min(n - 1));
-            let ((x0, x1), (z0, z1)) = (span(at.x, GW), span(at.y, GD));
-            for iz in z0..=z1 {
-                for ix in x0..=x1 {
-                    let d = at.distance(Vec2::new(ix as f32, iz as f32) * CELL);
-                    let w = &mut wet[iz * GW + ix];
-                    *w = w.max(0.85 * (1.0 - smoothstep(full, reach, d)));
-                }
-            }
-        };
-        for p in burns.iter().flat_map(|b| b.pts.iter().step_by(2)) {
-            soak(p.xz(), 6.0, 34.0);
-        }
-        for lake in lakes {
-            soak(lake.centre, lake.radius, lake.radius + 30.0);
-        }
-        Cover { wet, lee: shelter(base) }
+    pub(super) fn survey(base: &[f32], slope: &[f32]) -> Cover {
+        Cover { wet: drainage(base, slope), lee: shelter(base) }
     }
 
     fn read(grid: &[f32], x: f32, z: f32) -> f32 {
@@ -199,21 +175,17 @@ impl World {
     fn habitat_of(&self, x: f32, z: f32, h: f32, slope: f32) -> Habitat {
         let (wet, kept, lobe) = self.wetness(x, z);
         let lee = Cover::read(&self.cover.lee, x, z);
-        let grazed = x > GRAZED;
         let bog = Self::bog_on(wet, h, slope);
         // Shelter lets everything climb higher.
         let up = h + 45.0 * lobe - 90.0 * (lee - 0.4);
         let fell = smoothstep(130.0, 260.0, up).max(0.7 * smoothstep(50.0, 130.0, up) * (1.0 - smoothstep(0.05, 0.3, lee)));
         // Whoever first planted the groves did not get to every valley.
         let planted = smoothstep(-0.02, 0.1, fbm(x / 210.0, z / 210.0, 2, self.seed ^ 86));
-        let wood = if grazed {
-            0.0
-        } else {
-            smoothstep(0.42, 0.56, lee + 0.25 * lobe) * planted * smoothstep(5.0, 9.0, h) * (1.0 - smoothstep(95.0, 150.0, h)) * (1.0 - smoothstep(0.5, 0.65, slope)) * (1.0 - bog) * (1.0 - kept)
-        };
-        let meadow = smoothstep(0.2, 0.62, wet + if grazed { 0.08 } else { 0.0 }) * (1.0 - fell) * (1.0 - bog);
+        let wood =
+            smoothstep(0.42, 0.56, lee + 0.25 * lobe) * planted * smoothstep(5.0, 9.0, h) * (1.0 - smoothstep(95.0, 150.0, h)) * (1.0 - smoothstep(0.5, 0.65, slope)) * (1.0 - bog) * (1.0 - kept);
+        let meadow = smoothstep(0.2, 0.62, wet) * (1.0 - fell) * (1.0 - bog);
         let thin = smoothstep(0.06, 0.32, slope).max(smoothstep(35.0, 110.0, h)).max(0.6 * (1.0 - smoothstep(0.1, 0.4, lee)));
-        let heath = (1.0 - smoothstep(0.14, 0.4, wet)) * thin * (1.0 - fell) * if grazed { 0.35 } else { 1.0 };
+        let heath = (1.0 - smoothstep(0.14, 0.4, wet)) * thin * (1.0 - fell);
         Habitat { wet, lee, bog, meadow, heath, fell, wood }
     }
 }

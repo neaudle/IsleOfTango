@@ -3,8 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! The depot: a round-roofed tin hut off the old airfield, lined with boards
-//! by whoever has kept it since, and what there is to work with inside. The
-//! works at Ramsfold is a bigger one of the same, for tractors.
+//! by whoever has kept it since, and what there is to work with inside.
 //! `tango_core::world::halls` says where its walls and its roof are.
 
 use super::houses::Shop;
@@ -74,15 +73,14 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     let root = shop.commands.spawn((Transform::from_xyz(0.0, hall.floor - ob.centre.y, 0.0), Visibility::Inherited, ChildOf(root))).id();
     let Shop { commands, meshes, materials, images, kit } = shop;
     let (r, long) = (hall.half.x, hall.half.y);
-    let works = hall.tint == 2;
-    let (tin, door, text) = if works { (0x8c3a2d, 0xb98a3c, "RAMSFOLD WORKS") } else { (0x7f8a88, GREEN, "SALTGRASS DEPOT") };
+    let text = "SALTGRASS DEPOT";
     // Along the hall, for one longer than the depot.
     let far = |z: f32| z * long / 5.8;
     let mut bag = Bag::default();
-    let sheet = kit.skin(materials, images, Skin::Tin, tin, 2);
+    let sheet = kit.skin(materials, images, Skin::Tin, 0x7f8a88, 2);
     let boards = kit.skin(materials, images, Skin::Planks, 0x9c5a3c, 1);
     let lining = kit.skin(materials, images, Skin::Planks, 0xb7aa8d, 0);
-    let leaf = kit.skin(materials, images, Skin::Planks, door, 2);
+    let leaf = kit.skin(materials, images, Skin::Planks, GREEN, 2);
     let trim = kit.flat(materials, TRIM);
     let slab = kit.flat(materials, CONCRETE);
     let iron = kit.flat(materials, IRON);
@@ -176,31 +174,6 @@ pub(super) fn build(shop: &mut Shop, world: &World, root: Entity, ob: &Obstacle)
     let oil = kit.flat(materials, 0x5e5c57);
     for (x, z, size) in [(0.3, 0.9, 0.34), (-0.5, -0.4, 0.22), (0.1, 2.9, 0.27)] {
         bag.round(&oil, size, 0.006, Transform::from_xyz(x, 0.001, z).with_scale(Vec3::new(1.0, 1.0, 0.7)));
-    }
-
-    if works {
-        // The long bed: two steel rails let into the slab, notched for clamps,
-        // and a hoist on a beam across the bay to lift what is on it.
-        for side in [-1.0, 1.0] {
-            bag.block(&steel, v(0.11, 0.014, 6.4), v(side * 0.78, 0.001, 0.2));
-            for k in 0..13 {
-                bag.block(&iron, v(0.2, 0.012, 0.05), v(side * 0.78, 0.004, -2.8 + k as f32 * 0.5));
-            }
-        }
-        let (y, z) = (3.75, -2.3);
-        let span = (r * r - y * y).sqrt() - 0.12;
-        for (dy, wide, tall) in [(0.13, 0.2, 0.035), (0.0, 0.045, 0.24), (-0.13, 0.2, 0.035)] {
-            bag.block(&ochre, v(span * 2.0, tall, wide), v(0.0, y + dy, z));
-        }
-        for side in [-1.0, 1.0] {
-            bag.block(&steel, v(0.14, 0.42, 0.34), v(side * (span - 0.05), y, z));
-        }
-        let x = -1.15;
-        bag.block(&iron, v(0.46, 0.2, 0.36), v(x, y - 0.24, z));
-        bag.round(&ochre, 0.15, 0.5, Transform::from_xyz(x, y - 0.42, z).with_rotation(Quat::from_rotation_z(FRAC_PI_2)));
-        bag.round(&steel, 0.013, 0.9, Transform::from_xyz(x, y - 0.95, z));
-        bag.block(&ochre, v(0.13, 0.2, 0.1), v(x, y - 1.45, z));
-        bag.add(&steel, Torus::new(0.045, 0.08).mesh().minor_resolution(8).major_resolution(14).build(), Transform::from_xyz(x, y - 1.61, z).with_rotation(Quat::from_rotation_x(FRAC_PI_2)));
     }
 
     // Work lamps down the middle. They burn all day: it is a shed.

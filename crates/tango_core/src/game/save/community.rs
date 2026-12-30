@@ -22,17 +22,12 @@ impl Game {
         }
     }
 
-    /// The clock, the ferry and every loose thing are already back.
+    /// The clock and every loose thing are already back.
     pub(super) fn load_community(&mut self, saved: &Saved, now: &Remap) {
-        // The ferry is already where this hour has it, and its hand on it.
-        for p in &mut self.people {
-            p.man_station(&self.world);
-        }
         people::settle(&mut self.people, &self.world, self.clock);
-        let population = self.people.len();
         for (was, person) in saved.people.iter().enumerate() {
             if let Some(i) = now.people.get(was) {
-                self.people[i].restore(&self.world, &self.ferry, population, person);
+                self.people[i].restore(&self.world, person);
             }
         }
     }

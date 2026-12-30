@@ -27,9 +27,8 @@ fn main() {
     drop(Game::in_world(world.clone(), island::START, island::START_HEADING));
     println!("a new game on it: {:.0} ms", ms(start));
 
-    let saddle = world.places[world.place_named("Windy Saddle").unwrap()].pos;
-    let holm = island::LIGHT + Vec2::new(12.0, 0.0);
-    for (name, at) in [("depot", island::START), ("saddle", saddle), ("moor", Vec2::new(2300.0, 2500.0)), ("Tern Holm", holm)] {
+    let shoulder = world.places[world.place_named(island::SHOULDER).unwrap()].pos;
+    for (name, at) in [("depot", island::START), ("shoulder", shoulder), ("moor", Vec2::new(2300.0, 2500.0))] {
         let time = |f: &dyn Fn(f32, f32) -> f32| {
             let start = Instant::now();
             let sum: f32 = (0..20_000).map(|i| f(at.x + (i % 100) as f32 * 0.01, at.y + (i / 100) as f32 * 0.01)).sum();
@@ -43,9 +42,8 @@ fn main() {
 
     for (name, at, hour, to) in [
         ("parked at the depot", island::START, 12.0, None),
-        ("driving up to the saddle", island::START, 12.0, Some(saddle)),
-        ("parked in the hills", saddle, 12.0, None),
-        ("parked on Tern Holm", holm, 6.5, None),
+        ("driving up to the shoulder", island::START, 12.0, Some(shoulder)),
+        ("parked in the hills", shoulder, 12.0, None),
         ("parked at the depot at night", island::START, 2.0, None),
     ] {
         let mut game = Game::in_world(world.clone(), at, island::START_HEADING);

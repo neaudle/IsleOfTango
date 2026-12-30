@@ -18,7 +18,6 @@ mod places;
 mod walls;
 
 use super::Game;
-use crate::ferry::Ferry;
 use crate::island;
 use crate::roster::{Map, Remap};
 use glam::Vec3;
@@ -136,12 +135,6 @@ impl Game {
         self.clock = save.clock;
         self.world.set_tide(crate::tide::level(self.clock));
         self.carry = save.carry.clamp(0.0, super::STEP);
-        // The ferry is wherever that hour has it; a rover saved on its deck
-        // is already standing there.
-        self.ferry = Ferry::at(self.minute_of_day());
-        if let Some(deck) = &self.world.deck {
-            self.ferry.moor(deck);
-        }
         // Resolve every reference against the rosters we are about to
         // populate, never those of the session being replaced.
         let fresh = island::stock(&self.world);

@@ -19,8 +19,6 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             (hm(9.0, 10.0), 45.0, home.chores(&[Look::Dinghy, Look::DryRack])),
             (hm(12.0, 20.0), 60.0, vec![jetty(2626.4, 2506.4)]),
             (hm(13.0, 50.0), 45.0, home.chores(&[Look::Dinghy])),
-            // The dinghy can wait another afternoon, if there is a hot bath.
-            bath(world, hm(15.0, 0.0), 0),
             (hm(18.0, 20.0), 60.0, vec![jetty(2641.6, 2566.5)]),
             indoors(hm(19.0, 50.0)),
         ],

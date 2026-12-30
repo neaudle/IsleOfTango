@@ -78,12 +78,7 @@ impl ItemKind {
 
     /// How big a ball it is, if it is one: everything else is a box.
     pub fn round(self) -> Option<f32> {
-        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella | ItemKind::Lid | ItemKind::Hay).then_some(self.facts().half.y)
-    }
-
-    /// Would a sheep cross a field for it?
-    pub fn fodder(self) -> bool {
-        matches!(self, ItemKind::Hay | ItemKind::Cabbage)
+        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella).then_some(self.facts().half.y)
     }
 
     /// The kind a save wrote down, if the island still has such things.

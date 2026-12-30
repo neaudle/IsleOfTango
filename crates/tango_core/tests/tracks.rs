@@ -118,7 +118,7 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
     // On the turf beside the depot yard, with every wheel.
     let at = (0..400)
         .map(|k| island::START + Vec2::from_angle(k as f32 * 2.4) * (10.0 + k as f32 * 0.2))
-        .find(|p| (-1..6).all(|i| [-0.5, 0.5].iter().all(|x| world.land(p.x + x, p.y - i as f32).surface == Surface::Grass)) && world.obstacles.iter().all(|o| o.centre.xz().distance(*p) > 9.0))
+        .find(|p| (-1..6).all(|i| [-0.5, 0.5].iter().all(|x| world.ground(p.x + x, p.y - i as f32).surface == Surface::Grass)) && world.obstacles.iter().all(|o| o.centre.xz().distance(*p) > 9.0))
         .unwrap();
     let mut game = Game::in_world(world.clone(), at, 0.0);
     drive(&mut game, 0.5, 2.0);
@@ -155,14 +155,13 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
 #[test]
 fn an_ordinary_day_on_the_island_writes_itself_on_the_ground() {
     let mut game = Game::in_world(crate::shared_island(), island::START, island::START_HEADING);
-    // Two island hours: people about, the flock grazing.
+    // Two island hours: people about.
     for _ in 0..240 * 30 {
         game.tick(&Controls::default(), 1.0 / 30.0);
     }
     let saved = game.world.marks.save();
     let made_by = |f: &dyn Fn(Maker) -> bool| saved.iter().filter(|c| c.passes.iter().any(|p| f(p.who))).count();
     assert!(made_by(&|m| matches!(m, Maker::Person(_))) > 3, "footprints");
-    assert!(made_by(&|m| m == Maker::Sheep) > 3, "hoofprints");
     // And does not swell the save beyond reason.
     let size = game.save().len();
     assert!(size < 1_500_000, "{size} bytes from {} chunks", saved.len());

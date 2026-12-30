@@ -18,7 +18,7 @@ fn main() {
         let yard: Vec<String> = world
             .obstacles
             .iter()
-            .filter(|k| !matches!(k.look, Look::House | Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Bench | Look::Fence | Look::StreetLamp))
+            .filter(|k| !matches!(k.look, Look::House | Look::Rock | Look::Willow | Look::Spruce | Look::Alder | Look::Bench | Look::StreetLamp))
             .filter(|k| k.centre.xz().distance(o.centre.xz()) < 8.0)
             .map(|k| format!("{:?}", k.look))
             .collect();
