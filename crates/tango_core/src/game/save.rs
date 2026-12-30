@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Same-content snapshots. Terrain is generated once from the seed. Only
+//! Island snapshots. Terrain is generated once from the seed. Only
 //! mutable terrain and simulation state travel with the player.
 use super::*;
 use crate::people::{brolly::Umbrellas, kickabout::Kickabouts, shopping::Shopping};
@@ -127,7 +127,6 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
-        || items.len() != game.items.len()
         || game.woodpiles.yards.len() != game.woodpiles.piles.len()
         || shopping.all.len() != game.shopping.all.len()
         || umbrellas.all.len() != game.umbrellas.all.len()
@@ -138,9 +137,7 @@ pub fn resume(data: &str) -> Result<Game, String> {
     for (person, original) in game.people.iter_mut().zip(&people) {
         person.name = original.name;
     }
-    for (item, original) in game.items.iter_mut().zip(items) {
-        item.tag = original.tag;
-    }
+    let additions = bind_stock(&mut game.items, items)?;
     for (umbrella, original) in game.umbrellas.all.iter_mut().zip(umbrellas.all) {
         umbrella.tag = original.tag;
     }
@@ -151,11 +148,43 @@ pub fn resume(data: &str) -> Result<Game, String> {
         game.shopping.stand_at(&site);
         game.garden.site = Some(Arc::new(site));
     }
-    game.see_what_is_laid();
     // Check the original representation before translating any indices.
     if encode(&frame(&game), &addresses)? != data {
         return Err("save no longer matches this island".into());
     }
     addresses.bind(&mut game, &people, &shopping)?;
+    game.items.extend(additions);
+    game.see_what_is_laid();
     Ok(game)
+}
+
+/// Leave every saved index intact, including references in ongoing actions
+/// and the camera session. Only fresh loose cargo can join without also
+/// migrating another system (e.g. a fence rail or a fitted motor).
+fn bind_stock(saved: &mut [Item], stock: Vec<Item>) -> Result<Vec<Item>, String> {
+    let mut available = std::collections::BTreeMap::new();
+    for item in &stock {
+        if item.tag.is_empty() || available.insert(item.tag.as_ref(), item).is_some() {
+            return Err(format!("missing or duplicate stock tag {:?}", item.tag));
+        }
+    }
+    for item in saved {
+        let original = available.remove(item.tag.as_ref())
+            .ok_or_else(|| format!("missing or repeated cargo {:?}", item.tag))?;
+        if item.kind != original.kind {
+            return Err(format!("cargo {:?} has changed kind", item.tag));
+        }
+        // Use the authored static string again so checkpoints stay cheap.
+        item.tag = original.tag.clone();
+    }
+    let mut additions = Vec::new();
+    for item in &stock {
+        if available.contains_key(item.tag.as_ref()) {
+            if item.carried || item.fitted {
+                return Err(format!("new cargo {:?} needs an owner", item.tag));
+            }
+            additions.push(item.clone());
+        }
+    }
+    Ok(additions)
 }

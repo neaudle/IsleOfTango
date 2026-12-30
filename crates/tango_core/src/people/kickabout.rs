@@ -165,7 +165,7 @@ impl Kickabouts {
 
     /// The game a ball belongs to.
     pub fn with(&self, items: &[Item], ball: usize) -> Option<&Match> {
-        let tag = items.get(ball)?.tag;
+        let tag = items.get(ball)?.tag.as_ref();
         self.all.iter().find(|m| m.pitch.ball == tag)
     }
 

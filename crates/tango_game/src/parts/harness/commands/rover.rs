@@ -111,7 +111,7 @@ fn topple(play: &mut Play, cmd: &Cmd) -> Reply {
 fn tagged(play: &Play, cmd: &Cmd) -> Result<usize, String> {
     let tag = cmd.word(1).unwrap_or_default();
     tango_core::island::tagged(&play.game.items, tag).ok_or_else(|| {
-        let tags: Vec<_> = play.game.items.iter().filter(|it| !it.fitted).map(|it| it.tag).filter(|tag| !tag.is_empty()).collect();
+        let tags: Vec<_> = play.game.items.iter().filter(|it| !it.fitted).map(|it| it.tag.as_ref()).filter(|tag| !tag.is_empty()).collect();
         format!("name one of {}", tags.join(", "))
     })
 }

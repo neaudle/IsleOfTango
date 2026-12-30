@@ -24,13 +24,13 @@ use tango_core::cargo::ItemKind;
 pub struct ItemView(usize);
 
 /// What a kind's file is told about the one it is drawing.
-pub struct Thing {
+pub struct Thing<'a> {
     /// Its place in the game's list of things.
     pub index: usize,
     /// Half size (x across, y up, z along), m.
     pub half: Vec3,
     /// Its tag: some kinds come in more than one colour.
-    pub tag: &'static str,
+    pub tag: &'a str,
 }
 
 pub trait Drawn {
@@ -86,7 +86,7 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             part(&mut commands, &mut meshes, root, mesh, finish, Transform::IDENTITY);
             continue;
         }
-        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half / grown(item), tag: item.tag });
+        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half / grown(item), tag: &item.tag });
     }
 }
 

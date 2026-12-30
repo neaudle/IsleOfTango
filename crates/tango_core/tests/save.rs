@@ -116,3 +116,46 @@ fn households_survive_a_different_scenery_and_rack_order() {
     assert_eq!(restored.woodpiles.left(home), Some(1.25));
     assert!(snapshot(&restored).unwrap() == expected);
 }
+
+#[test]
+fn new_loose_stock_joins_once_without_displacing_an_existing_board() {
+    use tango_core::island::tagged;
+    let mut game = super::new_game();
+    // An older island without the duck. Its last fence board occupies
+    // the slot where a fresh island would put the duck today.
+    let slot = tagged(&game.items, "duck").unwrap();
+    let duck = game.items.swap_remove(slot);
+    let rail = game.fences.rails.iter_mut().find(|r| r.board == Some(game.items.len())).unwrap();
+    rail.board = Some(slot);
+    rail.nails = 0.28;
+    let board = game.items[slot].tag.clone();
+    let hat = tagged(&game.items, "hard-hat").unwrap();
+    game.items[hat].pos.x += 10.0;
+
+    let mut loaded = resume(&snapshot(&game).unwrap()).unwrap();
+    assert_eq!(loaded.items[hat].pos, game.items[hat].pos);
+    assert_eq!(tagged(&loaded.items, &board), Some(slot));
+    assert!(loaded.fences.rails.iter().any(|r| r.board == Some(slot) && r.nails == 0.28));
+    let new = tagged(&loaded.items, "duck").unwrap();
+    assert_eq!(new, game.items.len());
+    assert_eq!(loaded.items[new].pos, duck.pos);
+    loaded.items[new].pos.z += 2.0;
+    let saved = snapshot(&loaded).unwrap();
+    let mut again = resume(&saved).unwrap();
+    let drive = Controls { throttle: 0.7, ..Default::default() };
+    for _ in 0..60 {
+        loaded.tick(&drive, 0.016);
+        again.tick(&drive, 0.016);
+    }
+    assert!(snapshot(&loaded).unwrap() == snapshot(&again).unwrap());
+}
+
+#[test]
+fn ambiguous_cargo_cannot_silently_replace_a_saved_item() {
+    use tango_core::island::tagged;
+    let mut game = super::new_game();
+    let board = tagged(&game.items, "board-a").unwrap();
+    game.items[board].tag = "board-b".into();
+    let saved = snapshot(&game).unwrap();
+    assert!(resume(&saved).err().unwrap().contains("repeated cargo"));
+}
