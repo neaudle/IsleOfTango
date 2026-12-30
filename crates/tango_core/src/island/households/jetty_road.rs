@@ -18,7 +18,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0x2d3b46),
             vec![
                 (hm(6.0, 30.0), 30.0, home.chores(&[Look::Pots, Look::Dinghy])),
-                (hm(9.0, 0.0), 40.0, vec![(jetty(2640.6, 2538.0), "counting pot buoys")]),
+                (hm(9.0, 0.0), 40.0, vec![Spot { act: Act::Write, ..jetty(2640.6, 2538.0) }]),
                 (hm(11.0, 20.0), 35.0, home.chores(&[Look::Dinghy, Look::Pots, Look::Woodpile])),
                 (hm(16.0, 40.0), 60.0, vec![fire(world, Town::Saltgrass, 4)]),
                 indoors(hm(19.0, 20.0)),

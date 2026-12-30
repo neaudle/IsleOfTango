@@ -80,7 +80,12 @@ before editing generated registrations.
 - `island/households/` describes household schedules. Check yard chores,
   doorstep visits (`home.call`), gathering positions (`knot`) and fire seats
   (0–6, one occupant per seat). `cargo test -p tango_core neighbours::`
-  checks a day of movement.
+  checks a day of movement. Every stop names an `Act`, and that is all anybody
+  will ever know of it, so choose one that can be seen: `Sweep`, `Splice`,
+  `Write`, `Post`, `Sip`, `Watch`. `Stand` is for company. For a new one add
+  the `Act`, its pull in `cinema.rs`, and its props, hands and grip in
+  `tango_game/src/parts/people_view/mod.rs`. Props for work that stops
+  for a chat stay in the left hand (`paused`).
 - `people.rs` holds who residents are and `step`, which only decides what
   gets a turn with somebody. Each thing they can be doing has a file in
   `people/`: `carry.rs` chores, `help.rs` hands on the rover,
@@ -207,7 +212,7 @@ before editing generated registrations.
   `island/stock/`. Give each a unique tag and
   look it up with `island::tagged`.
 
-## Saves, events and history
+## Saves, events and news
 
 [The roster](../crates/tango_core/src/roster.rs) matches residents and places
 by name and items by tag. Buildings use location. Preserve these identities,
@@ -216,7 +221,7 @@ as adding or removing entries.
 
 Save code lives in `crates/tango_core/src/game/save/`. The island restores
 the rover, places, cargo, residents and walls in dependency order. For an independent
-feature, add a file to `save/sections/` beside `flock.rs` and `ledger.rs`.
+feature, add a file to `save/sections/` beside `flock.rs` and `gossip.rs`.
 The build uses its name for both a public field on `Game` and a permanent
 top-level JSON key. Choose a name unused by other fields or earlier saves.
 
@@ -232,19 +237,14 @@ only its own data and the shared world, time and index mapping.
 
 Things that happen work the same way. A file in `game/events/` is one
 feature's events: `wall.rs` holds `WallEvent`, the game raises it as
-`Event::Wall(..)`, and its `history` says what the ledger keeps. Nothing is
-announced on screen: show it in the world. `Play::say` only answers what
-the player just asked for.
+`Event::Wall(..)`. Nothing is announced on screen or written down for the
+player: show it in the world. `Play::say` only answers what the player just
+asked for.
 
-For permanent history add a file in `tango_core/src/ledger/` like
-`cargo.deeds`. Each declaration gives a saved variant, a test for whose
-inspection card it belongs on and the line to read there. Mark roster
-indices with their table (`i: usize => items`) so they follow the same
-object across builds. Buildings also remember nearby events and lines
-normally end with the location. Use an explicit `return` to override
-either default, as in `wall.deeds` and `ferry.deeds`. Keep variant names
-and tuple layouts stable. Loading skips unknown variants, so saving
-again drops those lines. Never recycle a retired name.
+An event is over once the tick is, unless it is news. `gossip/news.rs` is
+the one list of what residents repeat: `of` turns an event into a `Deed` and
+where it happened, and whoever saw it carries it from there. Give a new
+`Deed` its lines in `gossip/lines.rs`. Loading drops news it cannot read.
 
 Keep new fields inside their section and give them serde defaults. This
 build preserves unknown top-level sections when saving again. It cannot

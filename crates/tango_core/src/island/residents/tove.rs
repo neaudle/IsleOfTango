@@ -35,12 +35,3 @@ pub(super) fn resident(world: &World) -> Resident {
         day(world),
     )
 }
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Stand => "down on the beach by her skiff",
-        Act::Sort => "going through her boat gear",
-        Act::Drink => "having an evening at the Slack Tide",
-        _ => return None,
-    })
-}

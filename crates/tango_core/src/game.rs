@@ -9,7 +9,6 @@ mod community;
 pub mod events;
 pub use events::Event;
 mod hitch;
-mod history;
 mod motion;
 mod save;
 mod service;
@@ -342,7 +341,7 @@ impl Game {
         self.recover_lost_items();
 
         // Sample the island once per real second. Keep changes of custody
-        // ahead of impact reports and discoveries in the log.
+        // ahead of impact reports.
         self.survey_timer += dt;
         let survey = self.survey_timer > 1.0;
         if survey {

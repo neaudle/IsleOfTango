@@ -10,7 +10,6 @@
 use std::collections::BTreeMap;
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::inspect::at_fire;
 use tango_core::people::{self, Doing};
 use tango_core::world::Look;
 
@@ -62,7 +61,7 @@ fn main() {
         }
         if (game.clock / 3600.0) as u32 != hour {
             hour = (game.clock / 3600.0) as u32;
-            let round = |f: &Vec2| game.people.iter().filter(|p| at_fire(p, *f)).count();
+            let round = |f: &Vec2| game.people.iter().filter(|p| p.at_fire(*f)).count();
             println!("{hour:02}:00  out: {:2}  round the fires: {:?}", game.people.iter().filter(|p| p.outdoors()).count(), fires.iter().map(round).collect::<Vec<_>>());
         }
     }

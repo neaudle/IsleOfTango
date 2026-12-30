@@ -9,10 +9,10 @@
 //! somebody calls out in the middle, and it ends in a laugh. By the last
 //! line of a piece of news the whole room knows it, and takes it home.
 
-use super::{Take, about_rover, draw, party, take};
+use super::news::Take;
+use super::{Entry, draw};
 use crate::game::Game;
 use crate::icon::Icon;
-use crate::ledger::Entry;
 use crate::people::{Tale, rooms};
 use glam::Vec3;
 
@@ -122,13 +122,13 @@ impl Game {
         for n in self.gossip.news.iter().filter(|_| !fed_up) {
             let what = Telling::News(n.entry);
             let age = (self.clock - n.entry.t) / super::STALE;
-            if !matches!(take(&n.entry.deed), Some(Take::Funny | Take::Good)) || age > 1.0 || told.iter().any(|(_, w)| *w == what) || !self.still_so(&n.entry) {
+            if n.entry.deed.take() == Take::Bad || age > 1.0 || told.iter().any(|(_, w)| *w == what) || !self.still_so(&n.entry) {
                 continue;
             }
             let fresh = room.iter().filter(|&&k| !n.known_to(k)).count() as f32;
             for &i in room.iter().filter(|&&i| n.known_to(i)) {
                 // It is best from whoever it happened to.
-                let own = if party(&n.entry.deed) == Some(i) { 4.0 } else { 0.0 };
+                let own = if n.entry.deed.party() == Some(i) { 4.0 } else { 0.0 };
                 let worth = fresh + own + 3.0 * (1.0 - age as f32) + draw(i, 1, self.clock, 32);
                 if fresh > 0.0 && best.is_none_or(|(w, ..)| worth > w) {
                     best = Some((worth, i, what));
@@ -163,7 +163,7 @@ impl Game {
                     }
                 }
                 // Speak of it, and there it is.
-                let seen = by && about_rover(&entry.deed) && rooms::sees_in(&self.world.obstacles[house], lens, self.people[i].face_at());
+                let seen = by && entry.deed.about_rover() && rooms::sees_in(&self.world.obstacles[house], lens, self.people[i].face_at());
                 let look = (seen && tale.beat() == Tale::LINES - 1).then_some(lens);
                 if look.is_some() && tale.look.is_none() {
                     for q in self.people.iter_mut().filter(|q| q.under() == Some(house) && q.in_sight() && !q.outdoors()) {
@@ -197,7 +197,7 @@ impl Game {
                 1 => vec![Icon::Exclaim],
                 2 => vec![Icon::Question],
                 4 if tale.look.is_some() => vec![Icon::Rover, Icon::Exclaim],
-                _ => vec![if take(&e.deed) == Some(Take::Funny) { Icon::Laugh } else { Icon::Heart }],
+                _ => vec![if e.deed.take() == Take::Funny { Icon::Laugh } else { Icon::Heart }],
             },
         }
     }
@@ -208,7 +208,7 @@ impl Game {
             Telling::Yarn(y) => return YARNS.get(y)?.lines.get(beat).map(|l| l.to_string()),
             Telling::News(e) => e,
         };
-        let funny = take(&e.deed) == Some(Take::Funny);
+        let funny = e.deed.take() == Take::Funny;
         // The same words for as long as the line is up.
         let one_of = |lines: &[&str]| lines[(draw(teller, tale.other, e.t, beat as u32) * lines.len() as f32) as usize % lines.len()].to_string();
         Some(match beat {
@@ -219,7 +219,7 @@ impl Game {
             3 if funny => one_of(&["Didn't make a fuss. It never does.", "And you know what? Off it goes again.", "I didn't know where to look."]),
             3 => one_of(&["Never says a word about it, either.", "You'd miss it if it wasn't there.", "And nobody even had to ask twice."]),
             _ if tale.look.is_some() => "And there it is! Look! At the window!".into(),
-            _ if about_rover(&e.deed) => "So here's to that little rover.".into(),
+            _ if e.deed.about_rover() => "So here's to that little rover.".into(),
             _ => "So here's to that.".into(),
         })
     }
@@ -229,7 +229,7 @@ impl Game {
 mod tests {
     use super::*;
     use crate::game::DAY;
-    use crate::ledger::Deed;
+    use super::super::news::Deed;
     use crate::people::{self, taproom};
     use crate::rover::Controls;
     use glam::Vec2;

@@ -20,8 +20,8 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0xc9b48a),
             vec![
                 (hm(8.0, 0.0), 40.0, home.chores(&[Look::Tank, Look::Woodpile])),
-                (hm(11.0, 0.0), 45.0, vec![over_the_way.step(1.0, "seeing how Hesper's stove draws")]),
-                (hm(12.0, 10.0), 45.0, vec![home.step(1.0, "wiping the soot off her hands")]),
+                (hm(11.0, 0.0), 45.0, vec![over_the_way.step(1.0, Act::Sweep)]),
+                (hm(12.0, 10.0), 45.0, vec![home.step(1.0, Act::Sip)]),
                 (hm(13.0, 20.0), 40.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 (hm(17.0, 50.0), 60.0, vec![fire(world, Town::Saltgrass, 2)]),
                 inn(world, hm(20.0, 38.0)),
@@ -35,9 +35,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x5a86b8, Marking::Blaze, 0xf3ead8, Hair::Bare, 0.55, 0.0, false))
                 .wearing(Cut::Jumper, 0xe9dfc8),
             vec![
-                (hm(9.0, 30.0), 40.0, vec![home.step(-1.0, "out for a breath of air")]),
+                (hm(9.0, 30.0), 40.0, vec![home.step(-1.0, Act::Sip)]),
                 (hm(12.0, 15.0), 45.0, vec![fire(world, Town::Saltgrass, 6)]),
-                (hm(13.0, 30.0), 40.0, vec![home.step(-1.0, "letting the kitchen cool")]),
+                (hm(13.0, 30.0), 40.0, vec![home.step(-1.0, Act::Sweep)]),
                 indoors(hm(15.0, 0.0)),
                 (hm(18.0, 20.0), 60.0, vec![fire(world, Town::Saltgrass, 3)]),
                 inn(world, hm(20.0, 34.0)),

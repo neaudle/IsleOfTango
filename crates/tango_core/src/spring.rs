@@ -18,7 +18,6 @@ use crate::cargo::Item;
 use crate::game::events::SpringEvent::{Ran, Stopped, Warmed};
 use crate::game::{Event, Game};
 use crate::island;
-use crate::people::Act;
 use crate::world::World;
 use crate::world::spring::{GAP, length};
 use glam::Vec3Swizzles;
@@ -153,18 +152,4 @@ impl Game {
             *task = island::bathing(&self.world, island::SANNA_SEAT).map(|spot| (spot, false));
         }
     }
-}
-
-/// What the keeper of the spring is about, when it is the spring's doing.
-pub fn line(game: &Game, who: usize) -> Option<String> {
-    let ground = game.world.spring.as_ref().filter(|_| who == island::SANNA)?;
-    let p = &game.people[who];
-    if !game.spring.choked || p.at().distance(ground.plan.pool) > 30.0 {
-        return None;
-    }
-    Some(match p.act()? {
-        Act::Hang => "folding towels nobody has used".into(),
-        Act::Listen => "listening to hot water behind a stone, in a gap too tight for anybody's shoulders".into(),
-        _ => "looking at a cold bath. Something is stuck between the two boulders up the runnel, and the hot water has stopped".into(),
-    })
 }

@@ -61,9 +61,9 @@ macro_rules! sections {
 
 include!(concat!(env!("OUT_DIR"), "/sections.rs"));
 
-/// 5: everything is named, so the island's lists can change under a save
-/// (see `roster`).
-const VERSION: u32 = 5;
+/// 6: the island keeps no ledger. Everything is named, so its lists can
+/// change under a save (see `roster`).
+const VERSION: u32 = 6;
 
 #[derive(Serialize, Deserialize)]
 struct Save {
@@ -73,7 +73,7 @@ struct Save {
     clock: f64,
     #[serde(default)]
     carry: f32,
-    // Time since the ledger last sampled cargo and the rover odometer.
+    // Time since the island was last looked over (`Game::turn`).
     #[serde(default)]
     survey_timer: f32,
     #[serde(flatten)]
@@ -161,16 +161,10 @@ impl Game {
         self.events.clear();
         self.was_over = self.rover.tipped();
         now.holes = self.load_walls(save.walls, &now);
-        let surveyed = !save.sections.ledger.last.is_empty();
         save.sections.load(self, &now);
         self.hitch.restore(&self.items);
-        // Keep the last observation until the next survey. Taking a new
-        // one here silently discards distance and changes of custody since
-        // that observation. Saves without a survey need a baseline.
         self.survey_timer = save.survey_timer.clamp(0.0, 1.0);
-        if !surveyed {
-            self.take_stock(true);
-        }
+        self.take_stock(true);
         self.look_up();
         Ok(())
     }

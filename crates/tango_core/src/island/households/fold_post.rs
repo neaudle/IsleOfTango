@@ -20,18 +20,18 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 // Over on the 08.00 to change bags with Odde, and back on the
                 // same boat.
-                (hm(6.0, 0.0), 500.0, vec![slip(false, 1, "changing letter bags with Odde")]),
+                (hm(6.0, 0.0), 500.0, vec![slip(false, 1, Act::Post)]),
                 (hm(9.0, 42.0), 20.0, vec![
-                    Home::at(world, 5330.4, 2429.5).call(0.0, "bringing round the letters"),
-                    Home::at(world, 5352.0, 2428.8).call(0.0, "bringing round the letters"),
-                    Home::at(world, 5375.4, 2435.8).call(1.0, "bringing round the letters"),
-                    Home::at(world, 5394.2, 2429.2).call(-1.0, "bringing round the letters"),
-                    Home::at(world, 5443.7, 2388.0).call(0.0, "leaving Sorrel's under a stone"),
-                    Home::at(world, 5465.3, 2390.4).call(0.0, "bringing round the letters"),
-                    Home::at(world, 5484.5, 2383.6).call(0.0, "bringing round the letters"),
-                    Home::at(world, 5509.5, 2388.8).call(0.0, "bringing round the letters"),
+                    Home::at(world, 5330.4, 2429.5).call(0.0, Act::Post),
+                    Home::at(world, 5352.0, 2428.8).call(0.0, Act::Post),
+                    Home::at(world, 5375.4, 2435.8).call(1.0, Act::Post),
+                    Home::at(world, 5394.2, 2429.2).call(-1.0, Act::Post),
+                    Home::at(world, 5443.7, 2388.0).call(0.0, Act::Post),
+                    Home::at(world, 5465.3, 2390.4).call(0.0, Act::Post),
+                    Home::at(world, 5484.5, 2383.6).call(0.0, Act::Post),
+                    Home::at(world, 5509.5, 2388.8).call(0.0, Act::Post),
                 ]),
-                (hm(19.0, 5.0), 70.0, vec![elke.call(-1.0, "telling her who got what")]),
+                (hm(19.0, 5.0), 70.0, vec![elke.call(-1.0, Act::Stand)]),
                 indoors(hm(20.0, 20.0)),
             ],
         ),

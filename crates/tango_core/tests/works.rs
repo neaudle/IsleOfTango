@@ -14,7 +14,7 @@ use tango_core::people::{self, Act, Doing};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 use tango_core::works::{LOADS, SITES};
-use tango_core::world::{Look, spans};
+use tango_core::world::spans;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: true, reach: 0.0, wrist: 0.0 };
 const DOWNPOUR: Sky = Sky { cover: 1.0, rain: 1.0, fog: 0.2, wet: 1.0, ..Sky::FAIR };
@@ -255,15 +255,4 @@ fn neighbours_build_it_in_the_end() {
     game.clock += 3.5 * DAY;
     assert!(run(&mut game, 3.0, |_, seen| seen.contains(&WorksEvent::Stacked(me, 0, false))), "nobody sent any");
     assert_eq!(game.works.all[0].came.iter().flatten().count(), 1, "one at a time");
-}
-
-#[test]
-fn the_board_can_be_read() {
-    let mut game = at_hour(12.0);
-    let k = game.world.obstacles.iter().position(|o| o.look == Look::Works).unwrap();
-    let card = tango_core::inspect::card(&game, tango_core::inspect::Subject::Fixture(k));
-    assert!(card.now.iter().any(|l| l.contains("Stavewick")), "{:?}", card.now);
-    game.hurry_works(0, LOADS, 1.0);
-    let card = tango_core::inspect::card(&game, tango_core::inspect::Subject::Fixture(k));
-    assert!(card.now[0].starts_with("Open"), "{:?}", card.now);
 }

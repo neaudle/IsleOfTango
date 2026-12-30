@@ -35,11 +35,3 @@ pub(super) fn resident(world: &World) -> Resident {
         vec![(hm(7.0, 30.0), round(wool, 30.0)), (hm(18.0, 0.0), Plan::Home)],
     )
 }
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Listen => "listening to the carding engine run",
-        Act::Sort => "sorting fleece",
-        _ => return None,
-    })
-}

@@ -10,7 +10,7 @@ use crate::island::stavewick;
 pub(super) const OUTINGS: &[&str] = &[SOUND];
 
 pub(super) fn resident(world: &World) -> Resident {
-    let day = vec![stavewick::at((8.55, 0.2), (0.0, 1.0), Act::Stand), stavewick::at((8.0, -4.4), (0.0, 1.0), Act::Stand)];
+    let day = vec![stavewick::at((8.55, 0.2), (0.0, 1.0), Act::Sweep), stavewick::at((8.0, -4.4), (0.0, 1.0), Act::Sip)];
     Resident::new(
         "Milla",
         "bakes for Stavewick",
@@ -20,11 +20,4 @@ pub(super) fn resident(world: &World) -> Resident {
         door(world, stavewick::bakehouse().0, Look::House),
         vec![(hm(7.0, 0.0), round(day.clone(), 45.0)), (hm(12.0, 30.0), Plan::Home), (hm(13.0, 30.0), round(day, 60.0)), (hm(19.0, 0.0), Plan::Home)],
     )
-}
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Stand => "letting the oven get on with it",
-        _ => return None,
-    })
 }

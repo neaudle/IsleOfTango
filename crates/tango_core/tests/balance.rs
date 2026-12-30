@@ -11,7 +11,7 @@ use tango_core::game::events::PeopleEvent::{Bumped, Floored};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::ledger::Deed;
+use tango_core::gossip::news::Deed;
 use tango_core::people::{Act, Doing, Plan, Resident, Spot, balance};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -125,7 +125,7 @@ fn a_real_knock_sits_a_grown_islander_down_on_the_lid_and_they_get_up_again() {
             assert!(tale.through > 0.2, "{tale:?}");
             let p = &game.people[0];
             assert!(p.at().distance(game.rover.pos.xz()) > 0.4, "got up in the middle of the machine");
-            assert_eq!(game.ledger.count(|d| matches!(d, Deed::Floored(0))), 1);
+            assert_eq!(crate::told(&game, |d| matches!(d, Deed::Floored(0))), 1);
         }
     }
 }

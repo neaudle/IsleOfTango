@@ -13,7 +13,6 @@ use tango_core::cargo::{self, Item, ItemKind};
 use tango_core::ferry::{self, CROSSING, Ferry, SAILINGS, TURNAROUND};
 use tango_core::game::{Event, Game};
 use tango_core::game::events::FerryEvent::{Boarded, Sailed, Landed};
-use tango_core::ledger::Deed;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, HALLA, SORREL};
 use tango_core::people::Doing;
@@ -109,7 +108,6 @@ fn a_rover_drives_on_at_the_slip_rides_the_deck_over_and_drives_off_on_the_far_i
         _ => None,
     }).collect();
     assert_eq!(crossing, [Boarded, Sailed(true), Landed(true)]);
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Crossed(true))), 1);
     // And off up the far slip.
     seen.extend(run(&mut game, Controls { throttle: 0.7, ..idle() }, 9.0));
     seen.extend(run(&mut game, idle(), 2.0));

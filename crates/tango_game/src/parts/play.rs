@@ -118,7 +118,7 @@ pub(crate) fn simulate(mut play: ResMut<Play>, mut spray: ResMut<spray::Spray>) 
         return;
     }
     drive(&mut play, &mut spray, dt);
-    // What happens is there to be seen, and the ledger has kept it already.
+    // What happens is there to be seen, and the gossip has what is worth repeating.
     play.game.events.clear();
 }
 

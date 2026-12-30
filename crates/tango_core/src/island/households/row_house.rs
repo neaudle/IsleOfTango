@@ -32,9 +32,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xc87a30, Marking::Blaze, 0xf4f4ee, Hair::Shag, 0.65, 0.2, false))
                 .wearing(Cut::Baggy, 0x2a78a8),
             vec![
-                (hm(10.0, 40.0), 35.0, vec![(stavewick::at((-1.0, 12.4), (-1.0, 14.5), Act::Stand), "counting the logs"), home.step(-1.0, "adding up")]),
+                (hm(10.0, 40.0), 35.0, vec![stavewick::at((-1.0, 12.4), (-1.0, 14.5), Act::Write), home.step(-1.0, Act::Write)]),
                 indoors(hm(12.0, 40.0)),
-                (hm(14.0, 30.0), 35.0, vec![(stavewick::at((-1.0, 12.4), (-1.0, 14.5), Act::Stand), "counting the logs again"), fire(world, Town::Stavewick, 6)]),
+                (hm(14.0, 30.0), 35.0, vec![stavewick::at((-1.0, 12.4), (-1.0, 14.5), Act::Write), fire(world, Town::Stavewick, 6)]),
                 indoors(hm(18.0, 30.0)),
             ],
         )

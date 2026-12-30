@@ -8,7 +8,6 @@
 use crate::shared_island as world;
 use tango_core::game::{Driver, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::ledger::Deed;
 use tango_core::people::{self, heading_to};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -68,7 +67,6 @@ fn a_rover_can_shove_the_slab_out_and_gets_the_credit() {
     let at = game.items[slab(&game)].pos.xz();
     assert!(!game.spring.choked, "slab {} rover {}", at - island::SPRING.gap, game.rover.pos.xz() - island::SPRING.gap);
     assert!(!game.rover.tipped() && !game.rover.swimming());
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::SpringFreed)), 1);
 }
 
 #[test]

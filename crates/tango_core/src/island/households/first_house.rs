@@ -21,9 +21,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 0.0), 45.0, home.chores(&[Look::Line, Look::Barrel, Look::Tank])),
                 stall(world, "Hedda",hm(10.0, 20.0)),
-                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, "looking out for the boat")]),
+                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, Act::Watch)]),
                 // Over on the 16.00, all the news, and back on the 18.00.
-                (hm(13.0, 40.0), 240.0, vec![slip(false, 1, "hearing the news from the west side")]),
+                (hm(13.0, 40.0), 240.0, vec![slip(false, 1, Act::Stand)]),
                 indoors(hm(17.0, 38.0)),
             ],
         ),
@@ -34,9 +34,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x6a5030, Marking::Mask, 0x96704e, Hair::Shag, 0.65, 0.1, false))
                 .wearing(Cut::Baggy, 0xf4f0e0),
             vec![
-                (hm(11.0, 40.0), 40.0, vec![kesi.call(0.0, "asking if Kesi is coming out"), knot(5424.0, 2424.0, 2, "racing whoever will race")]),
+                (hm(11.0, 40.0), 40.0, vec![kesi.call(0.0, Act::Stand), knot(5424.0, 2424.0, 2, Act::Tinker)]),
                 (hm(13.0, 10.0), 150.0, vec![football(world, Town::Ramsfold, 3)]),
-                (hm(15.0, 30.0), 40.0, vec![knot(5424.0, 2424.0, 2, "racing whoever will race"), kesi.call(0.0, "asking if Kesi is coming out")]),
+                (hm(15.0, 30.0), 40.0, vec![knot(5424.0, 2424.0, 2, Act::Tinker), kesi.call(0.0, Act::Stand)]),
                 indoors(hm(18.0, 40.0)),
             ],
         )

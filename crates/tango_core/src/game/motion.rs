@@ -10,7 +10,7 @@ use crate::arm::ClawEvent;
 use crate::cargo;
 use crate::chompy::{self, Task};
 use crate::ferry::{self, Ferry};
-use crate::ledger::Deed;
+use crate::gossip::news::Deed;
 use crate::people::{Bearing, Resident};
 use crate::rover::{Controls, STEP};
 use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
@@ -177,7 +177,7 @@ impl Game {
         self.over = if self.rover.tipped() && self.rover.vel.length() < 1.0 { self.over + self.beat } else { 0.0 };
         let over = self.over > 1.0;
         if over && !self.was_over {
-            self.write_down(self.rover.pos.xz(), Deed::Tipped);
+            self.witness(self.rover.pos.xz(), Deed::Tipped);
         }
         self.was_over = over;
     }

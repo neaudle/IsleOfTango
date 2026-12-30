@@ -13,9 +13,9 @@ pub(super) const OUTINGS: &[&str] = &["Cinder Strand", "Lantern Point", JETTY];
 /// ground worth poking at on the way, round the edge of the depot yard.
 fn haunts() -> Vec<Spot> {
     vec![
-        spot(2603.6, 2370.4, -1.9, Act::Stand),
+        spot(2603.6, 2370.4, -1.9, Act::Watch),
         spot(2606.2, 2381.0, 2.4, Act::Tinker),
-        spot(2604.8, 2366.2, -1.2, Act::Stand),
+        spot(2604.8, 2366.2, -1.2, Act::Watch),
     ]
 }
 
@@ -41,13 +41,4 @@ pub(super) fn resident(world: &World) -> Resident {
         day(world),
     )
     .young()
-}
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Stand => "watching the depot yard",
-        Act::Football => "out on the green for a game",
-        Act::Tinker => "down in the grass, looking at something small",
-        _ => return None,
-    })
 }

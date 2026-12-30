@@ -18,10 +18,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0xe0d0a0),
             vec![
                 (hm(8.0, 10.0), 45.0, home.chores(&[Look::Line, Look::Woodpile, Look::Barrel])),
-                (hm(12.0, 0.0), 60.0, vec![home.step(1.0, "calling Pim in to eat")]),
+                (hm(12.0, 0.0), 60.0, vec![home.step(1.0, Act::Watch)]),
                 (hm(14.0, 10.0), 45.0, home.chores(&[Look::Woodpile, Look::Line])),
                 stall(world, "Marit",hm(15.0, 20.0)),
-                (hm(17.0, 50.0), 60.0, vec![washing.call(-1.0, "sharing out the evening")]),
+                (hm(17.0, 50.0), 60.0, vec![washing.call(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 20.0)),
             ],
         ),

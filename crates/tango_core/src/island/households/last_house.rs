@@ -18,10 +18,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x6a90b0, Marking::Plain, 0xa8a8a4, Hair::Bare, 0.2, 0.3, false))
                 .wearing(Cut::Jumper, 0xd8d4c8),
             vec![
-                (hm(7.0, 0.0), 70.0, vec![home.step(1.0, "watching the bay")]),
-                (hm(12.0, 40.0), 70.0, vec![home.step(1.0, "watching the bay")]),
+                (hm(7.0, 0.0), 70.0, vec![home.step(1.0, Act::Watch)]),
+                (hm(12.0, 40.0), 70.0, vec![home.step(1.0, Act::Watch)]),
                 stall(world, "Gorm",hm(14.0, 0.0)),
-                (hm(18.0, 0.0), 70.0, vec![dinghy.call(-1.0, "telling them how it used to be done")]),
+                (hm(18.0, 0.0), 70.0, vec![dinghy.call(-1.0, Act::Stand)]),
                 indoors(hm(20.0, 30.0)),
             ],
         ),

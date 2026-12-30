@@ -17,9 +17,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0xb8c0b0),
             vec![
                 (hm(8.0, 40.0), 50.0, home.chores(&[Look::Woodpile, Look::Barrel])),
-                (hm(12.0, 0.0), 50.0, vec![home.step(1.0, "trying a chair out")]),
+                (hm(12.0, 0.0), 50.0, vec![home.step(1.0, Act::Sweep)]),
                 (hm(13.0, 50.0), 50.0, home.chores(&[Look::Woodpile, Look::Barrel])),
-                (hm(17.0, 20.0), 60.0, vec![home.step(1.0, "trying the other chair out")]),
+                (hm(17.0, 20.0), 60.0, vec![home.step(1.0, Act::Sip)]),
                 indoors(hm(20.0, 20.0)),
             ],
         ),
@@ -30,9 +30,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xe0c050, Marking::Blaze, 0xe8e8e2, Hair::Sweep, 0.7, 0.3, false))
                 .wearing(Cut::Baggy, 0xf0d8c0),
             vec![
-                (hm(10.0, 0.0), 60.0, vec![home.step(-1.0, "open for business")]),
+                (hm(10.0, 0.0), 60.0, vec![home.step(-1.0, Act::Sweep)]),
                 indoors(hm(12.0, 20.0)),
-                (hm(14.0, 0.0), 60.0, vec![home.step(-1.0, "open again")]),
+                (hm(14.0, 0.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(17.0, 40.0)),
             ],
         )

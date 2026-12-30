@@ -17,7 +17,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .wearing(Cut::Smock, 0xd8e0b8),
         vec![
             (hm(8.0, 50.0), 50.0, home.chores(&[Look::Barrel, Look::Tank])),
-            (hm(12.0, 10.0), 60.0, vec![home.step(-1.0, "listening to the wood")]),
+            (hm(12.0, 10.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
             (hm(14.0, 10.0), 50.0, home.chores(&[Look::Tank, Look::Barrel])),
             (hm(17.0, 30.0), 60.0, vec![fire(world, Town::Stavewick, 5)]),
             indoors(hm(20.0, 50.0)),

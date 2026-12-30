@@ -100,6 +100,18 @@ pub enum Act {
     Shop,
     /// Splitting logs on a block with an axe (see `hearth`).
     Split,
+    /// Going over a doorstep with a broom.
+    Sweep,
+    /// Working the end of a rope back into itself.
+    Splice,
+    /// Something to put down in a notebook, and a look at whatever it is about.
+    Write,
+    /// A letter for somebody: reading who it is for, and holding it out.
+    Post,
+    /// Out of doors with a mug of something hot.
+    Sip,
+    /// A hand up against the light, looking for somebody or something far off.
+    Watch,
 }
 
 /// How high a bench's seat is off the ground, and how far in front of the
@@ -111,7 +123,8 @@ impl Act {
     /// How far down the work takes them: 0 upright, 1 on their haunches.
     pub fn crouch(self) -> f32 {
         match self {
-            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Soak | Act::Football | Act::Shop => 0.0,
+            Act::Stand | Act::Fish | Act::Listen | Act::Sit | Act::Warm | Act::Hang | Act::Cook | Act::Eat | Act::Read | Act::Dance | Act::Drink | Act::Serve | Act::Tell | Act::Soak | Act::Football | Act::Shop | Act::Splice | Act::Write | Act::Post | Act::Sip | Act::Watch => 0.0,
+            Act::Sweep => 0.08,
             Act::Split => 0.1,
             Act::Sand | Act::Saw => 0.22,
             Act::Mend => 0.3,
@@ -336,8 +349,6 @@ pub struct Resident {
     pub(crate) tale: Option<Tale>,
     heed: Option<Vec3>,
     merry: bool,
-    /// What a neighbour would say they are doing at each of their spots.
-    pub lines: Vec<(Vec2, &'static str)>,
     /// Places they like to walk out to, favourite first.
     pub outings: &'static [&'static str],
     /// Their way over to the other island, or back (see `passage`).
@@ -372,6 +383,12 @@ fn wrap(a: f32) -> f32 {
 }
 
 impl Resident {
+    /// Whether they are out keeping the fire at `fire` company. It burns
+    /// while anybody is.
+    pub fn at_fire(&self, fire: Vec2) -> bool {
+        matches!(self.doing, Doing::At(_)) && self.at().distance(fire) < 2.2
+    }
+
     pub fn new(name: &'static str, role: &'static str, build: Build, door: Vec2, day: Vec<(f32, Plan)>) -> Resident {
         Resident {
             name,
@@ -440,7 +457,6 @@ impl Resident {
             tale: None,
             heed: None,
             merry: false,
-            lines: Vec::new(),
             outings: &[],
             trip: None,
             hail: None,
@@ -468,13 +484,6 @@ impl Resident {
 
     pub fn at(&self) -> Vec2 {
         self.pos.xz()
-    }
-
-    /// What a neighbour would say they are doing at `at`, if they are the
-    /// `me`th person on the island.
-    pub fn work_line(&self, me: usize, act: Act, at: Vec2, under_way: bool) -> Option<&'static str> {
-        let own = self.lines.iter().find(|(spot, _)| spot.distance(at) < 0.8).map(|(_, line)| *line);
-        own.or_else(|| crate::island::work_line(me, act, at, under_way))
     }
 
     /// The corners still ahead of them on the way they are walking.

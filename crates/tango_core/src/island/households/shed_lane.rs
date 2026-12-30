@@ -31,9 +31,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x58b8c8, Marking::Plain, 0xa86a38, Hair::Long, 0.3, 0.1, false))
                 .wearing(Cut::Coat, 0xe8d8b0),
             vec![
-                (hm(9.0, 40.0), 45.0, vec![home.step(-1.0, "enjoying the quiet")]),
+                (hm(9.0, 40.0), 45.0, vec![home.step(-1.0, Act::Sip)]),
                 (hm(12.0, 20.0), 60.0, vec![fire(world, Town::Ramsfold, 3)]),
-                (hm(14.0, 10.0), 45.0, vec![home.step(-1.0, "enjoying the quiet")]),
+                (hm(14.0, 10.0), 45.0, vec![home.step(-1.0, Act::Sip)]),
                 (hm(18.0, 10.0), 60.0, vec![fire(world, Town::Ramsfold, 3)]),
                 indoors(hm(21.0, 50.0)),
             ],

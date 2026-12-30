@@ -7,8 +7,7 @@
 
 use std::sync::Arc;
 use tango_core::game::Game;
-use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::inspect::{self, Subject};
+use tango_core::glam::{Vec2, Vec3Swizzles};
 use tango_core::island;
 use tango_core::marks::{Maker, chunk_of};
 use tango_core::rover::Controls;
@@ -129,7 +128,7 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
     assert!(world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
     let saved = game.save();
 
-    // The depot once had a sled to tow, which left marks and history of its own.
+    // The depot once had a sled to tow, which left marks of its own.
     let mut saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
     for chunk in saved["tracks"].as_array_mut().unwrap() {
         let passes = chunk["passes"].as_array_mut().unwrap();
@@ -140,41 +139,17 @@ fn tracks_are_there_after_a_save_and_say_who_made_them() {
     (sled["tag"], sled["kind"]) = ("depot-sled".into(), "Sled".into());
     let items = saved["items"].as_array_mut().unwrap();
     items.push(sled);
-    let last = items.len() - 1;
-    let (t, here) = (saved["clock"].clone(), serde_json::json!([at.x, at.y]));
-    for deed in [serde_json::json!({"Hitched": last}), serde_json::json!({"Jaunted": [0, 0]})] {
-        saved["ledger"]["entries"].as_array_mut().unwrap().push(serde_json::json!({"t": t, "at": here, "deed": deed}));
-    }
 
     let mut later = Game::in_world(crate::shared_island(), island::START, 0.0);
     assert!(later.world.marks.near(track, 0.1).is_none());
     later.load(&saved.to_string()).unwrap();
     assert_eq!(later.items.len(), game.items.len());
-    assert_eq!(later.ledger.entries, game.ledger.entries);
     assert!((later.world.marks.at(track.x, track.y) - world.marks.at(track.x, track.y)).abs() < 0.04);
     assert!(later.world.marks.passes(cx, cz).iter().any(|p| p.who == Maker::Rover));
     // A new game on the same island starts on ground nobody has touched.
     let fresh = Game::in_world(later.world.clone(), island::START, 0.0);
     assert!(fresh.world.marks.near(track, 0.1).is_none());
     assert!(later.world.marks.near(track, 0.1).is_some(), "and leaves the other game's alone");
-}
-
-#[test]
-fn looking_at_a_track_says_who_went_which_way() {
-    let mut game = bench(Surface::Sand, 0.0);
-    drive(&mut game, 0.6, 5.0);
-    let mut at = Vec3::new(1000.25, 0.0, game.rover.pos.z + 1.0);
-    at.y = game.world.height(at.x, at.z);
-    let eye = at + Vec3::new(3.0, 2.0, 0.0);
-    let seen = inspect::rank(&game, eye, (at - eye).normalize(), 40.0);
-    let track = seen.into_iter().find(|s| matches!(s, Subject::Track(..))).expect("the track is there to look at");
-    let card = inspect::card(&game, track);
-    assert_eq!(card.title, "Wheel tracks");
-    assert_eq!(card.kind, "Pressed into the sand");
-    assert!(card.past.iter().any(|(_, line)| line == "You came by, heading north."), "{:?}", card.past);
-    // Clean ground has nothing to say.
-    let aside = inspect::rank(&game, eye + Vec3::X * 20.0, -Vec3::Y, 40.0);
-    assert!(!aside.iter().any(|s| matches!(s, Subject::Track(..))));
 }
 
 #[test]

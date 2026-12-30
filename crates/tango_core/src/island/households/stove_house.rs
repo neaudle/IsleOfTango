@@ -19,10 +19,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x90a0c0, Marking::Plain, 0xbcb6ac, Hair::Long, 0.3, 0.45, false))
                 .wearing(Cut::Coat, 0xc89a4a),
             vec![
-                (hm(9.0, 0.0), 60.0, vec![home.step(1.0, "counting chimneys")]),
-                (hm(12.0, 30.0), 60.0, vec![home.step(1.0, "seeing who goes by")]),
+                (hm(9.0, 0.0), 60.0, vec![home.step(1.0, Act::Write)]),
+                (hm(12.0, 30.0), 60.0, vec![home.step(1.0, Act::Watch)]),
                 bath(world, hm(15.0, 45.0), 5),
-                (hm(16.0, 40.0), 70.0, vec![signe.call(-1.0, "asking after the leeks")]),
+                (hm(16.0, 40.0), 70.0, vec![signe.call(-1.0, Act::Stand)]),
                 indoors(hm(19.0, 10.0)),
             ],
         ),
@@ -34,9 +34,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xd0a060),
             vec![
                 (hm(7.0, 30.0), 50.0, home.chores(&[Look::Woodpile, Look::Line])),
-                (hm(10.0, 40.0), 50.0, vec![petra.hand(Look::Woodpile).unwrap_or(petra.call(0.0, "bringing kindling"))]),
+                (hm(10.0, 40.0), 50.0, vec![petra.hand(Look::Woodpile).unwrap_or(petra.call(0.0, Act::Stand))]),
                 (hm(13.0, 0.0), 50.0, home.chores(&[Look::Woodpile, Look::Line])),
-                (hm(16.0, 0.0), 50.0, vec![jory.chore(Look::Woodpile).unwrap_or(jory.call(0.0, "bringing kindling"))]),
+                (hm(16.0, 0.0), 50.0, vec![jory.chore(Look::Woodpile).unwrap_or(jory.call(0.0, Act::Stand))]),
                 indoors(hm(18.0, 40.0)),
             ],
         ),

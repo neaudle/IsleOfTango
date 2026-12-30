@@ -10,7 +10,6 @@ use tango_core::game::events::PeopleEvent::{Bumped, Peered};
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::ledger::Deed;
 use tango_core::people::{self, Act, Doing, Plan, Spot};
 use tango_core::rover::Controls;
 use tango_core::world::{Surface, World};
@@ -66,7 +65,6 @@ fn she_gets_down_in_front_of_a_parked_rovers_lens_and_is_gone_when_it_moves() {
     assert!(there, "she never got down to look: {:?}", game.people[0].doing);
     assert!(seen.contains(&Event::People(Peered(0))));
     assert!(!seen.contains(&Event::People(Bumped(0))));
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Peered(_))), 1);
     // Out in front of the glass, facing it, and right down.
     let p = &game.people[0];
     let glass = people::lens(&game.rover);
@@ -139,8 +137,6 @@ fn on_saltgrass_she_finds_the_rover_in_the_yard() {
     }
     assert!(seen.contains(&Event::People(Peered(yrsa))), "she never looked: {:?}", game.people[yrsa].doing);
     assert!(game.rover.pos.xz().distance(island::START) < 0.3, "the rover was shoved about");
-    // The book has it.
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::Peered(p) if *p == yrsa)), 1);
 }
 
 /// The children of the east street are out together. A rover parked by them

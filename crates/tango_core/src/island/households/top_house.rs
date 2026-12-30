@@ -18,9 +18,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Jumper, 0xf4f0e4),
             vec![
                 (hm(7.0, 40.0), 45.0, home.chores(&[Look::Woodpile, Look::Barrel])),
-                (hm(11.0, 20.0), 60.0, vec![home.step(1.0, "letting the bread cool")]),
+                (hm(11.0, 20.0), 60.0, vec![home.step(1.0, Act::Sip)]),
                 (hm(13.0, 50.0), 45.0, home.chores(&[Look::Woodpile, Look::Barrel])),
-                (hm(17.0, 30.0), 70.0, vec![home.step(1.0, "seeing off a ewe that is not there")]),
+                (hm(17.0, 30.0), 70.0, vec![home.step(1.0, Act::Sweep)]),
                 indoors(hm(20.0, 30.0)),
             ],
         ),

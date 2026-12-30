@@ -12,9 +12,7 @@ use tango_core::game::events::WallEvent::Broke;
 use tango_core::cargo::{self, ItemKind};
 use tango_core::game::{Event, Game, DAY};
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
-use tango_core::inspect::{self, Subject};
 use tango_core::island;
-use tango_core::ledger::Deed;
 use tango_core::people::{heading_to, Act, Answer, Doing};
 use tango_core::rover::Controls;
 use tango_core::walls::{self, Fix, Hole};
@@ -108,7 +106,6 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
     assert!(hole.kmh >= walls::BREAK * 3.6, "{}", hole.kmh);
     assert!(seen.contains(&Event::Wall(Broke(0))));
     assert!(game.rover.vel.length() < fastest * 0.6, "the boards took the speed off it: {:.1} of {:.1}", game.rover.vel.length(), fastest);
-    assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
     // Hitting the same gap again makes no second hole.
     run(&mut game, Controls { throttle: -1.0, ..IDLE }, 3.0);
     run(&mut game, GO, 5.0);
@@ -116,9 +113,6 @@ fn a_cooler_at_speed_goes_through_the_boards_and_one_at_a_crawl_does_not() {
     // And it is still there tomorrow.
     game.clock += DAY;
     assert!(game.holes[0].open());
-    let card = inspect::card(&game, Subject::Fixture(ob));
-    assert!(card.now.iter().any(|l| l.starts_with("A hole in the boards")), "{card:?}");
-    assert!(card.past.iter().any(|(_, l)| l.contains("went through the boards")), "{card:?}");
 }
 
 #[test]
@@ -156,10 +150,7 @@ fn left_to_it_the_keeper_walks_for_boards_the_next_morning_and_nails_them_up() {
     assert!(run_until(&mut game, 240.0, |g| matches!(g.holes[h].fix, Fix::Boards { .. })), "he fetched a bundle: {:?}", game.people[island::MARO].doing);
     assert!(run_until(&mut game, 120.0, |g| g.people[island::MARO].doing == Doing::At(Act::Mend)), "{:?}", game.people[island::MARO].doing);
     assert!(run_until(&mut game, 120.0, |g| !g.holes[h].open()), "boarded over: {:.2}", game.holes[h].progress);
-    assert!(game.ledger.entries.iter().any(|e| e.deed == Deed::Mended(island::MARO, h)));
     assert!(bundles.iter().all(|&i| game.items[i].pos.distance(game.items[i].home.0) < 0.3 && !game.items[i].carried), "the stack is made up again");
-    let card = inspect::card(&game, Subject::Fixture(ob));
-    assert!(card.about.iter().any(|l| l.contains("Maro nailed the boards up")), "{card:?}");
     // Through the patch again, and it is a hole again.
     assert!(game.break_wall(ob, face, 0.0, 20.0).is_some());
     assert_eq!((game.holes.len(), game.holes[h].times), (1, 2));
@@ -196,8 +187,6 @@ fn nobody_about_means_nobody_knows_until_the_keeper_comes_across_it() {
     game.clock += 2.0 * DAY;
     run(&mut game, IDLE, 1.5);
     assert!(game.holes[h].known.is_some());
-    let card = inspect::card(&game, Subject::Fixture(far));
-    assert!(card.about.iter().any(|l| l.contains("Nobody saw")), "{card:?}");
 }
 
 #[test]
@@ -217,5 +206,4 @@ fn a_save_keeps_the_hole_and_the_boards_lying_at_it() {
     assert_eq!(again.holes[0].fix, Fix::Boards { item: bundle });
     assert!((again.holes[0].along - 0.3).abs() < 1e-4);
     assert!(again.items[bundle].carried && again.items[bundle].pos.distance(at) < 0.01);
-    assert!(again.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
 }

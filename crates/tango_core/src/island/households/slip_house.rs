@@ -18,14 +18,14 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x58a0b8, Marking::Blaze, 0xf0dcc0, Hair::Shag, 0.4, 0.35, false))
                 .wearing(Cut::Jumper, 0xe6e0cc),
             vec![
-                (hm(8.0, 20.0), 60.0, vec![slip(false, 2, "seeing Pia off")]),
-                (hm(9.0, 0.0), 60.0, vec![slip(false, 0, "seeing to the letters")]),
+                (hm(8.0, 20.0), 60.0, vec![slip(false, 2, Act::Watch)]),
+                (hm(9.0, 0.0), 60.0, vec![slip(false, 0, Act::Post)]),
                 (hm(10.0, 10.0), 45.0, home.chores(&[Look::Woodpile, Look::Barrel])),
-                (hm(12.0, 45.0), 90.0, vec![slip(false, 0, "looking out for the boat")]),
+                (hm(12.0, 45.0), 90.0, vec![slip(false, 0, Act::Watch)]),
                 (hm(14.0, 15.0), 45.0, home.chores(&[Look::Barrel, Look::Woodpile])),
-                (hm(16.0, 45.0), 60.0, vec![slip(false, 0, "looking out for the boat")]),
+                (hm(16.0, 45.0), 60.0, vec![slip(false, 0, Act::Watch)]),
                 // Over on the last boat but one, and back with her on the last.
-                (hm(17.0, 25.0), 200.0, vec![slip(true, 0, "come over to fetch Pia home")]),
+                (hm(17.0, 25.0), 200.0, vec![slip(true, 0, Act::Stand)]),
                 indoors(hm(19.0, 35.0)),
             ],
         ),
@@ -38,9 +38,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 // It is a long way up from the far slip on short legs, and
                 // longer coming back.
-                (hm(8.0, 20.0), 40.0, vec![knot(5424.0, 2424.0, 3, "racing Rafi"), kesi.call(1.0, "come over to see Kesi")]),
+                (hm(8.0, 20.0), 40.0, vec![knot(5424.0, 2424.0, 3, Act::Tinker), kesi.call(1.0, Act::Stand)]),
                 (hm(13.0, 10.0), 150.0, vec![football(world, Town::Ramsfold, 1)]),
-                (hm(15.0, 30.0), 40.0, vec![kesi.call(1.0, "come over to see Kesi"), knot(5424.0, 2424.0, 3, "racing Rafi")]),
+                (hm(15.0, 30.0), 40.0, vec![kesi.call(1.0, Act::Stand), knot(5424.0, 2424.0, 3, Act::Tinker)]),
                 indoors(hm(17.0, 0.0)),
             ],
         )

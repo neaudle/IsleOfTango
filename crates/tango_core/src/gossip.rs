@@ -14,11 +14,12 @@
 //! goes out to it. How it all reads, in pictures and in words, is in `gossip/lines.rs`.
 
 mod lines;
+pub mod news;
 mod tale;
 
 pub use tale::{CARRIES, Telling};
 use crate::game::{DAY, Game};
-use crate::ledger::{Deed, Entry};
+use news::{Deed, Take};
 use crate::people::Talk;
 use crate::roster::Remap;
 use crate::weather;
@@ -42,6 +43,15 @@ const STORIES: usize = 24;
 const LATELY: usize = 40;
 /// Two things this near are at the same place, m.
 const BESIDE: f32 = 60.0;
+
+/// One thing that happened, when and where.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Entry {
+    /// Island time, seconds.
+    pub t: f64,
+    pub at: [f32; 2],
+    pub deed: Deed,
+}
 
 /// Something that happened, and who has heard.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -72,6 +82,8 @@ pub struct Gossip {
     /// when somebody last got up to.
     pub(crate) told: Vec<(usize, Telling)>,
     pub(crate) round: u64,
+    /// What was riding on the rover at the last look.
+    pub(crate) riding: Vec<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -87,40 +99,6 @@ pub enum Topic {
     /// Rain on its way, in this many hours.
     Rain(u32),
     Fair,
-}
-
-/// How people take a piece of news.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Take {
-    Funny,
-    Good,
-    Bad,
-}
-
-/// Whether anybody would think a thing worth repeating, and how they take it.
-fn take(deed: &Deed) -> Option<Take> {
-    Some(match deed {
-        Deed::Tipped | Deed::Floored(_) | Deed::Broke(..) | Deed::Dislodged(_) | Deed::LidLanded(_) => Take::Funny,
-        Deed::BroughtWrack(..) | Deed::WhaleWhole(_) | Deed::BroughtWood(_) | Deed::BroughtTimber(_) | Deed::BuiltBridge(..) => Take::Good,
-        Deed::Fell(_, v) if *v > 4.0 => Take::Funny,
-        Deed::Knock(v) if *v > 14.0 => Take::Bad,
-        Deed::Bumped(_) | Deed::StoneFell(_) | Deed::SpringStopped => Take::Bad,
-        Deed::SpringFreed | Deed::Righted(_) | Deed::Pushed(_) | Deed::Herded(_) | Deed::Fed | Deed::StoneCleared(_) | Deed::Cradle(true) => Take::Good,
-        _ => return None,
-    })
-}
-
-/// Whoever a thing happened to, or who did it.
-fn party(deed: &Deed) -> Option<usize> {
-    match *deed {
-        Deed::Floored(p) | Deed::Bumped(p) | Deed::Righted(p) | Deed::Pushed(p) | Deed::BroughtWrack(p, _) | Deed::WhaleWhole(p) | Deed::BroughtWood(p) | Deed::BroughtTimber(p) | Deed::BuiltBridge(p, _) => Some(p),
-        _ => None,
-    }
-}
-
-/// Whether the rover is what it is about, so that one standing by gets a look.
-fn about_rover(deed: &Deed) -> bool {
-    !matches!(deed, Deed::StoneFell(_) | Deed::Cradle(_) | Deed::WhaleWhole(_) | Deed::BuiltBridge(..) | Deed::LidLanded(_))
 }
 
 fn same_kind<T>(a: &T, b: &T) -> bool {
@@ -142,23 +120,20 @@ fn east(at: Vec2) -> bool {
 impl Game {
     /// Something just happened here. Whoever saw it has a story.
     pub(crate) fn witness(&mut self, at: Vec2, deed: Deed) {
-        if take(&deed).is_none() {
-            return;
-        }
         let range = match deed {
             // The whole village has had it on the skyline all their lives.
-            Deed::LidLanded(_) => SKYLINE,
+            Deed::LidLanded => SKYLINE,
             Deed::StoneFell(_) => RUMBLE,
             _ => WITNESS,
         };
-        let party = party(&deed);
+        let party = deed.party();
         let saw = |i: &usize| party == Some(*i) || (self.people[*i].outdoors() && self.people[*i].at().distance(at) < range);
         let knows: Vec<_> = (0..self.people.len()).filter(saw).map(|i| (i, None)).collect();
         if knows.is_empty() {
             return;
         }
         let entry = Entry { t: self.clock, at: at.to_array(), deed };
-        let news =&mut self.gossip.news;
+        let news = &mut self.gossip.news;
         // The same thing again within the hour is one story, told as it last went.
         let same = |n: &News| same_kind(&n.entry.deed, &deed) && entry.t - n.entry.t < 3600.0 && Vec2::from(n.entry.at).distance(at) < BESIDE;
         if let Some(old) = news.iter_mut().find(|n| same(n)) {
@@ -216,7 +191,7 @@ impl Game {
         if let Some(t) = &mut self.people[i].talk {
             t.topic = Some((t.round(), topic));
             if let Topic::News(e) = &topic {
-                t.funny = take(&e.deed) == Some(Take::Funny);
+                t.funny = e.deed.take() == Take::Funny;
             }
         }
     }
@@ -315,7 +290,7 @@ impl Game {
         let by = |at: Vec2| (here.distance(at) < BESIDE).then(|| ground(at));
         let rover = Some(self.rover.pos + Vec3::Y * 0.15).filter(|at| at.distance(teller.pos) < 14.0);
         let at = match topic {
-            Topic::News(e) if about_rover(&e.deed) && rover.is_some() => rover,
+            Topic::News(e) if e.deed.about_rover() && rover.is_some() => rover,
             Topic::News(e) => by(e.at.into()),
             Topic::Place(j) | Topic::Wrack(_, j) => Some(ground(self.world.places[j].pos)),
             Topic::Cold(p) => by(self.hearths.piles[p].at),

@@ -12,7 +12,7 @@ pub(super) fn resident(world: &World) -> Resident {
     let mast = Vec2::new(2845.1, 1654.9);
     let saddle = vec![
         spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Tinker),
-        spot(2845.6, 1660.2, PI, Act::Stand),
+        spot(2845.6, 1660.2, PI, Act::Watch),
         spot(mast.x, mast.y, heading_to(RELAY - mast), Act::Listen),
     ];
     Resident::new(
@@ -24,13 +24,4 @@ pub(super) fn resident(world: &World) -> Resident {
         door(world, Vec2::new(2840.5, 1650.0), Look::Bunker),
         vec![(hm(8.0, 0.0), round(saddle, 30.0)), (hm(21.0, 0.0), Plan::Home)],
     )
-}
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Tinker => "at work on the relay",
-        Act::Listen => "listening to the relay run",
-        Act::Stand => "looking out over the bay",
-        _ => return None,
-    })
 }

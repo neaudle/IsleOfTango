@@ -3,8 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! What sort of house each one is: its roof, its walls and its paint. The
-//! view builds it from this, the cameras keep out of the same roof, and the
-//! inspection card describes it.
+//! view builds it from this, and the cameras keep out of the same roof.
 //!
 //! The settlements build differently. Saltgrass has steep painted board
 //! houses and the round tin huts the garrison left behind. Ramsfold keeps

@@ -18,9 +18,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Jumper, 0xf0e0b0),
             vec![
                 (hm(8.0, 10.0), 50.0, home.chores(&[Look::Line, Look::Tank])),
-                (hm(11.0, 40.0), 60.0, vec![home.step(1.0, "seeing who is on the road")]),
+                (hm(11.0, 40.0), 60.0, vec![home.step(1.0, Act::Watch)]),
                 (hm(14.0, 0.0), 50.0, home.chores(&[Look::Line, Look::Woodpile])),
-                (hm(17.0, 30.0), 60.0, vec![home.step(1.0, "waiting for the last of it to dry")]),
+                (hm(17.0, 30.0), 60.0, vec![home.step(1.0, Act::Sip)]),
                 indoors(hm(20.0, 10.0)),
             ],
         ),
@@ -31,10 +31,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x70604a, Marking::Spots, 0xb89a60, Hair::Bare, 0.3, 0.25, false))
                 .wearing(Cut::Vest, 0xd06a3a),
             vec![
-                (hm(9.0, 30.0), 50.0, vec![home.hand(Look::Line).unwrap_or(home.step(-1.0, "holding the pegs"))]),
-                (hm(11.0, 40.0), 60.0, vec![home.step(-1.0, "getting his breath back")]),
+                (hm(9.0, 30.0), 50.0, vec![home.hand(Look::Line).unwrap_or(home.step(-1.0, Act::Stand))]),
+                (hm(11.0, 40.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
                 (hm(15.0, 0.0), 50.0, home.chores(&[Look::Tank])),
-                (hm(17.0, 30.0), 60.0, vec![home.step(-1.0, "getting his breath back again")]),
+                (hm(17.0, 30.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 10.0)),
             ],
         ),

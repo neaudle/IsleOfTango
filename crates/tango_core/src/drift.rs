@@ -20,7 +20,6 @@
 use crate::cargo::{Item, ItemKind};
 use crate::game::events::DriftEvent::{Beached, Dislodged, Placed, Taken, Whole};
 use crate::game::{Event, Game};
-use crate::inspect::{Card, cap, who};
 use crate::noise::rand01;
 use crate::people::{Chore, Put};
 use crate::tide;
@@ -568,42 +567,4 @@ impl Game {
 /// nobody walks, with nobody's hands on it.
 pub fn unclaimed(game: &Game) -> impl Iterator<Item = usize> + '_ {
     game.drift.bits.iter().enumerate().filter(|(_, b)| b.fate == Fate::Ashore && b.strand != 0 && !b.rode).filter_map(|(k, _)| game.drift.items[k]).filter(|&i| !game.aboard(i))
-}
-
-/// What there is to say about one of them.
-pub fn about(game: &Game, item: usize, card: &mut Card) {
-    let Some(k) = game.drift.of(item) else { return };
-    let piece = &PIECES[k];
-    card.about.push(if piece.kind == ItemKind::Bottle { format!("The note says {}", piece.note) } else { piece.note.into() });
-    let Some(w) = game.drift.who.filter(|_| game.drift.bits[k].fate != Fate::Built) else { return };
-    let part = match piece.part {
-        Part::Rib(..) => "It would make a rib for the whale.",
-        Part::Eye(_) => "It would make an eye for the whale.",
-        Part::Hung(_) => "There is room for it in the whale.",
-    };
-    card.about.push(format!("{part} Leave it anywhere near {} on {SANDS}.", who(game, w)));
-}
-
-/// The thing on Wrack Sands.
-pub fn whale_card(game: &Game, card: &mut Card) {
-    let (ribs, of) = game.drift.built(|p| matches!(p, Part::Rib(..)));
-    let (eyes, _) = game.drift.built(|p| matches!(p, Part::Eye(_)));
-    let (notes, _) = game.drift.built(|p| matches!(p, Part::Hung(_)));
-    card.title = if game.drift.whole { "The whale".into() } else { "Most of a whale".into() };
-    card.kind = "Whatever the tide left, leant together".into();
-    let eyes = match eyes {
-        0 => "no eyes",
-        1 => "one eye",
-        _ => "both eyes",
-    };
-    card.now.push(format!("{ribs} of {of} ribs and {eyes}."));
-    match notes {
-        0 => {}
-        1 => card.now.push("There is a bottle hanging in its belly with a note in it.".into()),
-        n => card.now.push(format!("There are {n} bottles hanging in its belly, each with a note in it.")),
-    }
-    if let Some(w) = game.drift.who {
-        card.about.push(format!("{} builds it out of what comes in along here, and does not get to the other beaches.", cap(&who(game, w))));
-    }
-    card.about.push(if game.drift.whole { "There is a lamp in it after dark. A bad enough night will have a rib off it again.".into() } else { "She means to hang a lamp in it when it has all its bones.".into() });
 }

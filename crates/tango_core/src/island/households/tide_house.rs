@@ -11,17 +11,17 @@ use crate::drift::{EDDA, Yard};
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::named(world, "Tide House");
     let sands = || {
-        let Some(yard) = Yard::find(world) else { return vec![home.step(1.0, "looking at the sea")] };
-        let look = |at: Vec2, to: Vec2, act, line| (Spot { at, face: heading_to(to - at), act }, line);
+        let Some(yard) = Yard::find(world) else { return vec![home.step(1.0, Act::Watch)] };
+        let look = |at: Vec2, to: Vec2, act| Spot { at, face: heading_to(to - at), act };
         let sea = Vec2::Y * 30.0;
         let [a, b, c] = yard.beat();
         let (rib, nose) = (yard.beside(0.9, 1.0), yard.along(-3.0) + Vec2::new(0.0, 0.8));
         vec![
-            look(a, a + sea, Act::Stand, "seeing what the tide has left"),
-            look(rib, yard.along(0.9), Act::Sand, "rubbing down a rib"),
-            look(b, b + sea, Act::Stand, "looking the tideline over"),
-            look(nose, yard.along(1.0), Act::Stand, "standing back to look at the whale"),
-            look(c, c + sea, Act::Stand, "seeing what the tide has left"),
+            look(a, a + sea, Act::Watch),
+            look(rib, yard.along(0.9), Act::Sand),
+            look(b, b + sea, Act::Watch),
+            look(nose, yard.along(1.0), Act::Sip),
+            look(c, c + sea, Act::Watch),
         ]
     };
     vec![

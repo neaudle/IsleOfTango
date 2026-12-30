@@ -20,7 +20,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 40.0), 45.0, vec![home.chore(Look::Line), next_door.chore(Look::Line)].into_iter().flatten().collect()),
                 (hm(11.0, 40.0), 60.0, vec![fire(world, Town::Saltgrass, 2)]),
-                (hm(13.0, 30.0), 45.0, vec![home.chore(Look::Line), Some(next_door.step(1.0, "passing on the news"))].into_iter().flatten().collect()),
+                (hm(13.0, 30.0), 45.0, vec![home.chore(Look::Line), Some(next_door.step(1.0, Act::Stand))].into_iter().flatten().collect()),
                 (hm(16.0, 50.0), 60.0, vec![fire(world, Town::Saltgrass, 3)]),
                 indoors(hm(18.0, 10.0)),
             ],

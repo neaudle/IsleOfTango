@@ -15,8 +15,6 @@ fn main() {
     list("src/game/save/sections", "rs", "sections", |name, _, file| format!("{name} {file:?}"));
     // `game/events.rs`: each file is one feature's events, `wall.rs` holding `WallEvent`.
     list("src/game/events", "rs", "events", |name, title, file| format!("{name} {title} {title}Event {file:?}"));
-    // The variants of the saved enum must expand together. Pass the
-    // declarations through verbatim, leaving Rust to parse the fields.
     // `island/residents.rs`: each file is one person, `maro.rs` being `MARO`.
     list("src/island/residents", "rs", "residents", |name, _, file| format!("{name} {} {file:?}", name.to_uppercase()));
     // `island/households.rs`: each file is everybody under one roof.
@@ -25,7 +23,6 @@ fn main() {
     list("src/cargo/kinds", "rs", "kinds", |name, title, file| format!("{name} {title} {file:?}"));
     // `island/stock.rs`: each file is some of the loose things the island starts with.
     list("src/island/stock", "rs", "stock", |name, _, file| format!("{name} {file:?}"));
-    list("src/ledger", "deeds", "deeds", |_, _, file| fs::read_to_string(file).unwrap().trim_end().to_owned());
 }
 
 fn list(folder: &str, extension: &str, list: &str, line: impl Fn(&str, &str, &str) -> String) {

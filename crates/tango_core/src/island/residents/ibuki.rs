@@ -31,11 +31,3 @@ pub(super) fn resident(world: &World) -> Resident {
     // Fish bite in the rain.
     .hardy()
 }
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Fish => "fishing off the end of the jetty",
-        Act::Sort => "seeing to his gear",
-        _ => return None,
-    })
-}

@@ -76,7 +76,7 @@ fn everybody_keeps_their_own_day_without_the_rover() {
         }
     }
     let did = |name: &str, act: Act| seen[who(&game, name)].contains(&act);
-    assert!(did("Maro", Act::Sort) && did("Maro", Act::Stand), "Maro works the yard: {seen:?}");
+    assert!(did("Maro", Act::Sort) && did("Maro", Act::Sweep), "Maro works the yard: {seen:?}");
     assert!(did("Tove", Act::Sort) && did("Tove", Act::Stand), "Tove sees to her gear and goes down to her boat: {seen:?}");
     assert!(did("Ibuki", Act::Fish), "Ibuki fishes: {seen:?}");
     assert!(did("Renn", Act::Listen), "Renn listens to the relay: {seen:?}");

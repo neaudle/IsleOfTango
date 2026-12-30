@@ -17,9 +17,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xe0b040, Marking::Spots, 0x776a88, Hair::Long, 0.25, 0.7, false))
                 .wearing(Cut::Coat, 0xd9a441),
             vec![
-                (hm(7.0, 40.0), 60.0, vec![home.step(1.0, "seeing who is up")]),
+                (hm(7.0, 40.0), 60.0, vec![home.step(1.0, Act::Sip)]),
                 (hm(9.0, 30.0), 60.0, vec![fire(world, Town::Saltgrass, 0)]),
-                (hm(13.0, 40.0), 60.0, vec![home.step(1.0, "watching the road go by")]),
+                (hm(13.0, 40.0), 60.0, vec![home.step(1.0, Act::Watch)]),
                 (hm(16.0, 10.0), 60.0, vec![fire(world, Town::Saltgrass, 0)]),
                 inn(world, hm(20.0, 30.0)),
                 indoors(hm(22.0, 35.0)),
@@ -34,7 +34,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 20.0), 35.0, home.chores(&[Look::Woodpile, Look::Tank])),
                 // On the jetty, for the company: Aud and Joss are there.
-                (hm(10.0, 50.0), 500.0, vec![on_jetty(world, 2547.4, -1.0, Act::Sort, "going over a net on the jetty")]),
+                (hm(10.0, 50.0), 500.0, vec![on_jetty(world, 2547.4, -1.0, Act::Sort)]),
                 (hm(17.0, 25.0), 60.0, vec![fire(world, Town::Saltgrass, 1)]),
                 inn(world, hm(20.0, 36.0)),
                 indoors(hm(22.0, 40.0)),

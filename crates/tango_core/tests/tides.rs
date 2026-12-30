@@ -9,7 +9,6 @@
 use crate::shared_island as world;
 use tango_core::game::{DAY, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::inspect::{self, Subject};
 use tango_core::island::{self, LIGHT, TIDE_CLOCK, VIGDIS};
 use tango_core::rover::Controls;
 use tango_core::tide::{self, RANGE};
@@ -123,21 +122,11 @@ fn the_keepers_keep_to_the_holm_and_out_of_the_water() {
 }
 
 #[test]
-fn the_clock_and_the_tower_say_how_things_stand() {
+fn the_tide_clock_stands_clear_and_a_save_brings_back_the_sea_with_the_hour() {
     let mut game = game_at(LOW);
-    let of = |game: &Game, look: Look| {
-        let k = game.world.obstacles.iter().position(|o| o.look == look).unwrap();
-        inspect::card(game, Subject::Fixture(k))
-    };
-    let clock = of(&game, Look::TideClock);
-    assert!(clock.now[0].starts_with("The road lies bare until 18:1"), "{:?}", clock.now);
-    assert!(of(&game, Look::Light).now[0].starts_with("Trimmed"));
     game.clock = LOW + tide::TURN * 0.5;
     game.tick(&Controls::default(), 0.1);
-    let clock = of(&game, Look::TideClock);
-    assert!(clock.now[0].starts_with("Under water. The road lies bare from 00:4"), "{:?}", clock.now);
-    assert!(game.world.height(TIDE_CLOCK.x, TIDE_CLOCK.y) > 1.5, "and it stands clear of the sea itself");
-    // The hour comes back with a save, and the sea with the hour.
+    assert!(game.world.height(TIDE_CLOCK.x, TIDE_CLOCK.y) > 1.5, "it stands clear of the sea");
     let mut back = game_at(LOW);
     back.load(&game.save()).unwrap();
     assert!((back.world.tide() - game.world.tide()).abs() < 0.01);

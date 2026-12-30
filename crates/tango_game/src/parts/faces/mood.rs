@@ -100,7 +100,7 @@ pub fn mood(p: &Resident) -> Mood {
     }
     match p.doing {
         Doing::Lifting(_) | Doing::Setting(_) => Mood::Intent,
-        Doing::At(Act::Tinker | Act::Mend | Act::Sand | Act::Saw | Act::Listen) if p.gaze.is_none() => Mood::Intent,
+        Doing::At(Act::Tinker | Act::Mend | Act::Sand | Act::Saw | Act::Listen | Act::Splice | Act::Write) if p.gaze.is_none() => Mood::Intent,
         _ if p.sheltering => Mood::Glum,
         _ if p.gaze.is_some() => Mood::Curious,
         _ => Mood::Rest,

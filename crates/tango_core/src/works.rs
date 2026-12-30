@@ -22,7 +22,6 @@ use crate::cargo::ItemKind;
 use crate::drift::AWAY;
 use crate::game::events::WorksEvent::{Built, Stacked};
 use crate::game::{DAY, Event, Game};
-use crate::inspect::{Card, cap, who};
 use crate::island;
 use crate::people::{Act, Chore, Doing, Put, Spot, heading_to};
 use crate::world::World;
@@ -414,65 +413,4 @@ impl Game {
         work.done = (work.laid as u32 >= work.boards).then_some(self.clock);
         work.tell(&world);
     }
-}
-
-/// What a site has somebody doing, if that is what they are about.
-pub fn line(game: &Game, who: usize) -> Option<String> {
-    if game.road_mender() != Some(who) {
-        return None;
-    }
-    let (spot, _) = game.tasks.get(who).copied().flatten()?;
-    let p = &game.people[who];
-    let there = matches!(p.doing, Doing::At(_)) && p.at().distance(spot.at) < 1.5;
-    if spot.act != Act::Mend || !there && p.doing != Doing::Walking {
-        return None;
-    }
-    let w = game.works.all.iter().find(|w| w.done.is_none() && nailing(&game.world, w).at.distance(spot.at) < 1.5)?;
-    Some(format!("{} {}", if there { "nailing down" } else { "off to nail down" }, format_args!("the floor of {}", w.site().name)))
-}
-
-/// The board beside a bridge.
-pub(crate) fn notice(game: &Game, span: usize, card: &mut Card) {
-    let Some(w) = game.works.all.iter().find(|w| w.span == span) else { return };
-    let (site, me) = (w.site(), game.road_mender());
-    let mender = me.map_or("somebody".into(), |k| who(game, k));
-    card.title = site.name.into();
-    let mine = w.came.iter().flatten().filter(|c| c.by_rover).count();
-    if let Some(t) = w.done {
-        card.kind = "Three loads of spruce and a great many nails".into();
-        card.now.push(format!("Open. The last board went down on day {}.", (t / DAY) as u32 + 1));
-        card.about.push(format!("{} laid it.", cap(&mender)));
-        card.about.push(match mine {
-            0 => "The neighbours brought the timber.".into(),
-            LOADS => "Every stick of it came on your rover.".into(),
-            1 => "One load of it came on your rover.".into(),
-            n => format!("{n} loads of it came on your rover."),
-        });
-        return;
-    }
-    let span = &game.world.spans[span];
-    card.kind = "A bridge that is not here yet".into();
-    card.now.push(match (span.laid(), w.stacked() > 0.02) {
-        (0, false) => "It wants three loads of timber.".into(),
-        (0, true) => "The first of the timber is here.".into(),
-        (_, true) => format!("{} of {} m of floor laid, and timber for more.", span.reach().round(), span.long().round()),
-        (_, false) => format!("{} of {} m of floor laid. No timber left.", span.reach().round(), span.long().round()),
-    });
-    for (_, load) in site.loads.iter().enumerate().filter(|(k, _)| w.came[*k].is_none()) {
-        let aboard = island::tagged(&game.items, load.tag).is_some_and(|i| game.aboard(i));
-        card.now.push(if aboard { "You have a load of it with you.".into() } else { format!("Still to come: the timber {}.", load.lies) });
-    }
-    card.about.push(site.about.into());
-    card.about.push(format!("Leave timber anywhere near and {mender} stacks it and nails it down."));
-    if mine > 0 {
-        card.about.push(format!("You have brought {mine} of the three loads."));
-    }
-}
-
-/// What there is to know about one load.
-pub(crate) fn about(game: &Game, item: usize, card: &mut Card) {
-    let Some((w, k)) = game.works.wants(game.items[item].tag) else { return };
-    let site = game.works.all[w].site();
-    card.now.push(format!("Meant for {}, where the Point Road goes through the burn.", site.name));
-    card.about.push(site.loads[k].note.into());
 }

@@ -18,9 +18,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 20.0), 50.0, home.chores(&[Look::Line, Look::Barrel])),
                 stall(world, "Runa",hm(10.0, 10.0)),
-                (hm(11.0, 40.0), 60.0, vec![home.step(1.0, "adding it up again")]),
+                (hm(11.0, 40.0), 60.0, vec![home.step(1.0, Act::Write)]),
                 (hm(13.0, 40.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(17.0, 40.0), 70.0, vec![home.step(-1.0, "sharing out the evening")]),
+                (hm(17.0, 40.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 30.0)),
             ],
         ),

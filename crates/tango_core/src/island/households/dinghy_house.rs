@@ -17,10 +17,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xe0a850),
             vec![
                 (hm(8.0, 40.0), 50.0, home.chores(&[Look::Dinghy, Look::Woodpile])),
-                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, "arguing about paint")]),
+                (hm(12.0, 20.0), 60.0, vec![home.step(1.0, Act::Stand)]),
                 (hm(14.0, 0.0), 50.0, home.chores(&[Look::Dinghy, Look::Woodpile])),
                 stall(world, "Torvi",hm(16.0, 20.0)),
-                (hm(17.0, 30.0), 70.0, vec![home.step(1.0, "having the neighbours over")]),
+                (hm(17.0, 30.0), 70.0, vec![home.step(1.0, Act::Sip)]),
                 inn(world, hm(20.0, 8.0)),
                 indoors(hm(22.0, 0.0)),
             ],
@@ -32,10 +32,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xd0a040, Marking::Plain, 0x2c3036, Hair::Bare, 0.45, 0.0, false))
                 .wearing(Cut::Jumper, 0xe8e0c8),
             vec![
-                (hm(8.0, 40.0), 50.0, vec![home.hand(Look::Dinghy).unwrap_or(home.step(-1.0, "waiting for a turn")), home.step(-1.0, "waiting for the kettle")]),
-                (hm(12.0, 20.0), 60.0, vec![home.step(-1.0, "arguing about paint")]),
-                (hm(14.0, 0.0), 50.0, vec![home.hand(Look::Dinghy).unwrap_or(home.step(-1.0, "waiting for a turn")), home.step(-1.0, "waiting for the kettle")]),
-                (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, "having the neighbours over")]),
+                (hm(8.0, 40.0), 50.0, vec![home.hand(Look::Dinghy).unwrap_or(home.step(-1.0, Act::Stand)), home.step(-1.0, Act::Sip)]),
+                (hm(12.0, 20.0), 60.0, vec![home.step(-1.0, Act::Stand)]),
+                (hm(14.0, 0.0), 50.0, vec![home.hand(Look::Dinghy).unwrap_or(home.step(-1.0, Act::Stand)), home.step(-1.0, Act::Sip)]),
+                (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(21.0, 30.0)),
             ],
         ),

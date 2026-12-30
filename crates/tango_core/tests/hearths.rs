@@ -10,7 +10,6 @@ use tango_core::game::{DAY, Event, Game};
 use tango_core::glam::{Quat, Vec2, Vec3, Vec3Swizzles};
 use tango_core::hearth::{BUNDLE, BUNDLES, FULL};
 use tango_core::island as places;
-use tango_core::ledger::Deed;
 use tango_core::people::{self, Act, Doing};
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
@@ -75,7 +74,6 @@ fn a_fire_burns_the_pile_down_and_goes_out_with_it() {
     assert!(run(&mut game, 60.0, |_, seen| seen.iter().any(|e| matches!(e, HearthEvent::RanOut(_, h) if *h == house))));
     run(&mut game, 2.0, |_, _| false);
     assert!(!game.hearths.lit.contains(&house), "nothing to burn, no fire");
-    assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::OutOfWood(_))));
 }
 
 #[test]

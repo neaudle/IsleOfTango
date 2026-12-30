@@ -19,20 +19,20 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             vec![
                 (hm(8.0, 25.0), 24.0, vec![
                     // Down the brae and along the Quay.
-                    Home::named(world, "Last House").call(0.0, "reading Gorm his letter"),
-                    Home::named(world, "Skiff House").call(1.0, "seeing if there is anything for Tove"),
-                    Home::named(world, "Washing House").call(0.0, "bringing round the letters"),
-                    Home::named(world, "Line House").call(0.0, "bringing round the letters"),
+                    Home::named(world, "Last House").call(0.0, Act::Post),
+                    Home::named(world, "Skiff House").call(1.0, Act::Post),
+                    Home::named(world, "Washing House").call(0.0, Act::Post),
+                    Home::named(world, "Line House").call(0.0, Act::Post),
                 ]),
-                (hm(10.0, 45.0), 130.0, vec![home.step(1.0, "sorting the second round")]),
+                (hm(10.0, 45.0), 130.0, vec![home.step(1.0, Act::Post)]),
                 (hm(13.0, 0.0), 24.0, vec![
                     // Up the steps, and back along the Bay Road.
-                    Home::named(world, "Rope House").call(0.0, "bringing Aud a letter"),
-                    Home::named(world, "Long Yard").call(1.0, "swapping news with Dagny"),
-                    Home::named(world, "Bench House").call(0.0, "bringing round the letters"),
+                    Home::named(world, "Rope House").call(0.0, Act::Post),
+                    Home::named(world, "Long Yard").call(1.0, Act::Stand),
+                    Home::named(world, "Bench House").call(0.0, Act::Post),
                 ]),
                 indoors(hm(15.0, 30.0)),
-                (hm(17.0, 20.0), 70.0, vec![home.step(1.0, "resting her feet")]),
+                (hm(17.0, 20.0), 70.0, vec![home.step(1.0, Act::Sip)]),
                 indoors(hm(19.0, 40.0)),
             ],
         ),

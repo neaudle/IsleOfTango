@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! The island's places by name, so the ledger's lines keep to theirs.
+//! The island's places by name, so what is saved about one keeps to it.
 
 use crate::game::Game;
 use crate::roster::Map;
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Saved {
-    /// Every place by name, in the order the ledger counts them.
+    /// Every place by name, in the order the rest of the save counts them.
     #[serde(default)]
     places: Vec<String>,
 }

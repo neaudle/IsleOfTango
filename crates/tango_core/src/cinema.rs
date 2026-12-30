@@ -109,9 +109,11 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
         }
         Doing::At(act) => {
             match act {
-                Act::Stand | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak => 0.22,
-                Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
-                Act::Sand | Act::Tinker | Act::Listen => 0.35,
+                Act::Watch | Act::Sip | Act::Sit | Act::Warm | Act::Eat | Act::Read | Act::Drink | Act::Soak => 0.22,
+                // Nobody tunes in to see somebody stand there.
+                Act::Stand => 0.12,
+                Act::Splice | Act::Write | Act::Post | Act::Sort | Act::Fish | Act::Hang | Act::Cook | Act::Dance | Act::Play | Act::Serve | Act::Tell | Act::Football | Act::Shop => 0.3,
+                Act::Sweep | Act::Sand | Act::Tinker | Act::Listen => 0.35,
                 Act::Saw | Act::Split => 0.6,
                 Act::Mend => 0.7,
             }

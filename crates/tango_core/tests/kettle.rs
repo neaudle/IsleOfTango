@@ -8,7 +8,7 @@
 use tango_core::game::Game;
 use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::island::{self, kettle};
-use tango_core::ledger::Deed;
+use tango_core::gossip::news::Deed;
 use tango_core::rover::Controls;
 use tango_core::weather::Sky;
 
@@ -58,7 +58,7 @@ fn a_nudge_sends_the_lid_down_the_mountain_and_people_talk() {
     assert!(game.lid.down, "still going, or never went: {at}");
     assert!(at.y < seat.y - 100.0, "it only got to {at}");
     assert!(fast < 25.0, "nothing that light falls that fast: {fast}");
-    assert!(game.gossip.news.iter().any(|n| matches!(n.entry.deed, Deed::LidLanded(_)) && !n.knows.is_empty()), "nobody noticed");
+    assert!(game.gossip.news.iter().any(|n| matches!(n.entry.deed, Deed::LidLanded) && !n.knows.is_empty()), "nobody noticed");
     // It lies there tomorrow too.
     let mut again = crate::new_game();
     again.load(&game.save()).unwrap();

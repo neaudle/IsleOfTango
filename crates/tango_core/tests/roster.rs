@@ -4,7 +4,7 @@
 
 //! A save names what it is talking about, so the island's lists can gain,
 //! lose and reorder people, things, places and buildings without a
-//! player's history landing on a neighbour.
+//! story landing on a neighbour.
 
 use crate::shared_island as island;
 use serde_json::{json, Value};
@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use tango_core::game::Game;
 use tango_core::glam::{Vec3, Vec3Swizzles};
 use tango_core::island;
-use tango_core::ledger::{Deed, Entry};
+use tango_core::gossip::{news::Deed, Entry, News};
 use tango_core::world::Look;
 
 struct Told {
@@ -22,24 +22,14 @@ struct Told {
     shed: usize,
 }
 
-/// A game with some history in it: a thing moved and ridden, directions
+/// A game with something to tell: a thing moved, a few stories going round
 /// and a hole in Tove's lean-to.
 fn told() -> Told {
     let mut game = Game::in_world(island(), island::START, island::START_HEADING);
     let tote = island::tagged(&game.items, "jetty-tote").unwrap();
-    let box_a = island::tagged(&game.items, "yard-box-a").unwrap();
     let at = game.rover.pos + game.rover.forward() * 3.0;
     let tote_at = Vec3::new(at.x, game.world.height(at.x, at.z) + game.items[tote].half.y, at.z);
     game.items[tote].pos = tote_at;
-    game.ledger.rides[tote] = 123.0;
-    let here = game.rover.pos.xz();
-    for deed in [
-        Deed::Lifted(tote),
-        Deed::Handed(island::TOVE, box_a),
-        Deed::Tipped,
-    ] {
-        game.ledger.write(game.clock, here, deed);
-    }
     let shed = game
         .world
         .obstacles
@@ -50,8 +40,15 @@ fn told() -> Told {
         .unwrap()
         .0;
     game.break_wall(shed, 3, 0.3, 20.0).unwrap();
-    assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Broke(0, _))));
+    let entry = |deed| Entry { t: game.clock, at: game.rover.pos.xz().to_array(), deed };
+    game.gossip.news = [Deed::Fell(tote, 12.0), Deed::Bumped(island::TOVE), Deed::Tipped, Deed::Broke(0)]
+        .map(|deed| News { entry: entry(deed), knows: vec![(island::TOVE, None), (island::MARO, Some(island::TOVE))] })
+        .to_vec();
     Told { game, tote, tote_at, shed }
+}
+
+fn stories(game: &Game) -> Value {
+    serde_json::to_value(&game.gossip.news).unwrap()
 }
 
 fn same_story(was: &Told, text: &str) {
@@ -60,9 +57,8 @@ fn same_story(was: &Told, text: &str) {
     // Its indices must never decide who inherits this story.
     later.people.clear();
     later.load(text).unwrap();
-    assert_eq!(later.ledger.entries, was.game.ledger.entries, "every line still names who and what it did");
+    assert_eq!(stories(&later), stories(&was.game), "every story still names who and what it was, and who knows it");
     assert!(later.items[was.tote].pos.distance(was.tote_at) < 1e-3, "the tote is where it was left");
-    assert_eq!(later.ledger.rides[was.tote], 123.0);
     assert_eq!(later.holes.len(), 1);
     assert_eq!(later.holes[0].ob, was.shed, "the hole is in the wall it was made in");
     assert_eq!(later.holes[0].keeper, was.game.holes[0].keeper);
@@ -98,29 +94,23 @@ fn a_save_from_an_island_that_counted_differently_keeps_its_story_straight() {
     }
     // The building itself is somewhere else in that island's list.
     live["ob"] = json!(0);
-    front(&mut save["ledger"]["rides"], json!(9.0));
-    front(&mut save["ledger"]["last"], json!("Rack"));
-    let entries: Vec<Entry> = serde_json::from_value(save["ledger"]["entries"].clone()).unwrap();
-    let mut shifted: Vec<Entry> = entries
-        .iter()
-        .map(|e| Entry {
-            deed: match e.deed {
-                Deed::Lifted(i) => Deed::Lifted(i + 1),
-                Deed::Handed(p, i) => Deed::Handed(p + 1, i + 1),
-                Deed::Broke(h, kmh) => Deed::Broke(h + 1, kmh),
-                Deed::Noticed(p, h) => Deed::Noticed(p + 1, h + 1),
-                Deed::Tipped => Deed::Tipped,
-                other => panic!("the test does not shift {other:?}"),
-            },
-            ..*e
-        })
-        .collect();
-    // What that island remembered about its strangers.
-    let about = |deed| Entry { deed, ..entries[0] };
-    for deed in [Deed::Lifted(0), Deed::Handed(0, 3), Deed::Handed(2, 0), Deed::Broke(0, 30.0), Deed::Noticed(1, 0)] {
-        shifted.insert(2, about(deed));
+    let mut news: Vec<News> = serde_json::from_value(save["gossip"].clone()).unwrap();
+    for n in &mut news {
+        n.entry.deed = match n.entry.deed {
+            Deed::Fell(i, v) => Deed::Fell(i + 1, v),
+            Deed::Bumped(p) => Deed::Bumped(p + 1),
+            Deed::Broke(h) => Deed::Broke(h + 1),
+            Deed::Tipped => Deed::Tipped,
+            other => panic!("the test does not shift {other:?}"),
+        };
+        n.knows = n.knows.iter().map(|(who, from)| (who + 1, from.map(|f| f + 1))).collect();
     }
-    save["ledger"]["entries"] = serde_json::to_value(&shifted).unwrap();
+    // What that island remembered about its strangers.
+    let about = |deed| News { entry: Entry { deed, ..news[0].entry }, knows: news[0].knows.clone() };
+    let strangers = [Deed::Fell(0, 9.0), Deed::Bumped(0), Deed::Broke(0)].map(about);
+    let unheard = News { knows: vec![(0, None)], ..news[0].clone() };
+    news.splice(2..2, strangers.into_iter().chain([unheard]));
+    save["gossip"] = serde_json::to_value(&news).unwrap();
     same_story(&was, &save.to_string());
 }
 

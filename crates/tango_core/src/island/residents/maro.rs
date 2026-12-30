@@ -14,10 +14,10 @@ fn day(world: &World) -> Vec<(f32, Plan)> {
     // Out in the yard, in at his bench, and out again.
     let mut yard = vec![spot(2589.3, 2377.4, 0.0, Act::Sort)];
     yard.extend(crate::island::at_bench(world, 0, 0.6));
-    yard.push(spot(2600.8, 2378.0, -FRAC_PI_2, Act::Stand));
+    yard.push(spot(2600.8, 2378.0, -FRAC_PI_2, Act::Sweep));
     let mut day = vec![(hm(6.0, 30.0), round(yard.clone(), 25.0))];
     if let Some(w) = crate::skiff::Waters::find(world) {
-        let look_in = Spot { at: w.watch, face: heading_to(w.route[w.route.len() / 8] - w.watch), act: Act::Stand };
+        let look_in = Spot { at: w.watch, face: heading_to(w.route[w.route.len() / 8] - w.watch), act: Act::Watch };
         day.extend([(hm(15.0, 0.0), round(vec![look_in], 60.0)), (hm(15.0, 40.0), round(yard, 25.0))]);
     }
     day.push((hm(18.0, 30.0), Plan::Home));
@@ -35,15 +35,4 @@ pub(super) fn resident(world: &World) -> Resident {
         door_of(world, "Yard House"),
         day(world),
     )
-}
-
-pub(super) fn work_line(act: Act, at: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Stand if at.distance(Vec2::new(2642.0, 2541.0)) < 6.0 => "looking out over the bay for Tove's skiff",
-        Act::Stand => "keeping an eye on the depot yard",
-        Act::Sort if at.x < 2587.0 => "at the bench in the depot",
-        Act::Sort => "going through the sorting crate",
-        Act::Drink => "having an evening at the Slack Tide",
-        _ => return None,
-    })
 }

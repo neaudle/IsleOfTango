@@ -2,10 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use crate::game::Game;
-use crate::ledger::Deed;
 use crate::people::Answer;
-use glam::{Vec2, Vec3Swizzles};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PeopleEvent {
@@ -23,23 +20,4 @@ pub enum PeopleEvent {
     Pushed(usize),
     /// A child got down in front of the rover's lens for a good look: who.
     Peered(usize),
-}
-
-impl PeopleEvent {
-    pub(in crate::game) fn history(self, game: &Game) -> Option<(Deed, Vec2)> {
-        let here = game.rover.pos.xz();
-        let person_at = |p: usize| game.people[p].pos.xz();
-        Some(match self {
-            Self::Bumped(p) => (Deed::Bumped(p), person_at(p)),
-            Self::Floored(p) => (Deed::Floored(p), person_at(p)),
-            Self::Righted(p) => (Deed::Righted(p), here),
-            Self::Answered(p, Answer::Point) => match game.in_question() {
-                Some(i) => (Deed::Pointed(p, i), person_at(p)),
-                None => return None,
-            },
-            Self::Pushed(p) => (Deed::Pushed(p), here),
-            Self::Peered(p) => (Deed::Peered(p), here),
-            Self::Handed(..) | Self::Answered(..) => return None,
-        })
-    }
 }

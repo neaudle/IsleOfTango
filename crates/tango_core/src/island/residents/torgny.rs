@@ -26,11 +26,3 @@ pub(super) fn resident(world: &World) -> Resident {
         day,
     )
 }
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Saw => "on one end of the long saw",
-        Act::Sort => "choosing the next log",
-        _ => return None,
-    })
-}

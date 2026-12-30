@@ -197,7 +197,6 @@ fn it_counts_off_the_rover() {
         seen.append(&mut game.events);
     }
     assert!(seen.iter().any(|e| matches!(e, Event::Football(Scored(0, true, 1)))), "no goal: {:?}", game.items[ball].pos);
-    assert_eq!(game.ledger.count(|d| matches!(d, tango_core::ledger::Deed::ScoredGoal)), 1);
 }
 
 #[test]
@@ -215,11 +214,7 @@ fn no_ball_no_game_until_it_comes_back() {
     assert!(game.kickabouts.all[0].lost());
     assert!(!game.people.iter().any(|p| p.doing == Doing::Football), "playing without a ball");
     let at = game.kickabouts.all[0].pitch.centre;
-    let left = game.people.iter().position(|p| p.doing == Doing::At(people::Act::Football) && p.at().distance(at) < 12.0).expect("somebody waits for it");
-    // They may well be chatting while they do.
-    game.people[left].talk = None;
-    let card = tango_core::inspect::card(&game, tango_core::inspect::Subject::Person(left));
-    assert!(format!("{card:?}").contains("no football"), "{card:?}");
+    assert!(game.people.iter().any(|p| p.doing == Doing::At(people::Act::Football) && p.at().distance(at) < 12.0), "somebody waits for it");
     // A save in the middle of it remembers who had it.
     let text = game.save();
     game.load(&text).unwrap();

@@ -9,7 +9,6 @@
 //!
 //! - `resident`, who they are, where they live and how their day goes;
 //! - `OUTINGS`, the places they like to walk out to, favourite first;
-//! - `work_line`, what a neighbour would say they are doing at their work.
 //!
 //! The file's name in capitals (`MARO`) is their place in the game's list
 //! of people, for the things only they do. People stand in the list in
@@ -44,15 +43,6 @@ macro_rules! residents {
             match who {
                 $($NAME => $name::OUTINGS,)*
                 _ => &[],
-            }
-        }
-
-        /// What a neighbour would say somebody is doing at their work, for a
-        /// viewer who has not met them. `under_way` is whether the ferry is.
-        pub fn work_line(who: usize, act: Act, at: Vec2, under_way: bool) -> Option<&'static str> {
-            match who {
-                $($NAME => $name::work_line(act, at, under_way),)*
-                _ => None,
             }
         }
     };

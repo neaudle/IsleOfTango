@@ -14,13 +14,13 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         return Vec::new();
     }
     let home = Home::at(world, FORD_HOUSE.x, FORD_HOUSE.y - 3.5);
-    let at = |x: f32, z: f32, way: Vec2, act: Act, line: &'static str| (Spot { at: Vec2::new(x, z), face: heading_to(way), act }, line);
+    let at = |x: f32, z: f32, way: Vec2, act: Act| Spot { at: Vec2::new(x, z), face: heading_to(way), act };
     let work = vec![
         // At the end of the road, looking at the other end of it.
-        at(2083.2, 2557.9, Vec2::new(-22.0, 4.2), Act::Stand, "looking at the far bank"),
-        at(2093.2, 2554.6, Vec2::new(-1.0, -0.4), Act::Sort, "straightening old nails"),
-        at(2086.6, 2562.6, Vec2::new(-1.0, 0.0), Act::Stand, "reading the depth staff in the ford"),
-        at(2098.6, 2563.2, Vec2::new(-0.6, -1.0), Act::Tinker, "clearing the ditch by the road"),
+        at(2083.2, 2557.9, Vec2::new(-22.0, 4.2), Act::Watch),
+        at(2093.2, 2554.6, Vec2::new(-1.0, -0.4), Act::Sort),
+        at(2086.6, 2562.6, Vec2::new(-1.0, 0.0), Act::Write),
+        at(2098.6, 2563.2, Vec2::new(-0.6, -1.0), Act::Tinker),
     ];
     vec![home.person(
         MENDER,
@@ -32,7 +32,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             (hm(6.0, 50.0), 30.0, work.clone()),
             indoors(hm(12.0, 10.0)),
             (hm(13.0, 0.0), 30.0, work),
-            (hm(18.0, 30.0), 60.0, vec![home.step(1.0, "watching the weather on the hill")]),
+            (hm(18.0, 30.0), 60.0, vec![home.step(1.0, Act::Watch)]),
             indoors(hm(20.0, 40.0)),
         ],
     )]

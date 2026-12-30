@@ -16,7 +16,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .wearing(Cut::Coat, 0x2f4a5a),
         vec![
             (hm(8.0, 20.0), 45.0, home.chores(&[Look::Line, Look::Woodpile])),
-            (hm(12.0, 40.0), 80.0, vec![(Spot { at: on_slip(true, 26.0, 3.4), face: heading_to(on_slip(true, 0.0, 0.0) - on_slip(true, 26.0, 0.0)), act: Act::Stand }, "waiting to see who is on the boat")]),
+            (hm(12.0, 40.0), 80.0, vec![Spot { at: on_slip(true, 26.0, 3.4), face: heading_to(on_slip(true, 0.0, 0.0) - on_slip(true, 26.0, 0.0)), act: Act::Watch }]),
             (hm(16.0, 30.0), 45.0, home.chores(&[Look::Woodpile])),
             (hm(18.0, 55.0), 60.0, vec![fire(world, Town::Ramsfold, 6)]),
             indoors(hm(21.0, 10.0)),

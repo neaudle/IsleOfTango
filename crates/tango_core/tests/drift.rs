@@ -11,10 +11,9 @@ use tango_core::drift::{EDDA, Fate, PIECES, Part, Yard};
 use tango_core::game::events::DriftEvent;
 use tango_core::game::{DAY, Event, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::inspect::{self, Subject};
 use tango_core::island;
 use tango_core::people;
-use tango_core::ledger::Deed;
+use tango_core::gossip::news::Deed;
 use tango_core::rover::Controls;
 use tango_core::tide;
 use tango_core::weather::Sky;
@@ -111,8 +110,7 @@ fn edda_finds_what_comes_in_on_her_own_beach_and_builds_it_in() {
     assert!(run_until(&mut game, IDLE, 420.0, |g, _| g.drift.bits[k].fate == Fate::Built), "she never built it in: {:?}, Edda at {}", game.items[i].pos, game.people[edda(&game)].pos);
     let (at, ..) = yard(&game).slot(&game.world, PIECES[k].part, game.items[i].half);
     assert!(game.items[i].planted && game.items[i].pos.distance(at) < 0.01);
-    assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::SetWrack(p, x) if p == edda(&game) && x == i)));
-    assert!(!game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Handed(_, x) if x == i)), "the rover had no part in it");
+    assert_eq!(crate::told(&game, |d| matches!(d, Deed::BroughtWrack(_))), 0, "the rover had no part in it");
 }
 
 #[test]
@@ -131,9 +129,7 @@ fn a_piece_the_rover_brings_is_taken_off_the_rack_and_credited() {
         credited
     });
     assert!(built && credited, "piece at {} ({:?}), Edda at {}", game.items[i].pos, game.drift.bits[k], game.people[edda(&game)].pos);
-    assert!(game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::Handed(p, x) if p == edda(&game) && x == i)));
-    let brought = inspect::card(&game, Subject::Item(i));
-    assert!(brought.now.iter().any(|l| l.contains("whale")), "{:?}", brought.now);
+    assert_eq!(crate::told(&game, |d| *d == Deed::BroughtWrack(edda(&game))), 1);
 }
 
 /// Drive at the near side of the whale from the landward side, at a speed.
@@ -191,7 +187,7 @@ fn edda_lets_the_rover_know_and_then_puts_it_back() {
         thanked = seen.iter().any(|e| matches!(e, DriftEvent::Placed(.., true)));
         g.drift.whole
     }), "{:?}", game.drift.bits);
-    assert!(!thanked && !game.ledger.entries.iter().any(|e| matches!(e.deed, Deed::BroughtWrack(..))), "knocking it down is not bringing it");
+    assert!(!thanked && crate::told(&game, |d| matches!(d, Deed::BroughtWrack(_))) == 0, "knocking it down is not bringing it");
 }
 
 #[test]

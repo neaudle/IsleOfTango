@@ -21,7 +21,3 @@ pub(super) fn resident(world: &World) -> Resident {
     )
     .stationed(Vec2::new(-1.65, 0.4))
 }
-
-pub(super) fn work_line(_: Act, _: Vec2, under_way: bool) -> Option<&'static str> {
-    Some(if under_way { "at the wheel" } else { "waiting on sailing time" })
-}

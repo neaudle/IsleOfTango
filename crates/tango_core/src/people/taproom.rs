@@ -242,17 +242,4 @@ impl Resident {
         (self.visiting, self.place, self.tale) = (None, None, None);
         (self.heed, self.merry) = (None, false);
     }
-
-    /// What somebody looking in would say they were doing here.
-    pub(super) fn taproom_line(&self, place: Place) -> Option<&'static str> {
-        Some(match (place, self.visiting.is_some()) {
-            (Place::Hearth, _) => "telling the whole pub a story",
-            (Place::Bar(_), _) => "leaning on the bar at the Slack Tide",
-            (Place::Table(_), true) => "sat with a mug at the Slack Tide",
-            (Place::Settee(_), true) => "in the good seat at the Slack Tide",
-            (Place::Door | Place::Window, true) => "in at the Slack Tide",
-            (Place::Tap(_), _) => "looking after the bar",
-            _ => return None,
-        })
-    }
 }

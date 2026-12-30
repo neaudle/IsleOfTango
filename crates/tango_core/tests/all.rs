@@ -24,7 +24,6 @@ mod gesture;
 mod gossip;
 mod halls;
 mod hearths;
-mod inspect;
 mod island;
 mod kettle;
 mod land;
@@ -67,6 +66,11 @@ fn shared_island() -> Arc<World> {
 /// A new game, as the player gets it.
 fn new_game() -> Game {
     Game::in_world(shared_island(), tango_core::island::START, tango_core::island::START_HEADING)
+}
+
+/// How many stories of one kind are going round the island.
+fn told(game: &Game, kind: impl Fn(&tango_core::gossip::news::Deed) -> bool) -> usize {
+    game.gossip.news.iter().filter(|n| kind(&n.entry.deed)).count()
 }
 
 /// Wag the front wheels at whoever is by, as a driver would, and watch for

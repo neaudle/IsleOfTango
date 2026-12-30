@@ -7,7 +7,7 @@
 
 use tango_core::game::Game;
 use tango_core::glam::Vec2;
-use tango_core::ledger::Deed;
+use tango_core::gossip::news::Deed;
 use tango_core::rover::Controls;
 
 const DT: f32 = 1.0 / 20.0;
@@ -21,7 +21,7 @@ fn spill() -> Game {
     for _ in 0..(6.0 / DT) as u32 {
         game.tick(&Controls::default(), DT);
     }
-    assert!(game.ledger.count(|d| matches!(d, Deed::Tipped)) > 0, "it never went over");
+    assert!(crate::told(&game, |d| matches!(d, Deed::Tipped)) > 0, "it never went over");
     game
 }
 

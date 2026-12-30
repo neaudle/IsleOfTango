@@ -20,12 +20,12 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
         bench.map(|b| {
             let out = b.dir_to_world(Vec3::Z).xz();
             let along = b.dir_to_world(Vec3::X).xz();
-            (Spot { at: b.centre.xz() + along * side * 0.52 + out * PERCH, face: heading_to(out), act: Act::Sit }, "sat looking back at the village")
+            Spot { at: b.centre.xz() + along * side * 0.52 + out * PERCH, face: heading_to(out), act: Act::Sit }
         })
     };
-    let look = |x: f32, z: f32, line| {
+    let look = |x: f32, z: f32, act| {
         let at = Vec2::new(x, z);
-        (Spot { at, face: heading_to(at - LIGHT), act: Act::Stand }, line)
+        Spot { at, face: heading_to(at - LIGHT), act }
     };
     let mut corin = home.person(
         "Corin",
@@ -34,9 +34,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .with_face(face(0x4a86a8, Marking::Plain, 0xf4e8d0, Hair::Sweep, 0.55, -0.1, false))
             .wearing(Cut::Jumper, 0x7fa3b0),
         vec![
-            (hm(8.0, 0.0), 35.0, [Some(look(3155.0, 3222.0, "counting terns")), sat(-1.0), Some(look(3144.0, 3224.0, "writing down terns"))].into_iter().flatten().collect()),
+            (hm(8.0, 0.0), 35.0, [Some(look(3155.0, 3222.0, Act::Watch)), sat(-1.0), Some(look(3144.0, 3224.0, Act::Write))].into_iter().flatten().collect()),
             indoors(hm(12.0, 0.0)),
-            (hm(13.0, 0.0), 45.0, [sat(1.0), Some(look(3155.0, 3222.0, "counting terns again")), Some(home.step(1.0, "airing the house"))].into_iter().flatten().collect()),
+            (hm(13.0, 0.0), 45.0, [sat(1.0), Some(look(3155.0, 3222.0, Act::Watch)), Some(home.step(1.0, Act::Sweep))].into_iter().flatten().collect()),
             (hm(18.0, 30.0), 90.0, sat(-1.0).into_iter().collect()),
             indoors(hm(21.0, 30.0)),
         ],

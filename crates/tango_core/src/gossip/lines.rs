@@ -6,15 +6,55 @@
 //! the words for anybody who has stopped to listen. Both are worked out from
 //! the subject when they are wanted, so they are true when they are said.
 
-use super::{BESIDE, Take, Topic, draw, party, take};
+use super::news::{Deed, Take};
+use super::{BESIDE, Entry, Topic, draw};
 use crate::cargo::ItemKind;
 use crate::game::Game;
 use crate::icon::Icon;
-use crate::inspect::{cap, compass, thing, whereabouts};
 use crate::island;
-use crate::ledger::{Deed, Entry};
 use crate::people::Talk;
 use crate::walls;
+use glam::{Vec2, Vec3Swizzles};
+
+fn cap(text: &str) -> String {
+    let mut out = text.to_string();
+    if let Some(first) = out.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    out
+}
+
+fn metres(d: f32) -> String {
+    if d < 950.0 { format!("{:.0} m", (d / 10.0).round().max(1.0) * 10.0) } else { format!("{:.1} km", d / 1000.0) }
+}
+
+/// Which way `to` lies from `from`, in words.
+fn compass(from: Vec2, to: Vec2) -> &'static str {
+    const POINTS: [&str; 8] = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+    let d = to - from;
+    let turn = d.x.atan2(-d.y).rem_euclid(std::f32::consts::TAU);
+    POINTS[((turn / std::f32::consts::FRAC_PI_4).round() as usize) % 8]
+}
+
+/// Where a spot is, the way somebody would say it.
+fn whereabouts(game: &Game, at: Vec2) -> String {
+    let world = &game.world;
+    if let Some(p) = world.places.iter().find(|p| p.pos.distance(at) < p.radius * 2.5) {
+        return format!("at {}", p.name);
+    }
+    let road = world
+        .roads
+        .iter()
+        .filter(|r| r.pts.iter().any(|p| p.xz().distance(at) < r.half_width + 8.0))
+        .min_by(|a, b| a.half_width.total_cmp(&b.half_width));
+    if let Some(r) = road {
+        return format!("on the {}", r.name.trim_start_matches("the "));
+    }
+    match world.places.iter().min_by(|a, b| a.pos.distance(at).total_cmp(&b.pos.distance(at))) {
+        Some(p) => format!("{} {} of {}", metres(p.pos.distance(at)), compass(p.pos, at), p.name),
+        None => "out on the open ground".into(),
+    }
+}
 
 /// What people here call the player's rover.
 const ROVER: &str = "that little rover";
@@ -33,10 +73,10 @@ impl Game {
         let Some((talk, topic)) = self.saying(i) else { return Vec::new() };
         match (talk.beat(), topic) {
             (0, Topic::News(e)) => self.news_pictures(&e.deed),
-            (1, Topic::News(e)) => vec![match take(&e.deed) {
-                Some(Take::Funny) => Icon::Laugh,
-                Some(Take::Good) => Icon::Heart,
-                _ => Icon::Exclaim,
+            (1, Topic::News(e)) => vec![match e.deed.take() {
+                Take::Funny => Icon::Laugh,
+                Take::Good => Icon::Heart,
+                Take::Bad => Icon::Exclaim,
             }],
             (0 | 2, Topic::Place(j)) => vec![self.place_icon(j)],
             (0, Topic::Wrack(..)) => vec![Icon::Water, Icon::Parcel],
@@ -55,22 +95,21 @@ impl Game {
             Deed::Knock(_) | Deed::Bumped(_) | Deed::Floored(_) => vec![Icon::Rover, Icon::Bang],
             Deed::Fell(..) => vec![Icon::Rover, Icon::Parcel, Icon::Bang],
             Deed::Righted(_) | Deed::Pushed(_) => vec![Icon::Rover, Icon::Heart],
-            Deed::Broke(..) => vec![Icon::Rover, Icon::Hole],
-            Deed::Herded(_) => vec![Icon::Rover, Icon::Sheep],
+            Deed::Broke(_) => vec![Icon::Rover, Icon::Hole],
+            Deed::Herded => vec![Icon::Rover, Icon::Sheep],
             Deed::Fed => vec![Icon::Rover, Icon::Sheep, Icon::Heart],
             Deed::StoneFell(_) => vec![Icon::Rock, Icon::Exclaim],
-            Deed::LidLanded(_) => vec![Icon::Rover, Icon::Peak, Icon::Exclaim],
+            Deed::LidLanded => vec![Icon::Rover, Icon::Peak, Icon::Exclaim],
             Deed::StoneCleared(_) => vec![Icon::Rover, Icon::Rock],
             Deed::SpringFreed => vec![Icon::Rover, Icon::Water, Icon::Heart],
             Deed::SpringStopped => vec![Icon::Water, Icon::Exclaim],
-            Deed::Dislodged(_) => vec![Icon::Rover, Icon::Bang],
-            Deed::BroughtWrack(..) => vec![Icon::Rover, Icon::Heart],
+            Deed::Dislodged => vec![Icon::Rover, Icon::Bang],
+            Deed::BroughtWrack(_) => vec![Icon::Rover, Icon::Heart],
             Deed::BroughtWood(_) => vec![Icon::Rover, Icon::Timber, Icon::Flame],
             Deed::BroughtTimber(_) => vec![Icon::Rover, Icon::Timber],
             Deed::BuiltBridge(..) => vec![Icon::Timber, Icon::Water, Icon::Heart],
             Deed::WhaleWhole(_) => vec![Icon::Water, Icon::Heart],
-            Deed::Cradle(_) => vec![Icon::Jetty, Icon::Bolt],
-            _ => vec![Icon::Exclaim],
+            Deed::Cradle => vec![Icon::Jetty, Icon::Bolt],
         }
     }
 
@@ -109,14 +148,14 @@ impl Game {
         };
         Some(match (talk.beat(), topic) {
             (0, Topic::News(e)) => self.headline(i, k, &e.deed)?,
-            (1, Topic::News(e)) if party(&e.deed) == Some(i) => "Don't I know it.".into(),
-            (1, Topic::News(e)) => match take(&e.deed)? {
+            (1, Topic::News(e)) if e.deed.party() == Some(i) => "Don't I know it.".into(),
+            (1, Topic::News(e)) => match e.deed.take() {
                 Take::Funny => one_of(&["It never!", "Go on, really?", "Oh, no."]),
                 Take::Good => one_of(&["Good.", "Well, that's something.", "I'm glad."]),
                 Take::Bad => one_of(&["Any harm done?", "That's no good.", "Oh dear."]),
             },
             (2, Topic::News(e)) => self.source(i, &e),
-            (_, Topic::News(e)) => match take(&e.deed)? {
+            (_, Topic::News(e)) => match e.deed.take() {
                 Take::Funny => one_of(&["Wish I'd seen that.", "Poor thing.", "Every time."]),
                 Take::Good => one_of(&["I'll tell the others.", "About time."]),
                 Take::Bad => one_of(&["I'll keep an eye out.", "Thanks for saying."]),
@@ -174,25 +213,24 @@ impl Game {
             Deed::Knock(_) => format!("{ROVER} hit something, hard."),
             Deed::Bumped(p) => format!("{ROVER} ran into {}.", done(p)),
             Deed::Floored(p) => format!("{ROVER} knocked {} flat.", done(p)),
-            Deed::Fell(item, _) => format!("{ROVER} dropped {}.", thing(self, item)),
+            Deed::Fell(item, _) => format!("{ROVER} dropped {}.", self.items[item].kind.facts().called),
             Deed::Righted(p) => format!("{} stood {ROVER} back up.", does(p)),
             Deed::Pushed(p) => format!("{} had to push {ROVER} out.", does(p)),
-            Deed::BroughtWrack(p, _) => format!("{ROVER} brought {} a piece for the whale.", done(p)),
+            Deed::BroughtWrack(p) => format!("{ROVER} brought {} a piece for the whale.", done(p)),
             Deed::BroughtWood(p) => format!("{ROVER} brought {} some firewood.", done(p)),
             Deed::BroughtTimber(p) => format!("{ROVER} brought {} timber for the bridge.", done(p)),
             Deed::BuiltBridge(p, w) => format!("{} finished {}. You can walk right over.", does(p), crate::works::SITES.get(w)?.name),
             Deed::WhaleWhole(p) => format!("{} got the whale finished.", does(p)),
-            Deed::Dislodged(_) => format!("{ROVER} knocked a bit off the whale."),
-            Deed::Broke(h, _) => format!("{ROVER} went clean through {}.", wall(h)),
-            Deed::Herded(_) => format!("{ROVER} walked a stray sheep home."),
+            Deed::Dislodged => format!("{ROVER} knocked a bit off the whale."),
+            Deed::Broke(h) => format!("{ROVER} went clean through {}.", wall(h)),
+            Deed::Herded => format!("{ROVER} walked a stray sheep home."),
             Deed::Fed => format!("{ROVER} brought the sheep their dinner."),
-            Deed::LidLanded(_) => format!("{ROVER} took the Lid off the Kettle."),
+            Deed::LidLanded => format!("{ROVER} took the Lid off the Kettle."),
             Deed::StoneFell(_) => "There's a rock down on the road.".into(),
             Deed::StoneCleared(_) => format!("{ROVER} got a rock off the road."),
             Deed::SpringFreed => format!("{ROVER} got the hot water running up at Kettle Spring."),
             Deed::SpringStopped => "The hot water's stopped, up at Kettle Spring.".into(),
-            Deed::Cradle(_) => "The charger on the jetty is working again.".into(),
-            _ => return None,
+            Deed::Cradle => "The charger on the jetty is working again.".into(),
         };
         Some(cap(&line))
     }
@@ -204,7 +242,7 @@ impl Game {
         let place = if near { "just here".to_string() } else { whereabouts(self, e.at.into()) };
         let from = self.gossip.news.iter().find(|n| n.entry == *e).and_then(|n| n.knows.iter().find(|(w, _)| *w == i)).and_then(|(_, from)| *from);
         match from.and_then(|f| self.people.get(f)) {
-            _ if party(&e.deed) == Some(i) => format!("It was {place}."),
+            _ if e.deed.party() == Some(i) => format!("It was {place}."),
             Some(f) => format!("{} told me. It was {place}.", f.name),
             None => format!("I saw it, {place}."),
         }

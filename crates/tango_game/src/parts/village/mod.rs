@@ -446,7 +446,7 @@ fn fires(
 ) {
     let mut any = false;
     for (blaze, mut seen) in &mut blazes {
-        let lit = play.game.people.iter().any(|p| tango_core::inspect::at_fire(p, blaze.0));
+        let lit = play.game.people.iter().any(|p| p.at_fire(blaze.0));
         any |= lit;
         seen.set_if_neq(if lit { Visibility::Inherited } else { Visibility::Hidden });
     }

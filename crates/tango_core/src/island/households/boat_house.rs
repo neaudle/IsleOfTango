@@ -18,9 +18,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xe8e4d8),
             vec![
                 (hm(9.0, 10.0), 50.0, home.chores(&[Look::Woodpile, Look::Tank])),
-                (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, "looking at the sky")]),
+                (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, Act::Watch)]),
                 (hm(14.0, 0.0), 55.0, home.chores(&[Look::Dinghy, Look::Woodpile])),
-                (hm(17.0, 10.0), 60.0, vec![home.step(1.0, "putting up with Iver")]),
+                (hm(17.0, 10.0), 60.0, vec![home.step(1.0, Act::Sip)]),
                 inn(world, hm(19.0, 55.0)),
                 indoors(hm(22.0, 20.0)),
             ],

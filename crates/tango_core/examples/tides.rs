@@ -7,9 +7,13 @@
 //! and `tides chart X Z X Z [STEP]` the heights over a stretch of shore.
 
 use tango_core::glam::Vec2;
-use tango_core::inspect::stamp;
 use tango_core::tide;
 use tango_core::world::{STRAND_CROWN, World};
+
+fn stamp(t: f64) -> String {
+    let minute = (t.rem_euclid(tango_core::game::DAY) / 60.0) as u32;
+    format!("DAY {} {:02}:{:02}", (t / tango_core::game::DAY) as u32, minute / 60, minute % 60)
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -518,29 +518,6 @@ impl Resident {
             _ => None,
         }
     }
-
-    /// What somebody looking in would say they were doing.
-    pub fn home_line(&self) -> Option<&'static str> {
-        let room = self.room.as_ref()?;
-        if room.upstairs {
-            return Some("upstairs in bed");
-        }
-        if let Some(line) = self.taproom_line(room.place) {
-            return Some(line);
-        }
-        Some(match (room.place, room.act) {
-            (_, None) => "pottering about at home",
-            (Place::Counter | Place::Bar(_) | Place::Tap(_), _) => "getting something to eat together",
-            (Place::Table(_), _) => "sat at the kitchen table",
-            (Place::Settee(_), Some(Act::Read)) => "reading on the settee",
-            (Place::Settee(_), _) => "sat on the settee",
-            (Place::Stove | Place::Hearth, _) => "warming their hands at the stove",
-            (Place::Window | Place::Side, _) => "looking out of the window",
-            (Place::Rug, _) => "playing on the rug",
-            (Place::Floor(_), _) => "dancing in the front room",
-            (Place::Door | Place::Stair, _) => "just inside the door",
-        })
-    }
 }
 
 /// A rover outside the glass is worth a look, and once in a while a wave.

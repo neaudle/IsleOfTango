@@ -11,7 +11,6 @@ use tango_core::cargo::{Item, ItemKind};
 use tango_core::game::events::ScreeEvent;
 use tango_core::game::{Event, Game};
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::inspect::{self, Subject};
 use tango_core::island;
 use tango_core::rover::Controls;
 use tango_core::scree;
@@ -78,9 +77,6 @@ fn a_dry_day_moves_nothing_and_a_downpour_brings_stones_down_out_of_sight() {
         assert!(!game.world.off_road(it.pos.x, it.pos.z, 0.0), "a fallen stone lies on the carriageway");
         assert!(it.pos.xz().distance(game.rover.pos.xz()) > 100.0, "nothing lands where the rover could have been watching");
         assert!(!game.perched(i));
-        let card = inspect::card(&game, Subject::Item(i));
-        let text = format!("{:?}", card);
-        assert!(text.contains("he rain brought it down off the bank"), "its card says how it got there: {text}");
     }
 }
 
@@ -97,7 +93,7 @@ fn a_stone_beside_the_rover_stays_on_its_bank_whatever_the_weather() {
 }
 
 #[test]
-fn getting_a_stone_off_the_road_is_written_on_its_card() {
+fn a_stone_got_off_the_road_is_cleared_once_and_stays_off() {
     let mut game = crate::new_game();
     game.force_sky(Some(Sky::FAIR));
     let lies = scree::lies(&game.world);
@@ -115,8 +111,6 @@ fn getting_a_stone_off_the_road_is_written_on_its_card() {
     game.items[i].wake();
     let seen = run(&mut game, Controls { handbrake: true, ..Default::default() }, 4.0);
     assert_eq!(seen.iter().filter(|e| **e == Event::Scree(ScreeEvent::Cleared(i))).count(), 1, "cleared once");
-    let text = format!("{:?}", inspect::card(&game, Subject::Item(i)));
-    assert!(text.contains("ou got it off the road"), "{text}");
     // And it is not waiting to fall again: it has been handled.
     game.place_rover(island::START, 0.0);
     game.force_sky(Some(DOWNPOUR));

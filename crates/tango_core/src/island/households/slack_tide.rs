@@ -17,11 +17,11 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
             .with_face(face(0x5a8f5a, Marking::Blaze, 0xf0dcc0, Hair::Long, 0.5, 0.35, false))
             .wearing(Cut::Jumper, 0xe0b04a),
         vec![
-            (hm(9.0, 40.0), 50.0, vec![home.step(1.0, "letting last night out of the front door")]),
+            (hm(9.0, 40.0), 50.0, vec![home.step(1.0, Act::Sweep)]),
             indoors(hm(10.4, 0.0)),
-            (hm(12.0, 20.0), 60.0, vec![home.step(-1.0, "seeing who looks thirsty")]),
+            (hm(12.0, 20.0), 60.0, vec![home.step(-1.0, Act::Sip)]),
             indoors(hm(13.0, 20.0)),
-            (hm(15.0, 0.0), 50.0, vec![home.step(1.0, "counting heads going by")]),
+            (hm(15.0, 0.0), 50.0, vec![home.step(1.0, Act::Watch)]),
             indoors(hm(15.0, 50.0)),
         ],
     );

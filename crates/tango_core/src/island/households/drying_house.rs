@@ -18,9 +18,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Overalls, 0xd8ccb0),
             vec![
                 (hm(8.0, 0.0), 50.0, home.chores(&[Look::DryRack, Look::Tank])),
-                (hm(12.0, 10.0), 60.0, vec![home.step(1.0, "reckoning up the fish")]),
+                (hm(12.0, 10.0), 60.0, vec![home.step(1.0, Act::Write)]),
                 (hm(14.0, 0.0), 50.0, home.chores(&[Look::DryRack])),
-                (hm(17.0, 20.0), 70.0, vec![home.step(1.0, "putting the evening to rights")]),
+                (hm(17.0, 20.0), 70.0, vec![home.step(1.0, Act::Sweep)]),
                 inn(world, hm(20.0, 0.0)),
                 indoors(hm(22.0, 10.0)),
             ],
@@ -32,10 +32,10 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0xd06a8a, Marking::Plain, 0xc8b4a0, Hair::Long, 0.25, 0.55, false))
                 .wearing(Cut::Smock, 0xd06a8a),
             vec![
-                (hm(9.0, 20.0), 60.0, vec![home.hand(Look::DryRack).unwrap_or(home.step(-1.0, "smelling fish"))]),
-                (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, "thinking of a colour")]),
+                (hm(9.0, 20.0), 60.0, vec![home.hand(Look::DryRack).unwrap_or(home.step(-1.0, Act::Sip))]),
+                (hm(11.0, 50.0), 60.0, vec![home.step(-1.0, Act::Write)]),
                 (hm(15.0, 10.0), 60.0, vec![yard(Town::Saltgrass, 0.0)]),
-                (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, "letting Osk talk")]),
+                (hm(17.0, 30.0), 70.0, vec![home.step(-1.0, Act::Sip)]),
                 indoors(hm(20.0, 50.0)),
             ],
         ),

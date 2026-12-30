@@ -29,12 +29,3 @@ pub(super) fn resident(world: &World) -> Resident {
         vec![(hm(8.0, 0.0), round(stops, 50.0)), (hm(21.0, 0.0), Plan::Home)],
     )
 }
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Listen => "listening to the water come down",
-        Act::Hang => "hanging out towels",
-        Act::Soak | Act::Stand => "seeing to the bath",
-        _ => return None,
-    })
-}

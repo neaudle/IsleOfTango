@@ -14,8 +14,6 @@
 use crate::game::events::WallEvent::{Broke, Mended, Noticed};
 use crate::cargo::ItemKind;
 use crate::game::{Event, Game, DAY};
-use crate::inspect::{self, cap, compass, stamp, who, Card};
-use crate::ledger::Deed;
 use crate::roster::{Map, Remap};
 use crate::people::{heading_to, Act, Chore, Doing, Put, Resident, Spot};
 use crate::world::{Look, Obstacle, World};
@@ -245,10 +243,8 @@ impl Game {
             }
         };
         self.events.push(Event::Wall(Broke(h)));
-        self.write_down(foot.xz(), Deed::Broke(h, kmh));
-        if let Some(k) = keeper.filter(|_| hole.known.is_some()) {
+        if keeper.is_some() && hole.known.is_some() {
             self.events.push(Event::Wall(Noticed(h)));
-            self.write_down(foot.xz(), Deed::Noticed(k, h));
         }
         Some(h)
     }
@@ -381,13 +377,7 @@ impl Game {
             it.carried = false;
             it.send_home();
         }
-        if let Some(last) = self.ledger.last.get_mut(item) {
-            *last = crate::ledger::Whereabouts::Loose;
-        }
-        let foot = hole.foot(&self.world);
         self.events.push(Event::Wall(Mended(h)));
-        let Some(k) = hole.keeper else { return };
-        self.write_down(foot.xz(), Deed::Mended(k, h));
     }
 
     /// Once a second: who has found out about what, and boards nobody is
@@ -405,7 +395,6 @@ impl Game {
             if passing || self.clock >= hole.told_at() {
                 self.holes[h].known = Some(self.clock);
                 self.events.push(Event::Wall(Noticed(h)));
-                self.write_down(foot.xz(), Deed::Noticed(k, h));
             }
         }
         // A bundle left in mid-air by somebody who was called away drops.
@@ -481,7 +470,7 @@ impl Game {
     }
 }
 
-/// What a building is called on a card.
+/// What a neighbour would call a building.
 pub fn name(game: &Game, ob: usize) -> String {
     let o = &game.world.obstacles[ob];
     let sort = if o.look == Look::Leanto { "lean-to" } else { "shed" };
@@ -489,92 +478,5 @@ pub fn name(game: &Game, ob: usize) -> String {
         Some(k) => format!("{}'s {sort}", game.people[k].name),
         None if o.look == Look::Leanto => "the lean-to on an empty house".into(),
         None => "an old shed".into(),
-    }
-}
-
-/// What a wall has its keeper doing right now, if it has them doing anything.
-pub fn line(game: &Game, who: usize) -> Option<String> {
-    let (spot, urgent) = game.tasks.get(who).copied().flatten()?;
-    let hole = game.holes[game.hole_of(who)?];
-    let p = &game.people[who];
-    let what = name(game, hole.ob);
-    let there = matches!(p.doing, Doing::At(_)) && p.at().distance(spot.at) < 1.5;
-    if !there && p.doing != Doing::Walking {
-        return None;
-    }
-    Some(match (spot.act, urgent, there) {
-        (Act::Mend, _, true) => format!("nailing boards over the hole in {what}"),
-        (Act::Mend, _, false) => format!("going to mend {what}"),
-        (_, true, true) => format!("looking at the hole in {what}"),
-        (_, true, false) => format!("going to see what happened to {what}"),
-        (_, false, _) => format!("going for boards to mend {what}"),
-    })
-}
-
-/// How a hole stands with its keeper: what they know and what happens next.
-pub fn keeper_lines(game: &Game, hole: &Hole, out: &mut Vec<String>) {
-    let Some(k) = hole.keeper else {
-        out.push("Nobody lives near enough to mind it.".into());
-        return;
-    };
-    let keeper = cap(&who(game, k));
-    let what = name(game, hole.ob);
-    if hole.known.is_none() {
-        out.push(format!("{keeper} looks after it, and has not found out yet."));
-        return;
-    }
-    out.push(match hole.seen_by {
-        Some(w) if w == k => format!("{keeper} saw you go through {what}."),
-        Some(w) => format!("{} saw you go through {what}, and {keeper} knows.", cap(&who(game, w))),
-        None => format!("Nobody saw you go through {what}. {keeper} came across the hole."),
-    });
-    match hole.fix {
-        Fix::Open => {
-            let at = game.world.obstacles[hole.ob].centre.xz();
-            let far = |it: &crate::cargo::Item| it.home.0.xz().distance(at);
-            let stack = game.items.iter().filter(|it| it.kind == ItemKind::Boards && (it.home.0.x > 4500.0) == (at.x > 4500.0)).min_by(|a, b| far(a).total_cmp(&far(b))).map(|it| inspect::whereabouts(game, it.home.0.xz()));
-            let stack = stack.map_or(String::new(), |at| format!(" off the timber stack {at}"));
-            match hole.fetch_at() {
-                Some(t) if game.clock < t => out.push(format!("It wants a bundle of boards{stack}. {keeper} means to walk for one on the morning of day {} unless one turns up first.", (t / DAY) as u32)),
-                _ => out.push(format!("It wants a bundle of boards{stack}. {keeper} is seeing to that.")),
-            }
-        }
-        Fix::Boards { .. } => {
-            out.push(format!("About {:.0}% boarded over.", (hole.progress * 100.0).clamp(0.0, 99.0)));
-        }
-        Fix::Mended { .. } => {}
-    }
-}
-
-/// The card for a lean-to or a shed.
-pub fn card(game: &Game, ob: usize, card: &mut Card) {
-    let o = &game.world.obstacles[ob];
-    card.title = cap(&name(game, ob));
-    card.kind = "Upright boards under a tin roof".into();
-    let side = |h: &Hole| compass(o.centre.xz(), h.sill(o).xz());
-    let mut any = false;
-    for h in game.holes.iter().filter(|h| h.ob == ob) {
-        any = true;
-        match h.fix {
-            Fix::Mended { t } => {
-                card.now.push(format!("Boarded over on the {} side, {}.", side(h), stamp(t)));
-                let by = h.keeper.map_or("Somebody".into(), |k| cap(&who(game, k)));
-                card.about.push(format!("{by} nailed the boards up."));
-            }
-            _ => {
-                card.now.push(format!("A hole in the boards on the {} side, since {}.", side(h), stamp(h.t)));
-                keeper_lines(game, h, &mut card.about);
-            }
-        }
-        if h.times > 1 {
-            card.about.push(format!("That wall has been gone through {} times.", h.times));
-        }
-    }
-    if !any {
-        card.now.push("Sound.".into());
-        if let Some(k) = keeper(&game.world, &game.people, o) {
-            card.about.push(format!("{} looks after it.", cap(&who(game, k))));
-        }
-        card.about.push("The boards are thin and old. They would not stop a rover going at any speed.".into());
     }
 }

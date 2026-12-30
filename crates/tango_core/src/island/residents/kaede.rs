@@ -13,7 +13,7 @@ pub(super) fn resident(world: &World) -> Resident {
         spot(6365.8, 1659.6, -FRAC_PI_2, Act::Sort),
         spot(6363.3, 1664.0, -FRAC_PI_2, Act::Tinker),
         spot(6365.7, 1668.6, -FRAC_PI_2, Act::Sort),
-        spot(6379.5, 1664.6, FRAC_PI_2, Act::Stand),
+        spot(6379.5, 1664.6, FRAC_PI_2, Act::Watch),
     ];
     Resident::new(
         "Kaede",
@@ -24,13 +24,4 @@ pub(super) fn resident(world: &World) -> Resident {
         door(world, Vec2::new(6359.6, 1664.0), Look::Bunker),
         vec![(hm(7.0, 0.0), round(lamp_rooms, 40.0)), (hm(20.0, 0.0), Plan::Home)],
     )
-}
-
-pub(super) fn work_line(act: Act, _: Vec2, _: bool) -> Option<&'static str> {
-    Some(match act {
-        Act::Sort => "picking over the salad trays",
-        Act::Tinker => "seeing to the lamps",
-        Act::Stand => "taking the air outside the Lamp Rooms",
-        _ => return None,
-    })
 }

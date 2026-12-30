@@ -11,7 +11,7 @@ use tango_core::glam::{Vec2, Vec3, Vec3Swizzles};
 use tango_core::people::shopping::{SHOPPERS, Whereabouts};
 use tango_core::people::{self, Doing};
 use tango_core::rover::Controls;
-use tango_core::{inspect, island, ledger::Deed};
+use tango_core::island;
 
 const IDLE: Controls = Controls { throttle: 0.0, steer: 0.0, handbrake: false, reach: 0.0, wrist: 0.0 };
 
@@ -136,7 +136,6 @@ fn a_rover_in_the_way_saves_dinner() {
     until(&mut game, 25.0, "got it back", &mut seen, |g| g.people[p].carrying == Some(c));
     until(&mut game, 1.0, "said so", &mut seen, |g| g.people[p].wave > 0.0);
     assert!(seen.contains(&Event::Shopping(Saved(p, c))), "nobody noticed");
-    assert_eq!(game.ledger.count(|d| matches!(d, Deed::SavedDinner(_))), 1);
     until(&mut game, 120.0, "took it in", &mut seen, |g| at(g, c) == Whereabouts::Home);
 }
 
@@ -153,8 +152,6 @@ fn one_brought_back_to_the_door_is_fetched_in() {
     game.items[c].kick(Vec3::ZERO);
     until(&mut game, 200.0, "gone home", &mut seen, |g| g.people[p].doing == Doing::Indoors);
     assert_eq!(at(&game, c), Whereabouts::Loose);
-    let card = format!("{:?}", inspect::card(&game, inspect::Subject::Item(c)));
-    assert!(card.contains("got away"), "{card}");
     // Up to his door on the rack.
     let open = |s: Vec2| (-2..=2).all(|x| (-2..=2).all(|z| game.people[p].can_stand(&game.world, s + Vec2::new(x as f32, z as f32) * 0.4)));
     let level = |s: &Vec2| game.world.slope_at(s.x, s.y);

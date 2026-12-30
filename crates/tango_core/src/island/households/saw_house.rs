@@ -10,7 +10,7 @@ use crate::island::stavewick;
 
 pub(super) fn household(world: &World) -> Vec<Resident> {
     let home = Home::at(world, 1719.4, 1942.0);
-    let sawing = || vec![(stavewick::sawing(1), "on one end of the long saw")];
+    let sawing = || vec![stavewick::sawing(1)];
     vec![
         home.person(
             "Una",
@@ -20,7 +20,7 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .wearing(Cut::Vest, 0xe8dcc0),
             vec![
                 (hm(7.0, 40.0), 600.0, sawing()),
-                (hm(11.0, 0.0), 60.0, vec![home.step(1.0, "shaking the sawdust out")]),
+                (hm(11.0, 0.0), 60.0, vec![home.step(1.0, Act::Sweep)]),
                 (hm(13.0, 20.0), 600.0, sawing()),
                 (hm(16.0, 30.0), 40.0, home.chores(&[Look::Barrel, Look::Tank])),
                 (hm(18.0, 0.0), 60.0, vec![fire(world, Town::Stavewick, 1)]),
@@ -34,9 +34,9 @@ pub(super) fn household(world: &World) -> Vec<Resident> {
                 .with_face(face(0x7aa0c0, Marking::Mask, 0x625f5c, Hair::Shag, 0.2, 0.5, false))
                 .wearing(Cut::Jumper, 0xc8b890),
             vec![
-                (hm(9.0, 0.0), 50.0, vec![(stavewick::at((6.6, 10.4), (3.4, 7.2), Act::Stand), "watching the saw, and saying nothing yet"), fire(world, Town::Stavewick, 2)]),
-                (hm(12.0, 0.0), 60.0, vec![home.step(-1.0, "taking the air on the step")]),
-                (hm(14.0, 0.0), 50.0, vec![fire(world, Town::Stavewick, 2), (stavewick::at((6.6, 10.4), (3.4, 7.2), Act::Stand), "telling them how it used to be done")]),
+                (hm(9.0, 0.0), 50.0, vec![stavewick::at((6.6, 10.4), (3.4, 7.2), Act::Stand), fire(world, Town::Stavewick, 2)]),
+                (hm(12.0, 0.0), 60.0, vec![home.step(-1.0, Act::Sweep)]),
+                (hm(14.0, 0.0), 50.0, vec![fire(world, Town::Stavewick, 2), stavewick::at((6.6, 10.4), (3.4, 7.2), Act::Stand)]),
                 (hm(17.0, 40.0), 60.0, vec![fire(world, Town::Stavewick, 0)]),
                 indoors(hm(20.0, 40.0)),
             ],
