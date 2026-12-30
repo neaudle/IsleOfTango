@@ -70,9 +70,7 @@ pub fn mood(p: &Resident) -> Mood {
         Doing::Chasing => return if p.speed > 1.2 { Mood::Shocked } else { Mood::Glum },
         Doing::Scooping(_) => return Mood::Straining,
         Doing::Puffing(_) if p.wave > 0.0 => return Mood::Delighted,
-        Doing::Puffing(_) if p.basket.is_none() => return Mood::Glum,
-        Doing::Puffing(_) => return Mood::Straining,
-        Doing::Choosing(_) => return Mood::Intent,
+        Doing::Puffing(_) => return Mood::Glum,
         Doing::Kicking(_) => return Mood::Straining,
         Doing::Football if p.shrug <= 0.0 => return if p.speed > 1.5 { Mood::Intent } else { Mood::Warm },
         // That is better.

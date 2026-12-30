@@ -65,7 +65,6 @@ impl Game {
         self.fences.no_favour(&mut self.items, held);
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, &self.lamplight, self.clock, STEP);
         self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock);
     }
 
     pub(super) fn step_otters(&mut self) {

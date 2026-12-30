@@ -41,9 +41,6 @@ pub const DAY: f64 = 86_400.0;
 pub struct Game<W = Arc<World>> {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
-    pub shopping: crate::people::shopping::Shopping,
-    /// The cabbage patch, and the kelp for it.
-    pub garden: crate::garden::Garden,
     /// What the sea has.
     #[serde(default)]
     pub flotsam: crate::flotsam::Flotsam,
@@ -119,8 +116,6 @@ impl Game {
             fences: crate::fences::Fences::new(&world, bays, first),
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
-            shopping: crate::people::shopping::Shopping::new(&world, &people),
-            garden: crate::garden::Garden::new(&world, &mut items),
             flotsam: crate::flotsam::Flotsam::new(&world, &items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(&world, &people),
@@ -151,7 +146,6 @@ impl Game {
         if !lived_in {
             game.weather.forced = Some(Sky::FAIR);
         }
-        game.shopping.eaten = (0..game.items.len()).filter(|&i| game.items[i].kind == ItemKind::Cabbage && !game.garden.growing(i)).collect();
         game.look_up();
         game.gather();
         game.atlas.look(&game.world, &game.rover);
@@ -163,7 +157,6 @@ impl Game {
     pub fn gather(&mut self) {
         self.see_lamps();
         self.kickabouts.call(&self.world, &mut self.people, &self.lamplight, self.clock);
-        self.shopping.call(&mut self.people, &self.items, self.clock);
         people::settle(&mut self.people, &self.world);
     }
 }

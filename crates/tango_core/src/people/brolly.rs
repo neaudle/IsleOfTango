@@ -182,7 +182,7 @@ impl Umbrellas {
         let wet: Vec<usize> = (0..people.len())
             .filter(|&i| {
                 let p = &people[i];
-                p.rain > DRIZZLE && p.outdoors() && p.free() && p.brolly.is_none() && p.basket.is_none() && p.target != Some(Target::Home)
+                p.rain > DRIZZLE && p.outdoors() && p.free() && p.brolly.is_none() && p.chase.is_none() && p.target != Some(Target::Home)
             })
             .collect();
         for n in 0..self.all.len() {
@@ -334,7 +334,7 @@ impl Umbrella {
     fn astray(&mut self, k: usize, world: &World, people: &mut [Resident], it: &mut Item, rover: &Rover, had: bool, air: &Blowing) {
         self.astray += air.dt;
         // Somebody is after it, or has it.
-        if let Some(i) = people.iter().position(|p| p.basket.is_some_and(|b| b.item == k) || p.brolly.is_some_and(|b| b.item == k)) {
+        if let Some(i) = people.iter().position(|p| p.chase.is_some_and(|b| b.item == k) || p.brolly.is_some_and(|b| b.item == k)) {
             self.who = Some(i);
             if people[i].brolly.is_some() {
                 self.at = Keeping::Hand;
@@ -348,18 +348,18 @@ impl Umbrella {
         // Whoever lost it, if they come across it again. Later on, anybody.
         let could = |&i: &usize| {
             let p = &people[i];
-            p.free() && p.basket.is_none() && p.body.is_none() && p.brolly.is_none() && p.after().is_none() && p.put_off <= 0.0 && (it.pos.y - p.pos.y).abs() < 2.5 && it.pos.xz().distance(p.at()) < SPOTTED
+            p.free() && p.chase.is_none() && p.body.is_none() && p.brolly.is_none() && p.after().is_none() && p.put_off <= 0.0 && (it.pos.y - p.pos.y).abs() < 2.5 && it.pos.xz().distance(p.at()) < SPOTTED
         };
         let others = (0..people.len()).filter(|_| self.astray > LOST);
         if let Some(i) = self.who.into_iter().chain(others).find(could) {
-            people[i].basket = Some(chase::Chase::of(k));
+            people[i].chase = Some(chase::Chase::of(k));
             people[i].doing = Doing::Chasing;
             self.who = Some(i);
             return;
         }
         // Or it is on somebody's step.
         let gap = |i: &usize| people[*i].under().map_or(f32::MAX, |h| homes::doorstep(&world.obstacles[h]).distance(it.pos.xz()));
-        let home = |i: &usize| !people[*i].outdoors() && people[*i].guest.is_none() && people[*i].basket.is_none() && gap(i) < DOORSTEP;
+        let home = |i: &usize| !people[*i].outdoors() && people[*i].guest.is_none() && people[*i].chase.is_none() && gap(i) < DOORSTEP;
         if let Some(i) = (0..people.len()).filter(home).min_by(|a, b| gap(a).total_cmp(&gap(b))) {
             people[i].fetch_in(world, k);
             self.who = Some(i);
@@ -466,7 +466,7 @@ pub(super) fn step(p: &mut Resident, a: &mut Around, dt: f32) -> f32 {
                 }
                 p.brolly = None;
                 p.path.clear();
-                p.basket = Some(chase::Chase::of(b.item));
+                p.chase = Some(chase::Chase::of(b.item));
                 p.doing = Doing::Fumbling(0.0);
             } else if t > RIGHTED + 0.7 {
                 b.calm = CALM;

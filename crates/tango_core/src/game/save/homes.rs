@@ -22,7 +22,6 @@ impl Addresses {
             piles: game.woodpiles.yards.iter().map(|y| y.house).collect(),
         };
         let houses = game.people.iter().flat_map(|p| [p.house, p.guest]).flatten()
-            .chain(game.shopping.all.iter().map(|c| c.house))
             .chain(game.umbrellas.all.iter().map(|u| u.house))
             .chain(game.lit.iter().copied())
             .chain(addresses.piles.iter().copied());
@@ -34,7 +33,7 @@ impl Addresses {
         Ok(addresses)
     }
 
-    pub(super) fn bind(self, game: &mut Game, people: &[Resident], shopping: &Shopping) -> Result<(), String> {
+    pub(super) fn bind(self, game: &mut Game, people: &[Resident]) -> Result<(), String> {
         let mut moved = BTreeMap::new();
         for (old, door) in &self.doors {
             let house = crate::homes::house_at(&game.world, *door).ok_or("saved house is missing")?;
@@ -48,18 +47,11 @@ impl Addresses {
                 return Err("resident's home has changed".into());
             }
         }
-        for c in &mut game.shopping.all {
-            c.house = house(c.house)?;
-        }
         for u in &mut game.umbrellas.all {
             u.house = house(u.house)?;
         }
         game.lit = game.lit.iter().copied().map(house).collect::<Result<_, _>>()?;
 
-        let mut larders: BTreeMap<_, _> = game.shopping.all.drain(..).map(|c| (c.house, c)).collect();
-        for c in &shopping.all {
-            game.shopping.all.push(larders.remove(&c.house).ok_or("household has changed")?);
-        }
         let mut stores = BTreeMap::new();
         for (old, pile) in self.piles.into_iter().zip(game.woodpiles.piles.drain(..)) {
             stores.insert(house(old)?, pile);

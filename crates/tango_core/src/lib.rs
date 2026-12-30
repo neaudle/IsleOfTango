@@ -13,7 +13,6 @@ mod errand;
 pub mod fences;
 pub mod fires;
 pub mod flotsam;
-pub mod garden;
 pub mod game;
 pub mod gesture;
 pub mod gleaning;

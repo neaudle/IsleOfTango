@@ -165,7 +165,7 @@ impl Woodpiles {
 
 /// With nothing else to go out for, and no reason not to.
 pub(crate) fn idle(p: &Resident) -> bool {
-    !p.sheltering && p.carrying.is_none() && p.basket.is_none() && p.body.is_none() && p.drawn.is_none()
+    !p.sheltering && p.carrying.is_none() && p.chase.is_none() && p.body.is_none() && p.drawn.is_none()
 }
 
 /// On the way to a neighbour's, or sat there.
@@ -258,7 +258,7 @@ impl Game {
             p.house == Some(house)
                 && !p.young
                 && p.carrying.is_none()
-                && p.basket.is_none()
+                && p.chase.is_none()
                 && p.body.is_none()
                 && matches!(p.doing, Doing::Indoors | Doing::Walking | Doing::At(_))
                 && !errands.busy(i)

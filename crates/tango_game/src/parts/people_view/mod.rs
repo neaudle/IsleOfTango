@@ -581,12 +581,12 @@ fn pose(p: &Resident, t: f32, head: Vec2, carried: Option<(Vec3, f32)>, gait: &m
             pole = Vec3::new(sf * 0.8, -0.5, 0.3);
             grip = Grip::new(Vec3::new(inwards.x * 0.5, -0.5, -0.4), 0.05);
             shoulder + Vec3::new(sf * (0.05 + 0.03 * (t * 11.0 + sf).sin()), -0.02 + 0.05 * (t * 13.0 + sf * 1.4).sin(), -0.29) * h
-        } else if matches!(p.doing, Doing::Puffing(_)) && carried.is_none() && shrug == 0.0 {
+        } else if matches!(p.doing, Doing::Puffing(_)) && shrug == 0.0 {
             // Paws on their knees.
             pole = Vec3::new(sf, -0.2, 0.4);
             grip = Grip::flat(Vec3::NEG_Y, Vec3::new(-sf * 0.25, -0.25, -1.0));
             Vec3::new(sf * 0.1 * h * k, 0.27 * h, -0.13 * h)
-        } else if let (Some((at, half)), false) = (carried, s > 0 && (p.wave > 0.0 && p.basket.is_some() || p.points().is_some())) {
+        } else if let (Some((at, half)), false) = (carried, s > 0 && p.points().is_some()) {
             grip.curl = 0.25;
             manner = GRASP;
             at + Vec3::new(sf * (half + 0.02), 0.0, 0.0)

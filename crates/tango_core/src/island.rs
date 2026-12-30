@@ -533,27 +533,9 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
             stand(Look::GoalPost, at.x, at.y, Vec3::new(0.05, TALL * 0.5, 0.05), facing(-pitch.along * end), (end > 0.0) as u8);
         }
     }
-    // Cabbages, by the road above the steep end of the village: on the
-    // nearest bit of verge to that with room for the beds.
-    if !streets(world).is_empty() {
-        let level = (0..40 * 16).map(|k| PATCH + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 16.0) * (k / 16) as f32 * 0.5).find(|&c| {
-            clear_of_roads(c, 0.9)
-                && world.slope_at(c.x, c.y) < 0.16
-                && world.ground(c.x, c.y).water.is_none()
-                && plots.iter().all(|(p, r)| p.distance(c) > r + 1.7)
-        });
-        let c = level.expect("level ground for the patch");
-        let road = world.roads.iter().flat_map(|r| &r.pts).map(|p| p.xz()).min_by(|a, b| a.distance(c).total_cmp(&b.distance(c))).unwrap_or(c + Vec2::Y);
-        for (look, at, half, yaw, tint) in crate::garden::beds(c, facing(road - c)) {
-            stand(look, at.x, at.y, half, yaw, tint);
-        }
-    }
     out.extend(nab::built(world));
     out
 }
-
-/// About where the cabbage patch goes.
-const PATCH: Vec2 = Vec2::new(2557.0, 2396.0);
 
 /// The village: what it is called and where the middle of it is.
 pub fn village() -> (&'static str, Vec2) {

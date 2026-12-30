@@ -84,7 +84,7 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             match act {
                 // Nobody tunes in to see somebody stand there.
                 Act::Stand => 0.12,
-                Act::Football | Act::Shop | Act::Visit => 0.3,
+                Act::Football | Act::Visit => 0.3,
                 Act::Look => 0.55,
             }
         }
@@ -156,15 +156,10 @@ fn person(game: &Game, i: usize, p: &Resident) -> Story {
             scene = Scene::Travel;
             0.94
         }
-        Doing::Choosing(_) => 0.5,
-        Doing::Lugging => {
-            scene = Scene::Travel;
-            0.62
-        }
         Doing::Fumbling(_) | Doing::Chasing => {
             scene = Scene::Pair;
-            // Once it is a long way down the hill the one to watch is whoever is after it.
-            with = p.basket.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
+            // Once it is a long way off the one to watch is whoever is after it.
+            with = p.chase.and_then(|b| game.items.get(b.item)).map(|it| it.pos).filter(|c| c.distance(p.pos) < 13.0);
             0.98
         }
         Doing::Scooping(_) => 0.96,
@@ -303,9 +298,9 @@ pub fn story(game: &Game, subject: Subject) -> Option<Story> {
     }
 }
 
-/// Everybody a viewer can turn to, in a fixed order.
+/// Everybody a viewer can turn to, in a fixed order. A shut door is nothing to turn to.
 pub fn channels(game: &Game) -> Vec<Subject> {
-    let mut all: Vec<Subject> = (0..game.people.len()).map(Subject::Person).collect();
+    let mut all: Vec<Subject> = (0..game.people.len()).filter(|&i| game.people[i].outdoors()).map(Subject::Person).collect();
     if game.otters.is_some() {
         all.push(Subject::Otters);
     }
