@@ -585,6 +585,9 @@ pub fn card(game: &Game, s: Subject) -> Card {
                     None => format!("A generator on the lid, with {tank:.0}% of a tank."),
                 });
             }
+            if r.spec.washer {
+                card.now.push(format!("A pressure washer on the lid, with {:.0} of its {:.0} litres.", game.washer.water, crate::game::washer::TANK));
+            }
             if game.stores.credit > 0 {
                 card.now.push(format!("{} to its name in the depot's stores book.", game.stores.credit));
             }
@@ -809,7 +812,7 @@ pub fn card(game: &Game, s: Subject) -> Card {
                         } else if fitting == crate::kit::Fitting::Axle {
                             card.about.push(format!("Off somebody's six-wheeled cooler that did not make it down the Goat Track. {}", fitting.does()));
                             card.about.push(format!("It is {:.1} kg with its motors, and they draw on the same battery. Get it to a charging post, on the lid or in a wagon, and take the spanners down.", it.mass));
-                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
+                        } else if matches!(fitting, crate::kit::Fitting::Motors | crate::kit::Fitting::Generator | crate::kit::Fitting::Washer | crate::kit::Fitting::Rear | crate::kit::Fitting::Gearbox | crate::kit::Fitting::Controller | crate::kit::Fitting::Drone) {
                             if let Some(price) = game.owing(i) {
                                 card.now.push(format!("For sale: {price} from the stores book. You have {}.", game.stores.credit));
                             }

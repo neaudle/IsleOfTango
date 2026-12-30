@@ -44,6 +44,8 @@ pub enum Task {
     Swing(f32),
     /// Reaching for what it cannot have, and snapping at the air.
     Miss(Vec3),
+    /// Holding the washer's wand, pointed at this in the world (`game/washer.rs`).
+    Wield(Vec3),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -283,7 +285,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     // The load may be gone, or have come from somewhere else.
     let task = match (arm.chompy.task, arm.held) {
         (Task::Draw | Task::Carry | Task::Lay(_) | Task::Swing(_), None) => Task::Rest,
-        (Task::Rest | Task::Fetch(_) | Task::Miss(_), Some(_)) => Task::Draw,
+        (Task::Rest | Task::Fetch(_) | Task::Miss(_) | Task::Wield(_), Some(_)) => Task::Draw,
         (task, _) => task,
     };
     if task != arm.chompy.task {
@@ -292,7 +294,7 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
     let since = arm.chompy.since;
     let held = arm.held.map(|h| h.item);
     arm.wary = match task {
-        Task::Rest | Task::Carry => Vec::new(),
+        Task::Rest | Task::Carry | Task::Wield(_) => Vec::new(),
         Task::Fetch(i) => in_the_way(world, rover, items, Some(i)),
         _ => in_the_way(world, rover, items, held),
     };
@@ -404,6 +406,21 @@ pub fn step(arm: &mut Arm, world: &World, rover: &Rover, items: &[Item], dt: f32
             if since > 0.8 {
                 arm.chompy.task = Task::Rest;
             }
+        }
+        Task::Wield(at) => {
+            // Up over the load, so the hose hangs clear, and round to face it.
+            let d = rover.rot.inverse() * (at - shoulder);
+            if d.xz().length() > 0.25 {
+                arm.aim(d.x.atan2(-d.z), 0.8);
+            } else {
+                arm.want_elev = 0.8;
+            }
+            (arm.want_len, arm.want_bow) = (Some(0.42), [0.0; 2]);
+            arm.want_wrist = Some(arm.wrist - wrap(arm.wrist));
+            // The beak is what points the wand, so it looks from there.
+            let beak = rover.pos + rover.rot * arm.along((arm.swing, arm.elev, arm.len), arm.bow, 1.0);
+            eyes = Some(at + shoulder - beak);
+            arm.mouth = 0.03;
         }
     }
     // Head up to look at it, and hanging again to take hold.

@@ -75,6 +75,7 @@ mod turns;
 mod umbrellas;
 mod wagon;
 mod walls;
+mod washer;
 mod wear;
 mod weather;
 mod wild;

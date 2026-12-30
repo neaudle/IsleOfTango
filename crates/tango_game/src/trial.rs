@@ -56,6 +56,9 @@ pub const SHELVES: &[Shelf] = &[
         ("CABBAGE FOR CHOMPY", "at 2596 2372 149; chomp cabbage"), ("PARCEL FOR CHOMPY", "at 2596 2372 149; chomp parcel"), ("RUBBER TRACKS, BY THE SOUND", "at 1080 1985.6 290; kit tracks"), ("HELPER DRONE", "at 2596 2372 149; drone"),("WAGON, HITCHED", "wagon; wagon here"), ("WAGON TO BACK UP TO", "wagon"), ("FISH ABOARD", "run fish aboard"),
         ("FISH AT THE DOOR", "run fish aboard; run fish there"), ("JOB BOARD", "board"), ("EAST JOB BOARD", "board east"), ("STAVEWICK JOB BOARD", "board stavewick"), ("FIREWOOD FOR A COLD HOUSE", "wood runa 0; wood aboard"), ("PLANKS FOR THE DEPOT","run planks aboard; run planks there"),
     ] },
+    Shelf { name: "PRESSURE WASHER", stays: false, things: &[
+        ("A FILTHY HOUSE", "clock 12; wash"), ("THE OLD BUNKER", "clock 12; wash bunker"),
+    ] },
     Shelf { name: "POWER WIRING", stays: true, things: &[
         ("WINCH ON THE CONVERTER", "winch front; feed winch converter"), ("CAMERA ON THE BATTERY", "feed camera battery"),
         ("LAMPS ON NOTHING", "feed lamps off"), ("AS THE DEPOT WIRES IT", "feed depot"),

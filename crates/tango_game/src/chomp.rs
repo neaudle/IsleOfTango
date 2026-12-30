@@ -126,7 +126,8 @@ pub fn look(play: &mut Play) {
     let on = play.chomping();
     play.game.arm.chompy.on = on;
     let looking = on && crate::osd::at_the_wheel(play) && play.shot.is_none();
-    play.chomp.item = if looking && play.game.arm.held.is_none() { meant(&play.game, play.view) } else { None };
+    play.chase.aiming = looking && play.game.washer.out;
+    play.chomp.item = if looking && play.game.arm.held.is_none() && !play.game.washer.out { meant(&play.game, play.view) } else { None };
     play.chomp.spot = if looking && play.game.arm.chompy.task == Task::Carry { place(&play.game, play.view, play.chomp.unloading) } else { None };
     // It has an eye on whatever is in its reach, and on anybody close by.
     let game = &play.game;
@@ -145,14 +146,33 @@ pub fn look(play: &mut Play) {
 /// The button is no longer in anybody's hand.
 pub fn let_go(play: &mut Play) {
     play.chomp.pressed = None;
+    play.game.spray(None, false);
     if let Task::Swing(_) = play.game.arm.chompy.task {
         play.game.arm.chompy.start(Task::Draw);
     }
 }
 
+/// What the middle of the view is on, for the washer's wand: the first thing
+/// out past the rover, or the rover itself when the view is right down on it.
+pub fn pointed(play: &Play) -> Vec3 {
+    let (game, (eye, forward)) = (&play.game, play.view);
+    if forward.y < -0.7 && let Some((far, _)) = game.hull(eye, forward) {
+        return eye + forward * far;
+    }
+    let past = (game.rover.pos - eye).dot(forward).max(0.0);
+    let from = eye + forward * past;
+    let far = tango_core::grime::cast(&game.world, from, forward, 14.0).map_or(7.0, |hit| hit.far);
+    from + forward * far
+}
+
 /// The one button, as it goes down, stays down and comes up.
 pub fn hands(play: &mut Play, tapped: bool, down: bool, dt: f32) {
     let device = usize::from(play.pad.active);
+    if play.game.washer.out {
+        // The wand follows the view, and the button is its trigger.
+        play.game.hints.sprayed[device] |= down;
+        return play.game.spray(Some(pointed(play)), down);
+    }
     let task = play.game.arm.chompy.task;
     if tapped {
         if play.game.arm.held.is_none() {

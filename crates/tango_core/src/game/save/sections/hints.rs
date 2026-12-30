@@ -18,6 +18,8 @@ pub struct State {
     /// They have had Chompy fetch something, and put it down again.
     pub chomped: [bool; 2],
     pub laid: [bool; 2],
+    /// They have squeezed the washer's trigger.
+    pub sprayed: [bool; 2],
 }
 
 pub(super) type Saved = Option<State>;

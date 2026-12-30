@@ -88,6 +88,7 @@ fn leaves(wire: Wire, spec: &RoverSpec) -> Vec3 {
         Wire::Blower => foot(Fitting::Blower),
         Wire::Pump => Fitting::Pump.room(spec).0,
         Wire::Winch => foot(Fitting::Winch),
+        Wire::Washer => foot(Fitting::Washer),
         Wire::Generator => foot(Fitting::Generator),
         Wire::Converter => converter(spec),
         Wire::Pack => foot(Fitting::Pack),

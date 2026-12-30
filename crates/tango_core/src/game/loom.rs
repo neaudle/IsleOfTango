@@ -20,6 +20,7 @@ impl Game {
             Wire::Blower => self.kit.has(Fitting::Blower),
             Wire::Pump => self.kit.has(Fitting::Pump),
             Wire::Winch => self.kit.has(Fitting::Winch),
+            Wire::Washer => self.kit.has(Fitting::Washer),
             Wire::Pack => self.kit.has(Fitting::Pack),
             Wire::Generator => self.kit.has(Fitting::Generator),
         }

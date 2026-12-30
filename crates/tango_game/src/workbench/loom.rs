@@ -21,7 +21,7 @@ use tango_core::sense::{Input, Lead, Sense};
 pub const CARD: Vec2 = Vec2::new(0.6, 0.94);
 const MARGIN: f32 = 0.02;
 /// From one part to the next down the card, in screen heights.
-const PITCH: f32 = 0.07;
+const PITCH: f32 = 0.066;
 const INPUT_PITCH: f32 = 0.06;
 /// Half the size of a supply's case, and of a sensor's.
 pub const SUPPLY: Vec2 = Vec2::new(0.088, 0.062);
@@ -398,6 +398,7 @@ impl Play {
             Wire::Pump => part(Fitting::Pump),
             Wire::Winch => part(Fitting::Winch),
             Wire::Converter => crate::loom_view::converter(spec),
+            Wire::Washer => part(Fitting::Washer),
             Wire::Generator => part(Fitting::Generator),
             Wire::Pack => part(Fitting::Pack),
         }

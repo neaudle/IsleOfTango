@@ -127,6 +127,7 @@ fn place(game: &Game, held: Held, deck: Deck, hit: Vec3, load: &[usize]) -> Aim 
                 Fitting::Winch => "OVER WINCH",
                 Fitting::Pack => "OVER PACK",
                 Fitting::Generator => "OVER GENERATOR",
+                Fitting::Washer => "OVER WASHER",
                 Fitting::Motors => "OVER MOTOR",
                 _ => "OVER BLOWER",
             };

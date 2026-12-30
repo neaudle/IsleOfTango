@@ -89,6 +89,8 @@ pub struct RoverSpec {
     pub pack: bool,
     /// So is a generator (`engine.rs`).
     pub generator: bool,
+    /// And a pressure washer (`game/washer.rs`).
+    pub washer: bool,
     /// The main drive has the haul motor (`kit::motors`).
     pub motors: bool,
     /// The rover's own battery is in its niche.
@@ -196,6 +198,7 @@ impl RoverSpec {
             winch: false,
             pack: false,
             generator: false,
+            washer: false,
             motors: false,
             own_pack: true,
             axles: [true; 2],
@@ -294,7 +297,7 @@ impl RoverSpec {
     /// and keep the same diagonal inertia model as the chassis.
     pub(crate) fn fit_kit(&mut self, kit: &crate::kit::Kit) {
         use crate::kit::Fitting;
-        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
+        let flags = |s: &Self| (s.layout, s.rails, s.headlamps, s.pennant, s.winch, s.blower, (s.pack, s.generator, s.washer), s.axle, s.motors, (s.drone, s.gauge, s.pump, s.locks, s.second, s.own_pack, s.axles, s.motor_on, s.gearbox, s.controller, s.belts));
         let old = flags(self);
         self.layout = kit.layout;
         self.loom = kit.loom;
@@ -305,6 +308,7 @@ impl RoverSpec {
         self.blower = kit.has(Fitting::Blower);
         self.pack = kit.has(Fitting::Pack);
         self.generator = kit.has(Fitting::Generator);
+        self.washer = kit.has(Fitting::Washer);
         self.motors = kit.has(Fitting::Motors);
         self.belts = kit.has(Fitting::Tracks);
         self.pump = kit.has(Fitting::Pump);
@@ -351,6 +355,7 @@ impl RoverSpec {
             (ItemKind::Blower, stock.blower, self.blower),
             (ItemKind::SparePack, stock.pack, self.pack),
             (ItemKind::Generator, stock.generator, self.generator),
+            (ItemKind::Washer, stock.washer, self.washer),
             (ItemKind::Axle, stock.axle, self.axle),
             (ItemKind::HaulMotors, stock.motors, self.motors),
             (ItemKind::Drone, stock.drone, self.drone),
@@ -862,6 +867,8 @@ pub struct Rover {
     pub coughing: bool,
     /// The generator, if there is one on.
     pub engine: Engine,
+    /// What the washer's pump is drawing, W (`game/washer.rs`).
+    pub washing: f32,
     /// Where the damp drive is in its stumbling, s.
     cough: f32,
     /// What cargo and the arm are doing to the chassis this step: a force
@@ -969,6 +976,7 @@ impl Rover {
             steer: 0.0,
             energy_error_wh: 0.0,
             power_w: 0.0,
+            washing: 0.0,
             also_w: 0.0,
             volts: power::rested(1.0),
             rail: 1.0,
@@ -1339,6 +1347,7 @@ impl Rover {
         let mut draws = [0.0; Wire::ALL.len()];
         let fed = |rover: &Self, wire| if live { rover.fed(wire) } else { 0.0 };
         draws[Wire::Winch as usize] = std::mem::take(&mut self.also_w);
+        draws[Wire::Washer as usize] = self.washing;
         if !self.coughing && fed(self, Wire::Camera) > 0.0 {
             draws[Wire::Camera as usize] = 9.0;
         }

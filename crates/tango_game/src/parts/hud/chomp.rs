@@ -18,6 +18,43 @@ pub(super) fn marks(ctx: &egui::Context, play: &Play, look: impl Fn(Vec3) -> Opt
             p.add(if closed { egui::Shape::closed_line(points.clone(), stroke) } else { egui::Shape::line(points.clone(), stroke) });
         }
     };
+    if game.washer.out {
+        // A ring where the water would land, no wider than it would wash, and
+        // the tank as an arc round it.
+        let w = &game.washer;
+        let (from, _) = game.nozzle();
+        let Some(aim) = w.aim else { return };
+        let far = aim.distance(from);
+        // Looking just over the top of a wall, the far hill is out of reach and
+        // the wall the water is landing on is not.
+        let landing = w.jet > 0.0 && w.hit.is_some_and(|h| matches!(h.on, tango_core::grime::On::Wall(..)));
+        let reaches = landing || far < tango_core::game::washer::RANGE;
+        let Some(at) = look(aim) else { return };
+        let edge = look(aim + Vec3::Y * tango_core::game::washer::spread(far)).map_or(12.0, |e| e.distance(at)).clamp(9.0 * s, 60.0 * s);
+        let share = (w.water / tango_core::game::washer::TANK).clamp(0.0, 1.0);
+        let ink = if !reaches || share < 0.1 { AMBER } else { GLOW };
+        let ring = edge + 5.0 * s;
+        let arc = |share: f32| (0..=40).map(|k| at + V2::angled(-std::f32::consts::FRAC_PI_2 + k as f32 / 40.0 * share * std::f32::consts::TAU) * ring).collect::<Vec<_>>();
+        p.circle_stroke(at, ring, Stroke::new(3.0_f32, CASE));
+        if share > 0.0 {
+            p.add(egui::Shape::line(arc(share), Stroke::new(1.8_f32, ink)));
+        }
+        p.circle_filled(at, 2.5 * s, CASE);
+        p.circle_filled(at, 1.5 * s, ink);
+        let word = if share <= 0.0 {
+            "TANK EMPTY   stop in water or at a charging post".to_owned()
+        } else if game.rover.fed(tango_core::loom::Wire::Washer) <= 0.0 {
+            "NO POWER TO THE PUMP".to_owned()
+        } else if !reaches {
+            "TOO FAR".to_owned()
+        } else if !game.hints.sprayed[device] {
+            pad.say("hold [CLICK] to spray", "hold [{A}] to spray")
+        } else {
+            return;
+        };
+        super::osd::letter(&p, at + V2::new(ring + 8.0 * s, -4.0 * s), 14.0, s, &word, ink);
+        return;
+    }
     if let Some((i, balk)) = play.chomp.item.filter(|_| game.arm.chompy.task == Task::Rest) {
         let it = &game.items[i];
         let Some(corners) = (0..8).map(|k| look(it.corner(k))).collect::<Option<Vec<_>>>() else { return };

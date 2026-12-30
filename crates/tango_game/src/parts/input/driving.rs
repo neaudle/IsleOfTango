@@ -170,6 +170,10 @@ fn switches(play: &mut Play, desk: &Desk) {
     if desk.tapped(KeyCode::Digit3) {
         play.game.winch_lever(tango_core::winch::Lever::Out);
     }
+    // The washer's wand, out of its clip or back in it.
+    if desk.tapped(KeyCode::Digit4) && let Err(why) = play.game.toggle_wand() {
+        play.say(why);
+    }
 }
 
 /// Turn the view.

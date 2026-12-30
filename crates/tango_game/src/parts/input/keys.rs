@@ -34,16 +34,17 @@ const NAMES: &[(KeyCode, &str)] = {
 };
 
 /// The controls that can be moved, by the keys they are on to begin with.
-pub(crate) const CONTROLS: [KeyCode; 39] = {
+pub(crate) const CONTROLS: [KeyCode; 40] = {
     use KeyCode::*;
     [
-        KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3,
+        KeyW, KeyA, KeyS, KeyD, Space, Minus, Equal, KeyY, KeyB, KeyH, Digit1, KeyQ, KeyR, KeyF, KeyZ, KeyX, Digit2, Digit3, Digit4,
         Backspace, Enter, KeyU, KeyV, KeyC, KeyJ, KeyK, KeyI, KeyN, KeyM, Tab, KeyP, F6, F9,
         KeyO, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Backslash, Slash,
     ]
 };
 
-const MENU_KEYS: [KeyCode; 6] = [KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Backslash, KeyCode::Slash];
+/// Those that came after some settings were written: the menu's and the washer's.
+const LATER: [KeyCode; 7] = [KeyCode::Digit4, KeyCode::ArrowUp, KeyCode::ArrowDown, KeyCode::ArrowLeft, KeyCode::ArrowRight, KeyCode::Backslash, KeyCode::Slash];
 
 pub(crate) fn name(key: KeyCode) -> Option<&'static str> {
     NAMES.iter().find(|n| n.0 == key).map(|n| n.1)
@@ -131,8 +132,8 @@ impl Keymap {
     }
 
     /// Take the settings' word for where controls are, as `("Q", "F1")`. If
-    /// two of them would end up on one key, all of it is forgotten. Only the
-    /// menu's give way: they came after some settings were written.
+    /// two of them would end up on one key, all of it is forgotten. Only
+    /// [`LATER`] ones give way.
     pub fn gather<'a>(moved: impl Iterator<Item = (&'a str, &'a str)>) -> Keymap {
         let mut map = Keymap::default();
         let mut said = [false; CONTROLS.len()];
@@ -145,7 +146,7 @@ impl Keymap {
         }
         for (k, home) in CONTROLS.into_iter().enumerate() {
             let taken = map.0.iter().enumerate().any(|(other, at)| other != k && *at == home);
-            if taken && !said[k] && MENU_KEYS.contains(&home)
+            if taken && !said[k] && LATER.contains(&home)
                 && let Some(free) = CONTROLS.into_iter().find(|key| !map.0.contains(key))
             {
                 map.0[k] = free;
@@ -229,9 +230,12 @@ mod tests {
         let lines = |text: &'static str| text.lines().filter_map(|l| l.strip_prefix("key ")?.split_once(' '));
         assert_eq!(Keymap::gather(lines(Box::leak(text.into_boxed_str()))), map);
         assert_eq!(Keymap::gather(lines("key Q F\nkey nonsense F1\nkey ESC Q")), Keymap::default());
-        // Written when there were panel switches on 4 to 7: Q keeps its key.
-        let old = Keymap::gather(lines("key Q 4\nkey 4 Q"));
-        assert_eq!((old.does(Digit4), old.does(KeyQ)), (Some(KeyQ), None));
+        // Written when there were panel switches on 4 to 7, or nothing there
+        // at all: Q keeps its key, and the washer's wand has the one it left.
+        for text in ["key Q 4\nkey 4 Q", "key Q 4"] {
+            let old = Keymap::gather(lines(text));
+            assert_eq!((old.does(Digit4), old.does(KeyQ)), (Some(KeyQ), Some(Digit4)), "{text}");
+        }
         // Written before the menu had keys: its own gives way.
         let old = Keymap::gather(lines("key Q \\"));
         assert_eq!((old.does(Backslash), old.does(KeyQ)), (Some(KeyQ), Some(Backslash)));

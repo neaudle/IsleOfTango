@@ -90,7 +90,7 @@ The helper drones, the rover's own and Auklet's, are flown in `tango_core/src/dr
 `game/drone.rs` says when they go up and which parts the rover's can clip on
 (`drone_place`). A new light fitting is added to its list there.
 
-The crane, winch, blower, second pack and generator bolt over any hole in the lid, facing any side: a
+The crane, winch, blower, second pack, generator and pressure washer bolt over any hole in the lid, facing any side: a
 [`Mount`](../crates/tango_core/src/kit.rs) is the hole and the quarter turn. Derive
 what depends on it (`Fitting::room`, `RoverSpec::rack`, `floor`) and do not assume
 an end. The winch alone also goes on either bumper (`Mount::bumper`, `low`), clear of the
@@ -105,6 +105,14 @@ to go to clear an edge. A dinner tin on its shelf is flagged carried; `Game::rea
 when either claw goes for it. Chompy's button, choice of
 target and choice of landing are in `tango_game/src/chomp.rs`. Check with
 `cargo test -p tango_core --test all chompy::`.
+
+Dirt is in [`grime.rs`](../crates/tango_core/src/grime.rs): which walls are filthy, how thick
+the dirt is at each spot, and where a line meets one. Only what has been washed is saved.
+[`game/washer.rs`](../crates/tango_core/src/game/washer.rs) is the pressure washer on the lid, its tank, and the wand
+Chompy holds (`Task::Wield`). Water goes through `grime::cast`, so another thing to wash off, or another
+way to wash, belongs in `grime.rs` and not in the washer. A clean wall pays through its own
+event, and people caught in the jet are in `people/drench.rs`. Check with
+`cargo test -p tango_core --test all washer::`.
 
 [`wagon.rs`](../crates/tango_core/src/wagon.rs) is the wagon and the hitch. A wagon
 is an `ItemKind` with wheels and boards: `cargo.rs` asks it for both. `Game::aboard`

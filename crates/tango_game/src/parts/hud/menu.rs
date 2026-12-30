@@ -297,6 +297,7 @@ const KEYS: &[(&str, &str)] = &[
     ("<Z> <X>", "turn claw    manual gearbox: down / up    at the bench: your parts / for sale"),
     ("click / right click", "close / open the claw"),
     ("<2> <3>", "line winch: throw, wind in / pay out"),
+    ("<4>", "pressure washer: wand out / away, then hold click"),
     ("steer, rock or flash", "parked: wiggle hello, nod, blink lamps"),
     ("<BACKSPACE>", "hold to call for recovery    in the menu: back"),
     ("<ENTER>", "in the menu: work it    hitch, or move a part"),

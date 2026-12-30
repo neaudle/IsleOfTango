@@ -16,7 +16,14 @@ pub struct Chase {
     work_orbit: Vec2,
     work_distance: f32,
     blend: f32,
+    /// Something is being aimed, so the view may tip up past level.
+    pub aiming: bool,
 }
+
+/// The lowest the camera goes round to, and how much further than that the
+/// view tips up while something is aimed, radians.
+const LEVEL: f32 = -0.25;
+const TIP: f32 = 0.7;
 
 impl Default for Chase {
     fn default() -> Self {
@@ -29,6 +36,7 @@ impl Default for Chase {
             work_orbit: Vec2::new(0.85, 0.74),
             work_distance: 1.65,
             blend: 0.0,
+            aiming: false,
         }
     }
 }
@@ -36,6 +44,7 @@ impl Default for Chase {
 impl Chase {
     pub fn adjust(&mut self, held: bool, motion: Vec2, scroll: f32) {
         self.held = held;
+        let lowest = if self.aiming { LEVEL - TIP } else { LEVEL };
         let (orbit, distance) = if self.close {
             (&mut self.work_orbit, &mut self.work_distance)
         } else {
@@ -43,7 +52,7 @@ impl Chase {
         };
         if held {
             orbit.x = crate::camera::wrap(orbit.x + motion.x * 0.005);
-            orbit.y = (orbit.y + motion.y * 0.004).clamp(-0.25, 1.1);
+            orbit.y = (orbit.y + motion.y * 0.004).clamp(lowest.min(orbit.y), 1.1);
         }
         *distance = (*distance * (-scroll * 0.1).exp()).clamp(1.2, 14.0);
     }
@@ -57,6 +66,17 @@ impl Chase {
         if moving && !self.held {
             self.orbit.x *= (-0.7 * dt).exp();
         }
+        if !self.aiming {
+            // Back down to level once there is nothing to aim.
+            for orbit in [&mut self.orbit, &mut self.work_orbit] {
+                orbit.y += (LEVEL - orbit.y).max(0.0) * (1.0 - (-6.0 * dt).exp());
+            }
+        }
+    }
+
+    /// How far up past level an orbit has the view tipped, radians.
+    pub fn tip(orbit: Vec2) -> f32 {
+        (LEVEL - orbit.y).max(0.0)
     }
 
     // Keep the driving and claw angles independent, including Alt and zoom.
@@ -134,6 +154,22 @@ mod tests {
         c.held = false;
         c.follow(true, 1.0);
         assert!((0.7..0.8).contains(&c.orbit.x));
+    }
+
+    #[test]
+    fn it_looks_up_only_while_something_is_aimed() {
+        let mut c = Chase::default();
+        c.adjust(true, Vec2::new(0.0, -1000.0), 0.0);
+        assert_eq!(Chase::tip(c.orbit), 0.0);
+        c.aiming = true;
+        c.adjust(true, Vec2::new(0.0, -1000.0), 0.0);
+        assert_eq!(Chase::tip(c.orbit), TIP);
+        c.aiming = false;
+        c.adjust(true, Vec2::ZERO, 0.0);
+        c.follow(false, 0.1);
+        assert!((0.1..TIP).contains(&Chase::tip(c.orbit)));
+        c.follow(false, 3.0);
+        assert!(Chase::tip(c.orbit) < 0.001);
     }
 
     #[test]

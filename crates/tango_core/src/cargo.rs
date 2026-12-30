@@ -341,7 +341,7 @@ fn board_contacts(item: &Item, board: Solid) -> impl Iterator<Item = (Vec3, Vec3
 /// The parts of the rover a loose thing can rest on or bump into: the
 /// cooler itself, the arm's pedestal, the rails of the lid rack and the
 /// equipment fitted to the lid.
-pub fn rover_solids(rover: &Rover) -> [Solid; 11] {
+pub fn rover_solids(rover: &Rover) -> [Solid; 12] {
     let (h, o) = (rover.spec.body_half, rover.spec.body_offset);
     let solid = |c: Vec3, half: Vec3, rail| Solid { centre: rover.pos + rover.rot * c, rot: rover.rot, half, rail };
     let fitting = |kind: ItemKind, fitted: bool| {
@@ -382,6 +382,7 @@ pub fn rover_solids(rover: &Rover) -> [Solid; 11] {
         },
         fitting(ItemKind::SparePack, rover.spec.pack),
         fitting(ItemKind::Generator, rover.spec.generator),
+        fitting(ItemKind::Washer, rover.spec.washer),
     ]
 }
 

@@ -52,6 +52,9 @@ Driving:
   2                      line winch (kept at the Halfway Hut): throw the hook the way
                          you are looking; with the hook out, wind in / stop
   3                      line winch: pay out / stop. Standing still, that drops the hook
+  4                      pressure washer (the depot sells one): Chompy takes the wand and
+                         holds it on the middle of the view, or puts it away. Hold left
+                         click to spray. Stop in water or at a post to fill the tank
   Enter                  let the wagon on the tail hook go, or take it again (back up to a
                          wagon's nose and its bar drops on the hook by itself)
   Tab (hold)             let time pass while parked or riding the ferry

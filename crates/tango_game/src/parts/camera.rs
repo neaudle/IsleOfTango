@@ -249,6 +249,9 @@ fn place(
                 let room = ((eye.xz().distance(pivot.xz()) - 0.8) / 1.4).clamp(0.0, 1.0);
                 let road = pivot + (-back * 0.9 + Vec3::Y * 0.1) * room * (1.0 - close);
                 let look = road + rig.handoff.pan * room * (1.0 - close);
+                // Past the lowest it goes, it tips up from where it is.
+                let ahead = look - eye;
+                let look = eye + Quat::from_axis_angle(ahead.cross(Vec3::Y).normalize_or(Vec3::X), crate::chase::Chase::tip(orbit)) * ahead;
                 (toward(eye, look), look)
             }
             CamMode::Mount => {

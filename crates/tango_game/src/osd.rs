@@ -53,11 +53,12 @@ pub enum Tool {
     Fly,
     Drone,
     Tow,
+    Washer,
 }
 
 /// Three sockets per row. Settings store names so regrouping the rows
 /// preserves shortcuts. The two camera-specific tools share one socket.
-pub const ALL: [Tool; 24] = {
+pub const ALL: [Tool; 25] = {
     use Tool::*;
     [
         Drive, Speed, Lamps,
@@ -67,7 +68,7 @@ pub const ALL: [Tool; 24] = {
         View, Zoom, ClawView,
         Map, MiniMap, Inspect,
         Cinema, Fly, Drone,
-        Time, Spanners,
+        Time, Spanners, Washer,
         Lens, // Alternate for ClawView, always last.
     ]
 };
@@ -215,6 +216,7 @@ impl Tool {
             Tool::Fly => "fly",
             Tool::Drone => "drone",
             Tool::Tow => "tow",
+            Tool::Washer => "washer",
         }
     }
 
@@ -245,6 +247,7 @@ impl Tool {
             Tool::Fly => "FREE CAMERA",
             Tool::Drone => "HELPER DRONE",
             Tool::Tow => "TOW",
+            Tool::Washer => "WASHER",
         }
     }
 
@@ -274,6 +277,7 @@ impl Tool {
             Tool::Fly => "Leaves the rover standing and flies off.",
             Tool::Drone => "Take the controls of the helper drone.",
             Tool::Tow => "Hold it down to be fetched back to safe ground. It costs half an hour.",
+            Tool::Washer => "Chompy takes the wand and holds it on the middle of the view. The claw's button sprays. Stop in water or at a post to fill the tank.",
         }
     }
 
@@ -285,6 +289,7 @@ impl Tool {
             Tool::Tyres => Some(Wire::Pump),
             Tool::Blower => Some(Wire::Blower),
             Tool::Lens => Some(Wire::Camera),
+            Tool::Washer => Some(Wire::Washer),
             _ => None,
         }
     }
@@ -306,6 +311,7 @@ impl Tool {
             Tool::Lens => play.cam == CamMode::Mount,
             Tool::Spanners => game.at_post(),
             Tool::Time => game.parked(),
+            Tool::Washer => game.kit.has(Fitting::Washer),
             _ => true,
         }
     }
@@ -365,6 +371,15 @@ impl Tool {
             Tool::Drone => if game.drone.out() { "OUT" } else { "HOME" }.into(),
             Tool::Lens if dead => return ("NO POWER".into(), true),
             Tool::Tow => "HOLD".into(),
+            Tool::Washer if dead => return ("NO POWER".into(), true),
+            Tool::Washer => {
+                let water = game.washer.water / tango_core::game::washer::TANK;
+                match (game.washer.filling, game.washer.out) {
+                    (true, _) => "FILLING".into(),
+                    _ if water < 0.01 => return ("EMPTY".into(), true),
+                    (_, out) => format!("{}{:.0}%", if out { "OUT " } else { "" }, water * 100.0),
+                }
+            }
             _ => String::new(),
         };
         let disconnected = self.switch().is_some_and(|part| {
@@ -441,6 +456,7 @@ impl Tool {
                 }
                 lines.extend(game.wire_trouble(Wire::Generator).map(|why| (why, true)));
             }
+            Tool::Washer => lines.push((format!("{:.0} of {:.0} litres in the tank", game.washer.water, tango_core::game::washer::TANK), game.washer.water < 1.0)),
             Tool::Drive => lines.push((format!("Drive {:.0}\u{b0}C, drawing {:.0} W", game.rover.drive.temperature(), game.rover.power_w), game.rover.drive.limited())),
             Tool::Winch if !game.winch.stowed() => lines.push((format!("{:.0} m out, pulling {:.0} N", game.winch.out, game.winch.tension), false)),
             Tool::Tyres if game.rover.spec.gauge => lines.push((format!("{:.0} kPa, set to {:.0}", game.rover.tyres.pressure(), game.rover.tyres.target()), false)),
@@ -491,6 +507,7 @@ impl Tool {
             Tool::Fly => play.pad.tap(KeyCode::KeyC),
             Tool::Drone => play.pad.tap(KeyCode::KeyO),
             Tool::Tow => return Some(KeyCode::Backspace),
+            Tool::Washer => play.pad.tap(KeyCode::Digit4),
         }
         None
     }
@@ -550,6 +567,7 @@ impl Tool {
             Tool::Cinema => KeyN,
             Tool::Fly => KeyC,
             Tool::Drone => KeyO,
+            Tool::Washer => Digit4,
             _ => return None,
         })
     }

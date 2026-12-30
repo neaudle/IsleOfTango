@@ -28,6 +28,7 @@ mod truck;
 mod view;
 mod wagon;
 mod walls;
+mod washer;
 mod wear;
 mod winch;
 mod works;
@@ -61,6 +62,7 @@ const HANDLERS: &[Handler] = &[
     view::command,
     wagon::command,
     walls::command,
+    washer::command,
     wear::command,
     winch::command,
     works::command,

@@ -49,6 +49,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("truck", truck),
     ("cinema", cinema),
     ("wagon", wagon),
+    ("washer", washer),
     ("wear", wear),
     ("winch", winch),
     ("drone", drone),
@@ -85,6 +86,21 @@ fn map(play: &Play) -> Value {
 /// is left to itself.
 fn panel(play: &Play) -> Value {
     json!(play.game.panel)
+}
+
+/// The pressure washer, what its jet is on, and every wall it has been at
+/// with the share of its dirt that is left.
+fn washer(play: &Play) -> Value {
+    use tango_core::grime::Coat;
+    let (game, w) = (&play.game, &play.game.washer);
+    let walls = game.grime.walls().filter_map(|(wall, washed)| Some(json!({
+        "house": wall.ob, "side": wall.side, "left": game.grime.share(&Coat::of(&game.world, wall)?, wall, false), "settled": washed.settled,
+    })));
+    json!({
+        "fitted": game.rover.spec.washer, "litres": w.water, "filling": w.filling, "wand": w.out, "jet": w.jet,
+        "hit": w.hit.map(|h| json!({"on": format!("{:?}", h.on), "far": h.far})), "own": w.own, "shifted_m2": w.shifted,
+        "walls": walls.collect::<Vec<_>>(),
+    })
 }
 
 /// The generator, how far off it is heard, and whom it has got out of bed.

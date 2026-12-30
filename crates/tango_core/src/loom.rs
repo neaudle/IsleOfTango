@@ -98,6 +98,8 @@ pub enum Wire {
     Blower,
     Pump,
     Winch,
+    /// The pressure washer's pump (`game/washer.rs`).
+    Washer,
     /// The generator's own lead (`engine.rs`). It gives and does not take.
     Generator,
     /// What the converter itself is fed from.
@@ -107,7 +109,7 @@ pub enum Wire {
 }
 
 impl Wire {
-    pub const ALL: [Wire; 8] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch,Wire::Generator, Wire::Converter, Wire::Pack];
+    pub const ALL: [Wire; 9] = [Wire::Camera, Wire::Lamps, Wire::Blower, Wire::Pump, Wire::Winch, Wire::Washer, Wire::Generator, Wire::Converter, Wire::Pack];
 
     /// What it goes by in a save and in typed commands. Never changes.
     pub fn key(self) -> &'static str {
@@ -117,6 +119,7 @@ impl Wire {
             Wire::Blower => "blower",
             Wire::Pump => "pump",
             Wire::Winch => "winch",
+            Wire::Washer => "washer",
             Wire::Generator => "generator",
             Wire::Converter => "converter",
             Wire::Pack => "pack",
@@ -143,6 +146,7 @@ impl Wire {
             Wire::Blower => "Cools the drive. The more it gets, the harder it blows.",
             Wire::Pump => "Fills the tyres. The hungriest of the small parts while it runs.",
             Wire::Winch => "A big motor that takes its current in gulps.",
+            Wire::Washer => "The washer's pump. The weaker its supply, the weaker the jet.",
             Wire::Generator => "Where the generator's current goes. It gives, and does not take. On nothing, it burns fuel and feeds nothing.",
             Wire::Converter => "What the converter makes its steady supply out of.",
             Wire::Pack => "Ties the second pack in with the battery. Off, the two are kept apart.",
@@ -175,7 +179,7 @@ impl Default for Loom {
     /// As the depot wires it, in the order of `Wire::ALL`.
     fn default() -> Self {
         let (battery, converter) = (Some(Feed::Battery), Some(Feed::Converter));
-        Loom { motor: MotorLead::Auto, ends: [converter, converter, converter, converter, battery, battery, battery, battery], leads: Default::default() }
+        Loom { motor: MotorLead::Auto, ends: [converter, converter, converter, converter, battery, battery, battery, battery, battery], leads: Default::default() }
     }
 }
 

@@ -25,6 +25,7 @@ mod service;
 pub mod shelves;
 pub mod stores;
 mod tracks;
+pub mod washer;
 mod weld;
 mod winch;
 
@@ -447,6 +448,7 @@ impl Game {
             self.mend_ground();
         }
         self.service_rover();
+        self.step_washer();
         self.keep_kit();
         self.note_since(start);
     }
