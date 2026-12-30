@@ -49,7 +49,6 @@ impl Play {
             self.game.drone.resume();
         }
         self.mouse_arm = false;
-        self.reach = None;
         self.cruise = None;
         self.mount.release();
         self.held = Controls { handbrake: true, ..Controls::default() };

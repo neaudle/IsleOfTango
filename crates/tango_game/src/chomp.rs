@@ -13,8 +13,6 @@
 //! - loaded, holding it swings the load the way the view faces, and letting
 //!   go of the button lets go of the load;
 //! - pressed while a load is on the move, it lets go there and then.
-//!
-//! `Settings::chompy` turns all of it off, and the claw is worked as before.
 
 use crate::Play;
 use crate::sight::sight;
@@ -53,7 +51,7 @@ pub struct Chomp {
 impl Play {
     /// Chompy has the arm: nobody is working it by hand.
     pub fn chomping(&self) -> bool {
-        self.settings.chompy && self.game.arm.foot.is_some() && !self.mouse_arm && self.reach.is_none()
+        self.game.arm.foot.is_some() && !self.mouse_arm
             && self.bench.is_none() && self.game.arm.bite.is_none() && !self.game.rover.tipped() && !self.game.rover.flooded
     }
 }

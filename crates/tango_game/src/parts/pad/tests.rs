@@ -90,12 +90,14 @@ fn drive_look_and_work_the_claw_all_at_once() {
     assert!(!p.game.arm.closed);
     press(&mut app, Btn::A);
     assert!(play(&app).game.arm.chompy.task != Task::Rest && play(&app).held.throttle > 0.3);
-    // With Chompy off, the same button shuts the claw and opens it.
-    app.world_mut().resource_mut::<Play>().settings.chompy = false;
+    press(&mut app, Btn::Y);
+    assert!(play(&app).mouse_arm);
     for shut in [true, false] {
         press(&mut app, Btn::A);
         assert_eq!(play(&app).game.arm.closed, shut);
     }
+    press(&mut app, Btn::Y);
+    assert!(play(&app).chomping());
     // One hand on each: the keys steer while the trigger drives.
     with(&mut app, 1, |raw| raw.left.x = 0.0);
     hold(&mut app, &[KeyCode::KeyA]);

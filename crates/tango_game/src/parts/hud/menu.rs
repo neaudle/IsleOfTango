@@ -202,12 +202,6 @@ fn settings(ui: &mut egui::Ui, s: &mut Settings) {
         s.inverted = !s.inverted;
     }
     ui.horizontal(|ui| {
-        if strip(ui, if s.chompy { "CHOMPY: ON" } else { "CHOMPY: OFF" }) {
-            s.chompy = !s.chompy;
-        }
-        note(ui, if s.chompy { "the claw fetches what you look at" } else { "the claw closes where you put it" });
-    });
-    ui.horizontal(|ui| {
         if strip(ui, if s.playtest{ "PLAYTEST PAGE: ON" } else { "PLAYTEST PAGE: OFF" }) {
             s.playtest = !s.playtest;
         }
