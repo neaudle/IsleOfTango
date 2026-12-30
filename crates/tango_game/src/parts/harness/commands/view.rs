@@ -24,7 +24,6 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("Toggled claw view.".into(), 0.6))
         }
         "cam" => cam(play, cmd),
-        "map" => map(play, cmd),
         "watch" => watch(play, cmd),
         // A measuring tool: `rest off` re-places everything every frame.
         "rest" => {
@@ -102,36 +101,6 @@ fn cam(play: &mut Play, cmd: &Cmd) -> Reply {
         _ => return Err("cam takes chase, mount or free".into()),
     };
     Ok((format!("Camera: {:?}.", play.cam), 0.5))
-}
-
-/// The map: `map` spreads it out, `map off` puts it away, `map at X Z SPAN`
-/// looks at a part of it, `map plan X Z X Z..` puts flags in, and `map rover`
-/// and `map fold` are the keys G and Tab.
-fn map(play: &mut Play, cmd: &Cmd) -> Reply {
-    const HOW: &str = "map takes off, at X Z SPAN, plan X Z X Z.., rover or fold";
-    let numbers: Vec<f32> = cmd.words.iter().skip(2).filter_map(|w| w.parse().ok()).filter(|v: &f32| v.is_finite()).collect();
-    let world = play.game.world.clone();
-    let chart = &mut play.chart;
-    match cmd.word(1) {
-        None => {}
-        Some("off") => {
-            chart.unfold(false);
-            return Ok(("Put the map away.".into(), 0.3));
-        }
-        Some("fold") => {
-            chart.unfold(false);
-            chart.folded = !chart.folded;
-            return Ok(("The map in the corner is on while driving, or off again.".into(), 0.3));
-        }
-        Some("at") if numbers.len() == 3 => chart.look_at(&world, Vec2::new(numbers[0], numbers[1]), numbers[2]),
-        Some("plan") if numbers.len() % 2 == 0 && numbers.len() <= 24 => chart.plan(&world, numbers.chunks_exact(2).map(Vec2::from_slice).collect()),
-        Some("rover") => chart.finds_rover = !chart.finds_rover,
-        _ => return Err(HOW.into()),
-    }
-    if !chart.open {
-        chart.unfold(true);
-    }
-    Ok(("Looking at the map.".into(), 0.8))
 }
 
 /// A tool: stand a camera in front of somebody, a little to one side.

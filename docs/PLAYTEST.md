@@ -8,7 +8,6 @@
 Run from the workspace root. These tools use the simulation without a renderer.
 
 ```sh
-cargo run -p tango_core --example journey -- "The Shoulder"
 cargo run -p tango_core --example round -- 8
 cargo run -p tango_core --example houses
 cargo run -p tango_core --example day -- Pell
@@ -106,7 +105,6 @@ object. For example, send these as three separate requests.
 | `still` | Take a look. |
 | `observe` | Integer `seconds` from 1 to 12. Use `speed` of `1x` or `MAX` (4×). |
 | `watch-now` | Enter Cinema Tango. |
-| `map` | Open the map. |
 | `forward`, `back` | Hold W or S for 2 s, in the chase view. |
 | `command`, `visit-town` | Put a typed command in `text` or `town`, respectively. |
 
@@ -141,16 +139,12 @@ commands below are shown in individual code spans.
 - `keys` presses the player's own keys, which tests the controls themselves. Name
   what is held, then for how many seconds, as often as you like up to 20 s:
   `keys W 2 W D 1.5 SPACE 1`. Letters, `UP`, `DOWN`, `LEFT`, `RIGHT`, `SPACE`, `SHIFT`,
-  `TAB` and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
+  and `ESC` are keys. `CLICK` is the left button, `LOOK300x-40` the mouse moving
   that many pixels a second. A `watch` shot stays up while driving.
 - `cinema` enters Cinema Tango. `cinema NAME`,
   `cinema otters` and
   `cinema rover` follow a subject. Use `cinema next`, `cinema prev`, `cinema auto` or `cinema off`.
   The `cinema` report identifies the subject, framing and alternatives.
-- `map` opens the map and `map off` closes it. `map at X Z SPAN` looks at a part of
-  it, `map plan X Z X Z` puts in a flag at each point (`map plan` takes them all out),
-  `map rover` shows or hides the rover and `map fold` puts the map in the corner for
-  driving, or takes it away. The `map` report has the flags and what the journey comes to.
 - `watch SUBJECT [DISTANCE] [DEGREES]` sets a test camera. Use a resident's
   name, `rover`, or `otters`. Some shots choose their own angle. `watch off` clears the shot.
 - `at X Z [HEADING]` puts the rover there. `bring TAG` lays a tagged item by its nose and

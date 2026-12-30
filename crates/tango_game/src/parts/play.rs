@@ -58,8 +58,6 @@ pub struct Play {
     pub cinema: Option<tango_core::cinema::Director>,
     /// Where the camera stood and which way it faced on the last frame.
     pub view: (Vec3, Vec3),
-    /// The map, spread out or folded away, and the journey planned on it.
-    pub chart: crate::chart::Chart,
     /// Where the island is kept between sittings.
     pub shelf: crate::shelf::Shelf,
 }
@@ -73,7 +71,6 @@ impl Play {
 
     pub fn new(game: Game, windowless: bool) -> Self {
         Self {
-            chart: crate::chart::Chart::of(&game.world),
             game,
             paused: false,
             cam: CamMode::Chase,
@@ -94,7 +91,7 @@ impl Play {
     }
 
     pub fn at_the_wheel(&self) -> bool {
-        !self.paused && !self.chart.open && matches!(self.cam, CamMode::Chase | CamMode::Mount)
+        !self.paused && matches!(self.cam, CamMode::Chase | CamMode::Mount)
     }
 
     /// Switch Cinema Tango on or off. The rover stays where it is, hands off.

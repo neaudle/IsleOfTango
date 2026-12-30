@@ -6,28 +6,15 @@
 
 use tango_core::cargo::ItemKind;
 use tango_core::glam::{Vec2, Vec3Swizzles};
-use tango_core::island::{START, lamp, tagged};
-use tango_core::journey::Journey;
-use tango_core::tide::{self, RANGE};
+use tango_core::island::{lamp, tagged};
+use tango_core::tide::RANGE;
 use tango_core::world::Look;
 
-/// The way to the lighthouse opens for hours and shuts for hours, and what
-/// the map says about it is so. Everything on the island itself is above it all.
 #[test]
-fn the_strand_is_a_road_at_low_water_and_the_sea_at_high() {
+fn the_strand_posts_stand_above_high_water() {
     let game = crate::new_game();
     let world = &game.world;
     let light = world.places[world.place_named(lamp::LAMP).unwrap()].pos;
-    let at = |level: f32| {
-        world.set_tide(level);
-        Journey::through(world, &[START, light])
-    };
-    let (low, high) = (at(-RANGE), at(0.0));
-    assert!(!low.water && high.water, "low {} high {}", low.water, high.water);
-    assert!(low.rough < 25.0, "{} m of it off the road", low.rough);
-    let (from, to) = tide::bare(game.clock, low.lowest);
-    let open = (to - from) / tide::TURN;
-    assert!((0.3..0.55).contains(&open), "open for {open:.2} of the tide");
     let strand = world.roads.iter().find(|r| r.name == lamp::STRAND).unwrap();
     let deepest = strand.pts.iter().map(|p| -world.height(p.x, p.z)).fold(f32::MIN, f32::max);
     assert!((0.8..1.3).contains(&deepest), "{deepest} m over the Strand at high water");

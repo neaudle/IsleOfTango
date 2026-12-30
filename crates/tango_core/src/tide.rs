@@ -44,16 +44,6 @@ pub fn rising(clock: f64) -> bool {
     phase(clock) < 0.5
 }
 
-/// When ground at a height below high water next lies bare, from and to.
-/// While it is bare now, that is the spell it is in.
-pub fn bare(clock: f64, height: f32) -> (f64, f64) {
-    let share = (-height / RANGE).clamp(0.0, 1.0);
-    let half = TURN * ((2.0 * share - 1.0).acos() / std::f32::consts::TAU) as f64;
-    let last = clock - ((clock - LOW) / TURN).rem_euclid(1.0) * TURN;
-    let low = if clock < last + half { last } else { last + TURN };
-    (low - half, low + half)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,10 +54,6 @@ mod tests {
         for k in 0..400 {
             let t = k as f64 * 777.0;
             assert!((-RANGE - 1e-3..=1e-3).contains(&level(t)));
-            let (from, to) = bare(t, -0.8);
-            assert!(to > t && from < to && to - from < TURN);
-            assert_eq!(from <= t, level(t) <= -0.8, "at {t}");
-            assert!((level(from) + 0.8).abs() < 0.01 && (level(to) + 0.8).abs() < 0.01);
         }
     }
 }

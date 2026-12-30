@@ -41,21 +41,7 @@ With `--minute` or `--at` nothing is loaded or saved unless `--island` is there 
 | Chase or driver's view | C | Right stick click |
 | Free camera, and back | V | Left |
 | Tow home when stuck | Hold R | Hold Down |
-| Open or close the map | M | View (Back) |
-| Folded map in the corner | Tab | Right |
 | Pause or resume | Escape | Menu |
-
-The map opens at any time, over driving or Cinema Tango. The rover stands still for it.
-
-| On the map | Keyboard and mouse | Controller |
-|---|---|---|
-| Move about | Drag, or W A S D | Left stick |
-| Zoom | Wheel, or E and Q | RT and LT |
-| Turn and tip; north up again | Right drag; N | Right stick; click it |
-| Put in a flag, or take it out | Left click, or Space | A |
-| Take back the last flag | X | X |
-| Find the rover, or not | G | Up |
-| Close | M or Escape | B, View or Menu |
 
 In Cinema Tango, A and D (LB and RB) change subject and W (A) leaves the choice to
 the director. The free camera flies with W A S D, E up, Q down and Shift to hurry

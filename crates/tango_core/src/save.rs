@@ -23,7 +23,7 @@ use crate::rover::parts;
 use crate::rover::{Rover, RoverSpec};
 use crate::world::World;
 use crate::{arm, skiff};
-use glam::{Quat, Vec2, Vec3, Vec3Swizzles};
+use glam::{Quat, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -65,10 +65,6 @@ pub struct Saved {
 pub struct Desk {
     /// Which view they were in, by a name the window gives it.
     pub view: String,
-    /// The flags in the map, and whether it was folded in the corner.
-    pub flags: Vec<Vec2>,
-    pub folded: bool,
-    pub finds_rover: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -144,8 +144,7 @@ impl Play {
             CamMode::Mount => "mount",
             CamMode::Chase | CamMode::Free => "chase",
         };
-        let chart = &self.chart;
-        let desk = Desk { view: view.into(), flags: chart.stops.clone(), folded: chart.folded, finds_rover: chart.finds_rover };
+        let desk = Desk { view: view.into() };
         let mut saved = Saved::of(&self.game);
         saved.desk = desk;
         saved
@@ -186,9 +185,6 @@ impl Play {
         if desk.view == "cinema" {
             self.toggle_cinema();
         }
-        (self.chart.folded, self.chart.finds_rover) = (desk.folded, desk.finds_rover);
-        let world = self.game.world.clone();
-        self.chart.plan(&world, desk.flags.iter().copied().filter(|f| f.is_finite()).take(12).collect());
     }
 }
 
@@ -211,7 +207,6 @@ fn mind(mut play: ResMut<Play>) {
     if paused && !shelf.paused {
         shelf.since = EVERY;
     }
-    // They have had the card up, and read it.
     if shelf.paused && !paused {
         shelf.news = None;
     }
@@ -253,9 +248,6 @@ mod tests {
         let mut play = Play::fresh(42);
         play.shelf = Shelf::at(Some(folder.0.join("island.tango")));
         play.cam = CamMode::Mount;
-        play.chart.folded = true;
-        let world = play.game.world.clone();
-        play.chart.plan(&world, vec![Vec2::new(2600.0, 2400.0), Vec2::new(2700.0, 2300.0)]);
         play.game.clock += 5000.0;
         let clock = play.game.clock;
         let mut app = App::new();
@@ -269,11 +261,9 @@ mod tests {
         assert!(play.shelf.kept.is_some() && play.shelf.trouble.is_none());
         play.game.clock += 9999.0;
         play.cam = CamMode::Cinema;
-        play.chart.folded = false;
-        play.chart.plan(&world, Vec::new());
         play.take_out().unwrap();
         assert_eq!(play.game.clock, clock);
-        assert!(play.cam == CamMode::Mount && play.chart.folded && play.chart.stops.len() == 2);
+        assert!(play.cam == CamMode::Mount);
     }
 
     #[test]
