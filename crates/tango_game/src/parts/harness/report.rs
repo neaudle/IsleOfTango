@@ -23,6 +23,7 @@ type Section = fn(&Play) -> Value;
 const SECTIONS: &[(&str, Section)] = &[
     ("arm", arm),
     ("cargo", cargo),
+    ("cart", cart),
     ("face", face),
     ("otters", otters),
     ("people", people),
@@ -138,6 +139,18 @@ fn cargo(play: &Play) -> Value {
             })
         })
         .collect()
+}
+
+fn cart(play: &Play) -> Value {
+    let game = &play.game;
+    let Some(cart) = &game.cart else { return Value::Null };
+    json!({
+        "position": cart.pos.to_array(), "hitched": cart.hitched, "over": cart.over(), "at_rest": cart.at_rest(),
+        // From the ball on the rover to the cup it goes in.
+        "gap_m": cart.cup().distance(tango_core::cart::ball(&game.rover)),
+        "speed_kmh": cart.vel.length() * 3.6,
+        "in_it": (0..game.items.len()).filter(|&i| game.in_cart(i)).map(|i| game.items[i].kind.name()).collect::<Vec<_>>(),
+    })
 }
 
 /// Who has no firewood left, and whose fire each of them is sat at if it is not their own.

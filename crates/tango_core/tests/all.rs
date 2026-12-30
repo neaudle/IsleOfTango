@@ -13,6 +13,7 @@ use tango_core::world::World;
 mod balance;
 mod bump;
 mod cargo;
+mod cart;
 mod chompy;
 mod driving;
 mod football;

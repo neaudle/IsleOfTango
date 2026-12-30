@@ -46,6 +46,10 @@ impl Game {
             bogged: self.bogged,
         };
         people::step(&mut self.people, around, STEP);
+        if let Some(cart) = &mut self.cart {
+            people::cart::round(&mut self.people, &self.world, &self.items, cart);
+            people::cart::meet(&mut self.people, &self.world, cart, STEP);
+        }
     }
 
     fn step_kickabouts(&mut self) {

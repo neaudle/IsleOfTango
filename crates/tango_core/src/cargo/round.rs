@@ -15,10 +15,10 @@ use glam::Vec3;
 
 /// How stiff a blown-up bladder is, per kg of it. The softer it is the
 /// longer it stays on a boot.
-const STIFF: f32 = 12_000.0;
+pub(super) const STIFF: f32 = 12_000.0;
 /// What a bounce loses, on something hard and in the grass.
 const LIVELY: f32 = 32.0;
-const DULL: f32 = 62.0;
+pub(super) const DULL: f32 = 62.0;
 /// Turf gives under a football and holds it back more than it does a wheel.
 /// Under something bigger the same tussocks matter less.
 const DRAG: f32 = 1.75;
@@ -32,7 +32,7 @@ type Touch = (Vec3, Vec3, f32);
 
 impl Solid {
     /// Where a ball meets this box, if it does.
-    fn meets(&self, centre: Vec3, radius: f32) -> Option<Touch> {
+    pub(super) fn meets(&self, centre: Vec3, radius: f32) -> Option<Touch> {
         if self.half.min_element() <= 0.0 {
             return None;
         }
@@ -74,7 +74,7 @@ fn lies_on(world: &World, c: Vec3, radius: f32) -> (Vec3, f32) {
 /// Push a ball out of what it is touching and rub it along the surface.
 /// `rel` is how fast its skin is moving past, `mass` what has to be moved.
 /// Rubbing never does more in a step than stop the slip.
-fn bounce(mass: f32, stiff: f32, damp: f32, mu: f32, (_, n, depth): Touch, rel: Vec3, dt: f32) -> Vec3 {
+pub(super) fn bounce(mass: f32, stiff: f32, damp: f32, mu: f32, (_, n, depth): Touch, rel: Vec3, dt: f32) -> Vec3 {
     let vn = rel.dot(n);
     let load = (mass * (stiff * depth - damp * vn)).max(0.0);
     let slip = rel - n * vn;
@@ -101,7 +101,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
         let soft = !matches!(ground.surface, Surface::Asphalt | Surface::Rock | Surface::Deck);
         let touch = (c - n * (radius - depth), n, depth);
         let f = bounce(m, stiff, if soft { DULL } else { LIVELY } * give, ground.surface.grip(), touch, it.point_vel(touch.0), dt);
-        it.shove_quietly(touch.0, f);
+        it.push_at(touch.0, f);
         // Rolling is held back by the grass, and stopped by it.
         let spin = it.ang.length();
         if spin > 1e-4 {
@@ -121,7 +121,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             let touch = (c - n * gap.max(0.0), n, (radius - gap).min(2.0 * radius));
             let f = bounce(m, stiff, LIVELY * give, 0.5, touch, it.point_vel(touch.0), dt);
             wall += n * f.dot(n);
-            it.shove_quietly(touch.0, f);
+            it.push_at(touch.0, f);
         }
     }
     for rover in rovers {
@@ -144,7 +144,7 @@ pub(super) fn forces(it: &mut Item, radius: f32, world: &World, rovers: &mut [&m
             let rel = it.point_vel(touch.0) - rover.point_vel(touch.0);
             let f = bounce(m, stiff, LIVELY * give, 0.6, touch, rel, dt);
             bearing.record(touch.0 - c, -touch.1, f.dot(touch.1));
-            it.shove_quietly(touch.0, f);
+            it.push_at(touch.0, f);
             rover.shove(touch.0, -f);
         }
         bearing.brace(rover, c, wall, dt);
@@ -185,7 +185,7 @@ pub(super) fn against(ball: &mut Item, radius: f32, other: &mut Item, dt: f32) {
 impl Item {
     /// Push on it without that counting as being disturbed: ground under a
     /// ball at rest is no reason to stay awake.
-    fn shove_quietly(&mut self, p: Vec3, force: Vec3) {
+    pub(super) fn push_at(&mut self, p: Vec3, force: Vec3) {
         self.force += force;
         self.torque += (p - self.pos).cross(force);
     }

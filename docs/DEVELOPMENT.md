@@ -216,6 +216,20 @@ before editing generated registrations.
   `cargo test -p tango_core woodpiles::` and the `wood` example.
   Still to do: something for a guest to bring, and houses with no woodpile, whose fires cost nothing yet.
   The `shore` example lists beaches near a road where wood could wash in.
+- [`cart.rs`](../crates/tango_core/src/cart.rs) is what the rover can have in tow: a body of its
+  own on two wheels, joined to the ball at the rover's tail by a force that keeps the two going
+  the same way (`haul`). Nothing slows a loaded rover but that force. `cargo/bed.rs` is a load
+  lying in it, `people/cart.rs` is people meeting it, and `rover_view/cart.rs` draws it.
+  `Game::in_cart` says what is in it, `Game::riding` what goes where the rover goes, and
+  `Game::put_by` what nobody may take yet because the cart has never been out. Anything that
+  hands out loose things should ask the one it means. It rests on its two legs once let go of,
+  and the rover's handbrake works its brakes while it is on the ball. Nobody's route knows
+  where it stands: `people/cart.rs` sends them down its side and slides them round it.
+  Check with `cargo test -p tango_core cart::`, and after any change to its weight, wheels or
+  coupling read the table from the `tow` example.
+  Still to do: Chompy cannot reach a cart that is hitched and straight behind, a load lying on
+  another load creeps downhill (`cargo::forces` has no grip between two items), nobody but the
+  rover pulls it, and the map does not show where it was left.
 - [`errand.rs`](../crates/tango_core/src/errand.rs) is one person seeing to one thing, for anywhere
   that wants things brought to it (`hearth`, `garden`, `woodpiles`): when they give up, and
   what is not worth trying again. A new place like that keeps an `Errands` and picks who goes for what.

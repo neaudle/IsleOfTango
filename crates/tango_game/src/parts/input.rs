@@ -76,6 +76,7 @@ impl Finger {
             "C" => KeyC,
             "E" => KeyE,
             "F" => KeyF,
+            "H" => KeyH,
             "M" => KeyM,
             "N" => KeyN,
             "Q" => KeyQ,
@@ -279,6 +280,9 @@ pub fn hands(
             glance(play, &mut habit, turn, scroll, dt);
             if tapped(KeyF, Btn::Up) {
                 play.game.toggle_lights();
+            }
+            if tapped(KeyH, Btn::B) {
+                play.game.hitch();
             }
             let was = habit.tow;
             habit.tow = if keys.pressed(KeyR) || pad.down(Btn::Down) { was + dt } else { 0.0 };
@@ -576,6 +580,30 @@ mod tests {
         press(&mut app, button(Btn::B), 1);
         frames(&mut app, 3);
         assert!(!play(&app).chart.open);
+    }
+
+    #[test]
+    fn the_cart_is_backed_up_to_and_let_go_of_by_hand() {
+        let mut app = desk();
+        {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let (at, heading) = tango_core::island::CART;
+            game.place_rover(at + Vec2::new(heading.sin(), -heading.cos()) * 2.6, heading);
+        }
+        let cart = |app: &App| play(app).game.cart.clone().unwrap();
+        hold(&mut app, "S", 1.2);
+        hold(&mut app, "SPACE", 0.8);
+        assert!(cart(&app).hitched, "S does not get it on the ball");
+        let from = cart(&app).pos;
+        hold(&mut app, "W", 1.5);
+        assert!(cart(&app).pos.distance(from) > 2.0);
+        assert_eq!((0..play(&app).game.items.len()).filter(|&i| play(&app).game.in_cart(i)).count(), 6, "it has shed some");
+        hold(&mut app, "SPACE", 1.5);
+        hold(&mut app, "H", 0.1);
+        assert!(!cart(&app).hitched);
+        frames(&mut app, 2);
+        hold(&mut app, "H", 0.1);
+        assert!(cart(&app).hitched, "and on again, where it stands");
     }
 
     #[test]

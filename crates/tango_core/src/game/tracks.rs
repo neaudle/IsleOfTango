@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Everything that goes over the ground leaves its mark on it (`marks.rs`):
-//! the rover's wheels and everybody's feet.
+//! the rover's wheels, the cart's and everybody's feet.
 
 use super::{Game, STEP};
+use crate::cart::{self, Cart};
 use crate::marks::{Maker, Marks, Pass};
 use crate::rover::Rover;
 use crate::world::{Surface, World};
@@ -27,6 +28,8 @@ const EMPTY: f32 = 64.0;
 pub struct Tracks {
     /// The rover's wheels.
     rolling: [Option<Vec2>; 4],
+    /// The cart's.
+    towed: [Option<Vec2>; 2],
     /// How much digging each wheel has done that does not show yet.
     digging: [f32; 4],
     /// Last print, and whether it was the right foot.
@@ -35,7 +38,7 @@ pub struct Tracks {
 
 impl Tracks {
     pub(super) fn new() -> Tracks {
-        Tracks { rolling: [None; 4], digging: [0.0; 4], feet: Vec::new() }
+        Tracks { rolling: [None; 4], towed: [None; 2], digging: [0.0; 4], feet: Vec::new() }
     }
 }
 
@@ -101,16 +104,39 @@ fn wheels(marks: &Marks, rover: &Rover, last: &mut [Option<Vec2>], digging: &mut
         if way.length() < STANDS && (w.spin * rover.spec.wheel_radius).abs() < STANDS {
             continue;
         }
-        let at = at - way.normalize_or_zero() * BEHIND;
-        match *last {
-            Some(from) if from.distance(at) < EVERY => {}
-            Some(from) if from.distance(at) < CARRIED => {
-                marks.stroke(from, at, half, (gain * weight).min(0.8), most);
-                marks.sign(at, Pass { way: heading(at - from), ..pass });
-                *last = Some(at);
-            }
-            _ => *last = Some(at),
+        rut(marks, last, at - way.normalize_or_zero() * BEHIND, half, (gain * weight).min(0.8), most, pass);
+    }
+}
+
+/// One wheel's mark, carried on to `at` from where it had got to.
+fn rut(marks: &Marks, last: &mut Option<Vec2>, at: Vec2, half: f32, gain: f32, most: f32, pass: Pass) {
+    match *last {
+        Some(from) if from.distance(at) < EVERY => {}
+        Some(from) if from.distance(at) < CARRIED => {
+            marks.stroke(from, at, half, gain, most);
+            marks.sign(at, Pass { way: heading(at - from), ..pass });
+            *last = Some(at);
         }
+        _ => *last = Some(at),
+    }
+}
+
+/// The cart's wheels, which run outside the rover's own ruts and go in as deep
+/// as what is in it makes them.
+fn trailing(marks: &Marks, cart: &Cart, last: &mut [Option<Vec2>; 2], wet: f32, pass: Pass) {
+    for (i, last) in last.iter_mut().enumerate() {
+        let (w, hub) = (&cart.wheels[i], cart.hub(i));
+        let Some((gain, most)) = w.on.and_then(|on| rolled(on, wet)) else {
+            *last = None;
+            continue;
+        };
+        let way = cart.point_vel(hub).xz();
+        if way.length() < STANDS {
+            continue;
+        }
+        let weight = (w.load / EMPTY).clamp(0.3, 2.5);
+        // Its wheels are bigger than the rover's, and touch further back.
+        rut(marks, last, hub.xz() - way.normalize_or_zero() * BEHIND * 1.6, cart::TYRE, (gain * weight).min(0.8), most, pass);
     }
 }
 
@@ -155,6 +181,9 @@ impl Game {
         let wet = self.sky.wet;
         let tracks = &mut self.tracks;
         wheels(marks, &self.rover, &mut tracks.rolling, &mut tracks.digging, wet, pass(Maker::Rover), STEP);
+        if let Some(cart) = &self.cart {
+            trailing(marks, cart, &mut tracks.towed, wet, pass(Maker::Rover));
+        }
         tracks.feet.resize_with(self.people.len(), Default::default);
         for (i, (p, last)) in self.people.iter().zip(&mut tracks.feet).enumerate().filter(|(_, (p, _))| p.outdoors()) {
             let h = p.build.height;

@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Where the load in the claw would come to rest along a line of sight: on
-//! the rack, on another load or on the ground. Chompy looks for
+//! the rack, in the cart, on another load or on the ground. Chompy looks for
 //! a place with this (`chomp.rs`).
 use bevy::prelude::*;
+use tango_core::cart::{BOARD, HALF};
 use tango_core::{arm::Held, cargo, game::Game};
 
 #[derive(Clone, Copy)]
@@ -146,9 +147,27 @@ pub fn sight(game: &Game, (eye, dir): (Vec3, Vec3)) -> Option<Aim> {
             });
         }
     }
+    // Any side of the cart will do: there is only one place to put a thing in it.
+    let mut carted = false;
+    if let Some(cart) = game.cart.as_ref().filter(|c| !c.over())
+        && let Some(t) = hit(cart.pos, cart.rot, HALF)
+        && t < best
+    {
+        best = t;
+        carted = true;
+        deck = Some(Deck { centre: cart.floor(), rot: cart.rot, floor: HALF.xz(), rim: Vec2::new(BOARD, HALF.y * 2.0 - BOARD) });
+    }
     // An existing load can be aimed through to the rack it stands on.
-    let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && game.aboard(i)).collect() } else { Vec::new() };
+    let there = |i: usize| if carted { game.in_cart(i) } else { game.aboard(i) };
+    let load: Vec<usize> = if deck.is_some() { (0..game.items.len()).filter(|&i| i != held.item && there(i)).collect() } else { Vec::new() };
     let mut aim = deck.map(|d| place(game, held, d, eye + dir * best, &load));
+    // Boards are longer than the cart, and lie across the top of it.
+    if carted
+        && game.items[held.item].spans_rack()
+        && let Some(landing) = aim.as_mut().and_then(|a| a.landing.as_mut())
+    {
+        (landing.over, landing.caution) = (false, false);
+    }
     for (i, item) in game.items.iter().enumerate() {
         if held.item == i || load.contains(&i) {
             continue;

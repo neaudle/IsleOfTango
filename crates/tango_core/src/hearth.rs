@@ -298,12 +298,12 @@ impl Game {
         }
         let near = |it: &Item| it.pos.xz().distance(fire) < HERE;
         // Somebody else got it there first, or got it aboard.
-        errands.keep(&self.people, &self.items, dt, |e| e.far && (near(&self.items[e.item]) || self.aboard(e.item)));
+        errands.keep(&self.people, &self.items, dt, |e| e.far && (near(&self.items[e.item]) || self.riding(e.item)));
         let wood: Vec<usize> = (0..self.items.len())
-            .filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !errands.spoken(i) && !self.woodpiles.wants(i))
+            .filter(|&i| self.items[i].kind == ItemKind::Driftwood && !self.items[i].carried && !errands.spoken(i) && !self.woodpiles.wants(i) && !self.put_by(i))
             .collect();
         let still = self.rover.vel.length() < 0.3;
-        let by: Vec<usize> = wood.iter().copied().filter(|&i| near(&self.items[i]) && (still || !self.aboard(i))).collect();
+        let by: Vec<usize> = wood.iter().copied().filter(|&i| near(&self.items[i]) && (still || !self.riding(i))).collect();
         // The nearest pair of hands about the place.
         let hands = |errands: &Errands, at: Vec2, far: f32| {
             let gap = |i: &usize| self.people[*i].at().distance(at);
@@ -338,7 +338,7 @@ impl Game {
         if DAYTIME.contains(&minute) && out < PARTY && self.hearth.store(&self.items) + out < ENOUGH && self.sky.rain < 0.1 {
             let lies = |i: &&usize| {
                 let it = &self.items[**i];
-                it.asleep && !near(it) && it.pos.xz().distance(fire) < AFIELD && it.pos.distance(self.rover.pos) > 5.0 && self.world.tide() < it.pos.y
+                it.asleep && !near(it) && !self.in_cart(**i) && it.pos.xz().distance(fire) < AFIELD && it.pos.distance(self.rover.pos) > 5.0 && self.world.tide() < it.pos.y
             };
             let nearest = |i: &&usize| self.items[**i].pos.xz().distance(fire);
             let taken: Vec<Put> = errands.all.iter().map(|e| e.to).collect();

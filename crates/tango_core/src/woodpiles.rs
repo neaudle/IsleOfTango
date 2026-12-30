@@ -207,12 +207,12 @@ impl Game {
         let still = self.rover.vel.length() < 0.3;
         // A load that has driven off again is nobody's, and neither is one on
         // the shore that a rover got to first.
-        errands.keep(&self.people, &self.items, dt, |e| self.aboard(e.item) && !(still && yards.iter().any(|y| y.onto == e.to && y.off(self.items[e.item].pos.xz()) < HERE)));
+        errands.keep(&self.people, &self.items, dt, |e| self.riding(e.item) && !(still && yards.iter().any(|y| y.onto == e.to && y.off(self.items[e.item].pos.xz()) < HERE)));
         if AWAKE.contains(&minute) {
             let fire = self.hearth.site.as_ref().map(|s| s.rim.xz());
             for i in 0..self.items.len() {
                 let it = &self.items[i];
-                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.hearth.errands.spoken(i) || !(still || !self.aboard(i)) {
+                if it.kind != ItemKind::Driftwood || it.carried || errands.spoken(i) || self.hearth.errands.spoken(i) || self.put_by(i) || !(still || !self.riding(i)) {
                     continue;
                 }
                 let at = it.pos.xz();
@@ -224,6 +224,15 @@ impl Game {
                 }
                 if let Some(who) = self.spare_hands(&errands, yard.house, |p| p.at().distance(at) < ROUND) {
                     errands.all.push(Errand::new(who, i, yard.onto, true));
+                    continue;
+                }
+                // Or whoever has set off for some further away turns back for it.
+                let nearer = |e: &&mut Errand| {
+                    let (p, other) = (&self.people[e.who], self.items[e.item].pos.xz());
+                    e.to == yard.onto && p.carrying.is_none() && yard.off(other) > HERE && p.at().distance(at) < p.at().distance(other)
+                };
+                if let Some(e) = errands.all.iter_mut().find(nearer) {
+                    *e = Errand::new(e.who, i, yard.onto, true);
                 }
             }
         }
@@ -255,7 +264,7 @@ impl Game {
         let tide = self.world.tide();
         let lies = |i: &usize| {
             let it = &self.items[*i];
-            it.kind == ItemKind::Driftwood && !it.carried && it.asleep && it.pos.y > tide && it.pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(*i) && !self.hearth.errands.spoken(*i)
+            it.kind == ItemKind::Driftwood && !it.carried && it.asleep && !self.in_cart(*i) && it.pos.y > tide && it.pos.distance(self.rover.pos) > 5.0 && !self.woodpiles.wants(*i) && !self.hearth.errands.spoken(*i)
                 // What is by the evening fire is everybody's, and stays there.
                 && self.hearth.site.as_ref().is_none_or(|s| s.rim.distance(it.pos) > 15.0)
         };
