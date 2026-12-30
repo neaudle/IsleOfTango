@@ -32,8 +32,6 @@ const HURRY: f32 = 6.0;
 /// What the hands remember from one frame to the next.
 #[derive(Default)]
 pub struct Habit {
-    /// Seconds a glance aside has left.
-    glance: f32,
     /// How long the tow button has been down.
     tow: f32,
     was_paused: bool,
@@ -267,7 +265,7 @@ pub fn hands(
             // Brakes on, and nothing to do but look round.
             play.controls.handbrake = true;
             habit.tow = 0.0;
-            glance(play, &mut habit, turn, scroll, dt);
+            glance(play, turn, scroll, dt);
             chomp::hands(play, false, false, dt);
         }
         CamMode::Chase | CamMode::Mount => {
@@ -277,7 +275,7 @@ pub fn hands(
                 handbrake: keys.pressed(Space) || pad.down(Btn::A),
                 surge: keys.any_pressed([ShiftLeft, ShiftRight]) || pad.down(Btn::Lb),
             };
-            glance(play, &mut habit, turn, scroll, dt);
+            glance(play, turn, scroll, dt);
             if tapped(KeyF, Btn::Up) {
                 play.game.toggle_lights();
             }
@@ -298,15 +296,15 @@ pub fn hands(
 
 /// Turn the driver's view. It stays where it is put while the rover stands,
 /// and comes back to the road a moment after the hand is off it on the move.
-fn glance(play: &mut Play, habit: &mut Habit, turn: Vec2, scroll: f32, dt: f32) {
+fn glance(play: &mut Play, turn: Vec2, scroll: f32, dt: f32) {
     let looking = turn != Vec2::ZERO || scroll != 0.0;
     let parked = play.game.rover.vel.length() < 0.8;
-    habit.glance = if looking { GLANCE } else if parked { habit.glance } else { habit.glance - dt };
+    play.glance = if looking { GLANCE } else if parked { play.glance } else { (play.glance - dt).max(0.0) };
     if play.cam == CamMode::Chase {
-        play.chase.adjust(habit.glance > 0.0, turn, scroll);
+        play.chase.adjust(play.glance > 0.0, turn, scroll);
     } else if looking {
         play.mount.look(turn, scroll);
-    } else if habit.glance <= 0.0 {
+    } else if play.glance <= 0.0 {
         play.mount.release();
     }
 }
@@ -404,8 +402,8 @@ mod tests {
         assert!(!path.exists());
         hold(&mut app, "ESC", 0.1);
         assert!(play(&app).paused);
-        let (paused, mode) = recover();
-        assert_eq!(mode, CamMode::Chase);
+        let (paused, session) = recover();
+        assert_eq!(session.mode, CamMode::Chase);
         assert_eq!(paused.clock, play(&app).game.clock);
         assert_eq!(paused.rover.pos, play(&app).game.rover.pos);
         frames(&mut app, 2); // Release Escape before tapping it again.
@@ -414,11 +412,64 @@ mod tests {
         hold(&mut app, "C", 0.1);
         assert!(!play(&app).paused);
         hold(&mut app, "SPACE", 3.0);
-        let (later, mode) = recover();
-        assert_eq!(mode, CamMode::Mount);
+        let (later, session) = recover();
+        assert_eq!(session.mode, CamMode::Mount);
         let elapsed = (later.clock - paused.clock) / tango_core::game::TIME_RATE;
         assert!((3.0..3.02).contains(&elapsed));
         assert!(later.rover.vel.length() < 0.2);
+    }
+
+    #[test]
+    fn resume_the_picture_and_continue_the_shot() {
+        use crate::focus::Focus;
+
+        fn with_camera(mut app: App) -> App {
+            app.init_resource::<Focus>().add_systems(Update, crate::camera::place.after(crate::play::simulate));
+            app.world_mut().spawn((crate::MainCam, Transform::default(), Projection::default()));
+            app
+        }
+
+        fn same_picture(a: &App, b: &App) {
+            assert_eq!(play(a).cam, play(b).cam);
+            let (eye, direction) = play(a).view;
+            let (other, facing) = play(b).view;
+            assert!(eye.distance(other) < 0.001, "{eye:?} vs {other:?}");
+            assert!(direction.distance(facing) < 0.001, "{direction:?} vs {facing:?}");
+            assert_eq!(a.world().resource::<Focus>().now().fov, b.world().resource::<Focus>().now().fov);
+        }
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/view-{}.save", std::process::id()));
+        let mut app = with_camera(desk());
+        hold(&mut app, "TAB", 0.1);
+        for (mode, keys) in [
+            (CamMode::Chase, "W LOOK250x100"),
+            (CamMode::Mount, "C LOOK200x-70"),
+            (CamMode::Free, "V E W LOOK300x100"),
+            (CamMode::Cinema, "N D"),
+        ] {
+            crate::save::install(&mut app, path.to_str().unwrap().to_owned());
+            hold(&mut app, keys, 0.7);
+            app.world_mut().write_message(AppExit::Success);
+            frames(&mut app, 1);
+            assert_eq!(play(&app).cam, mode);
+            let (game, session) = crate::save::open(&path).unwrap().unwrap();
+            std::fs::remove_file(&path).unwrap();
+            let (loaded, rig) = session.load(game, true);
+            let mut next = with_camera(desk_with(loaded));
+            next.insert_resource(rig);
+            frames(&mut next, 1);
+            assert!(play(&next).paused && play(&next).chart.folded);
+            same_picture(&app, &next);
+            if mode == CamMode::Cinema {
+                let director = play(&next).cinema.as_ref().unwrap();
+                assert!(director.pinned);
+                assert_eq!(director.subject, play(&app).cinema.as_ref().unwrap().subject);
+            }
+            hold(&mut next, "ESC", 0.1);
+            frames(&mut app, 7);
+            same_picture(&app, &next);
+            app = next;
+        }
     }
 
     #[test]
@@ -432,19 +483,21 @@ mod tests {
         app.world_mut().write_message(AppExit::Success);
         frames(&mut app, 1);
 
-        let (game, mode) = crate::save::open(&path).unwrap().unwrap();
+        let (game, session) = crate::save::open(&path).unwrap().unwrap();
         std::fs::remove_file(path).unwrap();
         let before = &play(&app).game;
-        assert_eq!(mode, CamMode::Mount);
+        assert_eq!(session.mode, CamMode::Mount);
         assert_eq!(game.lights_asked(), before.lights_asked());
         assert_eq!(game.clock, before.clock);
         assert_eq!(game.rover.pos, before.rover.pos);
         assert!(game.rover.speed() > 3.0);
-        let mut next = desk_with(Play::loaded(game, mode, true));
+        let (loaded, rig) = session.load(game, true);
+        let mut next = desk_with(loaded);
+        next.insert_resource(rig);
         hold(&mut next, "CLICK W F", 1.0);
         let waiting = play(&next);
         assert!(waiting.paused);
-        assert_eq!(waiting.cam, mode);
+        assert_eq!(waiting.cam, CamMode::Mount);
         assert_eq!(waiting.game.clock, before.clock);
         use tango_core::game::save::snapshot;
         assert!(snapshot(&waiting.game).unwrap() == snapshot(before).unwrap(), "paused input changed the island");

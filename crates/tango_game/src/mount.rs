@@ -14,7 +14,7 @@ pub fn lens(spec: &tango_core::rover::RoverSpec) -> Vec3 {
 /// How quickly the lens takes up a new slope, per second. A bump is over before it has.
 const DAMPING: f32 = 11.0;
 
-#[derive(Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Mount {
     mean_up: Option<Vec3>,
     /// Where the lens points, and how far it lags the housing: 0 on the

@@ -3754,7 +3754,10 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_input",
+ "crc32fast",
  "image",
+ "ron",
+ "serde",
  "serde_json",
  "tango_core",
 ]

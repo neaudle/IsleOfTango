@@ -3,14 +3,51 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! An explicit save path keeps playtests and separate islands independent.
-use crate::{CamMode, Game, Play};
+use crate::{CamMode, Game, Play, camera::Rig, chase::Chase, mount::Mount};
 use bevy::prelude::*;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
 use tango_core::game::save::{resume, snapshot};
 
-pub fn open(path: &Path) -> Result<Option<(Game, CamMode)>, String> {
+// The lens filters and director's current shot belong to this session,
+// independently of the simulation. Never restore pressed buttons.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Session {
+    pub mode: CamMode,
+    rig: Rig,
+    mount: Mount,
+    chase: Chase,
+    glance: f32,
+    cinema: Option<tango_core::cinema::Director>,
+    folded: bool,
+}
+
+impl Session {
+    pub fn load(self, game: Game, windowless: bool) -> (Play, Rig) {
+        let mut play = Play::new(game, windowless);
+        play.paused = true;
+        play.cam = self.mode;
+        play.mount = self.mount;
+        play.chase = self.chase;
+        play.glance = self.glance;
+        play.cinema = self.cinema;
+        play.chart.folded = self.folded;
+        (play, self.rig)
+    }
+
+    fn legacy(game: &Game, mode: CamMode) -> Self {
+        let mut rig = Rig::behind(&game.rover);
+        rig.focus.y += 0.28;
+        Self {
+            mode, rig, mount: default(), chase: default(), glance: 0.0,
+            cinema: (mode == CamMode::Cinema).then(|| tango_core::cinema::Director::new(game)),
+            folded: false,
+        }
+    }
+}
+
+pub fn open(path: &Path) -> Result<Option<(Game, Session)>, String> {
     let file = match fs::read_to_string(path) {
         Ok(data) => data,
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -22,24 +59,34 @@ pub fn open(path: &Path) -> Result<Option<(Game, CamMode)>, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
-    let (mode, data) = file.split_once('\n').ok_or("missing session header")?;
-    let camera = match mode {
-        "drive" => CamMode::Chase,
-        "mount" => CamMode::Mount,
-        "cinema" => CamMode::Cinema,
-        _ => return Err("unrecognized session".into()),
+    let (header, data) = file.split_once('\n').ok_or("missing session header")?;
+    let game = resume(data)?;
+    let session = match header {
+        "drive" => Session::legacy(&game, CamMode::Chase),
+        "mount" => Session::legacy(&game, CamMode::Mount),
+        "cinema" => Session::legacy(&game, CamMode::Cinema),
+        _ => {
+            let (check, view) = header.strip_prefix("View 1 ").and_then(|v| v.split_once(' ')).ok_or("unrecognized session")?;
+            if check != format!("{:08x}", crc32fast::hash(view.as_bytes())) {
+                return Err("damaged session view".into());
+            }
+            ron::from_str(view).map_err(|e| e.to_string())?
+        }
     };
-    Ok(Some((resume(data)?, camera)))
+    Ok(Some((game, session)))
 }
 
-fn capture(play: &Play) -> Result<String, String> {
-    let data = snapshot(&play.game)?;
-    let mode = match play.cam {
-        CamMode::Chase => "drive",
-        CamMode::Mount => "mount",
-        CamMode::Cinema | CamMode::Free => "cinema",
-    };
-    Ok(format!("{mode}\n{data}"))
+fn capture(play: &Play, rig: &Rig) -> Result<String, String> {
+    let view = ron::to_string(&Session {
+        mode: play.cam,
+        rig: rig.clone(),
+        mount: play.mount.clone(),
+        chase: play.chase.clone(),
+        glance: play.glance,
+        cinema: play.cinema.clone(),
+        folded: play.chart.folded,
+    }).map_err(|e| e.to_string())?;
+    Ok(format!("View 1 {:08x} {view}\n{}", crc32fast::hash(view.as_bytes()), snapshot(&play.game)?))
 }
 
 fn store(path: &Path, data: &str) -> Result<(), String> {
@@ -75,7 +122,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
     let mut last = app.world().resource::<Play>().game.clock;
     let mut pending: Option<WriteTask> = None;
     let mut pause_requested = false;
-    app.add_systems(Last, move |mut exit: MessageReader<AppExit>, play: Res<Play>| {
+    app.add_systems(Last, move |mut exit: MessageReader<AppExit>, play: Res<Play>, rig: Res<Rig>| {
         let closing = exit.read().any(|event| matches!(event, AppExit::Success));
         let now = play.game.clock;
         pause_requested |= play.paused && now > last;
@@ -85,7 +132,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             finish(pending.take().unwrap(), &path);
         }
         if closing {
-            match capture(&play).and_then(|data| store(Path::new(&path), &data)) {
+            match capture(&play, &rig).and_then(|data| store(Path::new(&path), &data)) {
                 Ok(()) => println!("Saved island to {path}"),
                 Err(e) => eprintln!("Could not save island to {path}: {e}"),
             }
@@ -95,7 +142,7 @@ pub(crate) fn checkpoints(app: &mut App, path: String, seconds: f64) {
             // Freeze one coherent frame before releasing the simulation.
             // Only the owned bytes cross threads, never live tracks or tide.
             let target = path.clone();
-            match capture(&play).and_then(|data| {
+            match capture(&play, &rig).and_then(|data| {
                 std::thread::Builder::new()
                     .spawn(move || store(Path::new(&target), &data))
                     .map_err(|e| e.to_string())

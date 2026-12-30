@@ -29,8 +29,9 @@ are for new islands only.
 Saves are for the same game build. An existing island opens paused.
 Press Escape or Menu to continue. A moving rover keeps its momentum,
 so you can hold the brake as you resume.
-The driver's view and chase view return in the same mode. Free camera
-and Cinema Tango reopen with a fresh director's choice.
+All four views resume where you left them, including the angle of the
+driver’s lens, the free camera’s position and Cinema Tango’s current shot.
+The game also remembers a pinned subject and the corner map setting.
 
 | | Keyboard and mouse | Controller |
 |---|---|---|

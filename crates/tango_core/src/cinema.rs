@@ -17,7 +17,7 @@ use crate::world::World;
 use glam::Vec3;
 
 /// Who or what a story is about.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Subject {
     Person(usize),
     /// The sea otters in the crook of the bay.
@@ -29,7 +29,7 @@ pub enum Subject {
 }
 
 /// What kind of picture the moment wants.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Scene {
     /// At work in one spot.
     Still,
@@ -43,7 +43,7 @@ pub enum Scene {
 }
 
 /// One thing going on.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Story {
     pub subject: Subject,
     /// How much it is worth watching, 0 to 1.
@@ -312,7 +312,7 @@ pub fn stories(game: &Game) -> Vec<Story> {
 }
 
 /// How a shot holds its subject.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Framing {
     /// Far enough back to say where this is.
     Wide,
@@ -328,7 +328,7 @@ pub enum Framing {
 }
 
 /// Where the camera is and what it is pointed at.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 pub struct View {
     pub eye: Vec3,
     pub look: Vec3,
@@ -336,7 +336,7 @@ pub struct View {
     pub fov: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Cut {
     framing: Framing,
     /// Where the tripod stands, or how far off the subject a tracking camera rides.
@@ -402,7 +402,7 @@ fn turned(v: Vec3, degrees: f32) -> Vec3 {
 }
 
 /// Keeps one camera on one story at a time.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Director {
     pub subject: Subject,
     /// The viewer picked this subject: stay with them until told otherwise.

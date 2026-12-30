@@ -86,6 +86,10 @@ the final frame. Check recovery without an exit with
 `cargo test -p tango_game recover_a_drive_without_closing`.
 Use `cargo test --test all save::` to check that a resumed drive stays in step
 and `cargo test -p tango_game close_and_resume_a_drive` for controls through exit.
+The versioned view header stores the camera rig, lens and director separately
+from the island. After changing these, run
+`cargo test -p tango_game resume_the_picture` to compare each paused view
+and the next few frames against uninterrupted play.
 
 Include new mutable state in the snapshot. Rebuild derived caches and bind
 static names from island content on load. This format assumes the same build

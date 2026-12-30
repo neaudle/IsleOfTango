@@ -15,7 +15,7 @@ pub struct Island(pub Arc<World>);
 #[derive(Component)]
 pub struct MainCam;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CamMode {
     Chase,
     Mount,
@@ -38,6 +38,8 @@ pub struct Play {
     pub paused: bool,
     pub cam: CamMode,
     pub mount: mount::Mount,
+    /// Remaining time before a moving rover recentres the view.
+    pub glance: f32,
     pub chase: chase::Chase,
     /// Simulation steps per frame: 1 normally.
     pub rate: u32,
@@ -77,6 +79,7 @@ impl Play {
             paused: false,
             cam: CamMode::Chase,
             mount: Default::default(),
+            glance: 0.0,
             chase: Default::default(),
             rate: 1,
             controls: Controls::default(),
@@ -91,18 +94,6 @@ impl Play {
             view: (Vec3::ZERO, Vec3::NEG_Z),
             chart: Default::default(),
         }
-    }
-
-    /// Keep momentum, but give the driver time to take the controls.
-    pub fn loaded(game: Game, mode: CamMode, windowless: bool) -> Self {
-        let mut play = Self::new(game, windowless);
-        if mode == CamMode::Cinema {
-            play.toggle_cinema();
-        } else {
-            play.cam = mode;
-        }
-        play.paused = true;
-        play
     }
 
     pub fn at_the_wheel(&self) -> bool {

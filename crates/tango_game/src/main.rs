@@ -103,7 +103,7 @@ fn main() {
         std::process::exit(2);
     }
     let (mut game, saved_view) = match resumed {
-        Some((game, mode)) => (game, Some(mode)),
+        Some((game, session)) => (game, Some(session)),
         None => (Game::new(seed), None),
     };
     let seed = game.world.seed;
@@ -130,8 +130,8 @@ fn main() {
         }
         game.clock = minute;
     }
-    let play = if let Some(mode) = saved_view {
-        Play::loaded(game, mode, windowless)
+    let (play, rig) = if let Some(session) = saved_view {
+        session.load(game, windowless)
     } else {
         let mut play = Play::new(game, windowless);
         play.still = still;
@@ -139,7 +139,8 @@ fn main() {
         if !still {
             play.toggle_cinema();
         }
-        play
+        let rig = camera::Rig::behind(&play.game.rover);
+        (play, rig)
     };
     println!("Isle of Tango seed {seed}, minute {:.0}", play.game.clock / 60.0);
 
@@ -159,7 +160,6 @@ fn main() {
             .set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: true, ..default() })
             .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
     }
-    let rig = camera::Rig::behind(&play.game.rover);
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.7, 0.8, 0.9)))
         .add_plugins(plugins)

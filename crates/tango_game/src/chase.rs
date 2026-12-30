@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use tango_core::homes::Home;
 use tango_core::world::{Look, World};
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Chase {
     pub held: bool,
     pub orbit: Vec2,
