@@ -183,7 +183,7 @@ pub struct Hearth {
 
 impl Hearth {
     pub fn new(world: &World, clock: f64) -> Hearth {
-        Hearth { wood: 0.7, tide: high_waters(clock), site: Site::of(world).map(Arc::new), ..Default::default() }
+        Hearth { wood: 0.7, tide: tide::high_waters(clock), site: Site::of(world).map(Arc::new), ..Default::default() }
     }
 
     /// How many lengths are by the fire or on it.
@@ -198,11 +198,6 @@ impl Hearth {
         items[item].stand(ADRIFT, Quat::IDENTITY);
         items[item].carried = true;
     }
-}
-
-/// How many high waters there have been.
-fn high_waters(clock: f64) -> i64 {
-    ((clock - tide::high(0)) / tide::TURN).floor() as i64
 }
 
 /// With nothing else to go out for, and no reason not to.
@@ -229,7 +224,7 @@ impl Game {
     /// High water brings in some of what is out there, where nobody is stood
     /// to see it set down.
     fn flotsam(&mut self, site: &Site) {
-        let now = high_waters(self.clock);
+        let now = tide::high_waters(self.clock);
         if now == self.hearth.tide {
             return;
         }

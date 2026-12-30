@@ -73,11 +73,10 @@ impl ItemKind {
         (self.facts().half, self.facts().kg)
     }
 
-    /// How big a ball it is, if it is one: everything else is a box.
-    pub fn round(self) -> Option<f32> {
-        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella).then_some(self.facts().half.y)
+    /// Whether it is a ball: everything else is a box.
+    fn is_round(self) -> bool {
+        matches!(self, ItemKind::Ball | ItemKind::Cabbage | ItemKind::Umbrella)
     }
-
 }
 
 #[derive(Clone, Debug)]
@@ -153,6 +152,11 @@ impl Item {
         self
     }
 
+    /// How big a ball it is, if it is one. Cabbages come in all sizes.
+    pub fn round(&self) -> Option<f32> {
+        self.kind.is_round().then_some(self.half.y)
+    }
+
     pub fn corner(&self, i: usize) -> Vec3 {
         let s = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
         self.pos + self.rot * (self.half * Vec3::new(s(1), s(2), s(4)))
@@ -189,7 +193,7 @@ impl Item {
             let through = across.abs().max(Vec3::splat(1e-3));
             return 2.0 * (self.half / through).min_element() + 0.05 * across.z.abs();
         }
-        2.0 * self.kind.round().unwrap_or((across.abs() * self.half).element_sum())
+        2.0 * self.round().unwrap_or((across.abs() * self.half).element_sum())
     }
     /// How heavy it is to swing about in a claw, kg. A board takes far more
     /// turning end for end than its weight alone would say.
@@ -548,7 +552,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
         if items[i].asleep {
             continue;
         }
-        if let Some(radius) = items[i].kind.round() {
+        if let Some(radius) = items[i].round() {
             round::forces(&mut items[i], radius, world, rovers, dt);
             continue;
         }
@@ -686,7 +690,7 @@ pub fn forces(items: &mut [Item], world: &World, rovers: &mut [&mut Rover], dt: 
                 continue;
             }
             // Round against square, once for the pair of them.
-            let (round_a, round_b) = (items[a].kind.round(), items[b].kind.round());
+            let (round_a, round_b) = (items[a].round(), items[b].round());
             if round_a.is_some() || round_b.is_some() {
                 if let Some(radius) = round_a.filter(|_| round_b.is_none() || a < b) {
                     let [ball, other] = items.get_disjoint_mut([a, b]).expect("two different things");
@@ -760,7 +764,7 @@ pub fn integrate(items: &mut [Item], dt: f32) {
             continue;
         }
         // Something big and light has the air to push through as well.
-        let air = it.kind.round().map_or(0.02, |r| (0.88 * r * r).max(0.02));
+        let air = it.round().map_or(0.02, |r| (0.88 * r * r).max(0.02));
         it.force -= it.vel * it.vel.length() * air;
         it.vel += it.force / it.mass * dt;
         let m = glam::Mat3::from_quat(it.rot);
@@ -768,7 +772,7 @@ pub fn integrate(items: &mut [Item], dt: f32) {
         it.ang += inertia.inverse() * (it.torque - it.ang.cross(inertia * it.ang)) * dt;
         it.ang *= 1.0 - 0.6 * dt;
         // A ball hit hard goes round a good deal faster than a box should.
-        it.ang = it.ang.clamp_length_max(if it.kind.round().is_some() { 120.0 } else { 40.0 });
+        it.ang = it.ang.clamp_length_max(if it.round().is_some() { 120.0 } else { 40.0 });
         it.pos += it.vel * dt;
         let spin = it.ang.length();
         if spin > 1e-6 {

@@ -16,6 +16,7 @@ mod cargo;
 mod chompy;
 mod driving;
 mod football;
+mod garden;
 mod gesture;
 mod halls;
 mod hearth;

@@ -9,6 +9,7 @@ pub mod arm;
 pub mod cargo;
 pub mod chompy;
 pub mod fires;
+pub mod garden;
 pub mod game;
 pub mod gesture;
 pub mod hearing;

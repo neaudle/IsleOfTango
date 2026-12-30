@@ -25,6 +25,11 @@ pub fn high(n: i64) -> f64 {
     LOW + (n as f64 + 0.5) * TURN
 }
 
+/// How many high waters there have been.
+pub fn high_waters(clock: f64) -> i64 {
+    ((clock - high(0)) / TURN).floor() as i64
+}
+
 /// How far through its turn it is: 0 low water, 0.5 high, 1 low again.
 pub fn phase(clock: f64) -> f32 {
     ((clock - LOW) / TURN).rem_euclid(1.0) as f32

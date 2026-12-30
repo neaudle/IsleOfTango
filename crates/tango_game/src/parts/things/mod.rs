@@ -86,11 +86,17 @@ fn setup(mut commands: Commands, play: Res<crate::Play>, mut meshes: ResMut<Asse
             part(&mut commands, &mut meshes, root, mesh, finish, Transform::IDENTITY);
             continue;
         }
-        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half, tag: item.tag });
+        draw(item.kind, &mut commands, &mut meshes, &mut materials, root, &Thing { index, half: item.half / grown(item), tag: item.tag });
     }
 }
 
-/// Each thing is drawn where the game has it this frame.
+/// How much bigger or smaller this one is than others of its kind: cabbages
+/// grow (`tango_core::garden`).
+fn grown(item: &tango_core::cargo::Item) -> f32 {
+    if item.kind == ItemKind::Cabbage { item.half.y / item.kind.build().0.y } else { 1.0 }
+}
+
+/// Each thing is drawn where the game has it this frame, at the size it is.
 fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &mut Visibility)>) {
     for (view, mut t, mut seen) in &mut views {
         if let Some(item) = play.game.items.get(view.0) {
@@ -102,7 +108,7 @@ fn follow(play: Res<crate::Play>, mut views: Query<(&ItemView, &mut Transform, &
             } else {
                 play.game.shown_pose(item.pos, item.rot, item.vel, item.ang)
             };
-            let scale = t.scale;
+            let scale = Vec3::splat(grown(item));
             t.settle(Transform { translation, rotation, scale });
         }
     }

@@ -45,6 +45,8 @@ pub struct Game {
     pub kickabouts: crate::people::kickabout::Kickabouts,
     pub otters: Option<crate::otters::Otters>,
     pub shopping: crate::people::shopping::Shopping,
+    /// The cabbage patch, and the kelp for it.
+    pub garden: crate::garden::Garden,
     pub tracks: tracks::Tracks,
     pub umbrellas: crate::people::brolly::Umbrellas,
     /// Houses with a fire in (`fires.rs`).
@@ -100,11 +102,12 @@ impl Game {
         world.set_tide(crate::tide::level(clock));
         let people = if world.places.is_empty() { Vec::new() } else { island::people(&world) };
         let lived_in = !world.places.is_empty();
-        let items = if lived_in { island::stock(&world) } else { Vec::new() };
+        let mut items = if lived_in { island::stock(&world) } else { Vec::new() };
         let mut game = Game {
             kickabouts: crate::people::kickabout::Kickabouts::new(&world),
             otters: crate::otters::Otters::new(&world),
-            shopping: crate::people::shopping::Shopping::new(),
+            shopping: crate::people::shopping::Shopping::new(&world),
+            garden: crate::garden::Garden::new(&world, &mut items, clock),
             tracks: tracks::Tracks::new(),
             umbrellas: crate::people::brolly::Umbrellas::new(),
             lit: Default::default(),
@@ -141,7 +144,7 @@ impl Game {
     /// just opened or the clock put to some other time.
     pub fn gather(&mut self) {
         self.kickabouts.call(&self.world, &mut self.people, self.clock);
-        self.shopping.call(&self.world, &mut self.people, self.clock);
+        self.shopping.call(&self.world, &mut self.people, &self.items, self.clock);
         people::settle(&mut self.people, &self.world, self.clock);
     }
 }

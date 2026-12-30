@@ -317,6 +317,10 @@ pub enum Look {
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.
     Stall,
+    /// A raised bed of the cabbage patch, `tint` being which, and a length of
+    /// the dry-stone wall that keeps the wind off it (`garden`).
+    Bed,
+    Drystone,
     /// Half an oil drum that a settlement's evening fire is lit in.
     Brazier,
     /// A length of wall of a building that can be driven into (`halls`).
@@ -733,11 +737,11 @@ impl World {
         self.laid.store(places, Ordering::Relaxed);
     }
 
-    /// Is this spot under a house, or within `margin` of its walls? Nothing
-    /// grows up through somebody's floor.
+    /// Is this spot under a house or a garden bed, or within `margin` of its
+    /// walls? Nothing grows wild up through either.
     pub fn under_house(&self, x: f32, z: f32, margin: f32) -> bool {
         let p = Vec2::new(x, z);
-        self.plots.slab(p).is_some() || self.obstacles_near(x, z).filter(|o| o.look == Look::House).any(|o| {
+        self.plots.slab(p).is_some() || self.obstacles_near(x, z).filter(|o| matches!(o.look, Look::House | Look::Bed)).any(|o| {
             let at = o.to_local(Vec3::new(x, o.centre.y, z));
             at.x.abs() < o.half.x + margin && at.z.abs() < o.half.z + margin
         })

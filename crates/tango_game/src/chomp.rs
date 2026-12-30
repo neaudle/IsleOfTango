@@ -64,7 +64,8 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
     let score = |i: usize| {
         let it = &game.items[i];
         let far = it.pos.distance(shoulder);
-        if it.carried || far > NOTICE {
+        let rooted = it.carried && game.garden.growing(i);
+        if (it.carried && !rooted) || far > NOTICE {
             return None;
         }
         let to = it.pos - eye;
@@ -76,10 +77,13 @@ fn meant(game: &Game, (eye, forward): (Vec3, Vec3)) -> Option<(usize, Option<Bal
         }
         let aboard = if stowed { 0.3 } else { 0.0 };
         let away = (far - game.arm.spec.max_len).max(0.0);
-        (off < CONE).then_some(off + aboard + away)
+        // Something that will come is sooner meant than something that will not.
+        let stuck = if rooted { 0.3 } else { 0.0 };
+        (off < CONE).then_some(off + aboard + away + stuck)
     };
     let i = (0..game.items.len()).filter_map(|i| score(i).map(|s| (i, s))).min_by(|a, b| a.1.total_cmp(&b.1))?.0;
-    Some((i, chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i)))
+    let balk = if game.items[i].carried { Some(Balk::Rooted) } else { chompy::would_balk(&game.arm, &game.world, &game.rover, &game.items, i) };
+    Some((i, balk))
 }
 
 /// Where the load would go: where the view points, or a place on the rack. One
@@ -299,6 +303,28 @@ mod tests {
             wait(&mut game, 4.0, 0.0);
             assert_eq!(game.works[gap].board(0, &game.items), Some(i), "{short} short, put at {spot}: it is at {}", game.items[i].pos);
         }
+    }
+
+    #[test]
+    fn a_cabbage_that_is_not_ripe_is_meant_but_will_not_come() {
+        let mut game = Game::new(42);
+        let site = game.garden.site.clone().unwrap();
+        // In the lane, beside a seedling in the far bed.
+        let row = site.places.len() / 2;
+        let k = row + 1;
+        let i = game.garden.plants[k].item.unwrap();
+        assert!(game.items[i].carried, "it is ripe");
+        let (over, along) = ((site.places[1] - site.places[k]).xz().normalize(), (site.places[1] - site.places[0]).xz());
+        game.place_rover(site.places[k].xz() + over * 0.74, along.x.atan2(-along.y));
+        wait(&mut game, 0.5, 0.0);
+        let eye = game.rover.pos + Vec3::Y;
+        let view = (eye, (game.items[i].pos - eye).normalize());
+        assert_eq!(meant(&game, view), Some((i, Some(Balk::Rooted))));
+        // With kelp dropped beside it, the kelp is what is wanted.
+        let kelp = (0..game.items.len()).find(|&n| game.items[n].kind == ItemKind::Kelp).unwrap();
+        let at = game.items[i].pos + Vec3::Y * 0.1;
+        game.items[kelp].stand(at, Quat::IDENTITY);
+        assert_eq!(meant(&game, view).unwrap().0, kelp);
     }
 
     #[test]

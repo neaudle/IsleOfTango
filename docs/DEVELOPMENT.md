@@ -142,13 +142,22 @@ before editing generated registrations.
   them out and `island/stock/balls.rs` puts a ball on each. `call`
   brings children out to it while it is light, and sends them in when it is lost, they are tired or it is dark.
   Two are enough for a game. `cargo/round.rs` moves the ball. Any
-  `ItemKind` with a `round()` radius rolls and bounces instead of sliding.
+  `Item` with a `round()` radius rolls and bounces instead of sliding.
   Check with `cargo test -p tango_core football::`.
-- `people/shopping.rs` is dinner fetched on foot. Each name in `SHOPPERS` has a
-  cabbage on the stall, a turn to go for it (`call`, one at a time)
-  and a table to put it on. A steep step or a knock can send it rolling, and
-  they run after it. Stalls fill up again after 05:00.
-  Check with `cargo test -p tango_core shopping::`.
+- `people/shopping.rs` is dinner fetched on foot. Everybody in `SHOPPERS` wants a
+  cabbage a day and takes whichever is on the stall. Whoever has gone longest without
+  goes first. With an empty stall nobody goes, and some go without. One brought to
+  their door will do as well. A steep step or a knock can send it rolling, and
+  they run after it. Check with `cargo test -p tango_core shopping::`.
+- `garden.rs` is where those cabbages come from: eight plants in two beds behind the stall.
+  They grow slowly unless there is kelp on the bed, and an eaten one is a seedling again
+  next morning. The tide leaves the kelp, more in a gale. The `GARDENER` fetches it one hank
+  at a time and carries ripe cabbages round to the stall, which does not feed all eight
+  households. The rover can do any of it, and kelp left near the beds or on its rack gets used.
+  Nothing here restocks by itself, so keep it that way when adding a crop. Still to do:
+  other crops and gardens, somebody else's cabbage to beat, and cooking what is brought home.
+  Check with `cargo test -p tango_core garden::` and the `patch` example.
+- An item has its own size (`Item::half`), so ask `Item::round()`, not its kind, how it rolls.
 - `people/brolly.rs` is umbrellas. Each name in `OWNERS` keeps one by the front
   door, takes it out in the rain and stays out in showers that send others in.
   `Weather::gust` turns them inside out or carries them off, and `shopping` has

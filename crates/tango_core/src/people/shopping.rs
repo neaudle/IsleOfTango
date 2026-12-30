@@ -3,9 +3,10 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Cabbages, and getting them home. There is a stall by the road above the
-//! steep end of the village. Whoever has none in goes up for one (`Act::Shop`),
-//! one of them at a time, picks theirs off it, carries it home in both arms and puts it on the
-//! kitchen table, and the stall is filled again in the night.
+//! steep end of the village, and what is on it is what has come up in the patch
+//! behind (`garden.rs`). Whoever has gone longest without goes up for one
+//! (`Act::Shop`), takes the one they like the look of, carries it home in both
+//! arms and puts it on the kitchen table. An empty stall brings nobody out.
 //!
 //! A cabbage is round (`cargo/round.rs`). Now and then one gets out of
 //! somebody's arms on a slope, and a rover against the shins shakes it loose
@@ -13,19 +14,20 @@
 //! A rover in the way stops it as well as a wall does, and one that turns up
 //! at the door with it later is as welcome.
 //!
-//! [`Shopping::step`] keeps track of each cabbage and says when there is
+//! [`Shopping::step`] keeps track of everybody's and says when there is
 //! something to be done about it. [`step`] is somebody doing it.
 
 use super::*;
 use crate::cargo::ItemKind;
 use crate::game::events::ShoppingEvent::Saved;
 
-/// Who shops: their name, the tag on their cabbage, and which place on
-/// the stall is theirs.
-pub const SHOPPERS: [(&str, &str, usize); 4] = [("Gorm", "gorm-cabbage", 0), ("Marit", "marit-cabbage", 1), ("Runa", "runa-cabbage", 2), ("Torvi", "torvi-cabbage", 3)];
+/// Who shops.
+pub const SHOPPERS: [&str; 8] = ["Gorm", "Marit", "Runa", "Torvi", "Alma", "Birger", "Sten", "Vigdis"];
 
-/// The stall is filled again at this hour, seconds into the day.
-const RESTOCK: f64 = 5.0 * 3600.0;
+/// Yesterday's has been eaten by this hour, seconds into the day.
+const EATEN: f64 = 5.0 * 3600.0;
+/// With this many to choose from there are two of them out for one at once.
+const PLENTY: usize = 3;
 /// Hours of the day that anybody goes for one.
 const OPEN: std::ops::Range<f64> = 9.0..18.0;
 /// How often one gets away from somebody with a slope to cross.
@@ -46,15 +48,18 @@ const GONE: f32 = 70.0;
 /// doors and from inside, m.
 const SPOTTED: f32 = 14.0;
 const DOORSTEP: f32 = 7.0;
+/// When anybody comes to the door for one, seconds into the day.
+const AWAKE: std::ops::Range<f64> = 6.0 * 3600.0..22.0 * 3600.0;
 /// A cabbage the rover had to do with this lately was the rover's doing, s.
 const LATELY: f32 = 12.0;
 
-/// Where a cabbage has got to.
+/// Where somebody has got to with theirs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub enum Whereabouts {
+    /// They have none in.
     #[default]
-    Stall,
+    Wanted,
     /// In its owner's arms.
     Arms,
     /// Out in the world by itself.
@@ -63,32 +68,34 @@ pub enum Whereabouts {
     Home,
 }
 
-/// One person's cabbage.
+/// One person's cabbage, or the want of one.
 #[derive(Clone, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Purchase {
     #[serde(skip_deserializing)]
-    pub tag: &'static str,
-    #[serde(skip_deserializing)]
-    pub(crate) name: &'static str,
+    pub name: &'static str,
     pub who: Option<usize>,
+    /// Whichever it is, from when they reach for it until it is eaten.
     pub item: Option<usize>,
     pub at: Whereabouts,
-    /// The day it was last put out on the stall.
+    /// The day they last got hold of one.
     day: u32,
     /// The rover knocked it out of their arms.
     fault: bool,
     /// The rover has had it aboard since, and seconds since it last touched it.
     rode: bool,
     touched: f32,
-    /// Not looked at yet: still on the stall, held by nobody.
-    fresh: bool,
 }
 
 #[derive(Clone, Debug, Default)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Shopping {
     pub all: Vec<Purchase>,
+    /// Eaten, and nothing left but the seed: for the garden to put in.
+    pub eaten: Vec<usize>,
+    /// The boards of the stall under each place for one.
+    #[serde(skip)]
+    shelf: Vec<Vec3>,
 }
 
 /// What somebody has on their mind while one is theirs to get home.
@@ -111,39 +118,15 @@ impl Basket {
 }
 
 impl Shopping {
-    pub fn new() -> Shopping {
-        let fresh = |&(name, tag, _): &(&'static str, &'static str, usize)| Purchase { tag, name, who: None, item: None, at: Whereabouts::Stall, day: 0, fault: false, rode: false, touched: f32::MAX, fresh: true };
-        Shopping { all: SHOPPERS.iter().map(fresh).collect() }
+    pub fn new(world: &World) -> Shopping {
+        let fresh = |&name: &&'static str| Purchase { name, who: None, item: None, at: Whereabouts::Wanted, day: 0, fault: false, rode: false, touched: f32::MAX };
+        let shelf = crate::garden::Site::of(world).map(|s| s.shelf).unwrap_or_default();
+        Shopping { all: SHOPPERS.iter().map(fresh).collect(), eaten: Vec::new(), shelf }
     }
 
-    /// Give somebody theirs, on the steepest bit between the stall and home:
-    /// a short cut for trying things out.
-    pub fn hand(&mut self, p: &mut Resident, it: &mut Item, world: &World) {
-        let Some(c) = self.all.iter_mut().find(|c| c.tag == it.tag) else { return };
-        let way = path(world, it.home.0.xz(), p.door, p.radius());
-        let mut from = it.home.0.xz();
-        let mut best = (f32::MIN, from);
-        for to in way {
-            for k in 0..=20 {
-                let at = from.lerp(to, k as f32 / 20.0);
-                if at.distance(p.door) > 7.0 && p.can_stand(world, at) {
-                    let steep = world.slope_at(at.x, at.y);
-                    if steep > best.0 {
-                        best = (steep, at);
-                    }
-                }
-            }
-            from = to;
-        }
-        p.come_out(world);
-        p.pos = Vec3::new(best.1.x, world.height(best.1.x, best.1.y), best.1.y);
-        p.path.clear();
-        p.carrying = c.item.or(p.carrying);
-        (c.at, c.fresh) = (Whereabouts::Arms, false);
-        it.carried = true;
-        it.pos = p.hands();
-        p.basket = c.item.map(|k| Basket { ran: 9.0, ..Basket::of(k) });
-        p.doing = Doing::Lugging;
+    /// The same stall, for one that has been read back in.
+    pub(crate) fn stand_at(&mut self, shelf: Vec<Vec3>) {
+        self.shelf = shelf;
     }
 
     /// The one that is this thing.
@@ -151,42 +134,90 @@ impl Shopping {
         self.all.iter().find(|c| c.item == Some(item))
     }
 
-    /// Keep up with every cabbage for a step. `aboard` is whether the rover
+    /// Whether this one is somebody's.
+    pub fn minds(&self, item: usize) -> bool {
+        self.of(item).is_some()
+    }
+
+    /// What there is on the stall that nobody has a hand on: which, and in which place.
+    fn on_sale(&self, people: &[Resident], items: &[Item]) -> Vec<(usize, usize)> {
+        let place = |it: &Item| self.shelf.iter().position(|s| s.distance(it.pos - Vec3::Y * it.half.y) < 0.06);
+        items
+            .iter()
+            .enumerate()
+            .filter(|(i, it)| it.kind == ItemKind::Cabbage && it.carried && !self.minds(*i) && !people.iter().any(|p| p.carrying == Some(*i)))
+            .filter_map(|(i, it)| Some((i, place(it)?)))
+            .collect()
+    }
+
+    /// Keep up with everybody's for a step. `aboard` is whether the rover
     /// has hold of a thing.
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, world: &World, people: &mut [Resident], items: &mut [Item], rover: &Rover, aboard: impl Fn(&[Item], usize) -> bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
-        for c in &mut self.all {
-            if c.item.is_none_or(|k| items.get(k).is_none_or(|it| it.tag != c.tag)) {
-                c.item = items.iter().position(|it| it.tag == c.tag);
-            }
+        for n in 0..self.all.len() {
+            let c = &mut self.all[n];
             if c.who.is_none_or(|i| people.get(i).is_none_or(|p| p.name != c.name)) {
                 c.who = people.iter().position(|p| p.name == c.name);
             }
-            let (Some(k), Some(i)) = (c.item, c.who) else { continue };
-            let had = aboard(items, k);
-            c.follow(i, k, world, &mut people[i], &mut items[k], rover, had, clock, dt, events);
+            let Some(i) = c.who else { continue };
+            if let Some(k) = c.item {
+                let had = aboard(items, k);
+                self.eaten.extend(c.follow(i, k, world, &mut people[i], &mut items[k], rover, had, clock, dt, events));
+            } else if people[i].doing == Doing::At(Act::Shop) && people[i].basket.is_none() {
+                // The one they are stood at, if nobody has been quicker.
+                let gap = |k: usize| items[k].pos.xz().distance(people[i].at());
+                let sale = self.on_sale(people, items);
+                if let Some(k) = sale.iter().map(|s| s.0).filter(|&k| gap(k) < 2.0).min_by(|&a, &b| gap(a).total_cmp(&gap(b))) {
+                    let slips = company::chance(i, k, clock, 77) < SLIPS;
+                    self.all[n].item = Some(k);
+                    people[i].basket = Some(Basket { slips, ..Basket::of(k) });
+                    people[i].doing = Doing::Choosing(0.0);
+                }
+            } else if let Some(k) = self.at_the_door(world, &people[i], items, rover, clock) {
+                let c = &mut self.all[n];
+                (c.item, c.at, c.day) = (Some(k), Whereabouts::Loose, (clock / 86_400.0) as u32);
+                (c.fault, c.rode, c.touched) = (false, true, 0.0);
+            }
         }
-        self.call(world, people, clock);
+        self.call(world, people, items, clock);
     }
 
-    /// Send the next of them out for a cabbage, once the last is home.
-    pub fn call(&mut self, world: &World, people: &mut [Resident], clock: f64) {
+    /// One that is nobody's, brought to the door of somebody with none in.
+    fn at_the_door(&self, world: &World, p: &Resident, items: &[Item], rover: &Rover, clock: f64) -> Option<usize> {
+        if p.outdoors() || !AWAKE.contains(&clock.rem_euclid(86_400.0)) || rover.pos.xz().distance(p.door) > 2.0 * DOORSTEP || rover.vel.length() > 0.35 {
+            return None;
+        }
+        (0..items.len()).find(|&k| {
+            let it = &items[k];
+            it.kind == ItemKind::Cabbage && !it.carried && it.vel.length() < 0.35 && it.pos.xz().distance(p.door) < DOORSTEP && it.pos.distance(rover.pos) < DOORSTEP && !self.minds(k) && !afloat(world, it)
+        })
+    }
+
+    /// Send whoever has gone longest without out for one, if there is one to
+    /// be had and nobody before them.
+    pub fn call(&mut self, world: &World, people: &mut [Resident], items: &[Item], clock: f64) {
         let open = OPEN.contains(&(clock.rem_euclid(86_400.0) / 3600.0));
         let going = |p: &Resident| p.drawn.is_some_and(|s| s.act == Act::Shop);
+        let sale = if open { self.on_sale(people, items) } else { Vec::new() };
         for c in &self.all {
-            if (!open || c.at != Whereabouts::Stall)
+            if (sale.is_empty() && c.item.is_none() || !open || c.at != Whereabouts::Wanted)
                 && let Some(p) = people.iter_mut().find(|p| p.name == c.name && going(p))
             {
                 p.drawn = None;
             }
         }
-        if !open || people.iter().any(|p| going(p) || p.basket.is_some()) {
+        let out = people.iter().filter(|p| going(p) || p.basket.is_some()).count();
+        if out >= if sale.len() >= PLENTY { 2 } else { 1 } {
             return;
         }
-        for (c, (name, _, slot)) in self.all.iter().zip(SHOPPERS) {
-            if c.at == Whereabouts::Stall
-                && let Some(p) = people.iter_mut().find(|p| p.name == name && p.drawn.is_none() && !p.sheltering)
-            {
+        let today = (clock / 86_400.0) as u32;
+        let mut without: Vec<&Purchase> = self.all.iter().filter(|c| c.at == Whereabouts::Wanted && c.day != today).collect();
+        without.sort_by_key(|c| c.day);
+        // Not the one somebody else is on the way to.
+        let taken = |slot: usize| crate::island::stall_front(world, slot).is_some_and(|s| people.iter().any(|p| p.drawn == Some(s)));
+        let Some(slot) = sale.iter().map(|s| s.1).find(|&slot| !taken(slot)) else { return };
+        for c in without {
+            if let Some(p) = people.iter_mut().find(|p| p.name == c.name && p.drawn.is_none() && !p.sheltering) {
                 p.drawn = crate::island::stall_front(world, slot);
                 return;
             }
@@ -200,31 +231,24 @@ fn stand(it: &mut Item, at: Vec3, rot: Quat) {
 }
 
 impl Purchase {
+    /// Keep up with this one. What is eaten is handed back.
     #[allow(clippy::too_many_arguments)]
-    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) {
-        if std::mem::take(&mut self.fresh) {
-            it.carried = true;
-        }
+    fn follow(&mut self, i: usize, k: usize, world: &World, p: &mut Resident, it: &mut Item, rover: &Rover, had: bool, clock: f64, dt: f32, events: &mut Vec<Event>) -> Option<usize> {
         let today = (clock / 86_400.0) as u32;
-        // Cooked by now, and there is another where it came from. One that
-        // never got home turns up on the stall, unless the rover is minding it.
-        if self.day != today && clock.rem_euclid(86_400.0) > RESTOCK && self.at != Whereabouts::Arms && p.basket.is_none() && !had && (self.at != Whereabouts::Loose || it.pos.distance(rover.pos) > 40.0) {
-            self.day = today;
-            self.at = Whereabouts::Stall;
-            it.send_home();
+        // Cooked by now. One that never got home is anybody's.
+        if self.day != today && clock.rem_euclid(86_400.0) > EATEN && matches!(self.at, Whereabouts::Home | Whereabouts::Loose) && p.basket.is_none() && !had {
+            let home = self.at == Whereabouts::Home;
+            (self.at, self.item) = (Whereabouts::Wanted, None);
+            return home.then_some(k);
         }
         match self.at {
-            Whereabouts::Stall => {
+            // Looking it over.
+            Whereabouts::Wanted => {
                 if p.carrying == Some(k) {
-                    self.at = Whereabouts::Arms;
+                    (self.at, self.day) = (Whereabouts::Arms, today);
                     p.jolted = false;
-                    return;
-                }
-                stand(it, it.home.0, it.home.1);
-                if p.doing == Doing::At(Act::Shop) && p.basket.is_none() && p.at().distance(it.pos.xz()) < 2.0 {
-                    let slips = company::chance(i, k, clock, 77) < SLIPS;
-                    p.basket = Some(Basket { slips, ..Basket::of(k) });
-                    p.doing = Doing::Choosing(0.0);
+                } else if p.basket.is_none() {
+                    self.item = None;
                 }
             }
             Whereabouts::Arms if p.carrying == Some(k) => {
@@ -259,6 +283,7 @@ impl Purchase {
                 }
             }
         }
+        None
     }
 
     /// Out in the world by itself.
@@ -286,7 +311,7 @@ impl Purchase {
         }
         // They had given it up, and there it is.
         let there = it.vel.length() < 0.35 && (it.pos.y - p.pos.y).abs() < 2.5 && !afloat(world, it) && (!had || rover.vel.length() < 0.35);
-        let awake = (6.0 * 3600.0..22.0 * 3600.0).contains(&clock.rem_euclid(86_400.0));
+        let awake = AWAKE.contains(&clock.rem_euclid(86_400.0));
         let gap = it.pos.xz().distance(p.at());
         if there && p.free() && gap < SPOTTED {
             p.basket = Some(Basket::of(k));

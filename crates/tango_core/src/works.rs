@@ -227,5 +227,6 @@ impl Game {
             }
         }
         self.step_hearth(crate::hearth::BEAT);
+        self.step_garden(crate::hearth::BEAT);
     }
 }
