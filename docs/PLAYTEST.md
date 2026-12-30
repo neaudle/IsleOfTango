@@ -205,7 +205,7 @@ testing whether a player can actually reach or perform it.
   bought and what is for sale. To see a job paid, bring one with `run`.
 - At a charging post, in the depot workshop (`at 2590.5 2365.7 276` faces its
   door, `at 2582 2365 276` parks inside) or in Ramsfold Works (`at 5280.9 2435.5 155` parks inside, facing out), `setup` toggles the spanners. `setup SETTING N` moves
-  `ride`, `springs`, `wheelbase`, `gearing`, `width` or `diameter` by N holes (negative for back).
+  `ride`, `springs`, `wheelbase`, `gearing` (final drive), `range` (three-speed boxes), `width` or `diameter` by N holes (negative for back).
   In a workshop `setup frame LONG WIDE` cuts the frame to that many notches from stock (-1 to 5,
   paid from the stores book: try `credit 60` first) and `setup mark LONG WIDE` only marks it out.
   The depot takes up to 3 notches, the works any size.

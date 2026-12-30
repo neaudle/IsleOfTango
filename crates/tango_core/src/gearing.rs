@@ -22,7 +22,14 @@
 use serde::{Deserialize, Serialize};
 
 /// The gears of either box, low to high, against the fixed one.
-pub const RATIOS: [f32; 3] = [1.9, 1.15, 0.72];
+pub const RATIOS: [f32; 3] = [2.65, 1.17, 0.52];
+
+/// Keep second as the reference, spreading first and third equally in
+/// opposite directions. The hubs already supply the final drive adjustment.
+pub fn ratios(range: i8) -> [f32; 3] {
+    let spread = 1.14f32.powi(range as i32);
+    [RATIOS[0] * spread, RATIOS[1], RATIOS[2] / spread]
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Gearbox {
@@ -144,7 +151,7 @@ impl Gears {
     /// One step. `shaft` is how fast the wheels turn, against the most the
     /// motor could turn them on the fixed gear, and `ground` the same for the
     /// ground going by. Gives the ratio.
-    pub(crate) fn step(&mut self, gearbox: Gearbox, shaft: f32, ground: f32, throttle: f32, crawl: bool, dt: f32) -> f32 {
+    pub(crate) fn step(&mut self, gearbox: Gearbox, ratios: [f32; 3], shaft: f32, ground: f32, throttle: f32, crawl: bool, dt: f32) -> f32 {
         if gearbox == Gearbox::Fixed {
             *self = Gears { hands_full: self.hands_full, revs: shaft.abs(), ..Gears::default() };
             return 1.0;
@@ -152,25 +159,29 @@ impl Gears {
         self.gear = self.gear.min(RATIOS.len() - 1);
         self.change = (self.change - dt).max(0.0);
         self.settled = (self.settled + dt).min(60.0);
-        let revs = |g: usize| shaft.abs() * RATIOS[g];
+        let revs = |g: usize| shaft.abs() * ratios[g];
         // Spinning wheels are not speed: a box that thought so would change
         // up on a slippery hill and lose its pull.
-        let going = |g: usize| shaft.abs().min(ground.abs() * 1.15) * RATIOS[g];
+        let going = |g: usize| shaft.abs().min(ground.abs() * 1.15) * ratios[g];
         if self.minds_itself(gearbox) && self.settled > 0.9 {
             let (g, push) = (self.gear, throttle.abs());
             if crawl {
                 if g > 0 {
                     self.put(gearbox, 0);
                 }
-            // The next gear pulls harder than this one from about here on,
-            // and the one below from there down. The pedal moves both.
-            } else if g + 1 < RATIOS.len() && push > 0.02 && going(g) > 0.61 * push.max(0.35) {
-                self.put(gearbox, g + 1);
-            } else if g > 0 && going(g) < 0.31 * push.max(0.35) {
-                self.put(gearbox, g - 1);
+            } else {
+                // At equal wheel pull, shaft speed = pedal / (low + high)
+                // for a linear motor curve. Leave room either side so a
+                // wide step cannot immediately trigger the reverse shift.
+                let crossing = |other: usize| push.max(0.35) * ratios[g] / (ratios[g] + ratios[other]);
+                if g + 1 < ratios.len() && push > 0.02 && going(g) > crossing(g + 1) * 1.04 {
+                    self.put(gearbox, g + 1);
+                } else if g > 0 && going(g) < crossing(g - 1) * 0.80 {
+                    self.put(gearbox, g - 1);
+                }
             }
         }
         self.revs = revs(self.gear);
-        RATIOS[self.gear]
+        ratios[self.gear]
     }
 }

@@ -28,17 +28,19 @@ pub enum Dial {
     Gearing,
     Width,
     Diameter,
+    Range,
 }
 
 impl Dial {
-    pub const ALL: [Dial; 6] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Gearing, Dial::Width, Dial::Diameter];
+    pub const ALL: [Dial; 7] = [Dial::Ride, Dial::Springs, Dial::Wheelbase, Dial::Width, Dial::Diameter, Dial::Gearing, Dial::Range];
 
     pub fn name(self) -> &'static str {
         match self {
             Dial::Ride => "RIDE HEIGHT",
             Dial::Springs => "SPRINGS",
             Dial::Wheelbase => "WHEELBASE",
-            Dial::Gearing => "GEARING",
+            Dial::Gearing => "FINAL DRIVE",
+            Dial::Range => "GEAR RANGE",
             Dial::Width => "TYRE WIDTH",
             Dial::Diameter => "DIAMETER",
         }
@@ -51,6 +53,7 @@ impl Dial {
             Dial::Springs => ("SOFT", "FIRM"),
             Dial::Wheelbase => ("SHORT", "LONG"),
             Dial::Gearing => ("PULL", "SPEED"),
+            Dial::Range => ("CLOSE", "WIDE"),
             Dial::Width => ("NARROW", "WIDE"),
             Dial::Diameter => ("SMALL", "LARGE"),
         }
@@ -64,6 +67,8 @@ pub struct Setup {
     pub springs: i8,
     pub wheelbase: i8,
     pub gearing: i8,
+    #[serde(default)]
+    pub range: i8,
     #[serde(default)]
     pub width: i8,
     #[serde(default)]
@@ -80,6 +85,7 @@ impl Setup {
             Dial::Springs => self.springs,
             Dial::Wheelbase => self.wheelbase,
             Dial::Gearing => self.gearing,
+            Dial::Range => self.range,
             Dial::Width => self.width,
             Dial::Diameter => self.diameter,
         }
@@ -92,6 +98,7 @@ impl Setup {
             Dial::Springs => &mut self.springs,
             Dial::Wheelbase => &mut self.wheelbase,
             Dial::Gearing => &mut self.gearing,
+            Dial::Range => &mut self.range,
             Dial::Width => &mut self.width,
             Dial::Diameter => &mut self.diameter,
         };
@@ -104,7 +111,7 @@ impl Setup {
     /// Kept inside the holes there are, for a save somebody has edited.
     pub fn fitted(self) -> Setup {
         let c = |v: i8| v.clamp(-REACH, REACH);
-        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), width: c(self.width), diameter: c(self.diameter), frame: self.frame.sound() }
+        Setup { ride: c(self.ride), springs: c(self.springs), wheelbase: c(self.wheelbase), gearing: c(self.gearing), range: c(self.range), width: c(self.width), diameter: c(self.diameter), frame: self.frame.sound() }
     }
 
     /// The cooler with its frame cut this way and these settings on it.
@@ -140,6 +147,7 @@ impl Setup {
         let ratio = 1.18f32.powi(-self.gearing as i32);
         s.stall_torque *= ratio;
         s.free_speed /= ratio;
+        s.ratios = crate::gearing::ratios(self.range);
         s
     }
 
@@ -171,6 +179,7 @@ impl Setup {
                 Dial::Springs => format!("{} springs", self.word(d)),
                 Dial::Wheelbase => format!("{} wheelbase", self.word(d)),
                 Dial::Gearing => self.word(d),
+                Dial::Range => format!("{} ratios", self.word(d)),
                 Dial::Width => format!("{} tyres", self.word(d)),
                 Dial::Diameter => format!("{} wheels", self.word(d)),
             });
@@ -199,5 +208,6 @@ pub fn ease(spec: &mut RoverSpec, to: &RoverSpec, dt: f32) -> bool {
     spec.damper = to.damper;
     spec.stall_torque = to.stall_torque;
     spec.free_speed = to.free_speed;
+    spec.ratios = to.ratios;
     moving
 }

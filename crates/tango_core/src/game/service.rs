@@ -48,7 +48,7 @@ impl Game {
     /// Put a spanner on one of the rover's settings and move it a hole.
     /// Only at a post, and only as far as the holes go.
     pub fn turn_dial(&mut self, dial: Dial, by: i8) -> bool {
-        if !self.at_post() {
+        if !self.at_post() || (dial == Dial::Range && self.rover.spec.gearbox == crate::gearing::Gearbox::Fixed) {
             return false;
         }
         let before = self.setup;

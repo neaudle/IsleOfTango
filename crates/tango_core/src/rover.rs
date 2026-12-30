@@ -112,6 +112,7 @@ pub struct RoverSpec {
     pub pump: bool,
     /// What stands between the battery and the wheels (`gearing.rs`).
     pub gearbox: Gearbox,
+    pub ratios: [f32; 3],
     pub controller: Controller,
     /// Where on the lid the crane, winch, blower and pack stand.
     pub layout: crate::kit::Layout,
@@ -210,6 +211,7 @@ impl RoverSpec {
             survey_osd: false,
             pump: false,
             gearbox: Gearbox::Fixed,
+            ratios: crate::gearing::RATIOS,
             controller: Controller::Own,
             layout: crate::kit::Layout::default().carried(Frame::STOCK, frame),
             headlamps: true,
@@ -681,6 +683,8 @@ pub struct Drive {
 }
 
 impl Drive {
+    pub const CRAWL_REDUCTION: f32 = 13.0;
+
     /// How strong the motors are against what they should be, for trying a
     /// change out. They run no hotter for it: it stands for a better motor,
     /// not a harder-driven one.
@@ -758,7 +762,7 @@ impl Drive {
         // available during thermal cutback and when switching at speed.
         let demand = match self.mode {
             DriveMode::Normal | DriveMode::Boost => throttle - relative_speed,
-            DriveMode::Crawl => (throttle - 13.0 * relative_speed).clamp(-0.65, 0.65),
+            DriveMode::Crawl => (throttle - Self::CRAWL_REDUCTION * relative_speed).clamp(-0.65, 0.65),
         };
         let peak = if self.mode == DriveMode::Boost { boost } else { 1.0 };
         if demand * relative_speed < 0.0 {
@@ -1351,7 +1355,7 @@ impl Rover {
         };
         let shafts = [turning(0, 4), turning(4, spec.wheels.len())];
         let crawling = self.drive.mode == DriveMode::Crawl;
-        let ratio = self.gears.step(spec.gearbox, shafts[0] / free_speed, speed / (spec.wheel_radius * free_speed), self.throttle, crawling, dt);
+        let ratio = self.gears.step(spec.gearbox, spec.ratios, shafts[0] / free_speed, speed / (spec.wheel_radius * free_speed), self.throttle, crawling, dt);
         // What reaches the wheels of the motor's own torque.
         let through = if self.gears.changing() { 0.0 } else { ratio * spec.gearbox.keeps() };
         for (i, ws) in spec.wheels.iter().copied().enumerate().filter(|_| !still) {
@@ -1421,6 +1425,15 @@ impl Rover {
             } else {
                 -spec.drag_brake * spec.stall_torque * (w.spin / 5.0).clamp(-1.0, 1.0)
             };
+            // In short gears a single pulse can spin the wheels past the
+            // requested crawl speed and put the brakes on next step. Limit
+            // the impulse at the shaft, leaving tyre forces to act below.
+            if crawling && !braked && ws.driven && self.throttle.abs() > 0.02 {
+                let target = self.throttle * free_speed / (Drive::CRAWL_REDUCTION * ratio);
+                let error = target - shafts[usize::from(i >= 4)];
+                let limit = error.abs() * spec.wheel_inertia / dt;
+                drive = drive.clamp(-limit, limit);
+            }
             // The handbrake works the rear wheels: locking the fronts at
             // speed would put a loaded rover on its nose.
             // Hauled on the arm with no throttle, a wheel is a ratchet.

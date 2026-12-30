@@ -175,7 +175,14 @@ fn on_lid(f: Fitting, at: Mount, spec: &RoverSpec) -> Mount {
 impl Play {
     /// The settings there are to turn: none until it has its wheels under it.
     pub fn bench_dials(&self) -> &'static [Dial] {
-        if self.game.rover.spec.rolls() { &Dial::ALL } else { &[] }
+        let spec = &self.game.rover.spec;
+        if !spec.rolls() {
+            &[]
+        } else if spec.gearbox == tango_core::gearing::Gearbox::Fixed {
+            &Dial::ALL[..Dial::ALL.len() - 1]
+        } else {
+            &Dial::ALL
+        }
     }
 
     /// The ways the frame can be cut here: none without a welder.

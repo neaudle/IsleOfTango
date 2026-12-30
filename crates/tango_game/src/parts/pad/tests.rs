@@ -840,6 +840,63 @@ fn a_speed_controller_drives_the_motor_as_soon_as_it_is_fitted() {
 }
 
 #[test]
+fn tune_three_speed_and_drive_out_of_the_workshop() {
+    use tango_core::setup::Dial;
+    // Short hubs and wide spacing compound in first. Turning both
+    // dials the same way would nearly cancel their effects there.
+    let mut previous_crawl = 0.0;
+    for setting in [-2i8, 0, 2] {
+        let mut app = driving_desk();
+        {
+            let game = &mut app.world_mut().resource_mut::<Play>().game;
+            let hall = game.world.plots.halls[0];
+            game.place_rover(hall.centre, std::f32::consts::PI - hall.yaw);
+            game.stores.credit = 100;
+        }
+        with(&mut app, 90, |_| {});
+        choose(&mut app, Tool::Spanners);
+        press(&mut app, Btn::A);
+        assert!(!play(&app).bench_dials().contains(&Dial::Range));
+        for _ in 0..play(&app).bench_rows() {
+            if play(&app).bench_on("kit-auto") { break; }
+            press(&mut app, Btn::Down);
+        }
+        assert!(play(&app).bench_on("kit-auto"));
+        press(&mut app, Btn::Right);
+        press(&mut app, Btn::Y);
+        press(&mut app, Btn::Y);
+        for &dial in play(&app).bench_dials() {
+            if matches!(dial, Dial::Gearing | Dial::Range) {
+                let setting = if dial == Dial::Range { -setting } else { setting };
+                for _ in 0..setting.abs() {
+                    press(&mut app, if setting < 0 { Btn::Left } else { Btn::Right });
+                }
+            }
+            if dial == Dial::Range { break; }
+            press(&mut app, Btn::Down);
+        }
+        let game = &play(&app).game;
+        assert_eq!((game.setup.gearing, game.setup.range), (setting, -setting));
+        assert_eq!(game.rover.spec.ratios, tango_core::gearing::ratios(-setting));
+        press(&mut app, Btn::B);
+        tap(&mut app, &[KeyCode::KeyY]);
+        tap(&mut app, &[KeyCode::KeyY]);
+        assert_eq!(play(&app).game.rover.drive.mode, tango_core::rover::DriveMode::Crawl);
+        with(&mut app, 120, |raw| raw.rt = 1.0);
+        let rover = &play(&app).game.rover;
+        let crawl = rover.speed() * 3.6;
+        assert!(crawl > previous_crawl + 0.2 && crawl < 1.6, "crawl {crawl} after {previous_crawl}");
+        previous_crawl = crawl;
+        let start = rover.pos;
+        tap(&mut app, &[KeyCode::KeyY]);
+        with(&mut app, 180, |raw| raw.rt = 1.0);
+        let rover = &play(&app).game.rover;
+        println!("setting {setting}: crawl {crawl:.2} km/h, {:.1} m, {:.1} km/h, gear {}", rover.pos.distance(start), rover.speed() * 3.6, rover.gears.gear + 1);
+        assert!(rover.pos.distance(start) > 3.0 && rover.gears.gear > 0);
+    }
+}
+
+#[test]
 fn fit_oversize_flotation_tyres_and_drive_out_of_the_depot() {
     use tango_core::setup::Dial;
     let mut app = driving_desk();

@@ -139,6 +139,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
         Some("springs") => Dial::Springs,
         Some("wheelbase") => Dial::Wheelbase,
         Some("gearing") => Dial::Gearing,
+        Some("range") => Dial::Range,
         Some("width") => Dial::Width,
         Some("diameter") => Dial::Diameter,
         Some(other) => return Err(format!("no setting called {other}")),
@@ -149,7 +150,7 @@ fn setup(play: &mut Play, cmd: &Cmd) -> Reply {
     if play.bench.is_none() {
         return Err("the spanners hang on charging posts and in the depot workshop: stop by them first".into());
     }
-    play.hand.setting = play.bench_dials().iter().position(|d| *d == dial).ok_or("there is nothing to set until both axles are on")?;
+    play.hand.setting = play.bench_dials().iter().position(|d| *d == dial).ok_or("fit both axles and a three-speed box for gear range, or both axles for other settings")?;
     play.hand.look(Angle::Wheels);
     let holes = cmd.number(2).ok_or("setup needs a number of holes, negative for back")? as i32;
     let moved = (0..holes.abs().min(4)).filter(|_| play.bench_turn(holes.signum() as i8)).count();

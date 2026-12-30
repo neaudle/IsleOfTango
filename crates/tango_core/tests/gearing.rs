@@ -34,14 +34,15 @@ fn kmh(game: &Game) -> f32 {
     game.rover.speed() * 3.6
 }
 
-/// A driver who knows what the lever is for.
+/// Use the dash's first amber bar to shift up. Wait until only one
+/// bar remains before shifting down, even across a wide step.
 fn drive(game: &mut Game, seconds: f32) {
     for _ in 0..(seconds * 60.0) as usize {
         let r = &mut game.rover;
         let (gearbox, gears) = (r.spec.gearbox, r.gears);
-        if !gears.changing() && gears.revs > 0.66 {
+        if !gears.changing() && gears.revs > 6.5 / 8.0 {
             r.gears.shift(gearbox, true);
-        } else if !gears.changing() && gears.revs < 0.3 {
+        } else if !gears.changing() && gears.revs < 1.5 / 8.0 {
             r.gears.shift(gearbox, false);
         }
         game.tick(&GO, 1.0 / 60.0);
@@ -66,6 +67,47 @@ fn gears_are_faster_on_the_road_and_the_manual_box_beats_the_automatic() {
     assert!(manual.0 > auto.0 && manual.1 > auto.1, "{manual:?} {auto:?}");
     let kg = |tag: &str| bench(Surface::Asphalt, 0.0, &[tag]).rover.spec.mass;
     assert!(kg("kit-manual") + 1.0 < kg("kit-auto"));
+}
+
+#[test]
+fn rear_drive_can_creep_and_cruise_on_either_box() {
+    let speeds = |tag: Option<&str>, range: i8, gearing: i8| {
+        let mut game = Game::in_world(Arc::new(World::bench(Surface::Asphalt, 0.0, 0.0)), Vec2::splat(1000.0), 0.0);
+        game.kit.fitted.extend(tag.map(str::to_owned));
+        game.kit.layout.drive = tango_core::kit::End::Tail;
+        game.setup.range = range;
+        game.setup.gearing = gearing;
+        game.rover.spec = game.setup.spec();
+        run(&mut game, IDLE, 1.0);
+        game.rover.drive.mode = DriveMode::Crawl;
+        run(&mut game, GO, 5.0);
+        assert!(game.rover.spec.wheels[2].driven && !game.rover.spec.wheels[0].driven);
+        let mut low = f32::MAX;
+        let mut high = f32::MIN;
+        let start = game.rover.pos;
+        for _ in 0..120 {
+            game.tick(&GO, 1.0 / 60.0);
+            low = low.min(kmh(&game));
+            high = high.max(kmh(&game));
+        }
+        let crawl = game.rover.pos.distance(start) * 1.8;
+        assert!(high - low < 0.12, "{tag:?} range {range} final {gearing} surges from {low} to {high}");
+        game.rover.drive.mode = DriveMode::Normal;
+        drive(&mut game, 18.0);
+        let road = kmh(&game);
+        println!("{tag:?} range {range} final {gearing}: {crawl:.2} / {road:.1} km/h");
+        (crawl, road)
+    };
+    let fixed = speeds(None, 0, 0);
+    for tag in ["kit-manual", "kit-auto"] {
+        let (crawl, road) = speeds(Some(tag), 0, 0);
+        assert!(crawl > 0.2 && crawl < fixed.0 * 0.6 && road > fixed.1 * 1.15);
+    }
+    let [close, wide] = [-2, 2].map(|range| speeds(Some("kit-auto"), range, 0));
+    assert!(wide.0 < close.0 * 0.8 && wide.1 > close.1);
+    assert!(speeds(Some("kit-auto"), 2, -2).0 < wide.0);
+    let [short, long] = [-2, 2].map(|final_drive| speeds(Some("kit-auto"), 0, final_drive));
+    assert!(short.0 < long.0 && short.1 < long.1);
 }
 
 #[test]
@@ -184,10 +226,12 @@ fn one_box_goes_on_in_place_of_the_other_and_is_kept() {
     game.bench_put(find(&game, "kit-manual"), Spot::On).unwrap();
     game.bench_put(find(&game, "kit-race"), Spot::On).unwrap();
     assert_eq!((game.rover.spec.gearbox, game.rover.spec.controller), (Gearbox::Manual, Controller::Race));
+    assert!(game.turn_dial(tango_core::setup::Dial::Range, 2));
     assert!(game.rover.gears.shift(Gearbox::Manual, true));
     run(&mut game, IDLE, 0.5);
     let mut later = crate::new_game();
     later.load(&game.save()).unwrap();
+    assert_eq!(later.rover.spec.ratios, tango_core::gearing::ratios(2));
     assert_eq!((later.rover.spec.gearbox, later.rover.spec.controller, later.rover.gears.gear), (Gearbox::Manual, Controller::Race, 1));
 
     game.bench_put(find(&game, "kit-auto"), Spot::On).unwrap();

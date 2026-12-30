@@ -98,6 +98,17 @@ fn settings(ui: &mut egui::Ui, play: &Play) {
     for (k, dial) in dials.iter().enumerate() {
         setting(ui, game, *dial, k == row);
     }
+    if matches!(dials.get(row), Some(Dial::Gearing | Dial::Range)) {
+        let hint = if dials.contains(&Dial::Range) {
+            let spec = &game.rover.spec;
+            let crawl = spec.free_speed * spec.wheel_radius * 3.6
+                / (spec.reduction() * spec.ratios[0] * tango_core::rover::Drive::CRAWL_REDUCTION);
+            format!("Crawl {crawl:.1} km/h · No-load speeds in 1 / 2 / 3")
+        } else {
+            "Pull at rest · No-load speed".to_owned()
+        };
+        ui.label(RichText::new(hint).font(mono(12.0)).color(PAPER));
+    }
     for (k, cut) in play.bench_cuts().iter().enumerate() {
         size(ui, play, *cut, dials.len() + k == row);
     }
@@ -129,7 +140,20 @@ fn setting(ui: &mut egui::Ui, game: &Game, dial: Dial, chosen: bool) {
         Dial::Wheelbase => format!("{:>3.0} cm axles", (spec.wheels[2].attach.z - spec.wheels[0].attach.z) * 100.0),
         Dial::Width => format!("{:>3.0} mm tread", 74.0 * spec.tyre_scale),
         Dial::Diameter => format!("{:>3.0} mm wheel", 2000.0 * spec.wheel_radius),
-        Dial::Gearing => format!("{:>3.0} N {:>2.0} km/h", (0..spec.wheels.len()).map(|i| spec.pull(i)).sum::<f32>() / spec.wheel_radius, spec.free_speed / spec.reduction() * spec.wheel_radius * 3.6 * 0.91),
+        Dial::Gearing | Dial::Range => {
+            let fixed = spec.gearbox == tango_core::gearing::Gearbox::Fixed;
+            let [first, second, third] = if fixed { [1.0; 3] } else { spec.ratios };
+            let speed = spec.free_speed * spec.controller.manner().revs * spec.wheel_radius * 3.6 / spec.reduction();
+            if dial == Dial::Range {
+                format!("{:.0}/{:.0}/{:.0} km/h", speed / first, speed / second, speed / third)
+            } else {
+                let torque: f32 = (0..spec.wheels.len()).map(|i| {
+                    spec.pull(i) * if i < 4 { first * spec.gearbox.keeps() } else { 1.0 }
+                }).sum();
+                let pull = torque / spec.wheel_radius;
+                if fixed { format!("{pull:.0} N {speed:.0} km/h") } else { format!("{pull:.0} N in 1st") }
+            }
+        }
     };
     ui.horizontal(|ui| {
         ui.label(RichText::new(if chosen { ">" } else { " " }).font(mono(13.0)).color(GLOW));
