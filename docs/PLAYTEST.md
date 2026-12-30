@@ -74,6 +74,7 @@ Files under the working directory's `target/` use fixed names and can be overwri
 The optional unsigned seed comes first and defaults to 42. Set island time
 with `--minute M`, position with `--at X Z [HEADING]` (degrees), and size
 with `--window-size W H` (640–4096 by 480–4096, default 1440 by 900).
+Captures don't touch the player's island. Add `--island FILE` to picture a saved one.
 See [startup](../crates/tango_game/src/main.rs) and the [capture and mailbox parser](../crates/tango_game/src/parts/harness/mod.rs).
 
 ## Mailbox
@@ -117,6 +118,10 @@ none.
 To end a raw session, rename the mailbox directory after the last response.
 The game exits when the original directory disappears.
 
+A session saves to `island.tango` in the mailbox, never to the player's own island.
+To open the same island in a later session, copy that file out before ending and
+pass it with `--island FILE`. The game goes on saving to `FILE`.
+
 **When using the play tool** instead of writing files, build the current
 checkout first. Use `start`, send commands as
 `{"action":"visit-town","town":"cinema next"}`, then use `close` to end
@@ -154,6 +159,8 @@ commands below are shown in individual code spans.
   `stock-motor`, `stock-springs`.
   The `parts` report lists what is on it.
 - Use `pause` and `resume` to stop and restart time.
+- `save` saves now, and `load` goes back to the last save. `keys ESC 0.2` pauses as the
+  player does, which also saves and puts up the card that says so.
 
 ## Interpreting results
 

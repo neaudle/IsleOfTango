@@ -79,7 +79,7 @@ const OWED: f32 = 26.0;
 const AGAIN: f32 = 240.0;
 
 /// Where an umbrella has got to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub enum Keeping {
     /// Shut, beside its owner's door.
     #[default]
@@ -114,6 +114,18 @@ pub struct Umbrella {
 #[derive(Clone, Debug, Default)]
 pub struct Umbrellas {
     pub all: Vec<Umbrella>,
+}
+
+/// One of them as it is put away (`save.rs`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Kept {
+    tag: String,
+    at: Keeping,
+    day: u32,
+    rode: bool,
+    astray: f32,
+    /// Its owner has the rover to thank for it.
+    owes: bool,
 }
 
 /// Somebody's hold on theirs.
@@ -166,6 +178,24 @@ impl Umbrellas {
     pub fn new() -> Umbrellas {
         let fresh = |&(name, tag): &(&'static str, &'static str)| Umbrella { tag, name, who: None, item: None, at: Keeping::Door, up: 0.0, flip: 0.0, day: 0, rode: false, touched: f32::MAX, astray: 60.0, fresh: true };
         Umbrellas { all: OWNERS.iter().map(fresh).collect() }
+    }
+
+    pub(crate) fn keep(&self, people: &[Resident]) -> Vec<Kept> {
+        let owes = |u: &Umbrella| u.who.and_then(|i| people.get(i)?.brolly).is_some_and(|b| b.owes);
+        self.all.iter().map(|u| Kept { tag: u.tag.into(), at: u.at, day: u.day, rode: u.rode, astray: u.astray, owes: owes(u) }).collect()
+    }
+
+    /// After everybody is back where they were, as theirs goes in their hand.
+    pub(crate) fn resume(&mut self, kept: &[Kept], items: &[Item], people: &mut [Resident]) {
+        for u in &mut self.all {
+            let Some(k) = kept.iter().find(|k| k.tag == u.tag) else { continue };
+            (u.at, u.day, u.rode, u.astray, u.fresh) = (k.at, k.day, k.rode, k.astray, false);
+            let item = items.iter().position(|it| it.tag == u.tag);
+            let owner = people.iter_mut().find(|p| p.name == u.name);
+            if let (Keeping::Hand, Some(item), Some(p)) = (k.at, item, owner) {
+                p.brolly = Some(Brolly { up: 1.0, calm: CALM, owes: k.owes, ..Brolly::of(item, 0.8) });
+            }
+        }
     }
 
     /// The one that is this thing.

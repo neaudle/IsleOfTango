@@ -349,6 +349,10 @@ pub fn drive(mut session: ResMut<Session>, mut play: ResMut<Play>, mut fingers: 
         }
         Launch::Mailbox { root, .. } => {
             if !root.is_dir() || session.frames > 60 * 60 * 40 {
+                // Saving on the way out would bring the folder back.
+                if play.shelf.path.as_ref().is_some_and(|p| p.starts_with(root)) {
+                    play.shelf.path = None;
+                }
                 exit.write(AppExit::Success);
                 return;
             }
