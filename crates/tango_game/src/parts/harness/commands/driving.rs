@@ -8,7 +8,7 @@ use super::{Cmd, Reply, hands_off};
 use crate::Play;
 use bevy::prelude::*;
 use tango_core::engine::Lever;
-use tango_core::game::Driver;
+use tango_core::game::{Driver, accessory::Switch};
 
 pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
     Some(match cmd.verb.as_str() {
@@ -32,8 +32,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
             Ok(("Called for recovery.".into(), 1.0))
         }
         "lights" => {
-            play.game.toggle_lights();
-            Ok(("Headlights switched.".into(), 0.2))
+            play.press_switch(Switch::Lamps, None);
+            Ok(("Lamp switch pressed.".into(), 0.2))
         }
         "gear" => {
             let drive = &mut play.game.rover.drive;
@@ -42,8 +42,8 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         }
         "tyres" if !play.game.rover.spec.pump => Err("fit the tyre pump first".into()),
         "tyres" => {
-            let tyres = &mut play.game.rover.tyres;
-            tyres.toggle();
+            play.press_switch(Switch::Tyres, None);
+            let tyres = &play.game.rover.tyres;
             Ok((format!("Tyres set to {} kPa.", tyres.target()), 0.2))
         }
         "setup" => setup(play, cmd),

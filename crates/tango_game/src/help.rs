@@ -27,6 +27,8 @@ Driving:
   H                      switch headlights until dawn or dusk. With the dusk relay off, in
                          the lamps' details in the menu, they only light by hand
   B                      tyre pump if fitted (road / soft ground)
+                         In Lamps, Tyres or Blower details, change SWITCH INPUT to share a
+                         switch or choose NONE to disconnect manual control.
   U                      at a charging post: take the spanners down to change the setup and
                          move the rover's parts (W / S next part, A / D off / on, Enter picks
                          up a crane, winch, blower or pack: W A S D slide it over the lid,

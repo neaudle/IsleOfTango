@@ -17,7 +17,7 @@
 
 use crate::input::keys;
 use crate::pad::{Act, Btn};
-use crate::switchbox::Control;
+use tango_core::game::accessory::{Switch, detent};
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::{ButtonInput, KeyCode, MouseButton};
 use tango_core::engine::Lever as Notch;
@@ -98,7 +98,7 @@ pub struct Osd {
     pub open: bool,
     pub at: Tool,
     pub leaf: Leaf,
-    pub setting: bool,
+    pub setting: usize,
     /// Why the last button shown was no good.
     pub refused: Option<&'static str>,
     /// Notches of zoom asked for since the view last moved.
@@ -384,7 +384,11 @@ impl Tool {
             Tool::Tow => "HOLD".into(),
             _ => String::new(),
         };
-        (word, false)
+        let disconnected = self.switch().is_some_and(|part| {
+            part.input(game).is_none_or(|s| !s.fitted(game))
+                || !Switch::ALL.into_iter().any(|target| part.reaches(game, target))
+        });
+        (word, disconnected)
     }
 
     /// Whether left and right do something to it on the list.
@@ -413,11 +417,11 @@ impl Tool {
         }
     }
 
-    /// What the driver has told something that otherwise sees to itself.
-    fn told(self, play: &mut Play) -> Option<&mut Option<bool>> {
+    pub fn switch(self) -> Option<Switch> {
         match self {
-            Tool::Blower => Some(&mut play.game.panel.fan),
-            Tool::Locks => Some(&mut play.game.panel.locks),
+            Tool::Lamps => Some(Switch::Lamps),
+            Tool::Tyres => Some(Switch::Tyres),
+            Tool::Blower => Some(Switch::Blower),
             _ => None,
         }
     }
@@ -426,6 +430,14 @@ impl Tool {
     pub fn about(self, play: &Play) -> Vec<(String, bool)> {
         let game = &play.game;
         let mut lines = Vec::new();
+        if let Some(source) = self.switch() {
+            let outputs: Vec<_> = Switch::ALL.into_iter().filter(|s| source.reaches(game, *s)).map(Switch::name).collect();
+            if outputs.is_empty() {
+                lines.push(("Switch has no outputs".into(), true));
+            } else if outputs != [source.name()] {
+                lines.push((format!("Switch runs {}", outputs.join(" + ")), false));
+            }
+        }
         if let Some(wire) = self.wire() {
             let from = game.kit.loom.feed(wire).map_or("nothing", |f| f.key());
             let fed = game.rover.fed(wire);
@@ -469,21 +481,14 @@ impl Tool {
             return None;
         }
         match self {
-            Tool::Drive => Control::Drive.click(&mut play.game),
+            Tool::Drive => play.game.rover.drive.cycle(),
             Tool::Speed if play.cruise.is_none() && !crate::input::Cruise::available(&play.game.rover) => play.say("ROLL FORWARD FIRST"),
             Tool::Speed => play.pad.tap(KeyCode::ShiftLeft),
             Tool::Gears => self.step(play, 1),
-            Tool::Lamps => Control::Lamps.click(&mut play.game),
             Tool::Crane => play.pad.tap(KeyCode::KeyQ),
             Tool::Winch => play.pad.tap(KeyCode::Digit2),
-            Tool::Tyres => Control::Tyres.click(&mut play.game),
-            Tool::Blower | Tool::Locks => if let Some(told) = self.told(play) {
-                *told = match told {
-                    None => Some(true),
-                    Some(true) => Some(false),
-                    Some(false) => None,
-                };
-            },
+            Tool::Lamps | Tool::Tyres | Tool::Blower => play.press_switch(self.switch().unwrap(), None),
+            Tool::Locks => play.game.panel.locks = detent(play.game.panel.locks, None),
             // Round from one to the next, and off again after the last.
             Tool::Generator => {
                 let engine = &mut play.game.rover.engine;
@@ -516,18 +521,22 @@ impl Tool {
         }
         let up = way > 0;
         match self {
-            Tool::Drive => Control::Drive.step(&mut play.game, up),
-            Tool::Lamps => Control::Lamps.step(&mut play.game, up),
-            Tool::Tyres => Control::Tyres.step(&mut play.game, up),
+            Tool::Drive => {
+                let mode = &mut play.game.rover.drive.mode;
+                *mode = match (*mode, up) {
+                    (DriveMode::Normal, true) | (DriveMode::Boost, true) => DriveMode::Boost,
+                    (DriveMode::Normal, false) | (DriveMode::Crawl, false) => DriveMode::Crawl,
+                    _ => DriveMode::Normal,
+                };
+            }
             Tool::Speed => play.pad.tap(if up { KeyCode::Equal } else { KeyCode::Minus }),
             // With the crane in hand these are the claw's.
             Tool::Gears if !play.shifts() => play.say("THE GEARBOX MINDS ITSELF WHILE YOU WORK THE CRANE"),
             Tool::Gears => play.pad.tap(if up { KeyCode::KeyX } else { KeyCode::KeyZ }),
             Tool::Winch => play.pad.tap(if up { KeyCode::Digit3 } else { KeyCode::Digit2 }),
             // Off, auto and on, in that order.
-            Tool::Blower | Tool::Locks => if let Some(told) = self.told(play) {
-                *told = if *told == Some(!up) { None } else { Some(up) };
-            },
+            Tool::Lamps | Tool::Tyres | Tool::Blower => play.press_switch(self.switch().unwrap(), Some(up)),
+            Tool::Locks => play.game.panel.locks = detent(play.game.panel.locks, Some(up)),
             Tool::Generator => {
                 let engine = &mut play.game.rover.engine;
                 engine.set(engine.lever().notch(way));
@@ -727,11 +736,16 @@ fn go(play: &mut Play, b: Btn) -> bool {
         }
         (Leaf::About, Btn::Up | Btn::Down) => {
             stop_repeat(play);
-            play.osd.setting = b == Btn::Down && tool.setting(play).is_some();
+            let count = usize::from(tool.setting(play).is_some()) + usize::from(tool.switch().is_some());
+            play.osd.setting = if b == Btn::Down { (play.osd.setting + 1).min(count) } else { play.osd.setting.saturating_sub(1) };
             false
         }
-        (Leaf::About, _) if play.osd.setting => {
-            tool.set(play);
+        (Leaf::About, _) if play.osd.setting > 0 => {
+            if play.osd.setting == 1 && tool.setting(play).is_some() {
+                tool.set(play);
+            } else if let Some(part) = tool.switch() {
+                part.patch(&mut play.game, b == Btn::Right);
+            }
             false
         }
         _ => {
@@ -745,7 +759,7 @@ fn go(play: &mut Play, b: Btn) -> bool {
 fn turn(play: &mut Play, b: Btn) {
     stop_repeat(play);
     play.osd.refused = None;
-    play.osd.setting = play.osd.at.setting(play).is_some();
+    play.osd.setting = usize::from(play.osd.at.setting(play).is_some());
     play.osd.leaf = match (b, play.osd.leaf) {
         (Btn::X, Leaf::About) => Leaf::Grid,
         (Btn::X, _) => Leaf::About,

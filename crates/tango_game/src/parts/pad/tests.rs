@@ -373,6 +373,60 @@ fn the_menu_works_what_the_rover_has_while_it_is_driven() {
 }
 
 #[test]
+fn share_the_lamp_switch_then_unplug_it_while_driving() {
+    use tango_core::{game::accessory::Switch, kit::Fitting};
+    let mut app = driving_desk();
+    app.world_mut().resource_mut::<Play>().game.fit(Fitting::Pump);
+    with(&mut app, 30, |raw| raw.rt = 0.45);
+    choose(&mut app, Tool::Tyres);
+    for button in [Btn::X, Btn::Down, Btn::Left, Btn::B, Btn::B] {
+        press(&mut app, button);
+    }
+    assert!(play(&app).held.throttle > 0.2);
+    assert_eq!(Switch::Tyres.input(&play(&app).game), Some(Switch::Lamps));
+    with(&mut app, 90, |raw| { raw.rt = 0.0; raw.set(Btn::B, true); });
+    with(&mut app, 2, |raw| raw.set(Btn::B, false));
+    let state = |app: &App| {
+        let game = &play(app).game;
+        (game.rover.lamps(game.light()).0, game.rover.tyres.soft)
+    };
+    let (lit, soft) = state(&app);
+    tap(&mut app, &[KeyCode::KeyB]);
+    assert_eq!(state(&app), (lit, soft));
+    tap(&mut app, &[KeyCode::KeyH]);
+    assert_eq!(state(&app), (!lit, !soft));
+    choose(&mut app, Tool::Lamps);
+    press(&mut app, Btn::A);
+    assert_eq!(state(&app), (lit, soft));
+    // Leave the pump on this switch, disconnect just the lights.
+    for button in [Btn::X, Btn::Down, Btn::Left, Btn::B, Btn::B] {
+        press(&mut app, button);
+    }
+    assert_eq!(Switch::Lamps.input(&play(&app).game), None);
+    let save = play(&app).game.save();
+    app.world_mut().resource_mut::<Play>().game.load(&save).unwrap();
+    // Return the saved build to a workshop to remove the switch itself.
+    {
+        let mut session = app.world_mut().resource_mut::<Play>();
+        let game = &mut session.game;
+        let hall = game.world.plots.halls[0];
+        game.place_rover(hall.centre, hall.yaw);
+    }
+    with(&mut app, 90, |_| {});
+    let (lit, soft) = state(&app);
+    tap(&mut app, &[KeyCode::KeyH]);
+    assert_eq!(state(&app), (lit, !soft));
+    {
+        let mut session = app.world_mut().resource_mut::<Play>();
+        let game = &mut session.game;
+        let lamps = tango_core::island::tagged(&game.items, "kit-lamps").unwrap();
+        game.bench_put(lamps, tango_core::kit::Spot::Ground).unwrap();
+    }
+    tap(&mut app, &[KeyCode::KeyH]);
+    assert_eq!(state(&app), (false, !soft));
+}
+
+#[test]
 fn put_the_lamps_on_a_button_use_it_and_move_it_again() {
     let mut app = driving_desk();
     let lit = |app: &App| play(app).game.lights_asked();

@@ -2,53 +2,25 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-use tango_core::{game::Game, rover::DriveMode};
+use crate::Play;
+use tango_core::game::accessory::Switch;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Control {
-    Drive,
-    Tyres,
-    Lamps,
-}
-
-impl Control {
-    // The same detents for a key tap or a D-pad step.
-    pub fn position(self, game: &Game) -> i8 {
-        match self {
-            Self::Drive => match game.rover.drive.mode {
-                DriveMode::Crawl => -1,
-                DriveMode::Normal => 0,
-                DriveMode::Boost => 1,
-            },
-            Self::Tyres => if game.rover.tyres.soft { -1 } else { 1 },
-            Self::Lamps => if game.lights_asked() { 1 } else { -1 },
+impl Play {
+    /// The panel, dedicated keys and custom bindings all press the same switch.
+    pub fn press_switch(&mut self, source: Switch, direction: Option<bool>) {
+        let game = &mut self.game;
+        if !source.fitted(game) {
+            self.say(format!("{}   Not fitted", source.name()));
+            return;
         }
-    }
-
-    fn set(self, game: &mut Game, to: i8) {
-        if self.position(game) == to { return; }
-        match self {
-            Self::Drive => game.rover.drive.mode = match to {
-                -1 => DriveMode::Crawl,
-                0 => DriveMode::Normal,
-                _ => DriveMode::Boost,
-            },
-            Self::Tyres if game.rover.spec.pump => game.rover.tyres.toggle(),
-            Self::Tyres => {}
-            Self::Lamps => game.toggle_lights(),
-        }
-    }
-
-    pub fn step(self, game: &mut Game, up: bool) {
-        let direction = if up { 1 } else { -1 };
-        let to = if self == Self::Drive { (self.position(game) + direction).clamp(-1, 1) } else { direction };
-        self.set(game, to);
-    }
-
-    pub fn click(self, game: &mut Game) {
-        match self {
-            Self::Drive => game.rover.drive.cycle(),
-            _ => self.set(game, -self.position(game)),
+        let tyres = source.reaches(game, Switch::Tyres);
+        let linked = Switch::ALL.into_iter().any(|s| source.reaches(game, s));
+        source.send(game, direction);
+        if !linked {
+            self.say(format!("{}   No outputs connected", source.name()));
+        } else if tyres {
+            let soft = game.rover.tyres.soft;
+            self.say(if soft { "TYRE VALVE   Soft ground" } else { "TYRE PUMP   Road" });
         }
     }
 }

@@ -6,7 +6,7 @@
 //! pedals and the spanners.
 
 use super::{Cruise, Desk, Habit, axis};
-use crate::switchbox::Control;
+use tango_core::game::accessory::Switch;
 use crate::{CamMode, Panel, Play};
 use bevy::prelude::*;
 use tango_core::rover::Controls;
@@ -163,19 +163,9 @@ fn spanners(play: &mut Play, desk: &Desk) {
 
 /// Everything on the rover that is thrown, clicked or let go with one tap.
 fn switches(play: &mut Play, desk: &Desk) {
-    for (key, control) in [(KeyCode::KeyH, Control::Lamps), (KeyCode::KeyY, Control::Drive), (KeyCode::KeyB, Control::Tyres)] {
-        if desk.tapped(key) {
-            control.click(&mut play.game);
-            if control == Control::Tyres {
-                play.say(if !play.game.rover.spec.pump {
-                    "NO TYRE PUMP   Set pressure in the workshop"
-                } else if play.game.rover.tyres.soft {
-                    "TYRE VALVE   Soft ground"
-                } else {
-                    "TYRE PUMP   Road"
-                });
-            }
-        }
+    if desk.tapped(KeyCode::KeyY) { play.game.rover.drive.cycle(); }
+    for (key, source) in [(KeyCode::KeyH, Switch::Lamps), (KeyCode::KeyB, Switch::Tyres)] {
+        if desk.tapped(key) { play.press_switch(source, None); }
     }
     // The dial under the screen on the nose: one click each way.
     if desk.tapped(KeyCode::KeyE) {

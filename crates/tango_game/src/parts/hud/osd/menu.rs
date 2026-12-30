@@ -60,13 +60,21 @@ fn page(play: &Play) -> (Vec<Line>, String) {
         }
         Leaf::About => {
             let setting = tool.setting(play);
-            out.push(tool_line(play, tool, !play.osd.setting, tool.steps(play)));
+            out.push(tool_line(play, tool, play.osd.setting == 0, tool.steps(play)));
             wrapped(tool.does(), DIM, &mut out);
             for (text, bad) in tool.about(play) {
                 wrapped(&text, if bad { AMBER } else { GLOW }, &mut out);
             }
             if let Some((name, value)) = setting {
-                out.push(Line { state: format!("< {value} >"), chosen: play.osd.setting, ..line(name, GLOW) });
+                out.push(Line { state: format!("< {value} >"), chosen: play.osd.setting == 1, ..line(name, GLOW) });
+            }
+            if let Some(part) = tool.switch() {
+                let input = part.input(&play.game);
+                let value = input.map_or("NONE", |s| s.name());
+                let live = input.is_some_and(|s| s.fitted(&play.game));
+                let name = if input.is_some() && !live { "INPUT MISSING" } else { "SWITCH INPUT" };
+                let chosen = play.osd.setting == 1 + usize::from(setting.is_some());
+                out.push(Line { state: format!("< {value} >"), chosen, ..line(name, if live { GLOW } else { AMBER }) });
             }
             (out, pad.say("<ENTER> work  </> rebind  <BACKSPACE> back", "{A} work  {Y} rebind  {B} back"))
         }
