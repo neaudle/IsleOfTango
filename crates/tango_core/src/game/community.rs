@@ -63,7 +63,7 @@ impl Game {
         people::thanks::credit(&mut self.items, r, aboard, STEP);
         self.kickabouts.step(&self.world, &mut self.people, &mut self.items, r, aboard, &self.lamplight, self.clock, STEP);
         self.umbrellas.step(&self.world, &self.weather, &mut self.people, &mut self.items, r, aboard, self.clock, STEP);
-        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, self.clock);
+        self.shopping.step(&self.world, &mut self.people, &mut self.items, r, aboard, |items, k| self.swaps.bespoke(k, items), self.clock);
     }
 
     pub(super) fn step_otters(&mut self) {

@@ -32,7 +32,7 @@ struct Out<'a>(#[serde(with = "Game")] &'a Game);
 #[derive(Deserialize)]
 struct In(#[serde(with = "Game")] Game);
 
-const HEADER: &str = "Tango island 17\n";
+const HEADER: &str = "Tango island 18\n";
 
 pub fn snapshot(game: &Game) -> Result<String, String> {
     let body = ron::to_string(&Out(game)).map_err(|e| e.to_string())?;
@@ -55,12 +55,15 @@ pub fn resume(data: &str) -> Result<Game, String> {
     let people = island::people(world);
     let items = island::stock(world);
     game.woodpiles.yards = crate::woodpiles::Yard::all(world, &people).into();
+    let swaps = crate::swaps::Swaps::new(world);
+    game.swaps.sites = swaps.sites;
     let shopping = Shopping::new(world, &people);
     let umbrellas = Umbrellas::new(world, &people);
     let matches = Kickabouts::new(world);
     if people.len() != game.people.len()
         || items.len() != game.items.len()
         || game.woodpiles.yards.len() != game.woodpiles.piles.len()
+        || swaps.all.len() != game.swaps.all.len()
         || shopping.all.len() != game.shopping.all.len()
         || umbrellas.all.len() != game.umbrellas.all.len()
         || matches.all.len() != game.kickabouts.all.len()

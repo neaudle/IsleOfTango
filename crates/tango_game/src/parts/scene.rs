@@ -135,6 +135,7 @@ fn build(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Ass
         Look::House | Look::Porch | Look::Depot | Look::Leanto | Look::Tank | Look::StreetLamp | Look::Bollard | Look::Pile | Look::Brazier | Look::Wall | Look::Vault | Look::Workbench => {}
         Look::Woodpile => {} // hearth_view
         Look::Bed | Look::Drystone => {} // garden_view
+        Look::Swap => {} // swap_view
         Look::Lighthouse | Look::Withy => {} // lighthouse
         Look::Span | Look::Trestle => {} // nab_view
     }

@@ -78,6 +78,8 @@ pub struct Game {
     pub hearth: crate::hearth::Hearth,
     /// The firewood by the houses.
     pub woodpiles: crate::woodpiles::Woodpiles,
+    /// What people would part with, and for what.
+    pub swaps: crate::swaps::Swaps,
     /// The weather over the whole map, and the sky over the rover as of
     /// the last second.
     pub weather: Weather,
@@ -124,6 +126,7 @@ impl Game {
             building: Default::default(),
             hearth: crate::hearth::Hearth::new(&world, &items, clock),
             woodpiles: crate::woodpiles::Woodpiles::new(&world, &people),
+            swaps: crate::swaps::Swaps::new(&world),
             people,
             over: 0.0,
             bogged: 0.0,

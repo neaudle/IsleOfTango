@@ -26,6 +26,7 @@ pub mod noise;
 pub mod otters;
 pub mod people;
 pub mod rover;
+pub mod swaps;
 pub mod tide;
 pub mod touch;
 pub mod trailer;

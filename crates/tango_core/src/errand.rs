@@ -93,7 +93,12 @@ impl Errands {
 impl Game {
     /// Whether somebody has something to see to already.
     pub(crate) fn engaged(&self, who: usize) -> bool {
-        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.garden.errands].iter().any(|e| e.busy(who))
+        self.chores.iter().any(|c| c.who == who) || [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.garden.errands, &self.swaps.errands].iter().any(|e| e.busy(who))
+    }
+
+    /// Whether somebody is seeing to this thing already, for whatever.
+    pub(crate) fn engaged_with(&self, item: usize) -> bool {
+        [&self.building, &self.hearth.errands, &self.woodpiles.errands, &self.garden.errands].iter().any(|e| e.all.iter().any(|e| e.item == item))
     }
 
     /// The nearest grown-up with nothing better to do, for a job anybody can

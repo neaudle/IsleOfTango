@@ -40,10 +40,10 @@ impl ItemKind {
     /// Where this goes on a rover, if it is a part of one.
     pub fn slot(self) -> Option<Slot> {
         Some(match self {
-            ItemKind::RoadTyres | ItemKind::BushTyres => Slot::Tyres,
-            ItemKind::StockMotor | ItemKind::RallyMotor => Slot::Motor,
-            ItemKind::StockSprings | ItemKind::LongSprings => Slot::Springs,
-            ItemKind::StepBoards | ItemKind::Floats => Slot::Sides,
+            ItemKind::RoadTyres | ItemKind::GravelTyres | ItemKind::BushTyres => Slot::Tyres,
+            ItemKind::StockMotor | ItemKind::TorqueMotor | ItemKind::RallyMotor => Slot::Motor,
+            ItemKind::StockSprings | ItemKind::RallySprings | ItemKind::LongSprings => Slot::Springs,
+            ItemKind::StepBoards | ItemKind::LeadBoards | ItemKind::Floats => Slot::Sides,
             ItemKind::HardHat | ItemKind::Sombrero | ItemKind::SouWester | ItemKind::CaptainsCap | ItemKind::Duck => Slot::Hat,
             ItemKind::Cell => Slot::Cells,
             _ => return None,
@@ -67,6 +67,22 @@ impl ItemKind {
                     w.attach.x += 0.014 * w.attach.x.signum();
                 }
             }
+            // Better than its own on anything, and nowhere near the lugged
+            // ones on turf.
+            ItemKind::GravelTyres => {
+                spec.tyre_half += 0.006;
+                spec.loose *= 1.2;
+                spec.grip *= 1.05;
+                spec.mass += 0.6;
+            }
+            // Up a hill with a load on, where the little one runs out.
+            ItemKind::TorqueMotor => {
+                spec.pull *= 1.35;
+                spec.power *= 1.7;
+                spec.top += 2.0;
+                spec.brakes *= 1.1;
+                spec.mass += 1.2;
+            }
             // More than the tyres can put down from a standstill, slung out
             // behind the back wheels.
             ItemKind::RallyMotor => {
@@ -87,6 +103,21 @@ impl ItemKind {
                 spec.rebound *= 0.95;
                 spec.sway_bar *= 0.75;
                 spec.mass += 0.8;
+            }
+            // Flat through a bend and no wallow after it. Rough ground comes
+            // straight up through them, and catches the belly.
+            ItemKind::RallySprings => {
+                spec.strut -= 0.015;
+                spec.travel -= 0.015;
+                spec.spring *= 1.3;
+                spec.bump *= 1.25;
+                spec.rebound *= 1.2;
+                spec.sway_bar *= 1.9;
+            }
+            // Weight where it does some good: hard to have over, slow away.
+            ItemKind::LeadBoards => {
+                spec.balance.y -= 0.03;
+                spec.mass += 3.9;
             }
             // It rides on the water with its deck dry and Chompy free to work.
             // On land it is wide, heavy and slower for it.

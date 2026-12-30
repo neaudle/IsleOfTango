@@ -24,6 +24,7 @@ const EARTH: u32 = 0x7a4a28;
 const PENCIL: u32 = 0x4b3a8f;
 const WATER: u32 = 0x2d5f74;
 const PENNANT: u32 = 0xe2661c;
+const CHALK: u32 = 0x1f6f5c;
 
 /// The Strand as the sea leaves it, and the bridge as far as it goes.
 pub fn comes_and_goes(play: &Play) -> Drawn {
@@ -93,7 +94,37 @@ pub fn written(play: &Play) -> Drawn {
             }
         }
     }
-    Some((atlas.learned().to_string(), ink))
+    // A swap: a crate, and what the slate by it still asks for.
+    let mut still = String::new();
+    for (site, swap) in play.game.swaps.sites.iter().zip(&play.game.swaps.all).filter(|(site, _)| atlas.read(site.offer)) {
+        still += &format!(" {}", swap.left());
+        let on = On::Over(on_the_map(world, site.top.xz()));
+        let rgb = if swap.done.is_some() { 0x8d8578 } else { CHALK };
+        let shows = [0.0, 3.0];
+        let edge = [(-5.0, -4.0), (5.0, -4.0), (5.0, 4.0), (-5.0, 4.0), (-5.0, -4.0)].map(Vec2::from);
+        for (more, rgb) in [(3.2, PAPER), (0.0, rgb)] {
+            for side in edge.windows(2) {
+                ink.stroke(on, side[0], side[1], 1.8 + more, colour(rgb), ALWAYS);
+            }
+            ink.stroke(on, edge[0], edge[2], 1.4 + more, colour(rgb), ALWAYS);
+        }
+        let wants = site.offer().wants;
+        let mut kinds: Vec<_> = Vec::new();
+        for (k, kind) in wants.iter().enumerate() {
+            if swap.wants(k) && !kinds.contains(kind) {
+                kinds.push(*kind);
+            }
+        }
+        // On the side away from the road, which has its own name along it.
+        let up = (site.turn * Vec3::Z).z > 0.0;
+        for (line, kind) in kinds.iter().enumerate() {
+            let y = if up { 8.0 + 11.0 * line as f32 } else { -15.0 - 11.0 * line as f32 };
+            let count = (0..wants.len()).filter(|&k| wants[k] == *kind && swap.wants(k)).count();
+            let what = crate::swap_view::called(*kind, count);
+            ink.write(on, Vec2::new(-5.0, y), &what, Hand { halo, shows, ..Hand::plain(6.8, rgb) });
+        }
+    }
+    Some((format!("{}{still}", atlas.learned()), ink))
 }
 
 /// A cross at every stop. The way there is the driver's to find.

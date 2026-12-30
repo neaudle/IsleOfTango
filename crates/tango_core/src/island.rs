@@ -20,7 +20,7 @@ pub mod lamp;
 mod lots;
 pub mod nab;
 mod residents;
-mod saltgrass;
+pub(crate) mod saltgrass;
 pub mod spill;
 mod stock;
 pub use growth::{cover_in, wild};
@@ -578,6 +578,7 @@ pub fn furnish(world: &World, lots: Lots) -> Vec<Obstacle> {
     // The frame of a roof over the benches at the fire, waiting for its boards.
     let roof = out.iter().find(|o| o.look == Look::Brazier).map(crate::works::frame);
     out.extend(roof.into_iter().flatten());
+    out.extend(crate::swaps::crates(world, &out));
     out
 }
 

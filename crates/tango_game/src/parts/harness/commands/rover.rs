@@ -19,6 +19,7 @@ pub fn command(play: &mut Play, cmd: &Cmd) -> Option<Reply> {
         "fit" => fit(play, cmd),
         "weather" => weather(play, cmd),
         "wood" => wood(play, cmd),
+        "swap" => swap(play, cmd),
         _ => return None,
     })
 }
@@ -71,6 +72,31 @@ fn wood(play: &mut Play, cmd: &Cmd) -> Reply {
     let at = game.woodpiles.yards[k].onto.stand;
     game.look_up();
     Ok((format!("{much:.1} by the wall at {:.0},{:.0}, door at {:.0},{:.0}.", at.x, at.y, door.x, door.y), 0.5))
+}
+
+/// `swap N` drives the rover up to the N-th crate, from 1, and `swap N bring`
+/// lays what its slate asks for beside it.
+fn swap(play: &mut Play, cmd: &Cmd) -> Reply {
+    use tango_core::glam::Vec3;
+    let game = &mut play.game;
+    let n = cmd.number(1).ok_or("swap N [bring]")? as usize;
+    let site = n.checked_sub(1).and_then(|n| game.swaps.sites.get(n)).ok_or("there is no such crate")?.clone();
+    let spot = |x: f32, z: f32| (site.top + site.turn * Vec3::new(x, 0.0, z)).xz();
+    if cmd.word(2) != Some("bring") {
+        let back = spot(0.0, 0.0) - spot(0.0, 1.0);
+        game.place_rover(spot(0.0, 2.2), tango_core::people::heading_to(back));
+        return Ok((format!("At the crate by {}.", site.offer().house), 1.0));
+    }
+    let mut laid = Vec::new();
+    for (k, &kind) in site.offer().wants.iter().enumerate().filter(|(k, _)| game.swaps.all[n - 1].wants(*k)) {
+        let free = |i: &usize| game.items[*i].kind == kind && !game.items[*i].carried && !laid.contains(i) && !game.swaps.minds(*i);
+        let i = (0..game.items.len()).rev().find(free).ok_or("not enough of it lying about")?;
+        let at = spot(0.6 * k as f32 - 0.6, 1.0);
+        let on = tango_core::cargo::Item::on_ground(kind, &game.world, at.x, at.y, 0.0);
+        game.items[i].stand(on.pos, on.rot);
+        laid.push(i);
+    }
+    Ok((format!("{} laid by {}.", laid.len(), site.offer().house), 0.5))
 }
 
 /// `topple [DEGREES]` rolls the rover over to the right, onto its side unless told.

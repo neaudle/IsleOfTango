@@ -28,7 +28,7 @@ const LOFT_STEPS: &str = "Loft Steps";
 /// The three streets people live on.
 pub(super) const STREETS: [&str; 3] = [MAIN, QUAY, LOFT];
 
-pub(super) const FAR_HOUSE: &str = "Far House";
+pub(crate) const FAR_HOUSE: &str = "Far House";
 
 /// The level grass between the Quay and the beach.
 pub(super) const GREEN: Vec2 = Vec2::new(2600.0, 2503.0);

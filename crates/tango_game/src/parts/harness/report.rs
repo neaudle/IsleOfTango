@@ -27,6 +27,7 @@ const SECTIONS: &[(&str, Section)] = &[
     ("face", face),
     ("otters", otters),
     ("people", people),
+    ("swaps", swaps),
     ("cold", cold),
     ("sky", sky),
     ("cinema", cinema),
@@ -41,6 +42,20 @@ fn map(play: &Play) -> Value {
         "pennants": atlas.sighted(world).iter().map(|(at, been)| json!({"position": [at.x, at.z], "reached": been})).collect::<Vec<_>>(),
         "stops": atlas.stops.iter().map(|s| s.to_array()).collect::<Vec<_>>(),
     })
+}
+
+/// Every crate, what its slate still asks for, and where the part has got to.
+fn swaps(play: &Play) -> Value {
+    let game = &play.game;
+    let one = |(site, swap): (&tango_core::swaps::Site, &tango_core::swaps::Swap)| {
+        let offer = site.offer();
+        json!({
+            "house": offer.house, "position": [site.top.x, site.top.z], "part": offer.part.name(),
+            "wants": offer.wants.iter().enumerate().filter(|(k, _)| swap.wants(*k)).map(|(_, kind)| kind.name()).collect::<Vec<_>>(),
+            "done": swap.done.is_some(), "on_the_map": game.atlas.read(site.offer),
+        })
+    };
+    game.swaps.sites.iter().zip(&game.swaps.all).map(one).collect()
 }
 
 pub fn state(play: &Play) -> Value {

@@ -72,6 +72,11 @@ what is left. Standing still fills it slowly, braking and rolling faster. Or it 
 lamp that has none: stop by the pole and click with the cell in his mouth. With nothing in his
 mouth there, a click takes one off the rover first.
 
+Some houses have a part out by the road on a crate, and a slate chalked with what they would
+like for it. Bring that over, on the rack or the trailer or in Chompy's mouth, and somebody comes
+out for it during the day. When a smile replaces the chalk drawings, the part is yours.
+A slate you have driven past is on the map.
+
 A trailer with some firewood on it stands in the depot yard. Back up to its bar and it is on, and
 H (B) lets it go or takes hold of it again. Its four wheels are driven off the rover's pedal and
 braked by its handbrake, so with it on you get away quicker and climb what you could not alone.

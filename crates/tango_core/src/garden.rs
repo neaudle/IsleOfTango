@@ -386,7 +386,7 @@ impl Game {
     /// Whether this cabbage is out in the world and nobody's.
     fn stray(&self, site: &Site, i: usize) -> bool {
         let it = &self.items[i];
-        !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i) && site.on_stall(it).is_none()
+        !buried(it) && !self.garden.growing(i) && !self.shopping.minds(i) && !self.swaps.bespoke(i, &self.items) && site.on_stall(it).is_none()
     }
 
     /// What wants doing next, or what somebody is in the middle of.

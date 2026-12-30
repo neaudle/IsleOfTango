@@ -185,7 +185,7 @@ impl Item {
             return 0.04;
         }
         // Round about the axle, and rubber gives.
-        if matches!(self.kind, ItemKind::RoadTyres | ItemKind::BushTyres) {
+        if matches!(self.kind, ItemKind::RoadTyres | ItemKind::GravelTyres | ItemKind::BushTyres) {
             return 2.0 * (across.truncate().length() * self.half.x + across.z.abs() * self.half.z) - 0.03;
         }
         if self.spans_rack() {

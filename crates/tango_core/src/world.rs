@@ -317,6 +317,9 @@ pub enum Look {
     GoalPost,
     /// A table of vegetables under a bit of roof, `tint` being which side.
     Stall,
+    /// A crate by the road with something to be swapped on it, `tint` being
+    /// which (`swaps`).
+    Swap,
     /// A raised bed of the cabbage patch, `tint` being which, and a length of
     /// the dry-stone wall that keeps the wind off it (`garden`).
     Bed,
